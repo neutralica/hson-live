@@ -232,6 +232,17 @@ async function run() {
     assert.equal(retained.pads.context(retained.document)?.target, 'palette:house');
     retained.pads.dispose();
   });
+  await check('The first Workspace save cannot shadow an existing User palette pin', async () => {
+    const user = initialPaletteState();
+    user.palettes.push({id:'source',name:'Source',constructs:{}});
+    const retained = fixture(), host = controller(retained.pads, user);
+    Object.assign(host.value, {scope:'workspace',raw:undefined,saved:initialPaletteState(),
+      draft:{...initialPaletteState(),active:'house'}});
+    await assert.rejects(host.value.receive({type:'save'}), /retained Scratchpads/i);
+    assert.deepEqual(host.persisted(), user);
+    assert.deepEqual(host.value.effective, user);
+    retained.pads.dispose();
+  });
   assert.ok(errors.length, 'failures are reported visibly');
   console.log(`ok - ${checks} deterministic scratchpad durability and palette ownership checks passed`);
 }

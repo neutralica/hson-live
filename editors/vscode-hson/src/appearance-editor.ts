@@ -459,11 +459,16 @@ export class HsonAppearanceEditor implements vscode.Disposable {
   }
 
   private async write(next: PaletteState | undefined): Promise<void> {
-    if (signature(configured()[this.scope]) !== signature(this.raw)) {
+    const observed = configured();
+    if (signature(observed[this.scope]) !== signature(this.raw)) {
       this.conflict = true;
       throw new Error(scopeLabel[this.scope] + ' Appearance changed externally. Reload or export both versions before continuing.');
     }
     const scope = this.scope;
+    if (scope === 'workspace' || observed.workspace === undefined) {
+      const outgoing = scope === 'workspace' && next === undefined ? observed.user : next;
+      this.assertPaletteCustody(this.effective, readSaved(outgoing));
+    }
     const outgoingPalette = this.palette;
     this.saving = true;
     this.present();
