@@ -159,7 +159,9 @@ check("marker strength falls back for non-finite input", () => assert.equal(mark
 check("the compact command set complements settings and status", () => assert.deepEqual(
   manifest.contributes.commands.map((command: { command: string }) => command.command),
   [
-    "hson.showLocalAppLaunch", "hson.openScratchpad", "hson.checkScratchpadSelectionAsData", "hson.checkScratchpadSelectionAsDocument",
+    "hson.showLocalAppLaunch", "hson.openScratchpad",
+    "hson.openRetainedScratchpad", "hson.moveRetainedScratchpads", "hson.retryScratchpadSave",
+    "hson.checkScratchpadSelectionAsData", "hson.checkScratchpadSelectionAsDocument",
     "hson.openAppearance", "hson.openSettings", "hson.formatDocument", "hson.formatSelection", "hson.generateSchemaTypes", "hson.startSchemaWatch", "hson.stopSchemaWatch", "hson.checkSchemas", "hson.showSchemaOutput",
     "hson.runAll", "hson.stopAll", "hson.startLocalHost", "hson.runAndOpenLocalApp", "hson.stopLocalHost", "hson.restartLocalHost", "hson.openLocalApp", "hson.copyLocalAppUrl", "hson.showLocalHostOutput",
   ],
