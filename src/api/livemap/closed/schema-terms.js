@@ -4,6 +4,8 @@ import {is_ordered_projected_object, ordered_projected_array, ordered_projected_
 import {CANONICAL_CAPABILITY_KEYS, CANONICAL_SCHEMA_FORMAT, CANONICAL_SCHEMA_FORMAT_LIMITS} from "../../../internal/canonical-schema/graph.js";
 import {verify_canonical_schema_graph} from "../../../internal/canonical-schema/verify.js";
 
+export class SchemaTermLimit extends TypeError {}
+
 function requireThat(value,message) { if (!value) throw new TypeError("Schema term: "+message); }
 const shapes = [
   ["projected-any"],["projected-string"],["projected-number"],["projected-boolean"],["projected-null"],
@@ -101,15 +103,19 @@ export function encodeProgram(graph) {
   ]);
 }
 function bounded(term,depth,charge) {
-  requireThat(depth<=512 && ++charge.slots<=500000,"input nesting or slot budget");
+  if (depth > 512 || ++charge.slots > 500000) throw new SchemaTermLimit("Schema term: input nesting or slot budget");
   if (Array.isArray(term)) {
     for (const value of term) bounded(value,depth+1,charge);
   } else requireThat(term===null || typeof term==="string" || typeof term==="boolean" || (typeof term==="number" && Number.isFinite(term) && !Object.is(term,-0)),"unexpected JSON scalar");
 }
-export function decodeProgram(term) {
+export function checkProgramBudget(term) {
   requireThat(Array.isArray(term) && term.length>=2 && term.length<=4 && term.at(-1)!==null,"graph fields");
-  requireThat(Array.isArray(term[1]) && term[1].length<=CANONICAL_SCHEMA_FORMAT_LIMITS.maxGraphNodes,"graph size");
+  requireThat(Array.isArray(term[1]),"graph size");
+  if (term[1].length > CANONICAL_SCHEMA_FORMAT_LIMITS.maxGraphNodes) throw new SchemaTermLimit("Schema term: graph size");
   bounded(term,0,{slots:0});
+}
+export function decodeProgram(term) {
+  checkProgramBudget(term);
   const candidate={format:CANONICAL_SCHEMA_FORMAT,capabilities:decodeSlots(opt(CANONICAL_CAPABILITY_KEYS),term[0]),
     nodes:term[1].map(row=>decodeRecord(shapes,row,decField))};
   if (term[2]!=null) candidate.semanticDiagnosticMetadata={labels:term[2]};

@@ -94,7 +94,7 @@ const manifest = (): Manifest => JSON.parse(readFileSync(join(output, "manifest.
 
 check("package includes the source and build inputs needed for derived tooling identity", () => {
   const files = new Set(packedHsonFiles());
-  for (const file of ["scripts/hson-schema.mts", "scripts/build-hson-schema-cli.mjs", "tsconfig.json", "src/internal/hson-schema/tooling-fingerprint.ts", "dist/internal/hson-schema/tooling-fingerprint.js"]) assert.ok(files.has(file), file);
+  for (const file of ["scripts/hson-schema.mts", "scripts/build-hson-schema-cli.mjs", "scripts/closed-schema-images.mjs", "tsconfig.json", "src/internal/hson-schema/tooling-fingerprint.ts", "dist/internal/hson-schema/tooling-fingerprint.js"]) assert.ok(files.has(file), file);
 });
 
 check("authored document assignments never generate canonical proof overlays", () => {

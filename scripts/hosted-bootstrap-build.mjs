@@ -51,11 +51,17 @@ function closed_hosted_profile(pins) {
 }
 
 /** Build a self-contained matched hosted Document module. */
-export async function build_hosted_bootstrap(profile = "public", pins = []) {
+export async function build_hosted_bootstrap(profile = "public", pins = [], offers) {
   const ordinary = profile === "ordinary";
   const closed = profile === "closed";
+  const plugins = ordinary ? [ordinary_hosted_profile()] : closed ? [closed_hosted_profile(pins)] : [];
+  const hasImages = closed && offers !== undefined;
+  if (hasImages) {
+    const { closedSchemaImageProfile } = await import("./closed-schema-images.mjs");
+    plugins.push(closedSchemaImageProfile(pins, offers));
+  }
   const asset = await build({ bundle: true, format: "esm", platform: "browser", target: "es2022",
-    plugins: ordinary ? [ordinary_hosted_profile()] : closed ? [closed_hosted_profile(pins)] : [],
+    plugins,
     minify: true, write: false, metafile: true, legalComments: "none",
     entryPoints: [closed ? "dist/api/continuation/closed/browser-canonical.js"
       : ordinary ? "dist/api/continuation/hosted-bootstrap.ordinary.js" : "dist/api/continuation/hosted-bootstrap.js"],
@@ -92,6 +98,10 @@ export async function build_hosted_bootstrap(profile = "public", pins = []) {
   if (closed && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
     && /\/(?:tokenize-hson|assemble-hson-tokens)\.js$/.test(path))) {
     throw new Error("Source parsing entered the closed receiving asset.");
+  }
+  if (hasImages && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
+    && /\/(?:schema-terms|canonical-schema\/verify)\.js$/.test(path))) {
+    throw new Error("Generic Schema program qualification entered the deployment image asset.");
   }
   return asset;
 }

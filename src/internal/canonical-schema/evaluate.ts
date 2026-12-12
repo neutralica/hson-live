@@ -73,7 +73,7 @@ export function evaluate_canonical_document_schema(
   const children = logical_root_children(root);
   if (children === undefined) return invalid([make_issue("TYPE_MISMATCH", [], ref, "document root", describe_root(root), { kind: "type-mismatch" })]);
   const node = graph.nodes[ref];
-  if (node?.kind !== "document-root") return invalid([make_issue("INVALID_SCHEMA", [], ref, "document root", node?.kind ?? "missing", { kind: "invalid-graph" })]);
+  if (node?.kind !== /* @schema-node */ "document-root") return invalid([make_issue("INVALID_SCHEMA", [], ref, "document root", node?.kind ?? "missing", { kind: "invalid-graph" })]);
   return document_content(graph, node.content, children, [], state);
 }
 
@@ -82,13 +82,13 @@ function projected(graph: VerifiedCanonicalSchemaGraph, ref: number, value: Proj
   const node = graph.nodes[ref];
   if (node === undefined) return invalid([make_issue("INVALID_SCHEMA", path, ref, "valid graph node", "missing", { kind: "invalid-graph" })]);
   if (value === MISSING) {
-    if (node.kind === "projected-optional") return valid();
+    if (node.kind === /* @schema-node */ "projected-optional") return valid();
     return invalid([make_issue("MISSING_REQUIRED", path, ref, projected_label(graph, ref), "missing", { kind: "missing-required" })]);
   }
-  if (node.kind === "projected-optional") return projected(graph, node.base, value, path, state, depth + 1);
-  if (node.kind === "projected-nullable") return value === null ? valid() : projected(graph, node.base, value, path, state, depth + 1);
-  if (node.kind === "projected-ref") return projected(graph, node.target, value, path, state, depth + 1);
-  if (node.kind === "projected-union") {
+  if (node.kind === /* @schema-node */ "projected-optional") return projected(graph, node.base, value, path, state, depth + 1);
+  if (node.kind === /* @schema-node */ "projected-nullable") return value === null ? valid() : projected(graph, node.base, value, path, state, depth + 1);
+  if (node.kind === /* @schema-node */ "projected-ref") return projected(graph, node.target, value, path, state, depth + 1);
+  if (node.kind === /* @schema-node */ "projected-union") {
     if (!add_union_work(state, node.choices.length)) return resource(ref, path);
     const branches = node.choices.map((choice) => projected(graph, choice, value, path, state, depth + 1));
     if (branches.some((branch) => branch.ok)) return valid();
@@ -107,24 +107,24 @@ function projected(graph: VerifiedCanonicalSchemaGraph, ref: number, value: Proj
     }
     return invalid([make_issue("TYPE_MISMATCH", path, ref, projected_label(graph, ref), projected_type(value), { kind: "union-failure", branches: node.choices })]);
   }
-  if (node.kind === "projected-any") return valid();
-  if (node.kind === "projected-null") return value === null ? valid() : mismatch(graph, ref, path, projected_type(value));
-  if (node.kind === "projected-literal" && node.values.some((literal) => ordered_projected_value_equal(literal, value))) return valid();
+  if (node.kind === /* @schema-node */ "projected-any") return valid();
+  if (node.kind === /* @schema-node */ "projected-null") return value === null ? valid() : mismatch(graph, ref, path, projected_type(value));
+  if (node.kind === /* @schema-node */ "projected-literal" && node.values.some((literal) => ordered_projected_value_equal(literal, value))) return valid();
   if (value === null) return mismatch(graph, ref, path, "null");
-  if (node.kind === "projected-literal") {
+  if (node.kind === /* @schema-node */ "projected-literal") {
     if (value === state.partialObject && node.values.some(is_ordered_projected_object)) return valid();
     return invalid([make_issue("INVALID_LITERAL", path, ref, projected_label(graph, ref), emit_ordered_json(value), { kind: "literal-mismatch" })]);
   }
-  if (node.kind === "projected-refinement") {
+  if (node.kind === /* @schema-node */ "projected-refinement") {
     const base = projected(graph, node.base, value, path, state, depth + 1);
     if (!base.ok) return base;
-    if (node.rule.kind === "array-unique-by-cases") {
+    if (node.rule.kind === /* @schema-refinement */ "array-unique-by-cases") {
       return configured_unique(graph, ref, node.rule, value, path, state);
     }
-    const repertoireFailure = node.rule.kind === "string-repertoire" && typeof value === "string"
+    const repertoireFailure = node.rule.kind === /* @schema-refinement */ "string-repertoire" && typeof value === "string"
       ? first_repertoire_failure(node.rule.repertoire, value)
       : undefined;
-    const matches = node.rule.kind === "string-repertoire"
+    const matches = node.rule.kind === /* @schema-refinement */ "string-repertoire"
       ? typeof value === "string" && repertoireFailure === undefined
       : refinement_matches(node.rule, value);
     if (matches) return valid();
@@ -132,9 +132,9 @@ function projected(graph: VerifiedCanonicalSchemaGraph, ref: number, value: Proj
       kind: "refinement-failure",
       detail: node.rule.kind,
       refinement: node.rule,
-      ...((node.rule.kind === "string-length" && typeof value === "string")
+      ...((node.rule.kind === /* @schema-refinement */ "string-length" && typeof value === "string")
         ? { actualLength: Array.from(value).length }
-        : (node.rule.kind === "collection-length" && Array.isArray(value))
+        : (node.rule.kind === /* @schema-refinement */ "collection-length" && Array.isArray(value))
           ? { actualLength: value.length }
           : {}),
       ...(repertoireFailure === undefined ? {} : {
@@ -143,18 +143,18 @@ function projected(graph: VerifiedCanonicalSchemaGraph, ref: number, value: Proj
       }),
     })]);
   }
-  if (node.kind === "projected-array") {
+  if (node.kind === /* @schema-node */ "projected-array") {
     if (!Array.isArray(value)) return mismatch(graph, ref, path, projected_type(value));
     if (node.item === undefined) return valid();
     return merge(value.map((item, index) => projected(graph, node.item as number, item, [...path, index], state, depth + 1)), state);
   }
-  if (node.kind === "projected-tuple") {
+  if (node.kind === /* @schema-node */ "projected-tuple") {
     if (!Array.isArray(value)) return mismatch(graph, ref, path, projected_type(value));
     const results = node.items.map((item, index) => projected(graph, item, index < value.length ? value[index] as OrderedProjectedValue : MISSING, [...path, index], state, depth + 1));
     for (let index = node.items.length; index < value.length; index += 1) results.push(invalid([make_issue("TUPLE_INDEX_OUT_OF_RANGE", [...path, index], ref, undefined, undefined, { kind: "tuple-index-out-of-range" })]));
     return merge(results, state);
   }
-  if (node.kind === "projected-object") {
+  if (node.kind === /* @schema-node */ "projected-object") {
     if (!is_ordered_projected_object(value)) return mismatch(graph, ref, path, projected_type(value));
     const values = new Map(value.entries);
     const partial = value === state.partialObject;
@@ -177,11 +177,11 @@ function projected(graph: VerifiedCanonicalSchemaGraph, ref: number, value: Proj
     }
     return merge(results, state);
   }
-  if (node.kind === "projected-record") {
+  if (node.kind === /* @schema-node */ "projected-record") {
     if (!is_ordered_projected_object(value)) return mismatch(graph, ref, path, projected_type(value));
     return merge(value.entries.map(([key, child]) => projected(graph, node.value, child, [...path, key], state, depth + 1)), state);
   }
-  if (node.kind === "projected-string" || node.kind === "projected-number" || node.kind === "projected-boolean") {
+  if (node.kind === /* @schema-node */ "projected-string" || node.kind === /* @schema-node */ "projected-number" || node.kind === /* @schema-node */ "projected-boolean") {
     const expectedType = node.kind.slice("projected-".length);
     return typeof value === expectedType ? valid() : mismatch(graph, ref, path, projected_type(value));
   }
@@ -201,22 +201,22 @@ function discriminated_branch(graph: VerifiedCanonicalSchemaGraph, choices: read
     while (pending.length > 0) {
       if (!charge()) return undefined;
       const node = graph.nodes[pending.pop()!];
-      if (node?.kind === "projected-ref") pending.push(node.target);
-      else if (node?.kind === "projected-optional" || node?.kind === "projected-nullable" || node?.kind === "projected-refinement") pending.push(node.base);
-      else if (node?.kind === "projected-union") {
+      if (node?.kind === /* @schema-node */ "projected-ref") pending.push(node.target);
+      else if (node?.kind === /* @schema-node */ "projected-optional" || node?.kind === /* @schema-node */ "projected-nullable" || node?.kind === /* @schema-node */ "projected-refinement") pending.push(node.base);
+      else if (node?.kind === /* @schema-node */ "projected-union") {
         for (const choice of node.choices) {
           if (!charge()) return undefined;
           pending.push(choice);
         }
       }
-      else if (node?.kind === "projected-object") {
+      else if (node?.kind === /* @schema-node */ "projected-object") {
         let literal: CanonicalSchemaNode | undefined;
         for (const [name, child] of node.properties) {
           if (!charge()) return undefined;
           if (name === key) { literal = graph.nodes[child]; break; }
         }
         // Optional members and broader domains cannot establish this evidence.
-        if (literal?.kind !== "projected-literal" || literal.values.length !== 1 || typeof literal.values[0] !== "string") return undefined;
+        if (literal?.kind !== /* @schema-node */ "projected-literal" || literal.values.length !== 1 || typeof literal.values[0] !== "string") return undefined;
         values.add(literal.values[0]);
       } else return undefined;
     }
@@ -312,20 +312,20 @@ function primitive_token(value: HsonSemanticPrimitive): string {
 function document_item(graph: VerifiedCanonicalSchemaGraph, ref: number, value: HsonNode, path: readonly number[], state: EvaluationState, depth = 0): CanonicalGraphEvaluation {
   if (depth > state.limits.maxDepth || !step(state)) return resource(ref, path);
   const node = graph.nodes[ref];
-  if (node?.kind === "document-item-union") {
+  if (node?.kind === /* @schema-node */ "document-item-union") {
     if (!add_union_work(state, node.choices.length)) return resource(ref, path);
     const branches = node.choices.map((choice) => document_item(graph, choice, value, path, state, depth + 1));
     if (branches.some((branch) => branch.ok)) return valid();
     return document_union_failure(ref, node.choices, branches, path, "an allowed document item", describe_item(value));
   }
-  if (node?.kind === "document-text") return value.$_tag === STR_TAG && value.$_content.length === 1 && typeof value.$_content[0] === "string"
+  if (node?.kind === /* @schema-node */ "document-text") return value.$_tag === STR_TAG && value.$_content.length === 1 && typeof value.$_content[0] === "string"
     ? valid() : invalid([make_issue("TYPE_MISMATCH", path, ref, "text", describe_item(value), { kind: "type-mismatch" })]);
-  if (node?.kind === "document-any-item") return valid();
-  if (node?.kind !== "document-element") return invalid([make_issue("INVALID_SCHEMA", path, ref, "document item", node?.kind ?? "missing", { kind: "invalid-graph" })]);
+  if (node?.kind === /* @schema-node */ "document-any-item") return valid();
+  if (node?.kind !== /* @schema-node */ "document-element") return invalid([make_issue("INVALID_SCHEMA", path, ref, "document item", node?.kind ?? "missing", { kind: "invalid-graph" })]);
   if (!is_ordinary_element_node(value)) return invalid([make_issue("TYPE_MISMATCH", path, ref, "element", describe_item(value), { kind: "type-mismatch" })]);
   if (node.tag !== undefined && node.tag !== value.$_tag) return invalid([make_issue("INVALID_LITERAL", path, ref, JSON.stringify(node.tag), JSON.stringify(value.$_tag), { kind: "document-tag-mismatch" })]);
   const attrsResult = node.attrs === undefined ? valid() : document_attrs(graph, node.attrs, value.$_attrs ?? {}, path, state, depth + 1);
-  if (graph.nodes[node.content]?.kind === "document-broad-content") return attrsResult;
+  if (graph.nodes[node.content]?.kind === /* @schema-node */ "document-broad-content") return attrsResult;
   const children = logical_element_children(value);
   if (children === undefined) return invalid([make_issue("INVALID_SCHEMA", path, ref, "canonical logical content", "invalid content", { kind: "invalid-graph" })]);
   const contentResult = document_content(graph, node.content, children, path, state, depth + 1);
@@ -335,8 +335,8 @@ function document_item(graph: VerifiedCanonicalSchemaGraph, ref: number, value: 
 function document_attrs(graph: VerifiedCanonicalSchemaGraph, ref: number, input: unknown, path: readonly number[], state: EvaluationState, depth = 0): CanonicalGraphEvaluation {
   if (depth > state.limits.maxDepth || !step(state)) return resource(ref, path);
   const node = graph.nodes[ref];
-  if (node?.kind === "document-broad-content") return valid();
-  if (node?.kind !== "document-attrs") return invalid([make_issue("INVALID_SCHEMA", path, ref, "attrs", node?.kind ?? "missing", { kind: "invalid-graph" })]);
+  if (node?.kind === /* @schema-node */ "document-broad-content") return valid();
+  if (node?.kind !== /* @schema-node */ "document-attrs") return invalid([make_issue("INVALID_SCHEMA", path, ref, "attrs", node?.kind ?? "missing", { kind: "invalid-graph" })]);
   const attrs = decode_public_attrs(input);
   if (attrs === undefined) return invalid([make_issue("TYPE_MISMATCH", path, ref, "canonical attrs", "invalid attrs", { kind: "type-mismatch" })]);
   const rules = new Map(node.properties.map((prop) => [prop.name, prop] as const));
@@ -368,21 +368,21 @@ function document_attrs(graph: VerifiedCanonicalSchemaGraph, ref: number, input:
 function document_content(graph: VerifiedCanonicalSchemaGraph, ref: number, children: readonly HsonNode[], path: readonly number[], state: EvaluationState, depth = 0): CanonicalGraphEvaluation {
   if (depth > state.limits.maxDepth || children.length > state.limits.maxContentItems || !step(state)) return resource(ref, path);
   const node = graph.nodes[ref];
-  if (node?.kind === "document-broad-content") return valid();
-  if (node?.kind === "document-content-union") {
+  if (node?.kind === /* @schema-node */ "document-broad-content") return valid();
+  if (node?.kind === /* @schema-node */ "document-content-union") {
     if (!add_union_work(state, node.choices.length)) return resource(ref, path);
     const branches = node.choices.map((choice) => document_content(graph, choice, children, path, state, depth + 1));
     if (branches.some((branch) => branch.ok)) return valid();
     return document_union_failure(ref, node.choices, branches, path, "an allowed complete content layout", `content length ${children.length}`);
   }
-  if (node?.kind === "document-repeat") {
+  if (node?.kind === /* @schema-node */ "document-repeat") {
     if (node.count !== undefined && children.length !== node.count) {
       const short = children.length < node.count;
       return invalid([make_issue(short ? "MISSING_REQUIRED" : "TUPLE_INDEX_OUT_OF_RANGE", short ? [...path, children.length] : path, ref, `length ${node.count}`, `length ${children.length}`, { kind: short ? "missing-required" : "tuple-index-out-of-range" })]);
     }
     return merge(children.map((child, index) => document_item(graph, node.item, child, [...path, index], state, depth + 1)), state);
   }
-  if (node?.kind !== "document-sequence") return invalid([make_issue("INVALID_SCHEMA", path, ref, "document content", node?.kind ?? "missing", { kind: "invalid-graph" })]);
+  if (node?.kind !== /* @schema-node */ "document-sequence") return invalid([make_issue("INVALID_SCHEMA", path, ref, "document content", node?.kind ?? "missing", { kind: "invalid-graph" })]);
   if (children.length !== node.items.length) {
     const short = children.length < node.items.length;
     return invalid([make_issue(short ? "MISSING_REQUIRED" : "TUPLE_INDEX_OUT_OF_RANGE", short ? [...path, children.length] : path, ref, `length ${node.items.length}`, `length ${children.length}`, { kind: short ? "missing-required" : "tuple-index-out-of-range" })]);
@@ -424,17 +424,17 @@ function projected_label(graph: VerifiedCanonicalSchemaGraph, ref: number): stri
       if (label !== undefined) labels.push(label);
       else if (active.has(task.ref)) labels.push("recurse");
       else if (!node) labels.push("invalid schema");
-      else if (node.kind === "projected-literal") labels.push(node.values.map(emit_ordered_json).join(" | "));
-      else if (node.kind === "projected-refinement") labels.push(node.label ?? "constraint");
-      else if (node.kind === "projected-union" || node.kind === "projected-ref" || node.kind === "projected-optional" || node.kind === "projected-nullable") {
+      else if (node.kind === /* @schema-node */ "projected-literal") labels.push(node.values.map(emit_ordered_json).join(" | "));
+      else if (node.kind === /* @schema-node */ "projected-refinement") labels.push(node.label ?? "constraint");
+      else if (node.kind === /* @schema-node */ "projected-union" || node.kind === /* @schema-node */ "projected-ref" || node.kind === /* @schema-node */ "projected-optional" || node.kind === /* @schema-node */ "projected-nullable") {
         active.add(task.ref);
         work.push({ kind: "leave", ref: task.ref });
-        if (node.kind === "projected-union") {
+        if (node.kind === /* @schema-node */ "projected-union") {
           work.push({ kind: "join", start: labels.length });
           for (const choice of node.choices.slice().reverse()) work.push({ kind: "visit", ref: choice });
         } else {
-          if (node.kind === "projected-nullable") work.push({ kind: "nullable" });
-          work.push({ kind: "visit", ref: node.kind === "projected-ref" ? node.target : node.base });
+          if (node.kind === /* @schema-node */ "projected-nullable") work.push({ kind: "nullable" });
+          work.push({ kind: "visit", ref: node.kind === /* @schema-node */ "projected-ref" ? node.target : node.base });
         }
       } else labels.push(projectedNames[node.kind] ?? node.kind);
     }
@@ -447,17 +447,17 @@ function mismatch(graph: VerifiedCanonicalSchemaGraph, ref: number, path: LivePa
 }
 
 function refinement_matches(rule: CanonicalRefinementRule, value: OrderedProjectedValue): boolean {
-  if (rule.kind === "number-lower-bound") return typeof value === "number" && (rule.inclusive ? value >= rule.value : value > rule.value);
-  if (rule.kind === "number-upper-bound") return typeof value === "number" && (rule.inclusive ? value <= rule.value : value < rule.value);
-  if (rule.kind === "integer") return typeof value === "number" && Number.isInteger(value);
-  if (rule.kind === "string-length") return typeof value === "string" && within(Array.from(value).length, rule.minimum, rule.maximum);
-  if (rule.kind === "string-pattern") return typeof value === "string" && (rule.mode === "full" ? value === rule.pattern : rule.mode === "prefix" ? value.startsWith(rule.pattern) : rule.mode === "suffix" ? value.endsWith(rule.pattern) : value.includes(rule.pattern));
-  if (rule.kind === "string-repertoire") return typeof value === "string" && first_repertoire_failure(rule.repertoire, value) === undefined;
-  if (rule.kind === "collection-length") {
+  if (rule.kind === /* @schema-refinement */ "number-lower-bound") return typeof value === "number" && (rule.inclusive ? value >= rule.value : value > rule.value);
+  if (rule.kind === /* @schema-refinement */ "number-upper-bound") return typeof value === "number" && (rule.inclusive ? value <= rule.value : value < rule.value);
+  if (rule.kind === /* @schema-refinement */ "integer") return typeof value === "number" && Number.isInteger(value);
+  if (rule.kind === /* @schema-refinement */ "string-length") return typeof value === "string" && within(Array.from(value).length, rule.minimum, rule.maximum);
+  if (rule.kind === /* @schema-refinement */ "string-pattern") return typeof value === "string" && (rule.mode === "full" ? value === rule.pattern : rule.mode === "prefix" ? value.startsWith(rule.pattern) : rule.mode === "suffix" ? value.endsWith(rule.pattern) : value.includes(rule.pattern));
+  if (rule.kind === /* @schema-refinement */ "string-repertoire") return typeof value === "string" && first_repertoire_failure(rule.repertoire, value) === undefined;
+  if (rule.kind === /* @schema-refinement */ "collection-length") {
     const length = Array.isArray(value) ? value.length : is_ordered_projected_object(value) ? value.entries.length : -1;
     return length >= 0 && within(length, rule.minimum, rule.maximum);
   }
-  if (rule.kind === "array-unique") return Array.isArray(value) && value.every((item, index) => value.slice(0, index).every((prior) => !ordered_projected_value_equal(prior, item)));
+  if (rule.kind === /* @schema-refinement */ "array-unique") return Array.isArray(value) && value.every((item, index) => value.slice(0, index).every((prior) => !ordered_projected_value_equal(prior, item)));
   return false;
 }
 
@@ -479,8 +479,8 @@ function unwrap(graph: VerifiedCanonicalSchemaGraph, ref: number): number {
   while (!seen.has(ref)) {
     seen.add(ref);
     const node = graph.nodes[ref];
-    if (node?.kind === "projected-ref") ref = node.target;
-    else if (node?.kind === "projected-optional" || node?.kind === "projected-nullable" || node?.kind === "projected-refinement") ref = node.base;
+    if (node?.kind === /* @schema-node */ "projected-ref") ref = node.target;
+    else if (node?.kind === /* @schema-node */ "projected-optional" || node?.kind === /* @schema-node */ "projected-nullable" || node?.kind === /* @schema-node */ "projected-refinement") ref = node.base;
     else break;
   }
   return ref;

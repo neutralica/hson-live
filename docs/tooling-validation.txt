@@ -117,16 +117,34 @@ default export is the deployment's keyed Locus Library definitions:
 
     HSON_P14_M7_CANDIDATE=1 HSON_P14_SCHEMA_DEFINITIONS=./deployment/definitions.mjs npm run build
 
+When the deployment's rule programs are public release material, opt in to
+embedding the qualified Schema images:
+
+    HSON_P14_M7_CANDIDATE=1 HSON_P14_SCHEMA_IMAGES=1 HSON_P14_SCHEMA_DEFINITIONS=./deployment/definitions.mjs npm run build
+
 The module runs as build code. Use the same installed HSON instance for its
 Schema handles and for the build. The build admits those Library definitions
-through Locus, derives pins for the custom Document Schemas, and emits the
-existing asset-bound pin manifest. Built-in Document rules already have a
-qualified association. A deployment that supplies HSON_P14_SCHEMA_PINS may
-continue to use that manifest input. Select one input.
+through Locus and derives the custom Document pins. For an image build, it
+fully qualifies the built-in and custom rule programs before embedding
+their immutable graphs. The existing asset-bound manifest binds authored
+definitions and program digests to their Libraries. The served module
+checks offered terms within limits derived from the installed programs and
+evaluates incoming Document and Event values with the existing limits.
+The image build removes evaluator cases excluded by its installed graphs.
 
-Delivery still requires the explicit host opt-in and checks each active
-Document binding, authored definition and governing rule digest. Existing
-ordinary delivery covers contracts outside the qualified deployment.
+Treat every enrolled rule program, including its literals and metadata, as
+public release material. Every recipient of the immutable asset gets the
+same programs across Libraries. Use the pins manifest for deployments that
+keep custom rule programs out of the shared asset. Definitions that exceed
+the closed program envelope continue to use ordinary delivery.
+
+An image build without definitions embeds only the built-in programs.
+The definitions-to-pins build and HSON_P14_SCHEMA_PINS input continue to
+qualify the offered program at admission. Select one input and combine
+images only with definitions. Delivery still requires the explicit host
+opt-in and checks the compiler, active Document binding, authored definition
+and governing rule digest. Existing ordinary delivery covers contracts
+outside the qualified deployment.
 
 Separate qualification responsibilities
 

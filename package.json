@@ -7,6 +7,7 @@
     "src",
     "scripts/build-hson-schema-cli.mjs",
     "scripts/hosted-bootstrap-build.mjs",
+    "scripts/closed-schema-images.mjs",
     "scripts/hson-schema.mts",
     "tsconfig.json",
     "README.md",

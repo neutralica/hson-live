@@ -254,11 +254,11 @@ await check("tooling identity follows transitive implementation, build inputs an
   mkdirSync(join(tooling, "scripts"), { recursive: true });
   cpSync(join(root, "src"), join(tooling, "src"), { recursive: true });
   cpSync(join(root, "dist"), join(tooling, "dist"), { recursive: true });
-  for (const file of ["scripts/hson-schema.mts", "scripts/build-hson-schema-cli.mjs", "scripts/hosted-bootstrap-build.mjs", "tsconfig.json"]) cpSync(join(root, file), join(tooling, file));
+  for (const file of ["scripts/hson-schema.mts", "scripts/build-hson-schema-cli.mjs", "scripts/hosted-bootstrap-build.mjs", "scripts/closed-schema-images.mjs", "tsconfig.json"]) cpSync(join(root, file), join(tooling, file));
   const current = schema_tooling_fingerprint(tooling);
   assert.equal(current, schema_tooling_fingerprint(root), "installation path does not affect identity");
   assert.equal(current, schema_tooling_fingerprint(tooling));
-  for (const file of ["src/internal/hson-schema/compiler.ts", "src/internal/canonical-schema/verify.ts", "dist/internal/hson-schema/compiler.js", "scripts/hson-schema.mts", "scripts/build-hson-schema-cli.mjs", "tsconfig.json"]) {
+  for (const file of ["src/internal/hson-schema/compiler.ts", "src/internal/canonical-schema/verify.ts", "dist/internal/hson-schema/compiler.js", "scripts/hson-schema.mts", "scripts/build-hson-schema-cli.mjs", "scripts/closed-schema-images.mjs", "tsconfig.json"]) {
     const path = join(tooling, file), before = readFileSync(path);
     writeFileSync(path, Buffer.concat([before, Buffer.from("\n// tooling edit\n")]));
     assert.notEqual(schema_tooling_fingerprint(tooling), current, file);
