@@ -28,8 +28,18 @@ export const htmlXmlTrusted: ReadonlyArray<readonly [string, HsonNode]> = [
     root(elem({ ...named("main", elem(str("ok"))), $_attrs: { "data-note": "<!DOCTYPE html> hson:quid" } }))],
   ['<main><![CDATA[<p hson:quid="literal"/> <!DOCTYPE html>]]></main>',
     root(elem(named("main", elem(str('<p hson:quid="literal"/> <!DOCTYPE html>')))))],
+  ['<svg xmlns:x="urn:x"><x:g x:data="valid"/></svg><article>suffix</article>',
+    root(elem(
+      { ...named("svg", elem({ ...named("x:g"), $_attrs: { "x:data": "valid" } })), $_attrs: { "xmlns:x": "urn:x" } },
+      named("article", elem(str("suffix"))),
+    ))],
   ['<parsererror xmlns="http://www.w3.org/1999/xhtml">authored</parsererror>',
     root(elem({ ...named("parsererror", elem(str("authored"))), $_attrs: { xmlns: "http://www.w3.org/1999/xhtml" } }))],
+  ['<parsererror xmlns="http://www.mozilla.org/newlayout/xml/parsererror.xml">authored</parsererror><article>suffix</article>',
+    root(elem(
+      { ...named("parsererror", elem(str("authored"))), $_attrs: { xmlns: "http://www.mozilla.org/newlayout/xml/parsererror.xml" } },
+      named("article", elem(str("suffix"))),
+    ))],
 ];
 
 export const htmlXmlRejected = [
@@ -40,6 +50,13 @@ export const htmlXmlRejected = [
   "<p>&unknownEntity;</p>",
   "<p>&#0;</p>",
   "<svg><x:g/></svg>",
+  "<svg><x:g/></svg><article>suffix</article>",
+  '<svg><g x:id="unbound"/></svg><article>suffix</article>',
+  '<svg><g xmlns:x="urn:x"><x:path/></g><x:circle/></svg><article>suffix</article>',
+  '<svg xmlns:x="urn:x"><x:g:child/></svg><article>suffix</article>',
+  '<svg xmlns:x="urn:x"><x:g></x:g extra></svg><article>suffix</article>',
+  '<svg xmlns:x="urn:x"><x:g></x:g/></svg><article>suffix</article>',
+  '<svg xmlns:x=""><x:g/></svg><article>suffix</article>',
   '<svg xmlns:x="urn:x" xmlns:y="urn:x" x:id="a" y:id="b"/>',
   '<svg xmlns="urn:one" xmlns="urn:two"/>',
   '<svg xmlns:bad="http://www.w3.org/XML/1998/namespac&#101;"/>',
@@ -58,10 +75,44 @@ export const htmlXmlRejectedIdentity = [
 ] as const;
 
 export const htmlXmlUntrusted: ReadonlyArray<readonly [string, HsonNode]> = [
+  ['<svg xmlns:x="urn:x"><x:g x:data="valid"/></svg><article>suffix</article>',
+    root(elem(named("article", elem(str("suffix")))))],
+  ['<parsererror xmlns="http://www.mozilla.org/newlayout/xml/parsererror.xml">authored</parsererror><article>suffix</article>',
+    root(elem(named("article", elem(str("suffix")))))],
   ['<p><div id="kept">kept</div></p>',
     root(elem(named("p", elem({ ...named("div", elem(str("kept"))), $_attrs: { id: "kept" } }))))],
   ['<svg><g/></svg><article id="safe"><a href="java&#x73;cript:unsafe" target="_blank">kept</a></article>',
     root(elem({ ...named("article", elem({
       ...named("a", elem(str("kept"))), $_attrs: { rel: "noopener noreferrer", target: "_blank" },
     })), $_attrs: { id: "safe" } }))],
+];
+
+export const htmlAttributeRoundTrips: readonly (readonly [sourceType: "hson" | "html", source: string, complete: HsonNode])[] = [
+  ["hson", '<button title="" class="" data-status="ready"/>',
+    elem({ ...named("button"), $_attrs: { title: "", class: "", "data-status": "ready" } })],
+  ["hson", '<input disabled="" value=""/>',
+    elem({ ...named("input"), $_attrs: { disabled: "", value: "" } })],
+  ["html", '<input value=" " disabled/>',
+    elem({ ...named("input"), $_attrs: { value: "", disabled: "disabled" } })],
+  ["html", '<button title="" data-empty="" disabled/>',
+    elem({ ...named("button"), $_attrs: { title: "title", "data-empty": "data-empty", disabled: "disabled" } })],
+  ["html", '<article a:b=" " style=""/>',
+    elem({ ...named("article"), $_attrs: { "a:b": "", style: "" } })],
+  ["html", '<svg><g title=""/></svg>',
+    elem(named("svg", elem({ ...named("g"), $_attrs: { title: "" } })))],
+  ["html", '<svg><foreignObject><p title=" "/></foreignObject></svg>',
+    elem(named("svg", elem(named("foreignObject", elem({ ...named("p"), $_attrs: { title: "" } })))))],
+  ["html", '<g xmlns="http://www.w3.org/2000/svg"><path title=""/><foreignObject><p title=" " disabled/></foreignObject></g>',
+    elem({ ...named("g", elem(
+      { ...named("path"), $_attrs: { title: "" } },
+      named("foreignObject", elem({ ...named("p"), $_attrs: { title: "", disabled: "disabled" } })),
+    )), $_attrs: { xmlns: "http://www.w3.org/2000/svg" } })],
+  ["html", '<s:g xmlns:s="http://www.w3.org/2000/svg"><path title="" class=""/></s:g>',
+    elem({ ...named("s:g", elem({ ...named("path"), $_attrs: { title: "", class: "" } })),
+      $_attrs: { "xmlns:s": "http://www.w3.org/2000/svg" } })],
+  ["html", '<main xmlns:p="urn:p"><p:node title="" p:value=""/><p p:value="" title=" "/></main>',
+    elem({ ...named("main", elem(
+      { ...named("p:node"), $_attrs: { title: "", "p:value": "" } },
+      { ...named("p"), $_attrs: { title: "", "p:value": "" } },
+    )), $_attrs: { "xmlns:p": "urn:p" } })],
 ];

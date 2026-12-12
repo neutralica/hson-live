@@ -2477,7 +2477,6 @@ interface LiveMapPathHandleBase<TValue = JsonValue | undefined, TRead = TValue> 
   feed: (listener: LiveMapFeedListener) => LiveMapDisposer;
   /** Observe future canonical value changes and explicit snapshot replacement. */
   watch: (listener: (next: TRead) => void) => LiveMapDisposer;
-  linkTo: (target: LiveMapPathHandleBase) => LiveMapDisposer;
 }
 
 type LiveMapCanonicalShape<TValue> =

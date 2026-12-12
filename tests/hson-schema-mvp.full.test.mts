@@ -416,6 +416,21 @@ check("refinement grammar rejects illegal domains and malformed operands", () =>
     'x <string <alphabet ["a"]>>', 'x <string <alphabet <exact "a">>>', 'x <string <alphabet "abca">>',
   ]) assert.equal(compile(body).ok, false, body);
 });
+check("tuple unique produces one located diagnostic without affecting array unique", () => {
+  for (const value of [true, false]) {
+    const source = `<schema "hson:schema" type "data" root <tuple <content ["string"] unique ${value}>>>`;
+    const result = compile_portable_schema_definition(source);
+    assert.equal(result.ok, false);
+    if (result.ok) return;
+    assert.equal(result.issues.length, 1);
+    const [issue] = result.issues;
+    assert.equal(issue?.code, "UNKNOWN_SCHEMA_MEMBER");
+    assert.deepEqual(issue?.path, ["root", "tuple", "unique"]);
+    assert.equal(source.slice(issue?.range?.start, issue?.range?.end), String(value));
+  }
+  assert.equal(compile('x <tuple <content ["string"] len 1>>').ok, true);
+  assert.equal(compile('x <array <content "string" unique true>>').ok, true);
+});
 check("duplicate refinement members fail in the Hson parser", () => {
   assert.throws(() => compile('x <number <min 0 min 1>>'), /duplicate/);
   assert.throws(() => compile('x <string <alphabet "abc" alphabet "def">>'), /duplicate/);

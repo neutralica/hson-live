@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { lookup_document_quad_internal } from "../src/api/livemap/livemap.document.quad.ts";
 import { Hson, hsonLiveMap } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { create_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.ts";
@@ -38,7 +39,7 @@ test("typed unpacking forwards a maintained Query and ordinary arguments remain 
   const { map, page, state } = fixture();
   assert.equal(page.hson().match(/initial/g)?.length, 3);
   assert.match(page.hson(), /Score 0 \/ 0/);
-  const shell = page.q("shell");
+  const shell = lookup_document_quad_internal(page, "shell");
   assert.ok(shell);
   const identity = shell.quid;
   const commit = map.batch(writer => {
@@ -46,7 +47,7 @@ test("typed unpacking forwards a maintained Query and ordinary arguments remain 
     writer.data.must("scoreboard").at(["points"]).set(-0);
   });
   assert.equal(commit.rev, 1);
-  assert.equal(page.q("shell")?.quid, identity);
+  assert.equal(lookup_document_quad_internal(page, "shell")?.quid, identity);
   assert.equal(page.hson().match(/changed/g)?.length, 2);
   assert.equal(page.hson().match(/initial/g)?.length, 1);
   assert.match(page.hson(), /Score -0 \/ -0/);

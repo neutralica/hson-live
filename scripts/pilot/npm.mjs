@@ -37,9 +37,12 @@ for (const path of ["LICENSE", "licenses/federicocarboni-saxe.txt"]) {
 assert.deepEqual(member("LICENSE"), await readFile(join(project, "LICENSE")));
 assert.deepEqual(member("licenses/federicocarboni-saxe.txt"),
   await readFile(join(project, "node_modules/@federicocarboni/saxe/LICENSE")));
-const asset = "dist/hosted-document.js";
-const packed = member(asset);
-assert.equal(hash(packed), await digest(join(project, asset)), "shipped hosted module differs from reviewed build");
+const publicAsset = "dist/hosted-document.js";
+const ordinaryAsset = "dist/hosted-document-ordinary.js";
+const packed = member(publicAsset);
+const ordinary = member(ordinaryAsset);
+assert.equal(hash(packed), await digest(join(project, publicAsset)), "shipped public bootstrap differs from reviewed build");
+assert.equal(hash(ordinary), await digest(join(project, ordinaryAsset)), "shipped ordinary bootstrap differs from reviewed build");
 
 const directory = await mkdtemp(join(tmpdir(), "hson-m07-npm-"));
 let result;
@@ -64,6 +67,9 @@ try {
   const env = { ...process.env };
   delete env.NODE_PATH;
   delete env.NODE_OPTIONS;
+  // This installed witness runs the ordinary delivery profile.
+  delete env.HSON_P14_M7_CANDIDATE;
+  delete env.HSON_P14_SCHEMA_IMAGES;
   delete env.npm_config_local_prefix;
   env.npm_config_userconfig = join(directory, "user.npmrc");
   env.npm_config_globalconfig = join(directory, "global.npmrc");
@@ -72,7 +78,8 @@ try {
   run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--install-strategy=nested", ...(cache ? ["--offline"] : [])], options);
   const installed = join(directory, "node_modules/hson-live");
   assert.ok((await lstat(installed)).isDirectory(), "consumer must use an installed package");
-  assert.equal(await digest(join(installed, asset)), hash(packed));
+  assert.equal(await digest(join(installed, publicAsset)), hash(packed), "installed public bootstrap differs from archive");
+  assert.equal(await digest(join(installed, ordinaryAsset)), hash(ordinary), "installed ordinary bootstrap differs from archive");
   await copyFile(join(project, "tests/pilot/public.mjs"), join(directory, "public.mjs"));
   for (const file of ["consumer.ts", "tsconfig.json", "npm-installed.mjs"]) {
     await copyFile(join(project, "tests/pilot", file), join(directory, file));
@@ -83,10 +90,10 @@ try {
   // The installed-side module uses the package's own dependencies and browser
   // entry. The producer owns the unrelated CDP driver and Chrome profile.
   const { qualifyInstalledBrowser } = await import("../../tests/pilot/npm-browser.mjs");
-  const browser = await qualifyInstalledBrowser(directory, env, packed);
+  const browser = await qualifyInstalledBrowser(directory, env, { ordinary, publicBootstrap: packed });
   assert.equal(await digest(archive), sha256, "archive changed during npm qualification");
   result = { scope: "m07-npm-v1", status: "passed", sha256, bytes: (await lstat(archive)).size,
-    moduleSha256: hash(packed), files: files.length, browser };
+    moduleSha256: hash(packed), ordinaryModuleSha256: hash(ordinary), files: files.length, browser };
 } finally {
   await rm(directory, { recursive: true, force: true, maxRetries: 4 });
 }

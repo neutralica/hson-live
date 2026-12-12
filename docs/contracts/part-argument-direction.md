@@ -69,10 +69,12 @@ Explicit scalar declarations use the same direction:
 <hson-part at=components/card title:str="Hello" count:num="1.25e2"/>
 ```
 
-A `:str` operand accepts quoted text, a whole reference resolving to a string,
-or quoted interpolation of existing primitive values. A whole reference keeps
-its type; use mixed text explicitly if the desired result is text. To author
-literal placeholder-looking text in `:str`, escape its opening sigil using
+A `:str` operand accepts quoted text, a bare reference resolving to a string,
+or quoted interpolation of existing primitive values. A bare `text:str=^{d.value}`
+keeps the referenced value's type. The quoted `text:str="^{d.value}"` renders
+a primitive as text even when the reference fills the entire quoted value.
+Both spellings refuse an object. To author literal placeholder-looking text in
+`:str`, escape its opening sigil using
 the usual Hson string escape (for example, `"\u0025{title}"`). A string passed
 to `.write()` is literal, including any placeholder-looking characters.
 JavaScript template substitutions cannot form Part references across a
@@ -80,7 +82,7 @@ substitution boundary. Author the full reference in a single literal fragment.
 
 A `:num` operand accepts a quoted JSON number or a whole reference resolving
 to a finite JavaScript number. Fraction and exponent spellings are supported;
-negative zero survives binding and forwarding and displays as `0` in text.
+negative zero survives binding and forwarding and displays as `-0` in text.
 Partial interpolation, nonfinite values, and strings obtained through lookups
 do not qualify as numbers. Ordinary literal attributes still require quotes.
 `.write({ title: "Hello", count: 125 })` checks the JavaScript types and emits

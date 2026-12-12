@@ -8,7 +8,7 @@ import { decode_part_string_sigils } from "./part-scalar-source.js";
 
 export type EventRange = Readonly<{ start: number; end: number }>;
 export type EventSourceRole =
-  | "head" | "structural" | "outcomeOpen" | "outcomeClose" | "declarationClose" | "selectorDomain" | "selectorName" | "destinationDomain" | "action"
+  | "head" | "structural" | "declarationClose" | "selectorDomain" | "selectorName" | "destinationDomain" | "action"
   | "option" | "argument" | "qualifier" | "assignment" | "separator"
   | "nativeRoot" | "nativeProperty" | "operation" | "field"
   | "localSigil" | "incomingSigil" | "referenceRoot" | "referencePath" | "referencePunctuation" | "referenceSeparator" | "referenceBracket" | "referenceOptional"
@@ -36,8 +36,7 @@ type ReferenceSlot = Readonly<{
 }>;
 export type EventCompletionSlot =
   | Readonly<{ kind: "head"; range: EventRange; hasOpener: boolean }>
-  | Readonly<{ kind: "outcome" | "outcomeClose" | "declarationClose"; range: EventRange }>
-  | Readonly<{ kind: "header"; range: EventRange; item?: Header; outcome?: "missing" | "outer-present" }>
+  | Readonly<{ kind: "header"; range: EventRange; item?: Header; missingClose?: true }>
   | Readonly<{ kind: "operand"; range: EventRange; operand: Operand; reference?: ReferenceSlot }>;
 
 export type EventAuthoringObservation = Readonly<{
@@ -59,11 +58,9 @@ export class EventAuthoringObserver {
   private readonly operands: Operand[] = [];
   private readonly comments: EventRange[] = [];
   private readonly headerGaps: EventRange[] = [];
-  private readonly closers: { kind: "outcomeClose" | "declarationClose"; range: EventRange }[] = [];
   private headRange: EventRange | undefined;
   private headHasOpener = false;
-  private headerEnd: number | undefined;
-  private outcome: "missing" | "outer-present" | undefined;
+  private missingCloseAt: number | undefined;
 
   constructor(private readonly source: string, private readonly cursor?: number) {}
 
@@ -129,13 +126,8 @@ export class EventAuthoringObserver {
     if (start < end) this.headerGaps.push({ start, end });
   }
 
-  public endHeader(at: number, outcome?: "missing" | "outer-present"): void {
-    this.headerEnd = at;
-    this.outcome = outcome;
-  }
-
-  public closer(kind: "outcomeClose" | "declarationClose", start: number, end: number): void {
-    this.closers.push({ kind, range: { start, end } });
+  public missingClose(at: number): void {
+    this.missingCloseAt = at;
   }
 
   public operand(qualifier: EventArgumentQualifier, form: Operand["form"], start: number, end: number,
@@ -162,24 +154,22 @@ export class EventAuthoringObserver {
         const completedItem = item === undefined || AUTHORED_EVENT_FLAGS.has(item.raw) || AUTHORED_EVENT_NAMES.has(item.raw)
           || event_destination_domain(item.raw) !== undefined && !item.raw.endsWith(":");
         if (gap !== undefined && (gap.start < cursor || completedItem)) {
-          slot = { kind: "header", range: { start: cursor, end: cursor },
-            outcome: cursor === this.headerEnd ? this.outcome : undefined };
+          slot = { kind: "header", range: { start: cursor, end: cursor } };
         } else if (item !== undefined) {
-          slot = { kind: "header", range: item, item,
-            outcome: cursor === this.headerEnd && cursor === item.end ? this.outcome : undefined };
+          slot = { kind: "header", range: item, item };
         }
       }
-      if (slot === undefined && this.outcome !== undefined && cursor === this.headerEnd && this.outcome === "outer-present") {
-        slot = { kind: "outcome", range: { start: cursor, end: cursor } };
+      if (cursor === this.missingCloseAt) {
+        if (slot?.kind === "header") slot = { ...slot, missingClose: true };
+        else if (slot === undefined) slot = { kind: "header", range: { start: cursor, end: cursor }, missingClose: true };
       }
-      const closer = this.closers.find(({ range }) => range.start <= cursor && cursor <= range.end);
-      if (closer !== undefined) slot = { kind: closer.kind, range: { start: cursor, end: cursor } };
     }
     for (const operand of this.operands) {
       const reference = operand.form === "quoted" || operand.form === "bare" ? this.observeReferenceOperand(operand, family) : undefined;
       if (editable && operand.bounded && operand.start <= cursor && cursor <= operand.end
         && !(cursor === operand.end && (operand.closed
-          || slot?.kind === "header" && slot.item === undefined && (reference?.part?.checkpoint?.complete || reference?.operation?.complete)))) {
+          || slot?.kind === "header" && slot.item === undefined && (reference?.part?.checkpoint?.complete || reference?.operation?.complete
+            || slot.missingClose && reference?.part?.parsed !== undefined)))) {
         slot = { kind: "operand", range: operand, operand, reference };
       }
     }

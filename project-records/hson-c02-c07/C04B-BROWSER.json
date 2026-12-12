@@ -1,0 +1,304 @@
+{
+  "browser": "Chrome/159.0.8154.58",
+  "baseline": [
+    {
+      "closed": false,
+      "operation": "direct",
+      "predecessor": 3,
+      "revision": 4,
+      "native": {
+        "connected": false,
+        "sectionConnected": true,
+        "siblingRetained": true,
+        "siblingPresent": true,
+        "concealed": false,
+        "css": true,
+        "releasedListeners": 0
+      },
+      "sessions": 1,
+      "invocations": 1
+    },
+    {
+      "closed": true,
+      "operation": "direct",
+      "predecessor": 3,
+      "revision": 4,
+      "native": {
+        "connected": true,
+        "sectionConnected": true,
+        "siblingRetained": true,
+        "siblingPresent": true,
+        "concealed": true,
+        "css": true,
+        "phase": "failed",
+        "accepted": 4,
+        "realized": 3,
+        "peers": 0,
+        "events": 0,
+        "releasedListeners": 1,
+        "errors": [
+          "unowned native removal",
+          "unowned native removal"
+        ]
+      },
+      "sessions": 0,
+      "invocations": 1
+    },
+    {
+      "closed": true,
+      "operation": "ancestor",
+      "predecessor": 3,
+      "revision": 4,
+      "native": {
+        "connected": true,
+        "sectionConnected": true,
+        "siblingRetained": true,
+        "siblingPresent": true,
+        "concealed": true,
+        "css": true,
+        "phase": "failed",
+        "accepted": 4,
+        "realized": 3,
+        "peers": 0,
+        "events": 0,
+        "releasedListeners": 1,
+        "errors": [
+          "unowned native removal",
+          "unowned native removal"
+        ]
+      },
+      "sessions": 0,
+      "invocations": 1
+    },
+    {
+      "closed": true,
+      "operation": "input-control",
+      "predecessor": 3,
+      "revision": 4,
+      "native": {
+        "connected": false,
+        "sectionConnected": false,
+        "siblingRetained": true,
+        "siblingPresent": true,
+        "concealed": false,
+        "css": true,
+        "phase": "ready",
+        "accepted": 4,
+        "realized": 4,
+        "peers": 8,
+        "events": 1,
+        "releasedListeners": 0,
+        "errors": []
+      },
+      "sessions": 1,
+      "invocations": 1
+    },
+    {
+      "closed": true,
+      "operation": "recover",
+      "predecessor": 3,
+      "revision": 4,
+      "native": {
+        "connected": true,
+        "sectionConnected": true,
+        "siblingRetained": true,
+        "siblingPresent": true,
+        "concealed": true,
+        "css": true,
+        "phase": "failed",
+        "accepted": 4,
+        "realized": 3,
+        "peers": 0,
+        "events": 0,
+        "releasedListeners": 1,
+        "restoredDraft": false,
+        "errors": [
+          "unowned native removal",
+          "unowned native removal"
+        ]
+      },
+      "sessions": 0,
+      "invocations": 1
+    },
+    {
+      "closed": true,
+      "operation": "withdraw",
+      "predecessor": 3,
+      "revision": 3,
+      "native": {
+        "connected": true,
+        "sectionConnected": true,
+        "siblingRetained": false,
+        "siblingPresent": false,
+        "concealed": true,
+        "css": false,
+        "phase": "withdrawn",
+        "accepted": 3,
+        "realized": null,
+        "peers": 0,
+        "events": 0,
+        "releasedListeners": 1,
+        "errors": [
+          "LOCUS_SYNC_GRANT_CHANGED",
+          "Document withdrawal did not finish.",
+          "Document withdrawal did not finish."
+        ]
+      },
+      "sessions": 0,
+      "invocations": 1
+    }
+  ],
+  "candidate": [
+    {
+      "closed": false,
+      "operation": "direct",
+      "predecessor": 3,
+      "revision": 4,
+      "native": {
+        "connected": false,
+        "sectionConnected": true,
+        "siblingRetained": true,
+        "siblingPresent": true,
+        "concealed": false,
+        "css": true,
+        "releasedListeners": 0
+      },
+      "sessions": 1,
+      "invocations": 1
+    },
+    {
+      "closed": true,
+      "operation": "direct",
+      "predecessor": 3,
+      "revision": 4,
+      "native": {
+        "connected": false,
+        "sectionConnected": true,
+        "siblingRetained": true,
+        "siblingPresent": true,
+        "concealed": false,
+        "css": true,
+        "phase": "ready",
+        "accepted": 4,
+        "realized": 4,
+        "peers": 9,
+        "events": 1,
+        "releasedListeners": 0,
+        "errors": []
+      },
+      "sessions": 1,
+      "invocations": 1
+    },
+    {
+      "closed": true,
+      "operation": "ancestor",
+      "predecessor": 3,
+      "revision": 4,
+      "native": {
+        "connected": false,
+        "sectionConnected": false,
+        "siblingRetained": true,
+        "siblingPresent": true,
+        "concealed": false,
+        "css": true,
+        "phase": "ready",
+        "accepted": 4,
+        "realized": 4,
+        "peers": 8,
+        "events": 1,
+        "releasedListeners": 0,
+        "errors": []
+      },
+      "sessions": 1,
+      "invocations": 1
+    },
+    {
+      "closed": true,
+      "operation": "input-control",
+      "predecessor": 3,
+      "revision": 4,
+      "native": {
+        "connected": false,
+        "sectionConnected": false,
+        "siblingRetained": true,
+        "siblingPresent": true,
+        "concealed": false,
+        "css": true,
+        "phase": "ready",
+        "accepted": 4,
+        "realized": 4,
+        "peers": 8,
+        "events": 1,
+        "releasedListeners": 0,
+        "errors": []
+      },
+      "sessions": 1,
+      "invocations": 1
+    },
+    {
+      "closed": true,
+      "operation": "recover",
+      "predecessor": 3,
+      "revision": 4,
+      "native": {
+        "connected": false,
+        "sectionConnected": false,
+        "siblingRetained": false,
+        "siblingPresent": true,
+        "concealed": false,
+        "css": true,
+        "phase": "ready",
+        "accepted": 4,
+        "realized": 4,
+        "peers": 9,
+        "events": 1,
+        "releasedListeners": 0,
+        "restoredDraft": true,
+        "errors": [
+          "native removal interrupted after write"
+        ]
+      },
+      "sessions": 1,
+      "invocations": 1
+    },
+    {
+      "closed": true,
+      "operation": "withdraw",
+      "predecessor": 3,
+      "revision": 3,
+      "native": {
+        "connected": false,
+        "sectionConnected": false,
+        "siblingRetained": false,
+        "siblingPresent": false,
+        "concealed": false,
+        "css": false,
+        "phase": "withdrawn",
+        "accepted": 3,
+        "realized": null,
+        "peers": 0,
+        "events": 0,
+        "releasedListeners": 1,
+        "errors": [
+          "LOCUS_SYNC_GRANT_CHANGED"
+        ]
+      },
+      "sessions": 0,
+      "invocations": 1
+    },
+    {
+      "refusedRecovery": true,
+      "placementPreserved": true,
+      "refusedWithdrawal": true,
+      "revealed": false,
+      "untouched": true,
+      "safeRetired": true,
+      "concealed": true
+    }
+  ],
+  "candidateTap": {
+    "pass": 8,
+    "fail": 0,
+    "skipped": 0
+  }
+}

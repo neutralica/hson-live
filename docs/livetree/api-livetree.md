@@ -8,7 +8,7 @@ behavioral model, see [LiveTree](../hson-livetree.md). For stylesheet details, s
 [CSS APIs](api-css-manager.md).
 
 LiveTree is independently usable. Its constructors create or graft a LiveTree
-directly; LiveMap, Mirror, Locus, and LiveHost are optional integrations, not
+directly; LiveMap, Locus, and LiveHost are optional integrations, not
 prerequisites. Detached construction and graph mutation work before DOM
 attachment, while DOM reads, events, canvas, and rendered CSS naturally require
 a browser document and an applicable projection.
@@ -108,7 +108,7 @@ styles. Incidental source sharing is not active runtime identity. Generic
 Transform snapshots keep their separate sharing-preserving contract.
 
 Existing handles and internally proven ownership handoffs retain references
-and identity continuity. This includes linked/Mirror/LiveMap/continuation paths
+and identity continuity. This includes LiveMap attachment and continuation paths
 and non-destructive managed DOM graft/adoption.
 
 Public `create.p(markup)`, SVG helpers and detached markup helpers parse and
@@ -170,11 +170,10 @@ and `replace`; flags `set`/`clear`; id `set`/`clear`; classlist `set`, `add`,
 There are no reads or DOM/runtime/listener/binding/creation APIs on this facade.
 
 Standalone settlement follows the completed local LiveTree operation. Local
-Mirror settlement follows the synchronous canonical LiveMap commit. Hosted
-settlement requires authoritative success and matching Echo logical-map,
-incarnation, and `completionRev` convergence. Mirror and DOM realization are
-not part of hosted success. Use `.sync` for projected/runtime reads and inspect
-Mirror health independently. A hosted canonical mutation attempted through
+Document attachment settles after the synchronous canonical LiveMap commit.
+Hosted settlement requires authoritative success and matching Echo logical-map,
+incarnation, and `completionRev` convergence. Use `.sync` for projected reads
+and inspect `tree.realization` for native status. A hosted canonical mutation attempted through
 ordinary LiveTree—including through `.async.sync`—throws synchronously before
 enqueueing any request.
 
@@ -229,8 +228,9 @@ tree.bind
   QUIDs, metadata, mappings, listeners, CSS, disposables, and current bindings.
   It returns `1` for a transition and `0` when already detached.
 - `remove()` requests terminal removal and returns `void`. Standalone and local
-  Mirror authority complete synchronously; hosted Mirror submits the request
-  through Echo and removal becomes visible after authoritative acceptance.
+  Document attachment complete synchronously. Hosted removal through
+  `tree.async.remove()` submits the request through Echo and takes effect
+  after authoritative acceptance and receiving realization.
   Repeated calls remain safe. Every retained alias eventually reports
   `isDisposed === true`; meaningful APIs throw `LiveTreeDisposedError` with
   code `LIVETREE_DISPOSED`.
@@ -872,7 +872,7 @@ tree.actions.define("PANEL_TOGGLE", ({ tree }, args) => {
 
 const result = await tree.actions.trigger("PANEL_TOGGLE", { open: true });
 const subscription = button.listen.event(`
-  <hson:event on:click local:PANEL_TOGGLE open:data={true} <> >
+  <hson:event on:click local:PANEL_TOGGLE open:data={true}>
 `);
 subscription.off();
 ```
@@ -892,8 +892,7 @@ retires its registry.
 
 `listen.event(source)` accepts one `<hson:event>` declaration with `on:click`,
 `on:pointer:down`, `on:pointer:move`, `on:pointer:up`, `on:pointer:cancel`,
-`on:key:down`, `on:key:up`, `on:input`, `on:change`, `on:submit`, or `on:formdata`, one `local:` action, and an empty outcome object `<>`. The declaration
-may include `once`, `stopProp`, and named arguments such as `title:str="Example"`,
+`on:key:down`, `on:key:up`, `on:input`, `on:change`, `on:submit`, or `on:formdata`, and one `local:` Action. Before the closing `>`, the declaration may include `once`, `stopProp`, and named arguments such as `title:str="Example"`,
 `x:num="-0"`, `ready:bool="false"`, `tags:arr={["one","two"]}`, or `settings:data={<open true>}`. Declare zero arguments to
 supply `undefined`. Pointer declarations can use whole native lookups such as
 `id:num=^{pointer.pointerId}` and `primary:data=^{pointer.isPrimary}`.
@@ -918,7 +917,7 @@ awaiting the Action. HSON never constructs FormData or cancels submission implic
 A standalone declaration has no Part scope. Its other arguments use
 literals, which are checked before attachment when the entire object is resolved.
 A missing action throws and requires a fresh registration attempt.
-Unsupported flags, `host:` actions, nonempty outcomes, and pending fluent builder
+Unsupported flags, `host:` Actions, declaration bodies, and pending fluent builder
 settings reject.
 If the subject has no DOM target, the call returns an inert subscription.
 Events dispatched synchronously by an overridden `addEventListener` are

@@ -75,7 +75,7 @@ Document state is a canonical Hson graph with ordered content, tags, attributes,
 
 The selected data library exposes handles via `at(path)`. A handle can read, watch, or feed its endpoint and can apply the operations valid for its current shape. `set` is strict at an existing endpoint; `replace` changes an entire endpoint; object `setKey` and `setMany` can create Schema-permitted members. Array moves preserve order and, where applicable, local identity. Optional or union endpoints require presence or shape refinement before shape-specific methods.
 
-Document libraries expose `document.content`, `document.attrs`, `document.flags`, and logical document locations. Mutations use path request targets and are validated before publication. Mirror can bind a selected document library and follow its accepted commits into LiveTree and browser state.
+Document libraries expose `document.content`, `document.attrs`, `document.flags`, and logical document locations. Mutations use path request targets and are validated before publication. `hsonLiveTree.attach(page)` realizes a selected Document Library and follows its accepted changes.
 
 `map.commits.observe(listener)` observes map-wide accepted transitions. Each transition carries one global revision and named library operations. Reads, no-ops, and failed writes do not publish a changed commit. A selected document library also has a document commit observer for document consumers. Listener failures are isolated after acceptance, every listener still receives a fair attempt, and failures are sent to the platform uncaught-error reporter (`reportError`, with the existing isolated runtime reporting fallback on older runtimes).
 
@@ -91,7 +91,7 @@ Document libraries expose `document.content`, `document.attrs`, `document.flags`
 
 - **Hson and Transform** define canonical values, Schemas, format conversion, and HTML ingress.
 - **LiveTree** manages browser tree operations and renderer-facing handles.
-- **Mirror** reflects a selected document library into LiveTree.
+- **LiveTree attachment** realizes a selected Document Library.
 - **Locus** manages hosted ordering, authorization, sessions, current-state delivery, and semantic capture for a registry map.
 - **Echo** receives and applies an authorized projection on a client registry.
 

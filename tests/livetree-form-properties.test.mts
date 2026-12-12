@@ -257,18 +257,26 @@ await check("document-bound scalar authoring succeeds without native controls an
   const map = hson.liveMap.create({ page: { document: '<input value="authored"/>', schema } });
   const binding = hsonLiveTree.attach(map.doc.must("page")); const tree = binding.currentRoot()!.find.must.byTag("input");
   let commits = 0; const stop = map.commits.observe(() => commits++);
-  assert.equal(tree.form.setValue("bound"), tree); assert.equal(tree.attrs.get("value"), "bound");
-  assert.equal(tree.form.setChecked(true), tree); assert.equal(tree.attrs.get("checked"), true);
-  assert.equal(tree.form.getValue(), ""); assert.equal(tree.form.getChecked(), false);
-  assert.equal(map.rev, 2); assert.equal(commits, 2); assert.equal(binding.realization!.status, "active");
-  assert.equal(binding.realization!.realizedRevision, map.rev);
-  const before = map.capture();
-  for (const value of ["a", ["a"], []]) assert.throws(() => invoke(tree.form.setSelected, value), /form.setSelected/);
-  assert.deepEqual(map.capture(), before);
-  // Deliberate temporary asymmetry: async scalars still author attributes.
-  await tree.async.form.setValue("async bound"); await tree.async.form.setChecked(false);
-  assert.equal(tree.attrs.get("value"), "async bound"); assert.equal(tree.attrs.get("checked"), false);
-  assert.equal(binding.realization!.realizedRevision, map.rev); stop(); binding.disposeAttachment(); binding.currentRoot()!.remove();
+  const element = tree.dom.el();
+  assert.ok(element instanceof FakeElement);
+  try {
+    assert.equal(tree.form.setValue("bound"), tree); assert.equal(tree.attrs.get("value"), "bound");
+    assert.equal(tree.form.setChecked(true), tree); assert.equal(tree.attrs.get("checked"), true);
+    assert.equal(tree.dom.el(), element);
+    assert.equal(element.getAttribute("value"), "bound");
+    assert.equal(element.hasAttribute("checked"), true);
+    assert.equal(Object.hasOwn(element, "value"), false);
+    assert.equal(Object.hasOwn(element, "checked"), false);
+    assert.equal(map.rev, 2); assert.equal(commits, 2); assert.equal(binding.realization!.status, "active");
+    assert.equal(binding.realization!.realizedRevision, map.rev);
+    const before = map.capture();
+    for (const value of ["a", ["a"], []]) assert.throws(() => invoke(tree.form.setSelected, value), /form.setSelected/);
+    assert.deepEqual(map.capture(), before);
+    // Deliberate temporary asymmetry: async scalars still author attributes.
+    await tree.async.form.setValue("async bound"); await tree.async.form.setChecked(false);
+    assert.equal(tree.attrs.get("value"), "async bound"); assert.equal(tree.attrs.get("checked"), false);
+    assert.equal(binding.realization!.realizedRevision, map.rev);
+  } finally { stop(); binding.disposeAttachment(); }
 });
 
 await check("standalone async facade retains its authored attribute route without realization", async () => {
@@ -278,19 +286,26 @@ await check("standalone async facade retains its authored attribute route withou
   assert.equal(tree.dom.el(), undefined); assert.equal(tree.form.getValue(), ""); tree.remove();
 });
 
-await check("accepted bound scalar commits survive native attribute realization failure and Mirror fails explicitly", () => {
+await check("accepted bound scalar commits survive native attribute realization failure and attachment reports it", () => {
   const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "input" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const map = hson.liveMap.create({ page: { document: '<input/>', schema } });
   const binding = hsonLiveTree.attach(map.doc.must("page")); const tree = binding.currentRoot()!.find.must.byTag("input");
-  const control = new Control("input"); control.attrs.set("hson:quid", tree.quid);
-  link_node_to_el(retained_subject(tree), control as unknown as Element);
-  control.setAttribute = () => { throw new Error("injected attribute failure"); };
+  const control = tree.dom.el();
+  assert.ok(control instanceof FakeElement);
+  const setAttribute = control.setAttribute.bind(control);
+  let injected = 0;
+  control.setAttribute = (name, value) => {
+    if (name === "value") { injected++; throw new Error("injected attribute failure"); }
+    setAttribute(name, value);
+  };
   let accepted = 0; const stop = map.commits.observe(() => accepted++);
-  assert.equal(tree.form.setValue("authority accepted"), tree);
-  assert.equal(map.rev, 1); assert.equal(accepted, 1); assert.equal(binding.realization!.status, "failed");
-  assert.equal(binding.realization!.realizedRevision, 0);
-  assert.equal(map.doc.must("page").render(), complete_html('<input value="authority accepted">'));
-  stop(); binding.disposeAttachment(); binding.currentRoot()!.remove();
+  try {
+    assert.equal(tree.form.setValue("authority accepted"), tree);
+    assert.equal(injected, 1);
+    assert.equal(map.rev, 1); assert.equal(accepted, 1); assert.equal(binding.realization!.status, "failed");
+    assert.equal(binding.realization!.realizedRevision, 0);
+    assert.equal(map.doc.must("page").render(), complete_html('<input value="authority accepted">'));
+  } finally { stop(); binding.disposeAttachment(); }
 });
 events.terminal("pass");
 console.log(`# ${checks} form-property checks passed`);

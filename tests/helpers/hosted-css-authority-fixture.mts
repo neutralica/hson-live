@@ -58,6 +58,6 @@ export async function hosted_css_authority_fixture(writable = true) {
     loseNextActionResponse() { loseNextResponse = true; },
     beforeAction(callback: (request: EchoFiniteOperationRequest) => Promise<void>) { beforeAction = callback; },
     unchanged(before: ReturnType<typeof state>) { assert.deepEqual(state(), before); },
-    close() { continuation.dispose(); continuation.echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); },
+    close() { continuation.tree.disposeAttachment(); continuation.echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); },
   };
 }

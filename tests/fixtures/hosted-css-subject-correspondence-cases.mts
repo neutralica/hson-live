@@ -96,7 +96,7 @@ export async function hosted_css_dispatched_subject_cases() {
     await entered.promise;
     const stale = f.continuation.tree.async.css.global.sel(".pending-subject").setMany({ "@:label": { color: "red" } });
     const rejected = assert.rejects(stale, /disposed|active bound/);
-    f.continuation.dispose();
+    f.continuation.tree.disposeAttachment();
     const native = f.native();
     release.resolve(); await pending; await rejected;
     assert.equal(f.actions.length, 1); assert.equal(f.locus.rev, 1);
@@ -140,7 +140,7 @@ export async function queued_fixture(scoped = false, subjects = 1, native = fals
       scopes: a.documentScopes(id), receivingScopes: b.documentScopes(rid),
       issued: enumerate_livemap_issued_quids(a.identityEpoch().issued()), receivingIssued: enumerate_livemap_issued_quids(b.identityEpoch().issued()) };
   };
-  return { ...control, map, receiver, page, echo, session, state,
+  return { ...control, map, receiver, page, echo, session, state, root,
     native(includeIdentity = true) {
       const snapshot = (element: FakeElement): unknown => ({ tag: element.localName, attrs: [...element.attrs].filter(([name]) => includeIdentity || name !== "hson:quid"),
         text: Reflect.get(element, "textContent"), children: element.childNodes.map(child => child instanceof FakeElement ? snapshot(child) : Reflect.get(child, "data")) });
@@ -148,7 +148,7 @@ export async function queued_fixture(scoped = false, subjects = 1, native = fals
     },
     writable(value: boolean) { writable = value; },
     waitForAdmission: () => eventually(() => locus.actionRequests.debug().pendingRequestCount === 1),
-    close() { continuation?.dispose(); echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); } };
+    close() { continuation?.tree.disposeAttachment(); echo.dispose(); transport.dispose(); binding.dispose(); locus.dispose(); } };
 }
 
 function subject_operation(quid: string, color: string, key = "subject"): LiveMapCssOp {

@@ -105,7 +105,7 @@ public-source identity admission before ownership; selecting a destination tree
 does not authorize imported identity. SVG fragments must contain exactly the
 expected branch, without discarded siblings or text.
 
-Existing LiveTree handles and internally proven linked, Mirror, LiveMap and
+Existing LiveTree handles and internally proven LiveMap attachment and
 continuation handoffs retain their graph references and identity authority.
 Graft/adoption remains non-destructive and preserves existing DOM objects; the
 public raw-input private-copy rule does not apply to that boundary.

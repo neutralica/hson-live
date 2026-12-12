@@ -8,7 +8,7 @@ This document covers the current style and stylesheet APIs:
 - `LiveTree.style` - inline style stored on the Hson node.
 - `LiveTree.css` - QUID-scoped stylesheet rules.
 - `TreeSelector.style` and `TreeSelector.css` - broadcast proxies.
-- `LiveTree.css.global` - runtime-global stylesheet facade.
+- `LiveTree.css.global` - stylesheet facade for the tree’s current owner.
 - `LiveTree.css.snapshot()` - complete DOM-free managed CSS text for headless/SSR use.
 - Shared `StyleSetter`, style getters, CSS variables, selector blocks,
   at-rule facades, `@property`, keyframes, and animations.
@@ -19,28 +19,22 @@ QUID authority lazily when accessed, then reuse that identity. Already issued
 identities remain intact. Ordinary standalone construction can already have
 issued identity; this routing does not remove it.
 
-Plain Mirror-linked global CSS remains runtime-owned and does not publish a
-Library revision or subject identity. Explicit document continuation binding
-retains selected-Library ownership and replacement semantics; hosted writes
-continue through `tree.async.css.global`. Standalone runtime stylesheet ingress
-retains append semantics. Snapshot text combines the currently bound document
-stylesheet, when present, with runtime CSS. Cached capabilities retain the
-existing operation-time disposal guards, including handles obtained before
-subject replacement. Native runtime hosting (`<hson-_style>`) and direct SSR
-managed styles are unchanged.
-Creating a new CSS façade after its Mirror binding has been disposed still
-rejects. Previously cached runtime-global capabilities retain their existing
-behavior while the subject itself remains active.
+A standalone tree's global CSS belongs to its runtime. A direct local Document
+attachment's global CSS belongs to the selected Library. Those writes publish
+through `page.css` without acquiring a subject QUID. Hosted attachments dispatch
+global writes through `tree.async.css.global`. Standalone stylesheet ingress
+appends text. A Document stylesheet write follows the Library's replacement
+semantics.
 
-A cached document-bound CSS façade retains its authority provenance even before
-first global access. Disposal revokes global writes rather than converting them
-to runtime-global writes. A new active binding may supply an unresolved façade;
-an already resolved, revoked global handle remains revoked. Post-disposal
-snapshots retain the runtime-only read contract and do not read retired document CSS.
+On an attached tree, `snapshot()` shows accepted Document CSS followed by
+runtime CSS. Disposing an attachment retires its aliases and revokes their
+cached stylesheet capabilities. When disposal preserves a qualified adopted
+page as static HTML, accepted Document CSS remains on that page. Disposal
+releases the runtime stylesheet and subject claims.
 
 CssManager support elements are runtime-owned infrastructure, not canonical
 Hson and not browser SSR realization. Exact document continuation registers a
-new owner `Document` silently while adoption and Mirror are still fallible.
+new owner `Document` silently while adoption and attachment are still fallible.
 Only after the continuation object is returned (or the hosted Promise resolves)
 may CssManager receive the document and create its style host. Those later
 support-node writes are outside the zero-write continuation transaction and are
@@ -328,7 +322,7 @@ tree.css.supports({ display: "grid" });
 
 ## Managed stylesheet ownership
 
-For a standalone LiveTree, `tree.css.global` is owned by its LiveTree runtime. For a locally continued LiveMap document, it reads and writes the selected document Library's `page.css` state. Those writes advance ordinary LiveMap revisions and update the adopted managed style. A hosted continued tree exposes current projected reads. Its synchronous global writes are fenced; use `tree.async.css.global` for authority-dispatched writes. That async facade supports `edit`, `stylesheet`, `clearAll`, and `rule`/`sel` declaration changes. Each call sends one semantic CSS transition through the existing hosted document action path and resolves under the same Echo completion rules as other hosted document mutations. QUID CSS stays in the runtime style host.
+For a standalone LiveTree, `tree.css.global` is owned by its LiveTree runtime. For a local LiveMap Document attachment, it reads and writes the selected Document Library's `page.css` state. Those writes advance ordinary LiveMap revisions and update the adopted managed style. A hosted continued tree exposes current projected reads. Its synchronous global writes are fenced; use `tree.async.css.global` for authority-dispatched writes. That async facade supports `edit`, `stylesheet`, `clearAll`, and `rule`/`sel` declaration changes. Each call sends one semantic CSS transition through the existing hosted document action path and resolves under the same Echo completion rules as other hosted document mutations. QUID CSS stays in the runtime style host.
 
 ```ts
 const css = tree.css.global;
@@ -372,8 +366,8 @@ Runtime scheduling remains automatic:
 
 ## Global CSS
 
-`tree.css.global` returns the runtime-global CSS facade plus the runtime's
-`atProperty` and `keyframes` managers.
+`tree.css.global` returns the stylesheet facade for the current owner, with
+`atProperty` and `keyframes` operations.
 
 ```ts
 const css = tree.css.global;

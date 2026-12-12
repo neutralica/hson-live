@@ -116,7 +116,7 @@ async function checkAcceptance() {
       ['', '', ''],
     ];
     for (const [operand, receiver, supplied] of cases) {
-      const event = parse_part_event(`<hson:event on:click local:CHECK ${operand} <> >`);
+      const event = parse_part_event(`<hson:event on:click local:CHECK ${operand}>`);
       const composed = expand_document_composition('page',
         () => parse_authored_document_library(`<hson-part at=components/card ${supplied}/>`),
         document_composition_options(undefined), () => ({
@@ -194,7 +194,7 @@ async function checkAcceptance() {
       ]) {}
       for (const document of ['<button hson:part event:' + name + '/>',
         '<main hson:part <button event:' + name + '/>/>']) {
-        const event = '<hson:event on:click local:CHECK <> >';
+        const event = '<hson:event on:click local:CHECK>';
         const map = hsonLiveMap.create({ components: { parts: { x: { ...part(document), events: { [name]: event } } } } });
         const invocation = map.parts.components.x.write();
         map.admit({ page: { document: invocation } });
@@ -240,7 +240,7 @@ async function checkAcceptance() {
     const parts = {
       x: part('<main hson:part str:label=%{caption?} num:n=%{step} data:rows=%{rows} <hson-part at=leaf label:str=%{caption} value:num=^{n}/> <hson-part for:row:i=^{rows} at=leaf label:str="row ^{i}: ^{row.title} (%{step})" value:num=^{row.value}/>/>'),
       leaf: { ...part('<button hson:part str:title=%{label?} num:number=%{value} title=^{title} event:inspect "^{number}"/>'),
-        events: { inspect: '<hson:event on:click local:CHECK value:num=^{number} <> >' } },
+        events: { inspect: '<hson:event on:click local:CHECK value:num=^{number}>' } },
     };
     const map = hsonLiveMap.create({ components: { parts } });
     map.admit({ page: { document: map.parts.components.x.write({ caption: 'Title', step: -0, rows: [{ title: true, value: 1.25 }, { title: null, value: -2 }] }) } });
@@ -263,17 +263,28 @@ async function checkAcceptance() {
     assert.match(ordinal.doc.must('page').render(), /<button>0<\/button><button>1<\/button>/);
   });
 
-  check("whole str references do not coerce, and num rejects partial interpolation", () => {
+  check("bare str references keep their type, quoted primitives become text, and num rejects partial interpolation", () => {
     const example = (args: string) => hsonLiveMap.create({ components: { parts: {
       x: part(`<main hson:part data:d=%{payload} <hson-part at=leaf ${args}/> />`),
       leaf: part('<p hson:part str:text=%{text} num:n=%{n} "^{text}:^{n}"/>'),
     } } });
-    const map = example('text:str="^{d.value}" n:num=^{d.zero}');
+    const bare = example('text:str=^{d.value} n:num=^{d.zero}');
+    const quoted = example('text:str="^{d.value}" n:num=^{d.zero}');
+    const forward = (map: ReturnType<typeof example>, value: string | number | boolean | null | { n: number }, name = "page") =>
+      map.admit({ [name]: { document: map.parts.components.x.write({ payload: { value, zero: 0 } }) } });
     for (const value of [5, true, null, { n: 5 }]) {
-      assert.throws(() => map.admit({ page: { document: map.parts.components.x.write({ payload: { value, zero: 0 } }) } }), /"text:str" requires a str value/);
+      assert.throws(() => forward(bare, value), /"text:str" requires a str value/);
+      assert.equal(bare.doc("page"), undefined);
     }
-    map.admit({ page: { document: map.parts.components.x.write({ payload: { value: '5', zero: 0 } }) } });
-    assert.equal(map.doc.must('page').render(), complete_html('<main><p>5:0</p></main>'));
+    forward(bare, "5");
+    assert.equal(bare.doc.must("page").render(), complete_html("<main><p>5:0</p></main>"));
+    for (const [name, value, text] of [["num", 5, "5"], ["truth", true, "true"], ["none", null, "null"],
+      ["minus", -0, "-0"], ["word", "5", "5"]] as const) {
+      forward(quoted, value, name);
+      assert.equal(quoted.doc.must(name).render(), complete_html(`<main><p>${text}:0</p></main>`));
+    }
+    assert.throws(() => forward(quoted, { n: 5 }), /primitive/);
+    assert.equal(quoted.doc("page"), undefined);
     for (const number of ['"0^{d.value}"', '"^{d.value}0"', '"^{d.value}^{d.value}"']) {
       assert.throws(() => example(`text:str="x" n:num=${number}`).parts.components.x.write({ payload: { value: 5 } }), /numeric interpolation is unsupported/);
     }

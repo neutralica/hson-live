@@ -74,7 +74,7 @@ const counter = {
   tally: { access: "private", json: 0 },
   controls: { access: "private", parts: { counter: {
     document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
-    events: { increment: Hson.event`<hson:event on:click host:INCREMENT <>>` },
+    events: { increment: Hson.event`<hson:event on:click host:INCREMENT>` },
   } } },
   page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part at=controls/counter/>/>/>` },
 };
@@ -170,8 +170,25 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
     };
     const using = async (isCounter, run, withLocal = false) => {
       const app = await serve(isCounter, withLocal);
+      const failures = [];
       try { await mount(app); await run(app); }
-      finally { await command("Page.navigate", { url: "about:blank" }); await app.dispose(); }
+      catch (cause) { failures.push(cause); }
+      for (const cleanup of [
+        () => evaluate(`(() => {
+          const mount = globalThis.nativePlacementMount;
+          if (mount) {
+            try { mount.tree.disposeAttachment(); }
+            finally { mount.echo.dispose(); }
+          }
+          return true;
+        })()`),
+        () => command("Page.navigate", { url: "about:blank" }),
+        () => app.dispose(),
+      ]) {
+        try { await cleanup(); } catch (cause) { failures.push(cause); }
+      }
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1) throw new AggregateError(failures, failures.map(cause => cause.message).join(" / "));
     };
     const settle = revision => until(`nativePlacementMount.echo.sync.appliedRev === ${revision}`, "receiver did not settle");
     const observe = () => evaluate("globalThis.receiving = observeReceivingPlacement(); true");
@@ -189,6 +206,9 @@ await test("Native Chrome precise placement, compensation and hosted withdrawal"
       assert.equal(Object.keys(retained.positives).length, 9);
       assert.equal(retained.positives.within.moveAvailable, true);
       assert.equal(Object.keys(retained.negatives).length, 8);
+      assert.deepEqual(retained.directIdentity, { collisionRetry: 3, collisionAttempts: 32, malformedAttempts: 32,
+        foreignAttribute: true, displaced: true, staleReattachment: true });
+      assert.equal(retained.identityResources, true);
       completed.push("retained movement, derived owners and failures");
       await observe();
       await evaluate(`globalThis.inc = document.querySelector('#inc'); globalThis.countText = document.querySelector('#count').firstChild;

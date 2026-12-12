@@ -116,7 +116,13 @@ check("endpoint-only Echo has no replica, LiveMap, Mirror, or LiveTree runtime d
   }
 });
 
-function browser_graph(sourcefile: string, contents: string): Readonly<{ inputs: readonly string[]; allInputs: readonly string[]; raw: number; gzip: number }> {
+function browser_graph(sourcefile: string, contents: string, preserveNames = false): Readonly<{
+  inputs: readonly string[];
+  allInputs: readonly string[];
+  functions: ReadonlySet<string>;
+  raw: number;
+  gzip: number;
+}> {
   const build = esbuild.buildSync({
     absWorkingDir: repositoryRoot,
     stdin: {
@@ -132,7 +138,7 @@ function browser_graph(sourcefile: string, contents: string): Readonly<{ inputs:
     platform: "browser",
     target: "es2022",
     treeShaking: true,
-    minify: true,
+    minify: !preserveNames,
     legalComments: "none",
     metafile: true,
   });
@@ -172,7 +178,14 @@ function browser_graph(sourcefile: string, contents: string): Readonly<{ inputs:
     return file === undefined ? [] : [file.contents, Buffer.from("\n")];
   }));
   assert.ok(initialBytes.length > 0, `${sourcefile} browser bundle is empty`);
-  return { inputs: [...initialInputs], allInputs: [...new Set(allInputs)], raw: initialBytes.length, gzip: gzipSync(initialBytes).length };
+  const functions = new Set<string>();
+  if (preserveNames) {
+    for (const match of initialBytes.toString("utf8").matchAll(/\bfunction ([\w$]+)\(/g)) {
+      if (match[1] !== undefined) functions.add(match[1]);
+    }
+  }
+  return { inputs: [...initialInputs], allInputs: [...new Set(allInputs)], functions,
+    raw: initialBytes.length, gzip: gzipSync(initialBytes).length };
 }
 
 function assert_deferred_part_processing(graph: ReturnType<typeof browser_graph>): void {
@@ -326,17 +339,63 @@ check("direct local attachment tree-shakes hosted Echo and Locus machinery", () 
   );
 });
 
-check("standalone LiveTree actions exclude canonical activation and hosted execution", () => {
-  const graph = browser_graph("livetree-local-actions.mjs", `
+check("standalone LiveTree separates local actions, Document activation, and hosted authority", () => {
+  // C07 qualifies the responsibilities retained by each supported entrypoint.
+  // The frozen public facade includes direct attachment and its native Event activation.
+  const localAction = `
+    tree.actions.define("run", (_context, input) => input);
+    globalThis.actionSub = tree.listen.event("<hson:event on:click local:run>");
+  `;
+  const facade = browser_graph("livetree-local-actions.mjs", `
     import { hsonLiveTree } from "hson-live/livetree";
     const tree = hsonLiveTree.fromHson("<button/>");
-    tree.actions.define("run", (_context, input) => input);
-    globalThis.actionSub = tree.listen.event("<hson:event on:click local:run <> >");
-  `);
-  const prohibited = graph.inputs.filter(path => /\/api\/(?:interactions|locus|livehost)\//.test(path)
-    || /\/internal\/interaction-storage\.js$/.test(path)
-    || /\/api\/echo\/(?!echo\.document-authority-registry\.js$)/.test(path));
-  assert.deepEqual(prohibited, [], "Standalone actions retained canonical activation or hosted execution.");
+    ${localAction}
+  `, true);
+  const attach = browser_graph("livetree-attach-capability.mjs", `
+    import { attach_document } from "./dist/api/livetree/attach-document.js";
+    globalThis.attachDocument = attach_document;
+  `, true);
+  const constructor = browser_graph("livetree-class-local-actions.mjs", `
+    import { LiveTree } from "hson-live/livetree";
+    import { hsonTransform } from "hson-live/transform";
+    const authored = hsonTransform.fromHson("<button/>").toNode();
+    const tree = new LiveTree(authored.$_content[0]);
+    ${localAction}
+  `, true);
+  const parse = browser_graph("livetree-parse-control.mjs", `
+    import { hsonTransform } from "hson-live/transform";
+    globalThis.parsed = hsonTransform.fromHson("<button/>").toNode();
+  `, true);
+
+  const interactionOwners = (graph: typeof facade) => graph.inputs.filter(path =>
+    /\/api\/interactions\//.test(path) || /\/internal\/interaction-storage\.js$/.test(path)).sort();
+  assert.deepEqual(interactionOwners(facade), interactionOwners(attach),
+    "The standalone facade retained interaction code outside direct attachment.");
+  for (const graph of [constructor, parse]) {
+    assert.deepEqual(interactionOwners(graph), [], "The control retained canonical Document activation.");
+    assert.equal(graph.functions.has("activate_document_interactions_internal"), false);
+  }
+  for (const graph of [facade, constructor]) {
+    assert.ok(graph.functions.has("parse_livetree_authored_event"), "LiveTree lost authored local Events.");
+  }
+  for (const graph of [facade, attach]) {
+    for (const capability of ["require_interaction_system_internal", "interaction_descriptor", "activate_document_interactions_internal"]) {
+      assert.ok(graph.functions.has(capability), "Direct attachment lost " + capability);
+    }
+    for (const capability of ["commit_interaction_edit_internal", "register_interaction_draft_internal",
+      "add_interaction", "replace_interaction", "remove_interaction"]) {
+      assert.equal(graph.functions.has(capability), false, "Direct attachment retained " + capability);
+    }
+  }
+  for (const [name, graph] of Object.entries({ facade, attach, constructor, parse })) {
+    const prohibited = graph.allInputs.filter(path => /\/api\/(?:locus|livehost)\//.test(path)
+      || /\/api\/echo\/(?!echo\.document-authority-registry\.js$)/.test(path)
+      || /\/api\/continuation\/(?:closed\/|continue-hosted-document|hosted-bootstrap)/.test(path));
+    assert.deepEqual(prohibited, [], name + " retained hosted authority, transport, or continuation.");
+    for (const capability of ["register_echo_document_authority", "create_deferred_echo_document_authority_internal"]) {
+      assert.equal(graph.functions.has(capability), false, name + " retained " + capability);
+    }
+  }
 });
 
 check("SSR subpath excludes DOM realization, LiveHost, Echo, and Node adapters", () => {

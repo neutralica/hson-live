@@ -5,7 +5,7 @@ import { ordered_projected_value_at } from "../../core/ordered-projected-value-m
 import { remap_portable_document_css_identities } from "../../internal/css/css-identity-translation.js";
 import { document_stylesheet, portable_document_stylesheet_equal } from "../../internal/css/portable-document-stylesheet.js";
 import { composed_interaction_value } from "../interactions/interactions.descriptor.js";
-import type { DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
+import type { DocumentScopedQuadRecord, ScopedQuadBindingRecord, ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
 import type { PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { encode_event_argument_plan } from "../../internal/event-argument-plan.js";
 import { STR_TAG } from "../../core/constants.js";
@@ -14,7 +14,7 @@ import type { HsonNode } from "../../core/types.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
 import type { DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
-import { document_path_effect_for_graph_operation, document_path_equal, document_path_is_prefix, resolve_document_path, transform_document_path, validate_document_path } from "./livemap.document.path.js";
+import { document_path_effect_for_graph_operation, document_path_equal, document_path_is_prefix, parent_document_path, resolve_document_path, transform_document_path, validate_document_path } from "./livemap.document.path.js";
 
 export type DocumentRestorationEvidence = Readonly<{
   name: string;
@@ -28,22 +28,116 @@ export type MaintainedDocumentText = Readonly<{
   render: DocumentTextRecipe["render"];
 }>;
 
-export function verify_restored_part_scopes(owners: readonly LiveMapDocumentPath[],
-  expected: DocumentScopedQuadRecord, saved: DocumentScopedQuadRecord, includeLocalBindings: boolean): void {
-  const bindingsAt = (record: DocumentScopedQuadRecord, path: LiveMapDocumentPath) => {
-    const index = record.occurrences.findIndex(scope => document_path_equal(scope.root, path));
-    if (index === -1) return undefined;
-    const scope = record.occurrences[index]!;
-    const parent = scope.parent === null ? record.document
-      : record.occurrences.find(owner => document_path_equal(owner.root, scope.parent!))!.bindings;
-    return JSON.stringify([scope.parent, includeLocalBindings ? scope.bindings : [],
-      parent.filter(binding => document_path_equal(binding.path, path))]);
-  };
-  for (const owner of owners) {
-    const configured = bindingsAt(expected, owner);
-    if (configured === undefined || bindingsAt(saved, owner) !== configured) {
-      throw new Error("Saved maintained Part scope disagrees with its configured occurrence.");
+function index_scopes(scopes: DocumentScopedQuadRecord) {
+  return { document: scopes.document, occurrences: new Map(scopes.occurrences.map(scope => [JSON.stringify(scope.root), scope])) };
+}
+type IndexedScopes = ReturnType<typeof index_scopes>;
+
+function receiving_bindings(record: IndexedScopes, scope: ScopedQuadOccurrenceRecord) {
+  const namespace = scope.parent === null ? record.document : record.occurrences.get(JSON.stringify(scope.parent))?.bindings;
+  return namespace?.filter(binding => document_path_equal(binding.path, scope.root));
+}
+
+function same_binding_names(expected: readonly ScopedQuadBindingRecord[], saved: readonly ScopedQuadBindingRecord[]) {
+  return expected.length === saved.length && expected.every((binding, index) =>
+    binding.name === saved[index]!.name && binding.kind === saved[index]!.kind);
+}
+
+function same_binding_position(expected: LiveMapDocumentPath, saved: LiveMapDocumentPath, canMove: boolean) {
+  if (document_path_equal(expected, saved)) return true;
+  if (!canMove) return false;
+  const parent = parent_document_path(expected), savedParent = parent_document_path(saved);
+  return parent !== undefined && savedParent !== undefined && document_path_equal(parent, savedParent);
+}
+
+function rebase_scope_path(path: LiveMapDocumentPath, owner: LiveMapDocumentPath, restoredOwner: LiveMapDocumentPath) {
+  return document_path_equal(owner, restoredOwner) ? path
+    : validate_document_path([...restoredOwner, ...path.slice(owner.length)]);
+}
+
+function verified_restored_part_owner(owner: LiveMapDocumentPath, expected: IndexedScopes,
+  saved: IndexedScopes, includeLocalBindings: boolean, canMove: boolean): LiveMapDocumentPath {
+  const mismatch = () => new Error("Saved maintained Part scope disagrees with its configured occurrence.");
+  const chain: ScopedQuadOccurrenceRecord[] = [];
+  let path: LiveMapDocumentPath | null = owner;
+  while (path !== null) {
+    const occurrence = expected.occurrences.get(JSON.stringify(path));
+    if (occurrence === undefined) throw mismatch();
+    chain.push(occurrence);
+    path = occurrence.parent;
+  }
+
+  let restored: ScopedQuadOccurrenceRecord | undefined;
+  let namedChain = true;
+  // Qualify each owning namespace before using an alias in it. Coordinates
+  // alone cannot distinguish two moved enclosing Parts with identical output.
+  for (const configured of chain.reverse()) {
+    const receiving = receiving_bindings(expected, configured);
+    if (receiving === undefined) throw mismatch();
+    const anchor = receiving.find(binding => binding.kind === "part");
+    const namespace = restored === undefined ? saved.document : restored.bindings;
+    const canFollowAlias = canMove && namedChain && anchor !== undefined;
+    // A qualified enclosing move rebases even a positional child.
+    const rebased = configured.parent === null || restored === undefined ? configured.root
+      : rebase_scope_path(configured.root, configured.parent, restored.root);
+    let restoredRoot = rebased;
+    if (canFollowAlias) {
+      const endpoint = namespace.find(binding => binding.kind === "part" && binding.name === anchor.name);
+      if (endpoint === undefined || !same_binding_position(rebased, endpoint.path, true)) throw mismatch();
+      restoredRoot = endpoint.path;
     }
+
+    const selected = saved.occurrences.get(JSON.stringify(restoredRoot));
+    if (selected === undefined || JSON.stringify(selected.parent) !== JSON.stringify(restored?.root ?? null)) throw mismatch();
+    const actual = receiving_bindings(saved, selected);
+    if (actual === undefined || !same_binding_names(receiving, actual)) throw mismatch();
+    if (includeLocalBindings && document_path_equal(configured.root, owner)
+      && (!same_binding_names(configured.bindings, selected.bindings)
+        || configured.bindings.some((binding, index) => !same_binding_position(
+          rebase_scope_path(binding.path, owner, restoredRoot), selected.bindings[index]!.path, canFollowAlias)))) {
+      throw mismatch();
+    }
+    restored = selected;
+    namedChain &&= anchor !== undefined;
+  }
+  if (restored === undefined) throw mismatch();
+  return restored.root;
+}
+
+/** Rebind maintained recipes only through qualified scope evidence. */
+export function restore_maintained_recipes(text: readonly DocumentTextRecipe[], regions: readonly DocumentRegionRecipe[],
+  expected: DocumentScopedQuadRecord, saved: DocumentScopedQuadRecord, canMove: boolean) {
+  const configured = index_scopes(expected), restored = index_scopes(saved);
+  return {
+    text: text.map(recipe => {
+      const owner = verified_restored_part_owner(recipe.owner, configured, restored, true, canMove);
+      return document_path_equal(owner, recipe.owner) ? recipe
+        : { ...recipe, owner, path: validate_document_path([...owner, ...recipe.path.slice(recipe.owner.length)]) };
+    }),
+    regions: regions.map(recipe => {
+      const path = verified_restored_part_owner(recipe.path, configured, restored, false, canMove);
+      return document_path_equal(path, recipe.path) ? recipe : { ...recipe, path };
+    }),
+  };
+}
+
+/** Require the trusted restore proof to select the tracked assignments. */
+export function verify_maintained_relocations(
+  text: readonly (readonly [DocumentTextRecipe, DocumentTextRecipe])[],
+  regions: readonly (readonly [DocumentRegionRecipe, DocumentRegionRecipe])[],
+  before: DocumentScopedQuadRecord, after: DocumentScopedQuadRecord,
+): void {
+  const message = "Maintained Document relocation requires an authored Part alias and a reconstructible text position.";
+  let restored: ReturnType<typeof restore_maintained_recipes>;
+  try {
+    restored = restore_maintained_recipes(text.map(([recipe]) => recipe), regions.map(([recipe]) => recipe), before, after, true);
+  } catch (cause) {
+    throw new Error(message, { cause });
+  }
+  if (!text.every(([, current], index) => document_path_equal(current.owner, restored.text[index]!.owner)
+    && document_path_equal(current.path, restored.text[index]!.path))
+    || !regions.every(([, current], index) => document_path_equal(current.path, restored.regions[index]!.path))) {
+    throw new Error(message);
   }
 }
 
@@ -151,25 +245,27 @@ export function track_maintained_document_regions(regions: readonly MaintainedDo
   return kept.length === regions.length ? regions : kept;
 }
 
-export function prepare_maintained_region_operation(region: MaintainedDocumentRegion, root: HsonNode,
+export function prepare_maintained_region(region: MaintainedDocumentRegion, root: HsonNode,
   overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue):
-  Readonly<{ operation: LiveMapGraphOp; composition: DocumentComposition }> | undefined {
+  Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operation?: LiveMapGraphOp }> {
   const path = overlay.pathForQuid(region.owner);
   const actual = path === undefined ? undefined : resolve_document_path(root, "document", path);
   if (path === undefined || !is_Node(actual)) throw new Error("Maintained region lost its admitted occurrence.");
   const composition = region.recipe.render(readPart, read);
   const replacement = region_output(composition);
-  if (canonical_graph_equal(actual, replacement) && region_companions(composition) === region.companions) return undefined;
-  return { operation: { domain: "graph", op: "replace-content",
+  if (canonical_graph_equal(actual, replacement) && region_companions(composition) === region.companions) {
+    return { path, composition };
+  }
+  return { path, composition, operation: { domain: "graph", op: "replace-content",
     target: { kind: "path", path: validate_document_path(path.slice(0, -1)) },
-    index: path.at(-1)!, replacement }, composition };
+    index: path.at(-1)!, replacement } };
 }
 
 /** Saved region coordinates already belong to the qualified snapshot. Match
  * its authored contributions without using disposable stylesheet or Event IDs. */
 function verify_restored_region(path: LiveMapDocumentPath, expected: DocumentComposition, saved: DocumentRestorationEvidence): void {
   const relocate = (relative: readonly number[]) => validate_document_path([...path, ...relative.slice(1)]);
-  const { scopes, css } = saved.document;
+  const { scopes } = saved.document;
   const inside = (coordinate: LiveMapDocumentPath) => document_path_is_prefix(path, coordinate);
   const actual = scopes.occurrences.filter(scope => inside(scope.root)).map(scope => ({
     root: scope.root, parent: scope.parent !== null && inside(scope.parent) ? scope.parent : null,
@@ -182,6 +278,17 @@ function verify_restored_region(path: LiveMapDocumentPath, expected: DocumentCom
   if (JSON.stringify(actual) !== JSON.stringify(expectedScopes)) {
     throw new Error("Saved maintained Part scopes disagree with their configured composition.");
   }
+  verify_maintained_region_resources(path, expected, saved);
+}
+
+/** Match the same owned stylesheet entries and ordered symbolic Events in a
+ * completed candidate or a qualified save. Independent resources are outside
+ * this comparison. @internal */
+export function verify_maintained_region_resources(path: LiveMapDocumentPath, expected: DocumentComposition,
+  material: DocumentRestorationEvidence, description = "Saved maintained Part"): void {
+  const { scopes, css } = material.document;
+  const relocate = (relative: readonly number[]) => validate_document_path([...path, ...relative.slice(1)]);
+  const inside = (coordinate: LiveMapDocumentPath) => document_path_is_prefix(path, coordinate);
   const targets = new Map(scopes.subjects.filter(subject => inside(subject.path))
     .map(subject => [JSON.stringify(subject.path), subject.name]));
   const names = new Set(targets.values());
@@ -189,26 +296,26 @@ function verify_restored_region(path: LiveMapDocumentPath, expected: DocumentCom
   const expectedStyles = document_stylesheet(expected.styles.flatMap(style => {
     const correspondence = new Map(style.subjects.map(subject => {
       const name = targets.get(JSON.stringify(relocate(subject.path)));
-      if (name === undefined) throw new Error("Saved maintained Part is missing a stylesheet subject.");
+      if (name === undefined) throw new Error(`${description} is missing a stylesheet subject.`);
       return [subject.name, name];
     }));
     return remap_portable_document_css_identities(style.css, correspondence).entries;
   }));
   if (!portable_document_stylesheet_equal(actualStyles, expectedStyles)) {
-    throw new Error("Saved maintained Part styles disagree with their configured composition.");
+    throw new Error(`${description} styles disagree with their configured composition.`);
   }
   const comparable = (descriptor: OrderedProjectedValue) => {
     if (!is_ordered_projected_object(descriptor)) throw new Error("Invalid saved maintained Part Event.");
     return emit_ordered_json(ordered_projected_object(descriptor.entries.filter(([key]) => key !== "id")));
   };
-  const actualEvents = saved.descriptors.filter(descriptor => {
-    if (ordered_projected_value_at(descriptor, ["subject", "library"]) !== saved.name) return false;
+  const actualEvents = material.descriptors.filter(descriptor => {
+    if (ordered_projected_value_at(descriptor, ["subject", "library"]) !== material.name) return false;
     const subject = ordered_projected_value_at(descriptor, ["subject", "path"]);
     return subject !== undefined && inside(validate_document_path(subject));
   }).map(comparable);
-  const expectedEvents = expected.interactions.map(attachment => comparable(composed_interaction_value(saved.name,
+  const expectedEvents = expected.interactions.map(attachment => comparable(composed_interaction_value(material.name,
     { ...attachment, path: relocate(attachment.path) }, "restore-verification")));
   if (JSON.stringify(actualEvents) !== JSON.stringify(expectedEvents)) {
-    throw new Error("Saved maintained Part Events disagree with their configured composition.");
+    throw new Error(`${description} Events disagree with their configured composition.`);
   }
 }

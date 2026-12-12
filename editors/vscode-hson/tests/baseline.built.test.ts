@@ -31,7 +31,7 @@ async function run(): Promise<void> {
   check("genuine embedded Events use scanner roles and leave host substitutions to TypeScript", () => {
     const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
     const prefix = 'import { Hson as E } from "hson-live/hson";\r\nconst source=E.event`';
-    const body = '<hson:event on:click local:save\r\n note:str="🧪" <> >';
+    const body = '<hson:event on:click local:save\r\n note:str="🧪">';
     const expected = [
       [0, 1, "<", "hsonEventStructural"],
       [1, 5, "hson", "hsonEventHead"],
@@ -50,9 +50,7 @@ async function run(): Promise<void> {
       [43, 44, '"', "hsonEventQuote"],
       [44, 46, "🧪", "hsonEventString"],
       [46, 47, '"', "hsonEventQuote"],
-      [48, 49, "<", "hsonEventOutcomeOpen"],
-      [49, 50, ">", "hsonEventOutcomeClose"],
-      [51, 52, ">", "hsonEventDeclarationClose"],
+      [47, 48, ">", "hsonEventDeclarationClose"],
     ];
     for (const suffix of ['`;', '', ' ${opaque({ answer: 1 })', ' ${opaque({ answer: 1 })}`;']) {
       const text = prefix + body + suffix;

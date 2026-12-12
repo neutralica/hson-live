@@ -1,0 +1,119 @@
+{
+  "public": [
+    {
+      "governed": false,
+      "cases": [
+        "data",
+        "document",
+        "documentProxy",
+        "mixed",
+        "lookalike"
+      ],
+      "initialCallbackCount": 0,
+      "proxyAvailable": [
+        false,
+        true
+      ],
+      "zeroSources": [
+        [
+          [],
+          null
+        ]
+      ],
+      "callbackDomains": [
+        "number",
+        "string",
+        "<article>x</article>"
+      ],
+      "hasFeed": true,
+      "transitionLog": [
+        {
+          "revision": 1,
+          "operations": 1,
+          "value": 2
+        }
+      ],
+      "applications": [
+        [
+          1,
+          null
+        ],
+        [
+          2,
+          1
+        ]
+      ]
+    },
+    {
+      "governed": true,
+      "cases": [
+        "data",
+        "document",
+        "mixed",
+        "lookalike"
+      ],
+      "initialCallbackCount": 0,
+      "proxyAvailable": [
+        false,
+        false
+      ],
+      "zeroSources": [
+        [
+          [],
+          null
+        ]
+      ],
+      "callbackDomains": [
+        "number",
+        "string",
+        "<article>x</article>"
+      ],
+      "hasFeed": false,
+      "transitionLog": [],
+      "applications": [
+        [
+          1,
+          null
+        ],
+        [
+          2,
+          1
+        ]
+      ]
+    }
+  ],
+  "mixedCommit": [
+    {
+      "matched": [
+        "set"
+      ],
+      "all": [
+        [
+          "state",
+          "set"
+        ],
+        [
+          "page",
+          "graph"
+        ]
+      ]
+    }
+  ],
+  "internal": {
+    "subscriptions": 1,
+    "releases": 1,
+    "duringInitial": 0,
+    "rawValues": [
+      [
+        "article",
+        null,
+        null
+      ],
+      [
+        "article",
+        "later",
+        null
+      ]
+    ]
+  }
+}

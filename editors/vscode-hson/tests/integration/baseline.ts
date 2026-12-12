@@ -146,7 +146,7 @@ async function runAssertions(): Promise<void> {
     assert.equal(await vscode.workspace.applyEdit(change), true);
   };
   const event = 'import { Hson as author } from "hson-live/hson";\n'
-    + 'const event = author.event`\n<hson:event on:key:down local:save note:str="🧪\\u0061"\n key:str=^{key.nope} <> >`;';
+    + 'const event = author.event`\n<hson:event on:key:down local:save note:str="🧪\\u0061"\n key:str=^{key.nope}>`;';
   if (!probe && !compositionAvailable) {
     await replace(event + '\nimport {Hson} from "hson-live"; Hson.canonical`+1`;');
     assert.equal(await waitFor(2), 2);

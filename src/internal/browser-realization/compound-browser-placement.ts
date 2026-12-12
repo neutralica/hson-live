@@ -176,7 +176,13 @@ export function prepare_compound_browser_children(owners: readonly OwnerPlan[], 
     }
     const content = parent === null ? undefined : receivers.get(parent as DocumentFragment)
       ?? receiver(parent as DocumentFragment, realm, undefined, () => !parent.isConnected && parent.parentNode == null);
-    const root = read(plan, native, document, realm, content);
+    // A detached empty text marker keeps its source ordinal until placed.
+    // The mapping and marker kind still qualify custody before relabelling.
+    const sourceValue = native.nodeValue;
+    const priorPlan = plan.kind === "marker" && plan.markerKind === "empty"
+      && sourceValue !== null && /^hson-boundary:[0-9a-f]{16}:empty:(0|[1-9][0-9]*)$/.test(sourceValue)
+      ? { ...plan, value: sourceValue } : plan;
+    const root = read(priorPlan, native, document, realm, content);
     detached.push(root);
     return root;
   }

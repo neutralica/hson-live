@@ -66,14 +66,14 @@ Echo does not maintain a reliable latest-known authority head. Interpret
 `appliedRev` with the authority identity/incarnation and sync status.
 
 ```text
-LiveTree ⇅ Mirror ⇅ Echo ⇅ Locus
+LiveTree attachment ⇅ Echo ⇅ Locus
                         authority state
 ```
 
-Echo serializes supported Mirror requests, lowers each at queue head against
+Echo serializes supported LiveTree Document requests, lowers each at queue head against
 the latest accepted replica, sends an existing built-in document action, and
 does not lower the next request until the replica reaches `completionRev`.
-Rejection changes neither map nor projection and does not fail Mirror.
+Rejection preserves the map and the existing realization.
 
 For hosted `replace-content` authoring, Echo derives operation-relative
 source/destination path lineage from its own local replacement intent. Locus
@@ -87,7 +87,7 @@ or generic data proposals. Hosted data changes continue through
 application-defined Locus actions. A client-local QUID remains readable across
 connected updates while its subject survives. An unquidded Echo-bound node may acquire a
 client-local QUID through its
-LiveMap and Mirror. That demand does not contact Locus, advance `echo.rev`, or
+LiveMap attachment. That demand does not contact Locus, advance `echo.rev`, or
 publish an application commit.
 
 Transport availability, retained-session attachment, and replica synchronization remain
@@ -121,7 +121,7 @@ a new creation attempt; it cannot recover a credential lost with an uncertain re
 
 An action's `completionRev` is the authoritative stream head at terminal
 settlement, interpreted with the current session's `logicalMapId` and
-`incarnationId`. Receipt of that result does not claim local replica or Mirror
+`incarnationId`. Receipt of that result does not claim local replica or native realization
 convergence. Echo processes one ordered authority stream: a graph commit applies
 an application effect, while generic progress advances the processed authority
 position without graph or DOM work. For a replica, `echo.rev` is the local
@@ -190,7 +190,7 @@ bindings and independently owned local Libraries survive.
 `subscribe`/`unsubscribe`, public `seq`, or `onEvent` surface.
 
 Hosted SSR continuation accepts the session current-state materialization, credential, transport, and
-existing DOM root. It prepares the managed replica, binds Mirror to the
+existing DOM root. It prepares the managed replica, attaches the selected Document Library to the
 adopted DOM, then completes synchronization through the same engine.
 
 Document QUAD selections support recursive optional `.q(name)`, such as

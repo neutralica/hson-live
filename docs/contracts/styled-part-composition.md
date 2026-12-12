@@ -292,17 +292,35 @@ that explicit owner in the same accepted graph/CSS candidate. Retiring an enclos
 Replacement retires old contributions before admitting the new contributions.
 Independently authored rules are not inferred to be owned from their selectors:
 remaining references to retired subjects still reject the complete mutation.
-Explicit granular replacement of an owned contribution rejects; complete
-stylesheet replacement can explicitly take over stylesheet ownership. Local structural stylesheet writes use the
-[staged Library writer](../livemap/api-livemap.md#selection-and-reads) for local replacement.
-Hosted writes use the existing document authority path.
+Granular replacement of an owned contribution is refused. Complete stylesheet
+replacement can take over ownership where the finished edit preserves every
+surviving structurally maintained Part's authored stylesheet contributions.
+A clear or takeover that would leave a surviving Part without its contributions
+is refused before acceptance. The same edit may retire that Part or recompose it
+with the authored contributions supplied by the resulting occurrence.
+
+A completed move must preserve recoverable maintenance ownership. A move
+that leaves a maintained occurrence or text slot with an ambiguous producer
+assignment is refused before acceptance. An authored Part alias can establish
+the occurrence through a sibling move and through named enclosing Parts.
+An anonymous descendant may still move with a qualified enclosing occurrence
+when its relative maintenance position remains unchanged. Check the completed
+transaction, so intermediate positions impose no alias requirement.
+
+Additional symbolic Events remain available outside structurally maintained
+regions and on static or text-only maintained occurrences. A surviving structural
+region requires the ordered symbolic Events established by its authored
+composition at the end of the edit.
+
+Local structural stylesheet replacement uses the
+[staged Library writer](../livemap/api-livemap.md#selection-and-reads).
+Hosted writes use the existing Document authority path.
 
 One existing LiveMap authority installs graph, overlay, issued ledger, authored
 bindings and CSS together. Construction, Schema, resource, cycle, allocation,
 reentrancy and authority failures expose no partial outer candidate. Independently
 accepted inner work is preserved. New runtime subjects carry owner-issued identity
-in the ordinary incoming graph operation, using Mirror's structural insertion proof
-rather than an existing-subject registration. Allocation consults the registered
+in the ordinary incoming graph operation, with structural insertion evidence for the attached LiveTree. Allocation consults the registered
 projection's active, pending and issued namespace and rechecks currency before
 acceptance. The private same-runtime exact admission
 facility continues to use its existing ownership path; portable constructors do

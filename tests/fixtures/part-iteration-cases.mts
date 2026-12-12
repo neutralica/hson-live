@@ -94,14 +94,18 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     let allocations = 0;
     allocator(owner(map).identityEpoch().owner, () => { allocations++; throw new Error('Unexpected allocation'); });
     try {
-      for (const items of [[], ['x'], '', 'string', 0, false, null, { a: { title: 'valid' }, b: { title: {} } }, { a: { title: 'valid' }, b: {} }]) {
-        atomic(map, () => map.admit({ bad: { document: invocation(items) } }), /object Data|primitive output|Missing Part path/);
+      for (const items of [[], ['x'], '', 'string', 0, false, null]) {
+        atomic(map, () => map.admit({ bad: { document: invocation(items) } }), /^TypeError: Part iteration source must resolve to object Data/);
       }
+      atomic(map, () => map.admit({ bad: { document: invocation({ a: { title: 'valid' }, b: { title: {} } }) } }),
+        /^TypeError: Part interpolation requires a primitive value/);
+      atomic(map, () => map.admit({ bad: { document: invocation({ a: { title: 'valid' }, b: {} }) } }),
+        /^TypeError: Missing Part path/);
       atomic(map, () => map.admit({ bad: { document: '<hson-part lib="parts" at="list"/>' } }), /missing Data input/);
       assert.equal(allocations, 0);
     } finally { allocator(owner(map).identityEpoch().owner, undefined); }
     assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li per::v="^{items.missing}" part:optional "^{v}"/>/>', {}), /Missing Part path/);
-    assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li per::v="^{items}" "^{v}"/>/>', { a: { title: 'data' } }), /primitive output/);
+    assert.throws(() => fixture('<ul hson:part data:items="%{items}" <li per::v="^{items}" "^{v}"/>/>', { a: { title: 'data' } }), /^TypeError: Part interpolation requires a primitive value/);
   });
   check("object iteration: bounded expansion and canonical admission share array controls", () => {
     const map = fixture('<ul hson:part data:items="%{items}" <li per::value="^{items}" "^{value}"/>/>', {});
@@ -219,9 +223,13 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     let allocations = 0;
     allocator(owner(map).identityEpoch().owner, () => { allocations++; throw new Error("Unexpected allocation before validation"); });
     try {
-      for (const items of [null, "string", 2, {}, [{ title: "first" }, { title: {} }], [{ title: "first" }, {}]]) {
-        atomic(map, () => map.admit({ bad: { document: invocation(items) } }), /array Data|primitive output|Missing Part path/);
+      for (const items of [null, "string", 2, {}]) {
+        atomic(map, () => map.admit({ bad: { document: invocation(items) } }), /^TypeError: Part iteration source must resolve to array Data/);
       }
+      atomic(map, () => map.admit({ bad: { document: invocation([{ title: "first" }, { title: {} }]) } }),
+        /^TypeError: Part interpolation requires a primitive value/);
+      atomic(map, () => map.admit({ bad: { document: invocation([{ title: "first" }, {}]) } }),
+        /^TypeError: Missing Part path/);
       atomic(map, () => map.admit({ bad: { document: '<hson-part lib="parts" at="list"/>' } }), /missing Data input/);
       assert.equal(allocations, 0);
     } finally { allocator(owner(map).identityEpoch().owner, undefined); }

@@ -865,14 +865,6 @@
         "description": "Event Data null"
       },
       {
-        "id": "hsonEventOutcomeOpen",
-        "description": "Event outcome opener"
-      },
-      {
-        "id": "hsonEventOutcomeClose",
-        "description": "Event outcome closer"
-      },
-      {
         "id": "hsonEventDeclarationClose",
         "description": "Event declaration closer"
       },
@@ -1135,12 +1127,6 @@
           "hsonEventDataValue": [
             "constant.language.boolean.hson",
             "constant.language.null.hson"
-          ],
-          "hsonEventOutcomeOpen": [
-            "punctuation.definition.tag.begin.hson"
-          ],
-          "hsonEventOutcomeClose": [
-            "punctuation.definition.tag.end.hson"
           ],
           "hsonEventDeclarationClose": [
             "punctuation.definition.tag.end.hson"
@@ -1582,12 +1568,6 @@
             "constant.language.boolean.hson",
             "constant.language.null.hson"
           ],
-          "hsonEventOutcomeOpen": [
-            "punctuation.definition.tag.begin.hson"
-          ],
-          "hsonEventOutcomeClose": [
-            "punctuation.definition.tag.end.hson"
-          ],
           "hsonEventDeclarationClose": [
             "punctuation.definition.tag.end.hson"
           ],
@@ -2027,12 +2007,6 @@
           "hsonEventDataValue": [
             "constant.language.boolean.hson",
             "constant.language.null.hson"
-          ],
-          "hsonEventOutcomeOpen": [
-            "punctuation.definition.tag.begin.hson"
-          ],
-          "hsonEventOutcomeClose": [
-            "punctuation.definition.tag.end.hson"
           ],
           "hsonEventDeclarationClose": [
             "punctuation.definition.tag.end.hson"

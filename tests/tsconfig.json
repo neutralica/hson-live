@@ -22,6 +22,8 @@
     "./fixtures/hson-schema-document/**/*",
     "./fixtures/hson-schema-compiler-project/**/*",
     "./entrypoints/**/*",
+    // The installed npm pilot generates and checks this Schema consumer in its own project.
+    "./pilot/consumer.ts",
     "./historical/**/*",
     "./runtime-probes/**/*"
   ]

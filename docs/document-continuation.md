@@ -150,7 +150,7 @@ document mode, namespace and tag names, exact authored attributes,
 child order, text node count and boundaries, text
 values, virtual-node lowering, derived table wrappers, template content,
 Hson boundary markers, owner document, and runtime identity claims.
-The established existing-document Mirror admission then verifies the full
+LiveTree attachment then verifies the full
 canonical graph, mappings, ownership, and revision fence again.
 Canonical paths and the plan's ordered positions pair each canonical node with
 its existing DOM node. Generated QUID equality across server and browser
@@ -169,7 +169,7 @@ identity, writes verified QUID metadata, switches the existing managed CSS, and
 consumes portable carriers synchronously. Compatible Elements remain in place.
 A pre-existing `hson:quid` in unbound SSR DOM rejects admission;
 markup cannot claim browser runtime identity. Later local QUID demand may
-create browser-owned DOM metadata. Mirror checks the browser graph, runtime
+create browser-owned DOM metadata. LiveTree checks the browser graph, runtime
 registry, and established local DOM QUID metadata. Arbitrary
 comments, separator whitespace, malformed or wrong-plan Hson boundary markers,
 and any other unplanned child are mismatches rather than tolerated decoration.
@@ -301,7 +301,7 @@ A static response can serve the capture’s HTML directly.
 
 The script consumes its bounded ignition and removes its script element before exact adoption.
 The hosted continuation owns startup immediately and publishes readiness after
-adoption, Mirror correspondence, CSS, authorized Event activation and current-cut
+adoption, native correspondence, CSS, authorized Event activation and current-cut
 synchronization. Absent JavaScript, a blocked asset or an unsuccessful startup
 leaves useful static HTML. The initial Session lease releases an emitted response
 that never attaches.

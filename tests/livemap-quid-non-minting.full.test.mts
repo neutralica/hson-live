@@ -3,7 +3,7 @@ import { capture_internal_document } from "./helpers/document-capture.mts";
 import assert from "node:assert/strict";
 import { create_test_event_emitter } from "./test-events.mjs";
 import { element, path, projected_element, registry_for_document_library } from "./helpers/mirror-unit6.mts";
-import { decode_view_state_snapshot, encode_view_state_snapshot } from "../src/api/livemap/livemap.document.view-state-codec.ts";
+import { decode_hosted_root, encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import type { HsonNode } from "../src/core/types.ts";
 
 
@@ -77,10 +77,10 @@ check("portable registry capture and restore retain QUID absence", () => {
   assert.deepEqual(quids(target.root()), []);
 });
 
-check("view-state codec preserves QUID-free canonical content", () => {
+check("hosted root codec preserves QUID-free canonical content", () => {
   const source = plain();
-  const decoded = decode_view_state_snapshot(encode_view_state_snapshot(capture_internal_document(registry_for_document_library(source), "page")));
-  assert.deepEqual(quids(decoded.root), []);
+  const decoded = decode_hosted_root(encode_hosted_root(capture_internal_document(registry_for_document_library(source), "page").root));
+  assert.deepEqual(quids(decoded), []);
 });
 
 check("supplied sparse QUIDs leave all eligible gaps untouched", () => {

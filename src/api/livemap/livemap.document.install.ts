@@ -21,7 +21,7 @@ import {
   LiveMapDocumentIdentityError,
   type LiveMapDocumentIdentityOverlay,
 } from "./livemap.document.identity.js";
-import { seal_livemap_graph, admit_owned_livemap_root, qualify_livemap_document } from "./livemap.node-admission.js";
+import { seal_livemap_graph, admit_owned_livemap_root, own_livemap_document_occurrences, qualify_livemap_document } from "./livemap.node-admission.js";
 
 export type PreparedDocumentInstall = Readonly<{
   mode: LiveMapDocumentMode;
@@ -162,6 +162,7 @@ export function prepare_document_install(
   }
 
   try {
+    root = own_livemap_document_occurrences(root);
     return {
       mode: observedMode,
       root: seal_livemap_graph(root),

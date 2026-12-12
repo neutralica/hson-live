@@ -1,6 +1,6 @@
 import {closedPublicationGraphs, needs_closed_publication_graphs, type ClosedGraphStep} from "./livemap.closed-publication.js";
-import { attach_maintained_document_regions, prepare_maintained_region_operation, track_maintained_document_regions,
-  verify_restored_part_scopes, MAX_MAINTAINED_REGIONS, type MaintainedDocumentRegion, attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText } from "./livemap.document.maintained.js";
+import { attach_maintained_document_regions, prepare_maintained_region, track_maintained_document_regions,
+  verify_maintained_region_resources, verify_maintained_relocations, restore_maintained_recipes, MAX_MAINTAINED_REGIONS, type MaintainedDocumentRegion, attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText } from "./livemap.document.maintained.js";
 import type { DocumentComposition, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import { qualify_document_material, qualify_flat_document_companions, take_qualified_document_material, type FlatDocumentCompanions, type QualifiedDocument,
   type QualifiedDocumentMaterial } from "./livemap.document-material.js";
@@ -23,7 +23,7 @@ import { PART_COLLECTION_VALIDATION, assert_data_library_validation, own_data_li
 import { allocate_livemap_quid } from "./livemap.quid-allocation.js";
 import { prepare_document_scoped_composition, prepare_document_scoped_operations, prepare_document_scoped_reconstruction, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
 import { prepare_document_scoped_library_styles, type PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
-import { assert_runtime_scoped_stylesheet, normalize_document_scoped_library_subjects, capture_document_scoped_library, own_document_scopes, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
+import { assert_runtime_scoped_stylesheet, borrow_document_scoped_library, normalize_document_scoped_library_subjects, capture_document_scoped_library, own_document_scopes, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import type { DocumentCompositionStyle, DocumentCompositionInteraction } from "./livemap.document.composition.js";
 import type { DocumentAuthoring } from "./livemap.document.authoring.js";
 import { has_part_connector } from "./livemap.document.construction-markers.js";
@@ -968,7 +968,7 @@ function make_livemap_registry_engine(
   function prepare_authority_transition(
     writes: readonly LiveMapAggregateWrite[],
     hostedIncremental = false,
-    scopedDocuments = transitionController.managedExecutionOwner() === undefined,
+    scopedDocuments: boolean | "auto" = transitionController.managedExecutionOwner() === undefined,
     receivingScoped?: ReadonlyMap<LiveMapAggregateWrite, import("./livemap.document.scoped-effects.js").DocumentScopedEffect>,
     receivingRevision?: number,
     entryManagementFence?: () => void,
@@ -1036,6 +1036,10 @@ function make_livemap_registry_engine(
       }
     }
     let scopedCandidates: Map<LiveMapLibraryIdentity, PreparedDocumentScopedLibrary> | undefined;
+    // Automatic preparation can provisionally capture a flat root replacement
+    // in command order. It still needs a real scoped effect to justify doing so.
+    let preparedPeerRootReplacement = false;
+    let hasIndependentScopedEffect = false;
     let scopedOrdinals: Map<LiveMapLibraryIdentity, number> | undefined;
     const prevRev = mapRevision;
     const preparedIdentityGeneration = identityGeneration;
@@ -1514,9 +1518,10 @@ function make_livemap_registry_engine(
         // Local writes retain complete Part construction evidence. Managed callers
         // still opt into scoped preparation explicitly; replay supplies its own evidence.
         // Installed empty scopes and earlier operations in this batch retain provenance.
+        const authoredPart = is_Node(incoming) && has_part_connector(incoming);
+        const replacesRoot = write.kind === "graph" && write.operation.op === "replace-root";
         const scoped = receivingScoped?.has(write) || !ordinaryHostedBuild && scopedDocuments && (library.documentScopes !== undefined
-          || scopedCandidates?.has(library.identity) || write.kind === "graph" && write.operation.op === "replace-root"
-          || is_Node(incoming) && has_part_connector(incoming));
+          || scopedCandidates?.has(library.identity) || replacesRoot || authoredPart);
         if (!scopedDocuments && !receivingScoped?.has(write) && (library.documentScopes !== undefined || scopedCandidates?.has(library.identity))) {
           throw new Error("Scoped document effects require private Locus/Echo preparation.");
         }
@@ -1541,7 +1546,15 @@ function make_livemap_registry_engine(
           throw new Error("Missing scoped evidence for non-graph document operation.");
         }
         if ((write.kind === "graph" || write.kind === "css") && scoped) {
+          const before = operations.length;
           apply_scoped_write(library, write);
+          if (scopedDocuments === "auto") {
+            if (library.documentScopes !== undefined || authoredPart) {
+              if (operations.length > before) hasIndependentScopedEffect = true;
+            } else if (replacesRoot) {
+              preparedPeerRootReplacement = true;
+            }
+          }
           continue;
         }
         if (write.kind === "css" && receivingFlat.has(library.identity)) {
@@ -1675,8 +1688,13 @@ function make_livemap_registry_engine(
       }
     }
 
+    if (preparedPeerRootReplacement && !hasIndependentScopedEffect) {
+      throw new Error('unsupported graph operation "replace-root" without an effective scoped operation');
+    }
     submittedIndex = undefined;
+    let resourceRegions: Map<LiveMapLibraryIdentity, Array<Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition }>>> | undefined;
     let nextQueries = queries;
+    const recomposedRegions = new Map<MaintainedDocumentRegion, MaintainedDocumentRegion>();
     if (!ordinaryHostedBuild) {
       const completedDataRoot = (identity: LiveMapLibraryIdentity) => {
         const installed = survivingQueryRoot!(identity);
@@ -1684,18 +1702,33 @@ function make_livemap_registry_engine(
       };
       nextQueries = evaluate_queries(queries, completedDataRoot, queryChanges);
       const readText = candidate_maintained_reader!(nextQueries, completedDataRoot);
+      const eventSystem = systemCandidate?.system;
+      const editsEvents = eventSystem?.key === INTERACTION_RESERVED_LIBRARY_KEY
+        && operations.some(({ target }) => target.domain === "system" && target.system === eventSystem.identity);
       for (const [identity, regions] of nextRegions) {
         const library = require_library(identity);
+        const verifyResources = editsEvents || cssCandidates?.has(identity) === true;
         for (const region of regions) {
           const current = candidates.get(identity);
           const overlay = current !== undefined && is_aggregate_document_candidate(current)
             ? current.overlay : require_document_overlay(library.documentOverlay);
-          const prepared = prepare_maintained_region_operation(region, current?.root ?? library.root, overlay, readPartCandidate!, readText);
-          if (prepared !== undefined) {
+          const prepared = prepare_maintained_region(region, current?.root ?? library.root, overlay, readPartCandidate!, readText);
+          if (prepared.operation !== undefined) {
             if (newRegionOwners.has(region.owner)) throw new Error("New Part region must already match the completed candidate.");
             apply_scoped_write(library, { kind: "graph",
               target: aggregate_target(identity, document_operation_path(prepared.operation)), operation: prepared.operation },
             undefined, prepared.composition);
+            const successorOverlay = scopedCandidates!.get(identity)!.overlay;
+            const successor = nextRegions.get(identity)?.find(item =>
+              document_path_equal(successorOverlay.pathForQuid(item.owner)!, prepared.path));
+            // The original recipe itself produced this successor.
+            if (successor !== undefined) recomposedRegions.set(successor, region);
+          }
+          if (verifyResources) {
+            resourceRegions ??= new Map();
+            let expected = resourceRegions.get(identity);
+            if (expected === undefined) resourceRegions.set(identity, expected = []);
+            expected.push({ path: prepared.path, composition: prepared.composition });
           }
         }
       }
@@ -1959,6 +1992,68 @@ function make_livemap_registry_engine(
     for (const state of afterStates) {
       if (state.mode === "document" && (candidates.has(state.identity) || cssCandidates?.has(state.identity))) {
         assert_complete_document(state.root, render_portable_document_stylesheet_carriers(state.stylesheet ?? empty_portable_document_stylesheet()));
+      }
+    }
+    if (!ordinaryHostedBuild && scopedCandidates !== undefined) {
+      for (const [identity, completed] of scopedCandidates) {
+        const library = require_library(identity);
+        if (library.documentScopes === undefined) continue;
+        const beforeOverlay = require_document_overlay(library.documentOverlay);
+        const originalText = documentText.get(identity);
+        const text: Array<readonly [DocumentTextRecipe, DocumentTextRecipe]> = [];
+        if (originalText !== nextText.get(identity)) {
+          const originalByRender = new Map<MaintainedDocumentText["render"], Map<string, MaintainedDocumentText>>();
+          for (const recipe of originalText ?? []) {
+            let owners = originalByRender.get(recipe.render);
+            if (owners === undefined) originalByRender.set(recipe.render, owners = new Map());
+            owners.set(recipe.owner, recipe);
+          }
+          for (const recipe of nextText.get(identity) ?? []) {
+            const original = originalByRender.get(recipe.render)?.get(recipe.owner);
+            if (original === undefined || document_path_equal(original.path, recipe.path)) continue;
+            text.push([{ ...original, owner: beforeOverlay.pathForQuid(original.owner)! },
+              { ...recipe, owner: completed.overlay.pathForQuid(recipe.owner)! }]);
+          }
+        }
+        const originalRegions = new Set(documentRegions.get(identity));
+        const regions: Array<readonly [DocumentRegionRecipe, DocumentRegionRecipe]> = [];
+        for (const region of nextRegions.get(identity) ?? []) {
+          const original = recomposedRegions.get(region) ?? region;
+          if (!originalRegions.has(original)) continue;
+          const before = beforeOverlay.pathForQuid(original.owner)!;
+          const after = completed.overlay.pathForQuid(region.owner)!;
+          if (!document_path_equal(before, after)) regions.push([{ ...original.recipe, path: before }, { ...region.recipe, path: after }]);
+        }
+        if (text.length === 0 && regions.length === 0) continue;
+        try {
+          verify_maintained_relocations(text, regions, encode_document_scoped_quads(library.documentScopes, {
+            owner: identity, root: library.root, overlay: beforeOverlay, issued: mapIdentityEpoch.issued(),
+          }, []), encode_document_scoped_quads(completed.scopes, completed, []));
+        } catch (cause) {
+          const input = writes.find(write => write.kind === "graph" && write.target.domain === "application"
+            && write.target.library === identity && document_path_effect_for_graph_operation(write.operation) !== undefined);
+          const operation = input?.kind === "graph" ? input.operation.op : "move-content";
+          throw new LiveMapDocumentMutationError("DOCUMENT_IDENTITY_DIFFERENT", operation,
+            cause instanceof Error ? cause.message : String(cause), { cause });
+        }
+      }
+    }
+    if (!ordinaryHostedBuild && resourceRegions !== undefined) {
+      // Read final ownership after independent writes and derived replacements.
+      // Use the same resource comparison as restore without rerendering recipes.
+      const descriptors = interaction_descriptors_from_root(project_live_path(systemCandidate?.root ?? interaction_state().root, [])!);
+      for (const state of afterStates) {
+        const regions = resourceRegions.get(state.identity);
+        if (regions === undefined) continue;
+        const name = libraryRegistry.binding(state.identity)?.name;
+        if (name === undefined || state.documentScopes === undefined) throw new Error("Maintained Document resource scope is unavailable.");
+        const document = borrow_document_scoped_library({ owner: state.identity, root: state.root,
+          scopes: state.documentScopes, overlay: require_document_overlay(state.documentOverlay), issued: stagedIssuedLedger,
+          stylesheet: state.stylesheet ?? empty_portable_document_stylesheet(), assertCurrent: assertScopedCurrent });
+        for (const { path, composition } of regions) {
+          verify_maintained_region_resources(path, composition, { name, document, descriptors },
+            `Document ${JSON.stringify(name)} maintained Part at ${JSON.stringify(path)}`);
+        }
       }
     }
     const afterActive = aggregate_quid_locations(afterStates);
@@ -3964,7 +4059,8 @@ function make_livemap_registry_engine(
       };
       checkRestore();
       const captured = capturedTopology.get(snapshot);
-      const configuredRecipes = capturedDocumentRecipes.get(snapshot) ?? maintained_recipe_coordinates();
+      const capturedRecipes = capturedDocumentRecipes.get(snapshot);
+      const configuredRecipes = capturedRecipes ?? maintained_recipe_coordinates();
       const scopedRestore = configuredRecipes.size > 0;
       const hosted = portable_registry_state();
       const systemState = interaction_state();
@@ -4137,14 +4233,14 @@ function make_livemap_registry_engine(
             throw new Error("Restored maintained Part requires complete scoped material.");
           }
           if (recipes.scopes === undefined) throw new Error("Configured maintained Part scope is unavailable.");
-          if (recipes.text.length > 0) {
-            verify_restored_part_scopes(recipes.text.map(recipe => recipe.owner), recipes.scopes, candidate.portable.scopes, true);
-            restoredText.set(identity, attach_maintained_document_text(recipes.text, candidate.root, candidate.documentOverlay, read));
+          const matched = restore_maintained_recipes(recipes.text, recipes.regions, recipes.scopes,
+            candidate.portable.scopes, capturedRecipes === undefined);
+          if (matched.text.length > 0) {
+            restoredText.set(identity, attach_maintained_document_text(matched.text, candidate.root, candidate.documentOverlay, read));
           }
-          if (recipes.regions.length > 0) {
-            verify_restored_part_scopes(recipes.regions.map(recipe => recipe.path), recipes.scopes, candidate.portable.scopes, false);
+          if (matched.regions.length > 0) {
             restoredRegions.set(identity, attach_maintained_document_regions(
-              recipes.regions, candidate.root, candidate.documentOverlay, readPart, read,
+              matched.regions, candidate.root, candidate.documentOverlay, readPart, read,
               { name: hosted.byIdentity.get(identity)!.name, document: candidate.portable, descriptors }));
           }
         }
@@ -4558,13 +4654,9 @@ function make_livemap_registry_engine(
             throw new Error("Saved maintained Part requires scoped material.");
           }
           if (document.compositionText?.length) {
-            if (capture?.scopes !== undefined) verify_restored_part_scopes(document.compositionText.map(recipe => recipe.owner),
-              document.compositionScopes!, capture.scopes, true);
             next.set(state.identity, attach_maintained_document_text(document.compositionText, state.root, overlay, read));
           }
           if (document.compositionRegions?.length) {
-            if (capture?.scopes !== undefined) verify_restored_part_scopes(document.compositionRegions.map(recipe => recipe.path),
-              document.compositionScopes!, capture.scopes, false);
             const evidence = capture === undefined ? undefined : { name: document.name, descriptors,
               document: qualify_document_scoped_companions(state.root, capture.scopes, capture.css) };
             regions.set(state.identity, attach_maintained_document_regions(document.compositionRegions, state.root, overlay, read_installed_part, read, evidence));

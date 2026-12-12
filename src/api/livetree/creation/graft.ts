@@ -30,6 +30,8 @@ import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
 import {
   get_el_for_node,
   get_node_for_el,
+  get_node_for_dom,
+  link_node_to_dom,
   link_node_to_el,
   unlinkNode,
 } from "../utils/node-map-helpers.js";
@@ -40,7 +42,7 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 type CanonicalDomChild =
   | Readonly<{ kind: "element"; node: HsonNode; element: Element }>
-  | Readonly<{ kind: "text"; value: string }>;
+  | Readonly<{ kind: "text"; value: string; node?: HsonNode }>;
 
 type ElementNormalization = Readonly<{
   node: HsonNode;
@@ -62,7 +64,7 @@ function render_items(
 ): CanonicalDomChild[] {
   if (!is_Node(value)) return [{ kind: "text", value: String(value ?? "") }];
   if (value.$_tag === STR_TAG || value.$_tag === VAL_TAG) {
-    return [{ kind: "text", value: String(value.$_content[0] ?? "") }];
+    return [{ kind: "text", value: String(value.$_content[0] ?? ""), node: value }];
   }
   if (value.$_tag === ARR_TAG) {
     return value.$_content.flatMap((item) => {
@@ -152,6 +154,9 @@ function plan_normalization(
       || expectedElements.some((child, index) => actualElements[index] !== child)
     ) {
       throw new Error(`graft cannot adopt the realized child structure of <${node.$_tag}>.`);
+    }
+    if (Array.from(element.childNodes).some(child => child.nodeType !== 1 && get_node_for_dom(child) !== undefined)) {
+      throw new Error("graft subtree contains CharacterData already managed by LiveTree.");
     }
     plan.push(Object.freeze({
       node,
@@ -278,7 +283,7 @@ function verify_canonical_children(entry: ElementNormalization): void {
         throw new Error(`graft retained Element correspondence changed for <${entry.node.$_tag}>.`);
       }
     } else if (expected?.kind === "text") {
-      if (realized?.nodeType !== 3 || realized.nodeValue !== expected.value) {
+      if (realized?.nodeType !== 3 || realized.nodeValue !== expected.value || get_node_for_dom(realized) !== undefined) {
         throw new Error(`graft canonical text correspondence changed for <${entry.node.$_tag}>.`);
       }
     }
@@ -412,6 +417,11 @@ export function graft(
     for (const entry of normalization) {
       link_node_to_el(entry.node, entry.element);
       linkedNodes.push(entry.node);
+      for (const [index, child] of entry.children.entries()) {
+        if (child.kind !== "text" || child.node === undefined) continue;
+        link_node_to_dom(child.node, entry.element.childNodes[index]!);
+        linkedNodes.push(child.node);
+      }
     }
     documentWasRegistered = runtime_owns_document(runtime, targetElement.ownerDocument);
     register_runtime_document(runtime, targetElement.ownerDocument);

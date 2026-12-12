@@ -99,7 +99,8 @@ export function normalize_document_scoped_library_subjects(captured: PortableDoc
 /** Borrow an owner-qualified root with its portable companion coordinates.
  * The root can retain local metadata until the fingerprint writer or an
  * escaping capture projects it. This view stays inside preparation. @internal */
-export function borrow_document_scoped_library(candidate: PreparedDocumentScopedLibrary): PortableDocumentScopedLibrary {
+export function borrow_document_scoped_library(candidate: Pick<PreparedDocumentScopedLibrary,
+  "owner" | "root" | "overlay" | "issued" | "scopes" | "stylesheet" | "assertCurrent">): PortableDocumentScopedLibrary {
   candidate.assertCurrent();
   const runtimeCss = encode_portable_document_stylesheet(candidate.stylesheet);
   const scopes = encode_document_scoped_quads(candidate.scopes, candidate, document_css_subject_identities(runtimeCss, "outbound"));

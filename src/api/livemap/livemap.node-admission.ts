@@ -1,3 +1,6 @@
+import { copy_event_attachments } from "../../core/authored-event-names.js";
+import { materialize_owned_graph } from "../../internal/materialize-owned-occurrences.js";
+import { copy_part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { ARR_TAG, ELEM_TAG, OBJ_TAG, ROOT_TAG, STR_TAG, VAL_TAG } from "../../core/constants.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
@@ -17,6 +20,28 @@ function root_role(root: HsonNode, family?: Family): ExactHsonRole {
   return root.$_tag === OBJ_TAG || root.$_tag === ARR_TAG
     || (root.$_tag === ROOT_TAG && is_Node(first) && (first.$_tag === OBJ_TAG || first.$_tag === ARR_TAG))
     ? "data-root" : "document-source";
+}
+
+/**
+ * Fresh Document storage needs one canonical node per native occurrence.
+ * Call only after exact capture and role qualification of supplied material.
+ */
+export function own_livemap_document_occurrences(root: HsonNode): HsonNode {
+  const seen = new WeakSet<HsonNode>();
+  const pending = [root];
+  while (pending.length !== 0) {
+    const node = pending.pop()!;
+    if (seen.has(node)) return materialize_owned_graph(root, (source, target) => {
+      copy_event_attachments(source, target);
+      copy_part_literal_sigils(source, target);
+    });
+    seen.add(node);
+    for (const child of node.$_content) {
+      if (!is_Node(child)) continue;
+      Object.defineProperty(pending, pending.length, { value: child, enumerable: true, configurable: true, writable: true });
+    }
+  }
+  return root;
 }
 
 /** Public raw ownership: exact storage, contextual roles, and no QUID claims. */

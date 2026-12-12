@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { create_test_event_emitter } from "./test-events.mjs";
 import { element, raw_node, registry_for_document_library } from "./helpers/mirror-unit6.mts";
 import { canonical_hson_graph_difference, canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
-import { decode_view_state_snapshot, encode_view_state_snapshot } from "../src/api/livemap/livemap.document.view-state-codec.ts";
+import { decode_hosted_root, encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import { serialize_hson } from "../src/api/transform/serializers/serialize-hson.ts";
 import { parse_hson_exact_runtime } from "../src/internal/exact-runtime-hson-codec.ts";
 import { is_Node } from "../src/core/node-guards.ts";
@@ -81,11 +81,11 @@ check("portable restore uses the captured registry revision", () => {
   assert.equal(target.document.byQuid(Q1), undefined);
 });
 
-check("view-state codec transfers only portable document state", () => {
+check("hosted root codec transfers only portable document state", () => {
   const source = element(`<main @${Q1}/>`);
-  const decoded = decode_view_state_snapshot(encode_view_state_snapshot(capture_internal_document(registry_for_document_library(source), "page")));
-  assert.deepEqual(quids(decoded.root), []);
-  assert.deepEqual(decoded.root, capture_internal_document(registry_for_document_library(source), "page").root);
+  const decoded = decode_hosted_root(encode_hosted_root(capture_internal_document(registry_for_document_library(source), "page").root));
+  assert.deepEqual(quids(decoded), []);
+  assert.deepEqual(decoded, capture_internal_document(registry_for_document_library(source), "page").root);
 });
 
 check("ordinary Hson serialization omits runtime QUID claims", () => {

@@ -324,19 +324,37 @@ try {
     tree.remove(); frame.remove();
   });
 
-  await check("bound scalars and async author attributes while native current state stays browser-owned", async () => {
+  await check("bound scalar updates change native defaults and preserve dirty current values", async () => {
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "input" content "empty">]>>]>>`);
-    const map = hson.liveMap.create({ page: { document: '<input value="authored"/>', schema } });
-    const binding = hson.liveTree.attach(map.doc.must("page")), tree = binding.find.must.byTag("input"), el = tree.dom.el();
-    el.value = "dirty";
-    tree.form.setValue("bound authored"); equal(tree.attrs.get("value"), "bound authored"); equal(el.defaultValue, "bound authored"); equal(el.value, "dirty");
-    await tree.async.form.setValue("async authored"); equal(el.defaultValue, "async authored"); equal(el.value, "dirty");
-    equal(binding.realization.status, "active"); equal(binding.realization.realizedRevision, map.rev);
-    binding.disposeAttachment();
+    for (const dirty of [false, true]) {
+      const map = hson.liveMap.create({ page: { document: '<input value="authored"/>', schema } });
+      const binding = hson.liveTree.attach(map.doc.must("page"));
+      const tree = binding.currentRoot().find.must.byTag("input"), el = tree.dom.el();
+      try {
+        equal(tree.form.getValue(), "authored"); equal(tree.form.getChecked(), false);
+        if (dirty) { el.value = "draft"; el.checked = false; }
+        tree.form.setValue("bound authored"); tree.form.setChecked(true);
+        equal(el.defaultValue, "bound authored"); equal(el.defaultChecked, true);
+        equal(el.value, dirty ? "draft" : "bound authored"); equal(el.checked, !dirty);
+        equal(tree.form.getValue(), el.value); equal(tree.form.getChecked(), el.checked);
+        const beforeRejected = map.capture();
+        rejects(() => tree.form.setSelected("a"), /form.setSelected/);
+        equal(map.capture(), beforeRejected);
+        await tree.async.form.setValue("async authored"); await tree.async.form.setChecked(false);
+        equal(el.defaultValue, "async authored"); equal(el.defaultChecked, false);
+        equal(el.value, dirty ? "draft" : "async authored"); equal(el.checked, false);
+        equal(tree.dom.el() === el, true);
+        equal(binding.realization.status, "active"); equal(binding.realization.realizedRevision, 4);
+        equal(binding.realization.realizedRevision, map.rev);
+        const form = document.createElement("form");
+        form.append(el); form.reset();
+        equal(el.value, "async authored"); equal(el.checked, false);
+      } finally { binding.disposeAttachment(); }
+    }
     const standalone = fixture('<input value="start"/>'); standalone.el.value = "dirty";
     await standalone.tree.async.form.setValue("async authored"); equal(standalone.el.defaultValue, "async authored"); equal(standalone.el.value, "dirty"); standalone.tree.remove();
     const fileMap = hson.liveMap.create({ page: { document: '<input type="file"/>', schema } });
-    const fileBinding = hson.liveTree.attach(fileMap.doc.must("page")), fileTree = fileBinding.find.must.byTag("input"), file = fileTree.dom.el();
+    const fileBinding = hson.liveTree.attach(fileMap.doc.must("page")), fileTree = fileBinding.currentRoot().find.must.byTag("input"), file = fileTree.dom.el();
     fileTree.form.setValue("authored file attribute"); equal(file.getAttribute("value"), "authored file attribute"); equal(file.value, "");
     equal(fileBinding.realization.status, "active"); equal(fileBinding.realization.realizedRevision, fileMap.rev); fileBinding.disposeAttachment();
   });

@@ -18,9 +18,9 @@ import { detach_hson_root_value } from "../src/api/transform/utils/node-utils/de
 import {
   decode_exact_hson_value,
   encode_exact_hson_value,
-  encode_view_state_snapshot,
 } from "../src/api/livemap/livemap.document.view-state-codec.ts";
 import { is_Node } from "../src/core/node-guards.ts";
+import { encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import { decode_locus_graph_content } from "../src/api/locus/locus.graph-content-codec.ts";
 import type { HsonNode } from "../src/core/types.ts";
 
@@ -317,29 +317,21 @@ check("exact graph decoding rejects physical/index permutations without repairin
   ]))));
 });
 
-check("canonical document snapshots reject array structure inside an element branch", () => {
-  const capture = {
-    kind: "hson-document" as const,
-    mode: "document" as const,
-    rev: 4,
-    root: {
-      $_tag: "_hson_root",
+check("hosted exact root encoding refuses array structure behind an element", () => {
+  const root: HsonNode = {
+    $_tag: "_hson_root",
+    $_content: [{
+      $_tag: "_hson_elem",
       $_content: [{
-        $_tag: "_hson_elem",
+        $_tag: "data",
         $_content: [{
-          $_tag: "data",
-          $_content: [{
-            $_tag: "_hson_arr",
-            $_content: [scalar_item("0", "a"), scalar_item("1", "b")],
-          }],
+          $_tag: "_hson_arr",
+          $_content: [scalar_item("0", "a"), scalar_item("1", "b")],
         }],
       }],
-    } satisfies HsonNode,
+    }],
   };
-  assert.throws(
-    () => encode_view_state_snapshot(capture),
-    /View-state snapshot graph is invalid/,
-  );
+  assert.throws(() => encode_hosted_root(root), { code: "VIEW_STATE_SNAPSHOT_GRAPH_INVALID" });
 });
 
 check("canonical invariant requires physical order to equal index order", () => {

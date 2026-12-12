@@ -12,7 +12,7 @@ import {
   arrayHtmlFixtures, mixedSvgFixtures, invalidHtmlFixtures, invalidSvgFixtures, svgSourceFixtures,
   root, obj, elem, str, val, named,
 } from "./fixtures/html-source-producer-fixtures.mts";
-import { htmlXmlTrusted, htmlXmlRejected, htmlXmlRejectedIdentity, htmlXmlUntrusted } from "./fixtures/html-xml-contract.mts";
+import { htmlXmlTrusted, htmlXmlRejected, htmlXmlRejectedIdentity, htmlXmlUntrusted, htmlAttributeRoundTrips } from "./fixtures/html-xml-contract.mts";
 
 const events = create_test_event_emitter("transform.html-source-producer", undefined, import.meta.url);
 let checks = 0;
@@ -79,6 +79,18 @@ await check("the shared HTML/XML contract admits exact resource, context and lex
   for (const input of htmlXmlRejectedIdentity) {
     assert.throws(() => hsonTransform.fromTrustedHtml(input), forbiddenIdentity, input);
     assert.throws(() => hsonTransform.fromUntrustedHtml(input), forbiddenIdentity, input);
+  }
+});
+
+await check("empty attribute strings and presence survive serializer-owned HTML", () => {
+  for (const [format, input, expected] of htmlAttributeRoundTrips) {
+    const source = format === "hson" ? hsonTransform.fromHson(input) : hsonTransform.fromTrustedHtml(input);
+    same(source.toNode(), format === "hson" ? expected : root(expected), input);
+    same(hsonTransform.fromTrustedHtml(source.toHtml().serialize()).toNode(), root(expected), input);
+    if (format === "hson") {
+      same(hsonTransform.fromJson(source.toJson().serialize()).toNode(), root(expected), input);
+      same(hsonTransform.fromBinary(source.toBinary().serialize()).toNode(), expected, input);
+    }
   }
 });
 

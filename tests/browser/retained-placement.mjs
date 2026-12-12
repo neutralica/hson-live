@@ -2,12 +2,17 @@
 // fixtures use normal SSR continuation and verified receiving commits.
 import { hsonLiveMap, hsonLiveTree } from "../../src/index.ts";
 import { parse_authored_document_library } from "../../src/api/livemap/livemap.document.quad-authoring.ts";
-import { livemap_document_root_for_realization } from "../../src/api/livemap/livemap.document.registration.ts";
+import {
+  LIVEMAP_DOCUMENT_QUID_MINT_RETRY_LIMIT, livemap_document_root_for_realization,
+  set_livemap_document_quid_candidate_source_for_tests,
+} from "../../src/api/livemap/livemap.document.registration.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 import { assign_hson_node_quid } from "../../src/core/hson-node-quid.ts";
 import { project_livetree } from "../../src/api/livetree/creation/project-live-tree.ts";
-import { subject_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
+import { runtime_for_tree, subject_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
+import { preflight_supplied_livetree_quid } from "../../src/api/livetree/quid/data-quid.ts";
+import { get_node_for_el } from "../../src/api/livetree/utils/node-map-helpers.ts";
 
 const require = (value, message) => { if (!value) throw new Error(message); };
 const path = (...indices) => ({ kind: "path", path: validate_document_path(indices) });
@@ -367,6 +372,177 @@ function standalone() {
   } finally { root.remove(); frame.remove(); }
 }
 
+// Directly exercise sparse registration on a real attachment. Only candidate
+// selection and the pending reservation use internal qualification hooks.
+function directIdentityRegistration() {
+  const map = hsonLiveMap.create({
+    page: { document: '<html <head/> <body <main <button id="retry" "retry"/> <button id="blocked" "blocked"/>'
+      + ' <button id="unused" "unused"/>/>/>/>' },
+  });
+  const page = map.doc.must("page"), frame = document.createElement("iframe");
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument;
+  doc.open(); doc.write(page.render()); doc.close();
+  const root = doc.documentElement;
+  let attachment, clone, reservation, mutations;
+  let commits = 0;
+  const stop = page.commits.observe(() => commits++);
+  try {
+    attachment = hsonLiveTree.attach(page, { adopt: root });
+    const retry = attachment.find.must.byId("retry"), blocked = attachment.find.must.byId("blocked");
+    const unused = attachment.find.must.byId("unused");
+    const runtime = runtime_for_tree(retry), peer = retry.dom.must.el(), blockedPeer = blocked.dom.must.el();
+    const initial = page.hson(), revision = page.rev;
+    clone = retry.cloneBranch();
+    const cloneSubject = subject_for_tree(clone);
+    const clonePeer = project_livetree(cloneSubject, "html", runtime, doc);
+    const occupied = clone.quid;
+    const [first, staged, available] = ["00000a701", "00000a702", "00000a703", "00000a704"]
+      .filter(quid => !runtime.issuedQuids.has(quid));
+    require(available !== undefined, "fixture lacks three available candidate identities");
+    require(runtime.quidToNode.get(occupied) === cloneSubject && get_node_for_el(clonePeer) === cloneSubject,
+      "independent clone has no corresponding live claim");
+    reservation = preflight_supplied_livetree_quid(subject_for_tree(unused), staged, runtime);
+    const candidates = [occupied, staged, first];
+    let attempts = 0;
+    set_livemap_document_quid_candidate_source_for_tests(page.document, () => candidates[attempts++]);
+    require(retry.quid === first && attempts === 3 && retry.quid === first && attempts === 3,
+      "registration did not skip the live and staged claims before the first available candidate");
+    require(retry.dom.must.el() === peer && peer.getAttribute("hson:quid") === first
+      && runtime.quidToNode.get(first) === get_node_for_el(peer)
+      && runtime.quidToNode.get(occupied) === cloneSubject
+      && runtime.pendingQuidClaims.get(staged) === subject_for_tree(unused),
+      "successful registration lost a native or reserved claim");
+    reservation.release();
+    reservation = undefined;
+
+    mutations = new doc.defaultView.MutationObserver(() => {});
+    mutations.observe(root, { attributes: true, childList: true, subtree: true });
+    const sameList = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
+    const sameEntries = (map, entries) => map.size === entries.length && entries.every(([key, value]) => map.get(key) === value);
+    const refuse = (label, source, recognize, expectedAttempts) => {
+      const active = [...runtime.quidToNode], issued = [...runtime.issuedQuids], pending = [...runtime.pendingQuidClaims];
+      const markup = root.outerHTML, parent = root.parentNode;
+      let reads = 0, error;
+      set_livemap_document_quid_candidate_source_for_tests(page.document, () => { reads++; return source; });
+      try { void blocked.quid; } catch (cause) { error = cause; }
+      require(recognize(error) && reads === expectedAttempts,
+        label + " did not refuse as expected: " + JSON.stringify({ reads, errors: messages(error) }));
+      require(sameList([...runtime.issuedQuids], issued) && sameEntries(runtime.quidToNode, active)
+        && sameEntries(runtime.pendingQuidClaims, pending) && page.document.byQuid(available) === undefined
+        && root.parentNode === parent && root.outerHTML === markup && mutations.takeRecords().length === 0
+        && page.hson() === initial && page.rev === revision && commits === 0,
+        label + " disturbed DOM, claims or accepted state");
+      return reads;
+    };
+    const exhausted = error => error?.code === "LIVEMAP_IDENTITY_ALLOCATOR_EXHAUSTED";
+    const collisionAttempts = refuse("live collision exhaustion", occupied, exhausted, LIVEMAP_DOCUMENT_QUID_MINT_RETRY_LIMIT);
+    const malformedAttempts = refuse("malformed candidate exhaustion", "bad", exhausted, LIVEMAP_DOCUMENT_QUID_MINT_RETRY_LIMIT);
+    const deniedCustody = error => messages(error).some(message => message.includes("lost its exact native subject"));
+
+    blockedPeer.setAttribute("hson:quid", occupied);
+    mutations.takeRecords();
+    const foreignAttribute = refuse("foreign native QUID", available, deniedCustody, 1) === 1;
+    blockedPeer.removeAttribute("hson:quid");
+    mutations.takeRecords();
+    doc.removeChild(root);
+    let displaced;
+    try { displaced = refuse("displaced native attachment", available, deniedCustody, 1) === 1; }
+    finally { doc.appendChild(root); }
+
+    set_livemap_document_quid_candidate_source_for_tests(page.document, () => available);
+    require(blocked.quid === available && blocked.dom.must.el() === blockedPeer
+      && blockedPeer.getAttribute("hson:quid") === available, "repairing native custody did not permit acquisition");
+
+    let oldCalls = 0, newCalls = 0, listenerRemovals = 0;
+    let oldNativeListener;
+    const add = peer.addEventListener, remove = peer.removeEventListener;
+    peer.addEventListener = function(type, listener, options) {
+      if (type === "identity-probe") oldNativeListener ??= listener;
+      return add.call(this, type, listener, options);
+    };
+    peer.removeEventListener = function(type, listener, options) {
+      if (type === "identity-probe" && listener === oldNativeListener) listenerRemovals++;
+      return remove.call(this, type, listener, options);
+    };
+    try {
+      const fire = () => peer.dispatchEvent(new doc.defaultView.Event("identity-probe"));
+      retry.listen.on("identity-probe", () => oldCalls++);
+      fire();
+      require(oldCalls === 1, "retirement control's callback was never active");
+      attachment.disposeAttachment();
+      require(retry.isDisposed && unused.isDisposed && listenerRemovals === 1 && !runtime.quidToNode.has(first)
+        && runtime.issuedQuids.has(first) && !peer.hasAttribute("hson:quid") && get_node_for_el(peer) === undefined,
+        "closing the old attachment failed to release its peer, claim or physical listener");
+      let staleAttempts = 0;
+      set_livemap_document_quid_candidate_source_for_tests(page.document, () => { staleAttempts++; return staged; });
+      attachment = hsonLiveTree.attach(page, { adopt: root });
+      const reopened = attachment.find.must.byId("retry"), reopenedRuntime = runtime_for_tree(reopened);
+      require(reopened.dom.must.el() === peer && reopened.quid === first && peer.getAttribute("hson:quid") === first
+        && reopenedRuntime.quidToNode.get(first) === get_node_for_el(peer),
+        "same Library could not reacquire its accepted identity on the exact native peer");
+      const refused = [retry, unused].every(tree => {
+        try { void tree.quid; return false; } catch { return tree.isDisposed; }
+      });
+      reopened.listen.on("identity-probe", () => newCalls++);
+      fire();
+      require(refused && staleAttempts === 0 && oldCalls === 1 && newCalls === 1 && listenerRemovals === 1
+        && !reopenedRuntime.quidToNode.has(staged) && !reopenedRuntime.pendingQuidClaims.has(staged)
+        && page.document.byQuid(staged) === undefined && commits === 0 && page.rev === revision
+        && clone.dom.must.el() === clonePeer && runtime.quidToNode.get(occupied) === cloneSubject,
+        "reattachment revived a stale handle, listener or claim, or retired the independent clone");
+    } finally {
+      delete peer.addEventListener;
+      delete peer.removeEventListener;
+    }
+    return { collisionRetry: attempts, collisionAttempts, malformedAttempts, foreignAttribute, displaced, staleReattachment: true };
+  } finally {
+    mutations?.disconnect();
+    reservation?.release();
+    set_livemap_document_quid_candidate_source_for_tests(page.document, undefined);
+    stop();
+    try { attachment?.disposeAttachment(); }
+    finally {
+      try { clone?.remove(); }
+      finally { frame.remove(); }
+    }
+  }
+}
+
+function directIdentityResourceOrder() {
+  return mounted('<main <span id="css-first"/> <span id="events-first"/> <span id="inline-style"/>/>',
+    ({ id, tree, cursors }) => {
+      const cssFirst = tree("css-first"), eventsFirst = tree("events-first"), inline = tree("inline-style");
+      const runtime = runtime_for_tree(cssFirst), issued = runtime.issuedQuids.size;
+      const getQuid = name => id(name).getAttribute("hson:quid");
+      const revision = cursors()[0];
+      const calls = [];
+      cssFirst.css.get.opacity();
+      const firstQuid = getQuid("css-first");
+      require(firstQuid && runtime.issuedQuids.size === issued + 1,
+        "CSS first demand must acquire one local identity");
+      const cssOff = cssFirst.events.on("probe", value => calls.push(value));
+      cssFirst.events.emit("probe", "css first");
+      cssOff();
+      cssFirst.events.emit("probe", "released CSS-first event");
+      const eventsOff = eventsFirst.events.on("probe", value => calls.push(value));
+      eventsFirst.events.emit("probe", "events first");
+      require(getQuid("events-first") === null && getQuid("css-first") === firstQuid
+        && runtime.issuedQuids.size === issued + 1 && cursors()[0] === revision,
+      "TreeEvents must be realization-owned and leave both identity and revision unchanged");
+      eventsFirst.css.get.opacity();
+      eventsOff();
+      eventsFirst.events.emit("probe", "released events-first event");
+      require(getQuid("events-first") && runtime.issuedQuids.size === issued + 2 && calls.join(",") === "css first,events first",
+        "CSS demand after TreeEvents must acquire once, and disposal must release both event subscriptions");
+      inline.style.set.color("red");
+      require(getQuid("inline-style") === null && runtime.issuedQuids.size === issued + 2
+        && cursors()[0] === revision + 1 && id("inline-style").style.color === "red",
+      "Inline styling must realize and publish without requiring a subject identity");
+      return true;
+    });
+}
+
 export function retainedPlacement() {
   const positives = { within: movement("within"), between: movement("between"), extract: movement("extract"),
     fallback: movement("within", true), boundaries: derived(), standalone: standalone(), range: movedRange(),
@@ -374,5 +550,10 @@ export function retainedPlacement() {
   const negativeNames = positives.within.moveAvailable
     ? ["owner", "anchor", "realm", "before", "after", "inverse", "callback"]
     : ["owner", "anchor", "realm"];
-  return { positives, negatives: { ...Object.fromEntries(negativeNames.map(kind => [kind, fault(kind)])), reaction: nativeReaction() } };
+  return {
+    positives,
+    negatives: { ...Object.fromEntries(negativeNames.map(kind => [kind, fault(kind)])), reaction: nativeReaction() },
+    directIdentity: directIdentityRegistration(),
+    identityResources: directIdentityResourceOrder(),
+  };
 }

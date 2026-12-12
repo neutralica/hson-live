@@ -1,7 +1,6 @@
 import { type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
-import type { LiveMapCoreCommit, LiveMapDisposer, LiveMapPathKind, LivePath } from "../../types/livemap.types.js";
+import type { LiveMapCoreCommit, LiveMapPathKind, LivePath } from "../../types/livemap.types.js";
 import type { JsonValue } from "../../core/types.js";
-import type { LiveMapProjectedDataOp } from "./livemap.transport.js";
 
 export type LiveMapProjectedSetWrite = Readonly<{
   kind: "set";
@@ -59,13 +58,6 @@ export type LiveMapProjectedPropagationWrite =
   | LiveMapProjectedRenameWrite
   | LiveMapProjectedMoveWrite;
 
-export type LiveMapProjectedFeedEvent = Readonly<{
-  commit: LiveMapCoreCommit;
-  path: LivePath;
-  value: OrderedProjectedValue | undefined;
-  ops: readonly LiveMapProjectedDataOp[];
-}>;
-
 export type LiveMapDataReads = Readonly<{
   read: (path: LivePath) => OrderedProjectedValue | undefined;
   snap: (path: LivePath) => JsonValue | undefined;
@@ -76,10 +68,6 @@ export type LiveMapDataReads = Readonly<{
 }>;
 
 export type LiveMapProjectedPropagation<TCommit = LiveMapCoreCommit> = LiveMapDataReads & Readonly<{
-  feed: (
-    path: LivePath,
-    listener: (event: LiveMapProjectedFeedEvent) => void,
-  ) => LiveMapDisposer;
   commit: (ops: readonly LiveMapProjectedPropagationWrite[]) => TCommit;
 }>;
 

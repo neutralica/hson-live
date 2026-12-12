@@ -369,7 +369,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   prepareManaged: (
     owner: object,
     writes: readonly LiveMapAggregateWrite[],
-    scopedDocuments?: true,
+    scopedDocuments?: true | "auto",
   ) => PreparedLiveMapAuthorityTransition;
   /** Private inspection; unavailable through public snapshots until coordinated recovery. */
   scopedDocumentState: (library: LiveMapLibraryIdentity) => import("./livemap.document.scoped-portable.js").PortableDocumentScopedLibrary;

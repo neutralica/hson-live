@@ -1,4 +1,3 @@
-import { hsonLiveTree } from "../src/index.ts";
 import { publish_test_stage, capture_current_test_snapshot } from "./helpers/authority-current.mts";
 import type { LiveMapLibraryAddOperation } from "../src/types/livemap.types.ts";
 import { local_initializer_css_cases } from "./fixtures/local-initializer-css-cases.mts";
@@ -9,7 +8,6 @@ import type { HsonNode } from "../src/core/types.ts";
 import { admit_locus_local_initializers } from "../src/api/locus/locus.local-initializer.ts";
 import { install_test_client_local_initializers as install_client_local_initializers_internal } from "./helpers/client-projection.mts";
 import { corrupt_tagged_payload } from "./helpers/tagged-codec-fixture.mts";
-import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { sha256_sync } from "../src/core/sha256-sync.ts";
 import { echo_map_internal } from "../src/internal/governor-maps.js";
 import { locus_map_internal } from "../src/internal/governor-maps.js";
@@ -139,8 +137,11 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     const ui = client.data.must("ui");
     const panel = client.doc.must("panel");
     if (String(ui.mode) === "document" || panel.mode !== "document") throw new Error("Wrong local library modes.");
-    const localMirror = hsonLiveTree.attach(panel);
-    const localTree = retained_subject(localMirror.currentRoot()!);
+    const receiving = internal_livemap_aggregate_authority(client);
+    const localBinding = receiving.libraryBindings().find(binding => binding.name === "panel");
+    assert.ok(localBinding);
+    const initialLocal = receiving.currentLocalDocument(localBinding.identity);
+    assert.ok(initialLocal);
     assert.equal(client.rev, 0);
     const echo = create_recovery_test_driver({ transport: test_echo_transport(pair.client), map: client });
     echo.connect();
@@ -160,7 +161,10 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.equal(client.rev, before + 3);
     assert.equal(pair.clientSent.length, sentDuringOffline);
     assert.equal(echo.sync.appliedRev, 0);
-    assert.equal(retained_subject(localMirror.currentRoot()!), localTree);
+    const offline = receiving.currentLocalDocument(localBinding.identity);
+    assert.ok(offline);
+    assert.equal(offline.position.generation, initialLocal.position.generation);
+    assert.notEqual(offline.document.root, initialLocal.document.root);
     await locus.stage((draft) => { draft.data.must("state").at(["value"]).set(3); });
     await locus.stage((draft) => { draft.data.must("state").at(["value"]).set(4); });
     const beforeReconnect = pair.serverSent.length;
@@ -179,8 +183,11 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     if (String(projectedState.mode) === "document") throw new Error("Expected projected data library.");
     assert.equal(projectedState.snap(["value"]), 4);
     assert.equal(panel.document.attrs.get({ kind: "path", path: [0] }, "title"), "offline");
-    assert.equal(retained_subject(localMirror.currentRoot()!), localTree);
-    localMirror.disposeAttachment();
+    const recovered = receiving.currentLocalDocument(localBinding.identity);
+    assert.ok(recovered);
+    assert.equal(recovered.position.generation, offline.position.generation);
+    assert.equal(recovered.document.root, offline.document.root);
+    assert.equal(recovered.document.overlay, offline.document.overlay);
     echo.dispose();
     locus.dispose();
   }
@@ -210,13 +217,13 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     ]), /authority/i);
     assert.equal(ui.at(["value"]).snap(), 1);
     assert.equal(state.at(["value"]).snap(), 0);
-    const projectedMirror = hsonLiveTree.attach(page);
-    const localMirror = hsonLiveTree.attach(panel);
-    const localTree = retained_subject(localMirror.currentRoot()!);
     const localEpoch = livemap_identity_epoch_accounting(panel).epoch;
     const projectedHandle = acquire_livemap_document_identity(page.document, { kind: "path", path: [0] });
     const localHandle = acquire_livemap_document_identity(panel.document, { kind: "path", path: [0] });
     const issuedBeforeFallback = livemap_identity_epoch_accounting(panel).issued;
+    const [pageId, panelId] = [ids[1]!, ids[3]!];
+    const localDocument = engine.currentLocalDocument(panelId);
+    assert.ok(localDocument);
     const exact = capture_internal_document(client, "page", { identity: "same-epoch" });
     const localExact = capture_internal_document(client, "panel", { identity: "same-epoch" });
     let localRestoreEvents = 0;
@@ -247,20 +254,26 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.equal(client.rev, 4);
     assert.equal(projectedHandle.active, true);
     assert.equal(localHandle.active, true);
-    assert.equal(projectedMirror.currentRoot()!.find.must.byTag("main").attrs.get("title"), "replayed");
-    assert.equal(retained_subject(localMirror.currentRoot()!), localTree);
+    assert.equal(page.at([1, 0]).asElement()!.attrs.get("title"), "replayed");
+    assert.equal(engine.currentLocalDocument(panelId)?.document.root, localDocument.document.root);
 
     const progress = { ...snapshot.authority, registryDigest: snapshot.registryDigest, prevRev: 2, rev: 3 };
-    const projectedUpdates = projectedMirror.diagnostics().updatesApplied;
-    const localUpdates = localMirror.diagnostics().updatesApplied;
+    const projectedBeforeProgress = engine.currentReceivingDocument("page");
+    assert.ok(projectedBeforeProgress);
+    const consequences: [string, number][] = [];
+    const stopConsequences = engine.observeReceivingConsequences(borrow => {
+      const value = borrow.read();
+      consequences.push([value.kind, value.documents.length]);
+    });
     let graphEvents = 0;
     const stopGraph = client.commits.observe(() => { graphEvents += 1; });
-    replica.advanceHostedProgress(progress);
-    stopGraph();
+    try { replica.advanceHostedProgress(progress); }
+    finally { stopGraph(); stopConsequences(); }
     assert.equal(client.rev, 4);
     assert.equal(graphEvents, 0);
-    assert.equal(projectedMirror.diagnostics().updatesApplied, projectedUpdates);
-    assert.equal(localMirror.diagnostics().updatesApplied, localUpdates);
+    assert.deepEqual(consequences, [["progress", 0]]);
+    assert.equal(engine.currentReceivingDocument("page")?.document.root, projectedBeforeProgress.document.root);
+    assert.equal(engine.currentLocalDocument(panelId)?.document.root, localDocument.document.root);
     ui.at(["value"]).set(3);
     assert.equal(client.rev, 5);
 
@@ -282,19 +295,15 @@ await test("Client library composition, authority and CSS in Node and Worker", a
     assert.equal(projectedHandle.active, false);
     assert.equal(livemap_identity_epoch_accounting(panel).epoch, localEpoch);
     assert.equal(livemap_identity_epoch_accounting(panel).issued, issuedBeforeFallback);
-    assert.equal(retained_subject(localMirror.currentRoot()!), localTree);
-    assert.equal(localMirror.realization!.status, "active");
-    assert.equal(projectedMirror.realization!.status, "active");
-    assert.equal(projectedMirror.currentRoot()!.find.must.byTag("main").attrs.get("title"), "authority");
+    assert.equal(engine.currentLocalDocument(panelId)?.document.root, localDocument.document.root);
+    assert.equal(engine.currentLocalDocument(panelId)?.document.overlay, localDocument.document.overlay);
+    assert.equal(page.at([1, 0]).asElement()!.attrs.get("title"), "authority");
     assert.equal(localRestoreEvents, 0);
-    const pageId = ids[1]!;
     assert.throws(() => validate_livemap_document_admission(engine.identityEpoch(), exact, "same-epoch",
       () => engine.documentCaptureContinuity(pageId)), /earlier recovery continuity/i);
     assert.equal(validate_livemap_document_admission(engine.identityEpoch(), localExact, "same-epoch",
       () => engine.documentCaptureContinuity(ids[3]!)), "same-epoch");
     stopLocal();
-    localMirror.disposeAttachment();
-    projectedMirror.disposeAttachment();
     replica.dispose();
   }
 

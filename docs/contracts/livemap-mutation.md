@@ -224,7 +224,7 @@ Mutation, replay, and reflection consume the same path-authoritative operation s
 
 New generated identity acquisition is a map-owned runtime transaction. It
 validates a path, stages the sparse overlay and issued ledger, preflights
-attached Mirror/LiveTree/DOM claims, and installs atomically. It does not
+attached LiveTree and DOM claims, and installs atomically. It does not
 change the canonical application graph, advance `map.rev`, or publish an
 application commit. No public LiveMap method requests it and callers cannot
 select a QUID. Historical document and projected `ensure-quid` records remain

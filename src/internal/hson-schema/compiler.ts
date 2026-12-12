@@ -397,7 +397,7 @@ function decode_collection_wrapper(kind: "array" | "tuple", operand: unknown, pa
   const allowed = new Set(["content", "len", "minlen", "maxlen", ...(kind === "array" ? ["unique"] : [])]);
   for (const key of Object.keys(operand)) if (!allowed.has(key)) issue(issues, "UNKNOWN_SCHEMA_MEMBER", [...path, kind, key], `Unknown or illegal ${kind} refinement member ${JSON.stringify(key)}.`);
   const refinementInput: JsonObject = {};
-  for (const key of refinementKeys) refinementInput[key] = operand[key];
+  for (const key of refinementKeys) if (allowed.has(key)) refinementInput[key] = operand[key];
   const refinements = decode_refinements(kind, refinementInput, [...path, kind], issues) ?? Object.freeze([]);
   return Object.freeze({ content: operand.content, refinements });
 }

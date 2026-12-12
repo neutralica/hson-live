@@ -4,7 +4,7 @@ import { deferred, hosted_css_authority_fixture } from "../helpers/hosted-css-au
 
 export async function hosted_css_queue_revocation_cases() {
   // Original reproducer: enqueue on the real authority, then revoke in the same turn.
-  for (const mirrorOnly of [false, true]) {
+  {
     const f = await hosted_css_authority_fixture();
     try {
       const css = f.continuation.tree.currentRoot()!.css.global, asyncCss = f.continuation.tree.currentRoot()!.async.css.global;
@@ -14,7 +14,7 @@ export async function hosted_css_queue_revocation_cases() {
         prepared++; handle.sel(".revoked").setMany(index === 2 ? { "@:label": { color: "blue" } } : { color: "red" });
       }));
       const settled = Promise.allSettled(pending);
-      if (mirrorOnly) f.continuation.tree.disposeAttachment(); else f.continuation.tree.disposeAttachment();
+      f.continuation.tree.disposeAttachment();
       const before = f.state(), native = f.native();
       for (const result of await settled) {
         assert.equal(result.status, "rejected");
@@ -22,7 +22,7 @@ export async function hosted_css_queue_revocation_cases() {
       }
       assert.equal(prepared, 0); assert.equal(f.actions.length, 0);
       f.unchanged(before); assert.deepEqual(f.native(), native);
-      await assert.rejects(retained.setMany({ color: "purple" }), /disposed|active bound/);
+      await assert.rejects(retained.setMany({ color: "purple" }), /LiveTree handle has no runtime subject/);
       assert.throws(() => css.sel(".retained").setMany({ color: "purple" }));
       f.unchanged(before); assert.equal(f.actions.length, 0);
     } finally { f.close(); }
@@ -105,11 +105,16 @@ export async function hosted_css_queue_revocation_cases() {
   {
     const f = await hosted_css_authority_fixture();
     try {
-      const before = f.state();
+      const { runtimeIssued: priorRuntimeIssued, claims: priorClaims, ...beforeAuthority } = f.state();
+      assert.ok(priorRuntimeIssued.length > 0 && priorClaims.length > 0);
       await assert.rejects(f.continuation.tree.currentRoot()!.async.css.global.edit(css => {
         f.continuation.tree.disposeAttachment(); css.sel(".reentrant").setMany({ color: "red" });
       }), /disposed|active bound/);
-      f.unchanged(before); assert.equal(f.actions.length, 0);
+      const { runtimeIssued, claims, ...afterAuthority } = f.state();
+      assert.deepEqual(afterAuthority, beforeAuthority);
+      assert.deepEqual(runtimeIssued, []);
+      assert.deepEqual(claims, []);
+      assert.equal(f.actions.length, 0);
     } finally { f.close(); }
   }
   console.log("Hosted CSS queue revocation, in-flight completion and ordered publication passed.");

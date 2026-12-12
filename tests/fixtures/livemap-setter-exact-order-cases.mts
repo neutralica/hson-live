@@ -177,11 +177,12 @@ export async function livemap_setter_exact_order_cases(check: Check): Promise<vo
     const unexpected = () => { throw new Error("Unexpected materialized core write."); };
     const core: Parameters<typeof make_livemap_path_handle>[0] = {
       rev: 0, snap: () => ({}), at: unexpected, set: unexpected, replace: unexpected,
-      setMany: unexpected, delete: unexpected, feed: unexpected, splice: unexpected, capture: unexpected,
+      setMany: unexpected, delete: unexpected, feed: unexpected, splice: unexpected,
     };
     let captured: readonly LiveMapProjectedPropagationWrite[] = [];
-    register_livemap_projected_propagation(core, { read: () => empty, snap: () => ({}), kind: () => "object", keys: () => [], length: () => undefined, arrayRange: () => undefined, feed: () => () => {}, commit(writes) { captured = writes; throw sentinel; } });
+    register_livemap_projected_propagation(core, { read: () => empty, snap: () => ({}), kind: () => "object", keys: () => [], length: () => undefined, arrayRange: () => undefined, commit(writes) { captured = writes; throw sentinel; } });
     const handle = make_livemap_path_handle(core, ["value"], () => () => {});
+    assert.equal("linkTo" in handle, false);
     for (const method of ["set", "replace", "update"] as const) {
       const input = ordered_input(), expected = admit_projected_value(input);
       assert.throws(() => method === "update" ? handle.update(() => input) : handle[method](input), error => error === sentinel);

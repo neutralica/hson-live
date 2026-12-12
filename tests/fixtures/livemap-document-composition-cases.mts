@@ -352,7 +352,7 @@ export function document_composition_cases(check: (name: string, run: () => void
       if (value === null || typeof value !== 'object') {
         map.admit({ direct: { parts: { x: part('<p hson:part part:optional data:d="%{payload}" "^{d.value}"/>') } },
           scalar: { document: Hson.document`<hson-part lib="direct" at="x" payload:data="${(Hson.data.from({ value })).toHson()}"/>` } });
-        assert.deepEqual(leaves(doc(map, 'scalar').root()), [String(value)]);
+        assert.deepEqual(leaves(doc(map, 'scalar').root()), [Object.is(value, -0) ? '-0' : String(value)]);
       }
     }
   });
@@ -665,7 +665,7 @@ export function document_composition_cases(check: (name: string, run: () => void
     const template = '<section hson:part data:slide="%{slide}" data:keys="%{keys}" ' + paths.map((path, index) => `<b title=${JSON.stringify(`^{${path}}`)} ${JSON.stringify(`^{${path}}`)}/>`).join(' ') + ' <i "%{legacy}"/>/>';
     const map = hsonLiveMap.create({ parts: { parts: { x: part(template) } }, page: { document: Hson.document`<hson-part lib="parts" at="x" slide:data="${(data).toHson()}" keys:data="${(keyed).toHson()}" legacy="scalar"/>` } });
     const root = doc(map).root();
-    assert.deepEqual(leaves(root), ['Hello', '0', 'first', 'second', 'true', 'null', '0', '', ...odd.map((_, i) => `v${i}`), 'scalar']);
+    assert.deepEqual(leaves(root), ['Hello', '-0', 'first', 'second', 'true', 'null', '0', '', ...odd.map((_, i) => `v${i}`), 'scalar']);
     const visit = (node: HsonNode) => { for (const value of Object.values(node.$_attrs ?? {})) assert.equal(typeof value, 'string'); for (const child of node.$_content) if (is_Node(child)) visit(child); };
     visit(root);
     const portable = Hson.document.fromNode(root), transform = hsonTransform.fromHson(portable);
@@ -678,7 +678,8 @@ export function document_composition_cases(check: (name: string, run: () => void
       const one = hsonLiveMap.create({ parts: { parts: { x: part('<p hson:part data:x="%{x}" title="^{x}" "^{x}"/>') } },
         page: { document: Hson.document`<hson-part lib="parts" at="x" x:data="${(rootData).toHson()}"/>` } });
       const output = body_root(doc(one).root()); assert.ok(is_Node(output));
-      assert.equal(output.$_attrs?.title, String(value)); assert.deepEqual(leaves(output), [String(value)]);
+      const expected = Object.is(value, -0) ? '-0' : String(value);
+      assert.equal(output.$_attrs?.title, expected); assert.deepEqual(leaves(output), [expected]);
     }
   });
   check("structured Part arguments: immutable forwarding, opacity, isolation and shadowing", () => {
@@ -697,16 +698,16 @@ export function document_composition_cases(check: (name: string, run: () => void
       mixed: part('<p hson:part <hson-part at="primitive" x:data="<a %{x}>"/>/>'),
     };
     const map = hsonLiveMap.create({ parts: { parts: definitions }, page: { document: Hson.document`<hson-part lib="parts" at="outer" slide:data="${(source).toHson()}"/>` } });
-    assert.deepEqual(leaves(doc(map).root()), ['ten:two:one:0:%{other}', 'false', 'ten:two:one:0:%{other}', 'false']);
+    assert.deepEqual(leaves(doc(map).root()), ['ten:two:one:-0:%{other}', 'false', 'ten:two:one:-0:%{other}', 'false']);
     const add = (name: string, document: string) => { map.admit({ [name]: { document } }); return leaves(doc(map, name).root()); };
     assert.deepEqual(add('literal', '<hson-part lib="parts" at="literal"/>'), ['%{unknown}']);
     atomic(map, () => add('scalar', Hson.document`<hson-part lib="parts" at="scalar" x="${'<a 1>'}"/>`), /Typed Part forwarding/);
     assert.deepEqual(add('ordinary', '<hson-part lib="parts" at="ordinary" x:data="false"/>'), ['false']);
     atomic(map, () => add('container', '<hson-part lib="parts" at="ordinary" x:data="<>"/>'), /primitive/);
-    assert.deepEqual(add('array', Hson.document`<hson-part lib="parts" at="array" items:data="${(Hson.data.parse`«false,false,null,-0»`).toHson()}"/>`), ['false:false:null:0']);
+    assert.deepEqual(add('array', Hson.document`<hson-part lib="parts" at="array" items:data="${(Hson.data.parse`«false,false,null,-0»`).toHson()}"/>`), ['false:false:null:-0']);
     atomic(map, () => add('mixed', '<hson-part lib="parts" at="mixed" x="1"/>'), /received unexpected|Invalid Part data/);
     atomic(map, () => map.parts.must('parts').at(['leaf', 'document']).set('<b hson:part "later"/>'), /Immutable Part/);
-    assert.deepEqual(leaves(doc(map).root()), ['ten:two:one:0:%{other}', 'false', 'ten:two:one:0:%{other}', 'false']);
+    assert.deepEqual(leaves(doc(map).root()), ['ten:two:one:-0:%{other}', 'false', 'ten:two:one:-0:%{other}', 'false']);
   });
   check("structured Part arguments: all invalid inputs reject atomically and recover", () => {
     const map = hsonLiveMap.create({ parts: { parts: { x: part('<p hson:part data:x="%{x}" "^{x}"/>'), path: part('<p hson:part data:x="%{x}" "^{x.a}"/>'),

@@ -95,7 +95,7 @@ export function complete_authored_event(source: string, cursor: number, context 
     case "head": {
       const head = (slot.hasOpener ? "" : "<") + AUTHORED_EVENT_TAG;
       const empty = /^\s*$/.test(source.slice(slot.range.end));
-      add(AUTHORED_EVENT_TAG, empty ? head + "  <>>" : head, "Authored Event declaration", empty ? head.length + 1 : undefined);
+      add(AUTHORED_EVENT_TAG, empty ? head + " >" : head, "Authored Event declaration", empty ? head.length + 1 : undefined);
       break;
     }
     case "header": {
@@ -147,24 +147,13 @@ export function complete_authored_event(source: string, cursor: number, context 
           }
         }
       }
-      if (slot.outcome !== undefined
+      if (slot.missingClose
         && observation.flags.some(flag => AUTHORED_EVENT_NAMES.has(flag.raw))
         && observation.flags.some(flag => event_destination_domain(flag.raw) !== undefined && !flag.raw.endsWith(":"))) {
-        const edit = slot.outcome === "missing" ? "<>>" : "<>";
-        add(edit, (item === undefined ? before : " ") + edit, "Required empty Event outcome", undefined, { start: cursor, end: cursor });
+        add(">", ">", "Close the Event declaration", undefined, { start: cursor, end: cursor });
       }
       break;
     }
-    case "outcome":
-      if (observation.flags.some(flag => AUTHORED_EVENT_NAMES.has(flag.raw))
-        && observation.flags.some(flag => event_destination_domain(flag.raw) !== undefined)) add("<>", " <>", "Required empty Event outcome");
-      break;
-    case "outcomeClose":
-      add(">>", ">>", "Close the empty outcome and Event declaration");
-      break;
-    case "declarationClose":
-      add(">", ">", "Close the Event declaration");
-      break;
     case "operand": {
       const { operand, reference } = slot;
       const family = observation.family;

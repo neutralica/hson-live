@@ -1,9 +1,12 @@
 import type { EchoReplicaTransport } from "../../types/echo.transport.types.js";
 import { create_echo_http_transport_internal } from "./echo.http.internal.js";
 
+/** Resolve the host's exact Fetch type in environments that declare it. */
+type HostFetch = typeof globalThis extends { fetch: infer TFetch } ? TFetch : never;
+
 export type EchoHttpTransportOptions = Readonly<{
   endpoint: string;
-  fetch?: typeof globalThis.fetch;
+  fetch?: HostFetch;
   credentials?: "include" | "omit" | "same-origin";
 }>;
 export type EchoHttpTransport = EchoReplicaTransport & Readonly<{ dispose(): void }>;

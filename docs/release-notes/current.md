@@ -52,7 +52,7 @@ These entries record earlier changes. The entries above describe the current hos
 - Hardened Schema declaration emission and discovery around refined maps: duplicate Schema discovery now withdraws precision consistently, refined library handles can escape through declarations safely, and proof insertion respects unbraced control-flow structure.
 - Unified LiveMap observer delivery so one failing observer no longer prevents delivery to the rest; observer failures are isolated and surfaced through the runtime error-reporting path.
 - Removed a large body of retired library machinery, including historical solo-Locus evidence, obsolete LiveMap bridge/replay/store/feed/watch modules, predecessor Schema pipelines, stale utilities and dead fixtures.
-- Data-only hosted replication remains independent of document, HTML, SSR, LiveTree, and Mirror. The current client path is `hsonLiveMap.echo.create({ now, credential, transport })`, which performs initial synchronization before resolving.
+- Data-only hosted replication remains independent of document, HTML, SSR, and LiveTree attachment. The current client path is `hsonLiveMap.echo.create({ now, credential, transport })`, which performs initial synchronization before resolving.
 - Fixed endpoint-only Echo hosted framing. Public endpoint-only Echo now configures the same hosted aggregate wire format already used by composed Echo, allowing normal public Locus session creation replies to decode correctly.
 - Added real public Echo-to-Locus socket integration coverage and malformed hosted-reply coverage so endpoint session establishment is now tested through the actual wire encoder/decoder boundary rather than only semantic/internal fixtures.
 - Fixed Locus semantic no-op acceptance under active projections. Same-value and other idempotent LiveMap operations now remain successful no-ops without fabricating authority revisions, projected progress, history entries, wire events or commit notifications.
@@ -502,14 +502,14 @@ The registered Action API remains under development, with its core registration 
 
 - Introduced **`<hson:event>` declarations** as a declarative authoring interface for connecting native browser occurrences to registered Actions.
 - Added governed Part-level `events` collections and element-level `event:name` attachments. Composition resolves declarations into canonical interaction Descriptors associated with the receiving element.
-- Established Event declarations containing an `on:` selector, `local:` or `host:` Action destination, named typed arguments, listener options, and a reserved outcome object.
+- Established Event declarations containing an `on:` selector, `local:` or `host:` Action destination, named typed arguments, and listener options. The declaration closes with `>`.
 - Added outgoing arguments using `name:type=value`, supporting literals, structured Data, composition-time references, and deferred native Event lookups.
 - Introduced portable Event argument plans, preserving unresolved native lookups in canonical state until the corresponding occurrence is delivered.
 - Separated composition-time capture from event-time extraction. Arguments are evaluated in declaration order and admitted as HSON Data before Action execution or hosted transport.
 - Added standalone authored Event installation through LiveTree and canonical Event authoring through LiveMap, alongside Part-managed declarations.
 - Extended lexical validation, source diagnostics, editor completion, and canonical persistence for the new language.
 
-The Event language provides declarative wiring and value extraction without introducing general expressions, conditional execution, or arbitrary computation. Nonempty outcome behaviors remain reserved for future implementation.
+The Event language provides declarative wiring and value extraction without introducing general expressions, conditional execution, or arbitrary computation.
 
 ## Native pointer and keyboard Events
 

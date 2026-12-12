@@ -129,9 +129,9 @@ function readFeed(response) {
   };
 }
 try {
-  await locus.doc.withheld.listen.event('<hson:event on:click local:UNDISCLOSED <> >');
+  await locus.doc.withheld.listen.event('<hson:event on:click local:UNDISCLOSED>');
   for (const targets of ["host:CONFIRM local:PREVIEW_PRINT", "local:PREVIEW_PRINT host:CONFIRM"]) {
-    await assert.rejects(async () => locus.doc.home.listen.event('<hson:event on:click ' + targets + ' <> >'), /exactly one host: or local:/);
+    await assert.rejects(async () => locus.doc.home.listen.event('<hson:event on:click ' + targets + '>'), /exactly one host: or local:/);
   }
   assert.equal(locus.session.debug().activeSessionCount, 0);
   assert.equal((await fetch(host.httpUrl + "/mounted/live")).status, 401);
@@ -208,11 +208,11 @@ try {
     const frames = await feed.until("commit");
     assert.deepEqual(frames.at(-1).commit.commit.operations.map(op => op.library), ["news"]);
     assert.doesNotMatch(JSON.stringify(frames), /another library/);
-    await locus.doc.news.listen.event('<hson:event on:click local:LIVE_ONLY_LOCAL preventDefault data:str="connected-argument" <> >');
+    await locus.doc.news.listen.event('<hson:event on:click local:LIVE_ONLY_LOCAL preventDefault data:str="connected-argument">');
     const hidden = await feed.until("progress");
     assert.deepEqual(hidden.map(r => r.type), ["progress"]);
     assert.equal(emitted("LIVE_ONLY_LOCAL").length, 1);
-    await locus.doc.news.listen.event('<hson:event on:click host:CONFIRM <> >');
+    await locus.doc.news.listen.event('<hson:event on:click host:CONFIRM>');
     const visible = (await feed.until("commit")).at(-1).commit.commit.operations;
     assert.equal(visible.length, 1);
     const [replace] = decode_livemap_replay_payload(visible[0].payload).map(materialize_livemap_projected_op);

@@ -26,14 +26,27 @@ const localEditable = plan => !!plan.children && locally_editable_leaf(plan);
 function nativeChildren(node) {
   return (node.nodeType === 1 ? browser_realization_content_target(node) : node).childNodes;
 }
+// Browser edits are part of an installed editable leaf's native footprint.
+// They carry no semantic identity. Independently mapped material still
+// prevents retirement or compensation, even inside an editable leaf.
+function branchCustody(entries, editableOwners = entries, canRetire = () => true) {
+  function owns(node, insideEdit) {
+    if (get_node_for_dom(node) !== undefined || !canRetire(node) || (!insideEdit && !entries.has(node))) return false;
+    const plan = editableOwners.get(node)?.plan;
+    const editableChildren = insideEdit || (plan !== undefined && localEditable(plan));
+    return [...nativeChildren(node)].every(child => owns(child, editableChildren));
+  }
+  return node => owns(node, false);
+}
 function getSubjects(doc){return doc.scopes?.subjects??doc.subjects??[];}
 // Placement is temporary to this native transaction. Reentrant DOM hooks can
 // invalidate an ancestor without changing the accepted semantic generation.
 function custody(mount,entries,checkSemantic,ownsMount) {
-  const topology=new Map(),parents=new Map(),documents=new Map(),attributes=new Map(),characters=new Map(),tables=new Map(),plans=new Map();
+  const topology=new Map(),parents=new Map(),documents=new Map(),attributes=new Map(),characters=new Map(),tables=new Map(),peers=new Map();
   const childrenOf=n=>Array.from(n.childNodes);
-  for(const {peer,plan} of entries){
-    plans.set(peer,plan);
+  for(const entry of entries){
+    const {peer,plan}=entry;
+    peers.set(peer,entry);
     if(peer.nodeType===1){
       const t=target(peer,plan);
       topology.set(t,childrenOf(t));
@@ -74,12 +87,7 @@ function custody(mount,entries,checkSemantic,ownsMount) {
     const nodes=topology.get(t);
     check(nodes && t.childNodes.length===nodes.length && nodes.every((n,i)=>t.childNodes[i]===n),"native hook changed child sequence");
   }
-  function ownsBranch(node, browserEdits=false) {
-    const plan=plans.get(node);
-    return get_node_for_dom(node) === undefined && (browserEdits || plan !== undefined)
-      && [...nativeChildren(node)].every(child=>ownsBranch(child,browserEdits || !!plan && localEditable(plan)));
-  }
-  const rollback = createNativeRollback(ownsMount,checkSemantic,claim,ownsBranch);
+  const rollback = createNativeRollback(ownsMount,checkSemantic,claim,branchCustody(peers));
   return {
     compensate:rollback.compensate,
     attr(peer,name,value){
@@ -255,10 +263,7 @@ export function nativeOwner(dom,m) {
     const previousPeers=new Map([...prior.peers,...(previousPending?.peers??[]),...unresolved]);
     const writes=custody(mount,[...previousPeers.values(),...next.peers.values()],fence,ownsMount);
     const removals=[];
-    function safeRemoval(n) {
-      if(!previousPeers.has(n) || get_node_for_dom(n) !== undefined)return false;
-      return [...nativeChildren(n)].every(child=>previousPeers.has(child) && safeRemoval(child));
-    }
+    const safeRemoval=branchCustody(previousPeers,prior.peers,node=>!next.peers.has(node));
     function write(e){
       fence();
       const {plan:p,peer:n}=e,old=prior.peers.get(n);
@@ -289,9 +294,9 @@ export function nativeOwner(dom,m) {
     try {
       write(next.root);
       for(const {t,node} of removals)if(node.parentNode===t){
-      check(previousPeers.has(node) && !next.peers.has(node) && safeRemoval(node),"unowned native removal");
-      m.nativePlacements++;writes.remove(t,node);
-    }
+        check(safeRemoval(node),"unowned native removal");
+        m.nativePlacements++;writes.remove(t,node);
+      }
       qualify(next);
       fence();
       qualifying = next;
@@ -335,15 +340,15 @@ export function nativeOwner(dom,m) {
     get size(){return model?.peers.size??0;},
     withdraw(reveal){
       if(!ownsMount())throw Error("lost Document withdrawal custody");
-      const owned=new Set([...(model?.peers.keys()??[]),...(pending?.peers.keys()??[]),...unresolved.keys()]);
+      const owned=new Map([...(model?.peers??[]),...(pending?.peers??[]),...unresolved]);
       owned.delete(mount);
       // Detach independently qualified peers even when another reentrant
       // hook has obstructed part of the withdrawn presentation.
-      const safe = node => owned.has(node) && get_node_for_dom(node) === undefined && [...nativeChildren(node)].every(safe);
+      const safe = branchCustody(owned,model?.peers ?? new Map());
       const failures = [];
       const attempt = operation => { try { operation(); } catch (cause) { failures.push(cause); } };
       const templateHosts=new Map();
-      for(const peer of owned) if(peer.nodeType===1) {
+      for(const peer of owned.keys()) if(peer.nodeType===1) {
         const target=browser_realization_content_target(peer);
         if(target!==peer)templateHosts.set(target,peer);
       }
@@ -352,7 +357,7 @@ export function nativeOwner(dom,m) {
         const host=templateHosts.get(dom.defaultView.Node.prototype.getRootNode.call(peer));
         return host!==undefined && connectedHere(host);
       };
-      for (const peer of owned) {
+      for (const peer of owned.keys()) {
         if (!connectedHere(peer) || !safe(peer)) continue;
         attempt(() => {
           check(ownsMount() && connectedHere(peer) && safe(peer), "Lost withdrawal custody");
@@ -390,7 +395,7 @@ export function nativeOwner(dom,m) {
           check(ownsMount() && mount.getAttribute("style") === mask, "Cannot isolate the Document concealment style");
         });
       }
-      if ([...owned].some(connectedHere)) failures.push(new Error("Withdrawn peers overlap unowned native content."));
+      if ([...owned.keys()].some(connectedHere)) failures.push(new Error("Withdrawn peers overlap unowned native content."));
       if (failures.length) throw new AggregateError(failures, "Document withdrawal did not finish.");
       check(ownsMount(), "Lost withdrawal custody before reveal");
       if (withdrawalMask !== undefined) {

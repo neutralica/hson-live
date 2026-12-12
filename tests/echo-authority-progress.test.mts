@@ -28,7 +28,7 @@ import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../src/api/locus/locus.agg
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
 import type { EchoAttachmentEvent, EchoCancellationSignal, EchoFiniteOperationRequest, EchoReplicaTransport,
-  EchoSynchronizationObserver, EchoSynchronizationOutput, EchoSynchronizationRequest } from "../src/types/echo.transport.types.ts";
+  EchoSynchronizationObserver, EchoSynchronizationRequest } from "../src/types/echo.transport.types.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import type { LiveMap } from "../src/types/livemap.types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
@@ -505,8 +505,11 @@ await check("admitted document completionRev survives semantic interruption thro
       if (options?.signal?.aborted) throw new Error("Synchronization opening aborted.");
       if (pauseRecovery && plans.length > 0) await recoveryGate;
       let ended = false;
-      const onOutput = (output: EchoSynchronizationOutput): void | Promise<void> => {
+      const onOutput: import("../src/api/locus/locus.transport.internal.ts").LocusOrderedSynchronizationSink = output => {
         if (ended) return;
+        if (output.type === "closed-cut" || output.type === "closed-update" || output.type === "closed-incompatible") {
+          throw new Error("Ordinary Echo test received a closed synchronization frame.");
+        }
         if (output.type === "recovery-plan") plans.push(output.outcome);
         if (holdLive && output.type === "commit") { heldLive += 1; return; }
         return observer.onOutput(output);

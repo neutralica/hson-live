@@ -1,3 +1,4 @@
+import { standaloneNativeCustody } from "./standalone-native-custody.mjs";
 import { hson, hsonLiveMap, hsonLiveTree } from "../../src/index.ts";
 import { project_livetree } from "../../src/api/livetree/creation/project-live-tree.ts";
 import { runtime_for_tree, subject_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
@@ -308,6 +309,7 @@ export function nativePlacementProbe() {
 }
 
 export function standalonePlacement() {
+  standaloneNativeCustody();
   const frame = document.createElement("iframe");
   document.body.append(frame);
   const owner = frame.contentDocument;

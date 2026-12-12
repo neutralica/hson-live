@@ -9,6 +9,7 @@ import type { NormalizedCssMap } from "../../core/css-map.js";
 import type { DocumentAuthoring } from "./livemap.document.authoring.js";
 import { read_live_map_authoring, type LiveMapAuthoring } from "./livemap.authoring-capability.js";
 import { has_part_connector } from "./livemap.document.construction-markers.js";
+import { restore_maintained_recipes } from "./livemap.document.maintained.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { css_subject } from "../../internal/css/relative-selector.js";
 import { assert_part_public_path } from "../../core/part-css-access.js";
@@ -236,10 +237,10 @@ function capture_library_definitions(definitions: readonly CanonicalLibraryDefin
   });
 }
 
-/** Authored ingress only. Canonical restore/replay never call this construction step. */
+/** Realize trusted authored definitions. Canonical receiver material bypasses this step. */
 function realize_authored_definitions(definitions: readonly OwnedLibraryDefinition[], authoring: DocumentAuthoring | undefined,
   readExisting?: (collection: string, member: string) => ValidatedPart,
-  restored?: ReadonlyMap<string, SelectedLibraryState>,
+  skipDocument?: (definition: OwnedLibraryDefinition) => boolean,
   readMaintained?: import("./livemap.document.composition.js").ReadMaintainedValue,
 ): readonly OwnedLibraryDefinition[] {
   const byName = new Map(definitions.map(definition => [definition.name, definition]));
@@ -260,7 +261,7 @@ function realize_authored_definitions(definitions: readonly OwnedLibraryDefiniti
     return part;
   };
   return definitions.map(definition => {
-    if (definition.family !== "document" || restored?.has(definition.name)) return definition;
+    if (definition.family !== "document" || skipDocument?.(definition)) return definition;
     const { quads, ...ordinary } = { ...definition, quads: own_document_quads(definition) };
     return { ...ordinary,
       ...require_source_authoring(authoring).realize(definition.name, { root: definition.root, quads }, readPart, readMaintained) };
@@ -771,23 +772,21 @@ export function make_livemap_from_locus_cut_internal(
   let read: import("./livemap.document.composition.js").ReadMaintainedValue | undefined;
   const resolve: import("./livemap.document.composition.js").ReadMaintainedValue = reference =>
     (read ??= preview_maintained_values(queries, new Map(), ordinary_definition_sources(initialDefinitions)))(reference);
-  const containsMaintainedSource = ({ family, validation, root }: OwnedLibraryDefinition) => {
-    if (family !== "document" && validation !== PART_COLLECTION_VALIDATION) return false;
-    const pending = [root];
-    while (pending.length > 0) {
-      const node = pending.pop()!;
-      if (Object.values(node.$_attrs ?? {}).some(value => typeof value === "string" && value.includes("?{"))) return true;
-      for (const child of node.$_content) {
-        if (typeof child === "string" && child.includes("?{")) return true;
-        if (is_Node(child)) pending.push(child);
-      }
+  // Only trusted source can reestablish private maintenance recipes. Use the
+  // same construction markers as ordinary realization to find authored shells.
+  const trusted = initialDefinitions.map(definition =>
+    selectedDocuments.has(definition.name) ? byName.get(definition.name)! : definition);
+  const authored = realize_authored_definitions(trusted, authoring, undefined,
+    definition => selectedDocuments.has(definition.name) && !has_part_connector(definition.root), resolve).map(definition => {
+    if (!selectedDocuments.has(definition.name) || !definition.compositionText?.length && !definition.compositionRegions?.length) {
+      return definition;
     }
-    return false;
-  };
-  const verifyMaintained = selectedDocuments.size > 0 && definitions.some(containsMaintainedSource);
-  const trusted = verifyMaintained ? initialDefinitions.map(definition =>
-    selectedDocuments.has(definition.name) ? byName.get(definition.name)! : definition) : initialDefinitions;
-  const authored = realize_authored_definitions(trusted, authoring, undefined, verifyMaintained ? undefined : restored, resolve);
+    const scopes = restored.get(definition.name)?.scopes;
+    if (definition.compositionScopes === undefined || scopes === undefined) throw new Error("Saved maintained Part requires scoped material.");
+    const recipes = restore_maintained_recipes(definition.compositionText ?? [], definition.compositionRegions ?? [],
+      definition.compositionScopes, scopes, true);
+    return { ...definition, compositionText: recipes.text, compositionRegions: recipes.regions };
+  });
   const established = authored.map((definition, index) =>
     selectedDocuments.has(definition.name) ? initialDefinitions[index]! : definition);
   for (const [name, evidence] of saved.maintained ?? []) {
@@ -1527,7 +1526,6 @@ function make_data_library(
       keys: path => check() ? aggregate.dataKeys(library.identity, path) : undefined,
       arrayRange: (path, bounds) => check() ? aggregate.dataArrayRange(library.identity, path, bounds) : undefined,
       length: path => check() ? aggregate.dataLength(library.identity, path) : undefined,
-      feed: () => { throw new Error("Named Library shape helpers do not expose an internal feed."); },
       commit: commitProjected,
     };
     const currentKind = () => projectedAuthority.kind(stablePath);

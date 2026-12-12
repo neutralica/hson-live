@@ -10,21 +10,21 @@ LiveHost, and the LiveHost Node runtime.
 | LiveMap | Canonical graph state, revision, mutation, schema enforcement, capture/apply/replay, paths, and graph equality | May exist without a Locus |
 | Locus | Private/shared authority state, local initializers, Session admission, authoritative Action execution, staging, installation, publication and request settlement | One authority registry. A Locus has at most one owning Application relationship. |
 | Echo | Semantic hosted client endpoint and request/session lifecycle, optionally managing one composed projected LiveMap | Endpoint-only or one authority-projected registry replica |
-| Mirror | LiveTree ↔ LiveMap bridge; delegates supported hosted authoring through Echo without owning transport policy | One binding |
+| LiveTree attachment | Native placement, correspondence, listeners and CSS for a selected Document | One realization |
 | Application | Captured custom Action definitions and argument contracts, operation policy, Locus bindings, routes, owned resources and domain workflows | Zero or more Loci |
 | LiveHost | Runtime-neutral Application authoring, hosting and lifecycle contracts | Application runtime subsystem |
 | LiveHostRuntime | Bound application registration, dispatch, and lifecycle | Zero or more applications |
 | LiveHost Node | HTTP and WebSocket ingress, Web Request/Response adaptation, origin and proxy policy, limits, heartbeat/backpressure, `/healthz`, and network/process shutdown | One concrete runtime implementation of `LiveHostRuntime` |
 
 LiveMap is state, with Locus and Echo as its authoritative and replica governors.
-LiveTree realizes state in a browser, and Mirror connects LiveMap to LiveTree.
+LiveTree directly attaches a selected Document and realizes its state in the browser.
 An Application is an entity within LiveHost and owns domain meaning and topology.
 The TypeScript `LiveHost` handle represents an authored Application. LiveHost Node
 hosts Applications in a `LiveHostRuntime`.
 
 For hosted documents, the client path is
-`LiveTree → Mirror → Echo → Locus → authoritative library registry`, followed by
-`Echo current cut and live successors → Mirror → LiveTree / DOM` convergence. LiveHost routes and
+`LiveTree async authoring → Echo → Locus → authoritative Library registry`.
+Echo installs the authorized cut and later changes, and LiveTree realizes them in the DOM. LiveHost routes and
 hosts the application/Locus; it does not own Echo.
 
 ## Zero-Locus and optional-Locus applications

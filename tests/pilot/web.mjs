@@ -8,7 +8,7 @@ const locus = hsonLiveMap.locus.create({
   page: { document: '<html <head/> <body <h1 "Useful SSR"/> <input id="draft" value="default"/> <hson-part at="controls/count"/>/>/>',
     access: "shared" },
   controls: { parts: { count: { document: '<button hson:part id="count" event:count "Count"/>',
-    events: { count: '<hson:event on:click host:COUNT <> >' } } }, access: "private" },
+    events: { count: '<hson:event on:click host:COUNT>' } } }, access: "private" },
 }, { authorizeProjection: ({ requested }) => requested });
 let calls = 0;
 const app = hsonLiveHost.create({ name: "pilot-web", actions: {

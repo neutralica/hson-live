@@ -157,8 +157,9 @@ export function make_locus_stage<TMap extends LiveMap>(
       asText: observe(() => { const checked = raw.asText(); return checked === undefined ? undefined : document_location(name, document, checked); }),
       id: observe((id: string) => { const found = raw.id(id); return found === undefined ? undefined : document_location(name, document, found); }),
       at: observe((child: readonly number[]) => {
+        const relativePath = validate_document_path(child);
         raw.snap();
-        return document_location(name, document, raw.at(validate_document_path(child)));
+        return document_location(name, document, raw.at(relativePath));
       }),
       attrs: Object.freeze({ ...read.attrs, ...commands.attrs }),
       flags: Object.freeze({ ...read.flags, ...commands.flags }),

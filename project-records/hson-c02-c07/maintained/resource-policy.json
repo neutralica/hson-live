@@ -1,0 +1,344 @@
+[
+  {
+    "region": "static",
+    "edit": "untouched",
+    "before": "[hson\\:quid=\"w2gfvsesh\"]{color:green;}",
+    "edited": {
+      "rev": 0,
+      "css": "[hson\\:quid=\"w2gfvsesh\"]{color:green;}",
+      "extraEvent": false
+    },
+    "restored": {
+      "css": "[hson\\:quid=\"jdmshm0sn\"]{color:green;}",
+      "extraEvent": false
+    },
+    "recomposed": {
+      "rev": 1,
+      "css": "[hson\\:quid=\"w2gfvsesh\"]{color:green;}",
+      "extraEvent": false
+    },
+    "reopenedAfterUpdate": {
+      "css": "[hson\\:quid=\"mtsg1nxf0\"]{color:green;}",
+      "extraEvent": false
+    }
+  },
+  {
+    "region": "static",
+    "edit": "clear",
+    "before": "[hson\\:quid=\"b2zk5p1hz\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "",
+      "extraEvent": false
+    },
+    "restored": {
+      "css": "",
+      "extraEvent": false
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "",
+      "extraEvent": false
+    },
+    "reopenedAfterUpdate": {
+      "css": "",
+      "extraEvent": false
+    }
+  },
+  {
+    "region": "static",
+    "edit": "takeover",
+    "before": "[hson\\:quid=\"8fqsmpjdz\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "button{color:blue}",
+      "extraEvent": false
+    },
+    "restored": {
+      "css": "button{color:blue}",
+      "extraEvent": false
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "button{color:blue}",
+      "extraEvent": false
+    },
+    "reopenedAfterUpdate": {
+      "css": "button{color:blue}",
+      "extraEvent": false
+    }
+  },
+  {
+    "region": "static",
+    "edit": "insideEvent",
+    "before": "[hson\\:quid=\"9n8xed3f7\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "[hson\\:quid=\"9n8xed3f7\"]{color:green;}",
+      "extraEvent": true
+    },
+    "restored": {
+      "css": "[hson\\:quid=\"xj07rk6gw\"]{color:green;}",
+      "extraEvent": true
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "[hson\\:quid=\"9n8xed3f7\"]{color:green;}",
+      "extraEvent": true
+    },
+    "reopenedAfterUpdate": {
+      "css": "[hson\\:quid=\"77gr3sb1w\"]{color:green;}",
+      "extraEvent": true
+    }
+  },
+  {
+    "region": "static",
+    "edit": "outsideEvent",
+    "before": "[hson\\:quid=\"byn0znmdg\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "[hson\\:quid=\"byn0znmdg\"]{color:green;}",
+      "extraEvent": true
+    },
+    "restored": {
+      "css": "[hson\\:quid=\"md0r1aprp\"]{color:green;}",
+      "extraEvent": true
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "[hson\\:quid=\"byn0znmdg\"]{color:green;}",
+      "extraEvent": true
+    },
+    "reopenedAfterUpdate": {
+      "css": "[hson\\:quid=\"ntgk93esh\"]{color:green;}",
+      "extraEvent": true
+    }
+  },
+  {
+    "region": "text",
+    "edit": "untouched",
+    "before": "[hson\\:quid=\"cbfq4nx5y\"]{color:green;}",
+    "edited": {
+      "rev": 0,
+      "css": "[hson\\:quid=\"cbfq4nx5y\"]{color:green;}",
+      "extraEvent": false
+    },
+    "restored": {
+      "css": "[hson\\:quid=\"dcp05ny8b\"]{color:green;}",
+      "extraEvent": false
+    },
+    "recomposed": {
+      "rev": 1,
+      "css": "[hson\\:quid=\"cbfq4nx5y\"]{color:green;}",
+      "extraEvent": false
+    },
+    "reopenedAfterUpdate": {
+      "css": "[hson\\:quid=\"yr7sg3ex9\"]{color:green;}",
+      "extraEvent": false
+    }
+  },
+  {
+    "region": "text",
+    "edit": "clear",
+    "before": "[hson\\:quid=\"6r09yzq4a\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "",
+      "extraEvent": false
+    },
+    "restored": {
+      "css": "",
+      "extraEvent": false
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "",
+      "extraEvent": false
+    },
+    "reopenedAfterUpdate": {
+      "css": "",
+      "extraEvent": false
+    }
+  },
+  {
+    "region": "text",
+    "edit": "takeover",
+    "before": "[hson\\:quid=\"4zc6vrqyj\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "button{color:blue}",
+      "extraEvent": false
+    },
+    "restored": {
+      "css": "button{color:blue}",
+      "extraEvent": false
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "button{color:blue}",
+      "extraEvent": false
+    },
+    "reopenedAfterUpdate": {
+      "css": "button{color:blue}",
+      "extraEvent": false
+    }
+  },
+  {
+    "region": "text",
+    "edit": "insideEvent",
+    "before": "[hson\\:quid=\"26cdcvprc\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "[hson\\:quid=\"26cdcvprc\"]{color:green;}",
+      "extraEvent": true
+    },
+    "restored": {
+      "css": "[hson\\:quid=\"j8rhxqy62\"]{color:green;}",
+      "extraEvent": true
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "[hson\\:quid=\"26cdcvprc\"]{color:green;}",
+      "extraEvent": true
+    },
+    "reopenedAfterUpdate": {
+      "css": "[hson\\:quid=\"rmvgrhfx3\"]{color:green;}",
+      "extraEvent": true
+    }
+  },
+  {
+    "region": "text",
+    "edit": "outsideEvent",
+    "before": "[hson\\:quid=\"ewm8kv8ff\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "[hson\\:quid=\"ewm8kv8ff\"]{color:green;}",
+      "extraEvent": true
+    },
+    "restored": {
+      "css": "[hson\\:quid=\"w8rc0456z\"]{color:green;}",
+      "extraEvent": true
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "[hson\\:quid=\"ewm8kv8ff\"]{color:green;}",
+      "extraEvent": true
+    },
+    "reopenedAfterUpdate": {
+      "css": "[hson\\:quid=\"jbm59dp3x\"]{color:green;}",
+      "extraEvent": true
+    }
+  },
+  {
+    "region": "structural",
+    "edit": "untouched",
+    "before": "[hson\\:quid=\"wx46h5kxj\"]{color:green;}",
+    "edited": {
+      "rev": 0,
+      "css": "[hson\\:quid=\"wx46h5kxj\"]{color:green;}",
+      "extraEvent": false
+    },
+    "restored": {
+      "css": "[hson\\:quid=\"n2jsty763\"]{color:green;}",
+      "extraEvent": false
+    },
+    "recomposed": {
+      "rev": 1,
+      "css": "[hson\\:quid=\"d05nz3yxx\"]{color:green;}",
+      "extraEvent": false
+    },
+    "reopenedAfterUpdate": {
+      "css": "[hson\\:quid=\"m5c95q5yw\"]{color:green;}",
+      "extraEvent": false
+    }
+  },
+  {
+    "region": "structural",
+    "edit": "clear",
+    "before": "[hson\\:quid=\"xkjp786tn\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "",
+      "extraEvent": false
+    },
+    "restored": {
+      "error": "Saved maintained Part is missing a stylesheet subject."
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "[hson\\:quid=\"a1y93xs51\"]{color:green;}",
+      "extraEvent": false
+    },
+    "reopenedAfterUpdate": {
+      "css": "[hson\\:quid=\"ey5zbmhr3\"]{color:green;}",
+      "extraEvent": false
+    }
+  },
+  {
+    "region": "structural",
+    "edit": "takeover",
+    "before": "[hson\\:quid=\"ewtagmj1k\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "button{color:blue}",
+      "extraEvent": false
+    },
+    "restored": {
+      "error": "Saved maintained Part is missing a stylesheet subject."
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "button{color:blue}\n\n[hson\\:quid=\"bw7a0wpqa\"]{color:green;}",
+      "extraEvent": false
+    },
+    "reopenedAfterUpdate": {
+      "css": "button{color:blue}\n\n[hson\\:quid=\"fqsbe4c82\"]{color:green;}",
+      "extraEvent": false
+    }
+  },
+  {
+    "region": "structural",
+    "edit": "insideEvent",
+    "before": "[hson\\:quid=\"5w6hc6xh0\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "[hson\\:quid=\"5w6hc6xh0\"]{color:green;}",
+      "extraEvent": true
+    },
+    "restored": {
+      "error": "Saved maintained Part Events disagree with their configured composition."
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "[hson\\:quid=\"tmt6fe52f\"]{color:green;}",
+      "extraEvent": false
+    },
+    "reopenedAfterUpdate": {
+      "css": "[hson\\:quid=\"n7na4wsdn\"]{color:green;}",
+      "extraEvent": false
+    }
+  },
+  {
+    "region": "structural",
+    "edit": "outsideEvent",
+    "before": "[hson\\:quid=\"ng704nmp5\"]{color:green;}",
+    "edited": {
+      "rev": 1,
+      "css": "[hson\\:quid=\"ng704nmp5\"]{color:green;}",
+      "extraEvent": true
+    },
+    "restored": {
+      "css": "[hson\\:quid=\"w2wxwxnns\"]{color:green;}",
+      "extraEvent": true
+    },
+    "recomposed": {
+      "rev": 2,
+      "css": "[hson\\:quid=\"34dxzhb10\"]{color:green;}",
+      "extraEvent": true
+    },
+    "reopenedAfterUpdate": {
+      "css": "[hson\\:quid=\"1d6sfdtvy\"]{color:green;}",
+      "extraEvent": true
+    }
+  }
+]

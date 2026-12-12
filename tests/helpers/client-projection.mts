@@ -1,5 +1,5 @@
 import type { AuthorityProjectionSnapshot } from "../../src/types/locus.projection.types.ts";
-import type { LiveMap, LiveMapInput } from "../../src/types/livemap.types.ts";
+import type { LiveMap, LiveMapLibraryDefinition } from "../../src/types/livemap.types.ts";
 import { client_projection_definitions_internal } from "../../src/api/echo/echo.projection.ts";
 import { document_authoring } from "../../src/api/livemap/livemap.document.authoring.ts";
 import { validate_interaction_state_internal, interaction_schema_internal } from "../../src/api/interactions/interactions.projection.ts";
@@ -23,7 +23,7 @@ import { hsonLiveMap } from "../../src/api/livemap/livemap.facade.ts";
 /** Internal invariant seam for projection, partition, and reconciliation tests. */
 export function client_projection_map(input: Readonly<{
   authority: AuthorityProjectionSnapshot;
-  local: LiveMapInput;
+  local: Readonly<Record<string, LiveMapLibraryDefinition>>;
   scoped?: true;
 }>) {
   const catalog = make_locus_application_catalog(hsonLiveMap.create(), Object.entries(input.local).map(([name, initializer]) =>
@@ -32,7 +32,7 @@ export function client_projection_map(input: Readonly<{
 }
 
 /** Canonical local definitions for low-level transport partition tests. */
-export function local_initializers(input: LiveMapInput) {
+export function local_initializers(input: Readonly<Record<string, LiveMapLibraryDefinition>>) {
   const catalog = make_locus_application_catalog(hsonLiveMap.create(), Object.entries(input).map(([name, initializer]) =>
     Object.freeze({ name, ownership: "local" as const, initializer })));
   return Object.freeze([...catalog.local.values()]);

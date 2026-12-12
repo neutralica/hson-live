@@ -29,7 +29,6 @@ export function decode_html_source<ElementType extends MarkupElement>(
     } catch (cause) {
         _throw_transform_err("HTML/XML parsing failed", "parse-html", undefined, cause, { stage: "source-decoding" });
     }
-    validate_namespace_bindings(envelope);
     return envelope;
 }
 
@@ -42,27 +41,6 @@ export function parse_html_string(input: string, sanitize: boolean, reader: Html
     const result = convert_html_source(filter_untrusted_html(root.childNodes));
     require_sanitized_content(result);
     return result;
-}
-
-function validate_namespace_bindings(root: MarkupElement): void {
-    const xml = "http://www.w3.org/XML/1998/namespace";
-    const xmlns = "http://www.w3.org/2000/xmlns/";
-    const pending = [root];
-    while (pending.length) {
-        const element = pending.pop()!;
-        for (const { name, value } of Array.from(element.attributes)) {
-            if (name !== "xmlns" && !name.startsWith("xmlns:")) continue;
-            const prefix = name === "xmlns" ? "" : name.slice(6);
-            if (/\s/u.test(value) || prefix === "xmlns" || value === xmlns || (prefix !== "" && value === "")
-                || (prefix === "xml" ? value !== xml : value === xml)) {
-                _throw_transform_err("invalid XML namespace binding", "parse-html", undefined, undefined,
-                    { stage: "source-decoding" });
-            }
-        }
-        for (const child of Array.from(markup_children(element))) {
-            if (is_markup_element(child)) pending.push(child);
-        }
-    }
 }
 
 export function convert_html_source(

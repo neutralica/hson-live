@@ -188,7 +188,7 @@ export function create_locus_hosted_aggregate_internal(
         : op.op === "replace-root" ? op.root : undefined;
       return is_Node(content) && has_part_connector(content);
     });
-    const transition = aggregate.prepareManaged(owner, writes, scoped ? true : undefined);
+    const transition = aggregate.prepareManaged(owner, writes, scoped ? options.scopedDocuments : undefined);
     const commit = accept_prepared(transition);
     return Object.freeze({ result, commit, completionRev: options.map.rev });
   });

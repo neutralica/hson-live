@@ -1,3 +1,4 @@
+import { LiveTreeBatchError } from '../../src/api/livetree/livetree.error.ts';
 import { LiveTree } from '../../src/api/livetree/livetree.ts';
 import { graft } from '../../src/api/livetree/creation/graft.ts';
 import { project_livetree } from '../../src/api/livetree/creation/project-live-tree.ts';
@@ -71,11 +72,15 @@ function mutationFamilyCase(kind: typeof mutationKinds[number], native: boolean)
   });
   outer = new LiveTree(node('section', node('_hson_elem', node(native ? tag : 'span'), node('p'))));
   const notify = () => notices++; runtime.realizationListeners.add(notify);
-  const dom = target.dom.el()!, replace = dom.replaceChildren, attribute = native ? Element.prototype.setAttribute : undefined;
+  const dom = target.dom.el()!, insert = dom.insertBefore, attribute = native ? Element.prototype.setAttribute : undefined;
   if (native) Element.prototype.setAttribute = function(name, value) { attribute!.call(this, name, value); if (name === 'hson:quid' && this.localName === 'p') throw new Error('family late native fault'); };
-  else dom.replaceChildren = function(...nodes) { replace.apply(this, nodes); attempt(); throw new Error('family late reconciliation fault'); };
+  else dom.insertBefore = function<T extends Node>(child: T, anchor: Node | null): T {
+    insert.call(this, child, anchor);
+    attempt();
+    throw new Error('family late reconciliation fault');
+  };
   try { reject(() => target.append(outer)); }
-  finally { if (native) Element.prototype.setAttribute = attribute!; else dom.replaceChildren = replace; }
+  finally { if (native) Element.prototype.setAttribute = attribute!; else dom.insertBefore = insert; }
   try {
     check(attempts >= 1 && rejected && independentSucceeded, 'callback did not attempt both regions');
     check(receiverNode.$_content === oldContent, 'outer rollback changed original graph'); entriesEqual([...dom.childNodes], oldDom, 'outer rollback changed original DOM');
@@ -87,48 +92,9 @@ function mutationFamilyCase(kind: typeof mutationKinds[number], native: boolean)
   } finally { runtime.realizationListeners.delete(notify); host.remove(); outer.remove(); inner.remove(); other.remove(); source.remove(); }
 }
 
-function nativeFootprintCase(operation: 'factory' | 'append' | 'transfer', populated: boolean, alias: boolean): void {
-  const target = new LiveTree(node('main', ...(populated ? [node('_hson_elem', node('p'))] : []))), dom = mount(target);
-  const section = new LiveTree(node('section', node('_hson_elem', node('nav')))), sectionDom = mount(section);
-  const receiver = alias ? new LiveTree(section) : section, factory = receiver.create;
-  const incoming = new LiveTree(node('span')), element = mount(incoming); incoming.detach(); sectionDom.appendChild(element); sectionDom.remove();
-  const input = new LiveTree(node('aside')), independent = new LiveTree(node('footer'));
-  const source = new LiveTree(node('article', node('_hson_elem', node('b')))), cap = source.detachContents();
-  const runtime = runtime_for_tree(target), before = state(target), graph = subject_for_tree(target).$_content;
-  const oldDom = [...dom.childNodes], oldSection = [...sectionDom.childNodes];
-  let notices = 0, rejected = false;
-  const notify = () => notices++; runtime.realizationListeners.add(notify);
-  const replace = dom.replaceChildren;
-  dom.replaceChildren = function(...nodes) {
-    replace.apply(this, nodes);
-    try {
-      if (operation === 'factory') factory.tags(['aside']);
-      else if (operation === 'append') receiver.append(input);
-      else cap.appendTo(receiver);
-    } catch { rejected = true; }
-    section.find.must.byTag('nav').append(independent);
-    throw new Error('native footprint outer fault');
-  };
-  try { reject(() => target.append(incoming)); } finally { dom.replaceChildren = replace; }
-  try {
-    check(rejected && notices === 1, 'native container conflict completed/notified');
-    sameState(target, before);
-    check(subject_for_tree(target).$_content === graph, 'native footprint outer graph'); entriesEqual([...dom.childNodes], oldDom, 'native footprint receiver');
-    entriesEqual([...sectionDom.childNodes], oldSection, 'native footprint source');
-    check(element.parentNode === sectionDom && incoming.dom.el() === element && !parent_for_node(subject_for_tree(incoming)), 'native footprint incoming correspondence');
-    check(independent.dom.el()?.parentNode === section.find.must.byTag('nav').dom.el() && parent_for_node(subject_for_tree(independent)), 'independent retained child commit erased');
-    check(!parent_for_node(subject_for_tree(input)) && !input.dom.el() && !cap.isAttached, 'native footprint rejected inputs consumed');
-    incoming.detach(); target.append(incoming);
-    receiver.append(input); cap.appendTo(receiver); factory.tags(['aside']);
-    check(cap.isAttached && input.dom.el()?.parentNode === sectionDom, 'native footprint retry/guard release');
-  } finally { runtime.realizationListeners.delete(notify); target.remove(); section.remove(); incoming.remove(); input.remove(); independent.remove(); source.remove(); }
-}
-
 export function cut5_reentrant_mutation_cases(runCase: (name: string, run: () => void) => void): number {
   for (const kind of mutationKinds) runCase('overlap mutation family ' + kind, () => mutationFamilyCase(kind, false));
-  for (const operation of ['factory', 'append', 'transfer'] as const) for (const populated of [false, true]) for (const alias of [false, true])
-    runCase('native footprint ' + [operation, populated, alias].join('/'), () => nativeFootprintCase(operation, populated, alias));
-  return mutationKinds.length + 12;
+  return mutationKinds.length;
 }
 
 /** Browser-only: actual custom-element reactions and queued native evidence. */
@@ -239,130 +205,137 @@ export async function cut5_graft_reentrancy_browser_cases(runCase: (name: string
       check(Number(releases) === 1, 'resource terminal release count');
     }); cases++;
   }
-  // A native parent can be outside the graph while still being restored by
-  // capture_dom_placement. Its child list must be reserved before callbacks.
-  for (const sourcePopulated of [false, true]) for (const populated of [false, true]) for (const mode of ['unmanaged', 'managed', 'alias'] as const)
-    for (const operation of (mode === 'unmanaged' ? ['graft'] : ['graft', 'factory', 'append', 'transfer']) as Array<'graft' | 'factory' | 'append' | 'transfer'>)
-      for (const callbackFault of [false, true]) {
-    await runCase('native rollback container ' + [sourcePopulated, populated, mode, operation, callbackFault].join('/'), async () => {
-      const target = new LiveTree(node('main', ...(populated ? [node('_hson_elem', node('p'))] : [])));
-      const dom = mount(target), runtime = runtime_for_tree(target);
-      const independent = new LiveTree(node('nav')); mount(independent);
-      const independentInput = new LiveTree(node('footer')), retainedInput = new LiveTree(node('strong')), input = new LiveTree(node('aside'));
-      const source = new LiveTree(node('article', node('_hson_elem', node('b')))), cap = source.detachContents();
-      const section = document.createElement('section'), retained = document.createElement('p'), text = document.createTextNode('retained');
-      retained.appendChild(text);
-      const nativeSibling = document.createElement('nav');
-      if (sourcePopulated) section.append(retained, nativeSibling);
-      document.body.appendChild(section);
-      let managed: LiveTree | undefined = mode === 'unmanaged' ? undefined : graft(section);
-      const receiver = mode === 'alias' ? new LiveTree(managed!) : managed;
-      const factory = receiver?.create;
-      let armed = false, callbacks = 0, rejected = false, nestedSucceeded = false, nested: LiveTree | undefined, nestedCreated: LiveTree | undefined;
-      let notices = 0, releases = 0, clicks = 0, callbackErrors = 0;
-      const tag = 'x-native-footprint-' + (++sequence);
-      const callbackMessage = 'expected footprint callback failure ' + tag;
-      const onerror = (event: ErrorEvent) => { if (event.message.includes(callbackMessage)) { callbackErrors++; event.preventDefault(); } };
-      window.addEventListener('error', onerror);
+  for (const managed of [false, true]) {
+    await runCase("refuses an independently owned root parked in a native Element " + managed, async () => {
+      const target = new LiveTree(node("main")), dom = mount(target);
+      const section = document.createElement("section");
+      const kept = document.createElement("p"), text = document.createTextNode("retained");
+      kept.appendChild(text); section.appendChild(kept); document.body.appendChild(section);
+      const sourceOwner = managed ? graft(section) : undefined;
+      let connected = 0, clicks = 0, publications = 0;
+      const tag = "x-parked-custody-" + (++sequence);
+      customElements.define(tag, class extends HTMLElement {
+        connectedCallback() { connected++; }
+      });
+      const native = document.createElement(tag), draft = document.createTextNode("branch");
+      native.appendChild(draft); document.body.appendChild(native);
+      const outer = graft(native), subject = subject_for_tree(outer), quid = outer.quid;
+      outer.listen.onClick(() => clicks++);
+      outer.detach();
+      section.appendChild(native);
+      section.remove();
+      const runtime = runtime_for_tree(target);
+      const previous = state(target), graph = subject_for_tree(target).$_content;
+      const nativeBefore = [...section.childNodes], connectedBefore = connected;
+      const notify = () => publications++;
+      runtime.realizationListeners.add(notify);
+      try {
+        const refused = reject(() => target.append(outer));
+        check(refused instanceof LiveTreeBatchError && refused.cause instanceof Error && /unqualified native source/.test(refused.cause.message), "parked source was not refused at placement");
+        entriesEqual([...section.childNodes], nativeBefore, "parked source positions");
+        check(!dom.childNodes.length && subject_for_tree(target).$_content === graph, "refusal changed destination");
+        check(connected === connectedBefore && publications === 0, "refusal invoked placement or publication");
+        check(kept.firstChild === text && native.firstChild === draft, "refusal replaced native text");
+        check(outer.quid === quid && outer.dom.el() === native && subject_for_tree(outer) === subject, "refusal lost source identity");
+        sameState(target, previous);
+        if (sourceOwner !== undefined) {
+          const removal = reject(() => sourceOwner.remove());
+          check(removal instanceof Error && /independently mapped branch/.test(removal.message), "managed retirement overlapped independent custody");
+          check(get_node_for_el(section) === subject_for_tree(sourceOwner) && native.parentNode === section,
+            "retirement refusal changed custody");
+        }
+        native.click(); check(clicks === 1, "refusal released an independent listener");
+        outer.detach();
+        target.append(outer);
+        check(native.parentNode === dom && native.firstChild === draft && outer.quid === quid, "authorized retry changed native correspondence");
+      } finally {
+        runtime.realizationListeners.delete(notify);
+        outer.remove(); target.remove(); sourceOwner?.remove(); section.remove();
+      }
+    }); cases++;
+  }
+
+  // The compound path can transfer a detached root or a root held in a
+  // detached DocumentFragment. Fail its actual destination insertion.
+  for (const fragmentSource of [false, true]) for (const populated of [false, true]) {
+    await runCase("native insertion compensation " + [fragmentSource, populated].join("/"), async () => {
+      const target = new LiveTree(node("main", ...(populated ? [node("_hson_elem", node("p"))] : [])));
+      const dom = mount(target), receiver = populated ? new LiveTree(target) : target;
+      const independent = new LiveTree(node("nav")); mount(independent);
+      const independentInput = new LiveTree(node("footer")), nestedInput = new LiveTree(node("aside"));
+      const runtime = runtime_for_tree(target), targetSubject = subject_for_tree(target), graph = targetSubject.$_content;
+      const tag = "x-fragment-custody-" + (++sequence);
+      let armed = false, callbacks = 0, nestedRejected = false, independentAccepted = false;
+      let notices = 0, releases = 0, clicks = 0, callbackErrors = 0, writes = 0;
+      const callbackFault = fragmentSource && populated;
+      const callbackMessage = "expected custody reaction failure " + tag;
+      const onerror = (event: ErrorEvent) => {
+        if (event.message.includes(callbackMessage)) { callbackErrors++; event.preventDefault(); }
+      };
       customElements.define(tag, class extends HTMLElement {
         connectedCallback() {
           if (!armed || callbacks++) return;
-          document.body.appendChild(section);
-          try {
-            if (operation === 'graft') { nested = graft(section); nestedCreated = nested.create.tags(['aside']).first(); }
-            else if (operation === 'factory') nestedCreated = factory!.tags(['aside']).first();
-            else if (operation === 'append') receiver!.append(input);
-            else cap.appendTo(receiver!);
-            nestedSucceeded = true;
-          } catch { rejected = true; }
+          try { receiver.append(nestedInput); } catch (cause) {
+            nestedRejected = cause instanceof Error && /unfinished/.test(cause.message);
+          }
           independent.append(independentInput);
-          // Restoring section's original child references does not overwrite
-          // an independent existing child's own children.
-          if (sourcePopulated && managed) managed.find.must.byTag('nav').append(retainedInput);
+          independentAccepted = true;
           if (callbackFault) throw new Error(callbackMessage);
         }
       });
-      const element = document.createElement(tag), nativeText = document.createTextNode('custom text');
-      element.appendChild(nativeText); section.appendChild(element);
-      const outer = graft(element), outerNode = subject_for_tree(outer), quid = outer.quid;
-      own_disposable_for_subject(outerNode, () => releases++, 'other', runtime); outer.listen.onClick(() => clicks++);
-      section.remove();
-      const before = state(target), oldGraph = subject_for_tree(target).$_content;
-      const oldDom = [...dom.childNodes], oldSection = [...section.childNodes];
-      const sectionGraph = managed && subject_for_tree(managed).$_content;
-      const notify = () => notices++; runtime.realizationListeners.add(notify);
-      const replace = dom.replaceChildren;
-      dom.replaceChildren = function(...nodes) { replace.apply(this, nodes); throw new Error('outer footprint reconciliation fault'); };
-      armed = true;
-      try { reject(() => target.append(outer)); } finally { dom.replaceChildren = replace; armed = false; }
+      const element = document.createElement(tag), text = document.createTextNode("native text");
+      element.appendChild(text); document.body.appendChild(element);
+      const outer = graft(element), subject = subject_for_tree(outer), quid = outer.quid;
+      own_disposable_for_subject(subject, () => releases++, "other", runtime);
+      outer.listen.onClick(() => clicks++);
+      outer.detach();
+      const fragment = fragmentSource ? document.createDocumentFragment() : undefined;
+      if (fragment !== undefined) fragment.append(document.createTextNode("start"), element, document.createTextNode("end"));
+      const sourceBefore = fragment === undefined ? [] : [...fragment.childNodes];
+      const destinationBefore = [...dom.childNodes];
+      const before = state(target), notify = () => notices++;
+      const insertBefore = dom.insertBefore;
+      const writeFailure = new Error("interrupted native insertion after the write");
+      dom.insertBefore = function <T extends Node>(child: T, anchor: Node | null): T {
+        insertBefore.call(this, child, anchor);
+        if (Object.is(child, element)) { writes++; throw writeFailure; }
+        return child;
+      };
+      runtime.realizationListeners.add(notify);
+      window.addEventListener("error", onerror);
       try {
-        const escaped = nestedCreated ?? (operation === 'append' ? input : undefined);
-        const escapedNode = escaped && subject_for_tree(escaped);
-        check(callbacks >= 1 && rejected && !nestedSucceeded, 'rollback-owned native container admitted a completed nested operation' +
-          (escaped ? ` [parent=${Boolean(escapedNode && parent_for_node(escapedNode))},claim=${runtime.quidToNode.get(escaped.quid!) === escapedNode},nativeParent=${Boolean(escaped.dom.el()?.parentNode)}]` : ''));
-
-        check(Number(notices) === (sourcePopulated && managed ? 2 : 1) && releases === 0, 'conflicting operation notified or released resources');
-        check(callbackErrors === (callbackFault ? 1 : 0), 'actual callback failure coverage');
-        check(subject_for_tree(target).$_content === oldGraph, 'outer graph changed'); entriesEqual([...dom.childNodes], oldDom, 'outer native receiver');
-        entriesEqual([...section.childNodes], oldSection, 'native source container restored');
-        check(retained.firstChild === text && outer.dom.el() === element && element.parentNode === section && element.firstChild === nativeText, 'native Element/Text identity');
-        check(!parent_for_node(outerNode) && outer.quid === quid && element.getAttribute('hson:quid') === quid && runtime.quidToNode.get(quid!) === outerNode, 'outer parent/identity restoration');
-        check(!parent_for_node(subject_for_tree(input)) && !input.dom.el() && !cap.isAttached, 'nested inputs consumed');
-        if (managed) check(get_node_for_el(section) === subject_for_tree(managed) && subject_for_tree(managed).$_content === sectionGraph, 'managed container correspondence changed');
-        else check(!get_node_for_el(section) && !get_node_for_el(retained), 'rejected graft acquired native ownership');
-        if (sourcePopulated && managed) check(retainedInput.dom.el()?.parentNode === nativeSibling && parent_for_node(subject_for_tree(retainedInput)), 'independent native child commit erased');
-        check(independentInput.dom.el()?.parentNode === independent.dom.el() && parent_for_node(subject_for_tree(independentInput)), 'independent sibling commit erased');
-        sameState(target, before); // independent input already owned its QUID
-        element.click(); check(clicks === 1, 'native listener lost');
-        outer.detach();
-        target.append(outer); check(element.parentNode === dom && parent_for_node(outerNode), 'outer retry/guard release');
-        managed ??= graft(section);
-        const retry = managed.create.tags(['aside']); check(retry.length === 1 && managed.find.must.byTag('aside').dom.el()?.parentNode === section, 'graft/factory retry failed');
-        managed.append(input); cap.appendTo(managed); check(cap.isAttached && input.dom.el()?.parentNode === section, 'append/transfer retry failed');
-        let observed = false;
-        const observer = () => { if (observed) return; observed = true; managed!.create.tags(['footer']); };
-        runtime.realizationListeners.add(observer);
-        try { target.create.tags(['div']); } finally { runtime.realizationListeners.delete(observer); }
-        check(observed && managed.find.byTag('footer')?.dom.el()?.parentNode === section, 'post-commit independent observer mutation');
+        armed = true;
+        let failure: unknown;
+        try { failure = reject(() => receiver.append(outer)); }
+        finally { dom.insertBefore = insertBefore; armed = false; }
+        check(failure instanceof LiveTreeBatchError && failure.cause === writeFailure,
+          "native insertion did not compensate its actual fault: " + String(failure instanceof Error ? failure.cause : failure) + "/" + writes);
+        check(writes === 1 && callbacks === 1 && nestedRejected && independentAccepted, "placement reaction lacked both ownership outcomes");
+        check(callbackErrors === (callbackFault ? 1 : 0), "native callback error observation");
+        check(Number(notices) === 1 && releases === 0, "only independent work publishes before compensation");
+        check(targetSubject.$_content === graph, "target graph changed after refusal");
+        entriesEqual([...dom.childNodes], destinationBefore, "destination rollback");
+        if (fragment !== undefined) entriesEqual([...fragment.childNodes], sourceBefore, "source fragment rollback");
+        check(element.parentNode === (fragment ?? null) && element.firstChild === text, "source peer and text must be restored");
+        check(!parent_for_node(subject) && outer.quid === quid && outer.dom.el() === element
+          && runtime.quidToNode.get(quid!) === subject, "source subject correspondence changed");
+        check(!parent_for_node(subject_for_tree(nestedInput)) && !nestedInput.dom.el(), "refused nested input changed ownership");
+        check(independentInput.dom.el()?.parentNode === independent.dom.el(), "independent native write lost");
+        sameState(target, before);
+        element.click(); check(clicks === 1, "compensation released native listener");
+        target.append(outer);
+        check(element.parentNode === dom && outer.quid === quid, "transfer retry changed native identity");
+        target.append(nestedInput);
+        check(nestedInput.dom.el()?.parentNode === dom, "overlap guard outlived the failed write");
       } finally {
-        window.removeEventListener('error', onerror); runtime.realizationListeners.delete(notify);
-        target.remove(); independent.remove(); managed?.remove(); nested && nested !== managed && nested.remove();
-        outer.remove(); input.remove(); retainedInput.remove(); source.remove(); section.remove();
+        dom.insertBefore = insertBefore;
+        window.removeEventListener("error", onerror);
+        runtime.realizationListeners.delete(notify);
+        outer.remove(); target.remove(); independent.remove(); nestedInput.remove();
       }
-      check(Number(releases) === 1, 'resource final release');
+      check(Number(releases) === 1, "source resource did not release exactly once");
     }); cases++;
   }
-  await runCase('native rollback placement rejects new wrapping graft owner', async () => {
-    const target = new LiveTree(node('main')), dom = mount(target), runtime = runtime_for_tree(target);
-    const section = document.createElement('section'), retained = document.createElement('p'), text = document.createTextNode('retained');
-    retained.appendChild(text); section.appendChild(retained); document.body.appendChild(section);
-    const wrapper = document.createElement('article'); document.body.appendChild(wrapper);
-    let armed = false, attempted = false, rejected = false, nested: LiveTree | undefined, notices = 0;
-    const tag = 'x-native-placement-' + (++sequence);
-    customElements.define(tag, class extends HTMLElement {
-      connectedCallback() {
-        if (!armed || attempted) return; attempted = true;
-        wrapper.appendChild(retained);
-        try { nested = graft(wrapper); nested.create.tags(['aside']); } catch { rejected = true; }
-      }
-    });
-    const element = document.createElement(tag); section.appendChild(element);
-    const outer = graft(element); section.remove(); const before = state(target), graph = subject_for_tree(target).$_content;
-    const replace = dom.replaceChildren, notify = () => notices++; runtime.realizationListeners.add(notify);
-    dom.replaceChildren = function(...nodes) { replace.apply(this, nodes); throw new Error('native original-child placement fault'); };
-    armed = true;
-    try { reject(() => target.append(outer)); } finally { dom.replaceChildren = replace; armed = false; }
-    try {
-      check(attempted && rejected && !nested && notices === 0, 'new wrapping graft owner published rollback-owned child placement');
-      sameState(target, before);
-      check(subject_for_tree(target).$_content === graph && !parent_for_node(subject_for_tree(outer)), 'placement graph rollback');
-      entriesEqual([...section.childNodes], [retained, element], 'original child placements');
-      check(retained.firstChild === text && !wrapper.childNodes.length, 'native placement/Text rollback');
-      check(!get_node_for_el(wrapper) && !get_node_for_el(retained), 'wrapping graft ownership escaped');
-      target.append(outer); check(element.parentNode === dom, 'placement retry/guard release');
-      const retry = graft(wrapper); retry.create.tags(['aside']); check(retry.find.must.byTag('aside').dom.el()?.parentNode === wrapper, 'wrapping graft retry'); retry.remove();
-    } finally { runtime.realizationListeners.delete(notify); target.remove(); outer.remove(); nested?.remove(); section.remove(); wrapper.remove(); }
-  }); cases++;
   for (const kind of mutationKinds) { await runCase('custom reaction mutation family ' + kind, async () => mutationFamilyCase(kind, true)); cases++; }
   return {cases, evidence};
 }

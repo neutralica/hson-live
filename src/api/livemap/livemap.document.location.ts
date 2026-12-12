@@ -138,7 +138,11 @@ export function make_livemap_document_quad_location(
       path: selectedPath,
       snap, hson, must: required_reads(snap, hson),
       get listen() { return listen(selectedPath, selectedPath); },
-      at: (child) => { current("get-attr"); return relative([...offset, ...must_document_logical_path(child)]); },
+      at: (child) => {
+        const relativePath = must_document_logical_path(child);
+        current("get-attr");
+        return relative([...offset, ...relativePath]);
+      },
       q: (name) => {
         if (typeof name !== "string") throw new TypeError("LiveMap document QUAD name is not a string");
         current("get-attr");
@@ -444,10 +448,16 @@ function must_document_id(value: unknown): string {
 
 function must_document_logical_path(path: unknown): readonly number[] {
   if (!Array.isArray(path)) throw new Error("LiveMap document logical path is not an array");
-  return Object.freeze(path.map((part, index) => {
-    if (typeof part === "number" && Number.isSafeInteger(part) && part >= 0) return part;
-    throw new Error(`LiveMap document logical path part is not valid at index ${index}`);
-  }));
+  const detached: number[] = [];
+  const length = path.length;
+  for (let index = 0; index < length; index += 1) {
+    const part: unknown = Object.hasOwn(path, index) ? path[index] : undefined;
+    if (typeof part !== "number" || !Number.isSafeInteger(part) || part < 0) {
+      throw new Error(`LiveMap document logical path part is not valid at index ${index}`);
+    }
+    detached.push(part);
+  }
+  return Object.freeze(detached);
 }
 
 export function read_livemap_document_logical_location(

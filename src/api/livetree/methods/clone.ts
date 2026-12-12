@@ -9,7 +9,7 @@ import { CREATE_NODE } from "../../../core/factories.js";
 import { is_ordinary_element_node } from "../../../core/node-guards.js";
 import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
 import { scan_hson_node_quids } from "../../../core/hson-node-quid.js";
-import { materialize_owned_occurrences } from "../runtime/materialize-occurrences.js";
+import { materialize_owned_occurrences } from "../../../internal/materialize-owned-occurrences.js";
 import {
   runtime_for_tree,
   type LiveTreeRuntime,

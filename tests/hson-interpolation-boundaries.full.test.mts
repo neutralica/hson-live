@@ -1,6 +1,7 @@
 // @hson-live-external-test
 import assert from "node:assert/strict";
 import { ANY_DATA, ANY_DOCUMENT, Hson, type HsonCanonical, type HsonData, type HsonAuthored } from "../src/hson-authoring.ts";
+import { hsonLiveMap } from "../src/api/livemap/livemap.facade.ts";
 import { hsonTransform } from "../src/api/transform/transform.facade.ts";
 import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
 import { tokenize_hson, scan_hson_template_segments } from "../src/api/transform/parsers/tokenize-hson.ts";
@@ -33,12 +34,17 @@ function rejects(run: () => unknown, code?: string): void {
 
 // Correct interpolation and serialization closure are distinct assertions.
 // Authored source supplies the expected graph independently of slot insertion.
-function closes(actual: string, expectedSource: string): void {
-  const graph = hsonTransform.fromHson(actual).toNode();
+function graph_closes(actual: string, expectedSource: string): string {
+  const parsed = hsonTransform.fromHson(actual);
+  const graph = parsed.toNode();
   assert.equal(canonical_hson_graph_equal(graph, hsonTransform.fromHson(expectedSource).toNode()), true, actual);
-  const serialized = hsonTransform.fromHson(actual).toHson().serialize();
-  assert.equal(serialized, actual);
+  const serialized = parsed.toHson().serialize();
   assert.equal(canonical_hson_graph_equal(graph, hsonTransform.fromHson(serialized).toNode()), true);
+  return serialized;
+}
+
+function closes(actual: string, expectedSource: string): void {
+  assert.equal(graph_closes(actual, expectedSource), actual);
 }
 
 // The private parser accepts already-admitted slot nodes. Supply them explicitly
@@ -328,12 +334,25 @@ check("partial strings escape runtime text exactly and cannot inject attributes 
   const values = ['" injected="yes', '\\"/><script src="/evil.js"/>', "\n\r\n\r\t\0\b\f\u001f",
     '\\u0022\\n\\', '<«[]»> // @000000001', '${javascript} %{part}', "😀\ud800"];
   for (const value of values) {
-    for (const tag of [Hson.canonical, data_source_tag, Hson.document]) {
-      closes(tag`"pre${value}post"`, JSON.stringify(`pre${value}post`));
-    }
+    const text = JSON.stringify(`pre${value}post`);
+    closes(Hson.canonical`"pre${value}post"`, text);
+    closes(data_source_tag`"pre${value}post"`, text);
+    const documentText = Hson.document`"pre${value}post"`;
     const actual = Hson.document`<a title="pre${value}post" "pre${value}post"/>`;
-    const expected = `<a title=${JSON.stringify(`pre${value}post`)} ${JSON.stringify(`pre${value}post`)}/>`;
-    closes(actual, expected);
+    const expected = `<a title=${text} ${text}/>`;
+    if (value === '${javascript} %{part}') {
+      assert.match(documentText, /\\u0025\{part\}/);
+      assert.match(actual, /\\u0025\{part\}/);
+      graph_closes(documentText, text);
+      graph_closes(actual, expected);
+      const components = { parts: { x: { document: '<p hson:part str:label=%{label} "^{label}"/>' } } };
+      const document = Hson.document`<hson-part at=components/x label:str="pre${value}post"/>`;
+      const map = hsonLiveMap.create({ components, page: { document } });
+      assert.match(map.doc.must("page").render(), /<p>pre\$\{javascript\} %\{part\}post<\/p>/);
+    } else {
+      closes(documentText, text);
+      closes(actual, expected);
+    }
     const tokens = tokenize_hson(actual);
     const open = tokens.filter(token => token.kind === "OPEN");
     assert.equal(open.length, 1);

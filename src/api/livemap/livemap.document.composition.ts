@@ -17,7 +17,7 @@ import { decode_public_attrs, is_public_attr_name } from "../../core/public-attr
 import { plan_public_attr_set } from "../../core/public-attr-transitions.js";
 import type { HsonNode, NodeContent, Primitive } from "../../core/types.js";
 import { ANY_DOCUMENT, HsonSchema } from "../schema/hson-schema.js";
-import { materialize_owned_occurrences } from "../livetree/runtime/materialize-occurrences.js";
+import { materialize_owned_occurrences } from "../../internal/materialize-owned-occurrences.js";
 import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { is_document_quad_name, type DocumentQuadAdmission } from "./livemap.document.quad.js";
 import { parse_authored_document_library } from "./livemap.document.quad-authoring.js";
@@ -686,6 +686,12 @@ export function expand_document_composition(
       let { library: lib, member } = coordinates;
       const rootPreset = frame.outputPath.length === 0 && frames.length === 1 ? rootArguments : undefined;
       const parameters = new Map(rootPreset ?? []);
+      const enclosing = frame.occurrence.region;
+      // An omitted forwarding argument cannot carry its dependency into the
+      // receiving Part. The enclosing occurrence can retry the connector.
+      const retainOmittedDemand = (read: MaintainedPartValue | undefined) => {
+        if (read !== undefined && enclosing !== undefined) enclosing.changedStructure = true;
+      };
       const context = `${JSON.stringify(`${configuration?.use?.lib ?? lib}/${configuration?.use?.at ?? member}`)} at ${JSON.stringify([...frame.outputPath, frame.output.length])}`;
       for (const raw of parameterNames) {
         const argument = part_argument_name(raw);
@@ -738,7 +744,10 @@ export function expand_document_composition(
             resolved = render();
             if (selected.some(use => use.read !== undefined)) maintained = render;
           }
-          if (resolved === undefined) continue;
+          if (resolved === undefined) {
+            retainOmittedDemand(maintained);
+            continue;
+          }
           if (!is_part_scalar_value(kind, resolved)) throw new TypeError(`Part argument ${JSON.stringify(raw)} requires a ${kind} value in ${context}.`);
           if (source.kind !== "literal" && typeof resolved === "string") charge(resolved);
           parameters.set(argument.name, asserted_part_binding(kind, resolved, maintained));
@@ -754,6 +763,7 @@ export function expand_document_composition(
             const binding = resolve_part_reference(reference, part_environment_at(frame.occurrence.parameters, item), true);
             if (binding.kind !== argument.kind) throw new TypeError("Typed Part forwarding requires the same declared representation.");
             if (binding.value !== undefined || !reference.optional && !binding.optionalAbsence) parameters.set(argument.name, binding);
+            else retainOmittedDemand(binding.maintained);
           } else if (argument.kind === "doc") {
             parameters.set(argument.name, { kind: "doc", value, document: documentInput(item, raw, value) });
           } else {
@@ -771,7 +781,7 @@ export function expand_document_composition(
       const definition = part(lib, member);
       const authoredArguments = frame.occurrence.parameters?.authoredArguments?.get(item);
       if (rootPreset === undefined) validateArguments(definition, authoredArguments ?? parameterNames, `${lib}/${member}`);
-      const localRegion: RegionDemand = { changedStructure: false, parent: frame.occurrence.region };
+      const localRegion: RegionDemand = { changedStructure: false, parent: enclosing };
       const signature = analysis(definition);
       const environment: PartEnvironment = { bindings: parameters, locals: new Map(), context, selected: `${lib}/${member}`,
         region: localRegion, readMaintained, textRecipes: new WeakMap(), argumentReads: new WeakMap(),
@@ -893,7 +903,7 @@ export function expand_document_composition(
     }
     for (const { attribute, declaration: { args, key, kind, listener } } of attached) {
       const prepared = authored_event_args(args,
-        site => resolve_part_event_reference(site, item, attribute, environment),
+        site => resolve_part_event_binding(site, item, attribute, environment).value,
         (message, site) => fail_part_event_reference(message, site, item, attribute),
         length => {
           if (length > limits.maxCharacters - characters) throw new Error("Document composition character limit exceeded.");
@@ -1033,13 +1043,13 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
   return { ...binding, value, ...(maintained === undefined ? {} : { maintained: read => select(maintained(read)) }) };
 }
 
-function resolve_part_event_reference(site: PartEventReference, node: HsonNode, attribute: string,
-  environment: PartEnvironment | undefined, allowAbsent = false): OrderedProjectedValue | undefined {
+function resolve_part_event_binding(site: PartEventReference, node: HsonNode, attribute: string,
+  environment: PartEnvironment | undefined, allowAbsent = false): Exclude<PartBinding, { kind: "doc" }> {
   try {
     const binding = resolve_part_reference(site.reference, part_environment_at(environment, node), allowAbsent);
     if (binding.kind === "doc") throw new TypeError("Event arguments require Data. Document bindings cannot be sent.");
     if (binding.maintained !== undefined && environment !== undefined) environment.region.changedStructure = true;
-    return binding.value;
+    return binding;
   } catch (cause) {
     return fail_part_event_reference(cause instanceof Error ? cause.message : String(cause), site, node, attribute, cause);
   }
@@ -1218,7 +1228,9 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       for (const argument of event.args) {
         if (argument.operand.kind === "native") continue;
         for (const site of event_argument_references(argument)) {
-          if (resolve_part_event_reference(site, node, attribute, environment, true) !== undefined) present.add(node);
+          const binding = resolve_part_event_binding(site, node, attribute, environment, true);
+          if (binding.maintained !== undefined) observeOptional(node);
+          if (binding.value !== undefined) present.add(node);
         }
       }
     },

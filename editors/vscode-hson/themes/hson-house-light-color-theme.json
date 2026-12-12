@@ -523,8 +523,6 @@
     "hsonEventComment": "#606b78",
     "hsonEventDataMember": "#245c70",
     "hsonEventDataValue": "#5b5486",
-    "hsonEventOutcomeOpen": "#5b6573",
-    "hsonEventOutcomeClose": "#5b6573",
     "hsonEventDeclarationClose": "#5b6573",
     "hsonEventReferenceSeparator": "#28313d",
     "hsonEventReferenceBracket": "#28313d",

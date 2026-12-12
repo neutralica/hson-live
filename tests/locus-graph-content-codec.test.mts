@@ -230,6 +230,42 @@ check("closed exact text refuses noncanonical spellings, invalid tagged graphs, 
     error instanceof Error && "code" in error && error.code === "PORTABLE_RUNTIME_QUID_FORBIDDEN");
 });
 
+check("exact graph channels reject nested inline rules and non-finite values with bounded errors", () => {
+  const invalid: HsonNode = { $_tag: "p", $_content: [], $_attrs: { style: { _hover: { color: "private-blue" } } } };
+  const malformed = exact_tagged_payload({
+    type: "node", tag: "p", content: [], meta: { presence: "absent" },
+    attrs: { presence: "present", entries: [{ key: "style",
+      value: { type: "record", entries: [{ key: "_hover",
+        value: { type: "record", entries: [{ key: "color", value: { type: "string", value: "private-blue" } }] },
+      }] },
+    }] },
+  });
+  for (const run of [
+    () => encode_exact_hson_value(invalid), () => encode_locus_graph_content(invalid),
+    () => decode_exact_hson_value(malformed), () => decodeCompatibilityValue(malformed),
+  ]) {
+    assert.throws(run, (error: unknown) => error instanceof Error && !error.message.includes("private-blue"));
+  }
+  for (const value of [NaN, Infinity, -Infinity]) {
+    assert.throws(() => encode_exact_hson_value(value), (error: unknown) =>
+      error instanceof ViewStateSnapshotCodecError && error.code === "VIEW_STATE_SNAPSHOT_NON_FINITE_NUMBER"
+      && !/NaN|Infinity/.test(error.message));
+  }
+});
+
+check("exact graph decoders reject malformed runtime identities without echoing them", () => {
+  const input = encode_exact_hson_value(parse_hson_exact_runtime("<main @000000001/>"));
+  for (const invalid of ["malformed-quid", "0000000000000001"]) {
+    const malformed = input.replace("000000001", invalid);
+    assert.notEqual(malformed, input);
+    for (const decode of [decode_exact_hson_value, decode_closed_exact_hson_value]) {
+      assert.throws(() => decode(malformed), (error: unknown) =>
+        error instanceof ViewStateSnapshotCodecError && error.code === "VIEW_STATE_SNAPSHOT_GRAPH_INVALID"
+        && !error.message.includes(invalid));
+    }
+  }
+});
+
 check("closed exact ingress shares byte, node, and graph depth gates", () => {
   const graph = detach_hson_root_value(parse_hson_exact_runtime('<main <p "界𝄞"/>/>'));
   const payload = encode_exact_hson_value(graph);
@@ -239,6 +275,13 @@ check("closed exact ingress shares byte, node, and graph depth gates", () => {
     [{ maxNodes: 1 }, "VIEW_STATE_SNAPSHOT_NODE_LIMIT"],
     [{ maxDepth: 1 }, "VIEW_STATE_SNAPSHOT_DEPTH_LIMIT"],
   ] as const;
+  for (const encode of [encode_exact_hson_value, encode_closed_exact_hson_value]) {
+    assert.equal(encode(graph, { maxPayloadBytes }), payload);
+    for (const [limits, code] of failures) {
+      assert.throws(() => encode(graph, limits), error =>
+        error instanceof ViewStateSnapshotCodecError && error.code === code);
+    }
+  }
   for (const parse of [decode_exact_hson_value, decode_closed_exact_hson_value]) {
     const decoded = parse(payload, { maxPayloadBytes });
     assert(is_Node(decoded));

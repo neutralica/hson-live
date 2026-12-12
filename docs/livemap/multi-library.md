@@ -49,8 +49,8 @@ array refinement cannot mutate an endpoint that has since become an object.
 
 Document element locations expose `attrs`, `flags`, insertion, and movement;
 text/content locations do not expose those element-only capabilities.
-`hsonMirror(map.doc.must("page"))` binds one named document Library and stays
-attached across unrelated global revisions and reconcile replacement.
+`hsonLiveTree.attach(map.doc.must("page"))` realizes one named Document
+Library. Release that realization with `tree.disposeAttachment()`.
 
 The Library handle itself exposes `page.listen`, with native Document placement
 by default and `.window` for explicit Window placement. `page.listen.event(source)`
@@ -155,9 +155,9 @@ Echo owns the composed replica. `echo.rev` counts changes to that composed
 state in this client runtime. `echo.sync.appliedRev` is the latest contiguous
 authority revision it processed. A progress-only authority revision advances
 that cursor without a composed-state commit, `echo.rev` change, value
-observation, or Mirror work. Local writes advance only `echo.rev`.
+observation or native placement work. Local writes advance only `echo.rev`.
 
-Connection loss does not destroy the replica map or its bound Mirror resources.
+The replica map and qualified LiveTree attachment survive recoverable connection loss.
 After reconnecting transport, awaiting `echo.session.reattach()` synchronizes
 the replica. Live projection expansion and contraction update authority-owned
 libraries in that same map. After interruption, Echo installs or confirms the
@@ -173,4 +173,21 @@ Actions use the same retry-safe client request identity, action status, authoriz
 
 The application can save selected Data and Documents from `locus.cut()` and restore them through `hsonLiveMap.locus.create(definitions, { ...configuration, restore: cut })`. Supply compatible definitions for each selected Library, including saved runtime additions. The new authority derives its ownership and local initializers from current configuration and generates fresh runtime identities. See [Application saves and restoration](../locus/api-locus.md#application-saves-and-restoration).
 
-Hosted authority topology grows through explicit `await locus.admit(definitions)` admissions; authorized projection changes update client-visible topology. The current local initializer catalog comes from Locus construction and may be granted later. Public Library removal, replacement, and rename remain unsupported, as do a default Library and cross-Library QUID transfer. Locus and Echo each own local generated QUID identity, so equal subjects may have different QUIDs. A projected named document Library may be bound through Mirror. Hosted LiveTree authoring becomes visible after Locus acceptance and Echo installation.
+Hosted authority topology grows through explicit `await locus.admit(definitions)` admissions; authorized projection changes update client-visible topology. The current local initializer catalog comes from Locus construction and may be granted later. Public Library removal, replacement, and rename remain unsupported, as do a default Library and cross-Library QUID transfer. Locus and Echo each own local generated QUID identity, so equal subjects may have different QUIDs. Hosted continuation attaches the selected projected Document Library to one LiveTree realization. Hosted LiveTree authoring becomes visible after Locus acceptance and Echo installation.
+
+## Linked Vite SSR
+
+When linked packages exchange Schema or live handles with a Node SSR host,
+all participants must use one HSON runtime instance. Externalize the linked
+`hson-live` package and resolve its entry points from the same installation
+used by the host.
+
+```ts
+export default {
+  ssr: { external: ["hson-live"] },
+};
+```
+
+A second inlined copy has independent runtime identity. Its Schema handles
+remain valid inside that copy and fail authenticity checks when passed into
+the host copy. Keep root and subpath imports tied to the same package instance.

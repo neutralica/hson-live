@@ -1,4 +1,4 @@
-import { materialize_owned_graph } from "./runtime/materialize-occurrences.js";
+import { materialize_owned_graph } from "../../internal/materialize-owned-occurrences.js";
 import { ELEM_TAG, ROOT_TAG } from "../../core/constants.js";
 import { _throw_transform_err } from "../../core/errors.js";
 import { is_Node } from "../../core/node-guards.js";

@@ -1,6 +1,9 @@
 import type { SelectedDeliveryDocument } from "./delivery-document.js";
 import type { LocusConnectionContext, LocusRequestedProjection, LocusSession } from "../types/locus.types.js";
 
+/** Keep the native cancellation type in host code without requiring it to load portable declarations. */
+type HostedAbortSignal = typeof globalThis extends { AbortSignal: { prototype: infer TSignal } } ? TSignal : never;
+
 /** Application policy for a selected Document. This is a server-only contract. */
 export type OrdinaryAccessDecision = Readonly<{
   read: boolean;
@@ -42,7 +45,7 @@ export type OrdinaryDocumentAcquisition = Omit<OrdinaryDocumentScope, "document"
   issueCredential?: () => string;
   connection?: LocusConnectionContext;
   requested: LocusRequestedProjection;
-  signal: AbortSignal;
+  signal: HostedAbortSignal;
 }>;
 
 type OrdinaryHostedLocus = Readonly<{
@@ -68,7 +71,7 @@ export function ordinary_hosted_locus(locus: object): OrdinaryHostedLocus {
 }
 
 /** Drop a queued or outstanding authorization decision when its request ends. */
-export function await_hosted_authorization<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+export function await_hosted_authorization<T>(pending: Promise<T>, signal: HostedAbortSignal): Promise<T> {
   let abort: () => void;
   return new Promise<T>((resolve, reject) => {
     abort = () => reject(signal.reason);

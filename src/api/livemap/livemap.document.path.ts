@@ -44,7 +44,9 @@ export function validate_document_path(input: unknown): LiveMapDocumentPath {
     );
   }
   const detached: number[] = [];
-  for (const [segmentIndex, segment] of input.entries()) {
+  const length = input.length;
+  for (let segmentIndex = 0; segmentIndex < length; segmentIndex += 1) {
+    const segment: unknown = Object.hasOwn(input, segmentIndex) ? input[segmentIndex] : undefined;
     if (typeof segment !== "number" || !Number.isSafeInteger(segment) || segment < 0) {
       throw new LiveMapDocumentPathError(
         "INVALID_DOCUMENT_PATH_INDEX",

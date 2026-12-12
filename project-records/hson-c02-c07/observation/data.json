@@ -1,0 +1,1035 @@
+{
+  "local": [
+    {
+      "step": "subscribe",
+      "rev": 0,
+      "current": 0,
+      "notifications": [],
+      "feed": "function",
+      "first": "A",
+      "absent": "<undefined>"
+    },
+    {
+      "step": "equal",
+      "rev": 0,
+      "current": 0,
+      "notifications": []
+    },
+    {
+      "step": "unrelated",
+      "rev": 1,
+      "current": 0,
+      "notifications": []
+    },
+    {
+      "step": "two writes",
+      "rev": 2,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "picked",
+          "args": [
+            2
+          ],
+          "read": 2,
+          "rev": 2
+        },
+        {
+          "feed": "picked",
+          "argCount": 1,
+          "keys": [
+            "commit",
+            "op",
+            "ops",
+            "path",
+            "value"
+          ],
+          "value": 2,
+          "read": 2,
+          "rev": 2,
+          "feedRev": 2,
+          "path": [
+            "n"
+          ],
+          "first": {
+            "kind": "set",
+            "path": [
+              "n"
+            ],
+            "prev": 0,
+            "next": 1
+          },
+          "operations": [
+            {
+              "kind": "set",
+              "path": [
+                "n"
+              ],
+              "prev": 0,
+              "next": 1
+            },
+            {
+              "kind": "set",
+              "path": [
+                "n"
+              ],
+              "prev": 1,
+              "next": 2
+            }
+          ],
+          "commitOperations": [
+            {
+              "library": "model",
+              "operation": {
+                "kind": "set",
+                "path": [
+                  "n"
+                ],
+                "prev": 0,
+                "next": 1
+              }
+            },
+            {
+              "library": "model",
+              "operation": {
+                "kind": "set",
+                "path": [
+                  "n"
+                ],
+                "prev": 1,
+                "next": 2
+              }
+            },
+            {
+              "library": "peer",
+              "operation": {
+                "kind": "set",
+                "path": [
+                  "n"
+                ],
+                "prev": 0,
+                "next": 1
+              }
+            }
+          ]
+        }
+      ],
+      "operationCount": 3
+    },
+    {
+      "step": "net-zero",
+      "rev": 3,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "picked",
+          "args": [
+            2
+          ],
+          "read": 2,
+          "rev": 3
+        },
+        {
+          "feed": "picked",
+          "argCount": 1,
+          "keys": [
+            "op",
+            "ops",
+            "path",
+            "value",
+            "commit"
+          ],
+          "value": 2,
+          "read": 2,
+          "rev": 3,
+          "feedRev": 3,
+          "path": [
+            "n"
+          ],
+          "first": {
+            "kind": "set",
+            "path": [
+              "n"
+            ],
+            "prev": 2,
+            "next": 3
+          },
+          "operations": [
+            {
+              "kind": "set",
+              "path": [
+                "n"
+              ],
+              "prev": 2,
+              "next": 3
+            },
+            {
+              "kind": "set",
+              "path": [
+                "n"
+              ],
+              "prev": 3,
+              "next": 2
+            }
+          ],
+          "commitOperations": [
+            {
+              "library": "model",
+              "operation": {
+                "kind": "set",
+                "path": [
+                  "n"
+                ],
+                "prev": 2,
+                "next": 3
+              }
+            },
+            {
+              "library": "model",
+              "operation": {
+                "kind": "set",
+                "path": [
+                  "n"
+                ],
+                "prev": 3,
+                "next": 2
+              }
+            },
+            {
+              "library": "peer",
+              "operation": {
+                "kind": "set",
+                "path": [
+                  "n"
+                ],
+                "prev": 1,
+                "next": 3
+              }
+            }
+          ]
+        }
+      ],
+      "operationCount": 3
+    },
+    {
+      "step": "rejected batch",
+      "rev": 3,
+      "current": 2,
+      "notifications": []
+    },
+    {
+      "step": "merge ancestor, equal selected value",
+      "rev": 4,
+      "current": 2,
+      "notifications": []
+    },
+    {
+      "step": "replace ancestor, equal selected value",
+      "rev": 5,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "box",
+          "args": [
+            1
+          ],
+          "read": 1,
+          "rev": 5
+        },
+        {
+          "feed": "box",
+          "argCount": 1,
+          "keys": [
+            "op",
+            "ops",
+            "path",
+            "value",
+            "commit"
+          ],
+          "value": 1,
+          "read": 1,
+          "rev": 5,
+          "feedRev": 5,
+          "path": [
+            "box",
+            "n"
+          ],
+          "first": {
+            "kind": "replace",
+            "path": [
+              "box"
+            ],
+            "prev": {
+              "n": 1,
+              "sibling": true
+            },
+            "next": {
+              "n": 1,
+              "sibling": false
+            }
+          },
+          "operations": [
+            {
+              "kind": "replace",
+              "path": [
+                "box"
+              ],
+              "prev": {
+                "n": 1,
+                "sibling": true
+              },
+              "next": {
+                "n": 1,
+                "sibling": false
+              }
+            }
+          ],
+          "commitOperations": [
+            {
+              "library": "model",
+              "operation": {
+                "kind": "replace",
+                "path": [
+                  "box"
+                ],
+                "prev": {
+                  "n": 1,
+                  "sibling": true
+                },
+                "next": {
+                  "n": 1,
+                  "sibling": false
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "replace ancestor, changed selected value",
+      "rev": 6,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "box",
+          "args": [
+            7
+          ],
+          "read": 7,
+          "rev": 6
+        },
+        {
+          "feed": "box",
+          "argCount": 1,
+          "keys": [
+            "op",
+            "ops",
+            "path",
+            "value",
+            "commit"
+          ],
+          "value": 7,
+          "read": 7,
+          "rev": 6,
+          "feedRev": 6,
+          "path": [
+            "box",
+            "n"
+          ],
+          "first": {
+            "kind": "replace",
+            "path": [
+              "box"
+            ],
+            "prev": {
+              "n": 1,
+              "sibling": false
+            },
+            "next": {
+              "n": 7
+            }
+          },
+          "operations": [
+            {
+              "kind": "replace",
+              "path": [
+                "box"
+              ],
+              "prev": {
+                "n": 1,
+                "sibling": false
+              },
+              "next": {
+                "n": 7
+              }
+            }
+          ],
+          "commitOperations": [
+            {
+              "library": "model",
+              "operation": {
+                "kind": "replace",
+                "path": [
+                  "box"
+                ],
+                "prev": {
+                  "n": 1,
+                  "sibling": false
+                },
+                "next": {
+                  "n": 7
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "move",
+      "rev": 7,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "first",
+          "args": [
+            "B"
+          ],
+          "read": "B",
+          "rev": 7
+        },
+        {
+          "feed": "first",
+          "argCount": 1,
+          "keys": [
+            "op",
+            "ops",
+            "path",
+            "value",
+            "commit"
+          ],
+          "value": "B",
+          "read": "B",
+          "rev": 7,
+          "feedRev": 7,
+          "path": [
+            "list",
+            0
+          ],
+          "first": {
+            "kind": "move",
+            "path": [
+              "list"
+            ],
+            "from": 0,
+            "to": 1,
+            "prev": [
+              "A",
+              "B"
+            ],
+            "next": [
+              "B",
+              "A"
+            ]
+          },
+          "operations": [
+            {
+              "kind": "move",
+              "path": [
+                "list"
+              ],
+              "from": 0,
+              "to": 1,
+              "prev": [
+                "A",
+                "B"
+              ],
+              "next": [
+                "B",
+                "A"
+              ]
+            }
+          ],
+          "commitOperations": [
+            {
+              "library": "model",
+              "operation": {
+                "kind": "move",
+                "path": [
+                  "list"
+                ],
+                "from": 0,
+                "to": 1,
+                "prev": [
+                  "A",
+                  "B"
+                ],
+                "next": [
+                  "B",
+                  "A"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "first": "B",
+      "coordinate": [
+        "list",
+        0
+      ]
+    },
+    {
+      "step": "make present",
+      "rev": 8,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "missing",
+          "args": [
+            4
+          ],
+          "read": 4,
+          "rev": 8
+        },
+        {
+          "feed": "missing",
+          "argCount": 1,
+          "keys": [
+            "op",
+            "ops",
+            "path",
+            "value",
+            "commit"
+          ],
+          "value": 4,
+          "read": 4,
+          "rev": 8,
+          "feedRev": 8,
+          "path": [
+            "absent"
+          ],
+          "first": {
+            "kind": "set",
+            "path": [
+              "absent"
+            ],
+            "prev": "<undefined>",
+            "next": 4
+          },
+          "operations": [
+            {
+              "kind": "set",
+              "path": [
+                "absent"
+              ],
+              "prev": "<undefined>",
+              "next": 4
+            }
+          ],
+          "commitOperations": [
+            {
+              "library": "model",
+              "operation": {
+                "kind": "set",
+                "path": [
+                  "absent"
+                ],
+                "prev": "<undefined>",
+                "next": 4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "make absent",
+      "rev": 9,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "missing",
+          "args": [
+            "<undefined>"
+          ],
+          "read": "<undefined>",
+          "rev": 9
+        },
+        {
+          "feed": "missing",
+          "argCount": 1,
+          "keys": [
+            "op",
+            "ops",
+            "path",
+            "value",
+            "commit"
+          ],
+          "value": "<undefined>",
+          "read": "<undefined>",
+          "rev": 9,
+          "feedRev": 9,
+          "path": [
+            "absent"
+          ],
+          "first": {
+            "kind": "delete",
+            "path": [
+              "absent"
+            ],
+            "prev": 4,
+            "next": "<undefined>"
+          },
+          "operations": [
+            {
+              "kind": "delete",
+              "path": [
+                "absent"
+              ],
+              "prev": 4,
+              "next": "<undefined>"
+            }
+          ],
+          "commitOperations": [
+            {
+              "library": "model",
+              "operation": {
+                "kind": "delete",
+                "path": [
+                  "absent"
+                ],
+                "prev": 4,
+                "next": "<undefined>"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "restore changed and missing",
+      "rev": 0,
+      "current": 0,
+      "notifications": [
+        {
+          "watcher": "picked",
+          "args": [
+            0
+          ],
+          "read": 0,
+          "rev": 0
+        },
+        {
+          "watcher": "box",
+          "args": [
+            1
+          ],
+          "read": 1,
+          "rev": 0
+        },
+        {
+          "watcher": "missing",
+          "args": [
+            "<undefined>"
+          ],
+          "read": "<undefined>",
+          "rev": 0
+        },
+        {
+          "watcher": "first",
+          "args": [
+            "A"
+          ],
+          "read": "A",
+          "rev": 0
+        }
+      ]
+    },
+    {
+      "step": "restore equal and missing",
+      "rev": 0,
+      "current": 0,
+      "notifications": [
+        {
+          "watcher": "picked",
+          "args": [
+            0
+          ],
+          "read": 0,
+          "rev": 0
+        },
+        {
+          "watcher": "box",
+          "args": [
+            1
+          ],
+          "read": 1,
+          "rev": 0
+        },
+        {
+          "watcher": "missing",
+          "args": [
+            "<undefined>"
+          ],
+          "read": "<undefined>",
+          "rev": 0
+        },
+        {
+          "watcher": "first",
+          "args": [
+            "A"
+          ],
+          "read": "A",
+          "rev": 0
+        }
+      ]
+    },
+    {
+      "step": "after double dispose",
+      "rev": 1,
+      "current": 8,
+      "notifications": []
+    }
+  ],
+  "governed": [
+    {
+      "step": "subscribe",
+      "rev": 0,
+      "current": 0,
+      "notifications": [],
+      "feed": "undefined"
+    },
+    {
+      "step": "equal",
+      "rev": 0,
+      "current": 0,
+      "notifications": []
+    },
+    {
+      "step": "unrelated",
+      "rev": 1,
+      "current": 0,
+      "notifications": []
+    },
+    {
+      "step": "right after calling stage",
+      "rev": 1,
+      "current": 0,
+      "notifications": []
+    },
+    {
+      "step": "two writes",
+      "rev": 2,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "picked",
+          "args": [
+            2
+          ],
+          "read": 2,
+          "rev": 2
+        }
+      ]
+    },
+    {
+      "step": "net-zero",
+      "rev": 3,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "picked",
+          "args": [
+            2
+          ],
+          "read": 2,
+          "rev": 3
+        }
+      ]
+    },
+    {
+      "step": "rejected batch",
+      "rev": 3,
+      "current": 2,
+      "notifications": []
+    },
+    {
+      "step": "merge ancestor, equal selected value",
+      "rev": 4,
+      "current": 2,
+      "notifications": []
+    },
+    {
+      "step": "replace ancestor, equal selected value",
+      "rev": 5,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "box",
+          "args": [
+            1
+          ],
+          "read": 1,
+          "rev": 5
+        }
+      ]
+    },
+    {
+      "step": "replace ancestor, changed selected value",
+      "rev": 6,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "box",
+          "args": [
+            7
+          ],
+          "read": 7,
+          "rev": 6
+        }
+      ]
+    },
+    {
+      "step": "move",
+      "rev": 7,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "first",
+          "args": [
+            "B"
+          ],
+          "read": "B",
+          "rev": 7
+        }
+      ],
+      "first": "B"
+    },
+    {
+      "step": "make present",
+      "rev": 8,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "missing",
+          "args": [
+            4
+          ],
+          "read": 4,
+          "rev": 8
+        }
+      ]
+    },
+    {
+      "step": "make absent",
+      "rev": 9,
+      "current": 2,
+      "notifications": [
+        {
+          "watcher": "missing",
+          "args": [
+            "<undefined>"
+          ],
+          "read": "<undefined>",
+          "rev": 9
+        }
+      ]
+    },
+    {
+      "step": "fresh governed restore",
+      "rev": 9,
+      "current": 2,
+      "notifications": [],
+      "restoredSeen": [
+        42
+      ],
+      "oldSeen": [],
+      "oldSnapshot": 2,
+      "restoredSnapshot": 42
+    },
+    {
+      "step": "after double dispose",
+      "rev": 10,
+      "current": 8,
+      "notifications": []
+    }
+  ],
+  "localReentry": {
+    "traces": [
+      [
+        "before"
+      ],
+      [
+        "first watch",
+        1,
+        1,
+        1
+      ],
+      [
+        "after reentrant call",
+        2,
+        2
+      ],
+      [
+        "disposed during delivery",
+        2,
+        2,
+        2
+      ],
+      [
+        "last watch",
+        2,
+        2,
+        2
+      ],
+      [
+        "feed",
+        1,
+        2,
+        2,
+        2
+      ],
+      [
+        "commit",
+        1,
+        2,
+        2
+      ],
+      [
+        "last watch",
+        2,
+        2,
+        2
+      ],
+      [
+        "subscribed during delivery",
+        2,
+        2,
+        2
+      ],
+      [
+        "feed",
+        2,
+        2,
+        2,
+        2
+      ],
+      [
+        "commit",
+        2,
+        2,
+        2
+      ],
+      [
+        "after initiating call"
+      ],
+      [
+        "after settling"
+      ],
+      [
+        "detached sibling watch",
+        5,
+        5
+      ],
+      [
+        "detached sibling feed",
+        5,
+        5
+      ],
+      [
+        "commit",
+        3,
+        2,
+        3
+      ]
+    ],
+    "reports": [
+      "watch deliberately threw",
+      "feed deliberately threw",
+      "feed deliberately threw"
+    ]
+  },
+  "governedReentry": {
+    "traces": [
+      [
+        "before"
+      ],
+      [
+        "after initiating call"
+      ],
+      [
+        "first watch",
+        1,
+        1,
+        1
+      ],
+      [
+        "after reentrant call",
+        1,
+        1
+      ],
+      [
+        "disposed during delivery",
+        1,
+        1,
+        1
+      ],
+      [
+        "last watch",
+        1,
+        1,
+        1
+      ],
+      [
+        "commit",
+        1,
+        1,
+        1
+      ],
+      [
+        "last watch",
+        2,
+        2,
+        2
+      ],
+      [
+        "subscribed during delivery",
+        2,
+        2,
+        2
+      ],
+      [
+        "commit",
+        2,
+        2,
+        2
+      ],
+      [
+        "after settling"
+      ],
+      [
+        "detached sibling watch",
+        5,
+        5
+      ],
+      [
+        "commit",
+        3,
+        2,
+        3
+      ]
+    ],
+    "reports": [
+      "watch deliberately threw"
+    ]
+  },
+  "retired": {
+    "old": [],
+    "fresh": [
+      4
+    ],
+    "sameHandle": false
+  }
+}

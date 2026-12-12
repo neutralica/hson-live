@@ -234,7 +234,7 @@ async function main(): Promise<void> {
     const host = new Host(); const publisher = new Publisher();
     const file = source("/workspace/event.tsx", "typescriptreact");
     const text = 'import { type Part, Hson as E } from "hson-live/hson";\r\n'
-      + 'const jsx = <p>view</p>; E.event`<hson:event on:key:down local:go note:str="🧪" v:str=^{key.nope} <> >`;';
+      + 'const jsx = <p>view</p>; E.event`<hson:event on:key:down local:go note:str="🧪" v:str=^{key.nope}>`;';
     const startup = gate<readonly WorkspaceDiagnosticSource[]>(); host.discoveryGates.push(startup.promise);
     host.documents = [document(file, text, 1)];
     const caches = new Set<EventBodyCache<readonly DocumentDiagnosticSpec[]> | undefined>();

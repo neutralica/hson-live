@@ -1,0 +1,408 @@
+{
+  "integrationPin": "df5a48a15fac45677819ef6aaae5fd89e2b80610",
+  "pinnedNativeControl": {
+    "completed": 114,
+    "failed": 73
+  },
+  "c04aNativeControl": {
+    "completed": 114,
+    "failed": 73,
+    "sourceSha256": {
+      "src/api/livetree/creation/graft.ts": "77cfbdce77f970fbef565c91baa8142358682a330ffb35e554034edee65fd1a0",
+      "src/api/livetree/lifecycle/mutation-dom.ts": "ec3c65be2f8c87c9faf259fd60fe0881a0aab98bb276f6de7580b3721d98bc9f",
+      "src/api/livetree/lifecycle/public-lifecycle.ts": "ec7fa7d9392bfb697405cac4f9a08e5e276deae8595824e900a15c5961a50535",
+      "src/api/livetree/lifecycle/runtime-detach.ts": "3aec0792b062d1ec1d5cf0c9a1533094b1f8b7c66857d342e576863602b0afaa",
+      "src/api/livetree/methods/appends.ts": "810949cf38e0e51c56411545d600d166366ebfd50915807828394a86e325ea4d"
+    }
+  },
+  "candidateFocused": {
+    "completed": 47,
+    "failures": [],
+    "fixtureSha256": "f4ee6b45c49c99f88fcf6ac8d9381bd17a0595a4f0fe06fb8cbe596b510e16de",
+    "sourceSha256": {
+      "src/api/livetree/creation/graft.ts": "77cfbdce77f970fbef565c91baa8142358682a330ffb35e554034edee65fd1a0",
+      "src/api/livetree/lifecycle/mutation-dom.ts": "2090929936fa0150298abb931a585da0dc849990de632b9de7c9783baae69a81",
+      "src/api/livetree/lifecycle/public-lifecycle.ts": "ec7fa7d9392bfb697405cac4f9a08e5e276deae8595824e900a15c5961a50535",
+      "src/api/livetree/lifecycle/runtime-detach.ts": "3aec0792b062d1ec1d5cf0c9a1533094b1f8b7c66857d342e576863602b0afaa",
+      "src/api/livetree/methods/appends.ts": "810949cf38e0e51c56411545d600d166366ebfd50915807828394a86e325ea4d"
+    }
+  },
+  "failureEncoding": [
+    "case",
+    "pinnedNativeControl message index",
+    "c04aNativeControl message index"
+  ],
+  "messages": [
+    "rollback-owned native container admitted a completed nested operation",
+    "rollback-owned native container admitted a completed nested operation [parent=false,claim=true,nativeParent=false]",
+    "new wrapping graft owner published rollback-owned child placement",
+    "Native retirement overlaps an independently mapped branch."
+  ],
+  "pairedFailures": [
+    [
+      "native rollback container false/false/unmanaged/graft/false",
+      0,
+      0
+    ],
+    [
+      "native rollback container false/false/unmanaged/graft/true",
+      0,
+      0
+    ],
+    [
+      "native rollback container false/false/managed/graft/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/managed/graft/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/managed/factory/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/managed/factory/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/managed/append/false",
+      1,
+      3
+    ],
+    [
+      "native rollback container false/false/managed/append/true",
+      1,
+      3
+    ],
+    [
+      "native rollback container false/false/managed/transfer/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/managed/transfer/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/alias/graft/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/alias/graft/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/alias/factory/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/alias/factory/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/alias/append/false",
+      1,
+      3
+    ],
+    [
+      "native rollback container false/false/alias/append/true",
+      1,
+      3
+    ],
+    [
+      "native rollback container false/false/alias/transfer/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/false/alias/transfer/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/unmanaged/graft/false",
+      0,
+      0
+    ],
+    [
+      "native rollback container false/true/unmanaged/graft/true",
+      0,
+      0
+    ],
+    [
+      "native rollback container false/true/managed/graft/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/managed/graft/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/managed/factory/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/managed/factory/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/managed/append/false",
+      1,
+      3
+    ],
+    [
+      "native rollback container false/true/managed/append/true",
+      1,
+      3
+    ],
+    [
+      "native rollback container false/true/managed/transfer/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/managed/transfer/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/alias/graft/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/alias/graft/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/alias/factory/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/alias/factory/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/alias/append/false",
+      1,
+      3
+    ],
+    [
+      "native rollback container false/true/alias/append/true",
+      1,
+      3
+    ],
+    [
+      "native rollback container false/true/alias/transfer/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container false/true/alias/transfer/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/unmanaged/graft/false",
+      0,
+      0
+    ],
+    [
+      "native rollback container true/false/unmanaged/graft/true",
+      0,
+      0
+    ],
+    [
+      "native rollback container true/false/managed/graft/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/managed/graft/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/managed/factory/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/managed/factory/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/managed/append/false",
+      1,
+      3
+    ],
+    [
+      "native rollback container true/false/managed/append/true",
+      1,
+      3
+    ],
+    [
+      "native rollback container true/false/managed/transfer/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/managed/transfer/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/alias/graft/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/alias/graft/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/alias/factory/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/alias/factory/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/alias/append/false",
+      1,
+      3
+    ],
+    [
+      "native rollback container true/false/alias/append/true",
+      1,
+      3
+    ],
+    [
+      "native rollback container true/false/alias/transfer/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/false/alias/transfer/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/unmanaged/graft/false",
+      0,
+      0
+    ],
+    [
+      "native rollback container true/true/unmanaged/graft/true",
+      0,
+      0
+    ],
+    [
+      "native rollback container true/true/managed/graft/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/managed/graft/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/managed/factory/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/managed/factory/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/managed/append/false",
+      1,
+      3
+    ],
+    [
+      "native rollback container true/true/managed/append/true",
+      1,
+      3
+    ],
+    [
+      "native rollback container true/true/managed/transfer/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/managed/transfer/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/alias/graft/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/alias/graft/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/alias/factory/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/alias/factory/true",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/alias/append/false",
+      1,
+      3
+    ],
+    [
+      "native rollback container true/true/alias/append/true",
+      1,
+      3
+    ],
+    [
+      "native rollback container true/true/alias/transfer/false",
+      0,
+      3
+    ],
+    [
+      "native rollback container true/true/alias/transfer/true",
+      0,
+      3
+    ],
+    [
+      "native rollback placement rejects new wrapping graft owner",
+      2,
+      2
+    ]
+  ]
+}

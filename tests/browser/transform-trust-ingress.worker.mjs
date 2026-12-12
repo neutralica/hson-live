@@ -1,6 +1,6 @@
 import { hsonTransform } from "hson-live/transform";
 import { canonical_hson_graph_equal } from "../../src/core/canonical-hson-equal.ts";
-import { htmlXmlTrusted, htmlXmlRejected, htmlXmlRejectedIdentity, htmlXmlUntrusted } from "../fixtures/html-xml-contract.mts";
+import { htmlXmlTrusted, htmlXmlRejected, htmlXmlRejectedIdentity, htmlXmlUntrusted, htmlAttributeRoundTrips } from "../fixtures/html-xml-contract.mts";
 
 try {
   if (typeof Window !== "undefined" || typeof DOMParser !== "undefined" || typeof document !== "undefined"
@@ -25,6 +25,15 @@ try {
       }
       checks++;
     }
+  }
+  for (const [format, input, expected] of htmlAttributeRoundTrips) {
+    const source = format === "hson" ? hsonTransform.fromHson(input) : hsonTransform.fromTrustedHtml(input);
+    const graph = { $_tag: "_hson_root", $_content: [expected] };
+    if (!canonical_hson_graph_equal(source.toNode(), format === "hson" ? expected : graph)
+      || !canonical_hson_graph_equal(hsonTransform.fromTrustedHtml(source.toHtml().serialize()).toNode(), graph)) {
+      throw new Error("empty attribute or presence changed during HTML transport: " + input);
+    }
+    checks++;
   }
   postMessage({ checks });
 } catch (error) {

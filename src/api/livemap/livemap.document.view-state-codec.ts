@@ -1,6 +1,4 @@
 import { parse_exact_value_text, write_exact_value_text } from "./livemap.document.exact-text.js";
-import { assert_complete_document } from "../../internal/complete-document-validation.js";
-import type { LiveMapDocumentCapture } from "./livemap.document.capture.js";
 import { assert_invariants } from "../../core/assert-invariants.js";
 import { capture_exact_hson_graph, qualify_exact_hson_graph_content } from "../../internal/exact-node-qualification.js";
 import { is_Node } from "../../core/node-guards.js";
@@ -9,36 +7,19 @@ import {
   is_hson_metadata_key,
 } from "../../core/hson-metadata.js";
 import { parse_hson } from "../transform/parsers/parse-hson.js";
-import { admit_native_json_value, parse_json } from "../transform/parsers/parse-json.js";
+import { admit_native_json_value } from "../transform/parsers/parse-json.js";
 import { serialize_canonical_hson_data } from "../../core/hson-data-canonical-codec.js";
 import { json_value_from_node } from "../transform/serializers/serialize-json.js";
-import { serialize_hson } from "../transform/serializers/serialize-hson.js";
-import { detach_hson_root_value } from "../transform/utils/node-utils/detach-hson-root-value.js";
-import type { LiveMapDocumentMode } from "../../types/livemap.types.js";
-import { classify_live_root_mode } from "./livemap.document.js";
 import { is_typed_css_value } from "../../core/inline-style.js";
-import {
-  build_livemap_document_identity_overlay,
-  LiveMapDocumentIdentityError,
-} from "./livemap.document.identity.js";
 import {
   ViewStateSnapshotCodecError,
   type ViewStateSnapshotCodecErrorCode,
 } from "./livemap.document.view-state-codec.error.js";
 
-const FORMAT = "view-state" as const;
-const CAPTURE_KIND = "hson-document" as const;
-
 const DEFAULT_MAX_PAYLOAD_BYTES = 4 * 1_024 * 1_024;
 const DEFAULT_MAX_DEPTH = 256;
 const DEFAULT_MAX_NODES = 100_000;
 const textEncoder = new TextEncoder();
-
-/** @internal */
-export type ViewStateSnapshotEncoding = Readonly<{
-  format: typeof FORMAT;
-  payload: string;
-}>;
 
 /** @internal Internal limits; overrides exist for focused boundary testing only. */
 export type ViewStateSnapshotCodecOptions = Readonly<{
@@ -72,13 +53,6 @@ type CodecValue =
   | Readonly<{ type: "array"; items: readonly CodecValue[] }>
   | Readonly<{ type: "record"; entries: readonly CodecEntry[] }>;
 
-type CodecPayload = Readonly<{
-  captureKind: typeof CAPTURE_KIND;
-  mode: LiveMapDocumentMode;
-  revision: number;
-  root: CodecValue;
-}>;
-
 type ExactValuePayload = Readonly<{
   valueKind: "canonical-graph-content";
   value: CodecValue;
@@ -88,107 +62,6 @@ type Budget = {
   nodes: number;
   portableDocument?: boolean;
 };
-
-/** @internal Encode one validated document capture as deterministic compact Hson data. */
-export function encode_view_state_snapshot(
-  capture: LiveMapDocumentCapture,
-  options?: ViewStateSnapshotCodecOptions,
-): ViewStateSnapshotEncoding {
-  validate_capture_header(capture);
-  const limits = codec_limits(options);
-  validate_canonical_document(capture.root, capture.mode);
-  return Object.freeze({
-    format: FORMAT,
-    payload: encode_view_state_payload(capture, limits),
-  });
-}
-
-function encode_view_state_payload(
-  capture: LiveMapDocumentCapture,
-  limits: CodecLimits,
-): string {
-  const budget: Budget = { nodes: 0 };
-  const payloadValue: CodecPayload = {
-    captureKind: CAPTURE_KIND,
-    mode: capture.mode,
-    revision: capture.rev,
-    root: encode_value(capture.root, 1, budget, limits),
-  };
-
-  let payload: string;
-  try {
-    payload = serialize_hson(
-      detach_hson_root_value(parse_json(codec_json_value(payloadValue))),
-      { noBreak: true },
-    );
-  } catch (cause) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID",
-      "View-state snapshot representation could not be serialized.",
-      cause,
-    );
-  }
-  assert_payload_size(payload, limits);
-  return payload;
-}
-
-/** @internal Decode one canonical compact Hson payload into a detached document capture. */
-export function decode_view_state_snapshot(
-  encoded: ViewStateSnapshotEncoding,
-  options?: ViewStateSnapshotCodecOptions,
-): LiveMapDocumentCapture {
-  validate_encoding_wrapper(encoded);
-  const limits = codec_limits(options);
-  assert_payload_size(encoded.payload, limits);
-
-  let parsedNode: HsonNode;
-  try {
-    parsedNode = parse_hson(encoded.payload);
-  } catch (cause) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_SYNTAX_INVALID",
-      "View-state snapshot payload is not valid Hson.",
-      cause,
-    );
-  }
-
-  let representation: JsonValue;
-  try {
-    representation = json_value_from_node(parsedNode);
-  } catch (cause) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID",
-      "View-state snapshot payload does not contain a valid codec representation.",
-      cause,
-    );
-  }
-
-  const payload = decode_payload(representation, limits);
-  const decodedInput: LiveMapDocumentCapture = {
-    kind: CAPTURE_KIND,
-    mode: payload.mode,
-    rev: payload.revision,
-    root: payload.root,
-  };
-  const deterministicInputPayload = encode_view_state_payload(
-    decodedInput,
-    limits,
-  );
-  if (deterministicInputPayload !== encoded.payload) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_ROUND_TRIP_MISMATCH",
-      "View-state snapshot payload is not the deterministic canonical representation.",
-    );
-  }
-  const capture: LiveMapDocumentCapture = Object.freeze({
-    kind: CAPTURE_KIND,
-    mode: payload.mode,
-    rev: payload.revision,
-    root: payload.root,
-  });
-  validate_canonical_document(capture.root, capture.mode);
-  return capture;
-}
 
 /**
  * Internal exact-value primitive shared with Locus's graph-content boundary.
@@ -421,36 +294,6 @@ function encode_entries(
   }));
 }
 
-function decode_payload(value: JsonValue, limits: CodecLimits): Readonly<{
-  mode: LiveMapDocumentMode;
-  revision: number;
-  root: HsonNode;
-}> {
-  const record = exact_record(value, ["captureKind", "mode", "revision", "root"]);
-  if (record.captureKind !== CAPTURE_KIND) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID",
-      "View-state snapshot payload declares an unsupported capture representation.",
-    );
-  }
-  const mode = decode_mode(record.mode);
-  if (typeof record.revision !== "number" || !Number.isSafeInteger(record.revision) || record.revision < 0) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID",
-      "View-state snapshot payload has an invalid revision.",
-    );
-  }
-  const budget: Budget = { nodes: 0 };
-  const root = decode_value(record.root, 1, budget, limits);
-  if (!is_Node(root)) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID",
-      "View-state snapshot payload root is not a node.",
-    );
-  }
-  return { mode, revision: record.revision, root };
-}
-
 function decode_value(
   input: unknown,
   depth: number,
@@ -599,84 +442,6 @@ function decode_meta(value: Record<string, unknown>): HsonMeta {
   return meta;
 }
 
-function validate_capture_header(capture: LiveMapDocumentCapture): void {
-  if (!is_plain_record(capture)
-    || capture.kind !== CAPTURE_KIND
-    || Object.keys(capture).length !== 4
-    || !is_Node(capture.root)) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID",
-      "View-state snapshot capture has an invalid document representation.",
-    );
-  }
-  decode_mode(capture.mode);
-  if (!Number.isSafeInteger(capture.rev) || capture.rev < 0) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_REPRESENTATION_INVALID",
-      "View-state snapshot capture has an invalid revision.",
-    );
-  }
-}
-
-function validate_canonical_document(root: HsonNode, expectedMode: LiveMapDocumentMode): void {
-  try {
-    assert_invariants(root, "view-state snapshot codec");
-    assert_complete_document(root);
-    qualify_exact_hson_graph_content(capture_exact_hson_graph(root, "view-state snapshot codec", false), "view-state snapshot codec");
-  } catch (cause) {
-    throw codec_error(
-      cause instanceof Error && "code" in cause && cause.code === "HSON_NUMBER_NONFINITE"
-        ? "VIEW_STATE_SNAPSHOT_NON_FINITE_NUMBER" : "VIEW_STATE_SNAPSHOT_GRAPH_INVALID",
-      "View-state snapshot graph is invalid.",
-      cause,
-    );
-  }
-
-  let mode;
-  try {
-    mode = classify_live_root_mode(root);
-  } catch (cause) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_GRAPH_INVALID",
-      "View-state snapshot graph cannot be classified.",
-      cause,
-    );
-  }
-  if (mode !== expectedMode) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_MODE_MISMATCH",
-      "View-state snapshot document mode does not match its graph.",
-    );
-  }
-  try {
-    build_livemap_document_identity_overlay(root, expectedMode);
-  } catch (cause) {
-    const code: ViewStateSnapshotCodecErrorCode = cause instanceof LiveMapDocumentIdentityError
-      ? "VIEW_STATE_SNAPSHOT_IDENTITY_INVALID"
-      : "VIEW_STATE_SNAPSHOT_GRAPH_INVALID";
-    throw codec_error(code, "View-state snapshot document identity is invalid.", cause);
-  }
-}
-
-function validate_encoding_wrapper(encoded: ViewStateSnapshotEncoding): void {
-  if (!is_plain_record(encoded) || encoded.format !== FORMAT) {
-    throw codec_error(
-      "VIEW_STATE_SNAPSHOT_FORMAT_UNKNOWN",
-      "View-state snapshot format is unknown.",
-    );
-  }
-  require_exact_keys(encoded, ["format", "payload"]);
-  if (typeof encoded.payload !== "string") throw invalid_representation();
-}
-
-function decode_mode(value: unknown): LiveMapDocumentMode {
-  if (value === "document") return value;
-  throw codec_error(
-    "VIEW_STATE_SNAPSHOT_MODE_MISMATCH",
-    "View-state snapshot mode is not a supported document mode.",
-  );
-}
-
 function codec_limits(options?: ViewStateSnapshotCodecOptions): CodecLimits {
   return {
     maxPayloadBytes: bounded_option(options?.maxPayloadBytes, DEFAULT_MAX_PAYLOAD_BYTES),
@@ -710,10 +475,6 @@ function assert_depth(depth: number, limits: CodecLimits): void {
       "View-state snapshot graph exceeds the depth limit.",
     );
   }
-}
-
-function codec_json_value(value: CodecPayload): JsonValue {
-  return value as JsonValue;
 }
 
 function exact_record(value: unknown, keys: readonly string[]): Record<string, unknown> {

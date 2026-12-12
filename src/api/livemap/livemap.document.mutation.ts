@@ -45,7 +45,7 @@ import { copy_part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { TransformError } from "../../core/errors.js";
 import { capture_exact_hson_graph, capture_parsed_hson_graph } from "../../internal/exact-node-qualification.js";
-import { is_sealed_livemap_graph, seal_livemap_graph, admit_authored_livemap_document, is_livemap_primitive_slot, qualify_livemap_content, qualify_livemap_document } from "./livemap.node-admission.js";
+import { is_sealed_livemap_graph, seal_livemap_graph, admit_authored_livemap_document, is_livemap_primitive_slot, own_livemap_document_occurrences, qualify_livemap_content, qualify_livemap_document } from "./livemap.node-admission.js";
 import {
   build_livemap_document_identity_overlay,
   LiveMapDocumentIdentityError,
@@ -437,7 +437,8 @@ function prepare_replace_document_content(
   const { root } = preparedTarget;
   const endpoint = require_content_endpoint(preparedTarget.endpoint, operationName);
   qualify_content_operand(endpoint, replacement, operationName, index);
-  const canonicalReplacement = insertion_content(endpoint, replacement);
+  const owned = is_Node(replacement) ? own_livemap_document_occurrences(replacement) : replacement;
+  const canonicalReplacement = insertion_content(endpoint, owned);
   const before = endpoint.$_content[index];
   if (before === undefined) {
     throw mutation_error("INVALID_DOCUMENT_REPLACEMENT", operationName, "replacement source is absent");
@@ -497,14 +498,15 @@ function prepare_insert_document_content(
   const { root } = preparedTarget;
   const endpoint = require_content_endpoint(preparedTarget.endpoint, operationName);
   qualify_content_operand(endpoint, content, operationName, index);
-  endpoint.$_content.splice(index, 0, insertion_content(endpoint, content));
+  const owned = is_Node(content) ? own_livemap_document_occurrences(content) : content;
+  endpoint.$_content.splice(index, 0, insertion_content(endpoint, owned));
 
   const operation: LiveMapGraphInsertContentOp = Object.freeze({
     domain: "graph",
     op: operationName,
     target: preparedTarget.target,
     index,
-    content: clone_content(content, operationName),
+    content: clone_content(owned, operationName),
   });
   return prepare_finished_mutation(mode, root, overlay, operation, operationName);
 }

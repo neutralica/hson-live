@@ -57,8 +57,7 @@ endpoint additionally exposes its shape namespace:
 - `.array` operations such as `push`, `insert`, `splice`, `move`, and `remove`;
 - `kind()`, `present()`, `asObject()`, `asArray()`, and `asScalar()` when
   presence or shape is not statically singular;
-- `feed(listener)` and `watch(listener)`; and
-- one-way `linkTo(target)`.
+- `feed(listener)` and `watch(listener)`.
 
 The handle follows its stored location. It is not a document-node identity
 handle and does not silently follow a value that moves elsewhere. Removal or

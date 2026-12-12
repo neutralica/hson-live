@@ -10,13 +10,13 @@ import { compiled_hson_schema_of } from "../../internal/hson-schema/compiled-han
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import type { PortableDocumentQuads } from "../../types/livemap.types.js";
 import type { DocumentCompositionStyle } from "./livemap.document.composition.js";
-import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
+import { build_livemap_document_identity_overlay, type LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import { resolve_document_path, validate_document_path } from "./livemap.document.path.js";
 import { assert_document_css_subjects, decode_document_quads, own_document_quads } from "./livemap.document.quad.js";
 import { assert_scoped_stylesheet_owners, own_document_scopes, qualify_document_scoped_companions, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { decode_document_scoped_quads, type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { prepare_captured_livemap_root } from "./livemap.document.js";
-import { admit_owned_livemap_root, admit_public_livemap_root } from "./livemap.node-admission.js";
+import { admit_owned_livemap_root, admit_public_livemap_root, own_livemap_document_occurrences, seal_livemap_graph } from "./livemap.node-admission.js";
 
 export type FlatDocumentCompanions = Readonly<{
   quads: PortableDocumentQuads | undefined;
@@ -107,7 +107,15 @@ export function qualify_document_material(input: DocumentMaterialInput, operatio
     }
   }
   const material = Object.freeze({}) as QualifiedDocumentMaterial;
-  pending.set(material, { graph, schema, companions });
+  // Association validation must see source sharing before a fresh owner
+  // splits occurrences. Splitting cannot qualify an ambiguous subject.
+  const owned = own_livemap_document_occurrences(graph.root);
+  const installed = owned === graph.root ? graph : {
+    root: seal_livemap_graph(owned),
+    mode: graph.mode,
+    documentOverlay: build_livemap_document_identity_overlay(owned, graph.mode),
+  };
+  pending.set(material, { graph: installed, schema, companions });
   return material;
 }
 

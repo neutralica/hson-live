@@ -1,0 +1,301 @@
+source	line	item	intake	route	final disposition	evidence or reason
+R02/REPORT.md	59	R02-01	finding	C03a	corrected and qualified through maintained restoration and named movement	C03-MAINTAINED.md; REVIEW.md
+R02/REPORT.md	67	R02-02	finding	C03a	corrected	C03-MAINTAINED.md; REVIEW.md
+R02/REPORT.md	75	R02-03	finding	C03b	corrected under owner ruling	MAINTAINED-RESOURCES.md; C03-MAINTAINED.md; DECISIONS.md
+R02/REPORT.md	83	R02-04	finding	C04b	corrected and separately qualified	C04B-EVIDENCE.md; QUALIFICATION.md
+R02/REPORT.md	91	R02-05	finding	OBS	owner disposition pending	OBSERVATION.md and observation/SHA256SUMS
+R02/REPORT.md	97	R02-06	finding	C05b	corrected before selection and cache use	QUALIFICATION.md; tests/livemap-document-dense-paths.test.mts
+R02/REPORT.md	103	R02-07	finding	C05c	owner decision pending on clock-failure receipts	ACTION-TIMING.md; R02 authority and independent challenge
+R02/REPORT.md	111	R02-08	finding	C06a	empty exactness corrected; nonempty whitespace decision pending	C06A-EVIDENCE.md; QUALIFICATION.md; DECISIONS.md
+C01/NOVEMBER.md	15	F1	D1	C05b	corrected before selection and cache use	QUALIFICATION.md; tests/livemap-document-dense-paths.test.mts
+C01/NOVEMBER.md	16	F2	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:16
+C01/NOVEMBER.md	17	F3a	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:17
+C01/NOVEMBER.md	18	F3b	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:18
+C01/NOVEMBER.md	19	F4	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:19
+C01/NOVEMBER.md	20	F5	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:20
+C01/NOVEMBER.md	21	F6	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:21
+C01/NOVEMBER.md	22	F7	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:22
+C01/NOVEMBER.md	23	F8	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:23
+C01/NOVEMBER.md	24	F9	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:24
+C01/NOVEMBER.md	25	F10	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:25
+C01/NOVEMBER.md	26	F11	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:26
+C01/NOVEMBER.md	27	J1	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:27
+C01/NOVEMBER.md	28	J2	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:28
+C01/NOVEMBER.md	29	J3	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:29
+C01/NOVEMBER.md	30	J4	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:30
+C01/NOVEMBER.md	31	J5, J6	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:31
+C01/NOVEMBER.md	32	J7	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:32
+C01/NOVEMBER.md	33	J8	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:33
+C01/NOVEMBER.md	34	J9	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:34
+C01/NOVEMBER.md	35	J9 live costs, J12, J18	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:35
+C01/NOVEMBER.md	36	J10 inventory	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:36
+C01/NOVEMBER.md	37	J10 loop consolidation, J11	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:37
+C01/NOVEMBER.md	38	J13	D3	C07c	corrected duplicate tuple diagnostics	tests/hson-schema-mvp.full.test.mts; QUALIFICATION.md
+C01/NOVEMBER.md	39	J14	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:39
+C01/NOVEMBER.md	40	J15 documentation	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:40
+C01/NOVEMBER.md	41	J15 manual fallback, J16	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:41
+C01/NOVEMBER.md	42	J17	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:42
+C01/NOVEMBER.md	48	AS-01, AS-05	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:48
+C01/NOVEMBER.md	49	AS-02, AS-09	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:49
+C01/NOVEMBER.md	50	AS-03	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:50
+C01/NOVEMBER.md	51	AS-04	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:51
+C01/NOVEMBER.md	52	AS-06	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:52
+C01/NOVEMBER.md	53	AS-07 private	D6	C07a	retired obsolete mechanism; retained active behavior	WITNESS-RECONCILIATION.md; QUALIFICATION.md; REVIEW.md
+C01/NOVEMBER.md	54	AS-07 public	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:54
+C01/NOVEMBER.md	55	AS-08, AS-11	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:55
+C01/NOVEMBER.md	56	AS-10	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:56
+C01/NOVEMBER.md	57	AS-12	D5	journey	bounded Deck navigation passed; broader journey deferred	C07b-EVENT-DECLARATIONS.md; BOUNDARIES.md
+C01/NOVEMBER.md	58	AS-13	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:58
+C01/NOVEMBER.md	59	AS-14	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:59
+C01/NOVEMBER.md	60	AS-15	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:60
+C01/NOVEMBER.md	61	AS-16 bounded	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:61
+C01/NOVEMBER.md	62	AS-16 general	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:62
+C01/NOVEMBER.md	63	AS-17	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:63
+C01/NOVEMBER.md	64	AS-18	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:64
+C01/NOVEMBER.md	65	AS-19	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:65
+C01/NOVEMBER.md	71	P01, P02, P03	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:71
+C01/NOVEMBER.md	72	P04	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:72
+C01/NOVEMBER.md	73	P05	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:73
+C01/NOVEMBER.md	74	P06 delivered	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:74
+C01/NOVEMBER.md	75	P07, P08, P09, P10	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:75
+C01/NOVEMBER.md	76	P11	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:76
+C01/NOVEMBER.md	77	P12 Deck	D5	journey	bounded Deck navigation passed; broader journey deferred	C07b-EVENT-DECLARATIONS.md; BOUNDARIES.md
+C01/NOVEMBER.md	78	P12 Demo2 and TOWL	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:78
+C01/NOVEMBER.md	79	P13 original	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:79
+C01/NOVEMBER.md	80	P14 original	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:80
+C01/NOVEMBER.md	81	P15 original	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:81
+C01/NOVEMBER.md	87	T1	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:87
+C01/NOVEMBER.md	88	T2 evidence	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:88
+C01/NOVEMBER.md	89	T2 naming, T12, T13, T38 broad facade	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:89
+C01/NOVEMBER.md	90	T3, T4 bounded	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:90
+C01/NOVEMBER.md	91	T3, T4 expansion	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:91
+C01/NOVEMBER.md	92	T5, T6 core, T7, T19	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:92
+C01/NOVEMBER.md	93	T8	D4	example	deferred pending exact historical case	BOUNDARIES.md; original source row; C01/NOVEMBER.md:93
+C01/NOVEMBER.md	94	T9, T11 general uniqueness	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:94
+C01/NOVEMBER.md	95	T10	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:95
+C01/NOVEMBER.md	96	T11 path completion, T14	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:96
+C01/NOVEMBER.md	97	T15–T17	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:97
+C01/NOVEMBER.md	98	T18	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:98
+C01/NOVEMBER.md	99	T20, T21	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:99
+C01/NOVEMBER.md	100	T22, T28	D5	journey	bounded Deck navigation passed; broader journey deferred	C07b-EVENT-DECLARATIONS.md; BOUNDARIES.md
+C01/NOVEMBER.md	101	T23–T25	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:101
+C01/NOVEMBER.md	102	T26, T45 practice	D5	journey	bounded Deck navigation passed; broader journey deferred	C07b-EVENT-DECLARATIONS.md; BOUNDARIES.md
+C01/NOVEMBER.md	103	T27	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:103
+C01/NOVEMBER.md	104	T29 general	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:104
+C01/NOVEMBER.md	105	T30, T29 bounded	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:105
+C01/NOVEMBER.md	106	T31, T32	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:106
+C01/NOVEMBER.md	107	T33, T34 bounded	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:107
+C01/NOVEMBER.md	108	T33, T34 further	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:108
+C01/NOVEMBER.md	109	T35 baseline	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:109
+C01/NOVEMBER.md	110	T36, T55 bounded	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:110
+C01/NOVEMBER.md	111	T36, T55 expansion	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:111
+C01/NOVEMBER.md	112	T37	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:112
+C01/NOVEMBER.md	113	T38 historical implementations, T39	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:113
+C01/NOVEMBER.md	114	T40	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:114
+C01/NOVEMBER.md	115	T41–T43, T46–T52	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:115
+C01/NOVEMBER.md	116	T44	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:116
+C01/NOVEMBER.md	117	T45 library	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:117
+C01/NOVEMBER.md	118	T53, T54	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:118
+C01/NOVEMBER.md	119	T56, T63	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:119
+C01/NOVEMBER.md	120	T57	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:120
+C01/NOVEMBER.md	121	T58 dependencies and notice production	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:121
+C01/NOVEMBER.md	122	T59 verb	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:122
+C01/NOVEMBER.md	123	T59 receipt	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:123
+C01/NOVEMBER.md	124	T60	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:124
+C01/NOVEMBER.md	125	T61	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:125
+C01/NOVEMBER.md	126	T62	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:126
+C01/NOVEMBER.md	127	Tail • Worker import, TS2527, map nameability	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:127
+C01/NOVEMBER.md	128	Tail • path, literal, Document tag and attribute coverage	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:128
+C01/NOVEMBER.md	129	Tail • reference ranges, module cache and Watch recovery	D4	desktop	deferred to available desktop or relevant scope	BOUNDARIES.md; ENVIRONMENT.md
+C01/NOVEMBER.md	137	K1	D4	desktop	deferred to available desktop or relevant scope	BOUNDARIES.md; ENVIRONMENT.md
+C01/NOVEMBER.md	138	K2, K3	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:138
+C01/NOVEMBER.md	139	K4	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:139
+C01/NOVEMBER.md	140	K5	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:140
+C01/NOVEMBER.md	141	K6	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:141
+C01/NOVEMBER.md	142	K7	D1	C06a	corrected covered XML and empty attribute cases	C06A-EVIDENCE.md; QUALIFICATION.md; REVIEW.md
+C01/NOVEMBER.md	143	K8	D4	desktop	deferred to available desktop or relevant scope	BOUNDARIES.md; ENVIRONMENT.md
+C01/NOVEMBER.md	144	K9	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:144
+C01/NOVEMBER.md	145	K10	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:145
+C01/NOVEMBER.md	146	K10 parser	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:146
+C01/NOVEMBER.md	147	K11	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:147
+C01/NOVEMBER.md	148	Deck §§1–6	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:148
+C01/NOVEMBER.md	149	Deck §7	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:149
+C01/NOVEMBER.md	150	Deck §8 local cut	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:150
+C01/NOVEMBER.md	151	Deck §8 debugging	D4	desktop	deferred to available desktop or relevant scope	BOUNDARIES.md; ENVIRONMENT.md
+C01/NOVEMBER.md	159	A01	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:159
+C01/NOVEMBER.md	160	A02, A03, A05, A08	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:160
+C01/NOVEMBER.md	161	A04	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:161
+C01/NOVEMBER.md	162	A06, A12	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:162
+C01/NOVEMBER.md	163	A07	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:163
+C01/NOVEMBER.md	164	A09	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:164
+C01/NOVEMBER.md	165	A10, A11, A13, A14	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:165
+C01/NOVEMBER.md	166	H01, H02	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:166
+C01/NOVEMBER.md	167	H03	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:167
+C01/NOVEMBER.md	168	Oct-T01	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:168
+C01/NOVEMBER.md	169	Oct-T02	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:169
+C01/NOVEMBER.md	170	C13	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:170
+C01/NOVEMBER.md	171	C14, C15	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:171
+C01/NOVEMBER.md	172	C16, C17	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:172
+C01/NOVEMBER.md	173	C18, C19, C20	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:173
+C01/NOVEMBER.md	174	C21, C22	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:174
+C01/NOVEMBER.md	180	October F1 and F2 Data	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:180
+C01/NOVEMBER.md	181	October F2 Document	D5	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/NOVEMBER.md	182	October F3–5 scoped	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:182
+C01/NOVEMBER.md	183	October F6–8 bounded	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:183
+C01/NOVEMBER.md	184	October F6–8 additional qualification	D5	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/NOVEMBER.md	185	Part/Registry P3	D4	example	deferred pending exact historical case	BOUNDARIES.md; original source row; C01/NOVEMBER.md:185
+C01/NOVEMBER.md	186	Post-Q2 replay attribution	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:186
+C01/NOVEMBER.md	187	Post-Q2 universal wording	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:187
+C01/NOVEMBER.md	188	Post-Q2 duplicate test proposal	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:188
+C01/NOVEMBER.md	189	Earlier Q2 checklist and eleven-cut QUAD/template route	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:189
+C01/NOVEMBER.md	190	Event rounds 1, 2A, 2B	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:190
+C01/NOVEMBER.md	191	Mandatory empty Event outcome	D3	C07b	retired and verified	C07b-EVENT-DECLARATIONS.md; README-AMENDMENTS.md
+C01/NOVEMBER.md	192	Event chaining, locals and file expressions	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:192
+C01/NOVEMBER.md	193	Circuit and LiveHost Worker panel	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:193
+C01/NOVEMBER.md	194	Protocol cancellation	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:194
+C01/NOVEMBER.md	195	Locus P1/R1	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:195
+C01/NOVEMBER.md	196	Locus P5/R6, P6/R7, P7, P9, P10	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:196
+C01/NOVEMBER.md	197	Locus P2, P3, P4, P8, P11 disconnected portions	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NOVEMBER.md:197
+C01/NOVEMBER.md	198	Locus live fanout	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:198
+C01/NOVEMBER.md	199	Facets §17 and drafts 11–14 bounded	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NOVEMBER.md:199
+C01/NOVEMBER.md	200	Facets general inverse and grammar	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/NOVEMBER.md:200
+C01/NOVEMBER.md	213	livetree-dataset-batch line 105	D3	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/NOVEMBER.md	214	livetree-form-properties line 262	D3	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/NOVEMBER.md	215	hson-interpolation-boundaries.full lines 42 and 332	D3	C07c	corrected or reconciled by cause	WITNESS-RECONCILIATION.md; QUALIFICATION.md; C07-ORACLES.md
+C01/NOVEMBER.md	216	part-optional-parameters.full line 273	D3	C07c	corrected or reconciled by cause	WITNESS-RECONCILIATION.md; QUALIFICATION.md; C07-ORACLES.md
+C01/PROGRAMME.md	11	R1	D1	C05c	owner decision pending on clock-failure receipts	ACTION-TIMING.md; R02 authority and independent challenge
+C01/PROGRAMME.md	12	R2	D1	C03a	corrected	C03-MAINTAINED.md; REVIEW.md
+C01/PROGRAMME.md	13	R3	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/PROGRAMME.md:13
+C01/PROGRAMME.md	14	R4	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/PROGRAMME.md:14
+C01/PROGRAMME.md	15	R5	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/PROGRAMME.md:15
+C01/PROGRAMME.md	16	R6	D5	installed	historic combined installed journey deferred	BOUNDARIES.md; current separate credentials, receipt and installed controls
+C01/PROGRAMME.md	17	R7	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/PROGRAMME.md:17
+C01/PROGRAMME.md	18	R8	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/PROGRAMME.md:18
+C01/PROGRAMME.md	19	R9	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/PROGRAMME.md:19
+C01/PROGRAMME.md	20	R10	D1	C03a	corrected	C03-MAINTAINED.md; REVIEW.md
+C01/PROGRAMME.md	21	R11	D1	C06a	corrected covered XML and empty attribute cases	C06A-EVIDENCE.md; QUALIFICATION.md; REVIEW.md
+C01/PROGRAMME.md	22	R12	D1	C05a	corrected across issued host paths	QUALIFICATION.md; tests/locus-portable-issuer.dist.test.mjs
+C01/PROGRAMME.md	23	R13	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/PROGRAMME.md:23
+C01/PROGRAMME.md	24	R14	D1	C03a	corrected	C03-MAINTAINED.md; REVIEW.md
+C01/PROGRAMME.md	25	R15	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/PROGRAMME.md:25
+C01/PROGRAMME.md	33	RET1a	D1	C07a	retired obsolete mechanism; retained active behavior	WITNESS-RECONCILIATION.md; QUALIFICATION.md; REVIEW.md
+C01/PROGRAMME.md	34	RET1b	D3	C07a	retired obsolete mechanism; retained active behavior	WITNESS-RECONCILIATION.md; QUALIFICATION.md; REVIEW.md
+C01/PROGRAMME.md	35	RET1c	D6	OBS	owner disposition pending	OBSERVATION.md and observation/SHA256SUMS
+C01/PROGRAMME.md	36	RET2	D3	C07b	retired and verified	C07b-EVENT-DECLARATIONS.md; README-AMENDMENTS.md
+C01/PROGRAMME.md	37	RET3	D6	C07a	retired obsolete mechanism; retained active behavior	WITNESS-RECONCILIATION.md; QUALIFICATION.md; REVIEW.md
+C01/PROGRAMME.md	38	RET4	D1	C07a	active codecs retained and exact oracles migrated	tests/livemap-hosted-root-codec.test.mts; tests/locus-graph-content-codec.test.mts
+C01/PROGRAMME.md	39	RET5	D3	C07e	stale guard repaired by verified capability boundaries	REVIEW.md; tests/production-dependency-boundary.editor-dist.test.mts; canonical browser Event suite
+C01/PROGRAMME.md	40	RET6	D1	C07e	retained and requalified	REVIEW.md; named constructor and frozen facade local execution controls
+C01/PROGRAMME.md	41	RET7	D6	C07e	responsibility-specific guard applied; stronger isolation deferred	REVIEW.md; no new subpath or hosted guarantee
+C01/PROGRAMME.md	51	C1	D1	C03c	corrected	PROGRESS.md; tests/locus-inert-scoped-preparation.test.mts; REVIEW.md
+C01/PROGRAMME.md	52	C2	D1	C03c	corrected	PROGRESS.md; tests/locus-inert-scoped-preparation.test.mts; REVIEW.md
+C01/PROGRAMME.md	53	C3	D6	C03c	corrected	PROGRESS.md; tests/locus-inert-scoped-preparation.test.mts; REVIEW.md
+C01/PROGRAMME.md	54	C4	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/PROGRAMME.md:54
+C01/PROGRAMME.md	55	C5	D1	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/PROGRAMME.md	56	C6	D3	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/PROGRAMME.md	57	C7	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/PROGRAMME.md:57
+C01/PROGRAMME.md	58	C8	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/PROGRAMME.md:58
+C01/PROGRAMME.md	59	C9	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/PROGRAMME.md:59
+C01/PROGRAMME.md	60	C10	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/PROGRAMME.md:60
+C01/PROGRAMME.md	61	C11	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/PROGRAMME.md:61
+C01/PROGRAMME.md	62	C12	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/PROGRAMME.md:62
+C01/PROGRAMME.md	63	C13	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/PROGRAMME.md:63
+C01/PROGRAMME.md	64	C14	D4	C07d	corrected stale synthetic body oracle; qualified rollback and QUID lookup	C07-N22-HOSTED-FIXTURES.md; QUALIFICATION.md
+C01/PROGRAMME.md	65	C15	D3	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/PROGRAMME.md	66	C16	D5	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/PROGRAMME.md	67	C17	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/PROGRAMME.md:67
+C01/PROGRAMME.md	68	C18	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/PROGRAMME.md:68
+C01/PROGRAMME.md	105	A81,90,104,116	D5	C07d	ported to real direct native attachment	tests/browser/retained-placement.mjs; QUALIFICATION.md
+C01/PROGRAMME.md	106	A97,168	D1	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/PROGRAMME.md	107	A126,148	D5	C07d	ported to actual native displacement and foreign attribute refusal	tests/browser/retained-placement.mjs; QUALIFICATION.md
+C01/PROGRAMME.md	108	A138,215,227	D2	C07d	retired private pointer assertions	WITNESS-RECONCILIATION.md; active registration correspondence
+C01/PROGRAMME.md	109	A179,190,201 and C208,220	D1	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/PROGRAMME.md	110	C63,87,96,166,175,193,201,230,246	D1	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/PROGRAMME.md	111	C105,119,150,183	D5	C07d	ported CSS-first, Event-first and inline style demand to actual native attachment	tests/browser/retained-placement.mjs; QUALIFICATION.md
+C01/PROGRAMME.md	112	C251	D1	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/PROGRAMME.md	113	C261	D5	C07d	ported to same-Library reattachment and physical listener release	tests/browser/retained-placement.mjs; QUALIFICATION.md
+C01/NATIVE.md	15	N2	D3	C04a	corrected and browser-qualified	QUALIFICATION.md; tests/browser/standalone-native-custody.mjs; REVIEW.md
+C01/NATIVE.md	16	N3	D3	C04a	corrected and browser-qualified	QUALIFICATION.md; tests/browser/standalone-native-custody.mjs; REVIEW.md
+C01/NATIVE.md	17	N4	D3	C04a	corrected and browser-qualified	QUALIFICATION.md; tests/browser/standalone-native-custody.mjs; REVIEW.md
+C01/NATIVE.md	18	N5	D3	C06a	corrected covered XML and empty attribute cases	C06A-EVIDENCE.md; QUALIFICATION.md; REVIEW.md
+C01/NATIVE.md	24	N1a	D1	C03c	corrected	PROGRESS.md; tests/locus-inert-scoped-preparation.test.mts; REVIEW.md
+C01/NATIVE.md	25	N1b	D1	C03c	corrected	PROGRESS.md; tests/locus-inert-scoped-preparation.test.mts; REVIEW.md
+C01/NATIVE.md	26	N1c	D6	C03c	corrected	PROGRESS.md; tests/locus-inert-scoped-preparation.test.mts; REVIEW.md
+C01/NATIVE.md	27	N6	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NATIVE.md:27
+C01/NATIVE.md	28	N7	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NATIVE.md:28
+C01/NATIVE.md	33	N8	D1	C04b	corrected and separately qualified	C04B-EVIDENCE.md; QUALIFICATION.md
+C01/NATIVE.md	34	N9	D1	C07e	corrected active scope	QUALIFICATION.md; WITNESS-RECONCILIATION.md; README-AMENDMENTS.md
+C01/NATIVE.md	35	N10	D1	C04a	corrected and browser-qualified	QUALIFICATION.md; tests/browser/standalone-native-custody.mjs; REVIEW.md
+C01/NATIVE.md	36	N11	D5	C07d	qualified with supported detached and fragment custody plus parked-root refusal	QUALIFICATION.md; C07-ORACLES.md; C04-DOCUMENT-OCCURRENCES.md
+C01/NATIVE.md	37	N12	D5	platform	deferred to actual platform qualification	BOUNDARIES.md; no comparable Safari/IME/BFCache environment
+C01/NATIVE.md	38	N13	D2	superseded	retired or superseded; carry surviving obligations	original source row and replacement evidence; WITNESS-RECONCILIATION.md; C01/NATIVE.md:38
+C01/NATIVE.md	44	N14	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NATIVE.md:44
+C01/NATIVE.md	45	N15	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NATIVE.md:45
+C01/NATIVE.md	46	N16	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NATIVE.md:46
+C01/NATIVE.md	47	N17	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NATIVE.md:47
+C01/NATIVE.md	48	N18	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NATIVE.md:48
+C01/NATIVE.md	49	N19	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/NATIVE.md:49
+C01/NATIVE.md	50	N20	D3	C07d	reconciled in supported hosts	C07-ORACLES.md; C07-N21-NATIVE-FIXTURES.md; QUALIFICATION.md; WITNESS-RECONCILIATION.md
+C01/NATIVE.md	51	N21	D3	C07d	migrated actual attachment and CSS to native hosts and explicit owners	C07-N21-NATIVE-FIXTURES.md; C07-N22-HOSTED-FIXTURES.md
+C01/NATIVE.md	52	N22	D4	C07d	corrected stale synthetic body oracle; qualified rollback and QUID lookup	C07-N22-HOSTED-FIXTURES.md; QUALIFICATION.md
+C01/NATIVE.md	53	N23	D3	C07c	corrected or reconciled by cause	WITNESS-RECONCILIATION.md; QUALIFICATION.md; C07-ORACLES.md
+C01/NATIVE.md	54	N24	D3	C07d	signed-zero oracle restored and full scoped SSR completed	QUALIFICATION.md; tests/fixtures/locus-scoped-ssr-cases.mts
+C01/DISTRIBUTION.md	11	DIST-01	D3	C06b	corrected and installed archive qualified	QUALIFICATION.md; tests/public-entrypoint-surface.packed.test.mts
+C01/DISTRIBUTION.md	12	DIST-02	D3	C06b	corrected and installed archive qualified	QUALIFICATION.md; tests/public-entrypoint-surface.packed.test.mts
+C01/DISTRIBUTION.md	33	SEC-01	D1	C02a	local lock and artifact reconciliation verified	ENVIRONMENT.md and environment/
+C01/DISTRIBUTION.md	34	SEC-02	D3	C02a	local lock and artifact reconciliation verified	ENVIRONMENT.md and environment/
+C01/DISTRIBUTION.md	35	SEC-03	D3	C02b	static verified; graphical replacement deferred	ENVIRONMENT.md; locked desktop; BOUNDARIES.md
+C01/DISTRIBUTION.md	36	SEC-04	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/DISTRIBUTION.md:36
+C01/DISTRIBUTION.md	37	SEC-05	D5	remote	outside local approval	BOUNDARIES.md; original source row; C01/DISTRIBUTION.md:37
+C01/DISTRIBUTION.md	38	SEC-06	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/DISTRIBUTION.md:38
+C01/DISTRIBUTION.md	46	DIST-03	D3	C06c	corrected and profile checked	QUALIFICATION.md; scripts/pilot/npm.mjs; tests/pilot/npm-browser.mjs
+C01/DISTRIBUTION.md	47	DIST-04	D4	C06c	earlier npm 137 remains historically unclassified; controlled rerun passed	QUALIFICATION.md; original source row
+C01/DISTRIBUTION.md	59	ED-01	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DISTRIBUTION.md:59
+C01/DISTRIBUTION.md	60	ED-02	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DISTRIBUTION.md:60
+C01/DISTRIBUTION.md	61	ED-03	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DISTRIBUTION.md:61
+C01/DISTRIBUTION.md	62	ED-04	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DISTRIBUTION.md:62
+C01/DISTRIBUTION.md	63	ED-05	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/DISTRIBUTION.md:63
+C01/DISTRIBUTION.md	64	ED-06	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/DISTRIBUTION.md:64
+C01/DISTRIBUTION.md	65	ED-07	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DISTRIBUTION.md:65
+C01/DISTRIBUTION.md	66	ED-08	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/DISTRIBUTION.md:66
+C01/DISTRIBUTION.md	67	ED-09	D5	desktop	deferred to available desktop or relevant scope	BOUNDARIES.md; ENVIRONMENT.md
+C01/DISTRIBUTION.md	75	PKG-01	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DISTRIBUTION.md:75
+C01/DISTRIBUTION.md	76	PKG-02	D1	C02b	static verified; graphical replacement deferred	ENVIRONMENT.md; locked desktop; BOUNDARIES.md
+C01/DISTRIBUTION.md	77	PKG-03	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/DISTRIBUTION.md:77
+C01/DISTRIBUTION.md	78	PKG-04	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DISTRIBUTION.md:78
+C01/DISTRIBUTION.md	79	PKG-05	D5	M07	exact historic installed run deferred	BOUNDARIES.md; EVIDENCE.md; locked graphical profile
+C01/DISTRIBUTION.md	80	PKG-06	D5	release	deferred to intended release archives and approval	BOUNDARIES.md; docs/tooling-validation.txt
+C01/DISTRIBUTION.md	81	PKG-07	D5	platform	deferred outside bounded host qualification	BOUNDARIES.md; QUALIFICATION.md
+C01/DISTRIBUTION.md	82	PKG-08	D6	reserved	deferred pending separate owner disposition	original source row decision and rationale; DECISIONS.md; BOUNDARIES.md; C01/DISTRIBUTION.md:82
+C01/DISTRIBUTION.md	83	DOC-01	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DISTRIBUTION.md:83
+C01/DISTRIBUTION.md	84	DOC-02	D3	C07e	corrected active scope	QUALIFICATION.md; WITNESS-RECONCILIATION.md; README-AMENDMENTS.md
+C01/DISTRIBUTION.md	85	DOC-03	D3	C07e	corrected active scope	QUALIFICATION.md; WITNESS-RECONCILIATION.md; README-AMENDMENTS.md
+C01/DISTRIBUTION.md	86	DOC-04	D6	C07e	owner amendment decision retained	README-AMENDMENTS.md; C01/DISTRIBUTION.md:86 and cited historical proposals
+C01/DISTRIBUTION.md	87	DOC-05	D5	worksheet	deferred to manual worksheet ownership	BOUNDARIES.md; EVIDENCE.md; original source row; C01/DISTRIBUTION.md:87
+C01/DISTRIBUTION.md	88	DOC-06	D3	C07e	amendment inventory delivered; owner file untouched	README-AMENDMENTS.md
+C01/DECK.md	16	V1	D1	C05d	documented and tested	VITE-IDENTITY.md; vite/; docs/livemap/multi-library.md
+C01/DECK.md	18	V2	D3	C05d	documented and tested	VITE-IDENTITY.md; vite/; docs/livemap/multi-library.md
+C01/DECK.md	37	E1	D1	C07b	retired and verified	C07b-EVENT-DECLARATIONS.md; README-AMENDMENTS.md
+C01/DECK.md	38	E2	D6	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/DECK.md	39	E3	D5	journey	bounded Deck navigation passed; broader journey deferred	C07b-EVENT-DECLARATIONS.md; BOUNDARIES.md
+C01/DECK.md	40	E4	D6	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/DECK.md	48	W1	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DECK.md:48
+C01/DECK.md	49	W2	D6	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/DECK.md	50	W3	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DECK.md:50
+C01/DECK.md	51	W4	D1	retain	retain existing supported guarantee or positive control	original source row and cited evidence; affected candidates in QUALIFICATION.md; C01/DECK.md:51
+C01/DECK.md	52	W5	D5	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/DECK.md	53	W6	D6	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	32	P14-A	D1	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	33	P14-B	D1	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	34	P14-C	D6	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	35	P14-D	D1	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	36	P14-E	D5	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	37	P14-F	D1	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	38	P14-G	D1	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	39	P14-H	D2	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	40	P14-I	D1	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	41	P14-J	D5	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	42	P14-K	D5	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	43	P14-L	D6	C08	excluded; retained for future adoption decision	BOUNDARIES.md; DECISIONS.md
+C01/P14.md	44	P14-M	D3	C05a	corrected across issued host paths	QUALIFICATION.md; tests/locus-portable-issuer.dist.test.mjs
+C01/CHALLENGE-NATIVE.md	18	N25	D3	C05a	corrected across issued host paths	QUALIFICATION.md; tests/locus-portable-issuer.dist.test.mjs

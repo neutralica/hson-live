@@ -49,7 +49,7 @@ export async function hosted_css_subject_boundary_cases() {
       }
       assert.deepEqual(mappedNames, new Set(payload.subjectContext.subjects.map(({ name }) => name)));
       assert.ok(f.owner.doc.must("page").css.snapshot().includes(owner.quid));
-      assert.ok(f.continuation.map.css.snapshot().includes(receiver.quid));
+      assert.ok(f.receiver.doc.must("page").css.snapshot().includes(receiver.quid));
       assert.equal(f.owner.doc.must("page").css.snapshot().includes(receiver.quid), false);
       await rule.setMany(values); assert.equal(f.locus.rev, before + 1, "Translated rule identity retains no-op behavior");
     }

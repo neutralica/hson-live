@@ -142,7 +142,7 @@ function authoritative(id: string, key: string, payload?: HsonDataValue): LocusI
   return Object.freeze({ id, subject: buttonSubject, listener, kind: "locus", key, ...(payload === undefined ? {} : { payload }) });
 }
 
-function canonical_descriptors(map: ReturnType<typeof map_fixture>) {
+function canonical_descriptors(map: LiveMap) {
   const aggregate = internal_livemap_aggregate_authority(map);
   const system = aggregate.systemState("@hson/canonical-interactions");
   if (system === undefined) throw new Error("Missing interaction system state.");
@@ -1312,8 +1312,8 @@ await check("Document Events retain Library ownership, independent once state, a
   Object.assign(doc, { addEventListener: nativeDocument.addEventListener.bind(nativeDocument),
     removeEventListener: nativeDocument.removeEventListener.bind(nativeDocument), defaultView: nativeWindow });
   const map = hsonLiveMap.create({ page: { document: "<main/>", events: {
-    key: '<hson:event on:key:down local:KEY pressed:str="Escape" <> >',
-    once: '<hson:event on:click once window local:ONCE <> >',
+    key: '<hson:event on:key:down local:KEY pressed:str="Escape">',
+    once: '<hson:event on:click once window local:ONCE>',
   } } });
   const page = map.doc.must("page");
   const seen: LocalBehaviorContext[] = [];

@@ -16,8 +16,10 @@ await test("Native Chrome document CSS reconciliation", async () => {
     contents: `import { css_selector_browser_cases } from './tests/fixtures/css-selector-browser-cases.mts';
     import { universal_css_map_browser_cases } from './tests/fixtures/universal-css-map-browser-cases.mts';
     import { document_css_reconciliation_browser_cases, document_css_reentrancy_browser_cases } from './tests/fixtures/document-css-reconciliation-browser-cases.mts';
+    import { attached_css_browser_cases, mixed_document_browser_cases } from './tests/fixtures/livetree-attached-resources-browser-cases.mts';
     globalThis.reconciliationResult = (async () => [
-      ...await universal_css_map_browser_cases(), ...await css_selector_browser_cases(), ...await document_css_reconciliation_browser_cases(), ...await document_css_reentrancy_browser_cases()
+      ...await universal_css_map_browser_cases(), ...await css_selector_browser_cases(), ...await document_css_reconciliation_browser_cases(), ...await document_css_reentrancy_browser_cases(),
+      ...await attached_css_browser_cases(), ...mixed_document_browser_cases()
     ])();`,
     resolveDir: process.cwd(), loader: 'ts',
   }, bundle: true, write: false, platform: 'browser', format: 'iife', logLevel: 'silent' });

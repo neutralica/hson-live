@@ -6,6 +6,7 @@ import type { HsonNode } from "../../../core/types.js";
 import { get_dom_for_node, get_el_for_node, get_node_for_dom } from "../utils/node-map-helpers.js";
 import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
 import { HSON_QUID_MARKUP_NAME } from "../quid/data-quid.js";
+import { assert_native_subtree_custody, remove_native_projection } from "./runtime-detach.js";
 
 /** Use the existing browser realization receiver, including template.content. */
 export function content_target_for_owner(owner: HsonNode): Element | DocumentFragment | undefined {
@@ -26,6 +27,27 @@ export function restore_dom_children(parent: Node, children: readonly Node[]): v
   }
 }
 
+/** Restore the subjects this removal could have moved. A native callback may
+ * have placed unrelated material in the same container during the attempt. */
+export function restore_retirement_children(
+  parent: Node, before: readonly Node[], owned: ReadonlySet<Node>,
+): void {
+  const insert = parent.ownerDocument?.defaultView?.Node.prototype.insertBefore ?? parent.insertBefore;
+  for (let i = before.length - 1; i >= 0; i--) {
+    const node = before[i]!;
+    if (!owned.has(node)) continue;
+    const following = before.slice(i + 1).find(child => child.parentNode === parent);
+    const preceding = before.slice(0, i).reverse().find(child => child.parentNode === parent);
+    if (node.parentNode === parent) {
+      const children = Array.from(parent.childNodes);
+      const index = children.indexOf(node as ChildNode);
+      if ((following === undefined || index < children.indexOf(following as ChildNode))
+        && (preceding === undefined || children.indexOf(preceding as ChildNode) < index)) continue;
+    }
+    insert.call(parent, node, following ?? null);
+  }
+}
+
 /** Restore attributes without re-entering an instance method that failed staging. */
 export function restore_dom_attrs(element: Element, attrs: readonly (readonly [string, string])[]): void {
   const native = element.ownerDocument?.defaultView?.Element.prototype;
@@ -37,16 +59,23 @@ export function restore_dom_attrs(element: Element, attrs: readonly (readonly [s
 
 /** The same snapshot supplies both restoration and its exact native footprint.
  * No ownership or identity is issued. @internal */
-export function capture_dom_placement(nodes: readonly HsonNode[]): (() => void) & { readonly containers: readonly Node[] } {
+export function capture_dom_placement(nodes: readonly HsonNode[], subjectsOnly = false):
+  (() => void) & { readonly containers: readonly Node[] } {
   const parents = new Map<Node, readonly Node[]>();
   const detached: Node[] = [];
+  const projected = new Set<Node>();
   for (const node of nodes) {
     const dom = get_dom_for_node(node);
-    if (dom?.parentNode && !parents.has(dom.parentNode)) parents.set(dom.parentNode, Array.from(dom.parentNode.childNodes));
-    else if (dom && !dom.parentNode) detached.push(dom);
+    if (dom === undefined) continue;
+    projected.add(dom);
+    if (dom.parentNode && !parents.has(dom.parentNode)) parents.set(dom.parentNode, Array.from(dom.parentNode.childNodes));
+    else if (!dom.parentNode) detached.push(dom);
   }
   const restore = () => {
-    for (const [parent, children] of parents) restore_dom_children(parent, children);
+    for (const [parent, children] of parents) {
+      if (subjectsOnly) restore_retirement_children(parent, children, projected);
+      else restore_dom_children(parent, children);
+    }
     for (const dom of detached) if (dom.parentNode) {
       const remove = dom.ownerDocument?.defaultView?.Node.prototype.removeChild ?? dom.parentNode.removeChild;
       remove.call(dom.parentNode, dom);
@@ -60,7 +89,7 @@ export function capture_dom_placement(nodes: readonly HsonNode[]): (() => void) 
 export function prepare_terminal_dom(roots: readonly HsonNode[], runtime: LiveTreeRuntime =
   (roots[0] && runtime_for_node(roots[0])) || default_livetree_runtime()): () => void {
   const nodes = roots.flatMap(root => collect_subtree_nodes(root, "post"));
-  const restorePlacement = capture_dom_placement(nodes);
+  const restorePlacement = capture_dom_placement(nodes, true);
   const attrs = nodes.flatMap(node => {
     const element = get_el_for_node(node), value = element?.getAttribute(HSON_QUID_MARKUP_NAME);
     return element && value != null ? [{ element, value }] : [];
@@ -74,13 +103,19 @@ export function prepare_terminal_dom(roots: readonly HsonNode[], runtime: LiveTr
       set.call(element, HSON_QUID_MARKUP_NAME, value);
     }
   };
+  const owned = new Set(nodes);
+  for (const root of roots) {
+    const dom = get_dom_for_node(root);
+    if (dom !== undefined) assert_native_subtree_custody(dom, owned);
+  }
   try {
     for (const node of nodes) {
       const dom = get_dom_for_node(node);
-      if (dom?.parentNode) {
-        if (dom.nodeType === 1) (dom as Element).remove();
-        else dom.parentNode.removeChild(dom);
-      }
+      if (dom !== undefined) remove_native_projection(dom);
+    }
+    for (const root of roots) {
+      const dom = get_dom_for_node(root);
+      if (dom !== undefined) assert_native_subtree_custody(dom, owned);
     }
     for (const { element } of attrs) element.removeAttribute(HSON_QUID_MARKUP_NAME);
     restoreListeners = prepare_native_listener_release(nodes, runtime);

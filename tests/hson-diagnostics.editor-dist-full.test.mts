@@ -95,7 +95,7 @@ await test("Repository Hson checker reports maintained diagnostics and intention
 
     writeFileSync(entry, 'import { Hson } from "missing-hson";\nexport const value = Hson.event`invalid`;\n');
     check("missing Event import cannot settle as clean", 1, [/HSON_ANALYSIS_IMPORT.*missing-hson/]);
-    writeFileSync(entry, prefix + 'export const value = Hson.event`<hson:event on:click local:${"go"} <> >`;\n');
+    writeFileSync(entry, prefix + 'export const value = Hson.event`<hson:event on:click local:${"go"}>`;\n');
     check("configured Event import enables Event diagnostics", 1, [/HSON_TAGGED_TEMPLATE_REQUIRED/]);
 
     writeFileSync(entry, prefix + clean);

@@ -49,7 +49,7 @@ function record(value: JsonValue | undefined): value is { [key: string]: JsonVal
 export function corrupt_tagged_payload(payload: string, kind: "empty metadata" | "nested empty metadata" | "permuted array"): string {
   const representation = hson.fromHson(payload).toJson().value();
   if (!record(representation)) throw new Error("Expected machine envelope.");
-  const root = representation.value ?? representation.root;
+  const root = representation.value;
   if (!record(root)) throw new Error("Expected tagged root.");
   const nodes: Array<{ [key: string]: JsonValue }> = [];
   const visit = (value: JsonValue): void => {

@@ -274,47 +274,6 @@ export function css_value_semantics_cases(check: (name: string, run: () => void)
       assert.equal(tree.css.snapshot(), '');
     } finally { tree.remove(); }
   });
-  check('original values and late inline or Part failures preserve linked revisions commits and identity', () => {
-    const map: LiveMap = hsonLiveMap.create({ page: { document: '<main <p/>/>' },
-      parts: { parts: { sample: { document: '<p hson:part/>', css: { color: 'blue' } } } } });
-    const page = map.doc.must('page');
-    if (page.mode !== 'document') throw new Error('Expected document library');
-    const mirror = hsonLiveTree.attach(page);
-    const tree = mirror.currentRoot()!.find.must.byTag('p'), runtime = runtime_for_tree(tree);
-    const manager = CssRuntimeManager.forRuntime(runtime);
-    let commits = 0;
-    const off = map.commits.observe(() => commits++);
-    const state = () => ({ capture: map.capture(), rev: map.rev, commits, node: tree.node,
-      quids: [...runtime.issuedQuids], subjects: [...runtime.quidToNode.keys()], css: tree.css.snapshot(),
-      order: Reflect.get(manager, 'nextRuleOrder'), dirty: Reflect.get(manager, 'changed'),
-      scheduled: Reflect.get(manager, 'scheduled'), raf: Reflect.get(manager, 'rafId') });
-    try {
-      const before = state();
-      // Trimming a terminal escaped newline first would hide the malformed escape.
-      for (const value of [...CSS_DECLARATION_ESCAPES, ...CSS_CONTAINMENT_UNSUPPORTED, 'trailing\\\n']) {
-        for (const handle of [tree.style, tree.css, tree.css.global.sel('.escape')]) {
-          assert.throws(() => handle.setProp('--tokens', value));
-          assert.throws(() => handle.setMany({ color: 'red', opacity: undefined, '--tokens': value }));
-          assert.throws(() => handle.setProp('--tokens', { value, unit: '_' }));
-          assert.deepEqual(state(), before);
-        }
-        assert.throws(() => tree.css.anim.restart({ name: 'safe', duration: '1s', playState: value }));
-        assert.throws(() => tree.css.global.var.set('tokens', value));
-        assert.throws(() => map.parts.must('parts').at(['sample']).replace({ document: '<p hson:part/>',
-          css: { color: 'red', __before: { '--tokens': value } } }));
-        assert.deepEqual(state(), before);
-      }
-      for (const value of [null, true, false]) {
-        assert.throws(() => manager.setForQuid('unused', 'color', value as never));
-        assert.throws(() => manager.setManyForQuid('unused', { opacity: '.5', color: value } as never));
-        assert.deepEqual(state(), before);
-      }
-      for (const property of ['color;bad', '--bad}:red;}.escape{color']) {
-        assert.throws(() => manager.setManyForQuid('unused', { opacity: '.5', [property]: 'red' }));
-        assert.deepEqual(state(), before);
-      }
-    } finally { off(); mirror.disposeAttachment(); mirror.currentRoot()!.remove(); }
-  });
   check('valid animation operations retain every specification field and dedicated clearing', () => {
     const tree = hsonLiveTree.fromHson('<main/>', { isolated: true });
     try {

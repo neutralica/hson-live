@@ -18,10 +18,10 @@ export const hostedActionPart = {
     <button id="scout-once" type="button" event:once "Run once"/>
   />`,
   events: {
-    input: `<hson:event on:input host:${action} value:str=^{input.target.value} marker:str="${captured}" <> >`,
-    unregistered: '<hson:event on:click host:SCOUT_UNREGISTERED <> >',
-    invalid: '<hson:event on:click host:SCOUT_NEEDS_ARGS <> >',
-    once: '<hson:event on:click host:SCOUT_ONCE once preventDefault <> >',
+    input: `<hson:event on:input host:${action} value:str=^{input.target.value} marker:str="${captured}">`,
+    unregistered: '<hson:event on:click host:SCOUT_UNREGISTERED>',
+    invalid: '<hson:event on:click host:SCOUT_NEEDS_ARGS>',
+    once: '<hson:event on:click host:SCOUT_ONCE once preventDefault>',
   },
 };
 

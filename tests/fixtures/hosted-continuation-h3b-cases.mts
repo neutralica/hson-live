@@ -3,6 +3,7 @@ import { flat_transaction_cases } from "./flat-transaction-cases.mts";
 import assert from "node:assert/strict";
 import { hsonLiveMap, bind_locus_http, continue_hosted_document } from "../../src/index.ts";
 import { FakeElement, FakeText, install_fake_document } from "../helpers/fake-document.mts";
+import { runtime_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 import { get_node_for_el } from "../../src/api/livetree/utils/node-map-helpers.ts";
 import { set_hosted_startup_fault_hook_for_tests } from "../../src/api/continuation/continue-hosted-document.ts";
 import { echo_receiving_document_handoff_internal } from "../../src/api/echo/echo.receiving-replica.ts";
@@ -25,6 +26,13 @@ export async function hosted_h3b_cases(check: (name: string, run: () => Promise<
       root.appendChild(left); root.appendChild(right);
       const html = new FakeElement("html"), head = new FakeElement("head"), body = new FakeElement("body");
       html.appendChild(head); html.appendChild(body); body.appendChild(root);
+      const currentMain = () => {
+        const currentBody = html.childNodes[1];
+        assert.ok(currentBody instanceof FakeElement && currentBody.localName === "body");
+        const main = currentBody.childNodes[0];
+        assert.ok(main instanceof FakeElement && main.localName === "main");
+        return main;
+      };
       const binding = bind_locus_http(locus, { endpoint: "/h3b" });
       const http = hsonLiveMap.echo.transport.http({ endpoint: "http://h3b.test/h3b",
         fetch: (input, init) => binding.handle(new Request(input, init), {}) });
@@ -49,15 +57,12 @@ export async function hosted_h3b_cases(check: (name: string, run: () => Promise<
         });
         set_hosted_startup_fault_hook_for_tests((point, echo) => {
           if (point === "recovered") {
-            const currentMain = body.childNodes[0]; assert.ok(currentMain instanceof FakeElement);
-            const current = currentMain.childNodes[0]; assert.ok(current instanceof FakeElement);
+            const current = currentMain().childNodes[0]; assert.ok(current instanceof FakeElement);
             assert.equal(current.getAttribute("title"), "recovered");
             const span = current.childNodes[0]; assert.ok(span instanceof FakeElement);
             const value = span.childNodes[0]; assert.ok(value instanceof FakeText);
             assert.equal(value.data, "Changed");
-            let ancestor = right.parentNode;
-            while (ancestor && ancestor !== html) ancestor = ancestor.parentNode;
-            assert.equal(ancestor, undefined, "removed occurrence is outside the adopted Document");
+            assert.equal(html.contains(right), false, "removed occurrence is outside the adopted Document");
             assert.equal(echo.rev, locus.rev); replaySeen = true;
           }
           if (inject && (point === failure || failure === "cleanup" && point === "recovered")) throw Error("Injected late startup failure");
@@ -66,6 +71,7 @@ export async function hosted_h3b_cases(check: (name: string, run: () => Promise<
           await assert.rejects(continue_hosted_document(options));
           assert.equal(replaySeen, true);
           assert.equal(left.getAttribute("title"), null); assert.equal(text.data, "Original");
+          assert.equal(html.childNodes[1], body, "startup rollback restored the original body");
           assert.equal(body.childNodes[0], root);
           assert.equal(root.childNodes.length, 2); assert.equal(root.childNodes[0], left); assert.equal(root.childNodes[1], right);
           for (const element of [html,head,body,root,left,right,label,rightLabel]) {
@@ -86,10 +92,19 @@ export async function hosted_h3b_cases(check: (name: string, run: () => Promise<
         assert.equal("set" in parent.attrs, false); assert.equal("replace" in quadChild, false);
         parent.dispose(); assert.equal(quadChild.active, true);
         assert.equal(continuation.echo.doc.must("page").q("right"), undefined);
-        const currentMain = body.childNodes[0]; assert.ok(currentMain instanceof FakeElement);
-        const inserted = currentMain.childNodes[1]; assert.ok(inserted instanceof FakeElement);
+        const inserted = currentMain().childNodes[1]; assert.ok(inserted instanceof FakeElement && inserted.localName === "b");
+        assert.notEqual(inserted, right);
+        assert.equal(html.contains(right), false);
+        assert.equal(get_node_for_el(right as unknown as Element), undefined);
         assert.ok(inserted.getAttribute("hson:quid"));
-        assert.equal(continuation.tree.currentRoot()!.find.byQuid(inserted.getAttribute("hson:quid")!)?.dom.el(), inserted as unknown as Element);
+        const mounted = continuation.tree.currentRoot()!;
+        const quid = inserted.getAttribute("hson:quid")!;
+        const nativeSubject = get_node_for_el(inserted as unknown as Element);
+        assert.ok(nativeSubject, "Inserted fixture element has its canonical native mapping");
+        assert.ok(runtime_for_tree(mounted).quidToNode.get(quid) === nativeSubject, "By-QUID points to the exact newly inserted subject");
+        assert.ok(mounted.find.byQuid(quid)?.dom.el() === inserted as unknown as Element, "Lookup retains inserted native correspondence");
+        assert.equal(mounted.findAll.byTag("b").array()[1]?.dom.el(), inserted as unknown as Element);
+        assert.equal(mounted.find.byQuid(quid)?.dom.el(), inserted as unknown as Element, "Traversal preserves inserted lookup");
         continuation.tree.disposeAttachment(); assert.equal(quadChild.active, true, "Continuation disposal leaves its Echo owner alive");
         continuation.echo.dispose(); assert.throws(() => quadChild.snap(), /Disposed Echo authority/);
         quadChild.dispose(); quadChild.dispose(); assert.equal(subscriptions, 0);

@@ -15,10 +15,7 @@ import {
   LIVEMAP_DOCUMENT_QUID_MINT_RETRY_LIMIT,
   set_livemap_document_quid_candidate_source_for_tests,
 } from "../src/api/livemap/livemap.document.registration.ts";
-import {
-  decode_view_state_snapshot,
-  encode_view_state_snapshot,
-} from "../src/api/livemap/livemap.document.view-state-codec.ts";
+import { decode_hosted_root, encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
 import type { LiveMapGraphCommit } from "../src/types/livemap.types.ts";
 
 const Q1 = "000002a01";
@@ -136,11 +133,11 @@ check("portable capture leaves acquired identity in the source runtime", () => {
   assert.equal(map.document.byQuid(quid!)?.$_tag, "main");
 });
 
-check("view-state persistence excludes acquired runtime metadata", () => {
+check("hosted root encoding excludes acquired runtime metadata", () => {
   const map = element(`<main/>`);
   const quid = acquire_document_identity(map.document, target()).snap()?.$_meta?.quid;
-  const decoded = decode_view_state_snapshot(encode_view_state_snapshot(capture_internal_document(registry_for_document_library(map), "page")));
-  const restored = document_from_node(decoded.root);
+  const decoded = decode_hosted_root(encode_hosted_root(capture_internal_document(registry_for_document_library(map), "page").root));
+  const restored = document_from_node(decoded);
   assert.equal(restored.document.byQuid(quid!), undefined);
 });
 

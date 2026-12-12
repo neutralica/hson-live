@@ -170,7 +170,8 @@ export function create_registry_locus_internal<
         const captured = Object.freeze({ ...base, ...capture });
         const trialScope = authority.ordinary_scope(sessionId);
         const selected = effective.libraries.length===1 ? effective.libraries[0] : undefined;
-        if (process.env.HSON_P14_M7_CANDIDATE==="1" && trialScope!==undefined && selected?.mode==="document") {
+        if (trialScope !== undefined && selected?.mode === "document"
+          && typeof process !== "undefined" && process.env.HSON_P14_M7_CANDIDATE === "1") {
           closedDelivery.set(captured,pins=>{
             if(authority.sessions.key(sessionId)!==key || authority.sessions.projection(sessionId)!==effective) {
               throw new LocusProjectionUnavailableError();

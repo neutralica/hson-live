@@ -30,12 +30,12 @@ await test("VS Code trusted and Restricted baseline", async context => {
     await writeFile(join(workspace, `event-${name}.ts`), [
       'import { Hson } from "hson-live";',
       'const event = Hson.event`<hson:event on:click host:s once',
-      ' once <> >`;',
+      ' once>`;',
     ].join(eol));
   }
   await writeFile(join(workspace, "event-astral.ts"), [
     'import { Hson } from "hson-live/hson";',
-    'const event = Hson.event`<hson:event on:click local:s note:str="🧪" once once <> >`;',
+    'const event = Hson.event`<hson:event on:click local:s note:str="🧪" once once>`;',
   ].join("\r"));
   await mkdir(join(workspace, "events"));
   const eventConfig = {
@@ -46,7 +46,7 @@ await test("VS Code trusted and Restricted baseline", async context => {
   await writeFile(join(workspace, "events/consumer.ts"), 'import { go } from "./bridge.js"; export { go };');
   await writeFile(join(workspace, "events/bridge.js"), 'export { go } from "./producer.js";');
   const producer = 'import { Hson } from "hson-live";\r\n'
-    + 'export const go = Hson.event`<hson:event on:key:down local:go note:str="é🧪" a:str=^{key.nope} <> >`;';
+    + 'export const go = Hson.event`<hson:event on:key:down local:go note:str="é🧪" a:str=^{key.nope}>`;';
   await writeFile(join(workspace, "baseline.ts"), 'import { hson, hson as library, Hson, Hson as authored } from "hson-live";\nhson; hson.fromJson(""); library.liveMap;\nHson; Hson.schema.fromHson(undefined, "");\nconst source = Hson.canonical`<thing "readable" >`;\nconst alias = authored.canonical`<alias 1>`;\nfunction local(Hson, hson) { Hson; hson; }\n');
   await writeFile(join(workspace, "provider.mjs"), 'import { writeFileSync } from "node:fs"; writeFileSync(new URL("./provider-executed",import.meta.url),"unexpected");');
   await mkdir(join(workspace, ".vscode"));

@@ -99,8 +99,8 @@ Data library roots may be objects, arrays, strings, finite numbers, booleans, or
 
 Document libraries expose `document.content`, `document.attrs`, `document.flags`, `document.byQuid`, logical `at(path)` locations, `q(name)`, commits, and `render()`. Document identity is local to the runtime; portable addresses and requests use paths.
 
-Individual Document Libraries also expose `listen`. With an active Mirror or
-continuation, `page.listen.onKeyDown(handler)` registers a managed native Document
+Individual Document Libraries also expose `listen`. With an active LiveTree attachment or
+hosted continuation, `page.listen.onKeyDown(handler)` registers a managed native Document
 callback, and `page.listen.window.onKeyDown(handler)` selects its owning Window.
 Generic `on`, `onCustom`, `onCustomDetail`, typed convenience listeners, and native
 options follow the LiveTree builder. Each registration returns a subscription
@@ -120,7 +120,7 @@ Document input accepts `events?: Readonly<Record<string, string>>`:
 const map = hsonLiveMap.create({ page: {
   document: "<main/>",
   events: {
-    shortcut: '<hson:event on:key:down local:SHORTCUT pressed:str=^{key.key} <> >',
+    shortcut: '<hson:event on:key:down local:SHORTCUT pressed:str=^{key.key}>',
   },
 } });
 map.actions.define("SHORTCUT", (ctx, args) => {
@@ -186,7 +186,7 @@ state.at(["count"]).set(1);
 page.document.attrs.set({ kind: "path", path: [0, 0, 1, 0, 0] }, "title", "Ready"); // main
 ```
 
-Changed accepted mutations advance `map.rev` once and publish one map-wide commit with named library operations. Failed mutations leave canonical state and revision unchanged. `map.commits.observe(listener)` observes accepted registry commits. Selected document libraries also expose document commit observations for Mirror and local document consumers.
+Changed accepted mutations advance `map.rev` once and publish one map-wide commit with named library operations. Failed mutations leave canonical state and revision unchanged. `map.commits.observe(listener)` observes accepted registry commits. Selected document libraries also expose document commit observations for selected Document consumers.
 
 ## Capture and restore
 
@@ -230,7 +230,7 @@ Cut types reject known construction-time names in the wrong family and provably 
 
 `session.now(...)` continues to produce an authorized hosted projection and HTML for one session.
 
-Mirror binds a selected document library: `hsonMirror(map.doc.must("page"))`. Echo and Locus govern registry maps, including one-library maps. Each document library renders its own state; the map remains the aggregate authority.
+Attach a selected Document Library with `hsonLiveTree.attach(map.doc.must("page"))`. Echo and Locus govern registry maps, including one-library maps. Each document library renders its own state; the map remains the aggregate authority.
 
 ## Public boundaries
 

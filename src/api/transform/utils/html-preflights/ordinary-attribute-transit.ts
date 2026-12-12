@@ -6,7 +6,7 @@ import {
 } from "../../../../core/constants.js";
 import { is_valid_hson_attribute_name } from "../../../../core/hson-name.js";
 import { _throw_transform_err } from "../sys-utils/throw-transform-err.utils.js";
-import { HTML_NS, SVG_NS } from "../../parsers/html-markup.js";
+import { HTML_NS, SVG_NS, is_xml_qname } from "../../parsers/html-markup.js";
 import { is_html_void_element } from "../../../../core/html-void-elements.js";
 import { decode_html_raw_text, decode_html_text_boundary, encode_html_raw_text, encode_html_text_leaf } from "../html-utils/html-text-transport.js";
 import { hson_metadata_transit_name } from "./hson-metadata-transit.js";
@@ -68,13 +68,24 @@ const XML_CHARACTER = /[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\
 const MAX_SOURCE = 2 ** 22;
 const MAX_DEPTH = 127;
 const MAX_ELEMENTS = 100_000;
-const INITIAL_PREFIXES = new Set(["xml"]);
+const XML_NS = "http://www.w3.org/XML/1998/namespace";
+const XMLNS_NS = "http://www.w3.org/2000/xmlns/";
+const INITIAL_BINDINGS = new Map([["xml", XML_NS]]);
+const XML_ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
 type Attribute = { name: string; value: string };
-type Context = { name: string; svg: boolean; html: boolean; prefixes: ReadonlySet<string> };
+type Context = { name: string; svg: boolean; html: boolean; bindings: ReadonlyMap<string, string> };
 
 function invalid(message: string): never {
   return _throw_transform_err(message, "parse-html", undefined, undefined, { stage: "source-decoding" });
+}
+
+function require_xml_name(name: string, bindings: ReadonlyMap<string, string>): void {
+  if (!is_xml_qname(name)) invalid(`invalid XML qualified name "${name}"`);
+  const colon = name.indexOf(":");
+  if (colon >= 0 && !bindings.has(name.slice(0, colon))) {
+    invalid(`undeclared XML namespace prefix in "${name}"`);
+  }
 }
 
 function escape_text(value: string): string {
@@ -88,6 +99,38 @@ function escape_attribute(value: string, literalUnknown: boolean): string {
   return literalUnknown
     ? escaped.replace(/&(?!(?:#(?:\d+|x[0-9a-fA-F]+)|amp|lt|gt|quot|apos);)/g, "&amp;")
     : escaped;
+}
+
+// Decode only declaration values here. XML readers may omit an invalid
+// declaration and still report the rest of the fragment as complete.
+function namespace_uri(value: string): string {
+  return escape_attribute(value, false).replace(/&([^&;]*);/g, (_reference, token: string) => {
+    if (Object.hasOwn(XML_ENTITIES, token)) return XML_ENTITIES[token];
+    const hex = /^#x[0-9a-fA-F]+$/.test(token);
+    if (!hex && !/^#[0-9]+$/.test(token)) invalid("invalid XML namespace character reference");
+    const character = Number.parseInt(token.slice(hex ? 2 : 1), hex ? 16 : 10);
+    if (character > 0x10ffff) invalid("invalid XML namespace character reference");
+    const decoded = String.fromCodePoint(character);
+    if (XML_CHARACTER.test(decoded)) invalid("invalid XML namespace character reference");
+    return decoded;
+  });
+}
+
+function namespace_bindings(attributes: readonly Attribute[], inherited: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
+  let own: Map<string, string> | undefined;
+  for (const { name, value } of attributes) {
+    if (name !== "xmlns" && !name.startsWith("xmlns:")) continue;
+    if (!is_xml_qname(name)) invalid("invalid XML namespace declaration name");
+    const prefix = name === "xmlns" ? "" : name.slice(6);
+    const uri = namespace_uri(value);
+    if (/\s/u.test(uri) || prefix === "xmlns" || uri === XMLNS_NS || (prefix !== "" && uri === "")
+      || (prefix === "xml" ? uri !== XML_NS : uri === XML_NS)) {
+      invalid("invalid XML namespace binding");
+    }
+    if (prefix !== "") (own ??= new Map(inherited)).set(prefix, uri);
+  }
+  if (own !== undefined && own.size > 64) invalid("too many in-scope XML namespace prefixes");
+  return own ?? inherited;
 }
 
 function read_opening(source: string, start: number) {
@@ -228,21 +271,29 @@ export function normalize_html_source_attributes(source: string, exactRuntimeIde
       const html = !svg && !current.name.includes(":")
         && (authoredDefault === undefined ? htmlParent : authoredDefault === HTML_NS);
       const attributes = [...normalize_attributes(current.attributes, !html, exactRuntimeIdentity)];
-      const inheritedPrefixes = parent?.prefixes ?? INITIAL_PREFIXES;
-      const declarations = attributes.filter(({ name }) => name.startsWith("xmlns:"));
-      const prefixes = declarations.length
-        ? new Set([...inheritedPrefixes, ...declarations.map(({ name }) => name.slice(6))])
-        : inheritedPrefixes;
-      if (prefixes.size > 64) invalid("too many in-scope XML namespace prefixes");
+      const bindings = namespace_bindings(attributes, parent?.bindings ?? INITIAL_BINDINGS);
+      require_xml_name(current.name, bindings);
+      const expandedAttributes = new Set<string>();
       const header = [`<${current.name}`];
       for (const { name, value } of attributes) {
         const colon = name.indexOf(":");
-        const hasPrefix = colon >= 0 && prefixes.has(name.slice(0, colon));
+        const uri = colon < 0 ? undefined : bindings.get(name.slice(0, colon));
         const metadata = name.startsWith(HSON_META_MARKUP_PREFIX);
         const namespace = name === "xmlns" || name.startsWith("xmlns:");
-        const transit = colon >= 0 && !hasPrefix && !namespace && (html || (svg && name === "xlink:href"));
+        // XML already binds this prefix. Preserve the explicit declaration
+        // through native readers that omit it from the decoded attributes.
+        const transit = name === "xmlns:xml"
+          || (colon >= 0 && uri === undefined && !namespace && (html || (svg && name === "xlink:href")));
         const parserName = metadata ? hson_metadata_transit_name(name)
           : transit ? ordinary_attr_transit_name(name) : name;
+        if (!metadata && !transit && !namespace) {
+          require_xml_name(name, bindings);
+          if (uri !== undefined) {
+            const expandedName = uri + "\0" + name.slice(colon + 1);
+            if (expandedAttributes.has(expandedName)) invalid("duplicate expanded XML attribute name");
+            expandedAttributes.add(expandedName);
+          }
+        }
         header.push(` ${parserName}="${escape_attribute(value, !metadata && !namespace && (html || transit))}"`);
       }
       const empty = current.empty || (!member && html && is_html_void_element(lower));
@@ -253,7 +304,7 @@ export function normalize_html_source_attributes(source: string, exactRuntimeIde
         cursor += current.name.length + 3;
       }
       if (!empty) {
-        contexts.push({ name: current.name, svg, html, prefixes });
+        contexts.push({ name: current.name, svg, html, bindings });
         if (!member && html && /^(?:script|style|title|textarea)$/.test(lower)) {
           const close = new RegExp(`</${lower}(?=[\\t\\n\\r />])`, "gi");
           close.lastIndex = cursor;

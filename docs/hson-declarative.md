@@ -253,11 +253,10 @@ An Event declaration names an occurrence, an execution destination, arguments, a
   host:profile.update
   name:str=^{change.target.name}
   value:str=^{change.target.value}
-  <>
 >
 ```
 
-`name` and `value` become fields of one ordered Action argument object. They are not local bindings and not returned values. The enclosing `<>` is a required, currently empty outcome position; it is not the argument object or the Action result.
+`name` and `value` become fields of one ordered Action argument object. The closing `>` ends the declaration. The Action produces its outcome when invoked.
 
 Exactly one `local:` or `host:` destination selects a registered executable Action. The declaration does not contain its implementation, import path, or authorization policy. No separate declarative Action language is required.
 
@@ -277,7 +276,6 @@ page: {
       <hson:event on:change local:HANDLE_EDIT
         name:str=^{change.target.name}
         value:str=^{change.target.value}
-        <>
       >
     `,
   },
@@ -334,7 +332,6 @@ Forms introduced a closed operation syntax inside native references:
   email:str=^{formdata:get("email")}
   interests:arr=^{formdata:getAll("interest")}
   agreed:bool=^{formdata:has("agree")}
-  <>
 >
 ```
 
@@ -402,7 +399,6 @@ Illustrative future Event syntax:
   str:id=^{submit.target.id}
   formId:str=^{id}
   elementId:str="^{id}-button"
-  <>
 >
 ```
 
@@ -502,7 +498,7 @@ An extension is incomplete until its authored meaning survives its relevant admi
 | Dynamic operation inputs and general chaining | Not implemented. |
 | Null-safe native traversal | Not established by the native-null result rule. |
 | `self` or authored `currentTarget` | Not introduced. |
-| Event outcomes | Empty outcome position implemented; nonempty behavior remains future work. |
+| Event declaration | The header closes with `>`. Action invocation produces the outcome. |
 | Query syntax | v0.1 supports maintained references, direct results and first-match array selection. |
 | HsonExp | Separate future computation facility. |
 | Concise declarative Schema syntax | Proposed lowering to existing Schema representation. |

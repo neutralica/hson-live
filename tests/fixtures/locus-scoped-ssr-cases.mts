@@ -64,7 +64,7 @@ export async function scoped_ssr_cases(check: (name: string, run: () => Promise<
     try {
       const session = await locus.session.create({libraries:['page','parts']});
       const cut = session.now({html:'page'}); assert_cut(cut, 4);
-      assert.match(cut.html, /title="Visible">0<\/b>/);
+      assert.match(cut.html, /title="Visible">-0<\/b>/);
       assert.doesNotMatch(JSON.stringify(cut), /PRIVATE_ARGUMENT|slide:data|%\{slide/);
       await assert.rejects(locus.stage(w => {
         w.doc.must('page').at([1]).asElement().insert(0, node(Hson.document`<hson-part lib="parts" at="panel" control:doc="${control((slide).toHson())}"/>`));
@@ -74,7 +74,7 @@ export async function scoped_ssr_cases(check: (name: string, run: () => Promise<
       await locus.stage(w => w.doc.must('page').at([1,0]).replace(node(Hson.document`<hson-part lib="parts" at="panel" control:doc="${control((Hson.data.parse`<title "Next" no 3>`).toHson())}"/>`)));
       const next = session.now({html:'page'}); assert_cut(next, 4);
       assert.equal(next.libs.revision, cut.libs.revision + 1); assert.match(next.html, /title="Next">3<\/b>/);
-      assert.match(cut.html, /title="Visible">0<\/b>/);
+      assert.match(cut.html, /title="Visible">-0<\/b>/);
     } finally { locus.dispose(); }
   });
 

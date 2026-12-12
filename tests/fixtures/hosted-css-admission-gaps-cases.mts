@@ -108,7 +108,12 @@ export async function hosted_css_execution_authorization_cases() {
       release.resolve(); await barrier; await update; await settled;
       await f.run_exclusive(() => {});
       assert.deepEqual(state(), before, `${revoked}: ${subject ? "subject" : "ordinary"}`);
-      assert.deepEqual(f.native(false), native, "Serialized rejection preserves the borrowed native graph");
+      if (revoked === "projection") {
+        assert.ok(f.root);
+        assert.equal(f.root.childNodes.length, 0, "Read-grant withdrawal removes the borrowed content");
+      } else {
+        assert.deepEqual(f.native(false), native, "Write-grant withdrawal retains the authorized native graph");
+      }
     } finally { release.resolve(); stop(); f.close(); }
   }
   // An ordinary action carries no revision fence and may run after an unrelated commit.

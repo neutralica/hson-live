@@ -131,13 +131,13 @@ type AttributeOperand = Readonly<{ end: number } & (
 /** Source-only classification shared with closer lookahead. Receiving semantics
  * remain with Part admission; only invocation coordinates admit bare literals. */
 function classifyAttributeOperand(source: string, start: number,
-  { tag, name, framing = false }: { tag?: string; name?: string; framing?: boolean } = {}): AttributeOperand {
+  { tag, name, framing = false, eventHeader = false }: { tag?: string; name?: string; framing?: boolean; eventHeader?: boolean } = {}): AttributeOperand {
   if (source[start] === '"') return { kind: "quoted", end: start };
   if (source.startsWith("?{", start)) {
     const reference = scan_maintained_reference(source, start);
     const end = reference?.end ?? start;
     const boundary = end === source.length || isHsonTrivia(source[end]!) || source.startsWith("/>", end)
-      || source.startsWith("//", end) || source[end] === '"' || source[end] === "<";
+      || source.startsWith("//", end) || source[end] === '"' || source[end] === "<" || eventHeader && source[end] === ">";
     const governed = tag === undefined || name !== undefined && is_part_maintained_operand(tag, name);
     if (reference !== undefined && boundary && governed) return { kind: "reference", end };
     return { kind: "invalid", end: reference?.end ?? start + 2, code: "HSON_PART_REFERENCE_INVALID",
@@ -183,7 +183,7 @@ function classifyAttributeOperand(source: string, start: number,
   }
   const text = source.slice(start, end);
   const boundary = end === source.length || isHsonTrivia(source[end]!) || source.startsWith("/>", end)
-    || references > 0 && source.startsWith("//", end) || source[end] === '"' || source[end] === "<";
+    || references > 0 && source.startsWith("//", end) || source[end] === '"' || source[end] === "<" || eventHeader && source[end] === ">";
   if (references !== 0) {
     if (boundary && whole_part_reference(text) !== undefined) return { kind: "reference", end };
     return { kind: "invalid", end, code: "HSON_ATTRIBUTE_QUOTES_REQUIRED",
@@ -274,7 +274,7 @@ export function hson_lexical_cursor(source: string) {
 export function authored_event_operand_ends_at(source: string, end: number, quoted: boolean): boolean {
   if (end === source.length) return true;
   if (quoted && source[end++] !== '"') return false;
-  return end === source.length || isHsonTrivia(source[end]!) || source.startsWith("//", end) || source[end] === "<";
+  return end === source.length || isHsonTrivia(source[end]!) || source.startsWith("//", end) || source[end] === ">";
 }
 
 function event_argument_header(raw: string) {
@@ -402,11 +402,13 @@ class HsonScanner {
       return separated;
     };
     let separated = headerTrivia();
-    while (this.peek() !== "<") {
-      if (this.atEnd() || this.peek() === ">" || this.startsWith("/>")) {
-        observer?.endHeader(this.index, this.atEnd() ? "missing" : this.peek() === ">" ? "outer-present" : undefined);
-        invalid("An authored event requires an outcome object <>.");
+    while (this.peek() !== ">") {
+      if (this.atEnd()) {
+        observer?.missingClose(this.index);
+        invalid("Expected > to close the authored Event declaration.");
       }
+      if (this.peek() === "<") invalid("Authored Event outcome bodies are unsupported. Close the declaration with >.");
+      if (this.startsWith("/>")) invalid("An authored Event declaration closes with >.");
       if (!separated) invalid("Expected trivia between authored event header items.");
       const at = this.position();
       const raw = this.scanBareName("event header item");
@@ -542,7 +544,7 @@ class HsonScanner {
         if (!bounded) invalid("A FormData operation must occupy the whole Event argument.", valueStart);
         operand = { kind: "operation", operation };
       } else {
-        const classified = classifyAttributeOperand(this.source, valueStart.index);
+        const classified = classifyAttributeOperand(this.source, valueStart.index, { eventHeader: true });
         const reference = classified.kind === "reference" ? scan_part_reference(this.source, valueStart.index) : undefined;
         if (namedArgument) observer?.operand(qualifier, "bare", valueStart.index, classified.end,
           authored_event_operand_ends_at(this.source, classified.end, false) && (classified.kind !== "invalid"
@@ -568,23 +570,6 @@ class HsonScanner {
       }
       if (namedArgument) args.push({ name: argument, qualifier, header: at, start: valueStart, end: this.position(), operand });
       separated = headerTrivia();
-    }
-    observer?.endHeader(this.index);
-    observer?.role("outcomeOpen", this.index);
-    this.consumeExpected("<");
-    const outcomeStart = this.index;
-    this.skipTrivia();
-    if (this.peek() !== ">") {
-      if (this.atEnd()) observer?.closer("outcomeClose", outcomeStart, this.index);
-      invalid("Nonempty authored event outcomes are unsupported. Use <>.");
-    }
-    observer?.role("outcomeClose", this.index);
-    this.consumeExpected(">");
-    const outerStart = this.index;
-    this.skipTrivia();
-    if (this.peek() !== ">") {
-      if (this.atEnd()) observer?.closer("declarationClose", outerStart, this.index);
-      invalid("Expected > after the single authored event outcome object.");
     }
     observer?.role("declarationClose", this.index);
     this.consumeExpected(">");
@@ -2377,12 +2362,7 @@ class HsonScanner {
     }
     if (!ownsQuote) return false;
     if (next === this.source.length) return true;
-    // A structural marker alone could be text inside the original quote.
-    if (this.source[next] === "<") {
-      next = this.nextNonTrivia(next + 1);
-      if (this.source[next] === ">") next = this.nextNonTrivia(next + 1);
-      else return next === this.source.length;
-    }
+    // A declaration closer alone could be text inside the original quote.
     if (this.source[next] === ">") next = this.nextNonTrivia(next + 1);
     return next === this.source.length;
   }
@@ -2406,7 +2386,7 @@ class HsonScanner {
       }
       if (this.startsWith("^{formdata:")) return scan_formdata_operation(this.source, start,
         observeQuote === undefined ? undefined : (segment, at) => { if (segment === "field") observeQuote(at); })?.reference.end;
-      const operand = classifyAttributeOperand(this.source, start);
+      const operand = classifyAttributeOperand(this.source, start, { eventHeader: true });
       if (observeQuote !== undefined) scan_part_reference(this.source, start, false,
         (segment, at) => { if (segment === "key" && this.source[at] === '"') observeQuote(at); });
       return operand.kind === "reference" ? operand.end : undefined;

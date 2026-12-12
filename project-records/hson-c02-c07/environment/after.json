@@ -1,0 +1,1025 @@
+{
+  "platform": "darwin",
+  "architecture": "arm64",
+  "node": "v22.20.0",
+  "npm": "11.7.0",
+  "primary": {
+    "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live",
+    "head": "df5a48a15fac45677819ef6aaae5fd89e2b80610",
+    "tree": "3ce1e1a02d9cd2653cb554a732cf8d6cf7733dc8",
+    "trackedAtReplacementPaths": [],
+    "root": {
+      "sha256": "70c6a2dabdfe24e5ff509187cbe6bbcf17c4717d456cfc5fe0cc83f35950b45d",
+      "expected": 12,
+      "installed": 12,
+      "mismatch": [],
+      "unexpected": [],
+      "direct": [
+        {
+          "path": "node_modules/@federicocarboni/saxe",
+          "name": "@federicocarboni/saxe",
+          "version": "0.8.0",
+          "locked": "0.8.0",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/@federicocarboni/saxe"
+        },
+        {
+          "path": "node_modules/@types/node",
+          "name": "@types/node",
+          "version": "22.20.1",
+          "locked": "22.20.1",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/@types/node"
+        },
+        {
+          "path": "node_modules/@types/ws",
+          "name": "@types/ws",
+          "version": "8.18.1",
+          "locked": "8.18.1",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/@types/ws"
+        },
+        {
+          "path": "node_modules/dompurify",
+          "name": "dompurify",
+          "version": "3.5.0",
+          "locked": "3.5.0",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify"
+        },
+        {
+          "path": "node_modules/esbuild",
+          "name": "esbuild",
+          "version": "0.28.2",
+          "locked": "0.28.2",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/esbuild"
+        },
+        {
+          "path": "node_modules/tsx",
+          "name": "tsx",
+          "version": "4.23.13",
+          "locked": "4.23.13",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/tsx"
+        },
+        {
+          "path": "node_modules/typescript",
+          "name": "typescript",
+          "version": "5.9.3",
+          "locked": "5.9.3",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/typescript"
+        },
+        {
+          "path": "node_modules/ws",
+          "name": "ws",
+          "version": "8.23.0",
+          "locked": "8.23.0",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/ws"
+        }
+      ],
+      "links": []
+    },
+    "editor": {
+      "sha256": "a75fe0baa3602bd5494351de786e7b5a42a5acff1b008d969773c38dab75936c",
+      "expected": 340,
+      "installed": 340,
+      "mismatch": [],
+      "unexpected": [],
+      "direct": [
+        {
+          "path": "node_modules/@types/node",
+          "name": "@types/node",
+          "version": "22.18.0",
+          "locked": "22.18.0",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@types/node"
+        },
+        {
+          "path": "node_modules/@types/vscode",
+          "name": "@types/vscode",
+          "version": "1.95.0",
+          "locked": "1.95.0",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@types/vscode"
+        },
+        {
+          "path": "node_modules/@vscode/test-electron",
+          "name": "@vscode/test-electron",
+          "version": "2.5.2",
+          "locked": "2.5.2",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@vscode/test-electron"
+        },
+        {
+          "path": "node_modules/@vscode/vsce",
+          "name": "@vscode/vsce",
+          "version": "3.6.2",
+          "locked": "3.6.2",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@vscode/vsce"
+        },
+        {
+          "path": "node_modules/esbuild",
+          "name": "esbuild",
+          "version": "0.25.9",
+          "locked": "0.25.9",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/esbuild"
+        },
+        {
+          "path": "node_modules/hson-schema-typescript-plugin",
+          "name": "hson-schema-typescript-plugin",
+          "version": "0.1.0",
+          "locked": null,
+          "link": "../typescript-plugin",
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/typescript-plugin"
+        },
+        {
+          "path": "node_modules/jszip",
+          "name": "jszip",
+          "version": "3.10.1",
+          "locked": "3.10.1",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/jszip"
+        },
+        {
+          "path": "node_modules/typescript",
+          "name": "typescript",
+          "version": "5.9.3",
+          "locked": "5.9.3",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/typescript"
+        },
+        {
+          "path": "node_modules/vscode-oniguruma",
+          "name": "vscode-oniguruma",
+          "version": "2.0.1",
+          "locked": "2.0.1",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/vscode-oniguruma"
+        },
+        {
+          "path": "node_modules/vscode-textmate",
+          "name": "vscode-textmate",
+          "version": "9.3.2",
+          "locked": "9.3.2",
+          "link": null,
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/vscode-textmate"
+        }
+      ],
+      "links": [
+        {
+          "path": "node_modules/hson-schema-typescript-plugin",
+          "name": "hson-schema-typescript-plugin",
+          "version": "0.1.0",
+          "locked": "0.1.0",
+          "link": "../typescript-plugin",
+          "real": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/typescript-plugin"
+        }
+      ]
+    },
+    "resolvedImports": [
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/src/safety/sanitize-html.utils.ts",
+        "specifier": "dompurify",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/dist/purify.es.mjs",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/dist/purify.es.mjs",
+        "sha256": "5e8c53cd086a012531fc754ee6a7ad7a02e8a06fc4dadd805b912e128c3f6c58",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/package.json",
+        "version": "3.5.0"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/src/api/livehost/node/livehost.node-application-host.ts",
+        "specifier": "ws",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/ws/wrapper.mjs",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/ws/wrapper.mjs",
+        "sha256": "fe154662301fd558f935f9c217fccbe7a7dac02ff39e648a000589403ff27c7f",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/ws/package.json",
+        "version": "8.23.0"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/src/extension.ts",
+        "specifier": "dompurify",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/dist/purify.cjs.js",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/dist/purify.cjs.js",
+        "sha256": "84ebab629e420dc2b7c1e87df880e915df2834c5a8f0494bfbb077fed333fb32",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/package.json",
+        "version": "3.5.0"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/scripts/build.mjs",
+        "specifier": "esbuild",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/esbuild/lib/main.js",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/esbuild/lib/main.js",
+        "sha256": "e233396b4bafde87ff97cc0c2297a78e13435e9693745e5fb73848921b361373",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/esbuild/package.json",
+        "version": "0.25.9"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/scripts/build.mjs",
+        "specifier": "typescript",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/typescript/lib/typescript.js",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/typescript/lib/typescript.js",
+        "sha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/typescript/package.json",
+        "version": "5.9.3"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/scripts/build.mjs",
+        "specifier": "vscode-oniguruma/release/onig.wasm",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/vscode-oniguruma/release/onig.wasm",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/vscode-oniguruma/release/onig.wasm",
+        "sha256": "76ebc1f0d87b2e7449a45ff3cd1a1546a9f05f54bdac44ee03e8a2b8348897be",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/vscode-oniguruma/package.json",
+        "version": "2.0.1"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/src/highlighting.ts",
+        "specifier": "vscode-textmate",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/vscode-textmate/release/main.js",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/vscode-textmate/release/main.js",
+        "sha256": "9da91ca33178e8d68ac5b9ea5733258275fe2f1924db02930ef9cf7e0d850e0f",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/vscode-textmate/package.json",
+        "version": "9.3.2"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/scripts/vscode-local-lib.mjs",
+        "specifier": "@vscode/vsce",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@vscode/vsce/out/api.js",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@vscode/vsce/out/api.js",
+        "sha256": "7c72b148bf314da93572b4dfc31c6c0537a5f82b3cdc94d96a045f1a1a979ad3",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@vscode/vsce/package.json",
+        "version": "3.6.2"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@vscode/vsce/out/package.js",
+        "specifier": "glob",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/glob/dist/commonjs/index.js",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/glob/dist/commonjs/index.js",
+        "sha256": "be0581401dff74824abe8ecd4f177d96535fdc1fe1b6698a9b4a4a9c4448bb61",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/glob/package.json",
+        "version": "11.1.0"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/glob/dist/commonjs/index.js",
+        "specifier": "minimatch",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/glob/node_modules/minimatch/dist/commonjs/index.js",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/glob/node_modules/minimatch/dist/commonjs/index.js",
+        "sha256": "d224f71f20d7c206fcc5b7e9f747324c7698345a0b2c28d717dd9cf698306783",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/glob/node_modules/minimatch/package.json",
+        "version": "10.2.6"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/scripts/vscode-local-lib.mjs",
+        "specifier": "minimatch",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/minimatch/minimatch.js",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/minimatch/minimatch.js",
+        "sha256": "746849f267c4868a53729225bd85c7dccd387712136fb305fcc0a3eadd4a3d9d",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/minimatch/package.json",
+        "version": "3.1.5"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/tests/integration/run-pilot-installed.mjs",
+        "specifier": "@vscode/test-electron",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@vscode/test-electron/out/index.js",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@vscode/test-electron/out/index.js",
+        "sha256": "9887238e120e9b7968877c8e597876120758b08f463ca0e6bb9834f984926072",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/node_modules/@vscode/test-electron/package.json",
+        "version": "2.5.2"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/src/extension.ts",
+        "specifier": "hson-schema-typescript-plugin/package.json",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/typescript-plugin/package.json",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/typescript-plugin/package.json",
+        "sha256": "723c1683e7bd1f254e3d0b12cfdffdeeb9816dedd5ad109c1387182282155f40",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/typescript-plugin/package.json",
+        "version": "0.1.0"
+      },
+      {
+        "importer": "/Users/philliphanson/Documents/Design/web/hson/hson-deck/src/app2.ts",
+        "specifier": "hson-live",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/dist/index.js",
+        "realEntry": "/Users/philliphanson/Documents/Design/web/hson/hson-live/dist/index.js",
+        "sha256": "0f7697b701a075aeb4f2b8013c1b7845b2347f27019f0abffb565bc2e6c5974f",
+        "manifest": "/Users/philliphanson/Documents/Design/web/hson/hson-live/package.json",
+        "version": "3.5.0"
+      }
+    ],
+    "noticeInputs": {
+      "node_modules/typescript/package.json": "822ef7ca6452205657b6288b066481ecf508bfbf43455d715cf7d3ec457561e6",
+      "node_modules/typescript/LICENSE.txt": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47",
+      "node_modules/typescript/ThirdPartyNoticeText.txt": "1af3c68039c57e539422da82a4faada506ce6d0ea6f90e0b699d02dbcdb7a90c",
+      "node_modules/vscode-textmate/package.json": "985c992fd96fc2b51df49151a4d18c46cc83dff9f4dd381c94ef4a589e9e1828",
+      "node_modules/vscode-textmate/LICENSE.md": "b5cb7ff7859e7d282d98fc43ab081b0dda5dc659dc3385cf65740c759a7e6a6c",
+      "node_modules/vscode-oniguruma/package.json": "11c6f47d564fc72bad13b1758acf61dd438a4895cea8c0a204eadbc8409c829d",
+      "node_modules/vscode-oniguruma/LICENSE.txt": "ddde8aba8fe72b4830e27901fc78733eb6db7b6c653161075de213a6adeda3fd",
+      "node_modules/vscode-oniguruma/NOTICES.txt": "615d94d89eacc046241518c247f6650a5df80d1adf4b284a756f500867620b35",
+      "../../node_modules/@federicocarboni/saxe/package.json": "f06550e8650eec075abe5106f09b602279b060069a9440270aebbad06ac034ca",
+      "../../node_modules/@federicocarboni/saxe/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "../../node_modules/dompurify/package.json": "64948f0ae814bced613a4bfd34a8502d75e097599304988423cd4098d6528713",
+      "../../node_modules/dompurify/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    "rootBuild": {
+      "dist/index.js": "0f7697b701a075aeb4f2b8013c1b7845b2347f27019f0abffb565bc2e6c5974f",
+      "dist/hson-schema.mjs": "c721ce507fb20791d316107a5f55e8fd7c54b2354aaf0869cd5dbc776fe89cbb",
+      "dist/hosted-document.js": "47650d1c853c35c4a4e84d07f64ea7452a2d6534aeffa66b31dd2e007766a489",
+      "dist/hosted-document-ordinary.js": "ae2d092eff5242cdc485e954d404186630f6ec58d79195fc744171888960e757",
+      "dist/hosted-document-closed.js": null,
+      "dist/api/livehost/node/livehost.node-hosted-document.js": "e96fd51e09bf19ece4e5415cfcfcb45c8e95cb3961bb8d0da44e943d155b79ee",
+      "dist/api/livehost/node/livehost.node-application-host.js": "4b7b2bfd165c693ec5ca1534b9806ebdf2f447a4c2985051b2c6b4c30a076331",
+      "dist/safety/sanitize-html.utils.js": "02eda200885097834506cbf35ec0297b797a3d8c42a51546341e34130dcac082"
+    },
+    "editorBuild": {
+      "dist/extension.js": "664683a5f1bb9e60717e6c87b9a52a566074e514d46ae3b141aebabe374a2ac4",
+      "dist/extension.js.map": "99b261d5f3b3543a9dcd26a6672f67e4953f31d03d75d2bdaead3721f3fe2ccb",
+      "dist/THIRD-PARTY-NOTICES.txt": "0b61727867536f68a2f677361c1c2776097a6867574e753ba89175da5ed37c36",
+      "dist/onig.wasm": "76ebc1f0d87b2e7449a45ff3cd1a1546a9f05f54bdac44ee03e8a2b8348897be",
+      "dist/local-host-runner.cjs": "deb259425b35c4fd2793ffba15c7d85f6aa3622e3defdc1ee8322f496dab5b6d",
+      "dist/local-host-runner.cjs.map": "62bc8a49be862f7959f07b3c538a20959e233bbb1608921ef207527038637385",
+      "node_modules/hson-schema-typescript-plugin/dist/index.cjs": "0949f11e676b444c7570ce32a5b5038a4ddfda4d7a05da3e3e6d1651c84cd35b",
+      "node_modules/hson-schema-typescript-plugin/dist/index.cjs.map": "d68525772c7069af61f09f4429f3925fd9ffb95e79e43a3ce720048c1554763f",
+      "mapDompurify": [
+        {
+          "source": "../../../node_modules/dompurify/src/utils.ts",
+          "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/src/utils.ts",
+          "embeddedSha256": "007367ca9132a767ab7c3ce6821af3a07745add8b766295d6f80f04e5e3476f6",
+          "installedInputSha256": "007367ca9132a767ab7c3ce6821af3a07745add8b766295d6f80f04e5e3476f6",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/tags.ts",
+          "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/src/tags.ts",
+          "embeddedSha256": "e48c98a0f9836cc41fb0c25e2603cc0cb69a0466867e7850343ab31af8485030",
+          "installedInputSha256": "e48c98a0f9836cc41fb0c25e2603cc0cb69a0466867e7850343ab31af8485030",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/attrs.ts",
+          "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/src/attrs.ts",
+          "embeddedSha256": "2c15077a49f25308de8630ec4b29014a3c9eecb3f96cd9b5073809c08200caf4",
+          "installedInputSha256": "2c15077a49f25308de8630ec4b29014a3c9eecb3f96cd9b5073809c08200caf4",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/regexp.ts",
+          "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/src/regexp.ts",
+          "embeddedSha256": "e688ad39cf5b54ba43f409bf06fbf519015dd1080770667b3cd3f5a10afc9874",
+          "installedInputSha256": "e688ad39cf5b54ba43f409bf06fbf519015dd1080770667b3cd3f5a10afc9874",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/purify.ts",
+          "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/src/purify.ts",
+          "embeddedSha256": "77142a61ab365ff79e2d0fdd1018364342793ae9d64164af25484d1a922b46c7",
+          "installedInputSha256": "77142a61ab365ff79e2d0fdd1018364342793ae9d64164af25484d1a922b46c7",
+          "matches": true,
+          "withinCheckout": true
+        }
+      ],
+      "generatedNoticeSha256": "0b61727867536f68a2f677361c1c2776097a6867574e753ba89175da5ed37c36",
+      "noticeVersions": {
+        "typescript": "5.9.3",
+        "vscode-textmate": "9.3.2",
+        "vscode-oniguruma": "2.0.1",
+        "@federicocarboni/saxe": "0.8.0",
+        "dompurify": "3.5.0"
+      },
+      "noticeInputMatch": true,
+      "copiedWasmMatches": true,
+      "copiedLibsCompared": 100,
+      "copiedLibDifferences": []
+    },
+    "archive": {
+      "dist/extension.js": "85bf49e163496a14e894b5b81a796205920d6644f601be3a221d317cbd91eba1",
+      "dist/extension.js.map": "6a6f834cf3ca2c3c2e431f5c47fc44601b54ffd61d77b5eef445a54848522e20",
+      "dist/THIRD-PARTY-NOTICES.txt": "6bd70f9390b0e92e273fc54a066fc980d18d05d9b5d3340563c4d8e6ed39d020",
+      "dist/onig.wasm": "76ebc1f0d87b2e7449a45ff3cd1a1546a9f05f54bdac44ee03e8a2b8348897be",
+      "dist/local-host-runner.cjs": "deb259425b35c4fd2793ffba15c7d85f6aa3622e3defdc1ee8322f496dab5b6d",
+      "dist/local-host-runner.cjs.map": "62bc8a49be862f7959f07b3c538a20959e233bbb1608921ef207527038637385",
+      "node_modules/hson-schema-typescript-plugin/dist/index.cjs": "937367f3d6733d6027722360a2297b4d71a021248243ef02377f4abda560f8e7",
+      "node_modules/hson-schema-typescript-plugin/dist/index.cjs.map": "566c1243b5fddf27d911ac8627c79694bb7a51079867fe2509b19455155cc6d4",
+      "archive": {
+        "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/editors/vscode-hson/hson-language.vsix",
+        "bytes": 20629956,
+        "sha256": "f42e5798b3f5c060e24ee8ced5125d8623585ab07339808d5c17e939c7d011ad"
+      },
+      "manifestVersion": "0.1.1",
+      "payloads": 124,
+      "sourceMapDompurify": [
+        {
+          "source": "../../../node_modules/dompurify/src/utils.ts",
+          "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/src/utils.ts",
+          "embeddedSha256": "396f7fa8ddc7c96932b8ed48a463a3f2762571063fbb746fa22213a4b83a42ac",
+          "installedInputSha256": "007367ca9132a767ab7c3ce6821af3a07745add8b766295d6f80f04e5e3476f6",
+          "matches": false,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/tags.ts",
+          "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/src/tags.ts",
+          "embeddedSha256": "959dc7f21ddbf2dbe584f3511c0ae41eed313236e217d099856b7c3dc94e66e8",
+          "installedInputSha256": "e48c98a0f9836cc41fb0c25e2603cc0cb69a0466867e7850343ab31af8485030",
+          "matches": false,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/attrs.ts",
+          "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/src/attrs.ts",
+          "embeddedSha256": "2c15077a49f25308de8630ec4b29014a3c9eecb3f96cd9b5073809c08200caf4",
+          "installedInputSha256": "2c15077a49f25308de8630ec4b29014a3c9eecb3f96cd9b5073809c08200caf4",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/regexp.ts",
+          "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/src/regexp.ts",
+          "embeddedSha256": "2d2375c6077cba45d1f5ea991d28a88581300e0da1c9b0e7410f1fc5b6771b75",
+          "installedInputSha256": "e688ad39cf5b54ba43f409bf06fbf519015dd1080770667b3cd3f5a10afc9874",
+          "matches": false,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/purify.ts",
+          "path": "/Users/philliphanson/Documents/Design/web/hson/hson-live/node_modules/dompurify/src/purify.ts",
+          "embeddedSha256": "541e15c2d98c45e27e5af1e4ef622eb6bb667fa0bce6b9f9fdf9db1cd059b55f",
+          "installedInputSha256": "77142a61ab365ff79e2d0fdd1018364342793ae9d64164af25484d1a922b46c7",
+          "matches": false,
+          "withinCheckout": true
+        }
+      ],
+      "noticeVersions": {
+        "typescript": "5.9.3",
+        "vscode-textmate": "9.3.2",
+        "vscode-oniguruma": "2.0.1",
+        "@federicocarboni/saxe": "0.8.0",
+        "dompurify": "3.4.15"
+      },
+      "diskMissingOrDifferent": [
+        "dist/THIRD-PARTY-NOTICES.txt",
+        "dist/extension.js",
+        "dist/extension.js.map",
+        "node_modules/hson-schema-typescript-plugin/dist/index.cjs",
+        "node_modules/hson-schema-typescript-plugin/dist/index.cjs.map"
+      ],
+      "installedPayloadMissingOrDifferent": [
+        "package.json"
+      ],
+      "installedManifestDiffKeys": [
+        "__metadata"
+      ],
+      "installedExtraFiles": [
+        ".vsixmanifest"
+      ]
+    }
+  },
+  "reference": {
+    "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live",
+    "head": "df5a48a15fac45677819ef6aaae5fd89e2b80610",
+    "tree": "3ce1e1a02d9cd2653cb554a732cf8d6cf7733dc8",
+    "trackedAtReplacementPaths": [],
+    "root": {
+      "sha256": "70c6a2dabdfe24e5ff509187cbe6bbcf17c4717d456cfc5fe0cc83f35950b45d",
+      "expected": 12,
+      "installed": 12,
+      "mismatch": [],
+      "unexpected": [],
+      "direct": [
+        {
+          "path": "node_modules/@federicocarboni/saxe",
+          "name": "@federicocarboni/saxe",
+          "version": "0.8.0",
+          "locked": "0.8.0",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/@federicocarboni/saxe"
+        },
+        {
+          "path": "node_modules/@types/node",
+          "name": "@types/node",
+          "version": "22.20.1",
+          "locked": "22.20.1",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/@types/node"
+        },
+        {
+          "path": "node_modules/@types/ws",
+          "name": "@types/ws",
+          "version": "8.18.1",
+          "locked": "8.18.1",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/@types/ws"
+        },
+        {
+          "path": "node_modules/dompurify",
+          "name": "dompurify",
+          "version": "3.5.0",
+          "locked": "3.5.0",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify"
+        },
+        {
+          "path": "node_modules/esbuild",
+          "name": "esbuild",
+          "version": "0.28.2",
+          "locked": "0.28.2",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/esbuild"
+        },
+        {
+          "path": "node_modules/tsx",
+          "name": "tsx",
+          "version": "4.23.13",
+          "locked": "4.23.13",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/tsx"
+        },
+        {
+          "path": "node_modules/typescript",
+          "name": "typescript",
+          "version": "5.9.3",
+          "locked": "5.9.3",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/typescript"
+        },
+        {
+          "path": "node_modules/ws",
+          "name": "ws",
+          "version": "8.23.0",
+          "locked": "8.23.0",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/ws"
+        }
+      ],
+      "links": []
+    },
+    "editor": {
+      "sha256": "a75fe0baa3602bd5494351de786e7b5a42a5acff1b008d969773c38dab75936c",
+      "expected": 340,
+      "installed": 340,
+      "mismatch": [],
+      "unexpected": [],
+      "direct": [
+        {
+          "path": "node_modules/@types/node",
+          "name": "@types/node",
+          "version": "22.18.0",
+          "locked": "22.18.0",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@types/node"
+        },
+        {
+          "path": "node_modules/@types/vscode",
+          "name": "@types/vscode",
+          "version": "1.95.0",
+          "locked": "1.95.0",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@types/vscode"
+        },
+        {
+          "path": "node_modules/@vscode/test-electron",
+          "name": "@vscode/test-electron",
+          "version": "2.5.2",
+          "locked": "2.5.2",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@vscode/test-electron"
+        },
+        {
+          "path": "node_modules/@vscode/vsce",
+          "name": "@vscode/vsce",
+          "version": "3.6.2",
+          "locked": "3.6.2",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@vscode/vsce"
+        },
+        {
+          "path": "node_modules/esbuild",
+          "name": "esbuild",
+          "version": "0.25.9",
+          "locked": "0.25.9",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/esbuild"
+        },
+        {
+          "path": "node_modules/hson-schema-typescript-plugin",
+          "name": "hson-schema-typescript-plugin",
+          "version": "0.1.0",
+          "locked": null,
+          "link": "../typescript-plugin",
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/typescript-plugin"
+        },
+        {
+          "path": "node_modules/jszip",
+          "name": "jszip",
+          "version": "3.10.1",
+          "locked": "3.10.1",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/jszip"
+        },
+        {
+          "path": "node_modules/typescript",
+          "name": "typescript",
+          "version": "5.9.3",
+          "locked": "5.9.3",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/typescript"
+        },
+        {
+          "path": "node_modules/vscode-oniguruma",
+          "name": "vscode-oniguruma",
+          "version": "2.0.1",
+          "locked": "2.0.1",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/vscode-oniguruma"
+        },
+        {
+          "path": "node_modules/vscode-textmate",
+          "name": "vscode-textmate",
+          "version": "9.3.2",
+          "locked": "9.3.2",
+          "link": null,
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/vscode-textmate"
+        }
+      ],
+      "links": [
+        {
+          "path": "node_modules/hson-schema-typescript-plugin",
+          "name": "hson-schema-typescript-plugin",
+          "version": "0.1.0",
+          "locked": "0.1.0",
+          "link": "../typescript-plugin",
+          "real": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/typescript-plugin"
+        }
+      ]
+    },
+    "resolvedImports": [
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/src/safety/sanitize-html.utils.ts",
+        "specifier": "dompurify",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/dist/purify.es.mjs",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/dist/purify.es.mjs",
+        "sha256": "5e8c53cd086a012531fc754ee6a7ad7a02e8a06fc4dadd805b912e128c3f6c58",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/package.json",
+        "version": "3.5.0"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/src/api/livehost/node/livehost.node-application-host.ts",
+        "specifier": "ws",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/ws/wrapper.mjs",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/ws/wrapper.mjs",
+        "sha256": "fe154662301fd558f935f9c217fccbe7a7dac02ff39e648a000589403ff27c7f",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/ws/package.json",
+        "version": "8.23.0"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/src/extension.ts",
+        "specifier": "dompurify",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/dist/purify.cjs.js",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/dist/purify.cjs.js",
+        "sha256": "84ebab629e420dc2b7c1e87df880e915df2834c5a8f0494bfbb077fed333fb32",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/package.json",
+        "version": "3.5.0"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/scripts/build.mjs",
+        "specifier": "esbuild",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/esbuild/lib/main.js",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/esbuild/lib/main.js",
+        "sha256": "e233396b4bafde87ff97cc0c2297a78e13435e9693745e5fb73848921b361373",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/esbuild/package.json",
+        "version": "0.25.9"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/scripts/build.mjs",
+        "specifier": "typescript",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/typescript/lib/typescript.js",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/typescript/lib/typescript.js",
+        "sha256": "3ae902c92cc44dace175c0e69e13a4b0899f6983c6121d76b9ab8dd5795e7675",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/typescript/package.json",
+        "version": "5.9.3"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/scripts/build.mjs",
+        "specifier": "vscode-oniguruma/release/onig.wasm",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/vscode-oniguruma/release/onig.wasm",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/vscode-oniguruma/release/onig.wasm",
+        "sha256": "76ebc1f0d87b2e7449a45ff3cd1a1546a9f05f54bdac44ee03e8a2b8348897be",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/vscode-oniguruma/package.json",
+        "version": "2.0.1"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/src/highlighting.ts",
+        "specifier": "vscode-textmate",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/vscode-textmate/release/main.js",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/vscode-textmate/release/main.js",
+        "sha256": "9da91ca33178e8d68ac5b9ea5733258275fe2f1924db02930ef9cf7e0d850e0f",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/vscode-textmate/package.json",
+        "version": "9.3.2"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/scripts/vscode-local-lib.mjs",
+        "specifier": "@vscode/vsce",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@vscode/vsce/out/api.js",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@vscode/vsce/out/api.js",
+        "sha256": "7c72b148bf314da93572b4dfc31c6c0537a5f82b3cdc94d96a045f1a1a979ad3",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@vscode/vsce/package.json",
+        "version": "3.6.2"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@vscode/vsce/out/package.js",
+        "specifier": "glob",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/glob/dist/commonjs/index.js",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/glob/dist/commonjs/index.js",
+        "sha256": "be0581401dff74824abe8ecd4f177d96535fdc1fe1b6698a9b4a4a9c4448bb61",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/glob/package.json",
+        "version": "11.1.0"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/glob/dist/commonjs/index.js",
+        "specifier": "minimatch",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/glob/node_modules/minimatch/dist/commonjs/index.js",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/glob/node_modules/minimatch/dist/commonjs/index.js",
+        "sha256": "d224f71f20d7c206fcc5b7e9f747324c7698345a0b2c28d717dd9cf698306783",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/glob/node_modules/minimatch/package.json",
+        "version": "10.2.6"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/scripts/vscode-local-lib.mjs",
+        "specifier": "minimatch",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/minimatch/minimatch.js",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/minimatch/minimatch.js",
+        "sha256": "746849f267c4868a53729225bd85c7dccd387712136fb305fcc0a3eadd4a3d9d",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/minimatch/package.json",
+        "version": "3.1.5"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/tests/integration/run-pilot-installed.mjs",
+        "specifier": "@vscode/test-electron",
+        "condition": "import",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@vscode/test-electron/out/index.js",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@vscode/test-electron/out/index.js",
+        "sha256": "9887238e120e9b7968877c8e597876120758b08f463ca0e6bb9834f984926072",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/node_modules/@vscode/test-electron/package.json",
+        "version": "2.5.2"
+      },
+      {
+        "importer": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/src/extension.ts",
+        "specifier": "hson-schema-typescript-plugin/package.json",
+        "condition": "require",
+        "importEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/typescript-plugin/package.json",
+        "realEntry": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/typescript-plugin/package.json",
+        "sha256": "723c1683e7bd1f254e3d0b12cfdffdeeb9816dedd5ad109c1387182282155f40",
+        "manifest": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/typescript-plugin/package.json",
+        "version": "0.1.0"
+      }
+    ],
+    "noticeInputs": {
+      "node_modules/typescript/package.json": "822ef7ca6452205657b6288b066481ecf508bfbf43455d715cf7d3ec457561e6",
+      "node_modules/typescript/LICENSE.txt": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47",
+      "node_modules/typescript/ThirdPartyNoticeText.txt": "1af3c68039c57e539422da82a4faada506ce6d0ea6f90e0b699d02dbcdb7a90c",
+      "node_modules/vscode-textmate/package.json": "985c992fd96fc2b51df49151a4d18c46cc83dff9f4dd381c94ef4a589e9e1828",
+      "node_modules/vscode-textmate/LICENSE.md": "b5cb7ff7859e7d282d98fc43ab081b0dda5dc659dc3385cf65740c759a7e6a6c",
+      "node_modules/vscode-oniguruma/package.json": "11c6f47d564fc72bad13b1758acf61dd438a4895cea8c0a204eadbc8409c829d",
+      "node_modules/vscode-oniguruma/LICENSE.txt": "ddde8aba8fe72b4830e27901fc78733eb6db7b6c653161075de213a6adeda3fd",
+      "node_modules/vscode-oniguruma/NOTICES.txt": "615d94d89eacc046241518c247f6650a5df80d1adf4b284a756f500867620b35",
+      "../../node_modules/@federicocarboni/saxe/package.json": "f06550e8650eec075abe5106f09b602279b060069a9440270aebbad06ac034ca",
+      "../../node_modules/@federicocarboni/saxe/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "../../node_modules/dompurify/package.json": "64948f0ae814bced613a4bfd34a8502d75e097599304988423cd4098d6528713",
+      "../../node_modules/dompurify/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    "rootBuild": {
+      "dist/index.js": "0f7697b701a075aeb4f2b8013c1b7845b2347f27019f0abffb565bc2e6c5974f",
+      "dist/hson-schema.mjs": "c721ce507fb20791d316107a5f55e8fd7c54b2354aaf0869cd5dbc776fe89cbb",
+      "dist/hosted-document.js": "47650d1c853c35c4a4e84d07f64ea7452a2d6534aeffa66b31dd2e007766a489",
+      "dist/hosted-document-ordinary.js": "ae2d092eff5242cdc485e954d404186630f6ec58d79195fc744171888960e757",
+      "dist/hosted-document-closed.js": null,
+      "dist/api/livehost/node/livehost.node-hosted-document.js": "e96fd51e09bf19ece4e5415cfcfcb45c8e95cb3961bb8d0da44e943d155b79ee",
+      "dist/api/livehost/node/livehost.node-application-host.js": "4b7b2bfd165c693ec5ca1534b9806ebdf2f447a4c2985051b2c6b4c30a076331",
+      "dist/safety/sanitize-html.utils.js": "02eda200885097834506cbf35ec0297b797a3d8c42a51546341e34130dcac082"
+    },
+    "editorBuild": {
+      "dist/extension.js": "664683a5f1bb9e60717e6c87b9a52a566074e514d46ae3b141aebabe374a2ac4",
+      "dist/extension.js.map": "99b261d5f3b3543a9dcd26a6672f67e4953f31d03d75d2bdaead3721f3fe2ccb",
+      "dist/THIRD-PARTY-NOTICES.txt": "0b61727867536f68a2f677361c1c2776097a6867574e753ba89175da5ed37c36",
+      "dist/onig.wasm": "76ebc1f0d87b2e7449a45ff3cd1a1546a9f05f54bdac44ee03e8a2b8348897be",
+      "dist/local-host-runner.cjs": "deb259425b35c4fd2793ffba15c7d85f6aa3622e3defdc1ee8322f496dab5b6d",
+      "dist/local-host-runner.cjs.map": "62bc8a49be862f7959f07b3c538a20959e233bbb1608921ef207527038637385",
+      "node_modules/hson-schema-typescript-plugin/dist/index.cjs": "0949f11e676b444c7570ce32a5b5038a4ddfda4d7a05da3e3e6d1651c84cd35b",
+      "node_modules/hson-schema-typescript-plugin/dist/index.cjs.map": "d68525772c7069af61f09f4429f3925fd9ffb95e79e43a3ce720048c1554763f",
+      "mapDompurify": [
+        {
+          "source": "../../../node_modules/dompurify/src/utils.ts",
+          "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/src/utils.ts",
+          "embeddedSha256": "007367ca9132a767ab7c3ce6821af3a07745add8b766295d6f80f04e5e3476f6",
+          "installedInputSha256": "007367ca9132a767ab7c3ce6821af3a07745add8b766295d6f80f04e5e3476f6",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/tags.ts",
+          "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/src/tags.ts",
+          "embeddedSha256": "e48c98a0f9836cc41fb0c25e2603cc0cb69a0466867e7850343ab31af8485030",
+          "installedInputSha256": "e48c98a0f9836cc41fb0c25e2603cc0cb69a0466867e7850343ab31af8485030",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/attrs.ts",
+          "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/src/attrs.ts",
+          "embeddedSha256": "2c15077a49f25308de8630ec4b29014a3c9eecb3f96cd9b5073809c08200caf4",
+          "installedInputSha256": "2c15077a49f25308de8630ec4b29014a3c9eecb3f96cd9b5073809c08200caf4",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/regexp.ts",
+          "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/src/regexp.ts",
+          "embeddedSha256": "e688ad39cf5b54ba43f409bf06fbf519015dd1080770667b3cd3f5a10afc9874",
+          "installedInputSha256": "e688ad39cf5b54ba43f409bf06fbf519015dd1080770667b3cd3f5a10afc9874",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/purify.ts",
+          "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/src/purify.ts",
+          "embeddedSha256": "77142a61ab365ff79e2d0fdd1018364342793ae9d64164af25484d1a922b46c7",
+          "installedInputSha256": "77142a61ab365ff79e2d0fdd1018364342793ae9d64164af25484d1a922b46c7",
+          "matches": true,
+          "withinCheckout": true
+        }
+      ],
+      "generatedNoticeSha256": "0b61727867536f68a2f677361c1c2776097a6867574e753ba89175da5ed37c36",
+      "noticeVersions": {
+        "typescript": "5.9.3",
+        "vscode-textmate": "9.3.2",
+        "vscode-oniguruma": "2.0.1",
+        "@federicocarboni/saxe": "0.8.0",
+        "dompurify": "3.5.0"
+      },
+      "noticeInputMatch": true,
+      "copiedWasmMatches": true,
+      "copiedLibsCompared": 100,
+      "copiedLibDifferences": []
+    },
+    "archive": {
+      "dist/extension.js": "664683a5f1bb9e60717e6c87b9a52a566074e514d46ae3b141aebabe374a2ac4",
+      "dist/extension.js.map": "99b261d5f3b3543a9dcd26a6672f67e4953f31d03d75d2bdaead3721f3fe2ccb",
+      "dist/THIRD-PARTY-NOTICES.txt": "0b61727867536f68a2f677361c1c2776097a6867574e753ba89175da5ed37c36",
+      "dist/onig.wasm": "76ebc1f0d87b2e7449a45ff3cd1a1546a9f05f54bdac44ee03e8a2b8348897be",
+      "dist/local-host-runner.cjs": "deb259425b35c4fd2793ffba15c7d85f6aa3622e3defdc1ee8322f496dab5b6d",
+      "dist/local-host-runner.cjs.map": "62bc8a49be862f7959f07b3c538a20959e233bbb1608921ef207527038637385",
+      "node_modules/hson-schema-typescript-plugin/dist/index.cjs": "0949f11e676b444c7570ce32a5b5038a4ddfda4d7a05da3e3e6d1651c84cd35b",
+      "node_modules/hson-schema-typescript-plugin/dist/index.cjs.map": "d68525772c7069af61f09f4429f3925fd9ffb95e79e43a3ce720048c1554763f",
+      "archive": {
+        "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/editors/vscode-hson/hson-language.vsix",
+        "bytes": 20784187,
+        "sha256": "ae21b1c64d29ee450d9f495e73a47edc91f1e3ad33f3b718343d685c63eb68f2"
+      },
+      "manifestVersion": "0.1.1",
+      "payloads": 124,
+      "sourceMapDompurify": [
+        {
+          "source": "../../../node_modules/dompurify/src/utils.ts",
+          "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/src/utils.ts",
+          "embeddedSha256": "007367ca9132a767ab7c3ce6821af3a07745add8b766295d6f80f04e5e3476f6",
+          "installedInputSha256": "007367ca9132a767ab7c3ce6821af3a07745add8b766295d6f80f04e5e3476f6",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/tags.ts",
+          "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/src/tags.ts",
+          "embeddedSha256": "e48c98a0f9836cc41fb0c25e2603cc0cb69a0466867e7850343ab31af8485030",
+          "installedInputSha256": "e48c98a0f9836cc41fb0c25e2603cc0cb69a0466867e7850343ab31af8485030",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/attrs.ts",
+          "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/src/attrs.ts",
+          "embeddedSha256": "2c15077a49f25308de8630ec4b29014a3c9eecb3f96cd9b5073809c08200caf4",
+          "installedInputSha256": "2c15077a49f25308de8630ec4b29014a3c9eecb3f96cd9b5073809c08200caf4",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/regexp.ts",
+          "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/src/regexp.ts",
+          "embeddedSha256": "e688ad39cf5b54ba43f409bf06fbf519015dd1080770667b3cd3f5a10afc9874",
+          "installedInputSha256": "e688ad39cf5b54ba43f409bf06fbf519015dd1080770667b3cd3f5a10afc9874",
+          "matches": true,
+          "withinCheckout": true
+        },
+        {
+          "source": "../../../node_modules/dompurify/src/purify.ts",
+          "path": "/Users/philliphanson/.codex/worktrees/hson-c02-c07/hson-live/node_modules/dompurify/src/purify.ts",
+          "embeddedSha256": "77142a61ab365ff79e2d0fdd1018364342793ae9d64164af25484d1a922b46c7",
+          "installedInputSha256": "77142a61ab365ff79e2d0fdd1018364342793ae9d64164af25484d1a922b46c7",
+          "matches": true,
+          "withinCheckout": true
+        }
+      ],
+      "noticeVersions": {
+        "typescript": "5.9.3",
+        "vscode-textmate": "9.3.2",
+        "vscode-oniguruma": "2.0.1",
+        "@federicocarboni/saxe": "0.8.0",
+        "dompurify": "3.5.0"
+      },
+      "diskMissingOrDifferent": [],
+      "installedPayloadMissingOrDifferent": [
+        "dist/THIRD-PARTY-NOTICES.txt",
+        "dist/extension.js",
+        "dist/extension.js.map",
+        "node_modules/hson-schema-typescript-plugin/dist/index.cjs",
+        "node_modules/hson-schema-typescript-plugin/dist/index.cjs.map",
+        "package.json"
+      ],
+      "installedManifestDiffKeys": [
+        "__metadata"
+      ],
+      "installedExtraFiles": [
+        ".vsixmanifest"
+      ]
+    }
+  },
+  "deck": {
+    "root": "/Users/philliphanson/Documents/Design/web/hson/hson-deck",
+    "head": "29780f796e95a7696b8c8ddc8e76490fef2473d7",
+    "status": "M src/app2.ts\n M src/markup/parts.ts",
+    "inputSha256": {
+      "src/app2.ts": "6f3ab8a5f2bbe64378708aa3c755902222cefaf409dbdc20cbe58d71e76c5a3d",
+      "src/markup/parts.ts": "d417edc565732a0762449bf3bad6b3f6e040cc32b95a1aa8b8d61d12930a1e80"
+    }
+  },
+  "incomingPackageLinks": [
+    {
+      "path": "/Users/philliphanson/Documents/Design/web/hson/hson-deck/node_modules/hson-live",
+      "link": "../../hson-live",
+      "resolved": "/Users/philliphanson/Documents/Design/web/hson/hson-live",
+      "targetsPrimary": true
+    },
+    {
+      "path": "/Users/philliphanson/Documents/Design/web/hson/hson-deploy/node_modules/hson-live",
+      "link": "../hson-live",
+      "resolved": "/Users/philliphanson/Documents/Design/web/hson/hson-deploy/hson-live",
+      "targetsPrimary": false
+    },
+    {
+      "path": "/Users/philliphanson/Documents/Design/web/hson/hson-lab/node_modules/hson-live",
+      "link": "../../hson-live",
+      "resolved": "/Users/philliphanson/Documents/Design/web/hson/hson-live",
+      "targetsPrimary": true
+    },
+    {
+      "path": "/Users/philliphanson/Documents/Design/web/hson/hson-archive/hson-demo/node_modules/hson-live",
+      "link": "../../hson-live",
+      "resolved": "/Users/philliphanson/Documents/Design/web/hson/hson-archive/hson-live",
+      "targetsPrimary": false
+    }
+  ],
+  "installed": {
+    "path": "/Users/philliphanson/.vscode/extensions/terminal-gothic.hson-language-0.1.1",
+    "identifier": "terminal-gothic.hson-language",
+    "version": "0.1.1",
+    "dist/extension.js": "85bf49e163496a14e894b5b81a796205920d6644f601be3a221d317cbd91eba1",
+    "dist/extension.js.map": "6a6f834cf3ca2c3c2e431f5c47fc44601b54ffd61d77b5eef445a54848522e20",
+    "dist/THIRD-PARTY-NOTICES.txt": "6bd70f9390b0e92e273fc54a066fc980d18d05d9b5d3340563c4d8e6ed39d020",
+    "dist/onig.wasm": "76ebc1f0d87b2e7449a45ff3cd1a1546a9f05f54bdac44ee03e8a2b8348897be",
+    "dist/local-host-runner.cjs": "deb259425b35c4fd2793ffba15c7d85f6aa3622e3defdc1ee8322f496dab5b6d",
+    "dist/local-host-runner.cjs.map": "62bc8a49be862f7959f07b3c538a20959e233bbb1608921ef207527038637385",
+    "node_modules/hson-schema-typescript-plugin/dist/index.cjs": "937367f3d6733d6027722360a2297b4d71a021248243ef02377f4abda560f8e7",
+    "node_modules/hson-schema-typescript-plugin/dist/index.cjs.map": "566c1243b5fddf27d911ac8627c79694bb7a51079867fe2509b19455155cc6d4"
+  }
+}

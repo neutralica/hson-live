@@ -23,11 +23,30 @@ function check(name: string, run: () => void): void {
   console.log(`ok ${checks} - ${name}`);
 }
 
-class DatasetElement extends FakeElement {
-  writes = 0;
-  override setAttribute(name: string, value: string): void { this.writes++; super.setAttribute(name.toLowerCase(), value); }
-  override removeAttribute(name: string): void { this.writes++; super.removeAttribute(name.toLowerCase()); }
-  override getAttribute(name: string): string | null { return super.getAttribute(name.toLowerCase()); }
+type AttributeWrite = readonly [name: string, value: string | null];
+function recordNativeWrites(element: FakeElement): AttributeWrite[] {
+  const changes: AttributeWrite[] = [];
+  const setAttribute = element.setAttribute.bind(element);
+  const removeAttribute = element.removeAttribute.bind(element);
+  const getAttribute = element.getAttribute.bind(element);
+  element.setAttribute = (name, value) => {
+    const key = name.toLowerCase();
+    changes.push([key, value]);
+    setAttribute(key, value);
+  };
+  element.removeAttribute = name => {
+    const key = name.toLowerCase();
+    changes.push([key, null]);
+    removeAttribute(key);
+  };
+  element.getAttribute = name => getAttribute(name.toLowerCase());
+  return changes;
+}
+
+function assertRealization(actual: readonly AttributeWrite[], expected: readonly AttributeWrite[]): void {
+  const byName = ([left]: AttributeWrite, [right]: AttributeWrite) => left.localeCompare(right);
+  assert.deepEqual(actual.toSorted(byName), expected.toSorted(byName),
+    "the native batch writes the final changes without touching unrelated attributes");
 }
 
 const source = '<main title="original" data-first="before" data-remove="old"/>';
@@ -38,10 +57,16 @@ function fixture(bound: boolean, document = source) {
   const binding = doc === undefined ? undefined : hsonLiveTree.attach(doc);
   const tree = binding?.currentRoot()!.find.must.byTag("main") ?? hson.liveTree.fromHson(document);
   const subject = retained_subject(tree), quid = tree.quid;
-  const element = new DatasetElement("main");
-  element.attrs.set("hson:quid", quid);
-  for (const [name, value] of Object.entries(tree.node.$_attrs ?? {})) element.attrs.set(name.toLowerCase(), String(value));
-  link_node_to_el(subject, element as unknown as Element);
+  const element = binding === undefined ? new FakeElement("main") : tree.dom.el();
+  assert.ok(element instanceof FakeElement);
+  if (binding === undefined) {
+    element.attrs.set("hson:quid", quid);
+    for (const [name, value] of Object.entries(tree.node.$_attrs ?? {})) {
+      element.attrs.set(name.toLowerCase(), String(value));
+    }
+    link_node_to_el(subject, element as unknown as Element);
+  }
+  const writes = recordNativeWrites(element);
   const publications: unknown[] = [];
   const observed: unknown[] = [];
   const stop = map?.commits.observe(event => {
@@ -49,18 +74,31 @@ function fixture(bound: boolean, document = source) {
     observed.push(doc?.root());
   });
   const snapshot = () => ({
-    node: tree.node, canonical: doc?.root(), attrs: [...element.attrs], writes: element.writes,
+    node: tree.node, canonical: doc?.root(), attrs: [...element.attrs], writes: writes.length,
     revision: map?.rev, sourceRevision: binding?.realization!.realizedRevision, publications: publications.length,
   });
   return {
-    tree, element, map, doc, binding, publications, observed, snapshot,
+    tree, element, map, doc, binding, writes, publications, observed, snapshot,
     assertIdentity() {
-      assert.equal(retained_subject(tree), subject);
       assert.equal(tree.quid, quid);
       assert.equal(tree.dom.el(), element);
-      if (binding !== undefined) assert.equal(binding.realization!.status, "active");
+      if (binding === undefined) {
+        assert.equal(retained_subject(tree), subject);
+      } else {
+        const current = binding.currentRoot()!.find.must.byTag("main");
+        assert.equal(current.quid, quid);
+        assert.equal(current.dom.el(), element);
+        assert.equal(retained_subject(current), retained_subject(tree));
+        assert.equal(binding.realization!.status, "active");
+      }
     },
-    close() { stop?.(); binding?.disposeAttachment(); unlinkNode(subject); (binding?.currentRoot()! ?? tree).remove(); },
+    close() {
+      stop?.();
+      if (binding === undefined) {
+        unlinkNode(subject);
+        tree.remove();
+      } else binding.disposeAttachment();
+    },
   };
 }
 
@@ -102,7 +140,7 @@ for (const bound of [false, true]) {
       assert.equal(f.element.getAttribute("data-remove"), null);
       const names = Object.keys(f.tree.node.$_attrs ?? {});
       assert.deepEqual(names, [...names].sort());
-      assert.equal(f.element.writes, names.length + 1);
+      assertRealization(f.writes, [["data-first", "after"], ["data-remove", null], ["data-user-id", "last"]]);
       assert.equal(f.map?.rev, bound ? 1 : undefined);
       assert.equal(f.publications.length, bound ? 1 : 0);
       if (f.doc !== undefined) {
@@ -197,12 +235,16 @@ for (const bound of [false, true]) {
         assert.deepEqual(f.tree.node.$_attrs, canonical.$_attrs);
         assert.deepEqual(f.observed, [f.doc.root()], "observers see only the complete accepted change");
       }
-      assert.equal(f.element.writes, names.length + 1, "one final realization without intermediate dataset writes");
-      const writes = f.element.writes;
+      assertRealization(f.writes, [
+        ["data-first", "after"], ["data-user-id", "last"], ["data-bad-key", "normalized"],
+        ["data-count", "2"], ["data-enabled", "false"], ["data-empty", ""],
+        ["data-remove", null], ["data-restored-key", "restored"],
+      ]);
+      const writes = f.writes.length;
       f.tree.data.setMany({ first: "after", userId: "last" });
       f.tree.data.setMany({ first: "temporary", " first ": "after", transientKey: "temporary", transient_key: null });
       f.tree.data.setMany({});
-      assert.equal(f.element.writes, writes, "no-op batches do not realize intermediate changes");
+      assert.equal(f.writes.length, writes, "no-op batches do not realize intermediate changes");
       assert.equal(f.publications.length, bound ? 1 : 0);
       f.tree.data.set("first", "ordinary");
       f.tree.attrs.set("data-user-id", "attribute");

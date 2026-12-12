@@ -159,7 +159,7 @@ await test("Editor themes", async () => {
   assert.deepEqual(exampleRange({ code: '<p "x"/>', highlight: '"', occurrence: 2 }), { start: 5, end: 6 });
   const wrongEventExample = structuredClone(appearance);
   wrongEventExample.syntax.hson.event.selectorName.examples[0] = {
-    code: "<hson:event on:click host:go <>>", highlight: "go",
+    code: "<hson:event on:click host:go>", highlight: "go",
   };
   await assert.rejects(validateExamples(wrongEventExample, syntaxBindings, syntaxExamplePath), /does not classify as Event selector name/);
   const wrongExample = structuredClone(appearance);

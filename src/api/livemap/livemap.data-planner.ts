@@ -60,7 +60,6 @@ function plan_collection_command(root: HsonNode, path: LivePath, command: Collec
     keys: path => keys_live_path(root, path),
     length: path => length_live_path(root, path),
     arrayRange: (path, bounds) => snap_live_array_range(root, path, bounds),
-    feed: () => { throw Error("Collection command planners cannot subscribe."); },
     commit: ops => { writes = ops; },
   };
   if (command.collection === "array") {

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import ts from "typescript";
+import { packedRoot } from "../scripts/pack-validation.mjs";
 import { linkPackedDependencies, unpackHson } from "./packed-hson.mjs";
 import { create_test_event_emitter } from "./test-events.mjs";
 
@@ -22,13 +25,13 @@ AuthorityProjectionSnapshot BinaryDecodeOptions BrowserRealizationHtml DataLiveM
 DocumentSsrError Echo EchoActionFn EchoActionPromise EchoActionRequest
 EchoActionStatusResult EchoAttachmentEvent EchoEndpointTransport EchoReplicaTransport EchoSubmission EchoHttpTransport EchoHttpTransportOptions EchoWebSocketConstructor EchoWebSocketLike EchoWebSocketTransport EchoWebSocketTransportOptions EchoOptions EchoReplicaOptions EchoSyncError EchoRetryActionFn EchoSession EchoSessionError EchoSessionFailure EchoSessionOptions
 EchoSessionResult EchoSessionStatus EncodedSsrBootstrap HostedDocumentContinuation LocusLocalInitializer LocusSessionApi LocusSession LocusSessionCreateOptions LocusSessionNow LocusSessionHtmlNow Hson HsonCanonical
-HsonAuthored HsonData HsonDataValue HsonDataInput HsonDocument HsonEventSource HsonFacade HsonNumber HsonSchema HsonSchemaData InteractionActionDispatcher
+HsonAuthored HsonData HsonDataValue HsonDataInput HsonDocument HsonEventSource HsonFacade HsonNumber HsonQuerySource HsonSchema HsonSchemaData InteractionActionDispatcher
 InteractionActivationOptions InteractionDescriptor InteractionFailure InteractionListener InteractionLocalBehavior InteractionLocalBehaviors LiveHost LiveHostActionAuthorizationContext LiveHostActionCatalog LiveHostActionContext LiveHostActionDefinition
 LocalBehaviorContext LocalBehaviorDefinitionOptions LocalBehaviorResult
 LiveHostApplication LiveHostApplicationContext LiveHostRuntime LiveHostConnection LiveHostConnectionRoute LiveHostCreateInput LiveHostLocusAcquisition LiveHostLocusEvictionResult LiveHostLocusRegistry LiveHostLocusRegistryOptions
 LiveHostLocusRegistryResult LiveHostPrincipal LiveHostRequestRoute LiveMap LiveMapDataLibrary LiveMapDataLibraryInput LiveMapDocumentAttributeNotFoundError LiveMapDocumentIdentityProvenanceError
 LiveMapDocumentIdentityRegistrationError LiveMapDocumentInstallError LiveMapDocumentLibrary LiveMapDocumentLibraryInput LiveMapDocumentLocation LiveMapDocumentQuadLocation LiveMapDocumentMode LiveMapDocumentMutationError LiveMapDocumentStagingError LiveMapInput
-LiveMapLibraryAddOperation LiveMapLibraryDefinition LiveMapDefinitions LiveMapDynamicLibrary LiveMapKnownNames LiveMapLibraryInput LiveMapLibrarySchemaUseOperation LiveMapDocumentPart LiveMapPartCollection LiveMapPartsLibraryInput LiveMapStagedWriter LiveMapStagedDataLibrary LiveMapStagedDocumentLibrary LiveTree LiveTreeAttachOptions LiveTreeRealization LiveTreeAlreadyAttachedError LiveTreeAttributeError LiveTreeBatchError LiveTreeDisposedError LiveTreeLifecycleResult LiveTreeLinkedIdentityRequiredError
+LiveMapLibraryAddOperation LiveMapLibraryDefinition LiveMapDefinitions LiveMapDynamicLibrary LiveMapKnownNames LiveMapLibraryInput LiveMapLibrarySchemaUseOperation LiveMapDocumentPart LiveMapPartCollection LiveMapPartsLibraryInput LiveMapQueryCollectionInput LiveMapStagedWriter LiveMapStagedDataLibrary LiveMapStagedDocumentLibrary LiveTree LiveTreeAttachOptions LiveTreeRealization LiveTreeAlreadyAttachedError LiveTreeAttributeError LiveTreeBatchError LiveTreeDisposedError LiveTreeLifecycleResult LiveTreeLinkedIdentityRequiredError
 LiveTreeProtectedRootError LiveTreeQuidReuseError BrowserInteractionDescriptor Locus LocusActionContext LocusActionTerminalOutcome LocusActionName LocusActionPayloads
 LocusActivity LocusActivityKind LocusActivitySnapshot LocusActivityState LocusAuthorityError LocusDisconnectedError LocusHttpBinding
 LocusDuplicateActionIdError LocusLibraryDefinition LocusDefinitions LocusLocalLibraryDefinition LocusDefinitionOptions LocusResult LocusStage LocusWebSocketLike ReadonlyHsonNode HsonFromSchema JsonFromSchema SsrBootstrapCodecError SsrBootstrapCodecOptions
@@ -115,15 +118,95 @@ function check(name: string, run: () => void | Promise<void>): Promise<void> {
   );
 }
 
-await check("LiveMap action and callback declarations type-check without a platform Event", () => {
-  const temporaryParent = join(repositoryRoot, "tmp");
-  mkdirSync(temporaryParent, { recursive: true });
-  const temporary = mkdtempSync(join(temporaryParent, "livemap-portable-behavior-"));
+await check("Installed LiveMap declarations type-check in bare, DOM, and Worker consumers", () => {
+  const temporary = realpathSync(mkdtempSync(join(tmpdir(), "livemap-portable-behavior-")));
   try {
-    const entry = join(temporary, "consumer.mts");
-    writeFileSync(entry, `
+    const archiveName = "hson-live.tgz";
+    const dependency = "file:./" + archiveName;
+    const archive = readFileSync(packedRoot);
+    copyFileSync(packedRoot, join(temporary, archiveName));
+
+    type LockedPackage = { readonly [key: string]: unknown; readonly version?: string; readonly dev?: boolean };
+    const { packages: locked }: { packages: Record<string, LockedPackage> } =
+      JSON.parse(readFileSync(join(repositoryRoot, "package-lock.json"), "utf8"));
+    const consumer = { name: "livemap-portable-consumer", private: true, type: "module",
+      dependencies: { "hson-live": dependency } };
+    const packageMetadata = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
+    const packages: Record<string, LockedPackage> = {
+      "": consumer,
+      "node_modules/hson-live": {
+        version: packageMetadata.version, resolved: dependency,
+        integrity: "sha512-" + createHash("sha512").update(archive).digest("base64"),
+        dependencies: packageMetadata.dependencies, peerDependencies: packageMetadata.peerDependencies, bin: packageMetadata.bin,
+      },
+    };
+    for (const [name, metadata] of Object.entries(locked)) {
+      if (name && (!metadata.dev || name === "node_modules/typescript")) {
+        const { dev, ...entry } = metadata;
+        packages[name] = entry;
+      }
+    }
+    writeFileSync(join(temporary, "package.json"), JSON.stringify(consumer));
+    writeFileSync(join(temporary, "package-lock.json"), JSON.stringify({
+      name: consumer.name, lockfileVersion: 3, packages,
+    }));
+
+    const npm = process.env.npm_execpath;
+    const install = spawnSync(npm ? process.execPath : "npm", [
+      ...(npm ? [npm] : []), "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--logs-max=0", "--install-strategy=nested",
+    ], {
+      cwd: temporary, encoding: "utf8", timeout: 120_000,
+      shell: !npm && process.platform === "win32",
+      env: {
+        ...process.env, NODE_OPTIONS: undefined, NODE_PATH: undefined, npm_config_local_prefix: undefined,
+        npm_config_userconfig: join(temporary, "user.npmrc"), npm_config_globalconfig: join(temporary, "global.npmrc"),
+      },
+    });
+    if (install.error !== undefined) throw install.error;
+    assert.equal(install.status, 0, install.stderr);
+    const installed = join(temporary, "node_modules/hson-live");
+    for (const [name, metadata] of Object.entries(packages)) {
+      if (name === "") continue;
+      const packageRoot = join(temporary, name);
+      assert.ok(lstatSync(packageRoot).isDirectory(), name + " was not independently installed");
+      assert.equal(realpathSync(packageRoot), packageRoot);
+      assert.equal(JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")).version, metadata.version, name);
+    }
+    for (const file of ["dist/api/livemap/index.d.ts", "dist/api/echo/echo.http.d.ts", "dist/internal/ordinary-hosted-locus.d.ts"]) {
+      assert.ok(readFileSync(join(installed, file)).equals(readFileSync(join(repositoryRoot, file))),
+        file + " differs between the reviewed build and the installed archive");
+    }
+    const requireInstalled = createRequire(join(temporary, "package.json"));
+    const installedTs: typeof ts = requireInstalled("typescript");
+    assert.ok(requireInstalled.resolve("typescript").startsWith(join(temporary, "node_modules/typescript") + sep));
+    assert.equal(installedTs.version, locked["node_modules/typescript"]?.version);
+
+    const publicEntry = join(installed, "dist/api/livemap/index.d.ts");
+    const bare = ["lib.es2022.d.ts", "lib.esnext.disposable.d.ts"];
+    const compile = (label: string, body: string, platform?: "lib.dom.d.ts" | "lib.webworker.d.ts") => {
+      const entry = join(temporary, label + ".mts");
+      writeFileSync(entry, body);
+      const consumerProgram = installedTs.createProgram([entry], {
+        target: installedTs.ScriptTarget.ES2022, module: installedTs.ModuleKind.NodeNext,
+        lib: platform === undefined ? bare : [...bare, platform],
+        types: [], strict: true, skipLibCheck: false, noEmit: true,
+      });
+      assert.ok(consumerProgram.getSourceFile(publicEntry), label + " did not resolve the installed entrypoint");
+      const sourceFiles = consumerProgram.getSourceFiles().map(file => file.fileName.split(sep).join("/"));
+      assert.equal(sourceFiles.some(file => /\/lib\.dom(?:\.|$)/.test(file)), platform === "lib.dom.d.ts");
+      assert.equal(sourceFiles.some(file => /\/lib\.webworker(?:\.|$)/.test(file)), platform === "lib.webworker.d.ts");
+      assert.equal(sourceFiles.some(file => file.includes("/node_modules/@types/")), false);
+      const diagnostics = installedTs.getPreEmitDiagnostics(consumerProgram);
+      assert.equal(diagnostics.length, 0, installedTs.formatDiagnostics(diagnostics, {
+        getCanonicalFileName: path => path, getCurrentDirectory: () => temporary, getNewLine: () => "\n",
+      }));
+    };
+
+    compile("minimal", 'import { hsonLiveMap } from "hson-live/livemap"; export const map = hsonLiveMap.create();');
+    compile("bare", `
       import { hsonLiveMap, type LiveMap, type LocalBehaviorResult } from "hson-live/livemap";
-      const hasGlobalEvent: "Event" extends keyof typeof globalThis ? true : false = false;
+      type PlatformGlobals = Extract<keyof typeof globalThis, "Event" | "AbortSignal" | "fetch">;
+      const hasPlatformGlobals: PlatformGlobals extends never ? false : true = false;
       const map = hsonLiveMap.create();
       // @ts-expect-error The pre-release behaviors receiver was removed.
       map.behaviors;
@@ -144,23 +227,22 @@ await check("LiveMap action and callback declarations type-check without a platf
         event.preventDefault();
       }).off();
     `);
-    const consumer = ts.createProgram([entry], {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.NodeNext,
-      lib: ["lib.es2022.d.ts", "lib.esnext.disposable.d.ts"],
-      types: [], strict: true, skipLibCheck: false, noEmit: true,
-    });
-    const echoHttp = join(repositoryRoot, "dist/api/echo/echo.http.d.ts");
-    const diagnostics = ts.getPreEmitDiagnostics(consumer).filter(diagnostic => {
-      const { file, start, length, code } = diagnostic;
-      if (file === undefined || resolve(file.fileName) !== echoHttp || start === undefined || length === undefined) return true;
-      // Echo HTTP still needs fetch and RequestCredentials in an otherwise platform-neutral consumer.
-      const reference = file.text.slice(start, start + length);
-      return !(code === 7017 && reference === "fetch") && !(code === 2304 && reference === "RequestCredentials");
-    });
-    assert.equal(diagnostics.length, 0, ts.formatDiagnostics(diagnostics, {
-      getCanonicalFileName: path => path, getCurrentDirectory: () => repositoryRoot, getNewLine: () => "\n",
-    }));
+    const withFetch = `
+      import { hsonLiveMap } from "hson-live/livemap";
+      import { type EchoHttpTransportOptions } from "hson-live/echo";
+      const native: NonNullable<EchoHttpTransportOptions["fetch"]> = fetch;
+      const sameSignature: typeof fetch = native;
+      const options: EchoHttpTransportOptions = {
+        endpoint: "/session",
+        credentials: "same-origin",
+        fetch: (input, init) => sameSignature(input, init),
+      };
+      const signal: AbortSignal = new AbortController().signal;
+      void sameSignature(new Request("/session", { signal }));
+      hsonLiveMap.echo.transport.http(options).dispose();
+    `;
+    compile("dom", withFetch + "const host: Document = document;", "lib.dom.d.ts");
+    compile("worker", withFetch + "const host: WorkerGlobalScope = self;", "lib.webworker.d.ts");
   } finally { rmSync(temporary, { recursive: true, force: true }); }
 });
 

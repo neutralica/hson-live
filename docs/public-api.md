@@ -2,13 +2,13 @@
 
 `hson-live` is a set of cooperating capabilities, not a framework lifecycle.
 Use only the pieces an application needs. A standalone `LiveTree`, a local
-`LiveMap`, a `Mirror` binding, and local document continuation are all valid
+`LiveMap`, a direct Document attachment, and local document continuation are all valid
 without a Locus, Echo, or LiveHost.
 
 The package root (`hson-live`) is the normal application and high-level
 composition surface. Import specialist capabilities from the subpath that owns
 them: `/hson` for core graph/value types and authoring, `/transform` for
-conversion, `/livemap`, `/livetree`, `/mirror`, `/echo`, `/locus`, `/ssr`,
+conversion, `/livemap`, `/livetree`, `/echo`, `/locus`, `/ssr`,
 and `/livehost` for their respective advanced APIs. `/locus/node` and
 `/livehost/node` are Node-specific. Diagnostics are intentionally on
 `/diagnostics` (and its named diagnostics entrypoints), not the root.
@@ -20,7 +20,7 @@ specialist capability from its owning public subpath.
 ## Roles, without a mandatory sequence
 
 - **Hson authoring and Transform** create and convert the canonical Hson graph.
-  `Hson.canonical` authors canonical text and `.data` authors immutable Data values; `.document` authors `HsonAuthored` source for governed admission; `Hson.schema` compiles an immutable Schema object; `hsonTransform` is the DOM-free converter.
+  `Hson.canonical` authors canonical text and `Hson.data` authors serialized Data text; `.document` authors `HsonAuthored` source for governed admission; `Hson.schema` compiles an immutable Schema object; `hsonTransform` is the DOM-free converter.
   Choose `fromTrustedHtml` only for input already trusted by the application;
   `fromUntrustedHtml` is the explicit sanitizing ingress. There is no output
   sanitizer and no `sanitizeBEWARE`.
@@ -37,8 +37,9 @@ specialist capability from its owning public subpath.
   Styling is `tree.style`, `tree.css`, and `tree.css.global`; synchronization
   is automatic—there is no public `syncNow`. `tree.content` is a returned
   `ContentManager` capability, not an implementation applications construct.
-- **Mirror** binds a document LiveMap to a LiveTree. It owns its binding, not
-  the source map; dispose it when the binding is no longer wanted.
+- **Document attachment** uses `hsonLiveTree.attach(page)` to realize a selected
+  Document Library in LiveTree. Call `tree.disposeAttachment()` to release
+  that realization while keeping the source map.
 - **Locus and Echo** are optional hosted authority and replica/session layers.
   Locus orders and authorizes authority work; Echo carries a replica through
   session and synchronization. Transport closure, semantic session termination, and
@@ -152,7 +153,7 @@ operation and continuing synchronization request. WebSocket and HTTP share
 the semantic Locus authority; HTTP/1 and HTTP/2 use one HTTP adapter. HTTP/3
 is an architectural fit for ordered response streams, not a tested runtime.
 
-LiveMap owns local state, Locus owns authority state, and Echo owns composed replica/client state. Locus takes flat keyed definitions plus separate configuration: `locus.create({ page: { document, access: "shared", stylesheet } }, options)`. Access defaults to private. `options.local` holds client-local initializers outside authority state. `await locus.admit(definitions)` admits a later atomic authority batch. Local `map.admit(definitions)` returns `{ commit, libraries }`. Definitions discriminate with exactly one of `json`, `hson`, `document`, or `parts`. Select them through `.data`, `.doc`, or `.parts`; callable lookups are optional, `.must(name)` requires a match, and known safe names support property access. `locus.doc.must("page").css.stylesheet(cssText)` replaces a complete governed document stylesheet; `.css(operation)` applies a granular canonical CSS mutation. `locus.cut({ data, documents })` captures selected installed authority state, including private Libraries. `session.now(...)` captures an authorized client scope. Restore a saved cut with `hsonLiveMap.locus.create(definitions, { ...options, restore: cut })`. The application owns publication and can lose accepted changes made after its last successful save. `session.update(request, context?)` expands or contracts a retained grant through the ordinary authorizer. Echo reconciles shared state while preserving client-owned local roots, Schemas, CSS, handles, and Mirror continuity. `echo.rev` tracks composed client state; `echo.sync.appliedRev` tracks processed authority revisions.
+LiveMap owns local state, Locus owns authority state, and Echo owns composed replica/client state. Locus takes flat keyed definitions plus separate configuration: `locus.create({ page: { document, access: "shared", stylesheet } }, options)`. Access defaults to private. `options.local` holds client-local initializers outside authority state. `await locus.admit(definitions)` admits a later atomic authority batch. Local `map.admit(definitions)` returns `{ commit, libraries }`. Definitions discriminate with exactly one of `json`, `hson`, `document`, or `parts`. Select them through `.data`, `.doc`, or `.parts`; callable lookups are optional, `.must(name)` requires a match, and known safe names support property access. `locus.doc.must("page").css.stylesheet(cssText)` replaces a complete governed document stylesheet; `.css(operation)` applies a granular canonical CSS mutation. `locus.cut({ data, documents })` captures selected installed authority state, including private Libraries. `session.now(...)` captures an authorized client scope. Restore a saved cut with `hsonLiveMap.locus.create(definitions, { ...options, restore: cut })`. The application owns publication and can lose accepted changes made after its last successful save. `session.update(request, context?)` expands or contracts a retained grant through the ordinary authorizer. Echo reconciles shared state while preserving client-owned local roots, Schemas, CSS, handles, and qualified LiveTree attachment continuity. `echo.rev` tracks composed client state; `echo.sync.appliedRev` tracks processed authority revisions.
 
 Use `map.queries.names()` or `locus.queries.names()` to discover established
 Query addresses such as `presentation/activeSlide`. Call
@@ -268,7 +269,7 @@ HTML and continuation data must come from the same captured cut; Libraries SSR a
 returns the selected document name and it must travel with that result.
 
 For detailed contracts, see the linked subsystem references: Transform,
-LiveMap, LiveTree, Mirror, Locus, canonical interactions, SSR composition,
+LiveMap, LiveTree attachment, Locus, canonical interactions, SSR composition,
 and document continuation.
 
 ## LiveDemo / hson-demo2 migration checklist

@@ -15,18 +15,32 @@ import { copy_transform_node, is_transform_snapshot } from '../node-exact.js';
 import { HsonNode } from '../../../core/types.js';
 import { _throw_transform_err } from '../utils/sys-utils/throw-transform-err.utils.js';
 import { encode_html_key_tag } from '../utils/html-utils/encode-html-tag.js';
-import { SVG_NS } from "../parsers/html-markup.js";
+import { HTML_NS, SVG_NS, is_xml_qname } from "../parsers/html-markup.js";
 import { can_melt_html_text_leaf, encode_html_raw_text, encode_html_text_leaf } from '../utils/html-utils/html-text-transport.js';
 
 const RAWTEXT = new Set(["style", "script"]);
 const RCDATA = new Set(["title", "textarea"]);
 
-// XML 1.0 Fifth Edition NameStartChar and NameChar, with colons reserved
-// for the single QName separator. Canonical HSON tags can be arbitrary data.
-const XML_NAME_START = String.raw`A-Z_a-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c-\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd\u{10000}-\u{effff}`;
-const XML_NAME = String.raw`[${XML_NAME_START}][${XML_NAME_START}0-9.\u00b7\u0300-\u036f\u203f-\u2040-]*`;
-const XML_QNAME = new RegExp(String.raw`^(?:${XML_NAME}:)?${XML_NAME}(?![\s\S])`, "u");
+type XmlScope = Readonly<{ defaultUri: string; prefixes: ReadonlyMap<string, string> }>;
+const initialXmlScope: XmlScope = {
+  defaultUri: HTML_NS,
+  prefixes: new Map([["xml", "http://www.w3.org/XML/1998/namespace"]]),
+};
 
+function namespace_scope(attributes: Record<string, string>, inherited: XmlScope): XmlScope {
+  const declaredPrefixes = Object.keys(attributes).filter(name => name.startsWith("xmlns:"));
+  const defaultUri = attributes.xmlns ?? inherited.defaultUri;
+  if (declaredPrefixes.length === 0 && defaultUri === inherited.defaultUri) return inherited;
+  const prefixes = declaredPrefixes.length === 0 ? inherited.prefixes
+    : new Map([...inherited.prefixes, ...declaredPrefixes.map(name => [name.slice(6), attributes[name]] as const)]);
+  return { defaultUri, prefixes };
+}
+
+function ordinary_html_attr(name: string, scope: XmlScope): boolean {
+  if (name.toLowerCase() === "style" || name === "xmlns" || name.startsWith("xmlns:")) return false;
+  const colon = name.indexOf(":");
+  return colon < 0 || !scope.prefixes.has(name.slice(0, colon));
+}
 
 /** Extract canonical RAWTEXT string leaves without merging their boundaries. */
 function raw_text_values(nodes: readonly (HsonNode | Primitive)[]): string[] {
@@ -143,7 +157,8 @@ function primitive_to_xml(p: Primitive): string {
  * @param node - Node or primitive to serialize.
  * @returns XML string representation of the node.
  */
-function serialize_xml_node(node: HsonNode | Primitive | undefined, member = false, inheritedSvg = false): string {
+function serialize_xml_node(node: HsonNode | Primitive | undefined, member = false,
+  inheritedSvg = false, inheritedScope = initialXmlScope): string {
   if (is_Primitive(node)) return primitive_to_xml(node);
   if (node === undefined) {
     _throw_transform_err('undefined node received', 'serialize_html', node);
@@ -155,12 +170,9 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
   } = node;
 
   const tag = member ? encode_html_key_tag(rawTag) : rawTag;
-  if (!XML_QNAME.test(tag) || (!member && tag.startsWith(HTML_KEY_PREFIX))) {
+  if (!is_xml_qname(tag) || (!member && tag.startsWith(HTML_KEY_PREFIX))) {
     _throw_transform_err("element tag cannot be serialized as an XML name", "serialize_html");
   }
-  const svg = !member && (inheritedSvg || tag.toLowerCase() === "svg");
-  const childSvg = svg && tag.toLowerCase() !== "foreignobject";
-
   // correct origin label for error
   if (
     node.$_tag.startsWith(HSON_SYS_PREFIX) &&
@@ -204,7 +216,7 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
             && !(is_Node(previous) && previous.$_tag === STR_TAG)
             && !(is_Node(next) && next.$_tag === STR_TAG)) return escape_html_text(value);
         }
-        return serialize_xml_node(child, false, inheritedSvg);
+        return serialize_xml_node(child, false, inheritedSvg, inheritedScope);
       }).join("");
     }
 
@@ -218,13 +230,13 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
       if (only.$_tag === STR_TAG || only.$_tag === VAL_TAG) {
         return `<${OBJ_TAG}>${serialize_xml_node(only)}</${OBJ_TAG}>`;
       }
-      return serialize_xml_node(only);
+      return serialize_xml_node(only, false, inheritedSvg, inheritedScope);
     }
 
     // object cluster → each property becomes an HTML element
     case OBJ_TAG: {
       const props = (content as HsonNode[]) ?? [];
-      const inner = props.map(prop => serialize_xml_node(prop, true)).join('\n');
+      const inner = props.map(prop => serialize_xml_node(prop, true, inheritedSvg, inheritedScope)).join('\n');
       return `<${OBJ_TAG}>\n${inner}\n</${OBJ_TAG}>`;
     }
 
@@ -234,10 +246,29 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
   let openAttrs = `<${tag}`;
   const attrs = build_wire_attrs(node);
   if (!member && tag === "svg" && !inheritedSvg && !Object.hasOwn(attrs, "xmlns")) attrs.xmlns = SVG_NS;
+  const scope = namespace_scope(attrs, inheritedScope);
+  const colon = tag.indexOf(":");
+  const declaredUri = colon < 0 ? attrs.xmlns : scope.prefixes.get(tag.slice(0, colon));
+  const svg = !member && (inheritedSvg || tag.toLowerCase() === "svg" || declaredUri === SVG_NS);
+  const childSvg = svg && tag.toLowerCase() !== "foreignobject";
+  const xmlNames = svg || colon >= 0
+    || (scope.defaultUri !== "" && scope.defaultUri !== HTML_NS && scope.defaultUri !== SVG_NS);
   for (const k of Object.keys(attrs).sort()) {
     const value = attrs[k];
-    openAttrs += !svg && k.toLowerCase() !== "style" && value === k
-      ? ` ${k}` : ` ${k}="${escape_attr(value)}"`;
+    if (!svg && k.toLowerCase() !== "style" && value === k) {
+      openAttrs += ` ${k}`;
+      continue;
+    }
+    if (!xmlNames && ordinary_html_attr(k, scope)) {
+      if (value === "") {
+        // Explicit empty HTML attributes denote presence on ingress. A space
+        // goes through ordinary value normalization to the exact empty string.
+        // Its reference spelling also survives the lexical class token pass.
+        openAttrs += ` ${k}="&#32;"`;
+        continue;
+      }
+    }
+    openAttrs += ` ${k}="${escape_attr(value)}"`;
   }
 
   const kids = (content as (HsonNode | Primitive)[]) ?? [];
@@ -252,7 +283,7 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
     inner = only !== undefined && can_melt_html_text_leaf(only) && !only.startsWith("/*hson-raw:")
       ? escape_html_text(only) : encode_html_raw_text(values);
   } else {
-    inner = kids.map(ch => serialize_xml_node(ch, false, childSvg))
+    inner = kids.map(ch => serialize_xml_node(ch, false, childSvg, scope))
       .join("");
   }
 

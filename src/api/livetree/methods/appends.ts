@@ -151,7 +151,7 @@ function attach_forest<TTree extends AppendTreeLike>(
       const fresh = [...priorMappings.values()].every(dom => dom === undefined);
       precise = (fresh ? prepare_precise_browser_children(priorPlan, after, position, runtime) : undefined)
         ?? prepare_compound_browser_children([{ before: priorPlan, after, owns: position }], runtime, () => true,
-          undefined, new Set(roots));
+          undefined, retained_native_roots(roots));
       precise.qualify();
       assertCurrent();
       precise.apply(effects, assertCurrent);
@@ -283,7 +283,7 @@ export function append_detached_content<TTree extends AppendTreeLike>(
   const effects = new NativeEffects();
   const prepared = before === undefined || after === undefined ? undefined
     : (all.every(item => mappings.get(item) === undefined) ? prepare_precise_browser_children(before, after, owns, runtime) : undefined)
-      ?? prepare_compound_browser_children([{ before, after, owns }], runtime, () => true, undefined, new Set([...moving, ...incoming]));
+      ?? prepare_compound_browser_children([{ before, after, owns }], runtime, () => true, undefined, retained_native_roots(incoming));
   const assertCurrent = () => {
     active_subject_for_tree(target);
     if (!owns()) throw new Error("LiveTree detached content lost its qualified receiver.");
@@ -312,6 +312,18 @@ export function append_detached_content<TTree extends AppendTreeLike>(
     throw failure;
   } finally { endPublication(); }
   return target;
+}
+
+/** A branch with no native root can contain retained native children. */
+function retained_native_roots(roots: readonly HsonNode[]): Set<HsonNode> {
+  const nativeRoots = new Set<HsonNode>();
+  const pending = [...roots];
+  while (pending.length !== 0) {
+    const subject = pending.pop()!;
+    if (get_dom_for_node(subject) !== undefined) nativeRoots.add(subject);
+    else for (const child of subject.$_content) if (is_Node(child)) pending.push(child);
+  }
+  return nativeRoots;
 }
 
 function assert_appendable_forest(

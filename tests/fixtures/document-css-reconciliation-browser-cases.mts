@@ -263,10 +263,11 @@ export async function document_css_reentrancy_browser_cases(): Promise<{ name: s
         assert(rejects(() => hsonLiveTree.attach(page, { adopt: root })) && fired, 'Startup did not observe synchronous withdrawal.');
         assert(!button.isConnected && root.querySelector('button') === null, 'Rollback restored withdrawn material.');
       } else {
+        const body: Node = doc.body;
         const tree = hsonLiveTree.attach(page, { adopt: root }), remove = root.removeChild;
         let fired = false;
         root.removeChild = function<T extends Node>(node: T): T {
-          if (kind === 'refusal' && node === doc.body && !fired) {
+          if (kind === 'refusal' && node === body && !fired) {
             fired = true;
             throw Error('Injected withdrawal refusal.');
           }

@@ -51,7 +51,7 @@ check("maintained operands have the same syntax roles in Query and Document isla
   assert.ok(!tokens.some(token => token.type === "hsonOperator" && token.range.start === escaped));
 });
 check("Part Event literals receive exact cooked-to-host roles only at project-proven occurrences", () => {
-  const event = "<hson:event on:pointer:down local:go <>>";
+  const event = "<hson:event on:pointer:down local:go>";
   const quoted = JSON.stringify(event).replace("hson:", "hson\\u003a");
   const backtick = "`" + event.replace(" on:", "\r\n  on:") + "`";
   const source = 'import { hsonLiveMap } from "hson-live";\r\n'

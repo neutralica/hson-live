@@ -63,9 +63,9 @@ test("literal heads dispatch raw source before Data, with existing Event and tem
   assert.equal(Hson.schema`<hson:schema:data <number int min="0">>`.certify(3).scalar(), 3);
   assert.throws(() => Hson.schema`<type "data" root "any">`, TypeError);
   assert.throws(() => Hson.schema`<type "document">`, TypeError);
-  const event = Hson.event`<hson:event on:click local:RUN <>>`;
+  const event = Hson.event`<hson:event on:click local:RUN>`;
   assert.equal(recognize_hson_declaration(event).kind, "recognized");
-  assert.equal(event, "<hson:event on:click local:RUN <>>");
+  assert.equal(event, "<hson:event on:click local:RUN>");
   for (const source of [event, "<hson:schema <data>>", "<data>", "<'hson:schema:data'>",
     '<type "data" root "any">', "<hson:schema:document <any>>",
     "<hson:schema:document any any>"]) rejected(source);

@@ -480,7 +480,7 @@ await test("Editor grammar", async () => {
           return result.tokens.map(token => ({ line: index, text: line.slice(token.startIndex, token.endIndex), scopes: token.scopes }));
         });
       };
-      const body = 'Hson.event`<hson:event on:click local:move ${({ value: `js${x}` }).value} <> >`';
+      const body = 'Hson.event`<hson:event on:click local:move ${({ value: `js${x}` }).value}>`';
       const split = body.replace('event`', 'event   \n\n  `');
       for (const tag of [body, split]) {
         const tokens = tokenize('const event = ' + tag + '; const after = 1;');

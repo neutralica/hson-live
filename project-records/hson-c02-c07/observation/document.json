@@ -1,0 +1,648 @@
+{
+  "standalone": {
+    "rows": [
+      [
+        "unrelated-library",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": false,
+          "rev": 1,
+          "prevRev": 0,
+          "ops": []
+        },
+        1
+      ],
+      [
+        "unrelated-library",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": false,
+          "rev": 2,
+          "prevRev": 1,
+          "ops": []
+        },
+        2
+      ],
+      [
+        "same-library-sibling",
+        "position",
+        1,
+        "<section id=\"a\">A</section>",
+        3
+      ],
+      [
+        "same-library-sibling",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        3
+      ],
+      [
+        "same-library-sibling",
+        "page",
+        1,
+        "peer-markup",
+        3
+      ],
+      [
+        "same-library-sibling",
+        "at-root",
+        1,
+        "peer-markup",
+        3
+      ],
+      [
+        "same-library-sibling",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": true,
+          "rev": 3,
+          "prevRev": 2,
+          "ops": [
+            "set-attr"
+          ]
+        },
+        3
+      ],
+      [
+        "net-zero",
+        "position",
+        1,
+        "<section id=\"a\">A</section>",
+        4
+      ],
+      [
+        "net-zero",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        4
+      ],
+      [
+        "net-zero",
+        "page",
+        1,
+        "peer-markup",
+        4
+      ],
+      [
+        "net-zero",
+        "at-root",
+        1,
+        "peer-markup",
+        4
+      ],
+      [
+        "net-zero",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": true,
+          "rev": 4,
+          "prevRev": 3,
+          "ops": [
+            "set-attr",
+            "remove-attr"
+          ]
+        },
+        4
+      ],
+      [
+        "presence",
+        "position",
+        1,
+        "<section id=\"a\">A</section>",
+        5
+      ],
+      [
+        "presence",
+        "missing",
+        1,
+        "<i>Present</i>",
+        5
+      ],
+      [
+        "presence",
+        "page",
+        1,
+        "peer-markup",
+        5
+      ],
+      [
+        "presence",
+        "at-root",
+        1,
+        "peer-markup",
+        5
+      ],
+      [
+        "presence",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": true,
+          "rev": 5,
+          "prevRev": 4,
+          "ops": [
+            "insert-content"
+          ]
+        },
+        5
+      ],
+      [
+        "absence",
+        "position",
+        1,
+        "<section id=\"a\">A</section>",
+        6
+      ],
+      [
+        "absence",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        6
+      ],
+      [
+        "absence",
+        "page",
+        1,
+        "peer-markup",
+        6
+      ],
+      [
+        "absence",
+        "at-root",
+        1,
+        "peer-markup",
+        6
+      ],
+      [
+        "absence",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": true,
+          "rev": 6,
+          "prevRev": 5,
+          "ops": [
+            "remove-content"
+          ]
+        },
+        6
+      ],
+      [
+        "move",
+        "position",
+        1,
+        "<span id=\"b\" title=\"peer\">B</span>",
+        7
+      ],
+      [
+        "move",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        7
+      ],
+      [
+        "move",
+        "page",
+        1,
+        "peer-markup",
+        7
+      ],
+      [
+        "move",
+        "at-root",
+        1,
+        "peer-markup",
+        7
+      ],
+      [
+        "move",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": true,
+          "rev": 7,
+          "prevRev": 6,
+          "ops": [
+            "move-content"
+          ]
+        },
+        7
+      ],
+      [
+        "ancestor-replace",
+        "position",
+        1,
+        "<aside id=\"c\">C</aside>",
+        8
+      ],
+      [
+        "ancestor-replace",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        8
+      ],
+      [
+        "ancestor-replace",
+        "page",
+        1,
+        "markup",
+        8
+      ],
+      [
+        "ancestor-replace",
+        "at-root",
+        1,
+        "markup",
+        8
+      ],
+      [
+        "ancestor-replace",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": true,
+          "rev": 8,
+          "prevRev": 7,
+          "ops": [
+            "replace-content"
+          ]
+        },
+        8
+      ],
+      [
+        "restore",
+        "position",
+        1,
+        "<section id=\"a\">A</section>",
+        0
+      ],
+      [
+        "restore",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        0
+      ],
+      [
+        "restore",
+        "page",
+        1,
+        "markup",
+        0
+      ],
+      [
+        "restore",
+        "at-root",
+        1,
+        "markup",
+        0
+      ],
+      [
+        "restore",
+        "commits",
+        1,
+        {
+          "kind": "snapshot",
+          "origin": "snapshot",
+          "rev": 0
+        },
+        0
+      ],
+      [
+        "equal-restore",
+        "position",
+        1,
+        "<section id=\"a\">A</section>",
+        0
+      ],
+      [
+        "equal-restore",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        0
+      ],
+      [
+        "equal-restore",
+        "page",
+        1,
+        "markup",
+        0
+      ],
+      [
+        "equal-restore",
+        "at-root",
+        1,
+        "markup",
+        0
+      ],
+      [
+        "equal-restore",
+        "commits",
+        1,
+        {
+          "kind": "snapshot",
+          "origin": "snapshot",
+          "rev": 0
+        },
+        0
+      ]
+    ]
+  },
+  "reentry": {
+    "seen": [
+      [
+        "first",
+        "<section id=\"a\" title=\"outer\">A</section>",
+        1
+      ],
+      [
+        "sibling",
+        "<section id=\"a\" title=\"inner\">A</section>",
+        2
+      ],
+      [
+        "commit",
+        1,
+        2
+      ],
+      [
+        "first",
+        "<section id=\"a\" title=\"inner\">A</section>",
+        2
+      ],
+      [
+        "sibling",
+        "<section id=\"a\" title=\"inner\">A</section>",
+        2
+      ],
+      [
+        "commit",
+        2,
+        2
+      ]
+    ],
+    "disposedCalls": 1
+  },
+  "governedReceiving": {
+    "governed": [
+      [
+        "unrelated-sibling",
+        "position",
+        1,
+        "<section id=\"a\">A</section>",
+        1
+      ],
+      [
+        "unrelated-sibling",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        1
+      ],
+      [
+        "unrelated-sibling",
+        "page",
+        1,
+        "peer-markup",
+        1
+      ],
+      [
+        "unrelated-sibling",
+        "at-root",
+        1,
+        "peer-markup",
+        1
+      ],
+      [
+        "unrelated-sibling",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": true,
+          "rev": 1,
+          "prevRev": 0,
+          "ops": [
+            "set-attr"
+          ]
+        },
+        1
+      ],
+      [
+        "move",
+        "position",
+        1,
+        "<span id=\"b\" title=\"peer\">B</span>",
+        2
+      ],
+      [
+        "move",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        2
+      ],
+      [
+        "move",
+        "page",
+        1,
+        "peer-markup",
+        2
+      ],
+      [
+        "move",
+        "at-root",
+        1,
+        "peer-markup",
+        2
+      ],
+      [
+        "move",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": true,
+          "rev": 2,
+          "prevRev": 1,
+          "ops": [
+            "move-content"
+          ]
+        },
+        2
+      ]
+    ],
+    "received": [
+      [
+        "unrelated-sibling",
+        "position",
+        1,
+        "<section id=\"a\">A</section>",
+        2
+      ],
+      [
+        "unrelated-sibling",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        2
+      ],
+      [
+        "unrelated-sibling",
+        "page",
+        1,
+        "peer-markup",
+        2
+      ],
+      [
+        "unrelated-sibling",
+        "at-root",
+        1,
+        "peer-markup",
+        2
+      ],
+      [
+        "unrelated-sibling",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": true,
+          "rev": 2,
+          "prevRev": 1,
+          "ops": [
+            "set-attr"
+          ]
+        },
+        2
+      ],
+      [
+        "move",
+        "position",
+        1,
+        "<span id=\"b\" title=\"peer\">B</span>",
+        3
+      ],
+      [
+        "move",
+        "missing",
+        1,
+        {
+          "absent": true
+        },
+        3
+      ],
+      [
+        "move",
+        "page",
+        1,
+        "peer-markup",
+        3
+      ],
+      [
+        "move",
+        "at-root",
+        1,
+        "peer-markup",
+        3
+      ],
+      [
+        "move",
+        "commits",
+        1,
+        {
+          "kind": "commit",
+          "origin": "authoritative",
+          "changed": true,
+          "rev": 3,
+          "prevRev": 2,
+          "ops": [
+            "move-content"
+          ]
+        },
+        3
+      ]
+    ],
+    "data": {
+      "shared": [
+        [
+          1
+        ]
+      ],
+      "local": [
+        [
+          3
+        ]
+      ],
+      "localFeed": [
+        {
+          "value": 3,
+          "path": [
+            "n"
+          ],
+          "opKinds": [
+            "set"
+          ]
+        }
+      ]
+    },
+    "afterRegrant": {
+      "retiredDocument": [],
+      "nextValues": [
+        2
+      ],
+      "nextDocumentValues": [
+        "<span id=\"b\" title=\"after-regrant\">B</span>"
+      ]
+    }
+  }
+}

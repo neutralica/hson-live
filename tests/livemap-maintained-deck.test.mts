@@ -1,3 +1,6 @@
+import type { DataObjectInput } from "../src/core/data-value.types.ts";
+import { internal_document_subject_logical_path } from "../src/api/livemap/livemap.document.logical.ts";
+import { resolve_document_scoped_quad } from "../src/api/livemap/livemap.document.scoped-quad.ts";
 import { validate_document_path as path, document_path_is_prefix, resolve_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { assert_correspondence, assert_affected_owners, observe_consequences } from "./helpers/receiving-consequence.mts";
 import { capture_current_test_snapshot, open_test_ordinary_receiver, publish_test_writes } from "./helpers/authority-current.mts";
@@ -178,8 +181,9 @@ test("staged Deck shape assertions preserve qualified edits, atomic rejection an
     assert.equal(changes[1].after, changes[2].before);
     assert.doesNotMatch(mixed[0]!, /privateNote|mixed-private|deckState/);
     const projected = JSON.parse(mixed[0]!).commit.commit;
-    const registry = internal_livemap_aggregate_authority(echo_map_internal(client.echo)).hostedRegistry();
-    const bindings = new Map(registry.libraries.map(binding => [binding.name, binding]));
+    const receiving = internal_livemap_aggregate_authority(echo_map_internal(client.echo));
+    const registry = receiving.hostedRegistry();
+    const bindings = new Map(receiving.libraryBindings().map(binding => [binding.name, binding]));
     assert.throws(() => decode_portable_aggregate_commit({ ...projected, format: PORTABLE_AGGREGATE_COMMIT_FORMAT },
       { digest: projected.registryDigest }, bindings), /Hosted client operation contains missing or unexpected fields/);
 
@@ -239,7 +243,19 @@ test("Deck maintains actual slide structure and publishes only completed scoped 
     const html = () => client.session.now({ html: "page" }).html;
     const current = page.q("current"), outside = page.q("navigation");
     assert.ok(current && outside);
-    const stableId = outside.quid;
+    const navigationIdentity = () => {
+      const scopes = authority.documentScopes(identity);
+      assert.ok(scopes);
+      const selected = resolve_document_scoped_quad(scopes, null, "navigation");
+      assert.ok(selected);
+      const coordinate = authority.documentOverlay(identity).pathForQuid(selected.binding.quid);
+      assert.ok(coordinate);
+      const navigation = page.q("navigation");
+      assert.ok(navigation);
+      assert.deepEqual(navigation.path(), internal_document_subject_logical_path(authority.root(identity), "document", coordinate));
+      return selected.binding.quid;
+    };
+    const stableId = navigationIdentity();
     assert.equal(blockCount(html()), 2);
     assert.match(html(), /view == state/);
     assert.match(page.css.snapshot(), /color:navy/);
@@ -270,7 +286,7 @@ test("Deck maintains actual slide structure and publishes only completed scoped 
       assert.equal(consequences.count, countBefore + 1);
       consequences.expired();
       assert.equal(blockCount(html()), count);
-      assert.equal(page.q("navigation")?.quid, stableId);
+      assert.equal(navigationIdentity(), stableId);
       assert.equal(outside.active, true);
       assert.equal(current.active, false);
       assert.equal(html().match(/class="column"/g)?.length, index === 3 ? 2 : 1);
@@ -336,7 +352,7 @@ test("the elementary counter consequence accounts for its unquidded Text replace
     tally: { access: "private", json: 0 },
     controls: { access: "private", parts: { counter: {
       document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
-      events: { increment: Hson.event`<hson:event on:click host:INCREMENT <>>` },
+      events: { increment: Hson.event`<hson:event on:click host:INCREMENT>` },
     } } },
     page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part at=controls/counter/>/>/>` },
   }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures }) });
@@ -494,12 +510,108 @@ test("a forwarding Part stays mounted and an optional nested Part can appear and
   assert.equal(shell.active && banner.active, true);
 });
 
+test("anchored optional Part presence tracks Event-only demand through Data, Queries and omitted forwarding", async () => {
+  for (const route of ["direct", "queries", "optional-data", "optional-number"] as const) {
+    const source = route === "queries" ? "?{metrics/current}" : "?{state «info»}";
+    const typed = route === "optional-number";
+    const argument = typed ? "count:num=^{info.count?}"
+      : route === "optional-data" ? "info:data=^{info.detail?}" : "info:data=^{info}";
+    const receiving = typed ? "num:count=%{count?}" : route === "optional-data" ? "data:info=%{info?}" : "data:info=%{info}";
+    const eventValue = typed ? "^{count?}" : "^{info.count?}";
+    const definitions = (info: DataObjectInput) => ({
+      state: { json: { info } },
+      metrics: { queries: {
+        base: Hson.query`<hson:query ?{state «info»}>`,
+        current: Hson.query`<hson:query ?{metrics/base}>`,
+      } },
+      views: { parts: {
+        shell: { document: '<main hson:part <header @:banner "Stable"/> <hson-part @:layout at=views/layout/>/>' },
+        layout: { document: `<section hson:part data:info=${source} <hson-part @:toolbar at=views/toolbar ${argument}/>/>` },
+        toolbar: { document: `<aside hson:part part:optional ${receiving} <button @:save event:save "Save"/>/>`,
+          events: { save: `<hson:event on:click host:SAVE value:num=${eventValue}>` }, css: { color: "green" } },
+      } },
+      page: { document: '<hson-part @:shell at=views/shell/>' },
+    });
+    const map = hsonLiveMap.create(definitions({}));
+    const authority = internal_livemap_aggregate_authority(map);
+    const page = map.doc.must("page");
+    const shell = page.q("shell");
+    const banner = shell?.q("banner");
+    assert.ok(shell && banner);
+    const descriptors = () => {
+      const root = authority.systemRoot(authority.interactionSystem());
+      assert.ok(root);
+      return interaction_descriptors_from_root(projected_value_from_hson_node(root));
+    };
+    const retainProducer = () => {
+      if (route !== "queries") return;
+      for (const [name, message] of [
+        ["metrics/base", /missing Query/],
+        ["metrics/current", /Unknown maintained reference root/],
+      ] as const) {
+        const lifetime = authority.queryLifetime(name);
+        assert.ok(lifetime);
+        const before = map.rev;
+        assert.throws(() => authority.prepareRetirement({ libraries: [], queries: [{ name, lifetime }] }), message);
+        assert.equal(map.rev, before);
+      }
+    };
+    const assertAbsent = () => {
+      assert.doesNotMatch(page.hson(), /<(aside|button)/);
+      assert.equal(page.css.snapshot(), "");
+      assert.deepEqual(descriptors(), []);
+      assert.equal(shell.active && banner.active, true);
+      retainProducer();
+    };
+    assertAbsent();
+
+    const value: DataObjectInput = route === "optional-data" ? { detail: { count: 0 } } : { count: 0 };
+    map.data.must("state").at(["info"]).replace(value);
+    const fresh = hsonLiveMap.create(definitions(value));
+    assert.equal(page.hson(), fresh.doc.must("page").hson());
+    assert.match(page.hson(), /<button "Save"/);
+    assert.match(page.css.snapshot(), /color:green/);
+    const events = descriptors();
+    assert.equal(events.length, 1);
+    assert.equal(ordered_projected_value_at(events[0], ["key"]), "SAVE");
+    assert.equal(ordered_projected_value_at(events[0], ["payload", "value"]), 0);
+    retainProducer();
+
+    const button = shell.q("layout")?.q("toolbar")?.q("save");
+    assert.equal(button?.active, true);
+    if (route === "optional-data") map.data.must("state").at(["info", "detail"]).delete();
+    else map.data.must("state").at(["info", "count"]).delete();
+    assert.equal(button?.active, false);
+    assertAbsent();
+
+    if (route === "queries") {
+      const trusted = definitions({});
+      const locus = hsonLiveMap.locus.create(trusted);
+      const cuts = { data: ["state"], documents: ["page"] } as const;
+      try {
+        const absentCut = JSON.parse(JSON.stringify(locus.cut(cuts)));
+        await locus.data.must("state").at(["info"]).replace(value);
+        const presentCut = JSON.parse(JSON.stringify(locus.cut(cuts)));
+        for (const [restore, present] of [[absentCut, false], [presentCut, true]] as const) {
+          const reopened = hsonLiveMap.locus.create(trusted, { restore });
+          try {
+            assert.equal(reopened.doc.must("page").hson().includes("<button"), present);
+            if (present) await reopened.data.must("state").at(["info", "count"]).delete();
+            else await reopened.data.must("state").at(["info"]).replace(value);
+            assert.equal(reopened.doc.must("page").hson().includes("<button"), !present);
+          } finally { reopened.dispose(); }
+        }
+      } finally { locus.dispose(); }
+    }
+  }
+});
+
 test("an unchanged region graph still maintains exact signed-zero Event arguments", () => {
   const map = hsonLiveMap.create({
     input: { json: { number: -0 } },
     parts: { parts: {
       button: { document: Hson.document`<button hson:part num:n=?{input «number»} event:inspect "Stable label"/>`,
-        events: { inspect: Hson.event`<hson:event on:click local:INSPECT value:num=^{n} <>>` } },
+        events: { inspect: Hson.event`<hson:event on:click local:INSPECT value:num=^{n}>` } },
     } },
     page: { document: Hson.document`<hson-part at=parts/button/>` },
   });

@@ -12,19 +12,18 @@ One LiveMap owns the QUID-to-path overlay, identity epoch, and issued ledger for
 all of its application Libraries. Document and projected/data overlays are
 sparse. An ordinary document element or a semantic data object or array can
 acquire identity only on explicit demand. Passive reads, traversal, selection,
-Mirror construction, and continuation do not mint QUIDs.
+direct Document attachment, and continuation do not mint QUIDs.
 
 An acquisition is a synchronous, map-owned runtime identity transaction. It
 validates the current subject and path, checks map-wide active and issued
-collisions, stages the next overlay and issued ledger, preflights attached Mirror
-and LiveTree/DOM claims, installs the local claim, and rolls back every
+collisions, stages the next overlay and issued ledger, preflights attached LiveTree and DOM claims, installs the local claim, and rolls back every
 participant on failure. A successful acquisition increments an internal
 identity generation. It does not change the canonical application graph,
 advance `map.rev`, publish an application commit, fire value or mutation
 observers, or require managed authority acceptance. The same transaction
 semantics apply to standalone, Locus-local, and Echo-managed LiveMaps.
 
-LiveMap-backed Mirror, LiveTree, and DOM realize that map's local QUID. Browser
+An attached LiveTree and its DOM realize the LiveMap's local QUID. Browser
 DOM may write `hson:quid` after a local demand for CSS selectors, lookup, and
 resource ownership. This is local runtime metadata. A standalone LiveTree with
 no backing LiveMap retains its independent runtime identity authority.
