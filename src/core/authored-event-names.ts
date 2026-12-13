@@ -1,6 +1,8 @@
 import type { HsonNode } from "./types.js";
 
 export const AUTHORED_EVENT_TAG = "hson:event";
+export const AUTHORED_EVENT_OUTCOMES = ["ok", "fail"] as const;
+export type AuthoredEventOutcomeName = typeof AUTHORED_EVENT_OUTCOMES[number];
 
 /** Bare native listener options shared by Event admission and editor completion. */
 export const AUTHORED_EVENT_FLAGS: ReadonlyMap<string, string> = new Map([

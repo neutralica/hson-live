@@ -24,7 +24,7 @@ import {
   is_valid_hson_data_name,
 } from "../../../core/hson-name.js";
 import { assert_authored_hson_source_name } from "../utils/hson-utils/hson-source-name.js";
-import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_TAG } from "../../../core/authored-event-names.js";
+import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG, type AuthoredEventOutcomeName } from "../../../core/authored-event-names.js";
 import { scan_formdata_operation } from "../../../internal/event-operation-source.js";
 import { AUTHORED_EVENT_NAMES, EVENT_ARGUMENT_QUALIFIERS, type EventArgumentQualifier } from "../../../internal/event-argument-plan.js";
 import { EventAuthoringObserver, event_destination_domain, type EventAuthoringObservation } from "../../../internal/event-authoring-source.js";
@@ -257,6 +257,13 @@ export function tokenize_authored_document_library(hson: string, collector?: Hso
 
 type EventActionToken = Readonly<{ raw: string; start: Position }>;
 
+type EventOutcomeToken = Readonly<{
+  name: AuthoredEventOutcomeName;
+  start: Position;
+  action: EventActionToken;
+  args: readonly EventArgumentToken[];
+}>;
+
 type EventArgumentToken = Readonly<{
   name: string;
   qualifier: EventArgumentQualifier;
@@ -384,6 +391,7 @@ class HsonScanner {
     flags: ReadonlyMap<string, Position>;
     args: readonly EventArgumentToken[];
     action?: EventActionToken;
+    outcomes: readonly EventOutcomeToken[];
   }> {
     this.eventObserver = observer;
     const code = "HSON_EVENT_DECLARATION_INVALID";
@@ -403,12 +411,14 @@ class HsonScanner {
     const flags = new Map<string, Position>();
     const args: EventArgumentToken[] = [];
     let action: EventActionToken | undefined;
+    const outcomes: EventOutcomeToken[] = [];
+    let outcome: Omit<EventOutcomeToken, "action"> & { args: EventArgumentToken[] } | undefined;
     const names = new Map<string, Position>();
     const completing = observer !== undefined;
     const headerTrivia = (): boolean => {
       const start = this.index;
       const separated = this.skipTrivia();
-      observer?.gap(start, this.index);
+      observer?.gap(start, this.index, outcome !== undefined);
       return separated;
     };
     let separated = headerTrivia();
@@ -420,13 +430,38 @@ class HsonScanner {
       if (this.peek() === "<") invalid("Authored Event outcome bodies are unsupported. Close the declaration with >.");
       if (this.startsWith("/>")) invalid("An authored Event declaration closes with >.");
       if (!separated) invalid("Expected trivia between authored event header items.");
-      if (action !== undefined) invalid("Expected > after the Event Action reference.");
+      if (action !== undefined && outcome === undefined) {
+        const member = this.position();
+        const memberName = this.peek() === "'" ? this.scanQuotedName()
+          : is_hson_bare_name_start(this.peek()) ? this.scanBareName("Event outcome") : "";
+        const name = AUTHORED_EVENT_OUTCOMES.find(candidate => candidate === memberName);
+        observer?.outcomeName(member.index, this.index, name);
+        if (name === undefined) {
+          if (memberName === "pend" || memberName === "unk") invalid(`Event outcome ${memberName} is not supported.`, member);
+          return invalid("Expected > or an ok or fail member after the Event Action reference.", member);
+        }
+        const first = outcomes.find(existing => existing.name === name);
+        if (first !== undefined) this.fail(`Duplicate Event outcome ${name}.`, member, code,
+          [{ role: "first-declaration", pos: first.start }]);
+        outcome = { name, start: member, args: [] };
+        names.clear();
+        separated = headerTrivia();
+        continue;
+      }
       if (this.peek() === "{") {
-        const legacy = [...flags].find(([flag]) => event_destination_domain(flag) !== undefined);
-        if (legacy !== undefined) this.fail("Choose one Action reference. Legacy bare and braced destinations cannot be combined.",
-          this.position(), code, [{ role: "first-declaration", pos: legacy[1] }]);
-        action = this.scanEventAction(observer);
+        if (outcome !== undefined) {
+          const reference = this.scanEventAction(observer, true);
+          outcomes.push({ ...outcome, action: reference });
+          outcome = undefined;
+        } else {
+          const legacy = [...flags].find(([flag]) => event_destination_domain(flag) !== undefined);
+          if (legacy !== undefined) this.fail("Choose one Action reference. Legacy bare and braced destinations cannot be combined.",
+            this.position(), code, [{ role: "first-declaration", pos: legacy[1] }]);
+          action = this.scanEventAction(observer);
+        }
+        const afterAction = this.index;
         separated = this.skipTrivia();
+        observer?.outcomeGap(afterAction, this.index);
         continue;
       }
       const at = this.position();
@@ -437,9 +472,9 @@ class HsonScanner {
       const { argument, qualifier, type: qualifierText } = event_argument_header(raw);
       const namedArgument = argument !== undefined && qualifier !== undefined;
       // Continue across recoverable items so edits can account for tokens on both sides.
-      observer?.header(at.index, raw, hasValue, argument, hasValue ? this.index : undefined);
-      if (!hasValue) observer?.gap(gapStart, this.index);
-      if (!hasValue && (AUTHORED_EVENT_FLAGS.has(raw) || raw.startsWith("on:") || event_destination_domain(raw) !== undefined)) {
+      observer?.header(at.index, raw, hasValue, argument, hasValue ? this.index : undefined, outcome !== undefined);
+      if (!hasValue) observer?.gap(gapStart, this.index, outcome !== undefined);
+      if (outcome === undefined && !hasValue && (AUTHORED_EVENT_FLAGS.has(raw) || raw.startsWith("on:") || event_destination_domain(raw) !== undefined)) {
         const first = flags.get(raw);
         if (first !== undefined && !completing) this.fail(`Duplicate authored event header item ${JSON.stringify(raw)}.`, at, code,
           [{ role: "first-declaration", pos: first }]);
@@ -587,17 +622,18 @@ class HsonScanner {
         while (this.index < reference.end) this.consume();
         operand = { kind: "reference", reference };
       }
-      if (namedArgument) args.push({ name: argument, qualifier, header: at, start: valueStart, end: this.position(), operand });
+      if (namedArgument) (outcome?.args ?? args).push({ name: argument, qualifier, header: at, start: valueStart, end: this.position(), operand });
       separated = headerTrivia();
     }
+    if (outcome !== undefined) invalid(`Expected a braced local Action reference for ${outcome.name}.`);
     observer?.role("declarationClose", this.index);
     this.consumeExpected(">");
     this.skipTrivia();
     if (!this.atEnd()) invalid("Expected exactly one authored event declaration.");
-    return { start, flags, args, action };
+    return { start, flags, args, action, outcomes };
   }
 
-  private scanEventAction(observer?: EventAuthoringObserver): EventActionToken {
+  private scanEventAction(observer?: EventAuthoringObserver, localOnly = false): EventActionToken {
     const opening = this.index;
     observer?.role("structural", opening);
     this.consumeExpected("{");
@@ -606,9 +642,12 @@ class HsonScanner {
     const raw = is_hson_bare_name_start(this.peek()) ? this.scanBareName("Action reference") : "";
     this.skipTrivia();
     const closed = this.peek() === "}";
-    observer?.actionValue(start.index, raw, closed);
+    observer?.actionValue(start.index, raw, closed, localOnly);
     if (event_destination_domain(raw) === undefined || raw.indexOf(":") === raw.length - 1) {
       this.fail("Expected host: or local: followed by an Action key inside { }.", start, "HSON_EVENT_DECLARATION_INVALID");
+    }
+    if (localOnly && event_destination_domain(raw) !== "local") {
+      this.fail("An Event outcome requires a local: Action.", start, "HSON_EVENT_DECLARATION_INVALID");
     }
     if (!closed) this.fail("Expected } to close the Action reference.", this.position(), "HSON_EVENT_DECLARATION_INVALID");
     observer?.role("structural", this.index);

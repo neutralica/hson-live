@@ -2,7 +2,10 @@ import { admit_data_input, type HsonDataInput, type HsonDataValue } from "../api
 import type { LocalActionRegistry, LocalActionResult } from "../types/local-action.types.js";
 import { capture_action_args, action_args_error } from "./action-args.js";
 
-type EventInvocation<Source> = Source & Readonly<{ onFailure: (cause: unknown) => void }>;
+type EventInvocation<Source> = Source & Readonly<{
+  onFailure: (cause: unknown) => void;
+  onInvoke?: () => void;
+}>;
 type LocalActionDefinition<Source> = Readonly<{
   invoke: (args: HsonDataInput | undefined, source?: EventInvocation<Source>) => Promise<LocalActionResult>;
   bindArgs: (args: HsonDataInput | undefined) => (source: EventInvocation<Source>) => Promise<LocalActionResult>;
@@ -35,6 +38,7 @@ export function make_local_actions<Context extends object, Source>(
           const data = getArgs();
           assertOwnerActive?.();
           const context = Object.freeze(makeContext(source));
+          source?.onInvoke?.();
           const returned = handler(context, data);
           const pending = actionSettlement(returned);
           // Snapshot synchronous Data before application microtasks can change it.

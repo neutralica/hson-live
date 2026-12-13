@@ -1,5 +1,5 @@
 import type { Position } from "../api/transform/token.types.js";
-import { AUTHORED_EVENT_FLAGS } from "../core/authored-event-names.js";
+import { AUTHORED_EVENT_FLAGS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import { _throw_transform_err } from "../core/errors.js";
 import { canonical_hson_data_from_node } from "../core/hson-data-canonical-codec.js";
 import { ordered_projected_object, type OrderedProjectedObject, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
@@ -32,18 +32,30 @@ export type AuthoredEventArgument = Readonly<{
   end: Position;
   operand: EventOperand;
 }>;
-export type AuthoredEvent = Readonly<{
+type AuthoredInvocation = Readonly<{
   kind: "locus" | "browser";
   key: string;
   actionStart: Position;
-  listener: InteractionListener;
   args: readonly AuthoredEventArgument[];
 }>;
+type AuthoredEventOutcome = AuthoredInvocation & Readonly<{
+  name: AuthoredEventOutcomeName;
+  start: Position;
+}>;
+export type AuthoredEvent = AuthoredInvocation & Readonly<{
+  listener: InteractionListener;
+  outcomes: readonly AuthoredEventOutcome[];
+}>;
+
+function action_destination(raw: string, actionStart: Position): Omit<AuthoredInvocation, "args"> {
+  return { kind: raw.startsWith("host:") ? "locus" : "browser",
+    key: raw.slice(raw.indexOf(":") + 1), actionStart };
+}
 
 /** Parse one declaration and bind native lookups, leaving Part references unresolved. */
 export function parse_authored_event(source: string, operation = "Authored event declaration"): AuthoredEvent {
   if (typeof source !== "string") throw new TypeError(`${operation} requires Hson source text.`);
-  const { start, flags, args, action } = tokenize_authored_event(source);
+  const { start, flags, args, action, outcomes } = tokenize_authored_event(source);
   let eventPosition: Position | undefined;
   let event: string | undefined;
   let destination: Pick<AuthoredEvent, "kind" | "key" | "actionStart"> | undefined;
@@ -68,22 +80,38 @@ export function parse_authored_event(source: string, operation = "Authored event
       if (destination !== undefined) fail("Choose exactly one host: or local: action.", position, destination.actionStart);
       const key = flag.slice(flag.indexOf(":") + 1);
       if (key.length === 0) fail("Expected an action name after host: or local:.", position);
-      destination = { kind: flag.startsWith("host:") ? "locus" : "browser", key, actionStart: position };
+      destination = action_destination(flag, position);
     }
   }
-  if (action !== undefined) {
-    destination = { kind: action.raw.startsWith("host:") ? "locus" : "browser",
-      key: action.raw.slice(action.raw.indexOf(":") + 1), actionStart: action.start };
-  }
+  if (action !== undefined) destination = action_destination(action.raw, action.start);
   if (event === undefined || destination === undefined) {
     return fail(`An authored event requires one of ${AUTHORED_EVENT_SELECTORS} and one host: or local: action.`, args[0]?.header ?? start);
+  }
+  if (destination.kind !== "browser" && outcomes[0] !== undefined) {
+    fail("Event outcomes currently require a local primary Action.", outcomes[0].start);
   }
   return { ...destination, listener: { ...DOCUMENT_CLICK_LISTENER, event,
     target: flags.has("document") ? "document" : flags.has("window") ? "window" : "element",
     once: flags.has("once"), capture: flags.has("capture"), passive: flags.has("passive"),
     preventDefault: flags.has("preventDefault"), stopPropagation: flags.has("stopProp"),
     stopImmediatePropagation: flags.has("stopImmediateProp") },
-    args: args.map(arg => bind_event_argument(event, read_event_argument(arg, operation), operation)) };
+    args: args.map(arg => bind_event_argument(event, read_event_argument(arg, operation), operation)),
+    outcomes: outcomes.map(outcome => ({
+      ...action_destination(outcome.action.raw, outcome.action.start), name: outcome.name, start: outcome.start,
+      args: outcome.args.map(argument => {
+        const arg = read_event_argument(argument, operation);
+        const reference = event_argument_references(arg)[0];
+        return reference === undefined ? arg : fail_event_reference("Outcome arguments currently require literal values.", reference, operation);
+      }),
+    })),
+  };
+}
+
+export function reject_portable_event_outcomes(event: AuthoredEvent, operation: string): void {
+  const outcome = event.outcomes[0];
+  if (outcome !== undefined) _throw_transform_err("Event outcomes currently require LiveTree.listen.event().",
+    operation, undefined, undefined, { code: "HSON_EVENT_DECLARATION_INVALID", stage: "source-admission",
+      source: event_source_position(outcome.start) });
 }
 
 export function missing_native_event_binding(reference: PartReference): string | undefined {

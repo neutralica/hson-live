@@ -1,5 +1,6 @@
 import type { HsonNode } from "../../core/types.js";
 import type { LiveTreeActionContext, LiveTreeActions } from "../../types/livetree-action.types.js";
+import type { LocalActionResult } from "../../types/local-action.types.js";
 import type { InteractionListener } from "../../types/interaction.descriptor.types.js";
 import { is_ordinary_element_node } from "../../core/node-guards.js";
 import { authored_event_args, fail_event_reference, parse_authored_event, standalone_event_reference_issue, type AuthoredEventReference } from "../../internal/authored-events.js";
@@ -11,6 +12,7 @@ import { parent_for_node } from "./lifecycle/graph-ownership.js";
 import { assert_mutation_publication_available } from "./lifecycle/mutation-publication.js";
 import { assert_livetree_node_active, observe_livetree_node_terminal } from "./livetree-state.js";
 import { construct_exact_runtime_livetree, type LiveTree } from "./livetree.js";
+import type { ObserveListenerRetirement } from "./managers/listener-builder.js";
 import type { LifecycleOwner } from "./managers/lifecycle-registry.js";
 import {
   active_subject_for_tree,
@@ -20,7 +22,7 @@ import {
   runtime_for_tree,
 } from "./runtime/livetree-runtime.js";
 
-type EventSource = Required<Pick<LiveTreeActionContext, "subject" | "event">>;
+type EventSource = Required<Pick<LiveTreeActionContext, "subject">> & Pick<LiveTreeActionContext, "event">;
 type ActionEnvironment = ReturnType<typeof make_local_actions<LiveTreeActionContext, EventSource>>;
 
 const rootHandles = new WeakMap<HsonNode, WeakRef<LiveTree>>();
@@ -60,7 +62,8 @@ export function livetree_actions_for(tree: LiveTree): LiveTreeActions {
     if (environment === undefined) {
       const owner = attached.tree;
       environment = make_local_actions<LiveTreeActionContext, EventSource>(
-        source => source === undefined ? { tree: owner } : { tree: owner, subject: source.subject, event: source.event },
+        source => source === undefined ? { tree: owner } : { tree: owner, subject: source.subject,
+          ...(source.event === undefined ? {} : { event: source.event }) },
         attached.subject.assertActive,
       );
       actionEnvironments.set(attached.subject, environment);
@@ -76,7 +79,8 @@ export function livetree_actions_for(tree: LiveTree): LiveTreeActions {
     const owner = rootHandles.get(root)?.deref()
       ?? (root === subject ? tree : create_staged_livetree_in_runtime(root, runtime));
     environment = make_local_actions<LiveTreeActionContext, EventSource>(
-      source => source === undefined ? { tree: owner } : { tree: owner, subject: source.subject, event: source.event },
+      source => source === undefined ? { tree: owner } : { tree: owner, subject: source.subject,
+          ...(source.event === undefined ? {} : { event: source.event }) },
       () => {
         assert_livetree_node_active(root, "use actions");
         if (runtime_for_node(root) !== runtime) throw new Error("LiveTree action owner is no longer active in its runtime.");
@@ -93,35 +97,98 @@ export function livetree_actions_for(tree: LiveTree): LiveTreeActions {
 
 export function parse_livetree_authored_event(source: string): Readonly<{
   listener: InteractionListener;
-  bind: (tree: LiveTree) => Readonly<{ actionOwner: LifecycleOwner; handler: EventListener }>;
+  bind: (tree: LiveTree) => Readonly<{
+    actionOwner: LifecycleOwner;
+    handler: (event: Event, consumeOnce: () => void, observeRetirement: ObserveListenerRetirement) => void;
+  }>;
 }> {
-  const { kind, key, listener, args } = parse_authored_event(source, "LiveTree.listen.event");
+  const operation = "LiveTree.listen.event";
+  const { kind, key, listener, args, outcomes } = parse_authored_event(source, operation);
   if (kind !== "browser") {
     throw new TypeError("LiveTree.listen.event requires a local: action. A standalone LiveTree cannot dispatch host: actions.");
   }
-  const invalid = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, "LiveTree.listen.event");
-  const { data, eventArgs } = authored_event_args(args,
-    site => invalid(standalone_event_reference_issue(site), site), invalid, () => {});
+  const invalid = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, operation);
+  const captureArgs = (args: Parameters<typeof authored_event_args>[0]) => {
+    const { data, eventArgs } = authored_event_args(args,
+      site => invalid(standalone_event_reference_issue(site), site), invalid, () => {});
+    return { captured: data === undefined ? undefined : hson_data_from_value(data), eventArgs };
+  };
+  const { captured, eventArgs } = captureArgs(args);
+  const reactions = outcomes.map(outcome => ({ ...outcome, captured: captureArgs(outcome.args).captured }));
   const onFailure = (cause: unknown) =>
     report_livetree_runtime_failure(`LiveTree action ${JSON.stringify(key)} failed during event dispatch.`, cause);
-  const captured = data === undefined ? undefined : hson_data_from_value(data);
   return {
     listener,
     bind(tree) {
       const actionOwner = attachedActionOwner(tree)?.subject ?? actionRootFor(active_subject_for_tree(tree));
-      const action = actionEnvironments.get(actionOwner)?.resolve(key);
-      if (action === undefined) {
-        throw new Error(`Unknown local action ${JSON.stringify(key)}. Define it on tree.actions before calling tree.listen.event().`);
-      }
-      // The native registration retains the resolved capability through reversible detach.
-      if (eventArgs === undefined) {
-        const invoke = action.bindArgs(captured);
-        return { actionOwner, handler: event => { void invoke({ subject: tree, event, onFailure }); } };
-      }
-      return { actionOwner, handler: event => {
-        try { void action.invoke(extract_event_arguments(eventArgs, event), { subject: tree, event, onFailure }); }
-        catch (cause) { onFailure(cause); }
+      const resolve = (key: string) => {
+        const action = actionEnvironments.get(actionOwner)?.resolve(key);
+        if (action === undefined) {
+          throw new Error(`Unknown local action ${JSON.stringify(key)}. Define it on tree.actions before calling tree.listen.event().`);
+        }
+        return action;
+      };
+      // Prebind literal arguments before native setup, including secondary arguments.
+      const action = resolve(key);
+      const bound = eventArgs === undefined ? action.bindArgs(captured) : undefined;
+      const terminal = new Map(reactions.map(({ name, key, captured }) => {
+        const invoke = resolve(key).bindArgs(captured);
+        return [name, () => {
+          void invoke({ subject: tree, onFailure: cause =>
+            report_livetree_runtime_failure(`LiveTree Event ${name} Action ${JSON.stringify(key)} failed.`, cause) });
+        }] as const;
+      }));
+      return { actionOwner, handler: (event, _consumeOnce, observeRetirement) => {
+        let data;
+        try { data = eventArgs === undefined ? captured : extract_event_arguments(eventArgs, event); }
+        catch (cause) {
+          report_livetree_runtime_failure(`LiveTree action ${JSON.stringify(key)} could not extract Event arguments.`, cause);
+          return;
+        }
+        const invocation = { subject: tree, event, onFailure };
+        if (terminal.size === 0) {
+          void (bound === undefined ? action.invoke(data, invocation) : bound(invocation));
+          return;
+        }
+        // Each completion retains only this releasable cell. The native Event
+        // is used during primary invocation and is absent from secondary context.
+        const settlement = observe_livetree_action_settlement(observeRetirement,
+          result => terminal.get(result.ok ? "ok" : "fail")?.());
+        if (settlement === undefined) return;
+        const observed = { ...invocation, onInvoke: settlement.onInvoke };
+        settlement.follow(bound === undefined ? action.invoke(data, observed) : bound(observed));
       } };
     },
   };
+}
+
+type LiveTreeSettlementCell = { current?: {
+  finish: () => boolean;
+  deliver: (result: LocalActionResult) => void;
+} };
+
+function observe_livetree_action_settlement(observeRetirement: ObserveListenerRetirement, deliver: (result: LocalActionResult) => void) {
+  let entered = false;
+  const cell: LiveTreeSettlementCell = {};
+  const finish = observeRetirement(() => { cell.current = undefined; });
+  if (finish === undefined) return undefined;
+  cell.current = { finish, deliver: result => { if (entered) deliver(result); } };
+  return {
+    onInvoke() { entered = true; },
+    follow(settlement: Promise<LocalActionResult>) { follow_livetree_action_settlement(settlement, cell); },
+  };
+}
+
+function follow_livetree_action_settlement(settlement: Promise<LocalActionResult>, cell: LiveTreeSettlementCell): void {
+  const report = (cause: unknown) => report_livetree_runtime_failure("LiveTree Event settlement observer failed.", cause);
+  void settlement.then(result => {
+    const current = cell.current;
+    cell.current = undefined;
+    if (current?.finish()) current.deliver(result);
+  }, cause => {
+    const current = cell.current;
+    cell.current = undefined;
+    current?.finish();
+    report(cause);
+  }).catch(report);
 }

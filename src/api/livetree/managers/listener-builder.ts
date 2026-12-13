@@ -51,7 +51,8 @@ function assert_listener_subject(subject: NativeListenerSubject): void {
   else assert_mutation_publication_available(active_subject_for_tree(subject));
 }
 
-type ListenerInvocation = (event: Event, consumeOnce: () => void) => void;
+export type ObserveListenerRetirement = (onRetire: () => void) => (() => boolean) | undefined;
+type ListenerInvocation = (event: Event, consumeOnce: () => void, observeRetirement: ObserveListenerRetirement) => void;
 
 type RegistrationConfig = Readonly<{
   opts: Readonly<ListenOpts>;
@@ -217,9 +218,23 @@ function addWithOff(
     if (opts.once) nativeRelease.detached = true;
     onNativeOnce?.();
   };
+  // A consumed native once listener may still own settlement delivery.
+  // Retain its existing owner release until the last observation is complete.
+  const observations = new Set<() => void>();
+  const observeRetirement: ObserveListenerRetirement = (onRetire) => {
+    if (gate?.canInvoke() === false || nativeRelease.retired) return undefined;
+    observations.add(onRetire);
+    return () => {
+      if (!observations.delete(onRetire)) return false;
+      const ending = consumed && observations.size === 0 && !dispatching;
+      if (ending) nativeRelease.remove();
+      try { return gate?.canInvoke() !== false && !nativeRelease.retired; }
+      finally { if (ending) off(); }
+    };
+  };
   const nativeHandler: EventListener = (event) => {
     const installing = installation !== "finished";
-    if (gate !== undefined && (installing || consumed || dispatching)) return;
+    if (consumed || dispatching || gate !== undefined && installing) return;
     dispatching = once;
     try {
       if (gate?.canInvoke() === false) return;
@@ -228,10 +243,14 @@ function addWithOff(
       // and let that Action consume once only after its final dispatch check.
       if (gate === undefined || onNativeOnce === undefined) consumeOnce();
       if (nativeRelease.retired || (installing && actionOwner !== undefined)) return;
-      handler(event, consumeOnce);
+      handler(event, consumeOnce, observeRetirement);
     } finally {
       dispatching = false;
-      if (consumed && !installing) off();
+      if (consumed && !installing) {
+        if (observations.size !== 0) nativeRelease.remove();
+        // Native removal may reenter off() and clear the pending delivery.
+        if (observations.size === 0) off();
+      }
     }
   };
 
@@ -256,6 +275,8 @@ function addWithOff(
   };
   const off = (): void => {
     nativeRelease.retired = true;
+    for (const retire of observations) retire();
+    observations.clear();
     if (released) return;
     if (attachmentOwned && (installation === "adding" || (removing && installation === "rollback"))) {
       throw new Error("LiveTree native listener installation has a pending release.");
@@ -378,12 +399,12 @@ export function install_livetree_listener(
 function attachListener(
   tree: NativeListenerSubject, type: string, handler: ListenerInvocation, config: RegistrationConfig, owningListeners?: Set<() => void>,
 ): ListenerSub {
-  const wrapped: ListenerInvocation = (event, consumeOnce) => {
+  const wrapped: ListenerInvocation = (event, consumeOnce, observeRetirement) => {
     if (config.isCurrent?.() === false) return;
     if (config.stopImmediatePropagation) event.stopImmediatePropagation();
     if (config.stopPropagation) event.stopPropagation();
     if (config.preventDefault) event.preventDefault();
-    handler(event, consumeOnce);
+    handler(event, consumeOnce, observeRetirement);
   };
 
   const targets = resolve_livetree_listener_targets_internal(tree, config.opts.target);

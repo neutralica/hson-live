@@ -2,7 +2,7 @@ import { admit_data_input, hson_data_from_value, hson_data_value } from "../api/
 import { descriptor_to_value, interaction_descriptor } from "../api/interactions/interactions.descriptor.js";
 import { is_ordered_projected_object, type OrderedProjectedObject } from "../core/ordered-projected-value.js";
 import { is_part_parameter_name } from "./part-placeholder.js";
-import { authored_event_args, fail_event_reference, parse_authored_event, standalone_event_reference_issue } from "./authored-events.js";
+import { authored_event_args, fail_event_reference, parse_authored_event, reject_portable_event_outcomes, standalone_event_reference_issue } from "./authored-events.js";
 import { encode_event_argument_plan } from "./event-argument-plan.js";
 import type { InteractionSubject } from "../types/interaction.descriptor.types.js";
 
@@ -10,6 +10,7 @@ import type { InteractionSubject } from "../types/interaction.descriptor.types.j
 export function authored_interaction_descriptor(source: string, subject: InteractionSubject, id: string) {
   const operation = "Document listen.event";
   const event = parse_authored_event(source, operation);
+  reject_portable_event_outcomes(event, operation);
   const { data, eventArgs } = authored_event_args(event.args,
     site => fail_event_reference(standalone_event_reference_issue(site), site, operation),
     (message, site) => fail_event_reference(message, site, operation), () => {});

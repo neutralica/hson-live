@@ -140,6 +140,7 @@ const formerOwners: Readonly<Record<string, Construct>> = {
   "event.boolean": "value.boolean",
   "event.comment": "comment.line",
   "event.dataMember": "data.member",
+  "event.outcomeName": "data.member",
   "event.dataValue": "value.null",
 };
 

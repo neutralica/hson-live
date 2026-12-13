@@ -1,5 +1,5 @@
 import { authored_event_completion_checkpoint } from "../hson-declarative.js";
-import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_TAG } from "../../core/authored-event-names.js";
+import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG } from "../../core/authored-event-names.js";
 import { is_hson_bare_name_char, is_valid_hson_attribute_name } from "../../core/hson-name.js";
 import { map_static_hson_range, static_hson_literal_correspondence } from "../embedded-hson/static-hson-source.js";
 import { event_destination_domain, type EventRange } from "../event-authoring-source.js";
@@ -19,11 +19,12 @@ const actionDestinations = ["host:", "local:"] as const;
 type EventCompletionContext = Readonly<{
   destinations: readonly typeof actionDestinations[number][];
   partReferences: boolean;
+  outcomes: boolean;
   actionNames?: readonly string[];
 }>;
 // The public tag admits both destinations and Part reference syntax. It
 // establishes no binding or destination key at a future attachment.
-const tagContext: EventCompletionContext = { destinations: actionDestinations, partReferences: true };
+const tagContext: EventCompletionContext = { destinations: actionDestinations, partReferences: true, outcomes: true };
 
 function event_completion_context(facts: PartSourceFacts, literal: EventLiteral): EventCompletionContext {
   const uses = facts.eventLiterals.get(literal);
@@ -36,6 +37,7 @@ function event_completion_context(facts: PartSourceFacts, literal: EventLiteral)
     if (owners.has(action.owner) && is_valid_hson_attribute_name(name)) actionNames.add(name);
   }
   return { destinations: actionDestinations, actionNames: [...actionNames],
+    outcomes: !uses?.has("document") && !uses?.has("part"),
     partReferences: !uses?.has("document") || uses.has("part") || !facts.inlineEventLiterals.has(literal) };
 }
 
@@ -100,15 +102,24 @@ export function complete_authored_event(source: string, cursor: number, context 
     }
     case "action": {
       for (const domain of context.destinations) {
+        if (slot.localOnly && domain !== "local:") continue;
         if (domain.startsWith(prefix)) add(domain, domain + (slot.closed ? "" : "}"), "Enter the Action key", domain.length);
       }
       for (const name of context.actionNames ?? []) {
-        if (name.startsWith(prefix)) add(name, name + (slot.closed ? "" : "}"), "Authored Action declaration");
+        if ((!slot.localOnly || name.startsWith("local:")) && name.startsWith(prefix)) add(name, name + (slot.closed ? "" : "}"), "Authored Action declaration");
       }
       break;
     }
-    case "close": {
-      add(">", ">", "Close the Event declaration");
+    case "outcome": {
+      if (slot.missingClose) add(">", ">", "Close the Event declaration");
+      if (!context.outcomes || !observation.flags.some(flag => event_destination_domain(flag.raw) === "local")) break;
+      const quoted = source[slot.range.start] === "'";
+      const before = slot.range.start === cursor && source[cursor - 1] === "}" ? " " : "";
+      for (const name of AUTHORED_EVENT_OUTCOMES) {
+        if (name.startsWith(quoted ? prefix.slice(1).replace(/'$/, "") : prefix) && !slot.names.includes(name)) {
+          add(name, before + (quoted ? `'${name}'` : name), "Local terminal Action");
+        }
+      }
       break;
     }
     case "header": {
@@ -122,7 +133,11 @@ export function complete_authored_event(source: string, cursor: number, context 
       const header = (label: string, text: string, detail: string, caret?: number) =>
         add(label, before + text + after, detail, caret === undefined ? undefined : before.length + caret);
       const actionValue = item === undefined && /^\s*(?:>|$)/.test(source.slice(cursor));
-      if (!item?.valued) {
+      if (slot.outcome && item === undefined) {
+        header("local:", "{local:}", "Enter the local outcome Action key", "{local:".length);
+        header("name:type=value", ":", "Enter a typed outcome argument", 0);
+      }
+      if (!slot.outcome && !item?.valued) {
         if (!selector) for (const name of AUTHORED_EVENT_NAMES.keys()) {
           if (name.startsWith(prefix)) header(name, name, "Native Event selector");
         }
@@ -164,7 +179,7 @@ export function complete_authored_event(source: string, cursor: number, context 
           }
         }
       }
-      if (slot.missingClose
+      if (!slot.outcome && slot.missingClose
         && observation.flags.some(flag => AUTHORED_EVENT_NAMES.has(flag.raw))
         && observation.flags.some(flag => event_destination_domain(flag.raw) !== undefined && !flag.raw.endsWith(":"))) {
         add(">", ">", "Close the Event declaration", undefined, { start: cursor, end: cursor });
@@ -173,7 +188,7 @@ export function complete_authored_event(source: string, cursor: number, context 
     }
     case "operand": {
       const { operand, reference } = slot;
-      const family = observation.family;
+      const family = operand.outcome ? undefined : observation.family;
       const qualifier = operand.qualifier;
       const fits = (kind: Parameters<typeof native_event_scalar_qualifier>[0]) => qualifier === "data" || qualifier === native_event_scalar_qualifier(kind);
       if (operand.form === "data") {
@@ -204,7 +219,7 @@ export function complete_authored_event(source: string, cursor: number, context 
         if (qualifier === "bool") for (const text of ['"true"', '"false"', "{true}", "{false}"]) literal(text);
         if (qualifier === "arr" || qualifier === "data") literal("{[]}", 2);
         if (qualifier === "data") { literal("{<>}", 2); literal("{null}"); }
-        if (context.partReferences) {
+        if (!operand.outcome && context.partReferences) {
           add("%{name}", "%{}" + space, "Incoming Part reference syntax", 2, range, "reference");
           add("^{name}", "^{}" + space, "Local Part reference syntax", 2, range, "reference");
         }
@@ -258,6 +273,13 @@ export function complete_authored_event(source: string, cursor: number, context 
             add('"', '"', "Close the finite number literal", undefined, { start: cursor, end: cursor });
           }
         } catch { /* An incomplete or invalid numeric prefix has no safe closer. */ }
+      }
+      if (operand.outcome) {
+        if (reference.quoteMissing && at === value.length && qualifier === "str"
+          && !/[<>]/.test(value) && !reference.hasPartReference && !/[%^]\{/.test(value)) {
+          add('"', '"', "Close the string literal", undefined, { start: cursor, end: cursor });
+        }
+        break;
       }
       if (context.partReferences && (value === "%" || value === "^")) {
         referenceEdit(value + "{name}", value + "{}", "Part reference syntax", whole, 2);

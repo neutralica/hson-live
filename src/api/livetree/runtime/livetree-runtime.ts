@@ -228,16 +228,20 @@ export function notify_livetree_realizations_internal(runtime: LiveTreeRuntime):
 
 /** Deliver runtime failures outside operations that have no caller to receive them. @internal */
 export function report_livetree_runtime_failure(message: string, cause: unknown): void {
-  let error: Error = new Error(message, { cause });
+  const error = new Error(message, { cause });
+  const fallback = (reportingFailure: unknown) => {
+    const diagnostic = new AggregateError([error, reportingFailure], "LiveTree runtime error reporter failed.");
+    try { console.error(diagnostic); }
+    catch { /* All available nonfatal reporting attempts failed. */ }
+  };
   try {
     const reporter = (globalThis as typeof globalThis & { reportError?: (error: unknown) => void }).reportError;
-    if (typeof reporter === "function") { Reflect.apply(reporter, globalThis, [error]); return; }
-  } catch (reportingFailure) {
-    error = new AggregateError([error, reportingFailure], "LiveTree runtime error reporter failed.");
-  }
-  // Node and Workers without reportError use the existing runtime-manager
-  // console reporting convention. If every reporting facility fails, host
-  // survival takes precedence over guaranteed error delivery.
+    if (typeof reporter === "function") {
+      const reported: unknown = Reflect.apply(reporter, globalThis, [error]);
+      if (reported !== undefined) void Promise.resolve(reported).catch(fallback);
+      return;
+    }
+  } catch (reportingFailure) { fallback(reportingFailure); return; }
   try { console.error(error); }
   catch { /* All available nonfatal reporting attempts failed. */ }
 }

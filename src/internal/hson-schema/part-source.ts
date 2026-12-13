@@ -6,7 +6,7 @@ import { parse_canonical_hson_data } from "../../core/hson-data-canonical-codec.
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import { part_scalar_argument_operand } from "../part-scalar.js";
 import { decode_part_string_sigils, part_bare_operand, part_literal_sigils } from "../part-scalar-source.js";
-import { event_argument_references, missing_native_event_binding, standalone_event_reference_issue, type AuthoredEventReference } from "../authored-events.js";
+import { event_argument_references, missing_native_event_binding, reject_portable_event_outcomes, standalone_event_reference_issue, type AuthoredEventReference } from "../authored-events.js";
 import type { PartEvent } from "../part-events.js";
 import { is_event_attachment_attribute } from "../../core/authored-event-names.js";
 import { read_transform_error_details } from "../../core/errors.js";
@@ -616,8 +616,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       literals.add(literal);
       producers.set(node, literal);
       noteEventLiteral(literal);
+      let admittedSource = false;
       try {
         const body = producer.parse();
+        admittedSource = true;
+        reject_portable_event_outcomes(body, "Document or Part event declaration");
         // Source facts index reference objects by occurrence within this table.
         const event: PartEvent = { ...body, args: body.args.map(argument => {
           const { operand } = argument;
@@ -637,7 +640,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       } catch (cause) {
         // Preserve the attachment identity for editing through parser failures.
         parsed.set(node, "opaque");
-        if (!producer.tagged) issues.set(node, event_declaration_issue(literal, map, cause));
+        if (!producer.tagged || admittedSource) issues.set(node, event_declaration_issue(literal, map, cause));
         return "opaque";
       }
     };

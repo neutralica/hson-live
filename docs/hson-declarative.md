@@ -262,6 +262,20 @@ The Action reference is the value of the `hson:event` member. Write `{local:KEY}
 
 During migration, existing declarations with one bare destination still work. Move the entire bare destination after the last primary argument and listener flag, then enclose it in braces. Keep argument order and move any attached comment with the destination. The same declaration cannot mix bare and braced destinations.
 
+On a standalone LiveTree listener, a local primary Action can select one local terminal Action:
+
+```hson
+<hson:event on:click
+  {local:SAVE}
+  ok message:str="Saved" {local:SHOW_SUCCESS}
+  fail {local:SHOW_ERROR}
+>
+```
+
+Each terminal member declares its own arguments before its Action reference. Use literal values for those arguments. An empty argument list passes no input. The secondary Action receives the listener's HSON subject without retaining the native Event. `ok` follows successful settlement of the primary, including a successful return without a value. `fail` follows an entered handler that throws, rejects, or returns inadmissible Data. Argument extraction and validation failures use diagnostics. A failing secondary Action has its own diagnostic.
+
+Overlapping invocations settle independently. Native `once` allows the consumed occurrence to deliver its outcome. Explicit release and terminal disposal end outstanding outcome delivery. Terminal members require `LiveTree.listen.event()` or its selection form. Parts, Document-owned declarations, hosted primaries, `pend`, and `unk` currently receive admission diagnostics.
+
 ### 7.1 Definition and attachment
 
 A Part’s `events` collection stores named Event source strings. An element’s `event:name` attaches the corresponding definition. The Event is analyzed in that attachment’s Part scope, including receiving bindings and iterator locals, even though its source string is stored separately.

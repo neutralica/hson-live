@@ -115,6 +115,27 @@ function contextual_action_reference_cases(): void {
   ]) assert.throws(() => parse_authored_event('<hson:event on:click ' + invalid + '>'), /Action|authored event/i, invalid);
 }
 
+function terminal_outcome_source_cases(): void {
+  const source = '<hson:event on:click {local:OPEN} fail {local:FAILED} \'ok\' message:str="Ready" {local:SHOW}>';
+  const parsed = parse_authored_event(source);
+  assert.deepEqual(parsed.outcomes.map(outcome => [outcome.name, outcome.key]), [["fail", "FAILED"], ["ok", "SHOW"]]);
+  assert.throws(() => hsonLiveMap.create({ page: { document: "<main/>", events: { open: source } } }),
+    /require LiveTree.listen.event/);
+  assert.throws(() => hsonLiveMap.create({ parts: { parts: { open: {
+    document: '<button hson:part event:open/>', events: { open: source },
+  } } } }), /require LiveTree.listen.event/);
+  for (const [invalid, message] of [
+    ['ok {host:SHOW}', /requires a local/],
+    ['ok {local:SHOW} ok {local:AGAIN}', /Duplicate Event outcome/],
+    ['fail name:str=^{args.name} {local:SHOW}', /require literal/],
+    ['pend {local:SHOW}', /not supported/],
+    ['unk {local:SHOW}', /not supported/],
+    ['ok', /Expected a braced local/],
+  ] as const) assert.throws(() => parse_authored_event('<hson:event on:click {local:OPEN} ' + invalid + '>'), message);
+  assert.throws(() => parse_authored_event('<hson:event on:click {host:OPEN} ok {local:SHOW}>'),
+    /require a local primary/);
+}
+
 function authored_source_tag_cases(): void {
   const tagged = Hson.event`<hson:event on:input once title:str=^{args.title} value:data=^{input.target.value} {local:OPEN_PANEL}>`;
   const ordinary = '<hson:event on:input local:OPEN_PANEL once title:str=^{args.title} value:data=^{input.target.value}>';
@@ -1193,6 +1214,7 @@ export async function authored_event_cases(): Promise<void> {
   await document_event_cases();
   authored_attachment_order_cases();
   contextual_action_reference_cases();
+  terminal_outcome_source_cases();
   authored_source_tag_cases();
   grammar_cases();
   event_reference_ranges();

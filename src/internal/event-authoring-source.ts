@@ -1,4 +1,4 @@
-import { AUTHORED_EVENT_FLAGS } from "../core/authored-event-names.js";
+import { AUTHORED_EVENT_FLAGS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import {
   AUTHORED_EVENT_NAMES, native_event_family, type EventArgumentQualifier, type NativeEventFamily,
 } from "./event-argument-plan.js";
@@ -9,18 +9,19 @@ import { decode_part_string_sigils } from "./part-scalar-source.js";
 export type EventRange = Readonly<{ start: number; end: number }>;
 export type EventSourceRole =
   | "head" | "structural" | "declarationClose" | "selectorDomain" | "selectorName" | "destinationDomain" | "action"
-  | "option" | "argument" | "qualifier" | "assignment" | "separator"
+  | "option" | "outcomeName" | "argument" | "qualifier" | "assignment" | "separator"
   | "nativeRoot" | "nativeProperty" | "operation" | "field"
   | "localSigil" | "incomingSigil" | "referenceRoot" | "referencePath" | "referencePunctuation" | "referenceSeparator" | "referenceBracket" | "referenceOptional"
   | "dataPunctuation" | "dataMember" | "dataValue" | "string" | "quote" | "escape" | "number" | "boolean" | "comment";
 export type EventSourceSpan = EventRange & Readonly<{ role: EventSourceRole }>;
 
-type Header = EventRange & Readonly<{ raw: string; valued: boolean; assignment?: number; argument?: string }>;
+type Header = EventRange & Readonly<{ raw: string; valued: boolean; assignment?: number; argument?: string; outcome?: boolean }>;
 type Operand = EventRange & Readonly<{
   qualifier: EventArgumentQualifier;
   form: "quoted" | "data" | "bare" | "missing";
   closed?: boolean;
   bounded: boolean;
+  outcome: boolean;
 }>;
 type OperationSource = Readonly<{ methodEnd: number; field?: EventRange; complete: boolean }>;
 type ReferenceSlot = Readonly<{
@@ -36,9 +37,9 @@ type ReferenceSlot = Readonly<{
 }>;
 export type EventCompletionSlot =
   | Readonly<{ kind: "head"; range: EventRange; hasOpener: boolean }>
-  | Readonly<{ kind: "header"; range: EventRange; item?: Header; missingClose?: true }>
-  | Readonly<{ kind: "action"; range: EventRange; closed: boolean }>
-  | Readonly<{ kind: "close"; range: EventRange }>
+  | Readonly<{ kind: "header"; range: EventRange; item?: Header; missingClose?: true; outcome?: boolean }>
+  | Readonly<{ kind: "action"; range: EventRange; closed: boolean; localOnly: boolean }>
+  | Readonly<{ kind: "outcome"; range: EventRange; names: readonly AuthoredEventOutcomeName[]; missingClose: boolean }>
   | Readonly<{ kind: "operand"; range: EventRange; operand: Operand; reference?: ReferenceSlot }>;
 
 export type EventAuthoringObservation = Readonly<{
@@ -60,10 +61,13 @@ export class EventAuthoringObserver {
   private readonly headers: Header[] = [];
   private readonly operands: Operand[] = [];
   private readonly comments: EventRange[] = [];
-  private readonly headerGaps: EventRange[] = [];
+  private readonly headerGaps: Array<EventRange & { outcome: boolean }> = [];
   private headRange: EventRange | undefined;
   private headHasOpener = false;
-  private actions: Array<EventRange & Readonly<{ closed: boolean }>> = [];
+  private readonly actions: Array<EventRange & { closed: boolean; localOnly: boolean }> = [];
+  private inOutcome = false;
+  private readonly outcomeNames: Array<EventRange & { name?: AuthoredEventOutcomeName }> = [];
+  private readonly outcomeGaps: EventRange[] = [];
   private missingCloseAt: number | undefined;
 
   constructor(private readonly source: string, private readonly cursor?: number) {}
@@ -98,9 +102,9 @@ export class EventAuthoringObserver {
     if (at === this.source.length) this.headRange = { start: at, end: at };
   }
 
-  public header(start: number, raw: string, valued: boolean, argument: string | undefined, assignment?: number): void {
+  public header(start: number, raw: string, valued: boolean, argument: string | undefined, assignment?: number, outcome?: boolean): void {
     const end = start + raw.length;
-    this.headers.push({ start, end, raw, valued, argument, assignment });
+    this.headers.push({ start, end, raw, valued, argument, assignment, outcome });
     const domain = !valued ? event_destination_domain(raw) : undefined;
     if (!valued && AUTHORED_EVENT_FLAGS.has(raw)) this.role("option", start, end);
     else if (!valued && raw.startsWith("on:")) {
@@ -126,13 +130,24 @@ export class EventAuthoringObserver {
     }
   }
 
-  public actionValue(start: number, raw: string, closed: boolean): void {
-    this.actions.push({ start, end: start + raw.length, closed });
-    this.header(start, raw, false, undefined);
+  public actionValue(start: number, raw: string, closed: boolean, localOnly: boolean): void {
+    this.actions.push({ start, end: start + raw.length, closed, localOnly });
+    this.inOutcome = false;
+    this.header(start, raw, false, undefined, undefined, localOnly);
   }
 
-  public gap(start: number, end: number): void {
-    if (start < end) this.headerGaps.push({ start, end });
+  public outcomeName(start: number, end: number, name: AuthoredEventOutcomeName | undefined): void {
+    this.outcomeNames.push({ start, end, name });
+    this.inOutcome = true;
+    this.role("outcomeName", start, end);
+  }
+
+  public outcomeGap(start: number, end: number): void {
+    this.outcomeGaps.push({ start, end });
+  }
+
+  public gap(start: number, end: number, outcome = false): void {
+    if (start < end) this.headerGaps.push({ start, end, outcome });
   }
 
   public missingClose(at: number): void {
@@ -141,16 +156,16 @@ export class EventAuthoringObserver {
 
   public operand(qualifier: EventArgumentQualifier, form: Operand["form"], start: number, end: number,
     bounded: boolean, closed?: boolean): void {
-    this.operands.push({ qualifier, form, start, end, bounded, closed });
+    this.operands.push({ qualifier, form, start, end, bounded, closed, outcome: this.inOutcome });
   }
 
   public finish(): EventAuthoringObservation {
-    const flags = this.headers.filter(header => !header.valued && (AUTHORED_EVENT_FLAGS.has(header.raw)
+    const flags = this.headers.filter(header => !header.outcome && !header.valued && (AUTHORED_EVENT_FLAGS.has(header.raw)
       || header.raw.startsWith("on:") || event_destination_domain(header.raw) !== undefined));
     const selectors = flags.filter(header => header.raw.startsWith("on:"));
     const family = selectors.length === 1 ? native_event_family(AUTHORED_EVENT_NAMES.get(selectors[0]!.raw)) : undefined;
     const flagHeaders = new Set(flags);
-    const arguments_ = this.headers.filter(header => header.argument !== undefined && !flagHeaders.has(header));
+    const arguments_ = this.headers.filter(header => !header.outcome && header.argument !== undefined && !flagHeaders.has(header));
     const cursor = this.cursor;
     let slot: EventCompletionSlot | undefined;
     const editable = cursor !== undefined && !this.comments.some(range => range.start < cursor && cursor <= range.end);
@@ -163,23 +178,27 @@ export class EventAuthoringObserver {
         const completedItem = item === undefined || AUTHORED_EVENT_FLAGS.has(item.raw) || AUTHORED_EVENT_NAMES.has(item.raw)
           || event_destination_domain(item.raw) !== undefined && !item.raw.endsWith(":");
         if (gap !== undefined && (gap.start < cursor || completedItem)) {
-          slot = { kind: "header", range: { start: cursor, end: cursor } };
+          slot = { kind: "header", range: { start: cursor, end: cursor }, outcome: gap.outcome };
         } else if (item !== undefined) {
-          slot = { kind: "header", range: item, item };
+          slot = { kind: "header", range: item, item, outcome: item.outcome };
         }
       }
       const action = this.actions.find(range => range.start <= cursor && cursor <= range.end);
-      if (action !== undefined) slot = { kind: "action", range: action, closed: action.closed };
-      if (cursor === this.missingCloseAt && this.actions.some(action => action.closed)) {
-        slot = { kind: "close", range: { start: cursor, end: cursor } };
+      const member = this.outcomeNames.find(name => name.start <= cursor && cursor <= name.end);
+      const memberGap = this.outcomeGaps.find(gap => gap.start <= cursor && cursor <= gap.end);
+      if (member !== undefined || memberGap !== undefined) {
+        slot = { kind: "outcome", range: member ?? { start: cursor, end: cursor },
+          names: this.outcomeNames.flatMap(other => other !== member && other.name !== undefined ? [other.name] : []),
+          missingClose: memberGap !== undefined && cursor === this.missingCloseAt };
       }
+      if (action !== undefined) slot = { kind: "action", range: action, closed: action.closed, localOnly: action.localOnly };
       if (cursor === this.missingCloseAt && this.actions.length === 0) {
         if (slot?.kind === "header") slot = { ...slot, missingClose: true };
         else if (slot === undefined) slot = { kind: "header", range: { start: cursor, end: cursor }, missingClose: true };
       }
     }
     for (const operand of this.operands) {
-      const reference = operand.form === "quoted" || operand.form === "bare" ? this.observeReferenceOperand(operand, family) : undefined;
+      const reference = operand.form === "quoted" || operand.form === "bare" ? this.observeReferenceOperand(operand, operand.outcome ? undefined : family) : undefined;
       if (editable && operand.bounded && operand.start <= cursor && cursor <= operand.end
         && !(cursor === operand.end && (operand.closed
           || slot?.kind === "header" && slot.item === undefined && (reference?.part?.checkpoint?.complete || reference?.operation?.complete

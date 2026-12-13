@@ -576,6 +576,93 @@ await check("standalone action definitions follow owned roots and preserve exact
   } finally { tree.remove(); other.remove(); }
 });
 
+await check("local outcomes follow individual settlements and isolate diagnostic stages", async () => {
+  const { tree, element } = fixture();
+  const nextTurn = () => new Promise<void>(resolve => setImmediate(resolve));
+  const calls: string[] = [];
+  const held: Array<{ resolve: (value: string) => void; reject: (reason: Error) => void }> = [];
+  const diagnostics: Error[] = [];
+  const reporter = Object.getOwnPropertyDescriptor(globalThis, "reportError");
+  Object.defineProperty(globalThis, "reportError", { configurable: true, value: (error: Error) => diagnostics.push(error) });
+  try {
+    tree.actions.define("begin", () => new Promise<string>((resolve, reject) => {
+      held.push({ resolve, reject });
+      if (held.length === 1) element.dispatch("click", new Event("click")); // Primary reentry.
+    }));
+    tree.actions.define("succeed", (context, args) => {
+      assert.equal(context.subject, tree);
+      assert.equal(context.event, undefined);
+      calls.push(String(new Map(args?.entries()).get("note")?.scalar()));
+      throw new Error("secondary error");
+    });
+    tree.actions.define("failed", () => { calls.push("failure"); });
+    const source = Hson.event`<hson:event on:click {local:begin}
+      fail {local:failed}
+      ok note:str="success" {local:succeed}>`;
+    const sub = tree.listen.event(source);
+    element.dispatch("click", new Event("click"));
+    assert.equal(held.length, 2);
+    assert.deepEqual(calls, []);
+    held[1]!.reject(new Error("primary error"));
+    await nextTurn();
+    assert.deepEqual(calls, ["failure"]);
+    held[0]!.resolve("never forwarded");
+    await nextTurn();
+    assert.deepEqual(calls, ["failure", "success"]);
+    assert.equal(diagnostics.length, 2);
+    assert.match(diagnostics[0]!.message, /begin.*failed/);
+    assert.match(diagnostics[1]!.message, /ok Action.*succeed/);
+    sub.off();
+
+    assert.throws(() => tree.listen.event('<hson:event on:click {local:begin} ok {local:unregistered}>'), /Unknown local action/);
+    const extract = tree.listen.event('<hson:event on:input x:str=^{input.target.value} {local:begin} fail {local:failed}>');
+    element.dispatch("input", new Event("input"));
+    await nextTurn();
+    assert.match(diagnostics.at(-1)!.message, /could not extract/);
+    assert.equal(held.length, 2);
+    assert.deepEqual(calls, ["failure", "success"]);
+    extract.off();
+  } finally {
+    if (reporter === undefined) Reflect.deleteProperty(globalThis, "reportError");
+    else Object.defineProperty(globalThis, "reportError", reporter);
+    tree.remove();
+  }
+});
+
+await check("consumed once allows its settlement while off and disposal invalidate pending delivery", async () => {
+  const { tree, element } = fixture();
+  const nextTurn = () => new Promise<void>(resolve => setImmediate(resolve));
+  const pending: Array<() => void> = [];
+  let calls = 0;
+  tree.actions.define("begin", () => new Promise<void>(resolve => pending.push(resolve)));
+  tree.actions.define("succeed", () => { calls++; });
+  const source = '<hson:event on:click once {local:begin} ok {local:succeed}>';
+  const fire = () => element.dispatch("click", new Event("click"));
+  try {
+    tree.listen.event(source);
+    fire(); fire();
+    assert.equal(pending.length, 1);
+    pending[0]!();
+    await nextTurn();
+    assert.equal(calls, 1);
+    assert.equal(lifecycle_resource_counts_for_subject(retained_subject(tree), runtime_for_tree(tree)).listener, 0);
+
+    const released = tree.listen.event(source);
+    fire();
+    released.off();
+    pending[1]!();
+    await nextTurn();
+    assert.equal(calls, 1);
+
+    tree.listen.event(source);
+    fire();
+    tree.remove();
+    pending[2]!();
+    await nextTurn();
+    assert.equal(calls, 1);
+  } finally { tree.remove(); }
+});
+
 await check("authored click binds exact Data, native options and the receiving subject", async () => {
   const { tree, selection, subjects, elements, listenerCounts } = selectionFixture();
   const [subject, sibling] = subjects;

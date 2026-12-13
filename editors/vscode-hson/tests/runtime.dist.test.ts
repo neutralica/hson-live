@@ -103,7 +103,12 @@ check("Contextual Action references use the shared Event completion and source b
   expectEventEdit("<hson:event on:click |>", "local:", "<hson:event on:click {local:|}>");
   expectEventEdit("<hson:event on:click {lo|>", "local:", "<hson:event on:click {local:|}>");
   expectEventEdit("<hson:event on:click {local:go}|", ">", "<hson:event on:click {local:go}>|", true);
-  assert.deepEqual(eventEdits("<hson:event on:click {local:go} |>").edits, []);
+  expectEventEdit("<hson:event on:click {local:go} |>", "ok", "<hson:event on:click {local:go} ok|>");
+  expectEventEdit("<hson:event on:click {local:go} 'f|'>", "fail", "<hson:event on:click {local:go} 'fail'|>");
+  assert.deepEqual(eventEdits("<hson:event on:pointer:down {local:go} ok x:num=^{p|}>").edits, []);
+  assert.deepEqual(eventEdits("<hson:event on:click {local:go} ok {ho|}>").edits, []);
+  expectEventEdit('<hson:event on:click {local:go} ok ready:bool="t|" {local:next}>',
+    "true", '<hson:event on:click {local:go} ok ready:bool="true|" {local:next}>', true);
 });
 
 check("Event head, qualified selector and the declaration closer have bounded edits", () => {

@@ -1256,6 +1256,8 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   for (const [body, code, eventHead] of [
     ["<hson:ev", "HSON_DECLARATIVE_NAME_INCOMPLETE", true],
     ["<hson:event on:click local:go>", undefined, true],
+    ["<hson:event on:click {local:go} ok message:str=\"Saved\" {local:show}>", undefined, true],
+    ["<hson:event on:click {local:go} fail {host:show}>", "HSON_EVENT_DECLARATION_INVALID", true],
     ['<h title="ok"/>', "HSON_DECLARATIVE_ROOT_REQUIRED", false],
     ['<h title="ok" "nested"> // trailing', "HSON_DECLARATIVE_ROOT_REQUIRED", false],
     ["<'hson:event'/>", "HSON_DECLARATIVE_ROOT_REQUIRED", false],
