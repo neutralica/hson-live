@@ -30,6 +30,16 @@ export async function run() {
 
   const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(join(workspace, "authoring.ts")));
   const editor = await vscode.window.showTextDocument(doc);
+  let id = 0;
+  const ui = async (request: Record<string, unknown>) => {
+    await writeFile(join(workspace, "appearance-ui-request.json"), JSON.stringify({ id: ++id, ...request }));
+    const response = await wait(async () => {
+      const json = await readFile(join(workspace, "appearance-ui-response.json"), "utf8").then(JSON.parse).catch(() => undefined);
+      return json?.id === id ? json : undefined;
+    }, "Workbench did not reply to " + request.action);
+    if (response.error) throw Error(response.error);
+    return response.value;
+  };
   const diagnostics = () => vscode.languages.getDiagnostics(doc.uri);
   const observed = await wait(() => diagnostics().find(d => doc.getText(d.range) === "\\x2b"), "Missing HSON static syntax range");
   assert.match(observed.message, /number|plus|unexpected/i);
@@ -45,7 +55,7 @@ export async function run() {
 
   if (restricted) {
     assert.ok((await vscode.commands.getCommands(true)).includes("hson.startLocalHost"));
-    for (const command of ["hson.showLocalAppLaunch", "hson.startLocalHost", "hson.restartLocalHost", "hson.runAndOpenLocalApp",
+    for (const command of ["hson.showLocalAppLaunch", "hson.startLocalHost", "hson.restartLocalHost",
       "hson.checkSchemas", "hson.generateSchemaTypes", "hson.startSchemaWatch", "hson.runAll"]) {
       await vscode.commands.executeCommand(command, folder.uri);
     }
@@ -81,30 +91,23 @@ export async function run() {
     await wait(() => !diagnostics().some(d => d.message === observed.message), "Static diagnostic did not withdraw");
     const caret = doc.positionAt(source.indexOf("<na") + 3);
     editor.selection = new vscode.Selection(caret, caret);
-    let id = 0;
-    const ui = async (request: Record<string, unknown>) => {
-      await writeFile(join(workspace, "appearance-ui-request.json"), JSON.stringify({ id: ++id, ...request }));
-      const response = await wait(async () => {
-        const json = await readFile(join(workspace, "appearance-ui-response.json"), "utf8").then(JSON.parse).catch(() => undefined);
-        return json?.id === id ? json : undefined;
-      }, "Workbench did not reply to " + request.action);
-      if (response.error) throw Error(response.error);
-      return response.value;
-    };
-    await ui({ action: "focus-editor" });
-    await vscode.commands.executeCommand("editor.action.triggerSuggest");
+    await ui({ action: "focus-editor", file: "authoring.ts" });
+    await ui({ action: "editor-key", file: "authoring.ts", key: " ", code: "Space", modifiers: 2, windowsVirtualKeyCode: 32 });
     const suggestion = await wait(() => ui({ action: "selected-suggestion" }), "Native suggestion widget never selected an item");
     assert.equal(suggestion.label, "name");
-    await ui({ action: "editor-key", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await ui({ action: "editor-key", file: "authoring.ts", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
     await wait(() => doc.getText() !== source, "Native Enter did not accept the selected suggestion");
     assert.equal(doc.getText(), accepted);
     const after = doc.positionAt(accepted.indexOf("<name") + "<name".length);
     assert.equal(editor.selection.isEmpty, true);
     assert.ok(editor.selection.active.isEqual(after), "native suggestion caret");
-    await vscode.commands.executeCommand("undo");
-    assert.equal(doc.getText(), source, "one undo restored the pre-suggestion text");
+    await ui({ action: "editor-key", file: "authoring.ts", key: "z", code: "KeyZ", modifiers: 4, windowsVirtualKeyCode: 90 });
+    await wait(() => doc.getText() === source && editor.selection.active.isEqual(caret), "One keyboard undo must restore text and caret");
+    await ui({ action: "editor-key", file: "authoring.ts", key: "Z", code: "KeyZ", modifiers: 12, windowsVirtualKeyCode: 90 });
+    await wait(() => doc.getText() === accepted && editor.selection.active.isEqual(after), "One keyboard redo must restore completion text and caret");
     await checkInstalledAppearance(workspace);
   }
+  if (restricted) await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
   const pad = await vscode.commands.executeCommand<vscode.TextEditor>("hson.openScratchpad");
   assert.ok(pad?.document.uri.scheme === "hson-scratchpad" && pad.document.languageId === "hson");
   const padText = pad.document.getText();
@@ -115,9 +118,46 @@ export async function run() {
   const candidates = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider",
     pad.document.uri, pad.document.positionAt(offset + 5));
   assert.ok(candidates?.items.length, "Local Scratchpad declaration completion is available");
-  if (restricted) await noWorkspaceProcesses();
+  if (restricted) {
+    await noWorkspaceProcesses();
+    const scratch = await vscode.window.showTextDocument(pad.document, { viewColumn: pad.viewColumn, preserveFocus: false, preview: false });
+    assert.equal(vscode.window.activeTextEditor?.document, scratch.document);
+    const seed = "<hson:q>", start = "<hson:qu>", accepted = "<hson:query>";
+    const at = new vscode.Position(0, start.length - 1), after = new vscode.Position(0, accepted.length - 1);
+    assert.ok(await scratch.edit(edit => edit.replace(new vscode.Range(scratch.document.positionAt(0),
+      scratch.document.positionAt(scratch.document.getText().length)), seed)));
+    const beforeTyping = new vscode.Position(0, seed.length - 1);
+    scratch.selection = new vscode.Selection(beforeTyping, beforeTyping);
+    const file = scratch.document.uri.path.split("/").at(-1);
+    assert.ok(file);
+    await ui({ action: "focus-editor", file, source: seed });
+    await ui({ action: "editor-key", file, key: "u", code: "KeyU", text: "u", windowsVirtualKeyCode: 85 });
+    await wait(() => scratch.document.getText() === start && scratch.selection.active.isEqual(at), "Restricted renderer did not type at the Scratchpad caret");
+    const applicable = await vscode.commands.executeCommand<vscode.CompletionList>("vscode.executeCompletionItemProvider", scratch.document.uri, at);
+    assert.ok(applicable?.items.some(item => item.label === "hson:query"), "Restricted provider must offer hson:query at the fixture caret");
+    await ui({ action: "editor-key", file, key: " ", code: "Space", modifiers: 2, windowsVirtualKeyCode: 32 });
+    const selected = (previous?: string) => wait(async () => {
+      const item = await ui({ action: "selected-suggestion" });
+      return item?.id !== previous ? item : undefined;
+    }, "Restricted Scratchpad did not present a different native suggestion");
+    let option = await selected();
+    const visited = new Map<string, string>();
+    while (option.label !== "hson:query") {
+      assert.ok(!visited.has(option.id), "Restricted completion missing from the widget: " + [...visited.values()].join(", "));
+      visited.set(option.id, option.label);
+      await ui({ action: "editor-key", file, key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
+      option = await selected(option.id);
+    }
+    await ui({ action: "editor-key", file, key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
+    await wait(() => scratch.document.getText() === accepted && scratch.selection.active.isEqual(after), "Restricted native completion did not edit at the caret");
+    await ui({ action: "editor-key", file, key: "z", code: "KeyZ", modifiers: 4, windowsVirtualKeyCode: 90 });
+    await wait(() => scratch.document.getText() === start && scratch.selection.active.isEqual(at), "Restricted completion undo did not restore the scratchpad");
+    await ui({ action: "editor-key", file, key: "Z", code: "KeyZ", modifiers: 12, windowsVirtualKeyCode: 90 });
+    await wait(() => scratch.document.getText() === accepted && scratch.selection.active.isEqual(after), "Restricted completion redo did not restore the edit");
+    await noWorkspaceProcesses();
+  }
   await writeFile(process.env.HSON_PILOT_RESULT!, JSON.stringify({
     workspace, restricted, path: extension.extensionPath, version: extension.packageJSON.version,
-    diagnostic: doc.fileName, mixedScratchpad: true, ...(restricted ? { blocked: true, processWitnesses: "absent" } : { corrected: true, accepted: true, undo: true, hostedRequest: true, lastGoodAfterFailedBuild: true }),
+    diagnostic: doc.fileName, mixedScratchpad: true, ...(restricted ? { blocked: true, processWitnesses: "absent", accepted: true, undo: true, redo: true } : { corrected: true, accepted: true, undo: true, redo: true, hostedRequest: true, lastGoodAfterFailedBuild: true }),
   }));
 }

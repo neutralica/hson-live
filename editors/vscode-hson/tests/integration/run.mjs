@@ -1,30 +1,23 @@
 import { test } from "node:test";
+import { runEditorWorkbench, verifyEditorExecutable, withEditorRun } from "./workbench.mjs";
+import { fixtureLoopbackPort } from "./binding-colors.mjs";
 import { assertEditorCompletion, assertSchemaAndPartsCompletion } from "./completion.mjs";
-import { vscodeIsolationArgs } from "../../../../scripts/validation-host-flags.mjs";
 import { mkdtemp, mkdir, readFile, realpath, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
 
-import { downloadAndUnzipVSCode, runTests } from "@vscode/test-electron";
-
-import { binding_color_port, monitor_binding_colors } from "./binding-colors.mjs";
-import { monitor_appearance_ui } from "./appearance-driver.mjs";
-
-await test("VS Code development extension", async context => {
+await test("VS Code development extension", () => withEditorRun(async cleanup => {
   const here = dirname(fileURLToPath(import.meta.url));
-  // macOS Unix-domain sockets have a 103-character path limit. The Restricted
-  // Mode launch uses this path directly, without test-electron's short-path setup.
+  // Keep the private macOS Unix-domain socket path below the platform limit.
   const testRoot = await realpath(await mkdtemp(process.env.HSON_VSCODE_TEST_ROOT
     ? join(process.env.HSON_VSCODE_TEST_ROOT, "vscode-") : join(process.platform === "darwin" ? "/tmp" : tmpdir(), "hson-vscode-")));
-  context.after(() => rm(testRoot, { recursive: true, force: true }));
+  cleanup(() => rm(testRoot, { recursive: true, force: true }));
   const userDataDir = join(testRoot, "user");
   const extensionsDir = join(testRoot, "extensions");
   const restrictedUserDataDir = join(testRoot, "restricted-user");
   const restrictedExtensionsDir = join(testRoot, "restricted-extensions");
   const workspaceDir = join(testRoot, "workspace");
-  const vscodeCacheDir = join(testRoot, "vscode");
   const requestedMode = process.argv[2];
   const modes = { event: "HSON_EVENT_TEST_ONLY", editing: "HSON_EDITING_TEST_ONLY", typing: "HSON_TYPING_TEST_ONLY",
     parts: "HSON_PART_COMPLETION_TEST_ONLY", "local-host": "HSON_LOCAL_HOST_TEST_ONLY", schema: "HSON_SCHEMA_MVP_TEST_ONLY",
@@ -40,13 +33,12 @@ await test("VS Code development extension", async context => {
   const [eventOnly, editingOnly, typingOnly] = ["event", "editing", "typing"].map(value => value === mode);
   const schemaColors = mode === "schema" || mode === "schema-parts";
   const full = mode === "full" || mode === "local-host";
-  const requireNativeTyping = (typingOnly || mode === "full") && process.env.HSON_REQUIRE_NATIVE_TYPING === "1";
-  const driverPort = schemaColors || eventOnly || editingOnly || requireNativeTyping || mode === "full"
-    ? await binding_color_port() : undefined;
+  const rendererColors = schemaColors || eventOnly;
+  const rendererInput = full || eventOnly || editingOnly || typingOnly;
+  const { executable, appRoot } = await verifyEditorExecutable();
+  const localAppPort = full ? await fixtureLoopbackPort() : undefined;
   const sdkMode = process.argv[3];
   if (sdkMode && !["bundled", "locked"].includes(sdkMode)) throw new Error("Unknown VS Code SDK mode: " + sdkMode);
-  const executable = process.env.HSON_VSCODE_EXECUTABLE
-    ?? await downloadAndUnzipVSCode({ version: "1.95.3", cachePath: vscodeCacheDir });
   const locked = resolve(here, "../../node_modules/typescript");
   let sdk;
   let expectedSdk;
@@ -55,9 +47,7 @@ await test("VS Code development extension", async context => {
     if (sdkMode === "locked") {
       sdk = join(locked, "lib");
     } else {
-      const directory = dirname(await realpath(executable));
-      const app = process.platform === "darwin" ? resolve(directory, "../Resources/app") : join(directory, "resources/app");
-      sdkRoot = join(app, "extensions/node_modules/typescript");
+      sdkRoot = join(appRoot, "extensions/node_modules/typescript");
     }
     const metadata = join(sdkRoot, "package.json");
     expectedSdk = JSON.parse(await readFile(metadata, "utf8")).version;
@@ -70,7 +60,7 @@ await test("VS Code development extension", async context => {
   const trustedResult = join(testRoot, "trusted-result.json");
   const restrictedResult = join(testRoot, "restricted-result.json");
   const sdkSettings = sdk ? { "typescript.tsdk": sdk, "js/ts.tsdk.path": sdk } : {};
-  const checkSdk = driverPort !== undefined || sdk !== undefined || expectedSdk !== undefined;
+  const checkSdk = sdkMode !== undefined || sdk !== undefined || expectedSdk !== undefined;
   const logSettings = checkSdk ? { "typescript.tsserver.log": "terse" } : {};
   async function reportSdk(profile, verify, label = "VS Code") {
     const logs = join(profile, "logs");
@@ -115,14 +105,12 @@ export function application() {
   await mkdir(join(workspaceDir, "app-src"));
   await writeFile(join(workspaceDir, "app-src", "value.txt"), "zero\n");
   await writeFile(join(workspaceDir, "build-local-app.mjs"), `
-import { appendFile, readFile, writeFile, access } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 const root = ${JSON.stringify(workspaceDir)};
 const log = ${JSON.stringify(join(workspaceDir, "local-app-build.txt"))};
 const value = (await readFile(root + "/app-src/value.txt", "utf8")).trim();
 await appendFile(log, "build-start:" + value + "\\n");
-if (value.startsWith("gate-")) {
-  while (!await access(root + "/release-" + value).then(() => true, () => false)) await new Promise(resolve => setTimeout(resolve, 10));
-} else await new Promise(resolve => setTimeout(resolve, 200));
+await new Promise(resolve => setTimeout(resolve, 200));
 if (value.includes("FAIL")) { await appendFile(log, "build-fail\\n"); process.exit(1); }
 const app = "import { appendFileSync } from 'node:fs';\\n"
   + "const log = " + JSON.stringify(${JSON.stringify(localHostLifecycle)}) + ";\\n"
@@ -168,63 +156,33 @@ await appendFile(log, "build-end:" + value + "\\n");
     },
     include: ["./*.ts"],
   }));
-  const eventColors = (schemaColors || eventOnly) && driverPort !== undefined ? monitor_binding_colors(workspaceDir, driverPort) : undefined;
-  const editorUi = driverPort === undefined || schemaColors ? undefined : monitor_appearance_ui(workspaceDir, driverPort);
-  try {
-    await runTests({
-      extensionDevelopmentPath: extension,
-      extensionTestsPath: resolve(here, "../../.test-dist/integration.cjs"),
-      vscodeExecutablePath: executable,
-      launchArgs: [
-        ...vscodeIsolationArgs,
-        workspaceDir,
-        ...(driverPort === undefined ? [] : [`--remote-debugging-port=${driverPort}`]),
-        "--disable-workspace-trust",
-        `--user-data-dir=${userDataDir}`,
-        `--extensions-dir=${extensionsDir}`,
-      ],
-      extensionTestsEnv: { ...flags, HSON_REQUIRE_NATIVE_TYPING: requireNativeTyping ? "1" : "0", HSON_VSCODE_TEST_RESULT: trustedResult, HSON_TEST_WORKSPACE: workspaceDir, HSON_TEST_NODE_EXECUTABLE: process.execPath },
-    }).catch(async error => {
-      if (checkSdk) await reportSdk(userDataDir, false);
-      throw error;
-    });
-    if (mode === "schema-parts") await assertSchemaAndPartsCompletion(trustedResult, extension);
-    else await assertEditorCompletion(trustedResult, { mode, extension });
-    if (checkSdk) await reportSdk(userDataDir, true);
-    if (schemaColors || eventOnly) console.log(await readFile(join(workspaceDir, "binding-color-report.json"), "utf8"));
-    if (full) {
-      const lifecycleAfterDeactivation = (await readFile(localHostLifecycle, "utf8")).trim().split("\n").filter(Boolean);
-      if (lifecycleAfterDeactivation.at(-2) !== "start" || lifecycleAfterDeactivation.at(-1) !== "stop") {
-        throw new Error(`VS Code extension deactivation did not dispose its live local host: ${JSON.stringify(lifecycleAfterDeactivation)}`);
-      }
-      process.stdout.write("ok - real VS Code extension deactivation disposed its live local host\n");
-      const restrictedArgs = [
-        ...vscodeIsolationArgs,
-        "--no-sandbox", "--disable-gpu-sandbox", "--disable-updates", "--skip-welcome", "--skip-release-notes",
-        `--extensionDevelopmentPath=${resolve(here, "../..")}`,
-        `--extensionTestsPath=${resolve(here, "../../.test-dist/integration.cjs")}`,
-        workspaceDir,
-        `--user-data-dir=${restrictedUserDataDir}`,
-        `--extensions-dir=${restrictedExtensionsDir}`,
-      ];
-      await new Promise((resolveRun, rejectRun) => {
-        const child = spawn(executable, restrictedArgs, { env: { ...process.env, ...flags, HSON_REQUIRE_NATIVE_TYPING: "0", HSON_TEST_WORKSPACE: workspaceDir, HSON_TEST_NODE_EXECUTABLE: process.execPath, HSON_RESTRICTED_TEST: "1", HSON_VSCODE_TEST_RESULT: restrictedResult } });
-        child.stdout.on("data", data => process.stdout.write(data));
-        child.stderr.on("data", data => process.stderr.write(data));
-        child.once("error", rejectRun);
-        child.once("close", (code, signal) => {
-          console.log("Restricted VS Code integration exit:", code ?? signal);
-          if (code === 0) resolveRun();
-          else rejectRun(new Error(`Restricted VS Code integration exited with ${code ?? signal}.`));
-        });
-      });
-      await assertEditorCompletion(restrictedResult, { mode, extension, trusted: false });
-      if (checkSdk) await reportSdk(restrictedUserDataDir, false, "Restricted VS Code");
+  const tests = resolve(here, "../../.test-dist/integration.cjs");
+  const testEnvironment = { ...flags, HSON_TEST_WORKSPACE: workspaceDir, HSON_TEST_NODE_EXECUTABLE: process.execPath,
+    HSON_TEST_LOCAL_APP_PORT: String(localAppPort ?? "") };
+  await runEditorWorkbench({ executable, root: testRoot, workspace: workspaceDir, user: userDataDir, extensions: extensionsDir,
+    development: extension, tests, ui: rendererInput, colors: rendererColors,
+    env: { ...testEnvironment, HSON_VSCODE_TEST_RESULT: trustedResult },
+  }).catch(async error => {
+    if (checkSdk) await reportSdk(userDataDir, false);
+    throw error;
+  });
+  if (mode === "schema-parts") await assertSchemaAndPartsCompletion(trustedResult, extension);
+  else await assertEditorCompletion(trustedResult, { mode, extension });
+  if (checkSdk) await reportSdk(userDataDir, true);
+  if (schemaColors || eventOnly) console.log(await readFile(join(workspaceDir, "binding-color-report.json"), "utf8"));
+  if (full) {
+    const lifecycleAfterDeactivation = (await readFile(localHostLifecycle, "utf8")).trim().split("\n").filter(Boolean);
+    if (lifecycleAfterDeactivation.at(-2) !== "start" || lifecycleAfterDeactivation.at(-1) !== "stop") {
+      throw new Error(`VS Code extension deactivation did not dispose its live local host: ${JSON.stringify(lifecycleAfterDeactivation)}`);
     }
-  } finally {
-    eventColors?.stop();
-    editorUi?.stop();
-    await Promise.all([eventColors?.done, editorUi?.done]);
+    process.stdout.write("ok - real VS Code extension deactivation disposed its live local host\n");
+    await runEditorWorkbench({
+      executable, root: testRoot, workspace: workspaceDir, user: restrictedUserDataDir, extensions: restrictedExtensionsDir,
+      development: extension, tests, trusted: false,
+      env: { ...testEnvironment, HSON_RESTRICTED_TEST: "1", HSON_VSCODE_TEST_RESULT: restrictedResult },
+    });
+    await assertEditorCompletion(restrictedResult, { mode, extension, trusted: false });
+    if (checkSdk) await reportSdk(restrictedUserDataDir, false, "Restricted VS Code");
   }
 
-});
+}));

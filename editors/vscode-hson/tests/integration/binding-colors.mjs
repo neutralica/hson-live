@@ -2,9 +2,12 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 
-export async function binding_color_port() {
+export async function fixtureLoopbackPort() {
   const server = createServer();
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
   const port = server.address().port;
   await new Promise(resolve => server.close(resolve));
   return port;
@@ -12,25 +15,10 @@ export async function binding_color_port() {
 const pause = () => new Promise(resolve => setTimeout(resolve, 75));
 /** Inspect only the isolated test window's rendered token colors. No workbench
  * service injection or theme-rule reimplementation: these are computed CSS values. */
-export function monitor_binding_colors(workspace, port) {
-  let stopped = false, socket, requestId = 0;
-  const pending = new Map();
+export function monitor_binding_colors(workspace, renderer) {
+  let stopped = false;
   const reports = [];
-  async function connect() {
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    const target = targets.find(target => target.type === 'page' && target.url.includes('workbench'));
-    if (!target) throw new Error('Test workbench renderer unavailable');
-    socket = new WebSocket(target.webSocketDebuggerUrl);
-    socket.addEventListener('message', event => {
-      const reply = JSON.parse(event.data), handler = pending.get(reply.id);
-      if (handler) { pending.delete(reply.id); reply.error ? handler.reject(new Error(reply.error.message)) : handler.resolve(reply.result); }
-    });
-    socket.addEventListener('close', () => { for (const handler of pending.values()) handler.reject(new Error('Test renderer closed')); pending.clear(); });
-    await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', reject, { once: true }); });
-  }
   async function sample(request) {
-    if (!socket) await connect();
-    const id = ++requestId;
     const expression = `(${function (request) {
       const normalize = text => text.replaceAll('\u00a0', ' ').replaceAll('\u200b', '');
       const lines = [...document.querySelectorAll('.monaco-editor .view-lines .view-line')];
@@ -48,9 +36,7 @@ export function monitor_binding_colors(workspace, port) {
         return colors.size === 1 ? [...colors][0] : null;
       });
     }.toString()})(${JSON.stringify(request)})`;
-    const response = new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
-    socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true } }));
-    return (await response).result.value;
+    return renderer.evaluate(expression, await renderer.workbench());
   }
   const done = (async () => {
     let last;
@@ -76,5 +62,5 @@ export function monitor_binding_colors(workspace, port) {
       await writeFile(join(workspace, 'binding-color-response.json'), JSON.stringify({ id: request.id, colors, error }));
     }
   })();
-  return { done, stop() { stopped = true; socket?.close(); } };
+  return { done, stop() { stopped = true; } };
 }

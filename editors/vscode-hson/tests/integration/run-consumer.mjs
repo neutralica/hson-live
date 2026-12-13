@@ -1,20 +1,18 @@
 import { test } from "node:test";
 import { assertEditorCompletion } from "./completion.mjs";
-import { vscodeIsolationArgs } from "../../../../scripts/validation-host-flags.mjs";
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { runEditorWorkbench, withEditorRun } from "./workbench.mjs";
+import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { runTests } from "@vscode/test-electron";
 import { linkPackedDependencies, unpackHson } from "../../../../tests/packed-hson.mjs";
 
-await test("VS Code and packed Schema consumer", async () => {
+await test("VS Code and packed Schema consumer", () => withEditorRun(async () => {
   const here = dirname(fileURLToPath(import.meta.url));
-  const testRoot = await mkdtemp(process.env.HSON_VSCODE_TEST_ROOT
-    ? join(process.env.HSON_VSCODE_TEST_ROOT, "consumer-") : join(tmpdir(), "hson-vscode-consumer-"));
+  const testRoot = await realpath(await mkdtemp(process.env.HSON_VSCODE_TEST_ROOT
+    ? join(process.env.HSON_VSCODE_TEST_ROOT, "consumer-") : "/tmp/hson-vscode-consumer-"));
   const userDataDir = join(testRoot, "user");
   const extensionsDir = join(testRoot, "extensions");
   const workspace = join(testRoot, "workspace");
@@ -50,21 +48,11 @@ await test("VS Code and packed Schema consumer", async () => {
       await writeFile(source, 'import { Hson } from "hson-live";\nexport const ' + name
         + ' = Hson.schema`<hson:schema:data ' + schema + '>`;\n');
     }
-    await runTests({
-      extensionDevelopmentPath: extension,
-      extensionTestsPath: resolve(here, "../../.test-dist/integration.cjs"),
-      ...(process.env.HSON_VSCODE_EXECUTABLE === undefined
-        ? { version: "1.95.3" }
-        : { vscodeExecutablePath: process.env.HSON_VSCODE_EXECUTABLE }),
-      launchArgs: [
-        ...vscodeIsolationArgs,
-        workspace,
-        "--disable-workspace-trust",
-        "--disable-extensions",
-        `--user-data-dir=${userDataDir}`,
-        `--extensions-dir=${extensionsDir}`,
-      ],
-      extensionTestsEnv: { HSON_TEST_WORKSPACE: workspace, HSON_SCHEMA_CONSUMER_TEST: "1", HSON_REQUIRE_NATIVE_TYPING: "0", HSON_VSCODE_TEST_RESULT: result },
+    await runEditorWorkbench({
+      root: testRoot, workspace, user: userDataDir, extensions: extensionsDir, development: extension, ui: true,
+      tests: resolve(here, "../../.test-dist/integration.cjs"),
+      env: { HSON_TEST_WORKSPACE: workspace, HSON_SCHEMA_CONSUMER_TEST: "1",
+        HSON_VSCODE_TEST_RESULT: result },
     });
     await assertEditorCompletion(result, { mode: "consumer", extension });
     if (process.platform !== "win32") {
@@ -77,4 +65,4 @@ await test("VS Code and packed Schema consumer", async () => {
     await rm(testRoot, { recursive: true, force: true });
   }
 
-});
+}));

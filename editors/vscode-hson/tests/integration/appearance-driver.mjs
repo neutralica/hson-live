@@ -1,71 +1,38 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 100));
 
-// Preserve native renderer input. Reacquire the workbench only when it is
-// unfocused, instead of asking the platform to activate it for every key.
-export async function focusWorkbench(send, evaluate, sessionId) {
-  if (await evaluate("document.hasFocus()", sessionId) !== true) {
-    await send("Page.bringToFront", {}, sessionId);
-  }
-}
-// Drive and inspect the rendered panel in the isolated test process only.
-// The workbench is not patched and no internal editor/theme services are used.
-export function monitor_appearance_ui(workspace, port) {
-  let stopped = false, socket, sequence = 0;
-  const pending = new Map(), contexts = new Map(), sessions = new Map();
-  async function connect() {
-    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-    socket = new WebSocket(version.webSocketDebuggerUrl);
-    socket.addEventListener("message", event => {
-      const reply = JSON.parse(event.data);
-      if (reply.method === "Runtime.executionContextCreated") {
-        const entries = contexts.get(reply.sessionId) ?? [];
-        entries.push(reply.params.context.id); contexts.set(reply.sessionId, entries);
-      }
-      if (reply.method === "Runtime.executionContextsCleared") contexts.delete(reply.sessionId);
-      const handler = pending.get(reply.id);
-      if (handler) { pending.delete(reply.id); reply.error ? handler.reject(new Error(reply.error.message)) : handler.resolve(reply.result); }
-    });
-    socket.addEventListener("close", () => { for (const handler of pending.values()) handler.reject(new Error("Renderer closed")); pending.clear(); });
-    await new Promise((accept, reject) => { socket.addEventListener("open", accept, { once: true }); socket.addEventListener("error", reject, { once: true }); });
-  }
-  async function send(method, params = {}, sessionId) {
-    const id = ++sequence;
-    const response = new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
-    socket.send(JSON.stringify({ id, method, params, sessionId }));
-    return response;
-  }
-  async function targets() {
-    if (!socket) await connect();
-    const { targetInfos } = await send("Target.getTargets");
-    for (const target of targetInfos.filter(target => ["page", "iframe"].includes(target.type))) {
-      if (sessions.has(target.targetId)) continue;
-      const { sessionId } = await send("Target.attachToTarget", { targetId: target.targetId, flatten: true });
-      sessions.set(target.targetId, { sessionId, url: target.url });
-      await send("Runtime.enable", {}, sessionId);
-    }
-  }
-  async function evaluate(expression, sessionId, contextId) {
-    const result = await send("Runtime.evaluate", { expression, contextId, returnByValue: true }, sessionId);
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
-    return result.result.value;
-  }
-  async function workbench() {
-    await targets();
-    const target = [...sessions.values()].find(target => target.url.includes("workbench"));
-    if (!target) throw new Error("Workbench unavailable");
-    return target.sessionId;
-  }
+class ControlsPending extends Error {}
+
+// Inspect and drive only the nonce-bound renderer and its Appearance webview.
+export function monitor_appearance_ui(workspace, renderer) {
+  let stopped = false;
+  const { workbench, evaluate, input: send } = renderer;
   async function panel() {
-    await targets();
-    for (const [sessionId, ids] of contexts) for (const contextId of ids) {
-      try {
-        if (await evaluate("!!document.getElementById('roles') && !!document.getElementById('open-scratchpad') && !!document.querySelector('.hex')", sessionId, contextId)) return { sessionId, contextId };
-      } catch {}
-    }
-    throw new Error("Appearance controls unavailable");
+    const selected = await renderer.panel();
+    if (!selected) throw new ControlsPending("Appearance controls unavailable");
+    return selected;
+  }
+  async function focusEditor(sessionId, file, source) {
+    const state = await evaluate(`(() => {
+      const groups = [...document.querySelectorAll(".editor-group-container")];
+      const label = group => group.querySelector(".tabs-container .tab.active .label-name")?.textContent ?? "";
+      const expected = ${JSON.stringify(file ?? "")};
+      const choices = expected ? groups.filter(group => label(group) === expected) : groups;
+      const group = choices.find(group => group.classList.contains("active")) ?? (choices.length === 1 ? choices[0] : undefined);
+      const editor = [...group?.querySelectorAll(".monaco-editor") ?? []].find(node =>
+        node.getBoundingClientRect().width > 100 && node.querySelector(".view-lines"));
+      const source = ${JSON.stringify(source ?? null)};
+      const view = editor?.querySelector(".view-lines");
+      if (source !== null && view?.textContent?.replaceAll(String.fromCharCode(160), " ") !== source) return { focused: false };
+      const field = editor?.querySelector("textarea.inputarea, .native-edit-context");
+      field?.focus({preventScroll:true});
+      return {focused:!!field && (document.activeElement === field || field.contains(document.activeElement)),
+        label:group && label(group), documentFocused:document.hasFocus()};
+    })()`, sessionId);
+    if (!state.focused) throw new ControlsPending("Synthetic editor input is unavailable: " + (file ?? "active group"));
+    return state;
   }
   async function perform(request) {
     if (request.action === "workbench-alerts") {
@@ -79,57 +46,25 @@ export function monitor_appearance_ui(workspace, port) {
         return { id, label: option.getAttribute('aria-label')?.split(', ')[0] };
       })()`, await workbench());
     }
-    if (request.action === "dialog-choice") {
-      const sessionId = await workbench();
-      await focusWorkbench(send, evaluate, sessionId);
-      const chosen = await evaluate(`(() => {
-        const buttons = [...document.querySelectorAll('.monaco-dialog-box a, .monaco-dialog-box button')];
-        const labels = buttons.map(item => item.textContent.replaceAll('&', '').trim());
-        const button = buttons[labels.indexOf(${JSON.stringify(request.label)})];
-        if (!button) return labels;
-        button.focus();
-        return document.activeElement === button;
-      })()`, sessionId);
-      if (chosen !== true) throw new Error("Dialog choice unavailable: " + request.label + " " + JSON.stringify(chosen));
-      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, sessionId);
-      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, sessionId);
-      return {};
-    }
-    if (request.action === "export-path") {
-      const sessionId = await workbench();
-      const initial = await evaluate(`(() => {
-        const input = [...document.querySelectorAll('.quick-input-widget input')].find(item =>
-          item.getClientRects().length > 0 && item.value.endsWith('/hson-appearance-original.json'));
-        if (!input) return [...document.querySelectorAll('input:focus, .quick-input-widget input')].map(item =>
-          [item.getAttribute('aria-label'), item.value, item.getClientRects().length]);
-        input.focus();
-        const value = input.value;
-        input.select();
-        return value;
-      })()`, sessionId);
-      if (typeof initial !== "string") throw new Error("Save As input is unavailable: " + JSON.stringify(initial));
-      await send("Input.insertText", { text: request.path }, sessionId);
-      await pause();
-      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, sessionId);
-      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }, sessionId);
-      return { initial };
-    }
     if (request.action === "editor-key") {
       const sessionId = await workbench();
-      await focusWorkbench(send, evaluate, sessionId);
-      const focused = await evaluate(`(() => {
-        const editor = [...document.querySelectorAll('.monaco-editor')].find(node =>
-          node.getBoundingClientRect().width > 100 && node.querySelector('.view-lines'));
-        const input = editor?.querySelector('textarea.inputarea, .native-edit-context');
-        input?.focus();
-        return !!input && (document.activeElement === input || input.contains(document.activeElement));
-      })()`, sessionId);
-      if (!focused) throw new Error("Editor input is unavailable");
+      if (!request.file) throw Error("Renderer input requires an identified fixture editor");
+      await focusEditor(sessionId, request.file);
       const { key, code, text, modifiers, windowsVirtualKeyCode } = request;
       if (code === undefined) await send("Input.insertText", { text }, sessionId);
       else {
-        await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, text, modifiers, windowsVirtualKeyCode }, sessionId);
+        // The trace observes only the trusted synthetic event within this test
+        // renderer. The fixture independently checks actual source and carets.
+        await evaluate(`(() => {
+          window.__hsonVerificationKey = undefined;
+          document.addEventListener("keydown", event => {
+            window.__hsonVerificationKey = { code: event.code, trusted: event.isTrusted };
+          }, {capture:true, once:true});
+        })()`, sessionId);
+        await send("Input.dispatchKeyEvent", { type: text === undefined ? "rawKeyDown" : "keyDown", key, code, text, modifiers, windowsVirtualKeyCode }, sessionId);
         await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers, windowsVirtualKeyCode }, sessionId);
+        const observed = await evaluate("window.__hsonVerificationKey", sessionId);
+        if (observed?.trusted !== true || observed.code !== code) throw Error("Native renderer key was not observed: " + code);
       }
       return {};
     }
@@ -140,15 +75,9 @@ export function monitor_appearance_ui(workspace, port) {
         if(!span)throw new Error('Text span unavailable');const style=getComputedStyle(span);
         return {color:style.color,fontStyle:style.fontStyle,fontWeight:style.fontWeight,textDecoration:style.textDecorationLine};
       })()`,sessionId);
-      if (request.action === "focus-editor") {
-        await focusWorkbench(send, evaluate, sessionId);
-        return evaluate(`(() => {
-          const editor = [...document.querySelectorAll('.monaco-editor')].find(editor => editor.getBoundingClientRect().width > 100 && editor.querySelector('.view-lines'));
-          const input = editor.querySelector('textarea.inputarea, .native-edit-context');
-          input.focus(); return {active: document.activeElement.className, focused: document.hasFocus()};
-        })()`, sessionId);
-      }
+      if (request.action === "focus-editor") return focusEditor(sessionId, request.file, request.source);
       if (request.action === "screenshot") {
+        if (!/^[a-z0-9-]+$/i.test(request.name)) throw Error("Invalid fixture screenshot name");
         const { data } = await send("Page.captureScreenshot", { format: "png" }, sessionId);
         await writeFile(join(workspace, request.name + ".png"), Buffer.from(data, "base64"));
         return { screenshot: request.name + ".png" };
@@ -159,22 +88,12 @@ export function monitor_appearance_ui(workspace, port) {
           controls: group.textContent.includes('Hson Appearance'), native: !!group.querySelector('.monaco-editor .view-lines')};
       }))`, sessionId).then(JSON.parse);
     }
-    if(request.action==='native-pick'||request.action==='cancel-name') {
-      const sessionId=await workbench();
-      const ready=await evaluate(`document.activeElement?.tagName==='INPUT' && !!document.activeElement.closest('.quick-input-widget')`,sessionId);
-      if(!ready)throw new Error('Quick pick not ready');
-      if(request.action==='cancel-name'){
-        await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},sessionId);
-        await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},sessionId);return {};
-      }
-      await send('Input.insertText',{text:request.label},sessionId);await pause();
-      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13},sessionId);
-      await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13},sessionId);return {};
-    }
     if (request.action === 'native-save-as') {
+      const path = relative(workspace, resolve(request.path));
+      if (!path || path === '..' || path.startsWith('../')) throw Error('Save As requires a fixture destination');
       const sessionId = await workbench();
       const ready = await evaluate(`(() => {const input=document.querySelector('input[aria-label="Folder path - Save As"]');if(!input || !input.value.includes('Hson '))return false;input.focus();input.select();return true;})()`,sessionId);
-      if (!ready) throw new Error('Native Save As is not ready');
+      if (!ready) throw new ControlsPending('Native Save As is not ready');
       await send('Input.insertText',{text:request.path},sessionId);
       await pause();
       const value=await evaluate('document.activeElement.value',sessionId);
@@ -185,7 +104,6 @@ export function monitor_appearance_ui(workspace, port) {
     }
     const { sessionId, contextId } = await panel();
     if (request.action === 'type-field') {
-      await focusWorkbench(send, evaluate, await workbench());
       await evaluate(`(() => { const node = document.getElementById(${JSON.stringify(request.control)}); node.scrollIntoView({block:'nearest'}); node.focus(); node.select(); })()`,sessionId,contextId);
       await send('Input.insertText', {text:request.value}, sessionId);
       if(!request.keepFocus) {
@@ -195,7 +113,6 @@ export function monitor_appearance_ui(workspace, port) {
       return {};
     }
     if (request.action === 'type') {
-      await focusWorkbench(send, evaluate, await workbench());
       const activeControl = await evaluate('document.activeElement.id', sessionId, contextId);
       if (activeControl !== request.control) throw new Error('Cannot type into unfocused ' + request.control);
       await send('Input.insertText', {text:request.text}, sessionId);
@@ -207,8 +124,6 @@ export function monitor_appearance_ui(workspace, port) {
       return {};
     }
     if (request.action === 'key-activate' || request.action === 'shortcut') {
-      const target = await workbench();
-      await focusWorkbench(send, evaluate, target);
       const focused = await evaluate(`(() => {
         const node = document.getElementById(${JSON.stringify(request.control)});
         for(let parent=node.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS'&&!parent.firstElementChild.contains(node))parent.open=true;node.scrollIntoView({block:'nearest'});node.focus();
@@ -307,10 +222,15 @@ export function monitor_appearance_ui(workspace, port) {
       last = request.id;
       let value, error;
       for (let attempt = 0; attempt < 120 && !stopped; attempt++) {
-        try { value = await perform(request); error = undefined; break; } catch (cause) { error = String(cause); await pause(); }
+        try { value = await perform(request); error = undefined; break; }
+        catch (cause) {
+          error = String(cause);
+          if (!(cause instanceof ControlsPending)) break;
+          await pause();
+        }
       }
       await writeFile(join(workspace, "appearance-ui-response.json"), JSON.stringify({ id: request.id, value, error }));
     }
   })();
-  return { done, stop() { stopped = true; socket?.close(); } };
+  return { done, stop() { stopped = true; } };
 }

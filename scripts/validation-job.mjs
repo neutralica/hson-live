@@ -4,7 +4,7 @@ const pause = ms => new Promise(done => setTimeout(done, ms));
 
 // A stage owns its POSIX process group. Verify that group is gone before another
 // stage inherits the workspace, including after a naturally successful exit.
-export async function runChild(command, args, { cwd, env, log, native, timeout, supervise }) {
+export async function runChild(command, args, { cwd, env, log, native, timeout, supervise, onSpawn }) {
   const child = spawn(command, args, {
     cwd, env, detached: true,
     stdio: ["ignore", log, log, ...(native ? ["ipc"] : [])],
@@ -12,6 +12,10 @@ export async function runChild(command, args, { cwd, env, log, native, timeout, 
   const messages = [];
   child.on("message", message => messages.push(message));
   let launchError, timedOut, cleanupError, escalation;
+  child.once("spawn", () => {
+    try { onSpawn?.(child.pid); }
+    catch (error) { launchError = error.message; stop(); }
+  });
   const signal = name => {
     if (!child.pid) return;
     try { process.kill(-child.pid, name); }

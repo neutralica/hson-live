@@ -35,6 +35,8 @@ async function main(): Promise<void> {
   let activeDocument = document;
   let outputOpened = 0;
   const opened: string[] = [];
+  const copied: string[] = [];
+  const handlers = new Map<string, (uri?: vscode.Uri) => unknown>();
   let willSave: (event: vscode.TextDocumentWillSaveEvent) => void = () => undefined;
   let didSave: (document: vscode.TextDocument) => void = () => undefined;
   let changedFolders: (event: vscode.WorkspaceFoldersChangeEvent) => void = () => undefined;
@@ -68,8 +70,14 @@ async function main(): Promise<void> {
       showInformationMessage: async (message: string) => { information.push(message); return undefined; },
       showWarningMessage: async (message: string) => { warnings.push(message); return undefined; },
     },
-    commands: { registerCommand: () => disposable, executeCommand: async (_command: string, key: string, value: unknown) => { contexts.set(key, value); } },
-    env: { openExternal: async (target: vscode.Uri) => { opened.push(target.toString()); return true; } },
+    commands: { registerCommand(name: string, handler: (uri?: vscode.Uri) => unknown) {
+      handlers.set(name, handler);
+      return disposable;
+    }, executeCommand: async (_command: string, key: string, value: unknown) => { contexts.set(key, value); } },
+    env: {
+      openExternal: async (target: vscode.Uri) => { opened.push(target.toString()); return true; },
+      clipboard: { writeText: async (text: string) => { copied.push(text); } },
+    },
     Uri: { parse: (value: string) => ({ toString: () => value }) },
   };
   const load = Reflect.get(Module, "_load");
@@ -99,6 +107,8 @@ async function main(): Promise<void> {
       buildCommand = `"${process.execPath}" "${builder}"`;
       api.workspace.isTrusted = false;
       assert.equal(await manager.start(folder.uri), false);
+      assert.equal(await manager.runAndOpen(folder.uri), false);
+      assert.deepEqual(opened, []);
       assert.ok(warnings.some(message => message.includes("Restricted Mode")));
       assert.equal(buildCommandReads, 0, "Restricted Mode read the workspace build command");
       assert.throws(() => readFileSync(marker), { code: "ENOENT" });
@@ -108,6 +118,10 @@ async function main(): Promise<void> {
     }
     // The build snapshots source before an explicit filesystem barrier. The
     // actual runner must serve the latest revision after the barrier opens.
+    const copyUrl = handlers.get("hson.copyLocalAppUrl");
+    assert.ok(copyUrl, "Copy URL is registered");
+    await copyUrl(folder.uri);
+    assert.deepEqual(copied, [], "A stopped Local App has no URL to copy");
     const builder = join(root, "build.mjs");
     writeFileSync(builder, `import { readFileSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
 const revision = readFileSync("src/app.ts", "utf8");
@@ -340,6 +354,9 @@ appendFileSync("builds.txt", "finish " + revision + "\\n");`);
       assert.equal(opened.length - before.opens, test.fails ? 0 : requests.length, "Each successful caller opens once");
       if (!test.fails) {
         assert.equal(await served("/revision"), last);
+        await copyUrl(folder.uri);
+        assert.equal(copied.at(-1), manager.currentUrl);
+        assert.equal(await (await fetch(new URL("/revision", copied.at(-1)!))).text(), last);
         assert.ok(opened.slice(before.opens).every(url => new URL(url).href === manager.currentUrl));
         assert.equal(await (await fetch(new URL("/revision", opened.at(-1)!))).text(), last);
         const ready = [builds(), launches(), opened.length];
@@ -348,6 +365,8 @@ appendFileSync("builds.txt", "finish " + revision + "\\n");`);
       } else if (test.pending) {
         assert.equal(manager.currentUrl, before.url);
         assert.equal(await served("/revision"), "retained");
+        await copyUrl(folder.uri);
+        assert.equal(copied.at(-1), before.url, "The retained serving URL remains copyable after a failed build");
         await manager.open(folder.uri);
         assert.equal(opened.length, before.opens + 1, "Explicit Open still opens a retained server");
         assert.equal(new URL(opened.at(-1)!).href, before.url);

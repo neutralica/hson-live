@@ -186,15 +186,33 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     assert.equal(document.offsetAt(editor.selection.anchor), offset);
     assert.equal(document.offsetAt(editor.selection.active), offset);
   };
-  if (process.env.HSON_REQUIRE_NATIVE_TYPING === '1') {
-    await setup('const probe = "|";');
-    assert.equal(vscode.window.activeTextEditor, editor, 'renderer input must target the typing fixture editor');
-    await ui(workspace, { action: 'editor-key', text: 'z' });
-    assert.equal(vscode.window.activeTextEditor, editor, 'renderer input must remain in the typing fixture editor');
-    assert.equal(document.getText(), 'const probe = "z";', 'renderer input reaches the intended document');
-    selectionAt('const probe = "z'.length);
-    process.stdout.write('HSON_RENDERER_INPUT passed - intended editor, exact text and caret\n');
-  }
+  const keys = {
+    '=': { code: 'Equal', windowsVirtualKeyCode: 187 },
+    '{': { code: 'BracketLeft', modifiers: 8, windowsVirtualKeyCode: 219 },
+    '}': { code: 'BracketRight', modifiers: 8, windowsVirtualKeyCode: 221 },
+    '<': { code: 'Comma', modifiers: 8, windowsVirtualKeyCode: 188 },
+    '[': { code: 'BracketLeft', windowsVirtualKeyCode: 219 },
+    '"': { code: 'Quote', modifiers: 8, windowsVirtualKeyCode: 222 },
+    'x': { code: 'KeyX', windowsVirtualKeyCode: 88 },
+    'z': { code: 'KeyZ', windowsVirtualKeyCode: 90 },
+  };
+  const dispatch = async (key: Record<string, unknown>): Promise<void> => {
+    assert.equal(vscode.window.activeTextEditor, editor, 'native input requires the typing fixture');
+    const version = document.version;
+    const selection = editor.selection;
+    await ui(workspace, { action: 'editor-key', file: 'typing-conveniences.ts', ...key });
+    await waitFor(() => document.version !== version || !editor.selection.isEqual(selection),
+      'Native typing made no document or caret change: ' + key.key, 2_000);
+  };
+  const type = (text: string) => dispatch({ ...keys[text as keyof typeof keys], key: text, text });
+  const backspace = () => dispatch({ key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+  const undo = () => dispatch({ key: 'z', ...keys.z, modifiers: 4 });
+  const redo = () => dispatch({ key: 'Z', ...keys.z, modifiers: 12 });
+  await setup('const probe = "|";');
+  await type('z');
+  assert.equal(document.getText(), 'const probe = "z";', 'renderer input reaches the intended document');
+  selectionAt('const probe = "z'.length);
+  process.stdout.write('HSON_RENDERER_INPUT passed - intended editor, exact text and caret\n');
   const cases = [
     { label: 'attribute', body: 'document`<span title|/>`;', typed: '=', inserted: '=""', delta: 2, close: '"' },
     { label: 'interpolation', body: 'document`<span $|/>`;', typed: '{', inserted: '{}', delta: 1, close: '}' },
@@ -213,7 +231,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     for (const name of ['style', 'hson:part']) {
       const before = await setup(prefix + 'document`<span ' + name + '=' + sigil + '|/>`;');
       selectionAt(before.offset);
-      await vscode.commands.executeCommand('type', { text: '{' });
+      await type('{');
       assert.equal(document.getText(), before.text.slice(0, before.offset) + '{' + before.text.slice(before.offset), `${name}=${sigil}: native typing inserts one literal brace and preserves surrounding source`);
       selectionAt(before.offset + 1);
       assert.ok(!document.getText().includes('hson_editor_probe'));
@@ -222,7 +240,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
   }
   for (const fixture of cases) {
     const before = await setup(prefix + fixture.body);
-    await vscode.commands.executeCommand('type', { text: fixture.typed });
+    await type(fixture.typed);
     const expected = before.text.slice(0, before.offset) + fixture.inserted + before.text.slice(before.offset);
     assert.equal(document.getText(), expected, fixture.label + ' exact snippet source');
     selectionAt(before.offset + fixture.delta);
@@ -242,7 +260,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     ['data`|`;', '[', '«»', 1],
   ] satisfies readonly (readonly [string, string, string, number])[]) {
     const before = await setup(prefix + body);
-    await vscode.commands.executeCommand('type', { text: typed });
+    await type(typed);
     assert.equal(document.getText(), before.text.slice(0, before.offset) + inserted + before.text.slice(before.offset), body);
     selectionAt(before.offset + delta);
   }
@@ -253,7 +271,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     ['<main ' + multilineHole + ' <span title="%|"/>/>', '{', '{}', 1],
   ] satisfies readonly (readonly [string, string, string, number])[]) {
     const before = await setup(prefix + 'document`' + body + '`;');
-    await vscode.commands.executeCommand('type', { text: typed });
+    await type(typed);
     assert.equal(document.getText(), before.text.slice(0, before.offset) + inserted + before.text.slice(before.offset));
     selectionAt(before.offset + delta);
     assert.ok(document.getText().includes(multilineHole));
@@ -265,7 +283,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     ['Hson.data`$|`', '{', '{}', 1],
   ] satisfies readonly (readonly [string, string, string, number])[]) {
     const before = await setup(prefix + 'document`<main ${Hson.document`<div ${' + inner + '}/>`}/>`;');
-    await vscode.commands.executeCommand('type', { text: typed });
+    await type(typed);
     assert.equal(document.getText(), before.text.slice(0, before.offset) + inserted + before.text.slice(before.offset));
     selectionAt(before.offset + delta);
   }
@@ -275,52 +293,41 @@ async function runTypingConveniences(workspace: string): Promise<void> {
   for (const body of ['document`<span title=%|model.items[0].label}/>`;', 'document`<span title=^|}/>`;', 'data`$|}`;', 'document`<span "%|}"/>`;', 'data`$|fn({ value: 1 })}`;', 'document`<span "%|name}"/>`;',
     'document`<span title="pre$|}suffix"/>`;', 'document`<span title="pre$|name}suffix"/>`;']) {
     const before = await setup(prefix + body);
-    await vscode.commands.executeCommand('type', { text: '{' });
+    await type('{');
     assert.equal(document.getText(), before.text.slice(0, before.offset) + '{' + before.text.slice(before.offset));
     selectionAt(before.offset + 1);
   }
-  // Probe each native command separately: editor actions may be available even
-  // when default:type has no focused code editor. No unchanged command verifies
-  // a lifecycle behavior, and observable mismatches always fail the test.
   await setup('abc|');
-  await vscode.commands.executeCommand('deleteLeft');
-  const nativeDelete = document.getText() !== 'abc';
-  if (nativeDelete) { assert.equal(document.getText(), 'ab'); selectionAt(2); }
-  else process.stdout.write('UNVERIFIED - native Backspace command unavailable in this host\n');
+  await backspace();
+  assert.equal(document.getText(), 'ab');
+  selectionAt(2);
 
   const undoBefore = await setup('abc|');
   await editor.insertSnippet(new vscode.SnippetString('x'), editor.selection, { undoStopBefore: true, undoStopAfter: true });
   assert.equal(document.getText(), 'abcx');
   selectionAt(4);
-  await vscode.commands.executeCommand('undo');
-  const nativeUndoRedo = document.getText() !== 'abcx';
-  if (nativeUndoRedo) {
-    assert.equal(document.getText(), undoBefore.text);
-    selectionAt(undoBefore.offset);
-    await vscode.commands.executeCommand('redo');
-    assert.equal(document.getText(), 'abcx');
-    selectionAt(4);
-  } else process.stdout.write('UNVERIFIED - native undo/redo commands unavailable in this host\n');
+  await undo();
+  assert.equal(document.getText(), undoBefore.text);
+  selectionAt(undoBefore.offset);
+  await redo();
+  assert.equal(document.getText(), 'abcx');
+  selectionAt(4);
 
   // Exercise the production gesture with an authored brace in the buffer.
   const reused = await setup(prefix + 'data`$|}`;');
-  await vscode.commands.executeCommand('type', { text: '{' });
+  await type('{');
   const paired = reused.text.slice(0, reused.offset) + '{' + reused.text.slice(reused.offset);
   assert.equal(document.getText(), paired);
   selectionAt(reused.offset + 1);
-  if (nativeDelete) {
-    await vscode.commands.executeCommand('hson.deleteLeft');
-    assert.equal(document.getText(), reused.text);
-    selectionAt(reused.offset);
-    if (nativeUndoRedo) {
-      await vscode.commands.executeCommand('undo');
-      assert.equal(document.getText(), paired);
-      selectionAt(reused.offset + 1);
-      await vscode.commands.executeCommand('undo');
-      assert.equal(document.getText(), reused.text);
-      selectionAt(reused.offset);
-    }
-  }
+  await backspace();
+  assert.equal(document.getText(), reused.text);
+  selectionAt(reused.offset);
+  await undo();
+  assert.equal(document.getText(), paired);
+  selectionAt(reused.offset + 1);
+  await undo();
+  assert.equal(document.getText(), reused.text);
+  selectionAt(reused.offset);
 
   const lifecycleCases = [
     ...cases,
@@ -333,81 +340,58 @@ async function runTypingConveniences(workspace: string): Promise<void> {
   ];
   for (const fixture of lifecycleCases) {
     const before = await setup(prefix + fixture.body);
-    await vscode.commands.executeCommand('type', { text: fixture.typed });
+    await type(fixture.typed);
     const paired = document.getText();
     assert.equal(paired, before.text.slice(0, before.offset) + fixture.inserted + before.text.slice(before.offset));
     selectionAt(before.offset + fixture.delta);
-    if (nativeDelete) {
-      await vscode.commands.executeCommand('deleteLeft');
-      assert.equal(document.getText(), paired.slice(0, before.offset + fixture.delta - 1) + paired.slice(before.offset + fixture.delta + 1), fixture.label + ' deletes untouched native pair');
-      selectionAt(before.offset + fixture.delta - 1);
-      await setup(prefix + fixture.body);
-      await vscode.commands.executeCommand('type', { text: fixture.typed });
-      await editor.insertSnippet(new vscode.SnippetString('x'), editor.selection);
-      await vscode.commands.executeCommand('deleteLeft');
-      assert.equal(document.getText(), paired, fixture.label + ' native Backspace deletes inserted interior content');
-      selectionAt(before.offset + fixture.delta);
-      await vscode.commands.executeCommand('deleteLeft');
-      assert.equal(document.getText(), paired.slice(0, before.offset + fixture.delta - 1) + paired.slice(before.offset + fixture.delta + 1), fixture.label + ' pair deletion after interior edit');
-      selectionAt(before.offset + fixture.delta - 1);
-    }
-    if (nativeUndoRedo) {
-      await setup(prefix + fixture.body);
-      await vscode.commands.executeCommand('type', { text: fixture.typed });
-      await vscode.commands.executeCommand('undo');
-      assert.equal(document.getText(), before.text, fixture.label + ' one undo restores preceding source');
-      selectionAt(before.offset);
-      await vscode.commands.executeCommand('redo');
-      assert.equal(document.getText(), paired, fixture.label + ' redo restores pair');
-      selectionAt(before.offset + fixture.delta);
-    }
+    await backspace();
+    assert.equal(document.getText(), paired.slice(0, before.offset + fixture.delta - 1) + paired.slice(before.offset + fixture.delta + 1), fixture.label + ' deletes untouched native pair');
+    selectionAt(before.offset + fixture.delta - 1);
+    await setup(prefix + fixture.body);
+    await type(fixture.typed);
+    await editor.insertSnippet(new vscode.SnippetString('x'), editor.selection);
+    await backspace();
+    assert.equal(document.getText(), paired, fixture.label + ' native Backspace deletes inserted interior content');
+    selectionAt(before.offset + fixture.delta);
+    await backspace();
+    assert.equal(document.getText(), paired.slice(0, before.offset + fixture.delta - 1) + paired.slice(before.offset + fixture.delta + 1), fixture.label + ' pair deletion after interior edit');
+    selectionAt(before.offset + fixture.delta - 1);
+    await setup(prefix + fixture.body);
+    await type(fixture.typed);
+    await undo();
+    assert.equal(document.getText(), before.text, fixture.label + ' one undo restores preceding source');
+    selectionAt(before.offset);
+    await redo();
+    assert.equal(document.getText(), paired, fixture.label + ' redo restores pair');
+    selectionAt(before.offset + fixture.delta);
   }
   // Nest and adjoin real snippet pairs; assert their native deletion boundaries.
-  if (nativeDelete) {
-    for (const marked of ['const x=Hson.data`$|`;', 'const x=Hson.document`<span "%{first}%|"/>`;']) {
-      const before = await setup(prefix.slice(0, prefix.indexOf('const x=')) + marked);
-      await vscode.commands.executeCommand('type', { text: '{' });
-      const outer = document.getText();
-      await editor.insertSnippet(new vscode.SnippetString('{$0}'), editor.selection);
-      assert.equal(document.getText(), outer.slice(0, before.offset + 1) + '{}' + outer.slice(before.offset + 1));
-      selectionAt(before.offset + 2);
-      await vscode.commands.executeCommand('deleteLeft');
-      assert.equal(document.getText(), outer);
-      selectionAt(before.offset + 1);
-    }
+  for (const marked of ['const x=Hson.data`$|`;', 'const x=Hson.document`<span "%{first}%|"/>`;']) {
+    const before = await setup(prefix.slice(0, prefix.indexOf('const x=')) + marked);
+    await type('{');
+    const outer = document.getText();
+    await editor.insertSnippet(new vscode.SnippetString('{$0}'), editor.selection);
+    assert.equal(document.getText(), outer.slice(0, before.offset + 1) + '{}' + outer.slice(before.offset + 1));
+    selectionAt(before.offset + 2);
+    await backspace();
+    assert.equal(document.getText(), outer);
+    selectionAt(before.offset + 1);
   }
-  await setup('const probe = "|";');
-  if (process.env.HSON_REQUIRE_NATIVE_TYPING === '1') await ui(workspace, { action: 'focus-editor' });
-  await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
-  const probe = document.getText();
-  await vscode.commands.executeCommand('default:type', { text: 'z' });
-  const nativeTyping = document.getText() !== probe;
-  if (!nativeTyping) {
-    process.stdout.write(`UNVERIFIED - graphical native typing/overtyping unavailable (window focused=${vscode.window.state.focused}); no typing or overtype behavior inferred\n`);
-  } else {
-    assert.equal(document.getText(), 'const probe = "z";');
-    selectionAt('const probe = "z'.length);
-    for (const fixture of lifecycleCases) {
-      const before = await setup(prefix + fixture.body);
-      await vscode.commands.executeCommand('type', { text: fixture.typed });
-      const paired = document.getText();
-      await vscode.commands.executeCommand('type', { text: 'x' });
-      const content = paired.slice(0, before.offset + fixture.delta) + 'x' + paired.slice(before.offset + fixture.delta);
-      assert.equal(document.getText(), content, fixture.label + ' native interior typing');
-      selectionAt(before.offset + fixture.delta + 1);
-      await vscode.commands.executeCommand('type', { text: fixture.close });
-      assert.equal(document.getText(), content, fixture.label + ' native closing-delimiter overtype');
-      selectionAt(before.offset + fixture.delta + 2);
-    }
+  for (const fixture of lifecycleCases) {
+    const before = await setup(prefix + fixture.body);
+    await type(fixture.typed);
+    const paired = document.getText();
+    await type('x');
+    const content = paired.slice(0, before.offset + fixture.delta) + 'x' + paired.slice(before.offset + fixture.delta);
+    assert.equal(document.getText(), content, fixture.label + ' native interior typing');
+    selectionAt(before.offset + fixture.delta + 1);
+    await type(fixture.close);
+    assert.equal(document.getText(), content, fixture.label + ' native closing-delimiter overtype');
+    selectionAt(before.offset + fixture.delta + 2);
   }
-  process.stdout.write('HSON_TYPING_ACCEPTANCE ' + JSON.stringify({ sourceCursor: 'passed', nativeDelete, nativeUndoRedo, nativeTyping,
-    reusedCloserLifecycle: nativeDelete && nativeUndoRedo ? 'passed' : 'UNVERIFIED', windowFocused: vscode.window.state.focused,
-    newPairAcceptance: nativeTyping && nativeDelete && nativeUndoRedo ? 'passed' : 'UNVERIFIED',
-    graphicalAcceptance: nativeTyping && nativeDelete && nativeUndoRedo ? 'passed' : 'UNVERIFIED' }) + '\n');
-  if (process.env.HSON_REQUIRE_NATIVE_TYPING === '1') {
-    assert.ok(nativeTyping && nativeDelete && nativeUndoRedo,
-      'Native new-pair typing, Backspace and undo/redo must all be verified');
-  }
+  process.stdout.write('HSON_TYPING_ACCEPTANCE ' + JSON.stringify({ sourceCursor: 'passed',
+    nativeDelete: true, nativeUndoRedo: true, nativeTyping: true, reusedCloserLifecycle: 'passed',
+    windowFocused: vscode.window.state.focused, newPairAcceptance: 'passed', graphicalAcceptance: 'passed' }) + '\n');
   await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
   await vscode.workspace.fs.delete(uri);
 }
@@ -828,17 +812,16 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     await requireCompletion(at, label);
     await vscode.commands.executeCommand("hideSuggestWidget");
     moveCursor(at);
-    await ui(workspace, { action: "focus-editor" });
-    await vscode.commands.executeCommand("editor.action.triggerSuggest");
+    await ui(workspace, { action: "editor-key", file: "authoring.ts", key: " ", code: "Space", modifiers: 2, windowsVirtualKeyCode: 32 });
     let selected = await selectedSuggestion();
     const visited = new Map<string, string>();
     while (selected.label !== label) {
       assert.ok(!visited.has(selected.id), `Missing widget suggestion ${label}; visited ${JSON.stringify([...visited.values()])}`);
       visited.set(selected.id, selected.label);
-      await ui(workspace, { action: "editor-key", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
+      await ui(workspace, { action: "editor-key", file: "authoring.ts", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 });
       selected = await selectedSuggestion(selected.id);
     }
-    await ui(workspace, { action: "editor-key", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
+    await ui(workspace, { action: "editor-key", file: "authoring.ts", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
     await waitFor(() => document.getText() === expected && document.offsetAt(editor.selection.active) === cursor,
       `Widget did not apply ${selected.label} at ${at}; expected caret ${cursor}`);
     assert.equal(document.getText(), expected, `Suggestion widget inserted ${label}`);
@@ -1408,6 +1391,11 @@ async function runLocalHostLifecycle(workspace: string, folder: vscode.Workspace
     try { return Buffer.from(await vscode.workspace.fs.readFile(lifecycleUri)).toString().trim().split("\n").filter(Boolean); }
     catch { return []; }
   };
+  const port = Number(process.env.HSON_TEST_LOCAL_APP_PORT);
+  assert(Number.isInteger(port) && port > 0, "The owned Local App test requires a private loopback port");
+  await localHostConfiguration.update("port", port, vscode.ConfigurationTarget.WorkspaceFolder);
+  const appUrl = "http://127.0.0.1:" + port;
+  const revision = async () => (await fetch(new URL("/revision", appUrl), { signal: AbortSignal.timeout(2000) })).text();
   await vscode.commands.executeCommand("hson.startLocalHost", folder.uri);
   assert.deepEqual(await lifecycle(), ["start"]);
   await vscode.commands.executeCommand("hson.startLocalHost", folder.uri);
@@ -1454,6 +1442,7 @@ async function runLocalHostLifecycle(workspace: string, folder: vscode.Workspace
   await saveValue("FAIL");
   await waitFor(async () => (await buildLog()).at(-1) === "build-fail", "failed build was not reported");
   assert.deepEqual(await lifecycle(), beforeFailure, "failed build restarted stale output");
+  assert.equal(await revision(), "three", "failed replacement leaves the last good revision serving");
   const beforeStop = await buildLog();
   await saveValue("after-stop");
   await vscode.commands.executeCommand("hson.stopLocalHost", folder.uri);
@@ -1472,139 +1461,24 @@ async function runLocalHostLifecycle(workspace: string, folder: vscode.Workspace
   await new Promise(resolve => setTimeout(resolve, 350));
   assert.deepEqual(await buildLog(), afterFailedStop, "Stop after failed resolution disables save retry");
   await vscode.commands.executeCommand("hson.startLocalHost", folder.uri);
-  await vscode.commands.executeCommand("hson.copyLocalAppUrl", folder.uri);
-  assert.match(await vscode.env.clipboard.readText(), /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  assert.equal(await revision(), "corrected-after-stop", "an explicit start serves the rebuilt source");
   await vscode.commands.executeCommand("hson.stopAll");
   assert.equal((await lifecycle()).at(-1), "stop");
-  // Observe the real command's Open and notifications without launching a browser.
-  const originalOpen = vscode.env.openExternal;
-  const originalInfo = vscode.window.showInformationMessage;
-  const originalError = vscode.window.showErrorMessage;
-  const originalWarning = vscode.window.showWarningMessage;
-  const opened: { url: string; revision: string }[] = [], errors: string[] = [], warnings: string[] = [];
-  let information = 0;
-  vscode.env.openExternal = async uri => {
-    opened.push({ url: uri.toString(), revision: await (await fetch(new URL("/revision", uri.toString()))).text() });
-    return true;
-  };
-  vscode.window.showInformationMessage = async () => { information++; return undefined; };
-  vscode.window.showErrorMessage = async (message: string) => { errors.push(message); return undefined; };
-  vscode.window.showWarningMessage = async (message: string) => { warnings.push(message); return undefined; };
-  const release = async (revision: string): Promise<void> => {
-    await vscode.workspace.fs.writeFile(vscode.Uri.file(join(workspace, `release-${revision}`)), Buffer.from("release"));
-  };
-  try {
-    for (const test of [
-      { revisions: ["gate-cold-A", "gate-cold-B"] },
-      { revisions: ["gate-many-A", "gate-many-B", "gate-many-C"], callers: 2 },
-      { revisions: ["gate-single"] },
-      { revisions: ["gate-pending-A", "gate-pending-B"], pending: true },
-      { revisions: ["gate-obsolete-FAIL", "gate-recovered"] },
-      { revisions: ["gate-final-A", "gate-final-FAIL"], fails: true },
-      { revisions: ["gate-retained-A", "gate-retained-FAIL"], pending: true, fails: true },
-      { revisions: ["gate-stop-A", "gate-stop-B"], stop: true },
-    ]) {
-      if (test.pending) {
-        await saveValue("warm");
-        assert.equal(await vscode.commands.executeCommand("hson.startLocalHost", folder.uri), true);
-      }
-      const first = test.revisions[0]!, last = test.revisions.at(-1)!;
-      const beforeBuild = (await buildLog()).length, beforeLifecycle = await lifecycle();
-      const beforeOpen = opened.length, beforeErrors = errors.length, beforeInfo = information;
-      await saveValue(first);
-      const requests = [vscode.commands.executeCommand<boolean>("hson.runAndOpenLocalApp", folder.uri)];
-      await waitFor(async () => (await buildLog()).at(-1) === `build-start:${first}`, `Initial build ${first} did not reach its gate`);
-      for (let i = 1; i < (test.callers ?? 1); i++) requests.push(vscode.commands.executeCommand<boolean>("hson.runAndOpenLocalApp", folder.uri));
-      for (const revision of test.revisions.slice(1)) await saveValue(revision);
-      assert.equal(opened.length, beforeOpen);
-      await release(first);
-      if (first !== last) {
-        await waitFor(async () => (await buildLog()).at(-1) === `build-start:${last}`, `Final build ${last} did not reach its gate`);
-        assert.deepEqual(await lifecycle(), beforeLifecycle, "The superseded build cannot replace a runner");
-        assert.equal(opened.length, beforeOpen);
-        if (test.stop) await vscode.commands.executeCommand("hson.stopLocalHost", folder.uri);
-        else await release(last);
-      }
-      const success = !test.fails && !test.stop;
-      assert.deepEqual(await Promise.all(requests), requests.map(() => success), first);
-      const revisions = first === last ? [first] : [first, last];
-      assert.deepEqual((await buildLog()).slice(beforeBuild), revisions.flatMap(revision => test.stop && revision === last
-        ? [`build-start:${revision}`] : [`build-start:${revision}`, revision.includes("FAIL") ? "build-fail" : `build-end:${revision}`]));
-      assert.deepEqual((await lifecycle()).slice(beforeLifecycle.length), success ? [...(test.pending ? ["stop"] : []), `start:${last}`] : []);
-      assert.equal(opened.length - beforeOpen, success ? requests.length : 0);
-      assert.equal(errors.length - beforeErrors, test.fails ? 1 : 0);
-      assert.equal(information - beforeInfo, success ? requests.length : 0);
-      assert.deepEqual(warnings, []);
-      if (success || test.pending) {
-        await vscode.commands.executeCommand("hson.copyLocalAppUrl", folder.uri);
-        const url = await vscode.env.clipboard.readText();
-        const expected = success ? last : "warm";
-        assert.equal(await (await fetch(new URL("/revision", url))).text(), expected);
-        assert.ok(opened.slice(beforeOpen).every(open => open.revision === expected && new URL(open.url).href === url));
-        if (!success) {
-          await vscode.commands.executeCommand("hson.openLocalApp", folder.uri);
-          assert.equal(opened.length, beforeOpen + 1);
-          assert.equal(opened.at(-1)?.revision, "warm");
-          assert.equal(new URL(opened.at(-1)!.url).href, url);
-        }
-      }
-      await vscode.commands.executeCommand("hson.stopLocalHost", folder.uri);
-    }
-    await localHostConfiguration.update("restartOnSave", false, vscode.ConfigurationTarget.WorkspaceFolder);
-    await localHostConfiguration.update("buildCommand", "", vscode.ConfigurationTarget.WorkspaceFolder);
-    const appUri = vscode.Uri.file(join(workspace, "dist", "local-app.mjs"));
-    const writeApp = async (source: string): Promise<void> => vscode.workspace.fs.writeFile(appUri, Buffer.from(source));
-    await writeApp('import { Hson } from "hson-live"; Hson.document`<main`;');
-    let beforeErrors = errors.length;
-    assert.deepEqual(await Promise.all([
-      vscode.commands.executeCommand("hson.startLocalHost", folder.uri),
-      vscode.commands.executeCommand("hson.startLocalHost", folder.uri),
-      vscode.commands.executeCommand("hson.runAndOpenLocalApp", folder.uri),
-    ]), [false, false, false]);
-    assert.equal(errors.length, beforeErrors + 1, "Concurrent native Start commands present one failure");
-    assert.match(errors.at(-1) ?? "", /unterminated angle construct/);
-    assert.doesNotMatch(errors.at(-1) ?? "", /\n|\[ERR:/);
-    await vscode.commands.executeCommand("hson.stopLocalHost", folder.uri);
-    beforeErrors = errors.length;
-    await vscode.commands.executeCommand("hson.runAll");
-    assert.equal(errors.length, beforeErrors + 1, "Run All cannot add a generic Local App failure notification");
-    assert.match(errors.at(-1) ?? "", /unterminated angle construct/);
-    await vscode.commands.executeCommand("hson.stopAll");
-
-    await writeApp(`export async function application() {
-      queueMicrotask(() => { throw new Error("native-primary", { cause: new Error("native-actionable-cause") }); });
-      await new Promise(resolve => setImmediate(resolve));
-      return { name: "native-cleanup", dispose() { throw new Error("native-cleanup-failure"); } };
-    }`);
-    beforeErrors = errors.length;
-    assert.equal(await vscode.commands.executeCommand("hson.startLocalHost", folder.uri), false);
-    await vscode.commands.executeCommand("hson.stopLocalHost", folder.uri);
-    assert.equal(errors.length, beforeErrors + 1, "Distinct startup cleanup evidence does not repeat the primary notification");
-    assert.match(errors.at(-1) ?? "", /native-actionable-cause/);
-
-    await writeApp(`export const application = { name: "native-recovery", requests: [{ method: "GET", path: "/fail", handle() {
-      setImmediate(() => { throw new Error("native-runtime-failure"); }); return new Response("triggered");
-    } }], dispose() { throw new Error("native-runtime-cleanup"); } };`);
-    assert.equal(await vscode.commands.executeCommand("hson.startLocalHost", folder.uri), true, "Source correction recovers");
-    await vscode.commands.executeCommand("hson.copyLocalAppUrl", folder.uri);
-    const runtimeUrl = await vscode.env.clipboard.readText();
-    beforeErrors = errors.length;
-    await fetch(new URL("/fail", runtimeUrl));
-    await waitFor(() => errors.length === beforeErrors + 1, "Post-readiness failure did not notify");
-    await vscode.commands.executeCommand("hson.stopLocalHost", folder.uri);
-    assert.equal(errors.length, beforeErrors + 1, "Runtime and cleanup events share one primary presentation");
-    assert.match(errors.at(-1) ?? "", /native-runtime-failure/);
-    process.stdout.write("ok - native structured failures notify once for concurrent Start, Run All, startup cleanup, runtime cleanup, and parsing; corrected source recovers\n");
-    process.stdout.write("ok - native Run & Open follows gated saves, opens the final served revision once per caller, and respects Stop and failure\n");
-  } finally {
-    vscode.env.openExternal = originalOpen;
-    vscode.window.showInformationMessage = originalInfo;
-    vscode.window.showErrorMessage = originalError;
-    vscode.window.showWarningMessage = originalWarning;
-    await vscode.commands.executeCommand("hson.stopLocalHost", folder.uri);
-  }
+  await assert.rejects(fetch(appUrl, { signal: AbortSignal.timeout(2000) }));
   await localHostConfiguration.update("restartOnSave", false, vscode.ConfigurationTarget.WorkspaceFolder);
   await localHostConfiguration.update("buildCommand", "", vscode.ConfigurationTarget.WorkspaceFolder);
+  await localHostConfiguration.update("port", 0, vscode.ConfigurationTarget.WorkspaceFolder);
+  const appUri = vscode.Uri.file(join(workspace, "dist", "local-app.mjs"));
+  await vscode.workspace.fs.writeFile(appUri, Buffer.from('import { Hson } from "hson-live"; Hson.document`<main`;'));
+  const alerts = () => ui<string[]>(workspace, { action: "workbench-alerts" });
+  await vscode.commands.executeCommand("notifications.clearAll");
+  await vscode.commands.executeCommand("hson.runAll");
+  await waitFor(async () => (await alerts()).some(message => message.includes("unterminated angle construct")),
+    "Run All must show the actionable Local App failure");
+  const messages = await alerts();
+  assert.equal(messages.filter(message => message.includes("unterminated angle construct")).length, 1);
+  assert.ok(messages.every(message => !message.includes("Run All could not start Local App")));
+  await vscode.commands.executeCommand("hson.stopAll");
   await vscode.workspace.fs.writeFile(vscode.Uri.file(join(workspace, "dist", "local-app.mjs")), Buffer.from(`
 import { appendFileSync } from "node:fs";
 const lifecycle = ${JSON.stringify(lifecycleUri.fsPath)};
@@ -1613,7 +1487,7 @@ export function application() {
   return { name: "vscode-integration", dispose() { appendFileSync(lifecycle, "stop\\n"); } };
 }
 `));
-  process.stdout.write("ok - real VS Code save builds before restart, coalesces saves, keeps stale output on failure, cancels on Stop, and copies the current URL\n");
+  process.stdout.write("ok - real VS Code save builds before restart, coalesces saves, keeps stale output on failure, cancels on Stop, and shuts down its loopback listener\n");
 
 }
 
@@ -1682,7 +1556,7 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
     editor.selections = caretOrder(before.offsets).map((offset, index) =>
       new vscode.Selection(document.positionAt(anchors[index]), document.positionAt(offset)));
 
-    await ui(workspace, { action: "focus-editor" });
+    await ui(workspace, { action: "focus-editor", file });
     const snapshot = () => ({
       text: document.getText(),
       offsets: editor.selections.map(selection => document.offsetAt(selection.active)),
@@ -1698,7 +1572,7 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
       });
       const expected = unpack(marked);
       try {
-        await ui(workspace, { action: "editor-key", ...key });
+        await ui(workspace, { action: "editor-key", file, ...key });
         await waitFor(() => {
           const observed = snapshot();
           const offsets = indentation.reverseCarets ? [...observed.offsets].sort((a, b) => a - b) : observed.offsets;
@@ -2131,9 +2005,9 @@ async function runAssertions(): Promise<void> {
     if (process.env.HSON_RESTRICTED_TEST === "1") {
       assert.equal(vscode.workspace.isTrusted, false);
       const before = await lifecycle();
-      assert.equal(await vscode.commands.executeCommand("hson.runAndOpenLocalApp", folder.uri), false);
+      assert.equal(await vscode.commands.executeCommand("hson.startLocalHost", folder.uri), false);
       assert.deepEqual(await lifecycle(), before);
-      process.stdout.write("ok - native Run & Open respects Workspace Trust\n");
+      process.stdout.write("ok - native Local App start respects Workspace Trust\n");
     } else {
       await runLocalHostLifecycle(workspace, folder);
       await vscode.commands.executeCommand("hson.startLocalHost", folder.uri);

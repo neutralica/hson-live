@@ -1,18 +1,15 @@
 import { test } from "node:test";
 import { assertEditorCompletion } from "./completion.mjs";
-import { vscodeCliIsolationArgs, vscodeIsolationArgs } from "../../../../scripts/validation-host-flags.mjs";
+import { installEditorVsix, runEditorWorkbench, withEditorRun } from "./workbench.mjs";
 import { mkdtemp, mkdir, readdir, writeFile, realpath, rm, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
-import { resolveCliArgsFromVSCodeExecutablePath } from "@vscode/test-electron";
 
-await test("VS Code trusted and Restricted baseline", async context => {
+await test("VS Code trusted and Restricted baseline", () => withEditorRun(async cleanup => {
   const root = fileURLToPath(new URL("../..", import.meta.url));
-  const executable = process.env.HSON_VSCODE_EXECUTABLE ?? "/Applications/Visual Studio Code.app/Contents/MacOS/Code";
   const testRoot = await realpath(await mkdtemp(process.env.HSON_VSCODE_TEST_ROOT
     ? join(process.env.HSON_VSCODE_TEST_ROOT, "baseline-") : "/tmp/hson-baseline-"));
-  context.after(() => rm(testRoot, { recursive: true, force: true }));
+  cleanup(() => rm(testRoot, { recursive: true, force: true }));
   console.log("# baseline isolated profile: " + testRoot);
   const workspace = join(testRoot, "workspace"), extensions = join(testRoot, "extensions");
   await mkdir(workspace); await mkdir(extensions);
@@ -57,17 +54,11 @@ await test("VS Code trusted and Restricted baseline", async context => {
     "hson.trustedSchemaDiagnostics.module": "provider.mjs",
     "hson.trustedSchemaDiagnostics.hsonModule": "provider.mjs",
   }));
-  const launch = (binary, args, env = {}) => new Promise((accept, reject) => {
-    const child = spawn(binary, args, { env: { ...process.env, ...env }, stdio: "inherit" });
-    child.on("error", reject); child.on("close", code => code === 0 ? accept() : reject(new Error(`VS Code exit ${code}`)));
-  });
   let development = process.env.HSON_BASELINE_EXTENSION_PATH ?? root;
   let extension = development;
   const vsix = process.argv.includes("--installed") ? join(root, "hson-language.vsix") : process.env.HSON_BASELINE_VSIX;
   if (vsix) {
-    const [cli, ...args] = resolveCliArgsFromVSCodeExecutablePath(executable);
-    await launch(cli, [...args, ...vscodeCliIsolationArgs, "--user-data-dir", join(testRoot, "install-user"), "--extensions-dir", extensions,
-      "--install-extension", resolve(vsix), "--force"]);
+    await installEditorVsix({ root: testRoot, user: join(testRoot, "install-user"), extensions, archive: resolve(vsix) });
     // Only the empty test driver is a development extension. Hson is loaded from
     // the ordinary installed VSIX, without a source/development override.
     const installed = (await readdir(extensions)).filter(name => name.startsWith("terminal-gothic.hson-language-"));
@@ -87,13 +78,11 @@ await test("VS Code trusted and Restricted baseline", async context => {
       }));
     }
     const receipt = join(testRoot, restricted ? "restricted-result.json" : "trusted-result.json");
-    await launch(executable, [...vscodeIsolationArgs, workspace, "--skip-welcome", "--skip-release-notes", "--disable-updates",
-      "--user-data-dir=" + userData, "--extensions-dir=" + extensions,
-      "--extensionDevelopmentPath=" + development,
-      "--extensionTestsPath=" + (process.env.HSON_BASELINE_TESTS_PATH ?? join(root,".test-dist/baseline-integration.cjs")),
-      ...restricted ? [] : ["--disable-workspace-trust"]],
-    { HSON_BASELINE_WORKSPACE: workspace, HSON_BASELINE_RESTRICTED: restricted ? "1" : "0", HSON_VSCODE_TEST_RESULT: receipt });
+    await runEditorWorkbench({ root: testRoot, workspace, user: userData, extensions, development, trusted: !restricted,
+      tests: process.env.HSON_BASELINE_TESTS_PATH ?? join(root, ".test-dist/baseline-integration.cjs"),
+      env: { HSON_BASELINE_WORKSPACE: workspace, HSON_BASELINE_RESTRICTED: restricted ? "1" : "0", HSON_VSCODE_TEST_RESULT: receipt },
+    });
     await assertEditorCompletion(receipt, { mode: "baseline", trusted: !restricted, extension });
   }
 
-});
+}));

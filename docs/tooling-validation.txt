@@ -173,17 +173,49 @@ receiver.
 
 Separate qualification responsibilities
 
-Native graphical VS Code qualification remains a relevant-change and
-release check in a reserved desktop session. The two-profile installed
-VSIX run is still outstanding. The exact npm and VSIX archives intended
-for publication need their separate qualification and owner authorization.
-Run compatibility sampling on relevant changes and periodically across
-supported Node, TypeScript, VS Code and browser hosts. Run controlled
-performance and resource comparisons on relevant changes and periodically
-under matched conditions. Successful extended verification provides
-evidence for the selected unattended host and tests. These separate
-obligations still apply. Normal unlocked owner use remains deferred and
-unverified.
+Native editor checks remain relevant-change and release checks. The approved
+macOS hidden workbench runs separately from the ordinary and extended gates.
+The exact npm and VSIX archives intended for publication have their own
+qualification and owner authorization. Keep compatibility sampling across
+the declared Node, TypeScript and VS Code floors and current browser hosts,
+and controlled resource and performance comparisons on their existing
+cadences.
+
+Hidden editor runner
+
+The verified launcher currently requires Microsoft-signed VS Code 1.148.0
+(commit 661626d0e72f97806550790a98fb87116c9db825) on Apple silicon macOS. It defaults
+to the installed stable app. HSON_VSCODE_EXECUTABLE can select an alternate
+copy of the same verified build. Other hosts fail before workbench launch.
+The extension's declared support floor remains separate from the runner's
+verified workbench version.
+
+The launcher creates private User, extension, shared-data, download and
+agent state. It passes --hidden-window together with --extensionTestsPath
+and runs the exact fixture workspace. For native editing and rendering
+checks it uses Chromium DevTools on a process-announced loopback endpoint
+and verifies a single workbench target and its unique fixture title. The
+renderer driver depends on VS Code's Monaco input elements, suggestion
+list accessibility attributes, and Appearance webview structure. A
+target or interface mismatch is a test failure. No workbench activation,
+system-wide input or pasteboard use is needed. The Local App adapter
+exercises URL handoff and browser-opening calls without contacting the
+desktop services. Hidden Local App tests still exercise real fixture
+processes, HTTP, saves, replacement and shutdown.
+
+Durable Scratchpad restart remains a separate normal-startup witness.
+VS Code 1.148 enables hidden windows only with an extension test entry
+point, and that entry point selects in-memory Memento stores. A graceful
+exit, private profile and disk-backed fixture files cannot make those
+stores durable. Preserve the normal-startup test, including its
+process restart and hot-exit backup removal. Its explicit reservation
+argument is required:
+
+    npm run test:editor-scratchpads -- --reserved
+
+Only run that command in a separately coordinated, unlocked desktop
+reservation. The plain command fails before starting a workbench. Native
+system dialogs and physical desktop integrations remain separate claims.
 
 Historical receipts
 
@@ -209,7 +241,7 @@ available for the subsystem under change. For a focused file or group:
     node scripts/run-node-tests.mjs --files 'tests/hson-array-index.test.mts'
     node scripts/run-node-tests.mjs --files 'tests/*equality.full.test.mts'
     node scripts/run-node-tests.mjs standalone
-    HSON_REQUIRE_NATIVE_TYPING=1 npm run test:editor-typing
+    npm run test:editor-typing
 
 Use npm run build for compiled runtime output, declarations and Schema CLI.
 npm run build:schema-fixtures prepares Check tooling and Schema consumer
@@ -228,13 +260,13 @@ its qualification procedure:
     node scripts/pilot/npm.mjs tmp/validation-artifacts/hson-live.tgz
     npm run vscode:package:built
     node editors/vscode-hson/tests/integration/run-pilot-installed.mjs <archive.vsix> --inspect
+    node editors/vscode-hson/tests/integration/run-pilot-installed.mjs <archive.vsix> --installed
 
 The npm qualifier checks an isolated install, CLI and declarations,
 required notices and the delivered browser module. The VSIX inspector
 checks archive bytes and contents. Installed VSIX qualification must observe
-both the trusted and Restricted profiles using --reserved during an explicit
-desktop reservation. The installed baseline and House paths remain available
-while this procedure awaits its first completed run. Publication requires
+both the Trusted and Restricted profiles in the hidden workbench using
+--installed. The installed baseline and House checks remain available. Publication requires
 artifact-specific evidence and owner authorization.
 
 Manual authored-Hson review

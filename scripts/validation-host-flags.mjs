@@ -5,10 +5,3 @@ export const chromeIsolationArgs = Object.freeze([
   "--disable-background-networking",
   "--disable-component-update",
 ]);
-
-export const vscodeCliIsolationArgs = Object.freeze(["--use-inmemory-secretstorage"]);
-
-export const vscodeIsolationArgs = Object.freeze([
-  "--use-mock-keychain",
-  ...vscodeCliIsolationArgs,
-]);

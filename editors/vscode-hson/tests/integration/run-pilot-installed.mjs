@@ -1,19 +1,14 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { glob, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { createServer } from "node:net";
 import { build } from "esbuild";
-import { resolveCliArgsFromVSCodeExecutablePath } from "@vscode/test-electron";
 import { compareInstalledPayload, EXTENSION_ID, sha256, validateVsix } from "../../scripts/vscode-local-lib.mjs";
-import { monitor_appearance_ui } from "./appearance-driver.mjs";
-import { binding_color_port, monitor_binding_colors } from "./binding-colors.mjs";
-import { vscodeCliIsolationArgs, vscodeIsolationArgs } from "../../../../scripts/validation-host-flags.mjs";
-import { runChild } from "../../../../scripts/validation-job.mjs";
+import { fixtureLoopbackPort } from "./binding-colors.mjs";
+import { installEditorVsix, runEditorWorkbench, withEditorRun } from "./workbench.mjs";
 
 const [input, mode] = process.argv.slice(2);
-if (!input || !["--inspect", "--reserved"].includes(mode) || process.argv.length !== 4) {
-  throw Error("Usage: node editors/vscode-hson/tests/integration/run-pilot-installed.mjs <archive.vsix> --inspect|--reserved");
+if (!input || !["--inspect", "--installed"].includes(mode) || process.argv.length !== 4) {
+  throw Error("Usage: node editors/vscode-hson/tests/integration/run-pilot-installed.mjs <archive.vsix> --inspect|--installed");
 }
 const archive = resolve(input);
 const extension = resolve(import.meta.dirname, "../..");
@@ -39,28 +34,8 @@ const result = { scope: mode === "--inspect" ? "m07-vsix-archive-v1" : "m07-vsix
   assets: Object.keys(payloadHashes).length, standardLibraries: libs.length, profiles: [] };
 if (mode === "--inspect") {
   console.log(JSON.stringify({ ...result, status: "passed" }));
-} else {
-  const consoleState = spawnSync("/usr/sbin/ioreg", ["-n", "Root", "-d1"], { encoding: "utf8" });
-  assert.equal(consoleState.status, 0);
-  assert.match(consoleState.stdout, /"kCGSSessionOnConsoleKey"=Yes/);
-  assert.doesNotMatch(consoleState.stdout, /"CGSSessionScreenIsLocked"=Yes/);
-  const executable = "/Applications/Visual Studio Code.app/Contents/MacOS/Code";
-  const [cli, ...cliArgs] = resolveCliArgsFromVSCodeExecutablePath(executable);
+} else await withEditorRun(async () => {
   const temp = await realpath(await mkdtemp("/tmp/hson-m07-vsix-"));
-  let stop, signal;
-  const handlers = ["SIGINT", "SIGTERM"].map(name => {
-    const handle = () => { signal ??= name; stop?.(); };
-    process.on(name, handle);
-    return [name, handle];
-  });
-  const launch = async (label, command, args, env = process.env) => {
-    assert.ok(!signal);
-    const outcome = await runChild(command, args, { cwd: temp, log: "inherit", env, timeout: 90_000,
-      supervise(callback) { stop = callback; if (signal) stop?.(); } });
-    assert.deepEqual([outcome.code, outcome.signal, outcome.leftover, outcome.cleanupError, signal],
-      [0, null, false, undefined, undefined], label + " failed or left child processes: " + JSON.stringify(outcome));
-    return outcome.processId;
-  };
   try {
     const runner = join(temp, "driver.cjs");
     const driver = join(temp, "driver");
@@ -81,12 +56,10 @@ if (mode === "--inspect") {
         "workbench.colorTheme": "Hson House Dark", "editor.wordWrap": "off",
         "workbench.startupEditor": "none", "chat.disableAIFeatures": true, "update.mode": "none",
         "security.workspace.trust.startupPrompt": "never", "editor.suggestOnTriggerCharacters": false,
-        "editor.wordBasedSuggestions": "off",
+        "editor.wordBasedSuggestions": "off", "editor.acceptSuggestionOnEnter": "on", "editor.quickSuggestions": false,
       }));
-      const args = [`--user-data-dir=${user}`, `--extensions-dir=${extensions}`];
       assert.equal(sha256(await readFile(archive)), vsixSha256, "VSIX changed before installation");
-      const installerPid = await launch(profile + " install", cli, [...cliArgs, ...vscodeCliIsolationArgs,
-        ...args, "--install-extension", archive, "--force"]);
+      const installerPid = await installEditorVsix({ root: temp, user, extensions, archive });
       const installed = (await readdir(extensions)).filter(path => path.startsWith(EXTENSION_ID + "-"));
       assert.equal(installed.length, 1);
       const installedPath = join(extensions, installed[0]);
@@ -96,7 +69,7 @@ if (mode === "--inspect") {
       await writeFile(join(workspace, "tsconfig.json"), '{"compilerOptions":{"strict":true,"module":"NodeNext"},"include":["authoring.ts"]}');
       await writeFile(join(workspace, "authoring.ts"), 'import { hsonTransform } from "hson-live/transform";\nhsonTransform.fromHson("\\x2b1").toNode();\n');
       await writeFile(join(workspace, "marker.mjs"), 'import { writeFileSync } from "node:fs"; writeFileSync("workspace-executed", "ran");');
-      const appPort = await binding_color_port();
+      const appPort = await fixtureLoopbackPort();
       await writeFile(join(workspace, "node-wrapper"), `#!/bin/sh\nprintf used > node-executed\nexec '${process.execPath}' "$@"\n`, {mode: 0o700});
       await writeFile(join(workspace, "app.mjs"), `
         import { writeFileSync } from "node:fs";
@@ -117,33 +90,21 @@ if (mode === "--inspect") {
         "hson.localHost.entry": "app.mjs", "hson.localHost.nodeExecutable": join(workspace, "node-wrapper"),
         "hson.localHost.port": appPort, "hson.localHost.buildCommand": `"${process.execPath}" marker.mjs`,
       }));
-      const listener = createServer();
-      await new Promise((accept, reject) => { listener.once("error", reject); listener.listen(0, "127.0.0.1", accept); });
-      const { port } = listener.address();
-      await new Promise(done => listener.close(done));
-      const monitor = restricted ? undefined : monitor_appearance_ui(workspace, port);
-      const colors = restricted ? undefined : monitor_binding_colors(workspace, port);
-      try {
-        const workbenchPid = await launch(profile + " workbench", executable, [
-          ...vscodeIsolationArgs, ...args, workspace, "--skip-welcome", "--skip-release-notes", "--disable-updates",
-          `--extensionDevelopmentPath=${driver}`, `--extensionTestsPath=${runner}`,
-          ...(restricted ? [] : ["--disable-workspace-trust", `--remote-debugging-port=${port}`]),
-        ], { ...process.env, HSON_PILOT_RESULT: receipt, HSON_PILOT_WORKSPACE: workspace,
-          HSON_PILOT_RESTRICTED: restricted ? "1" : "0", HSON_PILOT_INSTALLED: installedPath, HSON_PILOT_VERSION: manifest.version, HSON_PILOT_APP_PORT: String(appPort) });
-        const evidence = JSON.parse(await readFile(receipt, "utf8"));
-        assert.deepEqual(evidence, { workspace, restricted, path: installedPath, version: manifest.version,
-          diagnostic: join(workspace, "authoring.ts"), mixedScratchpad: true, ...(restricted ? { blocked: true, processWitnesses: "absent" } : { corrected: true, accepted: true, undo: true, hostedRequest: true, lastGoodAfterFailedBuild: true }) });
-        result.profiles.push({ profile, installerPid, workbenchPid, evidence });
-        if (colors) result.profiles.at(-1).paints = JSON.parse(await readFile(join(workspace, "binding-color-report.json"), "utf8"));
-      } finally {
-        monitor?.stop(); colors?.stop();
-        await Promise.all([monitor?.done, colors?.done]);
-      }
+      const workbenchPid = await runEditorWorkbench({
+        root: temp, workspace, user, extensions, development: driver, tests: runner,
+        trusted: !restricted, ui: true, colors: !restricted, timeout: 90000,
+        env: { HSON_PILOT_RESULT: receipt, HSON_PILOT_WORKSPACE: workspace, HSON_PILOT_RESTRICTED: restricted ? "1" : "0",
+          HSON_PILOT_INSTALLED: installedPath, HSON_PILOT_VERSION: manifest.version, HSON_PILOT_APP_PORT: String(appPort) },
+      });
+      const evidence = JSON.parse(await readFile(receipt, "utf8"));
+      assert.deepEqual(evidence, { workspace, restricted, path: installedPath, version: manifest.version,
+          diagnostic: join(workspace, "authoring.ts"), mixedScratchpad: true, ...(restricted ? { blocked: true, processWitnesses: "absent", accepted: true, undo: true, redo: true } : { corrected: true, accepted: true, undo: true, redo: true, hostedRequest: true, lastGoodAfterFailedBuild: true }) });
+      result.profiles.push({ profile, installerPid, workbenchPid, evidence });
+      if (!restricted) result.profiles.at(-1).paints = JSON.parse(await readFile(join(workspace, "binding-color-report.json"), "utf8"));
     }
     assert.equal(sha256(await readFile(archive)), vsixSha256, "VSIX changed during qualification");
   } finally {
     await rm(temp, { recursive: true, force: true, maxRetries: 5 });
-    for (const [name, handle] of handlers) process.removeListener(name, handle);
   }
   console.log(JSON.stringify({ ...result, status: "passed", profilesRemoved: true }));
-}
+});

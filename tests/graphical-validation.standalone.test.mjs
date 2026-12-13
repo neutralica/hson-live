@@ -3,21 +3,19 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { focusWorkbench } from "../editors/vscode-hson/tests/integration/appearance-driver.mjs";
+import { assertWorkbenchTitle, rendererEndpoint, selectWorkbench } from "../editors/vscode-hson/tests/integration/workbench-renderer.mjs";
 import { assertSchemaAndPartsCompletion } from "../editors/vscode-hson/tests/integration/completion.mjs";
 
-test("renderer focus requests stay on the chosen workbench and avoid redundant activation", async () => {
-  const actions = [];
-  const send = async (...args) => { actions.push(args); };
-  const evaluate = current => async (expression, session) => {
-    assert.equal(expression, "document.hasFocus()");
-    assert.equal(session, "owned");
-    return current;
-  };
-  await focusWorkbench(send, evaluate(true), "owned");
-  assert.deepEqual(actions, []);
-  await focusWorkbench(send, evaluate(false), "owned");
-  assert.deepEqual(actions, [["Page.bringToFront", {}, "owned"]]);
+test("renderer identity fails closed for another endpoint, window or nonce", () => {
+  const own = "ws://127.0.0.1:4000/devtools/browser/11-22";
+  assert.equal(rendererEndpoint("DevTools listening on " + own + "\n"), own);
+  assert.equal(rendererEndpoint("DevTools listening on ws://0.0.0.0:4000/devtools/browser/11-22"), undefined);
+  assert.equal(rendererEndpoint("ws://127.0.0.1:4000/devtools/browser/11-22"), undefined);
+  const workbench = { type: "page", url: "vscode-file://vscode-app/vs/code/electron-browser/workbench/workbench.html" };
+  assert.equal(selectWorkbench([{ type: "iframe", url: workbench.url }, workbench]), workbench);
+  assert.throws(() => selectWorkbench([workbench, { ...workbench, targetId: "second" }]));
+  assert.doesNotThrow(() => assertWorkbenchTitle("private-run-1", "private-run-1"));
+  assert.throws(() => assertWorkbenchTitle("private-run-2", "private-run-1"));
 });
 
 test("shared Schema and Part evidence requires both witnesses from the trusted development extension", async context => {
