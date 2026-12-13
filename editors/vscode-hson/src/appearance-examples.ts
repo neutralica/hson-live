@@ -40,7 +40,9 @@ export function buildAppearanceExamples(grammar: IGrammar) {
     const invalid = produce_document_diagnostics({...document, mixedScratchpad: true}).length > 0;
     const spans = cache.getConstructs(grammar, {...document, languageId: 'hson', uri, fileName: 'sample.hson', version: 1});
     cache.clear();
-    for (const {construct, context} of spans) {
+    for (const span of spans) {
+      const { context } = span;
+      const construct = span.foregroundFrom ?? span.construct;
       if (invalid !== (construct === 'invalid.character')) continue;
       const example = {text, context, spans};
       const key = construct + '/' + context;

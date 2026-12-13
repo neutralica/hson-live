@@ -3,7 +3,7 @@ import { is_ordered_projected_object, ordered_projected_value_equal, type Ordere
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import type { HsonNode, Primitive } from "../../core/types.js";
-import { parse_authored_query, type AuthoredQuery, type AuthoredQueryLocal, type AuthoredQueryOperand, type QueryLexicalReference, type QueryResult as AuthoredQueryResult } from "../../internal/authored-queries.js";
+import { parse_authored_query, query_iterator_slot, type AuthoredQuery, type AuthoredQueryLocal, type AuthoredQueryOperand, type QueryLexicalReference, type QueryResult as AuthoredQueryResult } from "../../internal/authored-queries.js";
 import { is_maintained_definition_name, type AuthoredPathPart, type AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LivePath, LivePathPart } from "../../types/livemap.types.js";
 import { hson_data_from_value, hson_data_value, type HsonDataValue } from "../data/hson-data.js";
@@ -165,7 +165,8 @@ function evaluate_declaration(plan: DeclaredQueryPlan, name: string,
   const array = lexical(result.source);
   if (!Array.isArray(array)) throw new TypeError(`Query ${name} pick requires an array.`);
   const scalar = (binding: string, item: OrderedProjectedValue, index: number): Primitive => {
-    const value = binding === result.index ? index : binding === result.member ? item : locals.get(binding);
+    const slot = query_iterator_slot(binding, result.member, result.index);
+    const value = slot === "index" ? index : slot === "member" ? item : locals.get(binding);
     if (value === undefined || value !== null && typeof value === "object") {
       throw new TypeError(`Query ${name} predicate binding ${binding} requires scalar Data.`);
     }

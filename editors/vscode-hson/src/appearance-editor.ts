@@ -598,9 +598,10 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         const saved = localRecipe(paletteById(this.saved, this.palette), id, context, this.mode).color;
         const sample = this.examples?.(id, context);
         const example = sample && {text: sample.text, colors: sample.spans.map(span => {
-          const affected = span.construct === id && span.context === sample.context;
+          const owner = span.foregroundFrom ?? span.construct;
+          const affected = owner === id && span.context === sample.context;
           return {range: span.range, affected,
-            color: (affected ? resolved : resolve(span.construct, span.context)).color};
+            color: (affected ? resolved : resolve(owner, span.context)).color};
         })};
         return { context, color, resolved, changed: signature(color) !== signature(saved), example };
       });

@@ -2,9 +2,9 @@ import * as vscode from 'vscode';
 import type { IGrammar } from 'vscode-textmate';
 import { AppearanceSpanCache } from './appearance-spans.js';
 import { initialAppearance, legacyForeground, roleCatalog, type AppearanceState, type Family } from './appearance-model.js';
-import { constructs, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
+import { constructContext, constructs, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
 import { initialPaletteState, paletteById, resolveConstruct, type Mode, type PaletteState } from './construct-palette.js';
-import type { ScratchpadContext } from './scratchpads.js';
+import { mixedScratchpadScheme, type ScratchpadContext } from './scratchpads.js';
 
 export type SavedAppearance = PaletteState | AppearanceState;
 const native = initialPaletteState();
@@ -16,6 +16,16 @@ export function currentMode(): Mode {
 function renderColor(color: string | undefined): vscode.DecorationRenderOptions {
   return {color, rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed};
 }
+
+type AppearancePaint = Readonly<{
+  range: { start: number; end: number };
+  label: string;
+  context: Context;
+  color?: string;
+  foregroundFrom?: string;
+  nativeBrackets?: boolean;
+}>;
+const contextLabels: Record<Context, string> = { base: 'Base', document: 'Document', data: 'Data' };
 
 /** The controller owns saved settings. Working colors apply only to the mixed preview. */
 export class AppearanceRenderer implements vscode.Disposable {
@@ -30,6 +40,11 @@ export class AppearanceRenderer implements vscode.Disposable {
     private readonly scratchpad: (document: vscode.TextDocument) => ScratchpadContext | undefined = () => undefined,
     private readonly family: (document: vscode.TextDocument) => Family = () => 'all') {
     this.subscriptions = [
+      vscode.languages.registerHoverProvider([
+        { language: 'hson', scheme: mixedScratchpadScheme },
+        { language: 'hson', scheme: 'untitled' },
+        { language: 'typescript', scheme: 'untitled' },
+      ], { provideHover: (document, position, cancellation) => this.hover(document, position, cancellation) }),
       vscode.window.onDidChangeVisibleTextEditors(() => { void this.refresh(); }),
       vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length) void this.refresh(event.document); }),
       vscode.workspace.onDidCloseTextDocument(document => this.cache.forget(document.uri.toString())),
@@ -49,64 +64,87 @@ export class AppearanceRenderer implements vscode.Disposable {
     }
   }
 
+  private *paints(document: vscode.TextDocument, grammar: IGrammar, offset?: number): Generator<AppearancePaint, void> {
+    const scratchpad = this.scratchpad(document);
+    const retained = scratchpad?.example !== 'Mixed' ? scratchpad : undefined;
+    const preview = scratchpad?.example === 'Mixed' ? this.preview : undefined;
+    const state = preview?.state ?? this.saved();
+    const mode = preview?.mode ?? retained?.mode ?? currentMode();
+    const pinned = retained?.target.startsWith('palette:') ? retained.target.slice(8) : undefined;
+    const nativeBrackets = vscode.workspace.getConfiguration('editor', document).get('bracketPairColorization.enabled', true);
+    const description = { uri: document.uri.toString(), fileName: document.fileName, languageId: document.languageId,
+      version: document.version, text: document.getText() };
+    const family = retained?.family ?? this.family(document);
+    const contains = ({start, end}: AppearancePaint['range']) => offset === undefined || start <= offset && offset < end;
+
+    if ('version' in state) {
+      const palette = paletteById(state, preview?.palette ?? pinned ?? state.active);
+      const resolved = new Map<string, string | undefined>();
+      for (const span of this.cache.getConstructs(grammar, description, family)) {
+        if (!contains(span.range)) continue;
+        const definition: ConstructDefinition = constructs[span.construct];
+        const owner: Construct = span.foregroundFrom ?? span.construct;
+        const context = constructContext(owner, span.context);
+        const bracket = nativeBrackets && definition.nativeBrackets === true;
+        const key = owner + '/' + context;
+        if (!bracket && !resolved.has(key)) resolved.set(key, resolveConstruct(palette, owner, context, mode).color);
+        yield { range: span.range, label: definition.label, context, color: bracket ? undefined : resolved.get(key),
+          nativeBrackets: bracket, foregroundFrom: span.foregroundFrom && constructs[span.foregroundFrom].label };
+      }
+    } else {
+      const selected = preview?.palette || pinned;
+      const predecessor = selected ? { ...initialAppearance(), palettes: state.palettes, assignments: {all: selected} } : state;
+      for (const span of this.cache.get(grammar, description, family)) {
+        if (!contains(span.range)) continue;
+        const definition = roleCatalog[span.role];
+        const bracket = nativeBrackets && definition?.nativeBrackets === true;
+        yield { range: span.range, label: span.construct ? constructs[span.construct].label : definition?.label ?? span.role,
+          context: span.family === 'all' ? 'base' : span.family, nativeBrackets: bracket,
+          foregroundFrom: span.foregroundFrom && constructs[span.foregroundFrom].label,
+          color: bracket ? undefined : legacyForeground(predecessor, span.family, span.role, mode) };
+      }
+    }
+  }
+
+  private async hover(document: vscode.TextDocument, position: vscode.Position, cancellation: vscode.CancellationToken): Promise<vscode.Hover | undefined> {
+    if (!this.scratchpad(document)) return;
+    const version = document.version;
+    const grammar = await this.grammar;
+    if (this.disposed || cancellation.isCancellationRequested || document.isClosed || document.version !== version) return;
+    const paint = this.paints(document, grammar, document.offsetAt(position)).next().value;
+    if (!paint) return;
+    const foreground = paint.color ?? (paint.nativeBrackets ? 'VS Code bracket colors' : 'VS Code theme');
+    const details = new vscode.MarkdownString();
+    details.appendMarkdown('**');
+    details.appendText(paint.label);
+    details.appendMarkdown('** · ');
+    details.appendText(contextLabels[paint.context] + ' · ' + foreground);
+    if (paint.foregroundFrom) {
+      details.appendMarkdown('  \n');
+      details.appendText('Binding color from ' + paint.foregroundFrom);
+    }
+    return new vscode.Hover(details, new vscode.Range(document.positionAt(paint.range.start), document.positionAt(paint.range.end)));
+  }
+
   async refresh(changed?: vscode.TextDocument): Promise<void> {
     const grammar = await this.grammar;
     if (this.disposed) return;
-    const themeMode = currentMode();
-    const saved = this.saved();
     const used = new Set<string>();
     for (const editor of vscode.window.visibleTextEditors) {
       const document = editor.document;
       if (changed !== undefined && changed !== document || document.isClosed
         || !['hson', 'markdown', 'typescript', 'typescriptreact'].includes(document.languageId)) continue;
-      const scratchpad = this.scratchpad(document);
-      const retained = scratchpad?.example !== 'Mixed' ? scratchpad : undefined;
-      const preview = scratchpad?.example === 'Mixed' ? this.preview : undefined;
-      const state = preview?.state ?? saved;
-      const mode = preview?.mode ?? retained?.mode ?? themeMode;
-      const pinned = retained?.target.startsWith('palette:') ? retained.target.slice(8) : undefined;
-      const nativeBrackets = vscode.workspace.getConfiguration('editor', document).get('bracketPairColorization.enabled', true);
       const ranges = new Map<string, vscode.Range[]>();
-      const styles = new Map<string, vscode.DecorationRenderOptions>();
-      const description = { uri: document.uri.toString(), fileName: document.fileName, languageId: document.languageId,
-        version: document.version, text: document.getText() };
-      const family = retained?.family ?? this.family(document);
-      const add = (range: {start: number; end: number}, style: vscode.DecorationRenderOptions) => {
-        if (!style.color) return;
-        const key = JSON.stringify(style);
-        styles.set(key, style);
-        const group = ranges.get(key) ?? [];
+      for (const { range, color } of this.paints(document, grammar)) {
+        if (color === undefined) continue;
+        const group = ranges.get(color) ?? [];
         group.push(new vscode.Range(document.positionAt(range.start), document.positionAt(range.end)));
-        ranges.set(key, group);
-        used.add(key);
-      };
-      if ('version' in state) {
-        const palette = paletteById(state, preview?.palette ?? pinned ?? state.active);
-        if (palette) {
-          const resolved = new Map<string, vscode.DecorationRenderOptions>();
-          const get = (id: Construct, context: Context) => {
-            const key = id + '/' + context;
-            const old = resolved.get(key);
-            if (old) return old;
-            const view = resolveConstruct(palette, id, context, mode);
-            const options = renderColor(view.color);
-            resolved.set(key, options);
-            return options;
-          };
-          for (const span of this.cache.getConstructs(grammar, description, family)) {
-            const definition: ConstructDefinition = constructs[span.construct];
-            if (!nativeBrackets || !definition.nativeBrackets) add(span.range, get(span.construct, span.context));
-          }
-        }
-      } else {
-        const selected = preview?.palette || pinned;
-        const predecessor = selected ? { ...initialAppearance(), palettes: state.palettes, assignments: {all: selected} } : state;
-        for (const span of this.cache.get(grammar, description, family)) {
-          if (nativeBrackets && roleCatalog[span.role]?.nativeBrackets) continue;
-          add(span.range, renderColor(legacyForeground(predecessor, span.family, span.role, mode)));
-        }
+        ranges.set(color, group);
+        used.add(color);
       }
-      for (const [key, style] of styles) if (!this.decorations.has(key)) this.decorations.set(key, vscode.window.createTextEditorDecorationType(style));
+      for (const color of ranges.keys()) if (!this.decorations.has(color)) {
+        this.decorations.set(color, vscode.window.createTextEditorDecorationType(renderColor(color)));
+      }
       for (const [key, group] of ranges) editor.setDecorations(this.decorations.get(key)!, group);
       for (const key of this.applied.get(editor) ?? []) if (!ranges.has(key)) {
         const type = this.decorations.get(key);

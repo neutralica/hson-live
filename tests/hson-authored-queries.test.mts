@@ -201,3 +201,19 @@ test("Locus accepts private Query-only admission and later source-only writes wi
   assert.throws(() => inspection.names(), /Disposed Locus/);
   assert.throws(() => inspection.read("presentation/activeSlide"), /Disposed Locus/);
 });
+
+test("Query authoring evidence follows the runtime scopes without changing admission", () => {
+  const query = '<hson:query data:items=?{data «items»} num:target=?{data «target»} <pick for::items=^{items} where={items IS target}>>';
+  const evidence = (text: string) => observe_authored_query(text, "construct")
+    .filter(span => span.role === "read" || span.role === "local").map(span => [text.slice(span.start, span.end), span.binding]);
+  assert.deepEqual(evidence(query), [["^{items}", "binding"], ["items", "iterationName"], ["target", "binding"]]);
+  const map = hsonLiveMap.create({ data: { json: { items: ["first", "second"], target: 1 } },
+    picks: { queries: { selected: Hson.query`<hson:query data:items=?{data «items»} num:target=?{data «target»} <pick for::items=^{items} where={items IS target}>>` } } });
+  assert.equal(map.queries.read("picks/selected")?.scalar(), "second");
+  const unresolved = query.replace("items IS", "unknown IS");
+  assert.deepEqual(evidence(unresolved), [["^{items}", "binding"], ["unknown", undefined], ["target", "binding"]]);
+  assert.throws(() => parse_authored_query(unresolved), /Unknown Query predicate binding/);
+  const selfReference = '<hson:query data:items=^{items} ^{items}>';
+  assert.deepEqual(evidence(selfReference), [["^{items}", undefined]]);
+  assert.throws(() => parse_authored_query(selfReference), /previously bound local/);
+});

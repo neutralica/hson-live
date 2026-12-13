@@ -18,7 +18,8 @@ export type QueryResult<T> = Readonly<
 >;
 export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<AuthoredQueryOperand>[]; result: QueryResult<AuthoredQueryOperand> }>;
 
-export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "read"; start: number; end: number }>;
+type QueryBindingOrigin = "binding" | "iterationName";
+export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "read"; start: number; end: number; binding?: QueryBindingOrigin }>;
 
 export function observe_authored_query(source: string, detail: "authoring" | "construct" = "authoring"): readonly AuthoredQuerySpan[] {
   if (source.length > 128_000) return [];
@@ -27,11 +28,11 @@ export function observe_authored_query(source: string, detail: "authoring" | "co
     && (head.kind !== "incomplete" || !QUERY_DECLARATION.startsWith(head.name))) return [];
   const spans: AuthoredQuerySpan[] = [{ role: "head", ...head.nameRange }];
   if (head.kind === "recognized") {
-    try { parse_body(source, span => spans.push(span)); }
+    try { parse_body(source, span => spans.push(span), detail === "construct"); }
     catch { /* Literal prefixes remain available in an incomplete Query. */ }
   }
   if (detail === "construct") return spans.sort((left, right) => left.start - right.start);
-  return spans.flatMap((span): AuthoredQuerySpan[] => {
+  return spans.flatMap(({ binding: _binding, ...span }): AuthoredQuerySpan[] => {
     if (span.role === "read") return [{ ...span, role: "local" }];
     if (span.role === "operation") return [{ ...span, role: "operator" }];
     return span.role === "head" || span.role === "operator" || span.role === "local" || span.role === "reference" ? [span] : [];
@@ -42,7 +43,12 @@ export function parse_authored_query(source: string): AuthoredQuery {
   return dispatch_hson_declaration(recognize_hson_declaration(source), { [QUERY_DECLARATION]: text => parse_body(text) }, QUERY_DECLARATION);
 }
 
-function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void): AuthoredQuery {
+/** Predicate aliases shadow the header scope, including the array's own local name. */
+export function query_iterator_slot(name: string, member: string | undefined, index: string | undefined): "index" | "member" | undefined {
+  return name === index ? "index" : name === member ? "member" : undefined;
+}
+
+function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void, constructEvidence = false): AuthoredQuery {
   const cursor = hson_lexical_cursor(source);
   const fail = (message: string, position = cursor.position()): never => _throw_transform_err(
     message, "Hson.query", undefined, undefined, {
@@ -85,8 +91,16 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void)
     const local = scan_part_reference(source, at);
     if (local?.namespace === "local" && !local.optional && declared.has(local.name)) {
       advance(local.end);
-      observe?.({ role: "read", start: at, end: local.end });
+      observe?.({ role: "read", start: at, end: local.end, binding: "binding" });
       return { kind: "local", name: local.name, path: local.path };
+    }
+    if (constructEvidence && observe && source.startsWith("^{", at)) {
+      const unfinished = local ?? scan_part_reference(source, at, true);
+      if (unfinished) {
+        const binding = !unfinished.optional && declared.has(unfinished.name)
+          && unfinished.reference.length > unfinished.name.length ? "binding" : undefined;
+        observe({ role: "read", start: at, end: unfinished.end, binding });
+      }
     }
     return fail("Expected a maintained reference or a previously bound local.");
   };
@@ -129,10 +143,14 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void)
     const predicate_name = () => {
       const position = cursor.position();
       const value = name();
-      if (!is_part_parameter_name(value) || !declared.has(value) && iterator.value !== value && iterator.index !== value) {
+      const binding = query_iterator_slot(value, iterator.value, iterator.index) !== undefined ? "iterationName"
+        : declared.has(value) ? "binding" : undefined;
+      if (!is_part_parameter_name(value) || binding === undefined && !constructEvidence) {
         fail(`Unknown Query predicate binding ${JSON.stringify(value)}.`, position);
       }
-      observe?.({ role: "local", start: position.index, end: cursor.offset() });
+      // A missing binding leaves this name uncolored by a declaration. The
+      // fixed predicate syntax still provides evidence for the other operand.
+      observe?.({ role: "local", start: position.index, end: cursor.offset(), binding });
       return value;
     };
     const left = predicate_name();

@@ -21,7 +21,7 @@ import { event_token_type, schema_token_classification, hsonTypeForScope, hsonMo
 import { binding_highlights, overlay_binding_highlights, type BindingSnapshot } from "./binding-intelligence.js";
 
 export { hsonTokenScopes } from "./appearance-internals.js";
-export type HsonHighlight = Readonly<{ range: HostSourceRange; type: HsonTokenType; scannerName?: true; uncertainText?: true; construct?: Construct; context?: Context; scopes: readonly string[]; modifiers: readonly string[] }>;
+export type HsonHighlight = Readonly<{ range: HostSourceRange; type: HsonTokenType; scannerName?: true; uncertainText?: true; construct?: Construct; foregroundFrom?: Construct; queryBinding?: true; context?: Context; scopes: readonly string[]; modifiers: readonly string[] }>;
 
 let wasm: Promise<void> | undefined;
 export async function load_hson_grammar(extensionRoot: string): Promise<IGrammar> {
@@ -263,26 +263,31 @@ const queryRoles = {
 
 function query_highlights(body: string, prefixLength: number): readonly HsonHighlight[] {
   const { raw, boundaries } = raw_hson_template_literal(body, { start: 0, end: prefixLength });
-  return observe_authored_query(raw, "construct").flatMap(({ role, start, end }) => {
+  return observe_authored_query(raw, "construct").flatMap(({ role, start, end, binding }) => {
     if (role === "reference") return [];
+    const foregroundFrom = binding === undefined ? undefined : queryRoles[binding];
     if (role === "head") return declarationPieces(raw, boundaries, start, end, "hsonKeyword", "hsonKeyword", "query.head");
     const a = boundaries[start], b = boundaries[end];
     if (a === undefined || b === undefined) return [];
     if (role === "read") {
       const tokens: HsonHighlight[] = [];
-      scan_part_reference(raw, start, false, (segment, from, to) => {
+      scan_part_reference(raw, start, true, (segment, from, to) => {
         const construct: Construct = segment === "sigil" ? "reference.local.marker"
           : segment === "root" ? "reference.local.content"
           : segment === "punctuation" || segment === "close" ? reference_punctuation(raw[from]!)
           : "reference.member";
         const range = { start: boundaries[from]!, end: boundaries[to]! };
-        tokens.push({ range, type: "hsonProperty", construct, scopes: [], modifiers: [] });
+        for (const piece of physical_line_ranges(body, range)) {
+          tokens.push({ range: piece, type: "hsonProperty", construct, scopes: [], modifiers: [],
+            ...(segment === "root" ? { queryBinding: true, foregroundFrom } : {}) });
+        }
       });
       return tokens;
     }
     const type: HsonTokenType = role === "operator" || role === "operation" ? "hsonOperator"
       : role === "predicate" ? "hsonString" : role === "kind" ? "hsonReceiving" : "hsonProperty";
-    return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, construct: queryRoles[role], scopes: [], modifiers: [] }));
+    return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, construct: queryRoles[role], scopes: [], modifiers: [],
+      ...(role === "local" || role === "binding" || role === "iterationName" ? { queryBinding: true, foregroundFrom } : {}) }));
   });
 }
 

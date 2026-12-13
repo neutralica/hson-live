@@ -3,6 +3,7 @@ import { embedded_binding_highlights, hson_literal_highlights, raw_regional_high
 import { HsonBindingCache, binding_highlights, overlay_binding_highlights, type BindingDocument, type BindingSnapshot } from "./binding-intelligence.js";
 import { cachedRawRegions } from "./raw-regions.js";
 import { isConstruct, type Construct, type Context } from "./appearance-constructs.js";
+import { legacyOrigins } from "./appearance-legacy-origins.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 
 import { roleCatalog, type Family } from "./appearance-model.js";
@@ -11,7 +12,7 @@ export { appearanceColor } from "./appearance-model.js";
 export const appearanceRoles = Object.keys(roleCatalog);
 export type AppearanceRole = string;
 export type AppearanceColors = Record<string,string>;
-export type AppearanceSpan = Readonly<{role: string; family: Family; range: {start:number;end:number}}>;
+export type AppearanceSpan = Readonly<{role: string; family: Family; range: {start:number;end:number}; construct?: Construct; foregroundFrom?: Construct}>;
 export function isAppearanceRole(value: unknown): value is string {return typeof value === 'string' && Object.hasOwn(roleCatalog,value);}
 function roleFor(token: HsonHighlight): string | undefined {
   if (token.type === 'hsonDeclaration') return 'part.declaration';
@@ -33,21 +34,29 @@ export class AppearanceSpanCache {
     const previous = this.entries.get(document.uri);
     if (previous?.snapshot === snapshot && previous.family === family) return previous.spans;
     const { text, languageId } = document;
+    const legacyTokens = (source: string) => {
+      const lexical = hson_literal_highlights(grammar, source);
+      if (!source.includes("hson:query")) return lexical;
+      return overlay_binding_highlights(lexical, regionalTokens(grammar, source, family).filter(token => token.queryBinding));
+    };
     let lexical: readonly HsonHighlight[] = [];
-    if (languageId === "hson") lexical = hson_literal_highlights(grammar, text);
+    if (languageId === "hson") lexical = legacyTokens(text);
     else if (languageId === "markdown") lexical = markdown_hson_fence_regions(text).flatMap(({ bodyRange }) =>
-      hson_literal_highlights(grammar, text.slice(bodyRange.start, bodyRange.end)).map(token => ({ ...token,
+      legacyTokens(text.slice(bodyRange.start, bodyRange.end)).map(token => ({ ...token,
         range: { start: token.range.start + bodyRange.start, end: token.range.end + bodyRange.start } })));
     const typescript = languageId === "typescript" || languageId === "typescriptreact";
     const tokens = typescript ? embedded_binding_highlights(grammar, snapshot)
       : overlay_binding_highlights(lexical, binding_highlights(snapshot));
     const regions = [...snapshot.tags?.sources ?? [], ...snapshot.tags?.interpolated ?? [], ...snapshot.tags?.incompleteSchemas ?? []];
-    const spans = tokens.flatMap(token => {
-      const role = roleFor(token);
+    const spans: AppearanceSpan[] = tokens.flatMap(token => {
+      const construct = token.queryBinding ? token.construct : undefined;
+      const foregroundFrom = token.foregroundFrom;
+      const role = construct ? legacyOrigins[foregroundFrom ?? construct].preferred : roleFor(token);
       const region = regions.filter(source => source.bodyRange.start <= token.range.start && source.bodyRange.end >= token.range.end)
         .sort((a,b)=>(a.bodyRange.end-a.bodyRange.start)-(b.bodyRange.end-b.bodyRange.start))[0];
       const selected: Family = region?.authoringKind === 'document' ? 'document' : region?.authoringKind === 'data' || region?.authoringKind === 'schema' ? 'data' : family;
-      return role ? [{ role, range: token.range, family: selected }] : [];
+      const queryFamily = token.context === "base" ? "all" : token.context;
+      return role ? [{ role, range: token.range, family: (construct && queryFamily) || selected, construct, foregroundFrom }] : [];
     });
     this.entries.set(document.uri, { snapshot, family, spans });
     if (this.entries.size > 8) this.entries.delete(this.entries.keys().next().value!);
@@ -70,10 +79,12 @@ export class AppearanceSpanCache {
       const construct = constructFor(token, text);
       if (!construct) continue;
       const context = token.context ?? "base";
+      const { foregroundFrom } = token;
       const previous = spans.at(-1);
-      if (previous?.construct === construct && previous.context === context && previous.range.end === token.range.start) {
-        spans[spans.length - 1] = { construct, context, range: { start: previous.range.start, end: token.range.end } };
-      } else spans.push({ construct, context, range: token.range });
+      if (previous?.construct === construct && previous.context === context && previous.foregroundFrom === foregroundFrom
+        && previous.range.end === token.range.start) {
+        spans[spans.length - 1] = { ...previous, range: { start: previous.range.start, end: token.range.end } };
+      } else spans.push({ construct, context, range: token.range, ...(foregroundFrom === undefined ? {} : { foregroundFrom }) });
     }
     this.constructs.set(document.uri, { snapshot, family, spans });
     if (this.constructs.size > 8) this.constructs.delete(this.constructs.keys().next().value!);
@@ -85,6 +96,7 @@ export class AppearanceSpanCache {
 
 export type ConstructSpan = Readonly<{
   construct: Construct;
+  foregroundFrom?: Construct;
   context: Context;
   range: { start: number; end: number };
 }>;

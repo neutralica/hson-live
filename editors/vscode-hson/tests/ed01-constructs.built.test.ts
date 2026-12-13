@@ -117,3 +117,55 @@ test("mixed Scratchpad classifies bounded regions, without reclassifying dual-va
   assert.equal(escape.precision, "exact");
   assert.equal(scratchpadCompletions('"ref <hson:"', 10).length, 0);
 });
+
+test("Query reads map to visible declaration colors without taking over reference punctuation", async () => {
+  const grammar = await load_hson_grammar(resolve(__dirname, ".."));
+  const cache = new AppearanceSpanCache();
+  const shadowed = '<hson:query data:rows=?{list} num:target=?{state}\r\n<pick for::rows=^{rows.items[0]} where={rows IS target}>>';
+  const unresolved = '<hson:query data:rows=?{list} <pick for:row=^{rows} where={target IS row}>>';
+  const initializer = '<hson:query data:rows=^{rows} ^{rows}>';
+  const explicit = '<hson:query data:rows=?{list} ^{rows.items}>';
+  const unfinished = '<hson:query data:rows=?{list} ^{rows.';
+  const unknownRoot = '<hson:query ^{unknown';
+  const bodyWithRanges = (body: string, languageId: 'hson' | 'typescript' | 'markdown') => {
+    const text = languageId === 'typescript' ? 'import { Hson } from "hson-live";\r\nconst query = Hson.query`' + body + '`;'
+      : languageId === 'markdown' ? '```hson\r\n' + body + '\r\n```'
+      : ['// 😀 comment', '<p "Literal ^{rows}"/>', body].join('\r\n');
+    const document = { text, languageId, uri: 'untitled:' + languageId, fileName: '/look.' + (languageId === 'typescript' ? 'ts' : languageId), version: 1 };
+    return { text, spans: cache.getConstructs(grammar, document), legacy: cache.get(grammar, document) };
+  };
+  const check = (input: ReturnType<typeof bodyWithRanges>, part: string, startInPart: number, length: number,
+    construct: Construct, foregroundFrom?: Construct) => {
+    const start = input.text.indexOf(part) + startInPart;
+    assert.ok(start >= startInPart, part);
+    const end = start + length;
+    const span = input.spans.find(span => span.range.start <= start && span.range.end >= end);
+    assert.deepEqual(span && [span.construct, span.foregroundFrom, span.context], [construct, foregroundFrom, 'base'], JSON.stringify({language: input.text.slice(0, 46), part, span}));
+    return { start, end };
+  };
+  for (const language of ['typescript', 'hson', 'markdown'] as const) {
+    const input = bodyWithRanges(shadowed, language);
+    check(input, 'data:rows', 5, 4, 'query.binding');
+    check(input, '::rows=', 2, 4, 'iteration.name');
+    const explicitRoot = check(input, '^{rows.items[0]}', 2, 4, 'reference.local.content', 'query.binding');
+    const bareRoot = check(input, '{rows IS', 1, 4, 'reference.local.content', 'iteration.name');
+    check(input, 'IS target', 3, 6, 'reference.local.content', 'query.binding');
+    check(input, '^{rows.items[0]}', 0, 1, 'reference.local.marker');
+    check(input, '^{rows.items[0]}', 1, 1, 'reference.braces');
+    check(input, '.items', 0, 1, 'reference.separator');
+    check(input, '.items', 1, 5, 'reference.member');
+    check(input, '[0]}', 0, 1, 'reference.selector');
+    check(input, '[0]}', 3, 1, 'reference.braces');
+    assert.equal(input.legacy.find(span => span.range.start === explicitRoot.start)?.role, 'part.receivingArgument');
+    assert.equal(input.legacy.find(span => span.range.start === bareRoot.start)?.role, 'iteration.name');
+  }
+  const separate = bodyWithRanges([explicit, unresolved, initializer, unfinished].join('\r\n'), 'hson');
+  check(separate, '^{rows.items}', 2, 4, 'reference.local.content', 'query.binding');
+  check(separate, '{target IS', 1, 6, 'reference.local.content');
+  check(separate, 'IS row}', 3, 3, 'reference.local.content', 'iteration.name');
+  check(separate, '^{rows} ^{rows}', 2, 4, 'reference.local.content');
+  const end = bodyWithRanges(unfinished, 'hson');
+  check(end, '^{rows.', 2, 4, 'reference.local.content', 'query.binding');
+  check(bodyWithRanges(unknownRoot, 'hson'), '^{unknown', 2, 7, 'reference.local.content');
+  assert.ok(separate.spans.every(span => span.range.start < span.range.end));
+});
