@@ -10,11 +10,11 @@ export function ordinaryApplication(locusPolicy, authorizeAction) {
     controls: { parts: {
       confirm: {
         document: '<button hson:part id="confirm" type="submit" event:confirm "Confirm"/>',
-        events: { confirm: '<hson:event on:click host:CONFIRM preventDefault>' },
+        events: { confirm: '<hson:event on:click preventDefault {host:CONFIRM}>' },
       },
       print: {
         document: '<a hson:part id="print" href="/mounted/print" event:preview "Printable page"/>',
-        events: { preview: '<hson:event on:click local:PREVIEW_PRINT once preventDefault stopImmediateProp detail:str="preview-argument">' },
+        events: { preview: '<hson:event on:click once preventDefault stopImmediateProp detail:str="preview-argument" {local:PREVIEW_PRINT}>' },
       },
     }, access: "shared" },
   }, locusPolicy);

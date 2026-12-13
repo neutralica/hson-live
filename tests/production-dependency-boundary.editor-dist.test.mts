@@ -344,7 +344,7 @@ check("standalone LiveTree separates local actions, Document activation, and hos
   // The frozen public facade includes direct attachment and its native Event activation.
   const localAction = `
     tree.actions.define("run", (_context, input) => input);
-    globalThis.actionSub = tree.listen.event("<hson:event on:click local:run>");
+    globalThis.actionSub = tree.listen.event("<hson:event on:click {local:run}>");
   `;
   const facade = browser_graph("livetree-local-actions.mjs", `
     import { hsonLiveTree } from "hson-live/livetree";

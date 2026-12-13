@@ -21,7 +21,7 @@ function fixture() {
     parts: { parts: { item: {
       document: '<button hson:part @:trigger event:open "Open"/>',
       stylesheet: ':scope{color:red}',
-      events: { open: "<hson:event on:click local:OPEN>" },
+      events: { open: "<hson:event on:click {local:OPEN}>" },
     } } },
     page: { document: '<main @:row <hson-part @:left lib="parts" at="item"/> <hson-part @:right lib="parts" at="item"/>/>' },
     state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` },

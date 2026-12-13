@@ -352,7 +352,7 @@ test("the elementary counter consequence accounts for its unquidded Text replace
     tally: { access: "private", json: 0 },
     controls: { access: "private", parts: { counter: {
       document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
-      events: { increment: Hson.event`<hson:event on:click host:INCREMENT>` },
+      events: { increment: Hson.event`<hson:event on:click {host:INCREMENT}>` },
     } } },
     page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part at=controls/counter/>/>/>` },
   }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures }) });
@@ -528,7 +528,7 @@ test("anchored optional Part presence tracks Event-only demand through Data, Que
         shell: { document: '<main hson:part <header @:banner "Stable"/> <hson-part @:layout at=views/layout/>/>' },
         layout: { document: `<section hson:part data:info=${source} <hson-part @:toolbar at=views/toolbar ${argument}/>/>` },
         toolbar: { document: `<aside hson:part part:optional ${receiving} <button @:save event:save "Save"/>/>`,
-          events: { save: `<hson:event on:click host:SAVE value:num=${eventValue}>` }, css: { color: "green" } },
+          events: { save: `<hson:event on:click value:num=${eventValue} {host:SAVE}>` }, css: { color: "green" } },
       } },
       page: { document: '<hson-part @:shell at=views/shell/>' },
     });
@@ -611,7 +611,7 @@ test("an unchanged region graph still maintains exact signed-zero Event argument
     input: { json: { number: -0 } },
     parts: { parts: {
       button: { document: Hson.document`<button hson:part num:n=?{input «number»} event:inspect "Stable label"/>`,
-        events: { inspect: Hson.event`<hson:event on:click local:INSPECT value:num=^{n}>` } },
+        events: { inspect: Hson.event`<hson:event on:click value:num=^{n} {local:INSPECT}>` } },
     } },
     page: { document: Hson.document`<hson-part at=parts/button/>` },
   });

@@ -120,7 +120,7 @@ Document input accepts `events?: Readonly<Record<string, string>>`:
 const map = hsonLiveMap.create({ page: {
   document: "<main/>",
   events: {
-    shortcut: '<hson:event on:key:down local:SHORTCUT pressed:str=^{key.key}>',
+    shortcut: '<hson:event on:key:down pressed:str=^{key.key} {local:SHORTCUT}>',
   },
 } });
 map.actions.define("SHORTCUT", (ctx, args) => {

@@ -13,7 +13,7 @@ const counterPart = Hson.document`<main @:counter hson:part num:n=%{amount}
   <output id="count" "^{n}"/>
   <button type="button" id="inc" event:increment "Increment"/>
 />`;
-const increment = Hson.event`<hson:event on:click host:INCREMENT>`;
+const increment = Hson.event`<hson:event on:click {host:INCREMENT}>`;
 const documentBody = '<body <hson-part at=parts/control amount:num=?{state «value»}/>/>';
 const counter = '<html <head/> ' + documentBody + '/>';
 const badBase = '<html <head <base href="https://foreign.invalid/"/>/> ' + documentBody + '/>';

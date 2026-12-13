@@ -246,7 +246,7 @@ check("substituted discoveries remain segregated from authoritative Hson parsing
 });
 
 check("official Event tags preserve raw ranges for complete, substituted, and unfinished templates", () => {
-  const body = '\r\n<hson:event on:click local:save text:str="🧪\\u0061">\r\n';
+  const body = '\r\n<hson:event on:click text:str="🧪\\u0061" {local:save}>\r\n';
   const text = [
     'import { Hson } from "hson-live";',
     'import { Hson as authored } from "hson-live/hson";',
@@ -254,14 +254,14 @@ check("official Event tags preserve raw ranges for complete, substituted, and un
     'function shadow(authored: unknown) { authored.event`ignored`; }',
     'const object = { event: String.raw }; object.event`ignored`; other.event`ignored`;',
     'Hson.event`' + body + '`;',
-    'authored.event`<hson:event on:click host:save>`;',
-    'authored.event`<hson:event on:click local:save ${value}>`;',
+    'authored.event`<hson:event on:click {host:save}>`;',
+    'authored.event`<hson:event on:click ${value} {local:save}>`;',
     'authored.event`<hson:event on:',
   ].join("\r\n");
   const file = join(hson_event_host_fixture(resolve(import.meta.dirname, "..")), "event-discovery.mts");
   const result = discover(text, file);
   assert.deepEqual(result.sources.map(source => source.authoringKind), ["event", "event"]);
-  assert.deepEqual(bodySlices(result), [body, '<hson:event on:click host:save>']);
+  assert.deepEqual(bodySlices(result), [body, '<hson:event on:click {host:save}>']);
   const first = result.sources[0]!;
   assert.equal(text.slice(first.tagRange.start, first.tagRange.end), "Hson.event");
   assert.equal(text.slice(first.templateRange.start, first.templateRange.end), "`" + body + "`");

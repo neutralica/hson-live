@@ -805,7 +805,7 @@ tree.actions.define("PANEL_TOGGLE", ({ tree }, args) => {
 
 const result = await tree.actions.trigger("PANEL_TOGGLE", { open: true });
 const subscription = button.listen.event(`
-  <hson:event on:click local:PANEL_TOGGLE open:data={true}>
+  <hson:event on:click open:data={true} {local:PANEL_TOGGLE}>
 `);
 subscription.off();
 ```

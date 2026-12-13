@@ -422,7 +422,7 @@ check("optional Event and general Part proofs spend their shared Library prefix 
     { name: "near-limit Event", fillers: 8030, aliases: 0, wrappers: 30, errors: 2, part: true, event: true },
     { name: "only Event exhausts", fillers: 8030, aliases: 0, wrappers: 30, errors: 5, part: true, event: false },
   ];
-  const declaration = '<hson:event on:click local:go selection:data={null}>';
+  const declaration = '<hson:event on:click selection:data={null} {local:go}>';
   for (const [index, sample] of cases.entries()) {
     const { name, fillers, aliases, wrappers, errors, part, event } = sample;
     const dependency = 'import { Hson } from "hson-live";\n'

@@ -116,7 +116,7 @@ async function checkAcceptance() {
       ['', '', ''],
     ];
     for (const [operand, receiver, supplied] of cases) {
-      const event = parse_part_event(`<hson:event on:click local:CHECK ${operand}>`);
+      const event = parse_part_event(`<hson:event on:click ${operand} {local:CHECK}>`);
       const composed = expand_document_composition('page',
         () => parse_authored_document_library(`<hson-part at=components/card ${supplied}/>`),
         document_composition_options(undefined), () => ({
@@ -194,7 +194,7 @@ async function checkAcceptance() {
       ]) {}
       for (const document of ['<button hson:part event:' + name + '/>',
         '<main hson:part <button event:' + name + '/>/>']) {
-        const event = '<hson:event on:click local:CHECK>';
+        const event = '<hson:event on:click {local:CHECK}>';
         const map = hsonLiveMap.create({ components: { parts: { x: { ...part(document), events: { [name]: event } } } } });
         const invocation = map.parts.components.x.write();
         map.admit({ page: { document: invocation } });
@@ -240,7 +240,7 @@ async function checkAcceptance() {
     const parts = {
       x: part('<main hson:part str:label=%{caption?} num:n=%{step} data:rows=%{rows} <hson-part at=leaf label:str=%{caption} value:num=^{n}/> <hson-part for:row:i=^{rows} at=leaf label:str="row ^{i}: ^{row.title} (%{step})" value:num=^{row.value}/>/>'),
       leaf: { ...part('<button hson:part str:title=%{label?} num:number=%{value} title=^{title} event:inspect "^{number}"/>'),
-        events: { inspect: '<hson:event on:click local:CHECK value:num=^{number}>' } },
+        events: { inspect: '<hson:event on:click value:num=^{number} {local:CHECK}>' } },
     };
     const map = hsonLiveMap.create({ components: { parts } });
     map.admit({ page: { document: map.parts.components.x.write({ caption: 'Title', step: -0, rows: [{ title: true, value: 1.25 }, { title: null, value: -2 }] }) } });

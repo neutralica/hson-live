@@ -62,14 +62,14 @@ actions.define("three", (_context: unknown, _args: unknown, _message: unknown) =
 actions.define("legacy", () => {}, { input: { required: true } });
 const result: Promise<LocalActionResult> = actions.trigger("PANEL_TOGGLE", { open: true });
 void result;
-const authored: ListenerSub = tree.listen.event("<hson:event on:click local:PANEL_TOGGLE open:data={true}>");
+const authored: ListenerSub = tree.listen.event("<hson:event on:click open:data={true} {local:PANEL_TOGGLE}>");
 authored.off() satisfies void;
 actions.define("POINTER", (ctx, args) => {
   if (ctx.event instanceof PointerEvent) ctx.event.movementX satisfies number;
   return args;
 }, { args: { required: true } });
-tree.listen.event("<hson:event on:pointer:move local:POINTER x:num=^{pointer.clientX}>").off() satisfies void;
-tree.listen.event("<hson:event on:pointer:cancel local:POINTER id:num=^{pointer.pointerId} held:num=^{pointer.buttons}>").off() satisfies void;
+tree.listen.event("<hson:event on:pointer:move x:num=^{pointer.clientX} {local:POINTER}>").off() satisfies void;
+tree.listen.event("<hson:event on:pointer:cancel id:num=^{pointer.pointerId} held:num=^{pointer.buttons} {local:POINTER}>").off() satisfies void;
 actions.define("SHORTCUT", (ctx, args) => {
   if (ctx.event instanceof KeyboardEvent) {
     ctx.event.code satisfies string;
@@ -77,7 +77,7 @@ actions.define("SHORTCUT", (ctx, args) => {
   }
   return args;
 }, { args: { required: true } });
-tree.listen.event("<hson:event on:key:down local:SHORTCUT key:str=^{key.key} repeat:data=^{key.repeat}>").off() satisfies void;
+tree.listen.event("<hson:event on:key:down key:str=^{key.key} repeat:data=^{key.repeat} {local:SHORTCUT}>").off() satisfies void;
 // @ts-expect-error A declaration requires Hson source text.
 tree.listen.event(() => {});
 // @ts-expect-error A registered Action takes named fields.

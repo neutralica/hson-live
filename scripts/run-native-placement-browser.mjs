@@ -74,7 +74,7 @@ const counter = {
   tally: { access: "private", json: 0 },
   controls: { access: "private", parts: { counter: {
     document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
-    events: { increment: Hson.event`<hson:event on:click host:INCREMENT>` },
+    events: { increment: Hson.event`<hson:event on:click {host:INCREMENT}>` },
   } } },
   page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part at=controls/counter/>/>/>` },
 };

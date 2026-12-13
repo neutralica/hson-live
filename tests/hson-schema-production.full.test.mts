@@ -63,9 +63,9 @@ test("literal heads dispatch raw source before Data, with existing Event and tem
   assert.equal(Hson.schema`<hson:schema:data <number int min="0">>`.certify(3).scalar(), 3);
   assert.throws(() => Hson.schema`<type "data" root "any">`, TypeError);
   assert.throws(() => Hson.schema`<type "document">`, TypeError);
-  const event = Hson.event`<hson:event on:click local:RUN>`;
+  const event = Hson.event`<hson:event on:click {local:RUN}>`;
   assert.equal(recognize_hson_declaration(event).kind, "recognized");
-  assert.equal(event, "<hson:event on:click local:RUN>");
+  assert.equal(event, "<hson:event on:click {local:RUN}>");
   for (const source of [event, "<hson:schema <data>>", "<data>", "<'hson:schema:data'>",
     '<type "data" root "any">', "<hson:schema:document <any>>",
     "<hson:schema:document any any>"]) rejected(source);
@@ -347,7 +347,7 @@ test("built-in Schema definitions retain canonical text, digests and authentic h
 test("the reserved interaction Schema preserves its identity through portable reconstruction", () => {
   const incumbent = interaction_schema_internal();
   assert.equal(interaction_schema_internal(), incumbent);
-  assert.equal(hson_schema_digest(incumbent), "6d15e9fb38135f5a93c15e628ab2da75380a22771f45da6d24d02dbceb172438");
+  assert.equal(hson_schema_digest(incumbent), "743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d");
   const compiled = compiled_hson_schema_of(incumbent);
   const restored = Hson.schema.fromHson(incumbent.toHson());
   assert.deepEqual(compiled_hson_schema_of(restored).graph, compiled.graph);

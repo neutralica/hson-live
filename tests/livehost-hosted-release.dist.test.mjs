@@ -19,7 +19,7 @@ const custom = Hson.schema.fromHson('<schema "hson:schema" type "document" tag "
 const visible = marker => ({document: '<main' + marker + ' "Visible"/>', access: "shared"});
 const auth = ({requested}) => requested;
 const part = Hson.document\`<main hson:part data-p14-ignition="authored" <button type="button" event:captured "Visible"/>/>\`;
-const event = Hson.event\`<hson:event on:click host:TEST_PRIVATE_ACTION value:str="TEST_CAPTURE_SENTINEL">\`;
+const event = Hson.event\`<hson:event on:click value:str="TEST_CAPTURE_SENTINEL" {host:TEST_PRIVATE_ACTION}>\`;
 const defaultLoc = hsonLiveMap.locus.create({
   page: { document: '<hson-part at="ui/main"/>', access: "shared" },
   ui: { parts: { main: { document: part, events: {captured:event} } } },
