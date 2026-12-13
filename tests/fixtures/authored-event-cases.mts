@@ -1207,7 +1207,7 @@ async function document_event_cases() {
 async function obsolete_action_ingress_cases(): Promise<void> {
   const obsolete = /Bare Event Action destinations are obsolete/;
   const source = "<hson:event on:click host:GO>";
-  const document = { document: "<main/>" };
+  const document = { document: "<main @:subject/>" };
   assert.throws(() => Hson.event`<hson:event on:click host:GO>`, obsolete);
   assert.throws(() => hsonLiveMap.create({ page: { ...document, events: { go: source } } }), obsolete);
   assert.throws(() => hsonLiveMap.locus.create({ page: { ...document, events: { go: source } } }), obsolete);
@@ -1218,10 +1218,11 @@ async function obsolete_action_ingress_cases(): Promise<void> {
   }), obsolete);
   const map = hsonLiveMap.create({ page: document });
   assert.throws(() => map.doc.must("page").listen.event(source), obsolete);
-  assert.throws(() => map.doc.must("page").at([]).listen.event(source), obsolete);
+  assert.throws(() => map.doc.must("page").q("subject")!.listen.event(source), obsolete);
   const locus = hsonLiveMap.locus.create({ page: document });
   try {
     await assert.rejects(async () => locus.doc.must("page").listen.event(source), obsolete);
+    await assert.rejects(async () => locus.doc.must("page").q("subject")!.listen.event(source), obsolete);
   } finally { await locus.dispose(); }
 }
 
