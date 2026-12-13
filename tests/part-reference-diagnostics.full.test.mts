@@ -1961,19 +1961,25 @@ check('Event listener options complete as bare flags and diagnose structural err
   const cache = new HsonEditorCompletionCache(ts);
   const call = (header: string) => imports + 'maps.create({page:{document:"<main/>",events:{go:'
     + JSON.stringify(`<hson:event on:click ${header} {local:go}>`) + '}}});';
-  const complete = (text: string) => {
+  const flags = ['once', 'capture', 'passive', 'preventDefault', 'stopProp', 'stopImmediateProp', 'document', 'window'];
+  const edits = (text: string) => {
     const offset = text.indexOf('|'), source = text.replace('|', '');
     const { program } = inspect(source);
-    return cache.complete(file('app.ts'), source, revision, offset, program)
-      .filter(({ candidate }) => candidate.label !== "name:type=value")
-      .map(({ candidate, range }) => {
+    return cache.complete(file('app.ts'), source, revision, offset, program);
+  };
+  const complete = (text: string) => edits(text)
+    .filter(({ candidate }) => flags.includes(candidate.label))
+    .map(({ candidate, range }) => {
       assert.equal(candidate.kind, 'syntax');
       assert.equal(candidate.insertText, candidate.label);
-      return [candidate.label, source.slice(range.start, range.end)];
+      return [candidate.label, text.replace('|', '').slice(range.start, range.end)];
     });
-  };
-  const flags = ['once', 'capture', 'passive', 'preventDefault', 'stopProp', 'stopImmediateProp', 'document', 'window'];
+  const timing = (header: string) => edits(call(header))
+    .filter(({ candidate }) => candidate.label === 'debounce' || candidate.label === 'throttle')
+    .map(({ candidate }) => candidate.insertText);
   assert.deepEqual(complete(call('|')).map(entry => entry[0]), flags);
+  assert.deepEqual(timing('|'), [String.raw`debounce=\"250\"`, String.raw`throttle=\"16\"`]);
+  assert.deepEqual(timing('debounce="250" |'), []);
   assert.deepEqual(complete(call('cap|ture')), [['capture', 'capture']]);
   assert.deepEqual(complete(call('passive | document')).map(entry => entry[0]), flags.filter(flag => !['passive', 'document', 'window'].includes(flag)));
   assert.deepEqual(complete(call('doc| window')), []);
