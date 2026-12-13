@@ -584,8 +584,9 @@ const loc = hsonLiveMap.locus.create({
     const prefix = '\uFEFFimport { Hson, hson } from "hson-live";\r\nimport { parts } from "./parts.js";\r\ndeclare const dynamic: any;\r\nconst loc = hson.liveMap.locus.create({ components: { parts } });\r\nconst page = Hson.document`';
     const suffix = '`;\r\nconst untouched = "keep";';
     const fixtures = [
-      ['<hson-part lib=|/>', 'components', '<hson-part lib="components"/>'],
+      ['<hson-part lib=|/>', 'components', '<hson-part lib=components/>'],
       ['<hson-part lib=|"co"/>', 'components', '<hson-part lib="components"/>'],
+      ['<hson-part lib="components" at=|/>', 'heading', '<hson-part lib="components" at=heading/>'],
       ['<hson-part lib="components" at=|"he"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
       ['<hson-part lib="co|', 'components', '<hson-part lib="components"'],
       ['<hson-part lib="components" at="\\u0068e|ading"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
@@ -720,7 +721,7 @@ const loc = hsonLiveMap.locus.create({
     for (const [source, message, span] of [
       [valid.replace(' text="hi"', ''), /Missing Part parameter "text"/, '<hson-part lib="bits" at="scalar"'],
       [valid.replace(' text="hi"', ' text="hi" extra="x"'), /Unknown Part parameter "extra"/, 'extra'],
-      [valid.replace("%{text}", "^{missing}"), /Missing Part local declaration "missing"/, '^{missing}'],
+      [valid.replace("%{text}", "^{missing}"), /Unknown local reference "missing"/, 'missing'],
       [valid.replace("^{args}", "^{args.}"), /one whole Part reference/, "^{args.}"],
       [valid.replace("^{args}", String.raw`\u005e{args.}`), /one whole Part reference/, String.raw`\u005e{args.}`],
       [valid.replace("on:click", "on:click unknownOption"), /Unsupported authored event header item/, 'unknownOption'],
