@@ -1,6 +1,6 @@
 import { INITIAL, type IGrammar } from "vscode-textmate";
 import { hsonGrammarScopes } from "./appearance-internals.js";
-import type { StructuralDocumentEvidence, StructuralRange } from "./structural-editing.js";
+import { structural_maintained_references, type StructuralDocumentEvidence, type StructuralRange } from "./structural-editing.js";
 
 export type HsonDelimiterDepth = Readonly<{
   range: StructuralRange;
@@ -22,6 +22,12 @@ export function hson_delimiter_depths(grammar: IGrammar, evidence: StructuralDoc
     }
     pieces.push(evidence.text.slice(cursor, region.bodyRange.end));
     const body = pieces.join("");
+    const mode = region.authoringKind;
+    const maintained = mode === "query" || mode === "document"
+      ? structural_maintained_references(body, mode, region.protectedRanges.map(hole => ({
+        start: hole.start - region.bodyRange.start, end: hole.end - region.bodyRange.start,
+      }))) : [];
+    let maintainedIndex = 0;
     const stack: { close: string; index: number }[] = [];
     let state = INITIAL;
     let offset = region.bodyRange.start;
@@ -39,6 +45,10 @@ export function hson_delimiter_depths(grammar: IGrammar, evidence: StructuralDoc
         const closing = character === ">" && token.scopes.includes(scope.tagEnd)
           || (character === "»" || character === "]") && token.scopes.includes(scope.arrayEnd);
         if (!opening && !closing) continue;
+        const local = offset + token.startIndex - region.bodyRange.start;
+        while (maintainedIndex < maintained.length && maintained[maintainedIndex]!.end <= local) maintainedIndex++;
+        const operand = maintained[maintainedIndex];
+        if (operand && operand.start <= local && local < operand.end) continue;
         const range = Object.freeze({ start: offset + token.startIndex, end: offset + token.startIndex + 1 });
         if (opening) {
           stack.push({ close: character === "<" ? ">" : character === "«" ? "»" : "]", index: result.length });

@@ -121,6 +121,8 @@ const formerOwners: Readonly<Record<string, Construct>> = {
   "punctuation.attributeQuotes": "attribute.quotes",
   "event.structural": "structure.angle",
   "event.declarationClose": "structure.angle",
+  "part.sendingArgument": "argument.name",
+  "event.argument": "argument.name",
   "event.qualifier": "binding.kind",
   "event.assignment": "punctuation.assignment",
   "event.separator": "punctuation.qualifier",

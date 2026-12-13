@@ -8,16 +8,35 @@ import { produce_document_diagnostics } from "../src/document-diagnostics.js";
 import { buildAppearanceExamples } from "../src/appearance-examples.js";
 import { load_hson_grammar } from "../src/highlighting.js";
 import { resolve } from "node:path";
-import { initialAppearance, roleCatalog } from "../src/appearance-model.js";
+import { editablePalette as legacyEditablePalette, initialAppearance, roleCatalog } from "../src/appearance-model.js";
 
 export async function checkAppearanceTransitions(): Promise<void> {
-  assert.equal(constructIds.length, 76);
-  assert.equal(new Set(Object.values(constructs).map(item => item.label)).size, 76);
+  assert.equal(constructIds.length, 75);
+  assert.equal(new Set(Object.values(constructs).map(item => item.label)).size, 75);
   assert.deepEqual(Object.keys(legacyDisposition).sort(), Object.keys(roleCatalog).sort());
   const definitions: readonly ConstructDefinition[] = Object.values(constructs);
   assert.equal(definitions.filter(item => item.overrides.length === 2).length, 6);
-  assert.equal(definitions.filter(item => item.overrides.length === 1 && item.overrides[0] === "document").length, 18);
+  assert.equal(definitions.filter(item => item.overrides.length === 1 && item.overrides[0] === "document").length, 19);
   assert.equal(definitions.filter(item => item.overrides.length === 1 && item.overrides[0] === "data").length, 2);
+  const predecessor = {version: 3, active: "house", palettes: [{id:"house", name:"House", constructs: {
+    "event.argument": {base: {dark: {color: "#102030"}}},
+    "part.sendingArgument": {base: {dark: {color: "#AABBCC"}, light: {color: "#332211"}}},
+    "element.name": {base: {dark: {color: {follow: "event.argument"}}}},
+  }}]};
+  const rawSnapshot = JSON.stringify(predecessor);
+  const merged = paletteById(proposeConversion(predecessor).state, "house");
+  assert.equal(JSON.stringify(predecessor), rawSnapshot);
+  assert.equal(resolveConstruct(merged, "argument.name", "base", "dark").color, "#102030");
+  assert.equal(resolveConstruct(merged, "argument.name", "document", "dark").color, "#AABBCC");
+  assert.equal(resolveConstruct(merged, "argument.name", "document", "light").color, "#332211");
+  assert.equal(resolveConstruct(merged, "element.name", "document", "dark").color, "#102030");
+  const previousUnversioned = initialAppearance();
+  previousUnversioned.assignments.all = "house";
+  const oldHouse = legacyEditablePalette(previousUnversioned, "house")!;
+  oldHouse.roles["part.sendingArgument"].light!.foreground = "#663355";
+  const convertedHouse = paletteById(proposeConversion(previousUnversioned).state, "house");
+  assert.equal(convertedHouse?.constructs["element.name"], undefined, "old factory Light defaults do not become owner overrides");
+  assert.equal(resolveConstruct(convertedHouse, "argument.name", "document", "light").color, "#663355");
   const split = readPaletteState({version: 3, active: "original", palettes: [{
     id: "original", name: "Current Colors", constructs: {
       "query.clause": {base: {light: {color: "#123456"}, dark: {color: "#aabbcc"}}},
@@ -49,7 +68,7 @@ export async function checkAppearanceTransitions(): Promise<void> {
     data: {dark: {color: "#345678"}},
   };
   palette.constructs["value.attributeString"] = {base: {dark: {color: {follow: "value.string"}}}};
-  palette.constructs["event.argument"] = {base: {dark: {color: {follow: "value.attributeString"}}}};
+  palette.constructs["argument.name"] = {base: {dark: {color: {follow: "value.attributeString"}}}};
   palette.constructs["reference.address"] = {base: {dark: {color: {follow: "value.string"}}}};
   const stored = readPaletteState(state);
   const house = paletteById(stored, "house");
@@ -57,7 +76,7 @@ export async function checkAppearanceTransitions(): Promise<void> {
   assert.equal(attribute.color, "#AABBCC88", "exclusive receiver follows its own context");
   assert.equal(attribute.source, "value.string");
   assert.equal(attribute.context, "document");
-  assert.equal(resolveConstruct(house, "event.argument", "base", "dark").color, "#AABBCC88", "cross-context chain copies final alpha color");
+  assert.equal(resolveConstruct(house, "argument.name", "base", "dark").color, "#AABBCC88", "cross-context chain copies final alpha color");
   assert.equal(resolveConstruct(house, "reference.address", "document", "dark").color, "#AABBCC88");
   assert.equal(resolveConstruct(house, "reference.address", "base", "dark").color, "#10203080");
   assert.equal(resolveConstruct(house, "value.string", "data", "light").color, "#112233");

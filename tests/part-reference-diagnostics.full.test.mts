@@ -1582,7 +1582,7 @@ check("a direct imported owner follows its selected value through legal type-spa
       if (valid && !decl.includes("other")) assert.deepEqual(program.getSemanticDiagnostics(program.getSourceFile(file("owner.ts"))!), []);
       assert.deepEqual(facts.actionDeclarations.map(action => action.name), valid ? ["owned", "peer"] : ["peer"]);
       assert.equal(part_definition_targets(facts, file("app.ts"), text.indexOf("row.id")).length, Number(valid));
-      assert.equal(diagnostics.some(issue => issue.message.includes('Missing Part local declaration "absent"')), valid);
+      assert.equal(diagnostics.some(issue => issue.message.includes('Unknown local reference "absent"')), valid);
     }
   } finally { remove("owner.ts"); }
 });
@@ -1996,6 +1996,18 @@ check('Event listener options complete as bare flags and diagnose structural err
   }
 });
 
+check('proven standalone Event attachment diagnoses only the absent local root', () => {
+  const event = 'const go = Hson.event`<hson:event on:pointer:down host:BEGIN_DRAG x:num=^{pointer.clientX} itemId:str=^{item.id}>`;';
+  const body = '{page:{document:"<main/>",events:{go}}}';
+  const source = imports + event;
+  const result = inspect(source + 'hson.liveMap.locus.create(' + body + ');');
+  assert.deepEqual(result.codes, ['HSON_EVENT_REFERENCE_INVALID']);
+  assert.deepEqual(result.slices, ['item']);
+  assert.equal(result.diagnostics[0]!.message, 'Unknown local reference "item".');
+  assert.deepEqual(inspect(source).codes, [], 'Reusable Event has no established attachment');
+  assert.deepEqual(inspect(source.replace('^{item.id}', '"item"') + 'hson.liveMap.locus.create(' + body + ');').codes, []);
+});
+
 check('keyboard Event diagnostics retain lexical evidence across qualifiers', () => {
   const source = (args: string, body = '<button hson:part event:go/>', selector = 'on:key:up', schema = "<'key' <string> 'flag' <boolean> 'location' <number>>") => application('<main/>',
     '{card:{document:Hson.document`' + body + '`, events:{go:'
@@ -2007,7 +2019,7 @@ check('keyboard Event diagnostics retain lexical evidence across qualifiers', ()
   for (const [args, range, message, selector] of [
     ['key:str=^{key.keyCode}', '^{key.keyCode}', /Unsupported key Event lookup/, undefined],
     ['pressed:str=^{key.pressed}', '^{key.pressed}', /Unsupported key Event lookup/, undefined],
-    ['pressed:str=^{keyboard.key}', '^{keyboard.key}', /Missing Part local declaration "keyboard"/, undefined],
+    ['pressed:str=^{keyboard.key}', 'keyboard', /Unknown local reference "keyboard"/, undefined],
     ['key:str=^{key.repeat}', '^{key.repeat}', /requires a whole :bool or :data argument/, undefined],
     ['key:num=^{key.code}', '^{key.code}', /requires a whole :str or :data argument/, undefined],
     ['key:str=^{key.key}', '^{key.key}', /native key binding requires on:key:down or on:key:up/, 'on:pointer:up'],
@@ -2106,8 +2118,8 @@ check('adjacent event opacity only withdraws facts that need the unavailable val
   for (const events of ['{go:dynamic}', 'dynamic', '{...dynamic}']) assert.deepEqual(inspect(source(body, events)).codes, []);
   const partial = inspect(source(body.replace('event:go', 'event:go event:other'),
     '{other:dynamic,go:' + eventDeclaration('^{missing}') + '}'));
-  assert.deepEqual(partial.diagnostics.map(issue => issue.message), ['Missing Part local declaration "missing".']);
-  assert.deepEqual(partial.slices, ['^{missing}']);
+  assert.deepEqual(partial.diagnostics.map(issue => issue.message), ['Unknown local reference "missing".']);
+  assert.deepEqual(partial.slices, ['missing']);
   const shadowed = '<ul hson:part data:record=%{incoming} data:rows=%{rows} <li for:record=^{rows} event:go/>/>';
   assert.deepEqual(inspect(source(shadowed, '{go:dynamic}')).diagnostics.map(issue => issue.message), ['Unused Part data binding "record".']);
 
@@ -2150,8 +2162,8 @@ check('inline and immutable aliased Event tags retain Part scopes and navigation
     }
     const missingScope = inspect(imported + application('<main/>', collection('alias',
       body.replace('data:rows=%{rows} ', '').replace('for:row=^{rows} ', ''))));
-    assert.deepEqual(missingScope.slices, ['^{row.id}']);
-    assert.match(missingScope.diagnostics[0]!.message, /Missing Part local declaration "row"/);
+    assert.deepEqual(missingScope.slices, ['row']);
+    assert.match(missingScope.diagnostics[0]!.message, /Unknown local reference "row"/);
     assert.equal(missingScope.diagnostics[0]!.file, file('tagged-events.ts'));
     assert.deepEqual(missingScope.diagnostics[0]!.related?.map(({ start, end }) => missingScope.text.slice(start, end)), ['event:go']);
     assert.deepEqual(produce_document_diagnostics({
@@ -2265,9 +2277,9 @@ check('shared event operands retain separate attachment ranges and navigation pr
   assert.deepEqual(targets(two).map(item => item.target.start), [...two.text.matchAll(/data:row/g)].map(m => m.index + 5));
   const invalid = inspect(source('<section hson:part <button event:go/> <button event:go/>/>'));
   const failing = [...invalid.text.matchAll(/event:go/g)].slice(2).map(match => match.index);
-  assert.deepEqual(invalid.slices, ['^{row.field}', '^{row.field}']);
-  assert.ok(invalid.diagnostics.every(issue => issue.file === file('shared-events.ts') && issue.start === offset - 2
-    && issue.end === offset - 2 + '^{row.field}'.length && issue.message === 'Missing Part local declaration "row".'));
+  assert.deepEqual(invalid.slices, ['row', 'row']);
+  assert.ok(invalid.diagnostics.every(issue => issue.file === file('shared-events.ts') && issue.start === offset
+    && issue.end === offset + 'row'.length && issue.message === 'Unknown local reference "row".'));
   assert.deepEqual(invalid.diagnostics.map(issue => issue.related?.map(related => [related.file, related.start, related.end])),
     failing.map(start => [[file('app.ts'), start, start + 'event:go'.length]]));
   assert.deepEqual(targets(invalid), targets(unique));

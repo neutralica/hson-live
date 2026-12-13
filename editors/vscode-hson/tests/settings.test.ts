@@ -163,6 +163,6 @@ check("the compact command set complements settings and status", () => assert.de
     "hson.openRetainedScratchpad", "hson.moveRetainedScratchpads", "hson.retryScratchpadSave",
     "hson.checkScratchpadSelectionAsData", "hson.checkScratchpadSelectionAsDocument",
     "hson.openAppearance", "hson.openSettings", "hson.formatDocument", "hson.formatSelection", "hson.generateSchemaTypes", "hson.startSchemaWatch", "hson.stopSchemaWatch", "hson.checkSchemas", "hson.showSchemaOutput",
-    "hson.runAll", "hson.stopAll", "hson.startLocalHost", "hson.runAndOpenLocalApp", "hson.stopLocalHost", "hson.restartLocalHost", "hson.openLocalApp", "hson.copyLocalAppUrl", "hson.showLocalHostOutput",
+    "hson.updateToolkit", "hson.runAll", "hson.stopAll", "hson.startLocalHost", "hson.runAndOpenLocalApp", "hson.stopLocalHost", "hson.restartLocalHost", "hson.openLocalApp", "hson.copyLocalAppUrl", "hson.showLocalHostOutput",
   ],
 ));

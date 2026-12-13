@@ -94,6 +94,91 @@ function readRecipe(value: unknown, previous: boolean): Recipe {
   return Object.hasOwn(value, 'color') ? {color: readForeground(value.color)} : {};
 }
 
+const argumentName = 'argument.name';
+const formerActionArgument = 'event.argument';
+const formerPartArgument = 'part.sendingArgument';
+
+function isFormerArgument(value: unknown): value is typeof formerActionArgument | typeof formerPartArgument {
+  return value === formerActionArgument || value === formerPartArgument;
+}
+
+export function usesFormerArgumentNames(state: unknown): boolean {
+  return isRecord(state) && Array.isArray(state.palettes) && state.palettes.some((palette: unknown) =>
+    isRecord(palette) && isRecord(palette.constructs) && hasFormerArgumentNames(palette.constructs));
+}
+
+function hasFormerArgumentNames(entries: Record<string, unknown>): boolean {
+  return Object.keys(entries).some(isFormerArgument) || Object.values(entries).some(row => isRecord(row) &&
+    Object.values(row).some(context => isRecord(context) && Object.values(context).some(recipe =>
+      isRecord(recipe) && isRecord(recipe.color) && isFormerArgument(recipe.color.follow))));
+}
+
+/** Preserve former argument colors and the effective values of links to them.
+ * The controller keeps the original recipes before saving the conversion. */
+function migrateArgumentRecipes(entries: Record<string, unknown>, house: boolean): void {
+  if (!hasFormerArgumentNames(entries)) return;
+  const former = structuredClone(entries);
+  const resolve = (id: Construct | typeof formerActionArgument | typeof formerPartArgument, context: Context, mode: Mode, seen = new Set<string>()): string => {
+    const actualContext = id === formerActionArgument ? 'base' : id === formerPartArgument ? 'document' : constructContext(id, context);
+    const key = id + '/' + actualContext;
+    if (seen.has(key)) throw new Error('Former argument recipes contain a foreground cycle.');
+    seen.add(key);
+    const row = former[id];
+    const colorAt = (key: Context): unknown => {
+      if (!isRecord(row)) return;
+      const values = row[key];
+      const recipe = isRecord(values) ? values[mode] : undefined;
+      return isRecord(recipe) ? recipe.color : undefined;
+    };
+    const selected = colorAt(actualContext) ?? colorAt('base');
+    if (isRecord(selected) && (selected.follow === 'query.clause' || isFormerArgument(selected.follow) || isConstruct(selected.follow))) {
+      keys(selected, ['follow']);
+      const linked = resolve(selected.follow === 'query.clause' ? 'query.operation' : selected.follow, actualContext, mode, seen);
+      if (linked === 'theme') throw new Error('A former argument link delegates its color to VS Code.');
+      return linked;
+    }
+    if (selected !== undefined) {
+      if (typeof selected === 'string') return selected;
+      throw new Error('Invalid former argument color.');
+    }
+    if (!house) return 'theme';
+    if (id === formerActionArgument) return mode === 'light' ? '#465467' : '#84A9D6';
+    if (id === formerPartArgument && mode === 'light') return '#405F83';
+    const fallback = houseRecipes[id === formerPartArgument ? argumentName : id][mode].color;
+    return typeof fallback === 'string' ? fallback : 'theme';
+  };
+  const part = entries[formerPartArgument], event = entries[formerActionArgument];
+  if (part !== undefined && !isRecord(part) || event !== undefined && !isRecord(event)) throw new Error('Expected argument recipes.');
+  // Bake only links that name a former argument directly. All other links
+  // retain their original target and follow its converted recipe.
+  for (const [id, row] of Object.entries(entries)) {
+    if (!isConstruct(id) && !isFormerArgument(id) || !isRecord(row)) continue;
+    for (const context of ['base', 'document', 'data'] as const) {
+      const values = row[context];
+      if (!isRecord(values)) continue;
+      for (const mode of modes) {
+        const recipe = values[mode];
+        if (!isRecord(recipe) || !isRecord(recipe.color)
+          || !isFormerArgument(recipe.color.follow)) continue;
+        values[mode] = {...recipe, color: resolve(id, context, mode)};
+      }
+    }
+  }
+  if (isRecord(part)) keys(part, ['base']);
+  if (isRecord(event)) keys(event, ['base']);
+  const merged = entries[argumentName];
+  if (merged !== undefined && !isRecord(merged)) throw new Error('Expected argument recipes.');
+  if (part !== undefined || event !== undefined) {
+    entries[argumentName] = {
+      ...(isRecord(event) && event.base !== undefined ? {base: event.base} : {}),
+      ...(isRecord(part) && part.base !== undefined ? {document: part.base} : {}),
+      ...merged,
+    };
+  }
+  delete entries[formerActionArgument];
+  delete entries[formerPartArgument];
+}
+
 function readPalette(value: unknown, previous: boolean): Palette {
   if (!isRecord(value)) throw new Error('Expected a palette.');
   keys(value, ['id', 'name', 'constructs']);
@@ -104,12 +189,13 @@ function readPalette(value: unknown, previous: boolean): Palette {
   const palette: Palette = { id, name, constructs: {} };
   // Older settings used one recipe for both words. Split it before validation
   // and let an explicitly authored recipe for the new construct take priority.
-  const { 'query.clause': queryClause, ...entries } = value.constructs;
+  const { 'query.clause': queryClause, ...entries } = structuredClone(value.constructs);
   if (Object.hasOwn(value.constructs, 'query.clause')) {
     if (!isRecord(queryClause)) throw new Error('Expected Query clause recipes.');
     if (!Object.hasOwn(entries, 'query.operation')) entries['query.operation'] = queryClause;
     if (!Object.hasOwn(entries, 'query.condition')) entries['query.condition'] = queryClause;
   }
+  migrateArgumentRecipes(entries, id === 'house');
   for (const [construct, entry] of Object.entries(entries)) {
     if (!isConstruct(construct) || !isRecord(entry)) throw new Error('Unknown construct ' + construct + '.');
     keys(entry, ['base', 'document', 'data']);

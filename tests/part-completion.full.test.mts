@@ -107,6 +107,8 @@ check("whole typed operands complete iterator keys as strings and indexes as num
 
 check("qualified selectors complete Libraries, members and arguments with existing replacement ranges", () => {
   for (const [body, label, expected] of [
+    ['<hson-part at=|/>', 'components/', '<hson-part at=components//>'],
+    ['<hson-part at=components/he|ading/>', 'heading', '<hson-part at=components/heading/>'],
     ['<hson-part at="co|"/>', 'components/', '<hson-part at="components/"/>'],
     ['<hson-part at="co|mponents/title"/>', 'components/', '<hson-part at="components/title"/>'],
     ['<hson-part at="components/he|ading"/>', 'heading', '<hson-part at="components/heading"/>'],
@@ -155,13 +157,13 @@ check("Library completion preserves scanner-proven member suffixes without resol
 
 check("Deck-style imported Parts inventories support missing and unfinished coordinates with actual edits", () => {
   for (const [body, label, expected] of [
-    ['<hson-part lib=|/>', 'components', '<hson-part lib="components"/>'],
-    ['<hson-part lib=co|mponents at=heading/>', 'components', '<hson-part lib="components" at=heading/>'],
+    ['<hson-part lib=|/>', 'components', '<hson-part lib=components/>'],
+    ['<hson-part lib=co|mponents at=heading/>', 'components', '<hson-part lib=components at=heading/>'],
     ['<hson-part lib="co|', 'components', '<hson-part lib="components"'],
-    ['<hson-part lib="components" at=|/>', 'heading', '<hson-part lib="components" at="heading"/>'],
+    ['<hson-part lib="components" at=|/>', 'heading', '<hson-part lib="components" at=heading/>'],
     ['<hson-part at="he|" lib="components"/>', 'heading', '<hson-part at="heading" lib="components"/>'],
     ['<hson-part lib="components" at="he|', 'heading', '<hson-part lib="components" at="heading"'],
-    ['<hson-part lib="components" at=he|ading/>', 'heading', '<hson-part lib="components" at="heading"/>'],
+    ['<hson-part lib="components" at=he|ading/>', 'heading', '<hson-part lib="components" at=heading/>'],
     ['<hson-part lib="co|mponents" at="heading"/>', 'components', '<hson-part lib="components" at="heading"/>'],
   ]) {
     const result = complete(authored(body!));

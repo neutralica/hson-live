@@ -709,8 +709,9 @@ const loc = hsonLiveMap.locus.create({
       .replace('^{args}>" }', '^{unknown}>", other: opaque }');
     const partialErrors = await hsonErrors(partial);
     assert.equal(partialErrors.length, 1, JSON.stringify(partialErrors));
-    assert.match(partialErrors[0].text, /Missing Part local declaration "unknown"/);
-    assert.deepEqual(partialErrors[0].start, location(partial, partial.indexOf("^{unknown}")));
+    assert.match(partialErrors[0].text, /Unknown local reference "unknown"/);
+    assert.deepEqual(partialErrors[0].start, location(partial, partial.indexOf("^{unknown}") + 2));
+    assert.deepEqual(partialErrors[0].end, location(partial, partial.indexOf("^{unknown}") + 2 + "unknown".length));
     const reused = valid.replace('const loc', 'const shared = Hson.document`<button hson:part event:go/>`;\nconst loc')
       .replace('document: Hson.document`<button hson:part event:go/>`', 'document: shared')
       .replace('    scalar:', '    other: { document: shared, events: { go: "<hson:event on:click local:other selection:data=%{other}>" } },\n    scalar:')
@@ -795,10 +796,10 @@ const loc = hsonLiveMap.locus.create({
     assert.equal(sameErrors.length, 2, JSON.stringify(sameErrors));
     assert.equal(sameErrors[0].text, sameErrors[1].text);
     for (const error of sameErrors) {
-      assert.deepEqual(error.start, location(shared, operand));
-      assert.deepEqual(error.end, location(shared, operand + "^{args.item}".length));
+      assert.deepEqual(error.start, location(shared, operand + 2));
+      assert.deepEqual(error.end, location(shared, operand + 2 + "args".length));
     }
-    assert.match(sameErrors[0].text, /Missing Part local declaration "args"/);
+    assert.match(sameErrors[0].text, /Unknown local reference "args"/);
     const badAttachments = [...shared.matchAll(/event:go/g)].slice(1).map(match => match.index);
     assert.deepEqual(sameErrors.map(error => error.relatedInformation?.map(info => info.span)), badAttachments.map(index => [{
       file: file("consumer.ts"), start: location(shared, index), end: location(shared, index + "event:go".length),

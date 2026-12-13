@@ -44,6 +44,7 @@ import { LocalHostExtensionManager } from "./local-host-extension.js";
 import { ManualSaveTracker } from "./manual-save.js";
 import type { LocalHostState } from "./local-host-controller.js";
 import { HSON_TOOLTIP_COMMANDS, hson_quick_pick_actions, hson_status_presentation, hson_status_tooltip, type SchemaToolState } from "./hson-status.js";
+import { registerToolkitUpdate } from "./toolkit-update.js";
 import { run_development_services, type DevelopmentService } from "./development-actions.js";
 import {
   StructuralDocumentEvidenceCache,
@@ -909,6 +910,7 @@ export function activate(context: vscode.ExtensionContext): void {
     updateSchemaToolStatus();
   };
   updateSchemaToolStatus();
+  registerToolkitUpdate(context);
   context.subscriptions.push(
     vscode.commands.registerCommand("hson.openSettings", () => vscode.commands.executeCommand("workbench.action.openSettings", HSON_SETTINGS_QUERY)),
     vscode.commands.registerCommand("hson.generateSchemaTypes", (uri?: vscode.Uri) => runSchemaOnce("generate", uri)),

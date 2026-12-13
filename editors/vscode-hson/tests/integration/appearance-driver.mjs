@@ -35,6 +35,10 @@ export function monitor_appearance_ui(workspace, renderer) {
     return state;
   }
   async function perform(request) {
+    if (request.action === "editor-background") {
+      return evaluate(`[...document.querySelectorAll('.monaco-editor .monaco-editor-background')]
+        .filter(node => node.getBoundingClientRect().width > 100).map(node => getComputedStyle(node).backgroundColor)`, await workbench());
+    }
     if (request.action === "workbench-alerts") {
       return evaluate(`[...document.querySelectorAll('.notification-list-item-message, .monaco-dialog-box')].map(item => item.textContent)`, await workbench());
     }
@@ -104,7 +108,7 @@ export function monitor_appearance_ui(workspace, renderer) {
     }
     const { sessionId, contextId } = await panel();
     if (request.action === 'type-field') {
-      await evaluate(`(() => { const node = document.getElementById(${JSON.stringify(request.control)}); node.scrollIntoView({block:'nearest'}); node.focus(); node.select(); })()`,sessionId,contextId);
+      await evaluate(`(() => { const node = document.getElementById(${JSON.stringify(request.control)}); for(let parent=node.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true; node.scrollIntoView({block:'nearest'}); node.focus(); node.select(); })()`,sessionId,contextId);
       await send('Input.insertText', {text:request.value}, sessionId);
       if(!request.keepFocus) {
         await send('Input.dispatchKeyEvent', {type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9},sessionId);

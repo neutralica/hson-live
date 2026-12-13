@@ -6,7 +6,7 @@ import { parse_canonical_hson_data } from "../../core/hson-data-canonical-codec.
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import { part_scalar_argument_operand } from "../part-scalar.js";
 import { decode_part_string_sigils, part_bare_operand, part_literal_sigils } from "../part-scalar-source.js";
-import { event_argument_references, standalone_event_reference_issue, type AuthoredEventReference } from "../authored-events.js";
+import { event_argument_references, missing_native_event_binding, standalone_event_reference_issue, type AuthoredEventReference } from "../authored-events.js";
 import type { PartEvent } from "../part-events.js";
 import { is_event_attachment_attribute } from "../../core/authored-event-names.js";
 import { read_transform_error_details } from "../../core/errors.js";
@@ -974,7 +974,10 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             diagnostic.declaration = observed?.declaration?.location;
             if (observed !== undefined && is_part_scalar_qualifier(use.supply)) diagnostic.location = observed.location;
             if (use.context === "event" && observed !== undefined) {
-              diagnostic.location = observed.location;
+              const unknownLocal = use.reference.namespace === "local" && observed.resolution === "unresolved"
+                && missing_native_event_binding(use.reference) === undefined;
+              diagnostic.location = unknownLocal ? observed.root : observed.location;
+              if (unknownLocal) diagnostic.message = `Unknown local reference ${JSON.stringify(use.reference.name)}.`;
               diagnostic.attachment = observed.attachment;
             }
           }
@@ -1205,8 +1208,10 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 for (const argument of source.event.args) {
                   if (argument.operand.kind === "native") continue;
                   for (const site of event_argument_references(argument)) {
-                    const where = source.map({ start: site.start.index, end: site.end.index });
-                    if (where !== undefined) eventIssues.push({ location: where, code: "HSON_EVENT_REFERENCE_INVALID", message: standalone_event_reference_issue(site), attachment: location(directEvents) });
+                    const unknownLocal = site.reference.namespace === "local" && missing_native_event_binding(site.reference) === undefined;
+                    const where = source.map(unknownLocal ? site.root : { start: site.start.index, end: site.end.index });
+                    const message = unknownLocal ? `Unknown local reference ${JSON.stringify(site.reference.name)}.` : standalone_event_reference_issue(site);
+                    if (where !== undefined) eventIssues.push({ location: where, code: "HSON_EVENT_REFERENCE_INVALID", message, attachment: location(directEvents) });
                   }
                 }
               }

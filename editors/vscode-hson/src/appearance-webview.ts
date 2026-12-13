@@ -98,6 +98,13 @@ input[type=color].theme::-webkit-color-swatch { background: transparent !importa
   .add-word { display: none; }
   .details > td { padding-inline: 6px; }
 }
+.editor-colors { padding: 5px 0; border-bottom: 1px solid var(--rule); }
+.editor-colors summary { width: fit-content; padding-inline: 0; }
+.editor-colors summary::before { content: '▸ '; }
+.editor-colors[open] summary::before { content: '▾ '; }
+.editor-color-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.editor-color-row label { min-width: 7ch; }
+#branding-colors { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,250px),1fr)); gap: 4px 10px; margin: 5px 0; }
 .example .affected {
   background: color-mix(in srgb, var(--vscode-focusBorder) 22%, transparent);
   box-shadow: inset 0 -1px var(--vscode-focusBorder);
@@ -139,6 +146,17 @@ input[type=color].theme::-webkit-color-swatch { background: transparent !importa
   <div class="bar" id="scratchpad-recovery" hidden><p class="line error" id="scratchpad-error" role="alert"></p><button id="retry-scratchpads">Retry Scratchpad Save</button></div>
   <div class="notice bar" id="conflict" hidden><span>Settings changed elsewhere.</span><button id="preview-external">Export External Settings</button><button id="reload">Reload Settings</button></div>
 </header>
+<p class="notice" id="argument-conversion" hidden>Action and Part arguments now share the Argument name control. Existing Part colors can appear in its Document column. Saving retains the original settings in the backup.</p>
+<details class="editor-colors" id="editor-background">
+  <summary>Editor background</summary>
+  <p class="line" id="editor-background-theme"></p>
+  <div id="editor-background-color"></div>
+</details>
+<details class="editor-colors" id="hson-colors">
+  <summary>HSON Colors</summary>
+  <p class="line">Letter colors apply across Hson palettes. Changes apply immediately in the selected settings scope.</p>
+  <div id="branding-colors"></div>
+</details>
 <table aria-label="Appearance colors">
   <colgroup><col><col><col><col></colgroup>
   <thead><tr><th scope="col">Construct</th><th scope="col">Base</th><th scope="col">Document</th><th scope="col">Data</th></tr></thead>
@@ -323,6 +341,67 @@ function paintDetail(entry) {
   }
 }
 function unavailable() { return !!state.configurationError || state.saving; }
+const editorControls = new Map();
+function editorColorControl(parent, id, label, setting, cssVariable) {
+  const row = node('div'); row.className = 'editor-color-row';
+  const caption = node('label', label); caption.htmlFor = 'hex-' + id;
+  const hex = node('input'); hex.className = 'hex'; hex.type = 'text'; hex.id = caption.htmlFor; hex.maxLength = 9; hex.spellcheck = false;
+  const swatch = node('input'); swatch.type = 'color'; swatch.id = 'swatch-' + id;
+  swatch.setAttribute('aria-label', label + ' color picker');
+  hex.oninput = () => { hex.dataset.pending = 'true'; };
+  swatch.onchange = () => { hex.value = swatch.value; hex.dataset.pending = 'true'; };
+  const details = () => ({ key: id, scope: state.scope, theme: state.editorColors.theme });
+  const apply = button('Apply', () => {
+    delete hex.dataset.pending;
+    send(setting, hex.value.trim(), details());
+  });
+  apply.id = 'apply-' + id;
+  apply.setAttribute('aria-label', 'Apply ' + label);
+  hex.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); apply.click(); } };
+  const reset = button('Reset', () => {
+    delete hex.dataset.pending;
+    send(setting, undefined, details());
+  });
+  reset.id = 'reset-' + id;
+  reset.setAttribute('aria-label', 'Reset ' + label);
+  row.append(caption, swatch, hex, apply, reset);
+  parent.append(row);
+  editorControls.set(id, {hex, swatch, apply, reset, cssVariable});
+}
+editorColorControl(el('editor-background-color'), 'editor-background', 'Background', 'editor-background', '--vscode-editor-background');
+for (const [key, label, letter] of [['blue','Blue','h'],['yellow','Yellow','s'],['pink','Pink','o'],['green','Green','n']]) {
+  editorColorControl(el('branding-colors'), key, label, 'branding-color', '--vscode-hson-libraryMarker-' + letter);
+}
+function paintEditorColors() {
+  const colors = state.editorColors;
+  el('editor-background-theme').textContent = colors.theme
+    ? colors.theme + ' · Applies immediately to editors using this VS Code theme in the selected settings scope.'
+    : 'The active VS Code theme does not expose a usable settings name.';
+  const values = [{key:'editor-background',color:colors.background}, ...colors.branding];
+  for (const {key,color} of values) {
+    const {hex,swatch,apply,reset,cssVariable} = editorControls.get(key);
+    const fallback = getComputedStyle(document.body).getPropertyValue(cssVariable).trim();
+    const rgb = fallback.match(/^rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/)?.slice(1,4);
+    const effective = rgb ? '#' + rgb.map(digit => Number(digit).toString(16).padStart(2,'0')).join('') : fallback;
+    const value = color ?? effective;
+    if (!hex.dataset.pending && document.activeElement !== hex) hex.value = value;
+    const digits = value.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i)?.[1];
+    swatch.value = digits && (digits.length > 4 ? '#' + digits.slice(0,6) : '#' + [...digits.slice(0,3)].map(digit => digit + digit).join('')) || '#808080';
+    const disabled = state.saving || key === 'editor-background' && !colors.theme;
+    for (const control of [hex,swatch,apply]) control.disabled = disabled;
+    reset.disabled = disabled || color === undefined;
+  }
+}
+let lastTheme;
+function reportEditorTheme() {
+  const theme = document.body.dataset.vscodeThemeId;
+  if (theme !== lastTheme) { lastTheme = theme; send('editor-theme', theme); }
+  if (state) paintEditorColors();
+}
+new MutationObserver(reportEditorTheme).observe(document.body, {
+  attributes: true, attributeFilter: ['class','style','data-vscode-theme-id'],
+});
+
 function paintRows() {
   for (const data of state.rows) {
     let entry = rows.get(data.id);
@@ -409,6 +488,9 @@ window.addEventListener('message', ({data}) => {
   if (data.type !== 'state') return;
   const changed = state && (data.mode !== state.mode || data.scope !== state.scope || data.palette !== state.palette);
   if (changed) { linkMenu = false; nextFocus = undefined; lastInput = undefined; }
+  if (state && (state.scope !== data.scope || state.editorColors.theme !== data.editorColors.theme)) {
+    for (const {hex} of editorControls.values()) delete hex.dataset.pending;
+  }
   state = data;
   el('palette').replaceChildren(...state.palettes.map(p => option(p.id,p.name)));
   for (const id of ['palette','mode','scope']) el(id).value = state[id];
@@ -434,9 +516,12 @@ window.addEventListener('message', ({data}) => {
   for (const id of ['activate','native','new','duplicate','rename','replace-palette','delete','import','export','restore-house']) el(id).disabled = unavailable();
   el('replace-palette').disabled ||= state.palettes.length < 2 || state.conflict || !!state.draftError;
   el('delete').disabled ||= state.palette === 'house' || state.palette === state.active || state.replacementPending;
+  el('argument-conversion').hidden = !state.argumentConversion;
+  paintEditorColors();
   paintRows();
 });
 send('ready');
+reportEditorTheme();
 </script>
 </body>
 </html>`;

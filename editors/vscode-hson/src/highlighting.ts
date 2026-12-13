@@ -1,4 +1,4 @@
-import { scan_part_reference, part_argument_name, part_iterator_declaration, part_root_binding } from "../../../src/internal/part-placeholder.js";
+import { scan_part_reference, part_argument_name, part_iterator_declaration, is_part_receiving_attribute, is_part_parameter_name, PART_DECLARATION } from "../../../src/internal/part-placeholder.js";
 import type { Construct, Context } from "./appearance-constructs.js";
 import { structural_maintained_references } from "./structural-editing.js";
 import { tokenize_hson, tokenize_authored_document_library } from "../../../src/api/transform/parsers/tokenize-hson.js";
@@ -89,7 +89,22 @@ function documentOwnership(tokens: readonly HsonHighlight[], source: string): re
   if (!source.includes(":")) return tokens;
   const owners = new Map<number, {end: number; construct: Construct}>();
   const assign = (start: number, end: number, construct: Construct) => { if (start < end) owners.set(start, {end, construct}); };
-  let governed = false, depth = 0;
+  let governed = false, definition = false, connector = false, depth = 0;
+  let headerStart = -1, observedAttributes = 0;
+  const assignName = (name: string, start: number): void => {
+    const colon = name.indexOf(":");
+    if (colon < 0) return;
+    const split = start + colon;
+    if (connector && part_argument_name(name)) {
+      assign(start, split, "argument.name");
+      assign(split, split + 1, "punctuation.qualifier");
+      assign(split + 1, start + name.length, "binding.kind");
+    } else if (definition && is_part_receiving_attribute("", name) && is_part_parameter_name(name.slice(colon + 1))) {
+      assign(start, split, "binding.kind");
+      assign(split, split + 1, "punctuation.qualifier");
+      assign(split + 1, start + name.length, "part.receivingArgument");
+    }
+  };
   try {
     tokenize_authored_document_library(source, {
       recordToken(token) {
@@ -97,25 +112,29 @@ function documentOwnership(tokens: readonly HsonHighlight[], source: string): re
         else if (token.kind === "CLOSE" && --depth <= 0) { depth = 0; governed = false; }
       },
       recordAttribute() {},
-      elementHeader(tag, _range, attributes, complete) {
-        const connector = tag.toLowerCase() === "hson-part";
-        const definition = depth === 0 && attributes.some(attr => attr.name === "hson:part" && attr.value === undefined);
-        if (definition) governed = true;
-        if (!complete) return;
-        for (const attr of attributes) {
+      pendingAttributeValue: assignName,
+      elementHeader(tag, range, attributes) {
+        if (headerStart !== range.start) {
+          headerStart = range.start;
+          observedAttributes = 0;
+          definition = false;
+          connector = tag.toLowerCase() === "hson-part";
+        }
+        if (!definition && !connector && depth === 0
+          && attributes.slice(observedAttributes).some(attr => attr.name === PART_DECLARATION && attr.value === undefined)) {
+          definition = governed = true;
+          observedAttributes = 0;
+        }
+        for (const attr of attributes.slice(observedAttributes)) {
           const { name, value, start: { index: start } } = attr;
           if (governed && name === "part:optional" && !value) {
             assign(start, start + name.length, "part.directive");
             continue;
           }
           const colon = name.indexOf(":");
-          if (colon < 0 || !value) continue;
+          if (colon < 0) continue;
           const split = start + colon;
-          if (connector && part_argument_name(name)) {
-            assign(start, split, "part.sendingArgument");
-            assign(split, split + 1, "punctuation.qualifier");
-            assign(split + 1, start + name.length, "binding.kind");
-          } else if (governed && (name.startsWith("for:") || name.startsWith("per:"))) {
+          if (governed && value && (name.startsWith("for:") || name.startsWith("per:"))) {
             try { part_iterator_declaration(name, value.text); } catch { continue; }
             assign(start, split, "iteration.keyword");
             let at = split;
@@ -124,16 +143,12 @@ function documentOwnership(tokens: readonly HsonHighlight[], source: string): re
               assign(at, at + segment.length, "iteration.name");
               at += segment.length;
             }
-          } else if (definition) {
-            try { part_root_binding(name, value.text, !value.quoted); } catch { continue; }
-            assign(start, split, "binding.kind");
-            assign(split, split + 1, "punctuation.qualifier");
-            assign(split + 1, start + name.length, "part.receivingArgument");
-          }
+          } else assignName(name, start);
         }
+        observedAttributes = attributes.length;
       },
-    });
-  } catch { /* Preserve exact observations from completed headers. */ }
+    }, { slots: [], substitutions: [] });
+  } catch { /* Preserve observations from the recognized header prefix. */ }
   const ranges = [...owners].sort(([left], [right]) => left - right);
   let index = 0;
   return tokens.map(token => {
@@ -305,16 +320,15 @@ export function maintained_highlights(body: string, mode: "query" | "document", 
   };
   for (const reference of structural_maintained_references(body, mode, holes)) {
     const { start, end, addressStart, addressEnd, pathStart, pathOpenEnd, pathClose, pathCloseEnd, closingStart } = reference;
-    if (closingStart === undefined) continue;
     add(start, start + 1, "hsonOperator", "reference.maintained.marker");
     add(start + 1, addressStart, "hsonDelimiter", "reference.braces");
     add(addressStart, addressEnd, "hsonType", "reference.address");
-    if (pathOpenEnd !== undefined && pathClose !== undefined && pathCloseEnd !== undefined) {
+    if (pathOpenEnd !== undefined) {
       add(pathStart, pathOpenEnd, "hsonDelimiter", "reference.pathDelimiters");
-      add(pathOpenEnd, pathClose, "hsonProperty", "reference.path");
-      add(pathClose, pathCloseEnd, "hsonDelimiter", "reference.pathDelimiters");
+      add(pathOpenEnd, pathClose ?? closingStart ?? end, "hsonProperty", "reference.path");
     }
-    add(closingStart, end, "hsonDelimiter", "reference.braces");
+    if (pathClose !== undefined && pathCloseEnd !== undefined) add(pathClose, pathCloseEnd, "hsonDelimiter", "reference.pathDelimiters");
+    if (closingStart !== undefined) add(closingStart, end, "hsonDelimiter", "reference.braces");
   }
   return tokens;
 }

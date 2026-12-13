@@ -1,6 +1,6 @@
 import { allowsOverride, constructIds, constructs, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
 import { legacyDisposition, legacyOrigins } from './appearance-legacy-origins.js';
-import { housePalette, readAppearance, legacyForeground, type AppearanceState, type Family, type RoleStyle } from './appearance-model.js';
+import { housePalette, initialAppearance, readAppearance, legacyForeground, type AppearanceState, type Family, type RoleStyle } from './appearance-model.js';
 import { factoryHouse, initialPaletteState, modes, normalizeHex, paletteById,
   readPaletteState, readPreviousPaletteState, resolveConstruct, validateForegrounds, type Mode, type Palette, type PaletteState, type Recipe } from './construct-palette.js';
 
@@ -22,6 +22,7 @@ function setRecipe(palette: Palette, id: Construct, context: Context, mode: Mode
 }
 
 function originContext(id: Construct, context: Context, legacyRole: string): Family {
+  if (legacyRole === 'part.sendingArgument') return 'document';
   if (legacyRole.startsWith('event.')) return 'all';
   if (legacyRole.startsWith('schema.declaration')) return 'data';
   if (id === 'declaration.prefix' && legacyRole.startsWith('part.declaration')) return 'document';
@@ -44,7 +45,9 @@ function customStyle(state: AppearanceState, family: Family, role: string, mode:
 
 function candidates(state: AppearanceState, id: Construct, context: Context, mode: Mode): ConflictOption[] {
   const { preferred, alternates } = legacyOrigins[id];
-  return [preferred, ...alternates].filter(role => context === 'base' || !role.startsWith('event.')).map(role => {
+  return [preferred, ...alternates].filter(role => id === 'argument.name'
+    ? role === (context === 'document' ? 'part.sendingArgument' : 'event.argument')
+    : context === 'base' || !role.startsWith('event.')).map(role => {
     const family = originContext(id, context, role);
     return {
       origin: role + ' · ' + family,
@@ -62,8 +65,11 @@ function convertPalette(state: AppearanceState, palette: Palette, conflicts: Con
       const values = candidates(state, id, context, mode);
       const chosen = values.find(candidate => candidate.customized) ?? values[0];
       if (!chosen) continue;
-      if (context === 'base') baseRecipe = chosen.recipe;
-      if (context === 'base' || !same(baseRecipe, chosen.recipe)) setRecipe(palette, id, context, mode, chosen.recipe);
+      const shipped = palette.id === 'house' && candidates({ ...initialAppearance(), assignments: { all: 'house' } }, id, context, mode)[0];
+      const useUpdatedDefault = shipped && !chosen.customized && same(chosen.recipe, shipped.recipe);
+      if (context === 'base') baseRecipe = useUpdatedDefault
+        ? {color: resolveConstruct(factoryHouse, id, 'base', mode).color ?? 'theme'} : chosen.recipe;
+      if (!useUpdatedDefault && (context === 'base' || !same(baseRecipe, chosen.recipe))) setRecipe(palette, id, context, mode, chosen.recipe);
       const disagree = values.filter(candidate => !same(candidate.recipe, chosen.recipe)
         && (chosen.customized || candidate.customized));
       if (disagree.length) conflicts.push({
@@ -76,6 +82,10 @@ function convertPalette(state: AppearanceState, palette: Palette, conflicts: Con
 
 /** The old calculator is confined to predecessor settings and this one-time proposal. */
 export function proposeConversion(input: unknown): AppearanceConversion {
+  if (input && typeof input === 'object' && 'version' in input && input.version === 3) {
+    return {state: readPaletteState(input), conflicts: [],
+      disclosures: ['Action and Part arguments share one control. Existing Part colors carry over as Document overrides. Original recipes are available in the settings backup.']};
+  }
   if (input && typeof input === 'object' && 'version' in input && input.version === 2) {
     return {state: readPreviousPaletteState(input), conflicts: [],
       disclosures: ['Former font settings are retained in the original settings backup. VS Code supplies typography.']};

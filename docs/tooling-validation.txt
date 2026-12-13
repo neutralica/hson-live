@@ -251,6 +251,26 @@ editor and its test bundles. The .dist, .packed, .fixtures, .editor-dist,
 Run the resource and browser-engine matrices for the affected changes and
 during periodic qualification. The editor benchmark is a developer command.
 
+Editor appearance and source updates
+
+Hson: Open Appearance keeps syntax palettes independent of the active VS Code
+theme. Editor background edits apply immediately to editor.background for that
+VS Code theme in the selected User or Workspace scope. They affect text editors
+and the Appearance examples. Reset removes the scoped theme entry for that color
+and reveals any remaining customization or the theme default. House Dark starts
+at #0F141A and House Light at #FAF9F6. Other themes supply their own defaults.
+The Light and Dark selector previews syntax recipes over the current background.
+HSON Colors edits the existing four letter settings in the same scope. Resetting
+a letter removes the selected override and restores normal theme resolution.
+
+Use Hson: Update Toolkit from a trusted, local Hson toolkit checkout. Its first
+confirmation authorizes the existing extension check, build, validation and VSIX
+packaging workflow. Its second confirmation identifies the archive by version
+and SHA-256 and authorizes installation in the current VS Code profile. Declining
+the installation leaves the packaged artifact in the source checkout. Ordinary
+published extension updates and application package dependencies use their
+respective update workflows.
+
 Separate distribution qualification
 
 Use a reviewed build to produce the artifact and pass its exact archive to

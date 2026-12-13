@@ -3,8 +3,9 @@ import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
 import { decode_hson_content_string } from "../../../src/core/hson-content-string.js";
 import { is_hson_bare_name_char } from "../../../src/core/hson-name.js";
 import { maintained_path_start, maintained_reference_address, scan_maintained_reference } from "../../../src/internal/maintained-reference.js";
+import { observe_authored_query, parse_authored_query } from "../../../src/internal/authored-queries.js";
 import { parse_authored_event } from "../../../src/internal/authored-events.js";
-import { QUERY_DECLARATION } from "../../../src/internal/hson-declarative.js";
+import { QUERY_DECLARATION, recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { is_part_maintained_operand, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_reference_checkpoint, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
 import { parse_hson } from "../../../src/api/transform/parsers/parse-hson.js";
 import { serialize_hson } from "../../../src/api/transform/serializers/serialize-hson.js";
@@ -107,7 +108,7 @@ function discoverStructuralRegions(
     const formatting = purpose === "formatting";
     for (const region of cachedRawRegions(text, editing || formatting)) {
       if (formatting) {
-        if (!region.closed || region.kind === "common" || region.kind === "query") continue;
+        if (!region.closed || region.kind === "common") continue;
         if (region.kind === "event") {
           try { parse_authored_event(text.slice(region.start, region.end)); }
           catch { continue; }
@@ -123,7 +124,8 @@ function discoverStructuralRegions(
   if (languageId === "hson") return Object.freeze([Object.freeze({
     kind: "standalone",
     ...(authoringMode === 'document' || authoringMode === 'data'
-      ? {authoredDocument: authoringMode === 'document', authoringKind: authoringMode} : {}),
+      ? {authoredDocument: authoringMode === 'document', authoringKind: authoringMode}
+      : purpose === "formatting" && isQuery(text) ? { authoringKind: "query" as const } : {}),
     bodyRange: Object.freeze({ start: 0, end: text.length }),
     protectedRanges: Object.freeze([]),
     baseIndentation: "",
@@ -134,6 +136,8 @@ function discoverStructuralRegions(
     bodyRange: region.bodyRange,
     protectedRanges: Object.freeze([]),
     baseIndentation: region.indentation,
+    ...(purpose === "formatting" && isQuery(text.slice(region.bodyRange.start, region.bodyRange.end))
+      ? { authoringKind: "query" as const } : {}),
     bodyStartsAtLineStart: true,
   }));
 
@@ -147,7 +151,6 @@ function discoverStructuralRegions(
     substitutionRanges?: readonly StructuralRange[];
   }>, closed?: boolean, openSubstitution?: boolean): void => {
     const { authoringKind, bodyRange } = source;
-    if (authoringKind === "query" && purpose === "formatting") return;
     const hostStart = authoringKind === "event" ? source.tagRange.start : source.templateRange.start;
     const hostIndentation = /^[ \t]*/.exec(text.slice(lineStart(text, hostStart)))?.[0] ?? "";
     const closingLine = lineStart(text, bodyRange.end);
@@ -386,6 +389,7 @@ export function structural_typing_snippet(
     const checkpoint = hson_grammar_checkpoint(assigned, local + 1, "document");
     if (checkpoint?.kind !== "attribute-value" || checkpoint.range.start !== local + 1
       || !parses(body.slice(0, local) + '=""' + body.slice(local), true)) return undefined;
+    if (checkpoint.element?.tag.toLowerCase() === "hson-part" && (checkpoint.attribute === "at" || checkpoint.attribute === "lib")) return undefined;
     return '="$0"';
   }
   const sigil = text[cursor - 1];
@@ -538,9 +542,12 @@ function editingReference(text: string, start: number, limit: number): EditingRe
       end++;
     }
   }
-  if (text[end] === "}" && end < limit) end++;
+  const closingStart = text[end] === "}" && end < limit ? end++ : undefined;
   return { start, end, addressStart: start + 2, addressEnd, pathStart,
-    ...(pathClose === undefined ? {} : { pathClose }) };
+    ...(closingStart === undefined ? {} : { closingStart }),
+    ...(opener !== "«" ? {} : { pathOpenEnd: pathStart + 1 }),
+    ...(pathClose === undefined ? {} : { pathClose }),
+    ...(opener !== "«" || pathClose === undefined ? {} : { pathCloseEnd: pathClose + 1 }) };
 }
 
 const editingTag = /[A-Za-z_:][A-Za-z0-9:._-]*/y;
@@ -1105,6 +1112,68 @@ function eventIndentationEdits(
   return edits;
 }
 
+function isQuery(source: string): boolean {
+  const head = recognize_hson_declaration(source);
+  return head.kind === "recognized" && head.domain === QUERY_DECLARATION;
+}
+
+function declarationIndentationEdits(text: string, region: StructuralRegion, frames: readonly EditingFrame[],
+  protectedRanges: readonly StructuralRange[], requested?: StructuralRange): StructuralEdit[] {
+  const edits: StructuralEdit[] = [];
+  const closes = new Map(frames.flatMap(frame => frame.end !== undefined && frame.closer
+    ? [[frame.end, frame.closer.length] as const] : []));
+  for (let start = lineStart(text, region.bodyRange.start); start < region.bodyRange.end;) {
+    const newline = text.indexOf("\n", start);
+    const end = newline === -1 ? region.bodyRange.end : Math.min(newline, region.bodyRange.end);
+    const content = start + (/^[ \t]*/.exec(text.slice(start, end))?.[0].length ?? 0);
+    if (start >= region.bodyRange.start && content < end && text[content] !== "\r"
+      && !text.startsWith("//", content)
+      && !protectedRanges.some(span => span.start < content && span.end > start)
+      && (!requested || start >= requested.start && content < requested.end)) {
+      let anchor = content, next = content;
+      while (closes.has(next) && next < end) {
+        anchor = next;
+        next += closes.get(next)!;
+        while (text[next] === " " || text[next] === "\t") next++;
+      }
+      const depth = frames.filter(frame => frame.start < content && (frame.end === undefined || frame.end > anchor)).length;
+      const indentation = region.baseIndentation + STRUCTURAL_INDENTATION.repeat(depth);
+      if (text.slice(start, content) !== indentation) edits.push({ start, end: content, text: indentation });
+    }
+    if (newline === -1 || newline >= region.bodyRange.end) break;
+    start = newline + 1;
+  }
+  return edits;
+}
+
+function declarationMeaningPreserved(body: string, startOffset: number, edits: readonly StructuralEdit[],
+  meaning: (source: string) => string | undefined, original: string): boolean {
+  let candidate = body;
+  for (const edit of [...edits].sort((a, b) => b.start - a.start || b.end - a.end)) {
+    candidate = candidate.slice(0, edit.start - startOffset) + edit.text + candidate.slice(edit.end - startOffset);
+  }
+  return meaning(candidate) === original;
+}
+
+function queryFormattingEdits(text: string, region: StructuralRegion, requested?: StructuralRange): StructuralEdit[] {
+  if (region.protectedRanges.length !== 0) return [];
+  const { start, end } = region.bodyRange;
+  const body = text.slice(start, end);
+  const meaning = (source: string): string | undefined => {
+    try { return JSON.stringify(parse_authored_query(source), (key, value) => key === "start" || key === "end" ? undefined : value); }
+    catch { return undefined; }
+  };
+  const before = meaning(body);
+  if (before === undefined) return [];
+  const { frames, protectedRanges } = editingLayout(text, region);
+  const predicate = observe_authored_query(body, "construct").filter(span => span.role === "predicate");
+  const ranges = predicate.length === 2
+    ? [...protectedRanges, { start: start + predicate[0]!.start, end: start + predicate[1]!.end }]
+    : protectedRanges;
+  const edits = declarationIndentationEdits(text, region, frames, ranges, requested);
+  return declarationMeaningPreserved(body, start, edits, meaning, before) ? edits : [];
+}
+
 /** Schema uses its production compiler to guard edits to its distinct grammar. */
 function schemaFormattingEdits(text: string, region: StructuralRegion, fileName: string, requested?: StructuralRange): StructuralEdit[] {
   if (region.protectedRanges.length !== 0) return [];
@@ -1128,27 +1197,8 @@ function schemaFormattingEdits(text: string, region: StructuralRegion, fileName:
     edits.push({ start: frame.start, end: frame.start + 1, text: "«" },
       { start: frame.end, end: frame.end + 1, text: "»" });
   }
-  for (let start = lineStart(text, region.bodyRange.start); start < region.bodyRange.end;) {
-    const newline = text.indexOf("\n", start);
-    const end = newline === -1 ? region.bodyRange.end : Math.min(newline, region.bodyRange.end);
-    const content = start + (/^[ \t]*/.exec(text.slice(start, end))?.[0].length ?? 0);
-    if (start >= region.bodyRange.start && content < end && text[content] !== "\r"
-      && !text.startsWith("//", content)
-      && !protectedRanges.some(span => span.start < content && span.end > start)
-      && (!requested || start >= requested.start && content < requested.end)) {
-      const depth = frames.filter(frame => frame.start < content && (frame.end === undefined || frame.end > content)).length;
-      const indentation = region.baseIndentation + STRUCTURAL_INDENTATION.repeat(depth);
-      if (text.slice(start, content) !== indentation) edits.push({ start, end: content, text: indentation });
-    }
-    if (newline === -1 || newline >= region.bodyRange.end) break;
-    start = newline + 1;
-  }
-  let candidate = body;
-  for (const edit of [...edits].sort((a, b) => b.start - a.start || b.end - a.end)) {
-    const start = edit.start - region.bodyRange.start, end = edit.end - region.bodyRange.start;
-    candidate = candidate.slice(0, start) + edit.text + candidate.slice(end);
-  }
-  return meaning(candidate) === before ? edits : [];
+  edits.push(...declarationIndentationEdits(text, region, frames, protectedRanges, requested));
+  return declarationMeaningPreserved(body, region.bodyRange.start, edits, meaning, before) ? edits : [];
 }
 
 export function structural_formatting_edits(
@@ -1175,6 +1225,10 @@ export function structural_formatting_edits(
     }
     if (region.authoringKind === "schema") {
       edits.push(...schemaFormattingEdits(text, region, fileName, requestedRange));
+      continue;
+    }
+    if (region.authoringKind === "query") {
+      edits.push(...queryFormattingEdits(text, region, requestedRange));
       continue;
     }
     const body = maskProtectedSource(text, region);

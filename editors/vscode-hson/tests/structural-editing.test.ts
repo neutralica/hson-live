@@ -296,7 +296,7 @@ check("shared nested lookup also preserves closer, Enter, array and formatting c
 check("attribute assignment snippets use authored checkpoints and preserve exact source/cursor", () => {
   for (const body of ['<span title|/>', '<span data-title|/>', '<span title| />', '<span title |/>',
     '<span title| disabled/>', '<span id="one" title|/>', '<main @:main <span @:label title|/>/>',
-    '<hson-part @:part lib| at="card"/>', '<hson-part lib="parts" at|/>', '<span title|>']) {
+    '<span at|/>', '<span title|>']) {
     const marked = authored(body);
     const snippet = typingSnippet(marked, "=");
     // A mismatched structural closer is rejected by the production parser.
@@ -309,7 +309,7 @@ check("attribute assignment snippets use authored checkpoints and preserve exact
   }
 });
 check("attribute assignment leaves existing values, syntax, protected source and other modes alone", () => {
-  for (const body of ['<span title|="old"/>', '<span title| = "old"/>', '<span title=|"old"/>',
+  for (const body of ['<hson-part @:part lib| at="card"/>', '<hson-part lib="parts" at|/>', '<hson-part at|', '<span title|="old"/>', '<span title| = "old"/>', '<span title=|"old"/>',
     '<span title|"text"/>', '<span title| "text"/>', '<span title| 42/>', '<span title|\n = "old"/>', '<span ti|tle/>',
     '<span "ti|tle"/>', '<span title="ti|tle"/>', '<span // title|\n/>', '<span ${fn("title|")} />',
     '<span "content" title|/>', '<span @:same @:again title|/>', '<span title|', '<span bad="\\q" title|/>']) {
@@ -591,7 +591,7 @@ check("Schema formatting preserves its compiled definition and structural litera
     '<hson:schema:data',
     '  <defs <',
     "      'Label' <string>",
-    '    >>',
+    '  >>',
     '  <object <',
     "      'profile' <object <",
     "          'name' <ref \"Label\">",
@@ -599,9 +599,9 @@ check("Schema formatting preserves its compiled definition and structural litera
     "          'choice' <union «",
     '              <exact "[literal]">, // [comment]',
     '              <number>',
-    '            »>',
-    '        >>',
-    '    >>',
+    '          »>',
+    '      >>',
+    '  >>',
     '>',
   ].join('\n');
   const output = format(input);
@@ -1308,4 +1308,20 @@ check("template scaffolding uses official bindings, including aliases and JavaSc
     assert.deepEqual(structural_input_plan(structural_editing_evidence("x.ts", "typescript", text), prefix.length, "`",
       { insertSpaces: true, tabSize: 2 }), { start: prefix.length, end: prefix.length + 1, beforeCursor: "`", afterCursor: "" });
   }
+});
+
+check("Schema closer groups and complete Query indentation preserve structure", () => {
+  const schema = authored("<hson:schema:data <defs <\n'User' <object <\n'name' <string>\n'age' <number>\n     >>\n >>>", "schema");
+  const aligned = format(schema);
+  assert.ok(aligned.includes("\n      >>\n>>>"), aligned);
+  assert.equal(format(aligned), aligned);
+  const raw = '<hson:query\ndata:rows=?{store «rows»}\nnum:current=?{state «index»}\n<pick for::ix=^{rows}\nwhere={ix IS current}\n   >>';
+  const expected = '<hson:query\n  data:rows=?{store «rows»}\n  num:current=?{state «index»}\n  <pick for::ix=^{rows}\n    where={ix IS current}\n>>';
+  const options = { insertSpaces: true, tabSize: 2 };
+  const mixed = (text: string) => applyEdits(text, structural_formatting_edits("/scratch.hson", "hson", text, options, undefined, "mixed"));
+  assert.equal(mixed(raw), expected);
+  assert.equal(mixed(expected), expected);
+  assert.equal(mixed(raw.replace("IS", "???")), raw.replace("IS", "???"));
+  const opaque = raw.replace("ix IS current", "\n ix IS\n current\n");
+  assert.ok(mixed(opaque).includes("where={\n ix IS\n current\n}"));
 });

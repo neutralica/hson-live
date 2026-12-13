@@ -3,7 +3,7 @@ import { part_scalar_source_possible } from "../part-scalar.js";
 import { part_coordinates } from "../part-coordinates.js";
 import { admit_data_source } from "../../core/data-source-admission.js";
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
-import type { HsonGrammarCheckpoint } from "../../api/transform/parsers/tokenize-hson.js";
+import { is_bare_part_selector, type HsonGrammarCheckpoint } from "../../api/transform/parsers/tokenize-hson.js";
 import { decode_hson_content_string } from "../../core/hson-content-string.js";
 import { split_attrs_meta } from "../../api/transform/utils/hson-utils/split-attrs-meta.js";
 import { PART_DECLARATION, PART_OPTIONAL, PART_QUALIFIERS, is_part_scalar_qualifier, has_part_reference, is_part_iterator_attribute, is_part_parameter_name, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_placeholder_placement_issue, scan_part_reference } from "../part-placeholder.js";
@@ -215,7 +215,12 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       let insertText = label;
       if (checkpoint.kind === "attribute-value") {
         const quoted = JSON.stringify(selectorPrefix + label + selectorSuffix).replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{");
-        insertText = checkpoint.quoted === undefined ? quoted : quoted.slice(1, -1) + (checkpoint.quoted.complete ? "" : '"');
+        const coordinate = selectorPrefix + label + selectorSuffix;
+        const bare = (attribute === "at" || attribute === "lib") && !coordinate.includes("$" + "{")
+          && (is_bare_part_selector(attribute, coordinate)
+            || attribute === "at" && coordinate.endsWith("/") && is_bare_part_selector(attribute, coordinate + "_"));
+        if (checkpoint.quoted !== undefined) insertText = quoted.slice(1, -1) + (checkpoint.quoted.complete ? "" : '"');
+        else insertText = bare && source[checkpoint.range.start] !== '"' ? coordinate : quoted;
       } else if (checkpoint.kind === "parameter") {
         if (checkpoint.parameter?.optional) insertText += "?";
         // Selectors may contain quoted keys; insert decoded references through the enclosing Hson string.

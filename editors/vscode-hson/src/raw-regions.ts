@@ -32,29 +32,30 @@ function classify(source: string, closed: boolean): RegionalKind {
     if (head.domain === QUERY_DECLARATION) return "query";
     return "schema";
   }
-  if (!closed) {
-    if (!source.includes("hson:part")) return "common";
-    let marker = false;
+  if (closed) {
+    if (source[0] === '"') return "common";
+    // Bracket framing only bounds the candidate. Existing admission rules
+    // decide the family of a valid fragment.
+    const data = admitsData(source);
+    const document = source[0] === "<" ? documentRoot(source) : undefined;
+    if (data) return document ? "common" : "data";
+    if (document) return document.$_content.some(node => is_ordinary_element_node(node) && Object.hasOwn(node.$_attrs ?? {}, "hson:part")) ? "part" : "document";
+  }
+  if (source.includes("hson:part") || source.toLowerCase().includes("hson-part")) {
+    let marker = false, connector = false;
     try {
       tokenize_hson(source, 0, {
         recordToken() {}, recordAttribute() {},
-        elementHeader(_tag, range, attributes) {
+        elementHeader(tag, range, attributes) {
           if (range.start === 0 && attributes.some(attribute => attribute.name === "hson:part" && !attribute.value)) marker = true;
+          if (tag.toLowerCase() === "hson-part") connector = true;
         },
       }, [], undefined, [], "document");
     } catch (error) {
-      if (!is_transform_error(error)) throw error;
+      if (!is_transform_error(error) && !(error instanceof TypeError || error instanceof SyntaxError)) throw error;
     }
-    return marker ? "part" : "common";
-  }
-  if (source[0] === '"') return "common";
-  // Bracket framing only bounds the candidate. The existing admission rules
-  // decide its family. A fragment accepted by both remains common.
-  const data = admitsData(source);
-  const document = source[0] === "<" ? documentRoot(source) : undefined;
-  if (data && !document) return "data";
-  if (!data && document) {
-    return document.$_content.some(node => is_ordinary_element_node(node) && Object.hasOwn(node.$_attrs ?? {}, "hson:part")) ? "part" : "document";
+    if (marker) return "part";
+    if (connector) return "document";
   }
   return "common";
 }

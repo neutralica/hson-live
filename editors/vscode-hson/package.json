@@ -409,6 +409,12 @@
         "category": "Hson"
       },
       {
+        "command": "hson.updateToolkit",
+        "title": "Update Toolkit",
+        "category": "Hson",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "hson.runAll",
         "title": "Run All",
         "category": "Hson"

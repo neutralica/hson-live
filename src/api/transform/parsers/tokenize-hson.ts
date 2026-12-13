@@ -202,6 +202,12 @@ function classifyAttributeOperand(source: string, start: number,
     message: text.includes("=") ? "Malformed unquoted attribute value." : "Literal attribute values require double quotes." };
 }
 
+/** Check the same bare selector spelling the authored tokenizer accepts. */
+export function is_bare_part_selector(name: "at" | "lib", value: string): boolean {
+  const operand = classifyAttributeOperand(value, 0, { tag: "hson-part", name });
+  return operand.kind === "selector" && operand.end === value.length;
+}
+
 /**
  * Tokenize Hson with one absolute, newline-agnostic source cursor.
  *
@@ -1277,6 +1283,7 @@ class HsonScanner {
           );
         }
         if (this.peek() === "=") {
+          this.collector?.pendingAttributeValue?.(name, namePos.index);
           this.editorAttribute = name;
           const attr = this.scanAttributeValue(tag, name, namePos);
           this.editorAttribute = undefined;

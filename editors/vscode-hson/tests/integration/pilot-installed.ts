@@ -56,7 +56,7 @@ export async function run() {
   if (restricted) {
     assert.ok((await vscode.commands.getCommands(true)).includes("hson.startLocalHost"));
     for (const command of ["hson.showLocalAppLaunch", "hson.startLocalHost", "hson.restartLocalHost",
-      "hson.checkSchemas", "hson.generateSchemaTypes", "hson.startSchemaWatch", "hson.runAll"]) {
+      "hson.checkSchemas", "hson.generateSchemaTypes", "hson.startSchemaWatch", "hson.runAll", "hson.updateToolkit"]) {
       await vscode.commands.executeCommand(command, folder.uri);
     }
     await doc.save();

@@ -39,7 +39,10 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   const color = async (construct: string, context = "base") =>
     (await inspect()).rows.find(row => row.id === construct)?.cells[["base","document","data"].indexOf(context)];
   const eventually = async (test: () => Promise<boolean>, reason: string) => {
-    for (let i = 0; i < 25; i++) if (await test()) return;
+    for (let i = 0; i < 25; i++) {
+      if (await test()) return;
+      await wait(100);
+    }
     assert.fail(reason);
   };
   const paint = async (construct: string, hex: string, context = "base") => {
@@ -53,8 +56,8 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   };
   const view = await inspect();
   assert.deepEqual(view.titles, ["Construct", "Base", "Document", "Data"]);
-  assert.equal(view.rows.length, 76);
-  assert.equal(new Set(view.rows.map(row => row.label)).size, 76);
+  assert.equal(view.rows.length, 75);
+  assert.equal(new Set(view.rows.map(row => row.label)).size, 75);
   assert.deepEqual(view.rows.find(row => row.id === "schema.declaration")?.cells.slice(1), [null, null]);
   assert.equal(view.geometry.nestedScrollers, 0);
   assert.ok(view.geometry.scrollHeight > view.geometry.height);
@@ -62,7 +65,45 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   assert.equal((await inspect()).geometry.lastVisible,true);
   await ui(workspace,{action:"scroll-top"});
   await input("scope", "user");
+  const theme = vscode.workspace.getConfiguration("workbench");
+  const originalTheme = theme.inspect("colorTheme")?.workspaceValue;
+  try {
+    await theme.update("colorTheme", "Hson House Light", vscode.ConfigurationTarget.Workspace);
+    await input("mode", "light");
+    await eventually(async () => (await ui<string[]>(workspace, {action:"editor-background"})).includes(rgb("#FAF9F6")),
+      "Native House Light editor background did not resolve");
+    const relativeLuminance = (color: string) => {
+      const rgb = [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16) / 255)
+        .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+      return rgb[0]! * 0.2126 + rgb[1]! * 0.7152 + rgb[2]! * 0.0722;
+    };
+    const light = await inspect();
+    for (const row of light.rows) {
+      const foreground = row.cells[0]?.hex;
+      assert.ok(foreground && /^#[0-9A-F]{6}$/i.test(foreground), row.label);
+      for (const background of ["#FAF9F6", "#F0EFEB", "#E4ECF4"]) {
+        const contrast = (relativeLuminance(background) + 0.05) / (relativeLuminance(foreground) + 0.05);
+        assert.ok(contrast >= 4.5, row.label + " contrast on " + background);
+      }
+    }
+  } finally {
+    await theme.update("colorTheme", originalTheme, vscode.ConfigurationTarget.Workspace);
+  }
   await input("mode", "dark");
+  await ui(workspace, {action:"type-field", control:"hex-editor-background", value:"#1B293B"});
+  await click("apply-editor-background");
+  const workbench = vscode.workspace.getConfiguration("workbench");
+  const background = () => workbench.inspect<Record<string, Record<string, string>>>("colorCustomizations")?.globalValue?.["[Hson House Dark]"]?.["editor.background"];
+  await eventually(async () => background() === "#1B293B", "Editor background setting did not update");
+  await eventually(async () => (await ui<string[]>(workspace, {action:"editor-background"})).includes(rgb("#1B293B")),
+    "Native editor background did not update");
+  await click("reset-editor-background");
+  await eventually(async () => background() === undefined, "Editor background reset did not remove only the override");
+  await ui(workspace, {action:"type-field", control:"hex-blue", value:"#38A1D4"});
+  await click("apply-blue");
+  await eventually(async () => settings.inspect("blue")?.globalValue === "#38A1D4", "HSON blue did not persist");
+  await click("reset-blue");
+  await eventually(async () => settings.inspect("blue")?.globalValue === undefined, "HSON blue reset did not restore theme inheritance");
   await paint("value.string", "#990044", "data");
   await paint("value.string", "#2277EE", "document");
   await click("row-value.attributeString");
@@ -113,6 +154,21 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   assert.equal(pads[0]?.document, pads[1]?.document);
   const pad = pads[0]!;
   const initial = pad.document.getText();
+  const pathSource = '\n<hson:query ?{scratchState «witnessPath»}>\n<hson:query ?{scratchState «unfinished';
+  await vscode.commands.executeCommand("hson.openAppearance");
+  await paint("reference.pathDelimiters", "#DF27A8");
+  await click("open-scratchpad");
+  await eventually(async () => vscode.window.activeTextEditor?.document === pad.document,
+    "Appearance did not reopen the same mixed Scratchpad");
+  assert.ok(await pad.edit(edit => edit.insert(pad.document.positionAt(initial.length), pathSource)));
+  await vscode.window.showTextDocument(pad.document, vscode.ViewColumn.Two);
+  await rendered(workspace, pad.document, "maintained delimiters retain the Appearance foreground with native brackets enabled", [
+    { needle: "«witnessPath", length:1, expected: rgb("#DF27A8") },
+    { needle: "witnessPath»", offset:"witnessPath".length, length:1, expected: rgb("#DF27A8") },
+    { needle: "«unfinished", length:1, expected: rgb("#DF27A8") },
+  ]);
+  await vscode.commands.executeCommand("undo");
+  assert.equal(pad.document.getText(), initial);
   assert.equal(initial.match(/<hson:event/g)?.length, 1);
   await vscode.commands.executeCommand("hson.openAppearance");
   const expanded = await inspect();

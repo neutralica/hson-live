@@ -8,10 +8,10 @@
     "editor.foreground": "#28313D",
     "foreground": "#28313D",
     "focusBorder": "#245C70",
-    "editor.selectionBackground": "#D8E5EF",
+    "editor.selectionBackground": "#E4ECF4",
     "editor.lineHighlightBackground": "#F0EFEB",
     "editorCursor.foreground": "#245C70",
-    "editorLineNumber.foreground": "#606b78",
+    "editorLineNumber.foreground": "#596575",
     "editorLineNumber.activeForeground": "#28313D",
     "sideBar.background": "#F0EFEB",
     "sideBar.foreground": "#28313D",
@@ -31,14 +31,14 @@
     "input.background": "#FAF9F6",
     "input.foreground": "#28313D",
     "input.border": "#D2D6DB",
-    "list.activeSelectionBackground": "#D8E5EF",
+    "list.activeSelectionBackground": "#E4ECF4",
     "list.activeSelectionForeground": "#28313D",
-    "editorBracketHighlight.foreground1": "#5b6573",
-    "editorBracketHighlight.foreground2": "#28313d",
-    "editorBracketHighlight.foreground3": "#6f4f8f",
-    "editorBracketHighlight.foreground4": "#5b6573",
-    "editorBracketHighlight.foreground5": "#28313d",
-    "editorBracketHighlight.foreground6": "#6f4f8f"
+    "editorBracketHighlight.foreground1": "#655b70",
+    "editorBracketHighlight.foreground2": "#8a345d",
+    "editorBracketHighlight.foreground3": "#634d82",
+    "editorBracketHighlight.foreground4": "#655b70",
+    "editorBracketHighlight.foreground5": "#8a345d",
+    "editorBracketHighlight.foreground6": "#634d82"
   },
   "tokenColors": [
     {
@@ -46,7 +46,7 @@
         "comment"
       ],
       "settings": {
-        "foreground": "#606b78"
+        "foreground": "#596575"
       }
     },
     {
@@ -54,7 +54,7 @@
         "string"
       ],
       "settings": {
-        "foreground": "#435b35"
+        "foreground": "#505858"
       }
     },
     {
@@ -62,7 +62,7 @@
         "constant.numeric"
       ],
       "settings": {
-        "foreground": "#76552e"
+        "foreground": "#765021"
       }
     },
     {
@@ -72,7 +72,7 @@
         "constant.language"
       ],
       "settings": {
-        "foreground": "#5b5486"
+        "foreground": "#594982"
       }
     },
     {
@@ -81,7 +81,7 @@
         "support.type"
       ],
       "settings": {
-        "foreground": "#245c70"
+        "foreground": "#343f40"
       }
     },
     {
@@ -90,7 +90,7 @@
         "support.function"
       ],
       "settings": {
-        "foreground": "#405f83"
+        "foreground": "#783e70"
       }
     },
     {
@@ -99,7 +99,7 @@
         "entity.other.attribute-name"
       ],
       "settings": {
-        "foreground": "#465467"
+        "foreground": "#2f5682"
       }
     },
     {
@@ -107,7 +107,7 @@
         "punctuation"
       ],
       "settings": {
-        "foreground": "#5b6573"
+        "foreground": "#655b70"
       }
     },
     {
@@ -115,7 +115,7 @@
         "constant.character.escape"
       ],
       "settings": {
-        "foreground": "#7a602b"
+        "foreground": "#735421"
       }
     },
     {
@@ -123,7 +123,7 @@
         "invalid"
       ],
       "settings": {
-        "foreground": "#a52a3a"
+        "foreground": "#a52a42"
       }
     },
     {
@@ -132,7 +132,7 @@
         "entity.name.type.quoted.hson"
       ],
       "settings": {
-        "foreground": "#245c70"
+        "foreground": "#343f40"
       }
     },
     {
@@ -140,7 +140,7 @@
         "entity.other.attribute-name.hson"
       ],
       "settings": {
-        "foreground": "#465467"
+        "foreground": "#2f5682"
       }
     },
     {
@@ -148,7 +148,7 @@
         "entity.other.attribute-name.system.hson"
       ],
       "settings": {
-        "foreground": "#236a67"
+        "foreground": "#245d70"
       }
     },
     {
@@ -156,7 +156,7 @@
         "meta.part.selector.library.hson"
       ],
       "settings": {
-        "foreground": "#536e61"
+        "foreground": "#48646c"
       }
     },
     {
@@ -164,7 +164,7 @@
         "meta.part.selector.member.hson"
       ],
       "settings": {
-        "foreground": "#236a67"
+        "foreground": "#245d70"
       }
     },
     {
@@ -172,7 +172,7 @@
         "punctuation.separator.part-selector.hson"
       ],
       "settings": {
-        "foreground": "#648b98"
+        "foreground": "#727979"
       }
     },
     {
@@ -180,7 +180,7 @@
         "constant.language.flag.hson"
       ],
       "settings": {
-        "foreground": "#576983"
+        "foreground": "#45648d"
       }
     },
     {
@@ -188,7 +188,7 @@
         "keyword.other.directive.hson"
       ],
       "settings": {
-        "foreground": "#6f4f8f"
+        "foreground": "#634d82"
       }
     },
     {
@@ -196,7 +196,7 @@
         "entity.other.attribute-name.receiving.hson"
       ],
       "settings": {
-        "foreground": "#28313d"
+        "foreground": "#8a345d"
       }
     },
     {
@@ -204,7 +204,7 @@
         "entity.other.attribute-name.sending.hson"
       ],
       "settings": {
-        "foreground": "#405f83"
+        "foreground": "#783e70"
       }
     },
     {
@@ -212,7 +212,7 @@
         "keyword.control.iteration.hson"
       ],
       "settings": {
-        "foreground": "#28313d"
+        "foreground": "#4d5684"
       }
     },
     {
@@ -220,7 +220,7 @@
         "keyword.operator.interpolation.caret.hson"
       ],
       "settings": {
-        "foreground": "#3d434b"
+        "foreground": "#655723"
       }
     },
     {
@@ -228,7 +228,7 @@
         "keyword.operator.interpolation.percent.hson"
       ],
       "settings": {
-        "foreground": "#3d434b"
+        "foreground": "#a24035"
       }
     },
     {
@@ -237,7 +237,7 @@
         "string.unquoted.attribute-value.hson"
       ],
       "settings": {
-        "foreground": "#435b35"
+        "foreground": "#505858"
       }
     },
     {
@@ -245,7 +245,7 @@
         "constant.numeric.hson"
       ],
       "settings": {
-        "foreground": "#76552e"
+        "foreground": "#765021"
       }
     },
     {
@@ -254,7 +254,7 @@
         "constant.language.null.hson"
       ],
       "settings": {
-        "foreground": "#5b5486"
+        "foreground": "#594982"
       }
     },
     {
@@ -262,7 +262,7 @@
         "keyword.declaration.part.hson"
       ],
       "settings": {
-        "foreground": "#6f4f8f"
+        "foreground": "#634d82"
       }
     },
     {
@@ -270,7 +270,7 @@
         "constant.other.quid.hson"
       ],
       "settings": {
-        "foreground": "#70518f"
+        "foreground": "#674183"
       }
     },
     {
@@ -278,7 +278,7 @@
         "constant.other.quad.hson"
       ],
       "settings": {
-        "foreground": "#70518f"
+        "foreground": "#674183"
       }
     },
     {
@@ -286,7 +286,7 @@
         "punctuation.definition.identity.hson"
       ],
       "settings": {
-        "foreground": "#70518f"
+        "foreground": "#96236e"
       }
     },
     {
@@ -295,7 +295,7 @@
         "punctuation.definition.comment.hson"
       ],
       "settings": {
-        "foreground": "#606b78"
+        "foreground": "#596575"
       }
     },
     {
@@ -308,7 +308,7 @@
         "punctuation.separator.sequence.hson"
       ],
       "settings": {
-        "foreground": "#5b6573"
+        "foreground": "#655b70"
       }
     },
     {
@@ -317,7 +317,7 @@
         "keyword.operator.interpolation.dollar.hson"
       ],
       "settings": {
-        "foreground": "#6f7885"
+        "foreground": "#5c5364"
       }
     },
     {
@@ -326,7 +326,7 @@
         "punctuation.separator.identity.hson"
       ],
       "settings": {
-        "foreground": "#53637c"
+        "foreground": "#496677"
       }
     },
     {
@@ -334,7 +334,7 @@
         "constant.character.escape.hson"
       ],
       "settings": {
-        "foreground": "#7a602b"
+        "foreground": "#735421"
       }
     },
     {
@@ -342,7 +342,7 @@
         "invalid.illegal.hson"
       ],
       "settings": {
-        "foreground": "#a52a3a"
+        "foreground": "#a52a42"
       }
     },
     {
@@ -350,7 +350,7 @@
         "variable.parameter.incoming.hson"
       ],
       "settings": {
-        "foreground": "#405f83"
+        "foreground": "#624a8a"
       }
     },
     {
@@ -361,7 +361,7 @@
         "punctuation.section.selector.end.hson"
       ],
       "settings": {
-        "foreground": "#28313d"
+        "foreground": "#8a345d"
       }
     },
     {
@@ -370,7 +370,7 @@
         "punctuation.definition.template-expression.end.hson"
       ],
       "settings": {
-        "foreground": "#767a7e"
+        "foreground": "#486a8d"
       }
     },
     {
@@ -379,7 +379,7 @@
         "punctuation.definition.string.end.hson"
       ],
       "settings": {
-        "foreground": "#6e7276"
+        "foreground": "#586654"
       }
     },
     {
@@ -387,7 +387,7 @@
         "meta.attribute.qualifier.hson"
       ],
       "settings": {
-        "foreground": "#687482"
+        "foreground": "#626465"
       }
     },
     {
@@ -395,7 +395,7 @@
         "entity.other.attribute-name.sending.hson meta.attribute.qualifier.hson"
       ],
       "settings": {
-        "foreground": "#405f83"
+        "foreground": "#783e70"
       }
     },
     {
@@ -403,7 +403,7 @@
         "entity.other.attribute-name.sending.hson meta.attribute.local-name.hson"
       ],
       "settings": {
-        "foreground": "#687482"
+        "foreground": "#626465"
       }
     },
     {
@@ -411,7 +411,7 @@
         "entity.other.attribute-name.receiving.hson meta.attribute.local-name.hson"
       ],
       "settings": {
-        "foreground": "#28313d"
+        "foreground": "#8a345d"
       }
     },
     {
@@ -419,7 +419,7 @@
         "entity.other.attribute-name.receiving.hson meta.attribute.qualifier.hson"
       ],
       "settings": {
-        "foreground": "#687482"
+        "foreground": "#626465"
       }
     },
     {
@@ -427,7 +427,7 @@
         "meta.reference.member.hson"
       ],
       "settings": {
-        "foreground": "#525962"
+        "foreground": "#a05b7c"
       }
     },
     {
@@ -435,7 +435,7 @@
         "keyword.operator.interpolation.dollar.hson"
       ],
       "settings": {
-        "foreground": "#2766a0"
+        "foreground": "#315f91"
       }
     },
     {
@@ -443,97 +443,97 @@
         "punctuation.definition.tag.self-closing.hson"
       ],
       "settings": {
-        "foreground": "#70518f"
+        "foreground": "#674183"
       }
     }
   ],
   "semanticTokenColors": {
-    "type": "#245c70",
-    "class": "#245c70",
-    "interface": "#245c70",
-    "enum": "#245c70",
-    "typeParameter": "#245c70",
-    "namespace": "#245c70",
-    "variable": "#465467",
-    "parameter": "#465467",
-    "property": "#465467",
-    "function": "#405f83",
-    "method": "#405f83",
-    "enumMember": "#76552e",
-    "hsonType": "#245c70",
-    "hsonProperty": "#465467",
-    "hsonPartSystemAttribute": "#236a67",
-    "hsonPartLibrary": "#536e61",
-    "hsonPartMember": "#236a67",
-    "hsonPartSeparator": "#648b98",
-    "hsonFlag": "#576983",
-    "hsonDirective": "#6f4f8f",
-    "hsonReceiving": "#28313d",
-    "hsonSending": "#405f83",
-    "hsonIteration": "#28313d",
-    "hsonLocalReferenceSigil": "#3d434b",
-    "hsonIncomingReferenceSigil": "#3d434b",
-    "hsonString": "#435b35",
-    "hsonNumber": "#76552e",
-    "hsonKeyword": "#5b5486",
-    "hsonDeclaration": "#6f4f8f",
-    "hsonQuid": "#70518f",
-    "hsonQuad": "#70518f",
-    "hsonIdentityMarker": "#70518f",
-    "hsonComment": "#606b78",
-    "hsonDelimiter": "#5b6573",
-    "hsonOperator": "#6f7885",
-    "hsonColon": "#53637c",
-    "hsonEscape": "#7a602b",
-    "hsonInvalid": "#a52a3a",
-    "hsonIncomingReference": "#405f83",
-    "hsonReference": "#28313d",
-    "hsonInterpolationDelimiter": "#767a7e",
-    "hsonQuote": "#6e7276",
-    "hsonPartDeclarationColon": "#53637c",
-    "hsonSchemaDeclaration": "#6f4f8f",
-    "hsonSchemaDeclarationColon": "#6f4f8f",
-    "hsonEventDeclarationColon": "#6f4f8f",
-    "hsonEventHead": "#6f4f8f",
-    "hsonEventStructural": "#5b6573",
-    "hsonEventSelectorDomain": "#6f4f8f",
-    "hsonEventSelectorName": "#245c70",
-    "hsonEventDestinationDomain": "#687482",
-    "hsonEventAction": "#236a67",
-    "hsonEventOption": "#576983",
-    "hsonEventArgument": "#465467",
-    "hsonEventQualifier": "#687482",
-    "hsonEventAssignment": "#6f7885",
-    "hsonEventSeparator": "#53637c",
-    "hsonEventNativeRoot": "#405f83",
-    "hsonEventNativeProperty": "#76552e",
-    "hsonEventOperation": "#236a67",
-    "hsonEventField": "#435b35",
-    "hsonEventLocalSigil": "#3d434b",
-    "hsonEventIncomingSigil": "#3d434b",
-    "hsonEventReferenceRoot": "#28313d",
-    "hsonEventReferencePath": "#525962",
-    "hsonEventReferencePunctuation": "#767a7e",
-    "hsonEventDataPunctuation": "#767a7e",
-    "hsonEventString": "#435b35",
-    "hsonEventQuote": "#6e7276",
-    "hsonEventEscape": "#7a602b",
-    "hsonEventNumber": "#76552e",
-    "hsonEventBoolean": "#5b5486",
-    "hsonEventComment": "#606b78",
-    "hsonEventDataMember": "#245c70",
-    "hsonEventDataValue": "#5b5486",
-    "hsonEventDeclarationClose": "#5b6573",
-    "hsonEventReferenceSeparator": "#28313d",
-    "hsonEventReferenceBracket": "#28313d",
-    "hsonEventReferenceOptional": "#28313d",
-    "*.hsonQualifier": "#687482",
-    "hsonReceiving.hsonLocalName": "#28313d",
-    "hsonReceiving.hsonQualifier": "#687482",
-    "hsonSending.hsonQualifier": "#405f83",
-    "hsonSending.hsonLocalName": "#687482",
-    "hsonReference.hsonMember": "#525962",
-    "hsonOperator.hsonInterpolationSigil": "#2766a0",
-    "hsonDelimiter.hsonSelfClosing": "#70518f"
+    "type": "#343f40",
+    "class": "#343f40",
+    "interface": "#343f40",
+    "enum": "#343f40",
+    "typeParameter": "#343f40",
+    "namespace": "#343f40",
+    "variable": "#2f5682",
+    "parameter": "#2f5682",
+    "property": "#2f5682",
+    "function": "#783e70",
+    "method": "#783e70",
+    "enumMember": "#765021",
+    "hsonType": "#343f40",
+    "hsonProperty": "#2f5682",
+    "hsonPartSystemAttribute": "#245d70",
+    "hsonPartLibrary": "#48646c",
+    "hsonPartMember": "#245d70",
+    "hsonPartSeparator": "#727979",
+    "hsonFlag": "#45648d",
+    "hsonDirective": "#634d82",
+    "hsonReceiving": "#8a345d",
+    "hsonSending": "#783e70",
+    "hsonIteration": "#4d5684",
+    "hsonLocalReferenceSigil": "#655723",
+    "hsonIncomingReferenceSigil": "#a24035",
+    "hsonString": "#505858",
+    "hsonNumber": "#765021",
+    "hsonKeyword": "#594982",
+    "hsonDeclaration": "#634d82",
+    "hsonQuid": "#674183",
+    "hsonQuad": "#674183",
+    "hsonIdentityMarker": "#96236e",
+    "hsonComment": "#596575",
+    "hsonDelimiter": "#655b70",
+    "hsonOperator": "#5c5364",
+    "hsonColon": "#496677",
+    "hsonEscape": "#735421",
+    "hsonInvalid": "#a52a42",
+    "hsonIncomingReference": "#624a8a",
+    "hsonReference": "#8a345d",
+    "hsonInterpolationDelimiter": "#486a8d",
+    "hsonQuote": "#586654",
+    "hsonPartDeclarationColon": "#496677",
+    "hsonSchemaDeclaration": "#634d82",
+    "hsonSchemaDeclarationColon": "#634d82",
+    "hsonEventDeclarationColon": "#634d82",
+    "hsonEventHead": "#634d82",
+    "hsonEventStructural": "#655b70",
+    "hsonEventSelectorDomain": "#634d82",
+    "hsonEventSelectorName": "#343f40",
+    "hsonEventDestinationDomain": "#626465",
+    "hsonEventAction": "#245d70",
+    "hsonEventOption": "#45648d",
+    "hsonEventArgument": "#2f5682",
+    "hsonEventQualifier": "#626465",
+    "hsonEventAssignment": "#5c5364",
+    "hsonEventSeparator": "#496677",
+    "hsonEventNativeRoot": "#624a8a",
+    "hsonEventNativeProperty": "#765021",
+    "hsonEventOperation": "#245d70",
+    "hsonEventField": "#505858",
+    "hsonEventLocalSigil": "#655723",
+    "hsonEventIncomingSigil": "#a24035",
+    "hsonEventReferenceRoot": "#8a345d",
+    "hsonEventReferencePath": "#a05b7c",
+    "hsonEventReferencePunctuation": "#486a8d",
+    "hsonEventDataPunctuation": "#486a8d",
+    "hsonEventString": "#505858",
+    "hsonEventQuote": "#586654",
+    "hsonEventEscape": "#735421",
+    "hsonEventNumber": "#765021",
+    "hsonEventBoolean": "#594982",
+    "hsonEventComment": "#596575",
+    "hsonEventDataMember": "#343f40",
+    "hsonEventDataValue": "#594982",
+    "hsonEventDeclarationClose": "#655b70",
+    "hsonEventReferenceSeparator": "#8a345d",
+    "hsonEventReferenceBracket": "#8a345d",
+    "hsonEventReferenceOptional": "#8a345d",
+    "*.hsonQualifier": "#626465",
+    "hsonReceiving.hsonLocalName": "#8a345d",
+    "hsonReceiving.hsonQualifier": "#626465",
+    "hsonSending.hsonQualifier": "#783e70",
+    "hsonSending.hsonLocalName": "#626465",
+    "hsonReference.hsonMember": "#a05b7c",
+    "hsonOperator.hsonInterpolationSigil": "#315f91",
+    "hsonDelimiter.hsonSelfClosing": "#674183"
   }
 }

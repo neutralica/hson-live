@@ -252,7 +252,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
   }
   for (const [body, typed, inserted, delta] of [
     ['document`<main @:root <span @:label data-title| />/>`;', '=', '=""', 2],
-    ['document`<hson-part lib| at="card"/>`;', '=', '=""', 2],
+    ['document`<hson-part lib| at="card"/>`;', '=', '=', 1],
     ['data`<value $|>`;', '{', '{}', 1],
     ['document`<span title="$|"/>`;', '{', '{}', 1],
     ['document`<span "Hello %|"/>`;', '{', '{}', 1],
@@ -1348,7 +1348,7 @@ async function runPartDiagnosticPublication(workspace: string, stem: string): Pr
   };
   for (const missing of ["entry", "row"] as const) {
     await change([missing === "entry" ? "row" : "entry"]);
-    const expected = [[`Missing Part local declaration "${missing}".`, "^{" + missing + ".title}"]];
+    const expected = [['Unknown local reference "' + missing + '".', missing]];
     await waitFor(() => JSON.stringify(displayed()) === JSON.stringify(expected), "Passive displayed diagnostic for " + missing);
   }
   await change(["row"]);
@@ -1498,6 +1498,7 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
     "<": { code: "Comma", modifiers: 8, windowsVirtualKeyCode: 188 },
     ">": { code: "Period", modifiers: 8, windowsVirtualKeyCode: 190 },
     "/": { code: "Slash", windowsVirtualKeyCode: 191 },
+    "=": { code: "Equal", windowsVirtualKeyCode: 187 },
     "[": { code: "BracketLeft", windowsVirtualKeyCode: 219 },
     "]": { code: "BracketRight", windowsVirtualKeyCode: 221 },
     "{": { code: "BracketLeft", modifiers: 8, windowsVirtualKeyCode: 219 },
@@ -1593,6 +1594,13 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
   const data = prefix + 'const page = Hson.data';
   const doc = prefix + 'const page = Hson.document';
   const query = prefix + 'const activeSlide = Hson.query';
+  await check("Part selectors type bare and ordinary attributes still quote", "part-selector-keys.ts", doc + '`<hson-part at|/>`;', [
+    ["=", doc + '`<hson-part at=|/>`;'], [undo, doc + '`<hson-part at|/>`;'],
+    [redo, doc + '`<hson-part at=|/>`;'],
+  ]);
+  await check("Ordinary at attribute uses quotation", "ordinary-at-keys.ts", doc + '`<span at|/>`;', [
+    ["=", doc + '`<span at="|"/>`;'], [undo, doc + '`<span at|/>`;'],
+  ]);
   await check("Query root angle and indentation", "query-keys.ts", query + '`\n|`;', [
     ["<", query + '`\n<|>`;'],
     [{ text: "hson:query" }, query + '`\n<hson:query|>`;'],
@@ -1920,7 +1928,7 @@ async function runSchemaSave(workspace: string): Promise<void> {
     ].join('\n');
     const schemaExpected = schemaInput.replace(
       '\n<object <\n\'value\' optional <union [\n<exact "[text]">,\n<number>\n]>\n>>',
-      '\n  <object <\n      \'value\' optional <union «\n          <exact "[text]">,\n          <number>\n        »>\n    >>',
+      '\n  <object <\n      \'value\' optional <union «\n          <exact "[text]">,\n          <number>\n      »>\n  >>',
     );
     await replaceDocument(saveTypeScript, schemaInput);
     assert.equal(await saveTypeScript.save(), true);

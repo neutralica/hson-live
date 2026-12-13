@@ -14,7 +14,46 @@ function freeze<T>(value: T): T {
   if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); }
   return value;
 }
-export const housePalette: Palette = freeze(houseData);
+// Unversioned settings persisted a full copy of these Light defaults.
+const predecessorLight: Record<string, Style> = {
+  "element.name": {"foreground": "#245C70"},
+  "attribute.name": {"foreground": "#465467"},
+  "attribute.qualifier": {"foreground": "#687482"},
+  "part.systemAttribute.name": {"foreground": "#236A67"},
+  "part.selector.library": {"foreground": "#536E61"},
+  "part.selector.member": {"foreground": "#236A67"},
+  "part.selector.separator": {"foreground": "#245C70"},
+  "flag.name": {"foreground": "#576983"},
+  "part.directive": {"foreground": "#6F4F8F"},
+  "part.receivingArgument": {"foreground": "#28313D"},
+  "part.sendingArgument": {"foreground": "#405F83"},
+  "iteration.name": {"foreground": "#28313D"},
+  "reference.incoming.marker": {"foreground": "#3D434B"},
+  "reference.local.marker": {"foreground": "#3D434B"},
+  "reference.incoming.content": {"foreground": "#405F83"},
+  "reference.local.content": {"foreground": "#28313D"},
+  "reference.member": {"foreground": "#28313D","intensity": 0.8},
+  "value.string": {"foreground": "#435B35"},
+  "value.number": {"foreground": "#76552E"},
+  "value.primitive": {"foreground": "#5B5486"},
+  "identity.quad": {"foreground": "#70518F"},
+  "identity.punctuation.marker": {"foreground": "#70518F"},
+  "punctuation.colon": {"foreground": "#354967","intensity": 0.85},
+  "punctuation.assignment": {"foreground": "#344154","intensity": 0.7},
+  "punctuation.interpolation": {"foreground": "#2766a0"},
+  "punctuation.tagOpen": {"foreground": "#5B6573"},
+  "punctuation.selfClosingSlash": {"foreground": "#70518F"},
+  "punctuation.referenceOpen": {"foreground": "#3D434B","intensity": 0.7},
+  "punctuation.referenceClose": {"foreground": "#3D434B","intensity": 0.7},
+  "punctuation.quoteOpen": {"foreground": "#101820","intensity": 0.6},
+  "comment.line": {"foreground": "#606B78"},
+  "escape.character": {"foreground": "#7A602B"},
+  "invalid.character": {"foreground": "#A52A3A"},
+};
+const predecessorRoles = Object.fromEntries(Object.entries(houseData.roles).map(([id, role]) =>
+  [id, Object.hasOwn(predecessorLight, id) ? {...role, light: predecessorLight[id]} : role]));
+export const housePalette: Palette = freeze({ id: houseData.id, name: houseData.name,
+  blendBackground: houseData.blendBackground, roles: predecessorRoles });
 export const builtinPalettes: readonly Palette[] = Object.freeze([housePalette]);
 export const styleProperties = ['foreground', 'intensity', 'fontStyle', 'bold', 'italic', 'underline', 'strikethrough'] as const;
 export type StyleProperty = typeof styleProperties[number];

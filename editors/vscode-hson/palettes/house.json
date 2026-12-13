@@ -11,7 +11,7 @@
         "foreground": "#c6caca"
       },
       "light": {
-        "foreground": "#245C70"
+        "foreground": "#343F40"
       }
     },
     "attribute.name": {
@@ -19,7 +19,7 @@
         "foreground": "#84a9d6"
       },
       "light": {
-        "foreground": "#465467"
+        "foreground": "#2F5682"
       }
     },
     "attribute.qualifier": {
@@ -27,7 +27,7 @@
         "foreground": "#898a8b"
       },
       "light": {
-        "foreground": "#687482"
+        "foreground": "#626465"
       }
     },
     "part.systemAttribute.name": {
@@ -35,7 +35,7 @@
         "foreground": "#86b7c6"
       },
       "light": {
-        "foreground": "#236A67"
+        "foreground": "#245D70"
       }
     },
     "part.selector.library": {
@@ -44,7 +44,7 @@
         "foreground": "#648e98"
       },
       "light": {
-        "foreground": "#536E61"
+        "foreground": "#48646C"
       }
     },
     "part.selector.member": {
@@ -53,7 +53,7 @@
         "foreground": "#86b7c6"
       },
       "light": {
-        "foreground": "#236A67"
+        "foreground": "#245D70"
       }
     },
     "part.selector.separator": {
@@ -62,7 +62,7 @@
         "foreground": "#c6caca"
       },
       "light": {
-        "foreground": "#245C70"
+        "foreground": "#50595A"
       }
     },
     "flag.name": {
@@ -70,7 +70,7 @@
         "foreground": "#6891c2"
       },
       "light": {
-        "foreground": "#576983"
+        "foreground": "#45648D"
       }
     },
     "part.declaration": {
@@ -81,7 +81,7 @@
         "foreground": "#9989b6"
       },
       "light": {
-        "foreground": "#6F4F8F"
+        "foreground": "#634D82"
       }
     },
     "part.receivingArgument": {
@@ -89,7 +89,7 @@
         "foreground": "#d99db5"
       },
       "light": {
-        "foreground": "#28313D"
+        "foreground": "#8A345D"
       }
     },
     "part.receivingKind": {
@@ -100,7 +100,7 @@
         "foreground": "#b579ac"
       },
       "light": {
-        "foreground": "#405F83"
+        "foreground": "#783E70"
       }
     },
     "iteration.name": {
@@ -108,7 +108,7 @@
         "foreground": "#7983af"
       },
       "light": {
-        "foreground": "#28313D"
+        "foreground": "#4D5684"
       }
     },
     "reference.incoming.marker": {
@@ -116,7 +116,7 @@
         "foreground": "#ffa89a"
       },
       "light": {
-        "foreground": "#3D434B"
+        "foreground": "#A24035"
       }
     },
     "reference.local.marker": {
@@ -124,7 +124,7 @@
         "foreground": "#d5cab1"
       },
       "light": {
-        "foreground": "#3D434B"
+        "foreground": "#655723"
       }
     },
     "reference.incoming.content": {
@@ -132,7 +132,7 @@
         "foreground": "#8c78b3"
       },
       "light": {
-        "foreground": "#405F83"
+        "foreground": "#624A8A"
       }
     },
     "reference.local.content": {
@@ -140,7 +140,7 @@
         "foreground": "#d99db5"
       },
       "light": {
-        "foreground": "#28313D"
+        "foreground": "#8A345D"
       }
     },
     "reference.member": {
@@ -149,7 +149,7 @@
         "intensity": 0.8
       },
       "light": {
-        "foreground": "#28313D",
+        "foreground": "#8A345D",
         "intensity": 0.8
       }
     },
@@ -167,7 +167,7 @@
         "foreground": "#a2a4a4"
       },
       "light": {
-        "foreground": "#435B35"
+        "foreground": "#505858"
       }
     },
     "value.number": {
@@ -175,7 +175,7 @@
         "foreground": "#D8B78F"
       },
       "light": {
-        "foreground": "#76552E"
+        "foreground": "#765021"
       }
     },
     "value.primitive": {
@@ -183,7 +183,7 @@
         "foreground": "#B8B5DD"
       },
       "light": {
-        "foreground": "#5B5486"
+        "foreground": "#594982"
       }
     },
     "identity.quid": {
@@ -194,7 +194,7 @@
         "foreground": "#b193d2"
       },
       "light": {
-        "foreground": "#70518F"
+        "foreground": "#674183"
       }
     },
     "identity.punctuation.marker": {
@@ -203,7 +203,7 @@
         "foreground": "#e76bb3"
       },
       "light": {
-        "foreground": "#70518F"
+        "foreground": "#96236E"
       }
     },
     "identity.punctuation.colon": {
@@ -215,7 +215,7 @@
         "intensity": 0.85
       },
       "light": {
-        "foreground": "#354967",
+        "foreground": "#2A4C60",
         "intensity": 0.85
       }
     },
@@ -225,8 +225,8 @@
         "intensity": 0.7
       },
       "light": {
-        "foreground": "#344154",
-        "intensity": 0.7
+        "foreground": "#352A40",
+        "intensity": 0.8
       }
     },
     "punctuation.interpolation": {
@@ -234,7 +234,7 @@
         "foreground": "#5994cc"
       },
       "light": {
-        "foreground": "#2766a0"
+        "foreground": "#315F91"
       }
     },
     "punctuation.tagOpen": {
@@ -242,7 +242,7 @@
         "foreground": "#7f718b"
       },
       "light": {
-        "foreground": "#5B6573"
+        "foreground": "#655B70"
       }
     },
     "punctuation.tagClose": {
@@ -254,7 +254,7 @@
         "foreground": "#b193d2"
       },
       "light": {
-        "foreground": "#70518F"
+        "foreground": "#674183"
       }
     },
     "punctuation.arrayOpen": {
@@ -273,8 +273,8 @@
         "intensity": 0.7
       },
       "light": {
-        "foreground": "#3D434B",
-        "intensity": 0.7
+        "foreground": "#28517B",
+        "intensity": 0.85
       }
     },
     "punctuation.referenceClose": {
@@ -284,8 +284,8 @@
         "intensity": 0.7
       },
       "light": {
-        "foreground": "#3D434B",
-        "intensity": 0.7
+        "foreground": "#28517B",
+        "intensity": 0.85
       }
     },
     "punctuation.quoteOpen": {
@@ -294,8 +294,8 @@
         "intensity": 0.6
       },
       "light": {
-        "foreground": "#101820",
-        "intensity": 0.6
+        "foreground": "#344631",
+        "intensity": 0.82
       }
     },
     "punctuation.quoteClose": {
@@ -306,7 +306,7 @@
         "foreground": "#939DAA"
       },
       "light": {
-        "foreground": "#606B78"
+        "foreground": "#596575"
       }
     },
     "escape.character": {
@@ -314,7 +314,7 @@
         "foreground": "#D4BA86"
       },
       "light": {
-        "foreground": "#7A602B"
+        "foreground": "#735421"
       }
     },
     "invalid.character": {
@@ -322,7 +322,7 @@
         "foreground": "#F08B94"
       },
       "light": {
-        "foreground": "#A52A3A"
+        "foreground": "#A52A42"
       }
     },
     "value.attributeString": {
@@ -423,7 +423,7 @@
               "foreground": "#30485E"
             },
             "light": {
-              "foreground": "#D8E5EF"
+              "foreground": "#E4ECF4"
             }
           }
         },

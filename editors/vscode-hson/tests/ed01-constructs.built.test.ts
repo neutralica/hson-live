@@ -67,7 +67,7 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
   has("hson-part", "part.invocation", "document");
   has("cards", "part.selector.library", "document");
   has("slide", "part.selector.member", "document", text.indexOf("cards/"));
-  has("id", "part.sendingArgument", "document", text.indexOf(" id:num"));
+  has("id", "argument.name", "document", text.indexOf(" id:num"));
   has("Intro", "value.attributeString", "document");
   has("disabled", "flag.name", "document");
   has("catalog", "data.member", "data");
@@ -112,6 +112,7 @@ test("mixed Scratchpad classifies bounded regions, without reclassifying dual-va
   ]);
   assert.deepEqual(scratchpadCompletions("<hson:qu>", 8).map(item => item.candidate.label), ["hson:query"]);
   assert.deepEqual(rawRegions("<x ]>\n" + event).map(region => region.kind), ["common", "event"]);
+  assert.deepEqual(rawRegions("<hson-part ^{control} at=parts/card/>\n" + event).map(region => region.kind), ["document", "event"]);
   const escape = produce_document_diagnostics({text: escaped, fileName: "/scratch.hson", languageId: "hson", mixedScratchpad: true})[0]!;
   assert.equal(escaped.slice(escape.range.start, escape.range.end), "\\q");
   assert.equal(escape.precision, "exact");
@@ -168,4 +169,25 @@ test("Query reads map to visible declaration colors without taking over referenc
   check(end, '^{rows.', 2, 4, 'reference.local.content', 'query.binding');
   check(bodyWithRanges(unknownRoot, 'hson'), '^{unknown', 2, 7, 'reference.local.content');
   assert.ok(separate.spans.every(span => span.range.start < span.range.end));
+});
+
+test("ED03 keeps Part input and maintained-path ownership during incomplete authoring", async () => {
+  const grammar = await load_hson_grammar(resolve(__dirname, ".."));
+  const cache = new AppearanceSpanCache();
+  const cases = [
+    ['<section hson:part data:num="foo"/>', 'num', 'part.receivingArgument', 'document'],
+    ['<section hson:part data:num=%{foo}/>', 'num', 'part.receivingArgument', 'document'],
+    ['<section hson:part data:num=', 'num', 'part.receivingArgument', 'document'],
+    ['<section hson:part data:num=%{foo', 'num', 'part.receivingArgument', 'document'],
+    ['<hson:event on:click local:go qty:num="1">', 'qty', 'argument.name', 'base'],
+    ['<hson-part at=parts/card qty:num=?{state «ix', '«', 'reference.pathDelimiters', 'document'],
+    ['<hson:query ?{store «path»', '»', 'reference.pathDelimiters', 'base'],
+    ['<section data:num="foo"/>', 'num', 'attribute.name', 'document'],
+  ] as const;
+  for (const [text, needle, role, context] of cases) {
+    const spans = cache.getConstructs(grammar, {text, fileName: "/scratch.hson", languageId: "hson", uri: text, version: 1});
+    const offset = text.indexOf(needle);
+    const span = spans.find(span => span.range.start <= offset && span.range.end >= offset + needle.length);
+    assert.deepEqual(span && [span.construct, span.context], [role, context], text);
+  }
 });

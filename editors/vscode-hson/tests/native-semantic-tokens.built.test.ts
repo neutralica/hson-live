@@ -278,7 +278,7 @@ async function serverProbe(forwarder?: "before" | "after") {
       if (present) {
         const contextual = await send("semanticDiagnosticsSync", { file: producer });
         assert.ok(isRecord(contextual) && contextual.success && Array.isArray(contextual.body));
-        const issue = contextual.body.find(issue => issue.code === 95002 && issue.text.includes('local declaration "missing"'));
+        const issue = contextual.body.find(issue => issue.code === 95002 && issue.text.includes('Unknown local reference "missing"'));
         assert.ok(issue, "the current Program proves the attachment");
         if (issue !== undefined) {
           const range = [issue.start, issue.end];

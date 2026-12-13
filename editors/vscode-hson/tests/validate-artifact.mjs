@@ -108,7 +108,7 @@ await test("Built VS Code extension and manifest", async () => {
     "hson.openSettings",
     "hson.formatDocument", "hson.formatSelection",
     "hson.generateSchemaTypes", "hson.startSchemaWatch", "hson.stopSchemaWatch", "hson.checkSchemas", "hson.showSchemaOutput",
-    "hson.runAll", "hson.stopAll", "hson.startLocalHost", "hson.runAndOpenLocalApp", "hson.stopLocalHost", "hson.restartLocalHost", "hson.openLocalApp", "hson.copyLocalAppUrl", "hson.showLocalHostOutput",
+    "hson.updateToolkit", "hson.runAll", "hson.stopAll", "hson.startLocalHost", "hson.runAndOpenLocalApp", "hson.stopLocalHost", "hson.restartLocalHost", "hson.openLocalApp", "hson.copyLocalAppUrl", "hson.showLocalHostOutput",
   ]);
   assert.equal(manifest.contributes.commands.find(({ command }) => command === "hson.runAndOpenLocalApp")?.title, "Run & Open Local App");
   assert.equal(manifest.contributes.commands.find(({ command }) => command === "hson.copyLocalAppUrl")?.title, "Copy Local App URL");
