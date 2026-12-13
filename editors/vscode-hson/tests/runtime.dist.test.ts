@@ -99,6 +99,13 @@ function expectEventEdit(marked: string, label: string, expected: string, admit 
   if (admit) assert.ok(parse_authored_event(expected.replace("|", "")));
 }
 
+check("Contextual Action references use the shared Event completion and source boundaries", () => {
+  expectEventEdit("<hson:event on:click |>", "local:", "<hson:event on:click {local:|}>");
+  expectEventEdit("<hson:event on:click {lo|>", "local:", "<hson:event on:click {local:|}>");
+  expectEventEdit("<hson:event on:click {local:go}|", ">", "<hson:event on:click {local:go}>|", true);
+  assert.deepEqual(eventEdits("<hson:event on:click {local:go} |>").edits, []);
+});
+
 check("Event head, qualified selector and the declaration closer have bounded edits", () => {
   expectEventEdit("<hson:ev|", "hson:event", "<hson:event |>");
   expectEventEdit("|", "hson:event", "<hson:event |>");

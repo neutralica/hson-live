@@ -250,15 +250,17 @@ An Event declaration names an occurrence, an execution destination, arguments, a
 ```hson
 <hson:event
   on:change
-  host:profile.update
   name:str=^{change.target.name}
   value:str=^{change.target.value}
+  {host:profile.update}
 >
 ```
 
 `name` and `value` become fields of one ordered Action argument object. The closing `>` ends the declaration. The Action produces its outcome when invoked.
 
-Exactly one `local:` or `host:` destination selects a registered executable Action. The declaration does not contain its implementation, import path, or authorization policy. No separate declarative Action language is required.
+The Action reference is the value of the `hson:event` member. Write `{local:KEY}` or `{host:KEY}` after the selector, listener flags, and outgoing arguments. The braces are contextual and hold one destination. A key containing additional colons retains those colons.
+
+During migration, existing declarations with one bare destination still work. Move the entire bare destination after the last primary argument and listener flag, then enclose it in braces. Keep argument order and move any attached comment with the destination. The same declaration cannot mix bare and braced destinations.
 
 ### 7.1 Definition and attachment
 
@@ -273,9 +275,10 @@ page: {
   document: "<main/>",
   events: {
     edits: `
-      <hson:event on:change local:HANDLE_EDIT
+      <hson:event on:change
         name:str=^{change.target.name}
         value:str=^{change.target.value}
+        {local:HANDLE_EDIT}
       >
     `,
   },
@@ -328,10 +331,10 @@ Forms introduced a closed operation syntax inside native references:
 ```hson
 <hson:event
   on:formdata
-  host:SAVE_PROFILE
   email:str=^{formdata:get("email")}
   interests:arr=^{formdata:getAll("interest")}
   agreed:bool=^{formdata:has("agree")}
+  {host:SAVE_PROFILE}
 >
 ```
 

@@ -255,6 +255,8 @@ export function tokenize_authored_document_library(hson: string, collector?: Hso
     template?.substitutions, template === undefined ? undefined : "document", undefined, undefined, undefined, undefined, true).scan();
 }
 
+type EventActionToken = Readonly<{ raw: string; start: Position }>;
+
 type EventArgumentToken = Readonly<{
   name: string;
   qualifier: EventArgumentQualifier;
@@ -381,6 +383,7 @@ class HsonScanner {
     start: Position;
     flags: ReadonlyMap<string, Position>;
     args: readonly EventArgumentToken[];
+    action?: EventActionToken;
   }> {
     this.eventObserver = observer;
     const code = "HSON_EVENT_DECLARATION_INVALID";
@@ -399,6 +402,7 @@ class HsonScanner {
     observer?.head(start.index, headStart, this.index, true);
     const flags = new Map<string, Position>();
     const args: EventArgumentToken[] = [];
+    let action: EventActionToken | undefined;
     const names = new Map<string, Position>();
     const completing = observer !== undefined;
     const headerTrivia = (): boolean => {
@@ -416,6 +420,15 @@ class HsonScanner {
       if (this.peek() === "<") invalid("Authored Event outcome bodies are unsupported. Close the declaration with >.");
       if (this.startsWith("/>")) invalid("An authored Event declaration closes with >.");
       if (!separated) invalid("Expected trivia between authored event header items.");
+      if (action !== undefined) invalid("Expected > after the Event Action reference.");
+      if (this.peek() === "{") {
+        const legacy = [...flags].find(([flag]) => event_destination_domain(flag) !== undefined);
+        if (legacy !== undefined) this.fail("Choose one Action reference. Legacy bare and braced destinations cannot be combined.",
+          this.position(), code, [{ role: "first-declaration", pos: legacy[1] }]);
+        action = this.scanEventAction(observer);
+        separated = this.skipTrivia();
+        continue;
+      }
       const at = this.position();
       const raw = this.scanBareName("event header item");
       const gapStart = this.index;
@@ -581,8 +594,28 @@ class HsonScanner {
     this.consumeExpected(">");
     this.skipTrivia();
     if (!this.atEnd()) invalid("Expected exactly one authored event declaration.");
-    return { start, flags, args };
+    return { start, flags, args, action };
   }
+
+  private scanEventAction(observer?: EventAuthoringObserver): EventActionToken {
+    const opening = this.index;
+    observer?.role("structural", opening);
+    this.consumeExpected("{");
+    this.skipTrivia();
+    const start = this.position();
+    const raw = is_hson_bare_name_start(this.peek()) ? this.scanBareName("Action reference") : "";
+    this.skipTrivia();
+    const closed = this.peek() === "}";
+    observer?.actionValue(start.index, raw, closed);
+    if (event_destination_domain(raw) === undefined || raw.indexOf(":") === raw.length - 1) {
+      this.fail("Expected host: or local: followed by an Action key inside { }.", start, "HSON_EVENT_DECLARATION_INVALID");
+    }
+    if (!closed) this.fail("Expected } to close the Action reference.", this.position(), "HSON_EVENT_DECLARATION_INVALID");
+    observer?.role("structural", this.index);
+    this.consumeExpected("}");
+    return { raw, start };
+  }
+
 
   private slotHere(): HsonTemplateSlot | undefined {
     const slot = this.templateSlots[this.nextSlot];

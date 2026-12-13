@@ -98,8 +98,25 @@ function authored_attachment_order_cases(): void {
   }
 }
 
+function contextual_action_reference_cases(): void {
+  const source = '<hson:event on:pointer:down x:num=^{pointer.clientX} y:num=^{pointer.clientY} {host:DECK:BEGIN}>';
+  const parsed = parse_authored_event(source);
+  assert.equal(parsed.key, "DECK:BEGIN");
+  assert.equal(parsed.kind, "locus");
+  assert.equal(parsed.actionStart.index, source.indexOf("host:"));
+  assert.deepEqual(parsed.args.map(({ name }) => name), ["x", "y"]);
+  const equivalent = parse_authored_event('<hson:event on:pointer:down host:DECK:BEGIN x:num=^{pointer.clientX} y:num=^{pointer.clientY}>');
+  assert.deepEqual(parsed.listener, equivalent.listener);
+  assert.throws(() => hsonTransform.fromHson('<action {host:DECK}>').toNode(), { code: 'HSON_OBJECT_FLAG_FORBIDDEN' });
+  for (const invalid of [
+    'local:OLD {local:NEW}', '{local:NEW} local:OLD', '{host:}',
+    '{other:NEW}', '{local:NEW extra}', '{local:NEW', '{local:NEW} x:str="late"',
+    '{local:NEW} {local:OTHER}', '{local:NEW} once',
+  ]) assert.throws(() => parse_authored_event('<hson:event on:click ' + invalid + '>'), /Action|authored event/i, invalid);
+}
+
 function authored_source_tag_cases(): void {
-  const tagged = Hson.event`<hson:event on:input local:OPEN_PANEL once title:str=^{args.title} value:data=^{input.target.value}>`;
+  const tagged = Hson.event`<hson:event on:input once title:str=^{args.title} value:data=^{input.target.value} {local:OPEN_PANEL}>`;
   const ordinary = '<hson:event on:input local:OPEN_PANEL once title:str=^{args.title} value:data=^{input.target.value}>';
   const part = { document: Hson.document`<button hson:part data:args=%{args} event:advance/>`,
     events: { advance: tagged } } satisfies LiveMapDocumentPart;
@@ -121,7 +138,7 @@ function authored_source_tag_cases(): void {
     ])));
     return value;
   };
-  assert.equal(tagged, ordinary);
+  assert.equal(tagged, '<hson:event on:input once title:str=^{args.title} value:data=^{input.target.value} {local:OPEN_PANEL}>');
   const ordinaryPart = { ...part, events: { advance: ordinary } };
   assert.ok(normalized(admit(part)).equals(normalized(admit(ordinaryPart))));
   const invalid = ordinary.replace("input.target.value", "input.target.unknown");
@@ -1175,6 +1192,7 @@ async function document_event_cases() {
 export async function authored_event_cases(): Promise<void> {
   await document_event_cases();
   authored_attachment_order_cases();
+  contextual_action_reference_cases();
   authored_source_tag_cases();
   grammar_cases();
   event_reference_ranges();

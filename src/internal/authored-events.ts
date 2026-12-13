@@ -43,7 +43,7 @@ export type AuthoredEvent = Readonly<{
 /** Parse one declaration and bind native lookups, leaving Part references unresolved. */
 export function parse_authored_event(source: string, operation = "Authored event declaration"): AuthoredEvent {
   if (typeof source !== "string") throw new TypeError(`${operation} requires Hson source text.`);
-  const { start, flags, args } = tokenize_authored_event(source);
+  const { start, flags, args, action } = tokenize_authored_event(source);
   let eventPosition: Position | undefined;
   let event: string | undefined;
   let destination: Pick<AuthoredEvent, "kind" | "key" | "actionStart"> | undefined;
@@ -70,6 +70,10 @@ export function parse_authored_event(source: string, operation = "Authored event
       if (key.length === 0) fail("Expected an action name after host: or local:.", position);
       destination = { kind: flag.startsWith("host:") ? "locus" : "browser", key, actionStart: position };
     }
+  }
+  if (action !== undefined) {
+    destination = { kind: action.raw.startsWith("host:") ? "locus" : "browser",
+      key: action.raw.slice(action.raw.indexOf(":") + 1), actionStart: action.start };
   }
   if (event === undefined || destination === undefined) {
     return fail(`An authored event requires one of ${AUTHORED_EVENT_SELECTORS} and one host: or local: action.`, args[0]?.header ?? start);

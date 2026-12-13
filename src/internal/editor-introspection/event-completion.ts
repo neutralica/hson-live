@@ -98,6 +98,19 @@ export function complete_authored_event(source: string, cursor: number, context 
       add(AUTHORED_EVENT_TAG, empty ? head + " >" : head, "Authored Event declaration", empty ? head.length + 1 : undefined);
       break;
     }
+    case "action": {
+      for (const domain of context.destinations) {
+        if (domain.startsWith(prefix)) add(domain, domain + (slot.closed ? "" : "}"), "Enter the Action key", domain.length);
+      }
+      for (const name of context.actionNames ?? []) {
+        if (name.startsWith(prefix)) add(name, name + (slot.closed ? "" : "}"), "Authored Action declaration");
+      }
+      break;
+    }
+    case "close": {
+      add(">", ">", "Close the Event declaration");
+      break;
+    }
     case "header": {
       const item = slot.item;
       const others = observation.flags.filter(flag => flag !== item);
@@ -108,12 +121,16 @@ export function complete_authored_event(source: string, cursor: number, context 
       const after = item === undefined && is_hson_bare_name_char(source[cursor] ?? "") ? " " : "";
       const header = (label: string, text: string, detail: string, caret?: number) =>
         add(label, before + text + after, detail, caret === undefined ? undefined : before.length + caret);
+      const actionValue = item === undefined && /^\s*(?:>|$)/.test(source.slice(cursor));
       if (!item?.valued) {
         if (!selector) for (const name of AUTHORED_EVENT_NAMES.keys()) {
           if (name.startsWith(prefix)) header(name, name, "Native Event selector");
         }
         if (!destination) for (const domain of context.destinations) {
-          if (domain.startsWith(prefix)) header(domain, domain, "Enter the Action key", domain.length);
+          if (domain.startsWith(prefix)) {
+            header(domain, actionValue ? `{${domain}}` : domain, "Enter the Action key",
+              domain.length + Number(actionValue));
+          }
         }
         // At the right edge the grammar also permits inserting the next flag.
         // A longer declared key still replaces the complete destination token.
@@ -121,7 +138,7 @@ export function complete_authored_event(source: string, cursor: number, context 
         const hasOtherDestination = observation.flags.some(flag => flag !== keyToken && event_destination_domain(flag.raw) !== undefined);
         if (!hasOtherDestination) for (const name of context.actionNames ?? []) {
           if (keyToken === undefined || item !== undefined) {
-            if (name.startsWith(prefix)) header(name, name, "Authored Action declaration");
+            if (name.startsWith(prefix)) header(name, actionValue ? `{${name}}` : name, "Authored Action declaration");
           } else if (name !== keyToken.raw && name.startsWith(keyToken.raw)) {
             add(name, name, "Authored Action declaration", undefined, keyToken);
           }

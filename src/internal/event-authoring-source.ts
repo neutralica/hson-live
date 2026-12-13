@@ -37,6 +37,8 @@ type ReferenceSlot = Readonly<{
 export type EventCompletionSlot =
   | Readonly<{ kind: "head"; range: EventRange; hasOpener: boolean }>
   | Readonly<{ kind: "header"; range: EventRange; item?: Header; missingClose?: true }>
+  | Readonly<{ kind: "action"; range: EventRange; closed: boolean }>
+  | Readonly<{ kind: "close"; range: EventRange }>
   | Readonly<{ kind: "operand"; range: EventRange; operand: Operand; reference?: ReferenceSlot }>;
 
 export type EventAuthoringObservation = Readonly<{
@@ -61,6 +63,7 @@ export class EventAuthoringObserver {
   private readonly headerGaps: EventRange[] = [];
   private headRange: EventRange | undefined;
   private headHasOpener = false;
+  private actions: Array<EventRange & Readonly<{ closed: boolean }>> = [];
   private missingCloseAt: number | undefined;
 
   constructor(private readonly source: string, private readonly cursor?: number) {}
@@ -123,6 +126,11 @@ export class EventAuthoringObserver {
     }
   }
 
+  public actionValue(start: number, raw: string, closed: boolean): void {
+    this.actions.push({ start, end: start + raw.length, closed });
+    this.header(start, raw, false, undefined);
+  }
+
   public gap(start: number, end: number): void {
     if (start < end) this.headerGaps.push({ start, end });
   }
@@ -160,7 +168,12 @@ export class EventAuthoringObserver {
           slot = { kind: "header", range: item, item };
         }
       }
-      if (cursor === this.missingCloseAt) {
+      const action = this.actions.find(range => range.start <= cursor && cursor <= range.end);
+      if (action !== undefined) slot = { kind: "action", range: action, closed: action.closed };
+      if (cursor === this.missingCloseAt && this.actions.some(action => action.closed)) {
+        slot = { kind: "close", range: { start: cursor, end: cursor } };
+      }
+      if (cursor === this.missingCloseAt && this.actions.length === 0) {
         if (slot?.kind === "header") slot = { ...slot, missingClose: true };
         else if (slot === undefined) slot = { kind: "header", range: { start: cursor, end: cursor }, missingClose: true };
       }
