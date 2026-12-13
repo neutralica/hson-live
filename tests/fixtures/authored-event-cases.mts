@@ -74,6 +74,30 @@ function descriptors(map: LiveMap, library = "page") {
   });
 }
 
+function authored_attachment_order_cases(): void {
+  const raw = '<button hson:part str:z=%{title} str:a=^{z} event:z event:b event:a "Next"/>';
+  const normalized = Hson.document`<button hson:part str:z=%{title} str:a=^{z} event:z event:b event:a "Next"/>`;
+  assert.match(normalized, /str:z=.* str:a=.* event:z event:b event:a/);
+  const connector = Hson.document`<hson-part at=parts/example z:str="Z" a:str="A"/>`;
+  assert.match(connector, /z:str="Z" a:str="A"/);
+  assert.equal(Hson.document`<button z="Z" a="A" hidden disabled/>`, '<button a="A" z="Z" disabled hidden/>');
+  const events = {
+    a: '<hson:event on:click local:A>',
+    z: '<hson:event on:click local:Z z:str=^{z} a:str=^{a}>',
+    b: '<hson:event on:click local:B>',
+  };
+  for (const document of [raw, normalized]) {
+    const map = hsonLiveMap.create({
+      parts: { parts: { example: { document, events } } },
+      page: { document: '<hson-part at=parts/example title:str="capture"/>' },
+    });
+    const emitted = descriptors(map);
+    assert.deepEqual(emitted.map(descriptor => descriptor.key), ["Z", "B", "A"]);
+    assert.deepEqual(emitted[0]?.data?.entries()?.map(([key, value]) => [key, value.scalar()]),
+      [["z", "capture"], ["a", "capture"]]);
+  }
+}
+
 function authored_source_tag_cases(): void {
   const tagged = Hson.event`<hson:event on:input local:OPEN_PANEL once title:str=^{args.title} value:data=^{input.target.value}>`;
   const ordinary = '<hson:event on:input local:OPEN_PANEL once title:str=^{args.title} value:data=^{input.target.value}>';
@@ -1150,6 +1174,7 @@ async function document_event_cases() {
 
 export async function authored_event_cases(): Promise<void> {
   await document_event_cases();
+  authored_attachment_order_cases();
   authored_source_tag_cases();
   grammar_cases();
   event_reference_ranges();

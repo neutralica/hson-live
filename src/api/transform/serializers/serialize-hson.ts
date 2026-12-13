@@ -175,20 +175,27 @@ function emitAttrsAndMeta(
   const connector = node.$_tag.toLowerCase() === "hson-part";
   const isFlag = ([key, value]: readonly [string, unknown]): boolean =>
     is_event_attachment_attribute(key) ? event_attachment_position(node, key) !== undefined : key !== "style" && value === key && !(connector && is_part_scalar_qualifier(part_argument_name(key)?.kind));
-  const local = ([key]: readonly [string, unknown]) => is_part_receiving_attribute(node.$_tag, key)
-    && Object.hasOwn(node.$_attrs ?? {}, PART_DECLARATION);
-  const preserveLocals = authored && entries.some(entry => local(entry) && part_bare_operand(node.$_attrs, entry[0])
-    && typeof entry[1] === "string" && (entry[1].startsWith("?{") || entry[1].startsWith("^{")));
-  const valued = entries.filter(entry => !isFlag(entry));
-  const ordered = preserveLocals ? [...valued.filter(entry => !local(entry)).sort(compareKeys), ...valued.filter(local)]
-    : valued.sort(compareKeys);
-  const flags = entries.filter(isFlag).sort(compareKeys);
-  const terms = ordered.map(([key, value]) => authored && part_bare_operand(node.$_attrs, key)
-    && typeof value === "string" && (value.startsWith("?{")
-      || local([key, value]) && value.startsWith("^{")
-      || connector && is_part_scalar_qualifier(part_argument_name(key)?.kind)
-        && (value.startsWith("^{") || value.startsWith("%{")))
-    ? `${key}=${value}` : serializeAttribute(key, value, part_literal_sigils(node.$_attrs, key))).concat(flags.map(([key]) => key));
+  const partRoot = authored && Object.hasOwn(node.$_attrs ?? {}, PART_DECLARATION);
+  const local = (key: string): boolean => partRoot && is_part_receiving_attribute(node.$_tag, key);
+  const declarative = ([key]: readonly [string, unknown]): boolean =>
+    event_attachment_position(node, key) !== undefined || local(key)
+    || authored && connector && part_argument_name(key) !== undefined;
+  const ordinary = entries.filter(entry => !declarative(entry));
+  const ordered = [
+    ...ordinary.filter(entry => !isFlag(entry)).sort(compareKeys),
+    ...entries.filter(declarative),
+    ...ordinary.filter(isFlag).sort(compareKeys),
+  ];
+  const terms = ordered.map(entry => {
+    const [key, value] = entry;
+    if (isFlag(entry)) return key;
+    return authored && part_bare_operand(node.$_attrs, key)
+      && typeof value === "string" && (value.startsWith("?{")
+        || local(key) && value.startsWith("^{")
+        || connector && is_part_scalar_qualifier(part_argument_name(key)?.kind)
+          && (value.startsWith("^{") || value.startsWith("%{")))
+      ? `${key}=${value}` : serializeAttribute(key, value, part_literal_sigils(node.$_attrs, key));
+  });
   return terms.length === 0 ? "" : ` ${terms.join(" ")}`;
 }
 
