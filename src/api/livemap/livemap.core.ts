@@ -184,6 +184,8 @@ import {
   livemap_projected_operation_equal,
 } from "./livemap.transport.js";
 import { materialize_livemap_projected_op, type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
+import { assert_maintained_data_path, assert_maintained_data_writes, bind_maintained_data, evaluate_maintained_data,
+  surviving_maintained_data, verify_maintained_data, type AuthoredDataField, type MaintainedDataPlan } from "./livemap.data.maintained.js";
 import { aggregate_write_ops, plan_write_ops, write_op_from_projected_effect, must_core_array_value, type LiveMapCoreWriteOp, type LiveMapPlannedOps } from "./livemap.data-planner.js";
 
 const ordinaryHostedBuild: boolean = false;
@@ -397,6 +399,7 @@ function make_livemap_registry_engine(
   }>;
 
   let queries: QueryResults = new Map();
+  let maintainedData: MaintainedDataPlan | undefined;
   const retiredQueryLifetimes = new WeakSet<object>();
   const capturedTopology = new WeakMap<LiveMapSnapshot, Readonly<{
     libraries: readonly LiveMapLibraryIdentity[];
@@ -1270,6 +1273,31 @@ function make_livemap_registry_engine(
       );
     };
 
+    function apply_data_writes(candidate: AggregateDataCandidate, localWrites: readonly LiveMapCoreWriteOp[]): void {
+      const planned = plan_write_ops(candidate.root, localWrites, candidate.overlay);
+      const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
+      if (!localWrites.some(operation => operation.kind === "replace" && operation.path.length === 0)) {
+        stage_candidate_identity(livemap_projected_identity_quids(candidate.overlay), livemap_projected_identity_quids(nextOverlay));
+      }
+      candidate.overlay = nextOverlay;
+      emit_data(planned, path => aggregate_target(candidate.library.identity, path));
+    }
+
+    const nextMaintainedData = ordinaryHostedBuild ? undefined : retiredIdentities === undefined ? maintainedData
+      : surviving_maintained_data(maintainedData, identity => !retiredIdentities.has(identity));
+    const guardDataCommand = ordinaryHostedBuild ? undefined : (write: LiveMapAggregateWrite, identity: LiveMapLibraryIdentity) => {
+      if (!nextMaintainedData?.destinations.has(identity) || write.kind === "assert-data-location" || write.kind === "ensure-quid") return;
+      const { path } = write.target;
+      if (path.length !== 0 || write.kind === "replace" || write.kind === "delete") {
+        assert_maintained_data_path(nextMaintainedData, identity, path);
+      } else if (write.kind === "collection" && write.command.method === "renameKey") {
+        // Collection helpers elide same-name renames before producing a core intent.
+        for (const key of write.command.args.slice(0, 2)) {
+          if (typeof key === "string") assert_maintained_data_path(nextMaintainedData, identity, [key]);
+        }
+      }
+    };
+
     const survivingRecipes = <T>(recipes: ReadonlyMap<LiveMapLibraryIdentity, T>) => {
       if (retiredIdentities === undefined || ![...retiredIdentities].some(identity => recipes.has(identity))) return recipes;
       return new Map([...recipes].filter(([identity]) => !retiredIdentities.has(identity)));
@@ -1288,10 +1316,18 @@ function make_livemap_registry_engine(
         const installed = survivingQueryRoot!(identity);
         if (installed === undefined) continue;
         const root = roots.get(identity) ?? clone_live_root(installed);
-        plan_write_ops(root, aggregate_write_ops(write, root));
+        guardDataCommand?.(write, identity);
+        const localWrites = aggregate_write_ops(write, root);
+        assert_maintained_data_writes(nextMaintainedData, identity, localWrites);
+        plan_write_ops(root, localWrites);
         roots.set(identity, root);
       }
       const readRoot = (identity: LiveMapLibraryIdentity) => roots.get(identity) ?? survivingQueryRoot!(identity);
+      evaluate_maintained_data(nextMaintainedData, readRoot, (identity, key, value) => {
+        const root = roots.get(identity) ?? clone_live_root(survivingQueryRoot!(identity)!);
+        plan_write_ops(root, [{ kind: "set", path: [key], value }]);
+        roots.set(identity, root);
+      });
       const completed = evaluate_queries(queries, readRoot, queryChanges);
       preview = candidate_maintained_reader!(completed, readRoot);
       return preview;
@@ -1459,6 +1495,7 @@ function make_livemap_registry_engine(
         }
         if (write.kind === "interaction") throw new Error("Interaction edits require canonical system state.");
         const library = require_library(write.target.library);
+        guardDataCommand?.(write, library.identity);
         const partPlan = partPlans.get(expandedWriteIndex);
         if (!ordinaryHostedBuild && partPlan !== undefined) {
           const { candidate, ops, effects, replay } = partPlan;
@@ -1655,6 +1692,9 @@ function make_livemap_registry_engine(
           continue;
         }
         if (write.kind === "replay-data") {
+          if (!ordinaryHostedBuild && nextMaintainedData?.destinations.has(library.identity)) {
+            assert_maintained_data_writes(nextMaintainedData, library.identity, [write_op_from_projected_effect(write.operation)]);
+          }
           const { localWrite, planned } = plan_received_data_operation(candidate.root, write.operation, operationIndex, candidate.overlay);
           const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
           if (!(localWrite.kind === "replace" && localWrite.path.length === 0)) {
@@ -1671,17 +1711,8 @@ function make_livemap_registry_engine(
         if (ordinaryHostedBuild) throw new Error("Expected a received Library operation.");
         else {
           const localWrites = aggregate_write_ops(write, candidate.root);
-          const planned = plan_write_ops(candidate.root, localWrites, candidate.overlay);
-          const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
-          if (!localWrites.some((operation) => operation.kind === "replace" && operation.path.length === 0)) {
-            stage_candidate_identity(
-              livemap_projected_identity_quids(candidate.overlay),
-              livemap_projected_identity_quids(nextOverlay),
-            );
-          }
-
-          candidate.overlay = nextOverlay;
-          emit_data(planned, path => aggregate_target(library.identity, path));
+          assert_maintained_data_writes(nextMaintainedData, library.identity, localWrites);
+          apply_data_writes(candidate, localWrites);
         }
       } catch (cause) {
         with_livemap_replay_operation_index(receivingProvenance?.get(submittedWrite)?.operationIndex, () => { throw cause; });
@@ -1700,6 +1731,11 @@ function make_livemap_registry_engine(
         const installed = survivingQueryRoot!(identity);
         return installed === undefined ? undefined : candidates.get(identity)?.root ?? installed;
       };
+      evaluate_maintained_data(nextMaintainedData, completedDataRoot, (identity, key, value) => {
+        const candidate = candidate_for(identity);
+        if (is_aggregate_document_candidate(candidate)) throw new Error("Maintained Data destination is not a Data Library.");
+        apply_data_writes(candidate, [{ kind: "set", path: [key], value }]);
+      });
       nextQueries = evaluate_queries(queries, completedDataRoot, queryChanges);
       const readText = candidate_maintained_reader!(nextQueries, completedDataRoot);
       const eventSystem = systemCandidate?.system;
@@ -2280,6 +2316,7 @@ function make_livemap_registry_engine(
           systemCandidate.system.root = systemCandidate.root;
         }
         queries = nextQueries;
+        maintainedData = nextMaintainedData;
         documentText = nextText;
         documentRegions = nextRegions;
         for (const query of retirement?.queries ?? []) retiredQueryLifetimes.add(query.lifetime);
@@ -2597,6 +2634,7 @@ function make_livemap_registry_engine(
     compositionInteractions?: readonly DocumentCompositionInteraction[];
     compositionText?: readonly DocumentTextRecipe[];
     compositionRegions?: readonly DocumentRegionRecipe[];
+    dataFields?: readonly AuthoredDataField[];
     documentInteractions?: readonly OrderedProjectedObject[];
     scopes?: DocumentScopedQuadRecord;
   }>;
@@ -2623,6 +2661,11 @@ function make_livemap_registry_engine(
   function query_data_root(identity: LiveMapLibraryIdentity): HsonNode | undefined {
     const library = libraryRegistry.get(identity);
     return eligible_query_data(library) ? library.root : undefined;
+  }
+
+  function maintainedDataSource(name: string): HsonNode | undefined {
+    const identity = query_data_identity(name);
+    return identity === undefined ? undefined : query_data_root(identity);
   }
 
   const candidate_maintained_reader = ordinaryHostedBuild ? undefined : (results: QueryResults,
@@ -3524,6 +3567,13 @@ function make_livemap_registry_engine(
       if (names.size !== application.length || names.has(INTERACTION_RESERVED_LIBRARY_KEY)) {
         throw new Error("LiveMap Library name is duplicated or reserved.");
       }
+      const pendingData = new Map(prepared.filter(({ state }) => eligible_query_data(state)).map(({ name, state }) => [name, state]));
+      const nextMaintainedData = bind_maintained_data(definitions,
+        name => pendingData.get(name)?.identity ?? query_data_identity(name), maintainedData);
+      if (nextMaintainedData !== maintainedData) {
+        const roots = new Map([...pendingData.values()].map(state => [state.identity, state.root]));
+        verify_maintained_data(nextMaintainedData, identity => roots.get(identity) ?? query_data_root(identity));
+      }
       let nextQueries = queries;
       if (queryMembers.length > 0) {
         const pendingQueryData = new Map(prepared.map(({ name, state }) => [name, state]));
@@ -3657,6 +3707,7 @@ function make_livemap_registry_engine(
           hostedRegistry = nextRegistry;
           libraryRegistry.installBindings(application);
           queries = nextQueries;
+          maintainedData = nextMaintainedData;
           if (nextText !== undefined) documentText = nextText;
           if (nextRegions !== undefined) documentRegions = nextRegions;
           if (nextSystem !== undefined && nextSystemRoot !== undefined) {
@@ -3996,9 +4047,11 @@ function make_livemap_registry_engine(
         .filter(({ state, prepared, newlyInstalled, css }) => newlyInstalled || !canonical_graph_equal(state.root, prepared.root)
           || (css !== undefined && !portable_document_stylesheet_equal(stylesheet(state.identity), css)))
         .map(({ state }) => state.identity));
-      const nextQueries = evaluate_queries(queries, identity => candidates.find(({ state }) =>
-        state.identity === identity && state.mode !== "document" && state.validation === undefined)?.prepared.root,
-      undefined, expectedQueries);
+      const roots = new Map(candidates.filter(({ state }) => eligible_query_data(state))
+        .map(({ state, prepared }) => [state.identity, prepared.root]));
+      const nextMaintainedData = surviving_maintained_data(maintainedData, identity => roots.has(identity));
+      verify_maintained_data(nextMaintainedData, identity => roots.get(identity));
+      const nextQueries = evaluate_queries(queries, identity => roots.get(identity), undefined, expectedQueries);
       // Portable restoration starts a fresh identity epoch. Existing shared
       // records remain live; removed/replaced identities disappear from lookup.
       checkRestore();
@@ -4021,6 +4074,7 @@ function make_livemap_registry_engine(
       hostedRegistry = registry;
       libraryRegistry.installBindings(bindings.filter(binding => binding.scope === undefined));
       queries = nextQueries;
+      maintainedData = nextMaintainedData;
       mapRevision = snapshot.revision;
       for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
       transitionController.invalidate();
@@ -4210,9 +4264,10 @@ function make_livemap_registry_engine(
         throw new Error("Hosted aggregate snapshot omitted configured transactional system state.");
       }
       encode_hosted_root(systemCandidate.root);
-      const nextQueries = evaluate_queries(queries, identity => candidates.find(({ library }) =>
-        library.identity === identity && library.mode !== "document" && library.validation === undefined)?.root,
-      undefined, expectedQueries);
+      const dataRoots = new Map(candidates.filter(({ library }) => eligible_query_data(library))
+        .map(({ library, root }) => [library.identity, root]));
+      verify_maintained_data(maintainedData, identity => dataRoots.get(identity));
+      const nextQueries = evaluate_queries(queries, identity => dataRoots.get(identity), undefined, expectedQueries);
       const restoredText = new Map<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]>();
       const restoredRegions = new Map<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]>();
       if (configuredRecipes.size > 0) {
@@ -4669,6 +4724,14 @@ function make_livemap_registry_engine(
           baseStillCurrent: () => { position(); return true; },
           install: () => { documentText = next; documentRegions = regions; }, notify: () => {},
         }));
+      },
+      hasMaintainedData: identity => maintainedData?.destinations.has(identity) === true,
+      maintainedDataSource,
+      establishInitialData: definitions => {
+        assert_uncomposed_mutation_allowed();
+        const next = bind_maintained_data(definitions, query_data_identity);
+        verify_maintained_data(next, query_data_root);
+        maintainedData = next;
       },
       establishInitialQueries: members => {
         if (members.length === 0) return;

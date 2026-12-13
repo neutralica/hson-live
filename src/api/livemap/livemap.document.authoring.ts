@@ -1,3 +1,4 @@
+import { parse_authored_data_library } from "./livemap.data.authoring.js";
 import { normalize_css_map } from "../../core/css-map.js";
 import { structured_part_stylesheet } from "../../internal/css/structured-css.js";
 import { admit_part_library } from "./livemap.parts.js";
@@ -48,7 +49,7 @@ function lower(operation: LiveMapGraphOp, receivingRoot: HsonNode, readPart: Rea
 }
 
 /** @internal */
-export const document_authoring = /* @__PURE__ */ Object.freeze({ compose, realize, lower, parse: parse_authored_document_library,
+export const document_authoring = /* @__PURE__ */ Object.freeze({ compose, realize, lower, parse: parse_authored_document_library, data: parse_authored_data_library,
   options: document_composition_options, expand: expand_document_composition, events: document_event_contributions,
   captureStylesheet: normalize_css_map, stylesheet: structured_part_stylesheet, parts: admit_part_library });
 /** @internal */

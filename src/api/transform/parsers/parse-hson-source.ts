@@ -17,6 +17,18 @@ export function parse_hson_source(
     onQuad?: (node: HsonNode, declaration: AuthoredQuadDeclaration) => void,
 ): HsonNode {
     const newTokens = onQuad === undefined ? tokenize_hson(str, 0, provenance) : tokenize_authored_document_library(str, provenance);
+    return assemble_hson_source(newTokens, decodeAttributes, options, provenance, exactRuntimeIdentity, onQuad);
+}
+
+/** Shared admission for tokens produced by a qualified authoring context. @internal */
+export function assemble_hson_source(
+    newTokens: Tokens[],
+    decodeAttributes: HsonAttributeDecoder,
+    options: ParseTokensOptions,
+    provenance: HsonSourceProvenanceBuilder | undefined,
+    exactRuntimeIdentity: boolean,
+    onQuad?: (node: HsonNode, declaration: AuthoredQuadDeclaration) => void,
+): HsonNode {
     if (!exactRuntimeIdentity) reject_portable_quid_tokens(newTokens);
     if (newTokens.length === 0) {
         _throw_transform_err(

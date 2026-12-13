@@ -1,4 +1,4 @@
-import { scan_maintained_reference } from "../../../internal/maintained-reference.js";
+import { scan_maintained_reference, type AuthoredReference } from "../../../internal/maintained-reference.js";
 import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references, escape_open_part_reference } from "../../../internal/part-scalar-source.js";
@@ -237,6 +237,11 @@ export function tokenize_hson(
   return new HsonScanner(hson, depth, collector, templateSlots, interpolationMode, substitutions, editorMode).scan();
 }
 
+/** Trusted receiving Data source only. Slots lower to private null placeholders. @internal */
+export function tokenize_authored_data_library(source: string, record: (key: string, reference: AuthoredReference) => void): Tokens[] {
+  return new HsonScanner(source, 0).scanAuthoredData(record);
+}
+
 /** Editor-only framing. A closed element may still fail its own parse. */
 export function completed_hson_element_ranges(source: string, slots: readonly HsonTemplateSlot[]) {
   const ranges: { start: number; end: number }[] = [];
@@ -339,6 +344,12 @@ class HsonScanner {
   private col = 1;
   private nextSlot = 0;
   private eventObserver: EventAuthoringObserver | undefined;
+  private maintainedDataSlot?: (key: string, reference: AuthoredReference) => void;
+
+  scanAuthoredData(record: NonNullable<HsonScanner["maintainedDataSlot"]>): Tokens[] {
+    this.maintainedDataSlot = record;
+    return this.scan();
+  }
 
   public constructor(
     private readonly source: string,
@@ -1112,6 +1123,15 @@ class HsonScanner {
 
   private scanObjectMemberValue(depth: number, memberName: string, terminator?: "}"): void {
     this.assertNesting(depth);
+    if (this.maintainedDataSlot !== undefined && depth === 1 && terminator === undefined && this.startsWith("?{")) {
+      const pos = this.position();
+      const reference = scan_maintained_reference(this.source, pos.index);
+      if (reference === undefined) this.fail("Invalid maintained Data reference", pos);
+      this.maintainedDataSlot(memberName, reference);
+      while (this.index < reference.end) this.consume();
+      this.emit(CREATE_TEXT_TOKEN("null", undefined, pos));
+      return;
+    }
     if (this.slotHere() !== undefined) { this.emitSlot("data-value"); return; }
     const ch = this.peek();
     if (ch === `"`) {
@@ -2270,6 +2290,13 @@ class HsonScanner {
         }
       }
 
+      if (this.maintainedDataSlot !== undefined && ch === "?" && next === "{") {
+        const reference = scan_maintained_reference(this.source, cursor);
+        if (reference !== undefined) {
+          cursor = reference.end;
+          continue;
+        }
+      }
       if (ch === "=") {
         expectAttributeValue = true;
         cursor += 1;

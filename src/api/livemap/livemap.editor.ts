@@ -88,7 +88,7 @@ export function project_live_path(root: HsonNode, path: LivePath): OrderedProjec
 /** Read a governed path from admitted Data. Collapse canonical primitive carriers
  * before traversing, and account for path lookup and projection before allocation. */
 export function project_bounded_data_path(root: HsonNode, path: readonly (LivePathPart | AuthoredPathPart)[],
-  charge: (work: number) => void): OrderedProjectedValue | undefined {
+  charge: (work: number) => void, chargeValue = charge): OrderedProjectedValue | undefined {
   let wrapper = root;
   for (const segment of path) {
     const payload = unwrap_value_payload(wrapper);
@@ -108,10 +108,10 @@ export function project_bounded_data_path(root: HsonNode, path: readonly (LivePa
   const value = unwrap_value_payload(wrapper);
   if (value === undefined) return undefined;
   const measure = (node: HsonNode): void => {
-    charge(1 + node.$_tag.length);
+    chargeValue(1 + node.$_tag.length);
     for (const item of node.$_content) {
       if (is_Node(item)) measure(item);
-      else charge(typeof item === "string" ? item.length + 1 : 1);
+      else chargeValue(typeof item === "string" ? item.length + 1 : 1);
     }
   };
   measure(value);

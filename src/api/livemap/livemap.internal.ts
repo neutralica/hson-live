@@ -172,7 +172,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     beforeInstall?: () => void) => LiveMapAggregateCommit;
   /** Same-admission storage from the private source owner; raw inputs use admit. */
   addOwnedLibraries: (definitions: readonly (Parameters<InternalLiveMapAggregateAuthority["admit"]>[0][number]
-    & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[] }>)[],
+    & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate; dataFields?: readonly import("./livemap.data.maintained.js").AuthoredDataField[]; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[] }>)[],
     afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void, beforeInstall?: () => void,
     interactionAdds?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation["operation"]["interactionAdds"], queries?: readonly AuthoredQueryMember[]) => LiveMapAggregateCommit;
   /** Admit authorized client-local initializers through the private composition path. @internal */
@@ -355,6 +355,9 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   maintainedCoordinates: (name: string) => MaintainedDocumentCoordinates | undefined;
   establishInitialComposition: (documents: readonly Readonly<{ name: string; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[];
     compositionScopes?: import("./livemap.document.scoped-quad-codec.js").DocumentScopedQuadRecord }>[], saved?: ReadonlyMap<string, SelectedLibraryState>) => void;
+  hasMaintainedData: (identity: LiveMapLibraryIdentity) => boolean;
+  maintainedDataSource: (name: string) => HsonNode | undefined;
+  establishInitialData: (definitions: readonly import("./livemap.data.maintained.js").MaintainedDataDefinition[]) => void;
   establishInitialQueries: (members: readonly AuthoredQueryMember[]) => void;
   prepareQueryChanges: (changes: readonly QueryChange[], writes?: readonly LiveMapAggregateWrite[],
     owner?: object) => PreparedLiveMapAuthorityTransition;

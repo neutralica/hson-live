@@ -43,6 +43,10 @@ const manualBundle = await build({
     }`, resolveDir: process.cwd() },
   bundle: true, format: "esm", platform: "browser", write: false,
 });
+const maintainedDataBundle = await build({
+  entryPoints: ["tests/pilot/maintained-data-browser.mjs"],
+  bundle: true, format: "iife", globalName: "maintainedDataTest", platform: "browser", minify: true, write: false,
+});
 const session = await locus.session.create({ libraries: ["page"] }, { connection: client });
 const now = session.now({ html: "page" });
 app.GET("/manual", () => new Response(now.html, { headers: { "content-type": "text/html" } }));
@@ -104,6 +108,13 @@ try {
     assert.match(result.failure, /attach|continuation/i);
     assert.deepEqual({ ...result, failure: undefined }, {
       failure: undefined, preserved: true, adopted: true, active: true, dirty: true,
+    });
+    await command("Page.navigate", { url: "about:blank" });
+    await until("location.href === 'about:blank' && document.readyState === 'complete'", "standalone maintained Data fixture");
+    const standalone = await evaluate(maintainedDataBundle.outputFiles[0].text + "\nmaintainedDataTest.run()");
+    assert.deepEqual(standalone, {
+      initial: "0,0", rendered: "19,21", stable: true, calls: 3, rev: 2,
+      data: {name:"Pointer",x:19,y:21,visible:true}, detached: true, requests: 0,
     });
   });
 } finally {

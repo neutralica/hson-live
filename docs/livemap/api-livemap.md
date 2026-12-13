@@ -15,7 +15,7 @@ const map = hsonLiveMap.create({
 });
 ```
 
-`json` accepts a native Data value or Data carrier. `hson` accepts canonical HSON Data source. `document` accepts authored Hson source text or a canonical Hson node, with optional textual `stylesheet`. `parts` accepts keyed Part definitions and forbids a supplemental `schema` or Library stylesheet; its data-object storage is intrinsically governed. Exactly one discriminator is required. Each library has a governing Hson Schema in the matching family. Omitting `schema` selects `ANY_DATA` or `ANY_DOCUMENT`; admission validates the initial state. Retained-session client replicas are established through `hsonLiveMap.echo.create(...)`.
+`json` accepts a native Data value or Data carrier. `hson` accepts canonical HSON Data source and supports [maintained fields](#maintained-data-fields) in trusted local authoring. `document` accepts authored Hson source text or a canonical Hson node, with optional textual `stylesheet`. `parts` accepts keyed Part definitions and forbids a supplemental `schema` or Library stylesheet; its data-object storage is intrinsically governed. Exactly one discriminator is required. Each library has a governing Hson Schema in the matching family. Omitting `schema` selects `ANY_DATA` or `ANY_DOCUMENT`; admission validates the initial state. Retained-session client replicas are established through `hsonLiveMap.echo.create(...)`.
 
 Library configuration source and Schema values are selected once at public admission. Supported configuration getters are evaluated once; subsequent preparation uses that stable selection. A selected raw document graph is privately admitted before ownership, so later configuration or caller-graph changes cannot replace the admitted source. Configuration getters do not permit getters in HsonNode semantic storage.
 
@@ -78,6 +78,29 @@ A hosted Locus exposes `locus.admit(definitions)`, which returns `Promise<void>`
 Individual Library names and governed Part member names cannot contain `/`. Ordinary Data keys, document content, and path values may contain `/`. Part selectors accept separate `lib="components" at="panel"` or qualified `at="components/panel"`; see [Part coordinates](../contracts/styled-part-composition.md).
 
 Construction-time names keep their family evidence. Use `.data`, `.doc`, or `.parts` for both known and runtime-added names. Callable lookup returns `undefined` for absence, a wrong family, or a mismatched optional Schema argument. `.must(name, schema?)` requires a match; known safe names also support property access. Selectors and retained Library references stay valid across unrelated admissions. Function/Object property names use callable lookup; selectors are not enumerable Library inventories.
+
+## Maintained Data fields
+
+Use a bare whole-value `?{…}` reference in a direct member of an authored local `hson` definition. The receiving Library owns that field for its lifetime.
+
+```ts
+import { hsonLiveMap } from "hson-live";
+
+const map = hsonLiveMap.create({
+  view: { hson: '<name "Pointer" x ?{pos «x»} y ?{pos «y»} visible true>' },
+  pos: { hson: "<x 0 y 0>" },
+});
+
+map.data.pos.at([]).set({ x: 12.5, y: 18 });
+map.data.view.snap(); // { name: "Pointer", x: 12.5, y: 18, visible: true }
+map.data.view.at(["visible"]).set(false);
+```
+
+Creation and admission can reference ordinary Data Libraries declared later in the same batch. `?{pos}` selects the entire value. Structured values replace the selected field as a whole, with exact member order and signed zero preserved. A quoted reference is literal text. Transform, canonical Data templates and `json` definitions retain their value-only grammar.
+
+A maintained field and its descendants reject independent mutation, including an equal set, deletion, rename or overlapping replacement. A shallow patch can still edit ordinary siblings. The map evaluates dependencies before downstream Queries and Document maintenance. All resulting changes share one revision. A cycle, missing required path or invalid candidate prevents acceptance. This placement currently accepts ordinary Data sources in the same local LiveMap. A Query can read a maintained Data Library.
+
+Restore into an already configured map verifies the saved maintained values against the saved source values. Portable snapshots and topology operations carry the materialized values. A fresh installation acquires relationships only through its own trusted authoring. To use authored Data from the `hson-live/livemap/data` entrypoint, supply the existing `documentAuthoring` capability.
 
 ## Selection and reads
 

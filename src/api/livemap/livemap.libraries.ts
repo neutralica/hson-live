@@ -1,6 +1,7 @@
 import { install_facade_retirement, observe_library_retirement_internal } from "./livemap.library-retirement.js";
 export { observe_library_retirement_internal } from "./livemap.library-retirement.js";
 import { qualify_document_material } from "./livemap.document-material.js";
+import { realize_maintained_data, type AuthoredDataField } from "./livemap.data.maintained.js";
 import { qualify_data_material } from "./livemap.data-installation.js";
 import { register_document_location_refinements, type DocumentLocationRefinement } from "./livemap.document-refinement.js";
 import { canonical_flat_correspondence } from "./livemap.document.flat-effects.js";
@@ -177,6 +178,7 @@ export type CanonicalLibraryDefinition = Readonly<{
 export type OwnedLibraryDefinition = CanonicalLibraryDefinition & Readonly<{ part?: PartLibraryCandidate;
   compositionInteractions?: ReturnType<typeof expand_document_composition>["interactions"];
   documentInteractions?: readonly import("../../core/ordered-projected-value.js").OrderedProjectedObject[];
+  dataFields?: readonly AuthoredDataField[];
   compositionText?: readonly import("./livemap.document.composition.js").DocumentTextRecipe[];
   compositionRegions?: readonly import("./livemap.document.composition.js").DocumentRegionRecipe[];
 }>;
@@ -201,6 +203,7 @@ function capture_library_source(name: string, input: ReturnType<typeof must_libr
     ? (publicInput ? admit_public_livemap_root : admit_owned_livemap_root)(source, family, operation)
     : admit_authored_livemap_document(authored.root, operation);
   return Object.freeze({ name, root, schema: input.schema, family,
+    ...("data" in input && input.dataFields?.length ? { dataFields: input.dataFields } : {}),
     ...("events" in input && input.events !== undefined ? { documentInteractions: require_source_authoring(authoring).events(name, input.events) } : {}),
     ...(authored?.declarations.length ? { quads: [...authored.declarations].sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0) } : {}),
     ...(input.validation === undefined ? {} : { validation: input.validation }) });
@@ -702,10 +705,12 @@ export function make_livemap_from_admitted_libraries_internal(
   queries: readonly AuthoredQueryMember[] = [],
 ): LiveMap {
   let read: import("./livemap.document.composition.js").ReadMaintainedValue | undefined;
-  const realized = realize_authored_definitions(definitions, authoring, undefined, undefined, reference =>
-    (read ??= preview_maintained_values(queries, new Map(), ordinary_definition_sources(definitions)))(reference));
+  const data = realize_maintained_data(definitions);
+  const realized = realize_authored_definitions(data, authoring, undefined, undefined, reference =>
+    (read ??= preview_maintained_values(queries, new Map(), ordinary_definition_sources(data)))(reference));
   const map = make_livemap_library_receiver(realized, systems, clientSnapshot, css, false, undefined, "owned", authoring);
   const aggregate = internal_livemap_aggregate_authority(map);
+  aggregate.establishInitialData(realized);
   aggregate.establishInitialQueries(queries);
   aggregate.establishInitialComposition(realized);
   return map;
@@ -1072,6 +1077,7 @@ function make_livemap_library_receiver(
         ...(definition.scopes === undefined ? {} : { scopes: definition.scopes }),
         ...(definition.compositionScopes === undefined ? {} : { compositionScopes: definition.compositionScopes }),
         ...(definition.compositionInteractions === undefined ? {} : { compositionInteractions: definition.compositionInteractions }),
+        ...(definition.dataFields === undefined ? {} : { dataFields: definition.dataFields }),
         ...(definition.compositionText === undefined ? {} : { compositionText: definition.compositionText }),
         ...(definition.compositionRegions === undefined ? {} : { compositionRegions: definition.compositionRegions }),
         ...(definition.documentInteractions === undefined ? {} : { documentInteractions: definition.documentInteractions }),
@@ -1101,11 +1107,12 @@ function make_livemap_library_receiver(
     const sourceAuthoring = capability === undefined ? authoring : read_live_map_authoring(capability);
     const captured = admit_public_livemap_definitions(inputs, false, sourceAuthoring);
     let read: import("./livemap.document.composition.js").ReadMaintainedValue | undefined;
-    const definitions = realize_authored_definitions(captured.definitions, sourceAuthoring, readPart, undefined, reference =>
-      (read ??= aggregate.previewMaintained(captured.queries, ordinary_definition_sources(captured.definitions)))(reference));
+    const data = realize_maintained_data(captured.definitions, aggregate.maintainedDataSource);
+    const definitions = realize_authored_definitions(data, sourceAuthoring, readPart, undefined, reference =>
+      (read ??= aggregate.previewMaintained(captured.queries, ordinary_definition_sources(data)))(reference));
     checkCapture();
     const commit = addLibrariesInternal(definitions, captured.css, false, checkCapture, () => {
-      if (definitions.some(definition => definition.family === "document" || definition.validation === PART_COLLECTION_VALIDATION)) {
+      if (definitions.some(definition => definition.family === "document" || definition.dataFields?.length || definition.validation === PART_COLLECTION_VALIDATION)) {
         authoring = sourceAuthoring;
       }
     }, undefined, undefined, captured.queries);
@@ -1573,6 +1580,9 @@ function make_data_library(
         return isParts ? normalize_part_collection_command(command, stablePath) : command;
       });
       const authority = { ...projectedAuthority, commit: (ops: readonly LiveMapProjectedPropagationWrite[]) => commitProjected(ops, kind) };
+      // Preserve submitted collection intent even when a helper would
+      // return a no-op before reaching the receiving field's authority.
+      const hasMaintainedData = aggregate.hasMaintainedData(library.identity);
       if (kind === "object") {
         const api = make_livemap_object_api<TValue, DataCommit>({} as never, stablePath, authority);
         return { object: Object.freeze({
@@ -1580,6 +1590,7 @@ function make_data_library(
           setKey: commands.object.setKey,
           setMany: commands.object.setMany,
           deleteMany: commands.object.deleteMany,
+          ...(hasMaintainedData ? commands.object : {}),
         }) };
       }
       const api = make_livemap_array_api<TValue, DataCommit>({} as never, stablePath, authority);
@@ -1594,6 +1605,7 @@ function make_data_library(
         replace: commands.array.replace,
         removeValue: commands.array.removeValue,
         removeAll: commands.array.removeAll,
+        ...(hasMaintainedData ? commands.array : {}),
       }) };
     };
     const hson = () => check() ? canonical(stablePath) : undefined;
@@ -2204,7 +2216,7 @@ function make_document_library(
   return selected;
 }
 
-type NormalizedLibraryInput = Readonly<{ data: HsonDataInput; schema: HsonSchemaHandle }> | LiveMapDocumentLibraryInput;
+type NormalizedLibraryInput = Readonly<{ data: HsonDataInput; schema: HsonSchemaHandle; dataFields?: readonly AuthoredDataField[] }> | LiveMapDocumentLibraryInput;
 type OwnedPartInput = Readonly<{ part: PartLibraryCandidate; schema: HsonSchemaHandle; validation?: DataLibraryValidation }>;
 
 function must_library_input(name: string, value: unknown, authoring: DocumentAuthoring | undefined, metadata?: {
@@ -2290,12 +2302,18 @@ function must_library_input(name: string, value: unknown, authoring: DocumentAut
   }
   if (validation !== undefined && !hasData) throw new TypeError("Part validation requires a data Library.");
   let data = selected.json;
+  let dataFields: readonly AuthoredDataField[] | undefined;
   if (hasHson) {
     if (typeof selected.hson !== "string") throw new TypeError("LiveMap hson Library requires HSON source text.");
-    data = hson_data_from_value(admit_canonical_hson_data_value(selected.hson));
+    if (metadata?.hosted === false && validation === undefined && authoring !== undefined && selected.hson.includes("?{")) {
+      const authored = authoring.data(selected.hson);
+      data = hson_data_from_value(authored.value);
+      dataFields = authored.fields;
+    } else data = hson_data_from_value(admit_canonical_hson_data_value(selected.hson));
   }
   if (hasData) return Object.freeze(Object.assign(Object.create(null), {
     data, schema },
+    dataFields === undefined || dataFields.length === 0 ? {} : { dataFields },
     validation === undefined ? {} : { validation })) as NormalizedLibraryInput & Readonly<{ schema: HsonSchemaHandle }>;
   // Node fields are inspected only by exact admission, never by a getter-reading guard.
   if (metadata !== undefined) require_source_authoring(authoring);
