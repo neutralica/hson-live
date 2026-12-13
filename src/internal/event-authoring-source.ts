@@ -8,7 +8,7 @@ import { decode_part_string_sigils } from "./part-scalar-source.js";
 
 export type EventRange = Readonly<{ start: number; end: number }>;
 export type EventSourceRole =
-  | "head" | "structural" | "declarationClose" | "selectorDomain" | "selectorName" | "destinationDomain" | "action"
+  | "head" | "structural" | "declarationClose" | "selectorDomain" | "selectorName" | "destinationDomain" | "action" | "actionDelimiter"
   | "option" | "outcomeName" | "argument" | "qualifier" | "assignment" | "separator"
   | "nativeRoot" | "nativeProperty" | "operation" | "field"
   | "localSigil" | "incomingSigil" | "referenceRoot" | "referencePath" | "referencePunctuation" | "referenceSeparator" | "referenceBracket" | "referenceOptional"
@@ -188,9 +188,11 @@ export class EventAuthoringObserver {
       } else {
         const item = this.headers.find(header => header.start <= cursor && cursor <= header.end);
         const gap = this.headerGaps.find(gap => gap.start <= cursor && cursor <= gap.end);
-        const completedItem = item === undefined || AUTHORED_EVENT_FLAGS.has(item.raw) || AUTHORED_EVENT_NAMES.has(item.raw)
-          || event_destination_domain(item.raw) !== undefined && !item.raw.endsWith(":");
-        if (gap !== undefined && (gap.start < cursor || completedItem)) {
+        const completedItem = item === undefined || AUTHORED_EVENT_FLAGS.has(item.raw) || AUTHORED_EVENT_NAMES.has(item.raw);
+        const bare = item ?? this.headers.find(header => header.end === gap?.start);
+        if (bare !== undefined && !bare.valued && event_destination_domain(bare.raw) !== undefined) {
+          slot = { kind: "header", range: bare, item: bare, outcome: bare.outcome };
+        } else if (gap !== undefined && (gap.start < cursor || completedItem)) {
           slot = { kind: "header", range: { start: cursor, end: cursor }, outcome: gap.outcome };
         } else if (item !== undefined) {
           slot = { kind: "header", range: item, item, outcome: item.outcome };

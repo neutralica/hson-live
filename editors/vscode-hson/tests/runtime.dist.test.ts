@@ -124,6 +124,12 @@ check("Obsolete bare destinations keep their diagnostic without Action roles or 
   assert.match(issue?.message ?? "", /Bare Event Action destinations are obsolete.*Move \{host:obsolete\}/);
   expectEventEdit(source.replace("key.code", "key.co|de"), "key.code",
     source.replace("key.code}", "key.code}|"));
+  expectEventEdit("<hson:event on:click host:DECK:GO|>", "{host:DECK:GO}", "<hson:event on:click {host:DECK:GO}|>", true);
+  expectEventEdit("<hson:event on:click local:go |>", "{local:go}", "<hson:event on:click {local:go}| >", true);
+  expectEventEdit("<hson:event on:click {host:go} ok local:sh|ow>", "{local:show}",
+    "<hson:event on:click {host:go} ok {local:show}|>", true);
+  assert.deepEqual(eventEdits("<hson:event on:click host:old| once>").edits, []);
+  assert.deepEqual(eventEdits("<hson:event on:click {host:go} ok host:show|>").edits, []);
 });
 
 check("Event head, qualified selector and the declaration closer have bounded edits", () => {
@@ -536,7 +542,7 @@ check("Event scanner roles stay exact in partial and complete UTF-16 source", ()
   assert.deepEqual(text("referencePath"), ["key}"]);
   assert.deepEqual(text("boolean"), ["true"]);
   assert.deepEqual(text("dataValue"), ["null"]);
-  assert.deepEqual(["structural", "declarationClose"].flatMap(text), ["<", "{", "}", ">"]);
+  assert.deepEqual(["structural", "actionDelimiter", "declarationClose"].flatMap(text), ["<", "{", "}", ">"]);
   assert.ok(text("escape").includes('\\"'));
   assert.ok(parse_authored_event(source));
   const partial = '<hson:event on:pointer:down\r\n //note\r\n x:num="🧪\\u12\r';

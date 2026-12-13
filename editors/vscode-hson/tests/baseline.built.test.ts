@@ -47,11 +47,11 @@ async function run(): Promise<void> {
       [32, 33, '"', "hsonEventQuote"],
       [33, 35, "🧪", "hsonEventString"],
       [35, 36, '"', "hsonEventQuote"],
-      [37, 38, "{", "hsonEventStructural"],
+      [37, 38, "{", "hsonEventActionDelimiter"],
       [38, 43, "local", "hsonEventDestinationDomain"],
       [43, 44, ":", "hsonEventSeparator"],
       [44, 48, "save", "hsonEventAction"],
-      [48, 49, "}", "hsonEventStructural"],
+      [48, 49, "}", "hsonEventActionDelimiter"],
       [49, 50, ">", "hsonEventDeclarationClose"],
     ];
     for (const suffix of ['`;', '', ' ${opaque({ answer: 1 })', ' ${opaque({ answer: 1 })}`;']) {

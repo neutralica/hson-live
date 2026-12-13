@@ -71,6 +71,7 @@ export const houseRecipes: Readonly<Record<Construct, Readonly<Record<Mode, Reci
   "event.selectorDomain": {"light":{"color":"#634D82"},"dark":{"color":"#9989b6"}},
   "event.selectorName": {"light":{"color":"#343F40"},"dark":{"color":"#c6caca"}},
   "event.destinationDomain": {"light":{"color":"#626465"},"dark":{"color":"#898a8b"}},
+  "event.actionDelimiter": {"light":{"color":"#655B70"},"dark":{"color":"#7f718b"}},
   "event.action": {"light":{"color":"#245D70"},"dark":{"color":"#86b7c6"}},
   "event.option": {"light":{"color":"#45648D"},"dark":{"color":"#6891c2"}},
   "event.nativeRoot": {"light":{"color":"#624A8A"},"dark":{"color":"#8c78b3"}},

@@ -11,8 +11,8 @@ import { resolve } from "node:path";
 import { editablePalette as legacyEditablePalette, initialAppearance, roleCatalog } from "../src/appearance-model.js";
 
 export async function checkAppearanceTransitions(): Promise<void> {
-  assert.equal(constructIds.length, 75);
-  assert.equal(new Set(Object.values(constructs).map(item => item.label)).size, 75);
+  assert.equal(constructIds.length, 76);
+  assert.equal(new Set(Object.values(constructs).map(item => item.label)).size, 76);
   assert.deepEqual(Object.keys(legacyDisposition).sort(), Object.keys(roleCatalog).sort());
   const definitions: readonly ConstructDefinition[] = Object.values(constructs);
   assert.equal(definitions.filter(item => item.overrides.length === 2).length, 6);

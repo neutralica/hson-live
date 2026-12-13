@@ -140,7 +140,9 @@ function replaceValue(text, path, value) {
 export async function generateThemes({ check = false } = {}) {
   const { HSON_APPEARANCE: appearance, hsonTokenDefinitions: definitions, hsonTokenScopes: scopes, hsonTokenModifierDefinitions: modifiers } = await appearanceSource();
   await validateExamples(appearance, syntaxBindings, syntaxExamplePath, generalRules, source => authored_event_completion_checkpoint(source)?.spans ?? [], source => observe_hson_schema_source(source).spans);
-  validateGrammarScopes({ ...definitions, ...modifiers }, JSON.parse(await readFile(new URL("syntaxes/hson.tmLanguage.json", root), "utf8")));
+  const grammars = await Promise.all(["hson", "typescript-hson-event"].map(async grammar =>
+    JSON.parse(await readFile(new URL(`syntaxes/${grammar}.tmLanguage.json`, root), "utf8"))));
+  validateGrammarScopes({ ...definitions, ...modifiers }, grammars);
   const contributions = ["dark", "light"].map(mode => ({
     label: `Hson House ${mode === "dark" ? "Dark" : "Light"}`, uiTheme: mode === "dark" ? "vs-dark" : "vs",
     path: `./themes/hson-house-${mode}-color-theme.json`,

@@ -799,6 +799,10 @@
         "description": "Event selector name"
       },
       {
+        "id": "hsonEventActionDelimiter",
+        "description": "Action reference braces"
+      },
+      {
         "id": "hsonEventDestinationDomain",
         "description": "Event destination domain"
       },
@@ -1080,6 +1084,9 @@
           "hsonEventSelectorName": [
             "entity.name.type.hson",
             "entity.name.type.quoted.hson"
+          ],
+          "hsonEventActionDelimiter": [
+            "punctuation.definition.action-reference.hson"
           ],
           "hsonEventDestinationDomain": [
             "meta.attribute.qualifier.hson"
@@ -1521,6 +1528,9 @@
             "entity.name.type.hson",
             "entity.name.type.quoted.hson"
           ],
+          "hsonEventActionDelimiter": [
+            "punctuation.definition.action-reference.hson"
+          ],
           "hsonEventDestinationDomain": [
             "meta.attribute.qualifier.hson"
           ],
@@ -1960,6 +1970,9 @@
           "hsonEventSelectorName": [
             "entity.name.type.hson",
             "entity.name.type.quoted.hson"
+          ],
+          "hsonEventActionDelimiter": [
+            "punctuation.definition.action-reference.hson"
           ],
           "hsonEventDestinationDomain": [
             "meta.attribute.qualifier.hson"

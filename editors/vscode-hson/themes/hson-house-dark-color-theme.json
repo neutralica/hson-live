@@ -498,6 +498,7 @@
     "hsonEventStructural": "#7f718b",
     "hsonEventSelectorDomain": "#9989b6",
     "hsonEventSelectorName": "#c6caca",
+    "hsonEventActionDelimiter": "#7f718b",
     "hsonEventDestinationDomain": "#898a8b",
     "hsonEventAction": "#86b7c6",
     "hsonEventOption": "#6891c2",

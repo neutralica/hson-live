@@ -3,7 +3,7 @@ import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG } fro
 import { is_hson_bare_name_char, is_valid_hson_attribute_name } from "../../core/hson-name.js";
 import { map_static_hson_range, static_hson_literal_correspondence } from "../embedded-hson/static-hson-source.js";
 import { EVENT_OUTCOME_ROOTS } from "../event-outcomes.js";
-import type { EventRange } from "../event-authoring-source.js";
+import { event_destination_domain, type EventRange } from "../event-authoring-source.js";
 import {
   AUTHORED_EVENT_NAMES, EVENT_ARGUMENT_QUALIFIERS, FORMDATA_OPERATIONS, formdata_operation,
   native_event_class, native_event_paths, native_event_scalar_qualifier,
@@ -131,6 +131,14 @@ export function complete_authored_event(source: string, cursor: number, context 
       const header = (label: string, text: string, detail: string, caret?: number) =>
         add(label, before + text + after, detail, caret === undefined ? undefined : before.length + caret);
       const actionValue = /^\s*(?:>|$)/.test(source.slice(slot.range.end));
+      const obsoleteDomain = item !== undefined && !item.valued ? event_destination_domain(item.raw) : undefined;
+      if (item !== undefined && obsoleteDomain !== undefined && !item.raw.endsWith(":")) {
+        if (actionValue && (!slot.outcome || obsoleteDomain === "local")) {
+          const reference = `{${item.raw}}`;
+          add(reference, reference, "Enclose the Action reference in braces");
+        }
+        break;
+      }
       if (slot.outcome && !item?.valued) {
         if (actionValue && "local:".startsWith(prefix)) {
           header("local:", "{local:}", "Enter the local outcome Action key", "{local:".length);

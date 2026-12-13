@@ -903,18 +903,27 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     const houseColors = roles.map(([, role]) => String(theme[role]));
     assert.equal(new Set(await report("event-house", houseColors)).size, roles.length);
     console.log("ok - rendered selector, Action key, qualifier and native property are distinct in the same Event");
+    const actionStart = document.getText().indexOf("{local:deck.move}");
+    const braceSamples = [actionStart, actionStart + "{local:deck.move}".length - 1].map(offset => ({ offset, length: 1 }));
+    const tokens = await semantic();
+    for (const { offset, length } of braceSamples) {
+      assert.deepEqual(tokens.get(offset), { type: "hsonEventActionDelimiter", length });
+    }
+    await report("event-action-braces-house", braceSamples.map(() => String(theme.hsonEventActionDelimiter)), braceSamples);
     const appearance = vscode.workspace.getConfiguration("hson.appearance", document);
     const overrides = {
       "event.selectorName": { dark: { foreground: "#272829" } },
       "event.action": { dark: { foreground: "#272829" } },
       "event.qualifier": { dark: { foreground: "#414243" } },
       "event.nativeProperty": { dark: { foreground: "#121314" } },
+      "event.actionDelimiter": { dark: { foreground: "#556677" } },
     };
     await appearance.update("state", { palettes: [], assignments: { all: "native" }, overrides: { all: overrides } },
       vscode.ConfigurationTarget.Workspace);
     try {
-      const colors = await report("event-appearance", Object.values(overrides).map(style => style.dark.foreground));
+      const colors = await report("event-appearance", Object.values(overrides).slice(0, roles.length).map(style => style.dark.foreground));
       assert.equal(colors[0], colors[1]);
+      await report("event-action-braces-custom", braceSamples.map(() => overrides["event.actionDelimiter"].dark.foreground), braceSamples);
     } finally {
       await appearance.update("state", undefined, vscode.ConfigurationTarget.Workspace);
     }

@@ -35,7 +35,8 @@ await test("Editor themes", async () => {
   drifted.hsonIteration.scopes = ['keyword.control.iteration.hs`on'];
   assert.throws(() => validateGrammarScopes(drifted, grammar), /hsonIteration scope is absent/);
   assert.equal(manifest.contributes.themes.length, 2);
-  validateGrammarScopes({ ...definitions, ...modifiers }, grammar);
+  const eventGrammar = JSON.parse(await readFile(new URL("../syntaxes/typescript-hson-event.tmLanguage.json", import.meta.url), "utf8"));
+  validateGrammarScopes({ ...definitions, ...modifiers }, [grammar, eventGrammar]);
   assert.deepEqual(manifest.contributes.semanticTokenTypes.map(({ id }) => id), Object.keys(definitions));
   assert.deepEqual(manifest.contributes.semanticTokenModifiers, Object.entries(modifiers).map(([id, { description }]) => ({ id, description })));
   assert.equal(new Set(Object.keys(modifiers)).size, Object.keys(modifiers).length);
@@ -494,7 +495,8 @@ await test("Editor themes", async () => {
     for (const directory of ['scripts', 'src', 'syntaxes','palettes']) await mkdir(join(ownerFixture, directory));
     for (const relative of ['package.json', 'scripts/build.mjs', 'scripts/generate-themes.mjs', 'scripts/appearance-catalog.mjs',
       'scripts/third-party-notices.mjs',
-      'syntaxes/hson.tmLanguage.json', 'src/appearance.ts', 'src/appearance-model.ts', 'src/appearance-catalog.json', 'palettes/house.json', 'src/appearance-internals.ts', 'src/appearance-bindings.ts', 'src/appearance-branding.generated.ts'])
+      'syntaxes/hson.tmLanguage.json', 'syntaxes/typescript-hson-event.tmLanguage.json',
+      'src/appearance.ts', 'src/appearance-model.ts', 'src/appearance-catalog.json', 'palettes/house.json', 'src/appearance-internals.ts', 'src/appearance-bindings.ts', 'src/appearance-branding.generated.ts'])
       await writeFile(join(ownerFixture, relative), await readFile(new URL('../' + relative, import.meta.url)));
     await symlink(fileURLToPath(new URL('../node_modules', import.meta.url)), join(ownerFixture, 'node_modules'), 'dir');
     const owner = structuredClone(appearance);

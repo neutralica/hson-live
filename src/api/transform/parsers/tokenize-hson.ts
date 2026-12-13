@@ -673,7 +673,7 @@ class HsonScanner {
 
   private scanEventAction(observer?: EventAuthoringObserver, localOnly = false): EventActionToken {
     const opening = this.index;
-    observer?.role("structural", opening);
+    observer?.role("actionDelimiter", opening);
     this.consumeExpected("{");
     this.skipTrivia();
     const start = this.position();
@@ -688,7 +688,7 @@ class HsonScanner {
       this.fail("An Event outcome requires a local: Action.", start, "HSON_EVENT_DECLARATION_INVALID");
     }
     if (!closed) this.fail("Expected } to close the Action reference.", this.position(), "HSON_EVENT_DECLARATION_INVALID");
-    observer?.role("structural", this.index);
+    observer?.role("actionDelimiter", this.index);
     this.consumeExpected("}");
     return { raw, start };
   }

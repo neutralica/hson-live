@@ -1087,6 +1087,28 @@
       ],
       "fallback": "element.name"
     },
+    "event.actionDelimiter": {
+      "label": "Action reference braces",
+      "examples": [
+        {
+          "code": "<hson:event on:click {host:save} ok {local:show}>",
+          "highlight": "{",
+          "occurrence": 1
+        },
+        {
+          "code": "<hson:event on:click {host:save} ok {local:show}>",
+          "highlight": "}",
+          "occurrence": 2
+        }
+      ],
+      "binding": {
+        "scopes": ["punctuation.definition.action-reference.hson"],
+        "selector": "hsonEventActionDelimiter",
+        "eventRole": "actionDelimiter"
+      },
+      "tokens": ["hsonEventActionDelimiter"],
+      "fallback": "punctuation.tagOpen"
+    },
     "event.destinationDomain": {
       "label": "Event destination domain",
       "examples": [
@@ -1922,6 +1944,11 @@
         "entity.name.type.hson",
         "entity.name.type.quoted.hson"
       ]
+    },
+    "hsonEventActionDelimiter": {
+      "description": "Action reference braces",
+      "scopes": [],
+      "fallbackScopes": ["punctuation.definition.action-reference.hson"]
     },
     "hsonEventDestinationDomain": {
       "description": "Event destination domain",

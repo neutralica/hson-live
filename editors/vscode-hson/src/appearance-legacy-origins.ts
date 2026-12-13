@@ -1,6 +1,6 @@
 import type { Construct, Context } from './appearance-constructs.js';
 
-/** Read-only migration ledger for the predecessor's 84 color owners. */
+/** Maps catalog color roles to the constructs that can inherit their older settings. */
 export const legacyDisposition = {
   "element.name": ["element.name","data.member","schema.operation","reference.address","part.invocation"],
   "attribute.name": ["attribute.name","schema.member","reference.path","query.operation","query.condition","reference.local.content"],
@@ -58,6 +58,7 @@ export const legacyDisposition = {
   "event.selectorDomain": ["event.selectorDomain"],
   "event.selectorName": ["event.selectorName"],
   "event.destinationDomain": ["event.destinationDomain"],
+  "event.actionDelimiter": ["event.actionDelimiter"],
   "event.action": ["event.action"],
   "event.option": ["event.option"],
   "event.argument": ["argument.name"],
@@ -157,6 +158,7 @@ export const legacyOrigins = {
   "event.selectorDomain": {"preferred":"event.selectorDomain","alternates":[]},
   "event.selectorName": {"preferred":"event.selectorName","alternates":[]},
   "event.destinationDomain": {"preferred":"event.destinationDomain","alternates":[]},
+  "event.actionDelimiter": {"preferred":"event.actionDelimiter","alternates":[]},
   "event.action": {"preferred":"event.action","alternates":[]},
   "event.option": {"preferred":"event.option","alternates":[]},
   "event.nativeRoot": {"preferred":"event.nativeRoot","alternates":[]},
