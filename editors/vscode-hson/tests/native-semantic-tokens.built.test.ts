@@ -192,8 +192,8 @@ async function serverProbe(forwarder?: "before" | "after") {
       + 'import { Hson, hsonLiveMap as maps } from "hson-live";\n'
       + 'const keep: number = "bad";\n'
       + 'maps.create({bits:{parts:{card:{document:Hson.document`<button hson:part event:go/>`,'
-      + 'events:{go:Hson.event`<hson:event on:click local:go v:str=^{missing}>`,'
-      + 'extra:"<hson:event on:click local:extra>"}}}}});';
+      + 'events:{go:Hson.event`<hson:event on:click v:str=^{missing} {local:go}>`,'
+      + 'extra:"<hson:event on:click {local:extra}>"}}}}});';
     await mkdir(project);
     await writeFile(eventFile, source);
     await writeFile(join(project, "package.json"), '{"type":"module"}');
@@ -249,7 +249,7 @@ async function serverProbe(forwarder?: "before" | "after") {
     const lifecycle = join(directory, "file-lifecycle");
     const producer = join(lifecycle, "producer.ts"), consumer = join(lifecycle, "consumer.ts");
     const eventText = 'import { Hson } from "hson-live";\r\n'
-      + 'export const go = Hson.event`<hson:event on:key:down local:go note:str="é🧪" v:str=^{missing}>`;\r\n'
+      + 'export const go = Hson.event`<hson:event on:key:down note:str="é🧪" v:str=^{missing} {local:go}>`;\r\n'
       + 'Hson.event`<div/>`;';
     const consumerText = 'import { Hson, hsonLiveMap } from "hson-live";\n'
       + 'import { go } from "./producer.js";\n'

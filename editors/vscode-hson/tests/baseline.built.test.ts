@@ -31,7 +31,7 @@ async function run(): Promise<void> {
   check("genuine embedded Events use scanner roles and leave host substitutions to TypeScript", () => {
     const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
     const prefix = 'import { Hson as E } from "hson-live/hson";\r\nconst source=E.event`';
-    const body = '<hson:event on:click local:save\r\n note:str="🧪">';
+    const body = '<hson:event on:click\r\n note:str="🧪" {local:save}>';
     const expected = [
       [0, 1, "<", "hsonEventStructural"],
       [1, 5, "hson", "hsonEventHead"],
@@ -40,17 +40,19 @@ async function run(): Promise<void> {
       [12, 14, "on", "hsonEventSelectorDomain"],
       [14, 15, ":", "hsonEventSeparator"],
       [15, 20, "click", "hsonEventSelectorName"],
-      [21, 26, "local", "hsonEventDestinationDomain"],
-      [26, 27, ":", "hsonEventSeparator"],
-      [27, 31, "save", "hsonEventAction"],
-      [34, 38, "note", "hsonEventArgument"],
-      [38, 39, ":", "hsonEventSeparator"],
-      [39, 42, "str", "hsonEventQualifier"],
-      [42, 43, "=", "hsonEventAssignment"],
-      [43, 44, '"', "hsonEventQuote"],
-      [44, 46, "🧪", "hsonEventString"],
-      [46, 47, '"', "hsonEventQuote"],
-      [47, 48, ">", "hsonEventDeclarationClose"],
+      [23, 27, "note", "hsonEventArgument"],
+      [27, 28, ":", "hsonEventSeparator"],
+      [28, 31, "str", "hsonEventQualifier"],
+      [31, 32, "=", "hsonEventAssignment"],
+      [32, 33, '"', "hsonEventQuote"],
+      [33, 35, "🧪", "hsonEventString"],
+      [35, 36, '"', "hsonEventQuote"],
+      [37, 38, "{", "hsonEventStructural"],
+      [38, 43, "local", "hsonEventDestinationDomain"],
+      [43, 44, ":", "hsonEventSeparator"],
+      [44, 48, "save", "hsonEventAction"],
+      [48, 49, "}", "hsonEventStructural"],
+      [49, 50, ">", "hsonEventDeclarationClose"],
     ];
     for (const suffix of ['`;', '', ' ${opaque({ answer: 1 })', ' ${opaque({ answer: 1 })}`;']) {
       const text = prefix + body + suffix;

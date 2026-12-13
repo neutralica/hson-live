@@ -65,7 +65,7 @@ check("exact code consumes one original diagnostic and missing/wrong codes fail"
 
 check("Event expectations use the same local value import as grammar diagnostics", () => {
   const code = "HSON_TAGGED_TEMPLATE_REQUIRED";
-  const event = 'Hson.event`<hson:event on:click local:${"go"}>`;';
+  const event = 'Hson.event`<hson:event on:click {local:${"go"}}>`;';
   const target = '// @hson-expect-error ' + code + '\n' + event;
   const output = (text: string) => produce_document_diagnostics({
     text, fileName: "/workspace/expectations.ts", languageId: "typescript",

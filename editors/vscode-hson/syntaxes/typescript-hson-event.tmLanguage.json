@@ -53,11 +53,13 @@
           }
         },
         {
-          "match": "(?<![A-Za-z0-9:._-])(host|local)(:)([A-Za-z_][A-Za-z0-9._-]*)",
+          "match": "(?<![%^?\\$])(\\{)[ \\t]*(host|local)(:)([A-Za-z0-9:._-]+)[ \\t]*(\\})",
           "captures": {
-            "1": { "name": "meta.attribute.qualifier.hson" },
-            "2": { "name": "punctuation.separator.attribute.hson" },
-            "3": { "name": "meta.part.selector.member.hson" }
+            "1": { "name": "punctuation.definition.tag.begin.hson" },
+            "2": { "name": "meta.attribute.qualifier.hson" },
+            "3": { "name": "punctuation.separator.attribute.hson" },
+            "4": { "name": "meta.part.selector.member.hson" },
+            "5": { "name": "punctuation.definition.tag.end.hson" }
           }
         }
       ]

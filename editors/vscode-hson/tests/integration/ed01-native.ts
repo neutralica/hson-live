@@ -8,7 +8,7 @@ import { paletteById, readPaletteState } from "../../src/construct-palette.js";
 
 const rgb = (hex: string) => "rgb(" + [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16)).join(", ") + ")";
 const source = ['<section title="attributeproof" "documentproof"/>',
-  '<product "dataproof">', '<hson:event on:click local:go>',
+  '<product "dataproof">', '<hson:event on:click {local:go}>',
   '<hson:schema:document any>', '<hson:query ?{store «path»}>',
   '<article hson:part data:row=%{row} "^{row}"/>'].join("\n");
 

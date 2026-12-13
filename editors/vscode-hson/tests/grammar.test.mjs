@@ -480,13 +480,15 @@ await test("Editor grammar", async () => {
           return result.tokens.map(token => ({ line: index, text: line.slice(token.startIndex, token.endIndex), scopes: token.scopes }));
         });
       };
-      const body = 'Hson.event`<hson:event on:click local:move ${({ value: `js${x}` }).value}>`';
+      const body = 'Hson.event`<hson:event on:click ${({ value: `js${x}` }).value} {local:move}>`';
       const split = body.replace('event`', 'event   \n\n  `');
       for (const tag of [body, split]) {
         const tokens = tokenize('const event = ' + tag + '; const after = 1;');
         assert.ok(has(tokens, 'hson:event', 'keyword.declaration.part.hson'), scope);
         assert.ok(has(tokens, 'click', 'entity.name.type.hson'), scope);
         assert.ok(has(tokens, 'move', 'meta.part.selector.member.hson'), scope);
+        const obsolete = tokenize('const oldEvent = ' + tag.replace('{local:move}', 'local:move') + ';');
+        assert.ok(!has(obsolete, 'move', 'meta.part.selector.member.hson'), scope);
         assert.ok(tokens.some(token => token.text === 'value' && token.scopes.some(name => name.startsWith('meta.template.expression.'))), scope);
         assert.ok(!tokens.find(token => token.text === 'after').scopes.includes('meta.tagged-template.event.hson'), scope);
       }

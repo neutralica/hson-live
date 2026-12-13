@@ -8,8 +8,8 @@ import { load_hson_grammar } from "../src/highlighting.js";
 import { rawRegions } from "../src/raw-regions.js";
 import { scratchpadCompletions } from "../src/scratchpad-completion.js";
 
-const event = '<hson:event on:pointer:down local:deck.move once x:num=^{pointer.clientX} y:str=%{label} z:data={<label null>}>';
-const form = '<hson:event on:formdata host:save field:str=^{formdata:get("email")}>';
+const event = '<hson:event on:pointer:down once x:num=^{pointer.clientX} y:str=%{label} z:data={<label null>} {local:deck.move}>';
+const form = '<hson:event on:formdata field:str=^{formdata:get("email")} {host:save}>';
 const schema = '<hson:schema:data <defs <\'Age\' <number int min="0"> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>';
 const documentSchema = '<hson:schema:document any>';
 const query = '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide»} <pick for::ix=^{slides} where={ix IS current}>>';
@@ -87,13 +87,13 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
 });
 
 test("mixed Scratchpad classifies bounded regions, without reclassifying dual-valid text", () => {
-  const text = ['// <hson:event on:click local:save>', '"^{row}"', document, data, event, query, documentSchema].join("\r\n");
+  const text = ['// <hson:event on:click {local:save}>', '"^{row}"', document, data, event, query, documentSchema].join("\r\n");
   const regions = rawRegions(text);
   assert.deepEqual(regions.map(region => region.kind), ["common", "part", "data", "event", "query", "schema"]);
   assert.ok(regions.every(region => region.closed));
   assert.equal(text.slice(regions[4]!.start, regions[4]!.end), query);
   assert.deepEqual(produce_document_diagnostics({text, fileName: "/scratch.hson", languageId:"hson", mixedScratchpad:true}), []);
-  const broken = '<hson:event on:pointer:down local:go qty:num="bad">';
+  const broken = '<hson:event on:pointer:down qty:num="bad" {local:go}>';
   const malformed = [data, broken, documentSchema].join("\r\n");
   assert.deepEqual(rawRegions(malformed).map(region => region.kind), ["data", "event", "schema"]);
   const issues = produce_document_diagnostics({text: malformed, fileName: "/scratch.hson", languageId:"hson", mixedScratchpad:true});
@@ -105,7 +105,7 @@ test("mixed Scratchpad classifies bounded regions, without reclassifying dual-va
   assert.deepEqual(rawRegions(multiline).map(region => [region.kind, region.closed]), [["document", true], ["event", true]]);
   const invalidClaim = produce_document_diagnostics({text: "@012345678\n" + event, fileName: "/scratch.hson", languageId:"hson", mixedScratchpad:true});
   assert.equal(invalidClaim.length, 1);
-  assert.equal(rawRegions('"missing\n<hson:event on:click local:save>')[0]!.closed, false);
+  assert.equal(rawRegions('"missing\n<hson:event on:click {local:save}>')[0]!.closed, false);
   const partial = data + "\r\n<hson:";
   assert.deepEqual(scratchpadCompletions(partial, partial.length).map(item => item.candidate.label), [
     "hson:event", "hson:query", "hson:schema:data", "hson:schema:document",
@@ -179,7 +179,7 @@ test("ED03 keeps Part input and maintained-path ownership during incomplete auth
     ['<section hson:part data:num=%{foo}/>', 'num', 'part.receivingArgument', 'document'],
     ['<section hson:part data:num=', 'num', 'part.receivingArgument', 'document'],
     ['<section hson:part data:num=%{foo', 'num', 'part.receivingArgument', 'document'],
-    ['<hson:event on:click local:go qty:num="1">', 'qty', 'argument.name', 'base'],
+    ['<hson:event on:click qty:num="1" {local:go}>', 'qty', 'argument.name', 'base'],
     ['<hson-part at=parts/card qty:num=?{state «ix', '«', 'reference.pathDelimiters', 'document'],
     ['<hson:query ?{store «path»', '»', 'reference.pathDelimiters', 'base'],
     ['<section data:num="foo"/>', 'num', 'attribute.name', 'document'],
