@@ -18,7 +18,7 @@ export type QueryResult<T> = Readonly<
 >;
 export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<AuthoredQueryOperand>[]; result: QueryResult<AuthoredQueryOperand> }>;
 
-export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "clause" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "read"; start: number; end: number }>;
+export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "read"; start: number; end: number }>;
 
 export function observe_authored_query(source: string, detail: "authoring" | "construct" = "authoring"): readonly AuthoredQuerySpan[] {
   if (source.length > 128_000) return [];
@@ -33,7 +33,7 @@ export function observe_authored_query(source: string, detail: "authoring" | "co
   if (detail === "construct") return spans.sort((left, right) => left.start - right.start);
   return spans.flatMap((span): AuthoredQuerySpan[] => {
     if (span.role === "read") return [{ ...span, role: "local" }];
-    if (span.role === "clause" && source.slice(span.start, span.end) === "pick") return [{ ...span, role: "operator" }];
+    if (span.role === "operation") return [{ ...span, role: "operator" }];
     return span.role === "head" || span.role === "operator" || span.role === "local" || span.role === "reference" ? [span] : [];
   });
 }
@@ -95,7 +95,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void)
     cursor.skipTrivia();
     const pickStart = cursor.offset();
     if (name() !== "pick") fail("Expected pick followed by an array iterator.");
-    observe?.({ role: "clause", start: pickStart, end: cursor.offset() });
+    observe?.({ role: "operation", start: pickStart, end: cursor.offset() });
     if (!cursor.skipTrivia()) fail("Expected a separator after pick.");
     const iteratorPosition = cursor.position();
     const attribute = name();
@@ -120,7 +120,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void)
     const separated = cursor.skipTrivia();
     const where = cursor.offset();
     if (!separated || name() !== "where") fail("Expected where after the pick array iterator.");
-    observe?.({ role: "clause", start: where, end: cursor.offset() });
+    observe?.({ role: "condition", start: where, end: cursor.offset() });
     assigned();
     const open = cursor.offset();
     consume("{");

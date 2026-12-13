@@ -12,11 +12,11 @@ import { proposeConversion } from './appearance-conversion.js';
 import { AppearanceBackups } from './appearance-backups.js';
 import { allowsOverride, constructIds, constructs, isConstruct, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
 import { duplicatePalette, editablePalette, initialPaletteState, isRecord, linkChoices, localRecipe, paletteById, palettes,
-  readForeground, readPaletteState, readPreviousPaletteState, resolveConstruct, type Foreground, type Mode, type PaletteState } from './construct-palette.js';
+  readForeground, readPaletteState, readPreviousPaletteState, replacePalette, resolveConstruct, type Foreground, type Mode, type PaletteState } from './construct-palette.js';
 import { type AppearanceScratchpads } from './scratchpads.js';
 
 type Scope = 'user' | 'workspace';
-type History = { state: PaletteState; palette: string; newCollection: boolean };
+type History = { state: PaletteState; palette: string; newCollection: boolean; replacements: ReadonlyMap<string, string> };
 type EditSelection = { palette: string; construct: Construct; context: Context; mode: Mode };
 const setting = 'hson.appearance.state';
 const scopeLabel = { user: 'User', workspace: 'Workspace' } as const;
@@ -63,6 +63,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
   private backupError = '';
   private readonly backups: Record<Scope, AppearanceBackups>;
   private examples?: ReturnType<typeof buildAppearanceExamples>;
+  private replacements: ReadonlyMap<string, string> = new Map();
   private undo: History[] = [];
   private redo: History[] = [];
 
@@ -98,6 +99,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     this.raw = raw;
     this.undo = [];
     this.redo = [];
+    this.replacements = new Map();
     this.conflict = false;
     this.newCollection = false;
     this.error = '';
@@ -211,16 +213,17 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     this.present();
   }
 
-  private edit(change: (next: PaletteState) => void, palette = this.palette): void {
+  private edit(change: (next: PaletteState) => void, palette = this.palette, replacements = this.replacements): void {
     const candidate = structuredClone(this.draft);
     change(candidate);
     const next = readPaletteState(candidate);
     this.draftError = '';
     if (signature(next) === signature(this.draft)) return;
-    this.undo.push({ state: this.draft, palette: this.palette, newCollection: this.newCollection });
+    this.undo.push({ state: this.draft, palette: this.palette, newCollection: this.newCollection, replacements: this.replacements });
     if (this.undo.length > 100) this.undo.shift();
     this.redo = [];
     this.draft = next;
+    this.replacements = replacements;
     this.palette = palette;
     this.status = '';
   }
@@ -357,10 +360,11 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         if (entry) {
           this.assertPaletteCustody(this.draft, entry.state);
           from.pop();
-          (type === 'undo' ? this.redo : this.undo).push({state: this.draft, palette: this.palette, newCollection: this.newCollection});
+          (type === 'undo' ? this.redo : this.undo).push({state: this.draft, palette: this.palette, newCollection: this.newCollection, replacements: this.replacements});
           this.draft = entry.state;
           this.palette = entry.palette;
           this.newCollection = entry.newCollection;
+          this.replacements = entry.replacements;
         }
       }
     } else if (type === 'save') await this.save();
@@ -369,6 +373,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     else if (type === 'new' || type === 'duplicate' || type === 'rename') await this.namePalette(type);
     else if (type === 'export') await this.exportValue(paletteById(this.draft, this.palette), 'hson-palette.json');
     else if (type === 'import') await this.importPalette();
+    else if (type === 'replace-palette') await this.replaceSelectedPalette();
     else if (type === 'restore-house') {
       const unchanged = this.confirmationGuard();
       if (await vscode.window.showWarningMessage('Restore House defaults in this palette collection?',
@@ -378,6 +383,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         this.palette = 'house';
       }
     } else if (type === 'delete') {
+      if (this.replacementInvolves(this.palette)) throw new Error('Save the palette replacement before removing either palette.');
       if (this.palette === 'house' || this.draft.active === this.palette)
         throw new Error('Select another active palette before removing this named palette.');
       if (this.scratchpads.targets().includes('palette:' + this.palette))
@@ -413,6 +419,32 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         await this.write(undefined);
       }
     }
+  }
+
+  private replacementInvolves(palette: string): boolean {
+    return this.replacements.has(palette) || [...this.replacements.values()].includes(palette);
+  }
+
+  private async replaceSelectedPalette(): Promise<void> {
+    const source = paletteById(this.draft, this.palette);
+    if (!source || this.conflict || this.draftError) return;
+    const unchanged = this.confirmationGuard();
+    const options = palettes(this.draft).filter(palette => palette.id !== source.id)
+      .map(({id, name}) => ({ id, label: name }));
+    const target = await vscode.window.showQuickPick(options, { title: 'Replace a palette with ' + source.name });
+    if (!target) return;
+    unchanged();
+    if (await vscode.window.showWarningMessage('Replace ' + target.label + ' with ' + source.name + '?', {
+      modal: true, detail: 'The replacement becomes active in this draft. Save it before removing ' + source.name + '.',
+    }, 'Replace and Use') !== 'Replace and Use') return;
+    unchanged();
+    const replacements = new Map(this.replacements);
+    replacements.set(source.id, target.id);
+    this.edit(next => {
+      replacePalette(next, source, target.id);
+      next.active = target.id;
+    }, target.id, replacements);
+    this.palette = target.id;
   }
 
   private workspaceAvailable(): boolean { return Boolean(vscode.workspace.workspaceFile || vscode.workspace.workspaceFolders?.length); }
@@ -528,6 +560,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         this.saved = draft;
         this.backupError = '';
         this.newCollection = false;
+        this.replacements = new Map();
         const boundary = this.undo.findIndex(entry => entry.state === draft);
         this.undo = boundary === -1 ? [] : this.undo.slice(boundary);
         this.redo = [];
@@ -564,10 +597,11 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         const resolved = resolve(id, context);
         const saved = localRecipe(paletteById(this.saved, this.palette), id, context, this.mode).color;
         const sample = this.examples?.(id, context);
-        const example = sample && {text: sample.text, colors: sample.spans.map(span => ({
-          range: span.range,
-          color: (span.range === sample.range ? resolved : resolve(span.construct, span.context)).color,
-        }))};
+        const example = sample && {text: sample.text, colors: sample.spans.map(span => {
+          const affected = span.construct === id && span.context === sample.context;
+          return {range: span.range, affected,
+            color: (affected ? resolved : resolve(span.construct, span.context)).color};
+        })};
         return { context, color, resolved, changed: signature(color) !== signature(saved), example };
       });
       return { id, label: definition.label, help: definition.help.split(/(?<=[.!?])\s+/, 1)[0], cells };
@@ -582,6 +616,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       error: this.error, draftError: this.draftError, configurationError: this.configurationError, status: this.status,
       scratchpadError: this.scratchpads.error || this.retentionError,
       canSave: this.dirty || this.hasOriginal, backupError: this.backupError,
+      replacementPending: this.replacementInvolves(this.palette),
     });
   }
 

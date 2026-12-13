@@ -3,7 +3,7 @@ import { produce_document_diagnostics } from './document-diagnostics.js';
 import { AppearanceSpanCache, type ConstructSpan } from './appearance-spans.js';
 import type { Construct, Context } from './appearance-constructs.js';
 
-export type AppearanceExample = { text: string; range: ConstructSpan['range']; spans: readonly ConstructSpan[] };
+export type AppearanceExample = { text: string; context: Context; spans: readonly ConstructSpan[] };
 
 const sources = [
   '<article "Hello"/>',
@@ -40,9 +40,9 @@ export function buildAppearanceExamples(grammar: IGrammar) {
     const invalid = produce_document_diagnostics({...document, mixedScratchpad: true}).length > 0;
     const spans = cache.getConstructs(grammar, {...document, languageId: 'hson', uri, fileName: 'sample.hson', version: 1});
     cache.clear();
-    for (const {construct, context, range} of spans) {
+    for (const {construct, context} of spans) {
       if (invalid !== (construct === 'invalid.character')) continue;
-      const example = {text, range, spans};
+      const example = {text, context, spans};
       const key = construct + '/' + context;
       if (!examples.has(key)) examples.set(key, example);
       if (!examples.has(construct)) examples.set(construct, example);

@@ -77,6 +77,7 @@ export function rawRegions(text: string, editing = false): readonly RawRegion[] 
       const ends: string[] = [];
       let recovery: number | undefined;
       let closed = true;
+      let matched = true;
       do {
         const ch = cursor.peek();
         if (ch === '"' || ch === "'") {
@@ -106,7 +107,10 @@ export function rawRegions(text: string, editing = false): readonly RawRegion[] 
           if (expected !== undefined) ends.push(expected);
           else if (ch === ends.at(-1)) ends.pop();
           else if (ends.includes(ch)) {
-            if (editing) ends.length = ends.lastIndexOf(ch);
+            if (editing) {
+              ends.length = ends.lastIndexOf(ch);
+              matched = false;
+            }
             else closed = false;
           }
           cursor.consume(ch);
@@ -119,7 +123,7 @@ export function rawRegions(text: string, editing = false): readonly RawRegion[] 
       const end = offset();
       closed &&= ends.length === 0;
       const finish = closed ? end : recovery ?? text.length;
-      result.push({ start, end: finish, closed, kind: classify(text.slice(start, finish), closed) });
+      result.push({ start, end: finish, closed: closed && matched, kind: classify(text.slice(start, finish), closed && matched) });
       if (!closed && recovery !== undefined) {
         // Resume at a root seen outside quotes and comments during framing.
         base = recovery;

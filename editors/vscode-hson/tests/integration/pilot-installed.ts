@@ -106,7 +106,7 @@ export async function run() {
     await checkInstalledAppearance(workspace);
   }
   const pad = await vscode.commands.executeCommand<vscode.TextEditor>("hson.openScratchpad");
-  assert.ok(pad?.document.isUntitled && pad.document.languageId === "hson");
+  assert.ok(pad?.document.uri.scheme === "hson-scratchpad" && pad.document.languageId === "hson");
   const padText = pad.document.getText();
   assert.match(padText, /<hson:query/);
   assert.ok(!padText.includes("import "));

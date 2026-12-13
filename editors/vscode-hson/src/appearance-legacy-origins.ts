@@ -3,7 +3,7 @@ import type { Construct, Context } from './appearance-constructs.js';
 /** Read-only migration ledger for the predecessor's 84 color owners. */
 export const legacyDisposition = {
   "element.name": ["element.name","data.member","schema.operation","reference.address","part.invocation"],
-  "attribute.name": ["attribute.name","schema.member","reference.path","query.clause","reference.local.content"],
+  "attribute.name": ["attribute.name","schema.member","reference.path","query.operation","query.condition","reference.local.content"],
   "attribute.qualifier": ["attribute.qualifier","binding.kind","iteration.keyword","part.directive"],
   "part.systemAttribute.name": ["part.systemAttribute.name","schema.constraint"],
   "part.selector.library": ["part.selector.library","schema.definition"],
@@ -33,7 +33,7 @@ export const legacyDisposition = {
   "identity.punctuation.marker": ["identity.prefix"],
   "identity.punctuation.colon": ["identity.prefix"],
   "punctuation.colon": ["punctuation.qualifier","part.directive"],
-  "punctuation.assignment": ["punctuation.assignment","reference.maintained.marker","query.clause","query.operator"],
+  "punctuation.assignment": ["punctuation.assignment","reference.maintained.marker","query.operation","query.condition","query.operator"],
   "punctuation.interpolation": [],
   "punctuation.tagOpen": ["structure.angle","reference.braces","reference.pathDelimiters"],
   "punctuation.tagClose": ["structure.angle"],
@@ -137,7 +137,8 @@ export const legacyOrigins = {
   "iteration.keyword": {"preferred":"attribute.qualifier","alternates":[]},
   "iteration.name": {"preferred":"iteration.name","alternates":[]},
   "query.binding": {"preferred":"part.receivingArgument","alternates":[]},
-  "query.clause": {"preferred":"punctuation.assignment","alternates":["attribute.name"]},
+  "query.operation": {"preferred":"punctuation.assignment","alternates":["attribute.name"]},
+  "query.condition": {"preferred":"punctuation.assignment","alternates":["attribute.name"]},
   "query.operator": {"preferred":"punctuation.assignment","alternates":[]},
   "query.predicate": {"preferred":"value.attributeString","alternates":[]},
   "reference.local.marker": {"preferred":"reference.local.marker","alternates":["event.localSigil"]},

@@ -2,7 +2,7 @@
   "name": "hson-language",
   "displayName": "Hson Language",
   "description": "Syntax highlighting and authoritative diagnostics for Hson files and supported embedded Hson regions.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "publisher": "terminal-gothic",
   "repository": {
     "type": "git",
@@ -28,6 +28,7 @@
   ],
   "activationEvents": [
     "onStartupFinished",
+    "onFileSystem:hson-scratchpad",
     "onLanguage:typescript",
     "onLanguage:typescriptreact",
     "onLanguage:javascript",

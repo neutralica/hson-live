@@ -10,9 +10,14 @@ export const scratchpadExamples = {
 } satisfies Record<string, {family: Family; language: string; label: string; content: string}>;
 export type ScratchpadExample = keyof typeof scratchpadExamples;
 export type ScratchpadContext = Readonly<{ example: ScratchpadExample; target: string; mode: Mode; family: Family }>;
-type Scratchpad = {target:string;mode:Mode;family:Family} & { example: ScratchpadExample; uri: string; text: string };
+type Scratchpad = {target:string;mode:Mode;family:Family} & { example: ScratchpadExample; uri: string; text: string; managed?: true };
 type Checkpoint = {accepted: number; history: {before: string; after: string; reset: boolean; version: number}[]; error?: string};
+export const mixedScratchpadScheme = 'hson-scratchpad';
 const storageKey = 'hson.appearance.scratchpads.v1';
+
+function absolutePath(path: string): string {
+  return path.startsWith('/') ? path : '/' + path;
+}
 
 function isScratchpad(value: unknown): value is Scratchpad {
   if (!value || typeof value !== 'object') return false;
@@ -40,8 +45,9 @@ export class AppearanceScratchpads implements vscode.Disposable {
   // records always contains accepted authored source, including intentional ''.
   private readonly changes = new Map<vscode.TextDocument, Checkpoint>();
   private readonly initializing = new Set<string>();
+  private readonly fileStats = new Map<string, vscode.FileStat>();
   private readonly opening = new Map<string, Promise<vscode.TextEditor>>();
-  constructor(private readonly storage: vscode.Memento) {
+  constructor(private readonly storage: vscode.Memento, private readonly managedMixed = false) {
     const stored: unknown = storage.get(storageKey);
     // Never mutate Memento's cached value before an acknowledged update.
     this.records = Array.isArray(stored) ? stored.filter(isScratchpad).map(record => ({...record})) : [];
@@ -51,11 +57,14 @@ export class AppearanceScratchpads implements vscode.Disposable {
       vscode.workspace.onDidCloseTextDocument(document => {
         // Language changes emit didClose without disposing the native document.
         if (!document.isClosed) return;
+        const uri = document.uri.toString();
         const history = this.changes.get(document)?.history;
         this.changes.delete(document);
+        this.fileStats.delete(uri);
+        if (this.initializing.has(uri)) return;
         const last = history?.at(-1);
-        const record = this.records.find(record => record.uri === document.uri.toString());
-        if (!record || !last) return;
+        const record = this.recordFor(document.uri);
+        if (!record || !last || this.managedMixed && record.managed && document.uri.scheme === 'untitled') return;
         const prior = history?.at(-2);
         // Native disposal resets EOL and then flushes the model to empty in one
         // main-thread transaction. Neither observation is authored source.
@@ -65,10 +74,74 @@ export class AppearanceScratchpads implements vscode.Disposable {
           : last.after;
         this.accept(record, source);
       })];
+    if (managedMixed) this.subscriptions.push(this.registerMixedFile());
     for (const document of vscode.workspace.textDocuments) this.observe(document);
   }
+  private mixedUri(record: Scratchpad): vscode.Uri {
+    const path = vscode.Uri.parse(record.uri).path;
+    return vscode.Uri.from({scheme: mixedScratchpadScheme, path: absolutePath(path)});
+  }
+
+  private isLegacyMixedUri(record: Scratchpad, uri: vscode.Uri): boolean {
+    if (uri.scheme !== 'untitled') return false;
+    const stored = vscode.Uri.parse(record.uri);
+    // VS Code restores an associated untitled tab using an absolute URI.
+    return stored.with({path: absolutePath(stored.path)}).toString()
+      === uri.with({path: absolutePath(uri.path)}).toString();
+  }
+
+  private recordFor(uri: vscode.Uri): Scratchpad | undefined {
+    const key = uri.toString();
+    return this.records.find(record => record.uri === key || this.managedMixed && record.example === 'Mixed'
+      && (this.mixedUri(record).toString() === key || this.isLegacyMixedUri(record, uri)));
+  }
+
+  private registerMixedFile(): vscode.Disposable {
+    let mtime = 0;
+    const events = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
+    const get = (uri: vscode.Uri) => {
+      const record = this.recordFor(uri);
+      if (record?.example !== 'Mixed') throw vscode.FileSystemError.FileNotFound(uri);
+      return record;
+    };
+    const stat = (uri: vscode.Uri): vscode.FileStat => {
+      if (uri.path === '/') return {type: vscode.FileType.Directory, ctime: 0, mtime: 0, size: 0};
+      const key = uri.toString(), previous = this.fileStats.get(key);
+      if (previous) return previous;
+      const opened = {type: vscode.FileType.File, ctime: 0, mtime: 0, size: Buffer.byteLength(get(uri).text)};
+      this.fileStats.set(key, opened);
+      return opened;
+    };
+    const denied = (uri: vscode.Uri): never => { throw vscode.FileSystemError.NoPermissions(uri); };
+    const provider: vscode.FileSystemProvider = {
+      onDidChangeFile: events.event,
+      watch: () => ({ dispose() {} }),
+      stat,
+      readDirectory: uri => uri.path === '/' ? this.records.filter(record => record.example === 'Mixed')
+        .map(record => [this.mixedUri(record).path.slice(1), vscode.FileType.File]) : [],
+      readFile: uri => Buffer.from(get(uri).text),
+      writeFile: async (uri, bytes) => {
+        const record = get(uri);
+        const document = vscode.workspace.textDocuments.find(document => document.uri.toString() === uri.toString());
+        // The native model can receive another edit while Save is in flight.
+        // Retain the live authored value, including a newer edit than the write.
+        record.text = document?.getText() ?? Buffer.from(bytes).toString('utf8');
+        await this.persist();
+        await this.flush();
+        // Keep the native save token stable while Memento retains working edits.
+        mtime = Math.max(mtime + 1, Date.now());
+        this.fileStats.set(uri.toString(), {type: vscode.FileType.File, ctime: 0, mtime, size: bytes.byteLength});
+      },
+      createDirectory: denied,
+      delete: denied,
+      rename: denied,
+    };
+    return vscode.Disposable.from(vscode.workspace.registerFileSystemProvider(mixedScratchpadScheme, provider,
+      {isCaseSensitive: true}), events);
+  }
+
   context(document: vscode.TextDocument): ScratchpadContext | undefined {
-    return this.records.find(record => record.uri === document.uri.toString());
+    return this.recordFor(document.uri);
   }
   isMixed(document: vscode.TextDocument): boolean {
     return this.context(document)?.example === 'Mixed';
@@ -113,8 +186,8 @@ export class AppearanceScratchpads implements vscode.Disposable {
   private observe(document: vscode.TextDocument, event?: vscode.TextDocumentChangeEvent): void {
     const uri = document.uri.toString();
     if (document.isClosed || this.initializing.has(uri)) return;
-    const record = this.records.find(record => record.uri === uri);
-    if (!record) return;
+    const record = this.recordFor(document.uri);
+    if (!record || this.managedMixed && record.managed && document.uri.scheme === 'untitled') return;
     // Restored native tabs may initially expose an empty model, even without a
     // hot-exit backup. VS Code's initial model version is 1; a higher version
     // proves an existing edited model (including an intentional clear surviving
@@ -145,7 +218,7 @@ export class AppearanceScratchpads implements vscode.Disposable {
       checkpoint.error = undefined;
       if (failed && !this.disposed) this.changesEmitter.fire();
       checkpoint.history = checkpoint.history.filter(change => change.version > version);
-      const record = this.records.find(record => record.uri === document.uri.toString());
+      const record = this.recordFor(document.uri);
       if (record) this.accept(record, after);
     }).catch(error => {
       if (document.isClosed || this.changes.get(document) !== checkpoint || version <= checkpoint.accepted) return;
@@ -244,9 +317,11 @@ export class AppearanceScratchpads implements vscode.Disposable {
       const title = example === 'Mixed' ? definition.label : `${definition.label} ${mode === 'dark' ? 'Dark' : 'Light'} - ${label}`;
       record = {example, target, mode, family: definition.family, text: definition.content,
         uri: vscode.Uri.from({scheme:'untitled',path:`${title} - ${randomUUID().slice(0,8)}.${suffix}`}).toString()};
+      if (example === 'Mixed' && this.managedMixed) record.managed = true;
       this.records.push(record);
       await this.persist();
     }
+    if (example === 'Mixed' && this.managedMixed) return this.openMixedFile(record, preserveFocus);
     let document = vscode.workspace.textDocuments.find(document => !document.isClosed && document.uri.toString() === record.uri);
     if (!document || (!this.changes.has(document) && document.getText() === '' && record.text !== '')) {
       this.initializing.add(record.uri);
@@ -269,6 +344,47 @@ export class AppearanceScratchpads implements vscode.Disposable {
     }
     return vscode.window.showTextDocument(document, {viewColumn:vscode.ViewColumn.Two,preview:false,preserveFocus});
   }
+  private async openMixedFile(record: Scratchpad, preserveFocus: boolean): Promise<vscode.TextEditor> {
+    const legacyTab = vscode.window.tabGroups.all.flatMap(group => group.tabs).find(tab =>
+      tab.input instanceof vscode.TabInputText && this.isLegacyMixedUri(record, tab.input.uri));
+    const legacy = vscode.workspace.textDocuments.find(document => this.isLegacyMixedUri(record, document.uri))
+      ?? (legacyTab?.input instanceof vscode.TabInputText ? await vscode.workspace.openTextDocument(legacyTab.input.uri) : undefined);
+    if (legacy && !record.managed) {
+      this.observe(legacy);
+      await this.flush();
+    }
+    let document = await vscode.workspace.openTextDocument(this.mixedUri(record));
+    if (document.languageId !== 'hson') document = await vscode.languages.setTextDocumentLanguage(document, 'hson');
+
+    const legacyEditor = legacy && vscode.window.visibleTextEditors.find(editor => editor.document === legacy);
+    const legacyColumn = legacyEditor?.viewColumn ?? legacyTab?.group.viewColumn;
+    let selection: vscode.Selection | undefined;
+    if (legacy && legacyColumn !== undefined && record.text === document.getText()) {
+      const version = legacy.version;
+      // A restored, associated untitled placeholder can be dirty at version 1
+      // even before its backup loads. It has no authored edit to retire.
+      if (legacy.getText() === record.text || legacy.version === 1 && legacy.getText() === '') {
+        const previous = await vscode.window.showTextDocument(legacy, {viewColumn: legacyColumn});
+        if (legacy.version === version && vscode.window.activeTextEditor?.document === legacy) {
+          selection = new vscode.Selection(document.positionAt(legacy.offsetAt(previous.selection.anchor)),
+            document.positionAt(legacy.offsetAt(previous.selection.active)));
+          const uri = legacy.uri.toString();
+          this.initializing.add(uri);
+          try { await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor'); }
+          finally { this.initializing.delete(uri); }
+        }
+      }
+    }
+    const editor = await vscode.window.showTextDocument(document, {viewColumn: vscode.ViewColumn.Two, preview: false, preserveFocus});
+    if (selection) editor.selection = selection;
+    if (!record.managed && (legacyColumn === undefined || legacy?.isClosed)) {
+      record.managed = true;
+      try { await this.persist(); }
+      catch (error) { delete record.managed; throw error; }
+    }
+    return editor;
+  }
+
   async restoreExample(example: ScratchpadExample, target: string, mode: Mode, label: string): Promise<void> {
     const editor = await this.open(example, target, mode, label);
     const document = editor.document;

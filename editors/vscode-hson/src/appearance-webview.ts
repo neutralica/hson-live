@@ -98,6 +98,10 @@ input[type=color].theme::-webkit-color-swatch { background: transparent !importa
   .add-word { display: none; }
   .details > td { padding-inline: 6px; }
 }
+.example .affected {
+  background: color-mix(in srgb, var(--vscode-focusBorder) 22%, transparent);
+  box-shadow: inset 0 -1px var(--vscode-focusBorder);
+}
 </style>
 </head>
 <body>
@@ -118,7 +122,7 @@ input[type=color].theme::-webkit-color-swatch { background: transparent !importa
       <div class="menu bar">
         <button id="activate">Use This Palette</button><button id="native">Use VS Code Theme</button>
         <button id="new">New</button><button id="duplicate">Duplicate</button><button id="rename">Rename</button>
-        <button id="delete">Remove Palette</button><button id="restore-house">Restore House Defaults</button>
+        <button id="replace-palette">Replace Palette…</button><button id="delete">Remove Palette</button><button id="restore-house">Restore House Defaults</button>
         <button id="import">Import Palette</button><button id="export">Export Palette</button>
         <button id="revert">Discard Changes</button><button id="copy-user">Copy User Palettes</button>
         <button id="remove-workspace">Use User Settings</button><button id="export-original">Export Settings</button>
@@ -263,6 +267,8 @@ function createRow(data) {
   const links = node('select'); links.id = 'links-' + id; links.hidden = true; links.setAttribute('aria-label','Follow color from');
   links.onchange = () => { if (links.value) { linkMenu = false; edit('edit',id,context,{follow:links.value}); } };
   const changeLink = button('Change Link', chooseLink);
+  changeLink.id = 'change-link-' + id;
+  links.id = 'links-' + id;
   sources.append(chosenContext,source,changeLink,links);
   const actions = node('div'); actions.className = 'bar details-actions';
   const restore = button('Restore', () => edit('restore-color', id, context));
@@ -305,10 +311,11 @@ function paintDetail(entry) {
   const sample = item.example;
   if (sample) {
     let cursor = 0;
-    for (const {range,color} of sample.colors) {
+    for (const {range,color,affected} of sample.colors) {
       if (range.start < cursor) continue;
       const fragment = node('span',sample.text.slice(range.start,range.end));
       fragment.style.color = color ?? '';
+      if (affected) fragment.className = 'affected';
       example.append(document.createTextNode(sample.text.slice(cursor,range.start)),fragment);
       cursor = range.end;
     }
@@ -354,7 +361,7 @@ for (const id of ['palette','scope','mode','comparison']) el(id).onchange = () =
   linkMenu = false;
   send(id === 'palette' ? 'select-palette' : id,el(id).value);
 };
-for (const id of ['undo','redo','save','activate','native','new','duplicate','rename','delete','export','import','restore-house',
+for (const id of ['undo','redo','save','activate','native','new','duplicate','rename','replace-palette','delete','export','import','restore-house',
   'copy-user','remove-workspace','export-original','export-backup','restore-backup','open-scratchpad','preview-external','revert','reload','retry-backup','retry-scratchpads']) {
   el(id).onclick = () => {
     if (el(id).closest('.menu')) el('more').open = false;
@@ -424,8 +431,9 @@ window.addEventListener('message', ({data}) => {
   el('copy-user').hidden = !state.canCopyUser;
   el('remove-workspace').hidden = state.scope !== 'workspace' || !state.hasWorkspace;
   el('revert').disabled = !state.dirty && !state.conflict && !state.draftError;
-  for (const id of ['activate','native','new','duplicate','rename','delete','import','export','restore-house']) el(id).disabled = unavailable();
-  el('delete').disabled ||= state.palette === 'house' || state.palette === state.active;
+  for (const id of ['activate','native','new','duplicate','rename','replace-palette','delete','import','export','restore-house']) el(id).disabled = unavailable();
+  el('replace-palette').disabled ||= state.palettes.length < 2 || state.conflict || !!state.draftError;
+  el('delete').disabled ||= state.palette === 'house' || state.palette === state.active || state.replacementPending;
   paintRows();
 });
 send('ready');

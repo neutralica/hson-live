@@ -195,7 +195,7 @@ async function run() {
     const value: any = Object.assign(Object.create(HsonAppearanceEditor.prototype), {
       scratchpads: pads, raw: persisted, saved: structuredClone(saved), draft: structuredClone(saved),
       effective: structuredClone(saved), palette: 'house', mode: 'dark', scope: 'user',
-      undo: [], redo: [], renderer: {refresh: async () => {}},
+      undo: [], redo: [], replacements: new Map(), renderer: {refresh: async () => {}},
     });
     return {value, external(next: PaletteState) { persisted = structuredClone(next); value.configurationChanged(); }, persisted: () => persisted};
   }

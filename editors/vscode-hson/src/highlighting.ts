@@ -257,7 +257,7 @@ export function schema_highlights(grammar: IGrammar, body: string, prefixLength 
 
 const queryRoles = {
   binding: "query.binding", kind: "binding.kind", qualifier: "punctuation.qualifier",
-  iterator: "iteration.keyword", iterationName: "iteration.name", clause: "query.clause",
+  iterator: "iteration.keyword", iterationName: "iteration.name", operation: "query.operation", condition: "query.condition",
   operator: "query.operator", predicate: "query.predicate", local: "reference.local.content",
 } as const satisfies Record<string, Construct>;
 
@@ -280,7 +280,7 @@ function query_highlights(body: string, prefixLength: number): readonly HsonHigh
       });
       return tokens;
     }
-    const type: HsonTokenType = role === "operator" || role === "clause" && raw.slice(start, end) === "pick" ? "hsonOperator"
+    const type: HsonTokenType = role === "operator" || role === "operation" ? "hsonOperator"
       : role === "predicate" ? "hsonString" : role === "kind" ? "hsonReceiving" : "hsonProperty";
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, construct: queryRoles[role], scopes: [], modifiers: [] }));
   });

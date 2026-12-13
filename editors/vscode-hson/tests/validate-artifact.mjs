@@ -31,7 +31,7 @@ await test("Built VS Code extension and manifest", async () => {
   assert.ok(height >= 128);
   assert.equal(width, height);
   assert.deepEqual(manifest.activationEvents, [
-    "onStartupFinished",
+    "onStartupFinished", "onFileSystem:hson-scratchpad",
     "onLanguage:typescript",
     "onLanguage:typescriptreact",
     "onLanguage:javascript",

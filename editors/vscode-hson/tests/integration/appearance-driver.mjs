@@ -68,6 +68,9 @@ export function monitor_appearance_ui(workspace, port) {
     throw new Error("Appearance controls unavailable");
   }
   async function perform(request) {
+    if (request.action === "workbench-alerts") {
+      return evaluate(`[...document.querySelectorAll('.notification-list-item-message, .monaco-dialog-box')].map(item => item.textContent)`, await workbench());
+    }
     if (request.action === "selected-suggestion") {
       return evaluate(`(() => {
         const id = document.activeElement?.getAttribute('aria-activedescendant');
@@ -270,6 +273,13 @@ export function monitor_appearance_ui(workspace, port) {
         titles: [...document.querySelectorAll("thead th")].map(header => header.textContent),
         expanded: document.querySelector("#roles tr.open")?.dataset.construct,
         example: document.querySelector("#roles tr.details:not([hidden]) .example")?.textContent,
+        examplePaint: [...document.querySelectorAll("#roles tr.details:not([hidden]) .example span")].map(span => ({
+          text: span.textContent, affected: span.classList.contains("affected"),
+          foreground: getComputedStyle(span).color, background: getComputedStyle(span).backgroundColor,
+          marker: getComputedStyle(span).boxShadow,
+        })),
+        links: request.control ? [...document.getElementById(request.control)?.options ?? []].map(option => option.textContent) : [],
+        removalDisabled: document.getElementById("delete").disabled,
         geometry: {
           width: innerWidth, height: innerHeight, scrollHeight: document.scrollingElement.scrollHeight,
           top: document.querySelector("thead").getBoundingClientRect().top,

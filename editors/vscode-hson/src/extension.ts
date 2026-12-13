@@ -25,9 +25,8 @@ import {
 } from "./workspace-diagnostics.js";
 import { load_hson_grammar } from "./highlighting.js";
 import { registerScratchpadAssistance } from "./scratchpad-assistance.js";
-import { cachedRawRegions } from "./raw-regions.js";
 import { HsonAppearanceEditor } from "./appearance-editor.js";
-import { AppearanceScratchpads } from './scratchpads.js';
+import { AppearanceScratchpads, mixedScratchpadScheme } from './scratchpads.js';
 import { standaloneAuthoringMode, type StandaloneAuthoringMode } from './authoring-mode.js';
 import {
   HSON_LIBRARY_SEPARATOR_COLOR_ID,
@@ -76,7 +75,7 @@ function diagnosticDocument(document: vscode.TextDocument, authoringMode?: Stand
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  const scratchpads = appearanceScratchpads = new AppearanceScratchpads(context.workspaceState);
+  const scratchpads = appearanceScratchpads = new AppearanceScratchpads(context.workspaceState, true);
   context.subscriptions.push(scratchpads);
   registerScratchpadAssistance(context, scratchpads);
   const authoringMode = (document: vscode.TextDocument): StandaloneAuthoringMode => {
@@ -330,27 +329,17 @@ export function activate(context: vscode.ExtensionContext): void {
   ): vscode.TextEdit[] => {
     const language = formattingLanguage(document);
     if (language === undefined) return [];
-    let text = document.getText(), offset = 0;
-    let sourceRange = range && { start: document.offsetAt(range.start), end: document.offsetAt(range.end) };
-    let mode = document.languageId === "hson" ? authoringMode(document) : undefined;
-    if (scratchpads.isMixed(document)) {
-      if (!sourceRange) return [];
-      const { start, end } = sourceRange;
-      const region = cachedRawRegions(text).find(item => item.start <= start && end <= item.end && item.closed);
-      if (region?.kind === "data" || region?.kind === "document" || region?.kind === "part") {
-        offset = region.start;
-        text = text.slice(offset, region.end);
-        sourceRange = { start: start - offset, end: end - offset };
-        mode = region.kind === "data" ? "data" : "document";
-      } else return [];
-    }
-    return structural_formatting_edits(document.fileName, language, text, options, sourceRange, mode)
+    const sourceRange = range && { start: document.offsetAt(range.start), end: document.offsetAt(range.end) };
+    const mode = language === "hson" ? scratchpads.isMixed(document) ? "mixed" : authoringMode(document) : undefined;
+    return structural_formatting_edits(document.fileName, language, document.getText(), options, sourceRange, mode)
       .map(edit => vscode.TextEdit.replace(
-        new vscode.Range(document.positionAt(offset + edit.start), document.positionAt(offset + edit.end)), edit.text,
+        new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text,
       ));
   };
-  const formattingSelector: vscode.DocumentSelector = ["markdown", "hson"].flatMap(language =>
-    [{ language, scheme: "file" }, { language, scheme: "untitled" }]);
+  const formattingSelector: vscode.DocumentSelector = [
+    ...["markdown", "hson"].flatMap(language => [{ language, scheme: "file" }, { language, scheme: "untitled" }]),
+    { language: "hson", scheme: mixedScratchpadScheme },
+  ];
   context.subscriptions.push(
     vscode.languages.registerDocumentFormattingEditProvider(formattingSelector, {
       provideDocumentFormattingEdits: (document, options) => formattingSaves.formattingAllowed(document.uri.toString()) ? structuralFormattingEdits(document, options) : [],
@@ -367,7 +356,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const version = document.version;
     // The native action selects the configured formatter and tracks all selection
     // ranges through its edits. Calculate HSON edits against the resulting text.
-    await vscode.commands.executeCommand(scope === "document" ? "editor.action.formatDocument" : "editor.action.formatSelection");
+    if (!scratchpads.isMixed(document)) await vscode.commands.executeCommand(scope === "document" ? "editor.action.formatDocument" : "editor.action.formatSelection");
     if (!formatting_target_is_current(editor, document, vscode.window.activeTextEditor)) return;
 
     const options = editorIndentation(editor);

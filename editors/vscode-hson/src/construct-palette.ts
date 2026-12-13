@@ -42,6 +42,19 @@ export function duplicatePalette(state: PaletteState, source: Palette, id: strin
   state.palettes.push(copy);
 }
 
+/** Replace the destination's recipes while retaining its identity and name. */
+export function replacePalette(state: PaletteState, source: Palette, destination: string): void {
+  const recipes = structuredClone(source.constructs);
+  if (source.id === 'house' || destination === 'house') for (const id of constructIds) {
+    const row = recipes[id] ??= {};
+    row.base = {
+      light: { color: effectiveRecipe(source, id, 'base', 'light').color ?? 'theme' },
+      dark: { color: effectiveRecipe(source, id, 'base', 'dark').color ?? 'theme' },
+    };
+  }
+  editablePalette(state, destination).constructs = recipes;
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -61,9 +74,9 @@ export function readForeground(value: unknown): Foreground {
   if (value === 'theme') return value;
   const hex = normalizeHex(value);
   if (hex) return hex;
-  if (isRecord(value) && isConstruct(value.follow)) {
+  if (isRecord(value) && (isConstruct(value.follow) || value.follow === 'query.clause')) {
     keys(value, ['follow']);
-    return { follow: value.follow };
+    return { follow: value.follow === 'query.clause' ? 'query.operation' : value.follow };
   }
   throw new Error('Enter a hexadecimal color or choose a construct with a concrete foreground.');
 }
@@ -89,7 +102,15 @@ function readPalette(value: unknown, previous: boolean): Palette {
   if (typeof name !== 'string' || !name.trim()) throw new Error('Enter a palette name.');
   if (!isRecord(value.constructs)) throw new Error('Expected construct recipes.');
   const palette: Palette = { id, name, constructs: {} };
-  for (const [construct, entry] of Object.entries(value.constructs)) {
+  // Older settings used one recipe for both words. Split it before validation
+  // and let an explicitly authored recipe for the new construct take priority.
+  const { 'query.clause': queryClause, ...entries } = value.constructs;
+  if (Object.hasOwn(value.constructs, 'query.clause')) {
+    if (!isRecord(queryClause)) throw new Error('Expected Query clause recipes.');
+    if (!Object.hasOwn(entries, 'query.operation')) entries['query.operation'] = queryClause;
+    if (!Object.hasOwn(entries, 'query.condition')) entries['query.condition'] = queryClause;
+  }
+  for (const [construct, entry] of Object.entries(entries)) {
     if (!isConstruct(construct) || !isRecord(entry)) throw new Error('Unknown construct ' + construct + '.');
     keys(entry, ['base', 'document', 'data']);
     const recipes: ConstructRecipes = {};
@@ -179,18 +200,20 @@ export function validateForegrounds(palette: Palette): void {
 
 export function linkChoices(palette: Palette | undefined, id: Construct, context: Context, mode: Mode) {
   if (!palette) return [];
-  return constructIds.filter(source => source !== id).map(source => {
-    const row = palette.constructs[id] ?? {};
-    const candidate: Palette = { ...palette, constructs: { ...palette.constructs,
-      [id]: { ...row, [context]: { ...row[context],
-        [mode]: { ...localRecipe(palette, id, context, mode), color: { follow: source } },
-      } },
-    } };
-    try {
-      for (const occurrence of ['base', 'document', 'data'] as const) resolveConstruct(candidate, id, occurrence, mode);
-      return { id: source };
-    } catch (error) {
-      return { id: source, unavailable: error instanceof Error ? error.message : String(error) };
-    }
-  });
+  return constructIds.filter(source => source !== id)
+    .sort((left, right) => constructs[left].label.localeCompare(constructs[right].label))
+    .map(source => {
+      const row = palette.constructs[id] ?? {};
+      const candidate: Palette = { ...palette, constructs: { ...palette.constructs,
+        [id]: { ...row, [context]: { ...row[context],
+          [mode]: { ...localRecipe(palette, id, context, mode), color: { follow: source } },
+        } },
+      } };
+      try {
+        for (const occurrence of ['base', 'document', 'data'] as const) resolveConstruct(candidate, id, occurrence, mode);
+        return { id: source };
+      } catch (error) {
+        return { id: source, unavailable: error instanceof Error ? error.message : String(error) };
+      }
+    });
 }

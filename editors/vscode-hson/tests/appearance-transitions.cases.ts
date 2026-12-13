@@ -3,7 +3,7 @@ import { proposeConversion } from "../src/appearance-conversion.js";
 import { constructIds, constructs, type ConstructDefinition } from "../src/appearance-constructs.js";
 import { legacyDisposition } from "../src/appearance-legacy-origins.js";
 import { duplicatePalette, editablePalette, factoryHouse, initialPaletteState, paletteById, readPaletteState,
-  resolveConstruct } from "../src/construct-palette.js";
+  replacePalette, resolveConstruct } from "../src/construct-palette.js";
 import { produce_document_diagnostics } from "../src/document-diagnostics.js";
 import { buildAppearanceExamples } from "../src/appearance-examples.js";
 import { load_hson_grammar } from "../src/highlighting.js";
@@ -11,13 +11,36 @@ import { resolve } from "node:path";
 import { initialAppearance, roleCatalog } from "../src/appearance-model.js";
 
 export async function checkAppearanceTransitions(): Promise<void> {
-  assert.equal(constructIds.length, 75);
-  assert.equal(new Set(Object.values(constructs).map(item => item.label)).size, 75);
+  assert.equal(constructIds.length, 76);
+  assert.equal(new Set(Object.values(constructs).map(item => item.label)).size, 76);
   assert.deepEqual(Object.keys(legacyDisposition).sort(), Object.keys(roleCatalog).sort());
   const definitions: readonly ConstructDefinition[] = Object.values(constructs);
   assert.equal(definitions.filter(item => item.overrides.length === 2).length, 6);
   assert.equal(definitions.filter(item => item.overrides.length === 1 && item.overrides[0] === "document").length, 18);
   assert.equal(definitions.filter(item => item.overrides.length === 1 && item.overrides[0] === "data").length, 2);
+  const split = readPaletteState({version: 3, active: "original", palettes: [{
+    id: "original", name: "Current Colors", constructs: {
+      "query.clause": {base: {light: {color: "#123456"}, dark: {color: "#aabbcc"}}},
+      "query.operator": {base: {light: {color: "#223344"}, dark: {color: "#ddeeff"}}},
+      "value.string": {document: {dark: {color: {follow: "query.clause"}}}},
+    },
+  }]});
+  const sourcePalette = paletteById(split, "original")!;
+  assert.deepEqual(sourcePalette.constructs["query.operation"], sourcePalette.constructs["query.condition"]);
+  assert.deepEqual(sourcePalette.constructs["value.string"]?.document?.dark?.color, {follow: "query.operation"});
+  sourcePalette.constructs["query.condition"]!.base!.dark = {color: "#556677"};
+  replacePalette(split, sourcePalette, "house");
+  const replacement = paletteById(readPaletteState(split), "house")!;
+  assert.equal(replacement.name, "House");
+  assert.deepEqual(replacement.constructs["value.string"]?.document?.dark, sourcePalette.constructs["value.string"]?.document?.dark);
+  for (const mode of ["dark", "light"] as const) for (const id of constructIds) {
+    for (const context of ["base", "document", "data"] as const) {
+      assert.equal(resolveConstruct(replacement, id, context, mode).color, resolveConstruct(sourcePalette, id, context, mode).color);
+    }
+  }
+  assert.equal(resolveConstruct(replacement, "query.operation", "base", "dark").color, "#AABBCC");
+  assert.equal(resolveConstruct(replacement, "query.condition", "base", "dark").color, "#556677");
+  assert.equal(resolveConstruct(replacement, "query.operator", "base", "dark").color, "#DDEEFF");
   const state = initialPaletteState();
   const palette = editablePalette(state, "house");
   palette.constructs["value.string"] = {
@@ -105,7 +128,7 @@ export async function checkAppearanceTransitions(): Promise<void> {
   assert.equal(resolveConstruct(paletteById(colors, "house"), "value.attributeString", "base", "dark").color, "#122334");
   assert.throws(() => readPaletteState({...previous, version: 3}), /Unknown appearance property bold/);
   const examples = buildAppearanceExamples(await load_hson_grammar(resolve(__dirname, "..")));
-  const missing = constructIds.filter(id => !examples(id, "base")?.range);
+  const missing = constructIds.filter(id => !examples(id, "base")?.spans.some(span => span.construct === id));
   assert.deepEqual(missing, [], "every construct has a mapped raw Scratchpad example");
   for (const id of constructIds) for (const context of ["base", ...constructs[id].overrides] as const) {
     const sample = examples(id, context)!;

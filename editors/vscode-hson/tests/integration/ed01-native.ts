@@ -53,8 +53,8 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   };
   const view = await inspect();
   assert.deepEqual(view.titles, ["Construct", "Base", "Document", "Data"]);
-  assert.equal(view.rows.length, 75);
-  assert.equal(new Set(view.rows.map(row => row.label)).size, 75);
+  assert.equal(view.rows.length, 76);
+  assert.equal(new Set(view.rows.map(row => row.label)).size, 76);
   assert.deepEqual(view.rows.find(row => row.id === "schema.declaration")?.cells.slice(1), [null, null]);
   assert.equal(view.geometry.nestedScrollers, 0);
   assert.ok(view.geometry.scrollHeight > view.geometry.height);

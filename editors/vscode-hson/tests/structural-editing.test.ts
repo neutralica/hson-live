@@ -126,7 +126,8 @@ check("mixed Scratchpad editing recovers local Document, Part and Query paths", 
     ['<hson:query "?{store |}">', "[", ""],
     ['<bad [\n"<hson:query ?{store|}>"', "[", ""],
     ['<hson:query // ?{store|\n>', "[", ""],
-    ['[1 |]', "[", "]"],
+    ['[1 |]', "«", "»"],
+    ['<entry | >', "«", "»"],
   ]) {
     const plan = input(body).plan("[");
     assert.deepEqual([plan?.beforeCursor, plan?.afterCursor], [before, after], body);
@@ -144,6 +145,19 @@ check("mixed Scratchpad editing recovers local Document, Part and Query paths", 
   assert.equal(structural_typing_snippet(placeholder.evidence, placeholder.at, "{"), "{$0}");
 });
 
+check("mixed Scratchpad formatting qualifies each region and skips uncertain source", () => {
+  const first = '<entry  ["one"] >';
+  const broken = '<bad [>\n';
+  const document = '<p    title="literal [text]"   "ok"/>';
+  const query = '<hson:query ?{store«key»}>';
+  const incomplete = '<unfinished  "quoted [';
+  const source = [first, broken, document, query, incomplete].join("\n");
+  const formatted = applyEdits(source, structural_formatting_edits("/scratch.hson", "hson", source,
+    {insertSpaces: true, tabSize: 2}, undefined, "mixed"));
+  assert.match(formatted, /^<entry «"one"»>/);
+  assert.ok(formatted.includes('<p title="literal [text]" "ok"/>'));
+  assert.ok(formatted.includes(broken + "\n") && formatted.includes(query) && formatted.endsWith(incomplete));
+});
 check("formatting preserves the exact LF/CRLF interpolation before a data closer", () => {
   for (const eol of ['\n', '\r\n']) {
     const host = 'import { Hson } from "hson-live/hson";' + eol + 'const value = Hson.data`';

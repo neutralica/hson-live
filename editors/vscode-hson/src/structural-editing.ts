@@ -3,6 +3,7 @@ import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
 import { decode_hson_content_string } from "../../../src/core/hson-content-string.js";
 import { is_hson_bare_name_char } from "../../../src/core/hson-name.js";
 import { maintained_path_start, maintained_reference_address, scan_maintained_reference } from "../../../src/internal/maintained-reference.js";
+import { parse_authored_event } from "../../../src/internal/authored-events.js";
 import { QUERY_DECLARATION } from "../../../src/internal/hson-declarative.js";
 import { is_part_maintained_operand, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_reference_checkpoint, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
 import { parse_hson } from "../../../src/api/transform/parsers/parse-hson.js";
@@ -103,13 +104,20 @@ function discoverStructuralRegions(
           : kind ? { authoringKind: kind, authoredDocument: kind === "document" } : {}) });
     };
     const editing = purpose === "editing";
-    for (const region of cachedRawRegions(text, editing)) {
-      if (previous < region.start) push(previous, region.start);
+    const formatting = purpose === "formatting";
+    for (const region of cachedRawRegions(text, editing || formatting)) {
+      if (formatting) {
+        if (!region.closed || region.kind === "common" || region.kind === "query") continue;
+        if (region.kind === "event") {
+          try { parse_authored_event(text.slice(region.start, region.end)); }
+          catch { continue; }
+        }
+      } else if (previous < region.start) push(previous, region.start);
       push(region.start, region.end, region.kind === "part" ? "document" : region.kind === "common" ? undefined : region.kind,
         editing && region.kind === "common" && text[region.start] === "<" ? true : undefined);
       previous = region.end;
     }
-    if (!regions.length || previous < text.length) push(previous, text.length);
+    if (!formatting && (!regions.length || previous < text.length)) push(previous, text.length);
     return regions;
   }
   if (languageId === "hson") return Object.freeze([Object.freeze({
@@ -839,8 +847,20 @@ function openingPlan(evidence: StructuralDocumentEvidence, region: StructuralReg
     const close = mode ?? (region.kind === "standalone" ? ">" : undefined);
     return close === undefined ? undefined : openingInput(offset, "<", close);
   }
-  return typed === "[" && region.kind === "standalone"
-    ? openingInput(offset, "[", "]") : openingInput(offset, "«", "»");
+  if (typed === "[" && region.kind === "standalone") {
+    if (region.mixedScratchpad && (region.authoringKind === "data" || region.event !== undefined)) {
+      return openingInput(offset, "«", "»");
+    }
+    if (region.mixedOrdinary) {
+      // An empty element can belong to either family until it has an operand.
+      // Admit only this candidate with its proposed array, independently of its siblings.
+      const candidate = text.slice(region.bodyRange.start, offset) + "«»" + suffix;
+      const [first] = cachedRawRegions(candidate);
+      if (first?.kind === "data" && first.closed && first.end === candidate.length) return openingInput(offset, "«", "»");
+    }
+    return openingInput(offset, "[", "]");
+  }
+  return openingInput(offset, "«", "»");
 }
 
 /** Compatibility helpers retain their pair-only result for existing callers. */

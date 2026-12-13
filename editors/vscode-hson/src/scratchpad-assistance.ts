@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { scratchpadCompletions } from "./scratchpad-completion.js";
 import { cachedRawRegions } from "./raw-regions.js";
 import { validateStandalone } from "./document-diagnostics.js";
-import type { AppearanceScratchpads } from "./scratchpads.js";
+import { mixedScratchpadScheme, type AppearanceScratchpads } from "./scratchpads.js";
 
 export function registerScratchpadAssistance(context: vscode.ExtensionContext, scratchpads: AppearanceScratchpads): void {
   const checks = vscode.languages.createDiagnosticCollection("hson-scratchpad-selection");
@@ -39,7 +39,7 @@ export function registerScratchpadAssistance(context: vscode.ExtensionContext, s
     vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length) checks.delete(event.document.uri); }),
     vscode.workspace.onDidCloseTextDocument(document => checks.delete(document.uri)),
     vscode.window.onDidChangeTextEditorSelection(event => checks.delete(event.textEditor.document.uri)),
-    vscode.languages.registerCompletionItemProvider({ language: "hson", scheme: "untitled" }, {
+    vscode.languages.registerCompletionItemProvider(["untitled", mixedScratchpadScheme].map(scheme => ({ language: "hson", scheme })), {
       provideCompletionItems(document, position) {
         if (!scratchpads.isMixed(document)) return [];
         return scratchpadCompletions(document.getText(), document.offsetAt(position)).map(({candidate, range, cursorInInsert}) => {

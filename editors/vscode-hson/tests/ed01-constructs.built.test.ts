@@ -51,10 +51,10 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
   has("deckData", "reference.address", "base");
   has("«", "reference.pathDelimiters", "base", text.indexOf("deckData"));
   has("slides", "query.binding", "base", text.indexOf("data:slides"));
-  has("pick", "query.clause", "base");
+  has("pick", "query.operation", "base");
   has("for", "iteration.keyword", "base", text.indexOf("pick"));
   has("ix", "iteration.name", "base", text.indexOf("for::"));
-  has("where", "query.clause", "base");
+  has("where", "query.condition", "base");
   has("IS", "query.operator", "base");
   has("}", "query.predicate", "base", text.indexOf(" IS "));
   has("section", "element.name", "document");
