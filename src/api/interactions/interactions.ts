@@ -39,7 +39,9 @@ import {
   interaction_draft_capability_internal,
   require_interaction_system_internal,
 } from "../../internal/interaction-storage.js";
+import { document_binding_for_node } from "../livetree/lifecycle/document-binding-state.js";
 import {
+  type AttachedTreeSubject,
   observe_livetree_realizations_internal,
   active_subject_for_tree,
   attached_subject_for_tree,
@@ -84,6 +86,7 @@ type ActivationSnapshot = Readonly<{
   localAction?: (key: string) => ReturnType<typeof resolve_livemap_action_internal>;
   documentActionSubject?: LiveMapDocumentLibrary;
   documentBinding: DocumentListenerBinding | undefined;
+  fixedReceiving?: Readonly<{ subject: AttachedTreeSubject; canInvoke: () => boolean }>;
   observeRealizations?: (reconcile: () => void) => () => void;
   dispatch: InteractionActivationOptions["dispatch"];
   onFailure: InteractionActivationOptions["onFailure"];
@@ -143,7 +146,9 @@ export function remove_interaction(target: LiveMap | LiveMapStagedWriter<LiveMap
 
 /** Materialize current canonical interaction intent against one fixed active LiveTree. */
 export function activate_interactions(options: InteractionActivationOptions): () => void {
-  return activate_event_bindings(snapshot_activation(options));
+  const activation = snapshot_activation(options);
+  const canInvoke = activation.fixedReceiving?.canInvoke;
+  return activate_event_bindings(activation, undefined, canInvoke, undefined, false, canInvoke !== undefined);
 }
 
 /** Document lifecycle owns this provider; public activation retains fixed-tree semantics. @internal */
@@ -205,6 +210,7 @@ function activate_event_bindings(
   let initializing = true;
   let stopCommit: (() => void) | undefined;
   let stopRestore: (() => void) | undefined;
+  let stopReceiving: (() => void) | undefined;
   let stopRealizations: (() => void) | undefined;
   let stopRetirement: (() => void) | undefined;
 
@@ -469,11 +475,13 @@ function activate_event_bindings(
       release(stopCommit);
       release(stopRestore);
       release(stopRealizations);
+      release(stopReceiving);
       release(stopRetirement);
       stopRetirement = undefined;
       stopCommit = undefined;
       stopRestore = undefined;
       stopRealizations = undefined;
+      stopReceiving = undefined;
       // Native releases remove themselves from this scope only after detaching.
       for (const off of [...owningListeners]) release(off);
       records.clear();
@@ -487,9 +495,20 @@ function activate_event_bindings(
     stopRetirement = observe_library_retirement_internal(activation.documentHandle, dispose);
     if (!consequenceDriven) {
       if (aggregate.observe === undefined || aggregate.observeRestore === undefined) throw new Error("Editable Event observation is unavailable.");
-      stopCommit = aggregate.observe(() => reconcile(), library.identity);
-      stopRestore = aggregate.observeRestore(() => reconcile(), library.identity);
-      stopRealizations = activation.observeRealizations?.(reconcile);
+      const fixed = activation.fixedReceiving?.subject;
+      const onOrdinaryPublication = () => {
+        // Hosted acceptance publishes commit and restore observers before exact
+        // native correspondence. A fixed attached handle can be temporarily
+        // unavailable during that gap without retiring its registrations.
+        if (fixed !== undefined && !fixed.retired() && fixed.resolve() === undefined) return;
+        reconcile();
+      };
+      stopCommit = aggregate.observe(onOrdinaryPublication, library.identity);
+      stopRestore = aggregate.observeRestore(onOrdinaryPublication, library.identity);
+      stopRealizations = activation.observeRealizations?.(onOrdinaryPublication);
+      // The matching attachment subscribed first and qualifies its native
+      // correspondence before this observer reads the accepted descriptors.
+      if (fixed !== undefined) stopReceiving = aggregate.observeReceivingConsequences(() => reconcile());
     }
     activationInitializationHook?.();
     reconcile();
@@ -555,6 +574,14 @@ function snapshot_activation(options: InteractionActivationOptions, currentTree?
   }
   const runtime = runtime_for_tree(tree);
   const documentHandle = map.doc.must(document);
+  const aggregate = internal_livemap_aggregate_authority(map);
+  const attached = currentTree === undefined ? attached_subject_for_tree(tree) : undefined;
+  const initialNode = attached?.resolve();
+  const receiving = initialNode === undefined ? undefined : aggregate.currentReceivingDocument(document);
+  const binding = receiving === undefined ? undefined : livemap_document_listener_binding(documentHandle.document);
+  const canInvoke = initialNode !== undefined && binding !== undefined && binding.realization === attached?.root()
+    ? document_binding_for_node(initialNode)?.nativeCallbacks?.canInvoke : undefined;
+  const fixedReceiving = attached === undefined || canInvoke === undefined ? undefined : { subject: attached, canInvoke };
   const getTree = () => {
     const current = currentTree === undefined ? tree : currentTree();
     if (runtime_for_tree(current) !== runtime) throw new Error("Document interaction provider changed its owning runtime.");
@@ -575,7 +602,7 @@ function snapshot_activation(options: InteractionActivationOptions, currentTree?
       ? candidate : standaloneBinding;
   };
   return Object.freeze({
-    aggregate: internal_livemap_aggregate_authority(map), document, documentHandle, documentActionSubject: documentHandle,
+    aggregate, document, documentHandle, documentActionSubject: documentHandle, fixedReceiving,
     get documentBinding() { return documentBinding(); }, dispatch, onFailure,
     localAction: (key: string) => resolve_livemap_action_internal(map, key),
     observeRealizations: (reconcile: () => void) => observe_livetree_realizations_internal(getTree(), reconcile),

@@ -9,7 +9,7 @@ import { Hson, activate_interactions, add_interaction, enable_interactions, hson
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { make_portable_aggregate_commit } from "../src/api/livemap/livemap.hosted.ts";
 import { make_livemap_client_composition_from_portable_aggregate_internal } from "../src/api/livemap/livemap.libraries.ts";
-import { resolve_document_path, validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
+import { validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { project_livetree } from "../src/api/livetree/creation/project-live-tree.ts";
 import { get_el_for_node } from "../src/api/livetree/utils/node-map-helpers.ts";
 import { projected_value_from_hson_node } from "../src/core/projected-value-graph.ts";
@@ -225,17 +225,20 @@ await test("Interaction subject paths and listener placement validation", async 
     let calls = 0;
     map.actions.define("run", () => { calls += 1; });
     const dispose = activate_interactions({ map, tree: reflection.currentRoot()! });
-    const node = resolve_document_path(retained_subject(reflection.currentRoot()!), "document", validate_document_path([0, 0, 1, 0, 0, 0, 1]));
-    assert.equal(is_Node(node), true);
-    if (!is_Node(node)) throw new Error("Expected realized subject.");
-    get_el_for_node(node)?.dispatchEvent(new Event("click"));
+    const [, subject] = reflection.currentRoot()!.findAll.byTag("button").array();
+    assert.ok(subject);
+    const element = subject.dom.must.el();
+    element.dispatchEvent(new Event("click"));
     assert.equal(calls, 1);
     map.doc.must("page").document.content.move({ kind: "path", path: [0, 0, 1, 0, 0, 0] }, 1, 0);
     assert.deepEqual(paths(map), { unresolved: [0, 0, 1, 0, 0, 0, 0] });
-    get_el_for_node(node)?.dispatchEvent(new Event("click"));
+    assert.equal(subject.dom.must.el(), element);
+    element.dispatchEvent(new Event("click"));
     assert.equal(calls, 2);
     map.doc.must("page").document.content.remove({ kind: "path", path: [0, 0, 1, 0, 0, 0] }, 0);
     assert.deepEqual(paths(map), {});
+    element.dispatchEvent(new Event("click"));
+    assert.equal(calls, 2);
     dispose(); reflection.disposeAttachment();
   }
 
