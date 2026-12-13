@@ -41,6 +41,7 @@ type AuthoredInvocation = Readonly<{
 type AuthoredEventOutcome = AuthoredInvocation & Readonly<{
   name: AuthoredEventOutcomeName;
   start: Position;
+  nameEnd: Position;
 }>;
 export type AuthoredEvent = AuthoredInvocation & Readonly<{
   listener: InteractionListener;
@@ -98,6 +99,7 @@ export function parse_authored_event(source: string, operation = "Authored event
     args: args.map(arg => bind_event_argument(event, read_event_argument(arg, operation), operation)),
     outcomes: outcomes.map(outcome => ({
       ...action_destination(outcome.action.raw, outcome.action.start), name: outcome.name, start: outcome.start,
+      nameEnd: outcome.nameEnd,
       args: outcome.args.map(argument => {
         const arg = read_event_argument(argument, operation);
         const reference = event_argument_references(arg)[0];
@@ -111,7 +113,8 @@ export function reject_portable_event_outcomes(event: AuthoredEvent, operation: 
   const outcome = event.outcomes[0];
   if (outcome !== undefined) _throw_transform_err("Event outcomes currently require LiveTree.listen.event().",
     operation, undefined, undefined, { code: "HSON_EVENT_DECLARATION_INVALID", stage: "source-admission",
-      source: event_source_position(outcome.start) });
+      source: event_source_position(outcome.start),
+      related: [{ role: "value-end", source: event_source_position(outcome.nameEnd) }] });
 }
 
 export function missing_native_event_binding(reference: PartReference): string | undefined {

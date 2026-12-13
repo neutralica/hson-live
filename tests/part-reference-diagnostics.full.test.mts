@@ -1119,14 +1119,18 @@ const attachedAction = (domain: "host" | "local", body: string, required = true,
       + 'run:{target:"locus",handler(){},args:{required:' + required + ',schema:Args}}}});\napp.bind(loc);');
 
 check("tagged terminal outcomes report unsupported portable use at the sibling member", () => {
-  const source = imports + 'const tagged = Hson.event`<hson:event on:click {local:RUN} ok {local:DONE}>`;';
-  assert.deepEqual(inspect(source).codes, []);
-  const direct = inspect(source + 'maps.create({ page: { document: "<main/>", events: { open: tagged } } });');
-  assert.ok(direct.diagnostics.some(issue => /outcomes currently require LiveTree.listen.event/.test(issue.message)));
-  assert.ok(direct.slices.includes("ok"));
-  const part = inspect(source + 'maps.create({ parts: { parts: { open: { document: "<button hson:part event:open/>", events: { open: tagged } } } } });');
-  assert.ok(part.diagnostics.some(issue => /outcomes currently require LiveTree.listen.event/.test(issue.message)));
-  assert.ok(part.slices.includes("ok"));
+  for (const member of ["ok", "'ok'"]) {
+    const escapes = String.raw`\u0041`.repeat(12);
+    const source = imports + 'const tagged = Hson.event`<hson:event on:click x:str="' + escapes
+      + '" {local:RUN} ' + member + ' {local:DONE}>`;';
+    assert.deepEqual(inspect(source).codes, []);
+    const direct = inspect(source + 'maps.create({ page: { document: "<main/>", events: { open: tagged } } });');
+    assert.ok(direct.diagnostics.some(issue => /outcomes currently require LiveTree.listen.event/.test(issue.message)));
+    assert.deepEqual(direct.slices, [member]);
+    const part = inspect(source + 'maps.create({ parts: { parts: { open: { document: "<button hson:part event:open/>", events: { open: tagged } } } } });');
+    assert.ok(part.diagnostics.some(issue => /outcomes currently require LiveTree.listen.event/.test(issue.message)));
+    assert.deepEqual(part.slices, [member]);
+  }
 });
 
 check("attached host and local Action contracts validate exact payloads and authored locations", () => {

@@ -260,6 +260,7 @@ type EventActionToken = Readonly<{ raw: string; start: Position }>;
 type EventOutcomeToken = Readonly<{
   name: AuthoredEventOutcomeName;
   start: Position;
+  nameEnd: Position;
   action: EventActionToken;
   args: readonly EventArgumentToken[];
 }>;
@@ -443,7 +444,7 @@ class HsonScanner {
         const first = outcomes.find(existing => existing.name === name);
         if (first !== undefined) this.fail(`Duplicate Event outcome ${name}.`, member, code,
           [{ role: "first-declaration", pos: first.start }]);
-        outcome = { name, start: member, args: [] };
+        outcome = { name, start: member, nameEnd: this.position(), args: [] };
         names.clear();
         separated = headerTrivia();
         continue;
