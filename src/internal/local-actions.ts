@@ -4,7 +4,8 @@ import { capture_action_args, action_args_error } from "./action-args.js";
 
 type EventInvocation<Source> = Source & Readonly<{
   onFailure: (cause: unknown) => void;
-  onInvoke?: () => void;
+  onInvoke?: (args: HsonDataValue | undefined) => void;
+  onPending?: () => void;
 }>;
 type LocalActionDefinition<Source> = Readonly<{
   invoke: (args: HsonDataInput | undefined, source?: EventInvocation<Source>) => Promise<LocalActionResult>;
@@ -27,36 +28,45 @@ export function make_local_actions<Context extends object, Source>(
       assertOwnerActive?.();
       if (definitions.has(name)) throw new TypeError(`Local action ${JSON.stringify(name)} is already defined.`);
 
-      const admitArgs = (args: HsonDataInput | undefined): HsonDataValue | undefined => {
-        const data = args === undefined ? undefined : admit_data_input(args);
+      const captureArgs = (args: HsonDataInput | undefined): HsonDataValue | undefined =>
+        args === undefined ? undefined : admit_data_input(args);
+      const qualifyArgs = (data: HsonDataValue | undefined): void => {
         const error = action_args_error(contract, data, "Local action");
         if (error !== undefined) throw new TypeError(error);
-        return data;
       };
-      const execute = async (getArgs: () => HsonDataValue | undefined, source?: EventInvocation<Source>): Promise<LocalActionResult> => {
+      const execute = async (getArgs: () => HsonDataValue | undefined, source?: EventInvocation<Source>,
+        qualified = false): Promise<LocalActionResult> => {
+        const onFailure = source?.onFailure;
         try {
           const data = getArgs();
           assertOwnerActive?.();
+          source?.onInvoke?.(data);
+          if (!qualified) qualifyArgs(data);
           const context = Object.freeze(makeContext(source));
-          source?.onInvoke?.();
           const returned = handler(context, data);
           const pending = actionSettlement(returned);
-          // Snapshot synchronous Data before application microtasks can change it.
-          const value = pending === undefined ? returned : await pending;
-          if (value === undefined) return Object.freeze({ ok: true });
-          return Object.freeze({ ok: true, result: admit_data_input(value) });
+          // Only an asynchronous return starts client waiting. Snapshot synchronous
+          // Data before application microtasks can change it.
+          if (pending !== undefined) {
+            source?.onPending?.();
+            // The invocation stack owns the native context. The Promise needs
+            // only the diagnostic callback and result admission.
+            return finish_async_action(pending, onFailure);
+          }
+          return action_success(returned);
         } catch (cause) {
           // Preserve the original cause and report synchronous failures during dispatch.
-          source?.onFailure(cause);
+          onFailure?.(cause);
           return actionFailure(cause);
         }
       };
       definitions.set(name, {
-        invoke: (args, source) => execute(() => admitArgs(args), source),
+        invoke: (args, source) => execute(() => captureArgs(args), source),
         bindArgs(args) {
           // Authored listeners validate once, before touching a native target.
-          const data = admitArgs(args);
-          return source => execute(() => data, source);
+          const data = captureArgs(args);
+          qualifyArgs(data);
+          return source => execute(() => data, source, true);
         },
       });
     },
@@ -83,14 +93,25 @@ function actionSettlement(value: unknown): Promise<unknown> | undefined {
     if (value instanceof Promise) return value;
   } catch { /* A trapping prototype can still expose a valid thenable. */ }
 
-  let then: unknown;
-  try { then = Reflect.get(value, "then"); }
-  catch (cause) { return Promise.reject(cause); }
+  const then: unknown = Reflect.get(value, "then");
   if (typeof then !== "function") return undefined;
   // Let Promise resolution schedule assimilation using the single captured getter result.
   return Promise.resolve({ then(resolve: (value: unknown) => void, reject: (cause: unknown) => void) {
     Reflect.apply(then, value, [resolve, reject]);
   } });
+}
+
+function action_success(value: unknown): LocalActionResult {
+  return value === undefined ? Object.freeze({ ok: true })
+    : Object.freeze({ ok: true, result: admit_data_input(value) });
+}
+
+async function finish_async_action(settlement: Promise<unknown>, onFailure: ((cause: unknown) => void) | undefined): Promise<LocalActionResult> {
+  try { return action_success(await settlement); }
+  catch (cause) {
+    onFailure?.(cause);
+    return actionFailure(cause);
+  }
 }
 
 function actionFailure(cause: unknown): LocalActionResult {

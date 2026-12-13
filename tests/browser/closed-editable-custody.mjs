@@ -21,8 +21,9 @@ const interaction = {
   id: "custody-call", kind: "locus", key: "PROVE",
   subject: { kind: "document", library: "page" },
   listener: { event: eventType, target: "document", once: false, capture: false,
-    passive: false, missingTarget: "throw", preventDefault: false,
-    stopPropagation: false, stopImmediatePropagation: false },
+    passive: false, missingTarget: "throw", preventDefault: true,
+    stopPropagation: false, stopImmediatePropagation: false,
+    timing: { kind: "debounce", milliseconds: 25 } },
 };
 
 async function untilAuthority(predicate, description) {
@@ -98,8 +99,9 @@ async function run(closed, operation) {
       assert.equal(await evaluate("draftRef === document.querySelector('#draft') && draftRef.firstChild === firstDraftChild && (draftRef.value ?? draftRef.textContent)"), editedInput);
       assert.equal(await evaluate(`Boolean(document.querySelector(${JSON.stringify(cssMarker)})?.sheet)`), true);
       if (closed) assert.ok(await evaluate("__p14.metrics.registeredEvents > 0"));
-      await evaluate(`document.dispatchEvent(new Event(${JSON.stringify(eventType)})); true`);
-      await untilAuthority(() => invocations === 1, "installed Event reaches its authorized Action");
+      assert.equal(await evaluate(`Array.from({length: 3}, () =>
+        document.dispatchEvent(new Event(${JSON.stringify(eventType)}, { cancelable: true }))).every(result => !result)`), true);
+      await untilAuthority(() => invocations === 1, "the burst reaches its authorized Action once");
       if (closed) {
         const expected = input ? "failed" : "succeeded";
         await until("__p14.settlements.length === 1", "closed Event Action receives its direct reply");

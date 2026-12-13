@@ -46,6 +46,12 @@ import { create_echo_http_transport } from './dist/api/echo/echo.http.js';
 export async function start(root, gate) {
  const setup = await fetch(location.pathname === '/action-manual' ? '/action-manual-setup' : '/manual-setup').then(r => r.json());
  const transport = create_echo_http_transport({endpoint:location.origin+'/_hson', fetch:async(input,init)=>{ if(gate) await gate; return fetch(input,init); }});
+ if (setup.interactions) setup.interactions.registerActions = actions => {
+   globalThis.explicitOutcomes = [];
+   actions.define('SCOUT_OBSERVE', (context, data) => {
+     globalThis.explicitOutcomes.push({ ...data.materialize(), native: context.event !== undefined });
+   });
+ };
  try { const result = await continue_hosted_document({...setup,root,transport});
  return { tree:result.tree, dispose(){try{result.tree.disposeAttachment();}finally{try{result.echo.dispose();}finally{transport.dispose();}}} };
  } catch(error) {transport.dispose();throw error;}
@@ -80,6 +86,7 @@ export async function start(root, gate) {
           if (value === 'fail') throw new Error(privateFailure);
           actionExecutions.push(value);
           stage.doc.action.at([]).asElement().attrs.set('data-form-value', value);
+          return { message: 'accepted:' + value };
         },
       },
       SCOUT_NEEDS_ARGS: {
@@ -170,6 +177,7 @@ export async function start(root, gate) {
           if (authorized) assert.ok(libs.system?.interactions, 'Authorized capture contains Event descriptors');
           else assert.equal(libs.system, null, 'Unadmitted descriptors are absent from the browser ignition');
           assert.ok(!html.includes(captured));
+          assert.doesNotMatch(JSON.stringify(libs.system), /SCOUT_OBSERVE|eventOutcomes/);
           res.writeHead(response.status, Object.fromEntries(response.headers));
           res.end(html);
           return;

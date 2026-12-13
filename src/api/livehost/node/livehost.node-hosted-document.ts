@@ -143,7 +143,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
       const seen = reported ??= new Set();
       if (seen.size > 64) return;
       const label = (name: string) => JSON.stringify(name.length <= 160 ? name : name.slice(0, 160) + "…");
-      let message = "Ordinary delivery of Document " + label(document) + " omitted the listener for local Action " + label(action)
+      let message = "Ordinary delivery of Document " + label(document) + " omitted local Action " + label(action)
         + ". Application-defined local Actions require explicit browser continuation.";
       if (seen.has(message)) return;
       if (seen.size === 64) message = "Further local Action omission diagnostics for this route are suppressed.";

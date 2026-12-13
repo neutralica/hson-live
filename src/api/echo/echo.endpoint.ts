@@ -56,6 +56,13 @@ type PendingSession = Readonly<{
   reject: (error: Error) => void;
 }>;
 
+const waitingActionAttempts = new WeakSet<object>();
+
+/** Report whether Echo started waiting for the original finite request. @internal */
+export function echo_action_started_waiting(reply: Promise<LocusClientActionResult>): boolean {
+  return waitingActionAttempts.has(reply);
+}
+
 function submission_error(submission: Exclude<EchoSubmission<unknown>, { kind: "response" }>): Error {
   return Object.assign(new LocusDisconnectedError(), {
     delivery: submission.kind,
@@ -492,9 +499,10 @@ export function create_echo_endpoint_internal<TActions extends LocusActionPayloa
   ): EchoActionPromise<TActions, TName> {
     const attemptId = makeAttemptId();
     if (!(retry ? canRecoverFiniteOperation() : isReady()))
-      return Object.assign(Promise.reject(new LocusDisconnectedError()), { request });
+      return Object.assign(Promise.reject(submission_error({ kind: "not-submitted" })), { request });
     if (usedCorrelationIds.has(attemptId)) {
-      return Object.assign(Promise.reject(new LocusDuplicateActionIdError(attemptId)), { request });
+      const cause = Object.assign(new LocusDuplicateActionIdError(attemptId), { delivery: "not-submitted" });
+      return Object.assign(Promise.reject(cause), { request });
     }
     usedCorrelationIds.add(attemptId);
     const promise = new Promise<LocusClientActionResult>((resolve, reject) => {
@@ -524,6 +532,7 @@ export function create_echo_endpoint_internal<TActions extends LocusActionPayloa
         reject(submission_error(Object.freeze({ kind: "uncertain", cause })));
       });
     });
+    waitingActionAttempts.add(promise);
     return Object.assign(promise, { request });
   }
 

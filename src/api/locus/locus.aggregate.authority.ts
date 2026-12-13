@@ -56,6 +56,7 @@ import { decide_ordinary_access, hosted_delivery_projection, LocusProjectionUnav
 import type { prepare_locus_live_representation } from "./locus.live-projection.js";
 import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_prepared_locus_live_transition, projected_registry_digest, type LocusLiveProjectedEvent } from "./locus.live-projection.js";
 import { capture_selected_authority_projection_snapshot, authority_projection_state_fingerprint_internal } from "./locus.authority-projection-snapshot.js";
+import type { AuthorityEventProjection } from "../interactions/interactions.projection.js";
 import type { AuthorityProjectionSnapshot } from "../../types/locus.projection.types.js";
 import { require_interaction_system_internal } from "../../internal/interaction-storage.js";
 import { authorize_locus_action, current_locus_action_authorization } from "./locus.action-authorization.js";
@@ -294,6 +295,7 @@ export type LocusHostedAggregateSocketServer<
   on_session_termination: ReturnType<typeof make_locus_session_manager>["on_termination"];
   credential_gone: ReturnType<typeof make_locus_session_manager>["credential_gone"];
   restrict_hosted_delivery: (sessionId: LocusSessionId, key: object) => void;
+  event_projection: (sessionId: LocusSessionId) => AuthorityEventProjection | undefined;
   sessions: Readonly<{ key: ReturnType<typeof make_locus_session_manager>["key"]; binding: ReturnType<typeof make_locus_session_manager>["binding"]; credential: ReturnType<typeof make_locus_session_manager>["credential"]; debug: ReturnType<typeof make_locus_session_manager>["debug"]; onChange: ReturnType<typeof make_locus_session_manager>["onChange"]; revoke: ReturnType<typeof make_locus_session_manager>["revoke"]; projection: ReturnType<typeof make_locus_session_manager>["projection"]; updateProjection: (sessionId: LocusSessionId, request: LocusRequestedProjection, context?: LocusConnectionContext, expectedKey?: object) => Promise<Readonly<{ changed: boolean; sequence: number; digest: string; authorityRev: number }>>; dispose: () => void }>;
   actionRequests: Readonly<{ debug: ReturnType<typeof make_locus_action_dedupe_store>["debug"]; dispose: () => void }>;
   /** Established FIFO barrier for coherent authority work. */
@@ -513,6 +515,13 @@ export function create_locus_hosted_aggregate_authority_internal<
     return scope === undefined ? undefined : ordinary_event_projection(scope);
   }
 
+  function event_projection(sessionId: LocusSessionId): AuthorityEventProjection | undefined {
+    const ordinary = ordinary_events(sessionId);
+    if (ordinary !== undefined) return ordinary;
+    const key = sessions().key(sessionId);
+    return key !== undefined && hostedDelivery.has(key) ? "automatic" : undefined;
+  }
+
   function publish(commit: import("../livemap/livemap.hosted.js").HostedAggregateCommit,
     representation: ReturnType<typeof prepare_locus_live_representation>): void {
     if (disposed || recipients === undefined) return;
@@ -551,7 +560,7 @@ export function create_locus_hosted_aggregate_authority_internal<
           subscription.closedPosition = canonical.next;
         } else {
           const event = project_prepared_locus_live_transition(commit, representation, effective, roots.before, roots.after,
-            ordinary_events(connection.sessionId));
+            event_projection(connection.sessionId));
           output = projected_live_output(connection, event, effective);
           bytes = encoded_bytes(output);
         }
@@ -811,7 +820,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       install_graph_qualification(connection, next, authorizationContext, false);
       try {
         const snapshot = reconcile || added.length > 0
-          ? capture_selected_authority_projection_snapshot(map, next, true, ordinary_events(sessionId)) : undefined;
+          ? capture_selected_authority_projection_snapshot(map, next, true, event_projection(sessionId)) : undefined;
         const topology = snapshot === undefined || reconcile ? undefined : projection_change_topology(added, snapshot);
         const event: LocusHostedProjectionChange = Object.freeze({
           type: "projection-change", id: connection.subscription.recoveryId,
@@ -1092,7 +1101,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     let snapshot: AuthorityProjectionSnapshot | undefined;
     if (closed === undefined && (reason !== undefined || cursor?.initialSessionBinding !== undefined || cursor?.initialStateFingerprint !== undefined)) {
       try {
-        snapshot = capture_selected_authority_projection_snapshot(map, effective, true, ordinary_events(sessionId));
+        snapshot = capture_selected_authority_projection_snapshot(map, effective, true, event_projection(sessionId));
       } catch {
         reject(connection, "LOCUS_SYNC_CUT_FAILED", "Current authorized state could not be captured within the transfer contract.", request.id);
         return;
@@ -2082,6 +2091,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     on_session_termination: (sessionId, key, release) => sessions().on_termination(sessionId, key, release),
     credential_gone: (credential, context, scope, proof) => sessionStore?.credential_gone(credential, context, scope, proof) === true,
     restrict_hosted_delivery,
+    event_projection,
     sessions: Object.freeze<LocusHostedAggregateSocketServer<TActions>["sessions"]>({
       key: sessionId => sessionStore?.key(sessionId),
       binding: sessionId => sessionStore?.binding(sessionId),

@@ -129,6 +129,7 @@ import {
   make_hosted_registry,
   make_hosted_topology_commit,
   own_libraries_snapshot,
+  migrate_detached_interaction_schema,
   qualify_snapshot_schema,
   own_portable_aggregate_snapshot,
   type HostedAggregateCommit,
@@ -4062,7 +4063,7 @@ function make_livemap_registry_engine(
       const scopedRestore = configuredRecipes.size > 0;
       const hosted = portable_registry_state();
       const systemState = interaction_state();
-      snapshot = own_libraries_snapshot(snapshot, scopedRestore);
+      snapshot = migrate_detached_interaction_schema(own_libraries_snapshot(snapshot, scopedRestore));
       checkRestore();
       assert_full_hosted_registry(snapshot.registry.libraries);
       for (const entry of snapshot.registry.libraries) {

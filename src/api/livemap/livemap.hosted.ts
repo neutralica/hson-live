@@ -1,4 +1,4 @@
-import { interaction_schema_facts_internal } from "../interactions/interactions.projection.js";
+import { interaction_schema_facts_internal, validate_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { is_flat_document_effect, validate_flat_document_effect, type DocumentFlatEffect } from "./livemap.document.flat-effects.js";
@@ -12,6 +12,7 @@ import { assert_portable_document_css_correspondence, decode_document_quads, own
 import { HsonSchema as HsonSchemaHandle } from "../schema/hson-schema.js";
 import { hson_schema_source_digest } from "../../internal/hson-schema/qualified-definition.js";
 import { hson_schema_state, hson_schema_digest, type QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
+import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import type { PortableAggregateSnapshot } from "./livemap.hosted.internal.types.js";
 import { admit_projected_value } from "../../core/projected-value-admission.js";
@@ -854,6 +855,34 @@ export function own_libraries_snapshot(input: LiveMapSnapshot, scoped = false): 
   return freeze_owned_commit_description(candidate);
 }
 
+const EV01_INTERACTION_SCHEMA_DIGEST = "6d15e9fb38135f5a93c15e628ab2da75380a22771f45da6d24d02dbceb172438";
+
+/** Lift exactly the previous reserved schema when restoring an owned detached Library capture. @internal */
+export function migrate_detached_interaction_schema(snapshot: LiveMapSnapshot): LiveMapSnapshot {
+  const system = snapshot.registry.libraries.at(-1);
+  if (system?.name !== INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME || system.scope !== "hson-internal"
+    || system.schemaDigest !== EV01_INTERACTION_SCHEMA_DIGEST) return snapshot;
+  const library = snapshot.libraries.at(-1);
+  const problem = "Detached capture has an invalid prior canonical interaction binding.";
+  if (library === undefined || system.mode !== "data-object" || library.name !== system.name || library.mode !== system.mode
+    || !valid_revision(snapshot.revision) || snapshot.registry.libraries.length !== snapshot.libraries.length
+    || snapshot.registryDigest !== snapshot.registry.digest
+    || registry_from_entries(snapshot.registry.libraries).digest !== snapshot.registryDigest) {
+    throw new HostedAggregateRepresentationError(problem);
+  }
+  const priorSchema = qualify_snapshot_schema(system, library, problem);
+  const root = decode_hosted_root(library.root, HOSTED_MAX_SNAPSHOT_BYTES);
+  validate_hson_schema_graph(priorSchema, root);
+  validate_interaction_state_internal(root);
+  const { source: schema, digest: schemaDigest } = hson_schema_state(interaction_schema_facts_internal());
+  const registry = registry_from_entries([...snapshot.registry.libraries.slice(0, -1), { ...system, schema, schemaDigest }]);
+  assert_full_hosted_registry(registry.libraries);
+  const compatible = { ...snapshot, registry, registryDigest: registry.digest,
+    libraries: [...snapshot.libraries.slice(0, -1), { ...library, schema, schemaDigest }] };
+  assert_libraries_snapshot_bound(compatible);
+  return freeze_owned_commit_description(compatible);
+}
+
 /** Admit the portable cut envelope. Fresh Library admission qualifies each root once. @internal */
 export function own_locus_cut_snapshot_internal(input: unknown): LiveMapSnapshot {
   const cut = exact_record(capture_snapshot(input), "Locus cut");
@@ -869,13 +898,14 @@ export function own_locus_cut_snapshot_internal(input: unknown): LiveMapSnapshot
     || cutLibraries.registry.digest !== cutLibraries.registryDigest) {
     throw new HostedAggregateRepresentationError("Locus cut registry or revision is malformed.");
   }
-  assert_full_hosted_registry(cutLibraries.registry.libraries);
+  const compatible = migrate_detached_interaction_schema(cutLibraries);
+  assert_full_hosted_registry(compatible.registry.libraries);
   if (hasHtml && (typeof cut.html !== "string" || typeof cut.document !== "string"
     || !cutLibraries.registry.libraries.some(entry => entry.name === cut.document && entry.mode === "document"))) {
     throw new HostedAggregateRepresentationError("Locus cut HTML must accompany a selected Document.");
   }
   assert_libraries_snapshot_bound(cutLibraries);
-  return cutLibraries;
+  return compatible;
 }
 
 /** The same descriptor capture for an authorized portable receiving candidate. @internal */

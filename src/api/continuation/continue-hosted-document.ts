@@ -16,13 +16,14 @@ import { observe_echo_terminal_internal } from "../echo/echo.terminal.internal.j
 import { document_realization_source } from "../livemap/livemap.libraries.js";
 import { observe_library_retirement_internal } from "../livemap/livemap.library-retirement.js";
 import type { LiveMapLibraryIdentity } from "../livemap/livemap.library.js";
+import { echo_action_started_waiting } from "../echo/echo.endpoint.js";
 import { prepare_ordinary_echo_replica } from "../echo/echo.ordinary-replica.js";
 import type { LiveMap, LiveMapDocumentBindingSource } from "../../types/livemap.types.js";
 import type { LocusSessionNow } from "../../types/locus.core.types.js";
 import { client_projection_identity_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { internal_livemap_aggregate_authority } from "../livemap/livemap.internal.js";
 import { is_staged_thenable } from "../livemap/livemap.staged.js";
-import { activate_document_interactions_internal, activate_receiving_document_interactions, type DocumentEventRealization } from "../interactions/interactions.js";
+import { activate_document_interactions_internal, activate_receiving_document_interactions, type DispatchHostedEvent, type DocumentEventRealization } from "../interactions/interactions.js";
 import { bind_document_css_native } from "../livetree/managers/bound-document-css.js";
 import { construct_exact_runtime_livetree } from "../livetree/livetree.js";
 import { attached_document_edits } from "../livetree/lifecycle/document-bound-edits.js";
@@ -279,6 +280,7 @@ async function start_hosted_document<Result>(context: HostedStart<Result>): Prom
   const canDispatch = (): boolean => published && canRealize() && !prepared.grantInvalidated() && direct?.status === "active"
     && echo.sync.status === "caught_up"
     && direct.hasQualifiedDispatch();
+  const canObserve = (): boolean => published && !closing && !withdrawn && !suspended && direct?.hasCurrentRealization() === true;
   const { conceal, reveal } = document_concealment(root);
   const recoverNative = async (): Promise<void> => {
     try {
@@ -644,10 +646,15 @@ async function start_hosted_document<Result>(context: HostedStart<Result>): Prom
             return mount.eventSubject(path);
           }, report_hosted_action_failure, canDispatch, captureEvents);
         } else {
+          const dispatchHosted: DispatchHostedEvent = (actionKey, payload) => {
+            if (!canDispatch()) return undefined;
+            const reply = echo.action(actionKey, payload);
+            return { reply, waiting: echo_action_started_waiting(reply) };
+          };
           disposeInteractions = peer.explicit.activateEvents({ ...eventOptions, map: peer.explicit.map, tree: mount.tree }, () => {
             assertEventBinding();
             return mount.tree;
-          }, report_hosted_action_failure, canDispatch, captureEvents);
+          }, report_hosted_action_failure, canDispatch, captureEvents, dispatchHosted, canObserve);
         }
       } catch (cause) {
         throw new DocumentContinuationError("interactions", cause);

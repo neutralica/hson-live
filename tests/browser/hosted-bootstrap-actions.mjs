@@ -18,10 +18,12 @@ export const hostedActionPart = {
     <button id="scout-once" type="button" event:once "Run once"/>
   />`,
   events: {
-    input: `<hson:event on:input host:${action} value:str=^{input.target.value} marker:str="${captured}">`,
-    unregistered: '<hson:event on:click host:SCOUT_UNREGISTERED>',
-    invalid: '<hson:event on:click host:SCOUT_NEEDS_ARGS>',
-    once: '<hson:event on:click host:SCOUT_ONCE once preventDefault>',
+    input: `<hson:event on:input value:str=^{input.target.value} marker:str="${captured}" {host:${action}}
+      pend value:str=^{args.value} phase:str=^{settlement.status} {local:SCOUT_OBSERVE}
+      ok value:str=^{args.value} phase:str=^{settlement.status} message:str=^{result.message} {local:SCOUT_OBSERVE}>`,
+    unregistered: '<hson:event on:click {host:SCOUT_UNREGISTERED}>',
+    invalid: '<hson:event on:click {host:SCOUT_NEEDS_ARGS}>',
+    once: '<hson:event on:click once preventDefault {host:SCOUT_ONCE}>',
   },
 };
 
@@ -50,11 +52,16 @@ export async function exerciseHostedActions({
   await evaluate("document.getElementById('scout-input').focus(); true");
   await command('Input.insertText', { text: 'explicit' });
   await until("document.documentElement.getAttribute('data-form-value') === 'explicit'", 'explicit Action publication');
+  await until('globalThis.explicitOutcomes.length === 2', 'explicit local Event outcomes');
+  assert.deepEqual(await evaluate('globalThis.explicitOutcomes'), [
+    { value: 'explicit', phase: 'pend', native: false },
+    { value: 'explicit', phase: 'ok', message: 'accepted:explicit', native: false },
+  ]);
   assert.deepEqual(executions.splice(0), ['explicit']);
   assert.deepEqual(requests.splice(0), [action]);
   responses.length = 0;
   await evaluate("explicit.dispose(); true");
-  console.log('Scout Action control: explicitly continued the same authored Event and published the extracted value.');
+  console.log('Scout Action control: explicitly continued the authored Event and delivered correlated waiting and success outcomes.');
   await command('Page.navigate', { url: base + '/action-authorized' });
   await until("location.pathname === '/action-authorized' && !!document.getElementById('scout-input') && !document.querySelector('[data-hson-ignition]')", 'authorized Scout adoption');
   await locus.stage(w => w.doc.action.at([]).asElement().attrs.set('title', 'action-ready'));

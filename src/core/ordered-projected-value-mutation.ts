@@ -17,7 +17,7 @@ export function ordered_projected_value_at(
 
   for (const part of path) {
     if (typeof part === "number") {
-      if (!Array.isArray(current) || !Number.isInteger(part) || part < 0) return undefined;
+      if (!Array.isArray(current) || !Number.isInteger(part) || part < 0 || part >= current.length) return undefined;
       current = current[part];
       continue;
     }

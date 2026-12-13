@@ -4,6 +4,7 @@ import { ordered_projected_object as object, ordered_projected_array as array,
   is_ordered_projected_object } from "../../../core/ordered-projected-value.js";
 import { parse_ordered_json_text as parseExact, emit_ordered_json as emitExact } from "../../../core/exact-data-codec.js";
 import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
+import { read_interaction_timing } from "../../../internal/event-timing.js";
 import { resolve_document_path, validate_document_path } from "../livemap.document.path.js";
 import { is_Node } from "../../../core/node-guards.js";
 
@@ -17,8 +18,9 @@ const listenerFields = ["event", "target", "missingTarget", ...bools];
 // Transport agreement retains envelope order. Registration lifetime uses
 // the normalized semantic fields and retains the order of exact operands.
 export function eventFingerprint(spec) {
+  const timing = spec.listener.timing;
   return JSON.stringify([spec.id, listenerFields.map(field => spec.listener[field]),
-    spec.kind, spec.key, spec.payload, spec.args, spec.eventArgs]);
+    timing === undefined ? null : [timing.kind, timing.milliseconds], spec.kind, spec.key, spec.payload, spec.args, spec.eventArgs]);
 }
 const samePath = (a, b) => a === b || (a && b && a.length === b.length && a.every((x, i) => x === b[i]));
 function wireObject(value) {
@@ -31,7 +33,10 @@ function wireObject(value) {
 export function fromEventCarrier(carrier) {
   const record = wireObject(carrier);
   for (const name of Object.keys(record)) {
-    if (name === "subject" || name === "listener") record[name] = wireObject(record[name]);
+    if (name === "subject" || name === "listener") {
+      record[name] = wireObject(record[name]);
+      if (name === "listener" && Object.hasOwn(record.listener, "timing")) record.listener.timing = wireObject(record.listener.timing);
+    }
     else if (["payload", "args", "eventArgs"].includes(name)) record[name] = emitExact(record[name]);
   }
   return record;
@@ -41,7 +46,8 @@ export function eventCarrier(record) {
   return object(Object.entries(record.spec).map(([name, value]) => {
     if (name === "subject") return [name, object(Object.entries(value).map(([key, item]) =>
       [key, key === "path" ? array(item) : item]))];
-    if (name === "listener") return [name, object(Object.entries(value))];
+    if (name === "listener") return [name, object(Object.entries(value).map(([key, item]) =>
+      [key, key === "timing" ? object(Object.entries(item)) : item]))];
     if (["payload", "args", "eventArgs"].includes(name)) return [name, record.operand];
     return [name, value];
   }));
@@ -68,8 +74,15 @@ function admit(spec, grant, root, existing) {
     !Object.hasOwn(spec, "eventArgs"), "Action or operands outside route disclosure");
   fixedFields(spec, ["id", "subject", "kind", "listener", "key",
     ...(Object.hasOwn(spec, operandField) ? [operandField] : []), ...(Object.hasOwn(spec, "eventArgs") ? ["eventArgs"] : [])]);
-  const listener = Object.freeze({ ...spec.listener });
-  fixedFields(listener, listenerFields);
+  const listener = { ...spec.listener };
+  const hasTiming = Object.hasOwn(listener, "timing");
+  fixedFields(listener, hasTiming ? [...listenerFields, "timing"] : listenerFields);
+  if (hasTiming) {
+    read_interaction_timing(listener.timing);
+    // Keep nested wire field order for the predecessor agreement check.
+    listener.timing = Object.freeze({ ...listener.timing });
+  }
+  Object.freeze(listener);
   requireValue(typeof listener.event === "string" && ["window", "element", "document"].includes(listener.target)
     && ["ignore", "warn", "throw"].includes(listener.missingTarget) && bools.every(k => typeof listener[k] === "boolean"), "listener");
   const subject = { ...spec.subject };

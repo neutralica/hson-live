@@ -6,7 +6,8 @@ import { parse_canonical_hson_data } from "../../core/hson-data-canonical-codec.
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import { part_scalar_argument_operand } from "../part-scalar.js";
 import { decode_part_string_sigils, part_bare_operand, part_literal_sigils } from "../part-scalar-source.js";
-import { event_argument_references, missing_native_event_binding, reject_portable_event_outcomes, standalone_event_reference_issue, type AuthoredEventReference } from "../authored-events.js";
+import { event_outcome_root } from "../event-outcomes.js";
+import { event_argument_references, missing_native_event_binding, standalone_event_reference_issue, type AuthoredEventArgument, type AuthoredEventReference } from "../authored-events.js";
 import type { PartEvent } from "../part-events.js";
 import { is_event_attachment_attribute } from "../../core/authored-event-names.js";
 import { read_transform_error_details } from "../../core/errors.js";
@@ -616,22 +617,22 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       literals.add(literal);
       producers.set(node, literal);
       noteEventLiteral(literal);
-      let admittedSource = false;
       try {
         const body = producer.parse();
-        admittedSource = true;
-        reject_portable_event_outcomes(body, "Document or Part event declaration");
         // Source facts index reference objects by occurrence within this table.
-        const event: PartEvent = { ...body, args: body.args.map(argument => {
+        const occurrence = (argument: AuthoredEventArgument): AuthoredEventArgument => {
           const { operand } = argument;
           const site = (source: AuthoredEventReference) => ({ ...source, reference: { ...source.reference } });
           if (operand.kind === "reference") return { ...argument, operand: { ...operand, site: site(operand.site) } };
           if (operand.kind === "interpolation") return { ...argument, operand: { ...operand, sites: operand.sites.map(site) } };
           return argument;
-        }) };
+        };
+        const event: PartEvent = { ...body, args: body.args.map(occurrence),
+          outcomes: body.outcomes.map(outcome => ({ ...outcome, args: outcome.args.map(occurrence) })) };
         parsed.set(node, event);
-        for (const argument of event.args) for (const site of event_argument_references(argument)) {
-          if (argument.operand.kind !== "native") ranges.set(site.reference, { map, site });
+        for (const argument of [...event.args, ...event.outcomes.flatMap(outcome => outcome.args)]) {
+          if (argument.operand.kind === "native") continue;
+          for (const site of event_argument_references(argument)) ranges.set(site.reference, { map, site });
         }
         const source = { event, map, location: location(node) };
         declarations.set(event, source);
@@ -640,7 +641,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       } catch (cause) {
         // Preserve the attachment identity for editing through parser failures.
         parsed.set(node, "opaque");
-        if (!producer.tagged || admittedSource) issues.set(node, event_declaration_issue(literal, map, cause));
+        if (!producer.tagged) issues.set(node, event_declaration_issue(literal, map, cause));
         return "opaque";
       }
     };
@@ -1215,6 +1216,14 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                     const where = source.map(unknownLocal ? site.root : { start: site.start.index, end: site.end.index });
                     const message = unknownLocal ? `Unknown local reference ${JSON.stringify(site.reference.name)}.` : standalone_event_reference_issue(site);
                     if (where !== undefined) eventIssues.push({ location: where, code: "HSON_EVENT_REFERENCE_INVALID", message, attachment: location(directEvents) });
+                  }
+                }
+                for (const outcome of source.event.outcomes) for (const argument of outcome.args) {
+                  for (const site of event_argument_references(argument)) {
+                    if (event_outcome_root(site.reference) !== undefined) continue;
+                    const where = source.map({ start: site.start.index, end: site.end.index });
+                    if (where !== undefined) eventIssues.push({ location: where, code: "HSON_EVENT_REFERENCE_INVALID",
+                      message: "Document Event outcomes have no lexical Part bindings.", attachment: location(directEvents) });
                   }
                 }
               }

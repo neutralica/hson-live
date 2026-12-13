@@ -121,6 +121,7 @@ import {
   assert_libraries_snapshot_bound,
   assert_portable_aggregate_snapshot_shape,
   own_libraries_snapshot,
+  migrate_detached_interaction_schema,
   qualify_snapshot_schema,
   own_locus_cut_snapshot_internal,
   own_portable_aggregate_snapshot,
@@ -1444,7 +1445,7 @@ export function restore_livemap_from_snapshot_internal(
 export function restore_portable_document_receiver_internal(snapshot: LiveMapSnapshot, authoring?: DocumentAuthoring): Readonly<{
   map: LiveMap; correspondence: import("./livemap.internal.js").PortableQuadRestoration;
 }> {
-  snapshot = own_libraries_snapshot(snapshot);
+  snapshot = migrate_detached_interaction_schema(own_libraries_snapshot(snapshot));
   if (snapshot.registryDigest !== snapshot.registry.digest
     || snapshot.libraries.length !== snapshot.registry.libraries.length) {
     throw new Error("LiveMap Libraries snapshot registry is malformed.");

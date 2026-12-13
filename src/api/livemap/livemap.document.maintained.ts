@@ -8,6 +8,7 @@ import { composed_interaction_value } from "../interactions/interactions.descrip
 import type { DocumentScopedQuadRecord, ScopedQuadBindingRecord, ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
 import type { PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { encode_event_argument_plan } from "../../internal/event-argument-plan.js";
+import { encode_event_outcomes } from "../../internal/event-outcome-plan.js";
 import { STR_TAG } from "../../core/constants.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
@@ -209,9 +210,10 @@ function region_output(composition: DocumentComposition): HsonNode {
 }
 
 function region_companions(composition: DocumentComposition): string {
-  return JSON.stringify([composition.scoped, composition.styles, composition.selections, composition.interactions.map(({ data, eventArgs, ...descriptor }) =>
+  return JSON.stringify([composition.scoped, composition.styles, composition.selections, composition.interactions.map(({ data, eventArgs, outcomes, ...descriptor }) =>
     [descriptor, data === undefined ? undefined : emit_ordered_json(data),
-      eventArgs === undefined ? undefined : emit_ordered_json(encode_event_argument_plan(eventArgs))])]);
+      eventArgs === undefined ? undefined : emit_ordered_json(encode_event_argument_plan(eventArgs)),
+      outcomes.length === 0 ? undefined : emit_ordered_json(encode_event_outcomes(outcomes))])]);
 }
 
 export function attach_maintained_document_regions(recipes: readonly DocumentRegionRecipe[], root: HsonNode,

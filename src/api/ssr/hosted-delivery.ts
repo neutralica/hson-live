@@ -4,7 +4,7 @@ import { hosted_economical_delivery } from "../../internal/hosted-deployment.js"
 import { closedIgnition } from "../echo/closed/closed-recovery.js";
 import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "../locus/locus.aggregate.protocol.js";
 import type { LocusSession, LocusSessionHtmlNow } from "../../types/locus.core.types.js";
-import { assert_hosted_projection_without_parts } from "../locus/locus.authority-projection-snapshot.js";
+import { assert_hosted_projection_without_parts, omit_automatic_event_outcomes_internal } from "../locus/locus.authority-projection-snapshot.js";
 import { assert_hosted_data_initializers_internal } from "../locus/locus.local-initializer.js";
 import { hosted_delivery_session } from "../../internal/hosted-delivery-session.js";
 import { encode_ignition, ignition_path, MAX_IGNITION_BYTES } from "../continuation/hosted-ignition.js";
@@ -39,7 +39,8 @@ export function deliver_hosted_document(
     }
     let module: string | undefined;
     // Keep the existing ignition acceptance limit during this qualification.
-    let payload = encode_ignition(now, now.document, token, endpoint);
+    const visible = omit_automatic_event_outcomes_internal(now.libs);
+    let payload = encode_ignition(visible === now.libs ? now : { ...now, libs: visible }, now.document, token, endpoint);
     let selected = false;
     if (typeof candidate === "object" && deployment !== undefined) {
       const asset = ignition_path(deployment.module);

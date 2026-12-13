@@ -1,3 +1,4 @@
+import { event_outcome_root } from "./event-outcomes.js";
 import { event_argument_references, missing_native_event_binding, type AuthoredEventArgument } from "./authored-events.js";
 import { native_event_family } from "./event-argument-plan.js";
 import { whole_maintained_reference } from "./maintained-reference.js";
@@ -355,12 +356,27 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
         issue(node, `Part local ${JSON.stringify(local.name)} conflicts with the native ${family} binding at this Event attachment. Rename the Part local or its iterator alias.`,
           attribute, undefined, site, local);
       }
-      const reads = alternatives.map(event => typeof event === "string" ? [] : event.args.flatMap(argument => {
-        if (argument.operand.kind === "native") return [];
-        return event_argument_references(argument).map(site => observe(site.reference, node, "event",
-          argument.operand.kind === "reference" && (argument.qualifier === "str" || argument.qualifier === "num") ? argument.qualifier : undefined,
-          attribute, site, conditional, argument));
-      }));
+      const reads = alternatives.map(event => {
+        if (typeof event === "string") return [];
+        const read = (argument: AuthoredEventArgument, outcome = false) => {
+          if (argument.operand.kind === "native") return [];
+          return event_argument_references(argument).flatMap(site => {
+            const root = outcome ? event_outcome_root(site.reference) : undefined;
+            if (root !== undefined) {
+              const conflict = locals.get(root);
+              if (conflict !== undefined) issue(node,
+                `Part local ${JSON.stringify(root)} conflicts with the Event outcome binding at this attachment. Rename the Part local or its iterator alias.`,
+                attribute, undefined, site, conflict);
+              return [];
+            }
+            return [observe(site.reference, node, "event",
+              argument.operand.kind === "reference" && (argument.qualifier === "str" || argument.qualifier === "num") ? argument.qualifier : undefined,
+              attribute, site, conditional, argument)];
+          });
+        };
+        return [...event.args.flatMap(argument => read(argument)),
+          ...event.outcomes.flatMap(outcome => outcome.args.flatMap(argument => read(argument, true)))];
+      });
       // A strict demand is definite when every alternative reads the same binding.
       if (conditional) for (const use of reads[0] ?? []) {
         const { reference } = use;

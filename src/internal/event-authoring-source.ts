@@ -22,6 +22,7 @@ type Operand = EventRange & Readonly<{
   closed?: boolean;
   bounded: boolean;
   outcome: boolean;
+  outcomePhase?: AuthoredEventOutcomeName;
 }>;
 type OperationSource = Readonly<{ methodEnd: number; field?: EventRange; complete: boolean }>;
 type ReferenceSlot = Readonly<{
@@ -47,7 +48,9 @@ export type EventAuthoringObservation = Readonly<{
   slot?: EventCompletionSlot;
   flags: readonly Header[];
   arguments: readonly Header[];
+  timing: readonly Header[];
   family?: NativeEventFamily;
+  primaryActionDomain?: "host" | "local";
   dataRanges: readonly EventRange[];
 }>;
 
@@ -65,7 +68,9 @@ export class EventAuthoringObserver {
   private headRange: EventRange | undefined;
   private headHasOpener = false;
   private readonly actions: Array<EventRange & { closed: boolean; localOnly: boolean }> = [];
+  private primaryActionDomain: EventAuthoringObservation["primaryActionDomain"];
   private inOutcome = false;
+  private outcomePhase: AuthoredEventOutcomeName | undefined;
   private readonly outcomeNames: Array<EventRange & { name?: AuthoredEventOutcomeName }> = [];
   private readonly outcomeGaps: EventRange[] = [];
   private missingCloseAt: number | undefined;
@@ -106,7 +111,9 @@ export class EventAuthoringObserver {
     const end = start + raw.length;
     this.headers.push({ start, end, raw, valued, argument, assignment, outcome });
     const domain = !valued ? event_destination_domain(raw) : undefined;
-    if (!valued && AUTHORED_EVENT_FLAGS.has(raw)) this.role("option", start, end);
+    if (!outcome && (raw === "debounce" || raw === "throttle" || !valued && AUTHORED_EVENT_FLAGS.has(raw))) {
+      this.role("option", start, end);
+    }
     else if (!valued && raw.startsWith("on:")) {
       this.role("selectorDomain", start, start + 2);
       let part = start + 2;
@@ -115,12 +122,7 @@ export class EventAuthoringObserver {
         this.role("selectorName", part, part + segment.length);
         part += segment.length;
       }
-    } else if (domain !== undefined) {
-      const colon = start + domain.length;
-      this.role("destinationDomain", start, colon);
-      this.role("separator", colon);
-      this.role("action", colon + 1, end);
-    } else if (argument !== undefined) {
+    } else if (domain === undefined && argument !== undefined) {
       const colon = start + argument.length;
       this.role("argument", start, colon);
       if (colon < end) {
@@ -131,14 +133,24 @@ export class EventAuthoringObserver {
   }
 
   public actionValue(start: number, raw: string, closed: boolean, localOnly: boolean): void {
-    this.actions.push({ start, end: start + raw.length, closed, localOnly });
+    const end = start + raw.length;
+    this.actions.push({ start, end, closed, localOnly });
     this.inOutcome = false;
-    this.header(start, raw, false, undefined, undefined, localOnly);
+    this.outcomePhase = undefined;
+    const domain = event_destination_domain(raw);
+    if (!localOnly) this.primaryActionDomain = domain;
+    if (domain !== undefined && (!localOnly || domain === "local")) {
+      const colon = start + domain.length;
+      this.role("destinationDomain", start, colon);
+      this.role("separator", colon);
+      this.role("action", colon + 1, end);
+    }
   }
 
   public outcomeName(start: number, end: number, name: AuthoredEventOutcomeName | undefined): void {
     this.outcomeNames.push({ start, end, name });
     this.inOutcome = true;
+    this.outcomePhase = name;
     this.role("outcomeName", start, end);
   }
 
@@ -156,16 +168,17 @@ export class EventAuthoringObserver {
 
   public operand(qualifier: EventArgumentQualifier, form: Operand["form"], start: number, end: number,
     bounded: boolean, closed?: boolean): void {
-    this.operands.push({ qualifier, form, start, end, bounded, closed, outcome: this.inOutcome });
+    this.operands.push({ qualifier, form, start, end, bounded, closed, outcome: this.inOutcome, outcomePhase: this.outcomePhase });
   }
 
   public finish(): EventAuthoringObservation {
     const flags = this.headers.filter(header => !header.outcome && !header.valued && (AUTHORED_EVENT_FLAGS.has(header.raw)
-      || header.raw.startsWith("on:") || event_destination_domain(header.raw) !== undefined));
+      || header.raw.startsWith("on:")));
     const selectors = flags.filter(header => header.raw.startsWith("on:"));
     const family = selectors.length === 1 ? native_event_family(AUTHORED_EVENT_NAMES.get(selectors[0]!.raw)) : undefined;
     const flagHeaders = new Set(flags);
-    const arguments_ = this.headers.filter(header => !header.outcome && header.argument !== undefined && !flagHeaders.has(header));
+    const arguments_ = this.headers.filter(header => !header.outcome && header.argument !== undefined && !flagHeaders.has(header)
+      && (header.valued || event_destination_domain(header.raw) === undefined));
     const cursor = this.cursor;
     let slot: EventCompletionSlot | undefined;
     const editable = cursor !== undefined && !this.comments.some(range => range.start < cursor && cursor <= range.end);
@@ -206,7 +219,9 @@ export class EventAuthoringObserver {
         slot = { kind: "operand", range: operand, operand, reference };
       }
     }
-    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, arguments: arguments_, family, slot,
+    const timing = this.headers.filter(header => !header.outcome && header.valued && (header.raw === "debounce" || header.raw === "throttle"));
+    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, arguments: arguments_, timing, family, slot,
+      ...(this.primaryActionDomain !== undefined ? { primaryActionDomain: this.primaryActionDomain } : {}),
       dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }
 

@@ -2,11 +2,13 @@
 import {parse_ordered_json_text, emit_ordered_json} from "../../../core/exact-data-codec.js";
 import {ordered_projected_object, ordered_projected_array} from "../../../core/ordered-projected-value.js";
 import {read_event_argument_plan} from "../../../internal/event-argument-plan.js";
+import {read_interaction_timing} from "../../../internal/event-timing.js";
 
 function check(ok, message) { if (!ok) throw new TypeError("Event term: " + message); }
 const targets = ["element", "document", "window"];
 const missing = ["throw", "ignore", "warn"];
 const flags = ["capture","once","passive","preventDefault","stopPropagation","stopImmediatePropagation"];
+const timingKeys = ["kind", "milliseconds"];
 const listenerKeys = ["event","target","capture","once","passive","missingTarget","preventDefault","stopPropagation","stopImmediatePropagation"];
 const index = value => Number.isSafeInteger(value) && value >= 0 && !Object.is(value,-0);
 
@@ -62,19 +64,39 @@ export function encodeEvent(spec, library="page") {
     if(field==="eventArgs") read_event_argument_plan(listener.event,value);
     term.push([field==="eventArgs"?1:0,packData(value)]);
   }
+  const hasTiming=Object.hasOwn(listener,"timing");
   const orders=[permutation(spec,["id","subject","listener","kind","key",...(field?[field]:[])]),
-    permutation(subject,["library",location===null?"kind":"path"]),permutation(listener,listenerKeys)];
-  if(orders.some(Boolean)) { if(!field) term.push(null); term.push(orders); }
+    permutation(subject,["library",location===null?"kind":"path"]),
+    permutation(listener,hasTiming?[...listenerKeys,"timing"]:listenerKeys)];
+  const hasOrders=orders.some(Boolean);
+  if (hasOrders || hasTiming) {
+    if (!field) term.push(null);
+    term.push(hasOrders?orders:null);
+  }
+  if (hasTiming) {
+    const timing=read_interaction_timing(listener.timing);
+    const policy=[timing.kind==="debounce"?0:1,timing.milliseconds];
+    const order=permutation(listener.timing,timingKeys);
+    if (order!=="") policy.push(order);
+    term.push(policy);
+  }
   return term;
 }
 export function decodeEvent(term, library="page") {
-  check(Array.isArray(term) && term.length>=5 && term.length<=7, "arity");
-  const [id,location,event,options,key,operand,orders]=term;
+  check(Array.isArray(term) && term.length>=5 && term.length<=8, "arity");
+  const [id,location,event,options,key,operand,orders,policy]=term;
   check([id,event,key,library].every(s=>typeof s==="string") && index(options) && options<1152, "header");
   const fields=Math.floor(options/64), kind=fields>=9?"browser":"locus", target=targets[Math.floor(fields/3)%3];
   const values={event,target,missingTarget:missing[fields%3],
     ...Object.fromEntries(flags.map((name,b)=>[name,Boolean((options>>b)&1)]))};
   const listener=Object.fromEntries(listenerKeys.map(k=>[k,values[k]]));
+  if (term.length===8) {
+    check(Array.isArray(policy) && (policy.length===2 || (policy.length===3 && policy[2]==="10"))
+      && (policy[0]===0 || policy[0]===1), "timing term");
+    const timing={kind:policy[0]===0?"debounce":"throttle",milliseconds:policy[1]};
+    read_interaction_timing(timing);
+    listener.timing=policy.length===2?timing:restoreOrder(timing,policy[2]);
+  }
   check(location===null ? target!=="element" : Array.isArray(location) && location.every(i=>i==="-"||index(i)), "subject");
   const subject=location===null?{library,kind:"document"}:{library,path:location.map(i=>i==="-"?-0:i)};
   const spec={id,subject,listener,kind,key};
@@ -85,7 +107,7 @@ export function decodeEvent(term, library="page") {
     spec[operand[0]===1?"eventArgs":kind==="locus"?"payload":"args"]=emit_ordered_json(value);
   }
   check(term.length!==6 || operand!==null, "redundant operand");
-  if(term.length===7) {
+  if(term.length===7 || (term.length===8 && orders!==null)) {
     check(Array.isArray(orders) && orders.length===3 && orders.some(Boolean), "orders");
     spec.subject=restoreOrder(subject,orders[1]); spec.listener=restoreOrder(listener,orders[2]);
     return restoreOrder(spec,orders[0]);

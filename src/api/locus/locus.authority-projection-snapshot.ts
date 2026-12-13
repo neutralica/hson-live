@@ -10,13 +10,13 @@ import type { HsonNode } from "../../core/types.js";
 import type { HsonSchemaData } from "../transform/transform.types.js";
 import type { AuthorityProjectionSnapshot, LocusProjectionSystemFeature } from "../../types/locus.projection.types.js";
 import type { LocusEffectiveProjection } from "./locus.projection.js";
-import { ordinary_event_projection, type OrdinaryEventProjection } from "../../internal/ordinary-hosted-locus.js";
+import { ordinary_event_projection } from "../../internal/ordinary-hosted-locus.js";
 import { locus_projection_contract_digest } from "./locus.projection.js";
 import { decode_hosted_root, encode_hosted_root, make_hosted_registry, HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted.js";
 import { classify_live_root_mode } from "../livemap/livemap.document.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { admit_portable_hson_node } from "../transform/utils/hson-utils/quid-ingress.js";
-import { interaction_schema_facts_internal, project_authority_interaction_state_internal, project_interaction_state_internal } from "../interactions/interactions.projection.js";
+import { interaction_schema_facts_internal, project_authority_interaction_state_internal, project_interaction_state_internal, type AuthorityEventProjection } from "../interactions/interactions.projection.js";
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
 import { assert_locus_interaction_binding } from "./locus.projection.js";
 import type { LocusSessionManager } from "./locus.session.js";
@@ -285,7 +285,7 @@ export function capture_selected_authority_projection_snapshot(
   map: LiveMap,
   effective: LocusEffectiveProjection,
   scoped = false,
-  ordinary?: OrdinaryEventProjection,
+  eventProjection?: AuthorityEventProjection,
 ): ScopedAuthorityProjectionSnapshot {
   try {
     const aggregate = internal_livemap_aggregate_authority(map);
@@ -293,7 +293,7 @@ export function capture_selected_authority_projection_snapshot(
     const includedDocuments = new Set(effective.libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
     const selected = aggregate.captureSelectedHosted(
       effective.libraries.map((entry) => entry.name), effective.hasSystemFeature("interactions"), scoped,
-      ordinary === undefined ? undefined : root => project_authority_interaction_state_internal(root, includedDocuments, ordinary));
+      root => project_authority_interaction_state_internal(root, includedDocuments, eventProjection));
     if (selected.authority.logicalMapId !== effective.authority.logicalMapId
       || selected.authority.incarnationId !== effective.authority.incarnationId) return fail();
     const libraries: AuthorityProjectionLibrary[] = effective.libraries.map((contract, index) => {
@@ -304,15 +304,23 @@ export function capture_selected_authority_projection_snapshot(
         ...(own_document_quads(captured) === undefined ? {} : { quads: own_document_quads(captured) }),
         ...(contract.mode === "document" ? { css: captured.css } : {}) });
     });
-    const system = selected.system === null ? null : Object.freeze({ interactions: ordinary !== undefined ? selected.system : encode_hosted_root(
-      project_interaction_state_internal(decode_hosted_root(selected.system, HOSTED_MAX_SNAPSHOT_BYTES), includedDocuments),
-      HOSTED_MAX_SNAPSHOT_BYTES) });
+    const system = selected.system === null ? null : Object.freeze({ interactions: selected.system });
     return admit_authority_projection_snapshot(Object.freeze({ format: AUTHORITY_PROJECTION_SNAPSHOT_FORMAT,
       authority: selected.authority, revision: selected.revision, projectionDigest: effective.digest,
       libraries, systemFeatures: effective.systemFeatures,
       writableDocuments: effective.writableDocuments, system,
     }), scoped);
   } catch { return fail(); }
+}
+
+/** Use the original selected cut for automatic ignition, where no browser registry is supplied. @internal */
+export function omit_automatic_event_outcomes_internal(snapshot: AuthorityProjectionSnapshot): AuthorityProjectionSnapshot {
+  const events = snapshot.system?.interactions;
+  if (events === undefined) return snapshot;
+  const documents = new Set(snapshot.libraries.filter(entry => entry.mode === "document").map(entry => entry.name));
+  const interactions = encode_hosted_root(project_authority_interaction_state_internal(
+    decode_hosted_root(events, HOSTED_MAX_SNAPSHOT_BYTES), documents, "automatic"), HOSTED_MAX_SNAPSHOT_BYTES);
+  return interactions.payload === events.payload ? snapshot : Object.freeze({ ...snapshot, system: Object.freeze({ interactions }) });
 }
 
 /** Capture once, then consume the session's immutable Step 6A scope. @internal */

@@ -1,4 +1,7 @@
 import { whole_maintained_reference, type AuthoredReference } from "../../internal/maintained-reference.js";
+import { prepare_event_outcomes } from "../../internal/authored-event-outcomes.js";
+import { encode_event_outcomes, type EventOutcomePlan } from "../../internal/event-outcome-plan.js";
+import { event_outcome_root } from "../../internal/event-outcomes.js";
 import { authored_event_args, event_argument_references, type AuthoredEventArguments } from "../../internal/authored-events.js";
 import { interpolate_part_string, is_part_scalar_value, part_scalar_argument_operand, part_scalar_text } from "../../internal/part-scalar.js";
 import { copy_part_literal_sigils, part_bare_operand, part_literal_sigils } from "../../internal/part-scalar-source.js";
@@ -186,6 +189,7 @@ export type DocumentCompositionSource = Readonly<{ root: HsonNode; quads?: Porta
 /** An operation-local contribution addressed in the composition output. */
 export type DocumentCompositionInteraction = Readonly<Pick<PartEvent, "kind" | "key" | "listener"> & {
   path: LiveMapDocumentPath;
+  outcomes: readonly EventOutcomePlan[];
 }> & AuthoredEventArguments;
 /** Detached occurrence coordinates, consumed only by ordinary destination preparation. @internal */
 export type DocumentCompositionStyle = Readonly<{
@@ -901,17 +905,19 @@ export function expand_document_composition(
     if (render !== undefined && frame.occurrence.evidence.root !== null) {
       textRecipes.push({ path: scopedPath(outputPath), owner: scopedPath(frame.occurrence.evidence.root), render });
     }
-    for (const { attribute, declaration: { args, key, kind, listener } } of attached) {
-      const prepared = authored_event_args(args,
-        site => resolve_part_event_binding(site, item, attribute, environment).value,
-        (message, site) => fail_part_event_reference(message, site, item, attribute),
-        length => {
-          if (length > limits.maxCharacters - characters) throw new Error("Document composition character limit exceeded.");
-        });
+    for (const { attribute, declaration: { args, key, kind, listener, outcomes: authoredOutcomes } } of attached) {
+      const read = (site: PartEventReference) => resolve_part_event_binding(site, item, attribute, environment).value;
+      const invalid = (message: string, site: PartEventReference) => fail_part_event_reference(message, site, item, attribute);
+      const bounded = (length: number) => {
+        if (length > limits.maxCharacters - characters) throw new Error("Document composition character limit exceeded.");
+      };
+      const prepared = authored_event_args(args, read, invalid, bounded);
+      const outcomes = prepare_event_outcomes(authoredOutcomes, read, invalid, bounded);
       charge(key);
       const input = prepared.eventArgs ?? prepared.data;
       if (input !== undefined) charge(JSON.stringify(input));
-      interactions.push({ kind, key, listener, path: scopedPath(outputPath), ...prepared });
+      if (outcomes.length > 0) charge(JSON.stringify(encode_event_outcomes(outcomes)));
+      interactions.push({ kind, key, listener, path: scopedPath(outputPath), ...prepared, outcomes });
     }
     frame.output.push(copy);
     const localNames = frame.occurrence.localNames.get(item) ?? [];
@@ -1225,14 +1231,17 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     },
     event(node, attribute) {
       const event = part_event_attachment(node, attribute, source.events);
-      for (const argument of event.args) {
-        if (argument.operand.kind === "native") continue;
+      const observeArgument = (argument: typeof event.args[number], outcome = false): void => {
+        if (argument.operand.kind === "native") return;
         for (const site of event_argument_references(argument)) {
+          if (outcome && event_outcome_root(site.reference) !== undefined) continue;
           const binding = resolve_part_event_binding(site, node, attribute, environment, true);
           if (binding.maintained !== undefined) observeOptional(node);
           if (binding.value !== undefined) present.add(node);
         }
-      }
+      };
+      for (const argument of event.args) observeArgument(argument);
+      for (const outcome of event.outcomes) for (const argument of outcome.args) observeArgument(argument, true);
     },
     enter(node, parent) {
       if (parent !== undefined) parents.set(node, parent);

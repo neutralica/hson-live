@@ -11,13 +11,13 @@ type ElementBehaviorSubject = LocalBehaviorSubjectTypes extends { subject: infer
 /** Event ownership is explicit; direct trigger() supplies only map. */
 export type LocalBehaviorContext = Readonly<{ map: LiveMap }> & (
   | Readonly<{ subjectKind?: "element"; subject?: ElementBehaviorSubject; event?: LocalNativeEvent }>
-  | Readonly<{ subjectKind: "document"; subject: LiveMapDocumentLibrary; event: LocalNativeEvent }>
+  | Readonly<{ subjectKind: "document"; subject: LiveMapDocumentLibrary; event?: LocalNativeEvent }>
 );
 
 /** @internal Native context is injected only by canonical activation. */
 export type LocalBehaviorEventSource =
-  | Readonly<{ subjectKind?: "element"; subject: ElementBehaviorSubject; event: LocalNativeEvent }>
-  | Readonly<{ subjectKind: "document"; subject: LiveMapDocumentLibrary; event: LocalNativeEvent }>;
+  | Readonly<{ subjectKind?: "element"; subject: ElementBehaviorSubject; event?: LocalNativeEvent }>
+  | Readonly<{ subjectKind: "document"; subject: LiveMapDocumentLibrary; event?: LocalNativeEvent }>;
 
 export type InteractionLocalBehavior = LocalActionHandler<LocalBehaviorContext>;
 export type LocalBehaviorDefinitionOptions = ActionArgsOptions;

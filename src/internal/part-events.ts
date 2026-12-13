@@ -3,7 +3,7 @@ import { _throw_transform_err } from "../core/errors.js";
 import { is_ordinary_element_node } from "../core/node-guards.js";
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import type { HsonNode } from "../core/types.js";
-import { event_source_position, parse_authored_event, reject_portable_event_outcomes, type AuthoredEvent, type AuthoredEventReference } from "./authored-events.js";
+import { event_source_position, parse_authored_event, type AuthoredEvent, type AuthoredEventReference } from "./authored-events.js";
 import { is_part_parameter_name } from "./part-placeholder.js";
 
 export type PartEventReference = AuthoredEventReference;
@@ -26,10 +26,7 @@ export function read_part_events(value: OrderedProjectedValue, parse = parse_par
 }
 
 export function parse_part_event(source: string): PartEvent {
-  const operation = "Part event declaration";
-  const event = parse_authored_event(source, operation);
-  reject_portable_event_outcomes(event, operation);
-  return event;
+  return parse_authored_event(source, "Part event declaration");
 }
 
 export function fail_part_event_reference(message: string, input: PartEventReference, node: HsonNode, attribute: string, cause?: unknown): never {

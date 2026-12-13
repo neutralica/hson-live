@@ -1,12 +1,14 @@
 import { eventFingerprint } from "../../livemap/closed/events-core.js";
 import {read_event_argument_plan,extract_event_arguments} from "../../../internal/event-argument-plan.js";
 import {encode_hson_data_internal} from "../../data/hson-data-state.js";
+import { make_event_timing } from "../../../internal/event-timing.js";
 
 export function eventOwner(native,canInvoke,send,metrics,report) {
   let installed=[],active=false;
   const retiring = new Set();
   function remove(r){
     r.live=false;
+    r.timing?.cancel();
     if (!r.bound) return;
     retiring.add(r);
     try {
@@ -64,37 +66,60 @@ export function eventOwner(native,canInvoke,send,metrics,report) {
       if(item.old){item.old.rec=item.rec;continue;}
       const {rec,subject,target,fingerprint}=item, {spec}=rec,l=spec.listener;
       const plan=spec.eventArgs===undefined?undefined:read_event_argument_plan(l.event,rec.operand);
-      const r={id:spec.id,listener:l,token:rec.token,subject,target,fingerprint,rec,consumed:false,live:true,bound:true};
+      const timing = l.timing === undefined ? undefined : make_event_timing(l.timing);
+      const r={id:spec.id,listener:l,token:rec.token,subject,target,fingerprint,rec,consumed:false,live:true,bound:true,timing};
       let dispatching = false;
-      r.callback=event=>{
-        if (!active || !r.live || r.consumed || dispatching || !canInvoke()) return;
+      const mayDispatch = () => active && r.live && !r.consumed && canInvoke();
+      const hasCurrentSubject = () => {
+        const current = r.rec.spec.subject;
+        return current.kind === "document" || native.at(current.path) === subject;
+      };
+      const finishDispatch = () => {
+        dispatching = false;
+        if (r.consumed && r.bound) {
+          try { remove(r); } catch (cause) { report(cause); }
+        }
+      };
+      const sendSelected = payload => {
+        if (l.once) r.consumed = true;
+        send(spec.key, payload);
+      };
+      const sendDeferred = payload => {
+        if (dispatching || !mayDispatch()) return;
         dispatching = l.once;
         try {
-          const current=r.rec.spec.subject;
-          if(current.kind!=="document" && native.at(current.path)!==subject)return;
+          if (!hasCurrentSubject()) return;
           native.verify();
-          if(!active || !r.live || !canInvoke())return;
+          if (mayDispatch()) sendSelected(payload);
+        } catch (cause) { report(cause); }
+        finally { finishDispatch(); }
+      };
+      r.callback=event=>{
+        if (dispatching || !mayDispatch()) return;
+        dispatching = l.once && l.timing?.kind !== "debounce";
+        try {
+          const occurrence = timing?.begin();
+          if (!hasCurrentSubject()) return;
+          native.verify();
+          if (!mayDispatch()) return;
           if(l.preventDefault)event.preventDefault();
           if(l.stopPropagation)event.stopPropagation();
           if(l.stopImmediatePropagation)event.stopImmediatePropagation();
+          if (timing !== undefined && occurrence === undefined) return;
           let payload;
           try { payload = plan ? encode_hson_data_internal(extract_event_arguments(plan, event)) : spec.payload; }
           catch (cause) {
-            if (l.once && active && r.live && canInvoke()) r.consumed = true;
+            if (timing === undefined && l.once && mayDispatch()) r.consumed = true;
             report(cause);
             return;
           }
-          if (!active || !r.live || !canInvoke()) return;
-          if (l.once) r.consumed = true;
-          send(spec.key,payload);
+          if (!mayDispatch()) return;
+          if (timing !== undefined && !timing.select(occurrence, payload, sendDeferred)) return;
+          sendSelected(payload);
         } catch(cause) { report(cause); }
-        finally {
-          dispatching = false;
-          if (r.consumed && r.bound) {
-            try { remove(r); } catch (cause) { report(cause); }
-          }
-        }
+        finally { finishDispatch(); }
       };
+
       installed.push(r);
       try {
         target.addEventListener(l.event,r.callback,{capture:l.capture,passive:l.passive});

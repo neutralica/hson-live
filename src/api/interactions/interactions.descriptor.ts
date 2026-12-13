@@ -3,7 +3,9 @@ import { is_ordered_projected_object, ordered_projected_array, ordered_projected
 import { admit_data_input, hson_data_from_value, hson_data_value, type HsonDataValue } from "../data/hson-data.js";
 import type { BrowserInteractionDescriptor, InteractionDescriptor, InteractionListener, InteractionSubject, LocusInteractionDescriptor } from "../../types/interaction.descriptor.types.js";
 import type { DocumentCompositionInteraction } from "../livemap/livemap.document.composition.js";
+import { encode_event_outcomes, read_event_outcomes } from "../../internal/event-outcome-plan.js";
 import { encode_event_argument_plan, read_event_argument_plan } from "../../internal/event-argument-plan.js";
+import { read_interaction_timing } from "../../internal/event-timing.js";
 
 export function new_interaction_id(): string {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
@@ -11,13 +13,14 @@ export function new_interaction_id(): string {
 }
 
 type NormalizedInteractionDescriptor =
-  | (Omit<BrowserInteractionDescriptor, "args" | "eventArgs"> & Readonly<{ args?: HsonDataValue; eventArgs?: HsonDataValue }>)
-  | (Omit<LocusInteractionDescriptor, "payload" | "eventArgs"> & Readonly<{ payload?: HsonDataValue; eventArgs?: HsonDataValue }>);
+  | (Omit<BrowserInteractionDescriptor, "args" | "eventArgs" | "eventOutcomes"> & Readonly<{ args?: HsonDataValue; eventArgs?: HsonDataValue; eventOutcomes?: HsonDataValue }>)
+  | (Omit<LocusInteractionDescriptor, "payload" | "eventArgs" | "eventOutcomes"> & Readonly<{ payload?: HsonDataValue; eventArgs?: HsonDataValue; eventOutcomes?: HsonDataValue }>);
 
 export function interaction_descriptor(id: string, subject: InteractionSubject, listener: InteractionListener,
   kind: InteractionDescriptor["kind"], key: string, input: HsonDataValue | undefined,
-  eventArgs?: HsonDataValue): NormalizedInteractionDescriptor {
-  const common = { id, subject, listener, key, ...(eventArgs === undefined ? {} : { eventArgs }) };
+  eventArgs?: HsonDataValue, eventOutcomes?: HsonDataValue): NormalizedInteractionDescriptor {
+  const common = { id, subject, listener, key, ...(eventArgs === undefined ? {} : { eventArgs }),
+    ...(eventOutcomes === undefined ? {} : { eventOutcomes }) };
   if (input === undefined) return { ...common, kind };
   return kind === "browser" ? { ...common, kind, args: input } : { ...common, kind, payload: input };
 }
@@ -25,10 +28,11 @@ export function interaction_descriptor(id: string, subject: InteractionSubject, 
 /** Normalize a resolved authored attachment through the same Descriptor admission as an imperative edit. */
 export function composed_interaction_value(library: string, attachment: DocumentCompositionInteraction,
   id = new_interaction_id()): OrderedProjectedObject {
-  const { path, listener, kind, key, data, eventArgs } = attachment;
+  const { path, listener, kind, key, data, eventArgs, outcomes } = attachment;
   return descriptor_to_value(interaction_descriptor(id, { library, path }, listener, kind, key,
     data === undefined ? undefined : hson_data_from_value(data),
-    eventArgs === undefined ? undefined : hson_data_from_value(encode_event_argument_plan(eventArgs))));
+    eventArgs === undefined ? undefined : hson_data_from_value(encode_event_argument_plan(eventArgs)),
+    outcomes.length === 0 ? undefined : hson_data_from_value(encode_event_outcomes(outcomes))));
 }
 
 export function descriptor_array(value: OrderedProjectedValue): readonly OrderedProjectedObject[] {
@@ -58,7 +62,7 @@ export function interaction_addition(descriptor: InteractionDescriptor): (curren
 
 export function descriptor_to_value(descriptor: InteractionDescriptor): OrderedProjectedObject {
   const inputKey = descriptor.kind === "browser" ? "args" : "payload";
-  const record = exact_record(descriptor, ["id", "subject", "listener", "kind", "key"], "interaction descriptor", [inputKey, "eventArgs"]);
+  const record = exact_record(descriptor, ["id", "subject", "listener", "kind", "key"], "interaction descriptor", [inputKey, "eventArgs", "eventOutcomes"]);
   const documentSubject = typeof record.subject === "object" && record.subject !== null
     && Object.getOwnPropertyDescriptor(record.subject, "kind")?.value === "document";
   const subject = exact_record(record.subject, documentSubject ? ["library", "kind"] : ["library", "path"], "interaction subject");
@@ -67,14 +71,16 @@ export function descriptor_to_value(descriptor: InteractionDescriptor): OrderedP
   const listener = exact_record(record.listener, [
     "event", "target", "capture", "once", "passive", "missingTarget",
     "preventDefault", "stopPropagation", "stopImmediatePropagation",
-  ], "interaction listener");
+  ], "interaction listener", ["timing"]);
   if (documentSubject && listener.target === "element") {
     throw new TypeError("A Document interaction subject cannot use element listener placement.");
   }
   const fields: Array<readonly [string, OrderedProjectedValue]> = [
     ["id", scalar(record.id)],
     ["subject", ordered_projected_object([["library", scalar(subject.library)], coordinate])],
-    ["listener", ordered_projected_object(Object.entries(listener).map(([name, value]) => [name, scalar(value)] as const))],
+    ["listener", ordered_projected_object(Object.entries(listener).map(([name, value]) => [
+      name, name === "timing" ? ordered_projected_object(Object.entries(read_interaction_timing(value))) : scalar(value),
+    ] as const))],
     ["kind", scalar(record.kind)],
     ["key", scalar(record.key)],
   ];
@@ -85,6 +91,11 @@ export function descriptor_to_value(descriptor: InteractionDescriptor): OrderedP
     const plan = hson_data_value(admit_data_input(record.eventArgs));
     read_event_argument_plan(listener.event, plan);
     fields.push(["eventArgs", plan]);
+  }
+  if (record.eventOutcomes !== undefined) {
+    const plan = hson_data_value(admit_data_input(record.eventOutcomes));
+    read_event_outcomes(plan, descriptor.kind);
+    fields.push(["eventOutcomes", plan]);
   }
   return ordered_projected_object(fields);
 }

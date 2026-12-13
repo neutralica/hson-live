@@ -20,13 +20,18 @@ import {
 import {
   hson_data_from_value,
   hson_data_value,
+  type HsonDataValue,
 } from "../data/hson-data.js";
 import { emit_ordered_json } from "../../core/exact-data-codec.js";
 import { extract_event_arguments, read_event_argument_plan } from "../../internal/event-argument-plan.js";
+import { observe_event_invocation, type EventOutcomeScope } from "../../internal/event-outcomes.js";
+import { event_outcome_arguments, read_event_outcomes, type EventOutcomePlan } from "../../internal/event-outcome-plan.js";
+import type { LocusClientActionResult } from "../../types/locus.protocol.types.js";
+import { read_ordered_interaction_timing } from "../../internal/event-timing.js";
 import type { LiveMap, LiveMapStagedWriter } from "../../types/livemap.types.js";
 import type { LiveTree } from "../livetree/livetree.js";
 import type { ListenerSub } from "../../types/listen.types.js";
-import { install_livetree_listener, resolve_livetree_listener_targets_internal, realized_document_for_listener, is_document_listener_binding, type NativeListenerSubject } from "../livetree/managers/listener-builder.js";
+import { install_livetree_listener, resolve_livetree_listener_targets_internal, realized_document_for_listener, is_document_listener_binding, type DispatchCapturedEvent, type NativeListenerSubject, type ObserveListenerRetirement } from "../livetree/managers/listener-builder.js";
 import type {
   InteractionActivationOptions,
   InteractionDescriptor,
@@ -70,6 +75,10 @@ type UnresolvedBehavior = Readonly<{
 }>;
 type DefaultFailureReporter = (failure: InteractionFailure, duringExtraction: boolean) => void;
 type RuntimeDescriptor = ReturnType<typeof interaction_descriptor>;
+/** The explicit Echo continuation returns the verified original attempt. @internal */
+export type DispatchHostedEvent = (key: string, data: HsonDataValue | undefined) =>
+  Readonly<{ waiting: boolean; reply: Promise<LocusClientActionResult> }> | undefined;
+
 /** @internal */
 export type DocumentEventRealization = Readonly<{
   qualify: (assertCurrent: () => void, accepted?: readonly OrderedProjectedValue[]) => void;
@@ -90,6 +99,7 @@ type ActivationSnapshot = Readonly<{
   fixedReceiving?: Readonly<{ subject: AttachedTreeSubject; canInvoke: () => boolean }>;
   observeRealizations?: (reconcile: () => void) => () => void;
   dispatch: InteractionActivationOptions["dispatch"];
+  dispatchHosted?: DispatchHostedEvent;
   onFailure: InteractionActivationOptions["onFailure"];
 }>;
 
@@ -156,9 +166,10 @@ export function activate_interactions(options: InteractionActivationOptions): ()
 export function activate_document_interactions_internal(
   options: InteractionActivationOptions, currentTree: () => LiveTree, reportDefault?: DefaultFailureReporter,
   canInvoke?: () => boolean, captureRealization?: (realization: DocumentEventRealization) => void,
+  dispatchHosted?: DispatchHostedEvent, canObserve?: () => boolean,
 ): () => void {
-  return activate_event_bindings(snapshot_activation(options, currentTree), reportDefault, canInvoke, captureRealization,
-    attached_subject_for_tree(options.tree) !== undefined, true);
+  return activate_event_bindings(snapshot_activation(options, currentTree, dispatchHosted), reportDefault, canInvoke, captureRealization,
+    attached_subject_for_tree(options.tree) !== undefined, true, canObserve);
 }
 
 /** @internal */
@@ -187,7 +198,7 @@ export function activate_receiving_document_interactions(
 function activate_event_bindings(
   activation: ActivationSnapshot, reportDefault?: DefaultFailureReporter,
   canInvoke?: () => boolean, captureRealization?: (realization: DocumentEventRealization) => void,
-  consequenceDriven = false, recheckIntent = false,
+  consequenceDriven = false, recheckIntent = false, canObserve?: () => boolean,
 ): () => void {
   const aggregate = activation.aggregate;
   const library = aggregate.libraryBindings().find(binding => binding.name === activation.document);
@@ -372,13 +383,13 @@ function activate_event_bindings(
             }
             const plan = descriptor.eventArgs === undefined ? undefined
               : read_event_argument_plan(descriptor.listener.event, hson_data_value(descriptor.eventArgs));
-            const mayInvoke = () => isCurrent() && canInvoke?.() !== false && !state.retired
+            const ownsObservation = () => isCurrent() && !state.retired
               && (canInvoke === undefined || records.get(descriptor.id)?.state === state);
-            const handler = (event: Event, consumeOnce: () => void): void => {
-              if (!mayInvoke()) return;
+            const mayInvoke = () => ownsObservation() && canInvoke?.() !== false;
+            const hasCurrentSubject = (): boolean => {
               if (recheckIntent) {
-                // Resolve current canonical intent, including maintained paths after
-                // movement. A transition must never fall back to an obsolete handle.
+                // Resolve canonical intent, including maintained paths after movement.
+                // Delayed work checks identity again before acting on its capture.
                 try {
                   const currentEntry = descriptor_array(installed_descriptors(aggregate.systemRoot(system)))
                     .find(candidate => descriptor_id(candidate) === descriptor.id);
@@ -386,37 +397,92 @@ function activate_event_bindings(
                   const current = currentDescriptor === undefined
                     || descriptor_fingerprint(currentDescriptor) !== fingerprint
                     ? undefined : activation.resolveSubject(currentDescriptor);
-                  if (current === undefined || native_subject_identity(current) !== native_subject_identity(subject)) return;
-                } catch (cause) { report(descriptor, "subject-resolution", cause); return; }
-              } else if (is_document_listener_binding(subject)) {
-                try {
-                  if (activation.resolveSubject(descriptor) !== subject) return;
-                } catch (cause) { report(descriptor, "subject-resolution", cause); return; }
+                  return current !== undefined && native_subject_identity(current) === native_subject_identity(subject);
+                } catch (cause) { report(descriptor, "subject-resolution", cause); return false; }
               }
-              let data;
-              try { data = plan === undefined ? captured : extract_event_arguments(plan, event); }
-              catch (cause) {
-                if (mayInvoke()) consumeOnce();
-                report(descriptor, descriptor.kind === "browser" ? "browser-invocation" : "locus-invocation", cause, true);
+              if (is_document_listener_binding(subject)) {
+                try { return activation.resolveSubject(descriptor) === subject; }
+                catch (cause) { report(descriptor, "subject-resolution", cause); return false; }
+              }
+              return true;
+            };
+            const reactions = new Map<EventOutcomeScope["status"], Readonly<{
+              plan: EventOutcomePlan;
+              action: NonNullable<ReturnType<typeof resolve_livemap_action_internal>>;
+            }>>();
+            const dispatchHosted = activation.dispatchHosted;
+            if (descriptor.eventOutcomes !== undefined) {
+              if (invoke === undefined && dispatchHosted === undefined) {
+                report(descriptor, "locus-capability-resolution", new Error("Hosted Event outcomes require a continuation that observes Action settlement."));
+              } else {
+                for (const plan of read_event_outcomes(hson_data_value(descriptor.eventOutcomes))) {
+                  const action = activation.localAction?.(plan.key);
+                  if (action === undefined) report(descriptor, "browser-capability-resolution",
+                    new Error(`No local Action ${JSON.stringify(plan.key)} is registered for the Event's ${plan.name} outcome.`));
+                  else reactions.set(plan.name, { plan, action });
+                }
+              }
+            }
+            const sourceFor = (event?: Event) => {
+              if ("kind" in subject && subject.kind === "mounted-element") return undefined;
+              return is_document_listener_binding(subject)
+                ? { subjectKind: "document" as const, subject: activation.documentActionSubject!, ...(event === undefined ? {} : { event }) }
+                : { subject, ...(event === undefined ? {} : { event }) };
+            };
+            const deliver = (scope: EventOutcomeScope): void => {
+              if (!ownsObservation() || (canObserve ?? canInvoke)?.() === false || !hasCurrentSubject()) return;
+              const reaction = reactions.get(scope.status);
+              const source = sourceFor();
+              if (reaction === undefined || source === undefined) return;
+              const failure = (cause: unknown) => report(descriptor, "browser-invocation", cause);
+              try {
+                const data = event_outcome_arguments(reaction.plan, scope);
+                void reaction.action(data, { ...source, onFailure: failure }).catch(failure);
+              } catch (cause) { failure(cause); }
+            };
+            const primaryFailure = (cause: unknown) => report(descriptor, invoke === undefined ? "locus-invocation" : "browser-invocation", cause);
+            const invokeCaptured = (data: HsonDataValue | undefined, event: Event | undefined,
+              observeRetirement: ObserveListenerRetirement): void => {
+              const observation = reactions.size === 0 ? undefined : observe_event_invocation(observeRetirement, deliver, primaryFailure);
+              if (invoke !== undefined) {
+                const source = sourceFor(event);
+                if (source === undefined) { observation?.cancel(); return; }
+                const result = invoke(data, { ...source, onFailure: primaryFailure,
+                  onInvoke: observation?.onInvoke, onPending: observation?.onPending });
+                if (observation !== undefined) observation.follow(result);
+                else void result.catch(primaryFailure);
                 return;
               }
-              if (!mayInvoke()) return;
-              consumeOnce();
-              if (invoke !== undefined) {
-                if ("kind" in subject && subject.kind === "mounted-element") return;
-                const source = is_document_listener_binding(subject)
-                  ? { subjectKind: "document" as const, subject: activation.documentActionSubject!, event }
-                  : { subject, event };
-                void invoke(data, { ...source, onFailure: cause => report(descriptor, "browser-invocation", cause) });
+              if (dispatchHosted !== undefined && observation !== undefined) {
+                try {
+                  const attempt = dispatchHosted(descriptor.key, data);
+                  if (attempt === undefined) { observation.cancel(); return; }
+                  observation.onInvoke(data);
+                  if (attempt.waiting) observation.onPending();
+                  follow_hosted_event(attempt.reply, observation);
+                } catch (cause) {
+                  observation.onInvoke(data);
+                  observation.diagnose(cause);
+                  observation.settle("fail");
+                }
                 return;
               }
               const dispatch = activation.dispatch;
               if (dispatch === undefined) return;
-              try {
-                Promise.resolve(dispatch(descriptor.key, data)).catch((cause) => {
-                  report(descriptor, "locus-invocation", cause);
-                });
-              } catch (cause) { report(descriptor, "locus-invocation", cause); }
+              try { void Promise.resolve(dispatch(descriptor.key, data)).catch(primaryFailure); }
+              catch (cause) { primaryFailure(cause); }
+            };
+            const handler = (event: Event, consumeOnce: () => void, _observeRetirement: ObserveListenerRetirement,
+              dispatchCaptured: DispatchCapturedEvent): void => {
+              if (!mayInvoke() || !hasCurrentSubject()) return;
+              let data;
+              try { data = plan === undefined ? captured : extract_event_arguments(plan, event); }
+              catch (cause) {
+                if (descriptor.listener.timing === undefined && mayInvoke()) consumeOnce();
+                report(descriptor, descriptor.kind === "browser" ? "browser-invocation" : "locus-invocation", cause, true);
+                return;
+              }
+              if (mayInvoke()) dispatchCaptured(data, invokeCaptured);
             };
             // Hosted reporting handles this warning without exposing the native tree.
             const listener = reportDefault !== undefined && descriptor.listener.missingTarget === "warn"
@@ -426,7 +492,9 @@ function activate_event_bindings(
               isCurrent: () => !state.retired && isCurrent(),
               onNativeOnce: () => { state.consumed = true; },
               onRollbackIncomplete: () => { incompleteRollback = true; },
-              ...(canInvoke === undefined ? {} : { canInvoke: mayInvoke }),
+              ...(listener.timing?.kind === "debounce" ? { canInvokeDeferred: hasCurrentSubject } : {}),
+              canObserve,
+              ...(canInvoke === undefined && listener.timing === undefined ? {} : { canInvoke: mayInvoke }),
             });
             let target: EventTarget | undefined;
             try {
@@ -559,7 +627,8 @@ function activate_event_bindings(
   return dispose;
 }
 
-function snapshot_activation(options: InteractionActivationOptions, currentTree?: () => LiveTree): ActivationSnapshot {
+function snapshot_activation(options: InteractionActivationOptions, currentTree?: () => LiveTree,
+  dispatchHosted?: DispatchHostedEvent): ActivationSnapshot {
   const map = options.map;
   const tree = options.tree;
   const documentNames = internal_livemap_aggregate_authority(map).hostedRegistry().libraries
@@ -607,7 +676,7 @@ function snapshot_activation(options: InteractionActivationOptions, currentTree?
   };
   return Object.freeze({
     aggregate, document, documentHandle, documentActionSubject: documentHandle, fixedReceiving,
-    get documentBinding() { return documentBinding(); }, dispatch, onFailure,
+    get documentBinding() { return documentBinding(); }, dispatch, dispatchHosted, onFailure,
     localAction: (key: string) => resolve_livemap_action_internal(map, key),
     observeRealizations: (reconcile: () => void) => observe_livetree_realizations_internal(getTree(), reconcile),
     resolveSubject(descriptor: InteractionDescriptor): NativeListenerSubject | undefined {
@@ -672,8 +741,10 @@ function read_descriptor(entry: OrderedProjectedObject): RuntimeDescriptor {
   const input = member(entry, kind === "browser" ? "args" : "payload");
   const data = input === undefined ? undefined : hson_data_from_value(input);
   const plan = member(entry, "eventArgs");
+  const outcomes = member(entry, "eventOutcomes");
   return Object.freeze(interaction_descriptor(base.id, base.subject, base.listener, kind, base.key, data,
-    plan === undefined ? undefined : hson_data_from_value(plan)));
+    plan === undefined ? undefined : hson_data_from_value(plan),
+    outcomes === undefined ? undefined : hson_data_from_value(outcomes)));
 }
 
 function read_subject(value: OrderedProjectedObject): InteractionSubject {
@@ -684,6 +755,7 @@ function read_subject(value: OrderedProjectedObject): InteractionSubject {
 }
 
 function read_listener(value: OrderedProjectedObject): InteractionListener {
+  const timing = member(value, "timing");
   return Object.freeze({
     event: require_string(member(value, "event")),
     target: require_listener_target(member(value, "target")),
@@ -694,6 +766,7 @@ function read_listener(value: OrderedProjectedObject): InteractionListener {
     preventDefault: require_boolean(member(value, "preventDefault")),
     stopPropagation: require_boolean(member(value, "stopPropagation")),
     stopImmediatePropagation: require_boolean(member(value, "stopImmediatePropagation")),
+    ...(timing === undefined ? {} : { timing: read_ordered_interaction_timing(timing) }),
   });
 }
 
@@ -743,10 +816,26 @@ function descriptor_fingerprint(descriptor: RuntimeDescriptor): string {
   }
   // read_descriptor fixes listener field order. Its Data carriers are already
   // admitted; fingerprinting must not repeat public admission or plan decoding.
-  fields.push(["listener", ordered_projected_object(Object.entries(descriptor.listener))],
+  fields.push(["listener", ordered_projected_object(Object.entries(descriptor.listener).map(([name, value]) =>
+    [name, typeof value === "object" ? ordered_projected_object(Object.entries(value)) : value]))],
     ["kind", descriptor.kind], ["key", descriptor.key]);
   const input = descriptor.kind === "browser" ? descriptor.args : descriptor.payload;
   if (input !== undefined) fields.push([descriptor.kind === "browser" ? "args" : "payload", hson_data_value(input)]);
   if (descriptor.eventArgs !== undefined) fields.push(["eventArgs", hson_data_value(descriptor.eventArgs)]);
+  if (descriptor.eventOutcomes !== undefined) fields.push(["eventOutcomes", hson_data_value(descriptor.eventOutcomes)]);
   return emit_ordered_json(ordered_projected_object(fields));
+}
+
+function follow_hosted_event(reply: Promise<LocusClientActionResult>,
+  observation: NonNullable<ReturnType<typeof observe_event_invocation>>): void {
+  void reply.then(outcome => {
+    if (outcome.type === "ack") { observation.settle("ok", outcome.result); return; }
+    observation.diagnose(Object.assign(new Error(outcome.error.message, { cause: outcome.error }),
+      { code: outcome.error.code }));
+    observation.settle(outcome.error.code === "LOCUS_ACTION_OUTCOME_NORMALIZATION_FAILED" ? "unk" : "fail");
+  }, (cause: unknown) => {
+    observation.diagnose(cause);
+    const known = cause instanceof Error && "delivery" in cause && cause.delivery === "not-submitted";
+    observation.settle(known ? "fail" : "unk");
+  });
 }

@@ -2,6 +2,12 @@ import type { HsonDataInput } from "../api/data/hson-data.js";
 import type { LiveMapDocumentPathInput } from "./livemap.types.js";
 import type { DocumentCallbackListener, DocumentLibraryCallbackListener } from "./native-listener.types.js";
 
+/** Client-side occurrence handling for an authored Event. */
+export type InteractionTiming = Readonly<{
+  kind: "debounce" | "throttle";
+  milliseconds: number;
+}>;
+
 /** Complete normalized portable semantics of one LiveTree listener registration. */
 export type InteractionListener = Readonly<{
   event: string;
@@ -13,6 +19,7 @@ export type InteractionListener = Readonly<{
   preventDefault: boolean;
   stopPropagation: boolean;
   stopImmediatePropagation: boolean;
+  timing?: InteractionTiming;
 }>;
 
 type InteractionDataInput = HsonDataInput;
@@ -37,6 +44,8 @@ export type BrowserInteractionDescriptor = Readonly<{
   args?: InteractionDataInput | undefined;
   /** Portable authored argument plan. @internal */
   eventArgs?: InteractionDataInput | undefined;
+  /** Portable authored local outcome plan. @internal */
+  eventOutcomes?: InteractionDataInput | undefined;
 }>;
 
 export type LocusInteractionDescriptor = Readonly<{
@@ -48,6 +57,8 @@ export type LocusInteractionDescriptor = Readonly<{
   payload?: InteractionDataInput | undefined;
   /** Portable authored argument plan. @internal */
   eventArgs?: InteractionDataInput | undefined;
+  /** Portable authored local outcome plan. @internal */
+  eventOutcomes?: InteractionDataInput | undefined;
 }>;
 
 export type InteractionDescriptor = BrowserInteractionDescriptor | LocusInteractionDescriptor;

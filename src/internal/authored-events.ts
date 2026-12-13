@@ -14,6 +14,7 @@ import { decode_part_string_sigils } from "./part-scalar-source.js";
 import type { Primitive } from "../core/types.js";
 import { AUTHORED_EVENT_NAMES, is_event_argument_value, native_event_family, native_event_paths, native_event_scalar_qualifier, read_native_event_lookup,
   type DeferredEventArgument, type EventArgumentQualifier } from "./event-argument-plan.js";
+import { event_outcome_root } from "./event-outcomes.js";
 import { scan_formdata_operation } from "./event-operation-source.js";
 
 const AUTHORED_EVENT_SELECTORS = [...AUTHORED_EVENT_NAMES.keys()].join(", ");
@@ -40,8 +41,6 @@ type AuthoredInvocation = Readonly<{
 }>;
 type AuthoredEventOutcome = AuthoredInvocation & Readonly<{
   name: AuthoredEventOutcomeName;
-  start: Position;
-  nameEnd: Position;
 }>;
 export type AuthoredEvent = AuthoredInvocation & Readonly<{
   listener: InteractionListener;
@@ -56,10 +55,9 @@ function action_destination(raw: string, actionStart: Position): Omit<AuthoredIn
 /** Parse one declaration and bind native lookups, leaving Part references unresolved. */
 export function parse_authored_event(source: string, operation = "Authored event declaration"): AuthoredEvent {
   if (typeof source !== "string") throw new TypeError(`${operation} requires Hson source text.`);
-  const { start, flags, args, action, outcomes } = tokenize_authored_event(source);
+  const { start, flags, args, action, timing, outcomes } = tokenize_authored_event(source);
   let eventPosition: Position | undefined;
   let event: string | undefined;
-  let destination: Pick<AuthoredEvent, "kind" | "key" | "actionStart"> | undefined;
   let placement: Position | undefined;
   const fail = (message: string, position: Position, first?: Position): never =>
     _throw_transform_err(message, operation, undefined, undefined, {
@@ -72,49 +70,50 @@ export function parse_authored_event(source: string, operation = "Authored event
       placement = position;
     }
     if (AUTHORED_EVENT_FLAGS.has(flag)) continue;
-    if (flag.startsWith("on:")) {
-      if (eventPosition !== undefined) fail("An authored event requires exactly one on: selector.", position, eventPosition);
-      eventPosition = position;
-      event = AUTHORED_EVENT_NAMES.get(flag);
-      if (event === undefined) fail(`Unsupported Event selector ${JSON.stringify(flag)}. Use ${AUTHORED_EVENT_SELECTORS}.`, position);
-    } else {
-      if (destination !== undefined) fail("Choose exactly one host: or local: action.", position, destination.actionStart);
-      const key = flag.slice(flag.indexOf(":") + 1);
-      if (key.length === 0) fail("Expected an action name after host: or local:.", position);
-      destination = action_destination(flag, position);
-    }
+    if (eventPosition !== undefined) fail("An authored event requires exactly one on: selector.", position, eventPosition);
+    eventPosition = position;
+    event = AUTHORED_EVENT_NAMES.get(flag);
+    if (event === undefined) fail(`Unsupported Event selector ${JSON.stringify(flag)}. Use ${AUTHORED_EVENT_SELECTORS}.`, position);
   }
-  if (action !== undefined) destination = action_destination(action.raw, action.start);
-  if (event === undefined || destination === undefined) {
-    return fail(`An authored event requires one of ${AUTHORED_EVENT_SELECTORS} and one host: or local: action.`, args[0]?.header ?? start);
+  if (event === undefined || action === undefined) {
+    return fail(`An authored event requires one of ${AUTHORED_EVENT_SELECTORS} and one braced {host:KEY} or {local:KEY} Action reference.`, args[0]?.header ?? start);
   }
-  if (destination.kind !== "browser" && outcomes[0] !== undefined) {
-    fail("Event outcomes currently require a local primary Action.", outcomes[0].start);
+  const destination = action_destination(action.raw, action.start);
+  const uncertainty = outcomes.find(outcome => outcome.name === "unk");
+  if (destination.kind === "browser" && uncertainty !== undefined) {
+    return fail("The unk Event outcome requires a hosted primary Action.", uncertainty.start);
   }
   return { ...destination, listener: { ...DOCUMENT_CLICK_LISTENER, event,
     target: flags.has("document") ? "document" : flags.has("window") ? "window" : "element",
     once: flags.has("once"), capture: flags.has("capture"), passive: flags.has("passive"),
     preventDefault: flags.has("preventDefault"), stopPropagation: flags.has("stopProp"),
-    stopImmediatePropagation: flags.has("stopImmediateProp") },
+    stopImmediatePropagation: flags.has("stopImmediateProp"), ...(timing === undefined ? {} : { timing }) },
     args: args.map(arg => bind_event_argument(event, read_event_argument(arg, operation), operation)),
     outcomes: outcomes.map(outcome => ({
-      ...action_destination(outcome.action.raw, outcome.action.start), name: outcome.name, start: outcome.start,
-      nameEnd: outcome.nameEnd,
+      ...action_destination(outcome.action.raw, outcome.action.start), name: outcome.name,
       args: outcome.args.map(argument => {
         const arg = read_event_argument(argument, operation);
-        const reference = event_argument_references(arg)[0];
-        return reference === undefined ? arg : fail_event_reference("Outcome arguments currently require literal values.", reference, operation);
+        if (arg.operand.kind === "native") {
+          return fail_event_reference("An Event outcome has no active native Event operands.", arg.operand.site, operation);
+        }
+        for (const site of event_argument_references(arg)) {
+          const root = event_outcome_root(site.reference);
+          if (root === undefined) continue;
+          if (arg.operand.kind !== "reference") {
+            return fail_event_reference("A contextual outcome reference must occupy the whole argument.", site, operation);
+          }
+          if (root === "result" && outcome.name !== "ok") {
+            return fail_event_reference("The result binding is available only in an ok outcome.", site, operation);
+          }
+          const [property, extra] = site.reference.path;
+          if (root === "settlement" && site.reference.path.length !== 0 && (property !== "status" || extra !== undefined)) {
+            return fail_event_reference("The settlement binding exposes only status.", site, operation);
+          }
+        }
+        return arg;
       }),
     })),
   };
-}
-
-export function reject_portable_event_outcomes(event: AuthoredEvent, operation: string): void {
-  const outcome = event.outcomes[0];
-  if (outcome !== undefined) _throw_transform_err("Event outcomes currently require LiveTree.listen.event().",
-    operation, undefined, undefined, { code: "HSON_EVENT_DECLARATION_INVALID", stage: "source-admission",
-      source: event_source_position(outcome.start),
-      related: [{ role: "value-end", source: event_source_position(outcome.nameEnd) }] });
 }
 
 export function missing_native_event_binding(reference: PartReference): string | undefined {

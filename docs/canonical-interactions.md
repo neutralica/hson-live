@@ -105,21 +105,23 @@ const map = hsonLiveMap.create({
   page: {
     document: "<main/>",
     events: {
-      shortcut: '<hson:event on:key:down local:SHORTCUT pressed:str=^{key.key}>',
+      shortcut: '<hson:event on:key:down pressed:str=^{key.key} {local:SHORTCUT}>',
     },
   },
 });
 const page = map.doc.must("page");
-const id = page.listen.event('<hson:event on:click window local:CLOSE>');
+const id = page.listen.event('<hson:event on:click window {local:CLOSE}>');
 ```
 
 Each named declaration creates one Document-owned Descriptor with ID `document-event/<library>/<eventName>`. Existing ID collisions reject the entire admission. No element `event:name` attachment or implicit Part scope is required. Part-local and incoming references reject with source diagnostics; literal Data and supported event-time native lookups use the existing Event parser. Explicit `window` selects the realization's Window. Part Events retain their existing attachment and lexical behavior.
 
 The source record is construction input only. Ordinary root edits and restore do not regenerate declarations. Supported public local Library-add replay carries `interactionAdds`, so local replay, snapshots, initializers, and Locus saves preserve the accepted canonical relationships.
 
+Inline outcomes keep their ordered local Action plans in the canonical Descriptor. Local realization resolves those Action keys in the same Action environment as other browser Actions. Explicit hosted continuation can supply local Actions through its existing interaction registration. Its authorized projection includes literal arguments and invocation lookups. An outcome that uses a captured Part binding stays within the local capture. The automatic hosted receivers continue to project and run the authorized primary Event, including client-side timing, while withholding secondary plans. The Node host reports withheld local Actions through its existing authority-side omission diagnostic.
+
 ### Authored Event arguments
 
-Authored Events use named arguments of the form `name:type=value`. For example, `<hson:event on:click host:deck.advance step:num="3" title:str="Next" settings:data={<speed 5>}>` sends an ordered Data object with `step`, `title`, and `settings`. A field spelled `input:data` has the name `input`, and its value stays nested under that name.
+Authored Events use named arguments of the form `name:type=value`. For example, `<hson:event on:click step:num="3" title:str="Next" settings:data={<speed 5>} {host:deck.advance}>` sends an ordered Data object with `step`, `title`, and `settings`. A field spelled `input:data` has the name `input`, and its value stays nested under that name.
 
 Use `str` for strings, `num` for finite numbers, `bool` for booleans, `arr` for arrays, and `data` for any admissible Hson Data. Arrays require admissible Data contents; there is no element-type annotation. Numeric literals are double-quoted finite JSON numbers and preserve signed zero. Boolean literals can use `ready:bool="false"` or `ready:bool={false}`; array literals use `tags:arr={["one","two"]}`. In Parts, whole `%{incoming}` and `^{local}` references preserve the resolved value, and a quoted `str` can interpolate primitive Part values. Each attachment resolves in its own occurrence scope. An absent optional Part operand omits its field. A declaration with zero arguments supplies `undefined`. A declaration whose optional fields are all absent supplies an empty object.
 
@@ -157,7 +159,7 @@ A Document Library can delegate changes from its controls.
 const page = {
   document: '<main <input name="title"/> <textarea name="notes"/>/>',
   events: {
-    edit: '<hson:event on:change local:EDIT name:str=^{change.target.name} value:str=^{change.target.value}>',
+    edit: '<hson:event on:change name:str=^{change.target.name} value:str=^{change.target.value} {local:EDIT}>',
   },
 };
 ```
@@ -167,14 +169,18 @@ Each occurrence supplies the control's name and current value. The local Action 
 Native submission and FormData use the same declaration and listener machinery:
 
 ```hson
-<hson:event on:submit local:HANDLE_SUBMIT
+<hson:event on:submit
   formId:str=^{submit.target.id}
-  buttonName:str=^{submit.submitter.name}>
-<hson:event on:formdata host:SAVE_PROFILE
+  buttonName:str=^{submit.submitter.name}
+  {local:HANDLE_SUBMIT}
+>
+<hson:event on:formdata
   email:str=^{formdata:get("email")}
   interests:arr=^{formdata:getAll("interest")}
   agreed:bool=^{formdata:has("agree")}
-  formId:str=^{formdata.target.id}>
+  formId:str=^{formdata.target.id}
+  {host:SAVE_PROFILE}
+>
 ```
 
 `submit` denotes a native `SubmitEvent`. Native `requestSubmit()` performs constraint validation and can dispatch it; `form.submit()` bypasses the submit event. Cancellation requires an explicit `preventDefault` flag or native listener behavior. HSON never constructs FormData during submit, and `submit.formData` is unsupported. A native `submitter` can be null. Traversing it, including `submit.submitter.name?`, reports an inapplicable traversal; `?` does not introduce optional native traversal.
@@ -192,8 +198,8 @@ The browser owns event count, ordering, cancellation, propagation, and composed 
 The selected family establishes its root within the Event declaration. A visible Part local or iterator alias with that name conflicts at the attachment. The same name can be used as an ordinary local outside that Event scope. Incoming `%{...}` placeholders use their usual Part bindings. `part:optional` continues to depend on composition-time references.
 
 ```hson
-<hson:event on:pointer:move host:deck.move x:num=^{pointer.clientX} slide:data=^{currentSlide} y:num=^{pointer.clientY}>
-<hson:event on:key:down local:SHORTCUT pressed:str=^{key.key} code:str=^{key.code} repeat:data=^{key.repeat}>
+<hson:event on:pointer:move x:num=^{pointer.clientX} slide:data=^{currentSlide} y:num=^{pointer.clientY} {host:deck.move}>
+<hson:event on:key:down pressed:str=^{key.key} code:str=^{key.code} repeat:data=^{key.repeat} {local:SHORTCUT}>
 ```
 
 For a declaration containing a native lookup, the internal `eventArgs` field holds one ordered plan. Its entries are `[name, type, capturedValue]` for a resolved field, `[name, type]` for a capture omitted during composition, `[name, type, family, property]` for a pointer or key lookup, and `[name, type, family, "target", property]` for an input, change, submit, or formdata lookup. Submit also supports `[name, type, "submit", "submitter", property]`.

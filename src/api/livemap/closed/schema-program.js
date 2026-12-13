@@ -3,7 +3,7 @@ import {evaluate_canonical_document_schema,evaluate_canonical_projected_schema} 
 import {assert_canonical_hson_data_value} from "../../../core/projected-value-graph.js";
 
 export const DOCUMENT_DEFINITION="34bca931cddaad9f438444e4589345295ca52ce3a34d5a17adcdf4399cc7e6b0";
-export const INTERACTION_DEFINITION="6d15e9fb38135f5a93c15e628ab2da75380a22771f45da6d24d02dbceb172438";
+export const INTERACTION_DEFINITION="743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d";
 export function programDigest(term) { return sha256_sync(JSON.stringify(["P14-C-rules/1",term])); }
 function demand(result) {
   if (!result.ok) {

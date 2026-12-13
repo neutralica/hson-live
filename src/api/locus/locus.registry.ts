@@ -135,9 +135,7 @@ export function create_registry_locus_internal<
     if (disposed || authority.sessions.key(sessionId) !== key) throw new LocusProjectionUnavailableError();
     const effective = authority.sessions.projection(sessionId);
     if (effective === undefined) throw new LocusProjectionUnavailableError();
-    const ordinary = authority.ordinary_scope(sessionId);
-    const projected = capture_selected_authority_projection_snapshot(map, effective, true,
-      ordinary === undefined ? undefined : ordinary_event_projection(ordinary));
+    const projected = capture_selected_authority_projection_snapshot(map, effective, true, authority.event_projection(sessionId));
     const result = consume(projected, effective);
     // Synchronous revocation observers can fence capture or rendering while it is built.
     if (authority.sessions.key(sessionId) !== key || authority.sessions.projection(sessionId) !== effective) throw new LocusProjectionUnavailableError();

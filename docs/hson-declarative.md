@@ -260,21 +260,37 @@ An Event declaration names an occurrence, an execution destination, arguments, a
 
 The Action reference is the value of the `hson:event` member. Write `{local:KEY}` or `{host:KEY}` after the selector, listener flags, and outgoing arguments. The braces are contextual and hold one destination. A key containing additional colons retains those colons.
 
-During migration, existing declarations with one bare destination still work. Move the entire bare destination after the last primary argument and listener flag, then enclose it in braces. Keep argument order and move any attached comment with the destination. The same declaration cannot mix bare and braced destinations.
+To migrate older source, move the destination after the last primary argument and listener flag and enclose it in braces. Keep argument order and move any attached comment with the destination.
 
-On a standalone LiveTree listener, a local primary Action can select one local terminal Action:
+Write a local Action as a sibling member to react to the primary invocation:
 
 ```hson
-<hson:event on:click
-  {local:SAVE}
-  ok message:str="Saved" {local:SHOW_SUCCESS}
+<hson:event on:input
+  name:str=^{input.target.name}
+  value:str=^{input.target.value}
+  {host:FORM_INPUT}
+  pend {local:SHOW_WAITING}
+  ok
+    name:str=^{args.name}
+    message:str=^{result.message}
+    {local:SHOW_SUCCESS}
   fail {local:SHOW_ERROR}
+  unk {local:SHOW_UNCERTAIN}
 >
 ```
 
-Each terminal member declares its own arguments before its Action reference. Use literal values for those arguments. An empty argument list passes no input. The secondary Action receives the listener's HSON subject without retaining the native Event. `ok` follows successful settlement of the primary, including a successful return without a value. `fail` follows an entered handler that throws, rejects, or returns inadmissible Data. Argument extraction and validation failures use diagnostics. A failing secondary Action has its own diagnostic.
+Each outcome may appear once and supplies its own explicit arguments. Use a whole contextual lookup for a forwarded value. `args` selects from the primary invocation's immutable captured arguments, `result` selects the admitted result in `ok`, and `settlement.status` gives the observed outcome name. Append `?` inside the reference to omit a missing value. A required missing value diagnoses the secondary invocation. The three names are contextual within outcome arguments. At Part attachments a visible lexical binding that conflicts with an outcome reference receives a diagnostic. Other lexical values are captured at composition. An outcome Action receives the HSON subject and no native Event.
 
-Overlapping invocations settle independently. Native `once` allows the consumed occurrence to deliver its outcome. Explicit release and terminal disposal end outstanding outcome delivery. Terminal members require `LiveTree.listen.event()` or its selection form. Parts, Document-owned declarations, hosted primaries, `pend`, and `unk` currently receive admission diagnostics.
+| Outcome | Observed state |
+| --- | --- |
+| `pend` | Client-side waiting. A local handler returning a Promise or thenable starts waiting after the call returns. An immediate value or synchronous failure skips this phase. Hosted waiting starts when Echo begins waiting for the original request. |
+| `ok` | Established success, including a successful return without a value. |
+| `fail` | Established unsuccessful settlement, including a rejected invocation. |
+| `unk` | The client cannot establish disposition of a hosted Action. This ends that invocation's observation, including when recovery later establishes the result. |
+
+Overlapping invocations settle independently. Consuming `once` allows that call's outcomes to finish. Explicit release or terminal disposal closes outstanding observations. Extraction, registration, and secondary Action errors use diagnostics distinct from primary settlement.
+
+Use local outcomes with LiveTree, with local Document and Part attachments, or with a hosted continuation that registers the secondary local Actions on its client map. Ordinary hosted delivery keeps the authorized primary and its existing native effects. Its projection omits secondary plans. Explicit hosted projection also omits reactions requiring private captured Part operands.
 
 ### 7.1 Definition and attachment
 
@@ -328,7 +344,7 @@ The native target identifies the occurrence’s browser-visible origin. It may b
 
 Listener placement is separate. An element-owned Event normally installs on its element; `document` or `window` changes installation while retaining the element owner. A Document Library-owned Event normally installs on its realized native Document. The two placement flags are mutually exclusive.
 
-HSON does not introduce authored `currentTarget` or `self` lookup conventions. Local Action contexts retain the original native Event and the applicable HSON subject. Document-owned local invocations identify their Library subject explicitly; direct Action triggers do not manufacture an Event subject.
+Local Action contexts receive the applicable HSON subject. An immediate native invocation also receives its Event. A delayed invocation or an outcome receives only the subject. Document-owned local invocations identify their Library explicitly. Direct Action triggers use their existing registry context.
 
 ### 7.4 Native controls and lifetime
 
@@ -337,6 +353,24 @@ Implemented bare flags are `once`, `capture`, `passive`, `preventDefault`, `stop
 Native controls run at their established synchronous dispatch point. Hosted completion does not reverse cancellation. A native `once` registration is consumed by delivery, not successful Action settlement. Reversible detach is not terminal destruction, and listener disposal does not retract an already-running Action.
 
 Structurally ambiguous placement rejects. Valid but ineffective native combinations, such as passive cancellation, are not prohibited by an additional design-policy validator. Optional warnings require appropriate user control; they are not a second admission rule.
+
+### 7.5 Timing attributes
+
+Use one timing attribute in the primary header. Durations are positive whole milliseconds, up to 2,147,483,647.
+
+```hson
+<hson:event on:input debounce="250"
+  value:str=^{input.target.value}
+  {host:SEARCH}
+>
+<hson:event on:pointer:move throttle="16"
+  x:num=^{pointer.clientX}
+  y:num=^{pointer.clientY}
+  {local:UPDATE_POSITION}
+>
+```
+
+Debounce sends the latest valid captured arguments when the quiet period elapses. Throttle sends the leading occurrence and suppresses subsequent occurrences during its interval. Each attachment owns its own state. Listener modifiers run during native delivery, and the operands for a selected occurrence are read synchronously. With timing and `once`, the selected dispatch consumes the listener before the Action can reenter. Teardown cancels deferred work. Suppression creates no Action invocation or outcomes. Authority-side rate limits remain the application's responsibility.
 
 ## 8. Bounded operations without a general expression language
 
@@ -411,11 +445,10 @@ Illustrative future Event syntax:
 ```hson
 <hson:event
   on:submit
-  local:HANDLE_SUBMIT
-
   str:id=^{submit.target.id}
   formId:str=^{id}
   elementId:str="^{id}-button"
+  {local:HANDLE_SUBMIT}
 >
 ```
 

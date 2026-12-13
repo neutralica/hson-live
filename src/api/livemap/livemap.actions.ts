@@ -16,8 +16,8 @@ export function make_livemap_actions(map: LiveMap): InteractionLocalBehaviors {
   const { registry, resolve } = make_local_actions<LocalBehaviorContext, EventSource>(source =>
     source === undefined ? { map }
       : source.subjectKind === "document"
-        ? { map, subjectKind: "document", subject: source.subject, event: source.event }
-        : { map, subject: source.subject, event: source.event });
+        ? { map, subjectKind: "document", subject: source.subject, ...(source.event === undefined ? {} : { event: source.event }) }
+        : { map, subject: source.subject, ...(source.event === undefined ? {} : { event: source.event }) });
   actionResolvers.set(registry, resolve);
   return registry;
 }

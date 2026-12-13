@@ -25,6 +25,8 @@ import {
 } from "../../../core/hson-name.js";
 import { assert_authored_hson_source_name } from "../utils/hson-utils/hson-source-name.js";
 import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG, type AuthoredEventOutcomeName } from "../../../core/authored-event-names.js";
+import { MAX_EVENT_TIMING_MS } from "../../../internal/event-timing.js";
+import type { InteractionTiming } from "../../../types/interaction.descriptor.types.js";
 import { scan_formdata_operation } from "../../../internal/event-operation-source.js";
 import { AUTHORED_EVENT_NAMES, EVENT_ARGUMENT_QUALIFIERS, type EventArgumentQualifier } from "../../../internal/event-argument-plan.js";
 import { EventAuthoringObserver, event_destination_domain, type EventAuthoringObservation } from "../../../internal/event-authoring-source.js";
@@ -260,7 +262,6 @@ type EventActionToken = Readonly<{ raw: string; start: Position }>;
 type EventOutcomeToken = Readonly<{
   name: AuthoredEventOutcomeName;
   start: Position;
-  nameEnd: Position;
   action: EventActionToken;
   args: readonly EventArgumentToken[];
 }>;
@@ -291,6 +292,10 @@ export function authored_event_operand_ends_at(source: string, end: number, quot
   if (end === source.length) return true;
   if (quoted && source[end++] !== '"') return false;
   return end === source.length || isHsonTrivia(source[end]!) || source.startsWith("//", end) || source[end] === ">";
+}
+
+function obsolete_event_destination(raw: string): string {
+  return `Bare Event Action destinations are obsolete. Move {${raw}} after the Event headers.`;
 }
 
 function event_argument_header(raw: string) {
@@ -392,6 +397,7 @@ class HsonScanner {
     flags: ReadonlyMap<string, Position>;
     args: readonly EventArgumentToken[];
     action?: EventActionToken;
+    timing?: InteractionTiming;
     outcomes: readonly EventOutcomeToken[];
   }> {
     this.eventObserver = observer;
@@ -412,6 +418,8 @@ class HsonScanner {
     const flags = new Map<string, Position>();
     const args: EventArgumentToken[] = [];
     let action: EventActionToken | undefined;
+    let timing: InteractionTiming | undefined;
+    let timingPosition: Position | undefined;
     const outcomes: EventOutcomeToken[] = [];
     let outcome: Omit<EventOutcomeToken, "action"> & { args: EventArgumentToken[] } | undefined;
     const names = new Map<string, Position>();
@@ -438,13 +446,13 @@ class HsonScanner {
         const name = AUTHORED_EVENT_OUTCOMES.find(candidate => candidate === memberName);
         observer?.outcomeName(member.index, this.index, name);
         if (name === undefined) {
-          if (memberName === "pend" || memberName === "unk") invalid(`Event outcome ${memberName} is not supported.`, member);
-          return invalid("Expected > or an ok or fail member after the Event Action reference.", member);
+          if (event_destination_domain(memberName) !== undefined) invalid(obsolete_event_destination(memberName), member);
+          return invalid("Expected > or an Event outcome member (pend, ok, fail, unk) after the Event Action reference.", member);
         }
         const first = outcomes.find(existing => existing.name === name);
         if (first !== undefined) this.fail(`Duplicate Event outcome ${name}.`, member, code,
           [{ role: "first-declaration", pos: first.start }]);
-        outcome = { name, start: member, nameEnd: this.position(), args: [] };
+        outcome = { name, start: member, args: [] };
         names.clear();
         separated = headerTrivia();
         continue;
@@ -455,9 +463,6 @@ class HsonScanner {
           outcomes.push({ ...outcome, action: reference });
           outcome = undefined;
         } else {
-          const legacy = [...flags].find(([flag]) => event_destination_domain(flag) !== undefined);
-          if (legacy !== undefined) this.fail("Choose one Action reference. Legacy bare and braced destinations cannot be combined.",
-            this.position(), code, [{ role: "first-declaration", pos: legacy[1] }]);
           action = this.scanEventAction(observer);
         }
         const afterAction = this.index;
@@ -475,7 +480,39 @@ class HsonScanner {
       // Continue across recoverable items so edits can account for tokens on both sides.
       observer?.header(at.index, raw, hasValue, argument, hasValue ? this.index : undefined, outcome !== undefined);
       if (!hasValue) observer?.gap(gapStart, this.index, outcome !== undefined);
-      if (outcome === undefined && !hasValue && (AUTHORED_EVENT_FLAGS.has(raw) || raw.startsWith("on:") || event_destination_domain(raw) !== undefined)) {
+      if (!hasValue && event_destination_domain(raw) !== undefined) {
+        if (!completing) invalid(obsolete_event_destination(raw), at);
+        // An editor can recover past an obsolete token. It never supplies the Action value.
+        continue;
+      }
+      if (outcome === undefined && (raw === "debounce" || raw === "throttle")) {
+        if (!hasValue) {
+          if (!completing) invalid(`Expected ${raw}="milliseconds".`, at);
+          continue;
+        }
+        if (timingPosition !== undefined && !completing) this.fail("An Event accepts one timing attribute.",
+          at, code, [{ role: "first-declaration", pos: timingPosition }]);
+        observer?.role("assignment", this.index);
+        this.consumeExpected("=");
+        separated = headerTrivia();
+        const valueStart = this.position();
+        if (this.peek() !== '"') {
+          if (!completing) invalid(`Expected a quoted millisecond duration for ${raw}.`, valueStart);
+          continue;
+        }
+        const text = this.scanAttributeString(raw).text;
+        observer?.quotedString(valueStart.index, this.index, true);
+        const milliseconds = Number(text);
+        if (!/^[1-9][0-9]*$/.test(text) || milliseconds > MAX_EVENT_TIMING_MS) {
+          if (!completing) invalid(`Expected whole milliseconds from 1 to ${MAX_EVENT_TIMING_MS} for ${raw}.`, valueStart);
+        } else {
+          timing = { kind: raw, milliseconds };
+          timingPosition = at;
+        }
+        separated = headerTrivia();
+        continue;
+      }
+      if (outcome === undefined && !hasValue && (AUTHORED_EVENT_FLAGS.has(raw) || raw.startsWith("on:"))) {
         const first = flags.get(raw);
         if (first !== undefined && !completing) this.fail(`Duplicate authored event header item ${JSON.stringify(raw)}.`, at, code,
           [{ role: "first-declaration", pos: first }]);
@@ -631,7 +668,7 @@ class HsonScanner {
     this.consumeExpected(">");
     this.skipTrivia();
     if (!this.atEnd()) invalid("Expected exactly one authored event declaration.");
-    return { start, flags, args, action, outcomes };
+    return { start, flags, args, action, timing, outcomes };
   }
 
   private scanEventAction(observer?: EventAuthoringObserver, localOnly = false): EventActionToken {
@@ -2365,6 +2402,17 @@ class HsonScanner {
 
   /** Confirm a header name and its boundary before giving it authority over an operand. */
   private eventHeaderAhead(start: number, includeUnknown = false): { end: number; next: number; qualifier?: EventArgumentQualifier; unknown?: true } | undefined {
+    if (this.source[start] === "{") {
+      const nameStart = this.nextNonTrivia(start + 1);
+      let nameEnd = nameStart;
+      while (is_hson_bare_name_char(this.source[nameEnd] ?? "")) nameEnd++;
+      const name = this.source.slice(nameStart, nameEnd);
+      const close = this.nextNonTrivia(nameEnd);
+      if (event_destination_domain(name) !== undefined && name.indexOf(":") < name.length - 1 && this.source[close] === "}") {
+        const end = close + 1;
+        return { end, next: this.nextNonTrivia(end) };
+      }
+    }
     if (!is_hson_bare_name_start(this.source[start] ?? "")) return undefined;
     let end = start + 1;
     while (is_hson_bare_name_char(this.source[end] ?? "")) end++;
@@ -2376,8 +2424,7 @@ class HsonScanner {
         : includeUnknown ? { end, next, unknown: true } : undefined;
     }
     if (!this.eventOperandBoundary(end)) return undefined;
-    if (AUTHORED_EVENT_FLAGS.has(raw) || AUTHORED_EVENT_NAMES.has(raw)
-      || (event_destination_domain(raw) !== undefined && !raw.endsWith(":"))) return { end, next };
+    if (AUTHORED_EVENT_FLAGS.has(raw) || AUTHORED_EVENT_NAMES.has(raw)) return { end, next };
     return includeUnknown ? { end, next, unknown: true } : undefined;
   }
 
