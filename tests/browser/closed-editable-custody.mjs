@@ -44,7 +44,10 @@ async function run(closed, operation) {
   const page = locus.doc.must("page");
   let invocations = 0;
   const app = hsonLiveHost.create({ name: "closed-editable-custody", actions: {
-    PROVE: { target: "locus", authorize: () => true, handler() { invocations++; } },
+    PROVE: { target: "locus", authorize: () => true, handler() {
+      invocations++;
+      if (input) throw new Error("private fixture failure");
+    } },
   } });
   let host;
   try {
@@ -97,6 +100,13 @@ async function run(closed, operation) {
       if (closed) assert.ok(await evaluate("__p14.metrics.registeredEvents > 0"));
       await evaluate(`document.dispatchEvent(new Event(${JSON.stringify(eventType)})); true`);
       await untilAuthority(() => invocations === 1, "installed Event reaches its authorized Action");
+      if (closed) {
+        const expected = input ? "failed" : "succeeded";
+        await until("__p14.settlements.length === 1", "closed Event Action receives its direct reply");
+        assert.equal(await evaluate("__p14.settlements[0].state"), expected);
+        assert.equal(await evaluate("__p14.settlements[0].via"), "reply");
+        assert.equal(await evaluate('JSON.stringify(__p14.settlements).includes("private fixture failure")'), false);
+      }
 
       const predecessor = locus.rev;
       assert.equal(locus.activity.snapshot().retainedSessionCount, 1);

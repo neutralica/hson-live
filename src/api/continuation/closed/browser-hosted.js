@@ -71,8 +71,14 @@ export function bootstrap(mode, moduleUrl, admit) {
     settling.add(entry);
     try {
       const reply = await result;
-      record(entry, "succeeded", { via: "reply", completionRev: reply.completionRev ?? null });
-    } catch {
+      const state = reply.type === "ack" && reply.ok === true ? "succeeded"
+        : reply.delivery === "rejected" ? "rejected" : "failed";
+      record(entry, state, { via: "reply", completionRev: reply.completionRev ?? null });
+    } catch (cause) {
+      if (cause?.delivery === "not-submitted") {
+        record(entry, "not-submitted", { via: "submission" });
+        return;
+      }
       entry.uncertain = true;
       await lookup(entry);
     }

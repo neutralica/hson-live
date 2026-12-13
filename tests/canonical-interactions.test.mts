@@ -722,7 +722,7 @@ await check("fingerprints normalize descriptor fields and distinguish exact data
   } finally { dispose(); reflection.disposeAttachment(); }
 });
 
-await check("failure observers receive frozen public descriptors with authenticated Data values", () => {
+await check("failure observers receive frozen public descriptors with authenticated Data values", async () => {
   const map = map_fixture();
   const data = Hson.data.parse`<'10' -0 '2' <nested [null, "123"]>>`;
   const descriptors = [local("browser-failure", "run", data), authoritative("locus-failure", "save", data)];
@@ -731,10 +731,14 @@ await check("failure observers receive frozen public descriptors with authentica
   const target = event_element(reflection.find.must.byQuid(currentQ).dom.must.el());
   const failures: InteractionFailure[] = [];
   const cause = new Error("invocation failed");
+  const observerFailure = new Error("observer rejected");
+  const diagnostics: Error[] = [];
+  const reporter = Object.getOwnPropertyDescriptor(globalThis, "reportError");
+  Object.defineProperty(globalThis, "reportError", { configurable: true, value: (error: Error) => { diagnostics.push(error); } });
   map.actions.define("run", (_ctx, args) => { assert.ok(args?.equals(data)); throw cause; });
   const dispose = activate_interactions({ map, tree: reflection,
     dispatch: (_key, payload) => { assert.ok(payload?.equals(data)); throw cause; },
-    onFailure: (failure) => { failures.push(failure); },
+    onFailure: async (failure) => { failures.push(failure); throw observerFailure; },
   });
   try {
     fire(target);
@@ -750,7 +754,14 @@ await check("failure observers receive frozen public descriptors with authentica
     fire(target);
     assert.equal(failures[2]?.descriptor, failures[0]?.descriptor);
     assert.equal(failures[3]?.descriptor, failures[1]?.descriptor);
-  } finally { dispose(); reflection.disposeAttachment(); }
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(diagnostics.length, 4);
+    assert.ok(diagnostics.every(error => error.cause === observerFailure && /failure observer failed/.test(error.message)));
+  } finally {
+    if (reporter === undefined) Reflect.deleteProperty(globalThis, "reportError");
+    else Object.defineProperty(globalThis, "reportError", reporter);
+    dispose(); reflection.disposeAttachment();
+  }
 });
 
 await check("interaction data admission shares action string rules and strict ownership checks", () => {

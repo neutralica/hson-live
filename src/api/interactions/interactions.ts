@@ -46,6 +46,7 @@ import {
   active_subject_for_tree,
   attached_subject_for_tree,
   runtime_for_tree,
+  report_livetree_runtime_failure,
 } from "../livetree/runtime/livetree-runtime.js";
 
 import { descriptor_array, descriptor_id, descriptor_to_value, interaction_addition, interaction_descriptor } from "./interactions.descriptor.js";
@@ -216,6 +217,8 @@ function activate_event_bindings(
 
   let qualificationFailures: unknown[] | undefined;
   let qualificationGuard: (() => void) | undefined;
+  const reportObserverFailure = (cause: unknown) =>
+    report_livetree_runtime_failure("Canonical Event failure observer failed.", reportDefault === undefined ? cause : undefined);
   const report = (descriptor: InteractionDescriptor, phase: InteractionFailure["phase"], cause: unknown,
     duringExtraction = false): void => {
     if (!duringExtraction && (phase === "listener-installation" || phase === "subject-resolution")) {
@@ -223,9 +226,10 @@ function activate_event_bindings(
     }
     try {
       const failure = Object.freeze({ descriptor, phase, cause });
-      if (activation.onFailure !== undefined) activation.onFailure(failure);
-      else reportDefault?.(failure, duringExtraction);
-    } catch { /* observer isolation */ }
+      const observed: unknown = activation.onFailure === undefined
+        ? reportDefault?.(failure, duringExtraction) : activation.onFailure(failure);
+      if (observed !== undefined) void Promise.resolve(observed).catch(reportObserverFailure);
+    } catch (observerFailure) { reportObserverFailure(observerFailure); }
   };
 
   const previouslyRefused = (descriptor: RuntimeDescriptor, subject: NativeListenerSubject, target: EventTarget | undefined): boolean => {
