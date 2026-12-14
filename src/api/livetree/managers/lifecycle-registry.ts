@@ -32,6 +32,7 @@ export type DisposableDrainResult = Readonly<{
 /** One existing Library realization; resources are independent of its root element. */
 export type DocumentListenerBinding = Readonly<{
   kind: "document";
+  scopeNativeDispatch?: (handler: EventListener) => EventListener;
   /** Continuing attachment owner when native callback bindings are renewed. */
   registrationOwner?: object;
   /** Realization correspondence only; resources belong to the Library binding. */

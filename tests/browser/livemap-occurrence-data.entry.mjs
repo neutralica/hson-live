@@ -190,6 +190,48 @@ export function ambiguity(){
 }
 
 export async function selection(){
+  // The first correspondence guard can cross a throttle deadline.
+  const clocked=hsonLiveMap.create({pos:{hson:point},page:{document:'<main <p "other"/>/>',events:{move}}});
+  const mounted=install(clocked);
+  let now=100;
+  try {
+    const p=document.querySelector("p");
+    performance.now=()=>now;
+    emit(1,1);
+    now=115;
+    p.getAttributeNames=function(){
+      now=117;
+      return Element.prototype.getAttributeNames.call(this);
+    };
+    emit(2,2);
+    check(clocked.rev===2 && clocked.data.pos.snap().x===2,"selection ran before native qualification");
+  } finally {delete performance.now;mounted.disposeAttachment();}
+  const defs=pointer();
+  defs.page.events.move=immediate;
+  defs.page.document='<main <hson-part at=ui/xy/> <p "other"/>/>';
+  const nested=hsonLiveMap.create(defs), live=install(nested);
+  const clientX=Object.getOwnPropertyDescriptor(MouseEvent.prototype,"clientX");
+  try {
+    emit(1,1);
+    const text=document.querySelector("p").firstChild, clone=text.cloneNode();
+    let intervene=()=>text.replaceWith(clone);
+    Object.defineProperty(MouseEvent.prototype,"clientX",{...clientX,get(){
+      const action=intervene;
+      intervene=undefined;
+      action?.();
+      return clientX.get.call(this);
+    }});
+    emit(2,2);
+    check(nested.rev===1,"an expected plan hid swapped native identity during capture");
+    clone.replaceWith(text);
+    intervene=()=>emit(3,3);
+    emit(4,4);
+    check(nested.rev===3 && nested.data.pos.snap().x===4 && shown()[0]==="x: 4 y: 4",
+      "outer dispatch reused a superseded root after nested delivery");
+  } finally {
+    Object.defineProperty(MouseEvent.prototype,"clientX",clientX);
+    live.disposeAttachment();
+  }
   const wait=()=>new Promise(resolve=>setTimeout(resolve,115));
   const timed=timing=>hsonLiveMap.create({pos:{hson:point,schema},page:{document:"<main/>",events:{move:move.replace('throttle="16"',timing)}}});
   const a=timed('throttle="75"'), errors=[], tree=install(a,errors);

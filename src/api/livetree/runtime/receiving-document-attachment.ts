@@ -14,6 +14,7 @@ import { NativeEffects, IncrementalNativeFailure, write_native_attribute } from 
 import { plan_portable_document_subjects } from "../../../internal/browser-realization/portable-document-subjects.js";
 import { exact_managed_styles, retain_adoption_root } from "../../continuation/continuation.adopt.js";
 import type { InternalLiveMapAggregateAuthority, ReceivingLiveMapAuthority, ReceivingDocumentHandoff } from "../../livemap/livemap.internal.js";
+import { is_sealed_livemap_graph } from "../../livemap/livemap.node-admission.js";
 import { append_document_path, find_document_node_path, resolve_document_path, validate_document_path } from "../../livemap/livemap.document.path.js";
 import {
   map_receiving_step_path, map_receiving_subject, type LocalDocumentConsequence, type ReceivingConsequenceBorrow, type ReceivingDocumentConsequence,
@@ -114,10 +115,29 @@ function rootElement(root: HsonNode): HsonNode {
   return node;
 }
 
-function layout(root: HsonNode, target: Element, priorElements?: ReadonlyMap<HsonNode, BrowserRealizationElement>) {
-  return plan_browser_realization(root, {
-    parentNamespace: browser_parent_namespace_for_target(target, rootElement(root).$_tag), priorElements,
-  });
+// Attachment-local and synchronous. A nested callback has its own expectation.
+// Neither the Event nor a native match enters this slot or a deferred capture.
+function document_dispatch() {
+  let current: { root?: HsonNode; plan?: BrowserRealizationPlan } | undefined;
+  return {
+    wrap: (handler: EventListener): EventListener => event => {
+      const prior = current;
+      current = {};
+      try { handler(event); }
+      finally { current = prior; }
+    },
+    layout(root: HsonNode, target: Element, priorElements?: ReadonlyMap<HsonNode, BrowserRealizationElement>) {
+      const parentNamespace = browser_parent_namespace_for_target(target, rootElement(root).$_tag);
+      const slot = priorElements === undefined && current !== undefined && is_sealed_livemap_graph(root) ? current : undefined;
+      if (slot?.root === root && slot.plan?.parentNamespace === parentNamespace) return slot.plan;
+      const plan = plan_browser_realization(root, { parentNamespace, priorElements });
+      if (slot !== undefined) {
+        slot.root = root;
+        slot.plan = plan;
+      }
+      return plan;
+    },
+  };
 }
 
 function nodeAt(root: HsonNode, path: LiveMapDocumentPath): HsonNode {
@@ -160,6 +180,7 @@ function affectsEventSubjects(step: ReceivingGraphStep): boolean {
 
 export class ReceivingDocumentAttachment {
   private readonly owner = {};
+  private readonly dispatch = document_dispatch();
   private readonly runtime;
   private readonly native = new Set<Node>();
   private readonly rootAttrs = new Set<string>();
@@ -252,7 +273,7 @@ export class ReceivingDocumentAttachment {
     if (this.state !== "active" || !this.ownsRoot()) return false;
     const root = this.positionRoot();
     if (root === undefined) return false;
-    try { this.checkNative(layout(root, this.target), this.native, true, undefined, false); return true; }
+    try { this.checkNative(this.dispatch.layout(root, this.target), this.native, true, undefined, false); return true; }
     catch { return false; }
   }
 
@@ -287,7 +308,7 @@ export class ReceivingDocumentAttachment {
     if (current === undefined || current.position.revision !== handoff.revision) throw new Error("Receiving adoption has no current version.");
     const root = this.ownedRoot(current.document.root);
     const managedStyles = exact_managed_styles(this.target, handoff.portableCss);
-    const installedPlan = layout(root, this.target);
+    const installedPlan = this.dispatch.layout(root, this.target);
     const browser = plan_portable_document_subjects(installedPlan, root, handoff.quads);
     const match = match_browser_realization_root(plan_managed_document_css(browser, handoff.portableCss), this.target);
     const effects = new NativeEffects();
@@ -346,7 +367,7 @@ export class ReceivingDocumentAttachment {
       const attachment = this;
       const listener: DocumentListenerBinding = Object.freeze({
         kind: "document", get realization() { return rootElement(attachment.requireCurrentRoot()); },
-        registrationOwner: this,
+        registrationOwner: this, scopeNativeDispatch: this.dispatch.wrap,
         get document() { return attachment.document; }, library: this.documentOwner, runtime: this.runtime,
         listeners: this.documentListeners,
         assertActive: () => { this.requireCurrentRoot(); },
@@ -428,7 +449,7 @@ export class ReceivingDocumentAttachment {
     if (path === undefined) throw new Error("LiveTree subject is outside the receiving Document.");
     const owner = new WeakRef(this);
     const subject: Subject = {
-      kind: "attached", path, listeners: new Set(),
+      kind: "attached", path, listeners: new Set(), scopeNativeDispatch: this.dispatch.wrap,
       resolve: () => {
         const current = owner.deref()?.currentRoot();
         return subject.path === undefined || current === undefined ? undefined : nodeAt(current, subject.path);
@@ -751,7 +772,7 @@ export class ReceivingDocumentAttachment {
       const oldSubjects = new Set<HsonNode>();
       let hasEditedLeaves = false, hasDerivedWrappers = false;
       if (change !== undefined && (graphChanged || cssChanged || change.graph.length !== 0 || accepted.kind === "cut")) {
-        before = layout(prior, this.target);
+        before = this.dispatch.layout(prior, this.target);
         this.checkNative(before, this.native, true, (plan, native) => {
           if (plan.canonicalNode !== undefined) oldSubjects.add(plan.canonicalNode);
           if (plan.kind === "wrapper") hasDerivedWrappers = true;
@@ -764,7 +785,7 @@ export class ReceivingDocumentAttachment {
       // the compound check for independent mappings inside editable leaves.
       if (change !== undefined && before !== undefined && (graphChanged || hasDerivedWrappers)) {
         const overlay = () => local === undefined ? change.after!.overlay : this.currentDocument()!.document.overlay;
-        after = prior === next ? before : layout(next, this.target, oldOwners);
+        after = prior === next ? before : this.dispatch.layout(next, this.target, oldOwners);
         const oldRoot = get_browser_plan_root(before), newRoot = get_browser_plan_root(after);
         this.checkIdentities(next, overlay(), this.native, change.before?.overlay);
         const alias = this.prepareNativeAliases(change, prior, oldRoot, newRoot, oldOwners, oldSubjects, reset, structural);
@@ -828,7 +849,7 @@ export class ReceivingDocumentAttachment {
         events: local?.descriptors ?? accepted.events?.after, css: change?.after?.css,
       });
       assertCurrent();
-      this.checkNative(after ?? layout(next, this.target), this.native, true, undefined, false);
+      this.checkNative(after ?? this.dispatch.layout(next, this.target), this.native, true, undefined, false);
       checkCss?.();
       assertCurrent();
       this.revision = accepted.after.mapRevision;
@@ -876,7 +897,7 @@ export class ReceivingDocumentAttachment {
       const attachment = this;
       const next: DocumentListenerBinding = {
         kind: "document", get realization() { return rootElement(attachment.requireCurrentRoot()); },
-        registrationOwner: this,
+        registrationOwner: this, scopeNativeDispatch: this.dispatch.wrap,
         document: this.document, library: this.documentOwner, runtime: this.runtime,
         listeners: this.documentListeners, assertActive: () => { this.requireCurrentRoot(); },
       };
@@ -903,7 +924,7 @@ export class ReceivingDocumentAttachment {
     try {
       assertCurrent();
       root = this.ownedRoot(version.root);
-      const plan = layout(root, this.target), html = get_browser_plan_root(plan);
+      const plan = this.dispatch.layout(root, this.target), html = get_browser_plan_root(plan);
       cutPlan = plan;
       const before = Array.from(this.target.childNodes);
       const owned = this.native;

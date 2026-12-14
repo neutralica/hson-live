@@ -271,7 +271,7 @@ function addWithOff(
       } finally { finishDispatch(false); }
     } catch (cause) { report_livetree_runtime_failure("Deferred Event dispatch failed.", cause); }
   };
-  const nativeHandler: EventListener = (event) => {
+  const dispatch: EventListener = (event) => {
     const installing = installation !== "finished";
     if (consumed || dispatching || gated && installing) return;
     // Debounce still admits a newer native occurrence during capture.
@@ -297,6 +297,8 @@ function addWithOff(
       handler(event, consumeOnce, observeRetirement, dispatchCaptured);
     } finally { finishDispatch(installing); }
   };
+  const nativeHandler = gated && "kind" in owner && owner.scopeNativeDispatch !== undefined
+    ? owner.scopeNativeDispatch(dispatch) : dispatch;
 
   const nativeRelease: NativeListenerRelease = {
     type,

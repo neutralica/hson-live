@@ -57,6 +57,7 @@ const RUNTIME_FOR_TREE = new WeakMap<object, LiveTreeRuntime>();
 /** A handle owns an occurrence reference; the semantic owner resolves the current node. */
 export type AttachedTreeSubject = Readonly<{
   kind: "attached";
+  scopeNativeDispatch?: (handler: EventListener) => EventListener;
   resolve: () => HsonNode | undefined;
   root: () => HsonNode | undefined;
   quid: () => string;
