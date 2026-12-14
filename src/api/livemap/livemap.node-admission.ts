@@ -75,7 +75,8 @@ export function qualify_livemap_content(node: HsonNode, endpoint: HsonNode, oper
 
 /** Before reconciliation/publication, qualify an already private document candidate. */
 export function qualify_livemap_document(root: HsonNode, operation: string): void {
-  if (sealedRoots.get(root) === "document") return;
+  const evidence = sealedRoots.get(root);
+  if (evidence === "document" || evidence === "complete") return;
   qualify_exact_hson_graph(root, operation, "document-root", true);
   if (sealedRoots.has(root)) sealedRoots.set(root, "document");
 }
@@ -94,7 +95,18 @@ export function is_livemap_primitive_slot(endpoint: HsonNode, value: unknown): b
 }
 
 // Only owner-qualified roots can vouch for the immutability of their descendants.
-const sealedRoots = new WeakMap<HsonNode, "storage" | "document">();
+const sealedRoots = new WeakMap<HsonNode, "storage" | "document" | "complete">();
+
+/** Only after exact Document qualification, invariants, connector exclusion
+ * and parser closure. This says nothing about CSS, Schema, identities or DOM. */
+export function record_complete_livemap_document(root: HsonNode): void {
+  if (sealedRoots.has(root)) sealedRoots.set(root, "complete");
+}
+
+export function is_complete_livemap_document(root: HsonNode): boolean {
+  return sealedRoots.get(root) === "complete";
+}
+
 export function is_sealed_livemap_graph(root: HsonNode): boolean {
   return sealedRoots.has(root);
 }

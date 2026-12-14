@@ -5,6 +5,65 @@ import { internal_livemap_aggregate_authority as authority } from "../dist/api/l
 import { parse_authored_document_library as parseDocument } from "../dist/api/livemap/livemap.document.quad-authoring.js";
 import { install_libraries_snapshot } from "../dist/api/livemap/livemap.install.js";
 import { acquire_livemap_projected_identity as acquire } from "../dist/api/livemap/livemap.projected.identity-handle.js";
+import { prepare_document_graph_operation } from "../dist/api/livemap/livemap.document.mutation.js";
+import { classify_live_root_mode } from "../dist/api/livemap/livemap.document.js";
+import { has_part_connector } from "../dist/api/livemap/livemap.document.construction-markers.js";
+import { is_complete_livemap_document, seal_livemap_graph } from "../dist/api/livemap/livemap.node-admission.js";
+import { qualify_exact_hson_graph } from "../dist/internal/exact-node-qualification.js";
+import { assert_complete_document } from "../dist/internal/complete-document-validation.js";
+
+test("maintained displays agree with full private qualification and preserve rollback", () => {
+  for (const region of [false, true]) {
+    const map = hsonLiveMap.create({
+      input: { json: { title: "First" } },
+      presentation: { queries: { label: Hson.query`<hson:query ?{input «title»}>` } },
+      ui: { parts: { card: { document: region
+        ? '<output hson:part <span part:optional "?{presentation/label}"/>/>'
+        : '<output hson:part "?{presentation/label}"/>' } } },
+      page: { document: '<main <p "before"/> <hson-part at=ui/card/> <p "after"/>/>' },
+    });
+    const engine = authority(map), id = engine.libraryBindings().find(b => b.name === "page").identity;
+    const current = () => engine.currentLocalDocument(id).document;
+    const write = value => map.data.input.at(["title"]).set(value);
+    let operation;
+    for (const value of ["second", "<& \" >", "é", "", "restored", "last"]) {
+      const before = current();
+      const commit = write(value);
+      operation = commit.operations.find(entry => entry.library === "page").operation;
+      const full = prepare_document_graph_operation(before.root, "document", operation, before.overlay);
+      const after = current();
+      assert.deepEqual(after.root, full.root);
+      assert.ok(Object.isFrozen(after.root));
+      qualify_exact_hson_graph(after.root, "test", "document-root", true);
+      assert.equal(classify_live_root_mode(after.root), "document");
+      assert.equal(has_part_connector(after.root), false);
+      assert_complete_document(after.root);
+      const planned = prepare_document_graph_operation(before.root, "document", operation, before.overlay, before.root);
+      assert.deepEqual(planned.identityEffects, full.identityEffects);
+      assert.deepEqual(planned.root, full.root);
+      assert.equal(is_complete_livemap_document(planned.root), ["second", "<& \" >", "last"].includes(value));
+      // Mere storage sealing and a different predecessor cannot convey the proof.
+      const copy = seal_livemap_graph(structuredClone(before.root));
+      for (const witness of [copy, before.root]) {
+        const detached = prepare_document_graph_operation(copy, "document", operation, before.overlay, witness);
+        assert.equal(is_complete_livemap_document(detached.root), false);
+      }
+    }
+    const saved = map.capture(), prior = current(), rev = map.rev;
+    for (const value of ["bad\0text", "\udc00"]) {
+      assert.throws(() => write(value));
+      assert.equal(map.rev, rev);
+      assert.equal(current().root, prior.root);
+      assert.equal(current().overlay, prior.overlay);
+      assert.deepEqual(map.capture(), saved);
+    }
+    const bad = { ...operation, replacement: { $_tag: "_hson_str", $_content: ["a", "b"] } };
+    for (const witness of [undefined, prior.root]) {
+      assert.throws(() => prepare_document_graph_operation(prior.root, "document", bad, prior.overlay, witness),
+        { code: "INVALID_DOCUMENT_REPLACEMENT" });
+    }
+  }
+});
 
 const source = () => ({ hson: '<slide <title "First" id -0 payload <\'9\' [1,true,null] \'2\' "two">>>' });
 const presentation = {

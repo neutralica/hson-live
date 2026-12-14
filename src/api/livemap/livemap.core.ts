@@ -90,7 +90,8 @@ import { clone_livemap_document_exact_view, livemap_document_identity_overlay_eq
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { classify_live_root_mode, prepare_livemap_root } from "./livemap.document.js";
 import { establish_authored_queries, maintained_value_reader, preview_maintained_values, QUERY_MAX_MEMBERS, type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
-import { seal_livemap_graph, admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data } from "./livemap.node-admission.js";
+import { seal_livemap_graph, admit_owned_livemap_root, admit_public_livemap_root, qualify_livemap_data,
+  is_complete_livemap_document, record_complete_livemap_document } from "./livemap.node-admission.js";
 import {
   admit_public_document_graph_operation,
   lower_document_attrs_command,
@@ -1393,6 +1394,9 @@ function make_livemap_registry_engine(
       } else {
         next = prepare_document_scoped_library_styles(prepare_document_scoped_operations(before, before.scopes, [write.operation],
           { ...receivingAuthority, readPart: readPartCandidate!, lowerAuthored: authoring?.()?.lower,
+            maintainedRoot: managementOwner === undefined && clientComposition === undefined && previous === undefined
+              && candidate.operations.length === 0 && (derived !== undefined || completedRegion !== undefined)
+              ? library.root : undefined,
             readMaintained: reference => preview_candidate_reader!()(reference) }, completedRegion), before.stylesheet, before, capturePublication, previousDigest);
       }
       const step = next.steps[0], effect = next.effects?.[0];
@@ -2047,7 +2051,9 @@ function make_livemap_registry_engine(
     // composition read has already admitted its complete pending collection.
     for (const state of afterStates) {
       admitPendingParts(state.identity);
-      if (state.mode === "document" && has_part_connector(state.root)) throw new Error("Canonical document state cannot contain construction connectors.");
+      if (state.mode === "document" && !is_complete_livemap_document(state.root) && has_part_connector(state.root)) {
+        throw new Error("Canonical document state cannot contain construction connectors.");
+      }
     }
     for (const state of afterStates) {
       if (state.mode !== "document" || !candidates.has(state.identity) || state.stylesheet === undefined) continue;
@@ -2063,7 +2069,10 @@ function make_livemap_registry_engine(
     }
     for (const state of afterStates) {
       if (state.mode === "document" && (candidates.has(state.identity) || cssCandidates?.has(state.identity))) {
-        assert_complete_document(state.root, render_portable_document_stylesheet_carriers(state.stylesheet ?? empty_portable_document_stylesheet()));
+        const css = render_portable_document_stylesheet_carriers(state.stylesheet ?? empty_portable_document_stylesheet());
+        if (css.length || !is_complete_livemap_document(state.root)) assert_complete_document(state.root, css);
+        const candidate = candidates.get(state.identity);
+        if (candidate !== undefined && candidate.root !== candidate.baseRoot) record_complete_livemap_document(state.root);
       }
     }
     if (!ordinaryHostedBuild && scopedCandidates !== undefined) {

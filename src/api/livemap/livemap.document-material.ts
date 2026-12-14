@@ -16,7 +16,7 @@ import { assert_document_css_subjects, decode_document_quads, own_document_quads
 import { assert_scoped_stylesheet_owners, own_document_scopes, qualify_document_scoped_companions, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { decode_document_scoped_quads, type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { prepare_captured_livemap_root } from "./livemap.document.js";
-import { admit_owned_livemap_root, admit_public_livemap_root, own_livemap_document_occurrences, seal_livemap_graph } from "./livemap.node-admission.js";
+import { admit_owned_livemap_root, admit_public_livemap_root, own_livemap_document_occurrences, record_complete_livemap_document, seal_livemap_graph } from "./livemap.node-admission.js";
 
 export type FlatDocumentCompanions = Readonly<{
   quads: PortableDocumentQuads | undefined;
@@ -115,6 +115,9 @@ export function qualify_document_material(input: DocumentMaterialInput, operatio
     mode: graph.mode,
     documentOverlay: build_livemap_document_identity_overlay(owned, graph.mode),
   };
+  // A captured ROOT has the same exact roles in source and retained form.
+  // Do not transfer that evidence through normalization or occurrence splitting.
+  if (installed.root === root) record_complete_livemap_document(root);
   pending.set(material, { graph: installed, schema, companions });
   return material;
 }

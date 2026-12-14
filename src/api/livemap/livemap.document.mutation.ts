@@ -44,8 +44,8 @@ import { LiveMapDocumentMutationError } from "./livemap.error.js";
 import { copy_part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { TransformError } from "../../core/errors.js";
-import { capture_exact_hson_graph, capture_parsed_hson_graph } from "../../internal/exact-node-qualification.js";
-import { is_sealed_livemap_graph, seal_livemap_graph, admit_authored_livemap_document, is_livemap_primitive_slot, own_livemap_document_occurrences, qualify_livemap_content, qualify_livemap_document } from "./livemap.node-admission.js";
+import { capture_exact_hson_graph, capture_parsed_hson_graph, qualify_exact_hson_graph } from "../../internal/exact-node-qualification.js";
+import { is_sealed_livemap_graph, record_complete_livemap_document, seal_livemap_graph, admit_authored_livemap_document, is_livemap_primitive_slot, own_livemap_document_occurrences, qualify_livemap_content, qualify_livemap_document } from "./livemap.node-admission.js";
 import {
   build_livemap_document_identity_overlay,
   LiveMapDocumentIdentityError,
@@ -62,6 +62,7 @@ import {
   validate_document_path,
 } from "./livemap.document.path.js";
 import { classify_invariant_live_root } from "./livemap.document.js";
+import { maintained_display_change } from "./livemap.document.maintained-change.js";
 import {
   type DocumentGraphOp,
   type DocumentGraphReplaceContentOp,
@@ -429,6 +430,7 @@ function prepare_replace_document_content(
   indexInput: unknown,
   replacementInput: unknown,
   lineageInput?: unknown,
+  maintainedRoot?: HsonNode,
 ): PreparedDocumentMutation<DocumentGraphReplaceContentOp> {
   const operationName = "replace-content";
   const index = normalize_content_index(indexInput, operationName);
@@ -467,7 +469,9 @@ function prepare_replace_document_content(
     replacement: clone_content(canonicalReplacement, operationName),
     lineage,
   });
-  return prepare_finished_mutation(mode, root, overlay, operation, operationName);
+  const display = inputRoot === maintainedRoot && lineage.length === 0
+    ? maintained_display_change(inputRoot, root, preparedTarget.target.path, index) : undefined;
+  return prepare_finished_mutation(mode, root, overlay, operation, operationName, display?.replacement);
 }
 
 function insert_document_content(
@@ -609,8 +613,13 @@ function prepare_finished_mutation<TOp extends DocumentGraphOp>(
   currentOverlay: LiveMapDocumentIdentityOverlay,
   operation: TOp,
   operationName: DocumentOperation,
+  display?: HsonNode,
 ): PreparedDocumentMutation<TOp> {
-  try { qualify_livemap_document(seal_livemap_graph(root), `LiveMap.${operationName}`); }
+  try {
+    seal_livemap_graph(root);
+    if (display === undefined) qualify_livemap_document(root, `LiveMap.${operationName}`);
+    else qualify_exact_hson_graph(display, `LiveMap.${operationName}`, "document-item", true);
+  }
   catch (cause) {
     throw mutation_error("INVALID_DOCUMENT_REPLACEMENT", operationName, "candidate graph violates its document receiving context", cause);
   }
@@ -632,12 +641,15 @@ function prepare_finished_mutation<TOp extends DocumentGraphOp>(
   }
 
   try {
-    assert_invariants(root, `LiveMap.${operationName}`);
+    assert_invariants(display ?? root, `LiveMap.${operationName}`);
   } catch (cause) {
     throw mutation_error("INVALID_DOCUMENT_REPLACEMENT", operationName, "candidate graph violates canonical Hson invariants", cause);
   }
 
-  const mode = classify_invariant_live_root(root);
+  // Same ROOT, element roles and parser context. All changed descendants
+  // are plain display material with no special tags or construction fields.
+  if (display !== undefined) record_complete_livemap_document(root);
+  const mode = display === undefined ? classify_invariant_live_root(root) : "document";
   if (mode !== expectedMode) {
     throw mutation_error(
       "DOCUMENT_MODE_MISMATCH",
@@ -826,6 +838,7 @@ export function prepare_document_graph_operation(
   mode: LiveMapDocumentMode,
   input: unknown,
   overlay: LiveMapDocumentIdentityOverlay = build_livemap_document_identity_overlay(root, mode),
+  maintainedRoot?: HsonNode,
 ): PreparedDocumentMutation {
   if (!is_plain_record(input) || input.domain !== "graph" || typeof input.op !== "string") {
     throw mutation_error("INVALID_DOCUMENT_REPLACEMENT", "replace-content", "graph operation must have explicit graph domain and operation discriminants");
@@ -846,7 +859,7 @@ export function prepare_document_graph_operation(
     must_exact_keys(input, Object.hasOwn(input, "lineage")
       ? ["domain", "op", "target", "index", "replacement", "lineage"]
       : ["domain", "op", "target", "index", "replacement"], input.op);
-    return prepare_replace_document_content(root, mode, overlay, input.target, input.index, input.replacement, input.lineage);
+    return prepare_replace_document_content(root, mode, overlay, input.target, input.index, input.replacement, input.lineage, maintainedRoot);
   }
   if (input.op === "insert-content") {
     must_exact_keys(input, ["domain", "op", "target", "index", "content"], input.op);

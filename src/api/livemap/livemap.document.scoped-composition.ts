@@ -1,3 +1,4 @@
+import type { HsonNode } from "../../core/types.js";
 import type { DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
@@ -23,6 +24,8 @@ type Composition = AuthoredDocumentComposition;
 export type DocumentScopedIdentityAuthority = Readonly<{ identityOwner: object; assertCurrent: () => void }>;
 /** Source interpretation is needed only while expanding authored operations. @internal */
 export type DocumentScopedCompositionAuthority = DocumentScopedIdentityAuthority & Readonly<{
+  /** Installed predecessor of one local maintained write, never replay input. */
+  maintainedRoot?: HsonNode;
   readPart: ReadDocumentPart;
   lowerAuthored?: DocumentAuthoring["lower"];
   readMaintained?: ReadMaintainedValue;
@@ -177,8 +180,8 @@ export function retain_document_scoped_operation(context: DocumentScopedQuadCont
 /** Root replacement uses ordinary admission, retires all local subjects, and
  * leaves the aggregate's issued ledger and other Libraries in the same epoch. */
 export function prepare_scoped_graph_operation(context: Pick<DocumentScopedQuadContext, "root" | "overlay">,
-  operation: DocumentGraphOp) {
-  if (operation.op !== "replace-root") return prepare_document_graph_operation(context.root, "document", operation, context.overlay);
+  operation: DocumentGraphOp, maintainedRoot?: HsonNode) {
+  if (operation.op !== "replace-root") return prepare_document_graph_operation(context.root, "document", operation, context.overlay, maintainedRoot);
   const installed = prepare_document_install({ kind: "hson-document", mode: "document", rev: 0, root: operation.root }, "document");
   const identityEffects: LiveMapDocumentIdentityEffect[] = [...livemap_document_identity_quids(context.overlay)]
     .map(quid => ({ kind: "retired", quid, formerPath: context.overlay.pathForQuid(quid)! }));
@@ -227,7 +230,7 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
       composition = lowered.composition;
     }
     const parent = operation.op === "replace-root" ? null : insertion_owner(context, state, operation.target.path);
-    const planned = prepare_scoped_graph_operation(context, operation);
+    const planned = prepare_scoped_graph_operation(context, operation, authority.maintainedRoot);
     let next: DocumentScopedQuadContext = { ...context, root: planned.root, overlay: planned.overlay,
       issued: stage_livemap_identity_epoch(context.issued, livemap_document_identity_quids(context.overlay), livemap_document_identity_quids(planned.overlay)) };
     let nextScopes = retain_document_scoped_operation(context, state, operation, next);
