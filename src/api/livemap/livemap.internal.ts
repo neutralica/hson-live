@@ -353,13 +353,15 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   prepareRetirement: (selection: LiveMapRetirementSelection,
     writes?: readonly LiveMapAggregateWrite[]) => PreparedLiveMapAuthorityTransition;
   /** Prepare private Query obligation changes in the existing aggregate controller. */
-  previewMaintained: (members: readonly AuthoredQueryMember[], pending: readonly Readonly<{ name: string; root: HsonNode }>[]) => ReadMaintainedValue;
   maintainedCoordinates: (name: string) => MaintainedDocumentCoordinates | undefined;
   establishInitialComposition: (documents: readonly Readonly<{ name: string; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[];
     compositionScopes?: import("./livemap.document.scoped-quad-codec.js").DocumentScopedQuadRecord }>[], saved?: ReadonlyMap<string, SelectedLibraryState>) => void;
   hasMaintainedData: (identity: LiveMapLibraryIdentity) => boolean;
-  maintainedDataSource: (name: string) => HsonNode | undefined;
-  establishInitialData: (definitions: readonly import("./livemap.data.occurrence.js").OccurrenceDefinition[]) => void;
+  previewMaintainedDefinitions: <T extends import("./livemap.data.occurrence.js").OccurrenceDefinition & Readonly<{
+    family: "data" | "document"; root: HsonNode; validation?: unknown;
+  }>>(definitions: readonly T[], members: readonly AuthoredQueryMember[]) => Readonly<{ definitions: readonly T[]; read: ReadMaintainedValue }>;
+  establishInitialData: (definitions: readonly import("./livemap.data.occurrence.js").OccurrenceDefinition[],
+    members: readonly AuthoredQueryMember[]) => void;
   establishInitialQueries: (members: readonly AuthoredQueryMember[]) => void;
   prepareQueryChanges: (changes: readonly QueryChange[], writes?: readonly LiveMapAggregateWrite[],
     owner?: object) => PreparedLiveMapAuthorityTransition;

@@ -15,6 +15,7 @@ const libraryFiles = [
   "tests/livemap-maintained-part-text.test.mts",
   "tests/livemap-maintained-data.test.mjs",
   "tests/livemap-occurrence-data.test.mjs",
+  "tests/livemap-query-data.test.mjs",
   "tests/livemap-maintained-deck.test.mts",
   "tests/hson-queries-deck-restore.test.mts",
   "tests/livemap-document-operation-identity-effects.full.test.mts",

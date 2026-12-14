@@ -1,7 +1,7 @@
 import { install_facade_retirement, observe_library_retirement_internal } from "./livemap.library-retirement.js";
 export { observe_library_retirement_internal } from "./livemap.library-retirement.js";
 import { qualify_document_material } from "./livemap.document-material.js";
-import { realize_maintained_data, type AuthoredDataField } from "./livemap.data.maintained.js";
+import { realize_maintained_definitions, type AuthoredDataField } from "./livemap.data.maintained.js";
 import { qualify_data_material } from "./livemap.data-installation.js";
 import { register_document_location_refinements, type DocumentLocationRefinement } from "./livemap.document-refinement.js";
 import { canonical_flat_correspondence } from "./livemap.document.flat-effects.js";
@@ -707,14 +707,11 @@ export function make_livemap_from_admitted_libraries_internal(
   authoring?: DocumentAuthoring,
   queries: readonly AuthoredQueryMember[] = [],
 ): LiveMap {
-  let read: import("./livemap.document.composition.js").ReadMaintainedValue | undefined;
-  const data = realize_maintained_data(definitions);
-  const realized = realize_authored_definitions(data, authoring, undefined, undefined, reference =>
-    (read ??= preview_maintained_values(queries, new Map(), ordinary_definition_sources(data)))(reference));
+  const data = realize_maintained_definitions(definitions, queries);
+  const realized = realize_authored_definitions(data.definitions, authoring, undefined, undefined, data.read);
   const map = make_livemap_library_receiver(realized, systems, clientSnapshot, css, false, undefined, "owned", authoring);
   const aggregate = internal_livemap_aggregate_authority(map);
-  aggregate.establishInitialData(realized);
-  aggregate.establishInitialQueries(queries);
+  aggregate.establishInitialData(realized, queries);
   aggregate.establishInitialComposition(realized);
   return map;
 }
@@ -1110,10 +1107,8 @@ function make_livemap_library_receiver(
     const checkCapture = aggregate.captureAdmissionFence();
     const sourceAuthoring = capability === undefined ? authoring : read_live_map_authoring(capability);
     const captured = admit_public_livemap_definitions(inputs, false, sourceAuthoring);
-    let read: import("./livemap.document.composition.js").ReadMaintainedValue | undefined;
-    const data = realize_maintained_data(captured.definitions, aggregate.maintainedDataSource);
-    const definitions = realize_authored_definitions(data, sourceAuthoring, readPart, undefined, reference =>
-      (read ??= aggregate.previewMaintained(captured.queries, ordinary_definition_sources(data)))(reference));
+    const data = aggregate.previewMaintainedDefinitions(captured.definitions, captured.queries);
+    const definitions = realize_authored_definitions(data.definitions, sourceAuthoring, readPart, undefined, data.read);
     checkCapture();
     const commit = addLibrariesInternal(definitions, captured.css, false, checkCapture, () => {
       if (definitions.some(definition => definition.family === "document" || definition.dataFields?.length || definition.validation === PART_COLLECTION_VALIDATION)) {

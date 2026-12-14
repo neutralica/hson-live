@@ -49,6 +49,7 @@ function index(sources: ReadonlyMap<string, BoundDataOccurrence>): DataOccurrenc
 
 export function bind_data_occurrences(definitions: readonly OccurrenceDefinition[],
   resolve: (name: string) => LiveMapLibraryIdentity | undefined,
+  queryNames: ReadonlySet<string>,
   installed?: DataOccurrencePlan): DataOccurrencePlan | undefined {
   const sources = new Map(installed?.sources);
   const authored = new Map<string, BoundDataOccurrence>();
@@ -70,6 +71,10 @@ export function bind_data_occurrences(definitions: readonly OccurrenceDefinition
     const address = `${reference.library}/${reference.member}`;
     const id = `document-event/${address}`;
     const bound = sources.get(id);
+    if (queryNames.has(address)) {
+      if (bound !== undefined) throw new Error(`Ambiguous maintained source ${address} is both an informational Event and a Query.`);
+      continue;
+    }
     if (bound === undefined) {
       throw new Error(`Maintained Data ${definition.name}[${JSON.stringify(key)}] requires an ordinary Data Library or a qualified informational Document Event. Unknown or ineligible Event ${address} at offset ${reference.start}.`);
     }

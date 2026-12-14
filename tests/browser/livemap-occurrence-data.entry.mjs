@@ -40,7 +40,7 @@ export function admission(){
   test(point.replace("page/move","wrong/move"),/Unknown or ineligible Event/);
   test(point.replace("page/move","page/other"),/Unknown or ineligible Event/);
   test(point.replace("«x»","«missing»"),/no captured field/);
-  refused(()=>hsonLiveMap.create({...flat(),page:{queries:{move:Hson.query`<hson:query ?{pos}>`}}}),/Unknown or ineligible Event/);
+  refused(()=>hsonLiveMap.create({...flat(),page:{queries:{move:Hson.query`<hson:query ?{pos}>`}}}),/dependency cycle/);
   const required=Hson.schema`<hson:schema:data <object <'x' <number> 'y' <number>>>>`;
   refused(()=>hsonLiveMap.create({...flat(),pos:{hson:point,schema:required}}),/Schema/);
   refused(()=>hsonLiveMap.create({...flat(),view:{hson:"<x ?{pos «x»}>"}}),/required source path/);
@@ -251,4 +251,55 @@ export function once(){
     check(map.rev===0 && map.data.pos.hson()==="<>" && errors.length===1,"once must consume selected rejection");
     return errors.length;
   } finally {tree.disposeAttachment();}
+}
+
+export function interleavedQueries() {
+  const inputs = pointer();
+  inputs.page.events.move = immediate;
+  inputs.motion = { queries: { latest: Hson.query`<hson:query ?{pos}>` } };
+  inputs.view = {
+    hson: '<kind "Pointer" point ?{motion/latest} visible true>',
+    schema: Hson.schema`<hson:schema:data <object <
+      'kind' <string> 'point' <object <'x' optional <number max="100"> 'y' optional <number>>> 'visible' <boolean>
+    >>>`,
+  };
+  inputs.output = { queries: { point: Hson.query`<hson:query ?{view «point»}>` } };
+  inputs.display = { hson: "<pair ?{output/point}>" };
+  inputs.ui.parts.xy.document = '<output hson:part <span part:optional "x: ?{display «pair.x»} y: ?{display «pair.y»}"/>/>';
+  const required = { scalar: { hson: "<x ?{motion/latest «x»}>" } };
+  refused(() => hsonLiveMap.create({ ...inputs, ...required }), /required source path/);
+  const map = hsonLiveMap.create(inputs);
+  const errors = [], seen = [];
+  const stop = map.commits.observe(({ rev }) => {
+    seen.push([rev, map.queries.read("motion/latest").materialize(), map.data.display.snap().pair, shown()[0]]);
+  });
+  const tree = install(map, errors);
+  try {
+    const empty = map.capture();
+    refused(() => map.admit(required), /required source path/);
+    check(Object.keys(map.data.display.snap().pair).length === 0 && shown()[0] === "", "whole-object chain starts from exact empty material");
+    emit(101, 2);
+    check(map.rev === 0 && seen.length === 0 && errors.length === 1 && shown()[0] === "", "initial rejection");
+    emit(0, 0);
+    emit(0, 0);
+    emit(9, 11);
+    emit(101, 23);
+    check(errors.length === 2 && map.rev === 2, "one revision per distinct accepted sample");
+    const expected = [
+      [1, { x: 0, y: 0 }, { x: 0, y: 0 }, "x: 0 y: 0"],
+      [2, { x: 9, y: 11 }, { x: 9, y: 11 }, "x: 9 y: 11"],
+    ];
+    check(JSON.stringify(seen) === JSON.stringify(expected), "browser observed a partial candidate");
+    const after = map.capture();
+    map.restore(structuredClone(empty));
+    check(Object.keys(map.data.display.snap().pair).length === 0 && shown()[0] === "", "first cut restore");
+    map.restore(structuredClone(after));
+    check(shown()[0] === "x: 9 y: 11", "post-delivery restore");
+    map.admit(required);
+    check(map.data.must("scalar").snap().x === 9, "late strict read uses retained values");
+    return { accepted: seen.slice(0, 2), rejected: errors.length };
+  } finally {
+    stop();
+    tree.disposeAttachment();
+  }
 }

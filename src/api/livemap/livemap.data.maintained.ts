@@ -1,9 +1,13 @@
 import { ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import type { HsonNode } from "../../core/types.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
-import { clone_live_root, project_bounded_data_path } from "./livemap.editor.js";
+import { informational_document_event } from "../../internal/document-occurrences.js";
+import { clone_live_root, keys_live_path, project_bounded_data_path } from "./livemap.editor.js";
 import { plan_write_ops, type LiveMapCoreWriteOp } from "./livemap.data-planner.js";
+import { establish_authored_queries, evaluate_queries, maintained_value_reader, prepare_query_evaluation,
+  type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
+import type { OccurrenceDefinition } from "./livemap.data.occurrence.js";
 
 export type AuthoredDataField = Readonly<{ key: string; reference: AuthoredReference }>;
 export type MaintainedDataDefinition = Readonly<{
@@ -13,13 +17,14 @@ export type MaintainedDataDefinition = Readonly<{
 }>;
 type BoundField = Readonly<{
   receiver: LiveMapLibraryIdentity;
-  source: LiveMapLibraryIdentity;
+  source: Readonly<{ kind: "data"; identity: LiveMapLibraryIdentity }> | Readonly<{ kind: "query"; name: string }>;
   name: string;
   key: string;
   reference: AuthoredReference;
+  members?: readonly string[];
 }>;
 export type MaintainedDataPlan = Readonly<{
-  ordered: readonly BoundField[];
+  fields: readonly BoundField[];
   destinations: ReadonlyMap<LiveMapLibraryIdentity, ReadonlyMap<string, BoundField>>;
 }>;
 
@@ -35,73 +40,60 @@ function describe(field: Destination): string {
   return `${field.name}[${JSON.stringify(field.key)}]`;
 }
 
-function index_fields(ordered: readonly BoundField[]): MaintainedDataPlan {
+function index_fields(fields: readonly BoundField[]): MaintainedDataPlan {
   const destinations = new Map<LiveMapLibraryIdentity, Map<string, BoundField>>();
-  for (const field of ordered) {
+  for (const field of fields) {
     let keys = destinations.get(field.receiver);
     if (keys === undefined) destinations.set(field.receiver, keys = new Map());
     if (keys.has(field.key)) throw new Error(`Duplicate maintained Data destination ${describe(field)}.`);
     keys.set(field.key, field);
   }
-  return { ordered, destinations };
+  return { fields, destinations };
 }
 
-/** Bind to Library lifetimes and order direct fields by overlapping source reads. */
+/** Resolve trusted receiving declarations against the proposed source inventory. */
 export function bind_maintained_data(definitions: readonly MaintainedDataDefinition[],
-  resolve: (name: string) => LiveMapLibraryIdentity | undefined,
+  resolve: (name: string) => LiveMapLibraryIdentity | undefined, queryNames: ReadonlySet<string>,
   installed?: MaintainedDataPlan): MaintainedDataPlan | undefined {
-  const authored = definitions.filter(definition => definition.dataFields?.some(field => field.reference.member === undefined));
-  if (authored.length === 0) return installed;
-  const fields = [...(installed?.ordered ?? [])];
-  for (const { name, dataFields } of authored) {
-    const receiver = resolve(name);
-    if (receiver === undefined) throw new Error(`Invalid maintained Data receiver ${name}.`);
+  let fields: BoundField[] | undefined;
+  for (const { name, dataFields, dataMembers } of definitions) {
     for (const { key, reference } of dataFields ?? []) {
-      if (reference.member !== undefined) continue;
-      const source = resolve(reference.library);
-      if (source === undefined) throw new Error(`Maintained Data ${name}[${JSON.stringify(key)}] requires ordinary Data Library "${reference.library}" at offset ${reference.start}.`);
-      if (fields.length >= MAX_FIELDS) throw new Error("Maintained Data field count exceeds the LiveMap limit.");
-      fields.push({ receiver, source, name, key, reference });
-    }
-  }
-  const { destinations } = index_fields(fields);
-  const ordered = new Set<BoundField>();
-  const visiting = new Set<BoundField>();
-  function visit(field: BoundField): void {
-    if (ordered.has(field)) return;
-    if (visiting.has(field)) throw new Error(`Maintained Data dependency cycle at ${describe(field)}.`);
-    visiting.add(field);
-    const prerequisites = destinations.get(field.source);
-    if (prerequisites !== undefined) {
-      // A maintained receiver is always an object. A numeric authored segment
-      // at its root therefore selects an object key. An empty path reads all keys.
-      const first = field.reference.path[0];
-      if (first === undefined) {
-        for (const dependency of prerequisites.values()) visit(dependency);
+      let source: BoundField["source"];
+      if (reference.member === undefined) {
+        const identity = resolve(reference.library);
+        if (identity === undefined) throw new Error(`Maintained Data ${name}[${JSON.stringify(key)}] requires ordinary Data Library "${reference.library}" at offset ${reference.start}.`);
+        source = { kind: "data", identity };
       } else {
-        const dependency = prerequisites.get(typeof first === "string" ? first : first.key);
-        if (dependency !== undefined) visit(dependency);
+        const name = `${reference.library}/${reference.member}`;
+        if (!queryNames.has(name)) continue; // Named occurrence sources are qualified by their existing binder.
+        source = { kind: "query", name };
       }
+      const receiver = resolve(name);
+      if (receiver === undefined) throw new Error(`Invalid maintained Data receiver ${name}.`);
+      fields ??= [...(installed?.fields ?? [])];
+      if (fields.length >= MAX_FIELDS) throw new Error("Maintained Data field count exceeds the LiveMap limit.");
+      fields.push({ receiver, source, name, key, reference, members: dataMembers });
     }
-    visiting.delete(field);
-    ordered.add(field);
   }
-  for (const field of fields) visit(field);
-  return { ordered: [...ordered], destinations };
+  return fields === undefined ? installed : index_fields(fields);
 }
 
 export function surviving_maintained_data(plan: MaintainedDataPlan | undefined,
   includes: (identity: LiveMapLibraryIdentity) => boolean): MaintainedDataPlan | undefined {
   if (plan === undefined) return undefined;
-  const retained = plan.ordered.filter(field => includes(field.receiver));
-  return retained.length === plan.ordered.length ? plan : retained.length === 0 ? undefined : index_fields(retained);
+  const retained = plan.fields.filter(field => includes(field.receiver));
+  return retained.length === plan.fields.length ? plan : retained.length === 0 ? undefined : index_fields(retained);
 }
 
-/** Read one private candidate. The caller either applies an exact child set or verifies saved material. */
-export function evaluate_maintained_data(plan: MaintainedDataPlan | undefined,
-  rootFor: (identity: LiveMapLibraryIdentity) => HsonNode | undefined,
-  changed: (identity: LiveMapLibraryIdentity, key: string, value: OrderedProjectedValue, field: string) => void): void {
-  if (plan === undefined) return;
+type ApplyField = (identity: LiveMapLibraryIdentity, key: string, value: OrderedProjectedValue,
+  field: string, before?: string) => void;
+
+/** Walk the candidate's required paths. Data fields and pure Query results each
+ * complete once. Whole object reads depend on every maintained member. */
+export function evaluate_maintained_values(plan: MaintainedDataPlan | undefined, installed: QueryResults,
+  rootFor: (identity: LiveMapLibraryIdentity) => HsonNode | undefined, changed: ApplyField,
+  changes: readonly QueryChange[] = [], expected?: QueryRestoreEvidence): QueryResults {
+  if (plan === undefined) return evaluate_queries(installed, rootFor, changes, expected);
   function budget() {
     let remaining = MAX_PROJECTION_WORK;
     return (work: number) => {
@@ -109,65 +101,116 @@ export function evaluate_maintained_data(plan: MaintainedDataPlan | undefined,
       if (remaining < 0) throw new Error("Maintained Data candidate material limit exceeded.");
     };
   }
-  // An accepted destination contains exactly the selected source material.
-  // Keep its comparison budget separate from its key lookup and the new
-  // input so checking the accepted state costs no more than the original read.
   const chargeSource = budget(), chargeDestinationPath = budget(), chargeDestinationValue = budget();
-  for (const field of plan.ordered) {
-    const source = rootFor(field.source);
-    const destination = rootFor(field.receiver);
+  const visiting = new Set<BoundField>(), complete = new Set<BoundField>();
+  const read_data: Parameters<typeof prepare_query_evaluation>[1] = (identity, path) => {
+    const keys = plan.destinations.get(identity);
+    if (keys !== undefined) {
+      const first = path[0];
+      if (first === undefined) {
+        for (const field of keys.values()) visit(field);
+      } else {
+        // At a receiving object, an authored numeric segment selects its key.
+        const key = typeof first === "string" ? first : typeof first === "number" ? undefined : first.key;
+        const field = key === undefined ? undefined : keys.get(key);
+        if (field !== undefined) visit(field);
+      }
+    }
+    return rootFor(identity);
+  };
+  const queries = prepare_query_evaluation(installed, read_data, changes);
+
+  function visit(field: BoundField): void {
+    if (complete.has(field)) return;
     const label = describe(field);
-    if (source === undefined || destination === undefined) throw new Error(`Maintained Data ${label} requires its original source and receiver Libraries.`);
+    if (visiting.has(field)) throw new Error(`Maintained Data dependency cycle at ${label}.`);
+    visiting.add(field);
+    const path = field.reference.path;
+    const source = field.source.kind === "query" ? queries.root(field.source.name)
+      : read_data(field.source.identity, path);
+    const destination = rootFor(field.receiver);
+    if (source === undefined) {
+      if (field.source.kind === "query") throw new Error(`Maintained Data ${label} requires its original Query ${field.source.name}.`);
+      throw new Error(`Maintained Data ${label} requires its original source and receiver Libraries.`);
+    }
+    if (destination === undefined) throw new Error(`Maintained Data ${label} requires its original receiver Library.`);
     let value: OrderedProjectedValue | undefined;
-    try { value = project_bounded_data_path(source, field.reference.path, chargeSource); }
+    try { value = project_bounded_data_path(source, path, chargeSource); }
     catch (cause) { throw new Error(`Maintained Data ${label} could not read its required source path.`, { cause }); }
     if (value === undefined) throw new Error(`Maintained Data ${label} could not resolve its required source path.`);
     const before = project_bounded_data_path(destination, [field.key], chargeDestinationPath, chargeDestinationValue);
-    if (before === undefined || !ordered_projected_value_equal(before, value)) changed(field.receiver, field.key, value, label);
+    if (before === undefined || !ordered_projected_value_equal(before, value)) {
+      const members = field.members;
+      let anchor: string | undefined;
+      if (before === undefined && members !== undefined) {
+        const keys = new Set(keys_live_path(destination, []));
+        anchor = members.slice(members.indexOf(field.key) + 1).find(key => keys.has(key));
+      }
+      changed(field.receiver, field.key, value, label, anchor);
+    }
+    visiting.delete(field);
+    complete.add(field);
   }
+  for (const field of plan.fields) visit(field);
+  return queries.complete(expected);
 }
 
-export function verify_maintained_data(plan: MaintainedDataPlan | undefined,
-  rootFor: (identity: LiveMapLibraryIdentity) => HsonNode | undefined): void {
-  evaluate_maintained_data(plan, rootFor, (_identity, _key, _value, field) => {
+export function verify_maintained_values(plan: MaintainedDataPlan | undefined, installed: QueryResults,
+  rootFor: (identity: LiveMapLibraryIdentity) => HsonNode | undefined,
+  changes?: readonly QueryChange[], expected?: QueryRestoreEvidence): QueryResults {
+  const results = evaluate_maintained_values(plan, installed, rootFor, (_identity, _key, _value, field) => {
     throw new Error(`Saved material disagrees with maintained Data ${field}.`);
-  });
+  }, changes, expected);
+  for (const [identity, fields] of plan?.destinations ?? []) {
+    const first = fields.values().next().value;
+    if (first?.members === undefined) continue;
+    const root = rootFor(identity)!;
+    let previous = -1;
+    for (const key of keys_live_path(root, []) ?? []) {
+      if (!fields.has(key)) continue;
+      const index = first.members.indexOf(key);
+      if (index <= previous) throw new Error(`Saved maintained Data ${first.name} is out of authored order.`);
+      previous = index;
+    }
+  }
+  return results;
 }
 
-/** Resolve initial material before Schema admission and before Queries or composition read it. */
-export function realize_maintained_data<T extends MaintainedDataDefinition & Readonly<{
+/** Resolve initial material before Schema admission and Document composition. */
+export function realize_maintained_definitions<T extends OccurrenceDefinition & Readonly<{
   family: "data" | "document"; root: HsonNode; validation?: unknown;
-}>>(definitions: readonly T[], installedRoot: (name: string) => HsonNode | undefined = () => undefined): readonly T[] {
-  if (!definitions.some(definition => definition.dataFields?.length)) return definitions;
-  const pending = new Map(definitions.map(definition => [definition.name, definition]));
-  const installed = new Map<string, { root: HsonNode }>();
-  const roots = new Map<LiveMapLibraryIdentity, HsonNode>();
-  const plan = bind_maintained_data(definitions, name => {
-    const definition = pending.get(name);
-    if (definition !== undefined) {
-      if (definition.family !== "data" || definition.validation !== undefined) return undefined;
-      roots.set(definition, definition.root);
-      return definition;
+}>>(definitions: readonly T[], members: readonly AuthoredQueryMember[], installed: QueryResults = new Map(),
+  installedSource: (name: string) => LiveMapLibraryIdentity | undefined = () => undefined,
+  installedRoot: (identity: LiveMapLibraryIdentity) => HsonNode | undefined = () => undefined) {
+  const pending = new Map(definitions.filter(entry => entry.family === "data" && entry.validation === undefined)
+    .map(entry => [entry.name, entry]));
+  const roots = new Map<LiveMapLibraryIdentity, HsonNode>([...pending.values()].map(entry => [entry, entry.root]));
+  const resolve = (name: string) => pending.get(name) ?? installedSource(name);
+  const queryNames = new Set([...installed.keys(), ...members.map(member => member.name)]);
+  for (const definition of definitions) for (const descriptor of definition.documentInteractions ?? []) {
+    const source = informational_document_event(descriptor);
+    if (source !== undefined && queryNames.has(source.address)) {
+      throw new Error(`Ambiguous maintained source ${source.address} is both an informational Event and a Query.`);
     }
-    let source = installed.get(name);
-    if (source === undefined) {
-      const root = installedRoot(name);
-      if (root === undefined) return undefined;
-      installed.set(name, source = { root });
-      roots.set(source, root);
-    }
-    return source;
-  });
+  }
+  const plan = bind_maintained_data(definitions, resolve, queryNames);
   const changed = new Map<LiveMapLibraryIdentity, HsonNode>();
-  evaluate_maintained_data(plan, identity => changed.get(identity) ?? roots.get(identity), (identity, key, value) => {
+  const readRoot = (identity: LiveMapLibraryIdentity) => changed.get(identity) ?? roots.get(identity) ?? installedRoot(identity);
+  const results = evaluate_maintained_values(plan, installed, readRoot, (identity, key, value, _label, before) => {
     let root = changed.get(identity);
     if (root === undefined) changed.set(identity, root = clone_live_root(roots.get(identity)!));
-    plan_write_ops(root, [{ kind: "set", path: [key], value }]);
-  });
-  return definitions.map(definition => {
-    const root = changed.get(definition);
-    return root === undefined ? definition : { ...definition, root };
-  });
+    plan_write_ops(root, [{ kind: "set", path: [key], value, before }]);
+  }, establish_authored_queries(members, resolve));
+  return {
+    definitions: definitions.map(definition => {
+      const root = changed.get(definition);
+      return root === undefined ? definition : { ...definition, root };
+    }),
+    read: maintained_value_reader(results, name => {
+      const identity = resolve(name);
+      return identity === undefined ? undefined : readRoot(identity);
+    }),
+  };
 }
 
 /** Inspect submitted intent before the planner can elide equal effects. */

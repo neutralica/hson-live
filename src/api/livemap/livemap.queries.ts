@@ -188,8 +188,17 @@ export function evaluate_queries(
   changes: readonly QueryChange[] = [],
   expected?: QueryRestoreEvidence,
 ): QueryResults {
+  if (installed.size === 0 && changes.length === 0 && expected === undefined) return installed;
+  return prepare_query_evaluation(installed, dataRoot, changes).complete(expected);
+}
+
+/** Resolve pure Query results once against the candidate presented by the caller. */
+export function prepare_query_evaluation(
+  installed: QueryResults,
+  dataRoot: (identity: LiveMapLibraryIdentity, path: QueryPath) => HsonNode | undefined,
+  changes: readonly QueryChange[],
+) {
   const count = changes.length;
-  if (installed.size === 0 && count === 0 && expected === undefined) return installed;
   if (!Number.isSafeInteger(count) || count < 0 || count > QUERY_MAX_MEMBERS) {
     throw new Error("Query change count exceeds the limit.");
   }
@@ -211,13 +220,15 @@ export function evaluate_queries(
     }
   }
   if (pending.size > QUERY_MAX_MEMBERS) throw new Error("Established Query count exceeds the limit.");
-  const waiting = [...pending].sort(([left], [right]) => left < right ? -1 : left === right ? 0 : 1).map(([name, definition]) => {
-    const dependencies = sources(definition.plan).flatMap(reference => reference.kind === "query" ? [reference.name] : []);
-    for (const dependency of dependencies) {
-      if (!pending.has(dependency)) throw new Error(`Query ${name} requires missing Query ${dependency}.`);
+  const names = [...pending.keys()].sort();
+  for (const name of names) {
+    for (const reference of sources(pending.get(name)!.plan)) {
+      if (reference.kind === "query" && !pending.has(reference.name)) {
+        throw new Error(`Query ${name} requires missing Query ${reference.name}.`);
+      }
     }
-    return { name, definition, dependencies };
-  });
+  }
+  const visiting = new Set<string>();
   const evaluated = new Map<string, QueryResult>();
   let work = 0;
   const charge = (amount: number) => {
@@ -225,15 +236,19 @@ export function evaluate_queries(
     if (work > MAX_QUERY_MATERIAL) throw new Error("Query candidate material limit exceeded.");
   };
 
-  while (waiting.length > 0) {
-    const ready = waiting.findIndex(({ dependencies }) => dependencies.every(name => evaluated.has(name)));
-    if (ready === -1) throw new Error(`Query dependency cycle involving ${waiting[0]!.name}.`);
-    const { name, definition } = waiting.splice(ready, 1)[0]!;
+  function result(name: string): QueryResult | undefined {
+    const existing = evaluated.get(name);
+    if (existing !== undefined) return existing;
+    const definition = pending.get(name);
+    if (definition === undefined) return undefined;
+    if (visiting.has(name)) throw new Error(`Query dependency cycle involving ${name}.`);
+    visiting.add(name);
     const read = (reference: QueryReference, suffix: LivePath = []): OrderedProjectedValue => {
-      const root = reference.kind === "data" ? dataRoot(reference.library) : evaluated.get(reference.name)?.root;
+      const path = [...reference.path, ...suffix];
+      const root = reference.kind === "data" ? dataRoot(reference.library, path) : result(reference.name)?.root;
       let value: OrderedProjectedValue | undefined;
       try {
-        value = root === undefined ? undefined : project_bounded_data_path(root, [...reference.path, ...suffix], charge);
+        value = root === undefined ? undefined : project_bounded_data_path(root, path, charge);
       } catch (cause) {
         if (!(cause instanceof TypeError)) throw cause;
         throw new TypeError(`Query ${name} could not resolve its required source or path: ${cause.message}`, { cause });
@@ -258,15 +273,22 @@ export function evaluate_queries(
       qualify_livemap_data(root, "Query result");
       evaluated.set(name, Object.freeze({ ...definition, root, value: hson_data_from_value(value) }));
     }
+    visiting.delete(name);
+    return evaluated.get(name);
   }
-  for (const [name, value] of expected ?? []) {
-    const result = evaluated.get(name);
-    if (result === undefined || !ordered_projected_value_equal(hson_data_value(result.value), hson_data_value(value))) {
-      throw new Error(`Saved Query result ${name} disagrees with its configured dependencies.`);
-    }
-  }
-  return count === 0 && [...evaluated].every(([name, result]) => installed.get(name) === result)
-    ? installed : evaluated;
+  return {
+    root: (name: string) => result(name)?.root,
+    complete(expected?: QueryRestoreEvidence): QueryResults {
+      for (const name of names) result(name);
+      for (const [name, value] of expected ?? []) {
+        const selected = evaluated.get(name);
+        if (selected === undefined || !ordered_projected_value_equal(hson_data_value(selected.value), hson_data_value(value))) {
+          throw new Error(`Saved Query result ${name} disagrees with its configured dependencies.`);
+        }
+      }
+      return count === 0 && [...evaluated].every(([name, value]) => installed.get(name) === value) ? installed : evaluated;
+    },
+  };
 }
 
 /** Private read scope over one complete canonical candidate. */

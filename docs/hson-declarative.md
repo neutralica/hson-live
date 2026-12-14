@@ -509,7 +509,7 @@ Additional outgoing sigils, generalized `obj` typing, dynamic native-operation p
 
 ## 12. Maintained references and Queries v0.1
 
-A maintained reference uses `?{deckState}` for a Data Library or `?{presentation/activeSlide}` for a Query collection member. An optional guillemet path selects within the addressed root. For example, `?{deckData «slides.0.title»}` traverses an object member, an array index and another object member. An unquoted numeric segment retains its spelling when addressing an object. A JSON double-quoted segment addresses an exact object key, including a key containing dots or slashes. An incompatible container rejects evaluation. Absence and an admitted null are distinct.
+A maintained reference uses `?{deckState}` for a Data Library or `?{presentation/activeSlide}` for a Query collection member. In a receiving Data definition, a qualified address can also select an informational Document Event as described in §7.6. An optional guillemet path selects within the addressed root. For example, `?{deckData «slides.0.title»}` traverses an object member, an array index and another object member. An unquoted numeric segment retains its spelling when addressing an object. A JSON double-quoted segment addresses an exact object key, including a key containing dots or slashes. An incompatible container rejects evaluation. Absence and an admitted null are distinct.
 
 A Part can consume Data directly in a governed argument, typed local or quoted text. The following Part unpacks a maintained object into a typed local. A later evaluation must still satisfy the `str` assertion.
 
@@ -537,6 +537,38 @@ map.admit({ presentation: { queries: { activeSlide } } });
 The Query and its nested `pick` close with `>`. Document Parts and Part invocations close with `/>`. The `pick` result is the first matching array member in canonical order. No match rejects the candidate. The predicate compares lexical scalar operands exactly, including signed zero.
 
 The same Query collection shape can be supplied at LiveMap creation. `map.queries.read("presentation/activeSlide")` returns an immutable snapshot of the accepted result. Each Query owns a private canonical result. The authority evaluates maintained relationships against the pending candidate and accepts their required Document consequences in the same transition. Readers receive the completed Document through the existing delivery machinery.
+
+A receiving Data object can select fields or whole values from a named Query.
+This example shows a downstream Query reading the receiving Data in turn.
+
+```js
+import { Hson, hsonLiveMap } from "hson-live";
+
+const map = hsonLiveMap.create({
+  card: { hson: '<title ?{presentation/activeSlide «title»} id ?{presentation/activeSlide «id»}>' },
+  presentation: { queries: {
+    activeSlide: Hson.query`<hson:query ?{deck «slide»}>`,
+    summary: Hson.query`<hson:query ?{card}>`,
+  } },
+  deck: { hson: '<slide <title "Opening" id 1>>' },
+  ui: { parts: { title: {
+    document: '<h2 hson:part "?{presentation/summary «title»}"/>',
+  } } },
+  page: { document: "<hson-part at=ui/title/>" },
+});
+```
+
+Forward references resolve within the same admission. The receiving Library
+owns its maintained members and protects them from independent edits. A read
+of the whole object depends on all of its maintained members. A read of a
+single member can use an ordinary sibling in its own receiving Library.
+Dependency cycles and missing required values reject the candidate.
+
+An occurrence-driven Data object exists before its first accepted sample. A
+Query may read that whole object, including its ordinary members and any
+absent coordinates. An object-valued receiving member can copy the result
+and an optional Part can display a coordinate once it exists. A required
+selection of a missing coordinate fails at admission or restore.
 
 A structural Part region can recreate its internal occurrences while surrounding page resources keep their identities. Optional descendants can appear or disappear within an enclosing rooted Part. An optional maintained root that can disappear requires such an enclosing Part.
 

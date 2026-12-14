@@ -32,9 +32,10 @@ test("only the trusted receiving definition admits bare direct member references
   for (const invalid of [
     "<x <nested ?{pos «x»}>>",
     "<x [?{pos «x»}]>", "<x ?{pos «x»}suffix>", "<x ?{pos «x»>",
-    "<x ?{pos «x»} x ?{pos «y»}>", "<x ?{calc/x}>", "<x ?{missing}>",
+    "<x ?{pos «x»} x ?{pos «y»}>", "<x ?{missing}>",
     "<x ?{pos «missing»}>", "<x ?{pos «x»} y <p/>>",
   ]) assert.throws(() => hsonLiveMap.create({ pos, calc, view:{hson:invalid} }), invalid);
+  assert.throws(() => hsonLiveMap.create({ calc, view: {hson:"<x ?{calc/x}>"} }), /dependency cycle/);
 });
 
 test("transitive diamonds, same-Library ordinary dependencies and downstream Query and Part", () => {
