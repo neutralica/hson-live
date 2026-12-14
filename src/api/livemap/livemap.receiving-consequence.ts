@@ -6,6 +6,7 @@ import type { LiveMapDocumentPath } from "../../types/livemap.types.js";
 import type { LiveMapProjectedDataOp } from "./livemap.data-operation.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import type { DocumentGraphOp, DocumentReplacementLineage } from "./livemap.document.lineage.js";
+import type { MaintainedDisplayChange } from "./livemap.document.maintained-change.js";
 import {
   append_document_path, document_path_effect_for_graph_operation, map_document_operation_path,
   parent_document_path, resolve_document_path,
@@ -46,6 +47,8 @@ type OwnerChange = Readonly<{ before: Owner; after: Owner }>;
 type CompanionChange<T> = Readonly<{ before: T; after: T }>;
 export type ReceivingGraphStep = Readonly<{
   index: number;
+  /** Private path-copy evidence borrowed only during local delivery. */
+  display?: MaintainedDisplayChange;
   effect?: LiveMapDocumentPathEffect;
   lineage?: DocumentReplacementLineage;
   owners?: readonly OwnerChange[];
@@ -124,7 +127,8 @@ function owner_edges(root: HsonNode, path: LiveMapDocumentPath): Owner {
 }
 
 /** Retain only the endpoints prepared by the receiver. No structural replay or new identity. */
-export function receiving_graph_step(index: number, operation: DocumentGraphOp, before: HsonNode, after: HsonNode): ReceivingGraphStep {
+export function receiving_graph_step(index: number, operation: DocumentGraphOp, before: HsonNode, after: HsonNode,
+  display?: MaintainedDisplayChange): ReceivingGraphStep {
   const path = operation.op === "replace-root" ? rootPath : operation.target.path;
   const effect = document_path_effect_for_graph_operation(operation);
   if (effect === undefined) {
@@ -149,7 +153,8 @@ export function receiving_graph_step(index: number, operation: DocumentGraphOp, 
       owners.push(pair(validate_document_path([...slot, ...source]), validate_document_path([...slot, ...destination])));
     }
   }
-  return Object.freeze({ index, effect, lineage, owners: Object.freeze(owners) });
+  return Object.freeze({ index, effect, lineage, owners: Object.freeze(owners),
+    ...(display === undefined ? {} : { display }) });
 }
 
 export function map_receiving_step_path(path: LiveMapDocumentPath, step: ReceivingGraphStep, reverse: boolean): LiveMapDocumentPath | undefined {

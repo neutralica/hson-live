@@ -62,7 +62,7 @@ import {
   validate_document_path,
 } from "./livemap.document.path.js";
 import { classify_invariant_live_root } from "./livemap.document.js";
-import { maintained_display_change } from "./livemap.document.maintained-change.js";
+import { maintained_display_change, type MaintainedDisplayChange } from "./livemap.document.maintained-change.js";
 import {
   type DocumentGraphOp,
   type DocumentGraphReplaceContentOp,
@@ -87,6 +87,7 @@ import {
 type DocumentOperation = LiveMapDocumentMutationError["operation"];
 
 export type PreparedDocumentMutation<TOp extends DocumentGraphOp = DocumentGraphOp> = Readonly<{
+  display?: MaintainedDisplayChange;
   root: HsonNode;
   overlay: LiveMapDocumentIdentityOverlay;
   operation: TOp;
@@ -471,7 +472,7 @@ function prepare_replace_document_content(
   });
   const display = inputRoot === maintainedRoot && lineage.length === 0
     ? maintained_display_change(inputRoot, root, preparedTarget.target.path, index) : undefined;
-  return prepare_finished_mutation(mode, root, overlay, operation, operationName, display?.replacement);
+  return prepare_finished_mutation(mode, root, overlay, operation, operationName, display);
 }
 
 function insert_document_content(
@@ -613,14 +614,13 @@ function prepare_finished_mutation<TOp extends DocumentGraphOp>(
   currentOverlay: LiveMapDocumentIdentityOverlay,
   operation: TOp,
   operationName: DocumentOperation,
-  display?: HsonNode,
+  display?: MaintainedDisplayChange,
 ): PreparedDocumentMutation<TOp> {
   try {
     seal_livemap_graph(root);
     if (display === undefined) qualify_livemap_document(root, `LiveMap.${operationName}`);
-    else qualify_exact_hson_graph(display, `LiveMap.${operationName}`, "document-item", true);
-  }
-  catch (cause) {
+    else qualify_exact_hson_graph(display.replacement, `LiveMap.${operationName}`, "document-item", true);
+  } catch (cause) {
     throw mutation_error("INVALID_DOCUMENT_REPLACEMENT", operationName, "candidate graph violates its document receiving context", cause);
   }
   let reconciliation;
@@ -641,7 +641,7 @@ function prepare_finished_mutation<TOp extends DocumentGraphOp>(
   }
 
   try {
-    assert_invariants(display ?? root, `LiveMap.${operationName}`);
+    assert_invariants(display?.replacement ?? root, `LiveMap.${operationName}`);
   } catch (cause) {
     throw mutation_error("INVALID_DOCUMENT_REPLACEMENT", operationName, "candidate graph violates canonical Hson invariants", cause);
   }
@@ -663,6 +663,7 @@ function prepare_finished_mutation<TOp extends DocumentGraphOp>(
     overlay: reconciliation.overlay,
     operation,
     identityEffects: reconciliation.effects,
+    ...(display === undefined ? {} : { display }),
   };
 }
 

@@ -1,5 +1,5 @@
 import { is_Node, is_ordinary_element_node } from "../../../core/node-guards.js";
-import { STR_TAG, VAL_TAG } from "../../../core/constants.js";
+import { ELEM_TAG, STR_TAG, VAL_TAG } from "../../../core/constants.js";
 import type { HsonNode, Primitive, ReadonlyHsonNode } from "../../../core/types.js";
 import type { LiveMapDocumentPath } from "../../../types/livemap.types.js";
 import {
@@ -118,11 +118,11 @@ function rootElement(root: HsonNode): HsonNode {
 // Attachment-local and synchronous. A nested callback has its own expectation.
 // Neither the Event nor a native match enters this slot or a deferred capture.
 function document_dispatch() {
-  let current: { root?: HsonNode; plan?: BrowserRealizationPlan } | undefined;
+  let current: { root: HsonNode | undefined; plan: BrowserRealizationPlan | undefined } | undefined;
   return {
     wrap: (handler: EventListener): EventListener => event => {
       const prior = current;
-      current = {};
+      current = { root: undefined, plan: undefined };
       try { handler(event); }
       finally { current = prior; }
     },
@@ -144,6 +144,38 @@ function nodeAt(root: HsonNode, path: LiveMapDocumentPath): HsonNode {
   const node = resolve_document_path(root, "document", path);
   if (!is_Node(node)) throw new Error("Receiving Document correspondence did not resolve a canonical node.");
   return node;
+}
+
+/** Restrict the switch only for a single precise placement derived from the
+ * same path copy. Carriers need routing, but only native subjects alias.
+ * A fresh region keeps its newly staged links. A retired STR can instead
+ * yield its native Text to the new carrier without surviving semantically. */
+function display_correspondence(change: ReceivingDocumentConsequence, prior: HsonNode, next: HsonNode,
+  owner: HsonNode, aliases: ReadonlyMap<HsonNode, HsonNode>, overlay: LiveMapDocumentIdentityOverlay) {
+  const step = change.graph.length === 1 ? change.graph[0] : undefined;
+  if (step?.display === undefined || step.effect?.kind !== "replace" || step.lineage?.length !== 0
+    || change.before === undefined || change.after?.overlay !== overlay) return;
+  const { before, after, replacement } = step.display;
+  const depth = step.effect.parent.length;
+  if (prior !== before[0] || next !== after[0] || owner !== before[depth - 1]
+    || step.owners?.[0]?.before.edges !== before[depth]?.$_content
+    || step.owners[0].after.edges !== after[depth]?.$_content
+    || after[depth]?.$_content[step.effect.index] !== replacement) return;
+  let count = 0;
+  for (let i = 1; i < after.length; i++) {
+    if (after[i]!.$_tag === ELEM_TAG || i > depth && replacement.$_tag !== STR_TAG) continue;
+    if (aliases.get(after[i]!) !== before[i]) return;
+    count++;
+  }
+  if (count !== aliases.size) return;
+  // Never leave an obsolete reverse QUID mapping on a shared subject.
+  if (change.before.overlay !== overlay) {
+    for (const { quid, path } of identityClaims(change.before.overlay)) {
+      if (!before.includes(nodeAt(prior, path)) && overlay.quidAtPath(path) !== quid) return;
+    }
+  }
+  // The virtual ROOT has never been routed by an attachment.
+  return { retired: before.slice(1), introduced: after.slice(1) };
 }
 
 function walk(plan: BrowserRealizationNode, fn: (node: BrowserRealizationNode) => void,
@@ -631,14 +663,15 @@ export class ReceivingDocumentAttachment {
     if (failures.length !== 0) throw new AggregateError(failures, "Attached LiveTree release did not finish.");
   }
 
-  private publish(root: HsonNode, position: ReceivingPosition, change?: ReceivingDocumentConsequence): void {
+  private publish(root: HsonNode, position: ReceivingPosition, change?: ReceivingDocumentConsequence,
+    introduced?: readonly HsonNode[]): void {
     const current = this.currentDocument();
     if (current?.document.root !== root || this.options.local !== true && current.position.generation !== position.generation) {
       throw new Error("Receiving Document was superseded before correspondence publication.");
     }
     const html = rootElement(root);
-    const nodes = collect_subtree_nodes(html);
-    bind_graph_runtime(html, this.runtime);
+    const nodes = introduced ?? collect_subtree_nodes(html);
+    bind_graph_runtime(html, this.runtime, introduced);
     route_attached_nodes(nodes, this.subjectFor);
     route_receiving_document_binding(nodes, this.registrationFor);
     for (const { quid, path } of identityClaims(current.document.overlay)) {
@@ -668,8 +701,7 @@ export class ReceivingDocumentAttachment {
     if (this.revision < 0) this.revision = position.mapRevision;
   }
 
-  private forget(root: HsonNode): void {
-    const nodes = collect_subtree_nodes(rootElement(root));
+  private forget(root: HsonNode, nodes = collect_subtree_nodes(rootElement(root))): void {
     for (const node of nodes) {
       unlinkNode(node);
       const quid = this.runtime.nodeToQuid.get(node);
@@ -813,8 +845,11 @@ export class ReceivingDocumentAttachment {
         fresh = compound?.introducedNative;
         const placement = precise ?? compound;
         placement?.qualify();
+        const patch = local !== undefined && !reset && !cssChanged && !hasDerivedWrappers && precise !== undefined
+          && pair !== undefined && pair.after === owner
+          ? display_correspondence(change, prior, next, pair.before.canonicalNode, alias, overlay()) : undefined;
         endPublication = begin_mutation_publication([oldRoot.canonicalNode]);
-        bind_graph_runtime(newRoot.canonicalNode, this.runtime);
+        bind_graph_runtime(newRoot.canonicalNode, this.runtime, patch?.introduced);
         placement?.apply(effects, assertCurrent);
         placement?.verify();
         this.writeAttrs(effects, next, newRoot, alias, oldOwners, overlay, assertCurrent, false,
@@ -823,14 +858,17 @@ export class ReceivingDocumentAttachment {
         assertCurrent();
         this.checkIdentities(next, overlay(), this.native, change.before?.overlay);
         correspondenceChanged = true;
-        this.forget(prior);
-        for (const { canonicalNode } of qualified.links) unlinkNode(canonicalNode);
+        this.forget(prior, patch?.retired);
+        if (patch === undefined) for (const { canonicalNode } of qualified.links) unlinkNode(canonicalNode);
         const currentSubjects = new Map([...alias].map(([subject, prior]) => [prior, subject] as const));
-        for (const { domNode, canonicalNode } of qualified.links) link(currentSubjects.get(canonicalNode) ?? canonicalNode, domNode);
+        for (const { domNode, canonicalNode } of qualified.links) {
+          const subject = currentSubjects.get(canonicalNode);
+          if (subject !== undefined || patch === undefined) link(subject ?? canonicalNode, domNode);
+        }
         this.native.clear();
         for (const native of qualified.native) this.native.add(native);
         this.setRootAttributeOwnership(newRoot, overlay());
-        this.publish(next, accepted.after, change);
+        this.publish(next, accepted.after, change, patch?.introduced);
       } else {
         after = before;
         this.lastPosition = accepted.after;

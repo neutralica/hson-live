@@ -1081,7 +1081,7 @@ function make_livemap_registry_engine(
     let publishLocal: (() => void) | undefined;
     let publishReceiving: (() => void) | undefined;
     const recordReceivingGraph = (identity: LiveMapLibraryIdentity, operation: import("./livemap.document.lineage.js").DocumentGraphOp,
-      before: HsonNode, after: HsonNode): void => {
+      before: HsonNode, after: HsonNode, display?: ReceivingGraphStep["display"]): void => {
       if (closedGraph !== undefined) {
         const steps = closedGraph.get(identity) ?? [];
         if (!closedGraph.has(identity)) closedGraph.set(identity, steps);
@@ -1091,7 +1091,7 @@ function make_livemap_registry_engine(
       const steps = receivingGraph.get(identity) ?? [];
       if (!receivingGraph.has(identity)) receivingGraph.set(identity, steps);
       steps.push(receiving_graph_step(submittedIndex ?? operations.length, operation,
-        steps.length === 0 ? require_library(identity).root : before, after));
+        steps.length === 0 ? require_library(identity).root : before, after, display));
     };
     const recordReceivingCss = (identity: LiveMapLibraryIdentity, index: number | undefined,
       before: ReturnType<typeof stylesheet>, after: ReturnType<typeof stylesheet>): void => {
@@ -1441,7 +1441,7 @@ function make_livemap_registry_engine(
       // A receiver recaptures CSS references in its own runtime coordinates.
       const operation = write.kind === "graph" ? step!.operation
         : effect === undefined ? localCss! : local_scoped_css_operation(effect);
-      if (step !== undefined) recordReceivingGraph(library.identity, step.operation, before.root, next.root);
+      if (step !== undefined) recordReceivingGraph(library.identity, step.operation, before.root, next.root, step.display);
       recordReceivingCss(library.identity, submittedIndex, before.stylesheet, next.stylesheet);
       append(Object.freeze({
         target: aggregate_target(library.identity, write.kind === "css" ? [] : document_operation_path(step!.operation)),

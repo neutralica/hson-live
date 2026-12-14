@@ -3,6 +3,9 @@ import { internal_livemap_aggregate_authority as authority } from "../../dist/ap
 import { remove_interaction } from "../../dist/api/interactions/interactions.js";
 import { install_libraries_snapshot } from "../../dist/api/livemap/livemap.install.js";
 import { acquire_livemap_projected_identity as acquire } from "../../dist/api/livemap/livemap.projected.identity-handle.js";
+import { get_dom_for_node, get_node_for_dom } from "../../dist/api/livetree/utils/node-map-helpers.js";
+import { attached_subject_for_tree, runtime_for_node, runtime_for_tree } from "../../dist/api/livetree/runtime/livetree-runtime.js";
+import { is_receiving_document_subject } from "../../dist/api/livetree/lifecycle/document-binding-state.js";
 
 function check(ok,msg) { if(!ok) throw Error(msg); }
 function refused(fn,re) {
@@ -34,6 +37,101 @@ const schema=Hson.schema`<hson:schema:data <object <'x' optional <number max="10
 const emit=(x,y)=>window.dispatchEvent(new PointerEvent("pointermove",{clientX:x,clientY:y}));
 const shown=()=>Array.from(document.querySelectorAll("output"),n=>n.textContent);
 const flat=()=>({pos:{hson:point},page:{document:"<main/>",events:{move:immediate}}});
+
+function display(region) {
+  const map=hsonLiveMap.create({
+    pos:{hson:"<x 0 y 0>"},
+    ui:{parts:{xy:{document:region?readout:'<output hson:part "x: ?{pos «x»} y: ?{pos «y»}"/>'}}},
+    page:{document:'<main <hson-part at=ui/xy/> <input value="initial"/> <p "other"/>/>',
+      events:{move:immediate.slice(0,-1)+" {local:TRACK}>"}}
+  });
+  map.actions.define("TRACK",(_,args)=>{map.data.pos.at([]).set(args);});
+  const tree=install(map), main=document.querySelector("main");
+  return {tree,map,main,p:main.querySelector("p"),output:main.querySelector("output")};
+}
+
+export async function displayCorrespondence() {
+  for (const region of [false,true]) {
+    const {map,tree,main,p,output}=display(region), runtime=runtime_for_tree(tree);
+    const input=main.querySelector("input"), text=output.querySelector("span")?.firstChild??output.firstChild;
+    const handle=tree.find.must.byTag("output"), token=attached_subject_for_tree(handle);
+    const paragraph=tree.find.must.byTag("p"), quid=paragraph.quid, first=handle.quid;
+    const old=get_node_for_dom(text), peer=get_node_for_dom(p);
+    try {
+      input.value="draft";input.focus();input.setSelectionRange(1,4,"backward");
+      for(let x=1;x<=25;x++) {
+        emit(x,x+35);
+        check(map.rev===x && tree.realization.realizedRevision===x && tree.realization.status==="active","publication");
+        const live=main.querySelector("output");
+        check(live.textContent==="x: "+x+" y: "+(x+35) && (live!==output)===region && text.isConnected!==region,"display continuity");
+        check(token.retired()===region && !get_dom_for_node(old) && !runtime_for_node(old)
+          && !is_receiving_document_subject(old),"retired carrier or handle");
+        check(region?!runtime.quidToNode.has(first):runtime.quidToNode.get(first)===get_node_for_dom(live),"output identity");
+        check(get_node_for_dom(p)===peer && paragraph.dom.must.el()===p && runtime.quidToNode.get(quid)===peer
+          && runtime.nodeToQuid.get(peer)===quid,"unrelated QUID and routing");
+        const walk=node=>{
+          const subject=get_node_for_dom(node);
+          check(subject && get_dom_for_node(subject)===node && runtime_for_node(subject)===runtime
+            && is_receiving_document_subject(subject),"current correspondence");
+          node.childNodes.forEach(walk);
+        };
+        walk(tree.dom.must.el());
+      }
+      check(document.activeElement===input && input.value==="draft" && input.selectionStart===1
+        && input.selectionEnd===4 && input.selectionDirection==="backward","draft or selection");
+      for (const change of ["attribute","identity","text","clone"]) {
+        const original=p.firstChild;
+        if(change==="attribute")p.setAttribute("extra","");
+        if(change==="identity")p.setAttribute("hson:quid","wrong");
+        if(change==="text")original.nodeValue="wrong";
+        if(change==="clone")original.replaceWith(original.cloneNode());
+        emit(99,99);check(map.rev===25,"unrelated "+change+" admitted");
+        p.removeAttribute("extra");p.setAttribute("hson:quid",quid);
+        original.nodeValue="other";if(!original.isConnected)p.firstChild.replaceWith(original);
+      }
+      emit(26,61);check(map.rev===26,"restored identity did not recover");
+    } finally {tree.disposeAttachment();}
+    check(!main.isConnected && !runtime_for_node(peer) && !get_node_for_dom(p) && !runtime.quidToNode.has(quid),"disposal");
+
+    for (const fault of ["reenter","silent","drift","after","dispose"]) {
+      const {map,tree,main,p,output}=display(region);
+      const old=get_node_for_dom(main);
+      let called=false;
+      const intervene=()=>{
+        called=true;
+        if(fault==="drift")p.firstChild.nodeValue="changed";
+        if(fault==="dispose")tree.disposeAttachment();
+        emit(9,9);
+      };
+      if(fault==="after"){
+        p.getAttributeNames=function(){
+          if(!called && get_node_for_dom(main)!==old){intervene();this.setAttribute("extra","");}
+          return Element.prototype.getAttributeNames.call(this);
+        };
+      } else if(region){
+        main.replaceChild=function(fresh,prior){
+          intervene();
+          return fault==="silent"?prior:Node.prototype.replaceChild.call(this,fresh,prior);
+        };
+      } else {
+        const value=Object.getOwnPropertyDescriptor(Node.prototype,"nodeValue");
+        Object.defineProperty(output.firstChild,"nodeValue",{...value,set(v){
+          intervene();if(fault!=="silent")value.set.call(this,v);
+        }});
+      }
+      try {
+        map.data.pos.at([]).set({x:1,y:2});
+        await Promise.resolve();
+        const expected=fault==="reenter"?"active":fault==="dispose"?"disposed":"failed";
+        check(called && map.rev===1 && tree.realization.status===expected
+          && tree.realization.realizedRevision===(expected==="active"?1:0),"fault "+region+" "+fault);
+        if(expected!=="active"){emit(2,2);check(map.rev===1,"dispatch after "+fault);}
+      } finally {tree.disposeAttachment();}
+      check(!main.isConnected && !get_node_for_dom(p),"fault cleanup "+fault);
+    }
+  }
+  return "stable and fresh display correspondence, drift, reentry and disposal";
+}
 
 export function admission(){
   const test=(hson,re)=>refused(()=>hsonLiveMap.create({...flat(),pos:{hson}}),re);

@@ -7,12 +7,18 @@ import { is_complete_livemap_document } from "./livemap.node-admission.js";
 // Ordinary HTML only. In this context changing a sole nonempty string
 // cannot change insertion mode, text boundaries, raw text or derived markers.
 const owners = [ROOT_TAG, "html", ELEM_TAG, "body", ELEM_TAG, "main", ELEM_TAG, "output", ELEM_TAG];
+export type MaintainedDisplayChange = Readonly<{
+  before: readonly HsonNode[];
+  after: readonly HsonNode[];
+  replacement: HsonNode;
+}>;
 
 /** Compare one private path copy with its exact qualified predecessor.
  * The slot has already been admitted, owned, reconciled with its lineage and
  * stripped of QUIDs. Beyond the slot only a fresh unary display is eligible.
  * The two lists are transient, in physical path order including carriers. */
-export function maintained_display_change(prior: HsonNode, next: HsonNode, parent: LiveMapDocumentPath, index: number) {
+export function maintained_display_change(prior: HsonNode, next: HsonNode, parent: LiveMapDocumentPath,
+  index: number): MaintainedDisplayChange | undefined {
   const region = parent.length === owners.length - 3;
   if (!is_complete_livemap_document(prior) || !region && parent.length !== owners.length - 1) return;
   const tags = region ? [...owners, "span", ELEM_TAG, STR_TAG] : [...owners, STR_TAG];
@@ -28,7 +34,7 @@ export function maintained_display_change(prior: HsonNode, next: HsonNode, paren
     if (next.$_tag === STR_TAG) {
       const oldText = prior.$_content[0], text = next.$_content[0];
       if (typeof oldText !== "string" || !oldText || typeof text !== "string" || !text || /[^ -~]/.test(text)) return;
-      return { before, after, replacement: after[parent.length + 1]! };
+      return Object.freeze({ before: Object.freeze(before), after: Object.freeze(after), replacement: after[parent.length + 1]! });
     }
     const edge = depth < parent.length ? parent[depth]! : depth === parent.length ? index : 0;
     for (let i = 0; i < prior.$_content.length; i++) {

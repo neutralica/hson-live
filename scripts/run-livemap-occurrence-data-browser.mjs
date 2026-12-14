@@ -19,7 +19,7 @@ await test("authored Event occurrences maintain browser-local Data", async () =>
     await command("Input.dispatchMouseEvent", { type: "mouseMoved", x: 117, y: 93 });
     assert.deepEqual(await evaluate(sample), { pos: { x: 117, y: 93 }, rev: 1, text: "x: 117 y: 93" });
     await evaluate("demo.dispose(); delete globalThis.demo");
-    for (const scenario of ["admission", "transfer", "restore", "lifetime", "ambiguity", "selection", "multipleReceivers", "once", "interleavedQueries"]) {
+    for (const scenario of ["admission", "transfer", "restore", "lifetime", "ambiguity", "selection", "multipleReceivers", "once", "interleavedQueries", "displayCorrespondence"]) {
       console.log(scenario, await evaluate("witness." + scenario + "()"));
     }
     assert.equal(requests.length, 0);

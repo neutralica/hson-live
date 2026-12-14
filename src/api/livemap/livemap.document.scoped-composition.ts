@@ -1,4 +1,5 @@
 import type { HsonNode } from "../../core/types.js";
+import type { MaintainedDisplayChange } from "./livemap.document.maintained-change.js";
 import type { DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import type { DocumentGraphOp } from "./livemap.document.lineage.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
@@ -45,6 +46,7 @@ export type PreparedDocumentScopedComposition = DocumentScopedQuadContext & Read
   identityEffects: readonly LiveMapDocumentIdentityEffect[];
   initialStyles: readonly DocumentCompositionStyle[];
   steps: readonly Readonly<{ operation: DocumentGraphOp; styles: readonly DocumentCompositionStyle[];
+    display?: MaintainedDisplayChange;
     interactions?: readonly DocumentCompositionInteraction[];
     textRecipes?: readonly DocumentTextRecipe[];
     regions?: readonly DocumentRegionRecipe[];
@@ -260,6 +262,7 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
       || !document_scoped_quads_equal(state, nextScopes);
     context = next; state = nextScopes;
     steps.push(Object.freeze({ operation: planned.operation, context, scopes: state, styles: Object.freeze(styles),
+      ...("display" in planned ? { display: planned.display } : {}),
       ...(interactions === undefined ? {} : { interactions: Object.freeze(interactions) }),
       ...(textRecipes === undefined ? {} : { textRecipes: Object.freeze(textRecipes) }),
       ...(regions === undefined ? {} : { regions: Object.freeze(regions) }) }));

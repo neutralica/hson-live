@@ -260,10 +260,11 @@ export function assert_graph_runtime_available(root: HsonNode, runtime: LiveTree
   }
 }
 
-/** Publish exact-object runtime routing for a completely validated graph. @internal */
-export function bind_graph_runtime(root: HsonNode, runtime: LiveTreeRuntime): void {
+/** A verified path copy may retain the installed routing of all shared
+ * descendants. Availability still covers the entire successor. @internal */
+export function bind_graph_runtime(root: HsonNode, runtime: LiveTreeRuntime, changed?: readonly HsonNode[]): void {
   assert_graph_runtime_available(root, runtime);
-  for (const node of collect_runtime_graph(root)) {
+  for (const node of changed ?? collect_runtime_graph(root)) {
     RUNTIME_FOR_NODE.set(node, runtime);
   }
 }
