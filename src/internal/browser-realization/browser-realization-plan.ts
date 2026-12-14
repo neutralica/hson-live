@@ -66,7 +66,6 @@ export type BrowserRealizationNode =
   | BrowserRealizationWrapper;
 
 export type BrowserRealizationPlan = Readonly<{
-  fingerprint: string;
   parentNamespace: BrowserNamespace;
   parserClosure: "not-required" | "verified";
   roots: readonly BrowserRealizationNode[];
@@ -193,11 +192,13 @@ export function plan_browser_realization(
 ): BrowserRealizationPlan {
   const parentNamespace = options.parentNamespace ?? "html";
   const capability = options.capability ?? "ssr";
-  const fingerprint = browser_realization_fingerprint(value, parentNamespace);
-  const roots = plan_atoms(flatten_value(value, "0"), parentNamespace, "ordinary", () => fingerprint, undefined, capability,
+  // Only empty and adjacent root text consume a root digest. Nested markers
+  // have their own element and namespace as the fingerprint source.
+  let fingerprint: string | undefined;
+  const markerFingerprint = () => fingerprint ??= browser_realization_fingerprint(value, parentNamespace);
+  const roots = plan_atoms(flatten_value(value, "0"), parentNamespace, "ordinary", markerFingerprint, undefined, capability,
     capability === "ssr" ? options.priorElements : undefined);
   const plan: BrowserRealizationPlan = Object.freeze({
-    fingerprint,
     parentNamespace,
     parserClosure: capability === "ssr" ? "verified" : "not-required",
     roots: Object.freeze(roots),

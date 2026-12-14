@@ -25,6 +25,16 @@ await test("Document realization plans match markup, properties and DOM correspo
     ...(attrs === undefined ? {} : { $_attrs: attrs }),
     $_content: content.length === 0 ? [] : [{ $_tag: "_hson_elem", $_content: content }],
   });
+  // Marker bytes captured from the original eager planner. Root and nested
+  // markers have different sources, even when the first atom is a string.
+  assert.equal(serialize_browser_realization(plan_browser_realization(leaf(""))),
+    "<!--hson-boundary:41ffa967e9d18cc6:empty:0-->");
+  assert.equal(serialize_browser_realization(plan_browser_realization({
+    $_tag: "_hson_root", $_content: [leaf("a"), leaf(""), leaf("b")],
+  })), "a<!--hson-boundary:c855a4058e80f8a5:boundary:0--><!--hson-boundary:c855a4058e80f8a5:empty:1-->"
+    + "<!--hson-boundary:c855a4058e80f8a5:boundary:1-->b");
+  assert.equal(serialize_browser_realization(plan_browser_realization(element("pre", [leaf("\nz")]))),
+    "<pre><!--hson-boundary:acd61ee95a54f19d:pre-lf:0-->\nz</pre>");
   const rejectsSsr = (node: HsonNode, reason: RegExp): BrowserRealizationIncompatibilityError => {
     let emitted = false;
     assert.throws(
