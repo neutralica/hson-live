@@ -6,7 +6,11 @@ import { plan_write_ops, type LiveMapCoreWriteOp } from "./livemap.data-planner.
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
 
 export type AuthoredDataField = Readonly<{ key: string; reference: AuthoredReference }>;
-export type MaintainedDataDefinition = Readonly<{ name: string; dataFields?: readonly AuthoredDataField[] }>;
+export type MaintainedDataDefinition = Readonly<{
+  name: string;
+  dataFields?: readonly AuthoredDataField[];
+  dataMembers?: readonly string[];
+}>;
 type BoundField = Readonly<{
   receiver: LiveMapLibraryIdentity;
   source: LiveMapLibraryIdentity;
@@ -22,7 +26,12 @@ export type MaintainedDataPlan = Readonly<{
 const MAX_FIELDS = 256;
 const MAX_PROJECTION_WORK = 4_000_000;
 
-function describe(field: BoundField): string {
+type Destination = Readonly<{ name: string; key: string }>;
+export type MaintainedDataDestinations = Readonly<{
+  destinations: ReadonlyMap<LiveMapLibraryIdentity, ReadonlyMap<string, Destination>>;
+}>;
+
+function describe(field: Destination): string {
   return `${field.name}[${JSON.stringify(field.key)}]`;
 }
 
@@ -41,13 +50,14 @@ function index_fields(ordered: readonly BoundField[]): MaintainedDataPlan {
 export function bind_maintained_data(definitions: readonly MaintainedDataDefinition[],
   resolve: (name: string) => LiveMapLibraryIdentity | undefined,
   installed?: MaintainedDataPlan): MaintainedDataPlan | undefined {
-  const authored = definitions.filter(definition => definition.dataFields?.length);
+  const authored = definitions.filter(definition => definition.dataFields?.some(field => field.reference.member === undefined));
   if (authored.length === 0) return installed;
   const fields = [...(installed?.ordered ?? [])];
   for (const { name, dataFields } of authored) {
     const receiver = resolve(name);
     if (receiver === undefined) throw new Error(`Invalid maintained Data receiver ${name}.`);
     for (const { key, reference } of dataFields ?? []) {
+      if (reference.member !== undefined) continue;
       const source = resolve(reference.library);
       if (source === undefined) throw new Error(`Maintained Data ${name}[${JSON.stringify(key)}] requires ordinary Data Library "${reference.library}" at offset ${reference.start}.`);
       if (fields.length >= MAX_FIELDS) throw new Error("Maintained Data field count exceeds the LiveMap limit.");
@@ -161,7 +171,7 @@ export function realize_maintained_data<T extends MaintainedDataDefinition & Rea
 }
 
 /** Inspect submitted intent before the planner can elide equal effects. */
-export function assert_maintained_data_path(plan: MaintainedDataPlan | undefined,
+export function assert_maintained_data_path(plan: MaintainedDataDestinations | undefined,
   receiver: LiveMapLibraryIdentity, path: readonly (number | string)[]): void {
   const keys = plan?.destinations.get(receiver);
   const first = path[0];
@@ -169,7 +179,7 @@ export function assert_maintained_data_path(plan: MaintainedDataPlan | undefined
   if (field !== undefined) throw new Error(`Independent mutation conflicts with maintained Data ${describe(field)}.`);
 }
 
-export function assert_maintained_data_writes(plan: MaintainedDataPlan | undefined,
+export function assert_maintained_data_writes(plan: MaintainedDataDestinations | undefined,
   receiver: LiveMapLibraryIdentity, writes: readonly LiveMapCoreWriteOp[]): void {
   if (!plan?.destinations.has(receiver)) return;
   for (const write of writes) {

@@ -8,6 +8,8 @@ import { join, resolve } from "node:path";
 import { authored_event_completion_checkpoint, recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { parse_authored_event } from "../../../src/internal/authored-events.js";
 import { complete_authored_event, type EventCompletion } from "../../../src/internal/editor-introspection/event-completion.js";
+import { collect_part_source_facts } from "../../../src/internal/hson-schema/part-source.js";
+import { static_part_reference_diagnostics } from "../../../src/internal/hson-schema/candidate-diagnostics.js";
 import { TransformError } from "../../../src/core/errors.js";
 import { hson } from "../../../src/hson.js";
 import { Hson } from "../../../src/hson-authoring.js";
@@ -78,6 +80,35 @@ const eventPrefix = 'import { Hson as E } from "hson-live/hson";\r\nconst source
 const eventHost = hson_event_host_fixture(resolve(existsSync("src/hson-authoring.ts") ? "." : "../.."));
 const eventFile = join(eventHost, "events.ts");
 const diagnoseEvent = (text: string) => diagnose(text, "typescript", eventFile);
+
+check("A named Document Event can omit its Action when a local Data declaration receives it", () => {
+  const source = [
+    'import { hsonLiveMap } from "hson-live";',
+    'const map = hsonLiveMap.create({',
+    '  pos: { hson: "<x ?{page/move «x»}>" },',
+    '  page: { document: "<main/>", events: {',
+    '    move: "<hson:event on:pointer:move window x:num=^{pointer.clientX}>"',
+    '  } }',
+    '});',
+  ].join("\n");
+  const config = ts.readConfigFile(join(eventHost, "tsconfig.json"), ts.sys.readFile);
+  const options = { ...ts.parseJsonConfigFileContent(config.config, ts.sys, eventHost).options, skipLibCheck: true };
+  const inspect = (text: string) => {
+    const host = ts.createCompilerHost(options);
+    const getSourceFile = host.getSourceFile;
+    host.getSourceFile = (file, version, ...rest) => file === eventFile
+      ? ts.createSourceFile(file, text, version, true) : getSourceFile(file, version, ...rest);
+    const program = ts.createProgram([eventFile], options, host);
+    return static_part_reference_diagnostics(collect_part_source_facts(ts, program));
+  };
+  assert.deepEqual(inspect(source), []);
+  const unbound = inspect(source.replace("?{page/move «x»}", "0"));
+  assert.equal(unbound[0]?.code, "HSON_EVENT_DECLARATION_INVALID");
+  assert.match(unbound[0]?.message ?? "", /braced.*Action reference/);
+  const lexical = inspect(source.replace("pointer.clientX", "localData"));
+  assert.equal(lexical[0]?.code, "HSON_EVENT_DECLARATION_INVALID");
+  assert.match(lexical[0]?.message ?? "", /cannot resolve Part references/);
+});
 
 function eventEdits(marked: string) {
   const cursor = marked.indexOf("|");

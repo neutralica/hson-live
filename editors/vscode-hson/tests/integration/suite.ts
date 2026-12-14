@@ -747,6 +747,26 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     ["null-for-nullable", nullable, '<label null>', []], ["unknown-member", number, '${unknownValue}', []],
   ] as const) await check(name, reused(shape, path, model, invoke("data", ' record:data="' + value + '"')),
     path, expected, /expected number; received null/);
+
+  const informational = [
+    'import { hsonLiveMap } from "hson-live";',
+    'const map = hsonLiveMap.create({',
+    '  pos: { hson: "<x ?{page/move «x»} y ?{page/move «y»}>" },',
+    '  page: { document: "<main/>", events: {',
+    '    move: "<hson:event on:pointer:move window x:num=^{pointer.clientX} y:num=^{pointer.clientY}>"',
+    '  } }',
+    '});',
+  ].join("\n");
+  await write("informational.ts", informational.replaceAll("page/move", "page/other"));
+  const eventDocument = await vscode.workspace.openTextDocument(uri("informational.ts"));
+  const eventEditor = await vscode.window.showTextDocument(eventDocument);
+  const issues = () => vscode.languages.getDiagnostics(eventDocument.uri);
+  await waitFor(() => issues().some(issue => /braced.*Action reference/.test(issue.message)), "Unbound Event requires an Action");
+  await edit(eventEditor, informational);
+  await waitFor(() => !issues().some(issue => /braced.*Action reference/.test(issue.message)), "Bound Event admitted without an Action");
+  await edit(eventEditor, informational.replace("pointer.clientX", "pointer.clientXx"));
+  await waitFor(() => issues().some(issue => /Unsupported pointer Event lookup/.test(issue.message)), "Bound Event validates native capture");
+  console.log("ok - informational Document Event follows its receiving Data declaration");
 }
 
 async function runEventAuthoring(workspace: string, extensionPath: string, rendered: boolean): Promise<void> {

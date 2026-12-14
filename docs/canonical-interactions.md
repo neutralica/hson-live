@@ -115,6 +115,11 @@ const id = page.listen.event('<hson:event on:click window {local:CLOSE}>');
 
 Each named declaration creates one Document-owned Descriptor with ID `document-event/<library>/<eventName>`. Existing ID collisions reject the entire admission. No element `event:name` attachment or implicit Part scope is required. Part-local and incoming references reject with source diagnostics; literal Data and supported event-time native lookups use the existing Event parser. Explicit `window` selects the realization's Window. Part Events retain their existing attachment and lexical behavior.
 
+Locally authored informational Document Events use the same placement and timing.
+Their receiving Data declarations qualify the association and the mounted
+Document owns the listener. A material-only installation cannot derive
+receiving authority from its Descriptor. See [Informational Document Events](hson-declarative.md#76-informational-document-events).
+
 The source record is construction input only. Ordinary root edits and restore do not regenerate declarations. Supported public local Library-add replay carries `interactionAdds`, so local replay, snapshots, initializers, and Locus saves preserve the accepted canonical relationships.
 
 Inline outcomes keep their ordered local Action plans in the canonical Descriptor. Local realization resolves those Action keys in the same Action environment as other browser Actions. Explicit hosted continuation can supply local Actions through its existing interaction registration. Its authorized projection includes literal arguments and invocation lookups. An outcome that uses a captured Part binding stays within the local capture. The automatic hosted receivers continue to project and run the authorized primary Event, including client-side timing, while withholding secondary plans. The Node host reports withheld local Actions through its existing authority-side omission diagnostic.

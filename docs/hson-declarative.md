@@ -245,7 +245,7 @@ An ordinary Data argument is captured at composition. A maintained reference int
 
 ## 7. Events as occurrence-driven declarations
 
-An Event declaration names an occurrence, an execution destination, arguments, and any supported native listener controls:
+An Event declaration names an occurrence and may include typed arguments and native listener controls. An executable Event also names an Action:
 
 ```hson
 <hson:event
@@ -371,6 +371,49 @@ Use one timing attribute in the primary header. Durations are positive whole mil
 ```
 
 Debounce sends the latest valid captured arguments when the quiet period elapses. Throttle sends the leading occurrence and suppresses subsequent occurrences during its interval. Each attachment owns its own state. Listener modifiers run during native delivery, and the operands for a selected occurrence are read synchronously. With timing and `once`, the selected dispatch consumes the listener before the Action can reenter. Teardown cancels deferred work. Suppression creates no Action invocation or outcomes. Authority-side rate limits remain the application's responsibility.
+
+### 7.6 Informational Document Events
+
+A named Event in a local LiveMap's Document definition can supply captured
+information to maintained Data. The receiving member uses the Query operator
+with the Document and Event names. The Event can omit its Action when at
+least one receiving member qualifies the relationship.
+
+```js
+import { hsonLiveMap, hsonLiveTree } from "hson-live";
+
+const map = hsonLiveMap.create({
+  pos: { hson: '<name "Pointer" x ?{page/move «x»} y ?{page/move «y»} visible true>' },
+  ui: { parts: { readout: {
+    document: '<output hson:part <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>'
+  } } },
+  page: {
+    document: "<hson-part at=ui/readout/>",
+    events: {
+      move: `<hson:event on:pointer:move window passive throttle="16"
+        x:num=^{pointer.clientX}
+        y:num=^{pointer.clientY}
+      >`
+    }
+  }
+});
+const tree = hsonLiveTree.attach(map.doc.page, { mount: document.body, interactions: {} });
+```
+
+The receiving Data initially contains `name` and `visible`. Its Schema and
+any required downstream reads must accept that initial material. When the
+first selected occurrence is accepted, both coordinates materialize at their
+authored positions in a single LiveMap revision. The optional Part region
+appears when its inputs are available. The receiver owns the retained values.
+Its maintained members reject independent edits, and detaching the Document
+preserves the accepted Data.
+
+Use the named Document Event string above in the trusted local definition.
+Existing executable Events, standalone Event admission and Part Events
+continue to require their explicit Action. Binding outcomes have no role in
+an informational Event. Other readers can use the receiving Data through the
+Query operator. A Query collection cannot claim the same qualified address
+as a bound informational Event.
 
 ## 8. Bounded operations without a general expression language
 

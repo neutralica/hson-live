@@ -1,0 +1,254 @@
+import { Hson, hsonLiveMap, hsonLiveTree } from "hson-live";
+import { internal_livemap_aggregate_authority as authority } from "../../dist/api/livemap/livemap.internal.js";
+import { remove_interaction } from "../../dist/api/interactions/interactions.js";
+import { install_libraries_snapshot } from "../../dist/api/livemap/livemap.install.js";
+import { acquire_livemap_projected_identity as acquire } from "../../dist/api/livemap/livemap.projected.identity-handle.js";
+
+function check(ok,msg) { if(!ok) throw Error(msg); }
+function refused(fn,re) {
+  try {fn();} catch(e) {check(re.test(e.message),"unexpected error "+e.message);return;}
+  throw Error("expected rejection "+re);
+}
+const point=`<x ?{page/move «x»}
+ y ?{page/move «y»}>`;
+const move=`<hson:event on:pointer:move window passive throttle="16"
+  x:num=^{pointer.clientX}
+  y:num=^{pointer.clientY}>`;
+const readout='<output hson:part <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>';
+const pointer=()=>({
+  pos:{hson:point},
+  ui:{parts:{xy:{document:readout}}},
+  page:{document:"<hson-part at=ui/xy/>",events:{move}}
+});
+const install=(map,errors=[])=>hsonLiveTree.attach(map.doc.page,{mount:document.body,interactions:{
+  onFailure:f=>errors.push(f.cause.message)
+}});
+export function start(){
+  const map=hsonLiveMap.create(pointer());
+  const tree=install(map);
+  return {map,dispose(){tree.disposeAttachment();}};
+}
+
+const immediate=move.replace(' throttle="16"','');
+const schema=Hson.schema`<hson:schema:data <object <'x' optional <number max="100"> 'y' optional <number>>>>`;
+const emit=(x,y)=>window.dispatchEvent(new PointerEvent("pointermove",{clientX:x,clientY:y}));
+const shown=()=>Array.from(document.querySelectorAll("output"),n=>n.textContent);
+const flat=()=>({pos:{hson:point},page:{document:"<main/>",events:{move:immediate}}});
+
+export function admission(){
+  const test=(hson,re)=>refused(()=>hsonLiveMap.create({...flat(),pos:{hson}}),re);
+  test(point.replace("page/move","wrong/move"),/Unknown or ineligible Event/);
+  test(point.replace("page/move","page/other"),/Unknown or ineligible Event/);
+  test(point.replace("«x»","«missing»"),/no captured field/);
+  refused(()=>hsonLiveMap.create({...flat(),page:{queries:{move:Hson.query`<hson:query ?{pos}>`}}}),/Unknown or ineligible Event/);
+  const required=Hson.schema`<hson:schema:data <object <'x' <number> 'y' <number>>>>`;
+  refused(()=>hsonLiveMap.create({...flat(),pos:{hson:point,schema:required}}),/Schema/);
+  refused(()=>hsonLiveMap.create({...flat(),view:{hson:"<x ?{pos «x»}>"}}),/required source path/);
+  refused(()=>hsonLiveMap.create({...flat(),calc:{queries:{x:Hson.query`<hson:query ?{pos «x»}>`}}}),/required source or path/);
+  const defs=pointer();
+  defs.ui.parts.xy.document='<output hson:part "?{pos «x»}"/>';
+  refused(()=>hsonLiveMap.create(defs),/Required maintained Part path/);
+  const mix=hsonLiveMap.create({...flat(),pos:{hson:'<visible true horizontal ?{page/move «y»} vertical ?{page/move «x»} data <flag true> nil null>'}});
+  const tree=install(mix);
+  const identity=acquire(mix.data.pos,["data"]);
+  try {
+    check(mix.data.pos.hson().includes("nil null") && mix.data.pos.at(["horizontal"]).kind()==="missing","explicit null lost");
+    mix.data.pos.at(["visible"]).set(false);
+    refused(()=>mix.data.pos.at([]).asObject().object.renameKey("visible","horizontal"),/maintained Data/);
+    emit(4,6);
+    const v=mix.data.pos.snap();
+    check(v.horizontal===6 && v.vertical===4 && v.nil===null && !v.visible,"projection by name");
+    check(identity.active && mix.data.pos.at([]).asObject().object.keys().join(",")
+      === "visible,horizontal,vertical,data,nil","authored position or unaffected identity");
+    return v;
+  } finally {tree.disposeAttachment();}
+}
+
+export function transfer(){
+  const defs=pointer();
+  defs.pos.schema=schema;
+  defs.view={hson:'<point ?{pos}>',schema:Hson.schema`<hson:schema:data <object <'point' <object <'x' optional <number> 'y' optional <number max="50">>>>>> `};
+  defs.calc={queries:{p:Hson.query`<hson:query ?{view «point»}>`}};
+  defs.ui.parts.other={document:'<output hson:part <span part:optional "x: ?{calc/p «x»} y: ?{calc/p «y»}"/>/>'};
+  defs.page.document="<main <hson-part at=ui/xy/> <hson-part at=ui/other/>/>";
+  defs.page.events.move=immediate;
+  const map=hsonLiveMap.create(defs), errors=[], observed=[];
+  const pos=map.data.pos, o=pos.at([]).asObject().object;
+  const stop=map.commits.observe(c=>{
+    const values=[pos.snap(),map.data.view.snap().point,map.queries.read("calc/p").materialize()];
+    observed.push([c.rev,...values,shown()]);
+  });
+  const tree=install(map,errors);
+  try {
+    const initial=map.capture();
+    refused(()=>install(map),/active native owner/i);
+    const absent=()=>check(map.rev===0 && pos.hson()==="<>" && !o.hasKey("x") && !o.hasKey("y")
+      && shown().join("|")==="|" && !document.querySelector("span") && !observed.length,"expected absence");
+    absent();
+    for(const attempt of [()=>o.setKey("x",0),()=>o.deleteKey("x"),()=>o.deleteMany(["y"]),
+      ()=>pos.at([]).set({x:0}),()=>pos.at([]).replace({})]) refused(attempt,/maintained Data/);
+    const late={projection:{hson:"<x ?{pos «x»} y ?{pos «y»}>"}};
+    refused(()=>map.admit(late),/required source path/);
+    window.dispatchEvent(new Event("pointermove"));
+    absent();
+    emit(101,9); absent();
+    emit(8,51); absent();
+    check(errors.length===3 && errors.slice(1).every(s=>/Schema/.test(s)),"capture, receiving and downstream diagnostics");
+    emit(0,0);
+    check(map.rev===1 && shown().join("|")==="x: 0 y: 0|x: 0 y: 0","zero not first accepted sample");
+    emit(0,0); emit(102,1);
+    check(map.rev===1 && observed.length===1 && errors.length===4,"unexpected equal or failed update");
+    refused(()=>pos.at(["x"]).set(0),/maintained Data/);
+    emit(12.5,20.25);
+    check(map.rev===2 && observed.length===2 && shown().every(s=>s==="x: 12.5 y: 20.25"),"atomic successor");
+    const expected=[[0,0],[12.5,20.25]];
+    for(const [index,[rev,p,v,q]] of observed.entries()) {
+      check(rev===index+1 && [p,v,q].every(a=>a.x===expected[index][0] && a.y===expected[index][1]),"partial observation");
+    }
+    const history=observed.slice();
+    const saved=map.capture();
+    map.restore(structuredClone(initial)); absentAfterRestore();
+    function absentAfterRestore(){
+      check(pos.hson()==="<>" && !document.querySelector("span") && map.queries.read("calc/p",["x"])===undefined,"pre-sample restore");
+    }
+    map.restore(structuredClone(saved));
+    check(pos.snap(["x"])===12.5 && shown().every(s=>s==="x: 12.5 y: 20.25"),"post-sample restore");
+    map.admit(late);
+    check(map.data.must("projection").snap().x===12.5,"late admission");
+    return {errors:errors.length,history,late:map.data.must("projection").snap()};
+  } finally {stop();tree.disposeAttachment();}
+}
+
+export function restore(){
+  const map=hsonLiveMap.create({...flat(),pos:{hson:point,schema}});
+  const empty=map.capture();
+  const partial=hsonLiveMap.create({pos:{hson:"<x 1>",schema}}).capture();
+  const altered=structuredClone(empty);
+  altered.libraries.find(l=>l.name==="pos").root=partial.libraries.find(l=>l.name==="pos").root;
+  refused(()=>map.restore(altered),/is incomplete/);
+  const unordered=hsonLiveMap.create({pos:{hson:"<y 2 x 1>",schema}}).capture();
+  altered.libraries.find(l=>l.name==="pos").root=unordered.libraries.find(l=>l.name==="pos").root;
+  refused(()=>map.restore(altered),/out of authored order/);
+  check(map.rev===0 && map.data.pos.hson()==="<>","partial restore");
+  const tree=install(map);
+  try {emit(7,8);} finally {tree.disposeAttachment();}
+  const saved=map.capture();
+  map.restore(structuredClone(empty));
+  check(map.data.pos.hson()==="<>","restore absence");
+  map.restore(structuredClone(saved));
+  const imported=install_libraries_snapshot(structuredClone(saved)).map;
+  imported.data.must("pos").at(["x"]).set(23);
+  check(map.data.pos.snap(["x"])===7 && imported.data.must("pos").snap(["x"])===23,"material-only install");
+  return {partial:"rejected",reordered:"rejected",saved:map.data.pos.snap(),ordinary:imported.data.must("pos").snap()};
+}
+
+export function lifetime(){
+  const map=hsonLiveMap.create(flat());
+  const engine=authority(map);
+  const retire=(...names)=>engine.accept(engine.prepareRetirement({libraries:names.map(name=>engine.libraryBindings().find(b=>b.name===name)),queries:[]}));
+  const protect=()=>{
+    refused(()=>remove_interaction(map,"document-event/page/move"),/required by a surviving receiver/);
+    refused(()=>retire("page"),/required by a surviving receiver/);
+  };
+  protect();
+  const tree=install(map);
+  try {emit(1,2);}finally{tree.disposeAttachment();}
+  emit(3,4);
+  check(map.rev===1 && map.data.pos.snap().x===1,"detached listener or value loss");
+  protect();
+  const next=install(map);
+  try {
+    emit(5,6);check(map.rev===2 && map.data.pos.snap().x===5,"remount");
+    const joint=retire("page","pos").commit;
+    emit(7,8);check(joint.rev===3 && map.rev===3 && !map.data("pos") && !map.doc("page"),"joint retirement");
+  }finally{next.disposeAttachment();}
+  const copy=immediate.slice(0,-1)+" {local:ORDINARY}>";
+  map.admit({pos:{hson:"<>"},page:{document:"<main/>",events:{move:copy}}});
+  let count=0;
+  map.actions.define("ORDINARY",()=>{count++;});
+  const reused=install(map);
+  try{
+    emit(9,10);
+    check(count===1 && map.data.must("pos").hson()==="<>","old association crossed owner lifetime");
+    return {refusedSourceChanges:4,jointRevision:3,reusedName:"ordinary Action only"};
+  }finally{reused.disposeAttachment();}
+}
+
+export function ambiguity(){
+  const map=hsonLiveMap.create(flat());
+  const query={page:{queries:{move:Hson.query`<hson:query ?{pos}>`}}};
+  refused(()=>map.admit(query),/Ambiguous maintained source/);
+  refused(()=>map.admit({...query,extra:{hson:"<>"}}),/Ambiguous maintained source/);
+  check(!map.data("extra") && !map.queries.names().length && map.rev===0,"partial conflicting admission");
+  map.admit({page:{queries:{summary:Hson.query`<hson:query ?{pos}>`}}});
+  const tree=install(map);
+  try{
+    emit(3,4);
+    check(map.queries.read("page/summary",["x"]).scalar()===3,"over-broad reservation");
+    return {refused:2,allowed:map.queries.names()};
+  }finally{tree.disposeAttachment();}
+}
+
+export async function selection(){
+  const wait=()=>new Promise(resolve=>setTimeout(resolve,115));
+  const timed=timing=>hsonLiveMap.create({pos:{hson:point,schema},page:{document:"<main/>",events:{move:move.replace('throttle="16"',timing)}}});
+  const a=timed('throttle="75"'), errors=[], tree=install(a,errors);
+  try{
+    emit(101,8); emit(1,2);
+    check(a.rev===0 && a.data.pos.hson()==="<>" && errors.length===1,"suppressed packet changed absence");
+    await wait();emit(0,0);
+    check(a.rev===1 && a.data.pos.snap().x===0,"first selected zero");
+  } finally {tree.disposeAttachment();}
+  const b=timed('debounce="65"'), delayed=install(b);
+  const empty=b.capture();
+  try{
+    emit(4,5); b.restore(structuredClone(empty)); await wait();
+    check(b.rev===0 && b.data.pos.hson()==="<>","pending capture escaped restore");
+    emit(7,8);
+  } finally {delayed.disposeAttachment();}
+  await wait();
+  check(b.rev===0 && b.data.pos.hson()==="<>","pending capture escaped detach");
+  return {afterThrottle:a.data.pos.snap(),afterCancellation:b.data.pos.snap()};
+}
+
+export function multipleReceivers(){
+  const map=hsonLiveMap.create({...flat(),
+    limits:{hson:"<x ?{page/move «x»} y ?{page/move «y»}>",schema}
+  });
+  const errors=[], tree=install(map,errors);
+  try{
+    emit(101,9);
+    check(map.data.pos.hson()==="<>" && map.data.limits.hson()==="<>" && map.rev===0 && errors.length===1,
+      "another receiver rejected but a partial state was exposed");
+    emit(0,0);
+    check(map.data.pos.snap().x===0 && map.data.limits.snap().y===0 && map.rev===1,"first shared acceptance");
+    map.admit({later:{hson:"<fresh ?{page/move «y»}>"}});
+    check(map.data.must("later").hson()==="<>","late receiver unexpectedly copied history");
+    const saved=map.capture();
+    emit(3,4);
+    check(map.data.must("later").snap().fresh===4,"existing attachment lost late receiver");
+    const skipped = structuredClone(map.capture());
+    const initialReceiver = hsonLiveMap.create({pos:{hson:"<>"}}).capture().libraries[0];
+    skipped.libraries.find(library=>library.name==="pos").root = initialReceiver.root;
+    refused(()=>map.restore(skipped),/skipped an earlier receiver|incomplete/);
+    map.restore(structuredClone(saved));
+    check(map.data.must("later").hson()==="<>" && map.data.pos.snap().x===0,"restore after late admission");
+    emit(5,6);
+    check(map.data.must("later").snap().fresh===6 && map.data.limits.snap().y===6,"late receiver lost upon restore");
+    return map.rev;
+  } finally {tree.disposeAttachment();}
+}
+
+export function once(){
+  const cfg=flat();
+  cfg.page.events.move=immediate.replace("window","window once");
+  cfg.pos.schema=schema;
+  const map=hsonLiveMap.create(cfg);
+  const errors=[], tree=install(map,errors);
+  try{
+    emit(101,9);
+    emit(2,3);
+    check(map.rev===0 && map.data.pos.hson()==="<>" && errors.length===1,"once must consume selected rejection");
+    return errors.length;
+  } finally {tree.disposeAttachment();}
+}

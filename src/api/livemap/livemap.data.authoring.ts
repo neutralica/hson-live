@@ -6,14 +6,12 @@ import type { AuthoredDataField } from "./livemap.data.maintained.js";
 /** Capture trusted Data source as canonical material and separate receiver declarations. */
 export function parse_authored_data_library(source: string) {
   const fields: AuthoredDataField[] = [];
+  const members: string[] = [];
   const root = assemble_hson_source(tokenize_authored_data_library(source, (key, reference) => {
-    if (reference.member !== undefined) {
-      throw new TypeError(`Maintained Data at offset ${reference.start} requires an ordinary Data Library source.`);
-    }
     fields.push({ key, reference });
-  }), raw => {
+  }, name => members.push(name)), raw => {
     if (raw.length !== 0) throw new TypeError("Hson data cannot carry attributes or authored metadata.");
     return { attrs: {}, meta: {} };
   }, {}, undefined, false);
-  return { value: canonical_hson_data_from_node(root), fields };
+  return { value: canonical_hson_data_from_node(root), fields, members };
 }

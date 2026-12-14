@@ -279,6 +279,7 @@ export function set_live_path_from_projected(
   root: HsonNode,
   path: LivePath,
   nextCarrier: OrderedProjectedValue,
+  before?: string,
 ): LiveMapProjectedEditResult {
   if (path.length === 0) {
     throw new Error("LiveMap editor cannot replace the root node yet.");
@@ -292,7 +293,16 @@ export function set_live_path_from_projected(
     throw new Error(`LiveMap editor could not resolve parent path: ${format_live_path(path.slice(0, -1))}`);
   }
 
-  write_child_value(resolved.parent, resolved.key, nextCarrier, path);
+  if (before === undefined) write_child_value(resolved.parent, resolved.key, nextCarrier, path);
+  else {
+    const { parent, key } = resolved;
+    if (prevNode !== undefined || parent.$_tag !== OBJ_TAG || typeof key !== "string") {
+      throw new Error("Ordered Data insertion requires an absent object member.");
+    }
+    const index = parent.$_content.findIndex(child => is_Node(child) && child.$_tag === before);
+    if (index === -1) throw new Error("Ordered Data insertion requires a current sibling.");
+    parent.$_content.splice(index, 0, projected_object_property_to_hson_node(key, nextCarrier));
+  }
 
   return {
     changed: !optional_ordered_projected_value_equal(prevCarrier, nextCarrier),

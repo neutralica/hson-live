@@ -2093,6 +2093,8 @@ export type LiveMapSetOp = Readonly<{
   path: LivePath;
   prev: JsonValue | undefined;
   next: JsonValue | undefined;
+  /** Existing sibling before which a previously absent object member was inserted. */
+  before?: string;
 }>;
 
 /**

@@ -6,7 +6,7 @@ import { qualify_document_material, qualify_flat_document_companions, take_quali
   type QualifiedDocumentMaterial } from "./livemap.document-material.js";
 import type { LiveMapLibraryBinding, LiveMapRetirementSelection } from "./livemap.library.js";
 import { classify_data_root_mode, qualify_data_material, take_qualified_data_material, type QualifiedDataMaterial } from "./livemap.data-installation.js";
-import { hson_data_from_value, hson_data_value } from "../data/hson-data.js";
+import { hson_data_from_value, hson_data_value, type HsonDataValue } from "../data/hson-data.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { assert_complete_document } from "../../internal/complete-document-validation.js";
 import { css_subject } from "../../internal/css/relative-selector.js";
@@ -186,6 +186,8 @@ import {
 import { materialize_livemap_projected_op, type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
 import { assert_maintained_data_path, assert_maintained_data_writes, bind_maintained_data, evaluate_maintained_data,
   surviving_maintained_data, verify_maintained_data, type AuthoredDataField, type MaintainedDataPlan } from "./livemap.data.maintained.js";
+import { assert_occurrence_query_names, bind_data_occurrences, occurrence_writes, surviving_data_occurrences,
+  verify_occurrence_data, verify_occurrence_sources, type DataOccurrencePlan } from "./livemap.data.occurrence.js";
 import { aggregate_write_ops, plan_write_ops, write_op_from_projected_effect, must_core_array_value, type LiveMapCoreWriteOp, type LiveMapPlannedOps } from "./livemap.data-planner.js";
 
 const ordinaryHostedBuild: boolean = false;
@@ -400,6 +402,8 @@ function make_livemap_registry_engine(
 
   let queries: QueryResults = new Map();
   let maintainedData: MaintainedDataPlan | undefined;
+  let maintainedOccurrences: DataOccurrencePlan | undefined;
+  const occurrenceTransfers = new WeakMap<object, (packet: HsonDataValue | undefined) => void>();
   const retiredQueryLifetimes = new WeakSet<object>();
   const capturedTopology = new WeakMap<LiveMapSnapshot, Readonly<{
     libraries: readonly LiveMapLibraryIdentity[];
@@ -981,6 +985,7 @@ function make_livemap_registry_engine(
     receiving?: Readonly<{ checkGrant: () => void; delivery?: ReceivingDelivery;
       eventOperations?: NonNullable<ReceivingConsequence["events"]>["operations"] }>,
     retirement?: LiveMapRetirementSelection,
+    occurrenceWrites?: ReadonlyMap<LiveMapLibraryIdentity, readonly LiveMapCoreWriteOp[]>,
   ): PreparedLiveMapAuthorityTransition {
     const preparedGeneration = transitionController.generation;
     const managementOwner = transitionController.managedExecutionOwner();
@@ -1285,16 +1290,30 @@ function make_livemap_registry_engine(
 
     const nextMaintainedData = ordinaryHostedBuild ? undefined : retiredIdentities === undefined ? maintainedData
       : surviving_maintained_data(maintainedData, identity => !retiredIdentities.has(identity));
+    const nextOccurrences = ordinaryHostedBuild ? undefined : retiredIdentities === undefined ? maintainedOccurrences
+      : surviving_data_occurrences(maintainedOccurrences, identity => !retiredIdentities.has(identity));
+    if (queryChanges !== undefined) assert_occurrence_query_names(nextOccurrences,
+      queryChanges.filter(change => change.kind === "establish").map(change => change.name));
+    const assertIndependentDataWrites = (identity: LiveMapLibraryIdentity, writes: readonly LiveMapCoreWriteOp[]) => {
+      assert_maintained_data_writes(nextMaintainedData, identity, writes);
+      assert_maintained_data_writes(nextOccurrences, identity, writes);
+    };
     const guardDataCommand = ordinaryHostedBuild ? undefined : (write: LiveMapAggregateWrite, identity: LiveMapLibraryIdentity) => {
-      if (!nextMaintainedData?.destinations.has(identity) || write.kind === "assert-data-location" || write.kind === "ensure-quid") return;
+      const assertPath = (path: LivePath) => {
+        assert_maintained_data_path(nextMaintainedData, identity, path);
+        assert_maintained_data_path(nextOccurrences, identity, path);
+      };
+      if ((!nextMaintainedData?.destinations.has(identity) && !nextOccurrences?.destinations.has(identity))
+        || write.kind === "assert-data-location" || write.kind === "ensure-quid") return;
       const { path } = write.target;
       if (path.length !== 0 || write.kind === "replace" || write.kind === "delete") {
-        assert_maintained_data_path(nextMaintainedData, identity, path);
-      } else if (write.kind === "collection" && write.command.method === "renameKey") {
-        // Collection helpers elide same-name renames before producing a core intent.
-        for (const key of write.command.args.slice(0, 2)) {
-          if (typeof key === "string") assert_maintained_data_path(nextMaintainedData, identity, [key]);
-        }
+        assertPath(path);
+      } else if (write.kind === "collection") {
+        const { method, args } = write.command;
+        // Collection helpers can elide same-name renames and absent deletions.
+        const keys = method === "renameKey" ? args.slice(0, 2) : method === "deleteKey" ? args.slice(0, 1)
+          : method === "deleteMany" && Array.isArray(args[0]) ? args[0] : [];
+        for (const key of keys) if (typeof key === "string") assertPath([key]);
       }
     };
 
@@ -1318,11 +1337,16 @@ function make_livemap_registry_engine(
         const root = roots.get(identity) ?? clone_live_root(installed);
         guardDataCommand?.(write, identity);
         const localWrites = aggregate_write_ops(write, root);
-        assert_maintained_data_writes(nextMaintainedData, identity, localWrites);
+        assertIndependentDataWrites(identity, localWrites);
         plan_write_ops(root, localWrites);
         roots.set(identity, root);
       }
       const readRoot = (identity: LiveMapLibraryIdentity) => roots.get(identity) ?? survivingQueryRoot!(identity);
+      for (const [identity, operations] of occurrenceWrites ?? []) {
+        const root = roots.get(identity) ?? clone_live_root(survivingQueryRoot!(identity)!);
+        plan_write_ops(root, operations);
+        roots.set(identity, root);
+      }
       evaluate_maintained_data(nextMaintainedData, readRoot, (identity, key, value) => {
         const root = roots.get(identity) ?? clone_live_root(survivingQueryRoot!(identity)!);
         plan_write_ops(root, [{ kind: "set", path: [key], value }]);
@@ -1692,8 +1716,9 @@ function make_livemap_registry_engine(
           continue;
         }
         if (write.kind === "replay-data") {
-          if (!ordinaryHostedBuild && nextMaintainedData?.destinations.has(library.identity)) {
-            assert_maintained_data_writes(nextMaintainedData, library.identity, [write_op_from_projected_effect(write.operation)]);
+          if (!ordinaryHostedBuild && (nextMaintainedData?.destinations.has(library.identity)
+            || nextOccurrences?.destinations.has(library.identity))) {
+            assertIndependentDataWrites(library.identity, [write_op_from_projected_effect(write.operation)]);
           }
           const { localWrite, planned } = plan_received_data_operation(candidate.root, write.operation, operationIndex, candidate.overlay);
           const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
@@ -1711,7 +1736,7 @@ function make_livemap_registry_engine(
         if (ordinaryHostedBuild) throw new Error("Expected a received Library operation.");
         else {
           const localWrites = aggregate_write_ops(write, candidate.root);
-          assert_maintained_data_writes(nextMaintainedData, library.identity, localWrites);
+          assertIndependentDataWrites(library.identity, localWrites);
           apply_data_writes(candidate, localWrites);
         }
       } catch (cause) {
@@ -1727,6 +1752,11 @@ function make_livemap_registry_engine(
     let nextQueries = queries;
     const recomposedRegions = new Map<MaintainedDocumentRegion, MaintainedDocumentRegion>();
     if (!ordinaryHostedBuild) {
+      for (const [identity, operations] of occurrenceWrites ?? []) {
+        const candidate = candidate_for(identity);
+        if (is_aggregate_document_candidate(candidate)) throw new Error("Occurrence Data destination is not a Data Library.");
+        apply_data_writes(candidate, operations);
+      }
       const completedDataRoot = (identity: LiveMapLibraryIdentity) => {
         const installed = survivingQueryRoot!(identity);
         return installed === undefined ? undefined : candidates.get(identity)?.root ?? installed;
@@ -1782,12 +1812,17 @@ function make_livemap_registry_engine(
 
     }
 
-    if (retiredLibraries?.some(binding => binding.mode === "document") && systemState?.key === INTERACTION_RESERVED_LIBRARY_KEY) {
-      const retiredNames = new Set(retiredLibraries.filter(binding => binding.mode === "document").map(binding => binding.name));
+    const retiredOccurrences = !retiredIdentities || maintainedOccurrences === undefined ? []
+      : [...maintainedOccurrences.sources.keys()].filter(id => !nextOccurrences?.sources.has(id));
+    if ((retiredLibraries?.some(binding => binding.mode === "document") || retiredOccurrences.length > 0)
+      && systemState?.key === INTERACTION_RESERVED_LIBRARY_KEY) {
+      const retiredNames = new Set(retiredLibraries?.filter(binding => binding.mode === "document").map(binding => binding.name));
       const descriptors = validate_interaction_state_internal(systemCandidate?.root ?? systemState.root);
       const retained = descriptors.filter(descriptor => {
         const name = ordered_projected_value_at(descriptor, ["subject", "library"]);
-        return typeof name === "string" && !retiredNames.has(name);
+        const id = ordered_projected_value_at(descriptor, ["id"]);
+        return typeof name === "string" && !retiredNames.has(name)
+          && (typeof id !== "string" || !retiredOccurrences.includes(id));
       });
       if (retained.length !== descriptors.length) {
         // Removal of the descriptors is implicit in local topology, just like the removed stylesheet.
@@ -1992,6 +2027,9 @@ function make_livemap_registry_engine(
       }
     }
 
+    if (systemCandidate !== undefined || retiredIdentities !== undefined) {
+      verify_occurrence_sources(nextOccurrences, systemCandidate?.root ?? systemState?.root);
+    }
     const beforeActive = initialActiveQuids;
     const survivors = libraryRegistry.all().filter(library => !retiredIdentities?.has(library.identity));
     const afterStates = survivors.map((library) => {
@@ -2317,6 +2355,7 @@ function make_livemap_registry_engine(
         }
         queries = nextQueries;
         maintainedData = nextMaintainedData;
+        maintainedOccurrences = nextOccurrences;
         documentText = nextText;
         documentRegions = nextRegions;
         for (const query of retirement?.queries ?? []) retiredQueryLifetimes.add(query.lifetime);
@@ -2635,6 +2674,7 @@ function make_livemap_registry_engine(
     compositionText?: readonly DocumentTextRecipe[];
     compositionRegions?: readonly DocumentRegionRecipe[];
     dataFields?: readonly AuthoredDataField[];
+    dataMembers?: readonly string[];
     documentInteractions?: readonly OrderedProjectedObject[];
     scopes?: DocumentScopedQuadRecord;
   }>;
@@ -3570,6 +3610,11 @@ function make_livemap_registry_engine(
       const pendingData = new Map(prepared.filter(({ state }) => eligible_query_data(state)).map(({ name, state }) => [name, state]));
       const nextMaintainedData = bind_maintained_data(definitions,
         name => pendingData.get(name)?.identity ?? query_data_identity(name), maintainedData);
+      const pendingOwners = new Map(prepared.map(({ name, state }) => [name, state.identity]));
+      const nextOccurrences = bind_data_occurrences(definitions,
+        name => pendingOwners.get(name) ?? libraryRegistry.namedBinding(name)?.identity, maintainedOccurrences);
+      assert_occurrence_query_names(nextOccurrences, queries.keys());
+      assert_occurrence_query_names(nextOccurrences, queryMembers.map(member => member.name));
       if (nextMaintainedData !== maintainedData) {
         const roots = new Map([...pendingData.values()].map(state => [state.identity, state.root]));
         verify_maintained_data(nextMaintainedData, identity => roots.get(identity) ?? query_data_root(identity));
@@ -3645,6 +3690,9 @@ function make_livemap_registry_engine(
         if (replayedInteractions !== undefined) encode_hosted_root(nextSystemRoot);
         interactionAdds = encode_hosted_root(projected_value_to_hson_root(ordered_projected_object([["descriptors", appended]])));
       }
+      if (nextOccurrences !== maintainedOccurrences || nextSystemRoot !== nextSystem?.root) {
+        verify_occurrence_sources(nextOccurrences, nextSystemRoot);
+      }
       let nextRegistry: HostedRegistry | undefined;
       const beforeActive = aggregate_quid_locations(libraryRegistry.all());
       const afterActive = aggregate_quid_locations([...libraryRegistry.all(), ...prepared.map((item) => item.state)]);
@@ -3708,6 +3756,7 @@ function make_livemap_registry_engine(
           libraryRegistry.installBindings(application);
           queries = nextQueries;
           maintainedData = nextMaintainedData;
+          maintainedOccurrences = nextOccurrences;
           if (nextText !== undefined) documentText = nextText;
           if (nextRegions !== undefined) documentRegions = nextRegions;
           if (nextSystem !== undefined && nextSystemRoot !== undefined) {
@@ -4050,6 +4099,10 @@ function make_livemap_registry_engine(
       const roots = new Map(candidates.filter(({ state }) => eligible_query_data(state))
         .map(({ state, prepared }) => [state.identity, prepared.root]));
       const nextMaintainedData = surviving_maintained_data(maintainedData, identity => roots.has(identity));
+      const nextOccurrences = surviving_data_occurrences(maintainedOccurrences,
+        identity => candidates.some(({ state }) => state.identity === identity));
+      verify_occurrence_sources(nextOccurrences, systemRoot);
+      verify_occurrence_data(nextOccurrences, nextMaintainedData?.destinations, identity => roots.get(identity));
       verify_maintained_data(nextMaintainedData, identity => roots.get(identity));
       const nextQueries = evaluate_queries(queries, identity => roots.get(identity), undefined, expectedQueries);
       // Portable restoration starts a fresh identity epoch. Existing shared
@@ -4075,6 +4128,7 @@ function make_livemap_registry_engine(
       libraryRegistry.installBindings(bindings.filter(binding => binding.scope === undefined));
       queries = nextQueries;
       maintainedData = nextMaintainedData;
+      maintainedOccurrences = nextOccurrences;
       mapRevision = snapshot.revision;
       for (const state of libraryRegistry.all()) mark_quad_document_root(state.root, state.documentQuads);
       transitionController.invalidate();
@@ -4266,6 +4320,8 @@ function make_livemap_registry_engine(
       encode_hosted_root(systemCandidate.root);
       const dataRoots = new Map(candidates.filter(({ library }) => eligible_query_data(library))
         .map(({ library, root }) => [library.identity, root]));
+      verify_occurrence_sources(maintainedOccurrences, systemCandidate.root);
+      verify_occurrence_data(maintainedOccurrences, maintainedData?.destinations, identity => dataRoots.get(identity));
       verify_maintained_data(maintainedData, identity => dataRoots.get(identity));
       const nextQueries = evaluate_queries(queries, identity => dataRoots.get(identity), undefined, expectedQueries);
       const restoredText = new Map<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]>();
@@ -4725,13 +4781,41 @@ function make_livemap_registry_engine(
           install: () => { documentText = next; documentRegions = regions; }, notify: () => {},
         }));
       },
-      hasMaintainedData: identity => maintainedData?.destinations.has(identity) === true,
+      hasMaintainedData: identity => maintainedData?.destinations.has(identity) === true
+        || maintainedOccurrences?.destinations.has(identity) === true,
       maintainedDataSource,
       establishInitialData: definitions => {
         assert_uncomposed_mutation_allowed();
         const next = bind_maintained_data(definitions, query_data_identity);
         verify_maintained_data(next, query_data_root);
+        const occurrences = bind_data_occurrences(definitions, name => libraryRegistry.namedBinding(name)?.identity);
+        verify_occurrence_sources(occurrences, systemState?.root);
+        verify_occurrence_data(occurrences, next?.destinations, query_data_root);
         maintainedData = next;
+        maintainedOccurrences = occurrences;
+      },
+      resolveDocumentOccurrence: (owner, id) => {
+        if (ordinaryHostedBuild || clientComposition !== undefined) return undefined;
+        const bound = maintainedOccurrences?.sources.get(id);
+        if (bound === undefined || bound.owner !== owner) return undefined;
+        const source = bound.source;
+        const installed = occurrenceTransfers.get(source);
+        if (installed !== undefined) return installed;
+        const transfer = (packet: HsonDataValue | undefined) => {
+          const plan = maintainedOccurrences;
+          const current = plan?.sources.get(id);
+          if (plan === undefined || current?.source !== source || current.owner !== owner) return;
+          if (packet === undefined) throw new Error(`Informational Event ${source.address} requires a captured packet.`);
+          transitionController.runUnmanaged(() => {
+            const writes = occurrence_writes(current, hson_data_value(packet), plan.destinations,
+              maintainedData?.destinations, query_data_root);
+            const prepared = prepare_authority_transition([], false, undefined, undefined, undefined,
+              undefined, undefined, undefined, undefined, undefined, undefined, writes);
+            transitionController.acceptAuthority(prepared);
+          });
+        };
+        occurrenceTransfers.set(source, transfer);
+        return transfer;
       },
       establishInitialQueries: members => {
         if (members.length === 0) return;

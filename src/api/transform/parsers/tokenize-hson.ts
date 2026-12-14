@@ -237,9 +237,10 @@ export function tokenize_hson(
   return new HsonScanner(hson, depth, collector, templateSlots, interpolationMode, substitutions, editorMode).scan();
 }
 
-/** Trusted receiving Data source only. Slots lower to private null placeholders. @internal */
-export function tokenize_authored_data_library(source: string, record: (key: string, reference: AuthoredReference) => void): Tokens[] {
-  return new HsonScanner(source, 0).scanAuthoredData(record);
+/** Trusted receiving Data source only. @internal */
+export function tokenize_authored_data_library(source: string, record: (key: string, reference: AuthoredReference) => void,
+  member?: (name: string) => void): Tokens[] {
+  return new HsonScanner(source, 0).scanAuthoredData(record, member);
 }
 
 /** Editor-only framing. A closed element may still fail its own parse. */
@@ -345,9 +346,11 @@ class HsonScanner {
   private nextSlot = 0;
   private eventObserver: EventAuthoringObserver | undefined;
   private maintainedDataSlot?: (key: string, reference: AuthoredReference) => void;
+  private authoredDataMember?: (name: string) => void;
 
-  scanAuthoredData(record: NonNullable<HsonScanner["maintainedDataSlot"]>): Tokens[] {
+  scanAuthoredData(record: NonNullable<HsonScanner["maintainedDataSlot"]>, member?: (name: string) => void): Tokens[] {
     this.maintainedDataSlot = record;
+    this.authoredDataMember = member;
     return this.scan();
   }
 
@@ -1078,19 +1081,28 @@ class HsonScanner {
         );
       }
 
-      const memberOpen = this.emit(CREATE_OPEN_TOKEN(name, [], namePos));
-      if (this.collector !== undefined) this.recordToken(memberOpen, {
-        roles: { name: { start: namePos.index, end: nameEnd } },
-        coverageStart: namePos.index,
-      });
-      this.scanObjectMemberValue(depth + 1, name);
+      if (depth === 0) this.authoredDataMember?.(name);
+      const reference = depth === 0 && this.maintainedDataSlot !== undefined && this.startsWith("?{")
+        ? scan_maintained_reference(this.source, this.index) : undefined;
+      if (reference?.member !== undefined) {
+        // A named source is recorded in the receiving declaration. Its member
+        // emits no canonical tokens before an occurrence is accepted.
+        this.maintainedDataSlot!(name, reference);
+        while (this.index < reference.end) this.consume();
+      } else {
+        const memberOpen = this.emit(CREATE_OPEN_TOKEN(name, [], namePos));
+        if (this.collector !== undefined) this.recordToken(memberOpen, {
+          roles: { name: { start: namePos.index, end: nameEnd } },
+          coverageStart: namePos.index,
+        });
+        this.scanObjectMemberValue(depth + 1, name);
+        const memberClose = this.emit(CREATE_END_TOKEN(CLOSE_KIND.obj, this.previousPosition()));
+        if (this.collector !== undefined) this.recordToken(memberClose, {
+          roles: {},
+          coverageEnd: this.index,
+        });
+      }
       this.editorPath.pop();
-      const memberEnd = this.index;
-      const memberClose = this.emit(CREATE_END_TOKEN(CLOSE_KIND.obj, this.previousPosition()));
-      if (this.collector !== undefined) this.recordToken(memberClose, {
-        roles: {},
-        coverageEnd: memberEnd,
-      });
 
       const separated = this.skipTrivia();
       if (separated) this.completionSlot("member");

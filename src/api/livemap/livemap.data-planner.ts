@@ -26,7 +26,7 @@ type LiveMapConstructiveSetWriteOp = Readonly<{
   value: OrderedProjectedObject;
 }>;
 
-type LiveMapProjectedSetWriteOp = LiveMapProjectedSetWrite;
+type LiveMapProjectedSetWriteOp = LiveMapProjectedSetWrite & Readonly<{ before?: string }>;
 /** Exact root assignment that retains the living map's identity epoch. */
 type LiveMapRootAssignmentWriteOp = Readonly<{
   kind: "root-assignment";
@@ -243,9 +243,10 @@ export function plan_write_ops(
       continue;
     }
     if (op.kind === "set") {
-      const edit = set_live_path_from_projected(candidate, op.path, op.value);
+      const edit = set_live_path_from_projected(candidate, op.path, op.value, op.before);
       if (!edit.changed) continue;
-      effects.push(Object.freeze({ kind: "set", path: clone_live_path(op.path), prev: edit.prev, next: op.value }));
+      effects.push(Object.freeze({ kind: "set", path: clone_live_path(op.path), prev: edit.prev, next: op.value,
+        ...(op.before === undefined ? {} : { before: op.before }) }));
       continue;
     }
     const current = must_resolved_projected_value("delete", op.path, project_live_path(candidate, op.path));
@@ -323,5 +324,6 @@ export function write_op_from_projected_effect(op: LiveMapProjectedDataOp): Excl
     kind: op.kind,
     path: clone_live_path(op.path),
     value: op.next,
+    ...(op.kind === "set" && op.before !== undefined ? { before: op.before } : {}),
   });
 }

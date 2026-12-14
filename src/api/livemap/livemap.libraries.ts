@@ -179,6 +179,7 @@ export type OwnedLibraryDefinition = CanonicalLibraryDefinition & Readonly<{ par
   compositionInteractions?: ReturnType<typeof expand_document_composition>["interactions"];
   documentInteractions?: readonly import("../../core/ordered-projected-value.js").OrderedProjectedObject[];
   dataFields?: readonly AuthoredDataField[];
+  dataMembers?: readonly string[];
   compositionText?: readonly import("./livemap.document.composition.js").DocumentTextRecipe[];
   compositionRegions?: readonly import("./livemap.document.composition.js").DocumentRegionRecipe[];
 }>;
@@ -192,7 +193,8 @@ function is_owned_part_input(input: ReturnType<typeof must_library_input>): inpu
   return Object.hasOwn(input, "part");
 }
 
-function capture_library_source(name: string, input: ReturnType<typeof must_library_input>, authoring: DocumentAuthoring | undefined, publicInput = true): OwnedLibraryDefinition {
+function capture_library_source(name: string, input: ReturnType<typeof must_library_input>, authoring: DocumentAuthoring | undefined,
+  publicInput = true, allowInformational = false): OwnedLibraryDefinition {
   if (is_owned_part_input(input)) return Object.freeze({ name, root: input.part.graph.root, schema: input.schema,
     family: "data", validation: PART_COLLECTION_VALIDATION, part: input.part });
   const source = "data" in input ? library_data_root(input.data) : input.document;
@@ -203,8 +205,9 @@ function capture_library_source(name: string, input: ReturnType<typeof must_libr
     ? (publicInput ? admit_public_livemap_root : admit_owned_livemap_root)(source, family, operation)
     : admit_authored_livemap_document(authored.root, operation);
   return Object.freeze({ name, root, schema: input.schema, family,
-    ...("data" in input && input.dataFields?.length ? { dataFields: input.dataFields } : {}),
-    ...("events" in input && input.events !== undefined ? { documentInteractions: require_source_authoring(authoring).events(name, input.events) } : {}),
+    ...("data" in input && input.dataFields?.length ? { dataFields: input.dataFields, dataMembers: input.dataMembers } : {}),
+    ...("events" in input && input.events !== undefined
+      ? { documentInteractions: require_source_authoring(authoring).events(name, input.events, allowInformational) } : {}),
     ...(authored?.declarations.length ? { quads: [...authored.declarations].sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0) } : {}),
     ...(input.validation === undefined ? {} : { validation: input.validation }) });
 }
@@ -666,7 +669,7 @@ export function admit_public_livemap_definitions(inputs: unknown, hosted = false
   // Keep the established admission precedence: capture every envelope (and
   // admit Parts) before interpreting authored Document strings. Retain only
   // owned candidates across the receiving/queued continuation.
-  const definitions = sources.map(([name, input]) => capture_library_source(name, input, authoring));
+  const definitions = sources.map(([name, input]) => capture_library_source(name, input, authoring, true, !hosted));
   // The caller map is already captured. Qualify Document targets only after
   // canonical source admission, using the established authored QUAD namespace.
   for (const definition of definitions) {
@@ -1078,6 +1081,7 @@ function make_livemap_library_receiver(
         ...(definition.compositionScopes === undefined ? {} : { compositionScopes: definition.compositionScopes }),
         ...(definition.compositionInteractions === undefined ? {} : { compositionInteractions: definition.compositionInteractions }),
         ...(definition.dataFields === undefined ? {} : { dataFields: definition.dataFields }),
+        ...(definition.dataMembers === undefined ? {} : { dataMembers: definition.dataMembers }),
         ...(definition.compositionText === undefined ? {} : { compositionText: definition.compositionText }),
         ...(definition.compositionRegions === undefined ? {} : { compositionRegions: definition.compositionRegions }),
         ...(definition.documentInteractions === undefined ? {} : { documentInteractions: definition.documentInteractions }),
@@ -2216,7 +2220,8 @@ function make_document_library(
   return selected;
 }
 
-type NormalizedLibraryInput = Readonly<{ data: HsonDataInput; schema: HsonSchemaHandle; dataFields?: readonly AuthoredDataField[] }> | LiveMapDocumentLibraryInput;
+type NormalizedLibraryInput = Readonly<{ data: HsonDataInput; schema: HsonSchemaHandle;
+  dataFields?: readonly AuthoredDataField[]; dataMembers?: readonly string[] }> | LiveMapDocumentLibraryInput;
 type OwnedPartInput = Readonly<{ part: PartLibraryCandidate; schema: HsonSchemaHandle; validation?: DataLibraryValidation }>;
 
 function must_library_input(name: string, value: unknown, authoring: DocumentAuthoring | undefined, metadata?: {
@@ -2303,17 +2308,19 @@ function must_library_input(name: string, value: unknown, authoring: DocumentAut
   if (validation !== undefined && !hasData) throw new TypeError("Part validation requires a data Library.");
   let data = selected.json;
   let dataFields: readonly AuthoredDataField[] | undefined;
+  let dataMembers: readonly string[] | undefined;
   if (hasHson) {
     if (typeof selected.hson !== "string") throw new TypeError("LiveMap hson Library requires HSON source text.");
     if (metadata?.hosted === false && validation === undefined && authoring !== undefined && selected.hson.includes("?{")) {
       const authored = authoring.data(selected.hson);
       data = hson_data_from_value(authored.value);
       dataFields = authored.fields;
+      dataMembers = authored.members;
     } else data = hson_data_from_value(admit_canonical_hson_data_value(selected.hson));
   }
   if (hasData) return Object.freeze(Object.assign(Object.create(null), {
     data, schema },
-    dataFields === undefined || dataFields.length === 0 ? {} : { dataFields },
+    dataFields === undefined || dataFields.length === 0 ? {} : { dataFields, dataMembers },
     validation === undefined ? {} : { validation })) as NormalizedLibraryInput & Readonly<{ schema: HsonSchemaHandle }>;
   // Node fields are inspected only by exact admission, never by a getter-reading guard.
   if (metadata !== undefined) require_source_authoring(authoring);

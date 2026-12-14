@@ -46,6 +46,11 @@ export type AuthoredEvent = AuthoredInvocation & Readonly<{
   listener: InteractionListener;
   outcomes: readonly AuthoredEventOutcome[];
 }>;
+export type InformationalDocumentEvent = Readonly<{
+  kind: "informational";
+  listener: InteractionListener;
+  args: readonly AuthoredEventArgument[];
+}>;
 
 function action_destination(raw: string, actionStart: Position): Omit<AuthoredInvocation, "args"> {
   return { kind: raw.startsWith("host:") ? "locus" : "browser",
@@ -54,6 +59,17 @@ function action_destination(raw: string, actionStart: Position): Omit<AuthoredIn
 
 /** Parse one declaration and bind native lookups, leaving Part references unresolved. */
 export function parse_authored_event(source: string, operation = "Authored event declaration"): AuthoredEvent {
+  return read_event(source, operation, false);
+}
+
+/** Missing Action is provisional until the trusted named definition finds its receiver. */
+export function parse_named_document_event(source: string, operation = "Document Event declaration"): AuthoredEvent | InformationalDocumentEvent {
+  return read_event(source, operation, true);
+}
+
+function read_event(source: string, operation: string, allowInformational: false): AuthoredEvent;
+function read_event(source: string, operation: string, allowInformational: true): AuthoredEvent | InformationalDocumentEvent;
+function read_event(source: string, operation: string, allowInformational: boolean): AuthoredEvent | InformationalDocumentEvent {
   if (typeof source !== "string") throw new TypeError(`${operation} requires Hson source text.`);
   const { start, flags, args, action, timing, outcomes } = tokenize_authored_event(source);
   let eventPosition: Position | undefined;
@@ -75,20 +91,26 @@ export function parse_authored_event(source: string, operation = "Authored event
     event = AUTHORED_EVENT_NAMES.get(flag);
     if (event === undefined) fail(`Unsupported Event selector ${JSON.stringify(flag)}. Use ${AUTHORED_EVENT_SELECTORS}.`, position);
   }
-  if (event === undefined || action === undefined) {
+  if (event === undefined || action === undefined && !allowInformational) {
     return fail(`An authored event requires one of ${AUTHORED_EVENT_SELECTORS} and one braced {host:KEY} or {local:KEY} Action reference.`, args[0]?.header ?? start);
+  }
+  const listener: InteractionListener = { ...DOCUMENT_CLICK_LISTENER, event,
+    target: flags.has("document") ? "document" : flags.has("window") ? "window" : "element",
+    once: flags.has("once"), capture: flags.has("capture"), passive: flags.has("passive"),
+    preventDefault: flags.has("preventDefault"), stopPropagation: flags.has("stopProp"),
+    stopImmediatePropagation: flags.has("stopImmediateProp"), ...(timing === undefined ? {} : { timing }) };
+  const bindArguments = () => args.map(arg => bind_event_argument(event, read_event_argument(arg, operation), operation));
+  if (action === undefined) {
+    if (args.length === 0) return fail("An informational Document Event requires captured Data.", start);
+    return { kind: "informational", listener, args: bindArguments() };
   }
   const destination = action_destination(action.raw, action.start);
   const uncertainty = outcomes.find(outcome => outcome.name === "unk");
   if (destination.kind === "browser" && uncertainty !== undefined) {
     return fail("The unk Event outcome requires a hosted primary Action.", uncertainty.start);
   }
-  return { ...destination, listener: { ...DOCUMENT_CLICK_LISTENER, event,
-    target: flags.has("document") ? "document" : flags.has("window") ? "window" : "element",
-    once: flags.has("once"), capture: flags.has("capture"), passive: flags.has("passive"),
-    preventDefault: flags.has("preventDefault"), stopPropagation: flags.has("stopProp"),
-    stopImmediatePropagation: flags.has("stopImmediateProp"), ...(timing === undefined ? {} : { timing }) },
-    args: args.map(arg => bind_event_argument(event, read_event_argument(arg, operation), operation)),
+  return { ...destination, listener,
+    args: bindArguments(),
     outcomes: outcomes.map(outcome => ({
       ...action_destination(outcome.action.raw, outcome.action.start), name: outcome.name,
       args: outcome.args.map(argument => {

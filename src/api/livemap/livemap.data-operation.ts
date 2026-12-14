@@ -4,11 +4,10 @@ import { materialize_projected_value } from "../../core/projected-value-material
 import type { LiveMapDataOp, LiveMapMoveOp, LiveMapRenameOp, LiveMapSpliceOp, LivePath } from "../../types/livemap.types.js";
 
 type ProjectedSetOrReplaceOp = Readonly<{
-  kind: "set" | "replace";
   path: LivePath;
   prev: OrderedProjectedValue | undefined;
   next: OrderedProjectedValue;
-}>;
+}> & (Readonly<{ kind: "set"; before?: string }> | Readonly<{ kind: "replace" }>);
 
 type ProjectedDeleteOp = Readonly<{
   kind: "delete";
@@ -100,6 +99,7 @@ export function materialize_livemap_projected_op(op: LiveMapProjectedDataOp): Li
     path: Object.freeze([...op.path]),
     prev: materialize_optional(op.prev),
     next: materialize_projected_value(op.next),
+    ...(op.kind === "set" && op.before !== undefined ? { before: op.before } : {}),
   });
 }
 

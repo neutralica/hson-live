@@ -973,7 +973,8 @@ function projected_operation_from_semantic(op: LiveMapDataOp): LiveMapProjectedD
     kind: op.kind, path, from: op.from, to: op.to,
     prev: must_projected_array(op.prev), next: must_projected_array(op.next),
   });
-  return Object.freeze({ kind: op.kind, path, prev: optional_projected(op.prev), next: admit_projected_value(op.next) });
+  return Object.freeze({ kind: op.kind, path, prev: optional_projected(op.prev), next: admit_projected_value(op.next),
+    ...(op.kind === "set" && op.before !== undefined ? { before: op.before } : {}) });
 }
 
 function encode_hosted_graph_operation(operation: DocumentGraphOp | LiveMapProjectedGraphEnsureQuidOp, portable = false): string {

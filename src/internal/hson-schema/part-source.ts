@@ -7,7 +7,8 @@ import { projected_value_to_hson_root } from "../../core/projected-value-graph.j
 import { part_scalar_argument_operand } from "../part-scalar.js";
 import { decode_part_string_sigils, part_bare_operand, part_literal_sigils } from "../part-scalar-source.js";
 import { event_outcome_root } from "../event-outcomes.js";
-import { event_argument_references, missing_native_event_binding, standalone_event_reference_issue, type AuthoredEventArgument, type AuthoredEventReference } from "../authored-events.js";
+import { authored_event_args, event_argument_references, fail_event_reference, missing_native_event_binding,
+  parse_named_document_event, standalone_event_reference_issue, type AuthoredEventArgument, type AuthoredEventReference } from "../authored-events.js";
 import type { PartEvent } from "../part-events.js";
 import { is_event_attachment_attribute } from "../../core/authored-event-names.js";
 import { read_transform_error_details } from "../../core/errors.js";
@@ -22,7 +23,8 @@ import { hson_tagged_source, admit_hson_tagged_source, admit_hson_tagged_templat
 import { interpolation_site, map_interpolation_range, type GeneratedSegment } from "../trusted-schema-diagnostics/interpolation-source.js";
 import { static_hson_literal_correspondence, map_static_hson_range } from "../embedded-hson/static-hson-source.js";
 import type { HsonSourceLexicalCollector, HsonSourceRange } from "../hson-source-provenance/hson-source-provenance.js";
-import { tokenize_authored_document_library, scan_hson_template_segments, hson_grammar_checkpoint, hson_interpolation_roles, type HsonTemplateSlot } from "../../api/transform/parsers/tokenize-hson.js";
+import { tokenize_authored_data_library, tokenize_authored_document_library, scan_hson_template_segments,
+  hson_grammar_checkpoint, hson_interpolation_roles, type HsonTemplateSlot } from "../../api/transform/parsers/tokenize-hson.js";
 import { split_attrs_meta } from "../../api/transform/utils/hson-utils/split-attrs-meta.js";
 import { qualify_authored_document_source } from "../../api/document/hson-authored.js";
 import { read_part_member_source, validate_part_collection } from "../../api/livemap/livemap.parts.js";
@@ -206,6 +208,7 @@ export type PartSourceFacts = Readonly<{
   actionDeclarations: readonly ActionDeclarationSource[];
   partEventLiterals: ReadonlySet<EventLiteral>;
   inlineEventLiterals: ReadonlySet<EventLiteral>;
+  informationalEventLiterals: ReadonlySet<EventLiteral>;
   eventOwners: ReadonlyMap<EventLiteral, ReadonlySet<ts.CallExpression>>;
   parsedEvents: ReadonlyMap<EventLiteral, EventSource>;
   eventAttachments: ReadonlyMap<EventLiteral, readonly EventAttachmentSource[]>;
@@ -433,6 +436,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
   const attachedLiterals = new Map<PartDocumentSource, readonly [EventLiteral, PartSourceLocation][]>();
   const partEventLiterals = new Set<EventLiteral>();
   const inlineEventLiterals = new Set<EventLiteral>();
+  const informationalEventLiterals = new Set<EventLiteral>();
   const eventOwners = new Map<EventLiteral, Set<ts.CallExpression>>();
   const actionDeclarations: ActionDeclarationSource[] = [];
   const actionCalls: ts.CallExpression[] = [];
@@ -596,8 +600,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       ? applicationConstructor(method.owner) : undefined;
     hostBindings.set(owner, application);
   };
-  const eventSources = (input: ts.Expression): EventSources => {
-    const cached = adjacent.get(input);
+  const eventSources = (input: ts.Expression, informationalNames?: ReadonlySet<string>): EventSources => {
+    const cached = informationalNames === undefined ? adjacent.get(input) : undefined;
     if (cached !== undefined) return cached;
     const ranges = new Map<PartReference, { map: SourceRangeMap; site: AuthoredEventReference }>();
     const declarations = new Map<PartEvent, EventSource>();
@@ -607,9 +611,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const producers = new Map<ts.Expression, EventLiteral>();
     const literalsByName = new Map<string, EventLiteral>();
     const parsed = new Map<ts.Expression, PartEventAlternative>();
-    const declaration = (node: ts.Expression): PartEventAlternative => {
+    const declaration = (node: ts.Expression, informational: boolean): PartEventAlternative => {
       if (!sources.eligible(node)) return "opaque";
-      const previous = parsed.get(node);
+      const previous = informationalNames === undefined ? parsed.get(node) : undefined;
       if (previous !== undefined) return previous;
       const producer = event_producer(typescript, sources, node);
       if (producer === undefined) return "opaque";
@@ -618,7 +622,14 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       producers.set(node, literal);
       noteEventLiteral(literal);
       try {
-        const body = producer.parse();
+        const body = informational && !producer.tagged ? parse_named_document_event(literal.text) : producer.parse();
+        if (body.kind === "informational") {
+          informationalEventLiterals.add(literal);
+          const fail = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, "Document Event declaration");
+          authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {});
+          // The receiver qualifies this declaration. There is no Action contract to inspect.
+          return "opaque";
+        }
         // Source facts index reference objects by occurrence within this table.
         const occurrence = (argument: AuthoredEventArgument): AuthoredEventArgument => {
           const { operand } = argument;
@@ -650,7 +661,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const values = new Map<string, PartEventAlternative>();
     for (const [name, value] of fields ?? []) {
       const producer = sources.declarationSource(value);
-      values.set(name, producer === undefined ? "opaque" : declaration(producer));
+      values.set(name, producer === undefined ? "opaque" : declaration(producer, informationalNames?.has(name) === true));
       if (producer === undefined) continue;
       const issue = issues.get(producer);
       if (issue !== undefined) issuesByName.set(name, issue);
@@ -667,7 +678,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       },
     };
     const result = { events, ranges, declarations, issues: [...issues.values()], issuesByName, literals, literalsByName };
-    adjacent.set(input, result);
+    if (informationalNames === undefined) adjacent.set(input, result);
     return result;
   };
   const document = (producer: ts.Expression, adjacentEvents?: EventSources): PartDocumentSource | undefined => {
@@ -1182,6 +1193,25 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const hosted = admission.family === "locus";
           const mayRestore = hosted && admission.operation === "create" && sources.locusMayRestore(node.arguments[1]);
           const literalBatch = owner !== undefined && fields?.complete === true && directRecord(admission.definitions) !== undefined;
+          const receivingEvents = new Map<string, Set<string>>();
+          let receivingWork = 128_000;
+          if (literalBatch && !hosted) for (const entry of fields.fields) {
+            const definition = directFields(entry.value);
+            const hson = definition?.get("hson");
+            const literal = hson === undefined ? undefined : sources.declarationSource(hson);
+            if (definition === undefined || [...definition.keys()].some(key => key !== "hson" && key !== "schema")
+              || literal === undefined || !typescript.isStringLiteralLike(literal)
+              || !literal.text.includes("?{") || literal.text.length > receivingWork) continue;
+            receivingWork -= literal.text.length;
+            const refs: AuthoredReference[] = [];
+            try { tokenize_authored_data_library(literal.text, (_key, ref) => refs.push(ref)); }
+            catch { continue; }
+            for (const { library, member } of refs) if (member !== undefined) {
+              const names = receivingEvents.get(library) ?? new Set<string>();
+              names.add(member);
+              receivingEvents.set(library, names);
+            }
+          }
           const libraries: PartLibrarySource[] = [];
           for (const entry of fields?.fields ?? []) {
             const libraryWork = qualifiedBatch ? batchWork.fork() : new PartOwnershipWork();
@@ -1205,7 +1235,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               || key === "access" && hosted && accessValues?.every(value => "json" in value && (value.json === "shared" || value.json === "private")));
             const directEvents = family === "document" && !mayRestore && documentShape && directMetadata ? own.get("events") : undefined;
             if (directEvents !== undefined && owner !== undefined) {
-              const direct = eventSources(directEvents);
+              const direct = eventSources(directEvents, entry.name === undefined ? undefined : receivingEvents.get(entry.name));
               for (const literal of direct.literals) { noteEventLiteral(literal, "document"); associate(literal, owner, { location: location(directEvents) }); }
               eventIssues.push(...direct.issues.map(issue => ({ ...issue, code: "HSON_EVENT_DECLARATION_INVALID" })));
               for (const source of direct.declarations.values()) {
@@ -1443,7 +1473,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     actionDeclarations.push({ owner, domain: "local", name: name.text, location: location(call.arguments[0]!),
       ...actionContract(options && action_args_keys_valid([...options.keys()], "options") ? options.get("args") : undefined) });
   }
-  const facts: PartSourceFacts = { batches, documents: observedDocuments, writes, actionDeclarations, eventOwners, partEventLiterals, inlineEventLiterals, eventIssues, eventLiterals, parsedEvents, eventAttachments };
+  const facts: PartSourceFacts = { batches, documents: observedDocuments, writes, actionDeclarations, eventOwners, partEventLiterals,
+    inlineEventLiterals, informationalEventLiterals, eventIssues, eventLiterals, parsedEvents, eventAttachments };
   sourceFacts.set(program, facts);
   return facts;
 }

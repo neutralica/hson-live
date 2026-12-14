@@ -1,4 +1,5 @@
 import type { LiveMapProjectedDataOp } from "./livemap.data-operation.js";
+import { is_valid_hson_data_name } from "../../core/hson-name.js";
 export { materialize_livemap_projected_op, type LiveMapProjectedDataOp } from "./livemap.data-operation.js";
 import {
   is_ordered_projected_object,
@@ -94,12 +95,14 @@ function projected_op_to_carrier(op: LiveMapProjectedDataOp): OrderedProjectedOb
       ["next", op.next],
     ]);
   }
-  return ordered_projected_object([
+  const fields: Array<readonly [string, OrderedProjectedValue]> = [
     ["kind", op.kind],
     ["path", ordered_projected_array(op.path)],
     ["prev", optional_to_carrier(op.prev)],
     ["next", optional_to_carrier(op.next)],
-  ]);
+  ];
+  if (op.kind === "set" && op.before !== undefined) fields.push(["before", op.before]);
+  return ordered_projected_object(fields);
 }
 
 function carrier_to_projected_op(value: OrderedProjectedValue, opIndex: number): LiveMapProjectedDataOp {
@@ -150,7 +153,10 @@ function carrier_to_projected_op(value: OrderedProjectedValue, opIndex: number):
     });
   }
 
-  must_exact_keys(record, ["kind", "path", "prev", "next"], opIndex);
+  const before = record_value(record, "before");
+  const keys = ["kind", "path", "prev", "next"];
+  if (kind === "set" && before !== undefined) keys.push("before");
+  must_exact_keys(record, keys, opIndex);
   const path = must_path(record_value(record, "path"), opIndex);
   const prev = must_optional(record_value(record, "prev"), "prev", opIndex);
   const next = must_optional(record_value(record, "next"), "next", opIndex);
@@ -162,6 +168,12 @@ function carrier_to_projected_op(value: OrderedProjectedValue, opIndex: number):
   }
   if (next === undefined) {
     throw new LiveMapTransportCodecError(`${kind} next is absent`, opIndex);
+  }
+  if (kind === "set" && before !== undefined) {
+    if (typeof before !== "string" || !is_valid_hson_data_name(before) || prev !== undefined || typeof path.at(-1) !== "string") {
+      throw new LiveMapTransportCodecError("Ordered set requires an absent object member and a sibling key", opIndex);
+    }
+    return Object.freeze({ kind, path, prev, next, before });
   }
   return Object.freeze({ kind, path, prev, next });
 }

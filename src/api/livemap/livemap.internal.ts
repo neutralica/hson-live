@@ -144,6 +144,8 @@ export type LiveMapAggregateRestore = Readonly<{
 
 /** Non-public aggregate capability used only by architecture acceptance tests. @internal */
 export type InternalLiveMapAggregateAuthority = Readonly<{
+  resolveDocumentOccurrence: (owner: LiveMapLibraryIdentity, id: string) =>
+    ((packet: import("../data/hson-data.js").HsonDataValue | undefined) => void) | undefined;
   /** Insertion-ordered opaque identities; this is an in-package test seam, not a selector API. */
   libraries: () => readonly LiveMapLibraryIdentity[];
   systemState: (key: string) => LiveMapSystemIdentity | undefined;
@@ -172,7 +174,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     beforeInstall?: () => void) => LiveMapAggregateCommit;
   /** Same-admission storage from the private source owner; raw inputs use admit. */
   addOwnedLibraries: (definitions: readonly (Parameters<InternalLiveMapAggregateAuthority["admit"]>[0][number]
-    & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate; dataFields?: readonly import("./livemap.data.maintained.js").AuthoredDataField[]; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[] }>)[],
+    & Readonly<{ part?: import("./livemap.parts.js").PartLibraryCandidate; dataFields?: readonly import("./livemap.data.maintained.js").AuthoredDataField[]; dataMembers?: readonly string[]; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[] }>)[],
     afterInstall?: (identities: readonly LiveMapLibraryIdentity[]) => void, beforeInstall?: () => void,
     interactionAdds?: import("../../types/livemap.types.js").LiveMapLibraryAddOperation["operation"]["interactionAdds"], queries?: readonly AuthoredQueryMember[]) => LiveMapAggregateCommit;
   /** Admit authorized client-local initializers through the private composition path. @internal */
@@ -357,7 +359,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     compositionScopes?: import("./livemap.document.scoped-quad-codec.js").DocumentScopedQuadRecord }>[], saved?: ReadonlyMap<string, SelectedLibraryState>) => void;
   hasMaintainedData: (identity: LiveMapLibraryIdentity) => boolean;
   maintainedDataSource: (name: string) => HsonNode | undefined;
-  establishInitialData: (definitions: readonly import("./livemap.data.maintained.js").MaintainedDataDefinition[]) => void;
+  establishInitialData: (definitions: readonly import("./livemap.data.occurrence.js").OccurrenceDefinition[]) => void;
   establishInitialQueries: (members: readonly AuthoredQueryMember[]) => void;
   prepareQueryChanges: (changes: readonly QueryChange[], writes?: readonly LiveMapAggregateWrite[],
     owner?: object) => PreparedLiveMapAuthorityTransition;

@@ -29,6 +29,9 @@ const tagContext: EventCompletionContext = { destinations: actionDestinations, p
 function event_completion_context(facts: PartSourceFacts, literal: EventLiteral): EventCompletionContext {
   const uses = facts.eventLiterals.get(literal);
   const owners = facts.eventOwners.get(literal);
+  if (facts.informationalEventLiterals.has(literal) && owners?.size === 1 && uses?.size === 1 && uses.has("document")) {
+    return { destinations: [], partReferences: false };
+  }
   const actionNames = new Set<string>();
   // A reusable producer can have several owners. Only an unambiguous owner
   // supplies declaration-specific suggestions for a braced destination.

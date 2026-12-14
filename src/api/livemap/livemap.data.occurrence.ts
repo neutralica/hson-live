@@ -1,0 +1,269 @@
+import { is_ordered_projected_object, optional_ordered_projected_value_equal, ordered_projected_value_equal,
+  type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
+import type { HsonNode } from "../../core/types.js";
+import { descriptor_id } from "../interactions/interactions.descriptor.js";
+import { informational_document_event, type DocumentOccurrenceSource } from "../../internal/document-occurrences.js";
+import { is_event_argument_value, native_event_scalar_qualifier } from "../../internal/event-argument-plan.js";
+import type { AuthoredPathPart } from "../../internal/maintained-reference.js";
+import type { AuthoredEventArgument } from "../../internal/authored-events.js";
+import type { LiveMapLibraryIdentity } from "./livemap.library.js";
+import type { MaintainedDataDefinition, MaintainedDataDestinations } from "./livemap.data.maintained.js";
+import type { LiveMapCoreWriteOp } from "./livemap.data-planner.js";
+import { keys_live_path, project_live_path } from "./livemap.editor.js";
+
+export type OccurrenceDefinition = MaintainedDataDefinition & Readonly<{
+  documentInteractions?: readonly import("../../core/ordered-projected-value.js").OrderedProjectedObject[];
+}>;
+
+type Field = Readonly<{
+  name: string;
+  key: string;
+  path: readonly AuthoredPathPart[];
+  members: readonly string[];
+  receiver: LiveMapLibraryIdentity;
+  cohort: object;
+}>;
+
+export type BoundDataOccurrence = Readonly<{
+  source: DocumentOccurrenceSource;
+  owner: LiveMapLibraryIdentity;
+  fields: readonly Field[];
+}>;
+
+export type DataOccurrencePlan = Readonly<{
+  sources: ReadonlyMap<string, BoundDataOccurrence>;
+  destinations: ReadonlyMap<LiveMapLibraryIdentity, ReadonlyMap<string, Field>>;
+}>;
+
+function index(sources: ReadonlyMap<string, BoundDataOccurrence>): DataOccurrencePlan | undefined {
+  if (!sources.size) return undefined;
+  const destinations = new Map<LiveMapLibraryIdentity, Map<string, Field>>();
+  for (const { fields } of sources.values()) for (const field of fields) {
+    let keys = destinations.get(field.receiver);
+    if (keys === undefined) destinations.set(field.receiver, keys = new Map());
+    keys.set(field.key, field);
+  }
+  return { sources, destinations };
+}
+
+export function bind_data_occurrences(definitions: readonly OccurrenceDefinition[],
+  resolve: (name: string) => LiveMapLibraryIdentity | undefined,
+  installed?: DataOccurrencePlan): DataOccurrencePlan | undefined {
+  const sources = new Map(installed?.sources);
+  const authored = new Map<string, BoundDataOccurrence>();
+  let count = 0;
+  for (const bound of sources.values()) count += bound.fields.length;
+  for (const definition of definitions) for (const descriptor of definition.documentInteractions ?? []) {
+    const source = informational_document_event(descriptor);
+    if (source === undefined) continue;
+    const owner = resolve(definition.name);
+    if (owner === undefined) throw new Error("Informational Event requires its original Document Library.");
+    const bound = { source, owner, fields: [] };
+    authored.set(source.id, bound);
+    sources.set(source.id, bound);
+  }
+  const cohort = Object.freeze({});
+  const additions = new Map<string, Field[]>();
+  for (const definition of definitions) for (const { key, reference } of definition.dataFields ?? []) {
+    if (reference.member === undefined) continue;
+    const address = `${reference.library}/${reference.member}`;
+    const id = `document-event/${address}`;
+    const bound = sources.get(id);
+    if (bound === undefined) {
+      throw new Error(`Maintained Data ${definition.name}[${JSON.stringify(key)}] requires an ordinary Data Library or a qualified informational Document Event. Unknown or ineligible Event ${address} at offset ${reference.start}.`);
+    }
+    const receiver = resolve(definition.name);
+    if (receiver === undefined || definition.dataMembers === undefined) throw new Error("Invalid occurrence Data receiver.");
+    const first = reference.path[0];
+    if (first !== undefined) {
+      const field = bound.source.fields.find(arg => arg.name === key_of(first));
+      if (field === undefined) throw new Error(`Informational Event ${address} has no captured field ${JSON.stringify(key_of(first))}.`);
+      if (reference.path.length > 1 && (field.operand.kind === "literal"
+        ? occurrence_path(field.operand.value, reference.path.slice(1)) === undefined
+        : field.operand.kind !== "native" || field.operand.valueKind !== "array"
+          || reference.path.length !== 2 || typeof reference.path[1] !== "object")) {
+        throw new Error(`Informational Event ${address} cannot supply that captured path.`);
+      }
+    }
+    if (++count > 256) throw new Error("Maintained occurrence Data field count exceeds the LiveMap limit.");
+    let fields = additions.get(id);
+    if (fields === undefined) additions.set(id, fields = []);
+    fields.push({ name: definition.name, key, path: reference.path, members: definition.dataMembers, receiver, cohort });
+  }
+  for (const [id, bound] of authored) if (!additions.has(id)) {
+    throw new Error(`Informational Event ${bound.source.address} requires a receiving Data declaration.`);
+  }
+  if (additions.size === 0) return installed;
+  for (const [id, added] of additions) {
+    const bound = sources.get(id)!;
+    sources.set(id, { ...bound, fields: [...bound.fields, ...added] });
+  }
+  return index(sources);
+}
+
+export function surviving_data_occurrences(plan: DataOccurrencePlan | undefined,
+  includes: (identity: LiveMapLibraryIdentity) => boolean): DataOccurrencePlan | undefined {
+  if (plan === undefined) return undefined;
+  const sources = new Map<string, BoundDataOccurrence>();
+  for (const [id, bound] of plan.sources) {
+    const fields = bound.fields.filter(field => includes(field.receiver));
+    if (fields.length) {
+      if (!includes(bound.owner)) throw new Error(`Informational Event ${bound.source.address} is required by a surviving receiver.`);
+      sources.set(id, fields.length === bound.fields.length ? bound : { ...bound, fields });
+    }
+  }
+  return index(sources);
+}
+
+export function assert_occurrence_query_names(plan: DataOccurrencePlan | undefined, names: Iterable<string>): void {
+  if (plan === undefined) return;
+  for (const name of names) if (plan.sources.has(`document-event/${name}`)) {
+    throw new Error(`Ambiguous maintained source ${name} is both an informational Event and a Query.`);
+  }
+}
+
+export function verify_occurrence_sources(plan: DataOccurrencePlan | undefined, systemRoot: HsonNode | undefined): void {
+  if (plan === undefined) return;
+  const descriptors = systemRoot === undefined ? undefined : project_live_path(systemRoot, ["descriptors"]);
+  const byId = new Map(Array.isArray(descriptors) ? descriptors.filter(is_ordered_projected_object)
+    .map(descriptor => [descriptor_id(descriptor), descriptor] as const) : []);
+  for (const [id, { source }] of plan.sources) {
+    const material = byId.get(id);
+    if (material === undefined || !ordered_projected_value_equal(material, source.descriptor)) {
+      throw new Error(`Informational Event ${source.address} is required by a surviving receiver.`);
+    }
+  }
+}
+
+function key_of(part: AuthoredPathPart): string {
+  return typeof part === "string" ? part : part.key;
+}
+
+function occurrence_path(value: OrderedProjectedValue, path: readonly AuthoredPathPart[]): OrderedProjectedValue | undefined {
+  let next: OrderedProjectedValue | undefined = value;
+  for (const part of path) {
+    if (next === undefined) return undefined;
+    const key = typeof part === "string" ? part : Array.isArray(next) ? part.index : part.key;
+    next = ordered_projected_value_at(next, [key]);
+  }
+  return next;
+}
+
+export function occurrence_writes(bound: BoundDataOccurrence, packet: OrderedProjectedValue,
+  destinations: DataOccurrencePlan["destinations"],
+  dataDestinations: MaintainedDataDestinations["destinations"] | undefined,
+  rootFor: (receiver: LiveMapLibraryIdentity) => HsonNode | undefined):
+  ReadonlyMap<LiveMapLibraryIdentity, readonly LiveMapCoreWriteOp[]> {
+  const ordered = new Map<LiveMapLibraryIdentity, string[]>();
+  const writes = new Map<LiveMapLibraryIdentity, LiveMapCoreWriteOp[]>();
+  for (const field of bound.fields) {
+    const value = occurrence_path(packet, field.path);
+    if (value === undefined) throw new Error(`Informational Event ${bound.source.address} did not supply ${field.name}[${JSON.stringify(field.key)}].`);
+    let keys = ordered.get(field.receiver);
+    if (keys === undefined) {
+      const root = rootFor(field.receiver);
+      const current = root === undefined ? undefined : keys_live_path(root, []);
+      if (current === undefined) throw new Error("Occurrence Data receiver is unavailable.");
+      ordered.set(field.receiver, keys = [...current]);
+    }
+    let before: string | undefined;
+    if (!keys.includes(field.key)) {
+      const rank = field.members.indexOf(field.key);
+      const successor = keys.findIndex(key => field.members.indexOf(key) > rank);
+      let lastPredecessor = -1;
+      let maintainedPredecessor = -1;
+      let maintainedSuccessor = keys.length;
+      // Ordinary keys may have been deleted, renamed or appended. Keep their
+      // current order and preserve the declared order between maintained keys.
+      const maintained = destinations.get(field.receiver)!;
+      const ordinaryReferences = dataDestinations?.get(field.receiver);
+      for (const [index, key] of keys.entries()) {
+        const member = field.members.indexOf(key);
+        if (member === -1) continue;
+        const protectedKey = maintained.has(key) || ordinaryReferences?.has(key);
+        if (member < rank) {
+          lastPredecessor = index;
+          if (protectedKey) maintainedPredecessor = index;
+        } else if (protectedKey && index < maintainedSuccessor) maintainedSuccessor = index;
+      }
+      const position = Math.min(maintainedSuccessor,
+        Math.max(maintainedPredecessor + 1, successor === -1 ? lastPredecessor + 1 : successor));
+      before = keys[position];
+      keys.splice(position, 0, field.key);
+    }
+    let list = writes.get(field.receiver);
+    if (list === undefined) writes.set(field.receiver, list = []);
+    list.push({ kind: "set", path: [field.key], value, ...(before === undefined ? {} : { before }) });
+  }
+  return writes;
+}
+
+function qualifies(field: AuthoredEventArgument, value: OrderedProjectedValue): boolean {
+  const { operand } = field;
+  if (operand.kind === "literal") return ordered_projected_value_equal(value, operand.value);
+  if (operand.kind !== "native") return is_event_argument_value(field.qualifier, value);
+  if (operand.lookup[0] === "formdata") {
+    if (operand.lookup[2] === "get" && value === null) return true;
+    if (operand.lookup[2] === "getAll") return Array.isArray(value) && value.every(item => typeof item === "string");
+  }
+  return is_event_argument_value(native_event_scalar_qualifier(operand.valueKind), value);
+}
+
+export function verify_occurrence_data(plan: DataOccurrencePlan | undefined,
+  dataDestinations: MaintainedDataDestinations["destinations"] | undefined,
+  rootFor: (receiver: LiveMapLibraryIdentity) => HsonNode | undefined): void {
+  if (plan === undefined) return;
+  for (const [receiver, fields] of plan.destinations) {
+    const root = rootFor(receiver);
+    const keys = root === undefined ? undefined : keys_live_path(root, []);
+    if (keys === undefined) throw new Error("Occurrence Data receiver is unavailable.");
+    const memberOrder = fields.values().next().value?.members ?? [];
+    const ordinaryReferences = dataDestinations?.get(receiver);
+    let last = -1;
+    for (const key of keys) if (fields.has(key) || ordinaryReferences?.has(key)) {
+      const rank = memberOrder.indexOf(key);
+      if (rank <= last) throw new Error("Saved occurrence Data is out of authored order.");
+      last = rank;
+    }
+  }
+  for (const { source, fields } of plan.sources.values()) {
+    const cohorts = new Map<object, boolean>();
+    let hasUnavailableCohort = false;
+    const accepted: Array<Readonly<{ path: readonly AuthoredPathPart[]; value: OrderedProjectedValue }>> = [];
+    for (const field of fields) {
+      const root = rootFor(field.receiver);
+      const value = root === undefined ? undefined : project_live_path(root, [field.key]);
+      const present = value !== undefined;
+      const prior = cohorts.get(field.cohort);
+      if (prior !== undefined && prior !== present) throw new Error(`Saved occurrence Data for ${source.address} is incomplete.`);
+      if (prior === undefined) {
+        if (present && hasUnavailableCohort) {
+          throw new Error(`Saved occurrence Data for ${source.address} skipped an earlier receiver.`);
+        }
+        if (!present) hasUnavailableCohort = true;
+      }
+      cohorts.set(field.cohort, present);
+      if (value === undefined) continue;
+      const [first, ...path] = field.path;
+      const selected = first === undefined ? undefined : source.fields.find(arg => arg.name === key_of(first));
+      if (first === undefined
+        ? !is_ordered_projected_object(value) || value.entries.length !== source.fields.length
+          || !source.fields.every((arg, i) => value.entries[i]?.[0] === arg.name && qualifies(arg, value.entries[i]![1]))
+        : selected === undefined || (path.length === 0 ? !qualifies(selected, value)
+          : selected.operand.kind === "literal" ? !optional_ordered_projected_value_equal(value, occurrence_path(selected.operand.value, path))
+          : path.length !== 1 || typeof value !== "string")) {
+        throw new Error(`Saved occurrence Data for ${source.address} disagrees with the capture declaration.`);
+      }
+      for (const other of accepted) {
+        const shorter = field.path.length <= other.path.length ? { path: field.path, value } : other;
+        const longer = shorter === other ? { path: field.path, value } : other;
+        if (shorter.path.every((part, i) => key_of(part) === key_of(longer.path[i]!))
+          && !optional_ordered_projected_value_equal(occurrence_path(shorter.value, longer.path.slice(shorter.path.length)), longer.value)) {
+          throw new Error(`Saved occurrence Data for ${source.address} disagrees across receivers.`);
+        }
+      }
+      accepted.push({ path: field.path, value });
+    }
+  }
+}
