@@ -1,12 +1,19 @@
-import { formdata_operation } from "./event-argument-plan.js";
+import { native_event_operation } from "./event-argument-plan.js";
 import type { PartReference } from "./part-placeholder.js";
 
+const native_operation_head = /^\^\{(formdata|key|mouse|pointer|click|context|wheel|drag|clipboard):/;
+export const starts_native_event_operation = (source: string, start: number): boolean =>
+  native_operation_head.test(source.slice(start, start + 20));
+
 /** Event-only connector grammar. This never extends ordinary Part references or calls. */
-export function scan_formdata_operation(source: string, start: number,
+export function scan_native_event_operation(source: string, start: number,
   observe?: (segment: "sigil" | "root" | "punctuation" | "method" | "field", start: number, end: number, closed?: boolean) => void) {
-  if (!source.startsWith("^{formdata:", start)) return undefined;
-  const fail = (detail: string): never => { throw new TypeError(`Invalid FormData Event operation. ${detail}`); };
-  let at = start + "^{formdata:".length;
+  const head = native_operation_head.exec(source.slice(start, start + 20));
+  if (head === null) return undefined;
+  const root = head[1]!;
+  const label = root === "formdata" ? "FormData" : root;
+  const fail = (detail: string): never => { throw new TypeError(`Invalid ${label} Event operation. ${detail}`); };
+  let at = start + head[0].length;
   observe?.("sigil", start, start + 1);
   observe?.("punctuation", start + 1, start + 2);
   observe?.("root", start + 2, at - 1);
@@ -15,7 +22,10 @@ export function scan_formdata_operation(source: string, start: number,
   while (/[A-Za-z]/.test(source[at] ?? "")) at++;
   const method = source.slice(methodAt, at);
   observe?.("method", methodAt, at);
-  if (formdata_operation(method, "") === undefined) fail("Use only formdata:get, formdata:getAll, or formdata:has.");
+  if (native_event_operation(root, method, "text/plain") === undefined) {
+    if (root === "formdata") fail("Use only formdata:get, formdata:getAll, or formdata:has.");
+    fail("Use an admitted operation for this native Event family.");
+  }
   if (source[at++] !== "(") fail("Expected ( followed by one double-quoted literal field name.");
   observe?.("punctuation", at - 1, at);
   if (source[at] !== '"') fail("Expected one double-quoted literal field name; dynamic or nested arguments are unsupported.");
@@ -33,10 +43,10 @@ export function scan_formdata_operation(source: string, start: number,
   observe?.("punctuation", at - 1, at);
   if (source[at++] !== "}") fail("Expected } after the operation; traversal, chaining, and optional operation syntax are unsupported.");
   observe?.("punctuation", at - 1, at);
-  const native = formdata_operation(method, name);
+  const native = native_event_operation(root, method, name);
   if (native === undefined) return fail("Expected a supported operation with one string field name.");
   // A source site for diagnostics and native-root tooling, never a Part path to resolve.
-  const reference: PartReference = { namespace: "local", name: "formdata", path: [], optional: false,
+  const reference: PartReference = { namespace: "local", name: root, path: [], optional: false,
     reference: source.slice(start + 2, at - 1), start, end: at };
   return { ...native, reference };
 }

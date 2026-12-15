@@ -1323,7 +1323,7 @@ await check("Document Events retain Library ownership, independent once state, a
   Object.assign(doc, { addEventListener: nativeDocument.addEventListener.bind(nativeDocument),
     removeEventListener: nativeDocument.removeEventListener.bind(nativeDocument), defaultView: nativeWindow });
   const map = hsonLiveMap.create({ page: { document: "<main/>", events: {
-    key: '<hson:event on:key:down pressed:str="Escape" {local:KEY}>',
+    key: '<hson:event on:key:down :pressed:str="Escape" {local:KEY}>',
     once: '<hson:event on:click once window {local:ONCE}>',
   } } });
   const page = map.doc.must("page");

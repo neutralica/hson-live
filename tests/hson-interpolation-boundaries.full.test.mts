@@ -346,7 +346,7 @@ check("partial strings escape runtime text exactly and cannot inject attributes 
       graph_closes(documentText, text);
       graph_closes(actual, expected);
       const components = { parts: { x: { document: '<p hson:part str:label=%{label} "^{label}"/>' } } };
-      const document = Hson.document`<hson-part at=components/x label:str="pre${value}post"/>`;
+      const document = Hson.document`<hson-part at=components/x :label:str="pre${value}post"/>`;
       const map = hsonLiveMap.create({ components, page: { document } });
       assert.match(map.doc.must("page").render(), /<p>pre\$\{javascript\} %\{part\}post<\/p>/);
     } else {

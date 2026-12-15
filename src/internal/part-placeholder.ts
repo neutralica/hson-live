@@ -1,3 +1,4 @@
+import { DECLARATIVE_DATA_QUALIFIERS } from "./declarative-data-qualifier.js";
 import { scan_maintained_reference, type AuthoredReference } from "./maintained-reference.js";
 import type { HsonNode } from "../core/types.js";
 import { is_event_attachment_attribute } from "../core/authored-event-names.js";
@@ -54,12 +55,18 @@ export function is_part_parameter_name(name: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(name);
 }
 
-export const PART_QUALIFIERS = ["data", "doc", "str", "num"] as const;
+export const PART_QUALIFIERS = [...DECLARATIVE_DATA_QUALIFIERS, "doc"] as const;
 export type PartQualifier = typeof PART_QUALIFIERS[number];
 export type PartArgumentKind = "scalar" | PartQualifier;
-export type PartScalarQualifier = "str" | "num";
+export type PartScalarQualifier = "str" | "num" | "bool";
+export type PartDataQualifier = "data" | "arr" | "obj";
+export const is_part_data_qualifier = (kind: PartArgumentKind | undefined): kind is PartDataQualifier =>
+  kind === "data" || kind === "arr" || kind === "obj";
 export const is_part_scalar_qualifier = (kind: PartArgumentKind | undefined): kind is PartScalarQualifier =>
-  kind === "str" || kind === "num";
+  kind === "str" || kind === "num" || kind === "bool";
+export function part_argument_matches_receiver(outgoing: PartArgumentKind, receiver: PartArgumentKind): boolean {
+  return outgoing === receiver || receiver === "scalar" && (outgoing === "data" || is_part_scalar_qualifier(outgoing));
+}
 export function is_part_scalar_argument(argument: ReturnType<typeof part_argument_name>):
   argument is Readonly<{ name: string; kind: PartScalarQualifier }> {
   return is_part_scalar_qualifier(argument?.kind);
@@ -69,21 +76,21 @@ const part_qualifier = (spelling: string | undefined): PartQualifier | undefined
 
 /** Normalize sending suffixes; coordinates are never bindings. */
 export function part_argument_name(raw: string): Readonly<{ name: string; kind: PartArgumentKind }> | undefined {
-  const [name, suffix, extra] = raw.split(":");
-  if (name === undefined || extra !== undefined || !is_part_parameter_name(name)
-    || !is_part_argument_attribute(raw) || !is_part_argument_attribute(name)) return undefined;
-  const kind = suffix === undefined ? "scalar" : part_qualifier(suffix);
+  if (!raw.startsWith(":")) return undefined;
+  const [name, suffix, extra] = raw.slice(1).split(":");
+  if (name === undefined || extra !== undefined || !is_part_parameter_name(name)) return undefined;
+  const kind = part_qualifier(suffix);
   return kind === undefined ? undefined : { name, kind };
 }
 
 export function part_argument_issue(raw: string): string {
   const direction = part_direction_issue("hson-part", raw);
   if (direction !== undefined) return direction;
-  const [name, suffix, extra] = raw.split(":");
-  if (name !== undefined && is_part_parameter_name(name) && suffix !== undefined && extra === undefined && part_qualifier(suffix) === undefined) {
+  const [name, suffix, extra] = raw.slice(raw.startsWith(":") ? 1 : 0).split(":");
+  if (raw.startsWith(":") && name !== undefined && is_part_parameter_name(name) && suffix !== undefined && extra === undefined && part_qualifier(suffix) === undefined) {
     return `Unknown Part argument qualifier ${JSON.stringify(suffix)} in ${JSON.stringify(raw)}.`;
   }
-  return `Invalid hson-part parameter ${JSON.stringify(raw)}.`;
+  return `Invalid hson-part parameter ${JSON.stringify(raw)}. Supply an outgoing argument as :name:type=value.`;
 }
 
 export type PartReference = Readonly<{ namespace: "incoming" | "local"; name: string; path: readonly (string | number)[]; optional: boolean; reference: string; start: number; end: number }>;
@@ -115,45 +122,42 @@ export function scan_part_reference(value: string, start: number, incomplete = f
     return { namespace, name: root ?? "", path, optional, reference: value.slice(nameAt, at), start, end: at + (value[at] === "}" ? 1 : 0) };
   };
   if (root === undefined) return atEnd() ? result() : undefined;
+  const quotedKey = (): string | undefined => {
+    const begin = at++;
+    while (at < value.length && value[at] !== '"') {
+      if (value[at] === "\\") at++;
+      at++;
+    }
+    observe?.("key", begin, Math.min(at + 1, value.length), at < value.length);
+    if (at >= value.length) return undefined;
+    try { return JSON.parse(value.slice(begin, ++at)); } catch { return undefined; }
+  };
+  const numericKey = (): number | undefined => {
+    const begin = at;
+    while (at < value.length && /[0-9]/.test(value[at]!)) at++;
+    const token = value.slice(begin, at), index = Number(token);
+    if (!/^(0|[1-9][0-9]*)$/.test(token) || !Number.isSafeInteger(index)) return undefined;
+    observe?.("index", begin, at);
+    return index;
+  };
   while (at < value.length && value[at] !== "}") {
     if (value[at] === "?") {
       optional = true; observe?.("punctuation", at, at + 1); at++;
       return value[at] === "}" || atEnd() ? result() : undefined;
-    } else if (value[at] === ".") {
-      observe?.("punctuation", at, at + 1);
-      const begin = ++at;
-      const key = name();
-      if (key === undefined) return atEnd() ? result() : undefined;
-      observe?.("member", begin, at);
-      path.push(key);
-    } else if (value[at] === "[") {
-      observe?.("punctuation", at, at + 1); at++;
-      if (value[at] === '"') {
-        const begin = at++;
-        while (at < value.length && value[at] !== '"') {
-          if (value[at] === "\\") at++;
-          at++;
-        }
-        observe?.("key", begin, Math.min(at + 1, value.length), at < value.length);
-        if (at >= value.length) return incomplete ? { ...result(), end: value.length, reference: value.slice(nameAt) } : undefined;
-        let key: unknown;
-        try { key = JSON.parse(value.slice(begin, ++at)); } catch { return undefined; }
-        if (typeof key !== "string") return undefined;
-        path.push(key);
-      } else {
-        const begin = at;
-        while (at < value.length && /[0-9]/.test(value[at]!)) at++;
-        const token = value.slice(begin, at), index = Number(token);
-        if (!/^(0|[1-9][0-9]*)$/.test(token) || !Number.isSafeInteger(index)) {
-          return atEnd() && begin === at ? result() : undefined;
-        }
-        observe?.("index", begin, at);
-        path.push(index);
-      }
-      if (value[at] !== "]") return atEnd() ? result() : undefined;
-      observe?.("punctuation", at, at + 1);
-      at++;
-    } else return undefined;
+    }
+    if (value[at] !== ".") return undefined;
+    observe?.("punctuation", at, at + 1);
+    const begin = ++at;
+    const lead = value[at] ?? "";
+    const key = lead === '"' ? quotedKey()
+      : /[0-9]/.test(lead) ? numericKey()
+      : name();
+    if (key === undefined) {
+      if (lead === '"' && incomplete && at >= value.length) return { ...result(), end: value.length, reference: value.slice(nameAt) };
+      return begin === at && atEnd() ? result() : undefined;
+    }
+    if (lead !== '"' && typeof key === "string") observe?.("member", begin, at);
+    path.push(key);
   }
   return value[at] === "}" || atEnd() ? result() : undefined;
 }
@@ -217,7 +221,10 @@ export function part_direction_issue(tag: string, name: string, flag = false): s
   if (fields.length < 2) return undefined;
   const prefix = part_qualifier(fields[0]), suffix = part_qualifier(fields.at(-1));
   if (tag.toLowerCase() === "hson-part") {
-    if (prefix !== undefined && suffix === undefined) return `Part sending arguments use parameter:type; replace ${JSON.stringify(name)} with ${JSON.stringify(`${name.slice(prefix.length + 1)}:${prefix}`)}.`;
+    if (!name.startsWith(":") && fields.length === 2) {
+      const replacement = suffix !== undefined ? `:${name}` : prefix === undefined ? undefined : `:${fields[1]}:${prefix}`;
+      if (replacement !== undefined) return `Part sending arguments use :name:type; replace ${JSON.stringify(name)} with ${JSON.stringify(replacement)}.`;
+    }
   } else if ((suffix === "data" || suffix === "doc") && prefix === undefined
     && !(flag && is_event_attachment_attribute(name))) {
     // Keep the existing structured migration. Scalar receivers have a known
@@ -239,24 +246,21 @@ export function part_receiving_declaration(raw: string, value: unknown): PartRec
   if (reference === undefined || reference.namespace !== "incoming" || reference.path.length !== 0) {
     throw new TypeError(`Part receiving declaration ${JSON.stringify(raw)} requires one whole incoming argument reference.`);
   }
-  if (is_part_iterator_attribute(`${reference.name}:`)) {
-    const label = is_part_scalar_qualifier(kind) ? "Typed" : "Structured";
-    throw new TypeError(`${label} Part input ${JSON.stringify(reference.name)} cannot be sent as ${JSON.stringify(`${reference.name}:${kind}`)}: ${JSON.stringify(`${reference.name}:`)} is reserved for Part iteration. Rename the incoming parameter in %{${reference.name}}; the local binding may keep its name.`);
-  }
   return { name, kind, reference };
 }
 
 export type PartLocalInitialization = Readonly<{
   name: string;
-  kind: "data" | PartScalarQualifier;
+  kind: PartDataQualifier | PartScalarQualifier;
   initializer: AuthoredReference | PartReference;
 }>;
 export type PartRootBinding = PartReceivingDeclaration | PartLocalInitialization;
 
 export function part_root_binding(raw: string, value: unknown, bare: boolean): PartRootBinding {
   if (bare && typeof value === "string" && (value.startsWith("?{") || value.startsWith("^{"))) {
-    const [kind, name, extra] = raw.split(":");
-    if ((kind !== "data" && kind !== "str" && kind !== "num") || name === undefined
+    const [prefix, name, extra] = raw.split(":");
+    const kind = part_qualifier(prefix);
+    if ((!is_part_data_qualifier(kind) && !is_part_scalar_qualifier(kind)) || name === undefined
       || !is_part_parameter_name(name) || extra !== undefined) {
       throw new TypeError(`Invalid typed Part initializer ${JSON.stringify(raw)}.`);
     }

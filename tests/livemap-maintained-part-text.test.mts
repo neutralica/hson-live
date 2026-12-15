@@ -9,7 +9,7 @@ const activeObject = Hson.query`<hson:query ?{scoreboard «blue»}>`;
 const caller = Hson.document`<article hson:part
   data:slide=?{presentation/activeObject}
   str:title=^{slide.title}
-  <hson-part at=score/title caption:str=^{title}/>
+  <hson-part at=score/title :caption:str=^{title}/>
 />`;
 const subtitle = Hson.document`<h3 hson:part "Score ?{scoreboard «points»} / ?{scoreboard «points»}"/>`;
 const capturedText = Hson.document`<p hson:part data:slide=%{slide} str:title=^{slide.title} "^{title}"/>`;
@@ -29,7 +29,7 @@ function fixture() {
       <hson-part @:first at=score/caller/>
       <hson-part @:second at=score/caller/>
       <hson-part @:number at=score/direct/>
-      <hson-part @:static at=score/capture slide:data="${ordinary}"/>
+      <hson-part @:static at=score/capture :slide:data="${ordinary}"/>
     />` },
   });
   return { map, page: map.doc.must("page"), state: map.data.must("scoreboard") };
@@ -63,7 +63,7 @@ test("direct Data object arguments and escaped or host-resolved question sigils 
       title: { document: capturedText },
       literal: { document: Hson.document`<p hson:part "\u003f{escape} ${text} ?{d «${"score"}»} ?{d «score»}"/>` },
     } },
-    page: { document: Hson.document`<main <hson-part at=parts/title slide:data=?{d «slide»}/> <hson-part at=parts/literal/>/>` },
+    page: { document: Hson.document`<main <hson-part at=parts/title :slide:data=?{d «slide»}/> <hson-part at=parts/literal/>/>` },
   });
   const page = map.doc.must("page");
   assert.match(page.hson(), /\?\{noRescan\}/);
@@ -127,8 +127,8 @@ test("a hosted source-only write publishes the maintained text successor", async
 test("nested quoted arguments preserve repeated live operands and exact path keys", () => {
   const fake = "?{d «secret»}";
   const outer = Hson.document`<section hson:part str:title=?{d «title»}
-    <hson-part at=parts/child caption:str="^{title} ^{title} ?{d «\"a^{literal}.b\"»}"/>
-    <hson-part at=parts/literal text="${fake}"/>
+    <hson-part at=parts/child :caption:str="^{title} ^{title} ?{d «\"a^{literal}.b\"»}"/>
+    <hson-part at=parts/literal :text:str="${fake}"/>
   />`;
   const map = hsonLiveMap.create({
     d: { json: { title: "first", "a^{literal}.b": "exact", secret: "authority-only" } },
@@ -180,13 +180,13 @@ test("quoted scalar passage produces text while a bare scalar operand retains it
     page: { document: Hson.document`<main <hson-part at=parts/outer/>/>` },
   });
   const map = compose(Hson.document`<section hson:part num:n=?{d «n»}
-    <hson-part at=parts/inner caption:str="^{n}"/>
+    <hson-part at=parts/inner :caption:str="^{n}"/>
   />`);
   assert.match(map.doc.must("page").hson(), /<h2 "-0"\/>/);
   map.data.must("d").at(["n"]).set(4);
   assert.match(map.doc.must("page").hson(), /<h2 "4"\/>/);
   assert.throws(() => compose(Hson.document`<section hson:part num:n=?{d «n»}
-    <hson-part at=parts/inner caption:str=^{n}/>
+    <hson-part at=parts/inner :caption:str=^{n}/>
   />`), /requires a str value/);
 });
 

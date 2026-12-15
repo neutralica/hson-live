@@ -5,7 +5,7 @@ import { deck } from "./hson-queries-deck.mts";
 
 export const firstCount = 17321;
 const counter = Hson.document`<html <head/> <body
-  <hson-part at=counterParts/control amount:num=?{tally «displayed»}/>
+  <hson-part at=counterParts/control :amount:num=?{tally «displayed»}/>
 />/>`;
 const increment = Hson.event`<hson:event on:click {host:INCREMENT}>`;
 
@@ -19,7 +19,7 @@ export async function runOrdinaryAccessFixture({ sessions, authorizeProjection, 
       />`,
       events: {
         increment,
-        privatePress: Hson.event`<hson:event on:pointer:down secret:str="PRIVATE_DESCRIPTOR_VALUE" {host:PRIVATE_PRESS}>`,
+        privatePress: Hson.event`<hson:event on:pointer:down :secret:str="PRIVATE_DESCRIPTOR_VALUE" {host:PRIVATE_PRESS}>`,
       },
     } } },
     tally: { access: "private", json: { displayed: firstCount, internal: 90976317 } },

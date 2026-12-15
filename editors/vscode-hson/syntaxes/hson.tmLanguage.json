@@ -66,20 +66,7 @@
         },
         {
           "name": "entity.other.attribute-name.receiving.hson",
-          "match": "(?<![A-Za-z0-9:._-])(?:data|doc|str|num):[A-Za-z_][A-Za-z0-9._-]*(?![A-Za-z0-9:._-])",
-          "captures": {
-            "0": {
-              "patterns": [
-                {
-                  "include": "#qualified-name-segments"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "entity.other.attribute-name.sending.hson",
-          "match": "(?<![A-Za-z0-9:._-])[A-Za-z_][A-Za-z0-9._-]*:(?:data|doc|str|num)(?![A-Za-z0-9:._-])",
+          "match": "(?<![A-Za-z0-9:._-])(?:data|obj|arr|doc|str|num|bool):[A-Za-z_][A-Za-z0-9._-]*(?![A-Za-z0-9:._-])",
           "captures": {
             "0": {
               "patterns": [
@@ -327,15 +314,12 @@
         { "include": "#connector-system-attributes" },
         {
           "name": "entity.other.attribute-name.sending.hson",
-          "match": "(?<![A-Za-z0-9:._-])(?!(?:for|per):)[A-Za-z_][A-Za-z0-9._-]*:(?:data|doc|str|num)(?![A-Za-z0-9:._-])",
+          "match": "(?<![A-Za-z0-9:._-])(:)([A-Za-z_][A-Za-z0-9._-]*)(:)(data|obj|arr|doc|str|num|bool)(?![A-Za-z0-9:._-])",
           "captures": {
-            "0": {
-              "patterns": [
-                {
-                  "include": "#qualified-name-segments"
-                }
-              ]
-            }
+            "1": { "name": "punctuation.separator.colon.hson" },
+            "2": { "name": "variable.parameter.outgoing.hson" },
+            "3": { "name": "punctuation.separator.colon.hson" },
+            "4": { "name": "meta.attribute.qualifier.hson" }
           }
         },
         {
@@ -435,8 +419,7 @@
       "patterns": [
         { "include": "#part-selector-strings" },
         { "name": "punctuation.accessor.hson", "match": "\\." },
-        { "name": "punctuation.section.selector.begin.hson", "match": "\\[" },
-        { "name": "punctuation.section.selector.end.hson", "match": "\\]" },
+        { "name": "constant.numeric.index.hson", "match": "(?<=\\.)(?:0|[1-9][0-9]*)(?![A-Za-z0-9_-])" },
         { "name": "meta.reference.member.hson", "match": "(?<=\\.)[A-Za-z_][A-Za-z0-9_-]*" }
       ]
     },
@@ -444,9 +427,9 @@
       "comment": "Selector quotes are escaped by the enclosing Hson string; doubled escapes belong to the selector.",
       "patterns": [{ "name": "string.quoted.double.hson",
         "begin": "\\\\\"",
-        "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.hson" } },
+        "beginCaptures": { "0": { "name": "punctuation.section.selector.begin.hson" } },
         "end": "\\\\\"|(?=\")|(?=\\r?$)",
-        "endCaptures": { "0": { "name": "punctuation.definition.string.end.hson" } },
+        "endCaptures": { "0": { "name": "punctuation.section.selector.end.hson" } },
         "patterns": [{ "name": "constant.character.escape.hson", "match": "\\\\\\\\(?:\\\\.|.)" }]
       }]
     },

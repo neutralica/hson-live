@@ -1,7 +1,7 @@
 import { HSON_MAX_NESTING } from "../core/constants.js";
 import { is_hson_bare_name_start, is_hson_bare_name_char } from "../core/hson-name.js";
 
-export type AuthoredPathPart = string | Readonly<{ key: string; index: number }>;
+export type AuthoredPathPart = string | number;
 export type AuthoredReference = Readonly<{
   library: string;
   member?: string;
@@ -75,7 +75,10 @@ export function scan_maintained_reference(source: string, start: number, limit =
         if (from === at) return undefined;
         const key = source.slice(from, at);
         const index = Number(key);
-        path.push(/^(0|[1-9][0-9]*)$/.test(key) && Number.isSafeInteger(index) ? { key, index } : key);
+        if (/^[+-]?[0-9]+$/.test(key)) {
+          if (!/^(0|[1-9][0-9]*)$/.test(key) || !Number.isSafeInteger(index)) return undefined;
+          path.push(index);
+        } else path.push(key);
       }
     } while (source[at++] === ".");
     if (source[at - 1] !== "»") return undefined;

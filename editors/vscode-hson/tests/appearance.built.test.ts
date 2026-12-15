@@ -63,8 +63,8 @@ async function run() {
   console.log('ok - declaration markers and colons classify independently and retain legacy fallbacks');
 
   const preciseText = 'import { Hson } from "hson-live";\r\nconst outside = "native";\r\n'
-    + 'const event = Hson.event`<hson:event on:pointer:down x:num=^{pointer.clientX}\r\n'
-    + '  note:str="é🧪" nested:data={<enabled true note "first\r\n second">} {local:deck.move} // comment\r\n>`;';
+    + 'const event = Hson.event`<hson:event on:pointer:down :x:num=^{pointer.clientX}\r\n'
+    + '  :note:str="é🧪" :nested:data={<enabled true note "first\r\n second">} {local:deck.move} // comment\r\n>`;';
   const precise = { ...eventDocument, text: preciseText, version: 2 };
   const roles = appearance.get(grammar, precise);
   for (const [spelling, role] of [
@@ -82,7 +82,7 @@ async function run() {
     .map(span => span.range.start);
   const host = outcomes.indexOf("{host:deck.move}"), local = outcomes.indexOf("{local:show}");
   assert.deepEqual(delimiters, [host, host + "{host:deck.move}".length - 1, local, local + "{local:show}".length - 1]);
-  const holeText = preciseText.replace('note:str="é🧪"', 'note:str="é🧪 ${outside.toUpperCase()}"');
+  const holeText = preciseText.replace(':note:str="é🧪"', ':note:str="é🧪 ${outside.toUpperCase()}"');
   const holeStart = holeText.indexOf("${"), holeEnd = holeText.indexOf("}", holeStart) + 1;
   const aroundHole = appearance.get(grammar, { ...precise, text: holeText, version: 3 });
   assert.ok(aroundHole.some(span => span.role === "event.selectorName"));
@@ -93,7 +93,7 @@ async function run() {
   console.log("ok - Event Appearance roles split CRLF, preserve astral extents and exclude host substitutions");
 
   const partialBoolean = 'import { Hson } from "hson-live"; Hson.event`// 🧪\r\n'
-    + '<hson:event on:key:up broken:bool="tr native:bool=^{key.repeat} once window {local:go}>`;';
+    + '<hson:event on:key:up :broken:bool="tr :native:bool=^{key.repeat} once window {local:go}>`;';
   for (const text of [partialBoolean, partialBoolean.replace('"tr ', '"true" '), partialBoolean.replace('"tr ', ' ')]) {
     const spans = appearance.get(grammar, { ...eventDocument, text, version: 5 });
     for (const [word, role] of [["repeat", "event.nativeProperty"], ["once", "event.option"], ["window", "event.option"]]) {
@@ -101,12 +101,12 @@ async function run() {
       assert.ok(spans.some(span => span.role === role && span.range.start === start && span.range.end === start + word!.length), word);
     }
   }
-  const suffix = 'native:bool=^{key.repeat} once window {local:go}>';
+  const suffix = ':native:bool=^{key.repeat} once window {local:go}>';
   for (const [tail, expected] of [
-    ['native:bool=^{key["repeat"]} once window>', [["repeat", "event.nativeProperty"], ["once", "event.option"]]],
-    ['\r\n // "quoted" 🧭\r\n native:bool=^{key.repeat} once>', [['// "quoted" 🧭', "event.comment"], ["repeat", "event.nativeProperty"]]],
-    ['\r\n note:str="a 🧪" window>', [["a 🧪", "event.string"], ["window", "event.option"]]],
-    ['\r\n native:bool=^{key["repeat"]} once\r\n other:str="unfinished window>',
+    [':native:bool=^{key.repeat} once window>', [["repeat", "event.nativeProperty"], ["once", "event.option"]]],
+    ['\r\n // "quoted" 🧭\r\n :native:bool=^{key.repeat} once>', [['// "quoted" 🧭', "event.comment"], ["repeat", "event.nativeProperty"]]],
+    ['\r\n :note:str="a 🧪" window>', [["a 🧪", "event.string"], ["window", "event.option"]]],
+    ['\r\n :native:bool=^{key.repeat} once\r\n :other:str="unfinished window>',
       [["repeat", "event.nativeProperty"], ["once", "event.option"], ["unfinished window>", "event.string"]]],
   ] as const) {
     const text = partialBoolean.replace(suffix, tail);
@@ -117,7 +117,7 @@ async function run() {
     }
     assert.ok(!spans.some(span => span.role === "event.argument" && text.slice(span.range.start, span.range.end) === "a"));
   }
-  for (const tail of ['once upon a time>">', 'once\r\n native:bool=^{key.repeat} window>">', 'once note:str=" a 🧪 window>']) {
+  for (const tail of ['once upon a time>">', 'once\r\n :native:bool=^{key.repeat} window>">', 'once :note:str=" a 🧪 window>']) {
     const ambiguousBoolean = partialBoolean.replace(suffix, tail);
     assert.ok(!appearance.get(grammar, { ...eventDocument, text: ambiguousBoolean, version: 5 })
       .some(span => span.role === "event.option" || span.role === "event.nativeProperty"), tail);
@@ -130,13 +130,13 @@ async function run() {
   assert.ok(!closedSpans.some(span => span.role === "event.comment" && span.range.start > closedBoolean.indexOf('broken:')));
   console.log("ok - Event Appearance retains confirmed suffix roles across Boolean and missing-operand recovery");
 
-  const badNeighbor = partialBoolean.replace('"tr ' + suffix, '"fa capture //"junk\r\n lookup:bool=^{key.repeat}>');
+  const badNeighbor = partialBoolean.replace('"tr ' + suffix, '"fa capture //"junk\r\n :lookup:bool=^{key.repeat}>');
   const adjacentSpans = appearance.get(grammar, { ...eventDocument, text: badNeighbor, version: 6 });
   assert.ok(adjacentSpans.some(span => span.role === "event.string"
     && badNeighbor.slice(span.range.start, span.range.end) === "fa capture //"));
   assert.ok(!adjacentSpans.some(span => span.range.start > badNeighbor.indexOf("broken:")
     && ["event.option", "event.comment", "event.nativeProperty"].includes(span.role)));
-  const laterUnknown = partialBoolean.replace(suffix, 'lookup:bool=^{key["repeat"]} bogus>');
+  const laterUnknown = partialBoolean.replace(suffix, ':lookup:bool=^{key.repeat} bogus>');
   for (const text of [laterUnknown, laterUnknown.replace('"tr ', '"true" ')]) {
     const start = text.indexOf("repeat");
     const spans = appearance.get(grammar, { ...eventDocument, text, version: 7 });
@@ -146,8 +146,8 @@ async function run() {
   console.log("ok - Event Appearance preserves closed quote ownership and established lookups before unknown syntax");
 
   for (const value of ['"tr\r\n capture bogus "', '"tr\n capture bogus "', String.raw`"tr \z \"capture\" 🧪"`]) {
-    const start = 'import { Hson } from "hson-live"; Hson.event`<hson:event on:key:up broken:bool=';
-    const suffix = ' lookup:bool=^{key.repeat} window {local:go}>`;';
+    const start = 'import { Hson } from "hson-live"; Hson.event`<hson:event on:key:up :broken:bool=';
+    const suffix = ' :lookup:bool=^{key.repeat} window {local:go}>`;';
     const text = start + value + suffix;
     const document = { ...eventDocument, text, version: 8 };
     const appearance = new AppearanceSpanCache(bindings).get(grammar, document);
@@ -166,7 +166,7 @@ async function run() {
   console.log("ok - malformed closed Event quotes agree across Semantic Tokens and Appearance");
 
   const lookalike = partialBoolean.replace('"tr ' + suffix,
-    '"tr\r\n capture other:str=" // " 🧪\r\n native:bool=^{key.repeat} window>');
+    '"tr\r\n capture :other:str=" // " 🧪\r\n :native:bool=^{key.repeat} window>');
   const lookalikeDocument = { ...eventDocument, text: lookalike, version: 9 };
   const lookalikeAppearance = appearance.get(grammar, lookalikeDocument);
   const lookalikeTokens = hson_highlights(grammar, lookalikeDocument.fileName, lookalike, bindings.get(lookalikeDocument));
@@ -183,7 +183,7 @@ async function run() {
   assert.ok(!lookalikeAppearance.some(span => span.role === "event.option" && span.range.start === capture));
   assert.ok(!lookalikeTokens.some(span => span.type === "hsonEventOption" && span.range.start === capture));
 
-  const referenceStart = partialBoolean.slice(0, partialBoolean.indexOf("broken:")) + 'entry:data=^{row';
+  const referenceStart = partialBoolean.slice(0, partialBoolean.indexOf("broken:")) + ':entry:data=^{row';
   const longReference = referenceStart + ".b".repeat(63_966) + '}>' + "\x60;";
   const longDocument = { ...eventDocument, text: longReference, version: 8 };
   const semantic = hson_highlights(grammar, longDocument.fileName, longReference, bindings.get(longDocument))

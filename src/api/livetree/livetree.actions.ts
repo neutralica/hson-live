@@ -107,13 +107,13 @@ export function parse_livetree_authored_event(source: string): Readonly<{
   }>;
 }> {
   const operation = "LiveTree.listen.event";
-  const { kind, key, listener, args, family, outcomes } = parse_authored_event(source, operation);
+  const { kind, key, listener, args, family, bindings, outcomes } = parse_authored_event(source, operation);
   if (kind !== "browser") {
     throw new TypeError("LiveTree.listen.event requires a local: action. A standalone LiveTree cannot dispatch host: actions.");
   }
   const invalid = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, operation);
   const read = (site: AuthoredEventReference) => invalid(standalone_event_reference_issue(site), site);
-  const { data, eventArgs } = authored_event_args(args, read, invalid, () => {});
+  const { data, eventArgs } = authored_event_args(args, read, invalid, () => {}, undefined, bindings);
   const origin = family !== undefined && native_origin_rule(family) ? family : undefined;
   const captured = data === undefined ? undefined : hson_data_from_value(data);
   const reactions = prepare_event_outcomes(outcomes, read, invalid, () => {});

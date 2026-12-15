@@ -13,7 +13,7 @@ export async function checkAuthoredEventTiming() {
   const map = hsonLiveMap.create({
     parts: { parts: { input: {
       document: '<input hson:part event:record/>',
-      events: { record: '<hson:event on:input debounce="35" once preventDefault value:str=^{input.target.value} {local:RECORD}>' },
+      events: { record: '<hson:event on:input debounce="35" once preventDefault :value:str=^{input.target.value} {local:RECORD}>' },
     } } },
     page: { document: "<main <hson-part at=parts/input/><hson-part at=parts/input/><hson-part at=parts/input/><hson-part at=parts/input/><hson-part at=parts/input/>/>" },
   });
@@ -78,7 +78,7 @@ export async function checkAuthoredEventTiming() {
       leading.push({ event, x: args.materialize().x });
       if (leading.length === 1) check(emit(99).defaultPrevented, "Reentrant suppressed occurrence skipped its modifier.");
     });
-    const sub = tree.listen.event('<hson:event on:pointer:move throttle="100" preventDefault x:num=^{pointer.clientX} {local:LEAD}>');
+    const sub = tree.listen.event('<hson:event on:pointer:move throttle="100" preventDefault :x:num=^{pointer.clientX} {local:LEAD}>');
     try {
       const initial = emit(10);
       check(emit(11).defaultPrevented, "Suppressed native occurrence skipped preventDefault.");

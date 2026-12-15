@@ -39,7 +39,7 @@ try {
   }, { args: { required: true } });
   const result = await subject.actions.trigger("echo", exact);
   assert.ok(result.ok && result.result === exact);
-  const sub = subject.listen.event("<hson:event on:click note:data={null} {local:echo}>");
+  const sub = subject.listen.event("<hson:event on:click :note:data={null} {local:echo}>");
   sub.off();
   assert.throws(() => subject.listen.event("<hson:event on:click {local:echo}>"), /requires arguments/);
   const workerButton = new FakeElement("button");
@@ -47,7 +47,7 @@ try {
   const seen: unknown[] = [];
   standalone.actions.define("optional", (_context, input) => { seen.push(input?.materialize()); });
   const omitted = subject.listen.event("<hson:event on:click {local:optional}>");
-  const explicit = subject.listen.event("<hson:event on:click note:data={null} amount:num=\"-0\" {local:optional}>");
+  const explicit = subject.listen.event("<hson:event on:click :note:data={null} :amount:num=\"-0\" {local:optional}>");
   workerButton.dispatchEvent(new Event("click"));
   assert.deepEqual(seen, [undefined, { note: null, amount: -0 }]);
   omitted.off(); explicit.off();

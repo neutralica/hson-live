@@ -105,7 +105,7 @@ test("maintained child values replace exactly and preserve ordinary identities",
   const map = hsonLiveMap.create({
     src:{hson:'<payload <\'9\' "nine" \'2\' "two" children [-0,false,null,"?{literal}"]> empty null>'},
     dst:{hson:"<payload ?{src «payload»} nil ?{src «empty»} ordinary <flag true>>"},
-    selected:{hson:"<n ?{src «payload.children.0»} key ?{src «payload.9»}>"}
+    selected:{hson:"<n ?{src «payload.children.0»} key ?{src «payload.\"9\"»}>"}
   });
   const dst=map.data.dst;
   const rootKeys = () => dst.at(["payload"]).asObject().object.keys();

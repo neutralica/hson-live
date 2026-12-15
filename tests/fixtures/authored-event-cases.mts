@@ -33,14 +33,14 @@ import { authored_event_selectors } from "../../src/internal/authored-event-sele
 import { native_event_paths, native_event_root, native_event_scalar_qualifier, read_event_argument_plan } from "../../src/internal/event-argument-plan.ts";
 import { native_origin_rule } from "../../src/internal/native-event-profiles.ts";
 
-const advance = "<hson:event once stopProp document capture passive preventDefault stopImmediateProp on:click step:num=\"3\" {host:ADVANCE_SLIDE}>";
+const advance = "<hson:event once stopProp document capture passive preventDefault stopImmediateProp on:click :step:num=\"3\" {host:ADVANCE_SLIDE}>";
 const literal = { document: Hson.document`<button hson:part event:advance id="literal" "Next"/>`,
   events: { advance } } satisfies LiveMapDocumentPart;
 const typed = { document: Hson.document`<section hson:part data:args=%{args}
   <button event:advance class="one"/> <button event:advance class="two"/>/>`,
-  events: { advance: "<hson:event on:click panel:data=^{args} {local:OPEN_PANEL}>" } } satisfies LiveMapDocumentPart;
+  events: { advance: "<hson:event on:click :panel:data=^{args} {local:OPEN_PANEL}>" } } satisfies LiveMapDocumentPart;
 const incoming = { document: Hson.document`<button hson:part event:advance id="incoming"/>`,
-  events: { advance: "<hson:event on:click title:str=%{text} {local:OPEN_PANEL}>" } } satisfies LiveMapDocumentPart;
+  events: { advance: "<hson:event on:click :title:str=%{text} {local:OPEN_PANEL}>" } } satisfies LiveMapDocumentPart;
 const withoutInput = { ...literal, events: { advance: "<hson:event window capture preventDefault on:click {local:RESET_PANEL}>" } };
 const collection = { parts: { literal, typed, incoming, withoutInput } };
 const invocation = '<hson-part lib="parts" at="literal"/>';
@@ -80,18 +80,18 @@ function authored_attachment_order_cases(): void {
   const raw = '<button hson:part str:z=%{title} str:a=^{z} event:z event:b event:a "Next"/>';
   const normalized = Hson.document`<button hson:part str:z=%{title} str:a=^{z} event:z event:b event:a "Next"/>`;
   assert.match(normalized, /str:z=.* str:a=.* event:z event:b event:a/);
-  const connector = Hson.document`<hson-part at=parts/example z:str="Z" a:str="A"/>`;
-  assert.match(connector, /z:str="Z" a:str="A"/);
+  const connector = Hson.document`<hson-part at=parts/example :z:str="Z" :a:str="A"/>`;
+  assert.match(connector, /:z:str="Z" :a:str="A"/);
   assert.equal(Hson.document`<button z="Z" a="A" hidden disabled/>`, '<button a="A" z="Z" disabled hidden/>');
   const events = {
     a: '<hson:event on:click {local:A}>',
-    z: '<hson:event on:click z:str=^{z} a:str=^{a} {local:Z}>',
+    z: '<hson:event on:click :z:str=^{z} :a:str=^{a} {local:Z}>',
     b: '<hson:event on:click {local:B}>',
   };
   for (const document of [raw, normalized]) {
     const map = hsonLiveMap.create({
       parts: { parts: { example: { document, events } } },
-      page: { document: '<hson-part at=parts/example title:str="capture"/>' },
+      page: { document: '<hson-part at=parts/example :title:str="capture"/>' },
     });
     const emitted = descriptors(map);
     assert.deepEqual(emitted.map(descriptor => descriptor.key), ["Z", "B", "A"]);
@@ -101,30 +101,30 @@ function authored_attachment_order_cases(): void {
 }
 
 function contextual_action_reference_cases(): void {
-  const source = '<hson:event on:pointer:down x:num=^{pointer.clientX} y:num=^{pointer.clientY} {host:DECK:BEGIN}>';
+  const source = '<hson:event on:pointer:down :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} {host:DECK:BEGIN}>';
   const parsed = parse_authored_event(source);
   assert.equal(parsed.key, "DECK:BEGIN");
   assert.equal(parsed.kind, "locus");
   assert.equal(parsed.actionStart.index, source.indexOf("host:"));
   assert.deepEqual(parsed.args.map(({ name }) => name), ["x", "y"]);
-  const legacy = '<hson:event on:pointer:down host:DECK:BEGIN x:num=^{pointer.clientX} y:num=^{pointer.clientY}>';
+  const legacy = '<hson:event on:pointer:down host:DECK:BEGIN :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>';
   assert.throws(() => parse_authored_event(legacy), /Bare Event Action destinations are obsolete.*Move \{host:DECK:BEGIN\}/);
   assert.throws(() => hsonTransform.fromHson('<action {host:DECK}>').toNode(), { code: 'HSON_OBJECT_FLAG_FORBIDDEN' });
   for (const invalid of [
     'local:OLD {local:NEW}', '{local:NEW} local:OLD', '{host:}',
-    '{other:NEW}', '{local:NEW extra}', '{local:NEW', '{local:NEW} x:str="late"',
+    '{other:NEW}', '{local:NEW extra}', '{local:NEW', '{local:NEW} :x:str="late"',
     '{local:NEW} {local:OTHER}', '{local:NEW} once',
   ]) assert.throws(() => parse_authored_event('<hson:event on:click ' + invalid + '>'), /Action|authored event/i, invalid);
 }
 
 function terminal_outcome_source_cases(): void {
-  const source = '<hson:event on:click {local:OPEN} fail {local:FAILED} \'ok\' message:str="Ready" {local:SHOW}>';
+  const source = '<hson:event on:click {local:OPEN} fail {local:FAILED} \'ok\' :message:str="Ready" {local:SHOW}>';
   const parsed = parse_authored_event(source);
   assert.deepEqual(parsed.outcomes.map(outcome => [outcome.name, outcome.key]), [["fail", "FAILED"], ["ok", "SHOW"]]);
   for (const [invalid, message] of [
     ['ok {host:SHOW}', /requires a local/],
     ['ok {local:SHOW} ok {local:AGAIN}', /Duplicate Event outcome/],
-    ['fail message:str=^{result.message} {local:SHOW}', /only in an ok outcome/],
+    ['fail :message:str=^{result.message} {local:SHOW}', /only in an ok outcome/],
     ['ok', /Expected a braced local/],
   ] as const) assert.throws(() => parse_authored_event('<hson:event on:click {local:OPEN} ' + invalid + '>'), message);
   const hosted = parse_authored_event('<hson:event on:click {host:OPEN} pend {local:WAIT} ok {local:SHOW} unk {local:UNKNOWN}>');
@@ -133,13 +133,13 @@ function terminal_outcome_source_cases(): void {
 }
 
 function authored_source_tag_cases(): void {
-  const tagged = Hson.event`<hson:event on:input once title:str=^{args.title} value:data=^{input.target.value} {local:OPEN_PANEL}>`;
-  const ordinary = '<hson:event on:input once title:str=^{args.title} value:data=^{input.target.value} {local:OPEN_PANEL}>';
+  const tagged = Hson.event`<hson:event on:input once :title:str=^{args.title} :value:data=^{input.target.value} {local:OPEN_PANEL}>`;
+  const ordinary = '<hson:event on:input once :title:str=^{args.title} :value:data=^{input.target.value} {local:OPEN_PANEL}>';
   const part = { document: Hson.document`<button hson:part data:args=%{args} event:advance/>`,
     events: { advance: tagged } } satisfies LiveMapDocumentPart;
   const admit = (member: LiveMapDocumentPart) => hsonLiveMap.create({
     parts: { parts: { example: member } },
-    page: { document: `<hson-part at=parts/example args:data=${JSON.stringify('<title "resolved">')}/>` },
+    page: { document: `<hson-part at=parts/example :args:data=${JSON.stringify('<title "resolved">')}/>` },
   });
   const normalized = (map: LiveMap) => {
     const engine = authority(map);
@@ -155,7 +155,7 @@ function authored_source_tag_cases(): void {
     ])));
     return value;
   };
-  assert.equal(tagged, '<hson:event on:input once title:str=^{args.title} value:data=^{input.target.value} {local:OPEN_PANEL}>');
+  assert.equal(tagged, '<hson:event on:input once :title:str=^{args.title} :value:data=^{input.target.value} {local:OPEN_PANEL}>');
   const ordinaryPart = { ...part, events: { advance: ordinary } };
   assert.ok(normalized(admit(part)).equals(normalized(admit(ordinaryPart))));
   const invalid = ordinary.replace("input.target.value", "input.target.unknown");
@@ -198,17 +198,17 @@ function grammar_cases() {
         && details.related?.[0]?.source.index === conflict.indexOf(first!);
     });
   }
-  const literalArgs = 'input:data={<step 3>} x:num="-0" title:str="Example" extra:data={null}';
-  const named = descriptors(admit(advance.replace('step:num="3"', literalArgs)))[0]?.data;
+  const literalArgs = ':input:data={<step 3>} :x:num="-0" :title:str="Example" :extra:data={null}';
+  const named = descriptors(admit(advance.replace(':step:num="3"', literalArgs)))[0]?.data;
   assert.ok(named);
   assert.ok(named.equals(Hson.data.fromSource('{"input":{"step":3},"x":-0,"title":"Example","extra":null}')));
   assert.deepEqual(named.entries()?.map(([name]) => name), ["input", "x", "title", "extra"]);
   assert.ok(Object.is(named.entries()?.[1]?.[1].scalar(), -0));
-  const escaped = String.raw`label:str="Example \u005e{literal}"`;
-  assert.ok(descriptors(admit(advance.replace('step:num="3"', escaped)))[0]?.data
+  const escaped = String.raw`:label:str="Example \u005e{literal}"`;
+  assert.ok(descriptors(admit(advance.replace(':step:num="3"', escaped)))[0]?.data
     ?.equals(Hson.data.from({ label: "Example ^{literal}" })));
   for (const [destination, inputField] of [["host", "payload"], ["local", "args"]]) {
-    const omission = advance.replace("host:", `${destination}:`).replace(' step:num="3"', "");
+    const omission = advance.replace("host:", `${destination}:`).replace(' :step:num="3"', "");
     const map = admit(omission);
     assert.equal(descriptors(map)[0]?.data, undefined);
     const aggregate = authority(map);
@@ -218,14 +218,14 @@ function grammar_cases() {
   }
 
   for (const [source, diagnostic] of [
-    [advance.replace('step:num="3"', 'step:num="3" step:str="three"'), /Duplicate Event argument "step"/],
-    [advance.replace('step:num="3"', 'step:doc={<i/>}'), /Invalid Event argument/],
-    [advance.replace('step:num="3"', 'step=3'), /Invalid Event argument/],
-    [advance.replace('step:num="3"', 'step:num=3'), /double-quoted literal/],
-    [advance.replace('step:num="3"', 'step:num="03"'), /quoted finite JSON number/],
-    [advance.replace('step:num="3"', 'step:num="1e999"'), /quoted finite JSON number/],
-    [advance.replace('step:num="3"', 'step:num="%{n}0"'), /numeric interpolation is unsupported/],
-    [advance.replace('step:num="3"', 'step:num'), /Expected a value/],
+    [advance.replace(':step:num="3"', ':step:num="3" :step:str="three"'), /Duplicate Event argument "step"/],
+    [advance.replace(':step:num="3"', ':step:doc={<i/>}'), /Invalid Event argument/],
+    [advance.replace(':step:num="3"', 'step=3'), /Invalid Event argument/],
+    [advance.replace(':step:num="3"', ':step:num=3'), /double-quoted literal/],
+    [advance.replace(':step:num="3"', ':step:num="03"'), /quoted finite JSON number/],
+    [advance.replace(':step:num="3"', ':step:num="1e999"'), /quoted finite JSON number/],
+    [advance.replace(':step:num="3"', ':step:num="%{n}0"'), /numeric interpolation is unsupported/],
+    [advance.replace(':step:num="3"', ':step:num'), /Expected a value/],
     [advance.replace("once", "unknownOption"), /Unsupported authored event header/],
     [advance.replace("once", 'once="once"'), /Invalid Event argument/],
     [advance.replace("once", "once once"), /Duplicate authored event header/],
@@ -237,14 +237,14 @@ function grammar_cases() {
     [advance.replace(/>$/, " <>>"), /outcome bodies are unsupported/],
     [advance.replace(/>$/, " <> <>>"), /outcome bodies are unsupported/],
     [advance.replace(/>$/, " <success local:SHOW_SAVED>>"), /outcome bodies are unsupported/],
-    [advance.replace('step:num="3"', 'step:data="<step 3>"'), /one whole Part reference/],
-    [advance.replace('step:num="3"', "step:data={1 2}"), /one Hson Data value/],
-    [advance.replace('step:num="3"', "step:data={<button/>}"), /element-mode value/],
-    [advance.replace('step:num="3"', "step:data={<@000008398 step 3>}"), /runtime QUID/],
+    [advance.replace(':step:num="3"', ':step:data="<step 3>"'), /one whole Part reference/],
+    [advance.replace(':step:num="3"', ":step:data={1 2}"), /one Hson Data value/],
+    [advance.replace(':step:num="3"', ":step:data={<button/>}"), /element-mode value/],
+    [advance.replace(':step:num="3"', ":step:data={<@000008398 step 3>}"), /runtime QUID/],
     [advance.replace("hson:event", "'hson:event'"), /literal <hson:event/],
     [advance + advance, /exactly one authored event declaration/],
-    [advance.replace('step:num="3"', "step:num=^{undeclared}"), /Missing Part local declaration/],
-    [advance.replace('step:num="3"', "step:data=%{args.field}"), /Structured Part inputs/],
+    [advance.replace(':step:num="3"', ":step:num=^{undeclared}"), /Missing Part local declaration/],
+    [advance.replace(':step:num="3"', ":step:data=%{args.field}"), /Structured Part inputs/],
   ] as const) assert.throws(() => admit(source), diagnostic);
 
   const conflict = advance.replace("{host:ADVANCE_SLIDE}", "{host:ADVANCE_SLIDE} local:OPEN_PANEL");
@@ -252,7 +252,7 @@ function grammar_cases() {
     const details = error instanceof Error ? read_transform_error_details(error.cause) : undefined;
     return details?.source?.index === conflict.indexOf("local:") && /Bare Event Action destinations are obsolete/.test(String(error));
   });
-  const missing = advance.replace('step:num="3"', "step:num=^{undeclared}");
+  const missing = advance.replace(':step:num="3"', ":step:num=^{undeclared}");
   assert.throws(() => admit(missing), error => read_transform_error_details(error)?.source?.index === missing.indexOf("^{undeclared}"));
   assert.throws(() => admit(advance, "<button hson:part event:unknown/>"), /Missing Part event declaration/);
   assert.throws(() => hsonLiveMap.create({ parts: { parts: { missing: {
@@ -346,7 +346,7 @@ function grammar_cases() {
   assert.throws(() => hsonLiveMap.create({ parts: collection, page: { document: "<button event:advance/>" } }), /governed Part/);
   assert.throws(() => hsonTransform.fromHson("<hson:event/>").toNode(), /reserved/);
   assert.throws(() => plan_browser_realization(parse_authored_document_library(bare).root), /must be composed/);
-  assert.throws(() => hsonTransform.fromHson("<button input:data={<step 3>}/>").toNode());
+  assert.throws(() => hsonTransform.fromHson("<button :input:data={<step 3>}/>").toNode());
   assert.deepEqual(Hson.data.fromSource("<hson:event 1>").materialize(), { "hson:event": 1 });
   const ordinary = hsonLiveMap.create();
   ordinary.admit({ data: { json: { "hson:event": 1, "event:advance": null } } });
@@ -359,8 +359,8 @@ function event_reference_ranges() {
   const document = '<button hson:part data:args=%{args} event:advance/>';
   const expression = "^{args.missing}";
   const declaration = `<hson:event on:click
-  item:data=${expression} {local:OPEN_PANEL}>`;
-  const use = (data: string) => `<hson-part lib="parts" at="path" args:data="${data}"/>`;
+  :item:data=${expression} {local:OPEN_PANEL}>`;
+  const use = (data: string) => `<hson-part lib="parts" at="path" :args:data="${data}"/>`;
   const compose = (source: string, second: string) => hsonLiveMap.create({
     parts: { parts: { path: { document, events: { advance: source } } } },
     page: { document: `<main ${use("<missing 1>")} ${use(second)}/>` },
@@ -372,9 +372,9 @@ function event_reference_ranges() {
       assert.ok(error.message.includes(`${problem} Part path ${expression} in "parts/path" at [0,0,1]`), error.message);
       const details = read_transform_error_details(error);
       assert.equal(details?.code, "HSON_EVENT_REFERENCE_INVALID");
-      assert.deepEqual(details?.source, { index: start, line: 2, column: 13 });
+      assert.deepEqual(details?.source, { index: start, line: 2, column: 14 });
       assert.deepEqual(details?.related?.find(item => item.role === "value-end")?.source,
-        { index: start + expression.length, line: 2, column: 13 + expression.length });
+        { index: start + expression.length, line: 2, column: 14 + expression.length });
       assert.equal(details?.related?.find(item => item.role === "event-attachment")?.source.index, document.indexOf("event:advance"));
       return true;
     });
@@ -392,18 +392,18 @@ function event_reference_ranges() {
 }
 
 function event_reference_comments() {
-  const compose = (local: string, incoming: string, newline: string, label = ' label:str="Ready"') =>
+  const compose = (local: string, incoming: string, newline: string, label = ' :label:str="Ready"') =>
     hsonLiveMap.create({
       parts: { parts: { card: {
         document: '<button hson:part data:record=%{record} str:text=%{label?} event:advance/>',
         events: { advance: `<hson:event on:click
-          input:data=${local}// comment with < and >
-          title:str=${incoming} {local:OPEN_PANEL}// another comment${newline}>` },
+          :input:data=${local}// comment with < and >
+          :title:str=${incoming} {local:OPEN_PANEL}// another comment${newline}>` },
       } } },
-      page: { document: `<hson-part at=parts/card record:data="<'a//b' -0>"${label}/>` },
+      page: { document: `<hson-part at=parts/card :record:data="<'a//b' -0>"${label}/>` },
     });
   for (const newline of ["\n", "\r\n", "\r"]) {
-    const present = descriptors(compose('^{record["a//b"]}', "%{label?}", newline))[0]?.data;
+    const present = descriptors(compose('^{record."a//b"}', "%{label?}", newline))[0]?.data;
     assert.ok(present?.equals(Hson.data.from({ input: -0, title: "Ready" })));
     const absent = descriptors(compose("^{record.missing?}", "%{label?}", newline, ""))[0]?.data;
     assert.ok(absent?.equals(Hson.data.from({})));
@@ -416,9 +416,9 @@ function event_reference_comments() {
 function forwarded_event_cases() {
   const map = hsonLiveMap.create({ parts: { parts: {
     leaf: { document: '<button hson:part part:optional data:args=%{args} event:advance/>',
-      events: { advance: "<hson:event on:click value:num=^{args.value?} {local:OPEN_PANEL}>" } },
-    wrap: { document: '<main hson:part data:model=%{model?} <hson-part at="leaf" args:data="^{model?}"/>/>' },
-  } }, page: { document: '<hson-part lib="parts" at="wrap" model:data="<value -0>"/>' } });
+      events: { advance: "<hson:event on:click :value:num=^{args.value?} {local:OPEN_PANEL}>" } },
+    wrap: { document: '<main hson:part data:model=%{model?} <hson-part at="leaf" :args:data="^{model?}"/>/>' },
+  } }, page: { document: '<hson-part lib="parts" at="wrap" :model:data="<value -0>"/>' } });
   assert.ok(descriptors(map)[0]?.data?.equals(Hson.data.from({ value: -0 })));
   assert.doesNotThrow(() => map.parts.parts.leaf.write());
   assert.throws(() => map.parts.parts.leaf.write({ other: true }), /unexpected/);
@@ -430,11 +430,11 @@ function forwarded_event_cases() {
 }
 
 function iterator_event_arguments() {
-  const events = { advance: '<hson:event on:click slide:data=^{row} index:num=^{i} title:str="Slide ^{i}: ^{row.title}" caption:str=%{caption} note:str=^{row.note?} {local:SELECT}>' };
+  const events = { advance: '<hson:event on:click :slide:data=^{row} :index:num=^{i} :title:str="Slide ^{i}: ^{row.title}" :caption:str=%{caption} :note:str=^{row.note?} {local:SELECT}>' };
   const slide = { document: '<section hson:part str:label=%{caption?} data:rows=%{slides} <button for:row:i=^{rows} event:advance/>/>', events } satisfies LiveMapDocumentPart;
   const make = (rows: string, caption = '') => hsonLiveMap.create({
     parts: { parts: { slide } },
-    page: { document: `<hson-part at=parts/slide ${caption} slides:data="${rows}"/>` },
+    page: { document: `<hson-part at=parts/slide ${caption} :slides:data="${rows}"/>` },
   });
   const first = '<title "First" note "Ready" x -0>';
   const second = '<title "Second">';
@@ -443,7 +443,7 @@ function iterator_event_arguments() {
     { slide: { title: "First", note: "Ready", x: -0 }, index: 0, title: "Slide 0: First", note: "Ready" },
     { slide: { title: "Second" }, index: 1, title: "Slide 1: Second" },
   ]);
-  assert.deepEqual(descriptors(make(rows, 'caption:str="Deck"')).map(({ data }) =>
+  assert.deepEqual(descriptors(make(rows, ':caption:str="Deck"')).map(({ data }) =>
     data?.entries()?.map(([name]) => name)), [
     ["slide", "index", "title", "caption", "note"], ["slide", "index", "title", "caption"],
   ]);
@@ -451,12 +451,12 @@ function iterator_event_arguments() {
   assert.throws(() => make('[<title <> >]'), /interpolation requires a primitive/);
   assert.throws(() => hsonLiveMap.create({ parts: { parts: {
     button: { document: '<button hson:part doc:fragment=%{fragment} event:advance/>',
-      events: { advance: '<hson:event on:click fragment:data=^{fragment} {local:SELECT}>' } },
+      events: { advance: '<hson:event on:click :fragment:data=^{fragment} {local:SELECT}>' } },
   } } }), /Document bindings cannot be sent/);
 }
 
 async function submission_event_cases() {
-  const source = (operand: string, type = "str", selector = "formdata") => `<hson:event on:${selector} value:${type}=${operand} {local:SAVE}>`;
+  const source = (operand: string, type = "str", selector = "formdata") => `<hson:event on:${selector} :value:${type}=${operand} {local:SAVE}>`;
   for (const name of ["", "email", 'a \"quote\" \\ newline\n', 'punctuation:().[]{}<>//? ^{literal}', "\u0000", "\u{1f600}"]) {
     for (const [method, qualifier, result] of [["get", "str", "entry-or-null"], ["getAll", "arr", "entries"], ["has", "bool", "boolean"]]) {
       const expression = `^{formdata:${method}(${JSON.stringify(name)})}`;
@@ -472,7 +472,7 @@ async function submission_event_cases() {
     '^{formdata:get("a","b")}', '^{formdata:get("a",)}', '^{formdata:get(("a"))}', '^{formdata:get("a"}',
     '^{formdata:get("a)}', '^{formdata:get("a\\q")}', '^{formdata:entries("a")}', '^{formdata:set("a")}',
     '^{formdata:get(^{field})}', '^{formdata:get("a").name}', '^{formdata:get("a"):has("b")}', '^{formdata:get("a")?}',
-    '^{formdata.formData.get["a"]["entry-or-null"]}', '^{formdata.data}', '^{formdata:get("a")}tail']) {
+    '^{formdata.formData.get."a"."entry-or-null"}', '^{formdata.data}', '^{formdata:get("a")}tail']) {
     assert.throws(() => parse_authored_event(source(operand)), /FormData|Unsupported formdata/, operand);
   }
   for (const operand of ['^{other:get("a")}', '^{submit:get("a")}', '^{formdata:getAll(^{x})}']) {
@@ -490,15 +490,15 @@ async function submission_event_cases() {
   assert.throws(() => parse_authored_event(source('{<x "y">}', "arr")), /Expected a arr/);
   const captured = (row: unknown) => hsonLiveMap.create({
     parts: { parts: { form: { document: '<form hson:part data:row=%{row} event:go/>',
-      events: { go: '<hson:event on:formdata tags:arr=^{row.tags} ready:bool=^{row.ready} exists:bool=^{formdata:has("tag")} {local:SAVE}>' } } } },
-    page: { document: `<hson-part at=parts/form row:data=${JSON.stringify(JSON.stringify(row))}/>` },
+      events: { go: '<hson:event on:formdata :tags:arr=^{row.tags} :ready:bool=^{row.ready} :exists:bool=^{formdata:has("tag")} {local:SAVE}>' } } } },
+    page: { document: `<hson-part at=parts/form :row:data=${JSON.stringify(JSON.stringify(row))}/>` },
   });
   assert.doesNotThrow(() => captured({ tags: ["one", false, null, { nested: [] }], ready: false }));
   assert.throws(() => captured({ tags: "one", ready: false }), /requires a arr value/);
   assert.throws(() => captured({ tags: [], ready: "false" }), /requires a bool value/);
 
-  const submit = '<hson:event on:submit id:str=^{submit.target.id} button:str=^{submit.submitter.name?} {local:SAVE}>';
-  const formdata = '<hson:event on:formdata email:str=^{formdata:get("email")} tags:arr=^{formdata:getAll("tag")} upload:bool=^{formdata:has("upload")} id:str=^{formdata.target.id} flag:bool="false" list:arr={[true,null,<n -0>]} {local:SAVE}>';
+  const submit = '<hson:event on:submit :id:str=^{submit.target.id} :button:str=^{submit.submitter.name?} {local:SAVE}>';
+  const formdata = '<hson:event on:formdata :email:str=^{formdata:get("email")} :tags:arr=^{formdata:getAll("tag")} :upload:bool=^{formdata:has("upload")} :id:str=^{formdata.target.id} :flag:bool="false" :list:arr={[true,null,<n -0>]} {local:SAVE}>';
   const authored = hsonLiveMap.create({
     parts: { parts: { form: { document: '<form hson:part event:submit event:formdata/>', events: { submit, formdata } } } },
     page: { document: '<hson-part at=parts/form/>', events: { formdata } },
@@ -564,19 +564,19 @@ async function submission_event_cases() {
 }
 
 async function native_event_cases() {
-  const move = '<hson:event on:pointer:move x:num=^{pointer.movementX} row:data=^{row} note:str=^{row.note?} y:data=^{pointer["clientY"]?} offset:num="-0" {local:MOVE}>';
-  const down = '<hson:event on:pointer:down x:num=^{pointer.clientX} y:num=^{pointer.movementY} {host:DOWN}>';
-  const release = '<hson:event on:pointer:up id:num=^{pointer.pointerId} changed:num=^{pointer.button} held:num=^{pointer.buttons} {local:RELEASE}>';
-  const cancel = '<hson:event on:pointer:cancel kind:str=^{pointer.pointerType} primary:data=^{pointer.isPrimary} {host:CANCEL}>';
-  const shortcut = '<hson:event on:key:down key:str=^{key.key} row:data=^{row} note:str=^{row.note?} code:data=^{key["code"]?} repeat:data=^{key.repeat} offset:num="-0" {local:SHORTCUT}>';
-  const keyup = '<hson:event on:key:up location:num=^{key.location} composing:data=^{key.isComposing} {host:KEYUP}>';
-  const input = '<hson:event on:input tag:str=^{input.target.tagName} note:str=^{row.note?} id:data=^{input.target.id} name:str=^{input.target.name} type:str=^{input.target.type} value:data=^{input.target["value"]?} checked:data=^{input.target.checked} {local:INPUT}>';
-  const change = '<hson:event on:change value:str=^{change.target.value} {host:CHANGE}>';
+  const move = '<hson:event on:pointer:move :x:num=^{pointer.movementX} :row:data=^{row} :note:str=^{row.note?} :y:data=^{pointer.clientY} :offset:num="-0" {local:MOVE}>';
+  const down = '<hson:event on:pointer:down :x:num=^{pointer.clientX} :y:num=^{pointer.movementY} {host:DOWN}>';
+  const release = '<hson:event on:pointer:up :id:num=^{pointer.pointerId} :changed:num=^{pointer.button} :held:num=^{pointer.buttons} {local:RELEASE}>';
+  const cancel = '<hson:event on:pointer:cancel :kind:str=^{pointer.pointerType} :primary:data=^{pointer.isPrimary} {host:CANCEL}>';
+  const shortcut = '<hson:event on:key:down :key:str=^{key.key} :row:data=^{row} :note:str=^{row.note?} :code:data=^{key.code} :repeat:data=^{key.repeat} :offset:num="-0" {local:SHORTCUT}>';
+  const keyup = '<hson:event on:key:up :location:num=^{key.location} :composing:data=^{key.isComposing} {host:KEYUP}>';
+  const input = '<hson:event on:input :tag:str=^{input.target.tagName} :note:str=^{row.note?} :id:data=^{input.target.id} :name:str=^{input.target.name} :type:str=^{input.target.type} :value:data=^{input.target.value} :checked:data=^{input.target.checked} {local:INPUT}>';
+  const change = '<hson:event on:change :value:str=^{change.target.value} {host:CHANGE}>';
   const control = { document: '<main hson:part data:rows=%{rows} <button for:row=^{rows} event:move event:down event:release event:cancel event:shortcut event:keyup event:input event:change/>/>',
     events: { move, down, release, cancel, shortcut, keyup, input, change } } satisfies LiveMapDocumentPart;
   const startup = { parts: { parts: { control } } };
   const rows = '[<value -0 note "ready">,<value 2>]';
-  const composition = `<hson-part at=parts/control rows:data=${JSON.stringify(rows)}/>`;
+  const composition = `<hson-part at=parts/control :rows:data=${JSON.stringify(rows)}/>`;
   const projectedState = (map: LiveMap) => {
     const engine = authority(map);
     return engine.systemRoot(engine.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!);
@@ -614,11 +614,11 @@ async function native_event_cases() {
     control: { ...control, document, events: { move: action } },
   } } });
   const button = '<button hson:part event:move/>';
-  for (const property of ['pointer', 'pointer.twisT', 'pointer.clientX.foo', 'pointer[0]']) {
+  for (const property of ['pointer', 'pointer.twisT', 'pointer.clientX.foo', 'pointer.0']) {
     assert.throws(() => admit(button, move.replace('pointer.movementX', property)), /Unsupported pointer Event lookup/);
   }
-  assert.throws(() => admit(button, move.replace('x:num=', 'x:str=')), /requires a whole :num or :data argument/);
-  assert.throws(() => admit(button, '<hson:event on:pointer:move x:str="x ^{pointer.clientX}" {local:MOVE}>'), /requires a whole/);
+  assert.throws(() => admit(button, move.replace(':x:num=', ':x:str=')), /requires a whole :num or :data argument/);
+  assert.throws(() => admit(button, '<hson:event on:pointer:move :x:str="x ^{pointer.clientX}" {local:MOVE}>'), /requires a whole/);
   for (const selector of ['on:pointermove', 'on:mousewheel', 'on:keydown', 'on:key:press']) {
     assert.throws(() => admit(button, move.replace('on:pointer:move', selector)), /Unsupported Event selector/);
   }
@@ -633,20 +633,20 @@ async function native_event_cases() {
     '<hson:event on:pointer:move {local:MOVE}>'), /Part local "pointer" conflicts/);
 
   const lexical = admit('<main hson:part data:rows=%{rows} num:stored=%{pointer} <b for:pointer=^{rows} "^{pointer.label}"/> <button event:move/>/>',
-    '<hson:event on:pointer:move x:num=^{pointer.clientX} copy:data=%{pointer?} {local:MOVE}>');
+    '<hson:event on:pointer:move :x:num=^{pointer.clientX} :copy:data=%{pointer?} {local:MOVE}>');
   lexical.admit({ page: { document: lexical.parts.parts.control.write({ rows: [{ label: "ordinary" }], pointer: -0 }) } });
   assert.match(lexical.doc.must("page").render(), /<b>ordinary<\/b>/);
   assert.ok(read(projectedState(lexical))[0]?.get("eventArgs")?.equals(Hson.data.fromSource('[["x","num","pointer","clientX"],["copy","data",-0]]')));
   const click = admit('<button hson:part data:pointer=%{stored} event:move/>',
-    '<hson:event on:click x:num=^{pointer.clientX} {local:MOVE}>');
+    '<hson:event on:click :x:num=^{pointer.clientX} {local:MOVE}>');
   click.admit({ page: { document: click.parts.parts.control.write({ stored: { clientX: -0 } }) } });
   assert.ok(descriptors(click)[0]?.data?.equals(Hson.data.from({ x: -0 })));
 
-  const keyboard = '<hson:event on:key:down code:str=^{key.code} copy:data=%{key?} {local:SHORTCUT}>';
-  for (const property of ['key', 'key.keyCode', 'key.pressed', 'key.code.extra', 'key[0]', 'key.constructor']) {
+  const keyboard = '<hson:event on:key:down :code:str=^{key.code} :copy:data=%{key?} {local:SHORTCUT}>';
+  for (const property of ['key', 'key.keyCode', 'key.pressed', 'key.code.extra', 'key.0', 'key.constructor']) {
     assert.throws(() => admit(button, keyboard.replace('key.code', property)), /Unsupported key Event lookup/);
   }
-  assert.throws(() => admit(button, keyboard.replace('code:str=', 'code:num=')), /whole :str or :data/);
+  assert.throws(() => admit(button, keyboard.replace(':code:str=', ':code:num=')), /whole :str or :data/);
   assert.throws(() => admit(button, keyboard.replace('key.code', 'key.repeat')), /whole :bool or :data/);
   assert.throws(() => admit(button, keyboard.replace('^{key.code}', '"^{key.code} suffix"')), /requires a whole :str or :data/);
   assert.throws(() => admit(button, keyboard.replace('key.code', 'keyboard.key')), /Missing Part local declaration "keyboard"/);
@@ -656,7 +656,7 @@ async function native_event_cases() {
   assert.throws(() => admit(local, keyboard), /Part local "key" conflicts/);
   assert.throws(() => admit('<main hson:part data:rows=%{rows} <button for:row:key=^{rows} event:move/>/>',
     '<hson:event on:key:up {local:SHORTCUT}>'), /Part local "key" conflicts/);
-  const nonKeyboard = admit(local, '<hson:event on:pointer:cancel id:num=^{pointer.pointerId} code:str=^{key.code} {local:CANCEL}>');
+  const nonKeyboard = admit(local, '<hson:event on:pointer:cancel :id:num=^{pointer.pointerId} :code:str=^{key.code} {local:CANCEL}>');
   nonKeyboard.admit({ page: { document: nonKeyboard.parts.parts.control.write({ stored: { code: "stored" } }) } });
   assert.match(nonKeyboard.doc.must("page").render(), /stored/);
   assert.ok(read(projectedState(nonKeyboard))[0]?.get("eventArgs")?.equals(Hson.data.from([['id', 'num', 'pointer', 'pointerId'], ['code', 'str', 'stored']])));
@@ -664,28 +664,28 @@ async function native_event_cases() {
   lexicalKeyboard.admit({ page: { document: lexicalKeyboard.parts.parts.control.write({ key: -0 }) } });
   assert.ok(read(projectedState(lexicalKeyboard))[0]?.get("eventArgs")?.equals(Hson.data.from([['code', 'str', 'key', 'code'], ['copy', 'data', -0]])));
   const ordinaryKeyboard = admit('<button hson:part data:keyboard=%{stored} event:move/>',
-    '<hson:event on:key:down pressed:str=^{key.key} saved:str=^{keyboard.key} label:str="saved: ^{keyboard.key}" {local:SHORTCUT}>');
+    '<hson:event on:key:down :pressed:str=^{key.key} :saved:str=^{keyboard.key} :label:str="saved: ^{keyboard.key}" {local:SHORTCUT}>');
   ordinaryKeyboard.admit({ page: { document: ordinaryKeyboard.parts.parts.control.write({ stored: { key: "saved" } }) } });
   assert.ok(read(projectedState(ordinaryKeyboard))[0]?.get("eventArgs")?.equals(Hson.data.from([
     ['pressed', 'str', 'key', 'key'], ['saved', 'str', 'saved'], ['label', 'str', 'saved: saved'],
   ])));
 
   for (const lookup of ["change", "change.target", "change.value", "change.checked", "change.target.tagname",
-    "change.target.files", "change.target.parentElement.id", "change.target.value.length", "change.target[0]",
-    'change["target.value"]', "change.value.target"]) {
+    "change.target.files", "change.target.parentElement.id", "change.target.value.length", "change.target.0",
+    'change."target.value"', "change.value.target"]) {
     assert.throws(() => admit(button, change.replace("change.target.value", lookup)), /Unsupported change Event lookup/);
   }
   assert.throws(() => admit(button, change.replace("value:str", "value:num")), /requires a whole :str or :data/);
   assert.throws(() => admit(button, change.replace("target.value", "target.checked")), /requires a whole :bool or :data/);
   assert.throws(() => admit(button, change.replace('^{change.target.value}', '"prefix ^{change.target.value}"')), /requires a whole/);
-  assert.throws(() => admit(button, change.replace("value:str", "value:str=^{change.target.id} value:str")), /Duplicate/);
+  assert.throws(() => admit(button, change.replace(":value:str", ":value:str=^{change.target.id} :value:str")), /Duplicate/);
   assert.throws(() => admit(button, change.replace("on:change", "on:input")), /native change binding requires on:change/);
   assert.throws(() => admit(button, change.replace("change.target", "input.target")), /native input binding requires on:input/);
   const changeLocal = '<button hson:part data:change=%{stored} event:move/>';
   assert.throws(() => admit(changeLocal, change), /Part local "change" conflicts/);
   assert.throws(() => admit('<main hson:part data:rows=%{rows} <button for:input=^{rows} event:move/>/>',
     '<hson:event on:input {local:INPUT}>'), /Part local "input" conflicts/);
-  const otherFamily = admit(changeLocal, '<hson:event on:input value:str=^{input.target.value} stored:str=^{change.target.value} {local:INPUT}>');
+  const otherFamily = admit(changeLocal, '<hson:event on:input :value:str=^{input.target.value} :stored:str=^{change.target.value} {local:INPUT}>');
   otherFamily.admit({ page: { document: otherFamily.parts.parts.control.write({ stored: { target: { value: "composed" } } }) } });
   assert.ok(read(projectedState(otherFamily))[0]?.get("eventArgs")?.equals(Hson.data.from([
     ["value", "str", "input", "target", "value"], ["stored", "str", "composed"],
@@ -866,7 +866,7 @@ async function composition_cases() {
 
 const panel_args = (panel: ReturnType<typeof Hson.data.fromSource>) => Hson.data.fromSource(`<panel ${panel.toHson()}>`);
 const runtimeInput = Hson.data.fromSource('<label "dynamic" count -0>');
-const runtimeDocument = Hson.document`<main <i/> <hson-part lib="runtimeParts" at="typed" args:data="${runtimeInput.toHson()}"/>/>`;
+const runtimeDocument = Hson.document`<main <i/> <hson-part lib="runtimeParts" at="typed" :args:data="${runtimeInput.toHson()}"/>/>`;
 const runtimeLibraries = {
   page: { document: runtimeDocument, access: "shared" },
   privatePage: { document: '<hson-part lib="runtimeParts" at="hidden"/>', access: "private" },
@@ -1070,7 +1070,7 @@ async function hosted_library_cases() {
 
 async function accumulated_root_cases() {
   const text = "x".repeat(756_000);
-  const document = `<hson-part lib="parts" at="incoming" text="${text}"/>`;
+  const document = `<hson-part lib="parts" at="incoming" :text:str="${text}"/>`;
   const startup = { parts: collection, state: { json: { value: 0 } } };
   const overLimit = { code: "VIEW_STATE_SNAPSHOT_PAYLOAD_TOO_LARGE" };
   const rootBound = 4 * 1_024 * 1_024;
@@ -1129,8 +1129,8 @@ async function accumulated_root_cases() {
 
 async function document_event_cases() {
   const events = {
-    shortcut: '<hson:event on:key:down pressed:str=^{key.key} {local:SHORTCUT}>',
-    exit: '<hson:event on:click window count:num="2" {host:EXIT}>',
+    shortcut: '<hson:event on:key:down :pressed:str=^{key.key} {local:SHORTCUT}>',
+    exit: '<hson:event on:click window :count:num="2" {host:EXIT}>',
   };
   const input = { page: { document: "<main/>", events } };
   const state = (map: LiveMap) => {
@@ -1163,8 +1163,8 @@ async function document_event_cases() {
   const beforeCollision = added.capture();
   assert.throws(() => added.admit({ collision: { document: "<aside/>", events } }), /duplicated|already exists|collision/);
   assert.deepEqual(added.capture(), beforeCollision);
-  for (const source of ['<hson:event on:click arg:str=^{partValue} {local:run}>',
-    '<hson:event on:click arg:str=%{incoming} {local:run}>']) {
+  for (const source of ['<hson:event on:click :arg:str=^{partValue} {local:run}>',
+    '<hson:event on:click :arg:str=%{incoming} {local:run}>']) {
     const before = added.capture();
     assert.throws(() => added.admit({ invalid: { document: "<aside/>", events: { invalid: source } } }), /Part references/);
     assert.deepEqual(added.capture(), before);
@@ -1238,7 +1238,7 @@ function native_selector_cases(): void {
       const qualifier = native_event_scalar_qualifier(kind) ?? "data";
       const root = native_event_root(family);
       const argument = parse_authored_event(
-        `<hson:event ${selector} value:${qualifier}=^{${root}.${path}} {local:RUN}>`,
+        `<hson:event ${selector} :value:${qualifier}=^{${root}.${path}} {local:RUN}>`,
       ).args[0];
       assert.ok(argument?.operand.kind === "native", `${selector} / ${path}`);
       const plan = native_origin_rule(family) ? [[family], ["value", qualifier, ...argument.operand.lookup]]
@@ -1251,10 +1251,10 @@ function native_selector_cases(): void {
     '<hson:event on:selection:change {local:RUN}>',
     '<hson:event on:resize {local:RUN}>',
     '<hson:event on:error {local:RUN}>',
-    '<hson:event on:touch:start x:num=^{touch.touches[0].clientX} {local:RUN}>',
-    '<hson:event on:focus:in data:data=^{focus.relatedTarget} {local:RUN}>',
-    '<hson:event on:selection:control:change value:num=^{selection.target.selectionStart} {local:RUN}>',
-  ]) assert.throws(() => parse_authored_event(source), /Event (selector|lookup)/);
+    '<hson:event on:touch:start :x:num=^{touch.touches[0].clientX} {local:RUN}>',
+    '<hson:event on:focus:in :data:data=^{focus.relatedTarget} {local:RUN}>',
+    '<hson:event on:selection:control:change :value:num=^{selection.target.selectionStart} {local:RUN}>',
+  ]) assert.throws(() => parse_authored_event(source), /Event (selector|lookup)|Invalid Event argument|Part reference/);
   assert.throws(() => read_event_argument_plan("selectionchange", [["value", "data", "selection-control", "target", "selectionStart"]]), /canonical event argument plan/);
   assert.throws(() => read_event_argument_plan("selectionchange", [["selection-document"], ["value", "data", "selection-control", "target", "selectionStart"]]), /canonical event argument plan/);
   assert.throws(() => read_event_argument_plan("focus", [["value", "str", "focus", "target.id"]]), /canonical event argument plan/);
@@ -1267,7 +1267,7 @@ function native_selector_cases(): void {
   ] as const;
   for (const [family, phase, event] of css) {
     const field = family === "animation" ? "name" : "propertyName";
-    const source = `<hson:event on:${family}:${phase} name:str=^{${family}.${field}} time:num=^{${family}.elapsedTime} {host:RUN}>`;
+    const source = `<hson:event on:${family}:${phase} :name:str=^{${family}.${field}} :time:num=^{${family}.elapsedTime} {host:RUN}>`;
     assert.equal(parse_authored_event(source).listener.event, event);
     const map = hsonLiveMap.create({ page: { document: "<main/>", events: { sample: source } } });
     const system = authority(map).systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
@@ -1292,9 +1292,9 @@ function native_selector_cases(): void {
   for (const selector of ['on="deck:ready" on:click', 'on:click on="deck:ready"', 'on="a" on="b"']) {
     assert.throws(() => parse_authored_event(`<hson:event ${selector} {host:RUN}>`), /exactly one Event selector/);
   }
-  assert.equal(parse_authored_event('<hson:event on="deck:ready" on:str="ordinary" {host:RUN}>').args.length, 1);
+  assert.equal(parse_authored_event('<hson:event on="deck:ready" :on:str="ordinary" {host:RUN}>').args.length, 1);
 
-  assert.equal(parse_authored_event('<hson:event on:click x:num=^{click.clientX} {host:RUN}>').args[0]?.operand.kind, "native");
+  assert.equal(parse_authored_event('<hson:event on:click :x:num=^{click.clientX} {host:RUN}>').args[0]?.operand.kind, "native");
   for (const [event, family, property] of [
     ["animationend", "transition", "elapsedTime"], ["animationend", "animation", "animationName"],
     ["click", "pointer", "clientX"], ["deck:ready", "click", "clientX"], ["click", "constructor", "name"],
@@ -1303,7 +1303,7 @@ function native_selector_cases(): void {
   }
   assert.throws(() => hsonLiveMap.create({ parts: { parts: { row: {
     document: '<button hson:part data:click=%{position} event:check/>',
-    events: { check: '<hson:event on:click x:num=^{click.clientX} {local:RUN}>' },
+    events: { check: '<hson:event on:click :x:num=^{click.clientX} {local:RUN}>' },
   } } } }), /Part local "click" conflicts with the native click binding/);
 }
 

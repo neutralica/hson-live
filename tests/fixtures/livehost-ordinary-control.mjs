@@ -208,7 +208,7 @@ try {
     const frames = await feed.until("commit");
     assert.deepEqual(frames.at(-1).commit.commit.operations.map(op => op.library), ["news"]);
     assert.doesNotMatch(JSON.stringify(frames), /another library/);
-    await locus.doc.news.listen.event('<hson:event on:click preventDefault data:str="connected-argument" {local:LIVE_ONLY_LOCAL}>');
+    await locus.doc.news.listen.event('<hson:event on:click preventDefault :data:str="connected-argument" {local:LIVE_ONLY_LOCAL}>');
     const hidden = await feed.until("progress");
     assert.deepEqual(hidden.map(r => r.type), ["progress"]);
     assert.equal(emitted("LIVE_ONLY_LOCAL").length, 1);

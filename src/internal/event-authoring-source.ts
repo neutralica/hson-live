@@ -1,7 +1,7 @@
 import { AUTHORED_EVENT_FLAGS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import { native_event_root, type EventArgumentQualifier, type NativeEventFamily } from "./event-argument-plan.js";
 import { authored_event_selector } from "./authored-event-selectors.js";
-import { scan_formdata_operation } from "./event-operation-source.js";
+import { scan_native_event_operation, starts_native_event_operation } from "./event-operation-source.js";
 import { part_reference_checkpoint, scan_part_reference, type PartReference } from "./part-placeholder.js";
 import { decode_part_string_sigils } from "./part-scalar-source.js";
 
@@ -10,11 +10,11 @@ export type EventSourceRole =
   | "head" | "structural" | "declarationClose" | "selectorDomain" | "selectorName" | "destinationDomain" | "action" | "actionDelimiter"
   | "option" | "outcomeName" | "argument" | "qualifier" | "assignment" | "separator"
   | "nativeRoot" | "nativeProperty" | "operation" | "field"
-  | "localSigil" | "incomingSigil" | "referenceRoot" | "referencePath" | "referencePunctuation" | "referenceSeparator" | "referenceBracket" | "referenceOptional"
+  | "localSigil" | "incomingSigil" | "referenceRoot" | "referencePath" | "referencePunctuation" | "referenceSeparator" | "referenceIndex" | "referenceOptional"
   | "dataPunctuation" | "dataMember" | "dataValue" | "string" | "quote" | "escape" | "number" | "boolean" | "comment";
 export type EventSourceSpan = EventRange & Readonly<{ role: EventSourceRole }>;
 
-type Header = EventRange & Readonly<{ raw: string; valued: boolean; assignment?: number; argument?: string; outcome?: boolean }>;
+type Header = EventRange & Readonly<{ raw: string; valued: boolean; assignment?: number; argument?: string; outcome?: boolean; local?: boolean }>;
 type Operand = EventRange & Readonly<{
   qualifier: EventArgumentQualifier;
   form: "quoted" | "data" | "bare" | "missing";
@@ -48,6 +48,7 @@ export type EventAuthoringObservation = Readonly<{
   flags: readonly Header[];
   selectors: readonly Header[];
   arguments: readonly Header[];
+  locals: readonly Header[];
   timing: readonly Header[];
   family?: NativeEventFamily;
   primaryActionDomain?: "host" | "local";
@@ -109,9 +110,9 @@ export class EventAuthoringObserver {
     if (at === this.source.length) this.headRange = { start: at, end: at };
   }
 
-  public header(start: number, raw: string, valued: boolean, argument: string | undefined, assignment?: number, outcome?: boolean): void {
+  public header(start: number, raw: string, valued: boolean, argument: string | undefined, assignment?: number, outcome?: boolean, local?: boolean): void {
     const end = start + raw.length;
-    this.headers.push({ start, end, raw, valued, argument, assignment, outcome });
+    this.headers.push({ start, end, raw, valued, argument, assignment, outcome, local });
     const domain = !valued ? event_destination_domain(raw) : undefined;
     if (!outcome && (raw === "debounce" || raw === "throttle" || !valued && AUTHORED_EVENT_FLAGS.has(raw))) {
       this.role("option", start, end);
@@ -124,9 +125,16 @@ export class EventAuthoringObserver {
         this.role("selectorName", part, part + segment.length);
         part += segment.length;
       }
+    } else if (local && argument !== undefined) {
+      const colon = start + raw.indexOf(":");
+      this.role("qualifier", start, colon);
+      this.role("separator", colon);
+      this.role("argument", colon + 1, end);
     } else if (domain === undefined && argument !== undefined) {
-      const colon = start + argument.length;
-      this.role("argument", start, colon);
+      const argumentAt = start + Number(raw.startsWith(":"));
+      if (argumentAt > start) this.role("separator", start);
+      const colon = argumentAt + argument.length;
+      this.role("argument", argumentAt, colon);
       if (colon < end) {
         this.role("separator", colon);
         this.role("qualifier", colon + 1, end);
@@ -178,10 +186,10 @@ export class EventAuthoringObserver {
       || header.raw.startsWith("on:")));
     const selectors = this.headers.filter(header => !header.outcome
       && (header.valued ? header.raw === "on" : header.raw.startsWith("on:")));
-    const family = selectors.length === 1 && !selectors[0]!.valued
-      ? authored_event_selector(selectors[0]!.raw)?.family : undefined;
+    const family = selectors.length === 1
+      ? selectors[0]!.valued ? "custom" : authored_event_selector(selectors[0]!.raw)?.family : undefined;
     const flagHeaders = new Set([...flags, ...selectors]);
-    const arguments_ = this.headers.filter(header => !header.outcome && header.argument !== undefined && !flagHeaders.has(header)
+    const arguments_ = this.headers.filter(header => !header.outcome && !header.local && header.argument !== undefined && !flagHeaders.has(header)
       && (header.valued || event_destination_domain(header.raw) === undefined));
     const cursor = this.cursor;
     let slot: EventCompletionSlot | undefined;
@@ -226,7 +234,7 @@ export class EventAuthoringObserver {
       }
     }
     const timing = this.headers.filter(header => !header.outcome && header.valued && (header.raw === "debounce" || header.raw === "throttle"));
-    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, timing, family, slot,
+    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, locals: this.headers.filter(header => header.local), timing, family, slot,
       ...(this.primaryActionDomain !== undefined ? { primaryActionDomain: this.primaryActionDomain } : {}),
       dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }
@@ -268,7 +276,6 @@ export class EventAuthoringObserver {
     const punctuate = (a: number, b: number) => {
       const punctuation = value[a];
       emit(punctuation === "." || punctuation === ":" ? "referenceSeparator"
-        : punctuation === "[" || punctuation === "]" ? "referenceBracket"
         : punctuation === "?" ? "referenceOptional" : "referencePunctuation", a, b);
     };
     let parsed: PartReference | undefined;
@@ -278,10 +285,10 @@ export class EventAuthoringObserver {
       if (literalSigils?.has(at) || (value[at] !== "%" && value[at] !== "^")) continue;
       if (at !== 0 && (!quoted || qualifier !== "str")) break;
       let consumed = at;
-      if (value.startsWith("^{formdata:", at) && at === 0) {
+      if (at === 0 && starts_native_event_operation(value, at)) {
         let methodEnd = 0, field: EventRange | undefined, complete = false;
         try {
-          complete = scan_formdata_operation(value, at, (segment, a, b, closed) => {
+          complete = scan_native_event_operation(value, at, (segment, a, b, closed) => {
             if (segment === "sigil") sigil(a, b);
             else if (segment === "field") {
               literal("field", a, b, closed === true);
@@ -305,6 +312,7 @@ export class EventAuthoringObserver {
         else if (segment === "punctuation" || segment === "close") punctuate(a, b);
         else if (segment === "root") emit(native ? "nativeRoot" : "referenceRoot", a, b);
         else if (segment === "key") literal(native ? "nativeProperty" : "referencePath", a, b, closed === true);
+        else if (segment === "index") emit("referenceIndex", a, b);
         else emit(native ? "nativeProperty" : "referencePath", a, b);
       });
       if (at === 0 && reference?.end === value.length) parsed = reference;

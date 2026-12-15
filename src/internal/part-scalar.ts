@@ -1,9 +1,10 @@
+import { is_ordered_projected_object } from "../core/ordered-projected-value.js";
 import type { Primitive } from "../core/types.js";
 import type { AuthoredReference } from "./maintained-reference.js";
-import { part_scoped_text_references, part_placeholder_matches, type PartReference, type PartScalarQualifier } from "./part-placeholder.js";
+import { part_scoped_text_references, part_placeholder_matches, type PartReference, type PartScalarQualifier, type PartArgumentKind, type PartDataQualifier } from "./part-placeholder.js";
 
 type PartScalarOperand<InterpolationReference = PartReference> =
-  | Readonly<{ kind: "literal"; value: string | number }>
+  | Readonly<{ kind: "literal"; value: string | number | boolean }>
   | Readonly<{ kind: "reference"; reference: PartReference }>
   | Readonly<{ kind: "interpolation"; text: string; references: readonly InterpolationReference[] }>;
 
@@ -16,7 +17,11 @@ export function part_scalar_operand(kind: PartScalarQualifier, text: unknown, li
   const first = references[0];
   if (references.length === 1 && first?.start === 0 && first.end === text.length && !(kind === "str" && quoted)) return { kind: "reference", reference: first };
   if (kind === "str") return references.length === 0 ? { kind: "literal", value: text } : { kind: "interpolation", text, references };
-  if (references.length !== 0) throw new TypeError("Part :num requires a whole reference; numeric interpolation is unsupported.");
+  if (references.length !== 0) throw new TypeError(`Part :${kind} requires a whole reference; ${kind === "num" ? "numeric" : "Boolean"} interpolation is unsupported.`);
+  if (kind === "bool") {
+    if (text !== "true" && text !== "false") throw new TypeError("Part :bool requires a quoted Boolean literal or a whole Boolean reference.");
+    return { kind: "literal", value: text === "true" };
+  }
   // The end assertion rejects trailing newlines as well as every other non-number character.
   const number = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\s\S])/.test(text) ? Number(text) : NaN;
   if (!Number.isFinite(number)) throw new TypeError("Part :num requires a quoted finite JSON number or a whole numeric reference.");
@@ -33,12 +38,12 @@ export function part_scalar_argument_operand(kind: PartScalarQualifier, text: un
   return part_scalar_operand(kind, text, literalSigils, quoted);
 }
 
-export function is_part_scalar_value(kind: PartScalarQualifier, value: unknown): value is string | number {
-  return kind === "str" ? typeof value === "string" : typeof value === "number" && Number.isFinite(value);
+export function is_part_scalar_value(kind: PartScalarQualifier, value: unknown): value is string | number | boolean {
+  return kind === "str" ? typeof value === "string" : kind === "bool" ? typeof value === "boolean" : typeof value === "number" && Number.isFinite(value);
 }
 
 /** Data paths and iteration ordinals require a runtime check. */
-export function part_scalar_source_possible(kind: PartScalarQualifier, source: "scalar" | "data" | "doc" | PartScalarQualifier): boolean {
+export function part_scalar_source_possible(kind: PartScalarQualifier, source: PartArgumentKind): boolean {
   return source === "scalar" || source === "data" || source === kind;
 }
 
@@ -59,4 +64,8 @@ export function interpolate_part_string<T extends { start: number; end: number }
   }
   bound(result.length + text.length - at);
   return missing ? undefined : result + text.slice(at);
+}
+
+export function part_data_shape_matches(kind: PartDataQualifier, value: unknown): boolean {
+  return kind === "data" || (kind === "arr" ? Array.isArray(value) : is_ordered_projected_object(value));
 }

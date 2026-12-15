@@ -32,7 +32,7 @@ export function direct_data_part_cases(): void {
     record: { document: '<p hson:part data:record="%{incoming}" "^{record.label}:^{record.count}"/>' },
     list: { document: '<ul hson:part data:items="%{incoming}" <li for:item="^{items}" "^{item}"/>/>' },
     entries: { document: '<ul hson:part data:items="%{incoming}" <li per::item="^{items}" "^{item}"/>/>' },
-    forward: { document: '<main hson:part data:record="%{incoming}" <hson-part at="record" incoming:data="^{record}"/>/>' },
+    forward: { document: '<main hson:part data:record="%{incoming}" <hson-part at="record" :incoming:data="^{record}"/>/>' },
     scalar: { document: '<p hson:part "%{incoming}"/>' },
     document: { document: '<main hson:part doc:record="%{incoming}" <hson-part ^{record}/>/>' },
   } } });
@@ -45,8 +45,8 @@ export function direct_data_part_cases(): void {
   for (const [index, source] of invocations.entries()) {
     const connector = parse_authored_document_library(source).root.$_content[0];
     assert.ok(typeof connector === "object" && connector !== null);
-    assert.deepEqual(Object.keys(connector.$_attrs!).sort(), ["at", "incoming:data", "lib"]);
-    assert.equal(connector.$_attrs!["incoming:data"], (Reflect.apply(Hson.data.from, Hson.data, [values[index]])).toHson());
+    assert.deepEqual(Object.keys(connector.$_attrs!).sort(), [":incoming:data", "at", "lib"]);
+    assert.equal(connector.$_attrs![":incoming:data"], (Reflect.apply(Hson.data.from, Hson.data, [values[index]])).toHson());
     assert.equal(source, parts.value.write({ incoming: Reflect.apply(Hson.data.from, Hson.data, [values[index]]) }));
   }
   assert.notEqual(parts.value.write({ incoming: "42" }), parts.value.write({ incoming: 42 }));
@@ -75,12 +75,12 @@ export function direct_data_part_cases(): void {
   const numericSource = parts.entries.write({ incoming: numericKeys });
   const numericConnector = parse_authored_document_library(numericSource).root.$_content[0];
   assert.ok(typeof numericConnector === "object" && numericConnector !== null);
-  assert.equal(numericConnector.$_attrs!["incoming:data"], (Hson.data.parse`<'2' 42 '10' -0>`).toHson());
+  assert.equal(numericConnector.$_attrs![":incoming:data"], (Hson.data.parse`<'2' 42 '10' -0>`).toHson());
   const exactSource = Hson.data.parse`<'10' -0 '2' "42" tail false>`;
   const exactInvocation = parts.entries.write({ incoming: exactSource });
   const exactConnector = parse_authored_document_library(exactInvocation).root.$_content[0];
   assert.ok(typeof exactConnector === "object" && exactConnector !== null);
-  assert.equal(exactConnector.$_attrs!["incoming:data"], exactSource.toHson());
+  assert.equal(exactConnector.$_attrs![":incoming:data"], exactSource.toHson());
   map.admit({ exact: { document: exactInvocation } });
   assert.match(map.doc.must("exact").render(), /<li>-0<\/li><li>42<\/li><li>false<\/li>/);
   // A declaration chooses transport even when the caller uses identical keys.

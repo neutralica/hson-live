@@ -13,13 +13,13 @@ export const deckParts = {
   list: { document: Hson.document`<ul hson:part <li "%{item}"/>/>` },
 } satisfies LiveMapPartCollection;
 const deck = Hson.document`<main
-  <hson-part lib="parts" at="header" title="Deck title"/>
-  <hson-part lib="parts" at="para" text="Deck paragraph"/>
-  <hson-part lib="parts" at="code" source="const x = 1;"/>
-  <hson-part lib="parts" at="nav" href="/next" label="Next"/>
-  <hson-part lib="parts" at="list" item="One item"/>
+  <hson-part lib="parts" at="header" :title:str="Deck title"/>
+  <hson-part lib="parts" at="para" :text:str="Deck paragraph"/>
+  <hson-part lib="parts" at="code" :source:str="const x = 1;"/>
+  <hson-part lib="parts" at="nav" :href:str="/next" :label:str="Next"/>
+  <hson-part lib="parts" at="list" :item:str="One item"/>
 />`;
-const plain = '<main <hson-part lib="parts" at="para" text="Dynamic paragraph"/>/>';
+const plain = '<main <hson-part lib="parts" at="para" :text:str="Dynamic paragraph"/>/>';
 function assertDeck(page: { root(): unknown; css: { snapshot(): string } }) {
   const graph = JSON.stringify(page.root());
   for (const value of ["header", "Deck title", "Deck paragraph", "const x = 1;", "/next", "Next", "One item"]) assert.ok(graph.includes(value), value);
@@ -40,13 +40,13 @@ export async function public_parts_cases(check: (name: string, run: () => void |
   await check("governed placement accepts script/style own attributes and rejects descendant placeholders", () => {
     for (const document of ['<script hson:part src="/app.js" type="%{Mixed-Case}"/>', '<style hson:part media=%{Mixed-Case}/>']) {
       const map = hsonLiveMap.create({ components: { parts: { item: { document } } },
-        page: { document: '<main <hson-part lib="components" at="item" Mixed-Case="screen"/>/>' } });
+        page: { document: '<main <hson-part lib="components" at="item" :Mixed-Case:str="screen"/>/>' } });
       assert.match(JSON.stringify(map.doc.must("page").snap()), /screen/);
       assert.doesNotMatch(JSON.stringify(map.doc.must("page").snap()), /%\{/);
     }
     for (const document of ['<script hson:part <span title="%{bad}"/>/>', '<style hson:part <p id=%{bad}/>/>', '<script hson:part "%{bad}"/>', '<p hson:part onclick="%{bad}"/>', '<p hson:part style="color:%{bad}"/>']) {
       assert.throws(() => hsonLiveMap.create({ components: { parts: { item: { document } } },
-        page: { document: '<main <hson-part lib="components" at="item" bad="x"/>/>' } }), document);
+        page: { document: '<main <hson-part lib="components" at="item" :bad:str="x"/>/>' } }), document);
     }
   });
   await check("public widened Parts access rejects supplemental Schema without publication", () => {
@@ -537,7 +537,7 @@ export async function public_parts_cases(check: (name: string, run: () => void |
       map.admit({ page: { document: '<main/>' } });
       const page = map.doc.must("page");
       if (page.mode !== "document") throw Error("Expected document");
-      const connector = hsonTransform.fromHson('<hson-part lib="parts" at="para" text="text"/>').toNode().$_content[0];
+      const connector = hsonTransform.fromHson('<hson-part lib="parts" at="para" :text:str="text"/>').toNode().$_content[0];
       assert.ok(typeof connector === "object" && connector !== null);
       assert.throws(() => page.document.content.insert({ kind: "path", path: [] }, 0, connector), message);
       const locus = hsonLiveMap.locus.create(Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [name, { ...definition, access: "shared" as const }])));

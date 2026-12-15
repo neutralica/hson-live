@@ -466,7 +466,7 @@ test("the first hosted insertion contains the final slide of the same candidate"
     { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
   const client = await receiver(locus);
   try {
-    const node = parse_authored_document_library('<hson-part at=components/slide slide:data=?{presentation/activeSlide}/>').root.$_content[0];
+    const node = parse_authored_document_library('<hson-part at=components/slide :slide:data=?{presentation/activeSlide}/>').root.$_content[0];
     assert.ok(is_Node(node));
     await locus.stage(writer => {
       writer.doc.must("page").at([1, 0]).asElement().insert(0, node);
@@ -490,10 +490,10 @@ test("a forwarding Part stays mounted and an optional nested Part can appear and
     parts: { parts: {
       shell: { document: Hson.document`<main hson:part data:slide=?{input «slide»}
         <header @:banner "Stable"/>
-        <hson-part @:slide at=parts/slide slide:data=^{slide}/>
+        <hson-part @:slide at=parts/slide :slide:data=^{slide}/>
       />` },
       slide: { document: Hson.document`<section hson:part data:slide=%{slide}
-        <hson-part at=parts/title slide:data=^{slide}/>
+        <hson-part at=parts/title :slide:data=^{slide}/>
       />` },
       title: { document: Hson.document`<h2 hson:part part:optional data:slide=%{slide} "^{slide.title?}"/>` },
     } },
@@ -514,8 +514,8 @@ test("anchored optional Part presence tracks Event-only demand through Data, Que
   for (const route of ["direct", "queries", "optional-data", "optional-number"] as const) {
     const source = route === "queries" ? "?{metrics/current}" : "?{state «info»}";
     const typed = route === "optional-number";
-    const argument = typed ? "count:num=^{info.count?}"
-      : route === "optional-data" ? "info:data=^{info.detail?}" : "info:data=^{info}";
+    const argument = typed ? ":count:num=^{info.count?}"
+      : route === "optional-data" ? ":info:data=^{info.detail?}" : ":info:data=^{info}";
     const receiving = typed ? "num:count=%{count?}" : route === "optional-data" ? "data:info=%{info?}" : "data:info=%{info}";
     const eventValue = typed ? "^{count?}" : "^{info.count?}";
     const definitions = (info: DataObjectInput) => ({
@@ -528,7 +528,7 @@ test("anchored optional Part presence tracks Event-only demand through Data, Que
         shell: { document: '<main hson:part <header @:banner "Stable"/> <hson-part @:layout at=views/layout/>/>' },
         layout: { document: `<section hson:part data:info=${source} <hson-part @:toolbar at=views/toolbar ${argument}/>/>` },
         toolbar: { document: `<aside hson:part part:optional ${receiving} <button @:save event:save "Save"/>/>`,
-          events: { save: `<hson:event on:click value:num=${eventValue} {host:SAVE}>` }, css: { color: "green" } },
+          events: { save: `<hson:event on:click :value:num=${eventValue} {host:SAVE}>` }, css: { color: "green" } },
       } },
       page: { document: '<hson-part @:shell at=views/shell/>' },
     });
@@ -611,7 +611,7 @@ test("an unchanged region graph still maintains exact signed-zero Event argument
     input: { json: { number: -0 } },
     parts: { parts: {
       button: { document: Hson.document`<button hson:part num:n=?{input «number»} event:inspect "Stable label"/>`,
-        events: { inspect: Hson.event`<hson:event on:click value:num=^{n} {local:INSPECT}>` } },
+        events: { inspect: Hson.event`<hson:event on:click :value:num=^{n} {local:INSPECT}>` } },
     } },
     page: { document: Hson.document`<hson-part at=parts/button/>` },
   });

@@ -57,6 +57,7 @@ export class ProjectedValueAdmissionError extends TypeError {
 export function admit_projected_value(
   input: unknown,
   initialPath: ProjectedValuePath = Object.freeze([]),
+  charge?: (units: number) => void,
 ): OrderedProjectedValue {
   const active = new WeakMap<object, ProjectedValuePath>();
 
@@ -64,6 +65,7 @@ export function admit_projected_value(
     if (depth >= HSON_MAX_NESTING) {
       throw new ProjectedValueAdmissionError("DEPTH_LIMIT", path, `Hson nesting depth must be less than ${HSON_MAX_NESTING}`);
     }
+    charge?.(1 + (typeof value === "string" ? value.length * 6 : 0));
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
     if (typeof value === "number") {
       try {
@@ -104,8 +106,8 @@ export function admit_projected_value(
     try {
       const child = (value: unknown, path: ProjectedValuePath) => visit(value, path, depth + 1);
       return isArray
-        ? admit_array(value, prototype, path, child)
-        : admit_object(value, prototype, path, child);
+        ? admit_array(value, prototype, path, child, charge)
+        : admit_object(value, prototype, path, child, charge);
     } finally {
       active.delete(value);
     }
@@ -124,6 +126,7 @@ function admit_object(
   prototype: object | null,
   path: ProjectedValuePath,
   visit: (value: unknown, path: ProjectedValuePath) => OrderedProjectedValue,
+  charge?: (units: number) => void,
 ): OrderedProjectedValue {
   if (prototype !== Object.prototype && prototype !== null) {
     throw new ProjectedValueAdmissionError(
@@ -134,11 +137,13 @@ function admit_object(
   }
 
   const keys = reflect_once(path, "read own keys", () => Reflect.ownKeys(value));
+  charge?.(keys.length);
   const entries: Array<readonly [string, OrderedProjectedValue]> = [];
   for (const key of keys) {
     if (typeof key === "symbol") {
       throw new ProjectedValueAdmissionError("SYMBOL_KEY", path, "symbol-keyed properties are not supported");
     }
+    charge?.(key.length * 6);
     const childPath = append_path(path, key);
     const descriptor = own_descriptor(value, key, childPath);
     assert_enumerable_data_descriptor(descriptor, key, childPath);
@@ -152,6 +157,7 @@ function admit_array(
   prototype: object | null,
   path: ProjectedValuePath,
   visit: (value: unknown, path: ProjectedValuePath) => OrderedProjectedValue,
+  charge?: (units: number) => void,
 ): OrderedProjectedValue {
   if (prototype !== Array.prototype) {
     throw new ProjectedValueAdmissionError(
@@ -162,6 +168,7 @@ function admit_array(
   }
 
   const keys = reflect_once(path, "read own keys", () => Reflect.ownKeys(value));
+  charge?.(keys.length);
   const indexed: Array<Readonly<{ index: number; descriptor: PropertyDescriptor }>> = [];
   let lengthDescriptor: PropertyDescriptor | undefined;
 

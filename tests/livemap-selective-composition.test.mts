@@ -13,7 +13,7 @@ import { encode_authoritative_scoped_commit } from "../src/api/livemap/livemap.h
 
 const parts = {
   pane: { document: Hson.document`<section hson:part data:rows=?{model «rows»}
-    <hson-part @:caption part:optional at=parts/caption label=?{model «v»}/>
+    <hson-part @:caption part:optional at=parts/caption :label:str=?{model «v»}/>
     <ul <li for:item=^{rows} "^{item.label}"/>/>
     <button @:control event:activate "Keep"/>
   />`, css: { color: "navy" },
@@ -69,7 +69,7 @@ test("each disjoint owner narrows one covered use, retains its scopes and reject
     }
     const rev = map.rev, root = a.root(identity);
     assert.throws(() => doc.at(headings[0]!.path()!).asElement()!.attrs.set("title", "bypass"), /independent write/);
-    assert.throws(() => source.at(["v"]).replace({ invalid: true }), /scalar|primitive/i);
+    assert.throws(() => source.at(["v"]).replace({ invalid: true }), /does not satisfy str|scalar|primitive/i);
     assert.equal(map.rev, rev);
     assert.equal(a.root(identity), root);
     assert.equal(source.snap(["v"]), "third");
@@ -126,7 +126,7 @@ test("a changed Event capture prevents a narrow edit even with exactly one text 
     model: { json: { count: 1 } },
     parts: { parts: { pane: {
       document: Hson.document`<section hson:part num:n=?{model «count»} <p "^{n}"/> <button event:send "Send"/>/>`,
-      events: { send: Hson.event`<hson:event on:click n:num=^{n} {local:SEND}>` },
+      events: { send: Hson.event`<hson:event on:click :n:num=^{n} {local:SEND}>` },
     } } },
     page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
   });
@@ -164,7 +164,7 @@ test("an invisible change to an optional root refreshes proof without replacing 
     d: { json: { caption: "a", info: {} } },
     p: { parts: {
       view: { document: Hson.document`<main hson:part data:x=?{d}
-        <span "^{x.caption}"/> <hson-part part:optional at=p/card info:data=^{x.info?}/> />` },
+        <span "^{x.caption}"/> <hson-part part:optional at=p/card :info:data=^{x.info?}/> />` },
       card: { document: Hson.document`<aside hson:part part:optional data:info=%{info} "^{info.title?}"/>` },
     } },
     page: { document: Hson.document`<hson-part @:view at=p/view/>` },
@@ -200,8 +200,8 @@ function compound() {
     parts: { parts: {
       pane: {
         document: Hson.document`<section hson:part data:rows=?{model «rows»}
-          <hson-part @:left at=parts/card a=?{model «first»} b=?{model «last»}/>
-          <hson-part @:right at=parts/card a=?{model «last»} b=?{model «first»}/>
+          <hson-part @:left at=parts/card :a:str=?{model «first»} :b:str=?{model «last»}/>
+          <hson-part @:right at=parts/card :a:str=?{model «last»} :b:str=?{model «first»}/>
           <ul <li for:item=^{rows} "^{item}"/>/> <button event:send "Send"/>/>`,
         css: { color: "navy" },
         events: { send: Hson.event`<hson:event on:click once {local:SEND}>` },
@@ -304,7 +304,7 @@ test("changed capture alongside two display edits requires one complete replacem
     parts: { parts: { pane: {
       document: Hson.document`<section hson:part num:n=?{model «count»} <p "^{n}"/>
         <output "?{model «v»}"/> <button event:send "Send"/>/>`,
-      events: { send: Hson.event`<hson:event on:click n:num=^{n} {local:SEND}>` },
+      events: { send: Hson.event`<hson:event on:click :n:num=^{n} {local:SEND}>` },
     } } },
     page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
   });

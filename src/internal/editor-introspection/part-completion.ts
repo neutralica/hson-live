@@ -6,7 +6,7 @@ import { is_ordered_projected_object, type OrderedProjectedValue } from "../../c
 import { is_bare_part_selector, type HsonGrammarCheckpoint } from "../../api/transform/parsers/tokenize-hson.js";
 import { decode_hson_content_string } from "../../core/hson-content-string.js";
 import { split_attrs_meta } from "../../api/transform/utils/hson-utils/split-attrs-meta.js";
-import { PART_DECLARATION, PART_OPTIONAL, PART_QUALIFIERS, is_part_scalar_qualifier, has_part_reference, is_part_iterator_attribute, is_part_parameter_name, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_placeholder_placement_issue, scan_part_reference } from "../part-placeholder.js";
+import { PART_DECLARATION, PART_OPTIONAL, PART_QUALIFIERS, is_part_data_qualifier, is_part_scalar_qualifier, has_part_reference, is_part_iterator_attribute, is_part_parameter_name, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_placeholder_placement_issue, scan_part_reference } from "../part-placeholder.js";
 import { part_serialized_argument, part_source_bindings_at, type PartSourceFacts, type PartDocumentSource, type PartLocalSource } from "../hson-schema/part-source.js";
 import { OBJECT_VALUE, project_ordered_data, schema_object_member, type SchemaDataPath } from "../hson-schema/data-projection.js";
 import type { PartDataSchemaEvidence } from "../hson-schema/part-source.js";
@@ -89,7 +89,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
     if (checkpoint.parameter.namespace === "incoming") {
       if (iterationSource) return [];
       if (supply !== undefined && !scalar) return [];
-      const structured = new Set(document.receivingDeclarations.filter(declaration => declaration.kind === "doc" || declaration.kind === "data"
+      const structured = new Set(document.receivingDeclarations.filter(declaration => declaration.kind === "doc" || is_part_data_qualifier(declaration.kind)
         || scalar && wholeScalar && !part_scalar_source_possible(supply, declaration.kind)).map(declaration => declaration.incoming));
       for (const declaration of document.receivingDeclarations) if (receiving || !structured.has(declaration.incoming)) add(declaration.incoming, 0, false);
       for (const parameter of document.parameters) if (receiving || !structured.has(parameter.name)) add(parameter.name, 0, document.parameterCompleteness === "complete");
@@ -98,10 +98,10 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       }
     } else if (!receiving) {
       for (const declaration of visible) {
-        if ((!checkpoint.parameter.structural || declaration.kind === "doc") && (!iterationSource || declaration.kind === "data")
+        if ((!checkpoint.parameter.structural || declaration.kind === "doc") && (!iterationSource || is_part_data_qualifier(declaration.kind))
           && compatible(declaration)) add(declaration.name, 0, document.parameterCompleteness === "complete");
       }
-      if (!checkpoint.parameter.structural && supply !== "doc") for (const declaration of visible.filter(declaration => declaration.kind === "data")) {
+      if (!checkpoint.parameter.structural && supply !== "doc") for (const declaration of visible.filter(declaration => is_part_data_qualifier(declaration.kind))) {
         const origin = declaration.dataOrigin ?? (declaration.incoming === undefined ? undefined : { incoming: declaration.incoming, path: [] });
         if (origin === undefined) continue;
         const contexts = part_data_contexts(facts, document, origin.incoming);
@@ -129,7 +129,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
         const usedDeclaration = bindingsAt(use.location.start).find(declaration => declaration.name === parameter.name);
         if (use.namespace === "local" && declaration !== undefined
           && declaration.location.start === usedDeclaration?.location.start
-          && (!iterationSource || declaration.kind === "data")
+          && (!iterationSource || is_part_data_qualifier(declaration.kind))
           && compatible(declaration)) add(use.optional ? use.reference.slice(0, -1) : use.reference, 0, document.parameterCompleteness === "complete");
       }
     }
@@ -200,7 +200,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
           for (const definition of documents) for (const parameter of definition.parameters) {
             if (parameter.name !== "lib" && parameter.name !== "at" && !existing.has(parameter.name)) {
               const structured = definition.receivingDeclarations.find(declaration => declaration.incoming === parameter.name);
-              add(structured ? `${parameter.name}:${structured.kind}` : parameter.name,
+              add(structured ? `:${parameter.name}:${structured.kind}` : `:${parameter.name}:str`,
                 index, memberCertain && definition.parameterCompleteness === "complete");
             }
           }
@@ -209,7 +209,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
     });
     detail = selectingLibrary ? "Parts Library" : selectingMember ? "Part member" : "Part argument";
   }
-  return [...optionalCandidate, ...[...suggestions].filter(([name]) => name.startsWith(prefix)).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+  return [...optionalCandidate, ...[...suggestions].filter(([name]) => name.startsWith(prefix) || checkpoint.kind === "header" && name.startsWith(":" + prefix)).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
     .map(([label, evidence], index): HsonEditorCandidate => {
       const certainty = evidence.certain && evidence.contexts.size === contextCount ? "certain" : "possible";
       let insertText = label;
@@ -252,12 +252,12 @@ function data_paths(values: readonly OrderedProjectedValue[], root: string): rea
   return result;
 }
 
-const member_path = (root: string, key: string | number) => root + (typeof key === "number" ? `[${key}]` : is_part_parameter_name(key) ? `.${key}` : `[${JSON.stringify(key)}]`);
+const member_path = (root: string, key: string | number) => root + (typeof key === "number" || is_part_parameter_name(key) ? `.${key}` : `.${JSON.stringify(key)}`);
 
 /** Suggestions retain union and presence information for each caller. */
 function schema_paths(evidence: PartDataSchemaEvidence, origin: SchemaDataPath, root: string, prefix: string, contextPath: SchemaDataPath): readonly { path: string; selectors: SchemaDataPath }[] {
   const reference = scan_part_reference(`^{${prefix}`, 0, true);
-  const selected = reference?.name === root ? reference.path.slice(0, /[.\]]$/.test(prefix) ? undefined : -1) : [];
+  const selected = reference?.name === root ? reference.path.slice(0, prefix.endsWith(".") ? undefined : -1) : [];
   const spelling = selected.reduce<string>(member_path, root);
   const result: { path: string; selectors: SchemaDataPath }[] = [], pending: { path: SchemaDataPath; spelling: string; depth: number }[] = [{ path: [...origin, ...selected], spelling, depth: 0 }];
   while (pending.length && result.length < 512) {

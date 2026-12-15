@@ -1,6 +1,6 @@
 import { STR_TAG } from "../../core/constants.js";
 import { part_bare_operand, part_literal_sigils } from "../../internal/part-scalar-source.js";
-import { is_part_receiving_attribute, part_argument_name, part_scoped_text_references } from "../../internal/part-placeholder.js";
+import { is_part_data_qualifier, is_part_receiving_attribute, part_argument_name, part_scoped_text_references } from "../../internal/part-placeholder.js";
 import type { QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
@@ -218,7 +218,7 @@ export function assert_shareable_authored_part_source(source: unknown): void {
     const connector = node.$_tag.toLowerCase() === "hson-part";
     for (const [name, value] of Object.entries(node.$_attrs ?? {})) {
       const kind = connector ? part_argument_name(name)?.kind : undefined;
-      if ((kind === "data" || kind === "doc" || is_part_receiving_attribute(node.$_tag, name))
+      if ((is_part_data_qualifier(kind) || kind === "doc" || is_part_receiving_attribute(node.$_tag, name))
         && !part_bare_operand(node.$_attrs, name)) {
         if (kind === "doc" && typeof value === "string" && value.trimStart().startsWith("<")) {
           assert_shareable_authored_part_source(value);

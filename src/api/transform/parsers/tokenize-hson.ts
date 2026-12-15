@@ -27,7 +27,7 @@ import { assert_authored_hson_source_name } from "../utils/hson-utils/hson-sourc
 import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG, type AuthoredEventOutcomeName } from "../../../core/authored-event-names.js";
 import { MAX_EVENT_TIMING_MS } from "../../../internal/event-timing.js";
 import type { InteractionTiming } from "../../../types/interaction.descriptor.types.js";
-import { scan_formdata_operation } from "../../../internal/event-operation-source.js";
+import { scan_native_event_operation, starts_native_event_operation } from "../../../internal/event-operation-source.js";
 import { EVENT_ARGUMENT_QUALIFIERS, type EventArgumentQualifier } from "../../../internal/event-argument-plan.js";
 import { EventAuthoringObserver, event_destination_domain, type EventAuthoringObservation } from "../../../internal/event-authoring-source.js";
 import type {
@@ -162,7 +162,7 @@ function classifyAttributeOperand(source: string, start: number,
             if (recoveryChar === "\\") { end = Math.min(end + 2, source.length); continue; }
             if (recoveryChar === '"') quotedKey = false;
           } else {
-            if (recoveryChar === "[" && source[end + 1] === '"') {
+            if ((recoveryChar === "[" || recoveryChar === ".") && source[end + 1] === '"') {
               quotedKey = true;
               end += 2;
               continue;
@@ -275,12 +275,13 @@ type EventOutcomeToken = Readonly<{
 type EventArgumentToken = Readonly<{
   name: string;
   qualifier: EventArgumentQualifier;
+  local?: true;
   header: Position;
   start: Position;
   end: Position;
   operand: { kind: "quoted"; raw: string } | { kind: "reference"; reference: PartReference }
     | { kind: "data"; tokens: Tokens[] }
-    | { kind: "operation"; operation: NonNullable<ReturnType<typeof scan_formdata_operation>> };
+    | { kind: "operation"; operation: NonNullable<ReturnType<typeof scan_native_event_operation>> };
 }>;
 
 /** Dedicated authored event envelope. Only the inline Data operand emits Hson tokens. @internal */
@@ -305,10 +306,15 @@ function obsolete_event_destination(raw: string): string {
 }
 
 function event_argument_header(raw: string) {
-  const [name, type, extra] = raw.split(":");
-  const argument = name !== undefined && extra === undefined && is_part_parameter_name(name) && is_valid_hson_data_name(name)
-    ? name : undefined;
-  return { argument, qualifier: EVENT_ARGUMENT_QUALIFIERS.find(qualifier => qualifier === type), type };
+  const outward = raw.startsWith(":");
+  const [first, second, extra] = (outward ? raw.slice(1) : raw).split(":");
+  const validName = (name: string | undefined): name is string =>
+    extra === undefined && name !== undefined && is_part_parameter_name(name) && is_valid_hson_data_name(name);
+  const kind = (name: string | undefined) => EVENT_ARGUMENT_QUALIFIERS.find(qualifier => qualifier === name);
+  const name = outward ? first : second;
+  const type = outward ? second : first;
+  const qualifier = kind(type);
+  return { argument: validName(name) ? name : undefined, qualifier, type, local: !outward && qualifier !== undefined };
 }
 
 /** Observe source roles and a single editable slot without admitting an Event. @internal */
@@ -440,7 +446,7 @@ class HsonScanner {
     let timingPosition: Position | undefined;
     const outcomes: EventOutcomeToken[] = [];
     let outcome: Omit<EventOutcomeToken, "action"> & { args: EventArgumentToken[] } | undefined;
-    const names = new Map<string, Position>();
+    const names = new Map<string, Position>(), localNames = new Map<string, Position>();
     const completing = observer !== undefined;
     const headerTrivia = (): boolean => {
       const start = this.index;
@@ -493,10 +499,10 @@ class HsonScanner {
       const gapStart = this.index;
       separated = this.skipTrivia();
       const hasValue = this.peek() === "=";
-      const { argument, qualifier, type: qualifierText } = event_argument_header(raw);
+      const { argument, qualifier, type: qualifierText, local } = event_argument_header(raw);
       const namedArgument = argument !== undefined && qualifier !== undefined;
       // Continue across recoverable items so edits can account for tokens on both sides.
-      observer?.header(at.index, raw, hasValue, argument, hasValue ? this.index : undefined, outcome !== undefined);
+      observer?.header(at.index, raw, hasValue, argument, hasValue ? this.index : undefined, outcome !== undefined, local);
       if (!hasValue) observer?.gap(gapStart, this.index, outcome !== undefined);
       if (!hasValue && event_destination_domain(raw) !== undefined) {
         if (!completing) invalid(obsolete_event_destination(raw), at);
@@ -557,14 +563,16 @@ class HsonScanner {
       }
 
       if (!namedArgument && !completing) {
-        if (!hasValue && qualifierText !== "doc") invalid(`Unsupported authored event header item ${JSON.stringify(raw)}. Named arguments use name:type=value.`, at);
-        return invalid(`Invalid Event argument ${JSON.stringify(raw)}. Use name:str, name:num, name:bool, name:arr, or name:data followed by a value.`, at);
+        if (!hasValue && qualifierText !== "doc") invalid(`Unsupported authored event header item ${JSON.stringify(raw)}. Named arguments use :name:type=value.`, at);
+        return invalid(`Invalid Event argument ${JSON.stringify(raw)}. Use :name:type followed by a value. Event qualifiers are str, num, bool, arr, obj and data.`, at);
       }
       if (namedArgument) {
-        const first = names.get(argument);
-        if (first !== undefined && !completing) this.fail(`Duplicate Event argument ${JSON.stringify(argument)}.`, at, code,
+        if (local && outcome !== undefined && !completing) invalid("Event-local bindings belong to the primary occurrence.", at);
+        const scope = local ? localNames : names;
+        const first = scope.get(argument);
+        if (first !== undefined && !completing) this.fail(`Duplicate Event ${local ? "local binding" : "argument"} ${JSON.stringify(argument)}.`, at, code,
           [{ role: "first-declaration", pos: first }]);
-        names.set(argument, at);
+        scope.set(argument, at);
       }
       if (!hasValue) {
         if (completing) continue;
@@ -582,7 +590,7 @@ class HsonScanner {
         continue;
       }
       let operand: EventArgumentToken["operand"];
-      if (this.peek() === "{" && (qualifier === "data" || qualifier === "arr" || qualifier === "bool" || completing)) {
+      if (this.peek() === "{" && (qualifier === "data" || qualifier === "obj" || qualifier === "arr" || qualifier === "bool" || completing)) {
         const firstToken = this.tokens.length;
         let closed = false, empty = false;
         try {
@@ -650,11 +658,11 @@ class HsonScanner {
         }
         if (value === undefined) throw failure;
         operand = { kind: "quoted", raw: value };
-      } else if (this.startsWith("^{formdata:")) {
+      } else if (starts_native_event_operation(this.source, this.index)) {
         let operation;
         let end = valueStart.index;
         try {
-          operation = scan_formdata_operation(this.source, this.index, observer === undefined ? undefined : (_segment, _start, to) => { end = to; });
+          operation = scan_native_event_operation(this.source, this.index, observer === undefined ? undefined : (_segment, _start, to) => { end = to; });
         } catch (cause) {
           if (!completing) return invalid(cause instanceof Error ? cause.message : String(cause), valueStart);
           if (this.source[end] === "}") end++;
@@ -696,7 +704,7 @@ class HsonScanner {
         while (this.index < reference.end) this.consume();
         operand = { kind: "reference", reference };
       }
-      if (namedArgument) (outcome?.args ?? args).push({ name: argument, qualifier, header: at, start: valueStart, end: this.position(), operand });
+      if (namedArgument) (outcome?.args ?? args).push({ name: argument, qualifier, ...(local ? { local: true as const } : {}), header: at, start: valueStart, end: this.position(), operand });
       separated = headerTrivia();
     }
     if (outcome !== undefined) invalid(`Expected a braced local Action reference for ${outcome.name}.`);
@@ -1952,8 +1960,8 @@ class HsonScanner {
 
     while (!this.atEnd() || this.slotHere() !== undefined) {
       if (this.slotHere() !== undefined) {
-        if (kind === "num") {
-          this.fail("Part :num does not accept quoted template interpolation.", this.position(), "HSON_PART_ARGUMENT_INVALID");
+        if (kind === "num" || kind === "bool") {
+          this.fail(`Part :${kind} does not accept quoted template interpolation.`, this.position(), "HSON_PART_ARGUMENT_INVALID");
         }
         const { slot, value } = this.quotedSlot();
         interpolations.push(slot);
@@ -2573,7 +2581,7 @@ class HsonScanner {
         this.tokens.length = 0;
         return this.index;
       }
-      if (this.startsWith("^{formdata:")) return scan_formdata_operation(this.source, start,
+      if (starts_native_event_operation(this.source, this.index)) return scan_native_event_operation(this.source, start,
         observeQuote === undefined ? undefined : (segment, at) => { if (segment === "field") observeQuote(at); })?.reference.end;
       const operand = classifyAttributeOperand(this.source, start, { eventHeader: true });
       if (observeQuote !== undefined) scan_part_reference(this.source, start, false,

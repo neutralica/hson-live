@@ -402,7 +402,7 @@ async function runQueryProviders(workspace: string): Promise<void> {
   const complete = prefix + [
     'const active = Hson.query`<hson:query ?{input}>`;',
     'const slide = Hson.document`<p hson:part data:slide=%{slide} "Active: ?{presentation/activeSlide «id»}"/>`;',
-    'const page = Hson.document`<hson-part at=parts/slide slide:data=?{presentation/activeSlide}/>`;',
+    'const page = Hson.document`<hson-part at=parts/slide :slide:data=?{presentation/activeSlide}/>`;',
     'hsonLiveMap.create({ input: { json: { id: "one" } }, presentation: { queries: { activeSlide: active } }, parts: { parts: { slide: { document: slide } } }, page: { document: page } });',
   ].join("\n").replace(' «id»}"/>', ' «id»}: ^{slide.id}"/>');
   const incomplete = prefix + 'const active = Hson.query`<hso`;';
@@ -426,7 +426,7 @@ async function runQueryProviders(workspace: string): Promise<void> {
     await completion("<hso", "hson:query");
     assert.ok(await replace(prefix + 'const active = Hson.query`<hson:query data:rows=?{input} <pi`;'));
     await completion("<pi", "pick");
-    assert.ok(await replace(complete.replace("slide:data=?{presentation/activeSlide}", 'slide:data="invalid"')));
+    assert.ok(await replace(complete.replace(":slide:data=?{presentation/activeSlide}", ':slide:data="invalid"')));
     await waitFor(() => diagnostics().some(issue => issue.code === 95002 && issue.message.includes('Invalid serialized data for "slide"')),
       "Expected malformed literal Data to retain diagnostic 95002");
     assert.ok(await replace(complete));
@@ -489,9 +489,9 @@ async function runPartCompletions(workspace: string): Promise<void> {
     ['<hson-part lib="components" at=|"he"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
     ['<hson-part lib="co|', 'components', '<hson-part lib="components"'],
     ['<hson-part lib="components" at="\\u0068e|ading"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
-    ['<hson-part lib="components" at="heading" Ti|tle-old="x" content="kept"/>', 'Title-Case', '<hson-part lib="components" at="heading" Title-Case="x" content="kept"/>'],
-    ['<hson-part at="components/structured" pay|load-old="1"/>', 'payload:data', '<hson-part at="components/structured" payload:data="1"/>'],
-    ['<hson-part at="components/structure" con|tent-old="<b/>"/>', 'content:doc', '<hson-part at="components/structure" content:doc="<b/>"/>'],
+    ['<hson-part lib="components" at="heading" Ti|:tle-old:str="x" :content:str="kept"/>', 'Title-Case', '<hson-part lib="components" at="heading" :Title-Case:str="x" :content:str="kept"/>'],
+    ['<hson-part at="components/structured" pay|:load-old:str="1"/>', 'payload:data', '<hson-part at="components/structured" :payload:data="1"/>'],
+    ['<hson-part at="components/structure" con|:tent-old:str="<b/>"/>', 'content:doc', '<hson-part at="components/structure" :content:doc="<b/>"/>'],
     ['<main ${Hson.document`<hson-part lib="components" at="he|"/>`}/>', 'heading', '<main ${Hson.document`<hson-part lib="components" at="heading"/>`}/>'],
   ]) {
     await replace(document, prefix + body.replace("|", "") + suffix);
@@ -511,8 +511,8 @@ async function runPartCompletions(workspace: string): Promise<void> {
       `<main hson:part data:rows=%{rows} <hson-part ${directive}=^{ro|} at=leaf/>/>`, 'rows',
       `<main hson:part data:rows=%{rows} <hson-part ${directive}=^{rows} at=leaf/>/>`,
     ]),
-    ['<main hson:part data:model=%{payload} <hson-part at=leaf one:data=^{mo|}/>/>' , 'model', '<main hson:part data:model=%{payload} <hson-part at=leaf one:data=^{model}/>/>' ],
-    ['<main hson:part doc:nav=%{content} <hson-part at=leaf onload:doc=^{na|}/>/>' , 'nav', '<main hson:part doc:nav=%{content} <hson-part at=leaf onload:doc=^{nav}/>/>' ],
+    ['<main hson:part data:model=%{payload} <hson-part at=leaf :one:data=^{mo|}/>/>' , 'model', '<main hson:part data:model=%{payload} <hson-part at=leaf :one:data=^{model}/>/>' ],
+    ['<main hson:part doc:nav=%{content} <hson-part at=leaf :onload:doc=^{na|}/>/>' , 'nav', '<main hson:part doc:nav=%{content} <hson-part at=leaf :onload:doc=^{nav}/>/>' ],
     ['<h1 title="%{content}" id=%{co|}/>', 'content', '<h1 title="%{content}" id=%{content}/>'],
     [String.raw`<h1 title="%{content}" id="%{\u0063o|}"/>`, 'content', '<h1 title="%{content}" id="%{content}"/>'],
     ['<script src="/app.js" title="%{content}" id="%{co|}"/>', 'content', '<script src="/app.js" title="%{content}" id="%{content}"/>'],
@@ -652,14 +652,14 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     ] : ['owner.actions.define("run", () => {}, {args:{required:true,schema:Args}});']),
   ].join("\r\n");
   for (const domain of ["host", "local"] as const) {
-    const invalid = attachment(domain, 'note:str="🧪" a:num="12"');
+    const invalid = attachment(domain, ':note:str="🧪" :a:num="12"');
     const name = domain + ".ts";
     await write(name, invalid);
     const document = await vscode.workspace.openTextDocument(uri(name));
     const editor = await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false });
     const issues = () => vscode.languages.getDiagnostics(document.uri).filter(issue => issue.source === "hson-schema");
     await waitFor(() => issues().some(issue => /do not match its Schema/.test(issue.message)), domain + " invalid Action argument");
-    assert.deepEqual(issues().map(issue => document.getText(issue.range)), ['a:num="12"']);
+    assert.deepEqual(issues().map(issue => document.getText(issue.range)), [':a:num="12"']);
     assert.deepEqual(issues()[0]?.relatedInformation?.map(info => document.getText(info.location.range)), ['Args', 'event:go']);
     const version = document.version;
     const schemaColumn = schemaEditor.viewColumn;
@@ -679,10 +679,10 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     await waitFor(() => issues().length === 0, domain + " open registry remained neutral");
     await edit(await schemaTab(), schema("string"));
     console.log("ok - " + domain + " Action ranges, required input, open registry, and Schema-driven replacement and withdrawal");
-    const extra = 'extra:str="Label: ^{label}"';
-    const fields = 'a:str="ok" note:str="control" ' + extra;
+    const extra = ':extra:str="Label: ^{label}"';
+    const fields = ':a:str="ok" :note:str="control" ' + extra;
     const eventTab = () => vscode.window.showTextDocument(document, { viewColumn: editor.viewColumn, preview: false });
-    await edit(await eventTab(), attachment(domain, fields, "run", ' label:str=""'));
+    await edit(await eventTab(), attachment(domain, fields, "run", ' :label:str=""'));
     await waitFor(() => issues().some(issue => issue.message.includes("unknown key at extra")), domain + " present extra field in a closed Schema");
     assert.deepEqual(issues().map(issue => document.getText(issue.range)), [extra]);
     const suppliedVersion = document.version;
@@ -703,11 +703,11 @@ async function runEventActionContracts(workspace: string): Promise<void> {
   const member = (name: string, receiver: string) => name + ':{document:Hson.document`<button hson:part '
     + receiver + ' event:' + name + '/>`,events:{' + name + ':shared}}';
   const invoke = (name: string, input = "") => '<hson-part at=cards/' + name + input + '/>';
-  const probe = 'probe:str="checked"';
+  const probe = ':probe:str="checked"';
   const reused = (shape: string, operand: string, parts: readonly string[], calls: string) => [
     'import { Hson, hsonLiveMap } from "hson-live"; declare const unknownValue: string;',
     'const Args = Hson.schema`<hson:schema:data <object <\'a\' <string> \'probe\' <boolean>' + shape + '>>>`;',
-    'const shared = Hson.event`<hson:event on:click a:str="ok" ' + probe + ' ' + operand + ' {local:save}>`;',
+    'const shared = Hson.event`<hson:event on:click :a:str="ok" ' + probe + ' ' + operand + ' {local:save}>`;',
     'const owner = hsonLiveMap.create({cards:{parts:{' + parts.join(",") + '}},page:{document:Hson.document`<main ' + calls + '/>`}});',
     'owner.actions.define("save", () => {}, {args:{required:true,schema:Args}});',
   ].join("\n");
@@ -728,9 +728,9 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     }
     console.log("ok - Action " + name + ": " + JSON.stringify(attachments));
   };
-  const interpolation = 'extra:str="Label: ^{label}"';
+  const interpolation = ':extra:str="Label: ^{label}"';
   const left = member("left", 'str:label=%{caption?}'), right = member("right", 'str:label=%{caption?}');
-  const supplied = ' caption:str="Ready"';
+  const supplied = ' :caption:str="Ready"';
   for (const [order, parts] of [["forward", [left, right]], ["reverse", [right, left]]] as const) {
     await check("shared-" + order, reused("", interpolation, parts, invoke("left") + invoke("right", supplied).repeat(2)),
       interpolation, ["event:right"], /unknown key at extra/);
@@ -738,14 +738,14 @@ async function runEventActionContracts(workspace: string): Promise<void> {
   await check("shared-both-invalid", reused("", interpolation, [left, right], invoke("left", supplied) + invoke("right", supplied)),
     interpolation, ["event:left", "event:right"], /unknown key at extra/);
 
-  const path = "extra:data=^{model.label?}";
+  const path = ":extra:data=^{model.label?}";
   const model = [member("data", 'data:model=%{record?}')];
   const number = " 'extra' optional <number>", nullable = " 'extra' optional <union [<number>, <null>]>";
   for (const [name, shape, value, expected] of [
     ["null-for-number", number, '<label null>', ["event:data"]],
     ["absent-member", number, '<>', []], ["valid-number", number, '<label 7>', []],
     ["null-for-nullable", nullable, '<label null>', []], ["unknown-member", number, '${unknownValue}', []],
-  ] as const) await check(name, reused(shape, path, model, invoke("data", ' record:data="' + value + '"')),
+  ] as const) await check(name, reused(shape, path, model, invoke("data", ' :record:data="' + value + '"')),
     path, expected, /expected number; received null/);
 
   const informational = [
@@ -753,7 +753,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     'const map = hsonLiveMap.create({',
     '  pos: { hson: "<x ?{page/move «x»} y ?{page/move «y»}>" },',
     '  page: { document: "<main/>", events: {',
-    '    move: "<hson:event on:pointer:move window x:num=^{pointer.clientX} y:num=^{pointer.clientY}>"',
+    '    move: "<hson:event on:pointer:move window :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>"',
     '  } }',
     '});',
   ].join("\n");
@@ -789,7 +789,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await write(fallback, substitute);
   await write(bridge, genuine);
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\r\nimport { Hson as E } from "hson-live/hson";\r\n'
-    + 'export const go = E.event`<hson:event on:pointer:d \n  note:str="é🧪" x:num=^{pointer.clientXx} selection:data=^{row.label} {local:deck.move}>`;\r\n';
+    + 'export const go = E.event`<hson:event on:pointer:d \n  :note:str="é🧪" :x:num=^{pointer.clientXx} :selection:data=^{row.label} {local:deck.move}>`;\r\n';
   const attachment = 'hsonLiveMap.create({ bits: { parts: { card: { document: '
     + 'Hson.document`<button hson:part data:row=%{rows} event:go/>`, events: {go} } } } });';
   await write(uri, prefix + attachment);
@@ -864,7 +864,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await waitFor(() => hsonIssues().length === 0, "Event syntax diagnostics did not clear");
   const definitions = (offset: number) => vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>(
     "vscode.executeDefinitionProvider", uri, document.positionAt(offset));
-  const partDefinition = async () => (await definitions(offsetAfter("selection:data=^{")))?.some(definition => {
+  const partDefinition = async () => (await definitions(offsetAfter(":selection:data=^{")))?.some(definition => {
     const range = "targetUri" in definition ? definition.targetSelectionRange ?? definition.targetRange : definition.range;
     const target = "targetUri" in definition ? definition.targetUri : definition.uri;
     return target.toString() === uri.toString() && document.offsetAt(range.start) === offsetAfter("data:row") - "row".length;
@@ -950,7 +950,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     console.log("ok - rendered Event Appearance honors identical and low-contrast overrides");
   }
 
-  const rawOperation = '<hson:event on:formdata field:str=^{formdata:ge} {host:save}>';
+  const rawOperation = '<hson:event on:formdata :field:str=^{formdata:ge} {host:save}>';
   const line = 'const form = Hson.event`' + rawOperation + '`;';
   assert.equal(await editor.edit(edit => edit.insert(document.positionAt(document.getText().length), '\r\n' + line)), true);
   const operationAt = offsetAfter("formdata:ge");
@@ -1035,10 +1035,10 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
       await settings.update("semanticHighlighting.enabled", previousHighlighting, vscode.ConfigurationTarget.Workspace);
     }
   }
-  const quoted = '<hson:event on:click x:bool="';
-  const withEscapes = '<hson:event on:click\r\n note:str="🧪\\\"ok" x:bool="';
+  const quoted = '<hson:event on:click :x:bool="';
+  const withEscapes = '<hson:event on:click\r\n :note:str="🧪\\\"ok" :x:bool="';
   for (const [body, tail, hasQuote] of [
-    [quoted, ' once {local:go}>', false], [quoted, ' n:num="7" {local:go}>', false],
+    [quoted, ' once {local:go}>', false], [quoted, ' :n:num="7" {local:go}>', false],
     [withEscapes, ' window capture {local:go}>', false], [withEscapes, '" once {local:go}>', true],
   ] as const) {
     const before = editPrefix + body;
@@ -1063,8 +1063,8 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await waitFor(() => hsonIssues().length === 0, "Inserted listener option invalidated the Event");
   console.log("ok - Event suggestion acceptance preserves Boolean neighbors, once, CRLF, escaped quotes and the caret");
 
-  const recovery = editPrefix + '// 🧪\r\n<hson:event on:key:up broken:bool="tr';
-  const surviving = ' native:bool=^{key.repeat} once window {local:go}>';
+  const recovery = editPrefix + '// 🧪\r\n<hson:event on:key:up :broken:bool="tr';
+  const surviving = ' :native:bool=^{key.repeat} once window {local:go}>';
   const partial = recovery + surviving + editSuffix;
   await setSource(partial);
   await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_UNTERMINATED"), "Recovery must preserve the strict quote error");
@@ -1083,7 +1083,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await waitFor(() => hsonIssues().length === 0, "Boolean quote correction must pass strict admission");
   if (rendered) await waitFor(recoveredRoles, "Event suffix roles after Boolean correction");
 
-  const ambiguous = recovery + ' once\r\n native:bool=^{key.repeat} window>">' + editSuffix;
+  const ambiguous = recovery + ' once\r\n :native:bool=^{key.repeat} window>">' + editSuffix;
   await setSource(ambiguous);
   await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_CONTROL_UNESCAPED"), "Ambiguous multiline Boolean must retain its strict quote error");
   assert.ok(!(await labels(ambiguous.indexOf("repeat") + 2)).some(item => name(item) === "key.repeat"));
@@ -1094,12 +1094,12 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     assert.notEqual(roles.get(ambiguous.indexOf("once"))?.type, "hsonEventOption");
   }
 
-  const quotedSuffix = '\r\n // keep "quoted" 🧭\r\n native:bool=^{key["repeat"]} note:str=" a 🧪" once window {local:go}>';
+  const quotedSuffix = '\r\n // keep "quoted" 🧭\r\n :native:bool=^{key.repeat} :note:str=" a 🧪" once window {local:go}>';
   const quotedDraft = recovery + quotedSuffix + editSuffix;
   await setSource(quotedDraft);
   await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_CONTROL_UNESCAPED"), "Expected strict diagnostic before repair");
   await waitFor(async () => (await labels(quotedDraft.indexOf("repeat") + 2)).some(item => name(item) === "key.repeat"),
-    "Expected bracket lookup after a damaged Boolean");
+    "Expected native dot lookup after a damaged Boolean");
   if (rendered) await waitFor(async () => {
     const roles = await semantic();
     return roles.get(quotedDraft.indexOf("repeat"))?.type === "hsonEventNativeProperty"
@@ -1109,7 +1109,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   assert.deepEqual(await replacement(recovery.length, "true"), [recovery.length - 2, recovery.length]);
   await accept(recovery.length, "true", recovery + 'ue"' + quotedSuffix + editSuffix, recovery.length + 3);
   await waitFor(() => hsonIssues().length === 0, "Quoted suffix must pass strict admission after repair");
-  const unclosed = recovery + ' once note:str=" a 🧪 window>' + editSuffix;
+  const unclosed = recovery + ' once :note:str=" a 🧪 window>' + editSuffix;
   await setSource(unclosed);
   await waitFor(() => hsonIssues().length > 0, "Expected strict diagnostic for the ambiguous suffix");
   assert.ok(!(await labels(recovery.length)).some(item => name(item) === "true"));
@@ -1129,8 +1129,8 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
       && roles.get(closed.indexOf("once"))?.type !== "hsonEventOption";
   }, "Closed invalid Boolean lost its lexical ownership");
 
-  const adjacentPrefix = recovery.replace('broken:bool="tr', 'broken:bool="fa');
-  const adjacent = adjacentPrefix + ' capture //"junk\r\n lookup:bool=^{key.repeat} {local:go}>' + editSuffix;
+  const adjacentPrefix = recovery.replace(':broken:bool="tr', ':broken:bool="fa');
+  const adjacent = adjacentPrefix + ' capture //"junk\r\n :lookup:bool=^{key.repeat} {local:go}>' + editSuffix;
   await setSource(adjacent);
   await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_EVENT_DECLARATION_INVALID"), "Missing separator error after the closed quote");
   assert.ok(!(await labels(adjacentPrefix.length)).some(item => name(item) === "false"));
@@ -1142,7 +1142,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
       && roles.get(adjacent.indexOf('//"junk'))?.type !== "hsonEventComment";
   }, "Adjacent malformed syntax changed a closed operand's roles");
 
-  const boundedLookup = ' lookup:bool=^{key["repeat"]} bogus>';
+  const boundedLookup = ' :lookup:bool=^{key.repeat} bogus>';
   const unknown = adjacentPrefix + boundedLookup + editSuffix;
   await setSource(unknown);
   await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_EVENT_DECLARATION_INVALID"), "Missing malformed Event diagnostic");
@@ -1157,7 +1157,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   if (rendered) await waitFor(async () => (await semantic()).get(lookupAt + 4)?.type === "hsonEventNativeProperty", "The exact edit lost native property coloring");
   console.log("ok - closed Event quotes and recovered lookups retain ownership in the widget and Semantic Tokens");
 
-  const laterError = '\r\n lookup:bool=^{key["repeat"]} once\r\n note:str="unfinished window>';
+  const laterError = '\r\n :lookup:bool=^{key.repeat} once\r\n :note:str="unfinished window>';
   const incremental = recovery + laterError + editSuffix;
   await setSource(incremental);
   await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_CONTROL_UNESCAPED"), "Missing first strict string diagnostic");
@@ -1179,8 +1179,8 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     ['"tr\n capture bogus "', "HSON_STRING_CONTROL_UNESCAPED"],
     [String.raw`"tr \z \"capture\" 🧪"`, "invalid-json-escape"],
   ] as const) {
-    const prefix = editPrefix + '<hson:event on:key:up bad:bool=' + value;
-    await setSource(prefix + ' lookup:bool=^{key.repeatx} window {local:go}>' + editSuffix);
+    const prefix = editPrefix + '<hson:event on:key:up :bad:bool=' + value;
+    await setSource(prefix + ' :lookup:bool=^{key.repeatx} window {local:go}>' + editSuffix);
     const source = document.getText();
     await waitFor(() => hsonIssues().some(issue => issue.code === code), "Expected strict malformed quote diagnostic");
     assert.ok(!(await labels(source.indexOf('"tr') + 3)).some(item => name(item) === "true"));
@@ -1199,8 +1199,8 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   console.log("ok - closed malformed Event strings preserve strict diagnostics, highlighting and exact lookup edits");
 
   for (const newline of ["\n", "\r\n"]) {
-    const body = '<hson:event on:key:up a:bool="tr' + newline
-      + ' capture b:str=" // " 🧪' + newline + ' x:bool=^{key.repeatx} {local:go}>';
+    const body = '<hson:event on:key:up :a:bool="tr' + newline
+      + ' capture :b:str=" // " 🧪' + newline + ' :x:bool=^{key.repeatx} {local:go}>';
     await setSource(editPrefix + body + editSuffix);
     const source = document.getText();
     const word = source.indexOf('"tr') + 3;
@@ -1219,14 +1219,14 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_CONTROL_UNESCAPED"), "Lookup edit changed the strict quote diagnostic");
     // Make only the damaged string legal to inspect the Event's established meaning.
     const repaired = applied.slice(editPrefix.length, -editSuffix.length)
-      .replace(/a:bool="tr\r?\n/, 'a:str="tr\\n');
+      .replace(/:a:bool="tr\r?\n/, ':a:str="tr\\n');
     const event = parse_authored_event(repaired);
     assert.equal(event.listener.capture, false);
     assert.deepEqual(event.args.map(argument => argument.name), ["a", "x"]);
   }
   console.log("ok - Event widget preserves closed string ownership with an apparent following quoted argument");
 
-  const earlier = editPrefix + '<hson:event on:cli text:str="unclosed' + editSuffix;
+  const earlier = editPrefix + '<hson:event on:cli :text:str="unclosed' + editSuffix;
   const selector = earlier.indexOf("on:cli");
   await setSource(earlier);
   await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_UNTERMINATED"), "Expected strict incomplete string diagnostic");
@@ -1237,10 +1237,10 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_UNTERMINATED"), "Selector edit changed the incomplete suffix");
   console.log("ok - Event selector completion applies before an incomplete string without changing the suffix");
 
-  const missingOperand = editPrefix + '<hson:event on:key:up broken:bool=';
+  const missingOperand = editPrefix + '<hson:event on:key:up :broken:bool=';
   for (const [tail, label] of [
     [' once window {local:go}>', "{true}"],
-    [' // keep 🧪\r\n native:bool=^{key.repeat} once window {local:go}>', '"true"'],
+    [' // keep 🧪\r\n :native:bool=^{key.repeat} once window {local:go}>', '"true"'],
   ] as const) {
     const at = missingOperand.length;
     await setSource(missingOperand + tail + editSuffix);
@@ -1285,7 +1285,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   for (const [body, code, eventHead] of [
     ["<hson:ev", "HSON_DECLARATIVE_NAME_INCOMPLETE", true],
     ["<hson:event on:click {local:go}>", undefined, true],
-    ["<hson:event on:click {local:go} ok message:str=\"Saved\" {local:show}>", undefined, true],
+    ["<hson:event on:click {local:go} ok :message:str=\"Saved\" {local:show}>", undefined, true],
     ["<hson:event on:click {local:go} fail {host:show}>", "HSON_EVENT_DECLARATION_INVALID", true],
     ['<h title="ok"/>', "HSON_DECLARATIVE_ROOT_REQUIRED", false],
     ['<h title="ok" "nested"> // trailing', "HSON_DECLARATIVE_ROOT_REQUIRED", false],
@@ -1361,7 +1361,7 @@ async function runPartDiagnosticPublication(workspace: string, stem: string): Pr
   const scopeText = (names: string[]) => 'export const doc="<button hson:part '
     + names.map(name => 'data:' + name + '=%{entries}').join(" ") + ' event:go/>";';
   await write(path("scope.ts"), scopeText(["entry", "row"]));
-  await write(path(stem + ".ts"), 'export const ev="<hson:event on:click a:data=^{entry.title} b:data=^{row.title} {local:go}>";');
+  await write(path(stem + ".ts"), 'export const ev="<hson:event on:click :a:data=^{entry.title} :b:data=^{row.title} {local:go}>";');
   await write(path("app.ts"), 'import {hsonLiveMap as maps} from "hson-live"; import {ev} from "./' + stem + '.js"; import {doc} from "./scope.js";'
     + 'maps.create({assets:{parts:{panel:{document:doc,events:{go:ev}}}}});');
   const scope = await vscode.workspace.openTextDocument(path("scope.ts"));
@@ -1839,7 +1839,7 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
   await check("Unrelated data tag keeps native backticks", "structural-keys.ts", 'const x = other.data|;', [
     ["`", 'const x = other.data`|`;'],
   ]);
-  const eventHead = prefix + 'const event = Hson.event`<hson:event on:click args:data=';
+  const eventHead = prefix + 'const event = Hson.event`<hson:event on:click :args:data=';
   await check("Incomplete Event brace opener", "structural-keys.ts", eventHead + '|>', [
     ["{", eventHead + '{|}>'],
   ]);
@@ -1851,18 +1851,18 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
   await check("Complete Event header", "structural-keys.ts", declaration + ' |once {local:go}>`;', [
     [enter, declaration + ' \n  |once {local:go}>`;'],
   ]);
-  await check("Complete Event nested Data operand", "structural-keys.ts", declaration + ' payload:data={<list |[1,2]>} {local:go}>`;', [
-    [enter, declaration + ' payload:data={<list \n            |[1,2]>} {local:go}>`;'],
+  await check("Complete Event nested Data operand", "structural-keys.ts", declaration + ' :payload:data={<list |[1,2]>} {local:go}>`;', [
+    [enter, declaration + ' :payload:data={<list \n            |[1,2]>} {local:go}>`;'],
   ], { insertSpaces: true, tabSize: 4 });
   await check("Incomplete Event with malformed Hson and TypeScript nearby", "structural-keys.ts",
-    'const broken = ;\n' + declaration + '\n  payload:data={<bad «1] items |>}>`;', [
-      [enter, 'const broken = ;\n' + declaration + '\n  payload:data={<bad «1] items \n      |\n    >}>`;'],
+    'const broken = ;\n' + declaration + '\n  :payload:data={<bad «1] items |>}>`;', [
+      [enter, 'const broken = ;\n' + declaration + '\n  :payload:data={<bad «1] items \n      |\n    >}>`;'],
     ]);
   await check("Multiline Event declaration closer", "structural-keys.ts", declaration + ' {local:go}\n  |', [
     [">", declaration + ' {local:go}\n>|'],
   ]);
-  await check("Complete Event Boolean operand", "structural-keys.ts", declaration + ' flag:bool={|true} {local:go}>`;', [
-    [enter, declaration + ' flag:bool={\n    |true} {local:go}>`;'],
+  await check("Complete Event Boolean operand", "structural-keys.ts", declaration + ' :flag:bool={|true} {local:go}>`;', [
+    [enter, declaration + ' :flag:bool={\n    |true} {local:go}>`;'],
   ]);
   await check("Incomplete Event array operand closer", "structural-keys.ts", declaration + '\n\tvalues:arr={|', [
     [enter, declaration + '\n\tvalues:arr={\n\t\t|'],

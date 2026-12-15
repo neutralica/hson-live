@@ -40,14 +40,14 @@ export async function checkStandardEventCoverage({ graft }) {
     check(missingArgumentRejected, "An origin-only selector deferred standalone literal argument admission.");
 
     listen(from, "gain", "on:focus:gain",
-      "origin:str=^{focus.target.id} attached:str=^{focus.currentTarget.id} detail:num=^{focus.detail} trusted:bool=^{focus.isTrusted}");
+      ":origin:str=^{focus.target.id} :attached:str=^{focus.currentTarget.id} :detail:num=^{focus.detail} :trusted:bool=^{focus.isTrusted}");
     listen(owner, "capture", "on:focus:gain capture",
-      "origin:str=^{focus.target.id} attached:str=^{focus.currentTarget.id} phase:num=^{focus.eventPhase}");
+      ":origin:str=^{focus.target.id} :attached:str=^{focus.currentTarget.id} :phase:num=^{focus.eventPhase}");
     listen(owner, "nonbubble", "on:focus:gain", "");
     listen(owner, "bubble", "on:focus:in",
-      "origin:str=^{focus.target.id} attached:str=^{focus.currentTarget.id} related:str=^{focus.relatedTarget.id} bubbles:bool=^{focus.bubbles}");
-    listen(next, "loss", "on:focus:loss", "related:str=^{focus.relatedTarget.id}");
-    listen(owner, "out", "on:focus:out", "origin:str=^{focus.target.id}");
+      ":origin:str=^{focus.target.id} :attached:str=^{focus.currentTarget.id} :related:str=^{focus.relatedTarget.id} :bubbles:bool=^{focus.bubbles}");
+    listen(next, "loss", "on:focus:loss", ":related:str=^{focus.relatedTarget.id}");
+    listen(owner, "out", "on:focus:out", ":origin:str=^{focus.target.id}");
     fromNative.focus();
     same(values("gain"), { origin: "from", attached: "from", detail: 0, trusted: true }, "trusted direct focus");
     same(values("capture"), { origin: "from", attached: "owner", phase: 1 }, "capturing focus");
@@ -76,8 +76,8 @@ export async function checkStandardEventCoverage({ graft }) {
     check(shadow.activeElement === internal, "The fixture did not focus the shadow child.");
 
     listen(owner, "media", "on:media:error capture once",
-      "source:str=^{media.target.id} ready:num=^{media.target.readyState}");
-    listen(owner, "resource", "on:resource:error capture", "source:str=^{resource.target.id}");
+      ":source:str=^{media.target.id} :ready:num=^{media.target.readyState}");
+    listen(owner, "resource", "on:resource:error capture", ":source:str=^{resource.target.id}");
     const image = section.querySelector("img"), video = section.querySelector("video");
     const failedImage = new Promise(resolve => image.addEventListener("error", resolve, { once: true }));
     image.src = "/radio";
@@ -91,7 +91,7 @@ export async function checkStandardEventCoverage({ graft }) {
     video.dispatchEvent(new Event("error"));
     same(rows("media").length, 1, "qualified once delivered again");
 
-    listen(owner, "input", "on:input", "kind:str=^{input.inputType} data:data=^{input.data} value:str=^{input.target.value}");
+    listen(owner, "input", "on:input", ":kind:str=^{input.inputType} :data:data=^{input.data} :value:str=^{input.target.value}");
     nextNative.value = "x";
     const editing = new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward", data: null });
     Object.defineProperty(editing, "data", { value: "shadowed" });
@@ -101,9 +101,9 @@ export async function checkStandardEventCoverage({ graft }) {
     same(rows("input").length, 1, "plain input Event supplied InputEvent fields");
 
     listen(owner, "selection", "on:selection:control:change",
-      "offset:data=^{selection.target.selectionEnd}");
+      ":offset:data=^{selection.target.selectionEnd}");
     listen(owner, "documentSelection", "on:selection:document:change",
-      "type:str=^{selection.type}");
+      ":type:str=^{selection.type}");
     // Synchronous controlled dispatch makes the negative same-name case deterministic
     // on engines which deliver the native control notification asynchronously.
     nextNative.setSelectionRange(0, 1);
@@ -115,7 +115,7 @@ export async function checkStandardEventCoverage({ graft }) {
 
     const email = section.querySelector("#email");
     listen(tree.find.must.byId("email"), "selectNull", "on:selection:control:select",
-      "offset:data=^{selection.target.selectionStart} trusted:bool=^{selection.isTrusted}");
+      ":offset:data=^{selection.target.selectionStart} :trusted:bool=^{selection.isTrusted}");
     const nativeSelect = new Promise(resolve => email.addEventListener("select", event => resolve(event.isTrusted), { once: true }));
     email.select();
     const trustedSelection = await Promise.race([nativeSelect, new Promise(resolve => setTimeout(() => resolve(false), 750))]);
@@ -126,15 +126,108 @@ export async function checkStandardEventCoverage({ graft }) {
     }
 
     listen(owner, "wheel", "on:wheel",
-      "horizontal:num=^{wheel.deltaX} mode:num=^{wheel.deltaMode} shift:bool=^{wheel.shiftKey} detail:num=^{wheel.detail}");
+      ":horizontal:num=^{wheel.deltaX} :mode:num=^{wheel.deltaMode} :shift:bool=^{wheel.shiftKey} :detail:num=^{wheel.detail}");
     nextNative.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaX: -3.5, deltaMode: 1, shiftKey: true, detail: 2 }));
     same(values("wheel"), { horizontal: -3.5, mode: 1, shift: true, detail: 2 }, "wheel units and inherited reads");
 
     const supportsContentVisibility = typeof ContentVisibilityAutoStateChangeEvent === "function";
     if (supportsContentVisibility) {
-      listen(owner, "content", "on:visibility:content:auto:change", "skipped:bool=^{visibility.skipped}");
+      listen(owner, "content", "on:visibility:content:auto:change", ":skipped:bool=^{visibility.skipped}");
       section.dispatchEvent(new ContentVisibilityAutoStateChangeEvent("contentvisibilityautostatechange", { skipped: true }));
       same(values("content"), { skipped: true }, "CSS content visibility state");
+    }
+
+    listen(owner, "custom", 'on="deck:selection"',
+      'obj:selection=^{event.detail} arr:slides=^{selection.slides} :label:str=^{slides.0.title} :empty:str=^{selection.empty} :missing:data=^{slides.1?}');
+    listen(owner, "differentName", 'on="deck-selection"', ':label:str=^{event.detail.title}');
+    section.dispatchEvent(new CustomEvent("deck:selection", { detail: { slides: [{ title: "first slide" }], empty: "" } }));
+    section.dispatchEvent(new CustomEvent("deck-selection", { detail: { title: "distinct" } }));
+    same(values("custom"), { label: "first slide", empty: "" }, "custom detail and local Data traversal");
+    same(values("differentName"), { label: "distinct" }, "custom names remain exact");
+    section.dispatchEvent(new Event("deck:selection"));
+    check(failures.some(message => message?.includes("native CustomEvent")), "CustomEvent interface was not qualified.");
+    same(rows("custom").length, 1, "plain Event supplied custom Data");
+
+    listen(owner, "optionalFocus", "on:focus:in", ":related:str=^{focus.relatedTarget.id?}");
+    nextNative.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: null }));
+    same(values("optionalFocus"), {}, "legitimately absent Focus relationship");
+    nextNative.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: fromNative }));
+    same(values("optionalFocus"), { related: "from" }, "optional Focus relationship present");
+
+    const select = document.createElement("select");
+    select.innerHTML = '<option value="select-me" selected>Selected</option>';
+    section.append(select);
+    listen(owner, "option", "on:change",
+      ":first:str=^{change.target.selectedOptions.0.value} :missing:str=^{change.target.selectedOptions.4294967296.value?}");
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    same(values("option"), { first: "select-me" }, "native indexed option and safe integer beyond Web IDL range");
+
+    const form = document.createElement("form");
+    const control = document.createElement("input");
+    control.id = "form-control";
+    form.append(control);
+    section.append(form);
+    listen(owner, "controls", "on:reset", ":size:num=^{reset.target.elements.length} :id:str=^{reset.target.elements.0.id}");
+    form.dispatchEvent(new Event("reset", { bubbles: true }));
+    same(values("controls"), { size: 1, id: "form-control" }, "native indexed form control");
+
+    const selection = document.getSelection();
+    const text = document.createTextNode("selection text");
+    section.append(text);
+    const range = document.createRange();
+    range.setStart(text, 2);
+    range.setEnd(text, 4);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    listen(owner, "ranges", "on:selection:document:change",
+      ":start:num=^{selection.target.selection.ranges.0.startOffset} :node:str=^{selection.target.selection.anchorNode.nodeName}");
+    document.dispatchEvent(new Event("selectionchange"));
+    same(values("ranges"), { start: 2, node: "#text" }, "native Selection and Range endpoints");
+    selection.removeAllRanges();
+
+    const track = video.addTextTrack("captions", "Demo captions", "en");
+    listen(owner, "track", "on:media:time:update capture",
+      ":label:str=^{media.target.textTracks.0.label} :empty:num=^{media.target.buffered.0.start?}");
+    video.dispatchEvent(new Event("timeupdate"));
+    same(values("track"), { label: track.label }, "native text track and empty TimeRanges");
+
+    const structuredSupport = { touch: false, clipboard: false, pointer: false, files: false };
+    if (typeof Touch === "function" && typeof TouchEvent === "function") {
+      const touch = new Touch({ identifier: 1, target: nextNative, clientX: 12.5 });
+      listen(owner, "touch", "on:touch:start", ":x:num=^{touch.changedTouches.0.clientX} :missing:num=^{touch.changedTouches.1.clientX?}");
+      nextNative.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, changedTouches: [touch] }));
+      same(values("touch"), { x: 12.5 }, "native indexed TouchList");
+      structuredSupport.touch = true;
+    }
+
+    if (typeof DataTransfer === "function" && typeof ClipboardEvent === "function") {
+      const data = new DataTransfer();
+      data.setData("text/plain", "");
+      listen(owner, "clipboard", "on:clipboard:paste", ':type:str=^{clipboard.clipboardData.types.0} :text:str=^{clipboard:getData("text/plain")}');
+      const paste = new ClipboardEvent("paste", { bubbles: true, clipboardData: data });
+      if (paste.clipboardData === data) {
+        nextNative.dispatchEvent(paste);
+        same(values("clipboard"), { type: "text/plain", text: "" }, "readable Clipboard with empty text");
+        structuredSupport.clipboard = true;
+      }
+      if (typeof DragEvent === "function" && typeof File === "function") {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(["content"], "demo.txt", { type: "text/plain" }));
+        const drop = new DragEvent("drop", { bubbles: true, dataTransfer: transfer });
+        if (drop.dataTransfer === transfer && transfer.files.length === 1) {
+          listen(owner, "files", "on:drag:drop", ":kind:str=^{drag.dataTransfer.items.0.kind} :name:str=^{drag.dataTransfer.files.0.name}");
+          nextNative.dispatchEvent(drop);
+          same(values("files"), { kind: "file", name: "demo.txt" }, `native transfer Item and File metadata ${JSON.stringify(failures)}`);
+          structuredSupport.files = true;
+        }
+      }
+    }
+
+    if (typeof PointerEvent.prototype.getCoalescedEvents === "function") {
+      listen(owner, "pointerSamples", "on:pointer:move", ":sample:num=^{pointer.coalescedEvents.0.clientX?}");
+      nextNative.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+      same(values("pointerSamples"), {}, "native empty coalesced PointerEvent collection");
+      structuredSupport.pointer = true;
     }
 
     const focused = rows("gain").length;
@@ -152,7 +245,7 @@ export async function checkStandardEventCoverage({ graft }) {
       const inFrame = graft(doc.querySelector("main"), { unsafe: false });
       const measurements = [];
       inFrame.actions.define("resize", (_, data) => measurements.push(data.materialize().width));
-      const resize = inFrame.listen.event('<hson:event on:viewport:resize width:num=^{viewport.currentTarget.innerWidth} {local:resize}>');
+      const resize = inFrame.listen.event('<hson:event on:viewport:resize :width:num=^{viewport.currentTarget.innerWidth} {local:resize}>');
       try {
         win.dispatchEvent(new win.UIEvent("resize"));
         window.dispatchEvent(new UIEvent("resize"));
@@ -172,8 +265,8 @@ export async function checkStandardEventCoverage({ graft }) {
         view.addEventListener("page" + phase, event => {
           nativeTransitions.push([phase, event.isTrusted, event.target === view.document, event.target === view]);
         }, { once: true });
-        frameSubs.push(frameTree.listen.event(`<hson:event on:page:${phase} trusted:bool=^{page.isTrusted}
-          persisted:bool=^{page.persisted} state:str=^{page.target.readyState} {local:${phase}}>`));
+        frameSubs.push(frameTree.listen.event(`<hson:event on:page:${phase} :trusted:bool=^{page.isTrusted}
+          :persisted:bool=^{page.persisted} :state:str=^{page.target.readyState} {local:${phase}}>`));
       }
     };
     const navigate = source => new Promise(resolve => {
@@ -207,7 +300,7 @@ export async function checkStandardEventCoverage({ graft }) {
     nextNative.focus();
     fromNative.focus();
     same(observed.length, seen, "Disposed listener delivered another occurrence.");
-    return { observations: observed.length, nativeFailures: failures, trustedFocus: true, trustedResourceAndMediaErrors: true, supportsContentVisibility, nativeTransitions, pageTransitions, trustedSelection };
+    return { observations: observed.length, nativeFailures: failures, trustedFocus: true, trustedResourceAndMediaErrors: true, supportsContentVisibility, nativeTransitions, pageTransitions, trustedSelection, structuredSupport };
   } finally {
     for (const sub of subscriptions) sub.off();
     window.removeEventListener("error", catchFailure);

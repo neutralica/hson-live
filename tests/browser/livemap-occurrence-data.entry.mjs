@@ -15,8 +15,8 @@ function refused(fn,re) {
 const point=`<x ?{page/move «x»}
  y ?{page/move «y»}>`;
 const move=`<hson:event on:pointer:move window passive throttle="16"
-  x:num=^{pointer.clientX}
-  y:num=^{pointer.clientY}>`;
+  :x:num=^{pointer.clientX}
+  :y:num=^{pointer.clientY}>`;
 const readout='<output hson:part <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>';
 const pointer=()=>({
   pos:{hson:point},

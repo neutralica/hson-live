@@ -118,14 +118,14 @@ await test("Editor grammar", async () => {
     assert.deepEqual(actual.find(token => token.text === 'next')?.scopes, ['source.hson', 'entity.other.attribute-name.hson']);
     assert.deepEqual(actual.filter(token => token.line === 1), (await tokenize('source.hson', '<b/>')).map(token => ({ ...token, line: 1 })));
   }
-  for (const source of ['<p "@:literal @012345678"/>', '// @:comment @012345678', '<p "%{d[\\"@:key\\"]} ^{d[\\"@012345678\\"]} ${value}"/>']) {
+  for (const source of ['<p "@:literal @012345678"/>', '// @:comment @012345678', '<p "%{d.\\"@:key\\"} ^{d.\\"@012345678\\"} ${value}"/>']) {
     assert.ok(!(await tokenize('source.hson', source)).some(token => token.scopes.includes('constant.other.identity.hson')), source);
   }
   for (const value of ['@01234567', '@0123456789', '@iiiiiiiii']) {
     assert.ok(!hasScope(await tokenize('source.hson', `<p ${value}/>`), 'constant.other.quid.hson'), value);
   }
 
-  const header = await tokenize('source.hson', '<button model:data="one" data:model="two" part:optional="true" disabled/>\n<next part:optional/>');
+  const header = await tokenize('source.hson', '<button :model:data="one" data:model="two" part:optional="true" disabled/>\n<next part:optional/>');
   for (const [name, scope] of [['button', 'entity.name.type.hson'], ['model:data', 'entity.other.attribute-name.sending.hson'],
     ['data:model', 'entity.other.attribute-name.receiving.hson'], ['part:optional', 'keyword.other.directive.hson'],
     ['disabled', 'constant.language.flag.hson']]) assert.ok(has(header, name, scope), name);
@@ -168,7 +168,7 @@ await test("Editor grammar", async () => {
     assert.deepEqual(assigned.find(token => token.text === 'disabled')?.scopes, ['source.hson', 'constant.language.flag.hson']);
   }
   for (const trivia of ['\n', '\r\n  ', '\n\n\t']) {
-    for (const value of ['"done"', 'plain', String.raw`"^{d[\"odd}key\"]} after"`]) {
+    for (const value of ['"done"', 'plain', String.raw`"^{d.\"odd}key\"]} after"`]) {
       const source = `<item true-flag data:model${trivia}=\n  ${value} disabled next="kept"/>\n<next enabled/>`;
       const actual = await tokenize('source.hson', source);
       // A prior-line name remains provisionally a flag: TextMate cannot look
@@ -196,7 +196,7 @@ await test("Editor grammar", async () => {
       assert.ok(has(actual, name, trivia.includes('\n') ? 'constant.language.flag.hson' : 'entity.other.attribute-name.hson'), source);
     }
   }
-  const consecutive = '<item true\n="one" false\n=two null\n="three" key:data="four" true-flag false.key null:flag/> <next enabled/>';
+  const consecutive = '<item true\n="one" false\n=two null\n="three" :key:data="four" true-flag false.key null:flag/> <next enabled/>';
   const ordinaryConsecutive = await tokenize('source.hson', consecutive.replaceAll('\n', ' '));
   assert.deepEqual((await tokenize('source.hson', consecutive)).filter(token => token.text.trim()).map(({ text, scopes }) => ({ text, scopes })),
     ordinaryConsecutive.filter(token => token.text.trim()).map(({ text, scopes }) => ({ text,
@@ -613,7 +613,7 @@ await test("Editor grammar", async () => {
 
   const referenceExample = `<div class="column" hson:part part:optional
   data:blocks=%{someBlocks}
-  <hson-part for:each=^{blocks} at=^{each.kind} block:data=^{each}/>
+  <hson-part for:each=^{blocks} at=^{each.kind} :block:data=^{each}/>
 />`;
   for (const scope of ['source.hson', 'text.html.markdown']) {
     for (const quoted of [false, true]) {
@@ -659,13 +659,13 @@ await test("Editor grammar", async () => {
     assert.ok(has(escaped, '\\"', 'constant.character.escape.hson'));
     assert.ok(has(escaped, '\\u002e', 'constant.character.escape.hson'));
     for (const body of ['<div lib="components" at="foo"/>', '<hson-part-other lib=components at=foo/>',
-      '<hson-part lib:data=components metadata:at=foo/>', '<hson-part at="one/two/three"/>',
+      '<hson-part :lib:data=components metadata:at=foo/>', '<hson-part at="one/two/three"/>',
       '<hson-part at="/foo"/>', '<hson-part at="foo/"/>']) {
       const tokens = await tokenize(scope, wrapped(body));
       assert.ok(!tokens.some(token => token.scopes.some(scope => scope.startsWith('meta.part.selector.') || scope === 'punctuation.separator.part-selector.hson')), body);
       if (!body.startsWith('<hson-part at=')) assert.ok(!hasScope(tokens, 'entity.other.attribute-name.system.hson'), body);
     }
-    for (const value of ['^{each.kind[0]}', '"components/%{member}"', '"components/^{each.kind[0]}"', '"components/${member}"']) {
+    for (const value of ['^{each.kind.0}', '"components/%{member}"', '"components/^{each.kind.0}"', '"components/${member}"']) {
       const tokens = await tokenize(scope, wrapped('<hson-part at=' + value + '/>'));
       assert.ok(has(tokens, 'at', 'entity.other.attribute-name.system.hson'));
       assert.ok(!tokens.some(token => token.scopes.some(scope => scope.startsWith('meta.part.selector.') || scope === 'punctuation.separator.part-selector.hson')), value);

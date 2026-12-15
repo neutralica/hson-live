@@ -12,11 +12,11 @@ import { PART_LOCAL_REFERENCE_MIGRATION, part_reference_text, whole_part_referen
 import { interpolate_part_string, part_scalar_operand } from "./part-scalar.js";
 import { decode_part_string_sigils } from "./part-scalar-source.js";
 import type { Primitive } from "../core/types.js";
-import { is_event_argument_value, native_event_paths, native_event_scalar_qualifier, read_native_event_lookup,
-  native_event_root, type DeferredEventArgument, type EventArgumentQualifier, type NativeEventFamily, type NativeEventOperand } from "./event-argument-plan.js";
+import { event_local_lookup, event_local_path_possible, event_native_accepts_qualifier, is_event_argument_value, native_event_operation, native_event_paths, native_event_scalar_qualifier, read_event_local_value, read_event_path,
+  native_event_root, type DeferredEventArgument, type EventArgumentField, type EventArgumentQualifier, type EventLocalLookup, type NativeEventFamily, type NativeEventOperand } from "./event-argument-plan.js";
 import { native_default_target, native_origin_rule } from "./native-event-profiles.js";
 import { event_outcome_root } from "./event-outcomes.js";
-import { scan_formdata_operation } from "./event-operation-source.js";
+import { scan_native_event_operation } from "./event-operation-source.js";
 
 import { authored_event_selector, authored_event_selectors, is_reserved_native_event } from "./authored-event-selectors.js";
 
@@ -27,10 +27,12 @@ export type AuthoredEventReference = Readonly<{ reference: PartReference; start:
 type EventOperand =
   | Readonly<{ kind: "literal"; value: OrderedProjectedValue }>
   | Readonly<{ kind: "reference"; site: AuthoredEventReference }>
+  | Readonly<{ kind: "binding"; site: AuthoredEventReference; lookup: EventLocalLookup }>
   | Readonly<{ kind: "native"; site: AuthoredEventReference }> & NativeEventOperand
   | Readonly<{ kind: "interpolation"; text: string; sites: readonly AuthoredEventReference[] }>;
 export type AuthoredEventArgument = Readonly<{
   name: string;
+  local?: true;
   qualifier: EventArgumentQualifier;
   header: Position;
   start: Position;
@@ -49,10 +51,12 @@ type AuthoredEventOutcome = AuthoredInvocation & Readonly<{
 export type AuthoredEvent = AuthoredInvocation & Readonly<{
   listener: InteractionListener;
   family?: NativeEventFamily;
+  bindings: readonly AuthoredEventArgument[];
   outcomes: readonly AuthoredEventOutcome[];
 }>;
 export type InformationalDocumentEvent = Readonly<{
   kind: "informational";
+  bindings: readonly AuthoredEventArgument[];
   listener: InteractionListener;
   family?: NativeEventFamily;
   args: readonly AuthoredEventArgument[];
@@ -118,6 +122,7 @@ function read_event(source: string, operation: string, allowInformational: boole
         + (standard === undefined ? " Choose an application-defined name." : ` Use ${standard.selector}.`), custom.value);
     }
     event = custom.name;
+    family = "custom";
   }
   if (event === undefined || action === undefined && !allowInformational) {
     return fail("An authored event requires an Event selector and one braced {host:KEY} or {local:KEY} Action reference.", args[0]?.header ?? start);
@@ -129,10 +134,37 @@ function read_event(source: string, operation: string, allowInformational: boole
     preventDefault: flags.has("preventDefault"), stopPropagation: flags.has("stopProp"),
     stopImmediatePropagation: flags.has("stopImmediateProp"), ...(timing === undefined ? {} : { timing }) };
   const environment = family === undefined ? {} : { family };
-  const bindArguments = () => args.map(arg => bind_event_argument(family, read_event_argument(arg, operation), operation));
+  const bindings: AuthoredEventArgument[] = [], outgoing: AuthoredEventArgument[] = [];
+  const visible = new Map<string, EventArgumentQualifier>();
+  const declared = new Set(args.filter(arg => arg.local).map(arg => arg.name));
+  const nativeRoot = family === undefined ? undefined : native_event_root(family);
+  for (const token of args) {
+    let arg = read_event_argument(token, operation);
+    if (arg.local && arg.name === nativeRoot) {
+      return fail(`An Event-local declaration cannot shadow the native ${nativeRoot} binding.`, arg.header);
+    }
+    const site = event_argument_references(arg).find(({ reference }) => reference.namespace === "local" && declared.has(reference.name));
+    if (site !== undefined) {
+      const qualifier = visible.get(site.reference.name);
+      if (qualifier === undefined) {
+        return fail_event_reference("An Event-local reference requires an earlier declaration.", site, operation);
+      }
+      if (arg.operand.kind !== "reference" || site.reference.path.length > 24) {
+        return fail_event_reference("Use an entire Event-local reference with dot path segments.", site, operation);
+      }
+      if (!event_local_path_possible(qualifier, arg.qualifier, site.reference.path)) {
+        return fail_event_reference(`An Event-local ${qualifier} binding cannot supply this ${arg.qualifier} path.`, site, operation);
+      }
+      arg = { ...arg, operand: { kind: "binding", site, lookup: event_local_lookup(site.reference.name, site.reference.path, site.reference.optional) } };
+    } else {
+      arg = bind_event_argument(family, event, arg, operation);
+    }
+    if (arg.local) { bindings.push(arg); visible.set(arg.name, arg.qualifier); }
+    else outgoing.push(arg);
+  }
   if (action === undefined) {
-    if (args.length === 0) return fail("An informational Document Event requires captured Data.", start);
-    return { kind: "informational", listener, ...environment, args: bindArguments() };
+    if (outgoing.length === 0) return fail("An informational Document Event requires captured Data.", start);
+    return { kind: "informational", listener, ...environment, args: outgoing, bindings };
   }
   const destination = action_destination(action.raw, action.start);
   const uncertainty = outcomes.find(outcome => outcome.name === "unk");
@@ -140,7 +172,7 @@ function read_event(source: string, operation: string, allowInformational: boole
     return fail("The unk Event outcome requires a hosted primary Action.", uncertainty.start);
   }
   return { ...destination, listener, ...environment,
-    args: bindArguments(),
+    args: outgoing, bindings,
     outcomes: outcomes.map(outcome => ({
       ...action_destination(outcome.action.raw, outcome.action.start), name: outcome.name,
       args: outcome.args.map(argument => {
@@ -149,6 +181,9 @@ function read_event(source: string, operation: string, allowInformational: boole
           return fail_event_reference("An Event outcome has no active native Event operands.", arg.operand.site, operation);
         }
         for (const site of event_argument_references(arg)) {
+          if (site.reference.namespace === "local" && declared.has(site.reference.name) && event_outcome_root(site.reference) === undefined) {
+            return fail_event_reference("Event-local bindings are available only during the primary occurrence. Forward through args for an outcome.", site, operation);
+          }
           const root = event_outcome_root(site.reference);
           if (root === undefined) continue;
           if (arg.operand.kind !== "reference") {
@@ -176,12 +211,19 @@ export function missing_native_event_binding(reference: PartReference): string |
   return `The native ${name} binding requires ${selectors.join(" or ")}.`;
 }
 
-function bind_event_argument(family: NativeEventFamily | undefined, argument: AuthoredEventArgument, operation: string): AuthoredEventArgument {
+function bind_event_argument(family: NativeEventFamily | undefined, event: string, argument: AuthoredEventArgument, operation: string): AuthoredEventArgument {
   if (argument.operand.kind === "native") {
-    if (family !== "formdata") return fail_event_reference("The native formdata operation requires on:formdata.", argument.operand.site, operation);
+    if (family !== argument.operand.lookup[0]) return fail_event_reference(
+      family === "formdata" || argument.operand.lookup[0] === "formdata"
+        ? "The native formdata operation requires on:formdata." : "The native operation requires its matching Event family.",
+      argument.operand.site, operation);
+    const lookup = argument.operand.lookup;
+    if (lookup[1] === "call" && native_event_operation(lookup[0], lookup[2], lookup[3], event) === undefined) {
+      return fail_event_reference("The native operation requires a readable Event phase.", argument.operand.site, operation);
+    }
     const scalar = native_event_scalar_qualifier(argument.operand.valueKind);
     if (argument.qualifier !== "data" && argument.qualifier !== scalar) {
-      return fail_event_reference(`A formdata Event operation requires a whole :${scalar} or :data argument.`, argument.operand.site, operation);
+      return fail_event_reference(`A native Event operation requires a whole :${scalar} or :data argument.`, argument.operand.site, operation);
     }
     return argument;
   }
@@ -189,13 +231,16 @@ function bind_event_argument(family: NativeEventFamily | undefined, argument: Au
   const root = native_event_root(family);
   const site = event_argument_references(argument).find(({ reference }) => reference.namespace === "local" && reference.name === root);
   if (site === undefined) return argument;
-  const native = read_native_event_lookup(family, site.reference.path);
+  const native = read_event_path(family, site.reference.path, site.reference.optional);
   if (native === undefined) {
     return fail_event_reference(`Unsupported ${root} Event lookup ${part_reference_text(site.reference)}. Use ${[...native_event_paths(family).keys()].map(name => `${root}.${name}`).join(", ")}.`, site, operation);
   }
   const { valueKind } = native;
+  if (valueKind !== "data" && site.reference.reference.includes('."')) {
+    return fail_event_reference("Native Event members use their bare names in dot paths.", site, operation);
+  }
   const scalar = native_event_scalar_qualifier(valueKind);
-  if (argument.operand.kind !== "reference" || argument.qualifier !== "data" && argument.qualifier !== scalar) {
+  if (argument.operand.kind !== "reference" || !event_native_accepts_qualifier(argument.qualifier, valueKind)) {
     return fail_event_reference(`A ${root} Event lookup supplies a ${valueKind} and requires a whole ${scalar === undefined ? "" : `:${scalar} or `}:data argument.`, site, operation);
   }
   return { ...argument, operand: { kind: "native", site, ...native } };
@@ -241,7 +286,7 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
     }
     if (operand.kind === "reference") {
       const { reference } = operand;
-      // A bracket key in a bare reference may contain escaped characters, but
+      // A quoted key in a bare reference may contain escaped characters, but
       // the authored reference itself retains its full source spelling.
       return { ...argument, operand: { kind: "reference", site: {
         reference, start, end, root: { start: start.index + 2, end: start.index + 2 + reference.name.length },
@@ -260,13 +305,13 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
       return { reference, start: position(reference.start), end: position(reference.end),
         root: { start: position(reference.start + 2).index, end: position(reference.start + 2 + reference.name.length).index } };
     };
-    const native = literalSigils.has(0) ? undefined : scan_formdata_operation(text, 0);
+    const native = literalSigils.has(0) ? undefined : scan_native_event_operation(text, 0);
     if (native !== undefined) {
-      if (native.reference.end !== text.length) throw new TypeError("A FormData operation must occupy the whole Event argument.");
+      if (native.reference.end !== text.length) throw new TypeError("A native Event operation must occupy the whole Event argument.");
       const { reference, ...lookup } = native;
       return { ...argument, operand: { kind: "native", ...lookup, site: site(reference) } };
     }
-    if (qualifier === "data" || qualifier === "arr" || qualifier === "bool") {
+    if (qualifier === "data" || qualifier === "obj" || qualifier === "arr" || qualifier === "bool") {
       if (text.startsWith("#{") && !literalSigils.has(0)) throw new TypeError(PART_LOCAL_REFERENCE_MIGRATION);
       const reference = literalSigils.has(0) ? undefined : whole_part_reference(text);
       if (qualifier === "bool" && (text === "true" || text === "false")) {
@@ -292,29 +337,40 @@ function quoted_value_boundaries(raw: string): readonly number[] {
 }
 
 export function event_argument_references({ operand }: AuthoredEventArgument): readonly AuthoredEventReference[] {
-  return operand.kind === "literal" ? [] : operand.kind === "interpolation" ? operand.sites : [operand.site];
+  return operand.kind === "literal" || operand.kind === "binding" ? [] : operand.kind === "interpolation" ? operand.sites : [operand.site];
 }
 
 export type AuthoredEventArguments = Readonly<{ data: OrderedProjectedObject | undefined; eventArgs?: readonly DeferredEventArgument[] }>;
 
-/** Capture the arguments in declaration order. Only a native lookup needs dispatch work. */
+/** Lower arguments and immutable occurrence-local declarations in source order. */
 export function authored_event_args(args: readonly AuthoredEventArgument[],
   read: (site: AuthoredEventReference) => OrderedProjectedValue | undefined,
   invalid: (message: string, site: AuthoredEventReference) => never,
   bound: (length: number) => void,
-  family?: NativeEventFamily): AuthoredEventArguments {
+  family?: NativeEventFamily, bindings: readonly AuthoredEventArgument[] = []): AuthoredEventArguments {
   const requiresOrigin = family !== undefined && native_origin_rule(family);
-  if (args.length === 0 && !requiresOrigin) return { data: undefined };
+  if (args.length === 0 && bindings.length === 0 && !requiresOrigin) return { data: undefined };
   const fields: DeferredEventArgument[] = requiresOrigin ? [[family]] : [];
   let deferred = requiresOrigin;
-  for (const { name, qualifier, operand } of args) {
+  const staticBindings = new Map<string, OrderedProjectedValue | undefined>();
+  const argumentsInOrder = bindings.length === 0 ? args : [...args, ...bindings].sort((a, b) => a.header.index - b.header.index);
+  for (const { name, qualifier, operand, local } of argumentsInOrder) {
+    const append = (field: EventArgumentField): void => { fields.push(local ? ["@bind", field] : field); };
+    let value: OrderedProjectedValue | undefined;
     if (operand.kind === "native") {
-      fields.push([name, qualifier, ...operand.lookup]);
+      append([name, qualifier, ...operand.lookup]);
       deferred = true;
       continue;
     }
-    let value: OrderedProjectedValue | undefined;
-    if (operand.kind === "literal") value = operand.value;
+    if (operand.kind === "binding") {
+      const [, binding, path, optional] = operand.lookup;
+      if (!staticBindings.has(binding)) {
+        append([name, qualifier, ...operand.lookup]);
+        continue;
+      }
+      try { value = read_event_local_value(staticBindings.get(binding), path, optional, qualifier); }
+      catch (cause) { invalid(cause instanceof Error ? cause.message : String(cause), operand.site); }
+    } else if (operand.kind === "literal") value = operand.value;
     else if (operand.kind === "reference") {
       value = read(operand.site);
       if (value !== undefined && !is_event_argument_value(qualifier, value)) {
@@ -329,10 +385,11 @@ export function authored_event_args(args: readonly AuthoredEventArgument[],
         return value;
       }, bound);
     }
-    fields.push(value === undefined ? [name, qualifier] : [name, qualifier, value]);
+    if (local) staticBindings.set(name, value);
+    else append(value === undefined ? [name, qualifier] : [name, qualifier, value]);
   }
   return deferred ? { data: undefined, eventArgs: fields }
-    : { data: ordered_projected_object(fields.flatMap(field => field.length === 3 ? [[field[0], field[2]] as const] : [])) };
+    : args.length === 0 ? { data: undefined } : { data: ordered_projected_object(fields.flatMap(field => field.length === 3 ? [[field[0], field[2]] as const] : [])) };
 }
 
 export function event_source_position(position: Position) {

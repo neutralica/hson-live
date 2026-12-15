@@ -44,7 +44,7 @@ export function run_attribute_quoting_cases(): number {
   for (const [name, value] of [["lib", "a/b"], ["at", "/b"], ["at", "a/"], ["at", "a/b/c"], ["at", String.raw`a\b`], ["at", "${literal}"]]) {
     reject(`<hson-part ${name}=${value}/>`, "HSON_PART_SELECTOR_INVALID", value);
   }
-  reject('<hson-part Lib=components/>', "HSON_ATTRIBUTE_QUOTES_REQUIRED", "components");
+  reject('<hson-part :Lib:str=components/>', "HSON_ATTRIBUTE_QUOTES_REQUIRED", "components");
   for (const value of ["pre%{bar}", "%{bar}post", "%{bar}%{other}", "components/^{item.kind}"]) {
     for (const [tag, name] of [["p", "title"], ["hson-part", "at"], ["hson-part", "payload:data"]]) {
       reject(`<${tag} ${name}=${value} next="kept"/>`, "HSON_ATTRIBUTE_QUOTES_REQUIRED", value);
@@ -52,9 +52,9 @@ export function run_attribute_quoting_cases(): number {
       checks++;
     }
   }
-  const references = ["%{bar}", "%{bar?}", "^{slide.title}", "^{slide.items[0].label?}",
+  const references = ["%{bar}", "%{bar?}", "^{slide.title}", "^{slide.items.0.label?}",
     ...["a b", "/>[]<", "brace}key", 'quote"key', "slash\\key", "equals=key", "#{key}", "雪", "line\nkey", ""]
-      .map(key => `^{slide[${JSON.stringify(key)}][0]?}`)];
+      .map(key => `^{slide[${JSON.stringify(key)}].0?}`)];
   for (const value of references) {
     const source = `<main <p title=${value} id="after"/>/>`;
     assert.deepEqual(parse_hson(source), parse_hson(`<main <p title=${JSON.stringify(value)} id="after"/>/>`));
@@ -90,7 +90,7 @@ export function run_attribute_quoting_cases(): number {
     }
   }
   const malformedReferences = [...boundaryReferences.map(value => value.slice(0, -1) + ".}"),
-    '^{slide["a b"}', String.raw`^{slide["bad\q>b"]}`];
+    '^{slide."a b"}', String.raw`^{slide."bad\q>b"}`];
   for (const value of malformedReferences) {
     for (const source of [`<p title=${value} next="ok"/>`, `<main\r\n <p title=${value} next="ok"/>/>`,
       `<p title=${value}"Hello"/>`, `<p title=${value}`]) {
@@ -99,8 +99,8 @@ export function run_attribute_quoting_cases(): number {
       }
     }
   }
-  for (const value of ["%{}", "%{bar", "^{bar..x}", "^{bar[01]}", "^{bar[-1]}", "^{bar[9007199254740992]}",
-    '^{bar["bad\\q"]}', "^{bar?x}", "#{bar}"]) {
+  for (const value of ["%{}", "%{bar", "^{bar..x}", "^{bar.01}", "^{bar.-1}", "^{bar.9007199254740992}",
+    '^{bar."bad\\q"}', "^{bar?x}", "#{bar}"]) {
     reject(`<p title=${value}/>`, "HSON_PART_REFERENCE_INVALID", value);
   }
   reject('<p title=%{bar', "HSON_PART_REFERENCE_INVALID", "%{bar");
@@ -120,7 +120,7 @@ export function run_attribute_quoting_cases(): number {
   checks += 4;
 
   for (const run of [() => Hson.document`<p title=${"x"}/>`, () => Hson.document`<p title=pre${"x"}/>`,
-    () => Hson.document`<p title=%{${"bar"}}/>`, () => Hson.document`<p title=^{data["${"key"}"]}/>`,
+    () => Hson.document`<p title=%{${"bar"}}/>`, () => Hson.document`<p title=^{data."${"key"}"}/>`,
     () => Hson.document`<hson-part at=components/${"leaf"}/>`]) {
     assert.throws(run, error => read_transform_error_details(error)?.code === "HSON_INTERPOLATION_POSITION_INVALID");
     checks++;
@@ -140,16 +140,16 @@ export function run_attribute_quoting_cases(): number {
     const map = hsonLiveMap.create({ components: { parts: {
       outer: part(`<section hson:part data:rows=${operand('%{items}')} doc:content=${operand('%{body}')} title=${operand('%{title}')}
         <b for:item:index=${operand('^{rows}')} data-index=${operand('^{index}')} "^{item.label}"/>
-        <hson-part at=${operand('leaf')} title=${operand('^{rows[0].label}')} info:data=${operand('^{rows[0]}')}/>
+        <hson-part at=${operand('leaf')} :title:str=${operand('^{rows.0.label}')} :info:data=${operand('^{rows.0}')}/>
         <hson-part ^{content}/>
         <i part:optional title=${operand('%{absent?}')}/>
         <aside lib="unresolvable/a/b" at="anything/a/b"/>/>`),
       leaf: part(`<p hson:part data:info=${operand('%{info}')} title=${operand('%{title}')} "^{info.label}"/>`),
-    } }, page: { document: `<hson-part lib=${operand('components')} at=${operand('outer')} title="Heading"
-      items:data=${JSON.stringify('«<label "item">»')} body:doc=${JSON.stringify('<i "body"/>')}/>` } });
+    } }, page: { document: `<hson-part lib=${operand('components')} at=${operand('outer')} :title:str="Heading"
+      :items:data=${JSON.stringify('«<label "item">»')} :body:doc=${JSON.stringify('<i "body"/>')}/>` } });
     assert.equal(map.doc.must('page').render(), '<!doctype html><html><head></head><body><section title="Heading"><b data-index="0">item</b><p title="item">item</p><i>body</i><aside at="anything/a/b" lib="unresolvable/a/b"></aside></section></body></html>');
     const qualified = hsonLiveMap.create({ components: { parts: { leaf: part('<p hson:part title=%{bar}/>' ) } },
-      page: { document: `<hson-part at=${operand('components/leaf')} bar="whole"/>` } });
+      page: { document: `<hson-part at=${operand('components/leaf')} :bar:str="whole"/>` } });
     assert.equal(qualified.doc.must('page').render(), '<!doctype html><html><head></head><body><p title="whole"></p></body></html>');
     checks += 2;
   }

@@ -3,7 +3,7 @@ export const canonical = `<div class="column" hson:part part:optional
   <hson-part
     for:each=^{blocks}
     at=^{each.kind}
-    block:data=^{each}
+    :block:data=^{each}
   />
 />`;
 
@@ -13,7 +13,7 @@ export const iteratorColumn = `<div @:column hson:part part:optional
   <hson-part
     for:each=^{blocks}
     at=^{each.kind}
-    block:data=^{each}
+    :block:data=^{each}
   />
 />`;
 

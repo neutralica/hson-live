@@ -1,3 +1,4 @@
+import { declarative_data_qualifier, type DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
 import { hson_lexical_cursor } from "../api/transform/parsers/tokenize-hson.js";
 import { _throw_transform_err } from "../core/errors.js";
 import { dispatch_hson_declaration, QUERY_DECLARATION, recognize_hson_declaration } from "./hson-declarative.js";
@@ -9,7 +10,7 @@ export type QueryLexicalReference = Readonly<{ kind: "local"; name: string; path
 export type AuthoredQueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: AuthoredReference }>;
 export type AuthoredQueryLocal<T> = Readonly<{
   name: string;
-  type: "data" | "num" | "str";
+  type: DeclarativeDataQualifier;
   operand: T;
 }>;
 export type QueryResult<T> = Readonly<
@@ -175,8 +176,9 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
   while (/^[A-Za-z_]$/.test(cursor.peek())) {
     const position = cursor.position();
     const [type, local, extra] = name().split(":");
-    if (type !== "data" && type !== "num" && type !== "str" || local === undefined || !is_part_parameter_name(local) || extra !== undefined) {
-      return fail("Query locals require data:name, num:name or str:name.", position);
+    const qualifier = declarative_data_qualifier(type);
+    if (qualifier === undefined || local === undefined || !is_part_parameter_name(local) || extra !== undefined) {
+      return fail("Query locals require data:name, obj:name, arr:name, num:name, str:name or bool:name.", position);
     }
     if (locals.length >= 64 || declared.has(local)) fail("Query local is duplicated or exceeds the local limit.", position);
     const kindEnd = position.index + type.length;
@@ -184,7 +186,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     observe?.({ role: "qualifier", start: kindEnd, end: kindEnd + 1 });
     observe?.({ role: "binding", start: kindEnd + 1, end: cursor.offset() });
     assigned();
-    locals.push({ type, name: local, operand: operand() });
+    locals.push({ type: qualifier, name: local, operand: operand() });
     declared.add(local);
     if (!cursor.skipTrivia()) fail("Expected a separator before the next Query operand.");
   }

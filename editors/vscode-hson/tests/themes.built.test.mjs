@@ -86,7 +86,7 @@ await test("Editor themes", async () => {
       loadGrammar: async scope => scope === 'source.hson' ? grammar : null,
     });
     const hson = await registry.loadGrammar('source.hson');
-    const source = '<section data:blocks="x" block:data="x" for:item="x" part:optional class="x"/>';
+    const source = '<section data:blocks="x" :block:data="x" for:item="x" part:optional class="x"/>';
     const encoded = hson.tokenizeLine2(source, INITIAL).tokens;
     const foreground = offset => {
       for (let i = 0; i < encoded.length; i += 2) {
@@ -287,7 +287,7 @@ await test("Editor themes", async () => {
   const selectorSources = [
     '<hson-part lib="components" at="foo"/>', '<hson-part at="components/foo"/>', '<hson-part at="foo"/>',
     '<hson-part lib=components at=foo/>', '<hson-part at=components/foo/>', '<hson-part at=foo/>',
-    '<div lib="components" at="foo"/>', '<hson-part at=^{each.kind[0]}/>', '<hson-part at="components/%{member}"/>',
+    '<div lib="components" at="foo"/>', '<hson-part at=^{each.kind.0}/>', '<hson-part at="components/%{member}"/>',
   ];
   const partRoles = ['part.systemAttribute.name', 'part.selector.library', 'part.selector.member', 'part.selector.separator'];
   for (const mode of ['light', 'dark']) {

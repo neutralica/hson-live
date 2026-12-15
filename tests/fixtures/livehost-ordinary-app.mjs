@@ -14,7 +14,7 @@ export function ordinaryApplication(locusPolicy, authorizeAction) {
       },
       print: {
         document: '<a hson:part id="print" href="/mounted/print" event:preview "Printable page"/>',
-        events: { preview: '<hson:event on:click once preventDefault stopImmediateProp detail:str="preview-argument" {local:PREVIEW_PRINT}>' },
+        events: { preview: '<hson:event on:click once preventDefault stopImmediateProp :detail:str="preview-argument" {local:PREVIEW_PRINT}>' },
       },
     }, access: "shared" },
   }, locusPolicy);

@@ -150,7 +150,7 @@ preciseLocus.asText()!.present()!.listen;
 // @ts-expect-error A presence check preserves the text refinement.
 preciseLocal.asText()!.present()!.listen;
 
-const eventSource = '<hson:event on:key:down pressed:str=^{key.key} {local:KEY}>';
+const eventSource = '<hson:event on:key:down :pressed:str=^{key.key} {local:KEY}>';
 concrete.doc.must("page").listen.event(eventSource) satisfies string;
 pathElement.listen.event(eventSource) satisfies string;
 governed.doc.must("page").listen.event(eventSource) satisfies Promise<string>;

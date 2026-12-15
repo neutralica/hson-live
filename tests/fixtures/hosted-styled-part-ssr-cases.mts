@@ -27,7 +27,7 @@ async function hosted_subject_fixture(page: string, css?: string, writable = fal
 
 /** Actual scoped occurrences exercise hosted first paint without flattening. */
 export function hosted_styled_part_fixture() {
-  return hosted_subject_fixture('<html <head/> <body <hson-part @:a lib="PRIVATE_PARTS_SENTINEL" at="button" id="hosted-a"/> <hson-part @:b lib="PRIVATE_PARTS_SENTINEL" at="button" id="hosted-b"/> <button id="hosted-outside" "Outside"/>/>/>');
+  return hosted_subject_fixture('<html <head/> <body <hson-part @:a lib="PRIVATE_PARTS_SENTINEL" at="button" :id:str="hosted-a"/> <hson-part @:b lib="PRIVATE_PARTS_SENTINEL" at="button" :id:str="hosted-b"/> <button id="hosted-outside" "Outside"/>/>/>');
 }
 
 /** Authored flat subjects, not a conversion of scoped state. Keep public

@@ -3,7 +3,7 @@ import { prepare_event_outcomes } from "../../internal/authored-event-outcomes.j
 import { encode_event_outcomes, type EventOutcomePlan } from "../../internal/event-outcome-plan.js";
 import { event_outcome_root } from "../../internal/event-outcomes.js";
 import { authored_event_args, event_argument_references, type AuthoredEventArguments } from "../../internal/authored-events.js";
-import { interpolate_part_string, is_part_scalar_value, part_scalar_argument_operand, part_scalar_text } from "../../internal/part-scalar.js";
+import { interpolate_part_string, is_part_scalar_value, part_data_shape_matches, part_scalar_argument_operand, part_scalar_text } from "../../internal/part-scalar.js";
 import { copy_part_literal_sigils, part_bare_operand, part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { complete_document, completed_document_paths, single_document_element } from "../../internal/complete-document.js";
 import { part_coordinates } from "../../internal/part-coordinates.js";
@@ -13,7 +13,7 @@ import { fail_part_event_reference, part_event_attachment, type PartEvent, type 
 import { analyze_part_definition, transform_part_parameter_strings, type PartDefinitionAnalysis } from "../../internal/part-definition.js";
 import { part_contract_error } from "../../internal/part-contract.js";
 import { qualify_hson_document_root } from "../document/hson-document.js";
-import { PART_DECLARATION, PART_OPTIONAL, is_part_iterator_attribute, part_reference_text, part_structural_reference, type PartArgumentKind, is_part_argument_attribute, is_part_scalar_qualifier, part_argument_name, part_argument_issue, type PartScalarQualifier, part_placeholder_matches, part_scoped_text_references, whole_part_reference, type PartReference } from "../../internal/part-placeholder.js";
+import { PART_DECLARATION, PART_OPTIONAL, is_part_iterator_attribute, part_reference_text, part_structural_reference, type PartArgumentKind, is_part_argument_attribute, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, part_argument_name, part_argument_matches_receiver, part_argument_issue, type PartScalarQualifier, part_placeholder_matches, part_scoped_text_references, whole_part_reference, type PartReference } from "../../internal/part-placeholder.js";
 import { ELEM_TAG, ROOT_TAG, STR_TAG } from "../../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { decode_public_attrs, is_public_attr_name } from "../../core/public-attrs.js";
@@ -226,7 +226,7 @@ export type DocumentComposition = Readonly<{
 type RegionDemand = { changedStructure: boolean; rootCanDisappear?: true; parent?: RegionDemand };
 type Landmark = Readonly<{ node: HsonNode; path: readonly number[] }>;
 type PartBinding = (Readonly<{ kind: "scalar" | PartScalarQualifier; value: Primitive | undefined }>
-  | Readonly<{ kind: "data"; value: OrderedProjectedValue | undefined }>
+  | Readonly<{ kind: PartDataQualifier; value: OrderedProjectedValue | undefined }>
   | Readonly<{ kind: "doc"; value: string; document: DocumentCompositionSource }>
   | Readonly<{ kind: "doc"; value: undefined; document?: never }>)
   & Readonly<{ optionalAbsence?: true; missingInput?: string; maintained?: MaintainedPartValue }>;
@@ -348,7 +348,7 @@ export function expand_document_composition(
       if (argument === undefined) throw new TypeError(part_argument_issue(raw));
       const { name, kind } = argument;
       if (!parameters.has(name)) throw part_contract_error(selected, parameters, "unexpected", name, kind);
-      if (parameters.get(name) !== kind) throw part_contract_error(selected, parameters, "representation", name, kind);
+      if (!part_argument_matches_receiver(kind, parameters.get(name)!)) throw part_contract_error(selected, parameters, "representation", name, kind);
     }
   };
   const validateConnector = (node: HsonNode, collection: unknown, environment: PartEnvironment, inspectInterface: PartConnectorInspection): void => {
@@ -371,7 +371,9 @@ export function expand_document_composition(
       } else if (argument.kind !== "scalar") {
         if (typeof value !== "string") throw new TypeError("Typed Part parameters require serialized strings.");
         if (part_literal_sigils(attrs, raw)?.has(0) || whole_part_reference(value) === undefined) {
-          try { if (argument.kind === "data") admit_hson_data_source(value); else documentInput(node, raw, value); }
+          try { if (is_part_data_qualifier(argument.kind)) {
+            if (!part_data_shape_matches(argument.kind, admit_hson_data_source(value))) throw new TypeError(`Expected ${argument.kind} Data.`);
+          } else documentInput(node, raw, value); }
           catch (cause) { throw new TypeError(`Invalid Part ${argument.kind} parameter ${JSON.stringify(argument.name)}.`, { cause }); }
         }
       } else if (raw === "style" || !parameter_scalar(value)) throw new TypeError("Part parameters require scalar values at unreserved attribute names.");
@@ -767,17 +769,19 @@ export function expand_document_composition(
         } else {
           if (typeof value !== "string") throw new TypeError(`Part data parameter ${JSON.stringify(raw)} requires serialized HsonData in ${context}.`);
           // Charge literal input or selector text; forwarded carriers are never walked or serialized.
-          if (argument.kind === "data" || whole_part_reference(value) !== undefined) charge(value);
+          if (is_part_data_qualifier(argument.kind) || whole_part_reference(value) !== undefined) charge(value);
           const reference = part_literal_sigils(attrs, raw)?.has(0) ? undefined : whole_part_reference(value);
           if (reference !== undefined) {
             const binding = resolve_part_reference(reference, part_environment_at(frame.occurrence.parameters, item), true);
-            if (binding.kind !== argument.kind) throw new TypeError("Typed Part forwarding requires the same declared representation.");
-            if (binding.value !== undefined || !reference.optional && !binding.optionalAbsence) parameters.set(argument.name, binding);
-            else retainOmittedDemand(binding.maintained);
+            if (binding.value === undefined && (reference.optional || binding.optionalAbsence)) retainOmittedDemand(binding.maintained);
+            else if (is_part_data_qualifier(argument.kind) && binding.kind !== "doc") {
+              parameters.set(argument.name, asserted_part_binding(argument.kind, binding.value, binding.maintained));
+            } else if (binding.kind === argument.kind) parameters.set(argument.name, binding);
+            else throw new TypeError("Typed Part forwarding requires the same declared representation.");
           } else if (argument.kind === "doc") {
             parameters.set(argument.name, { kind: "doc", value, document: documentInput(item, raw, value) });
           } else {
-            try { parameters.set(argument.name, { kind: "data", value: admit_hson_data_source(value) }); }
+            try { parameters.set(argument.name, asserted_part_binding(argument.kind, admit_hson_data_source(value))); }
             catch (cause) { throw new TypeError(`Invalid Part data parameter ${JSON.stringify(argument.name)} in ${context}.`, { cause }); }
           }
         }
@@ -793,6 +797,13 @@ export function expand_document_composition(
       if (rootPreset === undefined) validateArguments(definition, authoredArguments ?? parameterNames, `${lib}/${member}`);
       const localRegion: RegionDemand = { changedStructure: false, parent: enclosing };
       const signature = analysis(definition);
+      for (const [name, binding] of parameters) {
+        if (signature.parameters.get(name) !== "scalar" || binding.kind === "scalar") continue;
+        if (binding.kind === "doc" || !parameter_scalar(binding.value)) {
+          throw part_contract_error(`${lib}/${member}`, signature.parameters, "representation", name, binding.kind);
+        }
+        parameters.set(name, asserted_part_binding("scalar", binding.value, binding.maintained));
+      }
       const environment: PartEnvironment = { bindings: parameters, locals: new Map(), context, selected: `${lib}/${member}`,
         region: localRegion, readMaintained, textRecipes: new WeakMap(), argumentReads: new WeakMap(),
         signature, ...(definition.events === undefined ? {} : { events: definition.events }) };
@@ -917,13 +928,13 @@ export function expand_document_composition(
         observeText(path, item);
       }
     }
-    for (const { attribute, declaration: { args, family, key, kind, listener, outcomes: authoredOutcomes } } of attached) {
+    for (const { attribute, declaration: { args, family, bindings, key, kind, listener, outcomes: authoredOutcomes } } of attached) {
       const read = (site: PartEventReference) => resolve_part_event_binding(site, item, attribute, environment).value;
       const invalid = (message: string, site: PartEventReference) => fail_part_event_reference(message, site, item, attribute);
       const bounded = (length: number) => {
         if (length > limits.maxCharacters - characters) throw new Error("Document composition character limit exceeded.");
       };
-      const prepared = authored_event_args(args, read, invalid, bounded, family);
+      const prepared = authored_event_args(args, read, invalid, bounded, family, bindings);
       const outcomes = prepare_event_outcomes(authoredOutcomes, read, invalid, bounded);
       charge(key);
       const input = prepared.eventArgs ?? prepared.data;
@@ -1011,14 +1022,15 @@ function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: Or
   maintained?: MaintainedPartValue): PartBinding {
   const check = (candidate: OrderedProjectedValue | undefined) => {
     if (candidate === undefined || (kind === "scalar" && !parameter_scalar(candidate))
-      || (is_part_scalar_qualifier(kind) && !is_part_scalar_value(kind, candidate))) {
+      || (is_part_scalar_qualifier(kind) && !is_part_scalar_value(kind, candidate))
+      || (is_part_data_qualifier(kind) && !part_data_shape_matches(kind, candidate))) {
       throw new TypeError(`Required maintained Part value does not satisfy ${kind}.`);
     }
     return candidate;
   };
   const current = check(value);
   const provenance = maintained === undefined ? {} : { maintained: (read: ReadMaintainedValue) => check(maintained(read)) };
-  if (kind === "data") return { kind, value: current, ...provenance };
+  if (is_part_data_qualifier(kind)) return { kind, value: current, ...provenance };
   if (!parameter_scalar(current)) throw new TypeError("Part bindings require scalar Data in this position.");
   return { kind, value: current, ...provenance };
 }
@@ -1040,8 +1052,8 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
   if (binding.missingInput !== undefined && !reference.optional && environment !== undefined) {
     throw part_contract_error(environment.selected, environment.signature.parameters, "missing", binding.missingInput, binding.kind);
   }
-  if (reference.namespace === "incoming" && (binding.kind === "data" || binding.kind === "doc" || reference.path.length)) throw new TypeError("Structured Part inputs require declared local ^{} references.");
-  if (reference.path.length && binding.kind !== "data") throw new TypeError(`Part reference ${part_reference_text(reference)} requires a data binding in ${context}.`);
+  if (reference.namespace === "incoming" && (is_part_data_qualifier(binding.kind) || binding.kind === "doc" || reference.path.length)) throw new TypeError("Structured Part inputs require declared local ^{} references.");
+  if (reference.path.length && !is_part_data_qualifier(binding.kind)) throw new TypeError(`Part reference ${part_reference_text(reference)} requires a data binding in ${context}.`);
   const select = (root: OrderedProjectedValue | undefined): OrderedProjectedValue | undefined => {
     let value = root;
     for (const key of reference.path) {
@@ -1057,9 +1069,9 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
     return value;
   };
   const value = select(binding.value);
-  if (binding.kind !== "data") return binding;
+  if (!is_part_data_qualifier(binding.kind)) return binding;
   const maintained = binding.maintained;
-  return { ...binding, value, ...(maintained === undefined ? {} : { maintained: read => select(maintained(read)) }) };
+  return { ...binding, kind: reference.path.length === 0 ? binding.kind : "data", value, ...(maintained === undefined ? {} : { maintained: read => select(maintained(read)) }) };
 }
 
 function resolve_part_event_binding(site: PartEventReference, node: HsonNode, attribute: string,
@@ -1148,7 +1160,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         if (optionalRoot) environment.region.rootCanDisappear = true;
       }
       if (binding.value === undefined && (iterator.source.optional || binding.optionalAbsence)) { emptyBody(node, locals, depth); return; }
-      const collection = binding.kind === "data" ? binding.value : undefined;
+      const collection = is_part_data_qualifier(binding.kind) ? binding.value : undefined;
       const array = iterator.kind === "array" && Array.isArray(collection) ? collection : undefined;
       const entries = iterator.kind === "object" && is_ordered_projected_object(collection) ? collection.entries : undefined;
       if (array === undefined && entries === undefined) throw new TypeError(`Part iteration source must resolve to ${iterator.kind} Data in ${environment.context}.`);
@@ -1314,7 +1326,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       if ("namespace" in reference) {
         const binding = resolve_part_reference(reference, part_environment_at(environment, node), whole && optional.has(owner));
         return { reference, value: binding.value, read: binding.maintained,
-          text: binding.kind === "data" || (reference.namespace === "local" || is_part_scalar_qualifier(binding.kind))
+          text: is_part_data_qualifier(binding.kind) || (reference.namespace === "local" || is_part_scalar_qualifier(binding.kind))
             && node.$_tag.toLowerCase() !== "hson-part" };
       }
       const read: MaintainedPartValue = source => {

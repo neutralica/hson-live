@@ -4,10 +4,12 @@ import type { AuthoredEventArgument } from "./authored-events.js";
 /** Local Actions require a nonempty key. This portable representation confers no authority. */
 export const DOCUMENT_OCCURRENCE_KEY = "";
 
+export type DocumentOccurrenceField = AuthoredEventArgument & Readonly<{ absent?: true }>;
+
 export type DocumentOccurrenceSource = Readonly<{
   address: string;
   id: string;
-  fields: readonly AuthoredEventArgument[];
+  fields: readonly DocumentOccurrenceField[];
   descriptor: OrderedProjectedObject;
 }>;
 

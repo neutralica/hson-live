@@ -7,7 +7,7 @@ import { descriptor_id } from "../interactions/interactions.descriptor.js";
 import { informational_document_event, type DocumentOccurrenceSource } from "../../internal/document-occurrences.js";
 import { is_event_argument_value } from "../../internal/event-argument-plan.js";
 import type { AuthoredPathPart } from "../../internal/maintained-reference.js";
-import type { AuthoredEventArgument } from "../../internal/authored-events.js";
+import type { DocumentOccurrenceField } from "../../internal/document-occurrences.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
 import type { MaintainedDataDefinition, MaintainedDataDestinations } from "./livemap.data.maintained.js";
 import type { LiveMapCoreWriteOp } from "./livemap.data-planner.js";
@@ -83,18 +83,20 @@ export function bind_data_occurrences(definitions: readonly OccurrenceDefinition
     if (receiver === undefined || definition.dataMembers === undefined) throw new Error("Invalid occurrence Data receiver.");
     const first = reference.path[0];
     if (first !== undefined) {
-      const field = bound.source.fields.find(arg => arg.name === key_of(first));
-      if (field === undefined) throw new Error(`Informational Event ${address} has no captured field ${JSON.stringify(key_of(first))}.`);
-      if (reference.path.length > 1 && (field.operand.kind === "literal"
-        ? occurrence_path(field.operand.value, reference.path.slice(1)) === undefined
-        : field.operand.kind !== "native" || field.operand.valueKind !== "array"
-          || reference.path.length !== 2 || typeof reference.path[1] !== "object")) {
+      const field = bound.source.fields.find(arg => arg.name === first);
+      if (field === undefined) throw new Error(`Informational Event ${address} has no captured field ${JSON.stringify(first)}.`);
+      if (reference.path.length > 1 && !occurrence_path_contract(field, reference.path.slice(1))) {
         throw new Error(`Informational Event ${address} cannot supply that captured path.`);
       }
     }
     if (++count > 256) throw new Error("Maintained occurrence Data field count exceeds the LiveMap limit.");
     let fields = additions.get(id);
     if (fields === undefined) additions.set(id, fields = []);
+    for (const earlier of [...bound.fields, ...fields]) {
+      if (incompatible_occurrence_paths(earlier.path, reference.path)) {
+        throw new Error(`Informational Event ${address} cannot supply paths that require different containers at the same location.`);
+      }
+    }
     fields.push({ name: definition.name, key, path: reference.path, members: definition.dataMembers, receiver, cohort });
   }
   for (const [id, bound] of authored) if (!additions.has(id)) {
@@ -142,18 +144,40 @@ export function verify_occurrence_sources(plan: DataOccurrencePlan | undefined, 
   }
 }
 
-function key_of(part: AuthoredPathPart): string {
-  return typeof part === "string" ? part : part.key;
+/** Two paths beneath the same parent must agree on its array or object shape. */
+function incompatible_occurrence_paths(left: readonly AuthoredPathPart[], right: readonly AuthoredPathPart[]): boolean {
+  const shared = Math.min(left.length, right.length);
+  for (let index = 0; index < shared; index++) {
+    if (left[index] !== right[index]) return typeof left[index] !== typeof right[index];
+  }
+  return false;
 }
 
 function occurrence_path(value: OrderedProjectedValue, path: readonly AuthoredPathPart[]): OrderedProjectedValue | undefined {
   let next: OrderedProjectedValue | undefined = value;
   for (const part of path) {
     if (next === undefined) return undefined;
-    const key = typeof part === "string" ? part : Array.isArray(next) ? part.index : part.key;
-    next = ordered_projected_value_at(next, [key]);
+    next = ordered_projected_value_at(next, [part]);
   }
   return next;
+}
+
+/** When no whole packet is stored, qualify the possible result of the selected path. */
+function occurrence_path_contract(field: DocumentOccurrenceField, path: readonly AuthoredPathPart[]):
+  ((value: OrderedProjectedValue) => boolean) | undefined {
+  if (field.absent) return undefined;
+  const { operand, qualifier } = field;
+  if (operand.kind === "literal") {
+    const selected = occurrence_path(operand.value, path);
+    return selected === undefined ? undefined : value => ordered_projected_value_equal(selected, value);
+  }
+  if (operand.kind === "native" && operand.valueKind === "array") {
+    return path.length === 1 && typeof path[0] === "number" ? value => typeof value === "string" : undefined;
+  }
+  if (operand.kind !== "binding" && (operand.kind !== "native" || operand.valueKind !== "data")) return undefined;
+  if (qualifier === "data" || qualifier === "obj" && typeof path[0] === "string" || qualifier === "arr" && typeof path[0] === "number") {
+    return () => true; // Every selected member is canonical Data, with no narrower native contract.
+  }
 }
 
 export function occurrence_writes(bound: BoundDataOccurrence, packet: OrderedProjectedValue,
@@ -205,15 +229,36 @@ export function occurrence_writes(bound: BoundDataOccurrence, packet: OrderedPro
   return writes;
 }
 
-function qualifies(field: AuthoredEventArgument, value: OrderedProjectedValue): boolean {
+function qualifies(field: DocumentOccurrenceField, value: OrderedProjectedValue): boolean {
   const { operand } = field;
+  if (field.absent) return false;
   if (operand.kind === "literal") return ordered_projected_value_equal(value, operand.value);
   if (operand.kind !== "native") return is_event_argument_value(field.qualifier, value);
   if (operand.lookup[0] === "formdata") {
     if (operand.lookup[2] === "get" && value === null) return true;
     if (operand.lookup[2] === "getAll") return Array.isArray(value) && value.every(item => typeof item === "string");
   }
+  if (operand.valueKind === "data") return is_event_argument_value(field.qualifier, value);
+  if (operand.valueKind === "array") return Array.isArray(value) && value.every(item => typeof item === "string");
+  if (operand.valueKind === "object") return is_ordered_projected_object(value);
   return is_native_event_scalar(operand.valueKind, value);
+}
+
+function matches_occurrence_packet(fields: readonly DocumentOccurrenceField[], value: OrderedProjectedValue): boolean {
+  if (!is_ordered_projected_object(value)) return false;
+  let at = 0;
+  for (const field of fields) {
+    const entry = value.entries[at];
+    if (entry?.[0] !== field.name) {
+      const operand = field.operand;
+      if (field.absent || operand.kind === "binding" && operand.lookup[3]
+        || operand.kind === "native" && operand.lookup[1] === "read" && operand.lookup[3] === true) continue;
+      return false;
+    }
+    if (!qualifies(field, entry[1])) return false;
+    at++;
+  }
+  return at === value.entries.length;
 }
 
 export function verify_occurrence_data(plan: DataOccurrencePlan | undefined,
@@ -252,19 +297,20 @@ export function verify_occurrence_data(plan: DataOccurrencePlan | undefined,
       cohorts.set(field.cohort, present);
       if (value === undefined) continue;
       const [first, ...path] = field.path;
-      const selected = first === undefined ? undefined : source.fields.find(arg => arg.name === key_of(first));
+      const selected = first === undefined ? undefined : source.fields.find(arg => arg.name === first);
       if (first === undefined
-        ? !is_ordered_projected_object(value) || value.entries.length !== source.fields.length
-          || !source.fields.every((arg, i) => value.entries[i]?.[0] === arg.name && qualifies(arg, value.entries[i]![1]))
+        ? !matches_occurrence_packet(source.fields, value)
         : selected === undefined || (path.length === 0 ? !qualifies(selected, value)
-          : selected.operand.kind === "literal" ? !optional_ordered_projected_value_equal(value, occurrence_path(selected.operand.value, path))
-          : path.length !== 1 || typeof value !== "string")) {
+          : occurrence_path_contract(selected, path)?.(value) !== true)) {
         throw new Error(`Saved occurrence Data for ${source.address} disagrees with the capture declaration.`);
       }
       for (const other of accepted) {
+        if (incompatible_occurrence_paths(other.path, field.path)) {
+          throw new Error(`Saved occurrence Data for ${source.address} requires incompatible containers.`);
+        }
         const shorter = field.path.length <= other.path.length ? { path: field.path, value } : other;
         const longer = shorter === other ? { path: field.path, value } : other;
-        if (shorter.path.every((part, i) => key_of(part) === key_of(longer.path[i]!))
+        if (shorter.path.every((part, i) => part === longer.path[i])
           && !optional_ordered_projected_value_equal(occurrence_path(shorter.value, longer.path.slice(shorter.path.length)), longer.value)) {
           throw new Error(`Saved occurrence Data for ${source.address} disagrees across receivers.`);
         }

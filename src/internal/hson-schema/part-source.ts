@@ -33,7 +33,7 @@ import { is_locus_document_action_name } from "../../api/locus/locus.document-ac
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { is_reserved_part_member } from "../parts-facade.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
-import { PART_DECLARATION, is_part_scalar_qualifier, type PartArgumentKind, type PartQualifier, part_declaration_issue, part_direction_issue, part_argument_name, PART_OPTIONAL, has_part_reference, part_optional_issue, is_part_iterator_attribute, part_iterator_declaration, is_part_receiving_attribute, part_root_binding, part_placeholder_matches, whole_part_reference, part_placeholder_placement_issue, type PartIteratorDeclaration, type PartReference } from "../part-placeholder.js";
+import { PART_DECLARATION, is_part_data_qualifier, is_part_scalar_qualifier, type PartArgumentKind, type PartQualifier, part_declaration_issue, part_direction_issue, part_argument_name, PART_OPTIONAL, has_part_reference, part_optional_issue, is_part_iterator_attribute, part_iterator_declaration, is_part_receiving_attribute, part_root_binding, part_placeholder_matches, whole_part_reference, part_placeholder_placement_issue, type PartIteratorDeclaration, type PartReference } from "../part-placeholder.js";
 import { library_source_admission, library_source_field_candidates, library_source_fields, is_object_literal_prototype_setter, is_reserved_selector_property, literal_member, official_library_constructor, official_library_source } from "./library-source.js";
 import { is_event_const_declaration, PartOwnershipWork, static_source_candidates } from "./source-candidates.js";
 import { annotated_data_schema_provenance, resolve_hson_schema_annotation } from "./schema-annotation.js";
@@ -626,7 +626,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
         if (body.kind === "informational") {
           informationalEventLiterals.add(literal);
           const fail = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, "Document Event declaration");
-          authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {});
+          authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {}, body.family, body.bindings);
           // The receiver qualifies this declaration. There is no Action contract to inspect.
           return "opaque";
         }
@@ -638,10 +638,10 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           if (operand.kind === "interpolation") return { ...argument, operand: { ...operand, sites: operand.sites.map(site) } };
           return argument;
         };
-        const event: PartEvent = { ...body, args: body.args.map(occurrence),
+        const event: PartEvent = { ...body, args: body.args.map(occurrence), bindings: body.bindings.map(occurrence),
           outcomes: body.outcomes.map(outcome => ({ ...outcome, args: outcome.args.map(occurrence) })) };
         parsed.set(node, event);
-        for (const argument of [...event.args, ...event.outcomes.flatMap(outcome => outcome.args)]) {
+        for (const argument of [...event.bindings, ...event.args, ...event.outcomes.flatMap(outcome => outcome.args)]) {
           if (argument.operand.kind === "native") continue;
           for (const site of event_argument_references(argument)) ranges.set(site.reference, { map, site });
         }
@@ -1013,7 +1013,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           binding.receiving === undefined ? "name" : "value");
         const sourceScopes = new Map<ReadonlyMap<string, PartLocalDeclaration>, readonly PartLocalSource[]>();
         const dataOrigin = (binding: PartLocalDeclaration, depth = 0): PartLocalSource["dataOrigin"] => {
-          if (binding.kind !== "data" || depth > 64) return undefined;
+          if (!is_part_data_qualifier(binding.kind) || depth > 64) return undefined;
           if (binding.receiving !== undefined) return { incoming: binding.receiving.reference.name, path: [] };
           const source = binding.elementOf;
           const origin = source?.binding === undefined ? undefined : dataOrigin(source.binding, depth + 1);

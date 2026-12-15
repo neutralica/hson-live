@@ -16,7 +16,7 @@ import { part_source_coordinates, part_iterator_source_origin, part_serialized_a
 import { OBJECT_VALUE, inspect_schema_data, project_ordered_data } from "./data-projection.js";
 import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
-import { is_part_argument_attribute, is_part_scalar_qualifier, part_argument_name, part_argument_issue, part_direction_issue, whole_part_reference } from "../part-placeholder.js";
+import { is_part_argument_attribute, is_part_data_qualifier, is_part_scalar_qualifier, part_argument_name, part_argument_matches_receiver, part_argument_issue, part_direction_issue, whole_part_reference } from "../part-placeholder.js";
 import { qualify_hson_document_root } from "../../api/document/hson-document.js";
 import { parse_authored_document_library } from "../../api/livemap/livemap.document.quad-authoring.js";
 import { is_ordinary_element_node } from "../../core/node-guards.js";
@@ -25,7 +25,7 @@ import { certain_part_invocations, part_data_contexts, part_data_projection } fr
 import type { PartBindingReference } from "../editor-introspection/part-bindings.js";
 import { event_argument_references, type AuthoredEventArgument } from "../authored-events.js";
 import { maintained_value_reader, preview_maintained_values } from "../../api/livemap/livemap.queries.js";
-import { is_part_scalar_value } from "../part-scalar.js";
+import { is_part_scalar_value, part_data_shape_matches } from "../part-scalar.js";
 import { is_event_argument_value } from "../event-argument-plan.js";
 
 type StaticSchemaDiagnosticLocation = Readonly<{ file: string; start: number; end: number; message: string }>;
@@ -79,7 +79,7 @@ function event_reference_evidence(definition: PartDocumentSource | undefined, us
     return reference.path.length === 0 && (argument.operand.kind === "interpolation" || argument.qualifier === "data"
       || argument.qualifier === qualifier) ? "present" : "opaque";
   }
-  if (kind !== "data") return "opaque";
+  if (!is_part_data_qualifier(kind)) return "opaque";
   let value: OrderedProjectedValue | undefined;
   try { value = admit_data_source(supplied.value); }
   catch { return "opaque"; }
@@ -173,10 +173,13 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       }
       // Native lookup types are part of the Event grammar. Their actual values
       // remain unknown, so refinements and exact values cannot be checked here.
-      for (const { name, operand } of event.args) {
+      for (const { name, operand, qualifier } of event.args) {
         if (states.get(name) !== "present" || operand.kind !== "native" && operand.kind !== "interpolation") continue;
-        const kinds: readonly string[] = operand.kind === "interpolation" ? ["string"]
-          : operand.lookup.length === 5 && operand.lookup[4] === "entry-or-null" ? [operand.valueKind, "null"] : [operand.valueKind];
+        const kind = operand.kind === "interpolation" ? "string" : operand.valueKind === "data"
+          ? { str: "string", num: "number", bool: "boolean", arr: "array", obj: "object", data: "data" }[qualifier] : operand.valueKind;
+        if (kind === "data") continue;
+        const kinds: readonly string[] = operand.kind === "native" && operand.lookup.length === 5
+          && operand.lookup[4] === "entry-or-null" ? [kind, "null"] : kind.split(" or ");
         const choices = inspect_schema_data(schema.value, [name]).alternatives;
         if (choices.some(choice => choice.kind === "supported") && choices.every(choice => {
           if (choice.kind !== "supported") return choice.kind === "absent" || choice.kind === "invalid-traversal";
@@ -198,7 +201,9 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       }
       const evidence = (argument: AuthoredEventArgument, connector?: PartConnectorSource): EventArgumentEvidence => {
         if (argument.operand.kind === "literal") return { value: argument.operand.value };
-        if (argument.operand.kind === "native") return "present";
+        if (argument.operand.kind === "native") return argument.operand.lookup[1] === "read"
+          && argument.operand.lookup[3] === true ? "conditional" : "present";
+        if (argument.operand.kind === "binding") return "opaque";
         const states = bindings.get(argument.name)?.map(use => event_reference_evidence(part, use, argument, connector)) ?? [];
         if (argument.operand.kind === "reference") return states[0] ?? "opaque";
         if (states.includes("opaque")) return "opaque";
@@ -224,13 +229,14 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
     for (const argument of write.arguments) {
       if (!is_part_scalar_qualifier(argument.kind)) continue;
       const type = checker.getTypeAtLocation(argument.expression);
-      const expected = argument.kind === "str" ? typescript.TypeFlags.StringLike : typescript.TypeFlags.NumberLike;
+      const expected = argument.kind === "str" ? typescript.TypeFlags.StringLike
+        : argument.kind === "bool" ? typescript.TypeFlags.BooleanLike : typescript.TypeFlags.NumberLike;
       // Structural object types such as {} and String can admit primitives.
       // Only diagnose when every alternative excludes the required primitive.
       const known = typescript.TypeFlags.StringLike | typescript.TypeFlags.NumberLike | typescript.TypeFlags.BooleanLike
         | typescript.TypeFlags.Null | typescript.TypeFlags.Undefined | typescript.TypeFlags.BigIntLike | typescript.TypeFlags.ESSymbolLike | typescript.TypeFlags.NonPrimitive;
       if ((type.isUnion() ? type.types : [type]).every(alternative => (alternative.flags & known) !== 0 && (alternative.flags & expected) === 0)) {
-        report(argument.valueLocation, "HSON_PART_ARGUMENT_INVALID", `Part.write argument ${JSON.stringify(argument.name)} requires ${argument.kind === "str" ? "a string" : "a finite number"}.`,
+        report(argument.valueLocation, "HSON_PART_ARGUMENT_INVALID", `Part.write argument ${JSON.stringify(argument.name)} requires ${argument.kind === "str" ? "a string" : argument.kind === "bool" ? "a Boolean" : "a finite number"}.`,
           write.definition.bindingSources?.declarations.find(binding => binding.incoming === argument.name)?.location);
       }
     }
@@ -268,7 +274,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       // no guaranteed execution, and optional ancestors supply no presence proof.
       const event = use.context === "event";
       if ((!event && use.context !== "value") || use.conditional || use.withinOptionalStructure || use.iterators.length !== 0 || use.resolution !== "resolved"
-        || binding?.origin !== "receiving" || binding.kind !== "data" || binding.incoming === undefined
+        || binding?.origin !== "receiving" || !is_part_data_qualifier(binding.kind) || binding.incoming === undefined
         || use.reference.path.length === 0) continue;
       for (const context of part_data_contexts(facts, document, binding.incoming)) {
         if (context.receiving !== binding || !context.executionCertain || context.evidence?.strength !== "validated"
@@ -391,20 +397,23 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
           if (kind === "doc") {
             report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", "A maintained Data value cannot initialize a Document argument.");
           } else if (value !== undefined && (is_part_scalar_qualifier(kind) && !is_part_scalar_value(kind, value)
+            || is_part_data_qualifier(kind) && !part_data_shape_matches(kind, value)
             || kind === "scalar" && typeof value === "object" && value !== null)) {
             report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", `Maintained Part argument ${JSON.stringify(argument.name)} requires ${kind}.`);
           }
         }
         const source = part_serialized_argument(attribute);
-        if ((argument.kind === "data" || argument.kind === "doc") && source !== undefined) {
+        const kind = argument.kind;
+        if ((is_part_data_qualifier(kind) || kind === "doc") && source !== undefined) {
           try {
-            if (argument.kind === "data") admit_data_source(source);
-            else {
+            if (is_part_data_qualifier(kind)) {
+              if (!part_data_shape_matches(kind, admit_data_source(source))) throw new TypeError(`Expected ${kind} Data.`);
+            } else {
               const root = qualify_hson_document_root(parse_authored_document_library(source).root);
               if (root.$_content.length !== 1 || !is_ordinary_element_node(root.$_content[0])) throw new TypeError("Document input requires one authored element.");
             }
           }
-          catch (cause) { report(attribute.valueLocation, argument.kind === "data" ? "HSON_PART_DATA_INVALID" : "HSON_PART_DOCUMENT_INVALID", `Invalid serialized ${argument.kind} for ${JSON.stringify(argument.name)}: ${String(cause)}`); }
+          catch (cause) { report(attribute.valueLocation, is_part_data_qualifier(kind) ? "HSON_PART_DATA_INVALID" : "HSON_PART_DOCUMENT_INVALID", `Invalid serialized ${argument.kind} for ${JSON.stringify(argument.name)}: ${String(cause)}`); }
         }
       }
     }
@@ -464,10 +473,10 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         if (kind === undefined) {
           // An opaque attachment can add a scalar read. Structured inputs
           // still need a receiving declaration in the known Part body.
-          if (argument.kind !== "scalar" || definition.parameterCompleteness === "complete") {
+          if (!part_argument_matches_receiver(argument.kind, "scalar") || definition.parameterCompleteness === "complete") {
             report(attribute.nameLocation, "HSON_PART_ARGUMENT_UNKNOWN", `Unknown Part parameter ${JSON.stringify(attribute.name)} for ${JSON.stringify(`${libraryName}/${memberName}`)}.`, member.declaration);
           }
-        } else if (argument.kind !== kind) {
+        } else if (!part_argument_matches_receiver(argument.kind, kind)) {
           report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", `Part parameter ${JSON.stringify(argument.name)} requires ${kind} in the receiving interface of ${JSON.stringify(`${libraryName}/${memberName}`)}; supplied ${argument.kind}.`, contractLocation(argument.name));
         }
       }

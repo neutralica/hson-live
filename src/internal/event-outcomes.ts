@@ -1,6 +1,6 @@
 import { hson_data_value, type HsonDataValue } from "../api/data/hson-data.js";
 import type { ObserveListenerRetirement } from "../api/livetree/managers/listener-builder.js";
-import { ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
+import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { ordered_projected_value_at, type OrderedProjectedPath } from "../core/ordered-projected-value-mutation.js";
 import type { AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import type { LocalActionResult } from "../types/local-action.types.js";
@@ -22,8 +22,16 @@ export function event_outcome_lookup(scope: EventOutcomeScope, root: EventOutcom
   if (root === "settlement") {
     return ordered_projected_value_at(ordered_projected_object([["status", scope.status]]), path);
   }
-  const value = root === "args" ? scope.args : scope.status === "ok" ? scope.result : undefined;
-  return value === undefined ? undefined : ordered_projected_value_at(hson_data_value(value), path);
+  const source = root === "args" ? scope.args : scope.status === "ok" ? scope.result : undefined;
+  let value = source === undefined ? undefined : hson_data_value(source);
+  for (const key of path) {
+    if (value === undefined) break;
+    if (typeof key === "number" ? !Array.isArray(value) : !is_ordered_projected_object(value)) {
+      throw new TypeError(`Event outcome lookup of ${root} encountered an incompatible Data container.`);
+    }
+    value = ordered_projected_value_at(value, [key]);
+  }
+  return value;
 }
 
 type TerminalStatus = Exclude<AuthoredEventOutcomeName, "pend">;

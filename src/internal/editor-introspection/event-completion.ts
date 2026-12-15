@@ -6,16 +6,21 @@ import { EVENT_OUTCOME_ROOTS } from "../event-outcomes.js";
 import { event_destination_domain, type EventRange } from "../event-authoring-source.js";
 import {
   EVENT_ARGUMENT_QUALIFIERS, FORMDATA_OPERATIONS, formdata_operation,
-  native_event_class, native_event_root, native_event_paths, native_event_scalar_qualifier,
+  native_event_class, native_event_root, native_event_paths, native_event_scalar_qualifier, event_native_accepts_qualifier, native_event_operation,
 } from "../event-argument-plan.js";
-import { authored_event_selectors } from "../authored-event-selectors.js";
-import { scan_formdata_operation } from "../event-operation-source.js";
+import { authored_event_selector, authored_event_selectors } from "../authored-event-selectors.js";
+import { scan_native_event_operation } from "../event-operation-source.js";
 import type { EventLiteral, PartSourceFacts } from "../hson-schema/part-source.js";
 import { part_scalar_operand } from "../part-scalar.js";
 import { scan_part_reference } from "../part-placeholder.js";
 import type { HsonEditorCandidate } from "./query.js";
 
 export type EventCompletion = Readonly<{ candidate: HsonEditorCandidate; range: EventRange; cursorInInsert?: number }>;
+
+const operationExamples: readonly (readonly [method: string, argument: string])[] = [
+  ...FORMDATA_OPERATIONS.map(method => [method, ""] as const),
+  ["getModifierState", "CapsLock"], ["getData", "text/plain"],
+];
 
 const actionDestinations = ["host:", "local:"] as const;
 type EventCompletionContext = Readonly<{
@@ -147,7 +152,7 @@ export function complete_authored_event(source: string, cursor: number, context 
         if (actionValue && "local:".startsWith(prefix)) {
           header("local:", "{local:}", "Enter the local outcome Action key", "{local:".length);
         }
-        if (item === undefined) header("name:type=value", ":", "Enter a typed outcome argument", 0);
+        if (item === undefined) header(":name:type=value", ":", "Enter a typed outcome argument", 0);
       }
       if (!slot.outcome && !item?.valued) {
         if (!selector) {
@@ -181,18 +186,18 @@ export function complete_authored_event(source: string, cursor: number, context 
           if ("debounce".startsWith(prefix)) header("debounce", 'debounce="250"', "Trailing debounce in milliseconds", 10);
           if ("throttle".startsWith(prefix)) header("throttle", 'throttle="16"', "Leading throttle in milliseconds", 10);
         }
-        if (item === undefined) header("name:type=value", ":", "Enter a named Event argument, then choose its qualifier", 0);
+        if (item === undefined) header(":name:type=value", ":", "Enter a named Event argument, then choose its qualifier", 0);
       }
-      if (item?.argument !== undefined && item.raw.includes(":") && !observation.arguments.some(other => other !== item && other.argument === item.argument)) {
+      if (!item?.local && item?.argument !== undefined && item.raw.includes(":") && !observation.arguments.some(other => other !== item && other.argument === item.argument)) {
         const name = item.argument;
-        const colon = item.raw.indexOf(":");
+        const colon = item.raw.indexOf(":", Number(item.raw.startsWith(":")));
         const domain = !item.valued && item.raw.startsWith("on:");
         const typePrefix = colon < 0 || cursor <= item.start + colon ? "" : prefix.slice(colon + 1);
         // A valued spelling, including one named host/local/on, uses argument grammar.
         if (!domain) {
           for (const type of EVENT_ARGUMENT_QUALIFIERS) {
             if (!type.startsWith(typePrefix)) continue;
-            const label = `${name}:${type}`;
+            const label = `${item.raw.startsWith(":") ? ":" : ""}${name}:${type}`;
             add(label, label + (item.valued ? "" : "="), "Typed Event argument");
           }
         }
@@ -205,7 +210,7 @@ export function complete_authored_event(source: string, cursor: number, context 
       const root = family === undefined ? undefined : native_event_root(family);
       const qualifier = operand.qualifier;
       const outcomeRoots = EVENT_OUTCOME_ROOTS.filter(root => root !== "result" || operand.outcomePhase === "ok");
-      const fits = (kind: Parameters<typeof native_event_scalar_qualifier>[0]) => qualifier === "data" || qualifier === native_event_scalar_qualifier(kind);
+      const fits = (kind: Parameters<typeof native_event_scalar_qualifier>[0]) => event_native_accepts_qualifier(qualifier, kind);
       if (operand.form === "data") {
         const start = operand.start + 1, end = operand.end - Number(operand.closed);
         if (cursor < start || cursor > end) break;
@@ -217,7 +222,7 @@ export function complete_authored_event(source: string, cursor: number, context 
           start: start + inner.length - inner.trimStart().length, end: start + inner.trimEnd().length,
         };
         if (cursor < range.start || cursor > range.end) break;
-        const values = qualifier === "bool" ? ["true", "false"] : qualifier === "arr" ? ["[]"]
+        const values = qualifier === "bool" ? ["true", "false"] : qualifier === "arr" ? ["[]"] : qualifier === "obj" ? ["<>"]
           : qualifier === "data" ? ["null", "true", "false", "[]", "<>"] : [];
         for (const text of values) {
           if (text.startsWith(prefix)) add(text, text + (operand.closed ? "" : "}"), `:${qualifier} literal`,
@@ -225,6 +230,8 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
         break;
       }
+      const registration = observation.selectors.length === 1 ? authored_event_selector(observation.selectors[0]!.raw)?.event : undefined;
+      const locals = operand.outcome ? [] : observation.locals.filter(local => local.end < operand.start && local.argument !== root);
       if (operand.form === "missing") {
         const range = { start: cursor, end: cursor };
         const space = /^[\w{]/.test(source[cursor] ?? "") ? " " : "";
@@ -233,7 +240,8 @@ export function complete_authored_event(source: string, cursor: number, context 
         if (qualifier === "num") literal('"0"', 2);
         if (qualifier === "bool") for (const text of ['"true"', '"false"', "{true}", "{false}"]) literal(text);
         if (qualifier === "arr" || qualifier === "data") literal("{[]}", 2);
-        if (qualifier === "data") { literal("{<>}", 2); literal("{null}"); }
+        if (qualifier === "data" || qualifier === "obj") literal("{<>}", 2);
+        if (qualifier === "data") literal("{null}");
         if (operand.outcome) for (const root of outcomeRoots) {
           if (root === "settlement" && qualifier !== "data" && qualifier !== "str") continue;
           const lookup = root === "settlement" ? "settlement.status" : root + ".";
@@ -244,16 +252,17 @@ export function complete_authored_event(source: string, cursor: number, context 
           add("%{name}", "%{}" + space, "Incoming Part reference syntax", 2, range, "reference");
           add("^{name}", "^{}" + space, "Local Part reference syntax", 2, range, "reference");
         }
+        for (const { argument } of locals) if (argument !== undefined) {
+          add(argument, `^{${argument}}` + space, "Earlier Event-local declaration", undefined, range, "reference");
+        }
         if (family !== undefined && root !== undefined) {
           const paths = [...native_event_paths(family)].some(([, kind]) => fits(kind));
           if (paths) add(root, `^{${root}.}` + space, `Native ${native_event_class(family)} lookup`, root.length + 3, range, "reference");
-          if (family === "formdata") {
-            for (const method of FORMDATA_OPERATIONS) {
-              const operation = formdata_operation(method, "");
+          for (const [method, example] of operationExamples) {
+              const operation = native_event_operation(family, method, example, registration);
               if (operation === undefined || !fits(operation.valueKind)) continue;
-              const text = `^{formdata:${method}("")}`;
-              add(`formdata:${method}`, text + space, "Native FormData operation", text.indexOf('"') + 1, range, "reference");
-            }
+              const text = `^{${root}:${method}(${JSON.stringify(example)})}`;
+              add(`${root}:${method}`, text + space, "Bounded native Event operation", text.indexOf('"') + 1, range, "reference");
           }
         }
         break;
@@ -325,25 +334,27 @@ export function complete_authored_event(source: string, cursor: number, context 
         referenceEdit(value + "{name}", value + "{}", "Part reference syntax", whole, 2);
       }
       if (reference.operation !== undefined) {
-        if (family !== "formdata") break;
+        if (family === undefined || root === undefined || !value.startsWith(`^{${root}:`)) break;
         const { complete, field, methodEnd } = reference.operation;
-        const methodStart = "^{formdata:".length;
+        const methodStart = root.length + 3;
         const methodPrefix = value.slice(methodStart, Math.min(at, methodEnd));
         const suffix = value.slice(methodEnd);
-        const literal = field === undefined ? '""' : value.slice(field.start, field.end);
-        for (const method of FORMDATA_OPERATIONS) {
-          const operation = formdata_operation(method, "");
+        for (const [method, example] of operationExamples) {
+          const literal = field === undefined ? JSON.stringify(example) : value.slice(field.start, field.end);
+          let argument = example;
+          try { if (field !== undefined) argument = JSON.parse(literal); } catch { /* An incomplete string can still be edited. */ }
+          const operation = native_event_operation(family, method, argument, registration);
           if (operation === undefined || !fits(operation.valueKind)) continue;
-          const text = `^{formdata:${method}(${literal})}`;
+          const text = `^{${root}:${method}(${literal})}`;
           if (at >= methodStart && at <= methodEnd + Number(suffix === "(") && method.startsWith(methodPrefix)
             && (complete || ["", "}", "("].includes(suffix) || field !== undefined && /^\("[\s\S]*"\)?$/.test(suffix))) {
-            referenceEdit(`formdata:${method}`, text, "Native FormData operation", whole, field === undefined ? text.indexOf('"') + 1 : undefined);
+            referenceEdit(`${root}:${method}`, text, "Bounded native Event operation", whole, field === undefined ? text.indexOf('"') + 1 : undefined);
           } else if (!complete && at === value.length && value.slice(methodStart, methodEnd) === method) {
             const closing = [")}", "}", '")}'].find(suffix => {
-              try { return scan_formdata_operation(value + suffix, 0)?.reference.end === value.length + suffix.length; }
+              try { return scan_native_event_operation(value + suffix, 0)?.reference.end === value.length + suffix.length; }
               catch { return false; }
             });
-            if (closing !== undefined) referenceEdit("Close FormData operation", closing, "Complete the operation punctuation", { start: at, end: at });
+            if (closing !== undefined) referenceEdit(family === "formdata" ? "Close FormData operation" : "Close native Event operation", closing, "Complete the operation punctuation", { start: at, end: at });
           }
         }
         break;
@@ -376,20 +387,25 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
         for (const [path, kind] of native_event_paths(family)) {
           if (!fits(kind)) continue;
-          const spellings = path.split(".").reduce<string[]>((choices, part) =>
-            choices.flatMap(choice => [choice + "." + part, choice + "[" + JSON.stringify(part) + "]"]), [root]);
-          const spelling = spellings.find(choice => choice.startsWith(checkpoint.prefix));
-          if (spelling !== undefined) {
+          const parts = checkpoint.prefix.split(".");
+          const spelling = root + "." + path.split(".").map((part, index) =>
+            part === "0" && /^(0|[1-9][0-9]*)$/.test(parts[index + 1] ?? "") ? parts[index + 1] : part).join(".");
+          if (spelling.startsWith(checkpoint.prefix)) {
             const text = "^{" + spelling + (parsed.optional ? "?}" : "}");
             referenceEdit(root + "." + path, text, `${native_event_class(family)} ${kind === "number" ? "finite number" : kind}`, whole);
           }
+        }
+      }
+      if (checkpoint?.start === 2 && parsed.namespace === "local") {
+        for (const { argument } of locals) if (argument?.startsWith(checkpoint.prefix)) {
+          referenceEdit(argument, `^{${argument}${parsed.optional ? "?" : ""}}`, "Earlier Event-local declaration", whole);
         }
       }
       if (context.partReferences && checkpoint && checkpoint.start === 2 && (parsed.namespace !== "local" || parsed.name !== root)) {
         if (parsed.name === "") {
           referenceEdit(value[0] + "{name}", value[0] + "{}", "Enter a Part reference source name", whole, 2);
         } else if (at === value.length && !checkpoint.complete) {
-          const closing = ["}", "]}", '"]}'].find(suffix =>
+          const closing = ["}", '"}'].find(suffix =>
             scan_part_reference(value + suffix, 0)?.end === value.length + suffix.length);
           if (closing !== undefined) referenceEdit("Close Part reference", closing, "Complete the Part reference punctuation", { start: at, end: at });
         }

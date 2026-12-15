@@ -18,9 +18,9 @@ export const hostedActionPart = {
     <button id="scout-once" type="button" event:once "Run once"/>
   />`,
   events: {
-    input: `<hson:event on:input value:str=^{input.target.value} marker:str="${captured}" {host:${action}}
-      pend value:str=^{args.value} phase:str=^{settlement.status} {local:SCOUT_OBSERVE}
-      ok value:str=^{args.value} phase:str=^{settlement.status} message:str=^{result.message} {local:SCOUT_OBSERVE}>`,
+    input: `<hson:event on:input :value:str=^{input.target.value} :marker:str="${captured}" {host:${action}}
+      pend :value:str=^{args.value} :phase:str=^{settlement.status} {local:SCOUT_OBSERVE}
+      ok :value:str=^{args.value} :phase:str=^{settlement.status} :message:str=^{result.message} {local:SCOUT_OBSERVE}>`,
     unregistered: '<hson:event on:click {host:SCOUT_UNREGISTERED}>',
     invalid: '<hson:event on:click {host:SCOUT_NEEDS_ARGS}>',
     once: '<hson:event on:click once preventDefault {host:SCOUT_ONCE}>',

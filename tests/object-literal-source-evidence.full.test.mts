@@ -75,7 +75,7 @@ check("AST own fields match JavaScript for prototype setters, computed literals 
 });
 check("prototype initializers cannot publish phantom Library, member or argument errors", () => {
   const bodies = ['<hson-part lib="absent" at="heading"/>', '<hson-part lib="components" at="absent"/>',
-    '<hson-part lib="components" at="heading"/>', '<hson-part lib="components" at="heading" content="ok" extra="x"/>'];
+    '<hson-part lib="components" at="heading"/>', '<hson-part lib="components" at="heading" :content:str="ok" :extra:str="x"/>'];
   for (const spelling of ['__proto__', '"__proto__"']) for (const body of bodies) {
     const result = inspect(imports + 'maps.create({ ' + spelling + ': { document: Hson.document`' + body
       + '` }, components: { parts: ' + parts + ' } });');

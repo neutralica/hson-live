@@ -50,7 +50,7 @@ export async function library_render_scoped_cases(check: (name: string, run: () 
       assert.deepEqual(library.root(), root); assert.equal(library.css.snapshot(), css); assert.equal(locus.rev, revision);
       await assert.rejects(locus.admit({ "badParser": { document: '<p <div/>/>', access: "shared" } }), /implicitly close/);
       assert.equal(locus.rev, revision);
-      await locus.stage(w => { w.doc.must("page").at([1]).asElement().insert(0, node('<hson-part lib="parts" at="panel" id="returned"/>')); });
+      await locus.stage(w => { w.doc.must("page").at([1]).asElement().insert(0, node('<hson-part lib="parts" at="panel" :id:str="returned"/>')); });
       assert.equal(locus.doc.must("page").render(), session.now({ html: "page" }).html);
     } finally { locus.dispose(); }
   });

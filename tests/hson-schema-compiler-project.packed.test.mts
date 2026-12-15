@@ -428,14 +428,14 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
   const consumer = join(directory, "part-references.ts");
   const localEvent = '"<hson:event on:click {local:run}>"';
   const hostEvent = '"<hson:event on:click {host:run}>"';
-  const optionalEvent = '"<hson:event on:click selection:str=%{label} {local:go}>"';
+  const optionalEvent = '"<hson:event on:click :selection:str=%{label} {local:go}>"';
   const definitions = '{ components: { parts: { button: { document: "<button hson:part event:run/>", events: { run: ' + hostEvent
     + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } }';
   const source = 'import { Hson, hsonLiveMap } from "hson-live";\n'
     + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="absent" at="heading"/>` } });\n'
     + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="absent"/>` }, components: { parts: { heading: { document: "<h1 hson:part/>" } } } });\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="heading" extra="x"/>` }, components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` } } } });\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part at=components/typed count:num="1e309"/>` }, components: { parts: { typed: { document: "<p hson:part num:n=%{count} \\"^{n}\\"/>" } } } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="heading" :extra:str="x"/>` }, components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` } } } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part at=components/typed :count:num="1e309"/>` }, components: { parts: { typed: { document: "<p hson:part num:n=%{count} \\"^{n}\\"/>" } } } });\n'
     + 'const map = hsonLiveMap.create({ components: { parts: { button: { document: "<button hson:part event:run/>", events: { run: ' + localEvent + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } });\n'
     + 'map.actions.define("run", () => {}, { args: { required: true } });\n'
     + 'import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live";\n'
@@ -469,7 +469,7 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
   assert.deepEqual(partDiagnostics.map(issue => [issue.code, issue.start, issue.end]), [
     ["HSON_PART_LIBRARY_UNKNOWN", ...range('"absent"', "lib=")],
     ["HSON_PART_MEMBER_UNKNOWN", ...range('"absent"', 'lib="components" at=')],
-    ["HSON_PART_ARGUMENT_MISSING", ...range('<hson-part lib="components" at="heading" extra="x"')],
+    ["HSON_PART_ARGUMENT_MISSING", ...range('<hson-part lib="components" at="heading" :extra:str="x"')],
     ["HSON_PART_ARGUMENT_UNKNOWN", ...range("extra", 'at="heading" ')],
     ["HSON_PART_ARGUMENT_INVALID", ...range('"1e309"')],
     ["HSON_PART_REFERENCE_INVALID", ...range('"^{missing}"')],
@@ -503,19 +503,19 @@ check("packaged compiler evaluates event-bearing Parts as graph-only Schema cand
     'const Page = Hson.schema`<hson:schema:document any>`;',
     'hsonLiveMap.create({',
     '  bits: { parts: {',
-    '    typed: { document: Hson.document`<button hson:part data:args=%{args} event:go/>`, events: { go: "<hson:event on:pointer:down selection:data=^{args} x:num=^{pointer.clientX} {local:deck.go}>" } },',
-    '    scalar: { document: Hson.document`<button hson:part event:go/>`, events: { go: "<hson:event on:key:up selection:data=%{text} key:str=^{key.key} ctrl:data=^{key.ctrlKey} {local:deck.go}>" } },',
+    '    typed: { document: Hson.document`<button hson:part data:args=%{args} event:go/>`, events: { go: "<hson:event on:pointer:down :selection:data=^{args} :x:num=^{pointer.clientX} {local:deck.go}>" } },',
+    '    scalar: { document: Hson.document`<button hson:part event:go/>`, events: { go: "<hson:event on:key:up :selection:data=%{text} :key:str=^{key.key} :ctrl:data=^{key.ctrlKey} {local:deck.go}>" } },',
     '  } },',
-    '  page: { document: Hson.document`<html <head/> <body <hson-part lib="bits" at="typed" args:data="<>"/> <hson-part lib="bits" at="scalar" text="hi"/>/>/>`, schema: Page },',
+    '  page: { document: Hson.document`<html <head/> <body <hson-part lib="bits" at="typed" :args:data="<>"/> <hson-part lib="bits" at="scalar" :text:str="hi"/>/>/>`, schema: Page },',
     '});',
   ].join("\n");
   writeFileSync(consumer, source);
   succeed(generate(directory));
   succeed(stock_check(join(directory, ".hson/compiler-input/tsconfig.json/tsconfig.json")));
-  const events = ', events: { go: "<hson:event on:pointer:down selection:data=^{args} x:num=^{pointer.clientX} {local:deck.go}>" }';
+  const events = ', events: { go: "<hson:event on:pointer:down :selection:data=^{args} :x:num=^{pointer.clientX} {local:deck.go}>" }';
   // None of these inventories proves a composed Schema candidate. Part
   // reference and unused-binding diagnostics belong to the editor projection.
-  for (const replacement of ["", ", events: {}", ', events: { go: "<hson:event on:click selection:data=^{missing} {local:deck.go}>", other: unresolved }', ", events: opaque"]) {
+  for (const replacement of ["", ", events: {}", ', events: { go: "<hson:event on:click :selection:data=^{missing} {local:deck.go}>", other: unresolved }', ", events: opaque"]) {
     writeFileSync(consumer, 'declare const opaque: Record<string, string>, unresolved: string;\n' + source.replace(events, replacement));
     const result = generate(directory);
     succeed(result);
@@ -523,7 +523,7 @@ check("packaged compiler evaluates event-bearing Parts as graph-only Schema cand
     succeed(packaged_schema(directory, "check"));
   }
   const partial = 'declare const spare: string;\n' + source
-    .replace('ctrl:data=^{key.ctrlKey}>" }', 'ctrl:data=^{key.ctrlKey}>", spare }')
+    .replace(':ctrl:data=^{key.ctrlKey}>" }', ':ctrl:data=^{key.ctrlKey}>", spare }')
     .replace('at="scalar" text="hi"', 'at="scalar" bogus="hi"');
   writeFileSync(consumer, partial);
   const editorOnly = generate(directory);

@@ -110,8 +110,8 @@ export function evaluate_maintained_values(plan: MaintainedDataPlan | undefined,
       if (first === undefined) {
         for (const field of keys.values()) visit(field);
       } else {
-        // At a receiving object, an authored numeric segment selects its key.
-        const key = typeof first === "string" ? first : typeof first === "number" ? undefined : first.key;
+        // A receiving object starts with an exact string key.
+        const key = typeof first === "string" ? first : undefined;
         const field = key === undefined ? undefined : keys.get(key);
         if (field !== undefined) visit(field);
       }

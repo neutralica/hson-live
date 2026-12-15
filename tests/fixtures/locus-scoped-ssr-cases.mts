@@ -11,7 +11,7 @@ import { locus_map_internal } from "../../src/internal/governor-maps.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { set_livemap_quid_candidate_source_for_tests } from "../../src/api/livemap/livemap.quid-allocation.ts";
 
-export const page = { document: '<html @:page <head/> <body <hson-part @:left lib="parts" at="panel" id="left"/> <hson-part @:right lib="parts" at="panel" id="right"/> <hson-part lib="parts" at="global"/> <p @:outside id="outside" "Outside"/>/>/>' };
+export const page = { document: '<html @:page <head/> <body <hson-part @:left lib="parts" at="panel" :id:str="left"/> <hson-part @:right lib="parts" at="panel" :id:str="right"/> <hson-part lib="parts" at="global"/> <p @:outside id="outside" "Outside"/>/>/>' };
 const authorizeProjection: LocusProjectionAuthorizer = ({ requested, connection }) => ({
   libraries: connection?.principalId === "denied" ? ["data"] : requested.libraries,
 });
@@ -56,22 +56,22 @@ export async function fixture() {
 export async function scoped_ssr_cases(check: (name: string, run: () => Promise<void>) => Promise<void>) {
   await check("structured Part SSR and bootstrap expose only realized output at the captured revision", async () => {
     const slide = Hson.data.parse`<title "Visible" no -0 private "PRIVATE_ARGUMENT">`;
-    const control = (data: string) => Hson.document`<hson-part lib="parts" at="leaf" slide:data="${data}"/>`;
+    const control = (data: string) => Hson.document`<hson-part lib="parts" at="leaf" :slide:data="${data}"/>`;
     const locus = hsonLiveMap.locus.create({ parts: {access:'private', parts: {
       panel: {document:'<section hson:part doc:control="%{control}" @:root <hson-part @:child ^{control}/>/>', stylesheet:':scope{color:red}'},
       leaf: {document:'<b hson:part data:slide="%{slide}" @:root title="^{slide.title}" "^{slide.no}"/>'},
-    }}, page: {access:'shared', document:Hson.document`<html <head/> <body <hson-part @:one lib="parts" at="panel" control:doc="${control((slide).toHson())}"/> <hson-part @:two lib="parts" at="panel" control:doc="${control((slide).toHson())}"/>/>/>`} }, { authorizeProjection: ({requested}) => ({libraries:requested.libraries}) });
+    }}, page: {access:'shared', document:Hson.document`<html <head/> <body <hson-part @:one lib="parts" at="panel" :control:doc="${control((slide).toHson())}"/> <hson-part @:two lib="parts" at="panel" :control:doc="${control((slide).toHson())}"/>/>/>`} }, { authorizeProjection: ({requested}) => ({libraries:requested.libraries}) });
     try {
       const session = await locus.session.create({libraries:['page','parts']});
       const cut = session.now({html:'page'}); assert_cut(cut, 4);
       assert.match(cut.html, /title="Visible">-0<\/b>/);
       assert.doesNotMatch(JSON.stringify(cut), /PRIVATE_ARGUMENT|slide:data|%\{slide/);
       await assert.rejects(locus.stage(w => {
-        w.doc.must('page').at([1]).asElement().insert(0, node(Hson.document`<hson-part lib="parts" at="panel" control:doc="${control((slide).toHson())}"/>`));
-        w.doc.must('page').at([1]).asElement().insert(1, node('<hson-part lib="parts" at="panel" control:doc="broken"/>'));
+        w.doc.must('page').at([1]).asElement().insert(0, node(Hson.document`<hson-part lib="parts" at="panel" :control:doc="${control((slide).toHson())}"/>`));
+        w.doc.must('page').at([1]).asElement().insert(1, node('<hson-part lib="parts" at="panel" :control:doc="broken"/>'));
       }));
       assert.deepEqual(session.now({html:'page'}), cut);
-      await locus.stage(w => w.doc.must('page').at([1,0]).replace(node(Hson.document`<hson-part lib="parts" at="panel" control:doc="${control((Hson.data.parse`<title "Next" no 3>`).toHson())}"/>`)));
+      await locus.stage(w => w.doc.must('page').at([1,0]).replace(node(Hson.document`<hson-part lib="parts" at="panel" :control:doc="${control((Hson.data.parse`<title "Next" no 3>`).toHson())}"/>`)));
       const next = session.now({html:'page'}); assert_cut(next, 4);
       assert.equal(next.libs.revision, cut.libs.revision + 1); assert.match(next.html, /title="Next">3<\/b>/);
       assert.match(cut.html, /title="Visible">-0<\/b>/);
@@ -175,9 +175,9 @@ export async function scoped_ssr_cases(check: (name: string, run: () => Promise<
       assert_cut(session.now({ html: "later" }), 5);
       await locus.stage(w => {
         const later = w.doc.must("later"); if (String(later.mode) !== "document") throw Error("Expected document");
-        later.at([1, 0]).replace(node('<hson-part lib="parts" at="panel" id="new"/>'));
+        later.at([1, 0]).replace(node('<hson-part lib="parts" at="panel" :id:str="new"/>'));
         later.at([1, 0]).asElement().attrs.set("title", "recomposed");
-        w.doc.must("page").at([1]).asElement().insert(0, node('<hson-part lib="parts" at="panel" id="returned"/>'));
+        w.doc.must("page").at([1]).asElement().insert(0, node('<hson-part lib="parts" at="panel" :id:str="returned"/>'));
       });
       assert_cut(session.now({ html: "page" }), 2); assert_cut(session.now({ html: "later" }), 5);
     } finally { locus.dispose(); }

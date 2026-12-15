@@ -1,12 +1,15 @@
+import { is_reserved_native_event_name } from "./native-event-names.js";
+
 /** Portable profiles carry registration names and native reads. Authored selector paths live separately. */
 type ScalarKind = "number" | "string" | "boolean";
-export type NativeEventValueKind = ScalarKind | `${ScalarKind} or null` | "array";
-type Scalars = Readonly<Partial<Record<Exclude<NativeEventValueKind, "array">, string>>>;
+export type NativeEventValueKind = ScalarKind | `${ScalarKind} or null` | "array" | "object" | "data";
+type Scalars = Readonly<Partial<Record<Exclude<NativeEventValueKind, "array" | "object" | "data">, string>>>;
 type NativeInterface = readonly [brand: string, fields?: Scalars, inherits?: string];
 
 const modifiers = "altKey ctrlKey metaKey shiftKey";
 
 const interfaces: Readonly<Record<string, NativeInterface>> = {
+  CustomEvent: ["detail", {}, "Event"],
   Event: ["type", {
     string: "type", boolean: "bubbles cancelable composed defaultPrevented isTrusted", number: "eventPhase timeStamp",
   }],
@@ -101,6 +104,7 @@ const validatable = "HTMLInputElement HTMLTextAreaElement HTMLSelectElement HTML
 
 /** Exact registration names accepted for each portable profile, including legacy plan identities. */
 const profiles = {
+  custom: ["", "CustomEvent", undefined, undefined, "event"],
   click: ["click auxclick dblclick", "MouseEvent"],
   pointer: ["pointerdown pointermove pointerup pointercancel pointerover pointerout pointerenter pointerleave gotpointercapture lostpointercapture pointerrawupdate", "PointerEvent"],
   "pointer-lock": ["pointerlockchange pointerlockerror", "Event", "currentTarget.pointerLockElement:Element<Document>", "document", "pointer"],
@@ -177,6 +181,7 @@ export function is_native_event_family(family: unknown): family is NativeEventFa
   return typeof family === "string" && Object.hasOwn(profiles, family);
 }
 export function supports_native_event(family: NativeEventFamily, event: string): boolean {
+  if (family === "custom") return event.length > 0 && !is_reserved_native_event_name(event);
   return profiles[family][0].split(" ").includes(event);
 }
 export function native_event_root(family: NativeEventFamily): string {
@@ -323,13 +328,15 @@ export function matches_native_event_origin(family: NativeEventFamily, event: Ev
   }
 }
 
-export function read_native_event_value(family: NativeEventFamily, path: string, event: Event): string | number | boolean | null {
+export function read_native_event_value(family: NativeEventFamily, path: string, event: Event,
+  optional = false): string | number | boolean | null | undefined {
   const lookup = `${native_event_root(family)}.${path}`;
   const read = native_event_reads(family).get(path);
   if (read === undefined) throw new TypeError(`Unsupported Event lookup ${lookup}.`);
   const [kind, steps] = read;
   let value: unknown = event;
-  for (const { interfaces: expected, property } of steps) {
+  for (const [index, { interfaces: expected, property }] of steps.entries()) {
+    if (value === null && optional && nullable_relationships.has(steps[index - 1]!.property)) return undefined;
     if (value === null) throw new TypeError(`Event lookup ${lookup} is inapplicable: a native relationship is null and cannot be traversed.`);
     value = native_value(expected, property, value);
     if (value === undefined) {
@@ -339,6 +346,9 @@ export function read_native_event_value(family: NativeEventFamily, path: string,
   if (is_native_event_scalar(kind, value)) return value;
   throw new TypeError(`Event lookup ${lookup} must produce a ${kind} in HSON Data.`);
 }
+
+const nullable_relationships = new Set(["relatedTarget", "submitter", "fullscreenElement", "pointerLockElement",
+  "source", "snapTargetBlock", "snapTargetInline", "dataTransfer", "acceleration", "accelerationIncludingGravity", "rotationRate"]);
 
 export function is_native_event_scalar(kind: NativeEventValueKind, value: unknown): value is string | number | boolean | null {
   if (value === null) return kind.endsWith(" or null");

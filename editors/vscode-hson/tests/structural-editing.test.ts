@@ -80,9 +80,9 @@ check("maintained reference navigation pairs while Query and Part source are inc
     ["query", "<hson:query invalid ?{deckData|", "[", "«", "»"],
     ["document", '<p hson:part "?{deckData |', "[", "«", "»"],
     ["document", '<p title="?{deckData |}" hson:part/>', "[", "«", "»"],
-    ["document", '<hson-part at=parts/x slide:data=?{deckData|/>', "[", "«", "»"],
+    ["document", '<hson-part at=parts/x :slide:data=?{deckData|/>', "[", "«", "»"],
     ["document", '<//tag\np hson:part data:slide=//input\n?{deckData |', "[", "«", "»"],
-    ["document", '<p hson:part <hson-part value:num="?{deckData |}"/>/>', "[", "[", ""],
+    ["document", '<p hson:part <hson-part :value:num="?{deckData |}"/>/>', "[", "[", ""],
     ["document", '<p "literal ?{deckData |}"/>', "[", "[", ""],
     ["document", '<p hson:part "literal \\u003f{deckData |}"/>', "[", "[", ""],
     ["document", '<p hson:part "^{deckData|}"/>', "[", "[", ""],
@@ -109,7 +109,7 @@ check("mixed Scratchpad editing recovers local Document, Part and Query paths", 
     '<unfinished [\n<hson:query ?{store|',
     '<hson:query\n\n<pick ?{store|',
     '<broken [\n\n<article hson:part "?{store |}"/>',
-    '<main <invalid broken=> <hson-part at=parts/x row:data=?{store|}/>/ >',
+    '<main <invalid broken=> <hson-part at=parts/x :row:data=?{store|}/>/ >',
     '<article title="?{store|}" hson:part broken= />',
     '<article hson:part "?{store |',
   ]) {
@@ -412,7 +412,7 @@ check("bare Part reference witnesses preserve source and validate the whole docu
     for (const body of ['<script src=' + sigil + '|/>', '<style media=' + sigil + '|/>',
       '<main ${before} <span title=' + sigil + '|/> ${after}/>',
       '<main data:d="%{payload}" <span title=' + sigil + '|/>/>',
-      '<hson-part lib="parts" at="card" title=' + sigil + '|/>',
+      '<hson-part lib="parts" at="card" :title:str=' + sigil + '|/>',
       '<main @:card <span title=' + sigil + '|/>/>',
       '<main "😀"\r\n <span title=' + sigil + '|/> <i/>/>']) {
       assertTypingResult(authored(body), '{', '{$0}');
@@ -638,7 +638,7 @@ check("Event templates stay outside canonical formatting and canonical typing he
     assert.deepEqual(structural_formatting_edits(file, "typescript", text, { insertSpaces: true, tabSize: 2 }), []);
   }
   assert.equal(typingSnippet(authored('<hson:event on:click n:num| {local:go}>', "event"), "="), undefined);
-  assert.equal(arrayPair(authored('<hson:event on:click n:arr={|} {local:go}>', "event")), false);
+  assert.equal(arrayPair(authored('<hson:event on:click :n:arr={|} {local:go}>', "event")), false);
   assert.equal(format(plain + '\nconst data = Hson.data`<a  1>`;'), plain + '\nconst data = Hson.data`<a 1>`;');
 });
 check("Event Enter uses the tag line until the root is present and returns to it for the backtick", () => {
@@ -688,10 +688,10 @@ check("Event formatting only indents frame-owned lines and uses editor settings"
   const options = { insertSpaces: false, tabSize: 4 };
   const host = 'import { Hson, type HsonAuthored } from "hson-live";\r\n\tHson.event`';
   const lines = ['<hson:event ', 'on:pointer:down', ' // keep < >',
-    'name:str="a  <', '   keep >"', 'value:data={', '<row', 'name "  value  "', '>', '}', '{host:ANYTHING}',
+    ':name:str="a  <', '   keep >"', ':value:data={', '<row', 'name "  value  "', '>', '}', '{host:ANYTHING}',
     '${(() => {', '   return Hson.data`<a  1>`;', '})()}', '    >', '  `;'];
   const indented = ['<hson:event ', '\ton:pointer:down', ' // keep < >',
-    '\tname:str="a  <', '   keep >"', '\tvalue:data={', '\t\t<row', '\t\t\tname "  value  "',
+    '\t:name:str="a  <', '   keep >"', '\t:value:data={', '\t\t<row', '\t\t\tname "  value  "',
     '\t\t>', '\t}', '\t{host:ANYTHING}', '${(() => {', '   return Hson.data`<a  1>`;', '})()}', '>', '\t`;'];
   const input = [host, ...lines].join('\r\n');
   const expected = [host, ...indented].join('\r\n');
@@ -738,8 +738,8 @@ check("Event formatting recovers a bounded partial or invalid declaration", () =
   const host = 'import { Hson } from "hson-live";\n  Hson.event`\n';
   const partial = '<hson:event\nunknown:broken\nonce\n          `;';
   assert.equal(format(host + partial, true, 4), host + '<hson:event\n    unknown:broken\n    once\n  `;');
-  const unsafeQuote = '<hson:event\nunknown:str="a\n  keep  \n          `;';
-  assert.equal(format(host + unsafeQuote), host + '<hson:event\n  unknown:str="a\n  keep  \n          `;');
+  const unsafeQuote = '<hson:event\:nunknown:str="a\n  keep  \n          `;';
+  assert.equal(format(host + unsafeQuote), host + '<hson:event\n  :unknown:str="a\n  keep  \n          `;');
   for (const unrelated of ['<hson:eventual\nplain\n>`;', '<hson:event\nunterminated']) {
     assert.equal(format(host + unrelated), host + unrelated);
   }
@@ -1208,10 +1208,10 @@ check("local Part references pair through the production checkpoint and preserve
   for (const sigil of ['%', '^']) for (const reference of ['model.items[0].label', 'model["odd}key"]']) {
     assertTypingResult(authored('<p ' + JSON.stringify(sigil + '|' + reference + '}') + '/>'), '{', '{$0');
   }
-  const body = '<main doc:c="%{control}" data:d="%{payload}"\n<hson-part ^{c}/>\n<p ' + JSON.stringify('^{d["odd}key"][0].label}') + '/>\n/>';
+  const body = '<main doc:c="%{control}" data:d="%{payload}"\n<hson-part ^{c}/>\n<p ' + JSON.stringify('^{d."odd}key"[0].label}') + '/>\n/>';
   const source = authored(body), formatted = format(source);
   assert.ok(formatted.includes('<hson-part ^{c}/>'));
-  assert.ok(formatted.includes(JSON.stringify('^{d["odd}key"][0].label}')));
+  assert.ok(formatted.includes(JSON.stringify('^{d."odd}key"[0].label}')));
   assert.deepEqual(parse_authored_document_library(formatted.slice(formatted.indexOf('<main'), formatted.lastIndexOf('`'))).root,
     parse_authored_document_library(body).root);
   assert.equal(format(formatted), formatted);
@@ -1256,10 +1256,10 @@ check("local structural gestures survive independent malformed regions", () => {
     [authored('<a "broken <« [ |', 'data'), '[', '[|'],
     [authored('<a 1 // comment|\nb 2>', 'data'), '[', '[|'],
     [authored('<a \\|>', 'data'), '[', '[|'],
-    [authored('<hson:event on:click value:data={ <row |}>', 'event'), '<', '<|>'],
-    [authored('<hson:event on:click value:data={ <row items |}>', 'event'), '[', '«|»'],
+    [authored('<hson:event on:click :value:data={ <row |}>', 'event'), '<', '<|>'],
+    [authored('<hson:event on:click :value:data={ <row items |}>', 'event'), '[', '«|»'],
     [authored('<hson:event on:click |>', 'event'), '<', '<|>'],
-    [authored('<hson:event on:click value:data=\n|>', 'event'), '{', '{|}'],
+    [authored('<hson:event on:click :value:data=\n|>', 'event'), '{', '{|}'],
     [authored('|   >', 'data'), '<', '<|'],
   ] as const;
   for (const [marked, typed, expected] of cases) {

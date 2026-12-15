@@ -42,9 +42,9 @@ export function complete_document_cases(check: (name: string, run: () => void) =
       assert.equal(authority.documentOverlay(authority.libraries()[1]!).size, 1);
     }
     const map = hsonLiveMap.create({ parts: { parts: {
-      page: { ...part('<main hson:part @:root <hson-part @:nested at="child" label="%{label}"/>/>'), css: { color: 'red' } },
+      page: { ...part('<main hson:part @:root <hson-part @:nested at="child" :label:str="%{label}"/>/>'), css: { color: 'red' } },
       child: { ...part('<button hson:part @:button "%{label}"/>'), css: { color: 'blue' } },
-    } }, page: { document: '<hson-part @:page lib="parts" at="page" label="Save"/>' } });
+    } }, page: { document: '<hson-part @:page lib="parts" at="page" :label:str="Save"/>' } });
     const authority = owner(map), id = authority.libraries()[1]!, state = authority.scopedDocumentState(id);
     assert.deepEqual(state.scopes.occurrences.map(scope => [scope.root, scope.parent]), [
       [[0,0,1,0,0], null], [[0,0,1,0,0,0,0], [0,0,1,0,0]],

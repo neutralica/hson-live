@@ -3,19 +3,19 @@ import { Hson } from "../../src/index.ts";
 // Deck's slide and column definitions with representative slides from its authored data.
 const slide = Hson.document`
 <section hson:part data:slide=%{slide} class="slide"
-  <hson-part @:title part:optional at=components/title title=^{slide.title}/>
-  <hson-part @:subtitle part:optional at=components/subtitle subtitle=^{slide.subtitle}/>
+  <hson-part @:title part:optional at=components/title :title:str=^{slide.title}/>
+  <hson-part @:subtitle part:optional at=components/subtitle :subtitle:str=^{slide.subtitle}/>
   <div class="columns"
-    <hson-part @:column1 at=components/column blocks:data=^{slide.column1}/>
-    <hson-part @:column2 part:optional at=components/column blocks:data=^{slide.column2}/>
-    <hson-part @:column3 part:optional at=components/column blocks:data=^{slide.column3}/>
+    <hson-part @:column1 at=components/column :blocks:data=^{slide.column1}/>
+    <hson-part @:column2 part:optional at=components/column :blocks:data=^{slide.column2}/>
+    <hson-part @:column3 part:optional at=components/column :blocks:data=^{slide.column3}/>
   />
-  <hson-part @:footer part:optional at=components/footer footer=^{slide.footer}/>
+  <hson-part @:footer part:optional at=components/footer :footer:str=^{slide.footer}/>
 />`;
 
 const column = Hson.document`
 <div @:column hson:part part:optional data:blocks=%{blocks} class="column"
-  <hson-part for:each=^{blocks} at=^{each.kind} block:data=^{each}/>
+  <hson-part for:each=^{blocks} at=^{each.kind} :block:data=^{each}/>
 />`;
 
 const activeSlide = Hson.query`
@@ -74,7 +74,7 @@ export const deck = {
   presentation: { queries: { activeSlide } },
   page: { access: "shared", document: Hson.document`
     <html <head <title "Deck"/>/> <body <main @:page id="page"
-      <hson-part @:current at=components/slide slide:data=?{presentation/activeSlide}/>
+      <hson-part @:current at=components/slide :slide:data=?{presentation/activeSlide}/>
       <hson-part @:navigation at=components/navigation/>
     />/>/>` },
 } as const;

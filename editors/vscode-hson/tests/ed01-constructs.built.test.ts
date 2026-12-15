@@ -8,12 +8,12 @@ import { load_hson_grammar } from "../src/highlighting.js";
 import { rawRegions } from "../src/raw-regions.js";
 import { scratchpadCompletions } from "../src/scratchpad-completion.js";
 
-const event = '<hson:event on:pointer:down once x:num=^{pointer.clientX} y:str=%{label} z:data={<label null>} {local:deck.move}>';
-const form = '<hson:event on:formdata field:str=^{formdata:get("email")} {host:save}>';
+const event = '<hson:event on:pointer:down once :x:num=^{pointer.clientX} :y:str=%{label} :z:data={<label null>} {local:deck.move}>';
+const form = '<hson:event on:formdata :field:str=^{formdata:get("email")} {host:save}>';
 const schema = '<hson:schema:data <defs <\'Age\' <number int min="0"> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>';
 const documentSchema = '<hson:schema:document any>';
 const query = '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide»} <pick for::ix=^{slides} where={ix IS current}>>';
-const document = '<section @:deck hson:part part:optional data:user=%{who} meta:title="Intro" disabled "^{user.title?}" <hson-part at=cards/slide id:num=?{state «ix»}/> / >'.replace(' ', '');
+const document = '<section @:deck hson:part part:optional data:user=%{who} meta:title="Intro" disabled "^{user.title?}" <hson-part at=cards/slide :id:num=?{state «ix»}/> / >'.replace(' ', '');
 const data = '<catalog <title "Book" colors «1,2» enabled true falseValue false nothing null literal "^{row}">>';
 
 test("ED01 construct ranges, contexts and protected host text", async () => {
@@ -93,7 +93,7 @@ test("mixed Scratchpad classifies bounded regions, without reclassifying dual-va
   assert.ok(regions.every(region => region.closed));
   assert.equal(text.slice(regions[4]!.start, regions[4]!.end), query);
   assert.deepEqual(produce_document_diagnostics({text, fileName: "/scratch.hson", languageId:"hson", mixedScratchpad:true}), []);
-  const broken = '<hson:event on:pointer:down qty:num="bad" {local:go}>';
+  const broken = '<hson:event on:pointer:down :qty:num="bad" {local:go}>';
   const malformed = [data, broken, documentSchema].join("\r\n");
   assert.deepEqual(rawRegions(malformed).map(region => region.kind), ["data", "event", "schema"]);
   const issues = produce_document_diagnostics({text: malformed, fileName: "/scratch.hson", languageId:"hson", mixedScratchpad:true});
@@ -122,7 +122,7 @@ test("mixed Scratchpad classifies bounded regions, without reclassifying dual-va
 test("Query reads map to visible declaration colors without taking over reference punctuation", async () => {
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
   const cache = new AppearanceSpanCache();
-  const shadowed = '<hson:query data:rows=?{list} num:target=?{state}\r\n<pick for::rows=^{rows.items[0]} where={rows IS target}>>';
+  const shadowed = '<hson:query data:rows=?{list} num:target=?{state}\r\n<pick for::rows=^{rows.items.0} where={rows IS target}>>';
   const unresolved = '<hson:query data:rows=?{list} <pick for:row=^{rows} where={target IS row}>>';
   const initializer = '<hson:query data:rows=^{rows} ^{rows}>';
   const explicit = '<hson:query data:rows=?{list} ^{rows.items}>';
@@ -148,11 +148,11 @@ test("Query reads map to visible declaration colors without taking over referenc
     const input = bodyWithRanges(shadowed, language);
     check(input, 'data:rows', 5, 4, 'query.binding');
     check(input, '::rows=', 2, 4, 'iteration.name');
-    const explicitRoot = check(input, '^{rows.items[0]}', 2, 4, 'reference.local.content', 'query.binding');
+    const explicitRoot = check(input, '^{rows.items.0}', 2, 4, 'reference.local.content', 'query.binding');
     const bareRoot = check(input, '{rows IS', 1, 4, 'reference.local.content', 'iteration.name');
     check(input, 'IS target', 3, 6, 'reference.local.content', 'query.binding');
-    check(input, '^{rows.items[0]}', 0, 1, 'reference.local.marker');
-    check(input, '^{rows.items[0]}', 1, 1, 'reference.braces');
+    check(input, '^{rows.items.0}', 0, 1, 'reference.local.marker');
+    check(input, '^{rows.items.0}', 1, 1, 'reference.braces');
     check(input, '.items', 0, 1, 'reference.separator');
     check(input, '.items', 1, 5, 'reference.member');
     check(input, '[0]}', 0, 1, 'reference.selector');
@@ -179,8 +179,8 @@ test("ED03 keeps Part input and maintained-path ownership during incomplete auth
     ['<section hson:part data:num=%{foo}/>', 'num', 'part.receivingArgument', 'document'],
     ['<section hson:part data:num=', 'num', 'part.receivingArgument', 'document'],
     ['<section hson:part data:num=%{foo', 'num', 'part.receivingArgument', 'document'],
-    ['<hson:event on:click qty:num="1" {local:go}>', 'qty', 'argument.name', 'base'],
-    ['<hson-part at=parts/card qty:num=?{state «ix', '«', 'reference.pathDelimiters', 'document'],
+    ['<hson:event on:click :qty:num="1" {local:go}>', 'qty', 'argument.name', 'base'],
+    ['<hson-part at=parts/card :qty:num=?{state «ix', '«', 'reference.pathDelimiters', 'document'],
     ['<hson:query ?{store «path»', '»', 'reference.pathDelimiters', 'base'],
     ['<section data:num="foo"/>', 'num', 'attribute.name', 'document'],
   ] as const;

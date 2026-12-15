@@ -90,11 +90,10 @@ export function project_live_path(root: HsonNode, path: LivePath): OrderedProjec
 export function project_bounded_data_path(root: HsonNode, path: readonly (LivePathPart | AuthoredPathPart)[],
   charge: (work: number) => void, chargeValue = charge): OrderedProjectedValue | undefined {
   let wrapper = root;
-  for (const segment of path) {
+  for (const part of path) {
     const payload = unwrap_value_payload(wrapper);
     if (payload === undefined) return undefined;
     const value = projected_hson_value_node(payload);
-    const part = typeof segment !== "object" ? segment : value.$_tag === ARR_TAG ? segment.index : segment.key;
     if (value.$_tag === ARR_TAG ? typeof part !== "number" || !Number.isSafeInteger(part) || part < 0 || Object.is(part, -0)
       : value.$_tag !== OBJ_TAG || typeof part !== "string") {
       throw new TypeError("Invalid maintained path segment for the canonical container.");

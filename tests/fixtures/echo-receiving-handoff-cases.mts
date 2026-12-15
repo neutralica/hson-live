@@ -277,7 +277,7 @@ export async function receiving_handoff_cases(check: (name: string, run: () => P
         const evidence = r.cap.prepare("page"), handle = r.document.q("left");
         if (change === "graph") await f.locus.stage(w => w.doc.must("page").at([1, 0]).asElement().attrs.set("title", "changed"));
         if (change === "css") await f.locus.stage(w => w.doc.must("page").css.sel("#left").setProp("color", "orange"));
-        if (change === "topology") await f.locus.stage(w => w.doc.must("page").at([1, 0]).replace(node('<hson-part lib="parts" at="panel" id="left"/>')));
+        if (change === "topology") await f.locus.stage(w => w.doc.must("page").at([1, 0]).replace(node('<hson-part lib="parts" at="panel" :id:str="left"/>')));
         if (change === "retirement") await f.locus.stage(w => w.doc.must("page").at([1, 0]).delete());
         if (change === "progress") await f.locus.stage(w => w.data.must("data").at(["n"]).set(2));
         if (change === "projection") { await f.session.update({ libraries: ["data"] }); await until(() => !r.a.clientProjection()!.libraries.includes("page")); }

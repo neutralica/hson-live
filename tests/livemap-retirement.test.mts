@@ -62,7 +62,7 @@ const peerQuery = Hson.query`
 >`;
 const peerDocument = Hson.document`
 <html <head <title "Peer Deck"/>/> <body <main @:page id="peer"
-  <hson-part @:current at=components/slide slide:data=?{peerSlides/activeSlide}/>
+  <hson-part @:current at=components/slide :slide:data=?{peerSlides/activeSlide}/>
   <hson-part @:navigation at=components/navigation/>
 />/>/>`;
 const retainedQuery = Hson.query`<hson:query ?{deckData «secret»}>`;

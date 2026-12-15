@@ -15,7 +15,7 @@ export async function parts_write_cases() {
   const renamed = hsonLiveMap.create({ parts: { parts: { x: { document: '<p hson:part data:model="%{style}" data:other="%{__proto__}" "^{model.title}:^{other}"/>' } } } });
   const protectedNames = Object.fromEntries([['style', Hson.data.from({ title: 'Own' })], ['__proto__', Hson.data.from(false)]]);
   const encoded = renamed.parts.parts.x.write(protectedNames);
-  assert.match(encoded, /style:data=/); assert.match(encoded, /__proto__:data=/);
+  assert.match(encoded, /:style:data=/); assert.match(encoded, /:__proto__:data=/);
   renamed.admit({ page: { document: encoded } });
   assert.equal(renamed.doc.must('page').render(), '<!doctype html><html><head></head><body><p>Own:false</p></body></html>');
 
@@ -33,7 +33,7 @@ export async function parts_write_cases() {
   } } });
   for (const [name, value] of [['empty', {}], ['present', { title: 'Visible' }]] as const) {
     const written = optional.parts.parts.x.write({ payload: Hson.data.from(value) });
-    assert.equal(written, Hson.document`<hson-part lib="parts" at="x" payload:data="${(Hson.data.from(value)).toHson()}"/>`);
+    assert.equal(written, Hson.document`<hson-part lib="parts" at="x" :payload:data="${(Hson.data.from(value)).toHson()}"/>`);
     optional.admit({ [name]: { document: Hson.document`<main ${written}/>` } });
     const result = optional.doc.must(name).render();
     assert.equal(result.includes('<p'), name === 'present');
@@ -45,7 +45,7 @@ export async function parts_write_cases() {
   const structuredBefore = capture_semantic_state(structuredAuthority), structuredIssued = structuredAuthority.identityEpoch().issued();
   const slide = Hson.data.parse`<title "Navigation" no -0>`;
   const written: HsonAuthored = structured.parts.components.nav.write({ payload: slide });
-  assert.equal(written, Hson.document`<hson-part lib="components" at="nav" payload:data="${(slide).toHson()}"/>`);
+  assert.equal(written, Hson.document`<hson-part lib="components" at="nav" :payload:data="${(slide).toHson()}"/>`);
   const malformed = structured.parts.components.nav.write({ payload: "<broken" });
   assert.deepEqual(capture_semantic_state(structuredAuthority), structuredBefore);
   assert.equal(structuredAuthority.identityEpoch().issued(), structuredIssued);
@@ -69,7 +69,7 @@ export async function parts_write_cases() {
   const parsed = parse_authored_document_library(invocation).root.$_content[0];
   assert.equal(typeof parsed, "object");
   if (typeof parsed !== "object" || parsed === null) throw Error("Expected connector");
-  assert.deepEqual(parsed.$_attrs, { at: "heading", content: args.content, lib: "components" });
+  assert.deepEqual(parsed.$_attrs, { at: "heading", ":content:str": args.content, lib: "components" });
   assert.equal(invocation, parts.at(["heading"]).write(args));
   for (const member of [parts.heading.present()!, parts.heading.asObject()!, parts.heading.at([]),
     parts.at([]).at(["heading"]), parts.at([]).asObject()!.present()!.at(["heading"]).asObject()!.at([])]) {
@@ -88,7 +88,8 @@ export async function parts_write_cases() {
   for (const scalar of ["", " ", 0, -0, 0.25, Number.MAX_VALUE, true, false, null]) {
     const node = parse_authored_document_library(parts.heading.write({ content: scalar })).root.$_content[0];
     assert.ok(typeof node === "object" && node !== null);
-    assert.equal(node.$_attrs?.content, Object.is(scalar, -0) ? "-0" : String(scalar));
+    const kind = scalar === null ? "data" : typeof scalar === "string" ? "str" : typeof scalar === "number" ? "num" : "bool";
+    assert.equal(node.$_attrs?.[`:content:${kind}`], Object.is(scalar, -0) ? "-0" : String(scalar));
   }
 
   for (const value of [undefined, NaN, Infinity, -Infinity, {}, [], Symbol("bad"), 1n, () => "bad"]) {

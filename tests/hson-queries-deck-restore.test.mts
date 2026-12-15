@@ -185,13 +185,13 @@ test("a same-process Locus cut cannot silently lose a dynamically established ma
   const config = { ...deck, page: { access: "shared", document: Hson.document`<html <head/> <body <main/>/>/>` } } as const;
   const locus = hsonLiveMap.locus.create(config);
   try {
-    const node = parse_authored_document_library('<hson-part at=components/slide slide:data=?{presentation/activeSlide}/>').root.$_content[0];
+    const node = parse_authored_document_library('<hson-part at=components/slide :slide:data=?{presentation/activeSlide}/>').root.$_content[0];
     assert.ok(is_Node(node));
     await locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().insert(0, node));
     const capture = snapshotState(locus);
     assert.throws(() => hsonLiveMap.locus.create(config, { restore: capture }), /do not establish every maintained Part/i);
     const verified = hsonLiveMap.locus.create({ ...config, page: { access: "shared", document:
-      Hson.document`<html <head/> <body <main <hson-part at=components/slide slide:data=?{presentation/activeSlide}/>/>/>/>` } },
+      Hson.document`<html <head/> <body <main <hson-part at=components/slide :slide:data=?{presentation/activeSlide}/>/>/>/>` } },
     { restore: capture });
     try {
       await verified.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(2));
@@ -223,7 +223,7 @@ function resourceDefinitions(kind: "static" | "text" | "structural", styled = tr
   return {
     model: { json: { count: 1, memo: "initial" } },
     parts: { parts: { button: { document,
-      events: { act: kind === "structural" ? '<hson:event on:click value:num=^{n} {host:ACT}>' : '<hson:event on:click {host:ACT}>' },
+      events: { act: kind === "structural" ? '<hson:event on:click :value:num=^{n} {host:ACT}>' : '<hson:event on:click {host:ACT}>' },
       ...(styled ? { css: { color: "green" } } : {}),
     } } },
     page: { document: '<main <hson-part at=parts/button @:control/> <p @:outside "Unaffected"/>/>' },

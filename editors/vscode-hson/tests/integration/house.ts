@@ -28,7 +28,7 @@ async function verify_part_appearance(workspace: string, extensionPath: string) 
   const baseBody = [
     '<hson-part lib="components" at="foo"/>', '<hson-part at="components/foo"/>', '<hson-part at="foo"/>',
     '<hson-part lib=components at=foo/>', '<hson-part at=components/foo/>', '<hson-part at=foo/>',
-    '<div lib="components" at="foo"/>', '<hson-part at=^{each.kind[0]}/>', '<hson-part at="components/%{member}"/>',
+    '<div lib="components" at="foo"/>', '<hson-part at=^{each.kind.0}/>', '<hson-part at="components/%{member}"/>',
   ].join('\n');
   const selectors = ['hsonPartSystemAttribute', 'hsonPartLibrary', 'hsonPartMember', 'hsonPartSeparator'];
   const customColors = ['#112233', '#223344', '#334455', '#445566'];
@@ -236,7 +236,7 @@ async function runAssertions(): Promise<void> {
     assert.ok(decode(document, result, hsonSemanticLegend).some(token => token.type === 'hsonType'));
   }
   fresh.dispose();
-  const taxonomy = 'import { Hson } from "hson-live/hson";\r\nexport const parts = { card: Hson.document`<section hson:part data:blocks="%{blocks}" <hson-part at="^{block.kind[0]}"/> <list [1,2]> />` };';
+  const taxonomy = 'import { Hson } from "hson-live/hson";\r\nexport const parts = { card: Hson.document`<section hson:part data:blocks="%{blocks}" <hson-part at="^{block.kind.0}"/> <list [1,2]> />` };';
   const taxonomyUri = vscode.Uri.file(join(workspace, 'taxonomy.ts'));
   await vscode.workspace.fs.writeFile(taxonomyUri, Buffer.from(taxonomy));
   const taxonomyDocument = await vscode.workspace.openTextDocument(taxonomyUri);

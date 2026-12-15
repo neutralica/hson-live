@@ -37,7 +37,7 @@ async function run() {
         assert.ok(hsonTokenScopes[selector], selector);
       }
     }
-    const body = '<section title="😀" data:blocks="%{blocks}" <hson-part at="^{block.kind[0]}"/> <list [1,2]> />';
+    const body = '<section title="😀" data:blocks="%{blocks}" <hson-part at="^{block.kind.0}"/> <list [1,2]> />';
     const text = wrap(body), tokens = hson_highlights(grammar, `/workspace/delimiters.${extension}`, text);
     const expect = (needle: string, offset: number, value: string, type: string, modifier: string) => {
       const start = text.indexOf(needle) + offset;
@@ -54,8 +54,8 @@ async function run() {
     expect('[1,2]', 4, ']', 'hsonDelimiter', 'hsonArrayClose');
     expect('[1,2]', 2, ',', 'hsonDelimiter', 'hsonSequenceSeparator');
     expect('at=', 2, '=', 'hsonOperator', 'hsonAssignment');
-    expect('^{block.kind[0]}', 1, '{', 'hsonInterpolationDelimiter', 'hsonInterpolationOpen');
-    expect('^{block.kind[0]}', 15, '}', 'hsonInterpolationDelimiter', 'hsonInterpolationClose');
+    expect('^{block.kind.0}', 1, '{', 'hsonInterpolationDelimiter', 'hsonInterpolationOpen');
+    expect('^{block.kind.0}', 15, '}', 'hsonInterpolationDelimiter', 'hsonInterpolationClose');
     expect('block.kind', 5, '.', 'hsonReference', 'hsonReferenceSeparator');
     expect('block.kind', 6, 'kind', 'hsonReference', 'hsonMember');
     expect('[0]', 0, '[', 'hsonReference', 'hsonSelectorOpen');
@@ -104,7 +104,7 @@ async function run() {
       assert.ok(tokens.some(token => token.type === 'hsonPartMember'));
       assert.ok(tokens.some(token => token.type === 'hsonPartSeparator'));
     }
-    for (const value of ['^{each.kind[0]}', '"components/%{member}"', '"components/${member}"', '${member}']) {
+    for (const value of ['^{each.kind.0}', '"components/%{member}"', '"components/${member}"', '${member}']) {
       const text = 'import { Hson } from "hson-live";Hson.document`<hson-part at=' + value + '/>`;';
       const tokens = hson_highlights(grammar, `/workspace/dynamic.${extension}`, text);
       assert.ok(tokens.some(token => token.type === 'hsonPartSystemAttribute'));
@@ -161,7 +161,7 @@ async function run() {
   assert.deepEqual(dollar?.modifiers, ['hsonInterpolationSigil']);
   observedModifiers.add('hsonInterpolationSigil');
   assert.deepEqual([...observedModifiers].sort(), Object.keys(hsonTokenModifierDefinitions).sort(), 'exercise the complete Hson modifier legend');
-  const body = '<section hson:part data:slide="%{slide}" data:data="x" part:optional for:row="^{rows}" per:entry="%{entries}" title="Readable text" @:deck>\n<hson-part data:data="^{local}" body:doc="%{body}"/>\n<value 42 true null>\n// comment\n<\'quoted name\'/>\n</section>';
+  const body = '<section hson:part data:slide="%{slide}" data:data="x" part:optional for:row="^{rows}" per:entry="%{entries}" title="Readable text" @:deck>\n<hson-part :data:data="^{local}" :body:doc="%{body}"/>\n<value 42 true null>\n// comment\n<\'quoted name\'/>\n</section>';
   for (const extension of ['ts', 'tsx']) {
     const text = 'import { Hson } from "hson-live/hson";\nconst document = Hson.document`' + body + '`;';
     const tokens = hson_highlights(grammar, `/workspace/house.${extension}`, text);

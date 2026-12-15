@@ -19,7 +19,7 @@ const custom = Hson.schema.fromHson('<schema "hson:schema" type "document" tag "
 const visible = marker => ({document: '<main' + marker + ' "Visible"/>', access: "shared"});
 const auth = ({requested}) => requested;
 const part = Hson.document\`<main hson:part data-p14-ignition="authored" <button type="button" event:captured "Visible"/>/>\`;
-const event = Hson.event\`<hson:event on:click value:str="TEST_CAPTURE_SENTINEL" {host:TEST_PRIVATE_ACTION}>\`;
+const event = Hson.event\`<hson:event on:click :value:str="TEST_CAPTURE_SENTINEL" {host:TEST_PRIVATE_ACTION}>\`;
 const defaultLoc = hsonLiveMap.locus.create({
   page: { document: '<hson-part at="ui/main"/>', access: "shared" },
   ui: { parts: { main: { document: part, events: {captured:event} } } },
@@ -121,10 +121,10 @@ await test("matched hosted receivers deliver native focus, storage, CSS, click a
   const entrySource = securitySource + `import { hsonLiveHost, hsonLiveMap } from "hson-live";
 const locus = hsonLiveMap.locus.create({
   page: { document: '<main <button id="point" "Point"/>/>', access: "shared", events: {
-    css: '<hson:event on:animation:end label:str=^{animation.name} {host:NOTE}>',
-    focus: '<hson:event on:focus:gain capture id:str=^{focus.target.id} trusted:bool=^{focus.isTrusted} {host:NOTE}>',
-    storage: '<hson:event on:storage value:data=^{storage.newValue} {host:NOTE}>',
-    click: '<hson:event on:click x:num=^{click.clientX} {host:NOTE}>',
+    css: '<hson:event on:animation:end :label:str=^{animation.name} {host:NOTE}>',
+    focus: '<hson:event on:focus:gain capture :id:str=^{focus.target.id} :trusted:bool=^{focus.isTrusted} {host:NOTE}>',
+    storage: '<hson:event on:storage :value:data=^{storage.newValue} {host:NOTE}>',
+    click: '<hson:event on:click :x:num=^{click.clientX} {host:NOTE}>',
     custom: '<hson:event on="Deck:Ready" once {host:NOTE}>',
   } },
 }, { authorizeProjection: ({ requested }) => requested });

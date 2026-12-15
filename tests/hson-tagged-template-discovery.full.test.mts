@@ -246,7 +246,7 @@ check("substituted discoveries remain segregated from authoritative Hson parsing
 });
 
 check("official Event tags preserve raw ranges for complete, substituted, and unfinished templates", () => {
-  const body = '\r\n<hson:event on:click text:str="🧪\\u0061" {local:save}>\r\n';
+  const body = '\r\n<hson:event on:click :text:str="🧪\\u0061" {local:save}>\r\n';
   const text = [
     'import { Hson } from "hson-live";',
     'import { Hson as authored } from "hson-live/hson";',

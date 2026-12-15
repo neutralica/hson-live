@@ -156,7 +156,7 @@
 
     async function checkAuthoredListenerOptions() {
       const check = (condition, message) => { if (!condition) throw new Error(message); };
-      const source = flags => `<hson:event on:key:down ${flags} pressed:str=^{key.key} offset:num="-0" {local:run}>`;
+      const source = flags => `<hson:event on:key:down ${flags} :pressed:str=^{key.key} :offset:num="-0" {local:run}>`;
       const compose = flags => hsonLiveMap.create({
         parts: { parts: { control: { document: '<button hson:part id="option-subject" event:run/>',
           events: { run: source(flags) } } } },
@@ -374,9 +374,9 @@
       const pointer = (name, x, y, movementX = 0, movementY = 0) => new subjectWindow.PointerEvent(name, {
         clientX: x, clientY: y, movementX, movementY, bubbles: true,
       });
-      const argumentsSource = 'x:num=^{pointer.clientX} dx:data=^{pointer.movementX} y:num=^{pointer.clientY} dy:num=^{pointer.movementY} offset:num="-0"';
+      const argumentsSource = ':x:num=^{pointer.clientX} :dx:data=^{pointer.movementX} :y:num=^{pointer.clientY} :dy:num=^{pointer.movementY} :offset:num="-0"';
       const move = `<hson:event on:pointer:move stopProp ${argumentsSource} {local:move}>`;
-      const down = '<hson:event on:pointer:down once x:num=^{pointer.clientX} {local:down}>';
+      const down = '<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:down}>';
       const calls = [], errors = [];
       const container = subjectDocument.createElement("main");
       container.innerHTML = '<button id="native"></button>';
@@ -424,8 +424,8 @@
 
       const composed = hsonLiveMap.create({
         parts: { parts: { control: { document: '<button hson:part id="control" data:slide=%{slide} event:move event:down/>',
-          events: { move: move.replace('offset:num="-0"', 'slide:data=^{slide} note:str=^{slide.note?} offset:num="-0"'), down } } } },
-        page: { document: '<main <hson-part at=parts/control slide:data="<index -0>"/>/>' },
+          events: { move: move.replace(':offset:num="-0"', ':slide:data=^{slide} :note:str=^{slide.note?} :offset:num="-0"'), down } } } },
+        page: { document: '<main <hson-part at=parts/control :slide:data="<index -0>"/>/>' },
       });
       const seen = [], failures = [];
       composed.actions.define("move", ({ subject, event }, data) => { seen.push([subject.dom.el(), event, data]); }, { args: { required: true } });
@@ -485,10 +485,10 @@
         ["transition", "run"], ["transition", "start"], ["transition", "end"], ["transition", "cancel"],
       ];
       const events = Object.fromEntries(cases.map(([family, phase]) => [family + phase,
-        `<hson:event on:${family}:${phase} label:str=^{${family}.${family === "animation" ? "name" : "propertyName"}}
-          elapsed:num=^{${family}.elapsedTime} pseudo:str=^{${family}.pseudoElement} {local:NOTE}>`]));
-      events.click = '<hson:event on:click once x:num=^{click.clientX} y:num=^{click.clientY} d:num=^{click.detail} {local:NOTE}>';
-      events.custom = '<hson:event on="Deck:Ready" once value:num="7" {local:NOTE}>';
+        `<hson:event on:${family}:${phase} :label:str=^{${family}.${family === "animation" ? "name" : "propertyName"}}
+          :elapsed:num=^{${family}.elapsedTime} :pseudo:str=^{${family}.pseudoElement} {local:NOTE}>`]));
+      events.click = '<hson:event on:click once :x:num=^{click.clientX} :y:num=^{click.clientY} :d:num=^{click.detail} {local:NOTE}>';
+      events.custom = '<hson:event on="Deck:Ready" once :value:num="7" {local:NOTE}>';
       const map = hsonLiveMap.create({
         parts: { parts: { control: { document: `<button hson:part id="css-probe" ${Object.keys(events).map(key => "event:" + key).join(" ")}/>`, events } } },
         page: { document: '<main <hson-part at=parts/control/>/>' },
@@ -608,15 +608,15 @@
       ].map(([selector, name, values]) => {
         const keys = selector.startsWith("key:");
         const fields = Object.entries(keys ? keyboardTypes : pointerTypes).map(([property, type]) =>
-          `${property}:${type}=^{${keys ? "key" : "pointer"}.${property}}`).join(" ");
+          `:${property}:${type}=^{${keys ? "key" : "pointer"}.${property}}`).join(" ");
         return { name, values, keys, source: (offset, note = "") =>
-          `<hson:event on:${selector} ${name === "keyup" ? "once " : ""}stopProp ${fields} offset:num=${offset} ${note} {local:${name}}>` };
+          `<hson:event on:${selector} ${name === "keyup" ? "once " : ""}stopProp ${fields} :offset:num=${offset} ${note} {local:${name}}>` };
       });
 
       const composed = hsonLiveMap.create({
         parts: { parts: { control: { document: `<button hson:part id="native-vocab" num:offset=%{offset} ${cases.map(({ name }) => `event:${name}`).join(" ")}/>`,
-          events: Object.fromEntries(cases.map(({ name, source }) => [name, source("^{offset}", "note:str=%{note?}")])) } } },
-        page: { document: '<main <hson-part at=parts/control offset:num="-0"/>/>' },
+          events: Object.fromEntries(cases.map(({ name, source }) => [name, source("^{offset}", ":note:str=%{note?}")])) } } },
+        page: { document: '<main <hson-part at=parts/control :offset:num="-0"/>/>' },
       });
       const standaloneElement = subjectDocument.createElement("main");
       standaloneElement.innerHTML = '<button id="native-vocab"></button>';
@@ -639,7 +639,7 @@
           return localSubject.listen.event(source('"-0"'));
         });
         let rejected;
-        try { localSubject.listen.event('<hson:event on:key:down pressed:str=^{keyboard.key} {local:keydown}>'); }
+        try { localSubject.listen.event('<hson:event on:key:down :pressed:str=^{keyboard.key} {local:keydown}>'); }
         catch (cause) { rejected = cause; }
         check(/Standalone event arguments cannot resolve Part references/.test(rejected?.message), "The retired keyboard root was admitted as native.");
         continued = hsonLiveTree.attach(composed.doc.must("page"), { adopt: canonicalRoot, interactions: { onFailure: failure => canonicalFailures.push(failure.cause) } });
@@ -697,10 +697,10 @@
     async function checkNativeFormEvents() {
       const check = (condition, message) => { if (!condition) throw new Error(message); };
       const eventSource = (family, key, fields, flags = "") => `<hson:event on:${family} ${flags} ${fields} {local:${key}}>`;
-      const changeFields = 'tag:str=^{change.target.tagName} id:str=^{change.target.id} name:str=^{change.target.name} type:str=^{change.target.type} value:data=^{change.target.value}';
+      const changeFields = ':tag:str=^{change.target.tagName} :id:str=^{change.target.id} :name:str=^{change.target.name} :type:str=^{change.target.type} :value:data=^{change.target.value}';
       const map = hsonLiveMap.create({
         parts: { parts: { text: { document: '<input hson:part id="entry" name="entry" event:edit/>',
-          events: { edit: eventSource("input", "EDIT", 'value:str=^{input.target.value}') } } } },
+          events: { edit: eventSource("input", "EDIT", ':value:str=^{input.target.value}') } } } },
         page: {
           document: `<main <hson-part at=parts/text/> <textarea id="notes" name="notes"/>
             <input id="check" name="toggle" type="checkbox" value="yes"/> <input id="radio" name="choice" type="radio" value="a"/>
@@ -728,8 +728,8 @@
         const get = id => doc.getElementById(id);
         continued = hsonLiveTree.attach(page, { adopt: doc.documentElement,
           interactions: { onFailure: failure => failures.push(failure) } });
-        page.listen.event(eventSource("input", "TARGET", 'tag:str=^{input.target.tagName} id:data=^{input.target.id}', "capture"));
-        page.at([1, 0, 0]).asElement().listen.event(eventSource("change", "ONCE", 'value:str=^{change.target.value}', "once preventDefault"));
+        page.listen.event(eventSource("input", "TARGET", ':tag:str=^{input.target.tagName} :id:data=^{input.target.id}', "capture"));
+        page.at([1, 0, 0]).asElement().listen.event(eventSource("change", "ONCE", ':value:str=^{change.target.value}', "once preventDefault"));
         const fire = (target, type = "change", EventClass = win.Event, options = {}) => {
           const event = new EventClass(type, { bubbles: true, cancelable: true, ...options });
           target.dispatchEvent(event);
@@ -774,7 +774,7 @@
           return ctx.subjectKind === "document" && ctx.subject === page && args.equals(Hson.data.from({ tag, id, name, type, value }));
         }), "Document change events did not deliver the native control properties with the Library subject.");
         check(failures.length === 0, "Supported native form property extraction failed.");
-        page.listen.event(eventSource("change", "CHECK", 'checked:data=^{change.target.checked?} value:str=^{change.target.value}'));
+        page.listen.event(eventSource("change", "CHECK", ':checked:data=^{change.target.checked?} :value:str=^{change.target.value}'));
         fire(checkbox); fire(radio);
         check(checked.length === 2 && checked[0].args.equals(Hson.data.from({ checked: false, value: "yes" }))
           && checked[1].args.equals(Hson.data.from({ checked: true, value: "a" })),
@@ -812,7 +812,7 @@
       subjectDocument.body.append(container);
       const root = graft(container, { unsafe: false }), standalone = [];
       root.actions.define("EDIT", (ctx, args) => standalone.push({ ctx, args }));
-      const subscription = root.listen.event(eventSource("input", "EDIT", 'value:str=^{input.target.value}'));
+      const subscription = root.listen.event(eventSource("input", "EDIT", ':value:str=^{input.target.value}'));
       try {
         textarea.value = "standalone";
         textarea.dispatchEvent(new subjectWindow.Event("input", { bubbles: true }));
@@ -828,17 +828,17 @@
     async function checkNativeSubmissionEvents() {
       const check = (condition, message) => { if (!condition) throw new Error(message); };
       const source = (event, key, fields = "", flags = "") => `<hson:event on:${event} ${flags} ${fields} {local:${key}}>`;
-      const fields = 'email:str=^{formdata:get("email")} absent:str=^{formdata:get("missing")} empty:str=^{formdata:get("empty")} tags:arr=^{formdata:getAll("tag")} missing:arr=^{formdata:getAll("missing")} upload:bool=^{formdata:has("upload")} no:bool=^{formdata:has("missing")} id:str=^{formdata.target.id}';
+      const fields = ':email:str=^{formdata:get("email")} :absent:str=^{formdata:get("missing")} :empty:str=^{formdata:get("empty")} :tags:arr=^{formdata:getAll("tag")} :missing:arr=^{formdata:getAll("missing")} :upload:bool=^{formdata:has("upload")} :no:bool=^{formdata:has("missing")} :id:str=^{formdata.target.id}';
       const map = hsonLiveMap.create({
         parts: { parts: { form: { document: `<form hson:part id="profile" target="submission-sink" action="about:blank" @:form event:submit event:data
           <input name="email" value="original" required="required"/><input name="empty" value=""/>
           <input name="tag" value="first"/><input name="tag" value="second"/><input name="upload" type="file"/>
           <button name="save" value="yes" id="save"/>/>`, events: {
-            submit: source("submit", "SUBMIT", 'id:str=^{submit.target.id} button:str=^{submit.submitter.name}', "preventDefault"),
+            submit: source("submit", "SUBMIT", ':id:str=^{submit.target.id} :button:str=^{submit.submitter.name}', "preventDefault"),
             data: source("formdata", "MUTATE", fields),
           } } } },
         page: { document: '<main <hson-part at=parts/form/><div id="shadow"/>/>',
-          events: { data: source("formdata", "OBSERVE", fields), submit: source("submit", "DOCUMENT_SUBMIT", 'id:str=^{submit.target.id}') } },
+          events: { data: source("formdata", "OBSERVE", fields), submit: source("submit", "DOCUMENT_SUBMIT", ':id:str=^{submit.target.id}') } },
       });
       const page = map.doc.must("page"), submits = [], documentSubmits = [], early = [], late = [], captures = [], native = [], failures = [], order = [];
       map.actions.define("SUBMIT", (ctx, args) => { submits.push({ ctx, args }); });
@@ -867,7 +867,7 @@
           interactions: { onFailure: failure => failures.push(failure) } });
         const after = [];
         form.addEventListener("formdata", event => { order.push("after"); after.push({ event, data: event.formData, email: event.formData.get("email") }); });
-        const capture = page.listen.event(source("formdata", "CAPTURE", 'id:str=^{formdata.target.id}', "capture once preventDefault"));
+        const capture = page.listen.event(source("formdata", "CAPTURE", ':id:str=^{formdata.target.id}', "capture once preventDefault"));
         form.requestSubmit(button);
         check(native.length === 1 && submits.length === 1 && submits[0].ctx.event === native[0] && native[0].defaultPrevented
           && submits[0].ctx.subject.dom.el() === form && submits[0].args.equals(Hson.data.from({ id: "profile", button: "save" }))
@@ -882,7 +882,7 @@
         form.requestSubmit();
         check(native.length === 2 && native[1].submitter === null && native[1].defaultPrevented && submits.length === 1
           && failures.length === 1 && /submit\.submitter\.name.*null/.test(failures[0].cause.message), "Null submitter traversal was fabricated or silently omitted.");
-        const optional = page.listen.event(source("submit", "CAPTURE", 'name:str=^{submit.submitter.name?}'));
+        const optional = page.listen.event(source("submit", "CAPTURE", ':name:str=^{submit.submitter.name?}'));
         form.requestSubmit();
         remove_interaction(map, optional);
         check(failures.length === 3 && /null/.test(failures[2].cause.message), "The existing ? spelling silently became optional native traversal.");
@@ -924,13 +924,13 @@
 
         // Each selected native File must fail projection without invoking the Action.
         for (const [method, type] of [["get", "data"], ["get", "str"], ["getAll", "arr"]]) {
-          const selected = page.listen.event(source("formdata", "FILE", `value:${type}=^{formdata:${method}("upload")}`));
+          const selected = page.listen.event(source("formdata", "FILE", `:value:${type}=^{formdata:${method}("upload")}`));
           const count = failures.length;
           new win.FormData(form);
           remove_interaction(map, selected);
           check(failures.length === count + 1 && /File.*HSON Data/.test(failures.at(-1).cause.message), "Selected File did not produce an actionable projection failure.");
         }
-        const strict = page.listen.event(source("formdata", "STRICT", 'value:str=^{formdata:get("missing")}'));
+        const strict = page.listen.event(source("formdata", "STRICT", ':value:str=^{formdata:get("missing")}'));
         const failureCount = failures.length;
         new win.FormData(form); remove_interaction(map, strict);
         check(failures.length === failureCount + 1 && /TYPE_MISMATCH.*value/.test(failures.at(-1).cause.message), "Native null was not admitted separately by the local Action Schema.");
@@ -968,8 +968,8 @@
       root.actions.define("LOCAL", (ctx, args) => { seen.push({ ctx, args }); ctx.event.formData.append("local", "yes"); });
       root.actions.define("SUBMIT", (ctx, args) => { seen.push({ ctx, args }); });
       root.actions.define("SHADOW", (ctx, args) => { seen.push({ ctx, args }); });
-      const sub = root.listen.event(source("formdata", "LOCAL", 'email:str=^{formdata:get("email")}'));
-      const submitSub = root.listen.event(source("submit", "SUBMIT", 'name:str=^{submit.submitter.name}', "preventDefault once"));
+      const sub = root.listen.event(source("formdata", "LOCAL", ':email:str=^{formdata:get("email")}'));
+      const submitSub = root.listen.event(source("submit", "SUBMIT", ':name:str=^{submit.submitter.name}', "preventDefault once"));
       const later = [];
       subjectDocument.addEventListener("formdata", event => later.push(event.formData.get("local")), { once: true });
       try {
@@ -987,7 +987,7 @@
           Object.defineProperties(event, { target: { get: shadowed }, formData: { get: shadowed } });
           Object.defineProperty(nativeData, "get", { value: shadowed });
         }, { once: true });
-        const shadowSub = root.listen.event(source("formdata", "SHADOW", 'id:str=^{formdata.target.id} value:str=^{formdata:get("email")}'));
+        const shadowSub = root.listen.event(source("formdata", "SHADOW", ':id:str=^{formdata.target.id} :value:str=^{formdata:get("email")}'));
         try {
           new subjectWindow.FormData(standaloneForm);
           check(seen.length === 3 && seen[2].ctx.event === nativeEvent && nativeData !== undefined
@@ -1004,15 +1004,15 @@
         check(condition(), message);
       };
       const source = (key, fields, flags = "") => `<hson:event on:formdata ${flags} ${fields} {host:${key}}>`;
-      const fields = 'email:str=^{formdata:get("email")} tags:arr=^{formdata:getAll("tag")} upload:bool=^{formdata:has("upload")} missing:str=^{formdata:get("missing")} id:str=^{formdata.target.id}';
+      const fields = ':email:str=^{formdata:get("email")} :tags:arr=^{formdata:getAll("tag")} :upload:bool=^{formdata:has("upload")} :missing:str=^{formdata:get("missing")} :id:str=^{formdata.target.id}';
       const calls = [], submissions = [], failures = [], requests = [], wire = [];
       const locus = hsonLiveMap.locus.create({ page: { access: "shared",
         document: '<main <form id="host-form" <input name="email" value="before"/><input name="tag" value="one"/><input name="tag" value="two"/><input name="upload" type="file"/><button name="send"/>/>/>',
         events: {
           save: source("SAVE", fields),
-          strict: source("STRICT", 'email:str=^{formdata:get("missing")}'),
-          file: source("FILE", 'selected:data=^{formdata:get("upload")}'),
-          submit: '<hson:event on:submit preventDefault id:str=^{submit.target.id} button:str=^{submit.submitter.name} {host:SUBMIT}>',
+          strict: source("STRICT", ':email:str=^{formdata:get("missing")}'),
+          file: source("FILE", ':selected:data=^{formdata:get("upload")}'),
+          submit: '<hson:event on:submit preventDefault :id:str=^{submit.target.id} :button:str=^{submit.submitter.name} {host:SUBMIT}>',
         },
       } }, {
         authorizeProjection: ({ requested }) => requested,
@@ -1107,7 +1107,7 @@
       const calls = [], submissions = [], wire = [], failures = [];
       const locus = hsonLiveMap.locus.create({
         page: { access: "shared", document: '<main <input id="toggle" name="ready" type="checkbox" value="yes"/> <textarea id="notes"/>/>',
-          events: { toggle: '<hson:event on:change document name:str=^{change.target.name} offset:num="-0" value:data=^{change.target.value} checked:data=^{change.target.checked} {host:toggle}>' } },
+          events: { toggle: '<hson:event on:change document :name:str=^{change.target.name} :offset:num="-0" :value:data=^{change.target.value} :checked:data=^{change.target.checked} {host:toggle}>' } },
       }, {
         authorizeProjection: ({ requested }) => requested,
       });
@@ -1185,7 +1185,7 @@
       const second = keys ? 3 : 31;
       const selector = keys ? "on:key:down" : "on:pointer:move";
       const coordinate = keys ? "key.location" : "pointer.clientX";
-      const keyboardFields = keys ? " key:str=^{key.key} code:str=^{key.code} repeat:data=^{key.repeat} composing:data=^{key.isComposing} ctrl:data=^{key.ctrlKey}" : "";
+      const keyboardFields = keys ? " :key:str=^{key.key} :code:str=^{key.code} :repeat:data=^{key.repeat} :composing:data=^{key.isComposing} :ctrl:data=^{key.ctrlKey}" : "";
       const stateSchema = Hson.schema`<hson:schema:data <object <'x' <number> 'offset' <number>>>>`;
       const schema = keys
         ? Hson.schema`<hson:schema:data <object <'x' <number min="1"> 'slide' <any> 'offset' <exact -0> 'key' <string> 'code' <string> 'repeat' <boolean> 'composing' <boolean> 'ctrl' <boolean>>>>`
@@ -1194,8 +1194,8 @@
       const locus = hsonLiveMap.locus.create({
         state: { json: { x: 0, offset: 0 }, schema: stateSchema, access: "shared" },
         parts: { access: "private", parts: { slide: { document: '<button hson:part id="host-control" data:slide=%{slide} event:run/>',
-          events: { run: `<hson:event ${selector} ${keys ? "window" : "document"} capture preventDefault stopImmediateProp x:num=^{${coordinate}} slide:data=^{slide} offset:num="-0"${keyboardFields} {host:move}>` } } } },
-        page: { access: "shared", document: '<hson-part at=parts/slide slide:data="<index -0>"/>' },
+          events: { run: `<hson:event ${selector} ${keys ? "window" : "document"} capture preventDefault stopImmediateProp :x:num=^{${coordinate}} :slide:data=^{slide} :offset:num="-0"${keyboardFields} {host:move}>` } } } },
+        page: { access: "shared", document: '<hson-part at=parts/slide :slide:data="<index -0>"/>' },
       }, {
         authorizeProjection: ({ requested }) => requested,
       });
@@ -1348,7 +1348,7 @@
       window.addEventListener("unhandledrejection", rejections);
       let bubbles = 0, callbacks = 0;
       container.addEventListener("click", () => { bubbles++; });
-      const source = (action, flags = "", args = "note:data={null}") =>
+      const source = (action, flags = "", args = ":note:data={null}") =>
         `<hson:event on:click ${flags} ${args} {local:${action}}>`;
       try {
         const registry = root.actions;
@@ -1359,7 +1359,7 @@
           return input;
         });
         const pending = subject.listen.once().capture();
-        const first = subject.listen.event(source("panel", "once stopProp", 'offset:num="-0" note:data={null}'));
+        const first = subject.listen.event(source("panel", "once stopProp", ':offset:num="-0" :note:data={null}'));
         const repeated = subject.listen.event(source("panel"));
         pending.onClick(function ordinaryCallback(event) {
           if (event instanceof subjectWindow.MouseEvent && event.currentTarget === button) callbacks++;
@@ -1728,7 +1728,7 @@
     async function checkLibraryOwnedEvents() {
       const check = (condition, message) => { if (!condition) throw new Error(message); };
       const map = hsonLiveMap.create({ page: { document: '<main <button id="button"/>/>', events: {
-        shortcut: '<hson:event on:key:down pressed:str=^{key.key} {local:KEY}>',
+        shortcut: '<hson:event on:key:down :pressed:str=^{key.key} {local:KEY}>',
         once: '<hson:event on:click window once {local:ONCE}>',
       } } });
       const page = map.doc.must("page"), calls = [], failures = [];
@@ -1973,7 +1973,7 @@
       const payloads = [], failures = [];
       const locus = hsonLiveMap.locus.create({ page: {
         access: "shared", document: '<main <button @:advance id="advance"/>/>',
-        events: { shortcut: '<hson:event on:key:down pressed:str=^{key.key} {host:deck.advance}>' },
+        events: { shortcut: '<hson:event on:key:down :pressed:str=^{key.key} {host:deck.advance}>' },
       } }, {
         authorizeProjection: ({ requested }) => requested,
       });
@@ -2114,14 +2114,14 @@
               ${Hson.document`<section ${oracleObserved} ${oracleTransplanted}/>`}
             />`,
             events: {
-              advance: "<hson:event once stopProp on:click step:num=\"3\" offset:num=\"-0\" title:str=\"Next\" settings:data={<'10' -0 '2' null>} {host:deck.advance}>",
-              panel: "<hson:event on:click offset:num=\"-0\" {local:deck.panel}>",
+              advance: "<hson:event once stopProp on:click :step:num=\"3\" :offset:num=\"-0\" :title:str=\"Next\" :settings:data={<'10' -0 '2' null>} {host:deck.advance}>",
+              panel: "<hson:event on:click :offset:num=\"-0\" {local:deck.panel}>",
               reset: "<hson:event on:click {host:deck.reset}>",
             },
           },
           extra: {
             document: Hson.document`<button hson:part id="extra" event:panel "Extra"/>`,
-            events: { panel: "<hson:event on:click offset:data={null} {local:deck.panel}>" },
+            events: { panel: "<hson:event on:click :offset:data={null} {local:deck.panel}>" },
           },
         } },
       };

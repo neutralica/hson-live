@@ -31,7 +31,7 @@ async function run(): Promise<void> {
   check("genuine embedded Events use scanner roles and leave host substitutions to TypeScript", () => {
     const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
     const prefix = 'import { Hson as E } from "hson-live/hson";\r\nconst source=E.event`';
-    const body = '<hson:event on:click\r\n note:str="🧪" {local:save}>';
+    const body = '<hson:event on:click\r\n :note:str="🧪" {local:save}>';
     const expected = [
       [0, 1, "<", "hsonEventStructural"],
       [1, 5, "hson", "hsonEventHead"],
@@ -126,7 +126,7 @@ async function run(): Promise<void> {
   });
 
   check("tagged identity declarations split punctuation without claiming strings or JavaScript values", () => {
-    const body = '<p @:actual @012345678 title="@:literal @000000001" "^{d[\\"@:key\\"]} ${"@:inside @000000001"}"/>\n// @:comment @000000001\n<b/>';
+    const body = '<p @:actual @012345678 title="@:literal @000000001" "^{d.\\"@:key\\"} ${"@:inside @000000001"}"/>\n// @:comment @000000001\n<b/>';
     const text = 'import { Hson } from "hson-live/hson"; Hson.document`' + body + '`;';
     const emitted = tokens(text);
     assert.deepEqual(emitted.filter(token => token.scopes.includes('constant.other.identity.hson')).map(token => text.slice(token.range.start, token.range.end)), ['actual', '012345678']);
@@ -137,7 +137,7 @@ async function run(): Promise<void> {
   });
 
   check("tagged element names, valued keys and flags use distinct existing theme categories", () => {
-    const text = 'import { Hson } from "hson-live/hson"; Hson.document`<button model:data="value" data:model="value" part:optional="value" disabled/>\n<main part:optional <hson-part ^{control}/>/>`;';
+    const text = 'import { Hson } from "hson-live/hson"; Hson.document`<button :model:data="value" data:model="value" part:optional="value" disabled/>\n<main part:optional <hson-part ^{control}/>/>`;';
     const emitted = tokens(text);
     for (const [slice, type, scope] of [['button', 'hsonType', 'entity.name.type.hson'], ['data', 'hsonSending', 'entity.other.attribute-name.sending.hson'], ['model', 'hsonSending', 'entity.other.attribute-name.sending.hson'], ['disabled', 'hsonFlag', 'constant.language.flag.hson']]) {
       const token = emitted.find(token => text.slice(token.range.start, token.range.end) === slice);
@@ -148,7 +148,7 @@ async function run(): Promise<void> {
   });
 
   check("tagged Hson values distinguish interpolation sigils, punctuation and following syntax", () => {
-    const body = '<p title="before ${value} %{incoming} ^{d[\\"odd}key\\"][0]} after" next="done" "tail"/>\n<b/>';
+    const body = '<p title="before ${value} %{incoming} ^{d.\\"odd}key\\"][0]} after" next="done" "tail"/>\n<b/>';
     const text = 'import { Hson } from "hson-live/hson"; const value="safe"; Hson.document`' + body + '`;';
     const emitted = tokens(text);
     const at = (offset: number) => emitted.find(token => token.range.start === offset);

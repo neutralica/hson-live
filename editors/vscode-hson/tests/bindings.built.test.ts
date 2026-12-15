@@ -30,7 +30,7 @@ check("maintained operands have the same syntax roles in Query and Document isla
     'const q = Hson.query`<hson:query ' + reference + '>`;',
     'const p = Hson.document`<p hson:part "Active slide: ' + reference + ' \\u003f{escaped}"/>`;',
     'const r = Hson.document`<section hson:part data:slide=' + reference + ' "^{slide}"/>`;',
-    'const c = Hson.document`<hson-part at=parts/slide slide:data=' + reference + '/>`;',
+    'const c = Hson.document`<hson-part at=parts/slide :slide:data=' + reference + '/>`;',
     'const literal = Hson.document`<span "Keep ' + reference + '"/>`;',
   ].join("\n");
   const tokens = hson_highlights(grammar, "/workspace/binding.ts", source);
@@ -147,7 +147,7 @@ check('shadowing follows identities, including source reads before the iterator 
   }
 });
 check('iterator declaration, roots and member retain independent appearance in adjacent Part examples', () => {
-  const nested = '<section hson:part data:each=%{rows} <hson-part for:each=^{each} at=outer <hson-part per:key:each=^{each.children} at=^{each.kind} block:data=^{each}/> <hson-part at=^{each.outer}/>/> <p title=^{each.end}/>/>\n';
+  const nested = '<section hson:part data:each=%{rows} <hson-part for:each=^{each} at=outer <hson-part per:key:each=^{each.children} at=^{each.kind} :block:data=^{each}/> <hson-part at=^{each.outer}/>/> <p title=^{each.end}/>/>\n';
   const appearance = new AppearanceSpanCache(cache);
   for (const body of [iteratorColumn, '<aside/>\n' + iteratorColumn + '\n' + nested + '<p title=^{each}/>']) {
     for (const language of ['hson','markdown','typescript','typescriptreact']) {
@@ -394,7 +394,7 @@ check('unsupported and quoted host slots are decided within their own Part', () 
   }
 });
 check('bare/quoted operands, optional references, escaped roots, quoted keys and CRLF offsets', () => {
-  for (const value of ['^{item.kind?}', '"^{item.kind?}"', '^{item["odd}key"][0]?}', String.raw`"^{item[\"odd}key\"][0]?}"`, String.raw`"^{\u0069tem.kind}"`]) {
+  for (const value of ['^{item.kind?}', '"^{item.kind?}"', '^{item."odd}key"[0]?}', String.raw`"^{item.\"odd}key\"[0]?}"`, String.raw`"^{\u0069tem.kind}"`]) {
     const text = '<main hson:part data:item="%{input}"\r\n <p title=' + value + '/>/>';
     const result = snapshot(text), use = result.sources[0]!.references.find(r => r.reference.namespace === 'local')!;
     assert.ok(use, value); assert.equal(use.resolution, 'resolved');
@@ -460,7 +460,7 @@ check('static fromHson strings compose both JavaScript and Hson source correspon
 check('iterator suffix names preserve receiving navigation and iteration semantic identities', () => {
   for (const form of ['for:data', 'for:doc', 'per:doc']) for (const language of ['hson', 'typescript']) {
     const alias = form.slice(4);
-    const body = `<main hson:part data:rows=%{payload} <hson-part ${form}=^{rows} at=leaf value=^{${alias}}/>/>`;
+    const body = `<main hson:part data:rows=%{payload} <hson-part ${form}=^{rows} at=leaf :value:str=^{${alias}}/>/>`;
     const text = language === 'hson' ? body : wrap(body), result = snapshot(text, language);
     const receiving = result.sources[0]!.declarations.find(declaration => declaration.origin === 'receiving')!;
     const iterator = result.sources[0]!.declarations.find(declaration => declaration.name === alias)!;

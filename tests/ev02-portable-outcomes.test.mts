@@ -26,7 +26,7 @@ function composed(event: string) {
   return hsonLiveMap.create({
     parts: { parts: { form: { document: `<button hson:part event:send id="form"${lexical ? ' str:privateLabel=%{label}' : ""}/>`,
       events: { send: event } } } },
-    page: { document: `<html <head/> <body <hson-part at=parts/form${lexical ? ' label:str="private-operand"' : ""}/>/>/>` },
+    page: { document: `<html <head/> <body <hson-part at=parts/form${lexical ? ' :label:str="private-operand"' : ""}/>/>/>` },
   });
 }
 
@@ -66,10 +66,10 @@ test("composed Part outcomes detach lexical values and correlate overlapping loc
     else Object.defineProperty(globalThis, "PointerEvent", previous);
   });
   const map = composed(`<hson:event on:pointer:move
-    x:num=^{pointer.clientX} {local:PRIMARY}
-    pend arg:num=^{args.x} phase:str=^{settlement.status} {local:OBSERVE}
-    ok arg:num=^{args.x} msg:str=^{result.message} label:str=^{privateLabel} {local:OBSERVE}
-    fail arg:num=^{args.x} {local:OBSERVE}>`);
+    :x:num=^{pointer.clientX} {local:PRIMARY}
+    pend :arg:num=^{args.x} :phase:str=^{settlement.status} {local:OBSERVE}
+    ok :arg:num=^{args.x} :msg:str=^{result.message} :label:str=^{privateLabel} {local:OBSERVE}
+    fail :arg:num=^{args.x} {local:OBSERVE}>`);
   const { tree, button } = attach(map);
   t.after(() => tree.disposeAttachment());
   const running = new Map<number, ReturnType<typeof later<{ message: string }>>>();
@@ -107,8 +107,8 @@ test("composed Part outcomes detach lexical values and correlate overlapping loc
 
 test("authority projection omits lexical outcomes and ordinary projection emits only granted primary intent", () => {
   const map = composed(`<hson:event on:click {host:PRIMARY}
-    pend label:str=^{privateLabel} {local:PRIVATE_REACTION}
-    ok label:str="public-literal" phase:str=^{settlement.status} {local:PUBLIC_REACTION}>`);
+    pend :label:str=^{privateLabel} {local:PRIVATE_REACTION}
+    ok :label:str="public-literal" :phase:str=^{settlement.status} {local:PUBLIC_REACTION}>`);
   const root = current_interactions(map);
   const documents = new Set(["page"]);
   const source = (value: typeof root) => JSON.stringify(projected_value_from_hson_node(value));
@@ -128,8 +128,8 @@ test("authority projection omits lexical outcomes and ordinary projection emits 
 test("an explicit ordinary Action allowlist preserves origin-only registrations", () => {
   const map = hsonLiveMap.create({ page: { document: "<main/>", events: {
     connectivity: '<hson:event on:network:online {host:CONNECTIVITY}>',
-    literal: '<hson:event on:network:online label:str="private-value" {host:LITERAL}>',
-    native: '<hson:event on:network:online kind:str=^{network.type} {host:NATIVE}>',
+    literal: '<hson:event on:network:online :label:str="private-value" {host:LITERAL}>',
+    native: '<hson:event on:network:online :kind:str=^{network.type} {host:NATIVE}>',
     unlisted: '<hson:event on:network:online {host:UNLISTED}>',
   } } });
   let omissions = 0;
@@ -144,7 +144,7 @@ test("an explicit ordinary Action allowlist preserves origin-only registrations"
 
 test("automatic delivery keeps outcomes outside ignition, recovery, and live updates", async t => {
   const scope = { libraries: ["page"], systemFeatures: ["interactions"] } as const;
-  const event = (key: string) => `<hson:event on:click {host:${key}} ok secret:str="outcome-operand" {local:REACTION}>`;
+  const event = (key: string) => `<hson:event on:click {host:${key}} ok :secret:str="outcome-operand" {local:REACTION}>`;
   const locus = hsonLiveMap.locus.create({ page: { document: '<html <head/> <body/>/>', access: "shared",
     events: { original: event("ORIGINAL") } } }, { authorizeProjection: ({ requested }) => requested });
   t.after(() => locus.dispose());
@@ -188,11 +188,11 @@ test("canonical admission rejects outcomes that a local primary cannot observe",
 });
 
 test("canonical hosted outcomes distinguish waiting, acknowledgement, rejection, and uncertainty", async t => {
-  const map = composed(`<hson:event on:click source:str="captured" {host:PRIMARY}
-    pend phase:str=^{settlement.status} {local:OBSERVE}
-    ok phase:str=^{settlement.status} message:str=^{result.message} source:str=^{args.source} {local:OBSERVE}
-    fail phase:str=^{settlement.status} {local:OBSERVE}
-    unk phase:str=^{settlement.status} {local:OBSERVE}>`);
+  const map = composed(`<hson:event on:click :source:str="captured" {host:PRIMARY}
+    pend :phase:str=^{settlement.status} {local:OBSERVE}
+    ok :phase:str=^{settlement.status} :message:str=^{result.message} :source:str=^{args.source} {local:OBSERVE}
+    fail :phase:str=^{settlement.status} {local:OBSERVE}
+    unk :phase:str=^{settlement.status} {local:OBSERVE}>`);
   const { tree, button } = attach(map);
   t.after(() => tree.disposeAttachment());
   const calls: ReturnType<typeof later<LocusClientActionResult>>[] = [];

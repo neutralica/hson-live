@@ -5,7 +5,7 @@ import { internal_livemap_aggregate_authority as authority } from "../dist/api/l
 import { install_libraries_snapshot } from "../dist/api/livemap/livemap.install.js";
 import { decode_livemap_replay_payload, encode_livemap_replay_transport } from "../dist/api/livemap/livemap.transport.js";
 
-const event = '<hson:event on:pointer:move window x:num=^{pointer.clientX} y:num=^{pointer.clientY}>';
+const event = '<hson:event on:pointer:move window :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>';
 const page = {document:"<main/>",events:{move:event}};
 const pos = {hson:'<name "Pointer" x ?{page/move «x»} y ?{page/move «y»} visible <flag true>>'};
 const query = {queries:{move:Hson.query`<hson:query ?{src}>`}};

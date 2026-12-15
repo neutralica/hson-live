@@ -8,7 +8,7 @@ import { deck } from "./hson-queries-deck.mts";
 
 const counters = new Map([["counterLeft", "stateLeft"], ["counterRight", "stateRight"]]);
 const counter = source => `<html <head/> <body
-  <hson-part at=counterPart/control amount:num=?{${source} «value»}/>
+  <hson-part at=counterPart/control :amount:num=?{${source} «value»}/>
 />/>`;
 const empty = Hson.schema`<hson:schema:data <object>>`;
 const writer = { read: true, discloseEvents: true, execute: ["INCREMENT"] };

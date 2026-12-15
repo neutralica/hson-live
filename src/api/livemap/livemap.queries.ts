@@ -1,3 +1,4 @@
+import { is_declarative_data_value } from "../../internal/declarative-data-qualifier.js";
 import { HSON_MAX_NESTING } from "../../core/constants.js";
 import { is_ordered_projected_object, ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
@@ -95,15 +96,7 @@ function own_reference(reference: QueryReference): QueryReference {
   const path: (LivePathPart | AuthoredPathPart)[] = [];
   for (let index = 0; index < length; index += 1) {
     const part = source[index];
-    if (typeof part === "object" && part !== null) {
-      const { key, index } = part;
-      if (typeof key !== "string" || !Number.isSafeInteger(index) || index < 0) {
-        throw new TypeError("Query path has an invalid container-qualified segment.");
-      }
-      path.push(Object.freeze({ key, index }));
-      continue;
-    }
-    if (typeof part !== "string" && (typeof part !== "number" || !Number.isSafeInteger(part) || part < 0)) {
+    if (typeof part !== "string" && (typeof part !== "number" || !Number.isSafeInteger(part) || part < 0 || Object.is(part, -0))) {
       throw new TypeError("Query path requires exact keys and nonnegative safe integer indices.");
     }
     path.push(part);
@@ -155,7 +148,7 @@ function evaluate_declaration(plan: DeclaredQueryPlan, name: string,
   const operand = (value: QueryOperand) => value.kind === "source" ? read(value.reference) : lexical(value);
   for (const local of plan.locals) {
     const value = operand(local.operand);
-    if (local.type === "num" && typeof value !== "number" || local.type === "str" && typeof value !== "string") {
+    if (!is_declarative_data_value(local.type, value)) {
       throw new TypeError(`Query ${name} local ${local.name} requires ${local.type} Data.`);
     }
     locals.set(local.name, value);

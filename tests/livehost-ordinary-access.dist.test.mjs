@@ -155,7 +155,7 @@ await test("ordinary recipient decisions fence selected Documents, Events and na
     for (const feed of [writeFeed, readFeed]) {
       assertSuccessor((await feed.until("commit")).at(-1), "counter", firstCount + 1);
     }
-    await locus.doc.counter.listen.event('<hson:event on:click secret:str="PRIVATE_LIVE_OPERAND" {host:INCREMENT}>');
+    await locus.doc.counter.listen.event('<hson:event on:click :secret:str="PRIVATE_LIVE_OPERAND" {host:INCREMENT}>');
     for (const feed of [writeFeed, readFeed]) {
       const frames = await feed.until("progress");
       assert.deepEqual(frames.map(frame => frame.type), ["progress"]);

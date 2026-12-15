@@ -91,9 +91,10 @@ test("invalid index, missing path and wrong required kind roll back the complete
 });
 
 test("path lowering respects canonical shape, exact object keys and quote boundaries", () => {
-  const dotted = Hson.query`<hson:query ?{items «"a.b/»}".0."01"»}>`;
+  const dotted = Hson.query`<hson:query ?{items «"a.b/»}"."0"."01"»}>`;
   const whole = Hson.query`<hson:query ?{items}>`;
   const literal = Hson.query`<hson:query ?{items «literal»}>`;
+  assert.throws(() => Hson.query`<hson:query ?{items «array.01»}>`, /maintained|reference/i);
   const map = hsonLiveMap.create({
     items: { json: { "a.b/»}": { "0": { "01": null } }, array: ["x"], literal: "?{fake «path»}" } },
     results: { queries: { dotted, whole, literal } },
@@ -104,7 +105,6 @@ test("path lowering respects canonical shape, exact object keys and quote bounda
   assert.match(Hson.document`<p "?{fake «path»}"/>`, /\?\{fake «path»\}/u);
   for (const source of [
     Hson.query`<hson:query ?{items «array."0"»}>`,
-    Hson.query`<hson:query ?{items «array.01»}>`,
     Hson.query`<hson:query ?{items «literal."_hson_str"»}>`,
   ]) {
     assert.throws(() => map.admit({ bad: { queries: { source } } }), /required source or path/);
@@ -130,7 +130,7 @@ test("nested Parts forward direct maintained scalar operands without rescanning 
   const map = hsonLiveMap.create({
     input: { json: { label: "?{unbound}", amount: 7 } },
     parts: { parts: {
-      wrapper: { document: Hson.document`<main hson:part <hson-part at=parts/leaf label:str=?{input«label»} amount:num=?{input «amount»}/>/>` },
+      wrapper: { document: Hson.document`<main hson:part <hson-part at=parts/leaf :label:str=?{input«label»} :amount:num=?{input «amount»}/>/>` },
       leaf: { document: Hson.document`<p hson:part str:l=%{label} num:n=%{amount} "^{l}:^{n}"/>` },
     } },
     page: { document: Hson.document`<hson-part at=parts/wrapper/>` },

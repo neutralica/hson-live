@@ -1,5 +1,5 @@
 import { hson_data_text_from_value } from "../api/data/hson-data-hson.js";
-import { is_part_scalar_value } from "./part-scalar.js";
+import { is_part_scalar_value, part_data_shape_matches } from "./part-scalar.js";
 import { part_string_literal_sigils, record_part_literal_sigils } from "./part-scalar-source.js";
 import { serialize_primitive_hson } from "../api/transform/utils/primitive-utils/serialize-primitive.utils.js";
 import { analyze_part_definition } from "./part-definition.js";
@@ -7,7 +7,7 @@ import type { PartEvents } from "./part-events.js";
 import { part_contract_error } from "./part-contract.js";
 import type { HsonAuthored } from "../api/transform/transform.types.js";
 import { qualify_authored_document_source, serialize_authored_document } from "../api/document/hson-authored.js";
-import { is_part_scalar_qualifier, part_argument_name } from "./part-placeholder.js";
+import { is_part_scalar_qualifier, is_part_data_qualifier, is_part_parameter_name } from "./part-placeholder.js";
 import { is_public_attr_name } from "../core/public-attrs.js";
 import type { HsonNode } from "../core/types.js";
 import { admit_data_input, hson_data_value } from "../api/data/hson-data.js";
@@ -48,11 +48,10 @@ export function write_part_invocation(library: string, member: string, input: re
       throw new TypeError("Part.write requires a plain argument record.");
     }
     for (const name of Reflect.ownKeys(record)) {
-      const argument = typeof name === "string" ? part_argument_name(name) : undefined;
       const kind = typeof name === "string" ? receiving.get(name) : undefined;
       // style is decoded as structured CSS; __proto__ cannot round-trip through
       // the established attribute decoder. Neither can be a scalar parameter.
-      if (typeof name !== "string" || argument === undefined || argument.kind !== "scalar" || !is_public_attr_name(name)
+      if (typeof name !== "string" || !is_part_parameter_name(name) || !is_public_attr_name(name)
         || name === "lib" || name === "at" || (kind === undefined || kind === "scalar") && (name === "style" || name === "__proto__")) {
         throw new TypeError("Invalid or reserved Part.write argument name.");
       }
@@ -62,12 +61,14 @@ export function write_part_invocation(library: string, member: string, input: re
         throw new TypeError("Part.write arguments require own enumerable data fields.");
       }
       const value: unknown = field.value;
-      if (kind === "data") {
-        attrs[`${name}:data`] = hson_data_text_from_value(hson_data_value(admit_data_input(value)));
+      if (is_part_data_qualifier(kind)) {
+        const data = hson_data_value(admit_data_input(value));
+        if (!part_data_shape_matches(kind, data)) throw new TypeError(`Part.write requires ${kind} Data for ${JSON.stringify(name)}.`);
+        attrs[`:${name}:${kind}`] = hson_data_text_from_value(data);
       } else if (is_part_scalar_qualifier(kind)) {
-        if (!is_part_scalar_value(kind, value)) throw new TypeError(`Part.write ${kind} argument ${JSON.stringify(name)} requires ${kind === "str" ? "a string" : "a finite number"}.`);
-        const raw = `${name}:${kind}`;
-        attrs[raw] = typeof value === "number" ? serialize_primitive_hson(value) : value;
+        if (!is_part_scalar_value(kind, value)) throw new TypeError(`Part.write ${kind} argument ${JSON.stringify(name)} requires ${kind === "str" ? "a string" : kind === "bool" ? "a Boolean" : "a finite number"}.`);
+        const raw = `:${name}:${kind}`;
+        attrs[raw] = typeof value === "number" ? serialize_primitive_hson(value) : String(value);
         if (typeof value === "string") record_part_literal_sigils(attrs, raw, part_string_literal_sigils(value));
       } else {
         if (value !== null && typeof value !== "string" && typeof value !== "boolean"
@@ -75,8 +76,8 @@ export function write_part_invocation(library: string, member: string, input: re
           throw new TypeError("Part.write arguments require finite scalar values.");
         }
         if (kind !== "scalar" && typeof value !== "string") throw new TypeError(`Part.write ${kind} arguments require serialized strings.`);
-        const raw = kind === "scalar" ? name : `${name}:${kind}`;
-        attrs[raw] = typeof value === "number" ? serialize_primitive_hson(value) : String(value);
+        const raw = kind !== "scalar" ? `:${name}:${kind}` : `:${name}:${value === null ? "data" : typeof value === "string" ? "str" : typeof value === "number" ? "num" : "bool"}`;
+        attrs[raw] = value === null ? "null" : typeof value === "number" ? serialize_primitive_hson(value) : String(value);
         if (kind === "scalar" && typeof value === "string") {
           record_part_literal_sigils(attrs, raw, part_string_literal_sigils(value));
         }

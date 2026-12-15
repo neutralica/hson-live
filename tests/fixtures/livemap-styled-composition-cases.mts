@@ -53,8 +53,8 @@ function atomic(map: LiveMap, run: () => unknown, reason?: RegExp) {
 }
 const styled_part = (document: string, css: import('../../src/core/style.types.ts').CssMap) => ({document,css});
 export function styled_fixture(count = 3, mode: "scoped" | "flat" = "scoped") {
-  const connectors = Array.from({ length: count }, (_, i) => `<hson-part ${i < 2 ? `@:slot${i}` : ""} lib="parts" at="button" id="instance${i}"/>`).join(" ");
-  const definitions: LiveMapInput = { parts: { parts: { button: { ...styled_part('<section hson:part @:root id="%{id}" <span @:label class="label" "Label"/> <i @:unused/> <hson-part at="child" label="%{id}"/>/>',
+  const connectors = Array.from({ length: count }, (_, i) => `<hson-part ${i < 2 ? `@:slot${i}` : ""} lib="parts" at="button" :id:str="instance${i}"/>`).join(" ");
+  const definitions: LiveMapInput = { parts: { parts: { button: { ...styled_part('<section hson:part @:root id="%{id}" <span @:label class="label" "Label"/> <i @:unused/> <hson-part at="child" :label:str="%{id}"/>/>',
     {border:'3px solid rgb(1,2,3)','--tone':'rgb(10,20,30)','& span':{color:'var(--tone)'},$media:{screen:{'& span':{paddingLeft:'7px'}}},'& button':{color:'rgb(60,70,80)','&.active':{paddingLeft:'11px'}}}), stylesheet: '/* repeated Part CSS */' },
     child:{document:'<button hson:part id="%{label}-button" class="active" "Nested"/>'} } },
     page:{document:`<html <head/> <body <main ${connectors}/> <aside id="unrelated" <span class="label" "Unrelated"/> <button class="active" id="outside-button" "Outside"/>/>/>/>`} };
@@ -66,19 +66,19 @@ export function optional_subject_definitions(present: boolean): LiveMapInput {
   return { parts: { parts: { optional: styled_part(
     '<section hson:part data:d="%{payload}" <b @:label part:optional id="optional-label" "^{d.label}"/> <p id="optional-neighbor" class="neighbor"/>/>',
     { color: 'navy', '@:label': { color: 'red' }, '& > .neighbor': { color: 'green' } },
-  ) } }, page: { document: Hson.document`<html <head/> <body <hson-part lib="parts" at="optional" payload:data="${payload}"/> <p id="optional-outside" class="neighbor"/>/>/>` } };
+  ) } }, page: { document: Hson.document`<html <head/> <body <hson-part lib="parts" at="optional" :payload:data="${payload}"/> <p id="optional-outside" class="neighbor"/>/>/>` } };
 }
 /** Browser scoping oracles use structured authoring; raw text has separate isolation oracles. */
 export function selector_definitions(): LiveMapInput {
   return {parts:{parts:{
     bare:styled_part('<button hson:part id="%{id}" class="bare" "Bare"/>',{color:'rgb(10,20,30)',paddingLeft:'13px',borderTop:'2px solid rgb(1,2,3)',__before:{content:'"ok"'},paddingRight:'24px'}),
-    ancestor:styled_part('<section hson:part id="%{id}" class="a" <button id="%{id}-child" class="b" "Child"/> <div class="local" <button id="%{id}-deep" class="deep" "Deep"/>/> <hson-part at="leaf" id="%{id}-nested"/>/>',
+    ancestor:styled_part('<section hson:part id="%{id}" class="a" <button id="%{id}-child" class="b" "Child"/> <div class="local" <button id="%{id}-deep" class="deep" "Deep"/>/> <hson-part at="leaf" :id:str="%{id}-nested"/>/>',
       {borderTop:'5px solid rgb(1,2,3)','& button':{color:'rgb(40,50,60)',marginLeft:'17px',paddingLeft:'14px',paddingRight:'15px',marginTop:'16px'},'& .b':{borderTop:'4px solid rgb(4,5,6)',marginRight:'23px'},
         '& .local':{borderTop:'7px solid rgb(7,8,9)'},'& .local button':{wordSpacing:'6px',letterSpacing:'3px'},$media:{screen:{'& button':{paddingBottom:'18px'},'& .b':{paddingTop:'19px'}}}}),
     leaf:{document:'<button hson:part id="%{id}" "Nested"/>'},
     sibling:styled_part('<section hson:part id="sibling" class="a" <button id="sibling-child" class="b" "Sibling"/>/>',{borderTop:'8px solid rgb(8,9,10)','& button':{color:'rgb(70,80,90)',paddingLeft:'21px'}}),
     explicit:styled_part('<button hson:part id="explicit" "Explicit"/>',{color:'rgb(70,80,90)',paddingLeft:'19px'}),
-  }},page:{document:'<html <head/> <body <main <hson-part lib="parts" at="bare" id="bare0"/> <hson-part lib="parts" at="bare" id="bare1"/> <hson-part @:ancestor lib="parts" at="ancestor" id="ancestor"/> <hson-part lib="parts" at="sibling"/> <hson-part lib="parts" at="explicit"/>/> <section id="outside-section" class="a" <button id="outside" class="b" "Outside"/>/>/>/>'}};
+  }},page:{document:'<html <head/> <body <main <hson-part lib="parts" at="bare" :id:str="bare0"/> <hson-part lib="parts" at="bare" :id:str="bare1"/> <hson-part @:ancestor lib="parts" at="ancestor" :id:str="ancestor"/> <hson-part lib="parts" at="sibling"/> <hson-part lib="parts" at="explicit"/>/> <section id="outside-section" class="a" <button id="outside" class="b" "Outside"/>/>/>/>'}};
 }
 export function second_repair_fixture() {
   // Replacement is current scoped admission; retain the existing occurrence
@@ -88,10 +88,10 @@ export function second_repair_fixture() {
     colon:styled_part('<section hson:part id="%{id}" class="colon" <button id="%{id}-button" class="b" "Child"/>/>',
       {'& button:is(.b)':{color:'rgb(10,20,30)',marginRight:'23px',paddingRight:'17px',marginLeft:'19px'},'& button:not(.x)':{paddingLeft:'13px'},'& button:first-child':{borderTop:'5px solid rgb(1,2,3)'},'& button':{marginRight:'1px',__before:{content:'"hello"'}},$media:{screen:{'& button:is(.b)':{letterSpacing:'3px'}}}}),
     sibling:styled_part('<section hson:part id="colon-sibling" class="colon" <button id="colon-sibling-button" class="b" "Sibling"/>/>',{'& button':{color:'rgb(70,80,90)',paddingLeft:'21px'}}),
-  }},page:{document:'<html <head/> <body <main <button id="equivalent0"/> <button @:eq1 id="equivalent1"/> <button id="equivalent2"/> <button @:eq3 id="equivalent3"/> <hson-part lib="parts" at="colon" id="colon0"/> <hson-part lib="parts" at="colon" id="colon1"/> <hson-part lib="parts" at="sibling"/>/> <section class="colon" <button id="colon-outside" class="b" "Outside"/>/>/>/>'}});
+  }},page:{document:'<html <head/> <body <main <button id="equivalent0"/> <button @:eq1 id="equivalent1"/> <button id="equivalent2"/> <button @:eq3 id="equivalent3"/> <hson-part lib="parts" at="colon" :id:str="colon0"/> <hson-part lib="parts" at="colon" :id:str="colon1"/> <hson-part lib="parts" at="sibling"/>/> <section class="colon" <button id="colon-outside" class="b" "Outside"/>/>/>/>'}});
   const p=page(map),before=p.root();
   for(let index=0;index<4;index++) {
-    const replacement=hsonTransform.fromHson(`<hson-part lib="parts" at="equivalent" id="equivalent${index}"/>`).toNode().$_content[0];if(!is_Node(replacement))throw Error('connector');
+    const replacement=hsonTransform.fromHson(`<hson-part lib="parts" at="equivalent" :id:str="equivalent${index}"/>`).toNode().$_content[0];if(!is_Node(replacement))throw Error('connector');
     const target:LiveMapDocumentCommitTarget={kind:'path',path:path([0,0,1,0,0,0])};
     const result=index<2?p.document.content.replace(target,index,replacement):map.batch(w=>w.doc.must('page').graph({domain:'graph',op:'replace-content',target,index,replacement}));
     assert.equal(result.changed,true);assert.equal(result.rev,index+1);assert.deepEqual(p.root(),before);
@@ -106,7 +106,7 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
     }},page:{document:'<main <i/>/>'}});
     const p=page(map), initial=p.root(), target={kind:'path' as const,path:path([0,0,1,0,0,0])};
     const connector=(name:string,payload='<>')=>{
-      const node=hsonTransform.fromHson(`<hson-part lib="parts" at="${name}" payload:data="${payload}"/>`).toNode().$_content[0];
+      const node=hsonTransform.fromHson(`<hson-part lib="parts" at="${name}" :payload:data="${payload}"/>`).toNode().$_content[0];
       if(!is_Node(node))throw Error('connector'); return node;
     };
     p.document.content.insert(target,1,connector('optional','<title 0>'));

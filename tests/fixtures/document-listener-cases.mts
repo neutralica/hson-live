@@ -49,7 +49,7 @@ export async function document_listener_cases(): Promise<void> {
   {
     const map = hsonLiveMap.create({ page: { document: source } });
     const page = map.doc.must("page"), element = page.at(first).asElement()!;
-    const event = '<hson:event on:key:down pressed:str=^{key.key} {local:KEY}>';
+    const event = '<hson:event on:key:down :pressed:str=^{key.key} {local:KEY}>';
     const one = page.listen.event(event), two = page.listen.event(event);
     const three = element.listen.event(event);
     assert.equal(new Set([one, two, three]).size, 3);

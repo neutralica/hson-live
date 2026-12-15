@@ -23,7 +23,7 @@ const graph = (value: unknown) => projected_value_to_hson_root(admit_projected_v
 const snapshotFixture = () => hsonLiveMap.create({ parts: { parts: { p: part } }, state: { json: { count: 1 } },
   page: { document: "<main/>" } });
 const fixture = () => hsonLiveMap.create({ parts: { parts: { p: part } }, state: { json: { count: 1 } },
-  page: { document: '<html <head/> <body <main <hson-part lib="parts" at="p" text="Existing"/>/>/>/>' } });
+  page: { document: '<html <head/> <body <main <hson-part lib="parts" at="p" :text:str="Existing"/>/>/>/>' } });
 
 /** Include identity, history, occurrence and notification effects in every rejection probe. */
 function rejection(map: ReturnType<typeof fixture> | ReturnType<typeof snapshotFixture>, run: () => unknown,
@@ -87,7 +87,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
   });
 
   await check("a stored receiver can await its invocation argument and a later connector target", () => {
-    const outer = { document: '<p hson:part str:title=%{text} <hson-part at=leaf label:str=^{title}/>/>' };
+    const outer = { document: '<p hson:part str:title=%{text} <hson-part at=leaf :label:str=^{title}/>/>' };
     const map = hsonLiveMap.create({ parts: { parts: { outer } } });
     assert.deepEqual(map.parts.parts.outer.snap(), outer);
     assert.throws(() => map.parts.parts.outer.write(), { message: "Part parts/outer is missing str input text. Expected: text: str." });
@@ -305,7 +305,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
 
   await check("Locus immutable Part rejection preserves Documents and restored baselines", async () => {
     const definitions = { parts: { parts: { p: part }, access: "shared" },
-      page: { document: '<html <head/> <body <main <hson-part lib="parts" at="p" text="Existing"/>/>/>/>', access: "shared" } } as const;
+      page: { document: '<html <head/> <body <main <hson-part lib="parts" at="p" :text:str="Existing"/>/>/>/>', access: "shared" } } as const;
     const locus = hsonLiveMap.locus.create(definitions);
     let cut: ReturnType<typeof locus.cut>;
     try {
