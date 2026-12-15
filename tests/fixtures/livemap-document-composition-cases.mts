@@ -724,9 +724,9 @@ export function document_composition_cases(check: (name: string, run: () => void
     for (const name of [':data', 'lib:data', 'at:data', '1bad:data', 'x.y:data', 'x:Data', 'x:json']) {
       atomic(map, () => map.admit({ bad: { document: `<hson-part lib="parts" at="x" ${name}="null"/>` } }));
     }
-    for (const attrs of ['x="a" :x:data="null"', ':x:data="null" x="a"']) atomic(map, () => map.admit({ bad: { document: `<hson-part lib="parts" at="x" ${attrs}/>` } }), /Conflicting/);
+    for (const attrs of [':x:str="a" :x:data="null"', ':x:data="null" :x:str="a"']) atomic(map, () => map.admit({ bad: { document: `<hson-part lib="parts" at="x" ${attrs}/>` } }), /Conflicting/);
     for (const value of [false, null, 1]) {
-      const raw: HsonNode = { $_tag: ROOT_TAG, $_content: [{ $_tag: 'hson-part', $_attrs: { lib: 'parts', at: 'x', 'x:data': value }, $_content: [] }] };
+      const raw: HsonNode = { $_tag: ROOT_TAG, $_content: [{ $_tag: 'hson-part', $_attrs: { lib: 'parts', at: 'x', ':x:data': value }, $_content: [] }] };
       atomic(map, () => map.admit({ bad: { document: raw } }), /serialized HsonData/);
     }
     // A valid earlier occurrence must not publish when a later nested argument fails.
@@ -870,7 +870,7 @@ export function document_composition_cases(check: (name: string, run: () => void
   check("Part collections are inert; authored documents eagerly realize nested exact coordinates", () => {
     const key = 'na "& 雪', lib = 'part 雪';
     const map = hsonLiveMap.create({
-      [lib]: { parts: { [key]: part('<nav hson:part @:local <hson-part at="leaf" :value:str="%{value}"/>/>'), leaf: part('<button hson:part @:local "%{value}"/>'),
+      [lib]: { parts: { [key]: part('<nav hson:part @:local <hson-part at="leaf" :value:data="%{value}"/>/>'), leaf: part('<button hson:part @:local "%{value}"/>'),
         missing: part('<p hson:part <hson-part lib="absent" at="x"/>/>') } },
       page: { document: `<main @:page <hson-part @:first lib=${JSON.stringify(lib)} at=${JSON.stringify(key)} :value:str="one"/> <hson-part lib=${JSON.stringify(lib)} at=${JSON.stringify(key)} :value:str="two"/>/>` },
     });
@@ -906,9 +906,9 @@ export function document_composition_cases(check: (name: string, run: () => void
   });
   check("parameters preserve whole scalar types, nested forwarding, partial strings and exact escaping", () => {
     for (const value of ['"<& 雪💚', "", 7, true, false, null]) {
-      const connector: HsonNode = { $_tag: "hson-part", $_attrs: { lib: "parts", at: "outer", value }, $_content: [] };
+      const connector: HsonNode = { $_tag: "hson-part", $_attrs: { lib: "parts", at: "outer", ":value:data": Hson.data.from(value).toHson() }, $_content: [] };
       const map = hsonLiveMap.create({ parts: { parts: {
-        outer: part('<section hson:part title="%{value}" data-note="prefix:%{value}:end" <hson-part at="leaf" :value:str="%{value}"/>/>'),
+        outer: part('<section hson:part title="%{value}" data-note="prefix:%{value}:end" <hson-part at="leaf" :value:data="%{value}"/>/>'),
         leaf: part('<button hson:part title="%{value}" "%{value}"/>'),
       } }, page: { document: { $_tag: ROOT_TAG, $_content: [connector] } } });
       const root = doc(map).root(), outer = body_root(root); if (!is_Node(outer)) throw Error("outer");

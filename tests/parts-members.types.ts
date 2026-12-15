@@ -338,7 +338,7 @@ const optionalParts = hsonLiveMap.create({ parts: { parts: {
   ordinary: { document: Hson.document`<b hson:part/>`, stylesheet: 'b{color:blue}' },
 } }, page: { document: Hson.document`<main <i/>/>` } });
 const replacementCommit = optionalParts.doc.must('page').document.content.replace({ kind: 'path', path: [0, 0] }, 0,
-  { $_tag: 'hson-part', $_attrs: { lib: 'parts', at: 'optional', 'payload:data': '<>' }, $_content: [] });
+  { $_tag: 'hson-part', $_attrs: { lib: 'parts', at: 'optional', ':payload:data': '<>' }, $_content: [] });
 const ordinaryCommit = optionalParts.doc.must('page').document.content.replace({ kind: 'path', path: [0, 0] }, 0,
   { $_tag: 'hson-part', $_attrs: { lib: 'parts', at: 'ordinary' }, $_content: [] });
 declare const aggregateCommit: LiveMapCommit<'page'>;

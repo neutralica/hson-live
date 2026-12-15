@@ -264,7 +264,7 @@ await test("Native Chrome hosted adoption, current cut replacement and revocatio
         w.doc.must('page').at([1,1]).delete();
       }));
       await changed('replace', () => page.locus.stage(w => w.doc.must('page').at([1]).asElement().insert(1,
-        node(i !== 1 ? '<hson-part lib="parts" at="panel" id="replacement"/>' : '<button id="replacement" "New"/>'))));
+        node(i !== 1 ? '<hson-part lib="parts" at="panel" :id:str="replacement"/>' : '<button id="replacement" "New"/>'))));
       if (i === 1) {
         await changed('graph-first-cleanup', () => page.locus.stage(w => {
           w.doc.must('page').at([1,3]).delete();

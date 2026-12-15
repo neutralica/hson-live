@@ -27,7 +27,7 @@ export async function run(runtime, scopedOnly = false) {
     const paragraph = '<p title="%{title}" "A fixed paragraph with a receiving title and repeated immutable body text."/>';
     const parts = Object.fromEntries(Array.from({length: size}, (_, i) => ['p' + i, {
       document: '<article hson:part @:root ' + paragraph.repeat(40)
-        + (i < 3 ? '<hson-part lib="parts" at="p' + (i + 1) + '" title="Nested"/>' : '') + '/>',
+        + (i < 3 ? '<hson-part lib="parts" at="p' + (i + 1) + '" :title:str="Nested"/>' : '') + '/>',
       ...(css ? {css: {'@:root': {color:'red',display:'block'}}, stylesheet:'p{margin:0}'} : {})
     }]));
     const definition = {document:'<b hson:part "Added"/>'};
@@ -51,7 +51,7 @@ export async function run(runtime, scopedOnly = false) {
           const authority = owner(map), page = authority.libraries()[1];
           authority.commit([{target:authority.target(page,[]),kind:'graph',operation:{domain:'graph',op:'insert-content',
             target:{kind:'path',path:[0,0,1,0]},index:1,
-            content:{$_tag:'hson-part',$_attrs:{lib:'parts',at:'p0',title:'Title'},$_content:[]}}}]);
+            content:{$_tag:'hson-part',$_attrs:{lib:'parts',at:'p0',':title:str':'Title'},$_content:[]}}}]);
         }
         else await loc.parts.parts.at([]).object.setKey('added',definition);
         const elapsed = performance.now() - start;

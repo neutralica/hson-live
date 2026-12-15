@@ -65,7 +65,7 @@ const fixture = { ...deck, privateNote: { access: "private", json: { memo: "init
       <form <input id="draft" value="base"/>/> "neighbor"/>` },
 } }, page: { ...deck.page, document: Hson.document`
   <html <head <title "Deck"/>/> <body <main @:page id="page"
-    <hson-part @:current at=components/slide slide:data=?{presentation/activeSlide}/>
+    <hson-part @:current at=components/slide :slide:data=?{presentation/activeSlide}/>
     <hson-part @:navigation at=components/navigation/>
     <aside id="side" "side"/>
   />/>/>` } };
