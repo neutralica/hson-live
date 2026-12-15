@@ -68,18 +68,18 @@ export async function displayCorrespondence() {
     check(initial.length===(mode==="pair"?2:1),"carrier count "+mode);
     const handle=tree.find.must.byTag("output"), token=attached_subject_for_tree(handle);
     const paragraph=tree.find.must.byTag("p"), quid=paragraph.quid, first=handle.quid;
-    const peer=get_node_for_dom(p);
+    const retired=[], peer=get_node_for_dom(p);
     try {
       input.value="draft";input.focus();input.setSelectionRange(1,4,"backward");
       for(let x=1;x<=25;x++) {
-        const prior=texts(main.querySelector("output")).map(n=>get_node_for_dom(n));
+        for (const node of texts(main.querySelector("output"))) retired.push(get_node_for_dom(node));
         emit(x,x+35);
         check(map.rev===x && tree.realization.realizedRevision===x && tree.realization.status==="active","publication");
         const live=main.querySelector("output");
         const current=texts(live);
         check(live.textContent==="x: "+x+" y: "+(x+35) && (live!==output)===replace
           && current.length===initial.length && initial.every((n,i)=>n.isConnected!==replace && (current[i]!==n)===replace),"display continuity "+mode);
-        check(token.retired()===replace && prior.every(old=>old && !get_dom_for_node(old) && !runtime_for_node(old)
+        check(token.retired()===replace && retired.every(old=>old && !get_dom_for_node(old) && !runtime_for_node(old)
           && !is_receiving_document_subject(old)),"retired carrier or handle "+mode);
         check(replace?!runtime.quidToNode.has(first):runtime.quidToNode.get(first)===get_node_for_dom(live),"output identity");
         check(get_node_for_dom(p)===peer && paragraph.dom.must.el()===p && runtime.quidToNode.get(quid)===peer
