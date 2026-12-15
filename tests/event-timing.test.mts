@@ -216,3 +216,90 @@ test("economical Event reorder failures can restore continuing registrations and
   advance(10);
   assert.deepEqual(calls, ["B", "A"]);
 });
+
+test("closed same-target order repairs keep an unchanged suffix's debounce, throttle and once state", t => {
+  const advance = withClock(t);
+  const target = new EventTarget();
+  const restore = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: target });
+  t.after(() => {
+    if (restore === undefined) Reflect.deleteProperty(globalThis, "document");
+    else Object.defineProperty(globalThis, "document", restore);
+  });
+  const common = { subject: { library: "page", kind: "document" }, kind: "locus" };
+  const listener = { ...DOCUMENT_CLICK_LISTENER, target: "document" };
+  const first = { ...common, id: "first", key: "FIRST", listener, payload: '"before"' };
+  const later = { ...common, id: "later", key: "LATER", listener, eventArgs: '[["@time","debounce",40],["@effect","once"]]' };
+  const rate = { ...common, id: "rate", key: "RATE",
+    listener, eventArgs: '[["@time","throttle",100]]' };
+  const last = { ...common, id: "last", key: "LAST", listener };
+  const grant = { disclose: true, document: "page" }, generation = {};
+  const initial = admitEventCut([first, later, rate, last], grant, undefined, generation);
+  const calls: Array<[string, string | undefined]> = [];
+  const metrics = { listenerAdds: 0, listenerRemoves: 0 };
+  const owner = eventOwner({ verify() {} }, () => true,
+    (name: string, payload?: string) => calls.push([name, payload]), metrics, (cause: unknown) => { throw cause; });
+  t.after(() => owner.release());
+  const fence = () => {};
+  owner.reconcile(initial, fence);
+  target.dispatchEvent(new Event("click"));
+  assert.deepEqual(calls, [["FIRST", '"before"'], ["RATE", undefined], ["LAST", undefined]]);
+  advance(15);
+  t.mock.method(target, "addEventListener", (type: string, callback: EventListener, options: AddEventListenerOptions) => {
+    EventTarget.prototype.addEventListener.call(target, type, callback, options);
+    target.dispatchEvent(new Event(type));
+  });
+  const next = admitEventCut([{ ...first, payload: '"after"' }, later, rate, last], grant, undefined, generation,
+    undefined, initial.records);
+  owner.reconcile(next, fence);
+  assert.deepEqual(metrics, { listenerAdds: 8, listenerRemoves: 4 });
+  advance(25);
+  assert.deepEqual(calls.at(-1), ["LATER", undefined]);
+  target.dispatchEvent(new Event("click"));
+  advance(40);
+  assert.deepEqual(calls.slice(3), [["LATER", undefined], ["FIRST", '"after"'], ["LAST", undefined]]);
+  assert.equal(owner.size, 4);
+  owner.release();
+  assert.equal(metrics.listenerAdds, metrics.listenerRemoves);
+});
+
+test("closed recovery renews a listener after uncertain native detachment", t => {
+  const target = new EventTarget();
+  const restore = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: target });
+  t.after(() => {
+    if (restore === undefined) Reflect.deleteProperty(globalThis, "document");
+    else Object.defineProperty(globalThis, "document", restore);
+  });
+  const spec = (id: string) => ({
+    id, key: id, subject: { library: "page", kind: "document" }, kind: "locus",
+    listener: { ...DOCUMENT_CLICK_LISTENER, target: "document" },
+  });
+  const grant = { disclose: true, document: "page" }, generation = {};
+  const [a, b] = [spec("A"), spec("B")];
+  const once = { ...spec("ONCE"), eventArgs: '[["@effect","once"]]' };
+  const initial = admitEventCut([a, b, once], grant, undefined, generation);
+  const reversed = admitEventCut([b, a, once], grant, undefined, generation, undefined, initial.records);
+  const calls: string[] = [];
+  const errors: unknown[] = [];
+  const owner = eventOwner({ verify() {} }, () => true, (name: string) => calls.push(name),
+    { listenerAdds: 0, listenerRemoves: 0 }, (cause: unknown) => errors.push(cause));
+  t.after(() => owner.release());
+  const fence = () => {};
+  owner.reconcile(initial, fence);
+  const view = Object.defineProperty({}, "EventTarget", { get() { throw new Error("native fallback unavailable"); } });
+  Object.defineProperty(target, "defaultView", { configurable: true, value: view });
+  const refusal = t.mock.method(target, "removeEventListener", (event: string, callback: EventListener, capture: boolean) => {
+    EventTarget.prototype.removeEventListener.call(target, event, callback, capture);
+    throw new Error("native removal interrupted");
+  });
+  target.dispatchEvent(new Event("click"));
+  assert.deepEqual(calls.splice(0), ["A", "B", "ONCE"]);
+  assert.match(String(errors[0]), /native fallback unavailable/);
+  assert.throws(() => owner.reconcile(reversed, fence), /native fallback unavailable/);
+  refusal.mock.restore();
+  Reflect.deleteProperty(target, "defaultView");
+  owner.reconcile(initial, fence);
+  target.dispatchEvent(new Event("click"));
+  assert.deepEqual(calls, ["A", "B"]);
+});

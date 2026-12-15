@@ -15,9 +15,18 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
     try {
       r.target.removeEventListener(r.listener.event,r.callback,r.listener.capture);
     } catch (cause) {
-      const nativeRemove = document.defaultView?.EventTarget.prototype.removeEventListener;
-      if (nativeRemove === undefined) throw cause;
-      nativeRemove.call(r.target, r.listener.event, r.callback, r.listener.capture);
+      try {
+        const nativeRemove = document.defaultView?.EventTarget.prototype.removeEventListener;
+        if (nativeRemove === undefined) throw cause;
+        nativeRemove.call(r.target, r.listener.event, r.callback, r.listener.capture);
+      } catch (failure) {
+        // Recovery must clean up an uncertain edge before admitting it again.
+        if (!r.consumed) {
+          r.live=false;
+          r.timing?.cancel();
+        }
+        throw failure;
+      }
     }
     r.bound = false;
     retiring.delete(r);
@@ -89,7 +98,12 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
     }
     const former=installed;installed=installed.filter(r=>retain.has(r));
     for (const r of former) if (!retain.has(r)) retiring.add(r);
-    for (const r of retiring) { remove(r); retiring.delete(r); fence(); }
+    for (const r of retiring) {
+      if (retain.has(r) && r.consumed) detach(r);
+      else remove(r);
+      retiring.delete(r);
+      fence();
+    }
     for (const r of reorder) { detach(r); fence(); }
     for(const item of desired){
       fence();
