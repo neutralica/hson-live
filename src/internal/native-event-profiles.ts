@@ -93,7 +93,7 @@ const interfaces: Readonly<Record<string, NativeInterface>> = {
   Window: ["window", { number: "scrollX scrollY innerWidth innerHeight devicePixelRatio" }],
 };
 
-type Origin = "media" | "video" | "track" | "resource" | "document" | "control" | "window" | "page-load" | "dialog" | "file";
+type Origin = "media" | "video" | "track" | "resource" | "document" | "control" | "window" | "window-document" | "dialog" | "file";
 type Profile = readonly [names: string, brand: string, relationships?: string, origin?: Origin, root?: string];
 
 const controls = "HTMLInputElement HTMLTextAreaElement HTMLSelectElement HTMLButtonElement HTMLFieldSetElement HTMLFormElement HTMLObjectElement HTMLOptionElement HTMLOutputElement";
@@ -151,9 +151,9 @@ const profiles = {
   visibility: ["visibilitychange freeze resume", "Event", "target:Document", "document"],
   print: ["beforeprint afterprint", "Event", "", "window"],
   unload: ["beforeunload", "BeforeUnloadEvent", "", "window"],
-  "page-load": ["load", "Event", "target:Document", "page-load", "page"],
+  "page-load": ["load", "Event", "target:Document", "window-document", "page"],
   "page-error": ["error", "ErrorEvent", "", "window", "page"],
-  page: ["pageshow pagehide", "PageTransitionEvent", "", "window"],
+  page: ["pageshow pagehide", "PageTransitionEvent", "target:Document", "window-document"],
   "page-reveal": ["pagereveal", "PageRevealEvent", "", "window", "page"],
   "page-swap": ["pageswap", "PageSwapEvent", "", "window", "page"],
   history: ["popstate", "PopStateEvent", "", "window"],
@@ -187,7 +187,7 @@ export function native_event_class(family: NativeEventFamily): string {
 }
 export function native_default_target(family: NativeEventFamily): "window" | "document" | undefined {
   const origin = profile(family)[3];
-  if (origin === "window" || origin === "page-load") return "window";
+  if (origin === "window" || origin === "window-document") return "window";
   if (family === "pointer-lock" || family === "selection-document" || family === "dom" || family === "ready" || family === "visibility") return "document";
   return undefined;
 }
@@ -309,9 +309,14 @@ export function matches_native_event_origin(family: NativeEventFamily, event: Ev
     case "track": return has("HTMLTrackElement");
     case "resource": return has("Element") && !has("HTMLMediaElement");
     case "document": return has("Document");
-    case "control": return native_value(["HTMLInputElement", "HTMLTextAreaElement"], "selectionStart", target) != null;
+    case "control": return has("HTMLInputElement") || has("HTMLTextAreaElement");
     case "window": return has("Window");
-    case "page-load": return has("Window", native_value(["Event"], "currentTarget", event)) && (has("Window") || has("Document"));
+    case "window-document": {
+      const current = native_value(["Event"], "currentTarget", event);
+      // Window load and page transitions use DOM's legacy Document target override.
+      return current !== undefined && has("Window", current)
+        && (target === current || target === native_value(["Window"], "document", current));
+    }
     case "dialog": return has("HTMLDialogElement");
     case "file": return native_value(["HTMLInputElement"], "type", target) === "file";
   }

@@ -1,3 +1,4 @@
+import { matches_native_event_origin, native_origin_rule, qualify_native_event } from "../../internal/native-event-profiles.js";
 import type { HsonNode } from "../../core/types.js";
 import type { LiveTreeActionContext, LiveTreeActions } from "../../types/livetree-action.types.js";
 import type { InteractionListener } from "../../types/interaction.descriptor.types.js";
@@ -6,7 +7,7 @@ import { authored_event_args, fail_event_reference, parse_authored_event, standa
 import { prepare_event_outcomes } from "../../internal/authored-event-outcomes.js";
 import { event_outcome_arguments } from "../../internal/event-outcome-plan.js";
 import { observe_event_invocation, type EventOutcomeScope } from "../../internal/event-outcomes.js";
-import { event_argument_origin, extract_event_arguments } from "../../internal/event-argument-plan.js";
+import { extract_event_arguments } from "../../internal/event-argument-plan.js";
 import { make_local_actions } from "../../internal/local-actions.js";
 import { hson_data_from_value, type HsonDataValue } from "../data/hson-data.js";
 import { create_staged_livetree_in_runtime } from "./creation/create-livetree.js";
@@ -112,14 +113,15 @@ export function parse_livetree_authored_event(source: string): Readonly<{
   }
   const invalid = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, operation);
   const read = (site: AuthoredEventReference) => invalid(standalone_event_reference_issue(site), site);
-  const { data, eventArgs } = authored_event_args(args, read, invalid, () => {}, family);
+  const { data, eventArgs } = authored_event_args(args, read, invalid, () => {});
+  const origin = family !== undefined && native_origin_rule(family) ? family : undefined;
   const captured = data === undefined ? undefined : hson_data_from_value(data);
   const reactions = prepare_event_outcomes(outcomes, read, invalid, () => {});
   const onFailure = (cause: unknown) =>
     report_livetree_runtime_failure(`LiveTree action ${JSON.stringify(key)} failed during event dispatch.`, cause);
   return {
     listener,
-    matchesOccurrence: event_argument_origin(eventArgs),
+    matchesOccurrence: origin === undefined ? undefined : event => matches_native_event_origin(origin, event),
     bind(tree) {
       const actionOwner = attachedActionOwner(tree)?.subject ?? actionRootFor(active_subject_for_tree(tree));
       const resolve = (key: string) => {
@@ -162,8 +164,10 @@ export function parse_livetree_authored_event(source: string): Readonly<{
       };
       return { actionOwner, handler: (event, consumeOnce, _observeRetirement, dispatch) => {
         let data: HsonDataValue | undefined;
-        try { data = eventArgs === undefined ? captured : extract_event_arguments(eventArgs, event); }
-        catch (cause) {
+        try {
+          if (eventArgs === undefined && origin !== undefined) qualify_native_event(origin, event);
+          data = eventArgs === undefined ? captured : extract_event_arguments(eventArgs, event);
+        } catch (cause) {
           if (listener.timing === undefined) consumeOnce();
           report_livetree_runtime_failure(`LiveTree action ${JSON.stringify(key)} could not extract Event arguments.`, cause);
           return;

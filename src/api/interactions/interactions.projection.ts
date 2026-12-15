@@ -125,7 +125,10 @@ export function project_authority_interaction_state_internal(root: HsonNode, inc
     const action = descriptor.entries.find(([key]) => key === "key")?.[1];
     if (descriptor.entries.find(([key]) => key === "kind")?.[1] === "locus") {
       if (ordinary.eventActions !== undefined && (typeof action !== "string" || !ordinary.eventActions.includes(action))) return undefined;
-      if (ordinary.eventActions === undefined || !descriptor.entries.some(([key]) => key === "payload" || key === "eventArgs")) {
+      // State admission has validated the plan. An origin header by itself has no outgoing Data.
+      const hasOperands = descriptor.entries.some(([key, value]) => key === "payload" || key === "eventArgs"
+        && !(Array.isArray(value) && value.length === 1 && Array.isArray(value[0]) && value[0].length === 1));
+      if (ordinary.eventActions === undefined || !hasOperands) {
         return project_outcomes(descriptor, true, key => ordinary.onLocalActionOmitted?.(library, key));
       }
       // Preserve the existing all-or-nothing treatment of primary native effects and operands.

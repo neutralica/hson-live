@@ -6,7 +6,7 @@ function check(condition, message) {
 export async function checkStandardEventCoverage({ graft }) {
   const root = document.createElement("main");
   document.body.append(root);
-  root.innerHTML = '<section id="owner"><input id="from"><input id="next"><video id="video"></video><img id="image"><p id="shadow"></p></section>';
+  root.innerHTML = '<section id="owner"><input id="from"><input id="next"><input id="email" type="email" value="example@example.test"><video id="video"></video><img id="image"><p id="shadow"></p></section>';
   const tree = graft(root, { unsafe: false });
   const from = tree.find.must.byId("from"), next = tree.find.must.byId("next");
   const owner = tree.find.must.byId("owner");
@@ -33,6 +33,12 @@ export async function checkStandardEventCoverage({ graft }) {
   window.addEventListener("error", catchFailure);
 
   try {
+    tree.actions.define("requiresArgs", () => {}, { args: { required: true } });
+    let missingArgumentRejected = false;
+    try { owner.listen.event('<hson:event on:network:online {local:requiresArgs}>').off(); }
+    catch (error) { missingArgumentRejected = /requires arguments/.test(String(error)); }
+    check(missingArgumentRejected, "An origin-only selector deferred standalone literal argument admission.");
+
     listen(from, "gain", "on:focus:gain",
       "origin:str=^{focus.target.id} attached:str=^{focus.currentTarget.id} detail:num=^{focus.detail} trusted:bool=^{focus.isTrusted}");
     listen(owner, "capture", "on:focus:gain capture",
@@ -107,6 +113,18 @@ export async function checkStandardEventCoverage({ graft }) {
     document.dispatchEvent(new Event("selectionchange"));
     same(values("documentSelection"), { type: "selectionchange" }, "Document selection profile");
 
+    const email = section.querySelector("#email");
+    listen(tree.find.must.byId("email"), "selectNull", "on:selection:control:select",
+      "offset:data=^{selection.target.selectionStart} trusted:bool=^{selection.isTrusted}");
+    const nativeSelect = new Promise(resolve => email.addEventListener("select", event => resolve(event.isTrusted), { once: true }));
+    email.select();
+    const trustedSelection = await Promise.race([nativeSelect, new Promise(resolve => setTimeout(() => resolve(false), 750))]);
+    if (trustedSelection) same(values("selectNull"), { offset: null, trusted: true }, "Trusted select with native null offset");
+    else {
+      email.dispatchEvent(new Event("select", { bubbles: true }));
+      same(values("selectNull"), { offset: null, trusted: false }, "Qualified control with native null offset");
+    }
+
     listen(owner, "wheel", "on:wheel",
       "horizontal:num=^{wheel.deltaX} mode:num=^{wheel.deltaMode} shift:bool=^{wheel.shiftKey} detail:num=^{wheel.detail}");
     nextNative.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaX: -3.5, deltaMode: 1, shiftKey: true, detail: 2 }));
@@ -142,12 +160,54 @@ export async function checkStandardEventCoverage({ graft }) {
       } finally { resize.off(); }
     } finally { frame.remove(); }
 
+    const pageTransitions = [], nativeTransitions = [];
+    const lifecycleFrame = document.createElement("iframe");
+    const frameSubs = [];
+    // Install during the parser turn, before the initial Window load and pageshow.
+    window.checkHsonPageLifecycle = element => {
+      const frameTree = graft(element, { unsafe: false });
+      for (const phase of ["show", "hide"]) {
+        frameTree.actions.define(phase, (_, data) => pageTransitions.push([phase, data.materialize()]));
+        const view = element.ownerDocument.defaultView;
+        view.addEventListener("page" + phase, event => {
+          nativeTransitions.push([phase, event.isTrusted, event.target === view.document, event.target === view]);
+        }, { once: true });
+        frameSubs.push(frameTree.listen.event(`<hson:event on:page:${phase} trusted:bool=^{page.isTrusted}
+          persisted:bool=^{page.persisted} state:str=^{page.target.readyState} {local:${phase}}>`));
+      }
+    };
+    const navigate = source => new Promise(resolve => {
+      lifecycleFrame.addEventListener("load", resolve, { once: true });
+      lifecycleFrame.srcdoc = source;
+      if (!lifecycleFrame.isConnected) document.body.append(lifecycleFrame);
+    });
+    const waitForPageTransition = async phase => {
+      for (let attempt = 0; attempt < 80; attempt++) {
+        if (nativeTransitions.some(row => row[0] === phase)) return;
+        await new Promise(resolve => setTimeout(resolve, 15));
+      }
+      throw new Error(`Browser did not report page${phase}; installed listeners: ${frameSubs.length}.`);
+    };
+    try {
+      await navigate('<main></main><script>parent.checkHsonPageLifecycle(document.querySelector("main"))</script>');
+      await waitForPageTransition("show");
+      same(pageTransitions, [["show", { trusted: true, persisted: false, state: "complete" }]], `Trusted pageshow through Window with Document override ${JSON.stringify({ nativeTransitions, failures })}`);
+      await navigate('<main>next page</main>');
+      await waitForPageTransition("hide");
+      check(pageTransitions[1]?.[0] === "hide" && pageTransitions[1][1].trusted
+        && pageTransitions[1][1].state === "complete", "Trusted pagehide through Window with Document override.");
+    } finally {
+      for (const sub of frameSubs) sub.off();
+      lifecycleFrame.remove();
+      delete window.checkHsonPageLifecycle;
+    }
+
     const seen = observed.length;
     for (const sub of subscriptions) sub.off();
     nextNative.focus();
     fromNative.focus();
     same(observed.length, seen, "Disposed listener delivered another occurrence.");
-    return { observations: observed.length, nativeFailures: failures, trustedFocus: true, trustedResourceAndMediaErrors: true, supportsContentVisibility };
+    return { observations: observed.length, nativeFailures: failures, trustedFocus: true, trustedResourceAndMediaErrors: true, supportsContentVisibility, nativeTransitions, pageTransitions, trustedSelection };
   } finally {
     for (const sub of subscriptions) sub.off();
     window.removeEventListener("error", catchFailure);

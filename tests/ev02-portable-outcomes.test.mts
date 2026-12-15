@@ -125,6 +125,23 @@ test("authority projection omits lexical outcomes and ordinary projection emits 
   assert.deepEqual(omitted, ["PRIVATE_REACTION", "PUBLIC_REACTION"]);
 });
 
+test("an explicit ordinary Action allowlist preserves origin-only registrations", () => {
+  const map = hsonLiveMap.create({ page: { document: "<main/>", events: {
+    connectivity: '<hson:event on:network:online {host:CONNECTIVITY}>',
+    literal: '<hson:event on:network:online label:str="private-value" {host:LITERAL}>',
+    native: '<hson:event on:network:online kind:str=^{network.type} {host:NATIVE}>',
+    unlisted: '<hson:event on:network:online {host:UNLISTED}>',
+  } } });
+  let omissions = 0;
+  const result = project_authority_interaction_state_internal(current_interactions(map), new Set(["page"]), {
+    document: "page", eventActions: ["CONNECTIVITY", "LITERAL", "NATIVE"], onEventOmitted: () => { omissions++; },
+  });
+  const projected = JSON.stringify(projected_value_from_hson_node(result));
+  assert.match(projected, /CONNECTIVITY/);
+  assert.doesNotMatch(projected, /private-value|LITERAL|NATIVE|UNLISTED/);
+  assert.equal(omissions, 2);
+});
+
 test("automatic delivery keeps outcomes outside ignition, recovery, and live updates", async t => {
   const scope = { libraries: ["page"], systemFeatures: ["interactions"] } as const;
   const event = (key: string) => `<hson:event on:click {host:${key}} ok secret:str="outcome-operand" {local:REACTION}>`;
