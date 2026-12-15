@@ -37,6 +37,7 @@ import {
   route_attached_nodes, type AttachedTreeSubject, type LiveTreeRuntime,
 } from "./livetree-runtime.js";
 
+const ordinaryHostedBuild: boolean = false;
 const htmlPath = validate_document_path([0]);
 const staticCutElements = new Set(["article", "aside", "b", "base", "body", "div", "em", "footer", "h1", "h2", "h3",
   "h4", "h5", "h6", "head", "header", "i", "link", "main", "meta", "nav", "p", "script", "section", "span", "strong", "style", "title"]);
@@ -744,8 +745,27 @@ export class ReceivingDocumentAttachment {
 
   private receive(borrow: ReceivingConsequenceBorrow, local?: LocalDocumentConsequence): void {
     if (this.state !== "active" && this.state !== "failed") return;
-    const accepted = local ?? borrow.read();
+    let accepted: ReceivingConsequence = local ?? borrow.read();
     if (accepted.owner !== this.aggregate) return;
+    // An earlier publication can be superseded before this mount sees it.
+    // Its successor's incremental operations have the wrong predecessor.
+    // Requalify the actual display against the complete current Document.
+    // This is private to this mount. Other observers still see the original
+    // consequence, and the original borrow guards every native operation.
+    if (!ordinaryHostedBuild && local === undefined && this.state === "active"
+      && accepted.kind !== "withdrawal" && this.lastPosition !== undefined
+      && !this.matchesPredecessor(accepted.before)) {
+      // Adoption from an earlier listener already qualified this endpoint.
+      if (this.lastPosition.generation === accepted.after.generation) return;
+      const current = this.currentDocument();
+      if (current !== undefined && current.position.generation === accepted.after.generation) {
+        const previous = this.lastPosition;
+        accepted = this.aggregate.requalify?.(borrow, previous, this.lastRoot?.deref(), current.document,
+          (events, step) => this.options.observeEvents(events, release => this.pendingReleases.add(release), step))
+          ?? { ...accepted, kind: "cut", before: previous,
+            documents: [{ after: current.document, reset: true, graph: [], css: [] }] };
+      }
+    }
     const change = accepted.documents.find(entry => (entry.before ?? entry.after)?.binding.identity === this.options.library);
     if (change?.after !== undefined && change.after.binding.identity !== this.options.library) return;
     if (change !== undefined && change.after === undefined) return; // Selected Library withdrawal owns terminal release.

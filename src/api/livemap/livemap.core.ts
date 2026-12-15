@@ -191,6 +191,7 @@ import { assert_occurrence_query_names, bind_data_occurrences, occurrence_writes
   verify_occurrence_data, verify_occurrence_sources, type DataOccurrencePlan } from "./livemap.data.occurrence.js";
 import { aggregate_write_ops, plan_write_ops, write_op_from_projected_effect, must_core_array_value, type LiveMapCoreWriteOp, type LiveMapPlannedOps } from "./livemap.data-planner.js";
 
+import { make_receiving_data_control } from "./livemap.receiving-data.js";
 const ordinaryHostedBuild: boolean = false;
 
 // Shared empty input keeps unrelated local preparations free of receiving scratch.
@@ -291,6 +292,40 @@ export function install_livemap_registry(
 
 
 
+/** Install already qualified mixed receiver material, without editable facades.
+ * Ownership is fixed by the admitted projection, before any capability is issued.
+ * @internal */
+export function install_livemap_mixed_receiver(
+  projection: ClientProjectionInstallation,
+  local: readonly Readonly<{ name: string; material: QualifiedDataMaterial }>[],
+): ReceivingLiveMapAuthority {
+  if (!is_client_projection_installation(projection)) throw new Error("Expected admitted receiving projection.");
+  const projected = projection.libraries.filter(entry => entry.scope === undefined);
+  const system = projection.libraries.find(entry => entry.scope === "hson-internal");
+  const names = projected.map(entry => entry.name);
+  const roots = projected.map((entry): InitialLibrary => {
+    if (entry.mode === "document") {
+      const document = take_qualified_document_material(qualify_document_material(
+        { ...entry, hsonSchema: entry.schema }, `Library ${entry.name}`, "portable"));
+      return { graph: document.graph, hsonSchema: document.schema, document };
+    }
+    if (own_data_library_validation(entry) !== undefined) throw new Error("Mixed receiver requires ordinary Data.");
+    const graph = take_qualified_data_material(qualify_data_material(entry.root, entry.schema, "Receiving Data", true));
+    return { graph, hsonSchema: graph.schema };
+  });
+  for (const { name, material } of local) {
+    if (names.includes(name)) throw new Error("Duplicate receiving Library.");
+    const graph = take_qualified_data_material(material);
+    names.push(name);
+    roots.push({ graph, hsonSchema: graph.schema });
+  }
+  const aggregate = make_livemap_registry_engine(roots, system === undefined ? [] : [{
+    key: INTERACTION_RESERVED_LIBRARY_KEY, transportName: system.name, root: system.root, hsonSchema: system.schema,
+  }], { names, qualifiedSystem: system?.root }, true);
+  aggregate.configureClientComposition(projection, true);
+  return aggregate;
+}
+
 /** Install privately admitted Document material directly into the shared receiving owner. @internal */
 export function install_livemap_document_receiver(
   material: QualifiedDocumentMaterial,
@@ -343,10 +378,23 @@ function make_livemap_registry_engine(
   let publicationCursor = 0;
   let publishing = false;
 
-  const enqueuePublication = (publish: () => void): void => {
-    publicationQueue.push(publish);
-    if (publishing) return;
+  // Reserve the notification's FIFO position before installed listeners can
+  // synchronously accept another authority position. Installed guards remain
+  // synchronous even when public delivery is already draining.
+  const enqueuePublication = (publish: () => void, installed?: () => void): void => {
+    const index = publicationQueue.push(publish) - 1;
+    const draining = publishing;
     publishing = true;
+    try { installed?.(); }
+    catch (error) {
+      // Drop only this failed notification. Nested installations retain their
+      // delivery turns and must release their own publication guards.
+      publicationQueue[index] = () => {};
+      throw error;
+    } finally { if (!draining) drainPublications(); }
+  };
+
+  function drainPublications(): void {
     try {
       while (publicationCursor < publicationQueue.length) {
         const next = publicationQueue[publicationCursor];
@@ -360,11 +408,12 @@ function make_livemap_registry_engine(
         });
       }
     } finally {
+      if (!ordinaryHostedBuild) localReception?.endTurn();
       publicationQueue.length = 0;
       publicationCursor = 0;
       publishing = false;
     }
-  };
+  }
 
   type AggregateDataCandidate = {
     readonly library: LiveMapLibraryState;
@@ -469,6 +518,7 @@ function make_livemap_registry_engine(
     return stop;
   }
   function release_library_subscriptions(identity: LiveMapLibraryIdentity): void {
+    if (!ordinaryHostedBuild && clientComposition !== undefined) localReception!.retire(identity);
     for (const stop of librarySubscriptions.get(identity) ?? []) stop();
   }
 
@@ -499,6 +549,7 @@ function make_livemap_registry_engine(
     bindings: ReadonlyMap<string, HostedRegistryBinding>;
   }> | undefined;
   let clientManagementOwner: object | undefined;
+  let localReception: ReturnType<typeof make_receiving_data_control> | undefined;
   const receivingObservers = new Set<ReceivingConsequenceObserver>();
   type LocalDocumentObservation = {
     receive: Parameters<InternalLiveMapAggregateAuthority["observeLocalDocument"]>[1];
@@ -600,7 +651,7 @@ function make_livemap_registry_engine(
       delivery: delivery === undefined ? undefined : Object.freeze({ before: delivery.before, after: delivery.after }) });
     const assertCurrent = () => {
       checkGrant();
-      delivery?.assertCurrent();
+      if (delivery !== undefined) { delivery.assertCurrent(); checkGrant(); }
       checkPosition?.();
       // Local work can advance map revisions or issue QUIDs without replacing
       // the projection. Its borrowed Document endpoints must still be exact.
@@ -623,6 +674,12 @@ function make_livemap_registry_engine(
         try { assertCurrent(); } catch { return; }
         deliver_receiving_consequence(observer, value, assertCurrent);
       }, "receiving-consequence");
+      if (!ordinaryHostedBuild && composition !== clientComposition && receivingObservers.size) {
+        // Preserve only same-grant placement evidence for the remainder of
+        // this synchronous drain. No earlier borrow becomes current again.
+        try { checkGrant(); } catch { return; }
+        localReception!.displaced(value);
+      }
     };
   }
   type ReceivingTopologyEvidence = Pick<ReceivingConsequence, "before" | "documents" | "events">
@@ -998,6 +1055,7 @@ function make_livemap_registry_engine(
       ? transitionController.captureManagementPosition()
       : transitionController.captureManagementFence(managementOwner));
     assertManagementCurrent?.();
+    if (!ordinaryHostedBuild && clientComposition !== undefined && managementOwner === undefined) localReception!.assertLocal();
     if (clientComposition === undefined) transitionController.assertPublicMutationAllowed();
     else {
       const executing = transitionController.managedExecutionOwner();
@@ -1070,7 +1128,7 @@ function make_livemap_registry_engine(
     const initialActiveQuids = aggregate_quid_locations(libraryRegistry.all());
     let stagedIssuedLedger = mapIdentityEpoch.issued();
     const operations: LiveMapAggregateOperation[] = [];
-    const observingReceiving = receiving !== undefined && receivingObservers.size > 0;
+    const observingReceiving = receiving !== undefined && (!ordinaryHostedBuild || receivingObservers.size > 0);
     const observingLocal = localDocumentObservers.size !== 0;
     const receivingGraph = observingReceiving || observingLocal ? new Map<LiveMapLibraryIdentity, ReceivingGraphStep[]>() : undefined;
     const receivingCss = observingReceiving || observingLocal ? new Map<LiveMapLibraryIdentity, ReceivingCssStep[]>() : undefined;
@@ -2245,10 +2303,13 @@ function make_livemap_registry_engine(
     let publishRetirement: (() => void) | undefined;
     let publicationQueued = false;
     const nextSystemRoot = systemCandidate === undefined ? systemState?.root : seal_livemap_graph(systemCandidate.root);
+    let started = false;
     const prepared = transitionController.prepareAuthority({
       commit,
       privateChanged: nextQueries !== queries || nextText !== documentText || nextRegions !== documentRegions,
-      assertManagementCurrent,
+      assertManagementCurrent: !ordinaryHostedBuild && receivingComposition !== undefined && managementOwner === undefined
+        ? () => { assertManagementCurrent?.(); localReception!.validate(candidates); }
+        : assertManagementCurrent,
       libraryModes: Object.freeze([...candidates.values()].map((candidate) => candidate.library.mode)),
       release: () => {
         if (!publicationQueued) documentStateByAggregate.delete(commit);
@@ -2272,6 +2333,7 @@ function make_livemap_registry_engine(
         && (systemCandidate === undefined
           || systemCandidate.system.root === systemCandidate.baseRoot);
       },
+      installationStarted: () => started,
       install: () => {
         // A reservation retains the candidate, not a revoked management grant.
         assertManagementCurrent?.();
@@ -2335,6 +2397,7 @@ function make_livemap_registry_engine(
           throw new Error("A reserved Document identity became unavailable before installation.");
         }
 
+        started = true;
         if (resetsIdentityEpoch) mapIdentityEpoch.replace(afterActive.keys());
         else mapIdentityEpoch.install(nextLedger!);
         for (const candidate of candidates.values()) {
@@ -2383,7 +2446,7 @@ function make_livemap_registry_engine(
         if (receivingRevision !== undefined) clientComposition = nextComposition;
         documentStateByAggregate.set(commit, observedDocuments);
       },
-      observeInstalled: publishInstalledPosition,
+      observeInstalled: !ordinaryHostedBuild && receivingComposition !== undefined ? undefined : publishInstalledPosition,
       notify: (acceptedCommit) => {
         publicationQueued = true;
         enqueuePublication(() => {
@@ -2424,7 +2487,7 @@ function make_livemap_registry_engine(
             publishReceiving = undefined;
             documentStateByAggregate.delete(acceptedCommit);
           }
-        });
+        }, !ordinaryHostedBuild && receivingComposition !== undefined ? publishInstalledPosition : undefined);
       },
     });
     if (closedGraph !== undefined) closedPublicationGraphs.set(prepared, closedGraph);
@@ -2514,6 +2577,11 @@ function make_livemap_registry_engine(
     if (clientComposition !== undefined || clientManagementOwner !== undefined || mapRevision !== 0) {
       throw new Error("Client LiveMap ownership must be fixed before its first transition.");
     }
+    // Editable plans own derived Library writes and can veto a transition.
+    // They cannot be carried into a receiver as local obligations.
+    if (!ordinaryHostedBuild && (queries.size || maintainedData || maintainedOccurrences || documentText.size || documentRegions.size)) {
+      throw new Error("Client composition cannot adopt editable maintained relationships.");
+    }
     const admitted = is_client_projection_installation(snapshot) ? snapshot : undefined;
     if (admitted === undefined) assert_portable_aggregate_snapshot_shape(snapshot, scoped);
     const hosted = portable_registry_state();
@@ -2547,9 +2615,15 @@ function make_livemap_registry_engine(
         const identity = binding.identity as LiveMapLibraryIdentity;
         // The initial registry admitted graph, associations and CSS together.
         projected.add(identity);
-        projectedCaptureContinuity.set(identity, Object.freeze({}));
       }
     }
+    if (!ordinaryHostedBuild) {
+      // Editable candidates prepared before this ownership transfer may
+      // target the projection. Refuse reservations, stale all other plans.
+      transitionController.invalidate();
+      localReception = make_receiving_data_control(enqueuePublication);
+    }
+    for (const identity of projected) projectedCaptureContinuity.set(identity, Object.freeze({}));
     clientComposition = Object.freeze({
       authority: Object.freeze({ ...snapshot.authority }),
       registry: snapshot.registry,
@@ -2947,7 +3021,7 @@ function make_livemap_registry_engine(
       registry: snapshot.registry, projected,
       bindings: new Map([...projectedBindings, ...(systemBinding === undefined ? [] : [systemBinding])]
         .map((binding) => [binding.name, binding])) });
-    const previous = receivingObservers.size === 0 ? undefined : receiving_position(composition);
+    const previous = ordinaryHostedBuild && receivingObservers.size === 0 ? undefined : receiving_position(composition);
     const beforeDocuments = new Map(previous === undefined ? [] : [...composition.bindings.values()]
       .filter(binding => binding.mode === "document")
       .map(binding => [binding.identity, receiving_document_version(binding)] as const));
@@ -3006,15 +3080,18 @@ function make_livemap_registry_engine(
     hostedFence = documentAuthorityFence = nextFence;
     clientComposition = nextComposition;
     for (const state of installedStates) mark_quad_document_root(state.root, state.documentQuads);
-    const publishRetirements = installTopology?.();
-
-    publishInstalledPosition();
-    if (publishRetirements !== undefined) transitionController.runUnmanaged(publishRetirements);
-    enqueuePublication(() => {
+    const installed = () => {
+      const publishRetirements = installTopology?.();
+      publishInstalledPosition();
+      if (publishRetirements !== undefined) transitionController.runUnmanaged(publishRetirements);
+    };
+    const deliver = () => {
       deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
       publishAuthorityPosition(event.revision);
       publishReceiving?.();
-    });
+    };
+    if (!ordinaryHostedBuild && publishReceiving !== undefined) localReception!.publish(installed, deliver);
+    else enqueuePublication(deliver, installed);
   }
 
   function replay_client_hosted_aggregate(input: PortableAggregateCommit | PrivateScopedAggregateCommit,
@@ -3023,8 +3100,13 @@ function make_livemap_registry_engine(
     const managementOwner = transitionController.managedExecutionOwner();
     const checkManagement = managementOwner === undefined ? undefined
       : transitionController.captureManagementFence(managementOwner);
-    const assertManagementCurrent = () => { checkManagement?.(); assertAcceptance?.(); checkManagement?.(); };
     const composition = clientComposition;
+    const assertManagementCurrent = () => {
+      checkManagement?.();
+      assertAcceptance?.();
+      checkManagement?.();
+      if (composition !== clientComposition) throw new Error("Echo receiving authority position changed during preparation.");
+    };
     if (composition === undefined || managementOwner === undefined || managementOwner !== clientManagementOwner) {
       throw new Error("Hosted receiving requires the managed Echo projection.");
     }
@@ -3110,7 +3192,7 @@ function make_livemap_registry_engine(
       receivingProvenance.set(write, Object.freeze({ operationIndex, projected }));
     });
     if (composition !== clientComposition) throw new Error("Echo receiving projection changed during decoding.");
-    const receiving = receivingObservers.size === 0 ? undefined : {
+    const receiving = ordinaryHostedBuild && receivingObservers.size === 0 ? undefined : {
       checkGrant: checkManagement!, delivery,
       eventOperations: Object.freeze(decoded.flatMap(({ library, projected, operationIndex: index }) =>
         library.scope === "hson-internal" && projected !== undefined ? [Object.freeze({ index, effect: projected })] : [])),
@@ -3178,8 +3260,11 @@ function make_livemap_registry_engine(
         const checkGrant = transitionController.captureManagementFence(owner);
         const topology = current_receiving_topology(token);
         receivingTopologies.delete(token);
-        if (topology !== undefined) enqueuePublication(seal_receiving_publication("topology",
-          topology.before, topology.documents, topology.events, checkGrant, delivery));
+        if (topology !== undefined) {
+          const deliver = seal_receiving_publication("topology", topology.before, topology.documents, topology.events, checkGrant, delivery);
+          if (!ordinaryHostedBuild) localReception!.publish(() => {}, deliver);
+          else enqueuePublication(deliver);
+        }
       } catch (cause) {
         report_livemap_observer_failure("receiving-topology", cause);
       }
@@ -3204,7 +3289,7 @@ function make_livemap_registry_engine(
       assertCurrent();
       const topology = current_receiving_topology(token);
       const publicationKind = token === undefined ? "progress" : "topology";
-      const previous = receivingObservers.size === 0 ? undefined
+      const previous = ordinaryHostedBuild && receivingObservers.size === 0 ? undefined
         : token === undefined ? receiving_position(composition) : topology?.before;
       const nextComposition = Object.freeze({ ...composition, revision: progress.rev });
       const publishReceiving = previous === undefined ? undefined : seal_receiving_publication(publicationKind,
@@ -3215,6 +3300,10 @@ function make_livemap_registry_engine(
       assertCurrent();
       if (token != null) receivingTopologies.delete(token);
       clientComposition = nextComposition;
+      if (!ordinaryHostedBuild && publishReceiving !== undefined) {
+        localReception!.publish(publishInstalledPosition, publishReceiving);
+        return progress.rev;
+      }
       publishInstalledPosition();
       if (publishReceiving !== undefined) enqueuePublication(publishReceiving);
       return progress.rev;
@@ -3243,9 +3332,34 @@ function make_livemap_registry_engine(
     },
     releaseManagement: (owner) => {
       transitionController.releaseManagement(owner);
+      if (!ordinaryHostedBuild && clientManagementOwner === owner) localReception!.release();
       if (clientManagementOwner === owner) { releaseInitialHandoff(); clientManagementOwner = undefined; }
     },
   };
+  if (!ordinaryHostedBuild) {
+    const bindReceivingSelection: NonNullable<ReceivingLiveMapAuthority["bindReceivingSelection"]> = (owner, local, source, member, session) => {
+      if (clientComposition === undefined || clientManagementOwner !== owner) throw new Error("Receiving selection requires active management.");
+      return localReception!.bind({
+        position: () => capture_managed_restoration_fence(owner),
+        root: installed_data_root,
+        operand({ library, path }, projected) {
+          const binding = libraryRegistry.binding(library);
+          if (!binding || binding.mode === "document" || binding.validation !== undefined
+            || clientComposition?.projected.has(library) !== projected) throw new Error("Invalid receiving Data ownership.");
+          return aggregate_target(library, must_live_path(path));
+        },
+        set: (target, value, verify) => transitionController.runUnmanaged(() => {
+          const pending = prepare_authority_transition([{ kind: "set", target, value }]);
+          try { verify(); }
+          catch (error) { transitionController.discardAuthority(pending); throw error; }
+          return transitionController.acceptAuthority(pending).commit;
+        }),
+      }, local, source, member, session);
+    };
+    const requalify: NonNullable<ReceivingLiveMapAuthority["requalify"]> =
+      (borrow, previous, prior, version, observe) => localReception?.requalify(borrow, previous, prior, version, observe);
+    Object.assign(receivingAuthority, { bindReceivingSelection, requalify });
+  }
   let aggregateAuthority: ReceivingLiveMapAuthority;
   if (ordinaryHostedBuild || receivingOnly) {
     aggregateAuthority = Object.freeze(receivingAuthority);
@@ -3279,6 +3393,7 @@ function make_livemap_registry_engine(
       restoreOverlay: () => void,
       participant?: LiveMapRuntimeIdentityParticipant,
     ): void {
+      if (clientComposition !== undefined) localReception!.assertLocal();
       transitionController.assertLocalIdentityAllowed();
       if (library.validation !== undefined) throw new Error("Part definitions cannot acquire runtime subject identity.");
       if (localIdentityTransactionActive) throw new Error("A LiveMap local identity transaction is already active.");
@@ -3498,6 +3613,7 @@ function make_livemap_registry_engine(
       identities: readonly LiveMapLibraryIdentity[];
     }> {
       if (clientLocal) {
+        localReception?.assertLocal();
         if (clientComposition === undefined) throw new Error("Client-local topology admission requires a composed LiveMap.");
       } else transitionController.assertPublicMutationAllowed();
       const executionOwner = transitionController.managedExecutionOwner();
@@ -3736,7 +3852,8 @@ function make_livemap_registry_engine(
       let publicationQueued = false;
       const transition = transitionController.prepareAuthority({
         commit,
-        assertManagementCurrent,
+        assertManagementCurrent: clientLocal ? () => { assertManagementCurrent?.(); localReception!.assertLocal(); }
+          : assertManagementCurrent,
         libraryModes: Object.freeze(prepared.map(({ state }) => state.mode)),
         release: () => {
           if (!publicationQueued) documentStateByAggregate.delete(commit);
@@ -3764,14 +3881,18 @@ function make_livemap_registry_engine(
         },
         notify: (acceptedCommit) => {
           publicationQueued = true;
-          enqueuePublication(() => {
+          // Additive projection evidence is sealed by afterInstall, before
+          // these observers and the subsequent topology or progress message.
+          const deliver = () => {
             try {
               aggregateAcceptedTransitions += 1;
               aggregatePublications += 1;
               deliver_livemap_observers(aggregateObservers, observer => observer(acceptedCommit), "commit");
               publishAuthorityPosition(acceptedCommit.rev);
             } finally { documentStateByAggregate.delete(acceptedCommit); }
-          });
+          };
+          if (!clientLocal && localReception && receivingObservers.size) localReception.publish(() => {}, deliver);
+          else enqueuePublication(deliver);
         },
       });
       // The transition controller diagnoses a stale revision before the remaining
