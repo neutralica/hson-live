@@ -21,6 +21,7 @@ const libraryFiles = [
   "tests/hson-queries-deck-restore.test.mts",
   "tests/livemap-document-operation-identity-effects.full.test.mts",
   "tests/livemap-passive-observation.test.mts",
+  "tests/livemap-complete-iterator.test.mts",
   "tests/livemap-receiving-data.test.mts",
   "tests/locus-action-receipts.test.mts",
   "tests/locus-action-clock-failure.test.mts",

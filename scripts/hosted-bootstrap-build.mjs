@@ -4,25 +4,35 @@ import { basename, dirname, relative, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import ts from "typescript";
 
-function ordinary_hosted_profile() {
+function hosted_receiver_profile(ordinary) {
   // Specialize the lexical selectors before esbuild links the modules.
-  // Standalone ESM, the public browser profile and editor consumers keep false.
+  // The public receiver keeps its full transport but omits server-side iterator planning.
   const selector = "const ordinaryHostedBuild = false;";
-  const files = new Set(["livemap.core.js", "hson-schema.js", "ssr-bootstrap.js", "receiving-document-attachment.js", "authored-events.js"]);
+  const ordinaryFiles = new Set(["livemap.core.js", "hson-schema.js", "ssr-bootstrap.js", "receiving-document-attachment.js", "authored-events.js"]);
+  const files = ordinary ? ordinaryFiles : new Set(["livemap.core.js"]);
   const selected = new Set();
   return {
-    name: "ordinary-hosted-profile",
+    name: "hosted-receiver-profile",
     setup(builder) {
       builder.onLoad({ filter: /\/(?:livemap\.core|hson-schema|ssr-bootstrap|receiving-document-attachment|authored-events)\.js$/ }, async ({ path }) => {
-        const contents = await readFile(path, "utf8");
-        if (contents.split(selector).length !== 2) throw new Error(`Missing or repeated ordinary hosted selector in ${path}.`);
-        selected.add(basename(path));
-        const specialized = contents.replace(selector, "").replace(/\bordinaryHostedBuild\b/g, "true");
+        const name = basename(path);
+        if (!files.has(name)) return;
+        let specialized = await readFile(path, "utf8");
+        if (ordinary) {
+          if (specialized.split(selector).length !== 2) throw new Error(`Missing or repeated ordinary hosted selector in ${path}.`);
+          specialized = specialized.replace(selector, "").replace(/\bordinaryHostedBuild\b/g, "true");
+        }
+        if (name === "livemap.core.js") {
+          const authority = "const hostedReceiverBuild = false;";
+          if (specialized.split(authority).length !== 2) throw new Error(`Missing or repeated hosted receiver selector in ${path}.`);
+          specialized = specialized.replace(authority, "").replace(/\bhostedReceiverBuild\b/g, "true");
+        }
+        selected.add(name);
         return { contents: specialized, loader: "js" };
       });
       builder.onEnd(result => {
         if (result.errors.length === 0 && [...files].some(file => !selected.has(file))) {
-          throw new Error("The ordinary hosted build did not specialize all receiving selectors.");
+          throw new Error("The hosted build did not specialize all receiving selectors.");
         }
       });
     },
@@ -100,7 +110,7 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }
-  const plugins = ordinary ? [ordinary_hosted_profile()] : closed ? [closed_hosted_profile()] : [];
+  const plugins = closed ? [closed_hosted_profile()] : [hosted_receiver_profile(ordinary)];
   if (closed) {
     const { closedSchemaImageProfile } = await import("./closed-schema-images.mjs");
     if (!configured) plugins.push(stock_closed_profile());
@@ -139,7 +149,7 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
     }
   }
   if (Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
-    && /livemap\.document\.(?:composition|authoring)\.js$/.test(path))) {
+    && /livemap\.document\.(?:composition|authoring|iterator)\.js$/.test(path))) {
     throw new Error("Document composition entered the hosted receiving asset.");
   }
   if (Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0

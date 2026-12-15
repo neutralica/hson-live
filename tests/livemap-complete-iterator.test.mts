@@ -1,0 +1,288 @@
+import assert from "node:assert/strict";
+import type { JsonValue } from "../src/core/types.ts";
+import { openCanonical } from "../src/api/livemap/closed/canonical-receiver.js";
+import { publishClosedCut, publishClosedTransition } from "../src/api/locus/closed/authority-publication.js";
+import { projected_registry_digest } from "../src/api/locus/locus.live-projection.ts";
+import { test } from "node:test";
+import { hsonLiveMap } from "../src/index.ts";
+import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
+import { internal_livemap_aggregate_authority as authority } from "../src/api/livemap/livemap.internal.ts";
+import { iteratorPublication } from "../src/api/livemap/livemap.iterator-publication.ts";
+import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { publish_test_stage, open_test_projected_replica, project_test_transition } from "./helpers/authority-current.mts";
+import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, decode_locus_live_projected_envelope_internal } from "../src/api/locus/locus.live-projection.ts";
+import { acquire_projected_identity } from "./helpers/livemap-identity-internal.mts";
+
+const row = { label: "same", private: "WITHHELD" };
+
+function fixture(initial: JsonValue = [row, row, row], iterator = '<article for:item=^{rows} <input/> <span "^{item.label}"/>/>',
+  prefix = '<p "Before"/>', suffix = '<p "After"/>') {
+  return hsonLiveMap.create({
+    source: { json: { rows: initial } },
+    parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} '+prefix+' '+iterator+' '+suffix+'/>' } } },
+    page: { document: '<hson-part @:view at=parts/view/>' },
+  });
+}
+
+type Aggregate = ReturnType<typeof authority>;
+function rows(a: Aggregate) {
+  const id = a.libraryBindings().find(binding => binding.name === "page")!.identity;
+  const scopes = a.documentScopes(id)!;
+  const overlay = a.documentOverlay(id)!;
+  return scopes.occurrences.filter(s => s.parent !== null).map(s => ({
+    lifetime: s.lifetime, path: overlay.pathForQuid(s.rootQuid)!,
+  })).sort((a,b) => a.path.at(-1)!-b.path.at(-1)!);
+}
+
+async function recipients(map: ReturnType<typeof fixture>) {
+  const a = authority(map), registry = a.hostedRegistry(), fence = a.hostedPosition().authority;
+  return Promise.all([["page","source"],["page"]].map(async libraries => {
+    const requested = { libraries };
+    const policy = make_locus_hosted_projection_policy(registry, fence, registry.libraries.filter(entry => !entry.scope)
+      .map(entry => ({ name: entry.name, ownership: "shared" as const })), requested, () => requested);
+    const grant = await normalize_locus_effective_projection(policy, requested);
+    const r = open_test_projected_replica(capture_selected_authority_projection_snapshot(map, grant, true));
+    return { grant, r, receive(commit: ReturnType<typeof publish_test_stage>["hosted"]) {
+      const outbound = project_test_transition(commit, grant);
+      if (outbound.kind === "progress") r.advanceHostedProgress(outbound.progress);
+      else {
+        const env = { format: LOCUS_LIVE_PROJECTED_WIRE_FORMAT, ...grant.authority,
+          registryDigest: outbound.commit.registryDigest, commit: outbound.commit };
+        r.replayHosted(decode_locus_live_projected_envelope_internal(JSON.parse(JSON.stringify(env)), {
+          ...grant.authority, registryDigest: outbound.commit.registryDigest,
+        }), commit.prevRev);
+      }
+      assert.equal(r.clientProjection()?.revision, commit.rev);
+      assert.ok(canonical_hson_graph_equal(r.map!.doc.must("page").root(), map.doc.must("page").root()));
+      return outbound;
+    }};
+  }));
+}
+
+test("equal move and equal replacement follow accepted Data lineage, with or without a claim", async () => {
+  for (const observed of [false,true]) {
+    const map = fixture(), a = authority(map), page = map.doc.must("page"), owner = page.q("view")!;
+    const [both, only] = await recipients(map);
+    const [oldBoth, oldOnly, initial] = [rows(authority(both!.r.map!)), rows(authority(only!.r.map!)), rows(a)];
+    const claim = observed ? acquire_projected_identity(map.data.must("source"), ["rows",0]) : undefined;
+    try {
+      assert.ok(owner.active);
+      assert.equal(initial.length,3);
+      const move = publish_test_stage(map,w=> w.data.must("source").at(["rows"]).asArray().array.move(0,2),true);
+      assert.deepEqual(rows(a).map(r=>r.lifetime), [initial[1]!.lifetime,initial[2]!.lifetime,initial[0]!.lifetime]);
+      assert.deepEqual(move.commit.operations.map(o=>"op" in o.operation ? o.operation.op : o.operation.kind), ["move","move-content"]);
+      assert.equal(both!.receive(move.hosted).kind,"commit");
+      const hidden = only!.receive(move.hosted);
+      assert.equal(hidden.kind,"progress");
+      assert.doesNotMatch(JSON.stringify(hidden),/WITHHELD|source|rows|move-content/i);
+      assert.deepEqual(rows(authority(both!.r.map!)).map(r=>r.lifetime),[oldBoth[1]!.lifetime,oldBoth[2]!.lifetime,oldBoth[0]!.lifetime]);
+      assert.deepEqual(rows(authority(only!.r.map!)).map(r=>r.lifetime),oldOnly.map(r=>r.lifetime));
+      const replacement = publish_test_stage(map,w=> {
+        const data=w.data.must("source");
+        data.at(["rows",2]).replace(row);
+        data.at(["rows"]).asArray().array.move(2,0);
+      },true);
+      assert.ok(owner.active);
+      if (claim) assert.equal(claim.active,false);
+      const final = rows(a);
+      assert.ok(!initial.some(r=>r.lifetime===final[0]!.lifetime));
+      assert.deepEqual(final.slice(1).map(r=>r.lifetime),initial.slice(1).map(r=>r.lifetime));
+      assert.equal(both!.receive(replacement.hosted).kind,"commit");
+      assert.equal(only!.receive(replacement.hosted).kind,"progress");
+      const visible = publish_test_stage(map,w=>w.data.must("source").at(["rows",1,"label"]).set("visible"),true);
+      assert.deepEqual(rows(a).map(r=>r.lifetime),final.map(r=>r.lifetime));
+      assert.equal(both!.receive(visible.hosted).kind,"commit");
+      const pageOnly = only!.receive(visible.hosted);
+      assert.equal(pageOnly.kind,"commit");
+      assert.doesNotMatch(JSON.stringify(pageOnly),/WITHHELD|source|rows|move-content/i);
+      assert.ok(owner.active);
+    } finally { both!.r.dispose(); only!.r.dispose(); }
+  }
+});
+
+test("empty carriers, reinsertion and equal splice retain the owner", () => {
+  const map=fixture([row,row], undefined, "", ""), a=authority(map), page=map.doc.must("page");
+  const owner=page.q("view")!;
+  const old=rows(a);
+  for (const [remove, insert, count] of [[2,0,0],[0,2,2],[2,2,2]] as const) {
+    const pre=rows(a);
+    const {commit,hosted}=publish_test_stage(map,w=>w.data.must("source").at(["rows"]).asArray().array.splice(0,remove,
+      ...Array.from({length:insert},()=>row)),true);
+    assert.ok(iteratorPublication.has(hosted));
+    assert.equal(commit.operations.length,2);
+    assert.equal(rows(a).length,count);
+    assert.ok(rows(a).every(r=>old.concat(pre).every(previous=>previous.lifetime!==r.lifetime)));
+    assert.ok(owner.active);
+  }
+});
+
+test("object rename follows the member through key-dependent text and an interior write", async () => {
+  const map = fixture({ a: row, b: row, c: row }, '<article per:key:item=^{rows} <input/> <span "^{key} ^{item.label}"/>/>');
+  const a = authority(map), before = rows(a), owner = map.doc.must("page").q("view")!;
+  const [both, only] = await recipients(map);
+  try {
+    const { hosted, commit } = publish_test_stage(map, w => {
+      const source = w.data.must("source");
+      source.at(["rows"]).asObject().object.renameKey("b", "new");
+      source.at(["rows", "new", "label"]).set("changed");
+    }, true);
+    assert.deepEqual(rows(a).map(row => row.lifetime), before.map(row => row.lifetime));
+    assert.match(map.doc.must("page").hson(), /new changed/);
+    assert.deepEqual(commit.operations.map(o => "op" in o.operation ? o.operation.op : o.operation.kind),
+      ["rename", "set", "replace-content"]);
+    assert.equal(both!.receive(hosted).kind,"commit");
+    assert.equal(only!.receive(hosted).kind,"commit");
+    assert.ok(owner.active);
+  } finally { both!.r.dispose(); only!.r.dispose(); }
+});
+
+test("a failed later command or stale preparation cannot install correspondence", () => {
+  const map = fixture(), a = authority(map), before = rows(a), source = map.data.must("source");
+  const key = a.libraryBindings().find(b => b.name === "source")!.identity;
+  const effect = { target: a.target(key, ["rows"]), kind: "move" as const, from: 0, to: 2 };
+  const planned = a.prepare([effect]);
+  assert.throws(() => a.prepare([effect, { target: a.target(key, ["missing"]), kind: "delete" }]));
+  assert.deepEqual(rows(a),before);
+  assert.equal(map.rev,0);
+  const claim = acquire_projected_identity(source, ["rows",0]);
+  assert.throws(() => a.accept(planned), { code: "LIVEMAP_TRANSITION_STALE" });
+  assert.deepEqual(rows(a),before);
+  assert.equal(map.rev,0);
+  assert.equal(a.commit([effect]).rev,1);
+  assert.deepEqual(claim.path(),["rows",2]);
+  const saved = map.capture();
+  map.restore(saved);
+  assert.equal(claim.active,false);
+  assert.ok(rows(a).every(r=>before.every(previous=>r.lifetime!==previous.lifetime)));
+  const fresh = rows(a);
+  a.commit([effect]);
+  assert.deepEqual(rows(a).map(row=>row.lifetime), [fresh[1]!.lifetime,fresh[2]!.lifetime,fresh[0]!.lifetime]);
+});
+
+test("scalars, nested iterators and two adjacent sites use existing composition", () => {
+  for (const map of [
+    fixture(["a","b"],'<article for:item=^{rows} "^{item}"/>'),
+    fixture([{ ...row, children: [1] },{ ...row, label: "other", children: [2] }],
+      '<article for:item=^{rows} <span for:child=^{item.children} "^{child}"/>/>'),
+    fixture([row,row],'<article for:item=^{rows} "^{item.label}"/> <section for:item=^{rows} "^{item.label}"/>'),
+  ]) {
+    const { hosted } = publish_test_stage(map, w => w.data.must("source").at(["rows"]).asArray().array.move(0,1),true);
+    assert.equal(iteratorPublication.has(hosted),false);
+  }
+});
+
+test("generated compound batches agree with an independent label model on equal material", () => {
+  const map = fixture(Array.from({length:12},()=>row)), a = authority(map);
+  let model = Array.from({length:12},(_,i)=>i), nextLabel=12, seed=251215;
+  const labels = new Map(rows(a).map((r,i)=>[model[i]!,r.lifetime]));
+  const random = (max: number) => {
+    seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+    return (seed >>> 8) % max;
+  };
+  for (let turn=0;turn<28;turn++) {
+    const staged = model.slice();
+    let moves = 0;
+    const result = publish_test_stage(map,w => {
+      const data = w.data.must("source"), array=data.at(["rows"]).asArray().array;
+      for (let command=0;command<5;command++) {
+        const n=staged.length, index=random(n);
+        const kind = n<2 ? 0 : n>15 ? 2 : random(4);
+        if (kind===0) {
+          array.splice(index,0,row); staged.splice(index,0,nextLabel++);
+        } else if (kind===1) {
+          const dest=random(n); if (dest!==index) moves++;
+          array.move(index,dest); staged.splice(dest,0,staged.splice(index,1)[0]!);
+        } else if (kind===2) {
+          array.splice(index,1); staged.splice(index,1);
+        } else {
+          data.at(["rows",index]).replace(row); staged[index]=nextLabel++;
+        }
+      }
+    },true);
+    const found=rows(a);
+    assert.equal(found.length,staged.length);
+    for (const [i,label] of staged.entries()) {
+      const lifetime=found[i]!.lifetime;
+      if (labels.has(label)) assert.equal(lifetime,labels.get(label));
+      else {
+        assert.ok(![...labels.values()].includes(lifetime));
+        labels.set(label,lifetime);
+      }
+    }
+    assert.ok(result.commit.operations.filter(o=>"op" in o.operation && o.operation.op==="move-content").length<=moves);
+    model=staged;
+  }
+});
+
+test("the economical verifier receives progress and a stock replacement without a source grant", async () => {
+  const map = fixture(), a = authority(map);
+  const registry = a.hostedRegistry(), fence = a.hostedPosition().authority;
+  const requested = { libraries: ["page"] };
+  const policy = make_locus_hosted_projection_policy(registry, fence, registry.libraries.filter(e=>!e.scope)
+    .map(e=>({ name:e.name, ownership:e.name==="page"?"shared" as const:"private" as const })),requested,()=>requested);
+  const effective = await normalize_locus_effective_projection(policy,requested);
+  const registryDigest = projected_registry_digest(effective);
+  const ordinary = { document:"page", eventActions:undefined, onLocalActionOmitted:undefined, onEventOmitted:undefined };
+  const system = () => a.systemRoot(a.interactionSystem());
+  let position = publishClosedCut(a,effective,ordinary,registryDigest,"iterator",0);
+  const receiver = openCanonical(position.cut,position.grant,position.opening);
+  for (const [turn, visible] of [false,true,false].entries()) {
+    const beforeSystem = system();
+    const { hosted } = publish_test_stage(map,w=>{
+      const source = w.data.must("source");
+      if (visible) source.at(["rows",0,"label"]).set("public value");
+      else source.at(["rows"]).asArray().array.move(turn === 0 ? 0 : 1,2);
+    },true);
+    const { frame, next } = publishClosedTransition({ aggregate:a,effective,ordinary,registryDigest,
+      id:"iterator",sequence:0,prior:position,commit:hosted,beforeSystem,afterSystem:system() });
+    assert.equal(JSON.parse(frame)[0],visible?1:2);
+    assert.doesNotMatch(frame,/WITHHELD|source|rows|move-content/i);
+    const receipt = receiver.prepare(frame).install();
+    assert.equal(receipt.successor.revision,map.rev);
+    assert.equal(receipt.steps.length,visible?1:0);
+    assert.ok(canonical_hson_graph_equal(receipt.successor.doc.root,map.doc.must("page").root()));
+    assert.throws(()=>receiver.prepare(frame),/predecessor|generation/);
+    position = { ...next, cut:position.cut };
+  }
+  receiver.withdraw();
+  assert.equal(receiver.read(),undefined);
+});
+
+
+test("an optional lexical row field is never admitted to fixed row continuity", () => {
+  const map = fixture([row,row], '<article for:item=^{rows} <span "^{item.label?}"/>/>');
+  const first = publish_test_stage(map,w=>w.data.must("source").at(["rows"]).asArray().array.move(0,1),true);
+  assert.equal(iteratorPublication.has(first.hosted),false);
+  const removed = publish_test_stage(map,w=>w.data.must("source").at(["rows",0,"label"]).delete(),true);
+  assert.equal(iteratorPublication.has(removed.hosted),false);
+  assert.equal(map.rev,2);
+});
+
+test("a row with a separate maintained operand stays outside the initial eligibility", () => {
+  const map = hsonLiveMap.create({
+    source: { json: { rows: [row,row] } },
+    other: { json: { title: "first" } },
+    parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <span "?{other «title»}"/>/>/>' } } },
+    page: { document: '<hson-part @:view at=parts/view/>' },
+  });
+  const move = publish_test_stage(map,w=>w.data.must("source").at(["rows"]).asArray().array.move(0,1),true);
+  assert.equal(iteratorPublication.has(move.hosted),false);
+  const change = publish_test_stage(map,w=>w.data.must("other").at(["title"]).set("second"),true);
+  assert.equal(iteratorPublication.has(change.hosted),false);
+  assert.match(map.doc.must("page").hson(),/second/);
+});
+test("a submitted equal Document write leaves an effective Data-only turn qualified", () => {
+  const map = hsonLiveMap.create({
+    source: { json: { rows: [row,row,row] } },
+    parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} "^{item.label}"/>/>' } } },
+    page: { document: '<section title="initial" <hson-part @:view at=parts/view/>/>' },
+  });
+  const before = rows(authority(map));
+  const result = publish_test_stage(map,w=>{
+    w.data.must("source").at(["rows"]).asArray().array.move(0,2);
+    w.doc.must("page").at([1,0]).asElement().attrs.set("title","initial");
+  },true);
+  assert.equal(iteratorPublication.has(result.hosted),true);
+  assert.deepEqual(rows(authority(map)).map(row=>row.lifetime),[before[1]!.lifetime,before[2]!.lifetime,before[0]!.lifetime]);
+});

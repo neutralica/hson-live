@@ -237,6 +237,15 @@ Parts also establish locals through their governed iteration syntax. `for:` supp
 
 This is an existing precedent for contextual binding creation, not a general loop statement available in Events. Queries may reuse the lexical principles without copying Part expansion semantics.
 
+#### Maintained complete iterators
+
+For a qualified maintained iterator, each continuing Data member carries its ordinary row with it. A move or object-member rename preserves the row and its native state. Explicit replacement and removal end the old row even when the new row renders identically. The same guarantee applies to an empty collection as it gains and loses rows. It comes from the accepted Data operations and the admitted Part scope.
+
+The initial implementation qualifies one direct, complete `for:` or `per:` site in a top-level maintained Part with a fixed invocation and one ordinary row root per member. The operand comes from a direct Data initializer and every member is an identity-bearing container. Surrounding siblings are literal, row substitutions use required item, key or index references, and the region has no owned Event registrations or identity-bound styles. The guarantee covers Data-only authority turns in the same installed composition. Nested or optional rows, dynamic Part selection, additional iteration sites and indirect operands use existing composition behavior. A fresh cut establishes a new predecessor. A failed preparation leaves the installed predecessor in place.
+
+A hosted receiver needs current grants to both the Document and the source Data Library to receive source-derived structural effects. A Document-only grant receives the ordinary visible update, or revision progress when the visible material is equal.
+
+
 ### 6.3 Composition is not automatic live derivation
 
 Part arguments and lookups are resolved for a composition occurrence. Accepted output is a Document, not a perpetually executing copy of the source template.

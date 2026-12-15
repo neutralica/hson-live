@@ -1,3 +1,4 @@
+import { iteratorPublication } from "../../livemap/livemap.iterator-publication.js";
 // Compact publication for the retained ordinary Document profile.
 import { projected_value_from_hson_node } from "../../../core/projected-value-graph.js";
 import { portable_document_scoped_effect } from "../../livemap/livemap.document.scoped-effects.js";
@@ -120,7 +121,9 @@ export function publishClosedTransition({aggregate,effective,ordinary,browserLoc
     "Prepared authority position changed");
   const beforeEvents=events(beforeSystem,grant,ordinary,browserLocal);
   const eventGrant = browserLocal === undefined ? grant : {...grant, browserLocal: spec => matchBrowserLocal(browserLocal, spec) !== undefined};
-  const steps=graphSteps?.get(identity)??[];
+  const view=iteratorPublication.get(commit)?.get(grant.document);
+  const stock=view!==undefined&&!effective.includesLibrary(view.source)?view:undefined;
+  const steps=stock===undefined?graphSteps?.get(identity)??[]:stock.alternative===undefined?[]:[stock.alternative];
   const oldRoot=steps[0]?.before??doc.root;
   const automatic=relocateEvents(admitEventCut(beforeEvents,eventGrant,oldRoot,{}).records,steps.map(step=>{
     const effect=document_path_effect_for_graph_operation(step.operation);
@@ -128,8 +131,9 @@ export function publishClosedTransition({aggregate,effective,ordinary,browserLoc
   }));
   const encodeValue = encoder(prior.profile);
   const edits=encodeEventEdits(automatic,specs,grant.document), scoped=[], operations=[];
-  const evidence=commit.operations.flatMap((entry,index)=>entry.library!==grant.document
-    || entry.operation.op==="ensure-quid"?[]:[{operation:entry.operation,witness:commit.replay.operations[index]}]);
+  const evidence=stock===undefined?commit.operations.flatMap((entry,index)=>entry.library!==grant.document
+    || entry.operation.op==="ensure-quid"?[]:[{operation:entry.operation,witness:commit.replay.operations[index]}])
+    :stock.alternative===undefined?[]:[{operation:stock.alternative.operation,witness:{scoped:stock.alternative.effect}}];
   const flat=evidence.find(({witness})=>witness.flat)?.witness.flat;
   if(flat) {
     operations.push(["f",evidence.filter(({operation})=>operation.domain==="graph").map(({operation})=>packOperation(operation,undefined,encodeValue)),flat.css,flat.subjects]);
