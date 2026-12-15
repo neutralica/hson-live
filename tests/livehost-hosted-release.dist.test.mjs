@@ -164,11 +164,13 @@ application.POST("/barrier", async () => {
         const html = await fetch(base + route).then(r => r.text());
         assert.ok(html.includes(receiver.filename), "wrong receiver asset for " + route);
         await command("Page.navigate", { url: base + route });
+        await command("Emulation.setFocusEmulationEnabled", { enabled: true });
         await until(`location.pathname === ${JSON.stringify(route)} && document.readyState === "complete" && !document.querySelector("[data-hson-ignition]")`, "ignition completes");
         assert.equal((await fetch(base + "/barrier", { method: "POST" })).status, 204);
         await until(`document.documentElement.dataset.witness === "${turn}"`, "active receiver follows publication");
         await evaluate(`(() => {
           const b = document.getElementById("point");
+          b.blur();
           b.focus();
           window.dispatchEvent(new StorageEvent("storage", { key: "test", oldValue: "old", newValue: null }));
           b.dispatchEvent(new AnimationEvent("animationend", { bubbles: true, animationName: "CaseCSS" }));

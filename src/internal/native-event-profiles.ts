@@ -332,7 +332,7 @@ export function read_native_event_value(family: NativeEventFamily, path: string,
     if (value === null) throw new TypeError(`Event lookup ${lookup} is inapplicable: a native relationship is null and cannot be traversed.`);
     value = native_value(expected, property, value);
     if (value === undefined) {
-      throw new TypeError(`Event lookup ${lookup} requires a native ${expected.join(" or ")} receiver with ${property}.`);
+      throw new TypeError(`Event lookup ${lookup} requires a native ${expected.join(" or ")} receiver that supplies a ${kind} value through ${property}.`);
     }
   }
   if (is_native_event_scalar(kind, value)) return value;
