@@ -180,7 +180,7 @@ test("a resource-bearing object row renews only its changed capture after rename
   const initial = system(), original = ids();
   const key = a.libraryBindings().find(b => b.name === "source")!.identity;
   const rename = { target: a.target(key, ["rows"]), kind: "collection" as const,
-    command: { method: "renameKey" as const, args: ["a", "other"] } };
+    command: { collection: "object" as const, method: "renameKey" as const, args: ["a", "other"] } };
   const pending = a.prepare([rename]);
   assert.throws(() => a.prepare([rename, { target: a.target(key, ["missing"]), kind: "delete" }]));
   assert.equal(system(), initial);
@@ -227,7 +227,8 @@ test("page and interactions without source see no row registration change on a p
       else source.at(["rows"]).asArray().array.move(1, 2);
     }, true);
     assert.equal(iteratorPublication.has(hosted), false);
-    const steps = hosted.operations.flatMap(entry => entry.library === "page" && entry.operation.domain === "graph"
+    const steps = hosted.operations.flatMap(entry => entry.library === "page"
+      && "op" in entry.operation && entry.operation.op === "replace-content"
       ? [{ operation: entry.operation, before, after: a.root(page) }] : []);
     assert.equal(steps.length, visible ? 1 : 0);
     const { frame, next } = publishClosedTransition({ aggregate: a, effective, ordinary, registryDigest: digest,
