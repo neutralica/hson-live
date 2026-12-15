@@ -12,7 +12,7 @@ import { library_source_admission } from "./library-source.js";
 import { library_json_has_hson_source } from "./library-json-source.js";
 import { static_event_parser } from "./static-event-parser.js";
 import { PartOwnershipWork, static_source_candidates } from "./source-candidates.js";
-import { part_source_coordinates, part_iterator_source_origin, part_serialized_argument, static_part_collection, type PartSourceBatch, type PartConnectorSource, type PartDocumentSource, type PartSourceFacts, type PartSourceLocation } from "./part-source.js";
+import { part_source_coordinates, part_iterator_source_origin, part_data_argument_named, part_serialized_argument, static_part_collection, type PartSourceBatch, type PartConnectorSource, type PartDocumentSource, type PartSourceFacts, type PartSourceLocation } from "./part-source.js";
 import { OBJECT_VALUE, inspect_schema_data, project_ordered_data } from "./data-projection.js";
 import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
@@ -316,7 +316,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         const inputs = new Map<string, OrderedProjectedValue | undefined>();
         const literalInput = (name: string): OrderedProjectedValue | undefined => {
           if (!inputs.has(name)) {
-            const argument = connector.attributes.find(attribute => attribute.name === name);
+            const argument = part_data_argument_named(connector, name);
             const source = part_serialized_argument(argument);
             try { inputs.set(name, argument?.maintainedReference !== undefined ? readInitial?.(argument.maintainedReference)
               : source === undefined ? undefined : admit_data_source(source)); }
@@ -332,7 +332,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
             const source = ancestor === undefined ? undefined : part_iterator_source_origin(definition, ancestor);
             const declaration = ancestor?.declaration;
             if (source === undefined || declaration === undefined || ancestor?.issue !== undefined) return false;
-            const input = literalInput(`${source.incoming}:data`);
+            const input = literalInput(source.incoming);
             if (input === undefined) return false;
             const values = project_ordered_data(input, source.path, true);
             // Schema member multiplicity, unknown inputs and empty collections
@@ -343,10 +343,10 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
               ? Array.isArray(value) && value.length > 0
               : is_ordered_projected_object(value) && value.entries.length > 0);
           })) continue;
-          const argument = connector.attributes.find(attribute => attribute.name === `${origin.incoming}:data`);
+          const argument = part_data_argument_named(connector, origin.incoming);
           if (argument === undefined) continue;
           let invalid = false;
-          const input = literalInput(argument.name);
+          const input = literalInput(origin.incoming);
           if (input !== undefined) {
             const values = project_ordered_data(input, origin.path);
             invalid = values.some(value => kind === "array" ? !Array.isArray(value) : !is_ordered_projected_object(value));

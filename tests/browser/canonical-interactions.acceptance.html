@@ -852,6 +852,8 @@
       });
       map.actions.define("OBSERVE", (ctx, args) => { late.push({ ctx, args }); order.push("document-action"); });
       map.actions.define("CAPTURE", (ctx, args) => { captures.push({ ctx, args }); });
+      const optionalSubmits = [];
+      map.actions.define("OPTIONAL_SUBMIT", (_, args) => { optionalSubmits.push(args); });
       map.actions.define("FILE", () => { throw new Error("A selected File reached an Action."); });
       map.actions.define("STRICT", () => { throw new Error("Null bypassed the local Action Schema."); },
         { args: { required: true, schema: Hson.schema`<hson:schema:data <object <'value' <string>>>>` } });
@@ -882,10 +884,11 @@
         form.requestSubmit();
         check(native.length === 2 && native[1].submitter === null && native[1].defaultPrevented && submits.length === 1
           && failures.length === 1 && /submit\.submitter\.name.*null/.test(failures[0].cause.message), "Null submitter traversal was fabricated or silently omitted.");
-        const optional = page.listen.event(source("submit", "CAPTURE", ':name:str=^{submit.submitter.name?}'));
+        const optional = page.listen.event(source("submit", "OPTIONAL_SUBMIT", ':name:str=^{submit.submitter.name?}'));
         form.requestSubmit();
         remove_interaction(map, optional);
-        check(failures.length === 3 && /null/.test(failures[2].cause.message), "The existing ? spelling silently became optional native traversal.");
+        check(failures.length === 2 && optionalSubmits.length === 1 && optionalSubmits[0].equals(Hson.data.from({})),
+          "Optional submitter traversal did not omit just the field with the absent relationship.");
 
         const transfer = new win.DataTransfer();
         transfer.items.add(new win.File(["contents"], "upload.txt", { type: "text/plain" }));

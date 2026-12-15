@@ -191,6 +191,17 @@ export async function checkStandardEventCoverage({ graft }) {
     video.dispatchEvent(new Event("timeupdate"));
     same(values("track"), { label: track.label }, "native text track and empty TimeRanges");
 
+    listen(owner, "composedPath", "on:click",
+      ":target:str=^{click.target.id} :origin:str=^{click.composedPath.0.id} :missing:str=^{click.composedPath.4294967296.id?}");
+    internal.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    same(values("composedPath"), { target: "shadow", origin: "internal" }, "native composed path follows browser retargeting");
+
+    listen(owner, "storageLength", "on:storage", ":length:num=^{storage.storageArea.length?}");
+    window.dispatchEvent(new StorageEvent("storage", { storageArea: sessionStorage }));
+    same(values("storageLength"), { length: sessionStorage.length }, "qualified native Storage relationship");
+    window.dispatchEvent(new StorageEvent("storage"));
+    same(values("storageLength"), {}, "optional native Storage relationship");
+
     const structuredSupport = { touch: false, clipboard: false, pointer: false, files: false };
     if (typeof Touch === "function" && typeof TouchEvent === "function") {
       const touch = new Touch({ identifier: 1, target: nextNative, clientX: 12.5 });

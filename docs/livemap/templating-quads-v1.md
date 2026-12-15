@@ -75,7 +75,7 @@ Invocation:
 <hson-part
   lib="parts"
   at="button"
-  label="Continue"
+  :label:str="Continue"
 />
 ```
 

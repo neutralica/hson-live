@@ -8,6 +8,7 @@ import { authored_interaction_descriptor } from "../src/internal/document-events
 import { admit_data_input, hson_data_value } from "../src/api/data/hson-data.ts";
 import { native_event_operation, extract_event_arguments, read_event_argument_plan } from "../src/internal/event-argument-plan.ts";
 import { scan_part_reference } from "../src/internal/part-placeholder.ts";
+import { complete_authored_event } from "../src/internal/editor-introspection/event-completion.ts";
 import { scan_maintained_reference } from "../src/internal/maintained-reference.ts";
 
 const subject = { library: "page", kind: "document" } as const;
@@ -56,6 +57,10 @@ test("custom data honors exact event names, payload shape, bounds and native bra
     event), { id: "slide", label: "first", numeric: true });
   const whole = '<hson:event on="deck:selection" :object:obj=^{event.detail} {local:SHOW}>';
   assert.deepEqual(capture(whole, event), { object: payload });
+  const admitted = new CustomEvent("deck:selection", { detail: admit_data_input(payload) });
+  assert.deepEqual(capture(whole, admitted), { object: payload });
+  assert.deepEqual(capture('<hson:event on="deck:selection" :label:str=^{event.detail.items.0.label} {local:SHOW}>',
+    admitted), { label: "first" });
   assert.deepEqual(capture('<hson:event on="deck-selection" :text:data=^{event.detail} {host:SHOW}>',
     new CustomEvent("deck-selection", { detail: '{"still":"a string"}' })), { text: '{"still":"a string"}' });
   assert.throws(() => capture(whole, new Event("deck:selection")), /native CustomEvent/);
@@ -202,4 +207,14 @@ test("informational restore verifies optional and folded local fields", () => {
     result: { hson: '<title ?{page/sample «selection.branch.title»} item ?{page/sample «selection.branch.0»}>' },
     page: { document: "<main/>", events: { sample: '<hson:event on="deck:selection" :selection:obj=^{event.detail}>' } },
   }), /require different containers/);
+});
+
+test("Event completion follows contextual paths, earlier locals and bounded native phases", () => {
+  const labels = (draft: string) => complete_authored_event(draft.replace("|", ""), draft.indexOf("|"))
+    .map(({ candidate }) => candidate.label);
+  assert.ok(labels('<hson:event on:touch:start :x:num=^{touch.changedTouches.1.cli|} {local:RUN}>')
+    .some(label => label.endsWith(".clientX")));
+  assert.ok(labels('<hson:event on="deck:selection" obj:sample=^{event.detail} :value:obj=^{sam|} {local:RUN}>').includes("sample"));
+  assert.ok(labels('<hson:event on:clipboard:paste :value:str=^{clipboard:getD|} {local:RUN}>').includes("clipboard:getData"));
+  assert.ok(!labels('<hson:event on:clipboard:copy :value:str=| {local:RUN}>').includes("clipboard:getData"));
 });

@@ -110,6 +110,14 @@ export type PartConnectorSource = Readonly<{
     dataSchema?: CompiledHsonSchema;
     dataEvidence?: PartDataSchemaEvidence }>[];
 }>;
+export function part_data_argument_named(connector: PartConnectorSource | undefined, incoming: string):
+  PartConnectorSource["attributes"][number] | undefined {
+  return connector?.attributes.find(attribute => {
+    const argument = part_argument_name(attribute.name);
+    return argument?.name === incoming && is_part_data_qualifier(argument.kind);
+  });
+}
+
 /** Serialized input is established by the authored operand's role, not its decoded spelling. */
 export function part_serialized_argument(attribute: PartConnectorSource["attributes"][number] | undefined): string | undefined {
   return attribute?.dynamicValue === true ? undefined : attribute?.value;
@@ -865,7 +873,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const reservedStyle = attr.name === "style";
             const value = reservedStyle || attr.name.toLowerCase() === PART_DECLARATION ? undefined : split_attrs_meta([attr]).attrs[attr.name];
             const argument = part_argument_name(attr.name);
-            const directSlots = attr.value?.direct === true && attr.value.text === "" && argument?.kind === "data"
+            const directSlots = attr.value?.direct === true && attr.value.text === "" && is_part_data_qualifier(argument?.kind)
               ? slots.filter(slot => attr.start.index <= slot.offset && slot.offset <= attr.end.index) : [];
             const expression = directSlots.length === 1 && typescript.isTaggedTemplateExpression(producer) && typescript.isTemplateExpression(producer.template)
               ? producer.template.templateSpans[directSlots[0]!.substitution]?.expression : undefined;
@@ -874,7 +882,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const literalSigils = attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined;
             const maintainedReference = argument === undefined || attr.value?.direct === true ? undefined
               : whole_maintained_reference(value, attr.value?.quoted === false);
-            const structured = kind === "data" || kind === "doc";
+            const structured = is_part_data_qualifier(kind) || kind === "doc";
             let scalarIssue: string | undefined, scalarLiteral: boolean | undefined;
             if (is_part_scalar_qualifier(kind) && attr.value?.direct !== true && maintainedReference === undefined) {
               try {
@@ -1098,7 +1106,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const opaqueScopes = [...analysis.opaqueEvents.keys()].map(node => analysis.scopes.get(node));
           for (const declaration of analysis.receiving) if (!analysis.used.has(declaration) && !optionalStructures.some(fact => fact.root)
             && !(is_part_scalar_qualifier(declaration.kind) && opaqueScopes.length > 0)
-            && !(declaration.kind === "data" && opaqueScopes.some(scope => scope?.get(declaration.name) === declaration))) {
+            && !(is_part_data_qualifier(declaration.kind) && opaqueScopes.some(scope => scope?.get(declaration.name) === declaration))) {
             referenceIssues.push({ location: declarationLocation(declaration), message: `Unused Part ${declaration.kind} binding ${JSON.stringify(declaration.name)}.` });
           }
           for (const name of analysis.parameters.keys()) names.add(name);
@@ -1444,7 +1452,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       } else {
         const expression = typescript.isPropertyAssignment(property) ? property.initializer : property.name;
         args.set(name, { name, kind, expression, nameLocation: location(key), valueLocation: location(expression),
-          ...(kind === "data" ? { dataEvidence: dataSchema(expression) } : {}) });
+          ...(is_part_data_qualifier(kind) ? { dataEvidence: dataSchema(expression) } : {}) });
       }
       seen.add(name);
     }

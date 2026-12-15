@@ -1114,7 +1114,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await waitFor(() => hsonIssues().length > 0, "Expected strict diagnostic for the ambiguous suffix");
   assert.ok(!(await labels(recovery.length)).some(item => name(item) === "true"));
   if (rendered) assert.notEqual((await semantic()).get(unclosed.indexOf("once"))?.type, "hsonEventOption");
-  console.log("ok - real Event recovery preserves bracket, comment and string boundaries and withholds an unclosed suffix");
+  console.log("ok - real Event recovery preserves lookup, comment and string boundaries and withholds an unclosed suffix");
 
   const closed = recovery + ' once //" window {local:go}>' + editSuffix;
   await setSource(closed);
@@ -1186,7 +1186,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     assert.ok(!(await labels(source.indexOf('"tr') + 3)).some(item => name(item) === "true"));
     if (rendered) await waitFor(async () => {
       const roles = await semantic();
-      return roles.get(source.indexOf(' lookup:bool') - 1)?.type === "hsonEventQuote"
+      return roles.get(source.indexOf(' :lookup:bool') - 1)?.type === "hsonEventQuote"
         && roles.get(source.indexOf("repeatx"))?.type === "hsonEventNativeProperty"
         && roles.get(source.indexOf("capture"))?.type !== "hsonEventOption";
     }, "Malformed closed quote lost its ownership or the later lookup");

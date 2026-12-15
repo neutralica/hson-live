@@ -805,7 +805,7 @@ tree.actions.define("PANEL_TOGGLE", ({ tree }, args) => {
 
 const result = await tree.actions.trigger("PANEL_TOGGLE", { open: true });
 const subscription = button.listen.event(`
-  <hson:event on:click open:data={true} {local:PANEL_TOGGLE}>
+  <hson:event on:click :open:data={true} {local:PANEL_TOGGLE}>
 `);
 subscription.off();
 ```
@@ -823,16 +823,14 @@ return values are admitted as exact Data. Definitions live in memory and
 outlast individual listeners and child removal. Removing the owning root
 retires its registry.
 
-`listen.event(source)` accepts one `<hson:event>` declaration with `on:click`,
-`on:pointer:down`, `on:pointer:move`, `on:pointer:up`, `on:pointer:cancel`,
-`on:key:down`, `on:key:up`, `on:input`, `on:change`, `on:submit`, or `on:formdata`, and one `local:` Action. Before the closing `>`, the declaration may include `once`, `stopProp`, and named arguments such as `title:str="Example"`,
-`x:num="-0"`, `ready:bool="false"`, `tags:arr={["one","two"]}`, or `settings:data={<open true>}`. Declare zero arguments to
+`listen.event(source)` accepts one [authored Event](../hson-declarative.md#7-events-as-occurrence-driven-declarations) with a qualified selector and one `local:` Action. Before the closing `>`, the declaration may include `once`, `stopProp`, and named arguments such as `:title:str="Example"`,
+`:x:num="-0"`, `:ready:bool="false"`, `:tags:arr={["one","two"]}`, or `:settings:data={<open true>}`. Declare zero arguments to
 supply `undefined`. Pointer declarations can use whole native lookups such as
-`id:num=^{pointer.pointerId}` and `primary:data=^{pointer.isPrimary}`.
-Key declarations use `key`, as in `pressed:str=^{key.key}` and
-`repeat:data=^{key.repeat}`. Input and change declarations follow the browser's
-`Event.target`, as in `value:str=^{input.target.value}` and
-`checked:data=^{change.target.checked}`. The subject remains the LiveTree handle
+`:id:num=^{pointer.pointerId}` and `:primary:data=^{pointer.isPrimary}`.
+Key declarations use `key`, as in `:pressed:str=^{key.key}` and
+`:repeat:data=^{key.repeat}`. Input and change declarations follow the browser's
+`Event.target`, as in `:value:str=^{input.target.value}` and
+`:checked:data=^{change.target.checked}`. The subject remains the LiveTree handle
 that owns the declaration, even when the event originated on a descendant.
 The listener captures native values during dispatch and checks the assembled
 arguments against the Action Schema.

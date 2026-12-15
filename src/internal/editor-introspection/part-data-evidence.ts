@@ -1,6 +1,7 @@
+import { part_data_argument_named } from "../hson-schema/part-source.js";
 import { part_source_coordinates, type PartSourceFacts, type PartDocumentSource, type PartConnectorSource, type PartDataSchemaEvidence, type PartSourceBatch, type PartLibrarySource, type PartWriteSource } from "../hson-schema/part-source.js";
 import { inspect_schema_data, schema_projection_description, OBJECT_VALUE, type SchemaDataPath, type SchemaDataProjection } from "../hson-schema/data-projection.js";
-import { part_argument_name, whole_part_reference } from "../part-placeholder.js";
+import { is_part_data_qualifier, part_argument_matches_receiver, part_argument_name, whole_part_reference } from "../part-placeholder.js";
 import type { PartBindingDeclaration } from "./part-bindings.js";
 
 type PartDataInvocation = Readonly<{
@@ -81,7 +82,8 @@ function context_index(facts: PartSourceFacts): ContextIndex {
         }) ?? [];
         const contract = definition.signature;
         const interfaceValid = parent === undefined && contract !== undefined && connector !== undefined && connector.attributes.every(attribute => attribute.name === "lib" || attribute.name === "at" || part_argument_name(attribute.name) !== undefined)
-          && arguments_.every(({ attribute, argument }) => contract.parameters.get(argument.name) === argument.kind && (attribute.value !== undefined || attribute.dynamicValue === true))
+          && arguments_.every(({ attribute, argument }) => contract.parameters.has(argument.name)
+            && part_argument_matches_receiver(argument.kind, contract.parameters.get(argument.name)!) && (attribute.value !== undefined || attribute.dynamicValue === true))
           && new Set(arguments_.map(({ argument }) => argument.name)).size === arguments_.length
           && [...contract.requiredness].every(([name, requiredness]) => requiredness !== "required" || arguments_.some(({ argument }) => argument.name === name));
         const executionCertain = parent === undefined && write === undefined && reached && certain && entries.length === 1
@@ -93,9 +95,9 @@ function context_index(facts: PartSourceFacts): ContextIndex {
           invocations.set(definition, existing);
         }
         const contexts: PartDataContext[] = [];
-        for (const declaration of definition.receivingDeclarations.filter(declaration => declaration.kind === "data")) {
-          const authoredArgument = connector?.attributes.find(attribute => attribute.name === `${declaration.incoming}:data`);
-          const argument = write?.arguments.find(argument => argument.name === declaration.incoming && argument.kind === "data") ?? authoredArgument;
+        for (const declaration of definition.receivingDeclarations.filter(declaration => is_part_data_qualifier(declaration.kind))) {
+          const authoredArgument = part_data_argument_named(connector, declaration.incoming);
+          const argument = write?.arguments.find(argument => argument.name === declaration.incoming && is_part_data_qualifier(argument.kind)) ?? authoredArgument;
           const receiving = definition.bindingSources?.declarations.find(binding => binding.origin === "receiving" && binding.name === declaration.name && binding.incoming === declaration.incoming);
           const reference = authoredArgument?.value === undefined ? undefined : whole_part_reference(authoredArgument.value);
           const where = argument?.valueLocation;
@@ -157,7 +159,7 @@ export function certain_part_invocations(facts: PartSourceFacts, definition: Par
 
 /** Resolve through declaration identity before appending member selectors. */
 export function part_binding_data_origin(binding: PartBindingDeclaration, depth = 0): Readonly<{ receiving: PartBindingDeclaration; path: SchemaDataPath }> | undefined {
-  if (binding.kind !== "data" || depth >= 64) return undefined;
+  if (!is_part_data_qualifier(binding.kind) || depth >= 64) return undefined;
   if (binding.origin === "receiving") return { receiving: binding, path: [] };
   const source = binding.elementOf;
   const origin = source?.declaration === undefined ? undefined : part_binding_data_origin(source.declaration, depth + 1);

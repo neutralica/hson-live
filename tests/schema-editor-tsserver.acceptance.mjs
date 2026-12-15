@@ -590,7 +590,7 @@ const loc = hsonLiveMap.locus.create({
       ['<hson-part lib="components" at=|"he"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
       ['<hson-part lib="co|', 'components', '<hson-part lib="components"'],
       ['<hson-part lib="components" at="\\u0068e|ading"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
-      ['<hson-part lib="components" at="heading" Ti|:tle-old:str="x" :content:str="kept"/>', 'Title-Case', '<hson-part lib="components" at="heading" :Title-Case:str="x" :content:str="kept"/>'],
+      ['<hson-part lib="components" at="heading" Ti|:tle-old:str="x" :content:str="kept"/>', ':Title-Case:str', '<hson-part lib="components" at="heading" :Title-Case:str="x" :content:str="kept"/>'],
       ['<main ${Hson.document`<hson-part lib="components" at="he|"/>`}/>', 'heading', '<main ${Hson.document`<hson-part lib="components" at="heading"/>`}/>'],
     ];
     const offsetAt = (source, position) => ts.createSourceFile("source.ts", source, ts.ScriptTarget.Latest).getPositionOfLineAndCharacter(position.line - 1, position.offset - 1);
@@ -644,7 +644,7 @@ const loc = hsonLiveMap.locus.create({
       [String.raw`<hson-part lib="\u0061bsent" at="heading"/>`, /Unknown Parts Library/, '"\\u0061bsent"'],
       ['<hson-part lib="components" at="absent"/>', /Unknown Part member/, '"absent"'],
       ['<hson-part lib="components" at="heading"/>', /Missing Part parameter "content"/, '<hson-part lib="components" at="heading"'],
-      ['<hson-part lib="components" at="heading" :content:str="ok" :extra:str="x"/>', /Unknown Part parameter "extra"/, 'extra'],
+      ['<hson-part lib="components" at="heading" :content:str="ok" :extra:str="x"/>', /Unknown Part parameter ":extra:str"/, ':extra:str'],
     ]) {
       const source = prefix + body + suffix; await editConsumer(source);
       const errors = (await diagnostics("consumer.ts")).filter(error => error.code === 95002);
@@ -719,8 +719,8 @@ const loc = hsonLiveMap.locus.create({
       .replace(' <hson-part lib="bits" at="typed"', ' <hson-part lib="bits" at="other" :other:str="hi"/> <hson-part lib="bits" at="typed"');
     assert.deepEqual(await hsonErrors(reused), []);
     for (const [source, message, span] of [
-      [valid.replace(' text="hi"', ''), /Missing Part parameter "text"/, '<hson-part lib="bits" at="scalar"'],
-      [valid.replace(' text="hi"', ' text="hi" extra="x"'), /Unknown Part parameter "extra"/, 'extra'],
+      [valid.replace(' :text:str="hi"', ''), /Missing Part parameter "text"/, '<hson-part lib="bits" at="scalar"'],
+      [valid.replace(' :text:str="hi"', ' :text:str="hi" :extra:str="x"'), /Unknown Part parameter ":extra:str"/, ':extra:str'],
       [valid.replace("%{text}", "^{missing}"), /Unknown local reference "missing"/, 'missing'],
       [valid.replace("^{args}", "^{args.}"), /one whole Part reference/, "^{args.}"],
       [valid.replace("^{args}", String.raw`\u005e{args.}`), /one whole Part reference/, String.raw`\u005e{args.}`],

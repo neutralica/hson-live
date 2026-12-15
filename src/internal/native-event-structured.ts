@@ -1,3 +1,5 @@
+import { hson_data_value, is_hson_data_value } from "../api/data/hson-data-state.js";
+import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
 import { is_valid_hson_data_name } from "../core/hson-name.js";
 import { is_ordered_projected_object, ordered_projected_array, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { admit_projected_value } from "../core/projected-value-admission.js";
@@ -41,7 +43,7 @@ type Read = Readonly<{
   finish?: Getter;
   after?: Getter;
 }>;
-type ReadPlan = Readonly<{ kind: NativeEventValueKind; read: (event: Event) => unknown }>;
+type ReadPlan = Readonly<{ kind: NativeEventValueKind; read: (event: Event) => unknown; dataPath?: NativeEventPath }>;
 let structuredReads: ReadonlyMap<NativeEventFamily, ReadonlyMap<string, Read>> | undefined;
 
 /** Initialize platform routes only when a structured descriptor or author needs them. */
@@ -72,6 +74,10 @@ function structured_reads(): ReadonlyMap<NativeEventFamily, ReadonlyMap<string, 
     define(["input", "before-input", "change"], `target.selectedOptions.#.${member}`,
       { kind, start: selectOptions, index: ["HTMLCollection", "length", "item"], finish: ["HTMLOptionElement", member] });
   }
+  define(["storage"], "storageArea.length", {
+    kind: "number", start: [["StorageEvent", "storageArea", true]], finish: ["Storage", "length"],
+  });
+
   const forms = ["submit", "reset", "formdata"] as const;
   const elements: Getter[] = [["Event", "target"], ["HTMLFormElement", "elements"]];
   for (const member of ["id", "tagName"]) define(forms, `target.elements.#.${member}`, {
@@ -151,6 +157,13 @@ function structured_reads(): ReadonlyMap<NativeEventFamily, ReadonlyMap<string, 
   return structuredReads = maps;
 }
 
+const composedMembers: ReadonlyMap<string, Getter> = new Map([
+  ["nodeName", ["Node", "nodeName"]],
+  ["nodeType", ["Node", "nodeType"]],
+  ["id", ["Element", "id"]],
+  ["tagName", ["Element", "tagName"]],
+]);
+
 const dataMembers = {
   custom: ["CustomEvent", "detail"],
   history: ["PopStateEvent", "state"],
@@ -165,6 +178,7 @@ function native_data_member(family: NativeEventFamily): Getter | undefined {
 
 export function structured_native_event_paths(family: NativeEventFamily): ReadonlyMap<string, NativeEventValueKind> {
   const paths = new Map<string, NativeEventValueKind>([...(structured_reads().get(family) ?? [])].map(([path, value]) => [path.replace(".#", ".0"), value.kind]));
+  for (const [name] of composedMembers) paths.set(`composedPath.0.${name}`, name === "nodeType" ? "number" : "string");
   const data = native_data_member(family);
   if (data !== undefined) paths.set(data[1], "data");
   return paths;
@@ -233,7 +247,16 @@ export function qualify_structured_native_path(family: NativeEventFamily, path: 
   if (path.length > MAX_PATH_PARTS) return undefined;
   const data = native_data_member(family);
   if (data !== undefined && data[1] === path[0]) {
-    return { kind: "data", read: event => rawDataTraversal(getter(data, event), path.slice(1)) };
+    return { kind: "data", dataPath: path.slice(1), read: event => getter(data, event) };
+  }
+  const [relationship, position, member] = path;
+  if (relationship === "composedPath" && path.length === 3 && typeof position === "number" && typeof member === "string") {
+    const field = composedMembers.get(member);
+    if (field === undefined) return undefined;
+    return { kind: member === "nodeType" ? "number" : "string", read(event) {
+      const item = selectedIndex(method("Event", "composedPath", event, []), position, "array");
+      return item === undefined ? undefined : getter(field, item);
+    } };
   }
   if (path.some(part => typeof part === "string" && (part.includes(".") || part === "#"))) return undefined;
   const index = path.find(part => typeof part === "number");
@@ -267,7 +290,23 @@ export function qualify_structured_native_path(family: NativeEventFamily, path: 
 }
 
 export function capture_structured_native_value(plan: ReadPlan, event: Event, charge: (units: number) => void): OrderedProjectedValue | undefined {
-  const value = plan.read(event);
+  let value = plan.read(event);
+  if (plan.dataPath !== undefined) {
+    if (is_hson_data_value(value)) {
+      let selected: OrderedProjectedValue | undefined = hson_data_value(value);
+      for (const key of plan.dataPath) {
+        if (selected === undefined) return undefined;
+        if (typeof key === "number" ? !Array.isArray(selected) : !is_ordered_projected_object(selected)) {
+          throw new TypeError("Native Data lookup encountered an incompatible container.");
+        }
+        selected = ordered_projected_value_at(selected, [key]);
+      }
+      if (selected !== undefined) charge_projected_capture(selected, charge);
+      return selected;
+    }
+    if (value === undefined) throw new TypeError("Native Data has a present undefined value.");
+    value = rawDataTraversal(value, plan.dataPath);
+  }
   if (value === undefined) return undefined;
   if (plan.kind === "array") {
     if (!Array.isArray(value) || value.length > MAX_COLLECTION_ITEMS) throw new TypeError("Native Event lookup requires a bounded array.");

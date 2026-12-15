@@ -37,7 +37,7 @@ element reject.
 
 The source is a whole local `^{...}` reference. Existing property, numeric
 index and quoted-key selectors work, for example `^{column.blocks}` or
-`^{rows[0].children}`. A `for:` source must resolve to array Data; a `per:`
+`^{rows.0.children}`. A `for:` source must resolve to array Data; a `per:`
 source must resolve to object Data. Missing, null, scalar and wrong-collection sources reject the
 candidate. Incoming `%{...}` parameters remain distinct from local references: receive incoming Data on the definition
 root before using it as a collection.
@@ -79,7 +79,7 @@ const map = hsonLiveMap.create({
     Column: {
       document: Hson.document`<section hson:part data:blocks="%{blocks}"
         <hson-part for:block:i="^{blocks}"
-          lib="components" at="^{block.kind}" block:data="^{block}"/>
+          lib="components" at="^{block.kind}" :block:data="^{block}"/>
       />`,
       css: { "& .content": { fontWeight: "bold" } },
     },
@@ -95,7 +95,7 @@ const map = hsonLiveMap.create({
     },
   } },
   page: { document: Hson.document`<html <head/> <body
-    <hson-part lib="components" at="Column" blocks:data="${Hson.data.from([
+    <hson-part lib="components" at="Column" :blocks:data="${Hson.data.from([
       { kind: "Heading", text: "Title" },
       { kind: "Paragraph", text: "Body" },
     ])}"/>
