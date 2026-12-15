@@ -1,7 +1,10 @@
 import { ELEM_TAG, STR_TAG } from "../../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { decode_public_attrs } from "../../core/public-attrs.js";
+import { ordered_projected_array, ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import type { HsonNode } from "../../core/types.js";
+import { composed_interaction_value, descriptor_array, descriptor_id } from "../interactions/interactions.descriptor.js";
 import type { PartDefinitionAnalysis } from "../../internal/part-definition.js";
 import { is_part_data_qualifier, is_part_iterator_attribute, is_part_receiving_attribute, part_scoped_text_references, PART_OPTIONAL } from "../../internal/part-placeholder.js";
 import { part_literal_sigils } from "../../internal/part-scalar-source.js";
@@ -30,8 +33,7 @@ export type ObserveRegionIterator = (execution: IteratorExecution) => void;
 /** The expansion of this authored site has unit width for each actual member.
  * Keep the first supported shape to a single direct, ordinary row site. */
 export function complete_iterator_site(source: DocumentCompositionSource, analysis: PartDefinitionAnalysis): IteratorSite | undefined {
-  if (source.events !== undefined || source.css !== undefined || source.quads?.length
-    || analysis.parameters.size || analysis.iterators.size !== 1) return;
+  if (source.quads?.length || analysis.parameters.size || analysis.iterators.size !== 1) return;
   const owner = source.root.$_content[0];
   if (!is_ordinary_element_node(owner) || owner.$_content.length !== 1) return;
   const cluster = owner.$_content[0];
@@ -42,6 +44,8 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
     && node.$_content.every(child => !is_Node(child) || ordinaryBody(child));
   if (!ordinaryBody(owner) || !cluster.$_content.every(is_ordinary_element_node)) return;
   const [site, iterator] = [...analysis.iterators][0]!;
+  if (analysis.uses.some(use => use.context === "event"
+    && (use.binding?.node !== site || use.reference.optional))) return;
   const prefix = cluster.$_content.indexOf(site);
   const rowNames = new Set([iterator.value, iterator.index, iterator.key]);
   const allowedReferences = (value: unknown, sigils: ReadonlySet<number> | undefined, literal: boolean): boolean => {
@@ -72,6 +76,61 @@ export type IteratorPlan = Readonly<{
   steps: readonly PlannedStep[];
   verify: (overlay: LiveMapDocumentIdentityOverlay, scopes: DocumentScopedQuads) => void;
 }>;
+
+export function iterator_event_path(descriptor: OrderedProjectedValue, library: string, owner: LiveMapDocumentPath) {
+  if (ordered_projected_value_at(descriptor, ["subject", "library"]) !== library) return;
+  const value = ordered_projected_value_at(descriptor, ["subject", "path"]);
+  if (value === undefined) return;
+  const path = validate_document_path(value);
+  if (document_path_is_prefix(owner, path)) return path;
+}
+
+/** An authored region contributes one contiguous block in the installed order. */
+export function iterator_event_position(descriptors: readonly OrderedProjectedValue[], library: string, owner: LiveMapDocumentPath) {
+  const first = descriptors.findIndex(descriptor => iterator_event_path(descriptor, library, owner) !== undefined);
+  if (first === -1) return descriptors.length;
+  let ended = false;
+  for (const descriptor of descriptors.slice(first + 1)) {
+    if (iterator_event_path(descriptor, library, owner) === undefined) ended = true;
+    else if (ended) return;
+  }
+  return first;
+}
+
+/** Structural steps already transport and retire descriptors. Use the completed
+ * authored order to place those objects and renew only changed invocations. */
+export function complete_iterator_events(value: OrderedProjectedValue, library: string, owner: LiveMapDocumentPath,
+  position: number, interactions: DocumentComposition["interactions"]): OrderedProjectedValue {
+  const installed = descriptor_array(value);
+  const locations = new Map<string, ReturnType<typeof descriptor_array>[number][]>();
+  const exterior: typeof installed[number][] = [];
+  for (const descriptor of installed) {
+    const path = iterator_event_path(descriptor, library, owner);
+    if (path === undefined) { exterior.push(descriptor); continue; }
+    const location = JSON.stringify(path);
+    let at = locations.get(location);
+    if (at === undefined) locations.set(location, at = []);
+    at.push(descriptor);
+  }
+  if (installed.length - exterior.length !== interactions.length || position > exterior.length)
+    throw new Error("Complete iterator lost an Event registration.");
+  const ordered = interactions.map(event => {
+    const path = validate_document_path([...owner, ...event.path.slice(1)]);
+    const former = locations.get(JSON.stringify(path))?.shift();
+    if (former === undefined) throw new Error("Complete iterator changed its Event attachment sites.");
+    const attachment = { ...event, path };
+    const next = composed_interaction_value(library, attachment, descriptor_id(former));
+    for (const field of ["listener", "kind", "key"]) {
+      if (!ordered_projected_value_equal(ordered_projected_value_at(former, [field])!,
+        ordered_projected_value_at(next, [field])!)) {
+        throw new Error("Complete iterator changed its Event registration intent.");
+      }
+    }
+    return ordered_projected_value_equal(former, next) ? former : composed_interaction_value(library, attachment);
+  });
+  const result = [...exterior.slice(0, position), ...ordered, ...exterior.slice(position)];
+  return result.every((descriptor, index) => descriptor === installed[index]) ? value : ordered_projected_array(result);
+}
 
 function members(root: HsonNode, site: IteratorSite): readonly Member[] | undefined {
   const keys = site.kind === "object" ? keys_live_path(root, site.path) : undefined;
@@ -161,7 +220,9 @@ function slice_incoming(composition: DocumentComposition, from: LiveMapDocumentP
       return { ...binding, path: relocate(binding.path) };
     }),
   }));
-  return { ...composition, styles: [], interactions: [], selections: [], textRecipes: [], regions: [],
+  const interactions = composition.interactions.filter(event => within(event.path))
+    .map(event => ({ ...event, path: relocate(event.path) }));
+  return { ...composition, styles: [], interactions, selections: [], textRecipes: [], regions: [],
     scoped: { document: [], subjects: [], occurrences }, identityDemands: composition.identityDemands.filter(within).map(relocate) };
 }
 
@@ -174,7 +235,7 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
   // Scalar/mixed collections and unsupported companion shapes are outside the guarantee.
   if (oldKeys === undefined || newKeys === undefined || newKeys.length !== keys.length || newKeys.some((key, i) => key !== keys[i])
     || composition.omittedSelection || composition.regions.length !== 1 || composition.textRecipes.length
-    || composition.styles.length || composition.interactions.length || composition.selections.length !== 1) return;
+    || composition.selections.length !== 1) return;
   const old = body(actual, prefix + oldKeys.length + suffix), next = body(expected, prefix + keys.length + suffix);
   if (old === undefined || next === undefined) return;
 

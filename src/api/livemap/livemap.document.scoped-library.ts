@@ -58,7 +58,7 @@ function install(stylesheet: PortableDocumentStylesheet, styles: readonly Docume
     if (names.size !== demanded.size) throw new Error("Unresolved scoped Part CSS subject.");
     return translate_document_css_identities(style.css, "inbound", { associations, assertCurrent }, true);
   });
-  const next = merge_part_stylesheets([encode_portable_document_stylesheet(stylesheet), ...records]);
+  const next = records.length === 0 ? stylesheet : merge_part_stylesheets([encode_portable_document_stylesheet(stylesheet), ...records]);
   for (const quid of document_css_subject_identities(encode_portable_document_stylesheet(next), "outbound")) {
     if (!state.issued.has(quid) || state.overlay.pathForQuid(quid) === undefined) {
       throw new Error("Managed CSS requires a surviving Library subject.");
