@@ -45,10 +45,11 @@ function admitCut(text, external, opening, metrics, continuing, options) {
   const [compiler, program] = tuple(qualification, 2);
   check(compiler === COMPILER_REVISION, "unmatched contract compiler");
   const rules = admitRules(program, grant.schemaDigest, matchedPin(grant.schemaDigest, grant.document, options.pins));
+  check(Array.isArray(eventTerms) && (grant.disclose || !eventTerms.length), "cut disclosure");
+  const specs = eventTerms.map(t => decodeEvent(t, grant.document));
   const doc = acceptPackedDocument({term, ...readResources(owned)}, rules.validate, {metrics, issued: continuing?.doc.ledger, decodeValue: decodeExact});
   check(JSON.stringify(resources(doc)) === JSON.stringify(owned), "noncanonical Document resources");
   const generation = Object.freeze({});
-  check(Array.isArray(eventTerms) && (grant.disclose || !eventTerms.length), "cut disclosure");
   const samePresentation = continuing !== undefined && canonical_hson_graph_equal(continuing.doc.root, doc.root)
     && JSON.stringify(resources(continuing.doc)) === JSON.stringify(owned);
   // Exact native presentation can be borrowed without claiming the old
@@ -56,7 +57,7 @@ function admitCut(text, external, opening, metrics, continuing, options) {
   const sameGraph = samePresentation && !continuing.doc.scopes && !doc.scopes
     && !continuing.doc.subjects.length && !doc.subjects.length;
   const eligible = continuing?.events.records.filter(record => /* browser-local:start */(!options.browserLocal || record.spec.kind !== "browser") && (/* browser-local:end */sameGraph || record.spec.subject.kind === "document"/* browser-local:start */)/* browser-local:end */);
-  const events = admitEventCut(eventTerms.map(t => decodeEvent(t, grant.document)), /* browser-local:start */options.browserLocal ? {...grant, browserLocal: options.browserLocal} : /* browser-local:end */grant, doc.root, generation, undefined, eligible);
+  const events = admitEventCut(specs, /* browser-local:start */options.browserLocal ? {...grant, browserLocal: options.browserLocal} : /* browser-local:end */grant, doc.root, generation, undefined, eligible);
   const firstCharge = grant.disclose ? verifyEvents(events, true, metrics) : 0;
   const first = commitment(doc, events, grant.document, metrics, encodeRoot);
   check(first === expected, "wrong cut commitment");
@@ -104,6 +105,7 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
       if (!progress) {
         check(Array.isArray(docs) && Array.isArray(edits) && docs.length + edits.length > 0 &&
           docs.length + edits.length <= 100000 && (grant.disclose || !edits.length), "operation count or disclosure");
+        const eventEdits = decodeEventEdits(edits, grant.document);
         const foldedStates = [];
         const scopedCount = docs.filter(record => Array.isArray(record) && Array.isArray(record[0])).length;
         const promotion = !base.doc.scopes && scopedCount > 0;
@@ -127,7 +129,7 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
             digest(["P14D/scoped-prefixes/1", ...foldedStates], work) === fold, "wrong ordered scoped agreement");
         }
         const relocated = relocateEvents(base.events.records, steps, work);
-        events = prepareEventDelta({generation, records: relocated}, [], decodeEventEdits(edits, grant.document),
+        events = prepareEventDelta({generation, records: relocated}, [], eventEdits,
           {generation, grant/* browser-local:start */: browserLocal ? {...grant, browserLocal} : grant/* browser-local:end */, root: doc.root}, work);
 /* browser-local:start */        if (browserLocal) check(events.records.every(r => r.spec.kind !== "browser" || browserLocal(r.spec)), "Unqualified local Event successor.");/* browser-local:end */
         if (edits.length) {

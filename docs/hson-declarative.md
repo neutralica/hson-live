@@ -525,7 +525,7 @@ An Event can name admitted Data once and explicitly forward selected values.
 
 Locals are immutable and introduced in source order. A later whole reference can traverse an earlier binding. An outgoing argument can reuse the local name. Duplicate local declarations, forward references and collisions with the active native or Part lexical root fail qualification. Event-local names end with the primary occurrence. Outcome declarations use their own contextual roots, including `args` for explicitly forwarded primary values.
 
-Lexical-only Event locals reduce during composition. Only their selected outgoing fields enter receiving descriptors. A native-dependent local captures admitted Data during the occurrence. Native relationships can supply qualified values for construction. Locals bind Data, so a whole Element, Touch or Range is outside this binding contract.
+Lexical-only Event locals reduce during composition. Only their selected outgoing fields enter receiving descriptors. A native-dependent local captures admitted Data during the occurrence. Native relationships can supply qualified values for construction. Typed Data locals can bind the values extracted from a native relationship. Use a qualified native alias for an occurrence-local relationship.
 
 A suffix `?` omits an absent Data member or collection item and a specifically qualified absent native relationship. Present null, empty strings and empty containers retain their values. Incompatible containers, wrong native interfaces and incompatible present values still fail. FormData `get` retains its operation-specific null behavior.
 
@@ -550,6 +550,24 @@ The same braced construction can supply a structured argument to a Part connecto
 References retain their existing contexts and qualification rules. To use maintained Data in construction, first bind the maintained reference as a typed Part local. Native paths and bounded operations in primary Event constructions run during dispatch. A quoted string remains a literal. A reference supplies one admitted Data value, including an entire object or array. Source object member names, their order, and array indices determine the result. Schema checks apply to the completed arguments.
 
 An absent qualified optional reference under an object member omits that member. The containing object remains present, even when empty. A direct array item must resolve because its index is part of the authored shape. Place optional fields in an object at that index when needed. Present null is a value. A missing required reference or an incompatible receiver prevents constructing the complete argument packet. Outcomes retain their whole contextual operands for `args`, `result` and `settlement`.
+
+### 11.2 Native aliases
+
+A primary Event can name a qualified native relationship once for use during its occurrence.
+
+```hson
+<hson:event on:touch:move
+  native:contact=^{touch.changedTouches.0?}
+  :point:obj={<x ^{contact.clientX?} y ^{contact.clientY?}>}
+  {local:TRACK}
+>
+```
+
+The selector and the entire native relationship path establish the interface. The browser receiver is checked when the declaration is evaluated, before any member reads. The alias is immutable, can be used after its introduction and supplies only qualified member values. It cannot itself supply an argument, Data binding or outcome operand. A required introduction fails if the relationship is absent. When the introduction is optional, a dependent lookup must also be optional to omit its value. A wrong receiver remains an extraction error.
+
+Qualified native aliases include indexed Touch and pointer samples, options, input files, indexed form Elements, input ranges, Document Selection and Range, media TimeRanges and TextTrack, and available PageSwap relationships. A proven common interface supplies only its approved fields. For example, an indexed form Element alias can select its id or tag name, and the direct indexed form-control path can still select the value of an eligible control. Heterogeneous Event targets and composed-path aliases require subsequent interface qualification. Their existing direct qualified paths remain available.
+
+A native alias lives only while the synchronous argument plan runs. An informational Event, a scheduled invocation and a hosted invocation can receive the constructed Data through their existing contracts.
 
 ## 12. Maintained references and Queries v0.1
 

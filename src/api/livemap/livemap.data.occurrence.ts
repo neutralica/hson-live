@@ -266,6 +266,7 @@ function qualifies(field: DocumentOccurrenceField, value: OrderedProjectedValue)
       return ordered_projected_value_equal(value, rebuilt);
     } catch { return false; }
   }
+  if (operand.kind === "alias-member") return is_native_event_scalar(operand.valueKind, value);
   if (operand.kind !== "native") return is_event_argument_value(field.qualifier, value);
   if (operand.lookup[0] === "formdata") {
     if (operand.lookup[2] === "get" && value === null) return true;
@@ -284,7 +285,7 @@ function matches_occurrence_packet(fields: readonly DocumentOccurrenceField[], v
     const entry = value.entries[at];
     if (entry?.[0] !== field.name) {
       const operand = field.operand;
-      if (field.absent || operand.kind === "binding" && operand.lookup[3]
+      if (field.absent || (operand.kind === "binding" || operand.kind === "alias-member") && operand.lookup[3]
         || operand.kind === "native" && operand.lookup[1] === "read" && operand.lookup[3] === true) continue;
       return false;
     }

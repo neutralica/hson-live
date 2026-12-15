@@ -45,7 +45,7 @@ type Read = Readonly<{
   finishMethod?: readonly [interfaceName: string, method: string];
   countArray?: true;
 }>;
-type ReadPlan = Readonly<{ kind: NativeEventValueKind; read: (event: Event) => unknown; dataPath?: NativeEventPath }>;
+type ReadPlan = Readonly<{ kind: NativeEventValueKind; read: (receiver: unknown) => unknown; dataPath?: NativeEventPath }>;
 const structuredReads = new Map<NativeEventFamily, ReadonlyMap<string, Read>>();
 
 /** Initialize only the structured paths of the Event family being qualified. */
@@ -319,43 +319,121 @@ export function qualify_structured_native_path(family: NativeEventFamily, path: 
       return item === undefined ? undefined : getter(field, item);
     } };
   }
-  if (path.some(part => typeof part === "string" && (part.includes(".") || part === "#"))) return undefined;
-  const index = path.find(part => typeof part === "number");
-  const read = structured_reads(family).get(path.map(part => typeof part === "number" ? "#" : part).join("."));
-  if (read === undefined) return undefined;
-  return { kind: read.kind, read(event) {
-    let value: unknown = event;
-    for (const step of read.start) {
-      value = getter(step, value);
-      if (value === null && step[2]) return undefined;
-    }
-    if (read.method !== undefined) {
-      value = method(read.method[0], read.method[1], value, []);
-      if (read.method[2] && value === null) return undefined;
-    }
-    if (index !== undefined && read.index !== undefined) {
-      value = selectedIndex(value, index, read.index);
-      if (value === undefined) return undefined;
-    }
-    if (read.finish !== undefined) {
-      value = getter(read.finish, value);
-      if (value === null && read.finish[2]) return undefined;
-    }
-    if (read.after !== undefined) value = getter(read.after, value);
-    if (read.finishMethod !== undefined) value = method(...read.finishMethod, value, []);
-    if (read.countArray) {
-      if (!Array.isArray(value)) throw new TypeError("Native Event lookup requires an indexed platform array.");
-      return value.length;
-    }
-    if (read.finish?.[0] === "Touch" && read.finish[1] === "target") {
-      if (value === null) return undefined;
-      return getter(["Element", String(path.at(-1))], value);
-    }
-    return value;
-  } };
+  const fixed = fixed_read(family, path);
+  if (fixed === undefined) return undefined;
+  return { kind: fixed.kind, read: event => read_finish(fixed, read_receiver(fixed, path, event), path) };
 }
 
-export function capture_structured_native_value(plan: ReadPlan, event: Event, charge: (units: number) => void): OrderedProjectedValue | undefined {
+function fixed_read(family: NativeEventFamily, path: NativeEventPath): Read | undefined {
+  if (path.length > MAX_PATH_PARTS || path.some(part => typeof part === "string" && (part.includes(".") || part === "#"))) return undefined;
+  return structured_reads(family).get(path.map(part => typeof part === "number" ? "#" : part).join("."));
+}
+
+function read_receiver(read: Read, path: NativeEventPath, receiver: unknown): unknown {
+  let value: unknown = receiver;
+  for (const step of read.start) {
+    value = getter(step, value);
+    if (value === null && step[2]) return undefined;
+  }
+  if (read.method !== undefined) {
+    value = method(read.method[0], read.method[1], value, []);
+    if (read.method[2] && value === null) return undefined;
+  }
+  const index = path.find(part => typeof part === "number");
+  if (index !== undefined && read.index !== undefined) value = selectedIndex(value, index, read.index);
+  return value;
+}
+
+function read_finish(read: Read, receiver: unknown, path: NativeEventPath): unknown {
+  if (receiver === undefined) return undefined;
+  let value: unknown = receiver;
+  if (read.finish !== undefined) {
+    value = getter(read.finish, value);
+    if (value === null && read.finish[2]) return undefined;
+  }
+  if (read.after !== undefined) value = getter(read.after, value);
+  if (read.finishMethod !== undefined) value = method(...read.finishMethod, value, []);
+  if (read.countArray) {
+    if (!Array.isArray(value)) throw new TypeError("Native Event lookup requires an indexed platform array.");
+    return value.length;
+  }
+  if (read.finish?.[0] === "Touch" && read.finish[1] === "target") {
+    if (value === null) return undefined;
+    return getter(["Element", String(path.at(-1))], value);
+  }
+  return value;
+}
+
+// Each prefix describes a fixed interface established by its existing native
+// route. The leaf is an existing, branded getter on that interface.
+const aliasRoutes = [
+  [["touch"], /^(?:touches|targetTouches|changedTouches)\.#$/, "identifier"],
+  [["pointer"], /^(?:coalescedEvents|predictedEvents)\.#$/, "pressure"],
+  [["input", "before-input", "change"], /^target\.selectedOptions\.#$/, "index"],
+  [["input", "change", "file-cancel"], /^target\.files\.#$/, "name"],
+  [["input", "before-input"], /^targetRanges\.#$/, "collapsed"],
+  [["submit", "reset", "formdata"], /^target\.elements\.#$/, "tagName"],
+  [["selection-document"], /^target\.selection$/, "rangeCount"],
+  [["selection-document"], /^target\.selection\.ranges\.#$/, "collapsed"],
+  [["media", "media-video", "media-encrypted", "media-pip"], /^target\.(?:buffered|played|seekable)$/, "length"],
+  [["media", "media-video", "media-encrypted", "media-pip"], /^target\.textTracks\.#$/, "mode"],
+  [["page-swap"], /^activation$/, "navigationType"],
+  [["page-swap"], /^activation\.(?:from|entry)$/, "sameDocument"],
+] as const satisfies readonly (readonly [readonly NativeEventFamily[], RegExp, string])[];
+
+type NativeRelationship = Readonly<{ anchor: Read; brand: Getter }>;
+
+function native_relationship(family: NativeEventFamily, path: NativeEventPath): NativeRelationship | undefined {
+  if (path.some(part => typeof part === "string" && (part.includes(".") || part === "#"))) return undefined;
+  const key = path.map(part => typeof part === "number" ? "#" : part).join(".");
+  for (const [families, pattern, leaf] of aliasRoutes) {
+    if (!(families as readonly NativeEventFamily[]).includes(family) || !pattern.test(key)) continue;
+    const anchor = fixed_read(family, [...path, leaf]);
+    if (anchor?.finish !== undefined) return { anchor, brand: anchor.finish };
+  }
+}
+
+export function qualify_native_relationship(family: NativeEventFamily, path: NativeEventPath) {
+  const relationship = native_relationship(family, path);
+  if (relationship === undefined) return undefined;
+  return (event: Event): unknown => {
+    const value = read_receiver(relationship.anchor, path, event);
+    if (value === undefined || value === null && relationship.anchor.index !== undefined) return undefined;
+    getter(relationship.brand, value);
+    return value;
+  };
+}
+
+export function qualify_native_alias_member(family: NativeEventFamily, prefix: NativeEventPath, suffix: NativeEventPath): ReadPlan | undefined {
+  const relationship = native_relationship(family, prefix);
+  if (relationship === undefined || suffix.length === 0) return undefined;
+  const absolute = [...prefix, ...suffix];
+  const read = fixed_read(family, absolute);
+  if (read === undefined) return undefined;
+  // The form collection proves Element. Other control fields rely on a
+  // concrete interface and remain available through their direct routes.
+  if (relationship.brand[0] === "Element" && read.finish?.[0] !== "Element") return undefined;
+  const { anchor } = relationship;
+  if (anchor.start.length > read.start.length
+    || anchor.start.some((step, i) => step[0] !== read.start[i]?.[0] || step[1] !== read.start[i]?.[1])
+    || anchor.method !== undefined && (read.method?.[0] !== anchor.method[0] || read.method[1] !== anchor.method[1])
+    || anchor.index !== undefined && JSON.stringify(anchor.index) !== JSON.stringify(read.index)) return undefined;
+  const remaining = { ...read, start: read.start.slice(anchor.start.length),
+    method: anchor.method === undefined ? read.method : undefined, index: anchor.index === undefined ? read.index : undefined };
+  return { kind: read.kind, read: receiver => read_finish(read, read_receiver(remaining, suffix, receiver), absolute) };
+}
+
+export function native_relationship_paths(family: NativeEventFamily): readonly string[] {
+  const index = new Set<string>();
+  for (const path of structured_reads(family).keys()) {
+    const prefix = path.split(".").slice(0, -1);
+    const authored = prefix.map(part => part === "#" ? 0 : part);
+    if (native_relationship(family, authored) !== undefined) index.add(authored.join("."));
+  }
+  return [...index];
+}
+
+export function capture_structured_native_value(plan: ReadPlan, event: unknown, charge: (units: number) => void): OrderedProjectedValue | undefined {
   let value = plan.read(event);
   if (plan.dataPath !== undefined) {
     if (is_hson_data_value(value)) {
@@ -419,4 +497,17 @@ export function capture_modifier_state(family: NativeEventFamily, key: string, e
   const granted = method(type, "getModifierState", event, [key]);
   if (typeof granted !== "boolean") throw new TypeError("Native modifier state must be Boolean.");
   return granted;
+}
+
+export function native_alias_paths(family: NativeEventFamily, prefix: NativeEventPath): ReadonlyMap<string, NativeEventValueKind> {
+  const terms = prefix.map(part => typeof part === "number" ? "#" : part);
+  const paths = new Map<string, NativeEventValueKind>();
+  for (const path of structured_reads(family).keys()) {
+    const keys = path.split(".");
+    if (!terms.every((term, index) => term === keys[index])) continue;
+    const suffix = keys.slice(terms.length).map(part => part === "#" ? 0 : part);
+    const member = qualify_native_alias_member(family, prefix, suffix);
+    if (member !== undefined) paths.set(suffix.join("."), member.kind);
+  }
+  return paths;
 }

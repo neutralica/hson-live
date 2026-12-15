@@ -180,7 +180,7 @@ export async function checkStandardEventCoverage({ graft }) {
     control.value = "form value";
     form.append(control);
     section.append(form);
-    listen(owner, "controls", "on:reset", ":size:num=^{reset.target.elements.length} :control:obj={<id ^{reset.target.elements.0.id} value ^{reset.target.elements.0.value}>}");
+    listen(owner, "controls", "on:reset", "native:control=^{reset.target.elements.0} :size:num=^{reset.target.elements.length} :control:obj={<id ^{control.id} value ^{reset.target.elements.0.value}>}");
     form.dispatchEvent(new Event("reset", { bubbles: true }));
     same(values("controls"), { size: 1, control: { id: "form-control", value: "form value" } }, "native indexed form control");
 
@@ -193,7 +193,7 @@ export async function checkStandardEventCoverage({ graft }) {
     selection.removeAllRanges();
     selection.addRange(range);
     listen(owner, "ranges", "on:selection:document:change",
-      ":start:num=^{selection.target.selection.ranges.0.startOffset} :node:str=^{selection.target.selection.anchorNode.nodeName} :text:str=^{selection.target.selection.ranges.0.text}");
+      "native:range=^{selection.target.selection.ranges.0?} :start:num=^{range.startOffset} :node:str=^{selection.target.selection.anchorNode.nodeName} :text:str=^{range.text}");
     document.dispatchEvent(new Event("selectionchange"));
     same(values("ranges"), { start: 2, node: "#text", text: "le" }, "native Selection and Range endpoints");
     selection.removeAllRanges();
@@ -224,9 +224,21 @@ export async function checkStandardEventCoverage({ graft }) {
     }
     if (typeof Touch === "function" && typeof TouchEvent === "function") {
       const touch = new Touch({ identifier: 1, target: nextNative, clientX: 12.5 });
-      listen(owner, "touch", "on:touch:start", ":sample:obj={<x ^{touch.changedTouches.0.clientX} count ^{touch.changedTouches.length} missing ^{touch.changedTouches.1.clientX?}>}");
+      listen(owner, "touch", "on:touch:start", "native:contact=^{touch.changedTouches.0} native:other=^{touch.changedTouches.1?} :sample:obj={<x ^{contact.clientX} count ^{touch.changedTouches.length} missing ^{other.clientX?}>}");
       nextNative.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, changedTouches: [touch] }));
       same(values("touch"), { sample: { x: 12.5, count: 1 } }, "native indexed TouchList");
+      listen(owner, "touchDeferred", 'on:touch:move debounce="1"',
+        "native:contact=^{touch.changedTouches.0} :sample:obj={<x ^{contact.clientX} id ^{contact.identifier}>}");
+      const forged = new Event("touchmove", { bubbles: true });
+      Object.defineProperty(forged, "changedTouches", { value: [touch] });
+      nextNative.dispatchEvent(forged);
+      check(failures.some(message => message?.includes("native TouchEvent")), "Native alias accepted a lookalike event.");
+      nextNative.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, changedTouches: [touch] }));
+      for (let attempt = 0; attempt < 80 && values("touchDeferred") === undefined; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      same(values("touchDeferred"), { sample: { x: 12.5, id: 1 } }, "native alias captured before deferred dispatch");
+
       structuredSupport.touch = true;
     }
 

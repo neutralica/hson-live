@@ -78,7 +78,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
     const approval = access === undefined && select === undefined && page.method.toUpperCase() === "GET"
       ? approvals.find(entry => entry.path === page.path) : undefined;
     const economical = approval === undefined || approval.evidence === null ? undefined
-      : approval.browserLocal?.receiver ?? installed.economical;
+      : approval.browserLocal?.receiver ?? approval.extractionReceiver ?? installed.economical;
     const assets = economical === undefined ? [installed.ordinary] : [installed.ordinary, economical];
     const deliveryDiagnostics = new Set<string>();
     function reportSelection(reason: string): void {

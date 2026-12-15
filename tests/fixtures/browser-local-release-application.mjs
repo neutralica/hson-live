@@ -37,12 +37,15 @@ export const application = hsonLiveHost.create({
   actions: { CONFIRM: { target: "locus", authorize: () => true, handler() { hostCalls++; } } },
 });
 application.bind(locus);
-for (const path of ["/linked", "/stock", "/ordinary", "/unresolved"]) application.GET(path, locus.doc.must("page"));
+for (const path of ["/linked", "/stock", "/ordinary", "/unresolved", "/scalar"]) application.GET(path, locus.doc.must("page"));
 application.GET("/statistics", () => Response.json({rev: locus.rev, hostCalls}));
 application.POST("/change", async request => {
   const command = await request.json();
   if (command.events !== undefined) eventDisclosure = command.events;
   if (command.page !== undefined) pageDisclosure = command.page;
+  if (command.addTransfer) {
+    await locus.doc.must("page").listen.event('<hson:event on:clipboard:paste :text:str=^{clipboard:getData("text/plain")} {host:CONFIRM}>');
+  }
   if (command.rows !== undefined) {
     await locus.stage(stage => stage.data.must("model").at(["rows"]).set(command.rows.map(label => ({label}))));
   }

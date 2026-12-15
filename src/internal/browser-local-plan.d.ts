@@ -1,9 +1,11 @@
+import type { EventExtractionCapability } from "./event-extraction-capability.js";
 type Path = readonly number[];
 type Role = Readonly<{ path: Path; tag: string; id: string }>;
 type Capability = "read" | "select" | "propose" | "focus";
 
 export type BrowserLocalPlan = Readonly<{
   abi: 1;
+  extraction?: readonly EventExtractionCapability[];
   receiver: string;
   application: string;
   route: string;
@@ -19,4 +21,4 @@ export type BrowserLocalPlan = Readonly<{
 }>;
 
 export function browserLocalPlan(input: unknown): BrowserLocalPlan;
-export function browserLocalArgumentSignature(binding: string, name: string): string;
+export function browserLocalArgumentSignature(binding: string, name: string, extraction?: readonly EventExtractionCapability[]): string;

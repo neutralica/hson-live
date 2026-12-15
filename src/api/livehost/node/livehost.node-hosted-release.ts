@@ -1,3 +1,4 @@
+import { validate_event_extraction_envelope } from "../../../internal/event-extraction-capability.js";
 // Deployment-only entry. This module is outside the public package exports.
 import ts from "typescript";
 import { randomUUID } from "node:crypto";
@@ -44,11 +45,18 @@ function application(input: unknown): ReleaseApplication {
   if (Object.keys(extra).length !== 0 || typeof entry !== "string" || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.mjs$/u.test(entry)
     || !is_hosted_digest(digest)) throw new TypeError("Invalid hosted release application identity.");
   return { entry, digest, name: label(name), routes: ordered(list(routes).map(route => {
-    const { path, document, events, evidence, execution, ...extra } = object(route);
+    const { path, document, events, evidence, execution, extraction, ...extra } = object(route);
     if (Object.keys(extra).length !== 0 || typeof path !== "string" || !path.startsWith("/")
       || (events !== "withheld" && events !== "authorized")
       || (!is_hosted_digest(evidence) && !(evidence === null && events === "withheld"))) {
       throw new TypeError("Invalid hosted release route approval.");
+    }
+    if (extraction !== undefined) {
+      const { capabilities, asset, ...other } = object(extraction);
+      if (execution !== undefined || events !== "authorized" || evidence === null || Object.keys(other).length !== 0
+        || !is_hosted_digest(asset)) throw new TypeError("Invalid hosted Event extraction approval.");
+      return { path: label(path), document: label(document), events, evidence,
+        extraction: { capabilities: validate_event_extraction_envelope(capabilities), asset } };
     }
     if (execution !== undefined) {
       const { plan, asset, ...other } = object(execution);
@@ -75,6 +83,7 @@ function check_evidence(source: Buffer, receiver: string, item: ReleaseApplicati
   if (hosted_digest(source) !== route.evidence || evidence.format !== 1 || evidence.receiver !== receiver
     || evidence.application !== item.digest || evidence.path !== route.path || evidence.document !== route.document
     || evidence.events !== route.events || JSON.stringify(evidence.execution) !== JSON.stringify(route.execution)
+    || JSON.stringify(evidence.extraction) !== JSON.stringify(route.extraction)
     || typeof steady !== "number" || !Number.isFinite(steady) || steady <= 0
     || typeof economical !== "number" || !Number.isFinite(economical) || economical <= 0
     || typeof reserve !== "number" || !Number.isFinite(reserve) || economical > Math.min(steady, reserve)) {
@@ -126,6 +135,16 @@ export async function start_node_hosted_release(
       if (installed.economical === undefined) throw new Error("Hosted release requires an economical receiver.");
       const evidence = await readFile(resolve(directory, route.evidence + ".json"));
       check_evidence(evidence, installed.id, item, route);
+      if (route.extraction !== undefined) {
+        const filename = "bootstrap-" + route.extraction.asset + ".js";
+        const bytes = await readFile(resolve(directory, filename));
+        const identity = hosted_digest(JSON.stringify(route.extraction.capabilities));
+        if (hosted_digest(bytes) !== route.extraction.asset
+          || !bytes.toString("utf8").endsWith("// hson-event-extraction:" + identity + "\n")) {
+          throw new Error("Event extraction asset differs from its approved capability envelope.");
+        }
+        return { ...route, extractionReceiver: {filename, bytes} };
+      }
       if (route.execution === undefined) return route;
       const { plan: planId, asset: assetId } = route.execution;
       const filename = "bootstrap-" + assetId + ".js";

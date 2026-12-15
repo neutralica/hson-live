@@ -287,6 +287,7 @@ export function tokenize_data_construction(source: string) {
 type EventArgumentToken = Readonly<{
   name: string;
   qualifier: EventArgumentQualifier;
+  alias?: true;
   local?: true;
   header: Position;
   start: Position;
@@ -325,8 +326,9 @@ function event_argument_header(raw: string) {
   const kind = (name: string | undefined) => EVENT_ARGUMENT_QUALIFIERS.find(qualifier => qualifier === name);
   const name = outward ? first : second;
   const type = outward ? second : first;
-  const qualifier = kind(type);
-  return { argument: validName(name) ? name : undefined, qualifier, type, local: !outward && qualifier !== undefined };
+  const alias = !outward && type === "native";
+  const qualifier = alias ? "data" : kind(type);
+  return { argument: validName(name) ? name : undefined, qualifier, type, alias, local: !outward && qualifier !== undefined };
 }
 
 /** Observe source roles and a single editable slot without admitting an Event. @internal */
@@ -515,7 +517,7 @@ class HsonScanner {
       const gapStart = this.index;
       separated = this.skipTrivia();
       const hasValue = this.peek() === "=";
-      const { argument, qualifier, type: qualifierText, local } = event_argument_header(raw);
+      const { argument, qualifier, type: qualifierText, local, alias } = event_argument_header(raw);
       const namedArgument = argument !== undefined && qualifier !== undefined;
       // Continue across recoverable items so edits can account for tokens on both sides.
       observer?.header(at.index, raw, hasValue, argument, hasValue ? this.index : undefined, outcome !== undefined, local);
@@ -727,7 +729,8 @@ class HsonScanner {
         while (this.index < reference.end) this.consume();
         operand = { kind: "reference", reference };
       }
-      if (namedArgument) (outcome?.args ?? args).push({ name: argument, qualifier, ...(local ? { local: true as const } : {}), header: at, start: valueStart, end: this.position(), operand });
+      if (alias && !completing && operand.kind !== "reference") return invalid("A native alias requires one bare native relationship reference.", valueStart);
+      if (namedArgument) (outcome?.args ?? args).push({ name: argument, qualifier, ...(alias ? { alias: true as const } : {}), ...(local ? { local: true as const } : {}), header: at, start: valueStart, end: this.position(), operand });
       separated = headerTrivia();
     }
     if (outcome !== undefined) invalid(`Expected a braced local Action reference for ${outcome.name}.`);

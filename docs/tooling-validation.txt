@@ -156,6 +156,25 @@ projection ceiling. It applies to ordinary fallback and reauthorization.
 The authorized policy depends on the release review and still requires the
 application's projection and Action admission independently.
 
+A reviewed economical deployment can link an Event extraction capability
+envelope. The scalar and FormData reads are built in. The optional groups
+are structured, modifier, transfer and alias, in that order. The alias
+group requires structured. The envelope applies to all descriptor
+admission in the receiver generation, including initial delivery, live
+edits, replacement cuts, reattachment and recovery. Declarations requiring
+an unavailable group put the receiver into its incompatible state and record the missing
+capability. The previous accepted and realized revisions remain visible. Authority remains governed
+by its normal projection and Action admission.
+
+For a configured browser-local link, include the ordered extraction list
+in the reviewed browser-local plan. For a stock economical variant, call
+build_hosted_bootstrap("closed", { extraction: [...] }) and include the
+resulting extraction record with capabilities and exact asset digest in
+the route approval and its evidence. Install the matching bootstrap asset
+as a sibling of the release record. The linked artifact serves that
+approved route. A compatible replacement uses a separately reviewed
+release generation and the existing delivery and Session drain rules.
+
 For ordinary-only rollback, run the generation writer with --ordinary-only
 after compiling in a clean release directory. Review a new release against
 that generation. Use an empty approved route set or retain withheld policies

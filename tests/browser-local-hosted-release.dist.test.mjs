@@ -120,13 +120,13 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
     const appFile = join(dir, "application.mjs");
     await Promise.all([writeFile(executable, await readFile(executableFixture)), writeFile(appFile, source)]);
     const routes = [];
-    async function evidence(path, execution) {
+    async function evidence(path, execution, extraction) {
       const record = JSON.stringify({format: 1, receiver: generation.id, application: entry, path, document: "page",
-        events: "authorized", ...(execution && {execution}),
+        events: "authorized", ...(execution && {execution}), ...(extraction && {extraction}),
         ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
       const id = digest(record);
       await writeFile(join(dir, id + ".json"), record);
-      routes.push({path, document: "page", events: "authorized", evidence: id, ...(execution && {execution})});
+      routes.push({path, document: "page", events: "authorized", evidence: id, ...(execution && {execution}), ...(extraction && {extraction})});
     }
     async function link(input) {
       const body = JSON.stringify(input) + "\n";
@@ -153,7 +153,13 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
     fields[7] = JSON.stringify([...JSON.parse(fields[7]), ["captured", "str", "withheld-value"]]);
     await assert.rejects(link({...plan, definitions: [{...first, bindings: [JSON.stringify([subject, JSON.stringify(fields)])]},
       ...plan.definitions.slice(1)]}), /unsupported operands/);
-    const linked = await link(plan);
+    await assert.rejects(link({...plan, extraction: []}), /lacks the structured Event extraction capability/);
+    const linked = await link({...plan, extraction: ["structured"]});
+    const selective = (await build_hosted_bootstrap("closed", {extraction: []})).outputFiles[0].contents;
+    const extraction = {capabilities: [], asset: digest(selective)};
+    await writeFile(join(dir, "bootstrap-" + extraction.asset + ".js"), selective);
+    await evidence("/scalar", undefined, extraction);
+
     await evidence("/linked", linked.execution);
     const unresolved = await link({...plan, route: "/unresolved", definitions: plan.definitions.slice(1)});
     await evidence("/unresolved", unresolved.execution);
@@ -308,13 +314,50 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
         await b.until('__p14.phase === "withdrawn" && __p14.metrics.admittedPeers === 0 && __p14.metrics.registeredEvents === 0', "B withdrawn");
         assert.equal(await b.evaluate('document.querySelector("#rows")'), null);
         t.diagnostic(JSON.stringify({
-          bytes: {stock: size(stockBytes), configured: size(configuredBytes), ordinary: size(ordinaryBytes),
+          bytes: {stock: size(stockBytes), configured: size(configuredBytes), ordinary: size(ordinaryBytes), scalarOnly: size(selective),
             executableSource: size(await readFile(executable)), plan: size(linked.body),
             executableContribution: Object.values(linked.linked.metafile.outputs)[0].inputs[relative(process.cwd(), executable)]?.bytesInOutput},
           startup: [initialA.ready, initialB.ready], beforeNetwork, performance,
           retention: {beforeDispose, afterDispose}, authority: await stats(),
         }));
       });
+    });
+    await change({page: true, events: true});
+    const visit = async (browser, route, name) => {
+      await browser.command("Page.enable");
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-hson-witness": name}});
+      await browser.command("Page.navigate", {url: url + route});
+    };
+    await withChrome(async browser => {
+      await visit(browser, "/scalar", "selective-live");
+      await browser.until('globalThis.__p14?.phase === "ready"', "scalar-only receiver ready");
+      const sample = tab => tab.evaluate('({accepted: __p14.acceptedRev, realized: __p14.realizedRev, added: __p14.metrics.listenerAdds, removed: __p14.metrics.listenerRemoves})');
+      const before = await sample(browser);
+      await withChrome(async returning => {
+        await visit(returning, "/scalar", "selective-recovery");
+        await returning.until('globalThis.__p14?.phase === "ready"', "scalar-only recovery predecessor ready");
+        const old = await sample(returning);
+        await returning.evaluate(lifecycle("pagehide", true));
+        await returning.until('globalThis.__p14?.phase === "suspended"', "selective recovery suspended");
+        const authority = await stats();
+        await change({addTransfer: true});
+        assert.equal((await stats()).rev, authority.rev + 1);
+        await browser.until('globalThis.__p14?.phase === "incompatible" && __p14.unavailableExtraction === "transfer"', "live extraction refusal");
+        assert.deepEqual(await sample(browser), before);
+        await returning.evaluate(lifecycle("pageshow", true));
+        await returning.until('globalThis.__p14?.phase === "incompatible" && __p14.unavailableExtraction === "transfer"', "recovery extraction refusal");
+        assert.deepEqual(await sample(returning), old);
+      });
+    });
+    await withChrome(async browser => {
+      await visit(browser, "/scalar", "selective-initial");
+      await browser.until('globalThis.__p14?.phase === "incompatible" && __p14.unavailableExtraction === "transfer"', "initial extraction refusal");
+      assert.deepEqual(await browser.evaluate('[__p14.acceptedRev, __p14.realizedRev, __p14.metrics.listenerAdds]'), [null, null, 0]);
+    });
+    await withChrome(async browser => {
+      await visit(browser, "/stock", "compatible-generation");
+      await browser.until('globalThis.__p14?.phase === "ready" && __p14.metrics.registeredEvents === 2', "full reviewed receiver accepts the authorized authority");
     });
   } finally {
     try { await host?.dispose(); }

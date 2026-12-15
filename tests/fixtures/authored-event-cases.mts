@@ -116,7 +116,7 @@ function structured_construction_cases(): void {
   const expected = { packet: { forwarded: { title: "slide", list: [true, null] }, nullValue: null } };
   assert.deepEqual(descriptors(map).find(entry => entry.key === "ADVANCE")?.data?.materialize(), expected);
   const standalone = hsonLiveMap.create({ page: { document: "<main/>", events: {
-    move: '<hson:event on:touch:move :packet:obj={<x ^{touch.changedTouches.0.clientX}>} {local:TRACK}>',
+    move: '<hson:event on:touch:move native:contact=^{touch.changedTouches.0?} :packet:obj={<x ^{contact.clientX?}>} {local:TRACK}>',
   } } });
   const snapshot = standalone.capture();
   assert.deepEqual(install_libraries_snapshot(structuredClone(snapshot)).map.capture(), snapshot);
@@ -124,7 +124,19 @@ function structured_construction_cases(): void {
     ["packet", "obj", "@project", ordered_projected_object([["x", null]]), [[["bogus"], ["touch", "read", ["changedTouches", 0, "clientX"], false]]]],
   ]), /structured Data slot/);
 
+  const aliases = [
+    ["@native", "contact", "touch", ["changedTouches", 0], false],
+    ["x", "num", "@alias", "contact", ["clientX"], false],
+  ] as const;
+  assert.doesNotThrow(() => read_event_argument_plan("touchmove", aliases, ["structured", "alias"]));
+  assert.throws(() => read_event_argument_plan("touchmove", aliases, ["structured"]), { code: "HSON_EVENT_EXTRACTION_CAPABILITY_UNAVAILABLE" });
+  assert.throws(() => read_event_argument_plan("touchmove", [aliases[1], aliases[0]]), /Invalid canonical event argument plan/);
   for (const source of [
+    '<hson:event on:touch:move native:contact=^{touch.target} :x:num=^{contact.clientX} {local:TRACK}>',
+    '<hson:event on:touch:move :x:num=^{contact.clientX} native:contact=^{touch.changedTouches.0} {local:TRACK}>',
+    '<hson:event on:touch:move native:contact=^{touch.changedTouches.0} :x:data=^{contact} {local:TRACK}>',
+    '<hson:event on:touch:move native:contact=^{touch.changedTouches.0} native:contact=^{touch.changedTouches.1} {local:TRACK}>',
+    '<hson:event on:reset native:control=^{reset.target.elements.0} :value:str=^{control.value} {local:TRACK}>',
     '<hson:event on:touch:move :packet:arr={«^{touch.changedTouches.0.clientX?}»} {local:TRACK}>',
     '<hson:event on:touch:move :packet:obj={<x ^{touch.changedTouches.0.target} >} {local:TRACK}>',
     '<hson:event on:touch:move :packet:arr={<x ^{touch.changedTouches.0.clientX}>} {local:TRACK}>',

@@ -1,3 +1,4 @@
+import { validate_event_extraction_envelope } from "./event-extraction-capability.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { construction_has_only_slots } from "./data-construction.js";
 import { read_event_argument_plan } from "./event-argument-plan.js";
@@ -11,7 +12,7 @@ const exact = (value, keys) => value !== null && typeof value === "object" && !A
   && Reflect.ownKeys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 const unique = list => new Set(list).size === list.length;
 const key = JSON.stringify;
-export function browserLocalArgumentSignature(binding, name) {
+export function browserLocalArgumentSignature(binding, name, extraction) {
   const [subject, normalized] = JSON.parse(binding);
   const fields = JSON.parse(normalized);
   if (subject !== null && !path(subject) || fields.length !== 8 || fields[0] !== ""
@@ -19,7 +20,7 @@ export function browserLocalArgumentSignature(binding, name) {
     || fields[5] !== null || fields[6] !== null) throw new TypeError("Invalid browser-local Event binding.");
   if (fields[7] === null) return "[]";
   const value = parse_ordered_json_text(fields[7]);
-  const args = read_event_argument_plan(fields[1][0], value);
+  const args = read_event_argument_plan(fields[1][0], value, extraction);
   // A public link can carry structural names and native operands. A projection
   // must not hide captured values in its shape, including empty containers.
   for (const row of args) {
@@ -29,14 +30,16 @@ export function browserLocalArgumentSignature(binding, name) {
       throw new TypeError("Browser-local Event binding contains unsupported operands.");
     }
   }
-  return key(args.filter(row => row.length >= 4).map(row => row.slice(0, 2)));
+  return key(args.filter(row => row.length >= 4 && row[0] !== "@native").map(row => row.slice(0, 2)));
 }
 
 const inertOutput = new Set(["output", "span", "strong", "em", "p", "div"]);
 const capabilities = new Set(["read", "select", "propose", "focus"]);
 
 export function browserLocalPlan(input) {
-  if (!exact(input, ["abi", "receiver", "application", "route", "document", "collection", "outputs", "definitions"])
+  const fields = ["abi", "receiver", "application", "route", "document", "collection", "outputs", "definitions"];
+  const restricted = typeof input === "object" && input !== null && Object.hasOwn(input, "extraction");
+  if (!exact(input, restricted ? [...fields, "extraction"] : fields)
     || input.abi !== 1 || !digest(input.receiver) || !digest(input.application)
     || typeof input.route !== "string" || !input.route.startsWith("/") || input.route.length > 2048
     || typeof input.document !== "string" || input.document.length === 0 || input.document.length > 2048
@@ -63,9 +66,11 @@ export function browserLocalPlan(input) {
     && Array.isArray(definition.bindings) && definition.bindings.length > 0 && definition.bindings.length <= 64
     && definition.bindings.every(binding => typeof binding === "string" && binding.length <= 16384)
     && unique(definition.bindings))) throw new TypeError("Invalid browser-local definition or capability.");
+  const extraction = restricted ? validate_event_extraction_envelope(input.extraction) : undefined;
+  if (extraction && JSON.stringify(input.extraction) !== JSON.stringify(extraction)) throw new TypeError("Noncanonical Event extraction capability envelope.");
   if (!unique(input.definitions.map(definition => definition.name))) throw new TypeError("Duplicate browser-local definition.");
   for (const definition of input.definitions) {
-    const signatures = definition.bindings.map(binding => browserLocalArgumentSignature(binding, definition.name));
+    const signatures = definition.bindings.map(binding => browserLocalArgumentSignature(binding, definition.name, extraction));
     if (new Set(signatures).size !== 1) throw new TypeError("Incompatible browser-local argument contracts for " + definition.name);
     Object.freeze(definition.bindings);
     Object.freeze(definition.capabilities);
@@ -77,5 +82,6 @@ export function browserLocalPlan(input) {
   Object.freeze(input.collection);
   Object.freeze(input.outputs);
   Object.freeze(input.definitions);
+  if (restricted) Object.freeze(input.extraction);
   return Object.freeze(input);
 }

@@ -81,15 +81,48 @@ function closed_hosted_profile() {
   };
 }
 
+/** Remove executable extractors that the verified argument reader rules out. */
+function extraction_profile(capabilities) {
+  const omitted = new Set();
+  if (!capabilities.includes("structured")) {
+    for (const name of ["qualify_structured_native_path", "capture_structured_native_value"]) omitted.add(name);
+  }
+  if (!capabilities.includes("alias")) {
+    omitted.add("qualify_native_relationship");
+    omitted.add("qualify_native_alias_member");
+  }
+  if (!capabilities.includes("transfer")) omitted.add("capture_transfer_text");
+  if (!capabilities.includes("modifier")) omitted.add("capture_modifier_state");
+  return {
+    name: "hosted-event-extraction",
+    setup(builder) {
+      builder.onLoad({filter: /\/native-event-structured\.js$/}, async ({path}) => {
+        const source = await readFile(path, "utf8");
+        const tree = ts.createSourceFile(path, source, ts.ScriptTarget.ESNext, false, ts.ScriptKind.JS);
+        const declarations = tree.statements.filter(node => ts.isFunctionDeclaration(node) && omitted.has(node.name?.text));
+        if (declarations.length !== omitted.size) throw new Error("Unmatched hosted Event extraction specialization.");
+        let contents = source;
+        for (const node of declarations.reverse()) {
+          contents = contents.slice(0, node.getStart(tree))
+            + `export function ${node.name.text}() { throw new TypeError("Unreachable Event extraction capability."); }`
+            + contents.slice(node.end);
+        }
+        return {contents, loader:"js"};
+      });
+    },
+  };
+}
+
 /** Build a self-contained matched hosted Document module. */
 export async function build_hosted_bootstrap(profile = "public", deployment) {
   const ordinary = profile === "ordinary";
   const configured = profile === "browser-local";
   const closed = configured || profile === "closed";
-  let applicationDirectory, linkedEntry, footer;
+  let applicationDirectory, linkedEntry, footer, extraction;
   if (configured) {
     const { browserLocalPlan } = await import(new URL("../dist/internal/browser-local-plan.js", import.meta.url).href);
     const plan = browserLocalPlan(JSON.parse(deployment.plan));
+    extraction = plan.extraction;
     const entry = resolve(deployment.entry);
     applicationDirectory = dirname(entry);
     const planId = createHash("sha256").update(deployment.plan).digest("hex");
@@ -110,7 +143,15 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }
+  if (!configured && deployment?.extraction !== undefined) {
+    if (!closed) throw new TypeError("Selective Event linking requires the economical receiver.");
+    const { validate_event_extraction_envelope } = await import(new URL("../dist/internal/event-extraction-capability.js", import.meta.url));
+    extraction = validate_event_extraction_envelope(deployment.extraction);
+    const identity = createHash("sha256").update(JSON.stringify(extraction)).digest("hex");
+    footer = {js: "// hson-event-extraction:" + identity};
+  }
   const plugins = closed ? [closed_hosted_profile()] : [hosted_receiver_profile(ordinary)];
+  if (extraction !== undefined) plugins.push(extraction_profile(extraction));
   if (closed) {
     const { closedSchemaImageProfile } = await import("./closed-schema-images.mjs");
     if (!configured) plugins.push(stock_closed_profile());
@@ -118,9 +159,11 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
   }
   const asset = await build({ bundle: true, format: "esm", platform: "browser", target: "es2022",
     plugins,
+    ...(extraction !== undefined && {define: {__HSON_LINKED_EVENT_EXTRACTION__: JSON.stringify(extraction.join(","))}}),
     ...(configured && {logLevel: "silent"}),
     minify: true, write: false, metafile: true, legalComments: "none",
-    ...(configured ? {stdin: linkedEntry, footer} : {
+    ...(footer !== undefined && {footer}),
+    ...(configured ? {stdin: linkedEntry} : {
       entryPoints: [closed ? "dist/api/continuation/closed/browser-canonical.js"
         : ordinary ? "dist/api/continuation/hosted-bootstrap.ordinary.js" : "dist/api/continuation/hosted-bootstrap.js"],
     }),

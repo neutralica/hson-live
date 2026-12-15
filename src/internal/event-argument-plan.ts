@@ -1,7 +1,8 @@
+import { require_event_extraction, type EventExtractionCapability } from "./event-extraction-capability.js";
 import { check_data_construction, construct_data } from "./data-construction.js";
 import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
 import { capture_modifier_state, capture_structured_native_value, capture_transfer_text, charge_projected_capture, is_native_event_path_part, native_capture_budget,
-  qualify_structured_native_path, structured_native_event_paths, type NativeEventPath } from "./native-event-structured.js";
+  qualify_native_alias_member, qualify_native_relationship, qualify_structured_native_path, structured_native_event_paths, type NativeEventPath } from "./native-event-structured.js";
 import { is_valid_hson_data_name } from "../core/hson-name.js";
 import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { hson_data_from_value, type HsonDataValue } from "../api/data/hson-data.js";
@@ -9,7 +10,7 @@ import { is_part_parameter_name } from "./part-placeholder.js";
 import { DECLARATIVE_DATA_QUALIFIERS, declarative_data_qualifier, is_declarative_data_value, type DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
 
 import { is_native_event_family, matches_native_event_origin, native_event_reads, native_getter, native_origin_rule,
-  qualify_native_event, read_native_event_value, supports_native_event, type NativeEventFamily, type NativeEventValueKind } from "./native-event-profiles.js";
+  qualify_native_event, read_native_event_value, supports_native_event, native_event_root, type NativeEventFamily, type NativeEventValueKind } from "./native-event-profiles.js";
 
 export const EVENT_ARGUMENT_QUALIFIERS = DECLARATIVE_DATA_QUALIFIERS;
 export type EventArgumentQualifier = DeclarativeDataQualifier;
@@ -103,7 +104,20 @@ export function native_event_scalar_qualifier(kind: NativeEventValueKind): "num"
 }
 
 export type EventLocalLookup = readonly [source: "@local", binding: string, path: NativeEventPath, optional: boolean];
-export type EventLookup = NativeEventLookup | EventLocalLookup;
+export type EventNativeAlias = readonly [tag: "@native", name: string, family: NativeEventFamily, path: NativeEventPath, optional: boolean];
+export type EventAliasLookup = readonly [source: "@alias", binding: string, path: NativeEventPath, optional: boolean];
+export type EventLookup = NativeEventLookup | EventLocalLookup | EventAliasLookup;
+
+export function event_native_alias(name: string, family: NativeEventFamily, path: NativeEventPath, optional: boolean): EventNativeAlias | undefined {
+  if (qualify_native_relationship(family, path) === undefined) return undefined;
+  return ["@native", name, family, ordered_projected_array(path) as NativeEventPath, optional];
+}
+
+export function event_alias_lookup(alias: EventNativeAlias, path: NativeEventPath, optional: boolean, qualifier: EventArgumentQualifier): Readonly<{ lookup: EventAliasLookup; valueKind: NativeEventValueKind }> | undefined {
+  const member = qualify_native_alias_member(alias[2], alias[3], path);
+  if (member === undefined || !event_native_accepts_qualifier(qualifier, member.kind)) return undefined;
+  return { lookup: ["@alias", alias[1], ordered_projected_array(path) as NativeEventPath, optional], valueKind: member.kind };
+}
 export type EventProjectionSlot = readonly [path: NativeEventPath, lookup: EventLookup];
 type EventProjectionLookup = readonly [source: "@project", shape: OrderedProjectedValue, slots: readonly EventProjectionSlot[]];
 export type EventArgumentField =
@@ -112,8 +126,13 @@ export type EventArgumentField =
   | readonly [name: string, qualifier: EventArgumentQualifier, ...lookup: EventLookup | EventProjectionLookup];
 export type DeferredEventArgument =
   | readonly [profile: NativeEventFamily]
+  | EventNativeAlias
   | readonly [binding: "@bind", field: EventArgumentField]
   | EventArgumentField;
+
+function is_event_alias_row(field: DeferredEventArgument): field is EventNativeAlias {
+  return field[0] === "@native";
+}
 
 function is_event_binding_row(field: DeferredEventArgument): field is readonly ["@bind", EventArgumentField] {
   return field.length === 2 && field[0] === "@bind" && Array.isArray(field[1]);
@@ -147,17 +166,22 @@ export function encode_event_argument_plan(plan: readonly DeferredEventArgument[
     return ordered_projected_array(field);
   };
   return ordered_projected_array(plan.map(field => is_event_binding_row(field)
-    ? ordered_projected_array(["@bind", encode(field[1])]) : field.length === 1 ? ordered_projected_array(field) : encode(field)));
+    ? ordered_projected_array(["@bind", encode(field[1])]) : field.length === 1 || is_event_alias_row(field) ? ordered_projected_array(field) : encode(field)));
 }
 
 /** Validate the portable plan before publication or listener materialization. */
-export function read_event_argument_plan(event: unknown, value: OrderedProjectedValue): readonly DeferredEventArgument[] {
+export function read_event_argument_plan(event: unknown, value: OrderedProjectedValue, approved?: readonly EventExtractionCapability[]): readonly DeferredEventArgument[] {
   if (typeof event !== "string" || !Array.isArray(value)) {
     throw new TypeError("A canonical event argument plan requires an array and a supported native Event listener.");
   }
   const names = new Set<string>(), bindings = new Map<string, EventArgumentQualifier>();
   const fields: DeferredEventArgument[] = [];
   let planFamily: NativeEventFamily | undefined;
+  const aliases = new Map<string, EventNativeAlias>();
+  const supports = (family: unknown): family is NativeEventFamily =>
+    is_native_event_family(family) && supports_native_event(family, event) && (!native_origin_rule(family) || fields[0]?.length === 1)
+      && (planFamily === undefined || planFamily === family);
+
   const readLookup = (name: string, qualifier: EventArgumentQualifier, operand: OrderedProjectedValue | undefined,
     path: readonly OrderedProjectedValue[]): EventLookup => {
     const localQualifier = typeof path[0] === "string" ? bindings.get(path[0]) : undefined;
@@ -166,16 +190,24 @@ export function read_event_argument_plan(event: unknown, value: OrderedProjected
       && event_local_path_possible(localQualifier, qualifier, path[1])) {
       return event_local_lookup(path[0], path[1], path[2]);
     }
-    if (!is_native_event_family(operand) || !supports_native_event(operand, event) || native_origin_rule(operand) && fields[0]?.length !== 1
-      || planFamily !== undefined && planFamily !== operand) {
+    if (operand === "@alias" && path.length === 3 && typeof path[0] === "string"
+      && Array.isArray(path[1]) && path[1].every(is_native_event_path_part) && typeof path[2] === "boolean") {
+      require_event_extraction("alias", approved);
+      const alias = aliases.get(path[0]);
+      const lookup = alias === undefined ? undefined : event_alias_lookup(alias, path[1], path[2], qualifier);
+      if (lookup !== undefined) return lookup.lookup;
+    }
+    if (!supports(operand)) {
       throw new TypeError(`Invalid canonical event argument plan operand for ${JSON.stringify(name)}. Use one supported extraction profile for the native Event listener.`);
     }
     let native: NativeEventOperand | undefined;
     if (path[0] === "read" && path.length === 3 && Array.isArray(path[1]) && typeof path[2] === "boolean") {
+      if (read_native_event_lookup(operand, path[1]) === undefined) require_event_extraction("structured", approved);
       native = read_event_path(operand, path[1], path[2]);
       if (native?.lookup[1] !== "read") native = undefined; // Keep one canonical encoding per read.
     } else if (path[0] === "call" && path.length === 3) {
       native = native_event_operation(operand, path[1], path[2], event);
+      if (native?.lookup[1] === "call") require_event_extraction(path[1] === "getData" ? "transfer" : "modifier", approved);
       if (native?.lookup[1] !== "call") native = undefined;
     } else if (operand === "formdata" && path.length === 4 && path[0] === "formData") {
       const operation = formdata_operation(path[1], path[2]);
@@ -197,12 +229,25 @@ export function read_event_argument_plan(event: unknown, value: OrderedProjected
       continue;
     }
     if (!Array.isArray(field)) throw new TypeError("Invalid canonical event argument plan field.");
+    if (!binding && field[0] === "@native") {
+      const [, name, family, path, optional]: readonly OrderedProjectedValue[] = field;
+      if (field.length !== 5 || typeof name !== "string" || !is_part_parameter_name(name) || !supports(family) || aliases.has(name) || bindings.has(name)
+        || !Array.isArray(path) || !path.every(is_native_event_path_part) || typeof optional !== "boolean"
+        || name === native_event_root(family)) throw new TypeError("Invalid canonical native Event alias.");
+      require_event_extraction("alias", approved);
+      const alias = event_native_alias(name, family, path, optional);
+      if (alias === undefined) throw new TypeError("Unsupported canonical native Event relationship.");
+      aliases.set(name, alias);
+      planFamily = family;
+      fields.push(alias);
+      continue;
+    }
     const [name, type, operand, ...path]: readonly OrderedProjectedValue[] = field;
     const qualifier = declarative_data_qualifier(type);
     const scope = binding ? bindings : names;
     const append = (read: EventArgumentField): void => { fields.push(binding ? ["@bind", read] : read); };
     if (!is_valid_hson_data_name(name) || !is_part_parameter_name(name) || scope.has(name)
-      || qualifier === undefined) {
+      || qualifier === undefined || binding && aliases.has(name)) {
       throw new TypeError("Invalid or duplicate canonical event argument plan name or type.");
     }
     if (!binding && field.length === 2) append([name, qualifier]);
@@ -219,7 +264,7 @@ export function read_event_argument_plan(event: unknown, value: OrderedProjected
           || !Array.isArray(slot[1]) || slot[1].length < 2) throw new TypeError("Invalid canonical structured Event slot.");
         const [root, ...tail]: readonly OrderedProjectedValue[] = slot[1];
         const read = readLookup(name, "data", root, tail);
-        const optional = read[0] === "@local" ? read[3] : read[1] === "read" && read[3] === true;
+        const optional = read[0] === "@local" || read[0] === "@alias" ? read[3] : read[1] === "read" && read[3] === true;
         if (optional && typeof slot[0].at(-1) === "number") throw new TypeError("A structured Event array item cannot be optional.");
         return [slot[0], read];
       });
@@ -269,12 +314,27 @@ export function extract_event_arguments(plan: readonly DeferredEventArgument[], 
   let outgoing = false;
   let charge: ReturnType<typeof native_capture_budget> | undefined;
   if (family !== undefined) qualify_native_event(family, event);
+  const aliases = new Map<string, Readonly<{ declaration: EventNativeAlias; receiver: unknown }>>();
+  const qualify = (next: NativeEventFamily) => {
+    if (family !== undefined) return;
+    qualify_native_event(next, event);
+    family = next;
+  };
   const capture = (lookup: EventLookup, qualifier: EventArgumentQualifier, name: string): OrderedProjectedValue | undefined => {
     if (lookup[0] === "@local") return read_event_local_value(bindings.get(lookup[1]), lookup[2], lookup[3], qualifier);
-    if (family === undefined) {
-      family = lookup[0];
-      qualify_native_event(family, event);
+    if (lookup[0] === "@alias") {
+      const alias = aliases.get(lookup[1]);
+      if (alias === undefined) throw new TypeError("Undeclared native Event alias.");
+      const plan = qualify_native_alias_member(alias.declaration[2], alias.declaration[3], lookup[2]);
+      if (plan === undefined) throw new TypeError("Unknown qualified native Event alias member.");
+      const value = alias.receiver === undefined ? undefined : capture_structured_native_value(plan, alias.receiver, charge ??= native_capture_budget());
+      if (value === undefined ? !lookup[3] : !is_event_argument_value(qualifier, value)) {
+        throw new TypeError(`Native Event alias argument ${JSON.stringify(name)} is absent or incompatible.`);
+      }
+      return value;
     }
+    const family = lookup[0];
+    qualify(family);
     let value: OrderedProjectedValue | undefined;
     if (lookup[1] === "read" && Array.isArray(lookup[2]) && typeof lookup[3] === "boolean") {
       const path = lookup[2] as NativeEventPath;
@@ -299,6 +359,16 @@ export function extract_event_arguments(plan: readonly DeferredEventArgument[], 
   };
   for (const row of plan) {
     if (row.length === 1) continue;
+    if (is_event_alias_row(row)) {
+      const [, name, profile, path, optional] = row;
+      qualify(profile);
+      const read = qualify_native_relationship(profile, path);
+      if (read === undefined) throw new TypeError("Unknown native Event relationship.");
+      const receiver = read(event);
+      if (receiver === undefined && !optional) throw new TypeError(`Required native Event alias ${JSON.stringify(name)} is absent.`);
+      aliases.set(name, { declaration: row, receiver });
+      continue;
+    }
     const local = is_event_binding_row(row);
     const field = local ? row[1] : row;
     if (!local) outgoing = true;

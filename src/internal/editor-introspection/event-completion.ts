@@ -1,3 +1,4 @@
+import { native_alias_paths, native_relationship_paths } from "../native-event-structured.js";
 import { authored_event_completion_checkpoint } from "../hson-declarative.js";
 import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG } from "../../core/authored-event-names.js";
 import { is_hson_bare_name_char, is_valid_hson_attribute_name } from "../../core/hson-name.js";
@@ -187,6 +188,10 @@ export function complete_authored_event(source: string, cursor: number, context 
           if ("throttle".startsWith(prefix)) header("throttle", 'throttle="16"', "Leading throttle in milliseconds", 10);
         }
         if (item === undefined) header(":name:type=value", ":", "Enter a named Event argument, then choose its qualifier", 0);
+        if (observation.family !== undefined && "native:".startsWith(prefix)
+          && native_relationship_paths(observation.family).length > 0) {
+          header("native:name=value", "native:", "Declare a qualified occurrence-local native relationship", 7);
+        }
       }
       if (!item?.local && item?.argument !== undefined && item.raw.includes(":") && !observation.arguments.some(other => other !== item && other.argument === item.argument)) {
         const name = item.argument;
@@ -232,9 +237,24 @@ export function complete_authored_event(source: string, cursor: number, context 
       }
       const registration = observation.selectors.length === 1 ? authored_event_selector(observation.selectors[0]!.raw)?.event : undefined;
       const locals = operand.outcome ? [] : observation.locals.filter(local => local.end < operand.start && local.argument !== root);
+      const introducingAlias = observation.locals.some(local => local.raw.startsWith("native:")
+        && local.assignment !== undefined && local.assignment < operand.start
+        && source.slice(local.assignment + 1, operand.start).trim() === "");
+      const aliases = family === undefined ? [] : locals.flatMap(local => {
+        if (!local.raw.startsWith("native:") || local.argument === undefined || local.assignment === undefined) return [];
+        const after = local.assignment + 1;
+        const reference = scan_part_reference(source, after + source.slice(after).search(/[^ \t\r\n]/));
+        return reference !== undefined && reference.name === root ? [{ name: local.argument, paths: native_alias_paths(family, reference.path) }] : [];
+      });
       if (operand.form === "missing") {
         const range = { start: cursor, end: cursor };
         const space = /^[\w{]/.test(source[cursor] ?? "") ? " " : "";
+        if (introducingAlias) {
+          if (family !== undefined && root !== undefined) for (const path of native_relationship_paths(family)) {
+            add(`${root}.${path}`, `^{${root}.${path}}` + space, "Qualified native relationship", undefined, range, "reference");
+          }
+          break;
+        }
         const literal = (text: string, at?: number) => add(text, text + space, `:${qualifier} literal`, at, range, "literal");
         if (qualifier === "str") literal('""', 1);
         if (qualifier === "num") literal('"0"', 2);
@@ -252,7 +272,7 @@ export function complete_authored_event(source: string, cursor: number, context 
           add("%{name}", "%{}" + space, "Incoming Part reference syntax", 2, range, "reference");
           add("^{name}", "^{}" + space, "Local Part reference syntax", 2, range, "reference");
         }
-        for (const { argument } of locals) if (argument !== undefined) {
+        for (const { argument, raw } of locals) if (argument !== undefined && !raw.startsWith("native:")) {
           add(argument, `^{${argument}}` + space, "Earlier Event-local declaration", undefined, range, "reference");
         }
         if (family !== undefined && root !== undefined) {
@@ -288,6 +308,23 @@ export function complete_authored_event(source: string, cursor: number, context 
           caret === undefined ? undefined : encode(text.slice(keep, caret)).length, mapped, "reference");
       };
       const whole = { start: 0, end: value.length };
+      const referencePrefix = value === "^" ? "" : value.startsWith("^{") ? value.slice(2, at).replace(/[?}]$/g, "") : undefined;
+      if (introducingAlias) {
+        if (family !== undefined && root !== undefined && referencePrefix !== undefined) {
+          for (const path of native_relationship_paths(family)) {
+            const spelling = root + "." + path;
+            if (spelling.startsWith(referencePrefix)) referenceEdit(spelling, `^{${spelling}}`, "Qualified native relationship", whole);
+          }
+        }
+        break;
+      }
+      if (referencePrefix !== undefined) for (const alias of aliases) {
+        for (const [path, kind] of alias.paths) {
+          const spelling = alias.name + "." + path;
+          if (fits(kind) && spelling.startsWith(referencePrefix)) referenceEdit(spelling, `^{${spelling}}`, "Native alias member", whole);
+        }
+      }
+
       if (reference.quoted && qualifier === "bool" && /^[A-Za-z]*$/.test(value)) {
         const range = reference.map(whole);
         if (range !== undefined) for (const text of ["true", "false"]) {
@@ -397,7 +434,7 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
       }
       if (checkpoint?.start === 2 && parsed.namespace === "local") {
-        for (const { argument } of locals) if (argument?.startsWith(checkpoint.prefix)) {
+        for (const { argument, raw } of locals) if (!raw.startsWith("native:") && argument?.startsWith(checkpoint.prefix)) {
           referenceEdit(argument, `^{${argument}${parsed.optional ? "?" : ""}}`, "Earlier Event-local declaration", whole);
         }
       }

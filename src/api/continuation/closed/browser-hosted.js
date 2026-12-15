@@ -1,3 +1,4 @@
+import { EventExtractionCapabilityError } from "../../../internal/event-extraction-capability.js";
 import { HOSTED_IGNITION_ATTRIBUTE } from "../../../internal/hosted-ignition-attribute.js";
 import { decodeCompatibilityValue } from "./compatibility-decoder.js";
 import { DEFAULT_HOSTED_HTTP_REQUEST_MS } from "../../livemap/livemap.hosted-limits.internal.js";
@@ -241,6 +242,17 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 /* browser-local:end */
   }
 
+  function refuseExtraction(cause) {
+    if (!(cause instanceof EventExtractionCapabilityError)) return false;
+    report(cause);
+    status.unavailableExtraction = cause.capability;
+    status.phase = "incompatible";
+/* browser-local:start */    sessionReady = false;
+    local?.revoke("incompatible");
+/* browser-local:end */
+    return true;
+  }
+
   async function connect() {
     if (disposed || suspended) return;
     closeFeed();
@@ -314,6 +326,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
                 { profile: msg.profile, decodeValue }));
             } catch (cause) {
               if (turn !== generation || disposed || suspended) return;
+              if (refuseExtraction(cause)) return;
               report(cause);
               refuse(msg.grant.projectionDigest, msg.opening.sequence);
               return;
@@ -338,13 +351,19 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
             nativeRecoveryAttempted = false;
             reattachedDuringFailure = false;
 /* browser-local:start */            sessionReady = true;
-/* browser-local:end */            status.phase = "ready";
+/* browser-local:end */            delete status.unavailableExtraction;
+            status.phase = "ready";
             status.readyMs = performance.now();
             attempts = 0;
             return;
           }
           if (msg.type === "plan") return;
-          const receipt = measured("semanticMs", () => owner.prepare(msg.frame, m).install());
+          let receipt;
+          try { receipt = measured("semanticMs", () => owner.prepare(msg.frame, m).install()); }
+          catch (cause) {
+            if (refuseExtraction(cause)) return;
+            throw cause;
+          }
 /* browser-local:start */          local?.revoke("authority");
           if (local) events.cancelLocal();
 /* browser-local:end */          status.acceptedRev = receipt.successor.revision;
@@ -432,7 +451,6 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     window.addEventListener("pageshow", show);
     void connect();
   } catch (cause) {
-    report(cause);
-    stop("failed");
+    if (!refuseExtraction(cause)) { report(cause); stop("failed"); }
   }
 }
