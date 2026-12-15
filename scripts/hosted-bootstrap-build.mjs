@@ -175,6 +175,8 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
     const plan = browserLocalPlan(JSON.parse(deployment.plan));
     extraction = plan.extraction;
     observations = plan.abi === 2 && plan.observations !== undefined;
+    const maintained = plan.abi === 2 && (!observations || plan.definitions.some(definition => definition.bindings.length)
+      || plan.observations.some(({source}) => Object.hasOwn(source, "query")));
     const entry = resolve(deployment.entry);
     applicationDirectory = dirname(entry);
     const planId = createHash("sha256").update(deployment.plan).digest("hex");
@@ -184,18 +186,18 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
       ...definition, binding: "definition" + index,
     }));
     const imports = definitions.map(({name, binding}) => JSON.stringify(name) + " as " + binding).join(", ");
-    const linkedPlan = plan.abi === 2 ? {...plan, maintained: plan.maintained.slice(0, -1)} : plan;
+    const linkedPlan = plan.abi === 2 ? {...plan, maintained: maintained ? plan.maintained.slice(0, -1) : undefined} : plan;
     const handlers = definitions.map(({name, binding}) => "[" + JSON.stringify(name) + "]: " + binding).join(", ");
     linkedEntry = {
       sourcefile: "browser-local-linked.js", resolveDir: process.cwd(), loader: "js",
       contents: `import {bootstrap} from "./dist/api/continuation/closed/browser-hosted.js";
 import {openCanonical} from "./dist/api/livemap/closed/canonical-receiver.js";
 import {provisionBrowserLocal} from "./dist/api/continuation/closed/browser-local.js";
-${plan.abi === 2 ? 'import {browserMaintained} from "./dist/api/continuation/closed/browser-maintained.js";' : ''}
+${maintained ? 'import {browserMaintained} from "./dist/api/continuation/closed/browser-maintained.js";' : ''}
 ${plan.abi === 2 && plan.assignment ? 'import {browserExecutableResult} from "./dist/api/continuation/closed/browser-executable-result.js";' : ''}
 ${observations ? 'import {browserObservations} from "./dist/api/continuation/closed/browser-observations.js";' : ''}
 import {${imports}} from ${JSON.stringify(entry)};
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${plan.abi === 2 ? ", browserMaintained" : ""}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : ""}));`,
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : ""}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }

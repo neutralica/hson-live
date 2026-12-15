@@ -40,8 +40,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe)
   }));
   const qualify = spec => matchBrowserLocal(plan, spec) !== undefined;
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
-    const maintained = plan.abi === 2 ? maintain(plan.maintained, metrics, plan.assignment?.inputs) : undefined;
-    let data = maintained === undefined ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
+    const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs);
+    let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
     let accepting = false;
     const selection = () => hson_data_value(data).entries[0][1];
     const executor = make_local_actions(source => source.context);
@@ -55,7 +55,9 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe)
     const observations = observe?.(plan.observations, {
       resolve: executor.resolve, native, report, metrics, presentationReady, informationReady,
     });
-    const sampleInformation = () => observations?.information(index => maintained.observed(index));
+    const sampleInformation = () => {
+      if (maintained) observations?.information(index => maintained.observed(index));
+    };
 
     const result = assign?.(plan.assignment, {
       resolve: executor.resolve(plan.assignment.name), ready: publicationReady, current, report, record, metrics,
@@ -137,6 +139,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe)
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
       advance(steps, cut) { maintained?.advance(steps, cut); },
       display(state, disclosed, fallbackOnly = false) {
+        if (observationOnly && maintained === undefined) return {state, ready: !fallbackOnly};
         if (!disclosed && !observationOnly) {
           observations?.information();
           result?.reset("grant");
