@@ -1,4 +1,4 @@
-import { plan_complete_iterator, type IteratorExecution } from "./livemap.document.iterator.js";
+import { complete_iterator_events, iterator_event_position, plan_complete_iterator, type IteratorExecution } from "./livemap.document.iterator.js";
 import { iteratorPublication, type IteratorPublication } from "./livemap.iterator-publication.js";
 import {closedPublicationGraphs, needs_closed_publication_graphs, type ClosedGraphStep} from "./livemap.closed-publication.js";
 import { attach_maintained_document_regions, prepare_maintained_region, stable_composition_inputs, track_maintained_document_regions,
@@ -1276,6 +1276,12 @@ function make_livemap_registry_engine(
       };
       return systemCandidate;
     };
+    const stage_interaction_descriptors = (value: OrderedProjectedValue): void => {
+      const candidate = system_candidate();
+      const localWrite: LiveMapCoreWriteOp = { kind: "replace", path: ["descriptors"], value };
+      const planned = plan_write_ops(candidate.root, [localWrite], "system");
+      emit_data(planned, path => aggregate_system_target(candidate.system.identity, path));
+    };
     const stage_interaction_paths = (
       library: LiveMapLibraryState,
       beforeRoot: HsonNode,
@@ -1303,10 +1309,7 @@ function make_livemap_registry_engine(
       if (!Array.isArray(current)) throw new Error("Canonical interaction descriptors are malformed.");
       const value = attachments.length === 0 ? current
         : ordered_projected_array([...current, ...attachments.map(attachment => composed_interaction_value(name, attachment))]);
-      const candidate = system_candidate();
-      const localWrite: LiveMapCoreWriteOp = { kind: "replace", path: ["descriptors"], value };
-      const planned = plan_write_ops(candidate.root, [localWrite], "system");
-      emit_data(planned, path => aggregate_system_target(candidate.system.identity, path));
+      stage_interaction_descriptors(value);
     };
     const planned_quid_is_active = (quid: string): boolean => {
       for (const library of libraryRegistry.all()) {
@@ -1874,19 +1877,24 @@ function make_livemap_registry_engine(
             const before = source === undefined ? undefined : survivingQueryRoot!(source);
             const after = source === undefined ? undefined : completedDataRoot(source);
             const name = libraryRegistry.binding(identity)!.name;
-            const descriptors = interaction_descriptors_from_root(project_live_path(interaction_state().root, [])!);
-            const inside = (path: LiveMapDocumentPath) => document_path_is_prefix(prepared.path, path);
-            const ownsEvent = descriptors.some(descriptor => {
-              if (ordered_projected_value_at(descriptor, ["subject", "library"]) !== name) return false;
-              const path = ordered_projected_value_at(descriptor, ["subject", "path"]);
-              return path !== undefined && inside(validate_document_path(path));
-            });
-            const ownsStyle = document_css_subject_identities(encode_portable_document_stylesheet(stylesheet(identity)), "outbound")
-              .some(quid => {
+            const eventRoot = () => systemCandidate?.root ?? interaction_state().root;
+            const descriptors = interaction_descriptors_from_root(project_live_path(eventRoot(), [])!);
+            const eventPosition = iterator_event_position(descriptors, name, prepared.path);
+            const hasEvents = prepared.composition.interactions.length !== 0 || eventPosition !== descriptors.length;
+            const styleSubjects = document_css_subject_identities(encode_portable_document_stylesheet(stylesheet(identity)), "outbound")
+              .filter(quid => {
                 const path = overlay.pathForQuid(quid);
-                return path !== undefined && inside(path);
+                return path !== undefined && document_path_is_prefix(prepared.path, path);
               });
-            if (before !== undefined && after !== undefined && effects !== undefined && !ownsEvent && !ownsStyle) {
+            const styles = prepared.composition.styles;
+            const hasStyles = styles.length !== 0 || styleSubjects.length !== 0;
+            // The hosted alternate selects structural effects only. Its Event
+            // predecessor and resource order still belong to the authority.
+            const editable = managementOwner === undefined && clientComposition === undefined;
+            const fixedOwnerStyle = styles.length === 1 && styles[0]!.subjects.every(({ path }) => path.length === 1 && path[0] === 0)
+              && styleSubjects.every(quid => quid === region.owner);
+            if (before !== undefined && after !== undefined && effects !== undefined
+              && (!hasEvents || editable && eventPosition !== undefined) && (!hasStyles || editable && fixedOwnerStyle)) {
               const plan = plan_complete_iterator(iteration.execution, before, after, effects, iteration.actual, iteration.expected,
                 prepared.path, region.owner, overlay, library.documentScopes!, prepared.composition);
               if (plan !== undefined) {
@@ -1900,6 +1908,15 @@ function make_livemap_registry_engine(
                     target: aggregate_target(identity, document_operation_path(step.operation)), operation: step.operation },
                     region, step.incoming);
                 }
+                let eventsChanged = false;
+                if (hasEvents) {
+                  const current = project_live_path(eventRoot(), ["descriptors"])!;
+                  const next = complete_iterator_events(current, name, prepared.path, eventPosition!, prepared.composition.interactions);
+                  if (next !== current) {
+                    stage_interaction_descriptors(next);
+                    eventsChanged = true;
+                  }
+                }
                 const result = scopedCandidates?.get(identity) ?? base;
                 const material = borrow_document_scoped_library(result);
                 const output = resolve_document_path(result.root, "document", prepared.path);
@@ -1907,7 +1924,8 @@ function make_livemap_registry_engine(
                   throw new Error("Complete iterator disagrees with the completed Document.");
                 }
                 plan.verify(result.overlay, result.scopes);
-                verify_restored_region(prepared.path, prepared.composition, { document: material, descriptors, name });
+                verify_restored_region(prepared.path, prepared.composition, { document: material,
+                  descriptors: hasEvents ? interaction_descriptors_from_root(project_live_path(eventRoot(), [])!) : descriptors, name });
 
                 if (capturePublication && plan.steps.length !== 0) {
                   // Compute the ordinary page-only view from the same completed render.
@@ -1932,7 +1950,7 @@ function make_livemap_registry_engine(
                 }
                 // The admitted recipe remains the structural owner. Refresh its
                 // existing companion comparison from the same completed render.
-                if (plan.steps.length !== 0) {
+                if (plan.steps.length !== 0 || eventsChanged) {
                   const refreshed = refresh_maintained_document_region(region, prepared.composition);
                   nextRegions = new Map(nextRegions).set(identity, [refreshed]);
                   recomposedRegions.set(refreshed, region);

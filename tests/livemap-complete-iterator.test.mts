@@ -13,6 +13,9 @@ import { capture_selected_authority_projection_snapshot } from "../src/api/locus
 import { publish_test_stage, open_test_projected_replica, project_test_transition } from "./helpers/authority-current.mts";
 import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, decode_locus_live_projected_envelope_internal } from "../src/api/locus/locus.live-projection.ts";
 import { acquire_projected_identity } from "./helpers/livemap-identity-internal.mts";
+import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.ts";
+import { projected_value_from_hson_node } from "../src/core/projected-value-graph.ts";
+import { ordered_projected_value_at } from "../src/core/ordered-projected-value-mutation.ts";
 
 const row = { label: "same", private: "WITHHELD" };
 
@@ -158,6 +161,84 @@ test("a failed later command or stale preparation cannot install correspondence"
   const fresh = rows(a);
   a.commit([effect]);
   assert.deepEqual(rows(a).map(row=>row.lifetime), [fresh[1]!.lifetime,fresh[2]!.lifetime,fresh[0]!.lifetime]);
+});
+
+test("a resource-bearing object row renews only its changed capture after rename", () => {
+  const map = hsonLiveMap.create({
+    source: { json: { rows: { a: row, b: row } } },
+    parts: { parts: { view: {
+      document: '<main hson:part data:rows=?{source «rows»} <article per:key:item=^{rows} <button event:item event:key/>/>/>',
+      events: { item: '<hson:event on:click once {local:TAKE}>', key: '<hson:event on:click :key:str=^{key} {local:TAKE}>' },
+      css: { color: "navy" },
+    } } },
+    page: { document: '<hson-part @:view at=parts/view/>' },
+  });
+  const a = authority(map), source = map.data.must("source"), before = rows(a);
+  const system = () => a.systemRoot(a.interactionSystem());
+  const ids = () => interaction_descriptors_from_root(projected_value_from_hson_node(system()))
+    .map(descriptor => ordered_projected_value_at(descriptor, ["id"]));
+  const initial = system(), original = ids();
+  const key = a.libraryBindings().find(b => b.name === "source")!.identity;
+  const rename = { target: a.target(key, ["rows"]), kind: "collection" as const,
+    command: { collection: "object" as const, method: "renameKey" as const, args: ["a", "other"] } };
+  const pending = a.prepare([rename]);
+  assert.throws(() => a.prepare([rename, { target: a.target(key, ["missing"]), kind: "delete" }]));
+  assert.equal(system(), initial);
+  const claim = acquire_projected_identity(source, ["rows", "b"]);
+  assert.throws(() => a.accept(pending), { code: "LIVEMAP_TRANSITION_STALE" });
+  assert.equal(system(), initial);
+  assert.deepEqual(rows(a), before);
+  assert.equal(map.rev, 0);
+  a.commit([rename]);
+  assert.deepEqual(rows(a), before);
+  assert.equal(claim.active, true);
+  assert.equal(ids()[0], original[0]);
+  assert.notEqual(ids()[1], original[1]);
+  assert.deepEqual(ids().slice(2), original.slice(2));
+  assert.match(map.doc.must("page").css.snapshot(), /navy/);
+});
+
+test("page and interactions without source see no row registration change on a private equal move", async () => {
+  const map = hsonLiveMap.create({
+    source: { json: { rows: [row, row, row] } },
+    parts: { parts: { view: {
+      document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:take/> <span "^{item.label}"/>/>/>',
+      events: { take: '<hson:event on:click once {host:TAKE}>' },
+    } } },
+    page: { document: '<hson-part at=parts/view/>' },
+  });
+  const a = authority(map), registry = a.hostedRegistry(), fence = a.hostedPosition().authority;
+  const requested = { libraries: ["page"], systemFeatures: ["interactions" as const] };
+  const policy = make_locus_hosted_projection_policy(registry, fence, registry.libraries.filter(entry => !entry.scope)
+    .map(entry => ({ name: entry.name, ownership: entry.name === "page" ? "shared" as const : "private" as const })), requested, () => requested);
+  const effective = await normalize_locus_effective_projection(policy, requested);
+  const ordinary = { document: "page", eventActions: undefined, onLocalActionOmitted: undefined, onEventOmitted: undefined };
+  const digest = projected_registry_digest(effective), system = () => a.systemRoot(a.interactionSystem());
+  const id = "iterator-events";
+  const cut = publishClosedCut(a, effective, ordinary, digest, id, 0);
+  const receiver = openCanonical(cut.cut, cut.grant, cut.opening);
+  let position = cut;
+  const page = a.libraryBindings().find(binding => binding.name === "page")!.identity;
+  for (const visible of [false, true, false]) {
+    const beforeSystem = system(), before = a.root(page);
+    const { hosted } = publish_test_stage(map, w => {
+      const source = w.data.must("source");
+      if (visible) source.at(["rows", 0, "label"]).set("visible");
+      else source.at(["rows"]).asArray().array.move(1, 2);
+    }, true);
+    assert.equal(iteratorPublication.has(hosted), false);
+    const steps = hosted.operations.flatMap(entry => entry.library === "page"
+      && "op" in entry.operation && entry.operation.op === "replace-content"
+      ? [{ operation: entry.operation, before, after: a.root(page) }] : []);
+    assert.equal(steps.length, visible ? 1 : 0);
+    const { frame, next } = publishClosedTransition({ aggregate: a, effective, ordinary, registryDigest: digest,
+      id, sequence: 0, prior: position, commit: hosted, beforeSystem, afterSystem: system(), graphSteps: new Map([[page, steps]]) });
+    assert.equal(JSON.parse(frame)[0], visible ? 1 : 2);
+    assert.equal(receiver.prepare(frame).install().successor.revision, map.rev);
+    assert.doesNotMatch(frame, /WITHHELD|move-content/i);
+    position = { ...next, cut: cut.cut };
+  }
+  receiver.withdraw();
 });
 
 test("scalars, nested iterators and two adjacent sites use existing composition", () => {

@@ -6,6 +6,7 @@ import { acquire_livemap_projected_identity as acquire } from "../../dist/api/li
 import { get_dom_for_node, get_node_for_dom } from "../../dist/api/livetree/utils/node-map-helpers.js";
 import { attached_subject_for_tree, runtime_for_node, runtime_for_tree } from "../../dist/api/livetree/runtime/livetree-runtime.js";
 import { is_receiving_document_subject } from "../../dist/api/livetree/lifecycle/document-binding-state.js";
+import { CssRuntimeManager } from "../../dist/api/livetree/managers/css-manager.js";
 
 function check(ok,msg) { if(!ok) throw Error(msg); }
 function refused(fn,re) {
@@ -513,4 +514,142 @@ export async function completeIteratorContinuity() {
     }
   }
   return evidence;
+}
+
+export async function resourceBearingIterator() {
+  const row = label => ({ label });
+  const map = hsonLiveMap.create({
+    source: { json: { rows: [row("A"), row("B"), row("C")] } },
+    parts: { parts: {
+      view: {
+        document: '<main hson:part data:rows=?{source «rows»} <article for:item:i=^{rows} event:order <input/> <div class="scroller" <div class="long"/>/> <button class="once" event:once/> <button class="item" event:item/> <button class="later" event:later/> <button class="index" event:index/> <button class="pending" event:pending/> <span "^{item.label}"/>/>/>',
+        events: {
+          order: '<hson:event on:click window :name:str=^{item.label} {local:ORDER}>',
+          once: '<hson:event on:click once {local:ONCE}>',
+          item: '<hson:event on:click :row:data=^{item} {local:ITEM}>',
+          index: '<hson:event on:click :index:num=^{i} {local:INDEX}>',
+          later: '<hson:event on:click debounce="40" :name:str=^{item.label} {local:LATER}>',
+          pending: '<hson:event on:click {local:PENDING} ok {local:SETTLED}>',
+        },
+        css: { '& .scroller': { height: '20px', overflowY: 'scroll' }, '& .long': { height: '140px' } },
+      },
+      footer: {
+        document: '<footer hson:part event:after/>',
+        events: { after: '<hson:event on:click window {local:AFTER}>' },
+      },
+    } },
+    page: { document: '<section <hson-part at=parts/view/> <hson-part at=parts/footer/>/>' },
+  });
+  const calls = { once: 0, item: [], index: [], order: [], later: [], settled: 0 };
+  let finish;
+  map.actions.define("ONCE", () => { calls.once++; });
+  map.actions.define("ITEM", (_, args) => { calls.item.push(args.materialize().row.label); });
+  map.actions.define("INDEX", (_, args) => { calls.index.push(args.materialize().index); });
+  map.actions.define("ORDER", (_, args) => { calls.order.push(args.materialize().name); });
+  map.actions.define("AFTER", () => { calls.order.push("footer"); });
+  map.actions.define("LATER", (_, args) => { calls.later.push(args.materialize().name); });
+  map.actions.define("PENDING", () => new Promise(resolve => { finish = resolve; }));
+  map.actions.define("SETTLED", () => { calls.settled++; });
+  const errors = [], tree = install(map, errors);
+  await Promise.resolve();
+  const shell = document.querySelector("section"), main = shell.querySelector("main");
+  const rows = () => [...main.querySelectorAll("article")];
+  const [a, b, c] = rows(), input = a.querySelector("input"), scroller = a.querySelector(".scroller");
+  const handle = tree.find.must.byTag("article"), quid = handle.quid;
+  const css = CssRuntimeManager.forRuntime(runtime_for_tree(tree));
+  const click = (node, name) => node.querySelector("." + name).dispatchEvent(new MouseEvent("click"));
+  const order = () => {
+    calls.order.length = 0;
+    window.dispatchEvent(new MouseEvent("click"));
+    return calls.order.join(",");
+  };
+  const data = w => w.data.must("source");
+  const edit = (w, f) => f(data(w).at(["rows"]).asArray().array);
+  input.value = "draft";
+  input.focus();
+  input.setSelectionRange(1, 4, "backward");
+  scroller.scrollTop = 47;
+  const animation = input.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 100000 });
+  const sheet = document.querySelector("style[data-hson-managed-document-css]");
+  try {
+    check(sheet && scroller.scrollTop === 47 && order() === "A,B,C,footer", "initial scoped resources");
+    handle.css.set.color("red");
+    css.syncNow();
+    click(a, "once");
+    click(a, "item");
+    click(a, "index");
+    click(a, "later");
+    click(b, "later");
+    map.batch(w => edit(w, array => array.move(0, 2)));
+    check(rows()[0] === b && rows()[1] === c && rows()[2] === a, "resource-bearing row did not move");
+    const native = { moveBefore: typeof main.moveBefore === "function", focus: document.activeElement === input,
+      value: input.value, start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection,
+      scroll: scroller.scrollTop, animation: input.getAnimations().includes(animation) };
+    check(native.value === "draft" && native.start === 1 && native.end === 4, "draft or selection lost on continuing node");
+    check(document.querySelector("style[data-hson-managed-document-css]") === sheet, "unchanged owner stylesheet was replaced");
+    check(handle.dom.must.el() === a && css.getForQuid(quid, "color") === "red" && getComputedStyle(a).color === "rgb(255, 0, 0)",
+      "row runtime stylesheet did not follow its native owner");
+    click(a, "once");
+    click(a, "item");
+    click(a, "index");
+    check(calls.once === 1 && calls.item.join(",") === "A,A" && calls.index.join(",") === "0,2", "retained and changed captures");
+    check(order() === "B,C,A,footer", "shared target order after move");
+    await new Promise(resolve => setTimeout(resolve, 70));
+    check(calls.later.includes("B"), "retained listener lost its selected timer");
+
+    handle.css.set.color("blue");
+    css.syncNow();
+    check(getComputedStyle(a).color === "rgb(0, 0, 255)", "changed row CSS did not apply");
+    map.batch(w => {
+      edit(w, array => array.splice(1, 0, row("New")));
+      data(w).at(["rows", 3, "label"]).set("A2");
+    });
+    check(rows()[3] === a && order() === "B,New,C,A2,footer", "compound insertion and changed capture order");
+    click(a, "item");
+    click(a, "index");
+    click(a, "pending");
+    check(typeof finish === "function", "pending local invocation did not start");
+    map.batch(w => {
+      data(w).at(["rows", 3]).replace(row("A2"));
+      edit(w, array => array.move(3, 0));
+    });
+    finish("retired result");
+    await Promise.resolve();
+    await Promise.resolve();
+    check(!a.isConnected && rows()[0] !== a && rows()[1] === b && handle.isDisposed, "retired row retained or siblings recreated");
+    check(css.getAllForQuid(quid) === undefined && getComputedStyle(rows()[0]).color !== "rgb(0, 0, 255)", "retired row CSS remained");
+    click(a, "item");
+    click(rows()[0], "once");
+    check(calls.once === 2 && calls.item.join(",") === "A,A,A2" && calls.index.join(",") === "0,2,3"
+      && calls.settled === 0, "retired row dispatched or inherited resource state");
+    const retired = rows()[0];
+    map.batch(w => edit(w, array => array.splice(0, 1)));
+    map.batch(w => edit(w, array => array.splice(0, 0, row("A2"))));
+    click(rows()[0], "once");
+    check(!retired.isConnected && calls.once === 3 && errors.length === 0, "reappearance or attachment error");
+    const beforeFault = rows(), previousRevision = map.rev;
+    const method = native.moveBefore ? "moveBefore" : "insertBefore";
+    const place = main[method];
+    let attempts = 0;
+    main[method] = function (child, before) {
+      const placed = place.call(this, child, before);
+      if (++attempts === 1) {
+        click(beforeFault[0], "item");
+        throw Error("fixture fault during resource-bearing placement");
+      }
+      return placed;
+    };
+    map.batch(w => edit(w, array => array.move(0, 3)));
+    check(attempts > 0 && map.rev === previousRevision + 1 && tree.realization.status === "failed"
+      && rows().every((node, index) => node === beforeFault[index]), "native fault did not compensate placement");
+    click(beforeFault[0], "item");
+    check(calls.item.join(",") === "A,A,A2", "failed or reentrant realization dispatched");
+    tree.disposeAttachment();
+    check(!sheet.isConnected, "attachment disposal left the authored stylesheet");
+    return { native, calls, revision: map.rev, compensated: true };
+  } finally {
+    tree.disposeAttachment();
+    animation.cancel();
+    shell.remove();
+  }
 }
