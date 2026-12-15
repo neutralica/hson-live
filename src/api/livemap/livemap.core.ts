@@ -1848,6 +1848,9 @@ function make_livemap_registry_engine(
         && !queryChanges?.length && receiving === undefined && !replayingSystem && partPlans.size === 0
         && writes.length !== 0 && writes.every(write => write.kind === "set") && stable_composition_inputs(operations, nextQueries);
       const dataEffects = hostedReceiverBuild ? undefined : new Map<LiveMapLibraryIdentity, LiveMapProjectedDataOp[]>();
+      const canRefreshHostedCaptures = capturePublication && clientComposition === undefined && retirement === undefined
+        && occurrenceWrites === undefined && !queryChanges?.length && receiving === undefined && !replayingSystem
+        && partPlans.size === 0 && operations.some(entry => entry.target.domain === "application" && entry.projected !== undefined);
       if (dataEffects !== undefined && clientComposition === undefined && retirement === undefined && occurrenceWrites === undefined
         && !queryChanges?.length && receiving === undefined && !replayingSystem && partPlans.size === 0
         && operations.length !== 0 && operations.every(entry => entry.target.domain === "application" && entry.projected !== undefined)) {
@@ -1861,14 +1864,17 @@ function make_livemap_registry_engine(
       }
       for (const [identity, regions] of nextRegions) {
         const library = require_library(identity);
-        const verifyResources = editsEvents || cssCandidates?.has(identity) === true;
+        const preparedCss = cssCandidates?.get(identity);
+        const verifyResources = editsEvents || preparedCss !== undefined;
+        const canRefreshRegionCaptures = canRefreshHostedCaptures && !editsEvents
+          && (preparedCss === undefined || portable_document_stylesheet_equal(preparedCss.before, preparedCss.after));
         for (const region of regions) {
           const current = candidates.get(identity);
           const overlay = current !== undefined && is_aggregate_document_candidate(current)
             ? current.overlay : require_document_overlay(library.documentOverlay);
           const canPlanIterator = regions.length === 1 && !nextText.has(identity);
-          const canTrace = !hostedReceiverBuild && (dataEffects?.size ?? 0) !== 0 && !verifyResources
-            && library.documentScopes !== undefined && (capturePublication || canPlanIterator);
+          const canTrace = !hostedReceiverBuild && library.documentScopes !== undefined
+            && (canRefreshRegionCaptures || !verifyResources && canPlanIterator && (dataEffects?.size ?? 0) !== 0);
           let iteration: { execution: IteratorExecution; actual: HsonNode; expected: HsonNode } | undefined;
           const prepared = prepare_maintained_region(region, current?.root ?? library.root, overlay, readPartCandidate!, readText,
             stableInputs && !verifyResources, canTrace ? (execution, actual, expected) => { iteration = { execution, actual, expected }; } : undefined);
@@ -1882,7 +1888,8 @@ function make_livemap_registry_engine(
             const descriptors = interaction_descriptors_from_root(project_live_path(eventRoot(), [])!);
             const eventPosition = iterator_event_position(descriptors, name, prepared.path);
             const hasEvents = prepared.composition.interactions.length !== 0 || eventPosition !== descriptors.length;
-            if (capturePublication && prepared.capturesOnly && eventPosition !== undefined && hasEvents) {
+            if (canRefreshRegionCaptures && !newRegionOwners.has(region.owner)
+              && prepared.capturesOnly && eventPosition !== undefined && hasEvents) {
               // The same fixed authored sites and Document companions are still
               // installed. Capture refresh does not create a graph effect or
               // transport the source's member correspondence. Keep the binding

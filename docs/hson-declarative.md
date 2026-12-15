@@ -245,7 +245,7 @@ An editable attachment can continue these rows with fixed authored Event sites a
 
 Hosted source-derived structural effects cover regions without owned Event registrations or identity-bound styles. A hosted receiver needs current grants to both the Document and the source Data Library to receive those effects. A Document-only grant receives the ordinary visible update, or revision progress when the visible material is equal.
 
-In a managed complete iterator with the same admitted Document, companion layout, and ordered Event sites, a capture change updates the Event binding independently of the Document. The existing binding locator stays in place. A receiver renews the registration when its disclosed invocation changes. A capture omitted by its Event projection leaves that registration and its timing state intact. This capture refresh supplies no row correspondence for hosted Event-bearing iterators.
+In a managed complete iterator with the same admitted region, companion layout, and ordered Event sites, a capture change updates the Event binding independently of the Document. The existing binding locator stays in place. A receiver renews the registration when its disclosed invocation changes. An omitted capture leaves the disclosed registration unchanged. The existing browser-local execution fences still apply on authority advances. This capture refresh supplies no row correspondence for hosted Event-bearing iterators.
 
 
 ### 6.3 Composition is not automatic live derivation

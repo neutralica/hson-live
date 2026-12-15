@@ -384,19 +384,24 @@ test("filtered captures cannot force a managed graph or unrelated Event renewal"
     w => w.data.must("source").at(["rows"]).asArray().array.move(0, 2),
     w => w.data.must("source").at(["rows", 0]).replace(member("PRIVATE_B")),
     w => w.data.must("source").at(["rows", 0, "shown"]).set("after"),
+    w => {
+      w.doc.must("page").at([1, 0]).asElement().attrs.set("title", "changed");
+      w.data.must("source").at(["rows"]).asArray().array.move(1, 2);
+    },
     w => w.data.must("source").at(["rows", 1, "label"]).set("visible"),
   ];
   try {
     for (const [index, update] of writes.entries()) {
       const beforeSystem = system(), before = a.root(page);
       const { hosted } = publish_test_stage(map, update, true);
-      const after = a.root(page), expectedGraph = index === 5;
+      const after = a.root(page), expectedGraph = index >= 5;
       assert.equal(iteratorPublication.has(hosted), false);
       assert.equal(before !== after, expectedGraph);
-      if (!expectedGraph) assert.deepEqual(list(system()).map(descriptor_id), originalIds);
+      if (index < 6) assert.deepEqual(list(system()).map(descriptor_id), originalIds);
       const steps = hosted.operations.flatMap(({ library, operation }) => library === "page"
-        && "op" in operation && operation.op === "replace-content" ? [{ operation, before, after }] : []);
+        && "op" in operation && (operation.op === "replace-content" || operation.op === "set-attr") ? [{ operation, before, after }] : []);
       assert.equal(steps.length, expectedGraph ? 1 : 0);
+      if (index === 5) assert.equal(steps[0]?.operation.op, "set-attr");
 
       const representation = prepare_locus_live_representation(hosted);
       for (const [clientIndex, c] of clients.entries()) {
@@ -446,6 +451,10 @@ test("filtered captures cannot force a managed graph or unrelated Event renewal"
           const installed = c.receiver.read();
           assert.throws(() => c.receiver.prepare(JSON.stringify(corrupt)), /wrong combined successor/);
           assert.equal(c.receiver.read(), installed);
+        }
+        if (index === 5) {
+          assert.equal(packet[4].length, 1);
+          assert.deepEqual(packet[5], []);
         }
         assert.doesNotMatch(frame, /PRIVATE_|HIDDEN|REACT|move-content/);
         const receipt = c.receiver.prepare(frame).install();
