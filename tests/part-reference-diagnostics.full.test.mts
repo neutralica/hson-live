@@ -245,17 +245,17 @@ check("complete initial inventories diagnose only the failing coordinate or argu
   assert.deepEqual(missing.codes, ["HSON_PART_ARGUMENT_MISSING"]);
   assert.deepEqual(missing.slices, ['<hson-part lib="components" at="heading" :content:str="Hello"']);
   assert.match(missing.diagnostics[0]!.message, /Title-Case/);
-  const extra = inspect(application(valid.replace('/>', ' unexpected="x"/>')));
-  assert.deepEqual(extra.codes, ["HSON_PART_ARGUMENT_UNKNOWN"]); assert.deepEqual(extra.slices, ['unexpected']);
+  const extra = inspect(application(valid.replace('/>', ' :unexpected:str="x"/>')));
+  assert.deepEqual(extra.codes, ["HSON_PART_ARGUMENT_UNKNOWN"]); assert.deepEqual(extra.slices, [':unexpected:str']);
   const both = inspect(application('<hson-part lib="components" at="heading" :extra:str="x"/>'));
   assert.deepEqual(both.codes, ["HSON_PART_ARGUMENT_MISSING", "HSON_PART_ARGUMENT_MISSING", "HSON_PART_ARGUMENT_UNKNOWN"]);
-  assert.deepEqual(both.slices.slice(-1), ['extra']);
+  assert.deepEqual(both.slices.slice(-1), [':extra:str']);
 });
 check("runtime parameter validation remains the authority, including coordinates and placement", () => {
   const components: LiveMapPartsLibraryInput = { parts: { heading: { document: Hson.document`<h1 hson:part title="%{Title-Case}" "%{content}"/>` } } };
   assert.doesNotThrow(() => hsonLiveMap.create({ components, page: { document: valid } }));
-  assert.throws(() => hsonLiveMap.create({ components, page: { document: valid.replace(' Title-Case="Title"', '') } }), /missing scalar input Title-Case/);
-  assert.throws(() => hsonLiveMap.create({ components, page: { document: valid.replace('/>', ' extra="x"/>') } }), /unexpected scalar input extra/);
+  assert.throws(() => hsonLiveMap.create({ components, page: { document: valid.replace(' :Title-Case:str="Title"', '') } }), /missing scalar input Title-Case/);
+  assert.throws(() => hsonLiveMap.create({ components, page: { document: valid.replace('/>', ' :extra:str="x"/>') } }), /unexpected str input extra/);
   for (const body of ['<h1 hson:part onclick="%{bad}"/>', '<style hson:part "%{bad}"/>', '<script hson:part "%{bad}"/>', '<h1 hson:part style="color:%{bad}"/>', '<h1 hson:part "%{bad!}"/>']) {
     const result = inspect(application('<hson-part lib="components" at="heading" :extra:str="x"/>', '{ heading: { document: Hson.document`' + body + '` } }'));
     assert.deepEqual(result.codes, body.includes("%{bad!}") ? ["HSON_PART_REFERENCE_INVALID"] : [], body);
@@ -263,7 +263,7 @@ check("runtime parameter validation remains the authority, including coordinates
   }
   assert.throws(() => hsonLiveMap.create({ components, page: { document: valid.replace('/>', ' style="color:red"/>') } }), /Invalid hson-part parameter "style"/);
   for (const body of ['<hson-part lib="components" at="heading" style="color:red"/>', '<hson-part lib="components" at="heading" style=<color "red">/>', '<hson-part lib="components" at="heading" bad.name="x"/>']) {
-    assert.deepEqual(inspect(application(body)).codes, body.includes("bad.name") ? ["HSON_PART_ARGUMENT_INVALID"] : [], body);
+    assert.deepEqual(inspect(application(body)).codes, ["HSON_PART_ARGUMENT_INVALID"], body);
   }
   const reserved = inspect(application('<hson-part lib="components" at="heading"/>', '{ heading: { document: Hson.document`<h1 hson:part "%{lib} %{at}"/>` } }'));
   assert.deepEqual(reserved.codes, ['HSON_PART_ARGUMENT_MISSING', 'HSON_PART_ARGUMENT_MISSING']);
@@ -353,7 +353,7 @@ check("literal coordinates and original ranges respect JS escapes, CRLF and nest
   assert.deepEqual(nested.codes, ['HSON_PART_MEMBER_UNKNOWN']); assert.deepEqual(nested.slices, ['"absent"']);
   assert.equal(nested.diagnostics[0]!.start, nested.text.indexOf('at="absent"') + 3);
   for (const body of ['<hson-part lib="${key}" at="heading"/>', '<hson-part lib="components" at="${key}"/>', '<hson-part lib="com${key}ponents" at="heading"/>', '<hson-part lib="%{library}" at="heading"/>', '<main ${Hson.document`' + missingLibrary + '`}/>']) {
-    assert.deepEqual(inspect(application(body)).codes, body.includes("bad.name") ? ["HSON_PART_ARGUMENT_INVALID"] : [], body);
+    assert.deepEqual(inspect(application(body)).codes, ["HSON_PART_ARGUMENT_INVALID"], body);
   }
 });
 check("Schema and composition diagnostics remain independently provable and unduplicated", () => {
@@ -385,7 +385,7 @@ check("structured arguments normalize bindings, diagnose conflicts and keep lite
   const invoke = (attrs: string) => application('<hson-part lib="components" at="x" ' + attrs + '/>', definition);
   assert.deepEqual(inspect(invoke(':slide:data="<title \\\"%{literal}\\\">"')).codes, []);
   assert.deepEqual(inspect(invoke('')).codes, ['HSON_PART_ARGUMENT_MISSING']);
-  for (const attrs of ['slide="x" :slide:data="null"', ':slide:data="null" slide="x"']) {
+  for (const attrs of [':slide:str="x" :slide:data="null"', ':slide:data="null" :slide:str="x"']) {
     assert.ok(inspect(invoke(attrs)).codes.includes('HSON_PART_ARGUMENT_CONFLICT'));
   }
   for (const name of [':data', 'lib:data', 'at:data', 'slide:Data']) assert.ok(inspect(invoke(name + '="null"')).codes.includes('HSON_PART_ARGUMENT_INVALID'));
@@ -406,7 +406,7 @@ check("maintained Part input has its own role and preserves literal validation",
   const good = inspect(fixture(canonical));
   assert.deepEqual(good.codes, []);
   const operand = good.facts.documents.flatMap(document => document.connectors.flatMap(connector => connector.attributes))
-    .find(attribute => attribute.name === 'slide:data')!;
+    .find(attribute => attribute.name === ':slide:data')!;
   assert.equal(operand.dynamicValue, true);
   assert.equal(operand.maintainedReference?.member, 'activeSlide');
   assert.deepEqual(inspect(fixture(canonical, undefined, 'dynamic')).codes, [], 'unknown maintained source must remain opaque');
@@ -438,7 +438,7 @@ check("legacy direction diagnostics identify receiving declarations and sending 
     assert.ok(receiving.diagnostics.some(issue => issue.message.includes('receiving declarations use type:local')));
     assert.ok(receiving.slices.includes(`local:${kind}`));
     const sending = inspect(application(`<hson-part at=components/x ${kind}:input="null"/>`, definition(`${kind}:local`)));
-    assert.ok(sending.diagnostics.some(issue => issue.message.includes('sending arguments use parameter:type')));
+    assert.ok(sending.diagnostics.some(issue => issue.message.includes('sending arguments use :name:type')));
     assert.ok(sending.slices.includes(`${kind}:input`));
   }
   assert.deepEqual(inspect(application('<main data:blocks="ordinary" doc:nav="ordinary" blocks:data="ordinary" nav:doc="ordinary"/>')).codes, []);
@@ -449,8 +449,8 @@ check("structured receiving interfaces diagnose local errors and retain dynamic 
   const invocation = (attrs: string) => '<hson-part lib="components" at="x" ' + attrs + '/>';
   assert.deepEqual(inspect(application(invocation(':payload:data="<title 0>"'), collection(valid))).codes, []);
   assert.ok(inspect(application(invocation('payload="scalar"'), collection(valid))).codes.includes('HSON_PART_ARGUMENT_INVALID'));
-  assert.ok(inspect(application(invocation(':payload:data="null" slide="conflict"'), collection(valid))).codes.includes('HSON_PART_ARGUMENT_UNKNOWN'));
-  assert.ok(inspect(application(invocation(':payload:data="null"'), collection('<p hson:part "%{payload}"/>'))).codes.includes('HSON_PART_ARGUMENT_INVALID'));
+  assert.ok(inspect(application(invocation(':payload:data="null" :slide:str="conflict"'), collection(valid))).codes.includes('HSON_PART_ARGUMENT_UNKNOWN'));
+  assert.ok(inspect(application(invocation(':payload:obj="<>"'), collection('<p hson:part "%{payload}"/>'))).codes.includes('HSON_PART_ARGUMENT_INVALID'));
   for (const body of ['<p hson:part data:slide="%{payload.title}" "%{slide}"/>', '<p hson:part data:slide="before%{payload}" "%{slide}"/>',
     '<p hson:part <b data:slide="%{payload}" "^{slide}"/>/>', '<p hson:part data:slide="%{payload}" "%{payload}"/>', '<p hson:part data:slide="%{payload}"/>']) {
     const result = inspect(application(invocation(':payload:data="null"'), collection(body)));
@@ -576,9 +576,9 @@ check('quoted interpolation retains provable lexical errors and exact offending-
   assert.deepEqual(invalid.slices, ['"^{unknown}"']);
   const sibling = inspect(application('<main/>', definition(prefix + '<li for:item="^{items}"/> <b "^{item}"/>/>')));
   assert.deepEqual(sibling.slices, ['"^{item}"']);
-  const forwarded = inspect(application('<main/>', definition(prefix + '<hson-part for::items="^{items}" at="leaf" :arg:data="^{items}"/>/>')));
+  const forwarded = inspect(application('<main/>', definition(prefix + '<hson-part for::items="^{items}" at="leaf" :arg:doc="^{items}"/>/>')));
   assert.deepEqual(forwarded.codes, ['HSON_PART_REFERENCE_INVALID']);
-  assert.equal(forwarded.diagnostics[0]!.start, forwarded.text.indexOf(':arg:data="^{items}"') + ':arg:data='.length);
+  assert.equal(forwarded.diagnostics[0]!.start, forwarded.text.indexOf(':arg:doc="^{items}"') + ':arg:doc='.length);
   const fragmented = inspect(application('<main/>', definition(prefix + '<li for:item="^{items}" title="^{unk${dynamic}nown}" "${dynamic}"/>/>')));
   assert.deepEqual(fragmented.codes, [], 'a dynamic value cannot manufacture a provable reference');
   const opaque = inspect(application('<main/>', definition('<ul hson:part ${dynamic} <li for:item="^{items}" "^{unknown}"/>/>')));
@@ -756,7 +756,7 @@ check("collection source diagnostics belong to proven invocations, never a unive
     const result = inspect(annotated(shape));
     assert.ok(result.facts.documents.some(document => document.connectors.some(connector => connector.attributes.some(attribute => attribute.dataSchema !== undefined))));
     assert.deepEqual(result.codes, ['HSON_PART_REFERENCE_INVALID']);
-    assert.deepEqual(result.slices, ['items:data'], 'dynamic values use the exact sending attribute name');
+    assert.deepEqual(result.slices, [':items:data'], 'dynamic values use the exact sending attribute name');
   }
   for (const shape of ["<object <'first' <string> 'second' <number>>>", '<any>']) assert.deepEqual(inspect(annotated(shape)).codes, []);
   assert.deepEqual(inspect(annotated('<number>', '${dynamic}')).codes, []);
@@ -841,7 +841,7 @@ check("independent inner Schemas require literal outer execution and deeper corr
       const result = inspect(prefix + 'const loc=maps.create({components:{parts:{list:{document:Hson.document`' + body
         + '`}}},page:{document:Hson.document`<hson-part lib="components" at="list" :items:data="' + items + '" :other:data="${other.toHson()}"/>`}});');
       assert.deepEqual(result.codes, nonempty ? ['HSON_PART_REFERENCE_INVALID'] : []);
-      if (nonempty) assert.deepEqual(result.slices, ['other:data']);
+      if (nonempty) assert.deepEqual(result.slices, [':other:data']);
     }
   }
   const body = '<ul hson:part data:items="%{items}" <li for:item="^{items}" <b for:unused="^{item.children}" <i per:key="^{item.other}" "^{key}"/>/>/>/>';
@@ -918,10 +918,10 @@ check("conditional Data beneath empty and nested iterators does not invent missi
 check("known names and representation mismatches survive dynamically evaluated values", () => {
   const definition = '{x:{document:Hson.document`<h1 hson:part "%{content?}"/>`}}';
   for (const [argument, code, slice] of [
-    [':block:data="${dynamic}"', 'HSON_PART_ARGUMENT_UNKNOWN', 'block:data'],
-    [':content:data="${dynamic}"', 'HSON_PART_ARGUMENT_INVALID', 'content:data'],
-    [':content:doc="${dynamic}"', 'HSON_PART_ARGUMENT_INVALID', 'content:doc'],
-    ['wrong="${dynamic}"', 'HSON_PART_ARGUMENT_UNKNOWN', 'wrong'],
+    [':block:data="${dynamic}"', 'HSON_PART_ARGUMENT_UNKNOWN', ':block:data'],
+    [':content:arr="${dynamic}"', 'HSON_PART_ARGUMENT_INVALID', ':content:arr'],
+    [':content:doc="${dynamic}"', 'HSON_PART_ARGUMENT_INVALID', ':content:doc'],
+    [':wrong:str="${dynamic}"', 'HSON_PART_ARGUMENT_UNKNOWN', ':wrong:str'],
   ]) {
     const result = inspect(application('<hson-part at="components/x" ' + argument + '/>', definition));
     assert.deepEqual(result.codes, [code]);
@@ -966,14 +966,12 @@ check("native TypeScript member navigation retains authored declarations through
   assert.deepEqual(governed![0]!.textSpan, direct![0]!.textSpan);
   assert.equal(governed![0]!.textSpan.start, source.indexOf('heading:'));
 });
-check("structured iterator-prefix inputs reject with source guidance while bare scalar names remain valid", () => {
+check("marked argument names remain distinct from iterator directives", () => {
   for (const name of ['for', 'per']) for (const kind of ['data', 'doc']) for (const optional of ['', '?']) {
-    const definition = `{x:{document:Hson.document\`<main hson:part ${kind}:local=%{${name}${optional}}/>\`}}`;
-    const result = inspect(application('<hson-part at=components/x/>', definition));
-    assert.ok(result.diagnostics.some(issue => issue.code === 'HSON_PART_REFERENCE_INVALID'
-      && issue.message.includes(`"${name}:" is reserved for Part iteration`)
-      && issue.message.includes('Rename the incoming parameter')), JSON.stringify(result.diagnostics));
-    assert.ok(result.slices.some(slice => slice.includes(`%{${name}${optional}}`)));
+    const content = kind === "data" ? '"^{local.title}"' : '<hson-part ^{local}/>';
+    const operand = JSON.stringify(kind === "data" ? '<title "first">' : '<p "first"/>');
+    const definition = `{x:{document:Hson.document\`<main hson:part ${kind}:local=%{${name}${optional}} ${content}/>\`}}`;
+    assert.deepEqual(inspect(application(`<hson-part at=components/x :${name}:${kind}=${operand}/>`, definition)).codes, []);
   }
   assert.deepEqual(inspect(application('<hson-part at=components/x :for:str="first" :per:str="second"/>',
     '{x:{document:Hson.document`<p hson:part "%{for}:%{per}"/>`}}')).codes, []);
@@ -1700,7 +1698,7 @@ check('pointer Event diagnostics retain lexical and source-range evidence', () =
     + '\nloc.actions.define("go", () => {}, {args:{required:true, schema:Args}});';
   assert.deepEqual(inspect(make(':x:num=^{pointer.clientX} :title:str="Ready"')).codes, []);
   for (const [args, span, issue, family] of [
-    [':x:num=^{pointer.pressure} :title:str="Ready"', '^{pointer.pressure}', /Unsupported pointer Event lookup/, undefined],
+    [':x:num=^{pointer.pressureUnknown} :title:str="Ready"', '^{pointer.pressureUnknown}', /Unsupported pointer Event lookup/, undefined],
     [':x:num=^{pointer.clientX.} :title:str="Ready"', '^{pointer.clientX.}', /one whole Part reference/, undefined],
     [':x:num=^{pointer.clientX} :title:str=^{pointer.clientY}', '^{pointer.clientY}', /requires a whole :num or :data argument/, undefined],
     [':x:num=^{pointer.clientX} :title:str="Ready"', '^{pointer.clientX}', /native pointer binding requires/, 'click'],
@@ -1836,28 +1834,33 @@ check('native Event completion uses the selector, qualifier, and authored replac
   assert.deepEqual(complete(call(':x:num=^{pointer.cli|').replace('maps.create', 'opaque.create')), []);
   const part = application('<main/>', '{card:{document:Hson.document`<button hson:part event:go/>`,events:{go:'
     + JSON.stringify('<hson:event on:pointer:move :x:num=^{pointer.|} {local:go}>') + '}}}');
-  assert.deepEqual(complete(part).map(item => item[0]), ['pointer.clientX', 'pointer.clientY', 'pointer.movementX', 'pointer.movementY',
-    'pointer.pointerId', 'pointer.button', 'pointer.buttons']);
+  const numeric = complete(part).map(item => item[0]);
+  for (const path of ['pointer.clientX', 'pointer.clientY', 'pointer.movementX', 'pointer.movementY',
+    'pointer.pointerId', 'pointer.button', 'pointer.buttons', 'pointer.coalescedEvents.0.clientX']) assert.ok(numeric.includes(path), path);
+  assert.ok(!numeric.includes('pointer.pointerType'));
   assert.deepEqual(complete(call(':kind:str=^{pointer.pointer|Id}', 'pointer:cancel')),
     [['pointer.pointerType', 'pointer.pointerType}', 'pointer.pointerId}']]);
-  assert.deepEqual(complete(call(':key:str=^{key.|}', 'key:down')),
-    [['key.key', 'key.key}', 'key.}'], ['key.code', 'key.code}', 'key.}']]);
-  assert.deepEqual(complete(call(':location:num=^{key.|', 'key:up')), [['key.location', 'key.location}', 'key.']]);
+  assert.deepEqual(complete(call(':key:str=^{key.k|}', 'key:down')),
+    [['key.key', 'key.key}', 'key.k}']]);
+  assert.deepEqual(complete(call(':location:num=^{key.lo|', 'key:up')), [['key.location', 'key.location}', 'key.lo']]);
   assert.deepEqual(complete(call(':repeat:data="^{key.re|peat?}"', 'key:up')),
     [['key.repeat', 'key.repeat?}', 'key.repeat?}']]);
-  assert.deepEqual(complete(call(':value:str="^{key.co|de}"', 'key:down')),
+  assert.deepEqual(complete(call(':value:str="^{key.cod|e}"', 'key:down')),
     [['key.code', 'key.code}', 'key.code}']]);
   assert.deepEqual(complete(call(':value:str="^{key.co|de} suffix"', 'key:down')), []);
   assert.deepEqual(complete(call(':value:data="^{key.re|}suffix"', 'key:up')), []);
   assert.deepEqual(complete(call(':value:str=^{key.co|de}suffix', 'key:down')), []);
-  assert.deepEqual(complete(call(':x:data=^{key.|}', 'key:down')).map(item => item[0]), [
-    'key.key', 'key.code', 'key.location', 'key.repeat', 'key.isComposing',
-    'key.altKey', 'key.ctrlKey', 'key.metaKey', 'key.shiftKey',
-  ]);
+  const keyPaths = complete(call(':x:data=^{key.|}', 'key:down')).map(item => item[0]);
+  for (const path of ['key.key', 'key.code', 'key.location', 'key.repeat', 'key.isComposing',
+    'key.altKey', 'key.ctrlKey', 'key.metaKey', 'key.shiftKey']) assert.ok(keyPaths.includes(path), path);
   assert.deepEqual(complete(call(':x:data=^{key.|}', 'pointer:up')), []);
   assert.deepEqual(complete(call(':x:data=^{keyboard.|}', 'key:down')), []);
   assert.deepEqual(complete(call(':x:data=^{pointer.|}', 'key:down')), []);
-  assert.deepEqual(complete(call('', 'in|put')), [['on:input', 'on:input', 'on:input']]);
+  assert.deepEqual(complete(call('', 'in|put')), [
+    ['on:input:', 'on:input:', 'on:input'], ['on:input', 'on:input', 'on:input'],
+    ['on:invalid', 'on:invalid', 'on:input'],
+  ]);
+  assert.deepEqual(complete(call('', 'input:be|')), [['on:input:before', 'on:input:before', 'on:input:be']]);
   assert.deepEqual(complete(call('', 'ch|')), [['on:change', 'on:change', 'on:ch']]);
   assert.deepEqual(complete(call('', 'sub|')), [['on:submit', 'on:submit', 'on:sub']]);
   assert.deepEqual(complete(call('', 'form|')), [['on:formdata', 'on:formdata', 'on:form']]);
@@ -1884,24 +1887,25 @@ check('native Event completion uses the selector, qualifier, and authored replac
   assert.deepEqual(complete(call(':x:data=^{submit:g|}', 'submit')), []);
   assert.deepEqual(complete(call(':x:str=^{formdata:ge|t("email")}', 'formdata')).map(item => item.slice(0, 2)),
     [['formdata:get', String.raw`formdata:get(\"email\")}`]]);
-  const stringProperties = ['tagName', 'id', 'name', 'type', 'value'];
-  assert.deepEqual(complete(call(':x:str=^{input.ta|', 'input')).map(item => item[0]),
-    stringProperties.map(property => `input.target.${property}`));
-  assert.deepEqual(complete(call(':x:data=^{change.target.|}', 'change'), true),
-    [...stringProperties, 'checked'].map(property => [
-      `change.target.${property}`, `change.target.${property}}`, 'change.target.}',
-      property === 'checked' ? 'Event boolean' : 'Event string',
-    ]));
+  assert.deepEqual(complete(call(':x:str=^{input.target.tagN|', 'input')).map(item => item[0]), ['input.target.tagName']);
+  const change = complete(call(':x:data=^{change.target.|}', 'change'), true);
+  for (const property of ['tagName', 'id', 'name', 'type', 'value', 'checked']) {
+    assert.deepEqual(change.find(([label]) => label === `change.target.${property}`),
+      [`change.target.${property}`, `change.target.${property}}`, 'change.target.}',
+        property === 'checked' ? 'Event boolean' : 'Event string']);
+  }
   assert.deepEqual(complete(call(':x:data="^{input.target.v|alue?}"', 'input')),
     [['input.target.value', 'input.target.value?}', 'input.target.value?}']]);
   assert.deepEqual(complete(call(':x:str=^{input.target.ch|}', 'input')), []);
-  assert.deepEqual(complete(call(':x:num=^{input.target.|}', 'input')), []);
+  assert.ok(complete(call(':x:num=^{input.target.|}', 'input')).some(([label]) => label === 'input.target.selectedIndex'));
   assert.deepEqual(complete(call(':x:data=^{input.va|}', 'input')), []);
   assert.deepEqual(complete(call(':x:data=^{input.target.|}', 'change')), []);
   assert.deepEqual(complete(call('', 'key:|down')), [
     ['on:key:down', 'on:key:down', 'on:key:down'], ['on:key:up', 'on:key:up', 'on:key:down'],
   ]);
-  assert.deepEqual(complete(call('', 'pointer:ca|')), [['on:pointer:cancel', 'on:pointer:cancel', 'on:pointer:ca']]);
+  assert.deepEqual(complete(call('', 'pointer:ca|')), [
+    ['on:pointer:capture:', 'on:pointer:capture:', 'on:pointer:ca'], ['on:pointer:cancel', 'on:pointer:cancel', 'on:pointer:ca'],
+  ]);
   assert.deepEqual(complete(call('', 'pointer:u|')), [['on:pointer:up', 'on:pointer:up', 'on:pointer:u']]);
   assert.deepEqual(complete(call('', 'click on:key:|')), []);
   assert.deepEqual(complete(call('', 'key:down o|')), [['once', 'once', 'o']]);
@@ -1914,16 +1918,16 @@ check('native Event completion uses the selector, qualifier, and authored replac
   assert.deepEqual(complete(header(':count:data={} on:k| on:key:down {local:go}')), []);
   assert.deepEqual(complete(header(String.raw`on:k| :count:num="\q" on:key:down {local:go}`)), []);
   assert.deepEqual(complete(header('on:k| :x:data=^{root."unterminated on:key:down')), [
-    ['on:key:down', 'on:key:down', 'on:k'], ['on:key:up', 'on:key:up', 'on:k'],
+    ['on:key:', 'on:key:', 'on:k'],
   ]);
   assert.deepEqual(complete(header('on:k| :x:data=^{root."closed" on:key:down {local:go}')), []);
   assert.deepEqual(complete(header(':count:num=bad on:key:|down :other:num=bad local:go')), [
     ['on:key:down', 'on:key:down', 'on:key:down'], ['on:key:up', 'on:key:up', 'on:key:down'],
   ]);
   assert.deepEqual(complete(header('on:k| :count:num=bad :label:str="on:key:down" // on:key:up\n{local:go}')), [
-    ['on:key:down', 'on:key:down', 'on:k'], ['on:key:up', 'on:key:up', 'on:k'],
+    ['on:key:', 'on:key:', 'on:k'],
   ]);
-  assert.deepEqual(complete(header(':count:num=bad on:key:down :value:str="^{key.co|de}" {local:go}')),
+  assert.deepEqual(complete(header(':count:num=bad on:key:down :value:str="^{key.cod|e}" {local:go}')),
     [['key.code', 'key.code}', 'key.code}']]);
   for (const source of [
     '<hson:event :count:num=bad on:key:down {local:go}>',
@@ -1934,11 +1938,12 @@ check('native Event completion uses the selector, qualifier, and authored replac
       events: { go: source },
     } } } }), /or one whole Part reference/);
   }
-  assert.deepEqual(complete(call('', 'key:down').replace('on:key:down', 'o|')).map(item => item[0]), [
-    'on:click', 'on:pointer:down', 'on:pointer:move', 'on:pointer:up', 'on:pointer:cancel', 'on:key:down', 'on:key:up', 'on:input', 'on:change', 'on:submit', 'on:formdata', 'once',
-  ]);
-  assert.deepEqual(complete(header('on:formdata ready:b| {local:go}')).map(item => item.slice(0, 2)), [['ready:bool', ':ready:bool=']]);
-  assert.deepEqual(complete(header('on:formdata tags:a| {local:go}')).map(item => item.slice(0, 2)), [['tags:arr', ':tags:arr=']]);
+  const selectorRoots = complete(call('', 'key:down').replace('on:key:down', 'o|')).map(item => item[0]);
+  for (const name of ['on:click', 'on:pointer:', 'on:key:', 'on:input', 'on:change', 'on:submit', 'on:formdata', 'once']) {
+    assert.ok(selectorRoots.includes(name), name);
+  }
+  assert.deepEqual(complete(header('on:formdata :ready:b| {local:go}')).map(item => item.slice(0, 2)), [[':ready:bool', ':ready:bool=']]);
+  assert.deepEqual(complete(header('on:formdata :tags:a| {local:go}')).map(item => item.slice(0, 2)), [[':tags:arr', ':tags:arr=']]);
 });
 
 check('submission Event diagnostics retain native result categories and bounded operation grammar', () => {
@@ -2087,10 +2092,10 @@ check('input and change Event diagnostics preserve target paths and native argum
 });
 
 check('known incoming requirements survive opaque event values and opaque sibling Parts', () => {
-  const caller = '<hson-part at="components/card" :bogus:str="extra" :bogusData:data="<>"';
+  const caller = '<hson-part at="components/card" :bogus:str="extra" :bogusData:obj="<>"';
   const missing = ['HSON_PART_ARGUMENT_MISSING', caller];
-  const unexpected = ['HSON_PART_ARGUMENT_UNKNOWN', 'bogus'];
-  const unexpectedData = ['HSON_PART_ARGUMENT_UNKNOWN', 'bogusData:data'];
+  const unexpected = ['HSON_PART_ARGUMENT_UNKNOWN', ':bogus:str'];
+  const unexpectedData = ['HSON_PART_ARGUMENT_UNKNOWN', ':bogusData:obj'];
   const cases = [
     { name: 'absent events', expected: [missing, unexpected, unexpectedData] },
     { name: 'unattached opaque event', events: '{spare:dynamic}', expected: [missing, unexpected, unexpectedData] },

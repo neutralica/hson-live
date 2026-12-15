@@ -247,7 +247,7 @@ async function checkAcceptance() {
     assert.equal(map.doc.must('page').render(), complete_html('<main><button title="Title">-0</button><button title="row 0: true (-0)">1.25</button><button title="row 1: null (-0)">-2</button></main>'));
     for (const value of ['5', true, null, {}, [5]]) {
       const invalid = map.parts.components.x.write({ step: 5, rows: [{ title: 'x', value }] });
-      assert.throws(() => map.admit({ invalid: { document: invalid } }), /"value:num" requires a num value/);
+      assert.throws(() => map.admit({ invalid: { document: invalid } }), /":value:num" requires a num value/);
     }
     map.admit({ absent: { document: map.parts.components.x.write({ step: 5, rows: [] }) } });
     assert.equal(map.doc.must('absent').render(), complete_html('<main><button>5</button></main>'));
@@ -273,7 +273,7 @@ async function checkAcceptance() {
     const forward = (map: ReturnType<typeof example>, value: string | number | boolean | null | { n: number }, name = "page") =>
       map.admit({ [name]: { document: map.parts.components.x.write({ payload: { value, zero: 0 } }) } });
     for (const value of [5, true, null, { n: 5 }]) {
-      assert.throws(() => forward(bare, value), /"text:str" requires a str value/);
+      assert.throws(() => forward(bare, value), /":text:str" requires a str value/);
       assert.equal(bare.doc("page"), undefined);
     }
     forward(bare, "5");
@@ -391,7 +391,7 @@ async function checkAcceptance() {
   });
 
   check("omitted arguments still prove names and representations", () => {
-    for (const argument of ['extra="%{value?}"', ':block:data="^{d.missing?}"', ':content:doc="^{d?}"']) {
+    for (const argument of [':extra:str="%{value?}"', ':block:data="^{d.missing?}"', ':content:doc="^{d?}"']) {
       const map = hsonLiveMap.create({ components: { parts: {
         x: part(`<main hson:part data:d="%{payload?}" <hson-part at="heading" ${argument}/>/>`),
         heading: part('<h1 hson:part "%{content?}"/>'),

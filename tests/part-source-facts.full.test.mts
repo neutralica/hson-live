@@ -824,7 +824,7 @@ check("structured arguments expose root names, selector spellings and whole forw
   assert.equal(test.slice(definition.receivingDeclarations[0]!.location), JSON.stringify('"%{payload}"').slice(1, -1));
   assert.deepEqual(definition.referenceIssues, []);
   const uses = definition.parameters[0]!.uses;
-  assert.deepEqual(uses.map(use => use.reference).sort(), ['slide.details', 'slide.title', 'slide."odd}key"']);
+  assert.deepEqual(uses.map(use => use.reference).sort(), ['slide."odd}key"', 'slide.details', 'slide.title']);
   assert.ok(uses.every(use => use.structured && use.location.precision === "exact"));
   assert.ok(uses.every(use => test.slice(use.location).includes("^{")));
   assert.equal(definition.parameterSpellings.some(parameter => parameter.name === "phantom"), false);

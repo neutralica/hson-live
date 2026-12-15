@@ -258,9 +258,9 @@ check("unquoted and escaped placeholders use exact decoded/source boundaries", (
 
 check("connector argument names preserve case and hyphens and exclude complete header attributes on either side", () => {
   const result = complete(authored('<hson-part lib="components" at="heading" Ti|:tle-bad:str="x" :content:str="kept"/>'));
-  assert.deepEqual(result.labels, ["Title-Case"]);
-  assert.equal(applied(result, "Title-Case"), authored('<hson-part lib="components" at="heading" :Title-Case:str="x" :content:str="kept"/>'));
-  assert.deepEqual(complete(authored('<hson-part lib="components" at="nav" | :current:str="x"/>')).labels, ["next", "prev"]);
+  assert.deepEqual(result.labels, [":Title-Case:str"]);
+  assert.equal(applied(result, ":Title-Case:str"), authored('<hson-part lib="components" at="heading" :Title-Case:str="x" :content:str="kept"/>'));
+  assert.deepEqual(complete(authored('<hson-part lib="components" at="nav" | :current:str="x"/>')).labels, [":next:str", ":prev:str"]);
   assert.deepEqual(complete(authored('<hson-part lib="components" at="heading" | :content:str="x" :Title-Case:str="y"/>')).labels, []);
 });
 
@@ -281,7 +281,7 @@ check("partial collections offer grounded members and parameters while keeping u
   const partial = '\nconst loc = maps.create({ components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` }, ...dynamic } } });';
   const result = complete(authored('<hson-part lib="components" at="|"/>', partial));
   assert.deepEqual(result.labels, ["heading"]); assert.equal(result.entries[0]?.candidate.certainty, "possible");
-  assert.deepEqual(complete(authored('<hson-part lib="components" at="heading" co|/>', partial)).labels, ["content"]);
+  assert.deepEqual(complete(authored('<hson-part lib="components" at="heading" co|/>', partial)).labels, [":content:str"]);
   assert.deepEqual(complete(authored('<hson-part lib="components" at="unseen" |/>', partial)).labels, []);
 });
 
@@ -368,21 +368,21 @@ check("Program revisions, upstream-only edits, forget and clear invalidate facts
 check("structured arguments complete normalized names and proven selectors without inventing shape", () => {
   const definition = '{ x: {document:Hson.document`<p hson:part data:slide="%{payload}" title="^{slide.title}" "^{slide.items.0.label}"/>`} }';
   const app = (body: string) => imports + 'const loc = maps.create({ components:{parts:' + definition + '}, page:{document:Hson.document`' + body + '`} });';
-  assert.ok(complete(app('<hson-part lib="components" at="x" |/>')).labels.includes('payload:data'));
+  assert.ok(complete(app('<hson-part lib="components" at="x" |/>')).labels.includes(':payload:data'));
   assert.deepEqual(complete(app('<hson-part lib="components" at="x" :payload:str="old" |/>')).labels, []);
   assert.deepEqual(complete(app('<hson-part lib="components" at="x" :payload:data="null" |/>')).labels, []);
   const prefix = imports + 'const loc = maps.create({components:{parts:{ x:{document:Hson.document`';
   const suffix = '`} }}});';
   const result = complete(prefix + '<p data:slide="%{payload}" title="^{slide.items.0.label}" "^{slide.it|}"/>' + suffix);
-  assert.deepEqual(result.labels, ['slide.it', 'slide.items[0].label']);
-  assert.ok(applied(result, 'slide.items[0].label').includes('"^{slide.items.0.label}"/>'));
+  assert.deepEqual(result.labels, ['slide.it', 'slide.items.0.label']);
+  assert.ok(applied(result, 'slide.items.0.label').includes('"^{slide.items.0.label}"/>'));
   assert.deepEqual(complete(prefix + '<p data:slide="%{payload}" title="^{slide.title}" "^{slide.unknown|}"/>' + suffix).labels, ['slide.unknown']);
   assert.deepEqual(complete(prefix + '<p data:slide="%{payload}" title="^{slide.title}" <hson-part at="x" :x:data="<text \\\"%{sl|}\\\" >"/>/>' + suffix).labels, []);
   const forwarded = complete(prefix + '<p data:slide="%{payload}" title="^{slide.items.0.label}" <hson-part at="child" :payload:data="^{slide.it|}"/>/>' + suffix);
-  assert.ok(forwarded.labels.includes('slide.items[0].label'));
-  const bracket = complete(prefix + '<p data:slide="%{payload}" title=' + JSON.stringify('^{slide."odd}key"}') + ' "^{slide[|}"/>' + suffix);
-  assert.ok(bracket.labels.includes('slide["odd}key"]'));
-  const repaired = applied(bracket, 'slide["odd}key"]');
+  assert.ok(forwarded.labels.includes('slide.items.0.label'));
+  const quotedKey = complete(prefix + '<p data:slide="%{payload}" title=' + JSON.stringify('^{slide."odd}key"}') + ' "^{slide.|}"/>' + suffix);
+  assert.ok(quotedKey.labels.includes('slide."odd}key"'));
+  const repaired = applied(quotedKey, 'slide."odd}key"');
   const markup = repaired.slice(repaired.indexOf('<p'), repaired.lastIndexOf('/>') + 2);
   assert.doesNotThrow(() => hson_grammar_checkpoint(markup, markup.length, "document"));
   assert.ok(repaired.includes(JSON.stringify('^{slide."odd}key"}') + '/>'));
@@ -390,7 +390,7 @@ check("structured arguments complete normalized names and proven selectors witho
   const cursor = body.indexOf('key') + 3;
   const checkpoint = hson_grammar_checkpoint(body, cursor, "document");
   assert.equal(checkpoint?.kind, "parameter");
-  assert.equal(checkpoint?.parameter?.prefix, 'slide["odd}key');
+  assert.equal(checkpoint?.parameter?.prefix, 'slide."odd}key');
 });
 check("structured receiving declarations keep incoming and local completion namespaces separate", () => {
   const prefix = imports + 'const loc = maps.create({components:{parts:{ x:{document:Hson.document`';
@@ -407,7 +407,7 @@ check("structured receiving declarations keep incoming and local completion name
   assert.ok(forwarded.labels.includes('slide'));
   const whole = '{ x: {document:Hson.document`<p hson:part data:local="%{incoming}" "^{local}"/>`} }';
   const app = imports + 'const loc = maps.create({components:{parts:' + whole + '},page:{document:Hson.document`<hson-part lib="components" at="x" |/>`}});';
-  assert.deepEqual(complete(app).labels, ['incoming:data']);
+  assert.deepEqual(complete(app).labels, [':incoming:data']);
 });
 check("Part declaration completes only at a known definition root", () => {
   const result = complete(authored('<button hson:pa|/>', memberApplication));
@@ -458,7 +458,7 @@ check("Data paths use observed authored input shapes and withhold unknown proper
   const suffix = '`}}},page:{document:Hson.document`<hson-part lib="components" at="x" :payload:data="<title 0 items «<label false>» odd true>"/>`}});';
   const shape = complete(prefix + '<p data:d="%{payload}" "^{d.|}"/>' + suffix);
   assert.ok(shape.labels.includes('d.title'));
-  assert.ok(shape.labels.includes('d.items[0].label'));
+  assert.ok(shape.labels.includes('d.items.0.label'));
   const dynamic = complete(prefix + '<p data:d="%{payload}" "^{d.|}"/>' + suffix.replace('<title 0 items «<label false>» odd true>', '${dynamic}'));
   assert.deepEqual(dynamic.labels, []);
   const bare = complete(prefix + '<main doc:c="%{control}" <hson-part |/>/>' + '`}}}});');
@@ -772,7 +772,7 @@ check("object iterator property evidence preserves keys and conservative heterog
   assert.ok(result.entries.every(entry => entry.candidate.certainty === 'possible'));
   assert.deepEqual(complete(application(body.replace('^{record.|}', '^{items.|}'), shape)).labels,
     ['items.first', 'items.first.children', 'items.first.count', 'items.first.title', 'items.second', 'items.second.active', 'items.second.children', 'items.second.title']);
-  assert.deepEqual(complete(application(body.replace('^{record.|}', '^{record.children.0.|}'), shape)).labels, ['record.children[0].caption']);
+  assert.deepEqual(complete(application(body.replace('^{record.|}', '^{record.children.0.|}'), shape)).labels, ['record.children.0.caption']);
   const nested = '<ul hson:part data:items="%{items}" <li per:name:record="^{items}" <b for:record="^{record.children}" "^{record.|}"/>/>/>';
   assert.deepEqual(complete(application(nested, shape)).labels, ['record.caption']);
   assert.deepEqual(complete(application(body, "<'first' <object <'title' <string>>> 'second' <number>>")).labels, []);
@@ -834,12 +834,11 @@ check("structured outgoing on-names complete their declared kinds before handler
     assert.ok(result.labels.includes(kind === 'data' ? 'model' : 'nav'));
     assert.ok(!result.labels.includes(kind === 'data' ? 'nav' : 'model'));
   }
-  for (const child of ['<button onclick=^{|}/>', '<hson-part at=leaf :one:str=^{|}/>']) {
-    assert.deepEqual(complete(authored(`<main hson:part data:model=%{payload} ${child}/>`, suffix)).labels, []);
-  }
+  assert.deepEqual(complete(authored('<main hson:part data:model=%{payload} <button onclick=^{|}/>/>', suffix)).labels, []);
+  assert.deepEqual(complete(authored('<main hson:part data:model=%{payload} <hson-part at=leaf :one:str=^{|}/>/>', suffix)).labels, ['model']);
   const definition = '{x:{document:Hson.document`<p hson:part "%{for}:%{per}"/>`}}';
   const bare = complete(imports + 'const loc=maps.create({components:{parts:' + definition + '},page:{document:Hson.document`<hson-part at=components/x |/>`}});');
-  assert.deepEqual(bare.labels, ['for', 'per']);
+  assert.deepEqual(bare.labels, [':for:str', ':per:str']);
 });
 const typedShape = "<'title' <string> 'note' optional <number> 'kind' <exact \"card\"> 'state' <union [<exact \"ready\">, <exact \"done\">]> 'nested' <object <'caption' <string>>>>";
 const typedValue = '<title "hello" kind "card" state "ready" nested <caption "nested">>';

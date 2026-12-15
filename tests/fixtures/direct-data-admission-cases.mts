@@ -95,7 +95,7 @@ export function direct_data_part_cases(): void {
     const source = parts.value.write({ incoming });
     const connector = parse_authored_document_library(source).root.$_content[0];
     assert.ok(typeof connector === "object" && connector !== null);
-    assert.equal(connector.$_attrs?.["incoming:data"], Hson.data.from(incoming).toHson());
+    assert.equal(connector.$_attrs?.[":incoming:data"], Hson.data.from(incoming).toHson());
     assert.throws(() => parts.value.write({ incoming: Hson.data.fromSource(incoming) }));
   }
   // A supported value can still fail its receiving use; that remains a composition failure.
