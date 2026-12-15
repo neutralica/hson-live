@@ -20,10 +20,13 @@ import { ordered_projected_value_at } from "../src/core/ordered-projected-value-
 const row = { label: "same", private: "WITHHELD" };
 
 function fixture(initial: JsonValue = [row, row, row], iterator = '<article for:item=^{rows} <input/> <span "^{item.label}"/>/>',
-  prefix = '<p "Before"/>', suffix = '<p "After"/>') {
+  prefix = '<p "Before"/>', suffix = '<p "After"/>', styled = false) {
   return hsonLiveMap.create({
     source: { json: { rows: initial } },
-    parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} '+prefix+' '+iterator+' '+suffix+'/>' } } },
+    parts: { parts: { view: {
+      document: '<main hson:part data:rows=?{source «rows»} '+prefix+' '+iterator+' '+suffix+'/>',
+      ...(styled && { css: { "& article": { color: "navy" } } }),
+    } } },
     page: { document: '<hson-part @:view at=parts/view/>' },
   });
 }
@@ -38,9 +41,9 @@ function rows(a: Aggregate) {
   })).sort((a,b) => a.path.at(-1)!-b.path.at(-1)!);
 }
 
-async function recipients(map: ReturnType<typeof fixture>) {
+async function recipients(map: ReturnType<typeof fixture>, grants = [["page","source"],["page"]]) {
   const a = authority(map), registry = a.hostedRegistry(), fence = a.hostedPosition().authority;
-  return Promise.all([["page","source"],["page"]].map(async libraries => {
+  return Promise.all(grants.map(async libraries => {
     const requested = { libraries };
     const policy = make_locus_hosted_projection_policy(registry, fence, registry.libraries.filter(entry => !entry.scope)
       .map(entry => ({ name: entry.name, ownership: "shared" as const })), requested, () => requested);
@@ -57,7 +60,9 @@ async function recipients(map: ReturnType<typeof fixture>) {
         }), commit.prevRev);
       }
       assert.equal(r.clientProjection()?.revision, commit.rev);
-      assert.ok(canonical_hson_graph_equal(r.map!.doc.must("page").root(), map.doc.must("page").root()));
+      if (libraries.includes("page")) {
+        assert.ok(canonical_hson_graph_equal(r.map!.doc.must("page").root(), map.doc.must("page").root()));
+      }
       return outbound;
     }};
   }));
@@ -104,6 +109,81 @@ test("equal move and equal replacement follow accepted Data lineage, with or wit
   }
 });
 
+test("hosted iterators with fixed owner CSS keep the source-grant boundary through live replay and cuts", async () => {
+  const map = fixture(undefined, undefined, "", "", true), a = authority(map);
+  const [full, restricted, sourceOnly] = await recipients(map, [["page", "source"], ["page"], ["source"]]);
+  const owner = map.doc.must("page").q("view")!;
+  const css = map.doc.must("page").css.snapshot(), first = rows(a);
+  const fullRows = rows(authority(full!.r.map!)), restrictedRows = rows(authority(restricted!.r.map!));
+  const ordinary = { document: "page", eventActions: undefined, onLocalActionOmitted: undefined, onEventOmitted: undefined };
+  const digest = projected_registry_digest(restricted!.grant);
+  const id = "iterator-css", cut = publishClosedCut(a, restricted!.grant, ordinary, digest, id, 0);
+  const closed = openCanonical(cut.cut, cut.grant, cut.opening);
+  const system = a.systemRoot(a.interactionSystem());
+  let position = cut;
+  try {
+    for (const turn of ["move", "replace", "compound", "remove"]) {
+      const { hosted } = publish_test_stage(map, w => {
+        const source = w.data.must("source"), array = source.at(["rows"]).asArray().array;
+        if (turn === "move") array.move(0, 2);
+        if (turn === "replace") source.at(["rows", 2]).replace(row);
+        if (turn === "compound") {
+          array.move(2, 0);
+          array.splice(1, 0, row);
+          source.at(["rows", 0, "label"]).set("visible");
+        }
+        if (turn === "remove") array.splice(1, 1);
+      }, true);
+      assert.ok(iteratorPublication.has(hosted));
+      if (turn === "compound") {
+        const output = project_test_transition(hosted, full!.grant);
+        assert.equal(output.kind, "commit");
+        assert.ok(output.commit.operations.filter(op => "effect" in op).length > 1);
+        const env = { format: LOCUS_LIVE_PROJECTED_WIRE_FORMAT, ...full!.grant.authority,
+          registryDigest: output.commit.registryDigest, commit: {
+            ...output.commit, operations: output.commit.operations.map((op, index, all) =>
+              index === all.length - 1 && "effect" in op ? { ...op, effect: { ...op.effect, after: "0".repeat(64) } } : op),
+          } };
+        const replica = authority(full!.r.map!);
+        const binding = replica.libraryBindings().find(entry => entry.name === "page")!.identity;
+        const before = replica.root(binding);
+        assert.throws(() => full!.r.replayHosted(decode_locus_live_projected_envelope_internal(env, {
+          ...full!.grant.authority, registryDigest: output.commit.registryDigest,
+        }), hosted.prevRev));
+        assert.equal(full!.r.clientProjection()?.revision, hosted.prevRev);
+        assert.equal(replica.root(binding), before);
+      }
+      assert.equal(full!.receive(hosted).kind, "commit");
+      assert.doesNotMatch(JSON.stringify(sourceOnly!.receive(hosted)), /move-content|navy|descriptors/);
+      const hidden = restricted!.receive(hosted);
+      assert.equal(hidden.kind, turn === "move" || turn === "replace" ? "progress" : "commit");
+      assert.doesNotMatch(JSON.stringify(hidden), /WITHHELD|source|move-content/);
+      const { frame, next } = publishClosedTransition({ aggregate: a, effective: restricted!.grant, ordinary, registryDigest: digest,
+        id, sequence: 0, prior: position, commit: hosted, beforeSystem: system, afterSystem: system });
+      assert.equal(JSON.parse(frame)[0], hidden.kind === "progress" ? 2 : 1);
+      assert.equal(closed.prepare(frame).install().successor.revision, hosted.rev);
+      position = { ...next, cut: cut.cut };
+      assert.ok(owner.active);
+      assert.equal(map.doc.must("page").css.snapshot(), css);
+      assert.match(full!.r.map!.doc.must("page").css.snapshot(), /navy/);
+      assert.match(restricted!.r.map!.doc.must("page").css.snapshot(), /navy/);
+      if (turn === "move") {
+        assert.deepEqual(rows(a).map(entry => entry.lifetime), [first[1]!.lifetime, first[2]!.lifetime, first[0]!.lifetime]);
+        assert.deepEqual(rows(authority(full!.r.map!)).map(entry => entry.lifetime),
+          [fullRows[1]!.lifetime, fullRows[2]!.lifetime, fullRows[0]!.lifetime]);
+      }
+      if (hidden.kind === "progress") assert.deepEqual(rows(authority(restricted!.r.map!)), restrictedRows);
+    }
+    const fresh = publishClosedCut(a, restricted!.grant, ordinary, digest, id, 0);
+    assert.equal(fresh.seal, position.seal);
+  } finally {
+    closed.withdraw();
+    full!.r.dispose();
+    restricted!.r.dispose();
+    sourceOnly!.r.dispose();
+  }
+});
+
 test("empty carriers, reinsertion and equal splice retain the owner", () => {
   const map=fixture([row,row], undefined, "", ""), a=authority(map), page=map.doc.must("page");
   const owner=page.q("view")!;
@@ -121,7 +201,8 @@ test("empty carriers, reinsertion and equal splice retain the owner", () => {
 });
 
 test("object rename follows the member through key-dependent text and an interior write", async () => {
-  const map = fixture({ a: row, b: row, c: row }, '<article per:key:item=^{rows} <input/> <span "^{key} ^{item.label}"/>/>');
+  const map = fixture({ a: row, b: row, c: row }, '<article per:key:item=^{rows} <input/> <span "^{key} ^{item.label}"/>/>',
+    undefined, undefined, true);
   const a = authority(map), before = rows(a), owner = map.doc.must("page").q("view")!;
   const [both, only] = await recipients(map);
   try {

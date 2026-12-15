@@ -1888,13 +1888,14 @@ function make_livemap_registry_engine(
               });
             const styles = prepared.composition.styles;
             const hasStyles = styles.length !== 0 || styleSubjects.length !== 0;
-            // The hosted alternate selects structural effects only. Its Event
-            // predecessor and resource order still belong to the authority.
+            // The alternate uses the stock Document transition. Fixed owner CSS
+            // has the same portable representation, but Event identity and order
+            // still come from the authority's sole installed interaction root.
             const editable = managementOwner === undefined && clientComposition === undefined;
             const fixedOwnerStyle = styles.length === 1 && styles[0]!.subjects.every(({ path }) => path.length === 1 && path[0] === 0)
               && styleSubjects.every(quid => quid === region.owner);
             if (before !== undefined && after !== undefined && effects !== undefined
-              && (!hasEvents || editable && eventPosition !== undefined) && (!hasStyles || editable && fixedOwnerStyle)) {
+              && (!hasEvents || editable && eventPosition !== undefined) && (!hasStyles || fixedOwnerStyle)) {
               const plan = plan_complete_iterator(iteration.execution, before, after, effects, iteration.actual, iteration.expected,
                 prepared.path, region.owner, overlay, library.documentScopes!, prepared.composition);
               if (plan !== undefined) {
@@ -1936,9 +1937,11 @@ function make_livemap_registry_engine(
                         readPart: readPartCandidate!, readMaintained: readText }, prepared.composition),
                     base.stylesheet, base, true);
                   const projected = borrow_document_scoped_library(stock);
+                  const left = hasStyles ? normalize_document_scoped_library_subjects(material) : material;
+                  const right = hasStyles ? normalize_document_scoped_library_subjects(projected) : projected;
                   if (!canonical_graph_equal(result.root, stock.root)
-                    || JSON.stringify(material.scopes) !== JSON.stringify(projected.scopes)
-                    || JSON.stringify(material.css) !== JSON.stringify(projected.css)) {
+                    || JSON.stringify(left.scopes) !== JSON.stringify(right.scopes)
+                    || JSON.stringify(left.css) !== JSON.stringify(right.css)) {
                     throw new Error("Complete iterator publication disagrees with the page-only view.");
                   }
                   if (stock.steps.length > 1) throw new Error("Complete iterator requires a single page-only replacement.");

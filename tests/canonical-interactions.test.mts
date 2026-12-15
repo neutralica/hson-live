@@ -306,11 +306,62 @@ await check("canonical reorder changes listener order within one activation", ()
     value: ordered_projected_array([...descriptors].reverse()) }]);
   assert.equal(registrations(target).length, 2);
   assert.equal(registrations(target)[0]?.listener, secondListener);
-  assert.notEqual(registrations(target)[1]?.listener, firstListener);
+  assert.equal(registrations(target)[1]?.listener, firstListener);
   fire(target);
   assert.deepEqual(calls, ["second", "first"]);
   dispose(); reflection.disposeAttachment();
 });
+
+for (const fault of ["reentrant once", "failed native add", "disposal during add"] as const) {
+  await check(`canonical reorder isolates ${fault}`, () => {
+    const map = map_fixture();
+    add_interaction(map, local("first", "first"));
+    add_interaction(map, local("second", "second", Hson.data.from({}), { once: true }));
+    add_interaction(map, local("third", "third"));
+    const tree = hsonLiveTree.fromHson(map.doc.must("page").hson());
+    project_livetree(retained_subject(tree));
+    const target = event_element(tree.find.must.byTag("button").dom.must.el());
+    const calls: string[] = [];
+    const failures: InteractionFailure[] = [];
+    for (const name of ["first", "replacement", "second", "third"]) {
+      map.actions.define(name, () => { calls.push(name); });
+    }
+    const add = target.addEventListener;
+    let additions: number | undefined;
+    let stop = () => {};
+    target.addEventListener = function (type, callback, options) {
+      const faultAtThisAdd = additions !== undefined && ++additions === 2;
+      if (faultAtThisAdd && fault === "disposal during add") {
+        try { stop(); } catch { /* The native rebind still has a release in progress. */ }
+      }
+      add.call(this, type, callback, options);
+      if (!faultAtThisAdd) return;
+      if (fault === "failed native add") throw new Error("Injected native add failure after installation.");
+      if (fault === "reentrant once") fire(target);
+    };
+    stop = activate_interactions({ map, tree, onFailure: failure => { failures.push(failure); } });
+    try {
+      additions = 0;
+      replace_interaction(map, local("first", "replacement"));
+      assert.equal(additions, fault === "disposal during add" ? 2 : 3);
+      additions = undefined;
+      assert.ok(!calls.includes("second"), "Reentrant native add invoked its suspended registration.");
+      calls.length = 0;
+      fire(target);
+      fire(target);
+      const expected = fault === "disposal during add" ? []
+        : fault === "failed native add" ? ["replacement", "third", "replacement", "third"]
+        : ["replacement", "second", "third", "replacement", "third"];
+      assert.deepEqual(calls, expected);
+      assert.deepEqual(failures.map(failure => [failure.descriptor.id, failure.phase]),
+        fault === "reentrant once" ? [] : [["second", "listener-installation"]]);
+      if (fault === "disposal during add") assert.equal(registrations(target).length, 0);
+    } finally {
+      stop();
+      tree.remove();
+    }
+  });
+}
 
 await check("retired local Event activation releases its listeners and stays retired across readmission", () => {
   const map = map_fixture();

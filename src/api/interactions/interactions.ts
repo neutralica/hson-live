@@ -31,8 +31,7 @@ import type { LocusClientActionResult } from "../../types/locus.protocol.types.j
 import { read_ordered_interaction_timing } from "../../internal/event-timing.js";
 import type { LiveMap, LiveMapStagedWriter } from "../../types/livemap.types.js";
 import type { LiveTree } from "../livetree/livetree.js";
-import type { ListenerSub } from "../../types/listen.types.js";
-import { install_livetree_listener, resolve_livetree_listener_targets_internal, realized_document_for_listener, is_document_listener_binding, type DispatchCapturedEvent, type NativeListenerSubject, type ObserveListenerRetirement } from "../livetree/managers/listener-builder.js";
+import { install_livetree_listener, suspend_livetree_listener_internal, resolve_livetree_listener_targets_internal, realized_document_for_listener, is_document_listener_binding, type DispatchCapturedEvent, type NativeListenerSubject, type ObserveListenerRetirement } from "../livetree/managers/listener-builder.js";
 import type {
   InteractionActivationOptions,
   InteractionDescriptor,
@@ -66,7 +65,7 @@ type RuntimeRecord = Readonly<{
   owner: object;
   documentBinding?: DocumentListenerBinding;
   target: EventTarget | undefined;
-  sub: ListenerSub;
+  sub: ReturnType<typeof install_livetree_listener>;
   state: { consumed: boolean; retired: boolean };
 }>;
 
@@ -262,6 +261,7 @@ function activate_event_bindings(
     if (!isCurrent()) return;
     if (reconciling) { pending = true; return; }
     reconciling = true;
+    const suspended = new Map<string, () => void>();
     try {
       do {
         pending = false;
@@ -348,13 +348,35 @@ function activate_event_bindings(
         for (const [id, record] of [...records]) {
           qualificationGuard?.();
           if (record.state.consumed || retained.has(id)) continue;
-          record.sub.off();
-          records.delete(id);
+          try { suspended.set(id, suspend_livetree_listener_internal(record.sub)); }
+          catch (cause) {
+            records.delete(id);
+            throw cause;
+          }
         }
 
         for (const descriptor of desired) {
           qualificationGuard?.();
           if (!isCurrent()) break;
+          const resume = suspended.get(descriptor.id);
+          if (resume !== undefined) {
+            const record = records.get(descriptor.id)!;
+            try { resume(); }
+            catch (cause) {
+              suspended.delete(descriptor.id);
+              records.delete(descriptor.id);
+              try { record.sub.off(); }
+              catch (cleanup) { cause = new AggregateError([cause, cleanup], "Canonical Event reorder rollback failed."); }
+              report(descriptor, "listener-installation", cause);
+              continue;
+            }
+            qualificationGuard?.();
+            if (!isCurrent()) break;
+            records.delete(descriptor.id);
+            records.set(descriptor.id, record);
+            suspended.delete(descriptor.id);
+            continue;
+          }
           if (descriptor.subject.library !== activation.document || records.has(descriptor.id)) continue;
           const informational = isInformational(descriptor);
           if (informational && occurrence(descriptor) === undefined) continue;
@@ -548,7 +570,16 @@ function activate_event_bindings(
           if (materialized && initializing) activationInitializationMaterializationHook?.();
         }
       } while (pending && isCurrent());
-    } finally { reconciling = false; }
+    } finally {
+      for (const id of suspended.keys()) {
+        const record = records.get(id);
+        if (record === undefined) continue;
+        records.delete(id);
+        try { record.sub.off(); }
+        catch (cause) { report_livetree_runtime_failure("Canonical Event reorder cleanup failed.", cause); }
+      }
+      reconciling = false;
+    }
   };
 
   const dispose = (): void => {

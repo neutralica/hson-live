@@ -522,13 +522,14 @@ export async function resourceBearingIterator() {
     source: { json: { rows: [row("A"), row("B"), row("C")] } },
     parts: { parts: {
       view: {
-        document: '<main hson:part data:rows=?{source «rows»} <article for:item:i=^{rows} event:order <input/> <div class="scroller" <div class="long"/>/> <button class="once" event:once/> <button class="item" event:item/> <button class="later" event:later/> <button class="index" event:index/> <button class="pending" event:pending/> <span "^{item.label}"/>/>/>',
+        document: '<main hson:part data:rows=?{source «rows»} <article for:item:i=^{rows} event:order <input/> <div class="scroller" <div class="long"/>/> <button class="once" event:once/> <button class="item" event:item/> <button class="later" event:later/> <button class="index" event:index/> <button class="throttle" event:throttle/> <button class="pending" event:pending/> <span "^{item.label}"/>/>/>',
         events: {
           order: '<hson:event on:click window :name:str=^{item.label} {local:ORDER}>',
           once: '<hson:event on:click once {local:ONCE}>',
           item: '<hson:event on:click :row:data=^{item} {local:ITEM}>',
           index: '<hson:event on:click :index:num=^{i} {local:INDEX}>',
-          later: '<hson:event on:click debounce="40" :name:str=^{item.label} {local:LATER}>',
+          later: '<hson:event on:click debounce="40" :name:str=^{item.label} :detail:num=^{click.detail} {local:LATER}>',
+          throttle: '<hson:event on:click throttle="5000" :name:str=^{item.label} {local:THROTTLE}>',
           pending: '<hson:event on:click {local:PENDING} ok {local:SETTLED}>',
         },
         css: { '& .scroller': { height: '20px', overflowY: 'scroll' }, '& .long': { height: '140px' } },
@@ -540,14 +541,18 @@ export async function resourceBearingIterator() {
     } },
     page: { document: '<section <hson-part at=parts/view/> <hson-part at=parts/footer/>/>' },
   });
-  const calls = { once: 0, item: [], index: [], order: [], later: [], settled: 0 };
+  const calls = { once: 0, item: [], index: [], order: [], later: [], throttle: [], settled: 0 };
   let finish;
   map.actions.define("ONCE", () => { calls.once++; });
   map.actions.define("ITEM", (_, args) => { calls.item.push(args.materialize().row.label); });
   map.actions.define("INDEX", (_, args) => { calls.index.push(args.materialize().index); });
   map.actions.define("ORDER", (_, args) => { calls.order.push(args.materialize().name); });
   map.actions.define("AFTER", () => { calls.order.push("footer"); });
-  map.actions.define("LATER", (_, args) => { calls.later.push(args.materialize().name); });
+  map.actions.define("LATER", (_, args) => {
+    const { name, detail } = args.materialize();
+    calls.later.push([name, detail]);
+  });
+  map.actions.define("THROTTLE", (_, args) => { calls.throttle.push(args.materialize().name); });
   map.actions.define("PENDING", () => new Promise(resolve => { finish = resolve; }));
   map.actions.define("SETTLED", () => { calls.settled++; });
   const errors = [], tree = install(map, errors);
@@ -557,7 +562,7 @@ export async function resourceBearingIterator() {
   const [a, b, c] = rows(), input = a.querySelector("input"), scroller = a.querySelector(".scroller");
   const handle = tree.find.must.byTag("article"), quid = handle.quid;
   const css = CssRuntimeManager.forRuntime(runtime_for_tree(tree));
-  const click = (node, name) => node.querySelector("." + name).dispatchEvent(new MouseEvent("click"));
+  const click = (node, name, detail = 0) => node.querySelector("." + name).dispatchEvent(new MouseEvent("click", { detail }));
   const order = () => {
     calls.order.length = 0;
     window.dispatchEvent(new MouseEvent("click"));
@@ -578,8 +583,10 @@ export async function resourceBearingIterator() {
     click(a, "once");
     click(a, "item");
     click(a, "index");
-    click(a, "later");
-    click(b, "later");
+    click(a, "later", 19);
+    click(b, "later", 23);
+    click(a, "throttle");
+    click(a, "pending");
     map.batch(w => edit(w, array => array.move(0, 2)));
     check(rows()[0] === b && rows()[1] === c && rows()[2] === a, "resource-bearing row did not move");
     const native = { moveBefore: typeof main.moveBefore === "function", focus: document.activeElement === input,
@@ -594,12 +601,17 @@ export async function resourceBearingIterator() {
     click(a, "index");
     check(calls.once === 1 && calls.item.join(",") === "A,A" && calls.index.join(",") === "0,2", "retained and changed captures");
     check(order() === "B,C,A,footer", "shared target order after move");
-    await new Promise(resolve => setTimeout(resolve, 70));
-    check(calls.later.includes("B"), "retained listener lost its selected timer");
+    click(a, "throttle");
+    check(calls.throttle.join(",") === "A", "reordered listener reset its throttle window");
+    finish("continuing result");
+    await new Promise(resolve => setTimeout(resolve, 80));
+    check(JSON.stringify(calls.later) === '[["A",19],["B",23]]', "reordered listener lost its selected timer or arguments");
+    check(calls.settled === 1, "reordered registration lost a continuing settlement");
 
     handle.css.set.color("blue");
     css.syncNow();
     check(getComputedStyle(a).color === "rgb(0, 0, 255)", "changed row CSS did not apply");
+    click(a, "later", 27);
     map.batch(w => {
       edit(w, array => array.splice(1, 0, row("New")));
       data(w).at(["rows", 3, "label"]).set("A2");
@@ -608,20 +620,21 @@ export async function resourceBearingIterator() {
     click(a, "item");
     click(a, "index");
     click(a, "pending");
+    click(a, "later", 31);
     check(typeof finish === "function", "pending local invocation did not start");
     map.batch(w => {
       data(w).at(["rows", 3]).replace(row("A2"));
       edit(w, array => array.move(3, 0));
     });
     finish("retired result");
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise(resolve => setTimeout(resolve, 80));
+    check(calls.later.length === 2, "updated capture or retired listener delivered stale work");
     check(!a.isConnected && rows()[0] !== a && rows()[1] === b && handle.isDisposed, "retired row retained or siblings recreated");
     check(css.getAllForQuid(quid) === undefined && getComputedStyle(rows()[0]).color !== "rgb(0, 0, 255)", "retired row CSS remained");
     click(a, "item");
     click(rows()[0], "once");
     check(calls.once === 2 && calls.item.join(",") === "A,A,A2" && calls.index.join(",") === "0,2,3"
-      && calls.settled === 0, "retired row dispatched or inherited resource state");
+      && calls.settled === 1, "retired row dispatched or inherited resource state");
     const retired = rows()[0];
     map.batch(w => edit(w, array => array.splice(0, 1)));
     map.batch(w => edit(w, array => array.splice(0, 0, row("A2"))));
