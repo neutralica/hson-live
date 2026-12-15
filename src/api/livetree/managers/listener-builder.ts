@@ -85,7 +85,7 @@ type NativeListenerRelease = {
   detached: boolean;
   retired: boolean;
   remove: () => void;
-  restore: () => void;
+  restore: (reordering?: true) => void;
 };
 const NATIVE_RELEASE_FOR_OFF = new WeakMap<() => void, NativeListenerRelease>();
 
@@ -163,12 +163,37 @@ export function resolve_livetree_listener_targets_internal(
 }
 
 class ListenerSubscription implements ListenerSub {
-  public constructor(private readonly release: () => void) {}
+  public constructor(private readonly releases: Array<() => void>) {}
 
   public off(): void {
-    this.release();
+    for (const off of [...this.releases]) off();
+    this.releases.length = 0;
+  }
+
+  /** Canonical subscriptions have one target. Detach its native callback while
+   * keeping the registration, its scheduler and its settlement observers. */
+  static suspend(sub: ListenerSubscription): () => void {
+    const off = sub.releases[0];
+    const release = off === undefined ? undefined : NATIVE_RELEASE_FOR_OFF.get(off);
+    if (release === undefined || release.retired || release.detached) {
+      throw new Error("Canonical Event registration is unavailable for reordering.");
+    }
+    try {
+      release.remove();
+      if (release.retired) throw new Error("Canonical Event registration was retired during reordering.");
+    } catch (cause) {
+      try { sub.off(); }
+      catch (cleanup) { throw new AggregateError([cause, cleanup], "Canonical Event reorder rollback failed."); }
+      throw cause;
+    }
+    return () => {
+      if (release.retired) throw new Error("Canonical Event registration was retired before reordering finished.");
+      release.restore(true);
+    };
   }
 }
+
+export const suspend_livetree_listener_internal = ListenerSubscription.suspend;
 
 /**
  * Adds an event listener and returns an `off()` function that removes it.
@@ -218,17 +243,18 @@ function addWithOff(
   }
 
   const addNative = target.addEventListener.bind(target);
-  let installation: "adding" | "rollback" | "finished" = "adding";
+  let installation: "adding" | "rollback" | "restoring" | "finished" = "adding";
   let removing = false;
   let released = false;
   let consumed = false;
   let dispatching = false;
+  let nativeOptions = opts;
   const once = !!config.opts.once;
   const consumeOnce = () => {
     if (!once || consumed) return;
     consumed = true;
     // Native once has already removed the wrapper before invoking it.
-    if (opts.once) nativeRelease.detached = true;
+    if (nativeOptions.once) nativeRelease.detached = true;
     onNativeOnce?.();
   };
   // A consumed native once listener may still own settlement delivery.
@@ -274,7 +300,7 @@ function addWithOff(
   };
   const dispatch: EventListener = (event) => {
     const installing = installation !== "finished";
-    if (consumed || dispatching || gated && installing) return;
+    if (consumed || dispatching || removing || nativeRelease.detached || installation === "restoring" || gated && installing) return;
     // Debounce still admits a newer native occurrence during capture.
     dispatching = once && config.timing?.kind !== "debounce";
     try {
@@ -310,14 +336,25 @@ function addWithOff(
       if (removing) throw new Error("LiveTree native listener removal is already in progress.");
       removing = true;
       try {
-        target.removeEventListener(type, nativeHandler, opts);
+        target.removeEventListener(type, nativeHandler, nativeOptions);
         nativeRelease.detached = true;
       } finally { removing = false; }
     },
-    restore() {
+    restore(reordering) {
       if (nativeRelease.retired) return;
       nativeRelease.detached = false;
-      addNative(type, nativeHandler, opts);
+      if (!reordering) {
+        addNative(type, nativeHandler, nativeOptions);
+        return;
+      }
+      // During reordering, a reentrant native occurrence must stay fenced.
+      // Native once would consume the callback before it could check that fence.
+      if (nativeOptions.once) nativeOptions = Object.freeze({ ...nativeOptions, once: false });
+      installation = "restoring";
+      try {
+        addNative(type, nativeHandler, nativeOptions);
+        if (nativeRelease.retired) throw new Error("LiveTree native listener was retired during restoration.");
+      } finally { installation = "finished"; }
     },
   };
   const off = (): void => {
@@ -326,7 +363,7 @@ function addWithOff(
     for (const retire of observations) retire();
     observations.clear();
     if (released) return;
-    if (attachmentOwned && (installation === "adding" || (removing && installation === "rollback"))) {
+    if (installation === "restoring" || attachmentOwned && (installation === "adding" || removing && installation === "rollback")) {
       throw new Error("LiveTree native listener installation has a pending release.");
     }
     if (removing) return;
@@ -430,7 +467,7 @@ export function install_livetree_listener(
     canObserve?: () => boolean;
     matchesOccurrence?: (event: Event) => boolean;
   } = {},
-): ListenerSub {
+): ListenerSubscription {
   assert_listener_subject(tree);
   if (actionOwner !== undefined) assert_listener_owner(actionOwner);
   return attachListener(tree, listener.event, handler, {
@@ -453,7 +490,7 @@ export function install_livetree_listener(
 
 function attachListener(
   tree: NativeListenerSubject, type: string, handler: ListenerInvocation, config: RegistrationConfig, owningListeners?: Set<() => void>,
-): ListenerSub {
+): ListenerSubscription {
   const wrapped = (event: Event, consumeOnce: () => void, observeRetirement: ObserveListenerRetirement,
     dispatchCaptured: DispatchCapturedEvent | undefined) => {
     if (config.isCurrent?.() === false) return;
@@ -472,7 +509,7 @@ function attachListener(
     const missingPolicy = config.missingPolicy;
     if (missingPolicy === "throw") throw new Error(message);
     if (missingPolicy === "warn") console.warn(message, { tree });
-    return new ListenerSubscription(() => undefined);
+    return new ListenerSubscription([]);
   }
 
   // A gated once listener is consumed only when its invocation is permitted.
@@ -483,10 +520,7 @@ function attachListener(
     passive: !!config.opts.passive,
   });
   const offs: Array<() => void> = [];
-  const sub = new ListenerSubscription(() => {
-    for (const off of [...offs]) off();
-    offs.length = 0;
-  });
+  const sub = new ListenerSubscription(offs);
 
   try {
     for (const target of targets) {
