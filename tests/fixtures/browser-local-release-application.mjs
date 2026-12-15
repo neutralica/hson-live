@@ -20,7 +20,7 @@ export const locus = hsonLiveMap.locus.create({
   },
   parts: { parts: { panel: { document: panel, events: {
     pick: '<hson:event on:click :index:num=^{click.clientX} {local:PICK}>',
-    result: '<hson:event on="Deck:Result" obj:selection=^{event.detail.rows.0} :index:num=^{selection.index} {local:RESULT}>',
+    result: '<hson:event on="Deck:Result" obj:selection={<index ^{event.detail.rows.0.index}>} :index:num=^{selection.index} {local:RESULT}>',
     later: '<hson:event on:key:down :index:str=^{key.key} {local:LATER}>',
     focus: '<hson:event on:pointer:down :kind:str=^{pointer.pointerType} {local:FOCUS}>',
   } } } },

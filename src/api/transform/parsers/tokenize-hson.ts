@@ -1,5 +1,5 @@
 import { scan_maintained_reference, type AuthoredReference } from "../../../internal/maintained-reference.js";
-import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references, escape_open_part_reference } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
@@ -272,6 +272,18 @@ type EventOutcomeToken = Readonly<{
   args: readonly EventArgumentToken[];
 }>;
 
+export type DataConstructionSlot = Readonly<{
+  path: readonly (string | number)[];
+  reference: PartReference;
+  operation?: NonNullable<ReturnType<typeof scan_native_event_operation>>;
+  start: Position;
+  end: Position;
+}>;
+
+export function tokenize_data_construction(source: string) {
+  return new HsonScanner(source, 0).scanStandaloneDataConstruction();
+}
+
 type EventArgumentToken = Readonly<{
   name: string;
   qualifier: EventArgumentQualifier;
@@ -280,7 +292,7 @@ type EventArgumentToken = Readonly<{
   start: Position;
   end: Position;
   operand: { kind: "quoted"; raw: string } | { kind: "reference"; reference: PartReference }
-    | { kind: "data"; tokens: Tokens[] }
+    | { kind: "data"; tokens: Tokens[]; slots: readonly DataConstructionSlot[] }
     | { kind: "operation"; operation: NonNullable<ReturnType<typeof scan_native_event_operation>> };
 }>;
 
@@ -376,6 +388,10 @@ class HsonScanner {
     private readonly authoredQuads = false,
     private readonly editorDataFact?: (fact: HsonEditorDataFact) => void,
   ) {}
+  private constructionSlots: DataConstructionSlot[] | undefined;
+  private constructionBasePath = 0;
+  private constructionObserver: EventAuthoringObserver | undefined;
+  private constructionNative = false;
   private readonly editorPath: (string | number)[] = [];
   private readonly editorContainers: ("object" | "array" | "element")[] = [];
   private readonly editorClosingDelimiters: string[] = [];
@@ -592,6 +608,7 @@ class HsonScanner {
       let operand: EventArgumentToken["operand"];
       if (this.peek() === "{" && (qualifier === "data" || qualifier === "obj" || qualifier === "arr" || qualifier === "bool" || completing)) {
         const firstToken = this.tokens.length;
+        const slots: DataConstructionSlot[] = [];
         let closed = false, empty = false;
         try {
           observer?.role("dataPunctuation", this.index);
@@ -605,14 +622,20 @@ class HsonScanner {
             empty = true;
             continue;
           }
+          this.constructionSlots = slots;
+          this.constructionNative = true;
+          this.constructionObserver = observer;
           this.scanObjectMemberValue(1, raw, "}");
           this.skipTrivia();
           if (this.peek() !== "}") invalid(`${raw} requires one Hson Data value followed by }.`);
           observer?.role("dataPunctuation", this.index);
           this.consumeExpected("}");
           closed = true;
-          operand = { kind: "data", tokens: this.tokens.slice(firstToken) };
+          operand = { kind: "data", tokens: this.tokens.slice(firstToken), slots };
         } finally {
+          this.constructionSlots = undefined;
+          this.constructionNative = false;
+          this.constructionObserver = undefined;
           if (namedArgument && observer !== undefined) {
             observer.operand(qualifier, "data", valueStart.index, !closed && this.peek() === "}" ? this.index + 1 : this.index,
               this.atEnd() || closed || this.peek() === "}", closed || this.peek() === "}");
@@ -1163,8 +1186,62 @@ class HsonScanner {
     }
   }
 
+  public scanStandaloneDataConstruction() {
+    const result = this.scanBracedDataConstruction();
+    if (!this.atEnd()) this.fail("Unexpected input after braced Data.");
+    return result;
+  }
+
+  private scanBracedDataConstruction() {
+    const first = this.tokens.length;
+    const start = this.index;
+    const slots: DataConstructionSlot[] = [];
+    this.consumeExpected("{");
+    this.skipTrivia();
+    const previousSlots = this.constructionSlots, previousPath = this.constructionBasePath;
+    this.constructionSlots = slots;
+    this.constructionBasePath = this.editorPath.length;
+    try {
+      if (this.peek() === "}") this.fail("Expected one Hson Data value.");
+      this.scanObjectMemberValue(1, "operand", "}");
+      this.skipTrivia();
+      this.consumeExpected("}");
+      const template = this.templateSlots.find(slot => slot.offset >= start && slot.offset < this.index);
+      if (template !== undefined) this.fail("A Part Data construction requires authored values or references.", this.positionAt(template.offset));
+      return { tokens: this.tokens.slice(first), slots };
+    } finally {
+      this.tokens.length = first;
+      this.constructionSlots = previousSlots;
+      this.constructionBasePath = previousPath;
+    }
+  }
+
+  /** A declarative reference occupies exactly one Data value position. */
+  private scanConstructionSlot(): boolean {
+    const slots = this.constructionSlots;
+    if (slots === undefined || !this.startsWith("^{") && !this.startsWith("%{")) return false;
+    const start = this.position();
+    const operation = this.constructionNative && starts_native_event_operation(this.source, start.index)
+      ? scan_native_event_operation(this.source, start.index) : undefined;
+    const reference = operation?.reference ?? scan_part_reference(this.source, start.index);
+    if (this.constructionObserver !== undefined && reference !== undefined) {
+      this.constructionObserver.operand("data", "bare", start.index, reference.end, true, false, true);
+    }
+    if (reference === undefined) this.fail("Invalid reference in structured Data.", start, "HSON_PART_REFERENCE_INVALID");
+    const path = this.editorPath.slice(this.constructionBasePath);
+    if (path.length === 0) this.fail("Use a whole reference directly or construct an object or array.", start);
+    if (reference.optional && typeof path.at(-1) === "number") {
+      this.fail("An optional reference requires a named object member to preserve array indices.", start);
+    }
+    while (this.index < reference.end) this.consume();
+    slots.push({ path, reference, ...(operation === undefined ? {} : { operation }), start, end: this.position() });
+    this.emit(CREATE_TEXT_TOKEN("null", undefined, start));
+    return true;
+  }
+
   private scanObjectMemberValue(depth: number, memberName: string, terminator?: "}"): void {
     this.assertNesting(depth);
+    if (this.scanConstructionSlot()) return;
     if (this.maintainedDataSlot !== undefined && depth === 1 && terminator === undefined && this.startsWith("?{")) {
       const pos = this.position();
       const reference = scan_maintained_reference(this.source, pos.index);
@@ -1675,6 +1752,7 @@ class HsonScanner {
 
   private scanArrayItem(depth: number): void {
     this.assertNesting(depth);
+    if (this.scanConstructionSlot()) return;
     if (this.slotHere() !== undefined) { this.emitSlot("data-value"); return; }
     const ch = this.peek();
 
@@ -1766,6 +1844,19 @@ class HsonScanner {
         coverage: { start: start.index, end: boundary.end },
         name: { start: start.index, end: start.index + name.length },
         value: { start: valueStart.index, end: boundary.end },
+      });
+      return attr;
+    }
+
+    if (!startsWithSlot && this.peek() === "{" && tag.toLowerCase() === "hson-part"
+      && is_part_data_qualifier(part_argument_name(name)?.kind)) {
+      const valueStart = this.position();
+      this.scanBracedDataConstruction();
+      const attr: RawAttr = { name, value: { text: this.source.slice(valueStart.index, this.index), quoted: false }, start, end: this.previousPosition() };
+      this.collector?.recordAttribute(attr, {
+        coverage: { start: start.index, end: this.index },
+        name: { start: start.index, end: start.index + name.length },
+        value: { start: valueStart.index, end: this.index },
       });
       return attr;
     }
@@ -2334,6 +2425,13 @@ class HsonScanner {
 
       if (this.maintainedDataSlot !== undefined && ch === "?" && next === "{") {
         const reference = scan_maintained_reference(this.source, cursor);
+        if (reference !== undefined) {
+          cursor = reference.end;
+          continue;
+        }
+      }
+      if (this.constructionSlots !== undefined && (ch === "^" || ch === "%") && next === "{") {
+        const reference = scan_part_reference(this.source, cursor);
         if (reference !== undefined) {
           cursor = reference.end;
           continue;

@@ -1,3 +1,5 @@
+import { construct_data } from "../../internal/data-construction.js";
+import { read_part_data_construction } from "../../internal/data-construction-source.js";
 import { whole_maintained_reference, type AuthoredReference } from "../../internal/maintained-reference.js";
 import { prepare_event_outcomes } from "../../internal/authored-event-outcomes.js";
 import { encode_event_outcomes, type EventOutcomePlan } from "../../internal/event-outcome-plan.js";
@@ -374,7 +376,8 @@ export function expand_document_composition(
         if (typeof value !== "string") throw new TypeError("Typed Part parameters require serialized strings.");
         if (part_literal_sigils(attrs, raw)?.has(0) || whole_part_reference(value) === undefined) {
           try { if (is_part_data_qualifier(argument.kind)) {
-            if (!part_data_shape_matches(argument.kind, admit_hson_data_source(value))) throw new TypeError(`Expected ${argument.kind} Data.`);
+            const construction = read_part_data_construction(value, part_bare_operand(attrs, raw));
+            if (!part_data_shape_matches(argument.kind, construction?.shape ?? admit_hson_data_source(value))) throw new TypeError(`Expected ${argument.kind} Data.`);
           } else documentInput(node, raw, value); }
           catch (cause) { throw new TypeError(`Invalid Part ${argument.kind} parameter ${JSON.stringify(argument.name)}.`, { cause }); }
         }
@@ -783,8 +786,24 @@ export function expand_document_composition(
           } else if (argument.kind === "doc") {
             parameters.set(argument.name, { kind: "doc", value, document: documentInput(item, raw, value) });
           } else {
-            try { parameters.set(argument.name, asserted_part_binding(argument.kind, admit_hson_data_source(value))); }
-            catch (cause) { throw new TypeError(`Invalid Part data parameter ${JSON.stringify(argument.name)} in ${context}.`, { cause }); }
+            try {
+              const construction = read_part_data_construction(value, part_bare_operand(attrs, raw));
+              if (construction === undefined) {
+                parameters.set(argument.name, asserted_part_binding(argument.kind, admit_hson_data_source(value)));
+              } else {
+                const local = part_environment_at(frame.occurrence.parameters, item);
+                const slots = construction.slots.map(({ path, operand: { reference } }) => {
+                  const binding = resolve_part_reference(reference, local);
+                  if (binding.kind === "doc") throw new TypeError("Structured Part construction requires Data.");
+                  return { path, operand: binding };
+                });
+                const prepare = (read?: ReadMaintainedValue) => construct_data({ shape: construction.shape, slots },
+                  binding => read === undefined || binding.maintained === undefined ? binding.value : binding.maintained(read));
+                const resolved = prepare();
+                const maintained = slots.some(slot => slot.operand.maintained !== undefined) ? prepare : undefined;
+                parameters.set(argument.name, asserted_part_binding(argument.kind, resolved, maintained));
+              }
+            } catch (cause) { throw new TypeError(`Invalid Part data parameter ${JSON.stringify(argument.name)} in ${context}.`, { cause }); }
           }
         }
       }
@@ -1254,6 +1273,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     }
     return value;
   }, observe, undefined, {
+    dataConstruction(slot, node) { observe(slot.reference, node); },
     scalarArgument(value, node, kind, attribute) {
       const authored = maintained_argument(node.$_attrs ?? {}, attribute, value);
       if (authored !== undefined) { observeMaintained(authored, node); return; }
@@ -1275,6 +1295,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
           if (binding.value !== undefined) present.add(node);
         }
       };
+      for (const argument of event.bindings) observeArgument(argument);
       for (const argument of event.args) observeArgument(argument);
       for (const outcome of event.outcomes) for (const argument of outcome.args) observeArgument(argument, true);
     },

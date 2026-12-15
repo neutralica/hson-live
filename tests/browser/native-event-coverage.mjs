@@ -148,6 +148,18 @@ export async function checkStandardEventCoverage({ graft }) {
     check(failures.some(message => message?.includes("native CustomEvent")), "CustomEvent interface was not qualified.");
     same(rows("custom").length, 1, "plain Event supplied custom Data");
 
+    listen(owner, "projection", 'on="deck:projection" debounce="1"',
+      `obj:card={< 'a.b' ^{event.detail."a.b"} values «true, <kept null omitted ^{event.detail.absent?}>, ^{event.detail.id}»>}
+       :result:obj={<card ^{card} title "Slide">}`);
+    section.dispatchEvent(new CustomEvent("deck:projection", { detail: { "a.b": "exact", id: 17 } }));
+    for (let attempt = 0; attempt < 80 && values("projection") === undefined; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    same(values("projection"), { result: { card: { "a.b": "exact", values: [true, { kept: null }, 17] }, title: "Slide" } },
+      "atomic structured capture before deferred dispatch");
+    section.dispatchEvent(new CustomEvent("deck:projection", { detail: { "a.b": "missing id" } }));
+    same(rows("projection").length, 1, "failed projection did not dispatch");
+
     listen(owner, "optionalFocus", "on:focus:in", ":related:str=^{focus.relatedTarget.id?}");
     nextNative.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: null }));
     same(values("optionalFocus"), {}, "legitimately absent Focus relationship");
@@ -165,11 +177,12 @@ export async function checkStandardEventCoverage({ graft }) {
     const form = document.createElement("form");
     const control = document.createElement("input");
     control.id = "form-control";
+    control.value = "form value";
     form.append(control);
     section.append(form);
-    listen(owner, "controls", "on:reset", ":size:num=^{reset.target.elements.length} :id:str=^{reset.target.elements.0.id}");
+    listen(owner, "controls", "on:reset", ":size:num=^{reset.target.elements.length} :control:obj={<id ^{reset.target.elements.0.id} value ^{reset.target.elements.0.value}>}");
     form.dispatchEvent(new Event("reset", { bubbles: true }));
-    same(values("controls"), { size: 1, id: "form-control" }, "native indexed form control");
+    same(values("controls"), { size: 1, control: { id: "form-control", value: "form value" } }, "native indexed form control");
 
     const selection = document.getSelection();
     const text = document.createTextNode("selection text");
@@ -180,16 +193,16 @@ export async function checkStandardEventCoverage({ graft }) {
     selection.removeAllRanges();
     selection.addRange(range);
     listen(owner, "ranges", "on:selection:document:change",
-      ":start:num=^{selection.target.selection.ranges.0.startOffset} :node:str=^{selection.target.selection.anchorNode.nodeName}");
+      ":start:num=^{selection.target.selection.ranges.0.startOffset} :node:str=^{selection.target.selection.anchorNode.nodeName} :text:str=^{selection.target.selection.ranges.0.text}");
     document.dispatchEvent(new Event("selectionchange"));
-    same(values("ranges"), { start: 2, node: "#text" }, "native Selection and Range endpoints");
+    same(values("ranges"), { start: 2, node: "#text", text: "le" }, "native Selection and Range endpoints");
     selection.removeAllRanges();
 
     const track = video.addTextTrack("captions", "Demo captions", "en");
     listen(owner, "track", "on:media:time:update capture",
-      ":label:str=^{media.target.textTracks.0.label} :empty:num=^{media.target.buffered.0.start?}");
+      ":label:str=^{media.target.textTracks.0.label} :empty:num=^{media.target.buffered.0.start?} :count:num=^{media.target.buffered.length}");
     video.dispatchEvent(new Event("timeupdate"));
-    same(values("track"), { label: track.label }, "native text track and empty TimeRanges");
+    same(values("track"), { label: track.label, count: 0 }, "native text track and empty TimeRanges");
 
     listen(owner, "composedPath", "on:click",
       ":target:str=^{click.target.id} :origin:str=^{click.composedPath.0.id} :missing:str=^{click.composedPath.4294967296.id?}");
@@ -202,32 +215,57 @@ export async function checkStandardEventCoverage({ graft }) {
     window.dispatchEvent(new StorageEvent("storage"));
     same(values("storageLength"), {}, "optional native Storage relationship");
 
-    const structuredSupport = { touch: false, clipboard: false, pointer: false, files: false };
+    const structuredSupport = { touch: false, clipboard: false, pointer: false, files: false, inputTransfer: false, pageSwap: false };
+    if (typeof PageSwapEvent === "function") {
+      listen(owner, "pageSwap", "on:page:swap", ":navigation:obj={<type ^{page.activation.navigationType?}>}");
+      window.dispatchEvent(new PageSwapEvent("pageswap"));
+      same(values("pageSwap"), { navigation: {} }, "nullable page activation");
+      structuredSupport.pageSwap = true;
+    }
     if (typeof Touch === "function" && typeof TouchEvent === "function") {
       const touch = new Touch({ identifier: 1, target: nextNative, clientX: 12.5 });
-      listen(owner, "touch", "on:touch:start", ":x:num=^{touch.changedTouches.0.clientX} :missing:num=^{touch.changedTouches.1.clientX?}");
+      listen(owner, "touch", "on:touch:start", ":sample:obj={<x ^{touch.changedTouches.0.clientX} count ^{touch.changedTouches.length} missing ^{touch.changedTouches.1.clientX?}>}");
       nextNative.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, changedTouches: [touch] }));
-      same(values("touch"), { x: 12.5 }, "native indexed TouchList");
+      same(values("touch"), { sample: { x: 12.5, count: 1 } }, "native indexed TouchList");
       structuredSupport.touch = true;
     }
 
     if (typeof DataTransfer === "function" && typeof ClipboardEvent === "function") {
       const data = new DataTransfer();
       data.setData("text/plain", "");
-      listen(owner, "clipboard", "on:clipboard:paste", ':type:str=^{clipboard.clipboardData.types.0} :text:str=^{clipboard:getData("text/plain")}');
+      data.setData("text/html", "<em>sample</em>");
+      listen(owner, "clipboard", "on:clipboard:paste", ':packet:obj={<type ^{clipboard.clipboardData.types.0} text ^{clipboard:getData("text/plain")} html ^{clipboard:getData("text/html")}>}');
+      const editing = document.createElement("div");
+      editing.contentEditable = "true";
+      section.append(editing);
+      const beforePaste = new InputEvent("beforeinput", { bubbles: true, inputType: "insertFromPaste", dataTransfer: data });
+      if (beforePaste.dataTransfer === data) {
+        listen(owner, "inputTransfer", "on:input:before", ':html:str=^{input:getData("text/html")}');
+        editing.dispatchEvent(beforePaste);
+        same(values("inputTransfer"), { html: "<em>sample</em>" }, "qualified editing transfer text");
+        structuredSupport.inputTransfer = true;
+      }
       const paste = new ClipboardEvent("paste", { bubbles: true, clipboardData: data });
       if (paste.clipboardData === data) {
         nextNative.dispatchEvent(paste);
-        same(values("clipboard"), { type: "text/plain", text: "" }, "readable Clipboard with empty text");
+        same(values("clipboard"), { packet: { type: "text/plain", text: "", html: "<em>sample</em>" } }, "readable Clipboard with empty text and exact HTML");
         structuredSupport.clipboard = true;
       }
       if (typeof DragEvent === "function" && typeof File === "function") {
         const transfer = new DataTransfer();
         transfer.items.add(new File(["content"], "demo.txt", { type: "text/plain" }));
+        transfer.setData("text/plain", "drag payload");
         const drop = new DragEvent("drop", { bubbles: true, dataTransfer: transfer });
         if (drop.dataTransfer === transfer && transfer.files.length === 1) {
           listen(owner, "files", "on:drag:drop", ":kind:str=^{drag.dataTransfer.items.0.kind} :name:str=^{drag.dataTransfer.files.0.name}");
+          listen(owner, "dragPayload", "on:drag:drop", ':text:str=^{drag:getData("text/plain")}');
           nextNative.dispatchEvent(drop);
+          same(values("dragPayload"), { text: "drag payload" }, "readable drag data store payload");
+          control.type = "file";
+          control.files = transfer.files;
+          listen(owner, "controlFiles", "on:change", ":file:obj={<name ^{change.target.files.0.name} size ^{change.target.files.0.size}>}");
+          control.dispatchEvent(new Event("change", { bubbles: true }));
+          same(values("controlFiles"), { file: { name: "demo.txt", size: 7 } }, "indexed file-input metadata");
           same(values("files"), { kind: "file", name: "demo.txt" }, `native transfer Item and File metadata ${JSON.stringify(failures)}`);
           structuredSupport.files = true;
         }

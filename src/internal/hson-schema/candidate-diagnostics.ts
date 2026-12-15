@@ -174,8 +174,8 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       // Native lookup types are part of the Event grammar. Their actual values
       // remain unknown, so refinements and exact values cannot be checked here.
       for (const { name, operand, qualifier } of event.args) {
-        if (states.get(name) !== "present" || operand.kind !== "native" && operand.kind !== "interpolation") continue;
-        const kind = operand.kind === "interpolation" ? "string" : operand.valueKind === "data"
+        if (states.get(name) !== "present" || operand.kind !== "native" && operand.kind !== "interpolation" && operand.kind !== "projection") continue;
+        const kind = operand.kind === "interpolation" ? "string" : operand.kind === "projection" || operand.valueKind === "data"
           ? { str: "string", num: "number", bool: "boolean", arr: "array", obj: "object", data: "data" }[qualifier] : operand.valueKind;
         if (kind === "data") continue;
         const kinds: readonly string[] = operand.kind === "native" && operand.lookup.length === 5
@@ -204,6 +204,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         if (argument.operand.kind === "native") return argument.operand.lookup[1] === "read"
           && argument.operand.lookup[3] === true ? "conditional" : "present";
         if (argument.operand.kind === "binding") return "opaque";
+        if (argument.operand.kind === "projection") return "present";
         const states = bindings.get(argument.name)?.map(use => event_reference_evidence(part, use, argument, connector)) ?? [];
         if (argument.operand.kind === "reference") return states[0] ?? "opaque";
         if (states.includes("opaque")) return "opaque";

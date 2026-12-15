@@ -1,4 +1,5 @@
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
+import { construction_has_only_slots } from "./data-construction.js";
 import { read_event_argument_plan } from "./event-argument-plan.js";
 
 // Private release ABI. A plan is reviewed with its Application, route and linked code.
@@ -18,11 +19,16 @@ export function browserLocalArgumentSignature(binding, name) {
     || fields[5] !== null || fields[6] !== null) throw new TypeError("Invalid browser-local Event binding.");
   if (fields[7] === null) return "[]";
   const value = parse_ordered_json_text(fields[7]);
-  // Captured argument values must never be embedded in a publicly served link.
-  if (Array.isArray(value) && value.some(row => Array.isArray(row) && row.length === 3)) {
-    throw new TypeError("Browser-local Event binding contains unsupported operands.");
-  }
   const args = read_event_argument_plan(fields[1][0], value);
+  // A public link can carry structural names and native operands. A projection
+  // must not hide captured values in its shape, including empty containers.
+  for (const row of args) {
+    const field = row[0] === "@bind" ? row[1] : row;
+    if (field.length === 3 || field.length === 5 && field[2] === "@project"
+      && !construction_has_only_slots({ shape: field[3], slots: field[4].map(([path, operand]) => ({ path, operand })) })) {
+      throw new TypeError("Browser-local Event binding contains unsupported operands.");
+    }
+  }
   return key(args.filter(row => row.length >= 4).map(row => row.slice(0, 2)));
 }
 

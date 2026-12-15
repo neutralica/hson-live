@@ -1,7 +1,7 @@
 import { native_event_operation } from "./event-argument-plan.js";
 import type { PartReference } from "./part-placeholder.js";
 
-const native_operation_head = /^\^\{(formdata|key|mouse|pointer|click|context|wheel|drag|clipboard):/;
+const native_operation_head = /^\^\{(formdata|key|mouse|pointer|click|context|wheel|drag|clipboard|input):/;
 export const starts_native_event_operation = (source: string, start: number): boolean =>
   native_operation_head.test(source.slice(start, start + 20));
 
@@ -11,6 +11,7 @@ export function scan_native_event_operation(source: string, start: number,
   const head = native_operation_head.exec(source.slice(start, start + 20));
   if (head === null) return undefined;
   const root = head[1]!;
+  const family = root === "input" ? "before-input" : root;
   const label = root === "formdata" ? "FormData" : root;
   const fail = (detail: string): never => { throw new TypeError(`Invalid ${label} Event operation. ${detail}`); };
   let at = start + head[0].length;
@@ -22,7 +23,7 @@ export function scan_native_event_operation(source: string, start: number,
   while (/[A-Za-z]/.test(source[at] ?? "")) at++;
   const method = source.slice(methodAt, at);
   observe?.("method", methodAt, at);
-  if (native_event_operation(root, method, "text/plain") === undefined) {
+  if (native_event_operation(family, method, "text/plain") === undefined) {
     if (root === "formdata") fail("Use only formdata:get, formdata:getAll, or formdata:has.");
     fail("Use an admitted operation for this native Event family.");
   }
@@ -43,7 +44,7 @@ export function scan_native_event_operation(source: string, start: number,
   observe?.("punctuation", at - 1, at);
   if (source[at++] !== "}") fail("Expected } after the operation; traversal, chaining, and optional operation syntax are unsupported.");
   observe?.("punctuation", at - 1, at);
-  const native = native_event_operation(root, method, name);
+  const native = native_event_operation(family, method, name);
   if (native === undefined) return fail("Expected a supported operation with one string field name.");
   // A source site for diagnostics and native-root tooling, never a Part path to resolve.
   const reference: PartReference = { namespace: "local", name: root, path: [], optional: false,

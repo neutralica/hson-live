@@ -1,3 +1,4 @@
+import { construct_data } from "../../internal/data-construction.js";
 import { is_native_event_scalar } from "../../internal/native-event-profiles.js";
 import { is_ordered_projected_object, optional_ordered_projected_value_equal, ordered_projected_value_equal,
   type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
@@ -171,6 +172,21 @@ function occurrence_path_contract(field: DocumentOccurrenceField, path: readonly
     const selected = occurrence_path(operand.value, path);
     return selected === undefined ? undefined : value => ordered_projected_value_equal(selected, value);
   }
+  if (operand.kind === "projection") {
+    const { shape, slots } = operand.construction;
+    for (const { path: slot, operand: leaf } of slots) {
+      if (slot.length > path.length || !slot.every((key, index) => key === path[index])) continue;
+      const remainder = path.slice(slot.length);
+      const member = { ...field, qualifier: "data" as const, operand: leaf };
+      return remainder.length === 0 ? value => qualifies(member, value) : occurrence_path_contract(member, remainder);
+    }
+    const selected = occurrence_path(shape, path);
+    if (selected === undefined) return undefined;
+    const nested = slots.filter(slot => path.every((key, index) => key === slot.path[index]))
+      .map(slot => ({ ...slot, path: slot.path.slice(path.length) }));
+    return value => qualifies({ ...field, qualifier: "data", operand: { kind: "projection",
+      construction: { shape: selected, slots: nested } } }, value);
+  }
   if (operand.kind === "native" && operand.valueKind === "array") {
     return path.length === 1 && typeof path[0] === "number" ? value => typeof value === "string" : undefined;
   }
@@ -185,6 +201,9 @@ export function occurrence_writes(bound: BoundDataOccurrence, packet: OrderedPro
   dataDestinations: MaintainedDataDestinations["destinations"] | undefined,
   rootFor: (receiver: LiveMapLibraryIdentity) => HsonNode | undefined):
   ReadonlyMap<LiveMapLibraryIdentity, readonly LiveMapCoreWriteOp[]> {
+  if (bound.source.fields.some(field => field.operand.kind === "projection") && !matches_occurrence_packet(bound.source.fields, packet)) {
+    throw new Error(`Informational Event ${bound.source.address} received an incompatible projected occurrence.`);
+  }
   const ordered = new Map<LiveMapLibraryIdentity, string[]>();
   const writes = new Map<LiveMapLibraryIdentity, LiveMapCoreWriteOp[]>();
   for (const field of bound.fields) {
@@ -233,6 +252,20 @@ function qualifies(field: DocumentOccurrenceField, value: OrderedProjectedValue)
   const { operand } = field;
   if (field.absent) return false;
   if (operand.kind === "literal") return ordered_projected_value_equal(value, operand.value);
+  if (operand.kind === "projection") {
+    if (!is_event_argument_value(field.qualifier, value)) return false;
+    try {
+      const { shape, slots } = operand.construction;
+      const rebuilt = construct_data({ shape, slots: slots.map(slot => ({ ...slot, operand: slot })) }, ({ path, operand }) => {
+        const selected = occurrence_path(value, path);
+        if (selected === undefined ? !operand.site.reference.optional : !qualifies({ ...field, operand, qualifier: "data" }, selected)) {
+          throw new TypeError("Invalid informational Event projection member.");
+        }
+        return selected;
+      });
+      return ordered_projected_value_equal(value, rebuilt);
+    } catch { return false; }
+  }
   if (operand.kind !== "native") return is_event_argument_value(field.qualifier, value);
   if (operand.lookup[0] === "formdata") {
     if (operand.lookup[2] === "get" && value === null) return true;

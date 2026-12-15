@@ -457,15 +457,17 @@ Dots navigate supported relationships. A colon introduces an approved operation.
 
 For these operations, the `formdata` source remains the Event context. HSON follows its native `formData` relationship internally and invokes the corresponding native method. Omitting `.formData` from the authored operation is an explicit connector, not a heuristic search or a change to the root’s identity.
 
-The admitted operations take one quoted literal string. In addition to FormData, `^{key:getModifierState("CapsLock")}` uses the native modifier-state reader, and `^{clipboard:getData("text/plain")}` reads text during paste. Drag text reads are admitted for dragstart and drop. An absent MIME type fails a required read, while an available empty string is an empty value.
+The admitted operations take one quoted literal string. In addition to FormData, `^{key:getModifierState("CapsLock")}` uses the native modifier-state reader, and `^{clipboard:getData("text/plain")}` reads text during paste. Use `^{drag:getData("text/plain")}` during dragstart or drop. Rich editing hosts can expose transferred text through `^{input:getData("text/html")}` in `on:input:before` for paste, drop, replacement text and yank input types. Text controls can supply the native `input.data` scalar instead. A missing transfer or MIME type fails the required read. A readable format can supply an empty string. HTML and other textual formats enter Data as strings. Declaring a payload field explicitly selects its content for the Action and its existing authorization and admission rules.
 
 Use numeric-dot indexing for collection selection even when the platform uses a method. Examples include `^{touch.changedTouches.0.clientX}`, `^{pointer.coalescedEvents.0.pressure?}`, `^{selection.target.selection.ranges.0.startOffset?}`, `^{input.targetRanges.0.endOffset?}`, and `^{media.target.buffered.0.end?}`. Indexed form controls and options, transfer types and metadata, text tracks, and gamepad values follow the same convention. `^{click.composedPath.0.id}` uses the browser’s dispatch-visible path, and `^{storage.storageArea.length?}` reads an available native Storage relationship. Collection indices are checked before browser lookup. Engine-specific availability and receiver qualifications still apply. Only allowlisted methods and property paths are admitted.
+
+Collection lengths include Touch lists, coalesced and predicted pointer samples, static input ranges, file-input lists and media TimeRanges. With an actual indexed control in the receiver, a form Event can select fields such as `^{reset.target.elements.0.value}`. The supported control interfaces vary by field. File inputs can supply `^{change.target.files.0.name?}` and the same indexed metadata as a transfer File. Document selection can supply `^{selection.target.selection.text}` and `^{selection.target.selection.ranges.0.text?}` with the behavior of native Selection and Range string conversion. `on:page:swap` can project `page.activation.navigationType` and available `entry` or `from` values such as `page.activation.entry.url`. A qualified absent relationship can be omitted. A present nullable URL requires Data and keeps null.
 
 `get` selects the first value or native null; `getAll` selects an ordered array; `has` produces a Boolean. Only selected admissible results become HSON Data. Unselected File entries do not prevent reading unrelated text. Selected Files remain unsupported rather than being silently discarded or converted to filenames.
 
 These reads use the existing browser-supplied FormData. They do not construct another instance or trigger another formdata occurrence. Implicit `submit.formData`, automatic `formdata.data` snapshots, and declarative constructor syntax were not implemented.
 
-A local Action can use its original native Event to mutate FormData through ordinary JavaScript. Those mutations follow browser execution semantics. Hosted Actions receive captured Data and cannot participate retroactively in synchronous browser mutation. HSON does not wait for an Action Promise before allowing native processing to continue.
+An immediate local Action with the native Event can use normal browser APIs during dispatch, including synchronous FormData mutation or obtaining an available File from the Event. Subsequent asynchronous acquisition belongs to application code. For example, that code can read the selected File as text or bytes and explicitly admit a supported representation. System clipboard reads depend on the browser's secure-context, permission and activation rules. Timed dispatch can supply the captured Data after the native Event has expired. Hosted Actions receive the explicitly captured or submitted Data. The bounded configured browser-local context exposes its reviewed operations and signal.
 
 The boundary is functional: an Event may describe an admitted read operation needed to construct arguments, but it is not a general computation environment. HsonExp remains a separate proposed facility.
 
@@ -523,9 +525,31 @@ An Event can name admitted Data once and explicitly forward selected values.
 
 Locals are immutable and introduced in source order. A later whole reference can traverse an earlier binding. An outgoing argument can reuse the local name. Duplicate local declarations, forward references and collisions with the active native or Part lexical root fail qualification. Event-local names end with the primary occurrence. Outcome declarations use their own contextual roots, including `args` for explicitly forwarded primary values.
 
-Lexical-only Event locals reduce during composition. Only their selected outgoing fields enter receiving descriptors. A native-dependent local captures admitted Data during the occurrence. An Element, Touch, Range or other native handle can supply a qualified scalar path, but it cannot enter a Data binding solely because it is a JavaScript object. Construct explicit outgoing fields to project native information. Nested projection syntax and transient native aliases are separate design work.
+Lexical-only Event locals reduce during composition. Only their selected outgoing fields enter receiving descriptors. A native-dependent local captures admitted Data during the occurrence. Native relationships can supply qualified values for construction. Locals bind Data, so a whole Element, Touch or Range is outside this binding contract.
 
 A suffix `?` omits an absent Data member or collection item and a specifically qualified absent native relationship. Present null, empty strings and empty containers retain their values. Incompatible containers, wrong native interfaces and incompatible present values still fail. FormData `get` retains its operation-specific null behavior.
+
+### 11.1 Structured construction
+
+Place a reference in a complete HSON Data value position inside braces. The surrounding `obj`, `arr` or `data` qualifier governs the completed value.
+
+```hson
+<hson:event on:pointer:move
+  obj:position={<x ^{pointer.clientX} y ^{pointer.clientY} units "css-px">}
+  :sample:obj={<position ^{position} flags «true, null»>}
+  {local:TRACK}
+>
+```
+
+The same braced construction can supply a structured argument to a Part connector, or combine incoming scalar values and Part locals in an attached Event. This connector assumes `slide` is an earlier Part Data local.
+
+```hson
+<hson-part at=deck/card :card:obj={<id ^{slide.id} tags «"featured", ^{slide.tag}»>}/>
+```
+
+References retain their existing contexts and qualification rules. To use maintained Data in construction, first bind the maintained reference as a typed Part local. Native paths and bounded operations in primary Event constructions run during dispatch. A quoted string remains a literal. A reference supplies one admitted Data value, including an entire object or array. Source object member names, their order, and array indices determine the result. Schema checks apply to the completed arguments.
+
+An absent qualified optional reference under an object member omits that member. The containing object remains present, even when empty. A direct array item must resolve because its index is part of the authored shape. Place optional fields in an object at that index when needed. Present null is a value. A missing required reference or an incompatible receiver prevents constructing the complete argument packet. Outcomes retain their whole contextual operands for `args`, `result` and `settlement`.
 
 ## 12. Maintained references and Queries v0.1
 

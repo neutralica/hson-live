@@ -1,3 +1,4 @@
+import { read_part_data_construction } from "../data-construction-source.js";
 import { action_args_keys_valid, action_args_schema_is_data } from "../action-args.js";
 import { ANY_DATA, compiled_hson_schema_of } from "../../api/schema/hson-schema.js";
 import { whole_maintained_reference, type AuthoredReference } from "../maintained-reference.js";
@@ -644,6 +645,10 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const site = (source: AuthoredEventReference) => ({ ...source, reference: { ...source.reference } });
           if (operand.kind === "reference") return { ...argument, operand: { ...operand, site: site(operand.site) } };
           if (operand.kind === "interpolation") return { ...argument, operand: { ...operand, sites: operand.sites.map(site) } };
+          if (operand.kind === "projection") return { ...argument, operand: { ...operand, construction: {
+            ...operand.construction, slots: operand.construction.slots.map(slot => slot.operand.kind === "reference"
+              ? { ...slot, operand: { ...slot.operand, site: site(slot.operand.site) } } : slot),
+          } } };
           return argument;
         };
         const event: PartEvent = { ...body, args: body.args.map(occurrence), bindings: body.bindings.map(occurrence),
@@ -860,6 +865,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                   else if (operand.kind === "interpolation") observeUses(value, range, "attribute", undefined,
                     operand.references.filter((reference): reference is PartReference => "namespace" in reference));
                 } catch { /* The connector's value evidence owns this diagnostic. */ }
+              } else if (is_part_data_qualifier(kind) && attr.value?.quoted === false && value.startsWith("{")) {
+                try {
+                  const construction = read_part_data_construction(value, true);
+                  observeUses(value, range, "attribute", undefined, construction?.slots.map(({ operand }) => operand.reference));
+                } catch { /* The connector's value evidence owns this diagnostic. */ }
               } else observeUses(value, range, "attribute", kind === "scalar" ? undefined : kind);
             }
           }
@@ -889,7 +899,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 scalarLiteral = part_scalar_argument_operand(kind, value, literalSigils, attr.value?.quoted === true).kind === "literal";
               } catch (cause) { scalarIssue = cause instanceof Error ? cause.message : String(cause); }
             }
-            const dynamicValue: true | undefined = !reservedStyle && (attr.value?.direct === true || maintainedReference !== undefined
+            const projection = is_part_data_qualifier(kind) && attr.value?.quoted === false && typeof value === "string" && value.startsWith("{");
+            const dynamicValue: true | undefined = !reservedStyle && (projection || attr.value?.direct === true || maintainedReference !== undefined
               || typeof value === "string" && (structured ? !literalSigils?.has(0) && whole_part_reference(value) !== undefined
                 : scalarLiteral === undefined ? has_part_reference(value) : !scalarLiteral)) ? true : undefined;
             const references = attr.value?.direct !== true && typeof value === "string" && (attr.name === "at" || attr.name === "lib")
@@ -900,7 +911,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               ...(maintainedReference === undefined ? {} : { maintainedReference }),
               ...(references === undefined || typeof value !== "string" ? {} : { referencedValue: { text: value, references } }),
               ...(schema === undefined ? {} : { dataSchema: schema.schema, dataEvidence: schema }),
-              ...(attr.value?.direct === true || typeof value !== "string" || dynamicValue === true && (argument === undefined || argument.kind === "scalar" || is_part_scalar_qualifier(kind)) ? {} : { value }) }];
+              ...(projection || attr.value?.direct === true || typeof value !== "string" || dynamicValue === true && (argument === undefined || argument.kind === "scalar" || is_part_scalar_qualifier(kind)) ? {} : { value }) }];
           }) });
         },
       }, { slots, substitutions: slots.map(() => "") });
@@ -1087,6 +1098,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 if (operand.kind !== "literal") count(node, operand.kind === "reference" ? 1 : operand.references.length);
               } catch { /* The analyzer already reported the invalid operand. */ }
             },
+            dataConstruction(_slot, node) { count(node, 1); },
             structure(_reference, node) { count(node, 1); },
             enter(node) {
               if (Object.hasOwn(node.$_attrs ?? {}, PART_OPTIONAL)) {

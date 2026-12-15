@@ -100,6 +100,39 @@ function authored_attachment_order_cases(): void {
   }
 }
 
+function structured_construction_cases(): void {
+  const example = {
+    document: Hson.document`<button hson:part obj:card=%{card} event:advance/>`,
+    events: { advance: '<hson:event on:click :packet:obj={<forwarded ^{card} nullValue null>} {local:ADVANCE}>' },
+  };
+  const document = Hson.document`<section hson:part str:title=%{heading}
+    <hson-part at=parts/example :card:obj={<title ^{title} list «true, null»>}/>
+  />`;
+  assert.match(document, /:card:obj=\{<title/);
+  const map = hsonLiveMap.create({
+    parts: { parts: { example, wrapper: { document } } },
+    page: { document: '<hson-part at=parts/wrapper :heading:str="slide"/>' },
+  });
+  const expected = { packet: { forwarded: { title: "slide", list: [true, null] }, nullValue: null } };
+  assert.deepEqual(descriptors(map).find(entry => entry.key === "ADVANCE")?.data?.materialize(), expected);
+  const standalone = hsonLiveMap.create({ page: { document: "<main/>", events: {
+    move: '<hson:event on:touch:move :packet:obj={<x ^{touch.changedTouches.0.clientX}>} {local:TRACK}>',
+  } } });
+  const snapshot = standalone.capture();
+  assert.deepEqual(install_libraries_snapshot(structuredClone(snapshot)).map.capture(), snapshot);
+  assert.throws(() => read_event_argument_plan("touchmove", [
+    ["packet", "obj", "@project", ordered_projected_object([["x", null]]), [[["bogus"], ["touch", "read", ["changedTouches", 0, "clientX"], false]]]],
+  ]), /structured Data slot/);
+
+  for (const source of [
+    '<hson:event on:touch:move :packet:arr={«^{touch.changedTouches.0.clientX?}»} {local:TRACK}>',
+    '<hson:event on:touch:move :packet:obj={<x ^{touch.changedTouches.0.target} >} {local:TRACK}>',
+    '<hson:event on:touch:move :packet:arr={<x ^{touch.changedTouches.0.clientX}>} {local:TRACK}>',
+    '<hson:event on:touch:move :packet:obj={<x ^{next} >} obj:next={<a 1>} {local:TRACK}>',
+    '<hson:event on:touch:move :packet:obj={<x ^{touch.changedTouches.0.clientX} x null>} {local:TRACK}>',
+  ]) assert.throws(() => parse_authored_event(source));
+}
+
 function contextual_action_reference_cases(): void {
   const source = '<hson:event on:pointer:down :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} {host:DECK:BEGIN}>';
   const parsed = parse_authored_event(source);
@@ -1311,6 +1344,7 @@ export async function authored_event_cases(): Promise<void> {
   native_selector_cases();
   await document_event_cases();
   authored_attachment_order_cases();
+  structured_construction_cases();
   contextual_action_reference_cases();
   await obsolete_action_ingress_cases();
   terminal_outcome_source_cases();

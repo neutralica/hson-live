@@ -37,8 +37,14 @@ function lower_document_event(event: AuthoredEvent | InformationalDocumentEvent,
 
 function informational_fields(event: InformationalDocumentEvent, prepared: AuthoredEventArguments): readonly DocumentOccurrenceField[] {
   return event.args.map(field => {
-    if (field.operand.kind !== "binding") return field;
+    if (field.operand.kind !== "binding" && field.operand.kind !== "projection") return field;
     const plan = prepared.eventArgs?.find(row => row[0] === field.name);
+    if (plan?.length === 5 && plan[2] === "@project" && field.operand.kind === "projection") {
+      const [, , , shape, slots] = plan;
+      const paths = new Set(slots.map(([path]) => JSON.stringify(path)));
+      return { ...field, operand: { kind: "projection", construction: { shape,
+        slots: field.operand.construction.slots.filter(({ path }) => paths.has(JSON.stringify(path))) } } };
+    }
     if (plan !== undefined && plan.length > 3) return field;
     const value = plan?.length === 3 ? plan[2] : prepared.data?.entries.find(([name]) => name === field.name)?.[1];
     return value === undefined ? { ...field, absent: true } : { ...field, operand: { kind: "literal", value } };

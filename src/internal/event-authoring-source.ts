@@ -19,6 +19,7 @@ type Operand = EventRange & Readonly<{
   qualifier: EventArgumentQualifier;
   form: "quoted" | "data" | "bare" | "missing";
   closed?: boolean;
+  nested?: true;
   bounded: boolean;
   outcome: boolean;
   outcomePhase?: AuthoredEventOutcomeName;
@@ -177,8 +178,8 @@ export class EventAuthoringObserver {
   }
 
   public operand(qualifier: EventArgumentQualifier, form: Operand["form"], start: number, end: number,
-    bounded: boolean, closed?: boolean): void {
-    this.operands.push({ qualifier, form, start, end, bounded, closed, outcome: this.inOutcome, outcomePhase: this.outcomePhase });
+    bounded: boolean, closed?: boolean, nested?: true): void {
+    this.operands.push({ qualifier, form, start, end, bounded, closed, nested, outcome: this.inOutcome, outcomePhase: this.outcomePhase });
   }
 
   public finish(): EventAuthoringObservation {
@@ -227,6 +228,7 @@ export class EventAuthoringObserver {
     for (const operand of this.operands) {
       const reference = operand.form === "quoted" || operand.form === "bare" ? this.observeReferenceOperand(operand, operand.outcome || family === undefined ? undefined : native_event_root(family)) : undefined;
       if (editable && operand.bounded && operand.start <= cursor && cursor <= operand.end
+        && !(operand.form === "data" && slot?.kind === "operand" && slot.operand.nested)
         && !(cursor === operand.end && (operand.closed
           || slot?.kind === "header" && slot.item === undefined && (reference?.part?.checkpoint?.complete || reference?.operation?.complete
             || slot.missingClose && reference?.part?.parsed !== undefined)))) {

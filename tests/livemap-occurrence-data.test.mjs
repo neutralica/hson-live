@@ -80,3 +80,19 @@ test("configured restore preserves relative order across both kinds of maintaine
   assert.deepEqual(map.data.pos.at([]).asObject().object.keys(),["p","x","visible"]);
   map.restore(structuredClone(good));
 });
+
+test("informational projections qualify exact structure across restoration", () => {
+  const page = { document: "<main/>", events: {
+    move: '<hson:event on:pointer:move window :position:obj={<x ^{pointer.clientX} y ^{pointer.clientY} units "css-px">}>',
+  } };
+  const pos = { hson: '<x ?{page/move «position.x»} point ?{page/move «position»}>' };
+  assert.throws(() => hsonLiveMap.create({ page, pos: { hson: '<z ?{page/move «position.z»}>' } }), /cannot supply|unknown|unsupported/i);
+  const map = hsonLiveMap.create({ pos, page });
+  transfer(map)(Hson.data.fromSource('<position <x 3 y 4 units "css-px">>'));
+  assert.deepEqual(map.data.pos.snap(), { x: 3, point: { x: 3, y: 4, units: "css-px" } });
+  const revision = map.rev;
+  assert.throws(() => transfer(map)(Hson.data.fromSource('<position <x 3 y 4 units "wrong">>')), /occurrence/i);
+  assert.equal(map.rev, revision);
+  const restored = install_libraries_snapshot(structuredClone(map.capture())).map;
+  assert.deepEqual(restored.data.pos.snap(), map.data.pos.snap());
+});

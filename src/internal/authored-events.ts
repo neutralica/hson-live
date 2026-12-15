@@ -1,10 +1,9 @@
+import { read_data_construction } from "./data-construction-source.js";
+import { construct_data, type DataConstruction } from "./data-construction.js";
 import type { Position } from "../api/transform/token.types.js";
 import { AUTHORED_EVENT_FLAGS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import { _throw_transform_err } from "../core/errors.js";
-import { canonical_hson_data_from_node } from "../core/hson-data-canonical-codec.js";
 import { ordered_projected_object, type OrderedProjectedObject, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
-import { assemble_hson_tokens } from "../api/transform/parsers/assemble-hson-tokens.js";
-import { reject_portable_quid_tokens } from "../api/transform/parsers/parse-hson-source.js";
 import { tokenize_authored_event } from "../api/transform/parsers/tokenize-hson.js";
 import type { InteractionListener } from "../types/interaction.descriptor.types.js";
 import { DOCUMENT_CLICK_LISTENER } from "./listener-config.js";
@@ -13,7 +12,7 @@ import { interpolate_part_string, part_scalar_operand } from "./part-scalar.js";
 import { decode_part_string_sigils } from "./part-scalar-source.js";
 import type { Primitive } from "../core/types.js";
 import { event_local_lookup, event_local_path_possible, event_native_accepts_qualifier, is_event_argument_value, native_event_operation, native_event_paths, native_event_scalar_qualifier, read_event_local_value, read_event_path,
-  native_event_root, type DeferredEventArgument, type EventArgumentField, type EventArgumentQualifier, type EventLocalLookup, type NativeEventFamily, type NativeEventOperand } from "./event-argument-plan.js";
+  native_event_root, type DeferredEventArgument, type EventArgumentField, type EventArgumentQualifier, type EventProjectionSlot, type EventLocalLookup, type NativeEventFamily, type NativeEventOperand } from "./event-argument-plan.js";
 import { native_default_target, native_origin_rule } from "./native-event-profiles.js";
 import { event_outcome_root } from "./event-outcomes.js";
 import { scan_native_event_operation } from "./event-operation-source.js";
@@ -24,11 +23,14 @@ import { authored_event_selector, authored_event_selectors, is_reserved_native_e
 const ordinaryHostedBuild: boolean = false;
 
 export type AuthoredEventReference = Readonly<{ reference: PartReference; start: Position; end: Position; root: Readonly<{ start: number; end: number }> }>;
-type EventOperand =
-  | Readonly<{ kind: "literal"; value: OrderedProjectedValue }>
+type EventReferenceOperand =
   | Readonly<{ kind: "reference"; site: AuthoredEventReference }>
   | Readonly<{ kind: "binding"; site: AuthoredEventReference; lookup: EventLocalLookup }>
-  | Readonly<{ kind: "native"; site: AuthoredEventReference }> & NativeEventOperand
+  | Readonly<{ kind: "native"; site: AuthoredEventReference }> & NativeEventOperand;
+type EventOperand =
+  | EventReferenceOperand
+  | Readonly<{ kind: "literal"; value: OrderedProjectedValue }>
+  | Readonly<{ kind: "projection"; construction: DataConstruction<EventReferenceOperand> }>
   | Readonly<{ kind: "interpolation"; text: string; sites: readonly AuthoredEventReference[] }>;
 export type AuthoredEventArgument = Readonly<{
   name: string;
@@ -143,22 +145,30 @@ function read_event(source: string, operation: string, allowInformational: boole
     if (arg.local && arg.name === nativeRoot) {
       return fail(`An Event-local declaration cannot shadow the native ${nativeRoot} binding.`, arg.header);
     }
-    const site = event_argument_references(arg).find(({ reference }) => reference.namespace === "local" && declared.has(reference.name));
-    if (site !== undefined) {
+    const bind = (leaf: AuthoredEventArgument): AuthoredEventArgument => {
+      const site = event_argument_references(leaf).find(({ reference }) => reference.namespace === "local" && declared.has(reference.name));
+      if (site === undefined) return bind_event_argument(family, event, leaf, operation);
       const qualifier = visible.get(site.reference.name);
-      if (qualifier === undefined) {
-        return fail_event_reference("An Event-local reference requires an earlier declaration.", site, operation);
-      }
-      if (arg.operand.kind !== "reference" || site.reference.path.length > 24) {
+      if (qualifier === undefined) return fail_event_reference("An Event-local reference requires an earlier declaration.", site, operation);
+      if (leaf.operand.kind !== "reference" || site.reference.path.length > 24) {
         return fail_event_reference("Use an entire Event-local reference with dot path segments.", site, operation);
       }
-      if (!event_local_path_possible(qualifier, arg.qualifier, site.reference.path)) {
-        return fail_event_reference(`An Event-local ${qualifier} binding cannot supply this ${arg.qualifier} path.`, site, operation);
+      if (!event_local_path_possible(qualifier, leaf.qualifier, site.reference.path)) {
+        return fail_event_reference(`An Event-local ${qualifier} binding cannot supply this ${leaf.qualifier} path.`, site, operation);
       }
-      arg = { ...arg, operand: { kind: "binding", site, lookup: event_local_lookup(site.reference.name, site.reference.path, site.reference.optional) } };
-    } else {
-      arg = bind_event_argument(family, event, arg, operation);
-    }
+      return { ...leaf, operand: { kind: "binding", site, lookup: event_local_lookup(site.reference.name, site.reference.path, site.reference.optional) } };
+    };
+    if (arg.operand.kind === "projection") {
+      const { shape, slots } = arg.operand.construction;
+      const bound = slots.map(({ path, operand }) => {
+        const leaf = bind({ ...arg, qualifier: "data", operand }).operand;
+        if (leaf.kind !== "reference" && leaf.kind !== "binding" && leaf.kind !== "native") {
+          throw new TypeError("Invalid structured Event reference.");
+        }
+        return { path, operand: leaf };
+      });
+      arg = { ...arg, operand: { kind: "projection", construction: { shape, slots: bound } } };
+    } else arg = bind(arg);
     if (arg.local) { bindings.push(arg); visible.set(arg.name, arg.qualifier); }
     else outgoing.push(arg);
   }
@@ -179,6 +189,11 @@ function read_event(source: string, operation: string, allowInformational: boole
         const arg = read_event_argument(argument, operation);
         if (arg.operand.kind === "native") {
           return fail_event_reference("An Event outcome has no active native Event operands.", arg.operand.site, operation);
+        }
+        if (arg.operand.kind === "projection") {
+          for (const { operand } of arg.operand.construction.slots) {
+            if (operand.kind === "native") return fail_event_reference("An Event outcome has no active native Event operands.", operand.site, operation);
+          }
         }
         for (const site of event_argument_references(arg)) {
           if (site.reference.namespace === "local" && declared.has(site.reference.name) && event_outcome_root(site.reference) === undefined) {
@@ -269,14 +284,18 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
     });
   try {
     if (operand.kind === "data") {
-      reject_portable_quid_tokens(operand.tokens);
-      const root = assemble_hson_tokens(operand.tokens, attrs => {
-        if (attrs.length !== 0) throw new TypeError("Hson Data cannot carry attributes or metadata.");
-        return { attrs: {}, meta: {} };
-      });
-      const value = canonical_hson_data_from_node(root);
-      if (!is_event_argument_value(qualifier, value)) throw new TypeError(`Expected a ${qualifier} value.`);
-      return { ...argument, operand: { kind: "literal", value } };
+      const { shape, slots } = read_data_construction(operand.tokens, operand.slots);
+      if (!is_event_argument_value(qualifier, shape)) throw new TypeError(`Expected a ${qualifier} value.`);
+      if (slots.length === 0) return { ...argument, operand: { kind: "literal", value: shape } };
+      const construction: DataConstruction<EventReferenceOperand> = {
+        shape,
+        slots: slots.map(({ path, operand: { reference, operation, start, end } }) => {
+          const site = { reference, start, end, root: { start: start.index + 2, end: start.index + 2 + reference.name.length } };
+          return { path, operand: operation === undefined ? { kind: "reference", site }
+            : { kind: "native", site, lookup: operation.lookup, valueKind: operation.valueKind } };
+        }),
+      };
+      return { ...argument, operand: { kind: "projection", construction } };
     }
     if (operand.kind === "operation") {
       const { reference, ...native } = operand.operation;
@@ -337,7 +356,12 @@ function quoted_value_boundaries(raw: string): readonly number[] {
 }
 
 export function event_argument_references({ operand }: AuthoredEventArgument): readonly AuthoredEventReference[] {
-  return operand.kind === "literal" || operand.kind === "binding" ? [] : operand.kind === "interpolation" ? operand.sites : [operand.site];
+  if (operand.kind === "literal" || operand.kind === "binding") return [];
+  if (operand.kind === "interpolation") return operand.sites;
+  if (operand.kind === "projection") {
+    return operand.construction.slots.flatMap(({ operand }) => operand.kind === "reference" ? [operand.site] : []);
+  }
+  return [operand.site];
 }
 
 export type AuthoredEventArguments = Readonly<{ data: OrderedProjectedObject | undefined; eventArgs?: readonly DeferredEventArgument[] }>;
@@ -370,6 +394,24 @@ export function authored_event_args(args: readonly AuthoredEventArgument[],
       }
       try { value = read_event_local_value(staticBindings.get(binding), path, optional, qualifier); }
       catch (cause) { invalid(cause instanceof Error ? cause.message : String(cause), operand.site); }
+    } else if (operand.kind === "projection") {
+      const slots: EventProjectionSlot[] = [];
+      const prepared = operand.construction.slots.map(({ path, operand }) => ({ path, operand: { path, operand } }));
+      value = construct_data({ shape: operand.construction.shape, slots: prepared }, ({ path, operand }) => {
+        if (operand.kind === "native" || operand.kind === "binding" && !staticBindings.has(operand.lookup[1])) {
+          slots.push([path, operand.lookup]);
+          return null;
+        }
+        if (operand.kind === "reference") return read(operand.site);
+        const [, binding, pathInBinding, optional] = operand.lookup;
+        try { return read_event_local_value(staticBindings.get(binding), pathInBinding, optional, "data"); }
+        catch (cause) { return invalid(cause instanceof Error ? cause.message : String(cause), operand.site); }
+      });
+      if (slots.length > 0) {
+        append([name, qualifier, "@project", value, slots]);
+        deferred = true;
+        continue;
+      }
     } else if (operand.kind === "literal") value = operand.value;
     else if (operand.kind === "reference") {
       value = read(operand.site);

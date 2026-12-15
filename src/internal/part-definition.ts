@@ -1,3 +1,5 @@
+import type { DataConstructionSlot } from "../api/transform/parsers/tokenize-hson.js";
+import { read_part_data_construction } from "./data-construction-source.js";
 import { native_event_root } from "./native-event-profiles.js";
 import { event_outcome_root } from "./event-outcomes.js";
 import { event_argument_references, missing_native_event_binding, type AuthoredEventArgument } from "./authored-events.js";
@@ -67,6 +69,7 @@ export function transform_part_parameter_strings(root: HsonNode,
     structure?: (reference: PartReference, node: HsonNode) => void;
     iterator?: (declaration: PartIteratorDeclaration, node: HsonNode) => void;
     event?: (node: HsonNode, attribute: string) => void;
+    dataConstruction?: (slot: DataConstructionSlot, node: HsonNode, attribute: string) => void;
     scalarArgument?: (value: unknown, node: HsonNode, kind: PartScalarQualifier, attribute: string) => void;
   }>): void {
   const element = root.$_tag === ROOT_TAG && root.$_content.length === 1 && is_Node(root.$_content[0]) ? root.$_content[0] : undefined;
@@ -131,6 +134,10 @@ export function transform_part_parameter_strings(root: HsonNode,
           const reference = typeof value === "string" && !part_literal_sigils(node.$_attrs, name)?.has(0)
             ? whole_part_reference(value) : undefined;
           if (reference !== undefined) forwarding?.(reference, node, argument.kind, name);
+          else if (traversal?.dataConstruction !== undefined && is_part_data_qualifier(argument.kind)) {
+            const construction = read_part_data_construction(value, part_bare_operand(node.$_attrs, name));
+            for (const { operand } of construction?.slots ?? []) traversal.dataConstruction(operand, node, name);
+          }
           attrs[name] = value;
         } else {
           const replacement = typeof value === "string" ? substitute(value, node, owner, name) : value;
@@ -314,6 +321,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
   }, {
     inspect: true,
     enter(node) { scopes.set(node, locals); },
+    dataConstruction(slot, node, attribute) { observe(slot.reference, node, "value", undefined, attribute); },
     scalarArgument(value, node, kind, attribute) {
       try {
         const literal = part_literal_sigils(node.$_attrs, attribute);

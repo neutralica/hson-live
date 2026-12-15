@@ -31,7 +31,7 @@ export function charge_projected_capture(value: OrderedProjectedValue, charge: (
 const MAX_COLLECTION_ITEMS = 1024;
 const MAX_PATH_PARTS = 24;
 
-type Getter = readonly [interfaceName: string, property: string, nullable?: true];
+type Getter = readonly [interfaceName: string | readonly string[], property: string, nullable?: true];
 type Index =
   | readonly [interfaceName: string, length: string, method?: string]
   | "array";
@@ -42,119 +42,171 @@ type Read = Readonly<{
   index?: Index;
   finish?: Getter;
   after?: Getter;
+  finishMethod?: readonly [interfaceName: string, method: string];
+  countArray?: true;
 }>;
 type ReadPlan = Readonly<{ kind: NativeEventValueKind; read: (event: Event) => unknown; dataPath?: NativeEventPath }>;
-let structuredReads: ReadonlyMap<NativeEventFamily, ReadonlyMap<string, Read>> | undefined;
+const structuredReads = new Map<NativeEventFamily, ReadonlyMap<string, Read>>();
 
-/** Initialize platform routes only when a structured descriptor or author needs them. */
-function structured_reads(): ReadonlyMap<NativeEventFamily, ReadonlyMap<string, Read>> {
-  if (structuredReads !== undefined) return structuredReads;
-  const maps = new Map<NativeEventFamily, Map<string, Read>>();
-  function define(families: readonly NativeEventFamily[], name: string, read: Read) {
-    for (const family of families) {
-      const map = maps.get(family) ?? new Map<string, Read>();
-      map.set(name, read);
-      maps.set(family, map);
-    }
-  }
+/** Initialize only the structured paths of the Event family being qualified. */
+function structured_reads(family: NativeEventFamily): ReadonlyMap<string, Read> {
+  const cached = structuredReads.get(family);
+  if (cached !== undefined) return cached;
+  const reads = new Map<string, Read>();
+  const define = (name: string, read: Read) => { reads.set(name, read); };
 
-  for (const list of ["touches", "targetTouches", "changedTouches"]) {
+  if (family === "touch") for (const list of ["touches", "targetTouches", "changedTouches"]) {
     const start: Getter[] = [["TouchEvent", list]];
     const index: Index = ["TouchList", "length", "item"];
+    define(`${list}.length`, { kind: "number", start, finish: ["TouchList", "length"] });
     for (const member of "identifier screenX screenY clientX clientY pageX pageY radiusX radiusY rotationAngle force".split(" ")) {
-      define(["touch"], `${list}.#.${member}`, { kind: "number", start, index, finish: ["Touch", member] });
+      define(`${list}.#.${member}`, { kind: "number", start, index, finish: ["Touch", member] });
     }
-    for (const member of ["id", "tagName"]) define(["touch"], `${list}.#.target.${member}`,
+    for (const member of ["id", "tagName"]) define(`${list}.#.target.${member}`,
       { kind: "string", start, index, finish: ["Touch", "target"] });
   }
 
-  const selectOptions: Getter[] = [["Event", "target"], ["HTMLSelectElement", "selectedOptions"]];
-  for (const member of ["value", "label", "text", "selected", "disabled", "index"]) {
-    const kind = member === "index" ? "number" : member === "selected" || member === "disabled" ? "boolean" : "string";
-    define(["input", "before-input", "change"], `target.selectedOptions.#.${member}`,
-      { kind, start: selectOptions, index: ["HTMLCollection", "length", "item"], finish: ["HTMLOptionElement", member] });
+  if (family === "input" || family === "before-input" || family === "change") {
+    const selectOptions: Getter[] = [["Event", "target"], ["HTMLSelectElement", "selectedOptions"]];
+    for (const member of ["value", "label", "text", "selected", "disabled", "index"]) {
+      const kind = member === "index" ? "number" : member === "selected" || member === "disabled" ? "boolean" : "string";
+      define(`target.selectedOptions.#.${member}`,
+        { kind, start: selectOptions, index: ["HTMLCollection", "length", "item"], finish: ["HTMLOptionElement", member] });
+    }
   }
-  define(["storage"], "storageArea.length", {
+
+  if (family === "storage") define("storageArea.length", {
     kind: "number", start: [["StorageEvent", "storageArea", true]], finish: ["Storage", "length"],
   });
 
-  const forms = ["submit", "reset", "formdata"] as const;
-  const elements: Getter[] = [["Event", "target"], ["HTMLFormElement", "elements"]];
-  for (const member of ["id", "tagName"]) define(forms, `target.elements.#.${member}`, {
-    kind: "string", start: elements, index: ["HTMLCollection", "length", "item"], finish: ["Element", member],
-  });
-  define(forms, "target.elements.length", { kind: "number", start: elements, finish: ["HTMLCollection", "length"] });
+  if (family === "submit" || family === "reset" || family === "formdata") {
+    const elements: Getter[] = [["Event", "target"], ["HTMLFormElement", "elements"]];
+    for (const member of ["id", "tagName"]) define(`target.elements.#.${member}`, {
+      kind: "string", start: elements, index: ["HTMLCollection", "length", "item"], finish: ["Element", member],
+    });
+    for (const [name, kind, interfaces] of [
+      ["name", "string", ["HTMLInputElement", "HTMLSelectElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLOutputElement", "HTMLFieldSetElement", "HTMLObjectElement"]],
+      ["type", "string", ["HTMLInputElement", "HTMLSelectElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLOutputElement", "HTMLFieldSetElement", "HTMLObjectElement"]],
+      ["value", "string", ["HTMLInputElement", "HTMLSelectElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLOutputElement"]],
+      ["checked", "boolean", ["HTMLInputElement"]],
+      ["disabled", "boolean", ["HTMLInputElement", "HTMLSelectElement", "HTMLTextAreaElement", "HTMLButtonElement", "HTMLFieldSetElement"]],
+    ] as const) define(`target.elements.#.${name}`, {
+      kind, start: elements, index: ["HTMLCollection", "length", "item"], finish: [interfaces, name],
+    });
+    define("target.elements.length", { kind: "number", start: elements, finish: ["HTMLCollection", "length"] });
+  }
 
-  const inputFamilies = ["input", "before-input"] as const;
-  for (const [name, kind] of [["startOffset", "number"], ["endOffset", "number"], ["collapsed", "boolean"]] as const) {
-    define(inputFamilies, `targetRanges.#.${name}`, {
-      kind, start: [], method: ["InputEvent", "getTargetRanges"], index: "array", finish: ["AbstractRange", name],
+  const fileMetadata = [["File", "name", "string"], ["File", "lastModified", "number"],
+    ["Blob", "size", "number"], ["Blob", "type", "string"]] as const;
+  if (family === "input" || family === "change" || family === "file-cancel") {
+    const inputFiles: Getter[] = [["Event", "target"], ["HTMLInputElement", "files", true]];
+    define("target.files.length", { kind: "number", start: inputFiles, finish: ["FileList", "length"] });
+    for (const [interfaceName, name, kind] of fileMetadata) define(`target.files.#.${name}`, {
+      kind, start: inputFiles, index: ["FileList", "length", "item"], finish: [interfaceName, name],
     });
   }
-  for (const list of ["buffered", "played", "seekable"]) for (const method of ["start", "end"]) {
-    define(["media", "media-video", "media-encrypted", "media-pip"], `target.${list}.#.${method}`, {
-      kind: "number", start: [["Event", "target"], ["HTMLMediaElement", list]], index: ["TimeRanges", "length", method],
+
+  if (family === "input" || family === "before-input") {
+    define("targetRanges.length", {
+      kind: "number", start: [], method: ["InputEvent", "getTargetRanges"], countArray: true,
+    });
+    for (const [name, kind] of [["startOffset", "number"], ["endOffset", "number"], ["collapsed", "boolean"]] as const) {
+      define(`targetRanges.#.${name}`, {
+        kind, start: [], method: ["InputEvent", "getTargetRanges"], index: "array", finish: ["AbstractRange", name],
+      });
+    }
+  }
+
+  const media = family === "media" || family === "media-video" || family === "media-encrypted" || family === "media-pip";
+  if (media) for (const list of ["buffered", "played", "seekable"]) {
+    const start: Getter[] = [["Event", "target"], ["HTMLMediaElement", list]];
+    define(`target.${list}.length`, { kind: "number", start, finish: ["TimeRanges", "length"] });
+    for (const method of ["start", "end"]) define(`target.${list}.#.${method}`, {
+      kind: "number", start, index: ["TimeRanges", "length", method],
     });
   }
-  for (const [family, interfaceName, property] of [
+  for (const [transferFamily, interfaceName, property] of [
     ["drag", "DragEvent", "dataTransfer"], ["clipboard", "ClipboardEvent", "clipboardData"], ["input", "InputEvent", "dataTransfer"],
     ["before-input", "InputEvent", "dataTransfer"],
   ] as const) {
+    if (family !== transferFamily) continue;
     const start: Getter[] = [[interfaceName, property, true], ["DataTransfer", "types"]];
-    define([family], `${property}.types`, { kind: "array", start });
-    define([family], `${property}.types.#`, { kind: "string", start, index: "array" });
+    define(`${property}.types`, { kind: "array", start });
+    define(`${property}.types.#`, { kind: "string", start, index: "array" });
     const items: Getter[] = [[interfaceName, property, true], ["DataTransfer", "items"]];
-    define([family], `${property}.items.length`, { kind: "number", start: items, finish: ["DataTransferItemList", "length"] });
-    for (const member of ["kind", "type"]) define([family], `${property}.items.#.${member}`, {
+    define(`${property}.items.length`, { kind: "number", start: items, finish: ["DataTransferItemList", "length"] });
+    for (const member of ["kind", "type"]) define(`${property}.items.#.${member}`, {
       kind: "string", start: items, index: ["DataTransferItemList", "length"], finish: ["DataTransferItem", member],
     });
     const files: Getter[] = [[interfaceName, property, true], ["DataTransfer", "files"]];
-    define([family], `${property}.files.length`, { kind: "number", start: files, finish: ["FileList", "length"] });
-    for (const [interfaceName, member, kind] of [["File", "name", "string"], ["File", "lastModified", "number"],
-      ["Blob", "size", "number"], ["Blob", "type", "string"]] as const) {
-      define([family], `${property}.files.#.${member}`, { kind, start: files, index: ["FileList", "length", "item"], finish: [interfaceName, member] });
+    define(`${property}.files.length`, { kind: "number", start: files, finish: ["FileList", "length"] });
+    for (const [interfaceName, member, kind] of fileMetadata) {
+      define(`${property}.files.#.${member}`, { kind, start: files, index: ["FileList", "length", "item"], finish: [interfaceName, member] });
     }
   }
-  for (const [path, method] of [["coalescedEvents", "getCoalescedEvents"], ["predictedEvents", "getPredictedEvents"]]) {
-    for (const member of ["clientX", "clientY", "pressure", "timeStamp"]) define(["pointer"], `${path}.#.${member}`, {
+  if (family === "pointer") for (const [path, method] of [["coalescedEvents", "getCoalescedEvents"], ["predictedEvents", "getPredictedEvents"]]) {
+    define(`${path}.length`, { kind: "number", start: [], method: ["PointerEvent", method!], countArray: true });
+    for (const member of ["clientX", "clientY", "pressure", "timeStamp"]) define(`${path}.#.${member}`, {
       kind: "number", start: [], method: ["PointerEvent", method!], index: "array",
       finish: [member === "timeStamp" ? "Event" : member === "pressure" ? "PointerEvent" : "MouseEvent", member],
     });
   }
-  const mediaFamilies = ["media", "media-video", "media-encrypted", "media-pip"] as const;
-  const mediaError: Getter[] = [["Event", "target"], ["HTMLMediaElement", "error", true]];
-  define(mediaFamilies, "target.error.code", { kind: "number", start: mediaError, finish: ["MediaError", "code"] });
-  define(mediaFamilies, "target.error.message", { kind: "string", start: mediaError, finish: ["MediaError", "message"] });
-  const textTracks: Getter[] = [["Event", "target"], ["HTMLMediaElement", "textTracks"]];
-  for (const member of ["id", "kind", "label", "language", "mode"]) define(mediaFamilies, `target.textTracks.#.${member}`, {
-    kind: "string", start: textTracks, index: ["TextTrackList", "length"], finish: ["TextTrack", member],
-  });
-  define(mediaFamilies, "target.textTracks.length", { kind: "number", start: textTracks, finish: ["TextTrackList", "length"] });
-
-  const selection: Pick<Read, "start" | "method"> = { start: [["Event", "target"]], method: ["Document", "getSelection", true] };
-  for (const [name, kind] of [
-    ["anchorOffset", "number"], ["focusOffset", "number"], ["rangeCount", "number"], ["isCollapsed", "boolean"],
-    ["type", "string"], ["direction", "string"],
-  ] as const) define(["selection-document"], `target.selection.${name}`, { ...selection, kind, finish: ["Selection", name] });
-  for (const [name, kind] of [["startOffset", "number"], ["endOffset", "number"], ["collapsed", "boolean"]] as const) {
-    define(["selection-document"], `target.selection.ranges.#.${name}`, {
-      ...selection, kind, index: ["Selection", "rangeCount", "getRangeAt"], finish: ["AbstractRange", name],
+  if (media) {
+    const mediaError: Getter[] = [["Event", "target"], ["HTMLMediaElement", "error", true]];
+    define("target.error.code", { kind: "number", start: mediaError, finish: ["MediaError", "code"] });
+    define("target.error.message", { kind: "string", start: mediaError, finish: ["MediaError", "message"] });
+    const textTracks: Getter[] = [["Event", "target"], ["HTMLMediaElement", "textTracks"]];
+    for (const member of ["id", "kind", "label", "language", "mode"]) define(`target.textTracks.#.${member}`, {
+      kind: "string", start: textTracks, index: ["TextTrackList", "length"], finish: ["TextTrack", member],
     });
+    define("target.textTracks.length", { kind: "number", start: textTracks, finish: ["TextTrackList", "length"] });
   }
-  for (const relation of ["anchorNode", "focusNode"]) {
-    for (const [member, kind] of [["nodeName", "string"], ["nodeType", "number"]] as const) {
-      define(["selection-document"], `target.selection.${relation}.${member}`, {
-        ...selection, kind, finish: ["Selection", relation, true], after: ["Node", member],
+
+  if (family === "selection-document") {
+    const selection: Pick<Read, "start" | "method"> = { start: [["Event", "target"]], method: ["Document", "getSelection", true] };
+    for (const [name, kind] of [
+      ["anchorOffset", "number"], ["focusOffset", "number"], ["rangeCount", "number"], ["isCollapsed", "boolean"],
+      ["type", "string"], ["direction", "string"],
+    ] as const) define(`target.selection.${name}`, { ...selection, kind, finish: ["Selection", name] });
+    for (const [name, kind] of [["startOffset", "number"], ["endOffset", "number"], ["collapsed", "boolean"]] as const) {
+      define(`target.selection.ranges.#.${name}`, {
+        ...selection, kind, index: ["Selection", "rangeCount", "getRangeAt"], finish: ["AbstractRange", name],
       });
     }
+    define("target.selection.text", { ...selection, kind: "string", finishMethod: ["Selection", "toString"] });
+    define("target.selection.ranges.#.text", {
+      ...selection, kind: "string", index: ["Selection", "rangeCount", "getRangeAt"], finishMethod: ["Range", "toString"],
+    });
+    for (const relation of ["anchorNode", "focusNode"]) {
+      for (const [member, kind] of [["nodeName", "string"], ["nodeType", "number"]] as const) {
+        define(`target.selection.${relation}.${member}`, {
+          ...selection, kind, finish: ["Selection", relation, true], after: ["Node", member],
+        });
+      }
+    }
   }
-  for (const [name, kind] of [["pressed", "boolean"], ["touched", "boolean"], ["value", "number"]] as const) {
-    define(["gamepad"], `gamepad.buttons.#.${name}`, { kind, start: [["GamepadEvent", "gamepad"], ["Gamepad", "buttons"]],
-      index: "array", finish: ["GamepadButton", name] });
-  }
-  define(["gamepad"], "gamepad.axes.#", { kind: "number", start: [["GamepadEvent", "gamepad"], ["Gamepad", "axes"]], index: "array" });
 
-  return structuredReads = maps;
+  if (family === "gamepad") {
+    for (const [name, kind] of [["pressed", "boolean"], ["touched", "boolean"], ["value", "number"]] as const) {
+      define(`gamepad.buttons.#.${name}`, { kind, start: [["GamepadEvent", "gamepad"], ["Gamepad", "buttons"]],
+        index: "array", finish: ["GamepadButton", name] });
+    }
+    define("gamepad.axes.#", { kind: "number", start: [["GamepadEvent", "gamepad"], ["Gamepad", "axes"]], index: "array" });
+  }
+
+  if (family === "page-swap") {
+    const activation: Getter[] = [["PageSwapEvent", "activation", true]];
+    define("activation.navigationType", { kind: "string", start: activation, finish: ["NavigationActivation", "navigationType"] });
+    for (const relationship of ["entry", "from"]) {
+      const start: Getter[] = [...activation, ["NavigationActivation", relationship, true]];
+      for (const [member, kind] of [["url", "string or null"], ["index", "number"], ["sameDocument", "boolean"]] as const) {
+        define(`activation.${relationship}.${member}`, { kind, start, finish: ["NavigationHistoryEntry", member] });
+      }
+    }
+  }
+
+  structuredReads.set(family, reads);
+  return reads;
 }
 
 const composedMembers: ReadonlyMap<string, Getter> = new Map([
@@ -177,7 +229,7 @@ function native_data_member(family: NativeEventFamily): Getter | undefined {
 }
 
 export function structured_native_event_paths(family: NativeEventFamily): ReadonlyMap<string, NativeEventValueKind> {
-  const paths = new Map<string, NativeEventValueKind>([...(structured_reads().get(family) ?? [])].map(([path, value]) => [path.replace(".#", ".0"), value.kind]));
+  const paths = new Map<string, NativeEventValueKind>([...(structured_reads(family))].map(([path, value]) => [path.replace(".#", ".0"), value.kind]));
   for (const [name] of composedMembers) paths.set(`composedPath.0.${name}`, name === "nodeType" ? "number" : "string");
   const data = native_data_member(family);
   if (data !== undefined) paths.set(data[1], "data");
@@ -185,6 +237,15 @@ export function structured_native_event_paths(family: NativeEventFamily): Readon
 }
 
 function getter([interfaceName, property]: Getter, receiver: unknown): unknown {
+  if (typeof interfaceName !== "string") {
+    for (const name of interfaceName) {
+      const read = native_getter(name, property);
+      if (read === undefined) continue;
+      try { return Reflect.apply(read, receiver, []); }
+      catch { /* Continue through the finite set of platform interfaces. */ }
+    }
+    throw new TypeError(`Native Event lookup has no qualified receiver for ${property}.`);
+  }
   const read = native_getter(interfaceName, property);
   if (read === undefined) throw new TypeError(`Native ${interfaceName}.${property} is unavailable.`);
   return Reflect.apply(read, receiver, []);
@@ -260,7 +321,7 @@ export function qualify_structured_native_path(family: NativeEventFamily, path: 
   }
   if (path.some(part => typeof part === "string" && (part.includes(".") || part === "#"))) return undefined;
   const index = path.find(part => typeof part === "number");
-  const read = structured_reads().get(family)?.get(path.map(part => typeof part === "number" ? "#" : part).join("."));
+  const read = structured_reads(family).get(path.map(part => typeof part === "number" ? "#" : part).join("."));
   if (read === undefined) return undefined;
   return { kind: read.kind, read(event) {
     let value: unknown = event;
@@ -281,6 +342,11 @@ export function qualify_structured_native_path(family: NativeEventFamily, path: 
       if (value === null && read.finish[2]) return undefined;
     }
     if (read.after !== undefined) value = getter(read.after, value);
+    if (read.finishMethod !== undefined) value = method(...read.finishMethod, value, []);
+    if (read.countArray) {
+      if (!Array.isArray(value)) throw new TypeError("Native Event lookup requires an indexed platform array.");
+      return value.length;
+    }
     if (read.finish?.[0] === "Touch" && read.finish[1] === "target") {
       if (value === null) return undefined;
       return getter(["Element", String(path.at(-1))], value);
@@ -324,13 +390,20 @@ export function capture_structured_native_value(plan: ReadPlan, event: Event, ch
   throw new TypeError(`Native Event lookup requires a ${plan.kind} value.`);
 }
 
-/** The sole name-based operation on transfer data follows the native readable phase. */
-export function capture_transfer_text(family: "drag" | "clipboard", format: string, event: Event, charge: (units: number) => void): string | undefined {
+/** Synchronous text reads are qualified by the dispatch-visible transfer phase. */
+export function capture_transfer_text(family: "drag" | "clipboard" | "before-input", format: string,
+  event: Event, charge: (units: number) => void): string | undefined {
   const phase = getter(["Event", "type"], event);
-  if (family === "drag" ? phase !== "drop" && phase !== "dragstart" : phase !== "paste") {
+  if (family === "drag" ? phase !== "drop" && phase !== "dragstart" : family === "clipboard" ? phase !== "paste" : phase !== "beforeinput") {
     throw new TypeError("Native transfer text requires a readable Event phase.");
   }
-  const receiver = family === "drag" ? getter(["DragEvent", "dataTransfer"], event) : getter(["ClipboardEvent", "clipboardData"], event);
+  if (family === "before-input") {
+    const inputType = getter(["InputEvent", "inputType"], event);
+    if (inputType !== "insertFromPaste" && inputType !== "insertFromPasteAsQuotation" && inputType !== "insertFromDrop"
+      && inputType !== "insertReplacementText" && inputType !== "insertFromYank") return undefined;
+  }
+  const receiver = getter(family === "drag" ? ["DragEvent", "dataTransfer"]
+    : family === "clipboard" ? ["ClipboardEvent", "clipboardData"] : ["InputEvent", "dataTransfer"], event);
   if (receiver === null) return undefined;
   const available = getter(["DataTransfer", "types"], receiver);
   if (!Array.isArray(available) || available.length > MAX_COLLECTION_ITEMS) throw new TypeError("Invalid native transfer types.");
