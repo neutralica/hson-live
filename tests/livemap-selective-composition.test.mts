@@ -7,6 +7,9 @@ import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap
 import { resolve_document_path, validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import type { LiveMapAggregateCommit } from "../src/api/livemap/livemap.library.ts";
 import { locus_map_internal } from "../src/internal/governor-maps.ts";
+import { publish_test_stage } from "./helpers/authority-current.mts";
+import { make_test_receiving_replica } from "./helpers/semantic-restore.mts";
+import { encode_authoritative_scoped_commit } from "../src/api/livemap/livemap.hosted.ts";
 
 const parts = {
   pane: { document: Hson.document`<section hson:part data:rows=?{model «rows»}
@@ -83,7 +86,7 @@ test("each disjoint owner narrows one covered use, retains its scopes and reject
   } finally { stop(); }
 });
 
-test("index selection, absence and multiple changed uses keep structural replacement", () => {
+test("selection and absence replace the region while two fixed uses continue together", () => {
   const map = hsonLiveMap.create({
     state: { json: { i: 0, items: [{ v: "first" }, { v: "second" }], x: "same" } },
     read: { queries: { current: Hson.query`<hson:query data:items=?{state «items»} num:i=?{state «i»}
@@ -114,7 +117,7 @@ test("index selection, absence and multiple changed uses keep structural replace
   assert.ok(!absent.active && !second.active);
   const visible = pane();
   state.at(["x"]).set("both");
-  assert.ok(!visible.active);
+  assert.ok(visible.active);
   assert.equal(doc.hson().match(/both/g)?.length, 2);
 });
 
@@ -189,4 +192,179 @@ test("one row still belongs to an iteration even if its Part reads a separate sc
   map.data.must("d").at(["v"]).set("after");
   assert.equal(view.active, false);
   assert.match(doc.hson(), /after/);
+});
+
+function compound() {
+  const map = hsonLiveMap.create({
+    model: { json: { first: "A", last: "B", rows: ["row"] } },
+    parts: { parts: {
+      pane: {
+        document: Hson.document`<section hson:part data:rows=?{model «rows»}
+          <hson-part @:left at=parts/card a=?{model «first»} b=?{model «last»}/>
+          <hson-part @:right at=parts/card a=?{model «last»} b=?{model «first»}/>
+          <ul <li for:item=^{rows} "^{item}"/>/> <button event:send "Send"/>/>`,
+        css: { color: "navy" },
+        events: { send: Hson.event`<hson:event on:click once {local:SEND}>` },
+      },
+      card: { document: Hson.document`<article hson:part <i "%{a}"/> <b "%{b}"/>/>` },
+    } },
+    page: { document: page },
+  });
+  const a = internal_livemap_aggregate_authority(map);
+  const doc = map.doc.must("page");
+  const commits: LiveMapAggregateCommit[] = [];
+  const stop = a.observe(c => commits.push(c));
+  return { map, a, doc, commits, stop };
+}
+
+test("a single ordered proposal covers nested uses per owner and is reusable after restore", () => {
+  const { map, a, doc, commits, stop } = compound();
+  const id = a.libraryBindings().find(b => b.name === "page")!.identity;
+  const scopes = () => a.documentScopes(id)!.occurrences.map(o => o.lifetime);
+  const initial = scopes(), system = a.systemRoot(a.interactionSystem()), css = doc.css.snapshot();
+  const handles = ["one", "two"].flatMap(name => ["left", "right"].map(child => doc.q(name)!.q(child)!));
+  try {
+    map.batch(w => {
+      const model = w.data.must("model");
+      model.at(["last"]).set("D");
+      model.at(["first"]).set("temporary");
+      model.at(["first"]).set("C");
+    });
+    assert.equal(commits.length, 1);
+    const steps = replacements(commits[0]!);
+    assert.deepEqual(steps.map(s => is_Node(s.replacement) && s.replacement.$_content[0]),
+      ["C", "D", "D", "C", "C", "D", "D", "C"]);
+    assert.equal(new Set(steps.map(s => JSON.stringify(s.target.path))).size, 8);
+    assert.ok(handles.every(h => h.active));
+    scopes().forEach((l, i) => assert.equal(l, initial[i]));
+    assert.equal(doc.css.snapshot(), css);
+    assert.equal(a.systemRoot(a.interactionSystem()), system);
+    assert.throws(() => doc.at(handles[0]!.path()!).asElement()!.attrs.set("title", "bypass"), /independent write/);
+    const saved = structuredClone(map.capture());
+    const source = map.data.must("model");
+    source.at([]).set({ last: "F", first: "E" });
+    assert.deepEqual(replacements(commits[1]!).map(s => s.target.path), steps.map(s => s.target.path));
+    map.batch(w => {
+      const model = w.data.must("model");
+      model.at(["first"]).set("G");
+      model.at(["last"]).set("H");
+      model.at(["rows", 0]).set("updated");
+    });
+    assert.equal(replacements(commits[2]!).length, 2);
+    assert.ok(handles.every(h => !h.active));
+    assert.match(doc.hson(), /updated/);
+    map.restore(saved);
+    const current = doc.q("one")!;
+    source.at([]).set({ first: "I", last: "J" });
+    assert.ok(current.active && handles.every(h => !h.active));
+    assert.equal(replacements(commits.at(-1)!).length, 8);
+    assert.equal(doc.hson().match(/"J"/g)?.length, 4);
+  } finally { stop(); }
+});
+
+test("stale preparation and a rejected later write publish nothing, reentry sees complete turns", () => {
+  const { map, a, doc, commits, stop } = compound();
+  const model = a.libraryBindings().find(b => b.name === "model")!.identity;
+  const write = (name: string, value: string) => ({ kind: "set" as const, target: a.target(model, [name]), value });
+  const before = doc.hson(), pane = doc.q("one")!;
+  try {
+    const prepared = a.prepare([write("last", "old"), write("first", "stale")]);
+    assert.throws(() => map.batch(w => {
+      const d = w.data.must("model");
+      d.at(["first"]).set("discard");
+      d.at(["last"]).set("discard");
+      d.at(["rows", 99]).set("invalid");
+    }));
+    assert.equal(map.rev, 0);
+    assert.equal(commits.length, 0);
+    assert.equal(doc.hson(), before);
+    const source = map.data.must("model");
+    const seen: string[] = [];
+    const off = a.observe(() => {
+      seen.push(doc.hson());
+      if (seen.length === 1) source.at([]).set({ first: "newer", last: "later" });
+    });
+    try { source.at([]).set({ first: "fresh", last: "current" }); }
+    finally { off(); }
+    assert.equal(seen.length, 2);
+    assert.match(seen[0]!, /fresh.*current/s);
+    assert.match(seen[1]!, /newer.*later/s);
+    assert.throws(() => a.accept(prepared), /stale/i);
+    assert.equal(commits.length, 2);
+    assert.ok(commits.every(c => replacements(c).length === 8));
+    assert.equal(map.rev, 2);
+    assert.equal(doc.hson(), seen[1]);
+    assert.ok(pane.active);
+  } finally { stop(); }
+});
+
+test("changed capture alongside two display edits requires one complete replacement", () => {
+  const map = hsonLiveMap.create({
+    model: { json: { count: 1, v: "before" } },
+    parts: { parts: { pane: {
+      document: Hson.document`<section hson:part num:n=?{model «count»} <p "^{n}"/>
+        <output "?{model «v»}"/> <button event:send "Send"/>/>`,
+      events: { send: Hson.event`<hson:event on:click n:num=^{n} {local:SEND}>` },
+    } } },
+    page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
+  });
+  const doc = map.doc.must("page"), pane = doc.q("pane")!;
+  const commits: LiveMapAggregateCommit[] = [];
+  const off = internal_livemap_aggregate_authority(map).observe(c => commits.push(c));
+  try {
+    map.data.must("model").at([]).set({ count: 2, v: "after" });
+    assert.ok(!pane.active);
+    assert.equal(replacements(commits[0]!).length, 1);
+    assert.match(doc.hson(), /2.*after/s);
+  } finally { off(); }
+});
+
+test("dense changes and an unqualified sibling fall back before any selective step", () => {
+  for (const extra of ["", '<b "?{model «v»}"/>', '<b for:item=^{rows} "?{model «v»}"/>']) {
+    const map = hsonLiveMap.create({
+      model: { json: { v: "first", rows: ["x"] } },
+      parts: { parts: { pane: { document: '<section hson:part data:rows=?{model «rows»} <u for:item=^{rows} "^{item}"/>' +
+        '<i "?{model «v»}"/>'.repeat(8) + extra + '/>' } } },
+      page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
+    });
+    const doc = map.doc.must("page"), pane = doc.q("pane")!;
+    const commits: LiveMapAggregateCommit[] = [];
+    const off = internal_livemap_aggregate_authority(map).observe(c => commits.push(c));
+    try {
+      map.data.must("model").at(["v"]).set("next");
+      assert.equal(pane.active, !extra, doc.hson());
+      assert.equal(replacements(commits[0]!).length, extra ? 1 : 8);
+      assert.equal(doc.hson().match(/next/g)?.length, extra ? 9 : 8);
+    } finally { off(); }
+  }
+});
+
+test("a rejected final scoped effect leaves the receiving predecessor available for valid replay", () => {
+  const { map, doc, stop } = compound();
+  const replica = make_test_receiving_replica(map);
+  const receiver = internal_livemap_aggregate_authority(replica.map);
+  const pageId = receiver.libraryBindings().find(b => b.name === "page")!.identity;
+  const before = receiver.root(pageId), overlay = receiver.documentOverlay(pageId);
+  const scopes = receiver.documentScopes(pageId), ledger = receiver.identityEpoch().issued().size;
+  const commits: LiveMapAggregateCommit[] = [];
+  const off = receiver.observe(c => commits.push(c));
+  try {
+    const { hosted } = publish_test_stage(map, w => w.data.must("model").at([]).set({ first: "x", last: "y" }), true);
+    const good = encode_authoritative_scoped_commit(hosted);
+    const bad = structuredClone(good);
+    const steps = bad.operations.filter(op => op.domain === "document");
+    assert.equal(steps.length, 8);
+    Object.assign(steps[7]!.effect, { after: "0".repeat(64) });
+    assert.throws(() => replica.replay(bad));
+    assert.equal(replica.map.rev, 0);
+    assert.equal(commits.length, 0);
+    assert.equal(receiver.root(pageId), before);
+    assert.equal(receiver.documentOverlay(pageId), overlay);
+    assert.equal(receiver.documentScopes(pageId), scopes);
+    assert.equal(receiver.identityEpoch().issued().size, ledger);
+    assert.equal(replica.map.data.must("model").snap(["first"]), "A");
+    assert.equal(replica.replay(good), 1);
+    assert.equal(commits.length, 1);
+    assert.equal(replica.map.doc.must("page").hson(), doc.hson());
+  } finally { off(); replica.dispose(); stop(); }
 });

@@ -1834,10 +1834,10 @@ function make_livemap_registry_engine(
       const editsEvents = eventSystem?.key === INTERACTION_RESERVED_LIBRARY_KEY
         && operations.some(({ target }) => target.domain === "system" && target.system === eventSystem.identity);
       // Capture before appending derived operations. Disjoint outermost regions
-      // can each explain their own result from the same accepted source edit.
+      // can each explain their own result from the same completed inputs.
       const stableInputs = nextRegions.size !== 0 && retirement === undefined && occurrenceWrites === undefined
         && !queryChanges?.length && receiving === undefined && !replayingSystem && partPlans.size === 0
-        && writes.length === 1 && writes[0]!.kind === "set" && stable_composition_inputs(operations, nextQueries);
+        && writes.length !== 0 && writes.every(write => write.kind === "set") && stable_composition_inputs(operations, nextQueries);
       for (const [identity, regions] of nextRegions) {
         const library = require_library(identity);
         const verifyResources = editsEvents || cssCandidates?.has(identity) === true;
@@ -1847,11 +1847,15 @@ function make_livemap_registry_engine(
             ? current.overlay : require_document_overlay(library.documentOverlay);
           const prepared = prepare_maintained_region(region, current?.root ?? library.root, overlay, readPartCandidate!, readText,
             stableInputs && !verifyResources);
-          if (prepared.operation !== undefined) {
+          if (prepared.operations.length !== 0) {
             if (newRegionOwners.has(region.owner)) throw new Error("New Part region must already match the completed candidate.");
-            apply_scoped_write(library, { kind: "graph",
-              target: aggregate_target(identity, document_operation_path(prepared.operation)), operation: prepared.operation },
-            prepared.retained, prepared.retained === undefined ? prepared.composition : undefined);
+            // One completed proof per region. Each scoped step consumes the
+            // previous private successor, including its publication digest.
+            for (const operation of prepared.operations) {
+              apply_scoped_write(library, { kind: "graph",
+                target: aggregate_target(identity, document_operation_path(operation)), operation },
+              prepared.retained, prepared.retained === undefined ? prepared.composition : undefined);
+            }
             if (prepared.retained === undefined) {
               const successorOverlay = scopedCandidates!.get(identity)!.overlay;
               const successor = nextRegions.get(identity)?.find(item =>

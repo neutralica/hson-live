@@ -17,7 +17,7 @@ import type { DocumentComposition, DocumentCompositionSource, DocumentRegionReci
 import type { QueryResults } from "./livemap.queries.js";
 import type { LiveMapAggregateOperation } from "./livemap.library.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
-import { document_path_effect_for_graph_operation, document_path_equal, document_path_is_prefix, parent_document_path, resolve_document_path, transform_document_path, validate_document_path } from "./livemap.document.path.js";
+import { compare_document_paths, document_path_effect_for_graph_operation, document_path_equal, document_path_is_prefix, parent_document_path, resolve_document_path, transform_document_path, validate_document_path } from "./livemap.document.path.js";
 
 export type DocumentRestorationEvidence = Readonly<{
   name: string;
@@ -252,19 +252,23 @@ export function track_maintained_document_regions(regions: readonly MaintainedDo
   return kept.length === regions.length ? regions : kept;
 }
 
-/** One effective edit to an existing scalar member cannot change container
+/** Edits confined to existing scalar members cannot change container
  * membership or presence. Query projections preserve that property only if
  * every selection is fixed. A nonnumeric edit cannot change a numeric index.
  * Reject member comparisons even when two picks would render alike. */
 export function stable_composition_inputs(operations: readonly LiveMapAggregateOperation[], queries: QueryResults): boolean {
-  const entry = operations.length === 1 ? operations[0] : undefined;
-  if (entry?.target.domain !== "application") return false;
-  const edit = entry.projected;
-  if (edit?.kind !== "set" || typeof edit.path.at(-1) !== "string"
-    || typeof edit.prev !== typeof edit.next || typeof edit.next === "object") return false;
+  if (!operations.length) return false;
+  let numeric = false;
+  for (const entry of operations) {
+    if (entry.target.domain !== "application") return false;
+    const edit = entry.projected;
+    if (edit?.kind !== "set" || typeof edit.path.at(-1) !== "string"
+      || typeof edit.prev !== typeof edit.next || typeof edit.next === "object") return false;
+    numeric ||= typeof edit.next === "number";
+  }
   for (const { plan } of queries.values()) {
     if (plan.kind === "reference" || plan.kind === "declaration" && plan.result.kind === "value") continue;
-    if (typeof edit.next === "number") return false;
+    if (numeric) return false;
     if (plan.kind === "declaration" && plan.result.kind === "pick") {
       const { member, index, left, right } = plan.result;
       if (member === left || member === right || index !== left && index !== right) return false;
@@ -273,16 +277,29 @@ export function stable_composition_inputs(operations: readonly LiveMapAggregateO
   return true;
 }
 
-/** The composer nominates existing, non-iterated authored uses. Compare the
- * completed candidate against one path copy of the admitted occurrence.
- * A coincidentally matching string elsewhere is never a nomination. */
+// Each published operation still requires a scoped successor and replay.
+// Bound the work per owner before staging any part of a dense change.
+const MAX_REGION_TEXT_CHANGES = 8;
+
+/** The composer visits authored, non-iterated uses in output order. Qualify
+ * one set against the admitted predecessor. Copy each shared ancestor at
+ * most once and compare the complete proposal with the completed expansion. */
 function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
-  let change: { relative: LiveMapDocumentPath; replacement: HsonNode } | undefined;
+  const changes: { relative: LiveMapDocumentPath; replacement: HsonNode }[] = [];
+  let previous: LiveMapDocumentPath | undefined;
+  let invalid = false;
+  const copy = (node: HsonNode): HsonNode => ({ ...node, $_content: node.$_content.slice() });
 
   return {
     observe(relative: LiveMapDocumentPath, replacement: HsonNode) {
-      // The exact comparison below rules out a second difference.
-      if (change !== undefined) return;
+      if (invalid) return;
+      // Strict numeric path order makes duplicates and overlaps adjacent.
+      if (relative[0] !== 0 || previous !== undefined
+        && (compare_document_paths(previous, relative) >= 0 || document_path_is_prefix(previous, relative))) {
+        invalid = true;
+        return;
+      }
+      previous = relative;
       let parent = actual;
       for (let i = 1; i < relative.length - 1; i++) {
         const child = parent.$_content[relative[i]!];
@@ -293,33 +310,42 @@ function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
       if (parent.$_tag !== ELEM_TAG || parent.$_content.length !== 1 || relative.at(-1) !== 0
         || !is_Node(prior) || prior.$_tag !== STR_TAG || prior.$_content.length !== 1
         || typeof prior.$_content[0] !== "string" || !prior.$_content[0] || prior.$_content[0] === replacement.$_content[0]) return;
-      change = { relative, replacement };
-    },
-    operation(expected: HsonNode): LiveMapGraphOp | undefined {
-      if (change === undefined) return;
-      const { relative, replacement } = change;
       const value = replacement.$_content[0];
-      if (replacement.$_tag !== STR_TAG || replacement.$_content.length !== 1 || typeof value !== "string" || !value) return;
-      const copy = { ...actual, $_content: actual.$_content.slice() };
-      let parent = copy;
-      for (let i = 1; i < relative.length - 1; i++) {
-        const index = relative[i]!, child = parent.$_content[index];
-        if (!is_Node(child)) return;
-        const next = { ...child, $_content: child.$_content.slice() };
-        parent.$_content[index] = next;
-        parent = next;
+      if (changes.length === MAX_REGION_TEXT_CHANGES || replacement.$_tag !== STR_TAG
+        || replacement.$_content.length !== 1 || typeof value !== "string" || !value) {
+        invalid = true;
+        return;
       }
-      parent.$_content[0] = replacement;
-      if (!canonical_graph_equal(copy, expected)) return;
-      return { domain: "graph", op: "replace-content", index: 0, replacement,
-        target: { kind: "path", path: validate_document_path([...owner, ...relative.slice(1, -1)]) } };
+      changes.push({ relative, replacement });
+    },
+    operations(expected: HsonNode): readonly LiveMapGraphOp[] | undefined {
+      if (invalid || !changes.length) return;
+      const proposed = copy(actual);
+      const operations: LiveMapGraphOp[] = [];
+      for (const { relative, replacement } of changes) {
+        let before = actual, parent = proposed;
+        for (let i = 1; i < relative.length - 1; i++) {
+          const index = relative[i]!, child = before.$_content[index];
+          if (!is_Node(child)) return;
+          const current = parent.$_content[index];
+          if (!is_Node(current)) return;
+          const next = current === child ? copy(child) : current;
+          parent.$_content[index] = next;
+          before = child;
+          parent = next;
+        }
+        parent.$_content[0] = replacement;
+        operations.push({ domain: "graph", op: "replace-content", index: 0, replacement,
+          target: { kind: "path", path: validate_document_path([...owner, ...relative.slice(1, -1)]) } });
+      }
+      if (canonical_graph_equal(proposed, expected)) return operations;
     },
   };
 }
 
 export function prepare_maintained_region(region: MaintainedDocumentRegion, root: HsonNode,
   overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue, stableInputs = false):
-  Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operation?: LiveMapGraphOp; retained?: MaintainedDocumentRegion }> {
+  Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operations: readonly LiveMapGraphOp[]; retained?: MaintainedDocumentRegion }> {
   const path = overlay.pathForQuid(region.owner);
   const actual = path === undefined ? undefined : resolve_document_path(root, "document", path);
   if (path === undefined || !is_Node(actual)) throw new Error("Maintained region lost its admitted occurrence.");
@@ -334,15 +360,15 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
     && owner?.length === 1 && owner[0] === 0 && composition.textRecipes.length === 0;
   const companions = narrow ? region_companions(composition) : undefined;
   if (narrow && companions === region.companions) {
-    const operation = text.operation(replacement);
-    if (operation !== undefined) return { path, composition, operation, retained: region };
+    const operations = text.operations(replacement);
+    if (operations !== undefined) return { path, composition, operations, retained: region };
   }
   if (canonical_graph_equal(actual, replacement) && (companions ?? region_companions(composition)) === region.companions) {
-    return { path, composition };
+    return { path, composition, operations: [] };
   }
-  return { path, composition, operation: { domain: "graph", op: "replace-content",
+  return { path, composition, operations: [{ domain: "graph", op: "replace-content",
     target: { kind: "path", path: validate_document_path(path.slice(0, -1)) },
-    index: path.at(-1)!, replacement } };
+    index: path.at(-1)!, replacement }] };
 }
 
 /** Saved region coordinates already belong to the qualified snapshot. Match
