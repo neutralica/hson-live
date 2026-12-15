@@ -1,0 +1,128 @@
+import { graft } from "../../dist/api/livetree/creation/graft.js";
+import { hsonLiveMap, hsonLiveTree } from "../../dist/index.js";
+import { eventOwner } from "../../dist/api/livetree/closed/browser-events.js";
+import { admitEventCut } from "../../dist/api/livemap/closed/events-core.js";
+import { decodeEvent, encodeEvent } from "../../dist/api/livemap/closed/event-terms.js";
+
+function check(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+export async function checkOrderedOccurrences() {
+  const element = document.body.appendChild(document.createElement("button"));
+  const tree = graft(element, { unsafe: false });
+  const calls = [], failures = [];
+  const report = event => {
+    if (event.error?.message.includes("could not extract Event arguments")) {
+      event.preventDefault();
+      failures.push(event.error.cause.message);
+    }
+  };
+  window.addEventListener("error", report);
+  tree.actions.define("NOTE", ({ event }, args) => calls.push([event?.type, args?.materialize()]));
+  const key = (shiftKey, code = "KeyK") =>
+    element.dispatchEvent(new KeyboardEvent("keydown", { code, shiftKey, cancelable: true }));
+  const sample = (detail, type = "sample") =>
+    element.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));
+  const bind = (header, action = "{local:NOTE}") => tree.listen.event(`<hson:event ${header} ${action}>`);
+  try {
+    const gates = 'when={^{key.shiftKey} IS true} when={^{key.code} IS "KeyK"}';
+    let sub = bind(`on:key:down preventDefault ${gates} once`);
+    check(!key(false) && !key(true, "Other") && calls.length === 0, "Earlier cancellation or source-order short circuit failed.");
+    check(!key(true) && calls.length === 1 && key(true), "A mismatch consumed a later once step.");
+    sub.off();
+
+    sub = bind(`on:key:down once ${gates} preventDefault`);
+    check(key(false) && key(true) && calls.length === 1, "An early once did not consume at the first arrival.");
+    sub.off();
+
+    sub = bind('on="sample" num:value=^{event.detail.value} when={^{value} IS -0} :value:num=^{value} preventDefault');
+    check(sample({ value: 0 }) && !sample({ value: -0 }) && Object.is(calls.at(-1)[1].value, -0), "The condition lost signed zero or local capture.");
+    sub.off();
+
+    sub = bind('on="sample" when={^{event.detail.missing?} IS null} :bad:num=^{event.detail.required} preventDefault');
+    check(sample({}) && calls.length === 2 && failures.length === 0, "Optional absence compared as null or read a later step.");
+    sub.off();
+
+    sub = bind('on="sample" :bad:num=^{event.detail.required} preventDefault');
+    check(sample({}) && failures.length === 1, "A failed capture reached a later effect in a condition-free declaration.");
+    sub.off();
+    sub = bind('on="sample" preventDefault once :bad:num=^{event.detail.required}');
+    check(!sample({}) && sample({ required: 1 }) && failures.length === 2, "An earlier effect or once reservation was lost on capture failure.");
+    sub.off();
+
+    sub = bind('on="sample" preventDefault once :value:num=^{event.detail.value}');
+    const reentrant = new CustomEvent("sample", { cancelable: true, detail: { value: 1 } });
+    reentrant.preventDefault = () => { sample({ value: 2 }); };
+    // Only the nested arrival reaches once first. The outer occurrence stops
+    // before its own once and capture.
+    element.dispatchEvent(reentrant);
+    check(calls.at(-1)[1].value === 2 && calls.length === 3, "Reentry reused a once reservation.");
+    sub.off();
+
+    sub = bind('on="sample" once :value:num=^{event.detail.value} debounce="18"');
+    sample({ value: 3 });
+    sample({ value: 4 });
+    await wait(45);
+    check(calls.length === 4 && calls.at(-1)[0] === undefined && calls.at(-1)[1].value === 3,
+      "A prefix once lost its queued capture or let another arrival replace it.");
+    sub.off();
+
+    sub = bind('on="sample" when={^{event.detail.pass?} IS true} :value:num=^{event.detail.value} debounce="18" once');
+    sample({ pass: true, value: 5 });
+    sample({ pass: true, value: 6 });
+    sample({ pass: false, value: 7 });
+    sample({ pass: true });
+    await wait(45);
+    check(calls.length === 5 && calls.at(-1)[1].value === 6 && failures.length === 3,
+      "An invalid or unmatched arrival displaced a valid trailing capture.");
+    sub.off();
+
+    sub = bind('on="sample" once :value:num=^{event.detail.value} debounce="18"');
+    sample({ value: 8 });
+    sub.off();
+    await wait(45);
+    check(calls.length === 5, "Explicit release missed a consumed registration’s pending capture.");
+  } finally {
+    window.removeEventListener("error", report);
+    tree.remove();
+    element.remove();
+  }
+
+  const map = hsonLiveMap.create({
+    point: { hson: '<x ?{page/point «x»}>' },
+    page: { document: "<main/>", events: {
+      point: '<hson:event on:pointer:move window when={^{pointer.shiftKey} IS true} :x:num=^{pointer.clientX}>',
+    } },
+  });
+  const mirror = hsonLiveTree.attach(map.doc.must("page"), { mount: document.body, interactions: {} });
+  try {
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 91 }));
+    check(Object.keys(map.data.must("point").snap()).length === 0, "An unmatched informational Event wrote Data.");
+    window.dispatchEvent(new PointerEvent("pointermove", { shiftKey: true, clientX: 12 }));
+    check(map.data.must("point").snap().x === 12, "A matched informational Event lost its maintained Data write.");
+  } finally { mirror.disposeAttachment(); }
+
+  const listener = { event: "ordered-proof", target: "document", capture: false, once: false, passive: false,
+    missingTarget: "throw", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false };
+  const primary = { id: "primary", subject: { kind: "document", library: "page" }, kind: "locus", key: "PRIMARY", listener,
+    eventArgs: '[["@effect","once"],["@effect","preventDefault"],["@time","debounce",18]]' };
+  const sibling = { ...primary, id: "sibling", key: "SIBLING", eventArgs: '[["@time","debounce",18]]' };
+  const grant = { disclose: true, document: "page", allowed: ["PRIMARY", "SIBLING"] };
+  const generation = {}, sent = [];
+  const owner = eventOwner({ verify() {} }, () => true, name => sent.push(name),
+    { listenerAdds: 0, listenerRemoves: 0 }, cause => { throw cause; });
+  try {
+    const portable = decodeEvent(encodeEvent(primary));
+    const cut = admitEventCut([sibling, portable], grant, undefined, generation);
+    owner.reconcile(cut, () => {});
+    check(!document.dispatchEvent(new Event(listener.event, { cancelable: true })), "The economical receiver missed eager cancellation.");
+    const reordered = admitEventCut([portable, sibling], grant, undefined, generation, [], cut.records);
+    owner.reconcile(reordered, () => {});
+    await wait(45);
+    check(sent.length === 2 && sent.includes("PRIMARY") && sent.includes("SIBLING"), "A continuing receiver discarded a queued capture.");
+  } finally { owner.release(); }
+  return { localInvocations: calls.length, qualificationFailures: failures.length, economicalDispatches: sent.length };
+}

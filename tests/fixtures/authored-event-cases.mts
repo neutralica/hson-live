@@ -31,6 +31,7 @@ import type { LocusProjectionAuthorizer } from "../../src/types/locus.types.ts";
 import { parse_authored_event } from "../../src/internal/authored-events.ts";
 import { authored_event_selectors } from "../../src/internal/authored-event-selectors.ts";
 import { native_event_paths, native_event_root, native_event_scalar_qualifier, read_event_argument_plan } from "../../src/internal/event-argument-plan.ts";
+import { native_placement_family, NATIVE_LISTENER_TARGETS } from "../../src/internal/native-listener-placement.ts";
 import { native_origin_rule } from "../../src/internal/native-event-profiles.ts";
 
 const advance = "<hson:event once stopProp document capture passive preventDefault stopImmediateProp on:click :step:num=\"3\" {host:ADVANCE_SLIDE}>";
@@ -70,9 +71,17 @@ function descriptors(map: LiveMap, library = "page") {
     const node = resolve_document_path(map.doc.must(library).root(), "document", path);
     assert.ok(is_Node(node) && node.$_tag === "button");
     assert.equal(Object.hasOwn(node.$_attrs ?? {}, "event:advance"), false);
+    const plan = fields.get("eventArgs");
+    const rows = plan?.items()?.map(row => row.items() ?? []);
+    // This fixture's literal expectations can be checked in either canonical
+    // carrier, without executing a native Event or changing entry order.
+    const captures = rows?.filter(([name]) => name?.scalar() !== "@effect");
+    const staticData = captures !== undefined && captures.length !== 0 && captures.every(row => row.length === 3)
+      ? hson_data_from_value(ordered_projected_object(captures.map(row => [String(row[0]!.scalar()), hson_data_value(row[2]!)])))
+      : undefined;
     return [{ id: fields.get("id")?.scalar(), path: [...path], attrs: node.$_attrs,
       listener: fields.get("listener")?.materialize(), kind: fields.get("kind")?.scalar(),
-      key: fields.get("key")?.scalar(), data: fields.get("payload") ?? fields.get("args") }];
+      key: fields.get("key")?.scalar(), plan, data: fields.get("payload") ?? fields.get("args") ?? staticData }];
   });
 }
 
@@ -196,7 +205,7 @@ function authored_source_tag_cases(): void {
     const fields = new Map(value.entries());
     assert.equal(fields.get("key")?.scalar(), "OPEN_PANEL");
     assert.ok(fields.get("eventArgs")?.equals(Hson.data.from([
-      ["title", "str", "resolved"], ["value", "data", "input", "target", "value"],
+      ["@effect", "once"], ["title", "str", "resolved"], ["value", "data", "input", "target", "value"],
     ])));
     return value;
   };
@@ -217,20 +226,27 @@ function grammar_cases() {
   assert.equal(literalDescriptor.attrs?.id, "literal");
   assert.ok(typeof literalDescriptor.listener === "object" && literalDescriptor.listener !== null);
   assert.deepEqual({ ...literalDescriptor.listener }, {
-    event: "click", target: "document", capture: true, once: true, passive: true, missingTarget: "ignore",
-    preventDefault: true, stopPropagation: true, stopImmediatePropagation: true,
+    event: "click", target: "document", capture: true, once: false, passive: true, missingTarget: "ignore",
+    preventDefault: false, stopPropagation: false, stopImmediatePropagation: false,
   });
-  assert.ok(literalDescriptor.data?.equals(Hson.data.from({ step: 3 })));
+  assert.ok(literalDescriptor.plan?.equals(Hson.data.from([
+    ["@effect", "once"], ["@effect", "stopProp"], ["@effect", "preventDefault"], ["@effect", "stopImmediateProp"], ["step", "num", 3],
+  ])));
   const flagSource = (flags: string) => `<hson:event on:click ${flags} {local:run}>`;
   const defaults = parse_authored_event(flagSource("")).listener;
   assert.deepEqual(defaults, { event: "click", target: "element", capture: false, once: false, passive: null,
     missingTarget: "ignore", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false });
   for (const [flag, field, value] of [
-    ["once", "once", true], ["capture", "capture", true], ["passive", "passive", true],
-    ["preventDefault", "preventDefault", true], ["stopProp", "stopPropagation", true],
-    ["stopImmediateProp", "stopImmediatePropagation", true], ["document", "target", "document"], ["window", "target", "window"],
+    ["capture", "capture", true], ["passive", "passive", true],
+    ["document", "target", "document"], ["window", "target", "window"],
   ] as const) {
     assert.deepEqual(parse_authored_event(flagSource(flag)).listener, { ...defaults, [field]: value });
+    assert.throws(() => parse_authored_event(flagSource(`${flag} ${flag}`)), /Duplicate authored event header/);
+    assert.throws(() => parse_authored_event(flagSource(`${flag}="true"`)), /Invalid Event argument/);
+  }
+  for (const flag of ["once", "preventDefault", "stopProp", "stopImmediateProp"]) {
+    assert.deepEqual(parse_authored_event(flagSource(flag)).listener, defaults);
+    assert.deepEqual(parse_authored_event(flagSource(flag)).steps.map(({ step }) => step), [["@effect", flag]]);
     assert.throws(() => parse_authored_event(flagSource(`${flag} ${flag}`)), /Duplicate authored event header/);
     assert.throws(() => parse_authored_event(flagSource(`${flag}="true"`)), /Invalid Event argument/);
   }
@@ -803,7 +819,7 @@ async function native_event_cases() {
 
   // The current registry digest fences subjects and event argument plans together.
   const interactionSchema = interaction_schema_internal();
-  const interactionDigest = '743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d';
+  const interactionDigest = 'a2495c85138e47f7500e63e3bb35cb4893362011ceae2134c85f7e694ad2b5f9';
   assert.equal(hson_schema_digest(interactionSchema), interactionDigest);
   assert.equal(hson_schema_digest(Hson.schema.fromHson(interactionSchema.toHson())), interactionDigest);
   const obsoleteDigest = 'ec621c2e3d254641b24a07cbb9309f427605d5446dfdaeaab5fd9327025e68be';
@@ -1289,12 +1305,14 @@ function native_selector_cases(): void {
   for (const { selector, event, family } of authored_event_selectors()) {
     assert.equal(selectors.has(selector), false, selector);
     selectors.add(selector);
-    assert.equal(parse_authored_event(`<hson:event ${selector} {local:RUN}>`).listener.event, event);
+    const placement = NATIVE_LISTENER_TARGETS.find(target => native_placement_family(target) === family);
+    const header = placement === undefined ? selector : `${selector} ${placement}`;
+    assert.equal(parse_authored_event(`<hson:event ${header} {local:RUN}>`).listener.event, event);
     for (const [path, kind] of native_event_paths(family)) {
       const qualifier = native_event_scalar_qualifier(kind) ?? "data";
       const root = native_event_root(family);
       const argument = parse_authored_event(
-        `<hson:event ${selector} :value:${qualifier}=^{${root}.${path}} {local:RUN}>`,
+        `<hson:event ${header} :value:${qualifier}=^{${root}.${path}} {local:RUN}>`,
       ).args[0];
       assert.ok(argument?.operand.kind === "native", `${selector} / ${path}`);
       const plan = native_origin_rule(family) ? [[family], ["value", qualifier, ...argument.operand.lookup]]

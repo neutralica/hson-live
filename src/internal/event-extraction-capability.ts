@@ -1,4 +1,4 @@
-export const EVENT_EXTRACTION_CAPABILITIES = ["structured", "modifier", "transfer", "alias", "native-placement"] as const;
+export const EVENT_EXTRACTION_CAPABILITIES = ["structured", "modifier", "transfer", "alias", "native-placement", "predicate"] as const;
 export type EventExtractionCapability = typeof EVENT_EXTRACTION_CAPABILITIES[number];
 
 // A qualified deployment binds this constant into its immutable browser asset.

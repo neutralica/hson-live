@@ -1,6 +1,7 @@
 import { graft } from "../../dist/api/livetree/creation/graft.js";
 import { install_livetree_listener } from "../../dist/api/livetree/managers/listener-builder.js";
-import { parse_authored_event } from "../../dist/internal/authored-events.js";
+import { authored_event_args, parse_authored_event } from "../../dist/internal/authored-events.js";
+import { event_occurrence_policy, extract_event_arguments } from "../../dist/internal/event-argument-plan.js";
 import { resolve_related_listener_target } from "../../dist/internal/native-listener-placement.js";
 import { eventFingerprint } from "../../dist/api/livemap/closed/events-core.js";
 import { eventOwner } from "../../dist/api/livetree/closed/browser-events.js";
@@ -85,26 +86,33 @@ export async function ev03NativeListeners() {
   check(passive.default[1] === wheel(doc, true)[1], "Omission diverged from the engine's native default.");
   doc.removeEventListener("wheel", nativeDefault);
 
-  const listener = parse_authored_event('<hson:event on:click debounce="15" {local:RUN}>').listener;
   const aborted = new view.AbortController();
   aborted.abort();
   let delivered = 0, retired = 0, observation;
-  const invoke = (_, __, ___, capture) => capture(null, (_, live, observe) => {
-    delivered++;
-    observation = observe(() => retired++);
-  });
-  install_livetree_listener(tree, listener, invoke, { signal: aborted.signal });
+  const observe = (source, signal) => {
+    const { listener, args, family, bindings, steps } = parse_authored_event(source);
+    const unexpected = () => { throw new Error("Unexpected unresolved binding in the native lifetime witness."); };
+    const { eventArgs } = authored_event_args(args, unexpected, unexpected, () => {}, family, bindings, steps);
+    return install_livetree_listener(tree, listener, (event, _, __, capture, access) => {
+      const data = extract_event_arguments(eventArgs, event, access);
+      if (data !== null) capture(data, (_, live, observeRetirement) => {
+        delivered++;
+        observation = observeRetirement(() => retired++);
+      });
+    }, { signal, occurrence: event_occurrence_policy(eventArgs) });
+  };
+  const delayed = '<hson:event on:click once debounce="15" {local:RUN}>';
+  observe(delayed, aborted.signal);
   dispatch(host, "click", view);
   const queued = new view.AbortController();
   queued.signal.addEventListener("abort", event => event.stopImmediatePropagation());
-  install_livetree_listener(tree, listener, invoke, { signal: queued.signal });
+  observe(delayed, queued.signal);
   dispatch(host, "click", view);
   queued.abort();
   await wait(40);
-  check(delivered === 0, "Aborted listener dispatched queued work.");
+  check(delivered === 0, "Aborted listener dispatched a consumed registration’s queued work.");
   const pending = new view.AbortController();
-  const immediate = parse_authored_event("<hson:event on:click once {local:RUN}>").listener;
-  install_livetree_listener(tree, immediate, invoke, { signal: pending.signal });
+  observe("<hson:event on:click once {local:RUN}>", pending.signal);
   dispatch(host, "click", view);
   check(delivered === 1 && observation.canDeliver(), "Once did not retain the current observation.");
   pending.abort();
@@ -116,7 +124,7 @@ export async function ev03NativeListeners() {
   const token = {}, metrics = { listenerAdds: 0, listenerRemoves: 0 };
   const trackListener = parse_authored_event("<hson:event on:text:track:change textTracks once {host:RUN}>").listener;
   const spec = { id: "tracks", subject: { library: "page", path: [0] }, listener: trackListener, kind: "locus", key: "RUN",
-    eventArgs: emit_ordered_json(parse_ordered_json_text('[["text-tracks"]]')) };
+    eventArgs: emit_ordered_json(parse_ordered_json_text('[["text-tracks"],["@effect","once"]]')) };
   const legacyFingerprint = eventFingerprint({ ...spec, listener: {
     event: "change", target: "window", missingTarget: "throw", capture: true, once: false, passive: false,
     preventDefault: false, stopPropagation: true, stopImmediatePropagation: false,
@@ -154,7 +162,7 @@ export async function ev03NativeListeners() {
   check((await trackArrival)?.trusted === true, "The browser's native track addition did not reach the related target.");
 
   const boundCount = seen.length;
-  const oldViewport = tree.listen.event('<hson:event on:viewport:resize viewport debounce="15" :width:num=^{viewport.currentTarget.width} {local:RUN}>');
+  const oldViewport = tree.listen.event('<hson:event on:viewport:resize viewport :width:num=^{viewport.currentTarget.width} debounce="15" {local:RUN}>');
   dispatch(exactViewport, "resize", view);
   document.body.appendChild(host);
   dispatch(exactViewport, "resize", view);

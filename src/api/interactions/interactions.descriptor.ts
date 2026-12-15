@@ -60,6 +60,47 @@ export function interaction_addition(descriptor: InteractionDescriptor): (curren
   };
 }
 
+/** Lower imperative controls and explicitly recognized detached capture revisions. */
+export function migrate_unordered_interaction(descriptor: OrderedProjectedObject): OrderedProjectedObject {
+  const listener = descriptor.entries.find(([key]) => key === "listener")?.[1];
+  if (!is_ordered_projected_object(listener)) return descriptor;
+  const option = (name: string) => listener.entries.find(([key]) => key === name)?.[1];
+  const options = [
+    ["stopImmediatePropagation", "stopImmediateProp"], ["stopPropagation", "stopProp"], ["preventDefault", "preventDefault"],
+  ] as const;
+  const controls = new Set<string>(["once", ...options.map(([name]) => name)]);
+  if ([...controls].some(name => typeof option(name) !== "boolean")) throw new TypeError("Invalid canonical Event control.");
+  const once = option("once") === true;
+  const timing = option("timing");
+  const effects = options.filter(([name]) => option(name) === true)
+    .map(([, effect]) => ordered_projected_array(["@effect", effect]));
+  if (!once && timing === undefined && effects.length === 0) return descriptor;
+  const data = descriptor.entries.find(([key]) => key === "payload" || key === "args");
+  const existing = descriptor.entries.find(([key]) => key === "eventArgs");
+  const rows = existing === undefined ? [] : existing[1];
+  if (!Array.isArray(rows) || existing !== undefined && data !== undefined
+    || rows.some(row => Array.isArray(row) && typeof row[0] === "string" && ["@effect", "@time", "@when", "@data"].includes(row[0]))) {
+    throw new TypeError("Obsolete Event controls cannot accompany an ordered occurrence plan or combined operands.");
+  }
+  const hasOrigin = Array.isArray(rows[0]) && rows[0].length === 1;
+  if (once && timing === undefined) effects.push(ordered_projected_array(["@effect", "once"]));
+  const plan = [...rows.slice(0, Number(hasOrigin)), ...effects, ...rows.slice(Number(hasOrigin))];
+  if (data !== undefined) plan.push(ordered_projected_array(["@data", data[1]]));
+  if (timing !== undefined) {
+    if (!is_ordered_projected_object(timing)) throw new TypeError("Event timing must be an object.");
+    const { kind, milliseconds } = read_interaction_timing(Object.fromEntries(timing.entries));
+    plan.push(ordered_projected_array(["@time", kind, milliseconds]));
+    if (once) plan.push(ordered_projected_array(["@effect", "once"]));
+  }
+  const install = ordered_projected_object(listener.entries.filter(([name]) => name !== "timing")
+    .map(([name, value]) => [name, controls.has(name) ? false : value]));
+  return ordered_projected_object([
+    ...descriptor.entries.filter(field => field !== existing && field !== data)
+      .map(([name, value]) => [name, name === "listener" ? install : value] as const),
+    ["eventArgs", ordered_projected_array(plan)],
+  ]);
+}
+
 export function descriptor_to_value(descriptor: InteractionDescriptor): OrderedProjectedObject {
   const inputKey = descriptor.kind === "browser" ? "args" : "payload";
   const record = exact_record(descriptor, ["id", "subject", "listener", "kind", "key"], "interaction descriptor", [inputKey, "eventArgs", "eventOutcomes"]);
@@ -96,7 +137,7 @@ export function descriptor_to_value(descriptor: InteractionDescriptor): OrderedP
     read_event_outcomes(plan, descriptor.kind);
     fields.push(["eventOutcomes", plan]);
   }
-  const owned = ordered_projected_object(fields);
+  const owned = migrate_unordered_interaction(ordered_projected_object(fields));
   validate_descriptor_event_plan(owned);
   return owned;
 }

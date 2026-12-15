@@ -391,33 +391,82 @@ The related targets require successful native resolution. `textTracks` requires 
 
 Without the bare flag, `on:viewport:resize` continues to listen for Window resize and supports `^{viewport.currentTarget.innerWidth}`.
 
-Local Action contexts receive the applicable HSON subject. An immediate native invocation also receives its Event. A delayed invocation or an outcome receives only the subject. Document-owned local invocations identify their Library explicitly. Direct Action triggers use their existing registry context.
+Local Action contexts receive the applicable HSON subject. An untimed native invocation also receives its Event. A timed invocation or an outcome receives the subject and admitted Data. Document-owned local invocations identify their Library explicitly. Direct Action triggers use their existing registry context.
 
 ### 7.4 Native controls and lifetime
 
 Listener controls include `once`, `capture`, `passive`, `active`, `preventDefault`, `stopProp` and `stopImmediateProp`. `passive` supplies the native option true. `active` supplies false. The flags are mutually exclusive. Omission delegates to the browser’s default. Use `active` in existing source that relies on explicit non-passive behavior, including applicable root-level wheel or touch listeners that call `preventDefault`. Native cancellation additionally requires a cancelable occurrence. Existing canonical Boolean values retain their native meanings.
 
-Native controls run at their established synchronous dispatch point. Hosted completion does not reverse cancellation. A native `once` registration is consumed by delivery, not successful Action settlement. Reversible detach is not terminal destruction, and listener disposal does not retract an already-running Action.
+Occurrence steps run from left to right in every declaration. The selector,
+placement, `capture`, `passive` and `active` establish the native registration
+before any occurrence. A local binding is available to the steps on its right.
+Arguments still need explicit outgoing operands.
 
-Ambiguous placement rejects. A passive listener’s request to prevent the default has no effect in the browser.
+```hson
+<hson:event on:pointer:move
+  num:x=^{pointer.clientX}
+  when={^{x} IS -0}
+  :x:num=^{x}
+  {local:UPDATE_POSITION}
+>
+<hson:event on:key:down document
+  when={^{key.shiftKey} IS true}
+  when={^{key.code} IS "KeyK"}
+  once preventDefault
+  {local:OPEN_SEARCH}
+>
+```
+
+A condition reads one qualified native reference or earlier occurrence-local
+value. The right operand is a string, finite number, Boolean or null literal.
+Comparison uses Query's exact scalar equality, including the distinction between
+`0` and `-0`. Conditions short-circuit on mismatch or optional absence.
+An invalid receiver, a required missing value, or an incompatible read reports
+qualification failure. Earlier controls remain in force in each case.
+
+`once` consumes the registration at the step where it appears. Before a
+condition it consumes the first eligible occurrence. After a condition it
+consumes the first matching occurrence even if a later capture fails.
+Cancellation and propagation controls act synchronously when reached.
+A passive listener’s request to prevent the default has no effect.
 
 ### 7.5 Timing attributes
 
-Use one timing attribute in the primary header. Durations are positive whole milliseconds, up to 2,147,483,647.
+Use one timing attribute after conditions, native controls, bindings and
+arguments. Durations are positive whole milliseconds up to 2,147,483,647.
 
 ```hson
-<hson:event on:input debounce="250"
+<hson:event on:input
   :value:str=^{input.target.value}
+  debounce="250" once
   {host:SEARCH}
 >
-<hson:event on:pointer:move throttle="16"
+<hson:event on:pointer:move
   :x:num=^{pointer.clientX}
   :y:num=^{pointer.clientY}
+  throttle="16"
   {local:UPDATE_POSITION}
 >
 ```
 
-Debounce sends the latest valid captured arguments when the quiet period elapses. Throttle sends the leading occurrence and suppresses subsequent occurrences during its interval. Each attachment owns its own state. Listener modifiers run during native delivery, and the operands for a selected occurrence are read synchronously. With timing and `once`, the selected dispatch consumes the listener before the Action can reenter. Teardown cancels deferred work. Suppression creates no Action invocation or outcomes. Authority-side rate limits remain the application's responsibility.
+Both timing operators receive a complete immutable capture. Only `once` and
+Action invocation can follow timing. Timed Actions receive captured arguments
+without native Event access, including leading throttle invocations.
+
+Debounce selects the latest valid capture when the quiet period elapses.
+Throttle selects a leading capture and suppresses dispatches during its interval.
+The synchronous prefix still runs on each eligible native arrival. A `once`
+before debounce reserves the first qualifying occurrence. After debounce it
+reserves the first selected dispatch. Every realized registration owns its
+timing state. Replacement, release and retirement cancel its pending work.
+Suppression produces no Action invocation or outcomes.
+
+Existing declarations must move capture and native controls ahead of timing.
+Put `once` after timing to retain selected-dispatch consumption. Imperative
+descriptor construction lowers its existing listener options to the equivalent
+ordered steps. Canonical receiving uses the registered ordered format. Known
+detached snapshots are migrated on restoration, preserving exact application
+Data.
 
 ### 7.6 Informational Document Events
 
@@ -437,9 +486,9 @@ const map = hsonLiveMap.create({
   page: {
     document: "<hson-part at=ui/readout/>",
     events: {
-      move: `<hson:event on:pointer:move window passive throttle="16"
+      move: `<hson:event on:pointer:move window passive
         :x:num=^{pointer.clientX}
-        :y:num=^{pointer.clientY}
+        :y:num=^{pointer.clientY} throttle="16"
       >`
     }
   }

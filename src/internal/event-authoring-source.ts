@@ -9,7 +9,7 @@ export type EventRange = Readonly<{ start: number; end: number }>;
 export type EventSourceRole =
   | "head" | "structural" | "declarationClose" | "selectorDomain" | "selectorName" | "destinationDomain" | "action" | "actionDelimiter"
   | "option" | "outcomeName" | "argument" | "qualifier" | "assignment" | "separator"
-  | "nativeRoot" | "nativeProperty" | "operation" | "field"
+  | "predicateOperator" | "nativeRoot" | "nativeProperty" | "operation" | "field"
   | "localSigil" | "incomingSigil" | "referenceRoot" | "referencePath" | "referencePunctuation" | "referenceSeparator" | "referenceIndex" | "referenceOptional"
   | "dataPunctuation" | "dataMember" | "dataValue" | "string" | "quote" | "escape" | "number" | "boolean" | "comment";
 export type EventSourceSpan = EventRange & Readonly<{ role: EventSourceRole }>;
@@ -22,6 +22,7 @@ type Operand = EventRange & Readonly<{
   nested?: true;
   bounded: boolean;
   outcome: boolean;
+  predicate?: true;
   outcomePhase?: AuthoredEventOutcomeName;
 }>;
 type OperationSource = Readonly<{ methodEnd: number; field?: EventRange; complete: boolean }>;
@@ -41,6 +42,7 @@ export type EventCompletionSlot =
   | Readonly<{ kind: "header"; range: EventRange; item?: Header; missingClose?: true; outcome?: boolean }>
   | Readonly<{ kind: "action"; range: EventRange; closed: boolean; localOnly: boolean }>
   | Readonly<{ kind: "outcome"; range: EventRange; names: readonly AuthoredEventOutcomeName[]; missingClose: boolean }>
+  | Readonly<{ kind: "predicate"; range: EventRange; part: "operator" | "literal" }>
   | Readonly<{ kind: "operand"; range: EventRange; operand: Operand; reference?: ReferenceSlot }>;
 
 export type EventAuthoringObservation = Readonly<{
@@ -51,6 +53,7 @@ export type EventAuthoringObservation = Readonly<{
   arguments: readonly Header[];
   locals: readonly Header[];
   timing: readonly Header[];
+  conditions: readonly Header[];
   family?: NativeEventFamily;
   primaryActionDomain?: "host" | "local";
   dataRanges: readonly EventRange[];
@@ -65,6 +68,7 @@ export class EventAuthoringObserver {
   private readonly spans: EventSourceSpan[] = [];
   private readonly headers: Header[] = [];
   private readonly operands: Operand[] = [];
+  private readonly predicateSlots: Array<Extract<EventCompletionSlot, { kind: "predicate" }>> = [];
   private readonly comments: EventRange[] = [];
   private readonly headerGaps: Array<EventRange & { outcome: boolean }> = [];
   private headRange: EventRange | undefined;
@@ -115,7 +119,7 @@ export class EventAuthoringObserver {
     const end = start + raw.length;
     this.headers.push({ start, end, raw, valued, argument, assignment, outcome, local });
     const domain = !valued ? event_destination_domain(raw) : undefined;
-    if (!outcome && (raw === "debounce" || raw === "throttle" || !valued && AUTHORED_EVENT_FLAGS.has(raw))) {
+    if (!outcome && (raw === "when" || raw === "debounce" || raw === "throttle" || !valued && AUTHORED_EVENT_FLAGS.has(raw))) {
       this.role("option", start, end);
     }
     else if (!outcome && (valued ? raw === "on" : raw.startsWith("on:"))) {
@@ -178,8 +182,12 @@ export class EventAuthoringObserver {
   }
 
   public operand(qualifier: EventArgumentQualifier, form: Operand["form"], start: number, end: number,
-    bounded: boolean, closed?: boolean, nested?: true): void {
-    this.operands.push({ qualifier, form, start, end, bounded, closed, nested, outcome: this.inOutcome, outcomePhase: this.outcomePhase });
+    bounded: boolean, closed?: boolean, nested?: true, predicate?: true): void {
+    this.operands.push({ qualifier, form, start, end, bounded, closed, nested, predicate, outcome: this.inOutcome, outcomePhase: this.outcomePhase });
+  }
+
+  public predicate(part: "operator" | "literal", start: number, end: number): void {
+    this.predicateSlots.push({ kind: "predicate", part, range: { start, end } });
   }
 
   public finish(): EventAuthoringObservation {
@@ -236,8 +244,10 @@ export class EventAuthoringObserver {
         slot = { kind: "operand", range: operand, operand, reference };
       }
     }
+    if (editable) slot = this.predicateSlots.find(({ range }) => range.start <= cursor && cursor <= range.end) ?? slot;
+    const conditions = this.headers.filter(header => !header.outcome && header.raw === "when");
     const timing = this.headers.filter(header => !header.outcome && header.valued && (header.raw === "debounce" || header.raw === "throttle"));
-    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, locals: this.headers.filter(header => header.local), timing, family, slot,
+    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, locals: this.headers.filter(header => header.local), timing, conditions, family, slot,
       ...(this.primaryActionDomain !== undefined ? { primaryActionDomain: this.primaryActionDomain } : {}),
       dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }

@@ -5,7 +5,7 @@ import { Hson, activate_interactions, add_interaction, bind_locus_http, hsonLive
 import { activate_document_interactions_internal, type DispatchHostedEvent } from "../src/api/interactions/interactions.ts";
 import { project_authority_interaction_state_internal } from "../src/api/interactions/interactions.projection.ts";
 import { decode_ignition } from "../src/api/continuation/hosted-ignition.ts";
-import { assert_full_hosted_registry, registry_from_entries } from "../src/api/livemap/livemap.hosted.ts";
+import { assert_full_hosted_registry, decode_hosted_root, registry_from_entries } from "../src/api/livemap/livemap.hosted.ts";
 import { install_libraries_snapshot } from "../src/api/livemap/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { deliver_hosted_document } from "../src/api/ssr/hosted-delivery.ts";
@@ -13,6 +13,7 @@ import { hson_schema_state } from "../src/internal/hson-schema/compiled-handle.t
 import { qualify_builtin_schema } from "../src/internal/hson-schema/qualified-definition.ts";
 import { INTERACTION_RESERVED_LIBRARY_KEY } from "../src/internal/interaction-storage.ts";
 import { DOCUMENT_CLICK_LISTENER } from "../src/internal/listener-config.ts";
+import { hson_data_from_value } from "../src/api/data/hson-data.ts";
 import { projected_value_from_hson_node } from "../src/core/projected-value-graph.ts";
 import { FakeElement, install_fake_document } from "./helpers/fake-document.mts";
 import { client_projection_map } from "./helpers/client-projection.mts";
@@ -289,8 +290,18 @@ test("the pre-EV03 Boolean passive policies survive detached Library and Locus r
   assert.equal(prior.libs.registry.libraries.at(-1)?.schemaDigest, "743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d");
   assert.throws(() => assert_full_hosted_registry(prior.libs.registry.libraries), /required canonical interaction binding/);
   const installed = install_libraries_snapshot(prior.libs).map.capture();
-  const expected = prior.libs.libraries.at(-1)?.root;
-  assert.deepEqual(installed.libraries.at(-1)?.root, expected);
+  const expected = installed.libraries.at(-1)!.root;
+  const payload = hson_data_from_value(projected_value_from_hson_node(decode_hosted_root(expected)));
+  const descriptors = new Map(payload.entries()).get("descriptors")!.items()!;
+  assert.deepEqual(descriptors.map(descriptor => {
+    const fields = new Map(descriptor.entries());
+    const listener = new Map(fields.get("listener")!.entries());
+    return [fields.get("key")!.scalar(), listener.get("passive")!.scalar(), listener.get("preventDefault")!.scalar(),
+      fields.get("eventArgs")?.materialize()];
+  }), [
+    ["ACTIVE", false, false, [["@effect", "preventDefault"]]],
+    ["PASSIVE", true, false, undefined],
+  ]);
   assert_full_hosted_registry(installed.registry.libraries);
   const locus = hsonLiveMap.locus.create({ page: { document: "<button/>", access: "shared" } }, { restore: prior });
   t.after(() => locus.dispose());

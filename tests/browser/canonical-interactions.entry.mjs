@@ -11,3 +11,4 @@ export { checkDocumentEventLifetimes, checkDocumentEventRecovery, checkReentrant
 export { checkAuthoredEventTiming } from "./event-timing.mjs";
 export { checkStandardEventCoverage } from "./native-event-coverage.mjs";
 export { ev03NativeListeners } from "./ev03-native-listeners.mjs";
+export { checkOrderedOccurrences } from "./ev03-ordered-occurrences.mjs";

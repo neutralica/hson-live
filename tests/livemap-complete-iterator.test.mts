@@ -336,7 +336,7 @@ test("filtered captures cannot force a managed graph or unrelated Event renewal"
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:take event:shown event:hidden/> <span "^{item.label}"/>/>/>',
       events: {
         take: '<hson:event on:click once {host:TAKE} ok :secret:str=^{item.hidden} {local:REACT}>',
-        shown: '<hson:event on:click debounce="40" :shown:str=^{item.shown} {host:SHOW}>',
+        shown: '<hson:event on:click :shown:str=^{item.shown} debounce="40" {host:SHOW}>',
         hidden: '<hson:event on:click :secret:str=^{item.hidden} {local:HIDDEN}>',
       },
     } } },

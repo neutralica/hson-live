@@ -687,7 +687,7 @@ await check("an outcome result is scoped to success and raw settlement details a
   assert.throws(() => Hson.event`<hson:event on:click {local:A} fail :x:str=^{settlement.error} {local:B}>`,
     /settlement binding exposes only status/);
   assert.throws(() => Hson.event`<hson:event on:click {local:A} ok :x:str="prefix ^{result.message}" {local:B}>`,
-    /contextual outcome reference must occupy the whole argument/);
+    /contextual outcome reference requires a whole value position/);
   assert.throws(() => Hson.event`<hson:event on:click {local:A} unk {local:B}>`,
     /unk Event outcome requires a hosted primary Action/);
 });
@@ -768,8 +768,8 @@ await check("authored click binds exact Data, native options and the receiving s
     let callbackCalls = 0;
     const ordinary = pending.onClick(function standaloneCallback() { callbackCalls++; });
     assert.deepEqual(element.registrations.map(({ options }) => options), [
-      { capture: false, once: true, passive: false },
-      { capture: false, once: false, passive: false },
+      { capture: false, once: false },
+      { capture: false, once: false },
       { capture: true, once: true, passive: true },
     ]);
     const first = new FlowEvent("click");
@@ -1040,23 +1040,28 @@ await check("reentrant native add cannot publish stale authored once ownership",
       element.dispatch("click", early);
       assert.equal(early.stopCalls, 0);
     };
-    assert.throws(() => tree.listen.event(declaration), /once listener was consumed during native installation/);
-    assert.equal(ownerCount(), 0);
-    assert.equal(element.listeners.has("click"), false);
-    assert.equal(calls, 0);
-
-    const repeated = tree.listen.event(declaration.replace("once ", ""));
+    const earlyOnce = tree.listen.event(declaration);
     assert.equal(ownerCount(), 1);
     assert.equal(calls, 0);
     element.dispatch("click", new FlowEvent("click"));
+    element.dispatch("click", new FlowEvent("click"));
+    earlyOnce.off();
     assert.equal(calls, 1);
+    assert.equal(ownerCount(), 0);
+    assert.equal(element.listeners.has("click"), false);
+
+    const repeated = tree.listen.event(declaration.replace("once ", ""));
+    assert.equal(ownerCount(), 1);
+    assert.equal(calls, 1);
+    element.dispatch("click", new FlowEvent("click"));
+    assert.equal(calls, 2);
     repeated.off();
     element.addEventListener = add;
     const once = tree.listen.event(declaration);
     element.dispatch("click", new FlowEvent("click"));
     element.dispatch("click", new FlowEvent("click"));
     once.off(); once.off();
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
     assert.equal(ownerCount(), 0);
     assert.equal(element.listeners.has("click"), false);
   } finally { element.addEventListener = add; tree.remove(); }

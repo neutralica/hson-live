@@ -6,7 +6,7 @@ export {DOCUMENT_DEFINITION,INTERACTION_DEFINITION,programDigest};
 
 const definitions=[DOCUMENT_DEFINITION,INTERACTION_DEFINITION];
 const builtinHashes=["964ab3cfc1af07e4b978994b55f2b8fea5ac0525876fede1affbee53d6657c9f",
-  "b4df793947214d7f842737abbe8ffc09ea647c4cdc3606ae48904d2343294ab4"];
+  "74b8f3afd0d7b2b8eede648df90109b9003d7bb02d7d2e70baa0d911f7d18e34"];
 const cached=[];
 // expectedDefinition belongs to the locally accepted grant. A custom pin must be
 // derived independently of this message. A fresh receiver may have no such pin.

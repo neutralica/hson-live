@@ -635,7 +635,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
         if (body.kind === "informational") {
           informationalEventLiterals.add(literal);
           const fail = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, "Document Event declaration");
-          authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {}, body.family, body.bindings);
+          authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {}, body.family, body.bindings, body.steps);
           // The receiver qualifies this declaration. There is no Action contract to inspect.
           return "opaque";
         }

@@ -221,3 +221,28 @@ test("Event completion follows contextual paths, earlier locals and bounded nati
   assert.ok(labels('<hson:event on:clipboard:paste :value:str=^{clipboard:getD|} {local:RUN}>').includes("clipboard:getData"));
   assert.ok(!labels('<hson:event on:clipboard:copy :value:str=| {local:RUN}>').includes("clipboard:getData"));
 });
+
+test("ordered Event conditions validate their source and canonical boundaries", () => {
+  const source = '<hson:event on:click data:row={<present "value">} :value:str=^{row.required} preventDefault {local:RUN}>';
+  const descriptor = authored_interaction_descriptor(source, subject, "test");
+  const plan = read_event_argument_plan("click", hson_data_value(descriptor.eventArgs!));
+  const event = new Event("click", { cancelable: true });
+  assert.throws(() => extract_event_arguments(plan, event), /required qualified value/);
+  assert.equal(event.defaultPrevented, false);
+
+  assert.throws(() => parse_authored_event('<hson:event on:click when={^{x} IS 0} num:x="0" {local:RUN}>'), /earlier declaration/);
+  assert.throws(() => parse_authored_event('<hson:event on:click when={%{x} IS 0} {local:RUN}>'), /explicit/);
+  assert.throws(() => parse_authored_event('<hson:event on:click when={^{click.clientX} IS 1+1} {local:RUN}>'), /scalar|finite number/);
+  assert.throws(() => parse_authored_event('<hson:event on:click debounce="5" :value:num=^{click.clientX} {local:RUN}>'), /before timing/);
+  const conditional = read_event_argument_plan("keydown", [["@when", true, "key", "shiftKey"], ["@time", "debounce", 10], ["@effect", "once"]]);
+  assert.equal(conditional.length, 3);
+  assert.throws(() => read_event_argument_plan("keydown", [["@when", true, "key", "shiftKey"]], []), /predicate/);
+  assert.throws(() => read_event_argument_plan("keydown", [["@time", "debounce", 10], ["@when", true, "key", "shiftKey"]]), /follow canonical Event timing/);
+
+  const completion = '<hson:event on:key:down when={^{key.sh} IS true} {local:GO}>';
+  assert.ok(complete_authored_event(completion, completion.indexOf("sh}") + 2).some(edit => edit.candidate.label === "key.shiftKey"));
+  const afterTiming = '<hson:event on:key:down debounce="10"  {local:GO}>';
+  const edits = complete_authored_event(afterTiming, afterTiming.indexOf("  ") + 1);
+  assert.ok(edits.some(edit => edit.candidate.label === "once"));
+  assert.ok(edits.every(edit => !["when", "preventDefault", ":name:type=value"].includes(edit.candidate.label)));
+});

@@ -14,6 +14,7 @@
       bind_locus_http,
       continue_hosted_document,
       checkAuthoredEventTiming,
+      checkOrderedOccurrences,
       checkStandardEventCoverage,
       ev03NativeListeners,
       checkDocumentEventLifetimes,
@@ -121,6 +122,7 @@
     try {
       await checkAuthoredListenerOptions();
       await checkAuthoredEventTiming();
+      await checkOrderedOccurrences();
       await checkStandaloneActions();
       await checkCrossRootActionOwner();
       checkStandaloneNativeLifecycle();
@@ -207,7 +209,10 @@
         (map ?? root).actions.define("run", action);
         const activate = () => hsonLiveTree.attach(map.doc.must("page"), { adopt: doc.documentElement, interactions: { onFailure: failure => failures.push(failure.cause) } });
         const install = flags => {
-          if (canonical) replace_interaction(map, { ...descriptor(map), listener: descriptor(compose(flags)).listener });
+          if (canonical) {
+            const current = descriptor(map), next = descriptor(compose(flags));
+            replace_interaction(map, { ...next, id: current.id, subject: current.subject });
+          }
           else { subscription?.off(); subscription = subject.listen.event(source(flags)); }
         };
         const fire = (target = button, cancelable = true) => {
@@ -1529,13 +1534,10 @@
         check(order.splice(0).join() === "capture,first,last,bubble", "Native once disturbed the remaining listeners.");
 
         button.addEventListener = function (...args) { add.apply(this, args); click(); };
-        let earlyFailure;
-        try { subject.listen.event(declaration); } catch (cause) { earlyFailure = cause; }
-        button.addEventListener = add;
-        check(/consumed during native installation/.test(earlyFailure?.message)
-          && order.splice(0).join() === "capture,first,last,bubble",
-          "Reentrant native add invoked or applied modifiers for an unpublished action.");
         const retry = subject.listen.event(declaration);
+        button.addEventListener = add;
+        check(order.splice(0).join() === "capture,first,last,bubble",
+          "Reentrant native add invoked or applied modifiers for an unpublished action.");
         click();
         check(order.splice(0).join() === "capture,first,last,action", "Reentrant add left a stale action or changed peer order.");
         retry.off();

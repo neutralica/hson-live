@@ -8,6 +8,7 @@ import { assert_mutation_publication_available } from "../lifecycle/mutation-pub
 
 import { ListenerBuilder, ListenOpts, MissingPolicy, ListenerSub, ElemMap } from "../../../types/listen.types.js";
 import type { InteractionListener, InteractionTiming } from "../../../types/interaction.descriptor.types.js";
+import type { EventOccurrenceAccess, EventOccurrencePolicy } from "../../../internal/event-argument-plan.js";
 import { make_event_timing } from "../../../internal/event-timing.js";
 import type { LiveTree } from "../livetree.js";
 import { assert_livetree_node_active, is_livetree_node_disposed } from "../livetree-state.js";
@@ -61,7 +62,7 @@ export type ObserveListenerRetirement = (onRetire: () => void) => Readonly<{
 type InvokeCaptured<T> = (capture: T, event: Event | undefined, observeRetirement: ObserveListenerRetirement) => void;
 export type DispatchCapturedEvent = <T>(capture: T, invoke: InvokeCaptured<T>) => void;
 type ListenerInvocation = (event: Event, consumeOnce: () => void, observeRetirement: ObserveListenerRetirement,
-  dispatchCaptured: DispatchCapturedEvent) => void;
+  dispatchCaptured: DispatchCapturedEvent, access: EventOccurrenceAccess) => void;
 
 type RegistrationConfig = Readonly<{
   opts: Readonly<Omit<ListenOpts, "passive" | "target"> & Partial<Pick<InteractionListener, "passive" | "target">>>;
@@ -77,6 +78,7 @@ type RegistrationConfig = Readonly<{
   canInvokeDeferred?: () => boolean;
   canObserve?: () => boolean;
   timing?: InteractionTiming;
+  occurrence?: EventOccurrencePolicy;
   matchesOccurrence?: (event: Event) => boolean;
   signal?: AbortSignal;
   onInstalledTarget?: (target: EventTarget) => void;
@@ -223,7 +225,7 @@ function addWithOff(
   target: EventTarget,
   type: string,
   handler: (event: Event, consumeOnce: () => void, observeRetirement: ObserveListenerRetirement,
-    dispatchCaptured: DispatchCapturedEvent | undefined) => void,
+    dispatchCaptured: DispatchCapturedEvent | undefined, access: EventOccurrenceAccess) => void,
   opts: AddEventListenerOptions,
   owner: LifecycleOwner,
   tree: NativeListenerSubject,
@@ -232,10 +234,12 @@ function addWithOff(
   config: RegistrationConfig,
 ): (() => void) | undefined {
   const { actionOwner, canInvoke, canInvokeDeferred, canObserve = canInvoke, isCurrent, onNativeOnce, onRollbackIncomplete } = config;
-  const timing = config.timing === undefined ? undefined : make_event_timing(config.timing);
+  const ordered = config.occurrence;
+  const policy = ordered?.timing ?? config.timing;
+  const timing = policy === undefined ? undefined : make_event_timing(policy);
   const signal = opts.signal;
   const aborted = () => signal?.aborted === true;
-  const gated = timing !== undefined || canInvoke !== undefined || config.matchesOccurrence !== undefined;
+  const gated = ordered !== undefined || timing !== undefined || canInvoke !== undefined || config.matchesOccurrence !== undefined;
   const runtime = is_document_listener_binding(tree) || is_mounted_element(tree) ? tree.runtime : runtime_for_tree(tree);
   const additionalOwner = actionOwner === owner ? undefined : actionOwner;
   const bindingListeners = "kind" in owner ? owner.listeners : undefined;
@@ -256,8 +260,9 @@ function addWithOff(
   let released = false;
   let consumed = false;
   let dispatching = false;
+  let dispatches = 0;
   let nativeOptions = opts;
-  const once = !!config.opts.once;
+  const once = ordered === undefined ? !!config.opts.once : ordered.once !== undefined;
   const consumeOnce = () => {
     if (!once || consumed) return;
     consumed = true;
@@ -278,7 +283,7 @@ function addWithOff(
       },
       finish() {
         if (!observations.delete(onRetire)) return false;
-        const ending = consumed && observations.size === 0 && !dispatching;
+        const ending = consumed && observations.size === 0 && dispatches === 0 && timing?.pending() !== true;
         if (ending) nativeRelease.remove();
         try { return !aborted() && canObserve?.() !== false && !nativeRelease.retired; }
         finally { if (ending) off(); }
@@ -287,50 +292,63 @@ function addWithOff(
   };
   const finishDispatch = (installing: boolean) => {
     dispatching = false;
-    if (consumed && !installing) {
-      if (observations.size !== 0) nativeRelease.remove();
-      // Native removal may reenter off() and clear the pending delivery.
-      if (observations.size === 0) off();
-    }
+    if (--dispatches !== 0 || !consumed || installing) return;
+    if (observations.size !== 0 || timing?.pending() === true) nativeRelease.remove();
+    // Native removal may reenter off() and clear the pending delivery.
+    if (observations.size === 0 && timing?.pending() !== true) off();
   };
-  // This function is outside the native callback. A scheduled capture keeps
-  // no closure from that callback, which owns the browser Event.
+  // Scheduled work owns the immutable capture and a registration callback.
+  // Neither comes from a closure that can see the Event.
   const invokeDeferred = <T>({ capture, invoke }: Readonly<{ capture: T; invoke: InvokeCaptured<T> }>) => {
+    dispatches++;
     try {
-      if (aborted() || consumed || dispatching || removing || nativeRelease.retired || nativeRelease.detached || isCurrent?.() === false
+      const reserved = ordered?.once === "prefix";
+      if (aborted() || !reserved && consumed || dispatches > 1 || removing || nativeRelease.retired
+        || !reserved && nativeRelease.detached || isCurrent?.() === false
         || canInvokeDeferred?.() === false || canInvoke?.() === false || nativeRelease.retired) return;
       dispatching = once;
-      try {
-        consumeOnce();
-        invoke(capture, undefined, observeRetirement);
-      } finally { finishDispatch(false); }
+      consumeOnce();
+      invoke(capture, undefined, observeRetirement);
     } catch (cause) { report_livetree_runtime_failure("Deferred Event dispatch failed.", cause); }
+    finally {
+      try { finishDispatch(false); }
+      catch (cause) { report_livetree_runtime_failure("Deferred Event listener cleanup failed.", cause); }
+    }
   };
   const dispatch: EventListener = (event) => {
     const installing = installation !== "finished";
     if (aborted() || consumed || dispatching || removing || nativeRelease.detached
       || installation === "restoring" || gated && installing) return;
-    // Debounce still admits a newer native occurrence during capture.
-    dispatching = once && config.timing?.kind !== "debounce";
+    dispatches++;
+    const arrived = ordered === undefined ? undefined : timing?.begin(true);
+    dispatching = ordered === undefined && once && policy?.kind !== "debounce";
     try {
       if (canInvoke?.() === false || config.matchesOccurrence?.(event) === false) return;
-      // Native once is reserved before ordinary user code. Timed listeners
-      // consume only after selecting a valid occurrence.
-      if (timing === undefined && (!gated || onNativeOnce === undefined)) consumeOnce();
+      if (ordered === undefined && timing === undefined && (!gated || onNativeOnce === undefined)) consumeOnce();
       if (nativeRelease.retired || (installing && actionOwner !== undefined)) return;
-      const occurrence = timing?.begin();
+      let reserved = false;
+      const live = () => !nativeRelease.retired && !aborted() && !removing && !nativeRelease.detached && (!consumed || reserved);
+      const current = () => live() && isCurrent?.() !== false && live();
+      if (ordered !== undefined && !current()) return;
+      const reserve = () => {
+        if (!current()) return;
+        reserved = true;
+        consumeOnce();
+      };
+      const occurrence = arrived ?? timing?.begin();
       const dispatchCaptured: DispatchCapturedEvent | undefined = timing !== undefined && occurrence === undefined
         ? undefined
         : (capture, invoke) => {
-          if (nativeRelease.retired) return;
+          if (ordered === undefined ? nativeRelease.retired : !current()) return;
           if (timing !== undefined && occurrence !== undefined) {
-            if (removing || nativeRelease.detached || isCurrent?.() === false || canInvoke?.() === false || nativeRelease.retired) return;
+            if (removing || nativeRelease.detached || isCurrent?.() === false || canInvoke?.() === false
+              || nativeRelease.retired || ordered !== undefined && !current()) return;
             if (!timing.select(occurrence, { capture, invoke }, invokeDeferred)) return;
           }
-          consumeOnce();
-          invoke(capture, event, observeRetirement);
+          if (ordered === undefined || ordered.once === "selected") consumeOnce();
+          invoke(capture, ordered?.timing === undefined ? event : undefined, observeRetirement);
         };
-      handler(event, consumeOnce, observeRetirement, dispatchCaptured);
+      handler(event, consumeOnce, observeRetirement, dispatchCaptured, { current, consume: reserve });
     } finally { finishDispatch(installing); }
   };
   const nativeHandler = gated && "kind" in owner && owner.scopeNativeDispatch !== undefined
@@ -482,7 +500,7 @@ export function _listeners_debug_hard_reset(): void {
 /** Authored and canonical listeners use the same normalized native registration. @internal */
 export function install_livetree_listener(
   tree: NativeListenerSubject, listener: InteractionListener, handler: ListenerInvocation,
-  { actionOwner, owningListeners, onNativeOnce, isCurrent, canInvoke, canInvokeDeferred, canObserve, onRollbackIncomplete, matchesOccurrence, signal, onInstalledTarget }: {
+  { actionOwner, owningListeners, onNativeOnce, isCurrent, canInvoke, canInvokeDeferred, canObserve, onRollbackIncomplete, matchesOccurrence, signal, onInstalledTarget, occurrence }: {
     actionOwner?: LifecycleOwner;
     owningListeners?: Set<() => void>;
     onNativeOnce?: () => void;
@@ -494,6 +512,7 @@ export function install_livetree_listener(
     matchesOccurrence?: (event: Event) => boolean;
     signal?: AbortSignal;
     onInstalledTarget?: (target: EventTarget) => void;
+    occurrence?: EventOccurrencePolicy;
   } = {},
 ): ListenerSubscription {
   assert_listener_subject(tree);
@@ -513,6 +532,7 @@ export function install_livetree_listener(
     canObserve,
     matchesOccurrence,
     timing: listener.timing,
+    occurrence,
     signal,
     onInstalledTarget,
   }, owningListeners);
@@ -522,12 +542,12 @@ function attachListener(
   tree: NativeListenerSubject, type: string, handler: ListenerInvocation, config: RegistrationConfig, owningListeners?: Set<() => void>,
 ): ListenerSubscription {
   const wrapped = (event: Event, consumeOnce: () => void, observeRetirement: ObserveListenerRetirement,
-    dispatchCaptured: DispatchCapturedEvent | undefined) => {
+    dispatchCaptured: DispatchCapturedEvent | undefined, access: EventOccurrenceAccess) => {
     if (config.isCurrent?.() === false) return;
     if (config.stopImmediatePropagation) event.stopImmediatePropagation();
     if (config.stopPropagation) event.stopPropagation();
     if (config.preventDefault) event.preventDefault();
-    if (dispatchCaptured !== undefined) handler(event, consumeOnce, observeRetirement, dispatchCaptured);
+    if (dispatchCaptured !== undefined) handler(event, consumeOnce, observeRetirement, dispatchCaptured, access);
   };
 
   // The private dependent signal receives abort even if a source listener
@@ -552,7 +572,7 @@ function attachListener(
   // Remove its exact registration after invoking, with reentry fenced before the call.
   const options: AddEventListenerOptions = Object.freeze({
     capture: !!config.opts.capture,
-    once: config.matchesOccurrence === undefined && config.canInvoke === undefined && config.timing === undefined && !!config.opts.once,
+    once: config.occurrence === undefined && config.matchesOccurrence === undefined && config.canInvoke === undefined && config.timing === undefined && !!config.opts.once,
     ...(config.opts.passive === null ? {} : { passive: !!config.opts.passive }),
     ...(signal === undefined ? {} : { signal }),
   });
@@ -561,9 +581,15 @@ function attachListener(
 
   try {
     for (const target of targets) {
-      const currentTarget = () => resolve_livetree_listener_targets_internal(tree, config.opts.target)[0] === target;
-      const guarded = is_related_listener_target(config.opts.target) ? {
+      const currentTarget = () => {
+        try { return resolve_livetree_listener_targets_internal(tree, config.opts.target)[0] === target; }
+        catch { return false; } // The attachment can temporarily lack a current realization.
+      };
+      const guardTarget = is_related_listener_target(config.opts.target) || config.occurrence !== undefined
+        && (config.opts.target === "document" || config.opts.target === "window");
+      const guarded = guardTarget ? {
         ...config,
+        isCurrent: () => currentTarget() && config.isCurrent?.() !== false,
         matchesOccurrence: (event: Event) => currentTarget() && config.matchesOccurrence?.(event) !== false,
         canInvokeDeferred: () => currentTarget() && config.canInvokeDeferred?.() !== false,
         canObserve: () => currentTarget() && (config.canObserve ?? config.canInvoke)?.() !== false,

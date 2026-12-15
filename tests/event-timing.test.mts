@@ -157,7 +157,11 @@ test("closed timed descriptors retain their portable option order and deferred d
   const malformed = [...term];
   malformed[7] = [0, 0];
   assert.throws(() => decodeEvent(malformed), /integer duration/);
-  const cut = admitEventCut([restored], { disclose: true, document: "page" }, undefined, {});
+  const grant = { disclose: true, document: "page" };
+  assert.throws(() => admitEventCut([restored], grant, undefined, {}), /Obsolete canonical Event controls/);
+  const ordered = { ...spec, listener: { ...baseListener, target: "document" },
+    eventArgs: '[["@effect","preventDefault"],["@time","debounce",10]]' };
+  const cut = admitEventCut([decodeEvent(encodeEvent(ordered))], grant, undefined, {});
   const calls: string[] = [];
   const owner = eventOwner({ verify() {} }, () => true, (name: string) => calls.push(name),
     { listenerAdds: 0, listenerRemoves: 0 }, (cause: unknown) => { throw cause; });
@@ -175,4 +179,40 @@ test("closed timed descriptors retain their portable option order and deferred d
   owner.release();
   advance(20);
   assert.deepEqual(calls, ["RUN"]);
+});
+
+test("economical Event reorder failures can restore continuing registrations and pending captures", t => {
+  const advance = withClock(t);
+  const original = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const target = new EventTarget();
+  Object.defineProperty(globalThis, "document", { configurable: true, value: target });
+  t.after(() => {
+    if (original === undefined) Reflect.deleteProperty(globalThis, "document");
+    else Object.defineProperty(globalThis, "document", original);
+  });
+  const listener = { ...DOCUMENT_CLICK_LISTENER, target: "document" };
+  const make = (name: string) => ({ id: name, key: name, kind: "locus", listener,
+    subject: { kind: "document", library: "page" }, eventArgs: '[["@time","debounce",10]]' });
+  const grant = { disclose: true, document: "page" }, generation = {};
+  const initial = admitEventCut([make("A"), make("B")], grant, undefined, generation);
+  const next = admitEventCut([make("B"), make("A")], grant, undefined, generation, [], initial.records);
+  const calls: string[] = [];
+  const owner = eventOwner({ verify() {} }, () => true, (name: string) => calls.push(name),
+    { listenerAdds: 0, listenerRemoves: 0 }, (cause: unknown) => { throw cause; });
+  t.after(() => owner.release());
+  owner.reconcile(initial, () => {});
+  target.dispatchEvent(new Event("click"));
+  assert.throws(() => owner.reconcile(next, () => { throw new Error("fence"); }), /fence/);
+  owner.reconcile(initial, () => {});
+  advance(10);
+  assert.deepEqual(calls.splice(0), ["A", "B"]);
+
+  const originalAdd = target.addEventListener;
+  target.addEventListener = () => { throw new Error("native add"); };
+  assert.throws(() => owner.reconcile(next, () => {}), /native add/);
+  target.addEventListener = originalAdd;
+  owner.reconcile(next, () => {});
+  target.dispatchEvent(new Event("click"));
+  advance(10);
+  assert.deepEqual(calls, ["B", "A"]);
 });

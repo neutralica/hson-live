@@ -25,6 +25,7 @@ import {
 } from "../../../core/hson-name.js";
 import { assert_authored_hson_source_name } from "../utils/hson-utils/hson-source-name.js";
 import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG, type AuthoredEventOutcomeName } from "../../../core/authored-event-names.js";
+import type { Primitive } from "../../../core/types.js";
 import { MAX_EVENT_TIMING_MS } from "../../../internal/event-timing.js";
 import type { InteractionTiming } from "../../../types/interaction.descriptor.types.js";
 import { scan_native_event_operation, starts_native_event_operation } from "../../../internal/event-operation-source.js";
@@ -297,6 +298,14 @@ type EventArgumentToken = Readonly<{
     | { kind: "operation"; operation: NonNullable<ReturnType<typeof scan_native_event_operation>> };
 }>;
 
+type EventConditionToken = Readonly<{
+  header: Position;
+  start: Position;
+  end: Position;
+  reference: PartReference;
+  literal: Primitive;
+}>;
+
 /** Dedicated authored event envelope. Only the inline Data operand emits Hson tokens. @internal */
 export function tokenize_authored_event(source: string, standardSelector: (word: string) => unknown) {
   return new HsonScanner(source, 0).scanEventDeclaration(standardSelector);
@@ -437,7 +446,8 @@ class HsonScanner {
     custom?: Readonly<{ name: string; start: Position; value: Position }>;
     args: readonly EventArgumentToken[];
     action?: EventActionToken;
-    timing?: InteractionTiming;
+    timing?: Readonly<{ header: Position; policy: InteractionTiming }>;
+    conditions: readonly EventConditionToken[];
     outcomes: readonly EventOutcomeToken[];
   }> {
     this.eventObserver = observer;
@@ -462,6 +472,7 @@ class HsonScanner {
     let action: EventActionToken | undefined;
     let timing: InteractionTiming | undefined;
     let timingPosition: Position | undefined;
+    const conditions: EventConditionToken[] = [];
     const outcomes: EventOutcomeToken[] = [];
     let outcome: Omit<EventOutcomeToken, "action"> & { args: EventArgumentToken[] } | undefined;
     const names = new Map<string, Position>(), localNames = new Map<string, Position>();
@@ -542,6 +553,19 @@ class HsonScanner {
         const text = this.scanAttributeString(raw).text;
         observer?.quotedString(value.index, this.index, true);
         custom = { name: JSON.parse('"' + text + '"'), start: at, value };
+        separated = headerTrivia();
+        continue;
+      }
+      if (outcome === undefined && raw === "when") {
+        if (!hasValue) {
+          if (!completing) invalid("Expected when={^{reference} IS scalar}.", at);
+          continue;
+        }
+        observer?.role("assignment", this.index);
+        this.consumeExpected("=");
+        this.skipTrivia();
+        const condition = this.scanEventCondition(at, observer);
+        if (condition !== undefined) conditions.push(condition);
         separated = headerTrivia();
         continue;
       }
@@ -738,7 +762,69 @@ class HsonScanner {
     this.consumeExpected(">");
     this.skipTrivia();
     if (!this.atEnd()) invalid("Expected exactly one authored event declaration.");
-    return { start, flags, custom, args, action, timing, outcomes };
+    return { start, flags, custom, args, action, conditions, outcomes,
+      ...(timing === undefined || timingPosition === undefined ? {} : { timing: { header: timingPosition, policy: timing } }) };
+  }
+
+  private scanEventCondition(header: Position, observer?: EventAuthoringObserver): EventConditionToken | undefined {
+    const invalid = (message: string, at = this.position()): never => this.fail(message, at, "HSON_EVENT_DECLARATION_INVALID");
+    const punctuation = (char: string) => {
+      observer?.role("dataPunctuation", this.index);
+      this.consumeExpected(char);
+    };
+    if (this.peek() !== "{") return invalid("Expected a braced Event condition: when={^{reference} IS scalar}.");
+    punctuation("{");
+    this.skipTrivia();
+    const start = this.position();
+    const reference = scan_part_reference(this.source, this.index, observer !== undefined);
+    if (reference?.namespace !== "local") {
+      const partial = observer !== undefined && this.peek() === "^"
+        ? /^\^\{?[A-Za-z0-9_.?-]*\}?/.exec(this.source.slice(this.index))?.[0] : undefined;
+      observer?.operand("data", partial === undefined ? "missing" : "bare", start.index,
+        start.index + (partial?.length ?? 0), true, undefined, undefined, true);
+      return invalid("An Event condition requires one explicit ^{native.member} or ^{local} reference.");
+    }
+    while (this.index < reference.end) this.consume();
+    const end = this.position();
+    observer?.operand("data", "bare", start.index, end.index, true, undefined, undefined, true);
+    if (!this.skipTrivia()) return invalid("Expected IS between the Event reference and scalar.");
+    const operator = this.index;
+    if (!this.startsWith("IS")) {
+      observer?.predicate("operator", operator, operator + Number(this.peek() === "I"));
+      return invalid("Expected IS between the Event reference and scalar.");
+    }
+    this.consumeExpected("I");
+    this.consumeExpected("S");
+    observer?.role("predicateOperator", operator, this.index);
+    if (!this.skipTrivia()) return invalid("Expected a scalar literal after IS.");
+    const literalStart = this.position();
+    if (this.atEnd() || this.peek() === "}" || this.peek() === ">") {
+      observer?.predicate("literal", literalStart.index, literalStart.index);
+      return invalid("Expected a scalar literal after IS.", literalStart);
+    }
+    let literal: Primitive;
+    if (this.peek() === '"') {
+      const { text } = this.scanAttributeString("when");
+      literal = JSON.parse('"' + text + '"');
+      observer?.quotedString(literalStart.index, this.index, true);
+    } else {
+      const raw = this.scanBareToken("}");
+      observer?.predicate("literal", literalStart.index, this.index);
+      if (raw === "true" || raw === "false") {
+        literal = raw === "true";
+        observer?.role("boolean", literalStart.index, this.index);
+      } else if (raw === "null") {
+        literal = null;
+        observer?.role("dataValue", literalStart.index, this.index);
+      } else if (NUMBER_LITERAL.test(raw) && Number.isFinite(Number(raw))) {
+        literal = admit_hson_number(Number(raw));
+        observer?.role("number", literalStart.index, this.index);
+      } else return invalid("Expected a finite number, double-quoted string, Boolean or null in the Event condition.", literalStart);
+    }
+    this.skipTrivia();
+    if (this.peek() !== "}") return invalid("Expected } after the Event condition scalar.");
+    punctuation("}");
+    return { header, start, end, reference, literal };
   }
 
   private scanEventAction(observer?: EventAuthoringObserver, localOnly = false): EventActionToken {
@@ -2590,6 +2676,7 @@ class HsonScanner {
     const next = this.nextNonTrivia(end);
     if (this.source[next] === "=") {
       if (raw === "on") return { end, next, custom: true };
+      if (raw === "when") return { end, next };
       const { argument, qualifier } = event_argument_header(raw);
       return argument !== undefined && qualifier !== undefined ? { end, next, qualifier }
         : includeUnknown ? { end, next, unknown: true } : undefined;

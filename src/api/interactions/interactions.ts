@@ -23,7 +23,7 @@ import {
   type HsonDataValue,
 } from "../data/hson-data.js";
 import { emit_ordered_json } from "../../core/exact-data-codec.js";
-import { event_argument_origin, extract_event_arguments, read_event_argument_plan } from "../../internal/event-argument-plan.js";
+import { event_argument_origin, event_occurrence_policy, extract_event_arguments, read_event_argument_plan, type EventOccurrenceAccess } from "../../internal/event-argument-plan.js";
 import { is_native_listener_target, is_related_listener_target } from "../../internal/native-listener-placement.js";
 import { DOCUMENT_OCCURRENCE_KEY } from "../../internal/document-occurrences.js";
 import { observe_event_invocation, type EventOutcomeScope } from "../../internal/event-outcomes.js";
@@ -417,6 +417,7 @@ function activate_event_bindings(
             }
             const plan = descriptor.eventArgs === undefined ? undefined
               : read_event_argument_plan(descriptor.listener.event, hson_data_value(descriptor.eventArgs));
+            const policy = event_occurrence_policy(plan);
             const ownsObservation = () => isCurrent() && !state.retired
               && (canInvoke === undefined || records.get(descriptor.id)?.state === state);
             const mayInvoke = () => ownsObservation() && canInvoke?.() !== false
@@ -512,17 +513,16 @@ function activate_event_bindings(
               try { void Promise.resolve(dispatch(descriptor.key, data)).catch(primaryFailure); }
               catch (cause) { primaryFailure(cause); }
             };
-            const handler = (event: Event, consumeOnce: () => void, _observeRetirement: ObserveListenerRetirement,
-              dispatchCaptured: DispatchCapturedEvent): void => {
+            const handler = (event: Event, _consumeOnce: () => void, _observeRetirement: ObserveListenerRetirement,
+              dispatchCaptured: DispatchCapturedEvent, access: EventOccurrenceAccess): void => {
               if (!mayInvoke() || !hasCurrentSubject()) return;
               let data;
-              try { data = plan === undefined ? captured : extract_event_arguments(plan, event); }
+              try { data = plan === undefined ? captured : extract_event_arguments(plan, event, access); }
               catch (cause) {
-                if (descriptor.listener.timing === undefined && mayInvoke()) consumeOnce();
                 report(descriptor, descriptor.kind === "browser" ? "browser-invocation" : "locus-invocation", cause, true);
                 return;
               }
-              if (mayInvoke()) dispatchCaptured(data, invokeCaptured);
+              if (data !== null && mayInvoke() && hasCurrentSubject()) dispatchCaptured(data, invokeCaptured);
             };
             // Hosted reporting handles this warning without exposing the native tree.
             const listener = reportDefault !== undefined && descriptor.listener.missingTarget === "warn"
@@ -530,13 +530,14 @@ function activate_event_bindings(
             const sub = install_livetree_listener(subject, listener, handler, {
               owningListeners,
               matchesOccurrence: event_argument_origin(plan),
+              occurrence: policy,
               onInstalledTarget: target => { installedTarget = target; },
               isCurrent: () => !state.retired && isCurrent(),
               onNativeOnce: () => { state.consumed = true; },
               onRollbackIncomplete: () => { incompleteRollback = true; },
-              ...(listener.timing?.kind === "debounce" ? { canInvokeDeferred: hasCurrentSubject } : {}),
+              ...(policy.timing?.kind === "debounce" ? { canInvokeDeferred: hasCurrentSubject } : {}),
               canObserve,
-              ...(canInvoke === undefined && listener.timing === undefined ? {} : { canInvoke: mayInvoke }),
+              ...(canInvoke === undefined && policy.timing === undefined ? {} : { canInvoke: mayInvoke }),
             });
             let target: EventTarget | undefined;
             try {

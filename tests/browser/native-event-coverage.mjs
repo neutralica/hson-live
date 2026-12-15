@@ -148,9 +148,9 @@ export async function checkStandardEventCoverage({ graft }) {
     check(failures.some(message => message?.includes("native CustomEvent")), "CustomEvent interface was not qualified.");
     same(rows("custom").length, 1, "plain Event supplied custom Data");
 
-    listen(owner, "projection", 'on="deck:projection" debounce="1"',
+    listen(owner, "projection", 'on="deck:projection"',
       `obj:card={< 'a.b' ^{event.detail."a.b"} values «true, <kept null omitted ^{event.detail.absent?}>, ^{event.detail.id}»>}
-       :result:obj={<card ^{card} title "Slide">}`);
+       :result:obj={<card ^{card} title "Slide">} debounce="1"`);
     section.dispatchEvent(new CustomEvent("deck:projection", { detail: { "a.b": "exact", id: 17 } }));
     for (let attempt = 0; attempt < 80 && values("projection") === undefined; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 5));
@@ -255,8 +255,8 @@ export async function checkStandardEventCoverage({ graft }) {
       listen(owner, "touch", "on:touch:start", "native:contact=^{touch.changedTouches.0} native:other=^{touch.changedTouches.1?} :sample:obj={<x ^{contact.clientX} count ^{touch.changedTouches.length} missing ^{other.clientX?}>}");
       nextNative.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, changedTouches: [touch] }));
       same(values("touch"), { sample: { x: 12.5, count: 1 } }, "native indexed TouchList");
-      listen(owner, "touchDeferred", 'on:touch:move debounce="1"',
-        "native:contact=^{touch.changedTouches.0} :sample:obj={<x ^{contact.clientX} id ^{contact.identifier}>}");
+      listen(owner, "touchDeferred", 'on:touch:move',
+        "native:contact=^{touch.changedTouches.0} :sample:obj={<x ^{contact.clientX} id ^{contact.identifier}>} debounce=\"1\"");
       const forged = new Event("touchmove", { bubbles: true });
       Object.defineProperty(forged, "changedTouches", { value: [touch] });
       nextNative.dispatchEvent(forged);

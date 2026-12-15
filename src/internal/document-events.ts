@@ -19,7 +19,7 @@ export function authored_interaction_descriptor(source: string, subject: Interac
 function lower_document_event(event: AuthoredEvent | InformationalDocumentEvent, subject: InteractionSubject, id: string, operation: string) {
   const prepared = authored_event_args(event.args,
     site => fail_event_reference(standalone_event_reference_issue(site), site, operation),
-    (message, site) => fail_event_reference(message, site, operation), () => {}, event.family, event.bindings);
+    (message, site) => fail_event_reference(message, site, operation), () => {}, event.family, event.bindings, event.steps);
   const { data, eventArgs } = prepared;
   const outcomes = event.kind === "informational" ? [] : prepare_event_outcomes(event.outcomes,
     site => fail_event_reference("Document Event outcomes have no lexical Part bindings.", site, operation),

@@ -1,6 +1,7 @@
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
 import type { OrderedProjectedPath } from "../core/ordered-projected-value-mutation.js";
+import { is_projected_scalar, same_scalar } from "../core/exact-scalar.js";
 import type { Primitive } from "../core/types.js";
 
 export function query_path_value(root: OrderedProjectedValue | undefined, path: OrderedProjectedPath,
@@ -24,14 +25,14 @@ export function query_pick(array: OrderedProjectedValue, left: (item: OrderedPro
   invalid: (operand: "array" | "left" | "right") => never): OrderedProjectedValue | undefined {
   if (!Array.isArray(array)) return invalid("array");
   const scalar = (value: OrderedProjectedValue | undefined, operand: "left" | "right"): Primitive => {
-    if (value === undefined || value !== null && typeof value === "object") return invalid(operand);
+    if (!is_projected_scalar(value)) return invalid(operand);
     if (typeof value === "string") charge(value.length);
     return value;
   };
   for (let index = 0; index < array.length; index += 1) {
     charge(1);
     const item: OrderedProjectedValue = array[index];
-    if (Object.is(scalar(left(item, index), "left"), scalar(right(item, index), "right"))) return item;
+    if (same_scalar(scalar(left(item, index), "left"), scalar(right(item, index), "right"))) return item;
   }
   return undefined;
 }

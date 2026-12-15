@@ -34,9 +34,9 @@ export function make_event_timing(timing: InteractionTiming) {
     if (previous?.timeout !== undefined) clearTimeout(previous.timeout);
   };
   return {
-    begin() {
+    begin(captureSuppressed = false) {
       const now = performance.now();
-      if (timing.kind === "throttle" && now < deadline) return undefined;
+      if (!captureSuppressed && timing.kind === "throttle" && now < deadline) return undefined;
       return { ordinal: ++next, at: now };
     },
     /** True dispatches synchronously. Debounce delivers only the latest valid capture. */
@@ -62,6 +62,7 @@ export function make_event_timing(timing: InteractionTiming) {
       }, remaining);
       return false;
     },
+    pending: () => pending !== undefined,
     cancel,
   };
 }

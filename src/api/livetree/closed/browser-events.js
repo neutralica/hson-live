@@ -1,6 +1,6 @@
 import { is_related_listener_target, resolve_related_listener_target } from "../../../internal/native-listener-placement.js";
 import { eventFingerprint } from "../../livemap/closed/events-core.js";
-import {read_event_argument_plan,extract_event_arguments,event_argument_origin} from "../../../internal/event-argument-plan.js";
+import {read_event_argument_plan,extract_event_arguments,event_argument_origin,event_occurrence_policy} from "../../../internal/event-argument-plan.js";
 import {encode_hson_data_internal} from "../../data/hson-data-state.js";
 import { make_event_timing } from "../../../internal/event-timing.js";
 
@@ -9,9 +9,7 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
 /* browser-local:start */  let localDispatch = 0;
 /* browser-local:end */
   const retiring = new Set();
-  function remove(r){
-    r.live=false;
-    r.timing?.cancel();
+  function detach(r){
     if (!r.bound) return;
     retiring.add(r);
     try {
@@ -24,6 +22,23 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
     r.bound = false;
     retiring.delete(r);
     metrics.listenerRemoves++;
+  }
+  function remove(r){
+    r.live=false;
+    r.timing?.cancel();
+    detach(r);
+  }
+  function bind(r, continuing=false){
+    const l=r.listener;
+    r.bound=true;
+    try {
+      r.target.addEventListener(l.event,r.callback,{capture:l.capture,...(l.passive===null?{}:{passive:l.passive})});
+    } catch (cause) {
+      try { if (continuing) detach(r); else remove(r); }
+      catch (cleanup) { throw new AggregateError([cause, cleanup], "Listener installation rollback failed."); }
+      throw cause;
+    }
+    metrics.listenerAdds++;
   }
   function release(){
     active=false;
@@ -50,88 +65,98 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
       desired.push({rec,subject,target,fingerprint:eventFingerprint(spec)});
     }
     active=false;
-    const retain=new Set();
+    const retain=new Set(), reorder=new Set();
     // Native listeners of one event type and capture phase run in insertion
     // order. Consumed once records survive coordinate movement and reordering.
     const phases=new Map();
     for(const item of desired){
-      const r=installed.find(old=>old.id===item.rec.spec.id && old.token===item.rec.token &&
+      const r=installed.find(old=>old.live && old.id===item.rec.spec.id && old.token===item.rec.token &&
         old.subject===item.subject && old.target===item.target && old.fingerprint===item.fingerprint);
-      if(r?.consumed){retain.add(r);item.old=r;continue;}
+      if(r){
+        retain.add(r);
+        item.old=r;
+        if(r.consumed) continue;
+      }
       let groups=phases.get(item.target);
       if(!groups){groups=new Map();phases.set(item.target,groups);}
       const l=item.rec.spec.listener, group=JSON.stringify([l.event,l.capture]);
       const prior=groups.get(group)??-1, index=installed.indexOf(r);
-      if(r && index>prior){retain.add(r);item.old=r;groups.set(group,index);}
-      else groups.set(group,Infinity);
+      if(r?.bound && index>prior) groups.set(group,index);
+      else {
+        groups.set(group,Infinity);
+        if(r) reorder.add(r);
+      }
     }
     const former=installed;installed=installed.filter(r=>retain.has(r));
     for (const r of former) if (!retain.has(r)) retiring.add(r);
     for (const r of retiring) { remove(r); retiring.delete(r); fence(); }
+    for (const r of reorder) { detach(r); fence(); }
     for(const item of desired){
       fence();
-      if(item.old){item.old.rec=item.rec;continue;}
+      if(item.old){
+        item.old.rec=item.rec;
+        if(reorder.has(item.old)) {
+          bind(item.old, true);
+          installed=installed.filter(r=>r!==item.old);
+          installed.push(item.old);
+          fence();
+        }
+        item.registration=item.old;
+        continue;
+      }
       const {rec,subject,target,fingerprint}=item, {spec}=rec,l=spec.listener;
       const plan=spec.eventArgs===undefined?undefined:read_event_argument_plan(l.event,rec.operand);
       const matchesOccurrence = event_argument_origin(plan);
-      const timing = l.timing === undefined ? undefined : make_event_timing(l.timing);
-      const r={id:spec.id,listener:l,token:rec.token,subject,target,fingerprint,rec,consumed:false,live:true,bound:true,timing};
-      let dispatching = false;
-      const mayDispatch = () => active && r.live && !r.consumed && canInvoke()/* browser-local:start */ && (spec.kind !== "browser" || browserLocal?.ready())/* browser-local:end */;
+      const policy=event_occurrence_policy(plan);
+      const related=is_related_listener_target(l.target);
+      const timing=policy.timing===undefined?undefined:make_event_timing(policy.timing);
+      const r={id:spec.id,listener:l,token:rec.token,subject,target,fingerprint,rec,consumed:false,live:true,bound:false,timing};
+      const mayDispatch = () => active && r.live && canInvoke()/* browser-local:start */ && (spec.kind !== "browser" || browserLocal?.ready())/* browser-local:end */;
       const hasCurrentSubject = () => {
         const current = r.rec.spec.subject;
         return (current.kind === "document" || native.at(current.path) === subject)
-          && (!is_related_listener_target(l.target)
+          && (!related
             || resolve_related_listener_target(l.target, document, subject === document ? undefined : subject) === target);
       };
       const finishDispatch = () => {
-        dispatching = false;
         if (r.consumed && r.bound) {
-          try { remove(r); } catch (cause) { report(cause); }
+          try { detach(r); } catch (cause) { report(cause); }
         }
       };
       const sendSelected = payload => {
-        if (l.once) r.consumed = true;
+        if (policy.once === "selected") r.consumed = true;
 /* browser-local:start */        if (spec.kind === "browser") { browserLocal?.invoke(r.rec, payload, subject); return; }
 /* browser-local:end */        send(spec.key, payload);
       };
       const sendDeferred = payload => {
-        if (dispatching || !mayDispatch()) return;
-        dispatching = l.once;
+        if (!mayDispatch() || r.consumed && policy.once !== "prefix") return;
         try {
           if (!hasCurrentSubject()) return;
-/* browser-local:start */          const selectedLocal = spec.kind === "browser" ? ++localDispatch : undefined;
+/* browser-local:start */          const selectedLocal = spec.kind === "browser" ? localDispatch : undefined;
 /* browser-local:end */          native.verify();
-          if (mayDispatch()/* browser-local:start */ && (selectedLocal === undefined || selectedLocal === localDispatch)/* browser-local:end */) sendSelected(payload);
+          if (mayDispatch() && (!r.consumed || policy.once === "prefix")/* browser-local:start */ && (selectedLocal === undefined || selectedLocal === localDispatch)/* browser-local:end */) sendSelected(payload);
         } catch (cause) { report(cause); }
         finally { finishDispatch(); }
       };
       r.callback=event=>{
-        if (dispatching || !mayDispatch()) return;
-        dispatching = l.once && l.timing?.kind !== "debounce";
+        if (r.consumed || !mayDispatch()) return;
         try {
-          if (matchesOccurrence?.(event) === false) return;
-          const occurrence = timing?.begin();
-/* browser-local:start */          const selectedLocal = spec.kind === "browser" ? ++localDispatch : undefined;
+          const occurrence = timing?.begin(true);
+          if (matchesOccurrence?.(event) === false || !hasCurrentSubject()) return;
+/* browser-local:start */          const selectedLocal = spec.kind === "browser" ? localDispatch : undefined;
 /* browser-local:end */
-          if (!hasCurrentSubject()) return;
+          let reserved=false;
+          const current=()=> (!r.consumed || reserved) && mayDispatch()/* browser-local:start */
+            && (selectedLocal === undefined || selectedLocal === localDispatch)/* browser-local:end */;
           native.verify();
-          if (!mayDispatch()) return;
-          if(l.preventDefault)event.preventDefault();
-          if(l.stopPropagation)event.stopPropagation();
-          if(l.stopImmediatePropagation)event.stopImmediatePropagation();
-          if (timing !== undefined && occurrence === undefined) return;
-          let payload;
-          try {
-            const data = plan === undefined ? undefined : extract_event_arguments(plan, event);
-            payload = plan === undefined ? spec.payload : data === undefined ? undefined : encode_hson_data_internal(data);
-          }
-          catch (cause) {
-            if (timing === undefined && l.once && mayDispatch()) r.consumed = true;
-            report(cause);
-            return;
-          }
-          if (!mayDispatch()/* browser-local:start */ || selectedLocal !== undefined && selectedLocal !== localDispatch/* browser-local:end */) return;
+          if (!current()) return;
+          const data = plan === undefined ? undefined : extract_event_arguments(plan, event, {
+            current: related ? () => hasCurrentSubject() && current() : current,
+            consume(){ reserved=r.consumed=true; },
+          });
+          if (data === null) return;
+          const payload = plan === undefined ? spec.payload : data === undefined ? undefined : encode_hson_data_internal(data);
+          if (!hasCurrentSubject() || !current()) return;
           if (timing !== undefined && !timing.select(occurrence, payload, sendDeferred)) return;
           sendSelected(payload);
         } catch(cause) { report(cause); }
@@ -139,16 +164,12 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
       };
 
       installed.push(r);
-      try {
-        target.addEventListener(l.event,r.callback,{capture:l.capture,...(l.passive===null?{}:{passive:l.passive})});
-      } catch (cause) {
-        try { remove(r); }
-        catch (cleanup) { throw new AggregateError([cause, cleanup], "Listener installation rollback failed."); }
-        throw cause;
-      }
-      metrics.listenerAdds++;fence();
+      item.registration=r;
+      bind(r);
+      fence();
     }
+    installed=desired.map(item=>item.registration);
     active=true;
   }
-  return {reconcile,release,/* browser-local:start */cancelLocal(){localDispatch++;for(const r of installed) if(r.rec.spec.kind === "browser") r.timing?.cancel();},/* browser-local:end */get size(){return installed.length;}};
+  return {reconcile,release,/* browser-local:start */fenceLocal(){localDispatch++;},cancelLocal(){localDispatch++;for(const r of installed) if(r.rec.spec.kind === "browser") r.timing?.cancel();},/* browser-local:end */get size(){return installed.length;}};
 }

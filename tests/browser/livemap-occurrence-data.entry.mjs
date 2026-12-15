@@ -15,9 +15,9 @@ function refused(fn,re) {
 }
 const point=`<x ?{page/move «x»}
  y ?{page/move «y»}>`;
-const move=`<hson:event on:pointer:move window passive throttle="16"
+const move=`<hson:event on:pointer:move window passive
   :x:num=^{pointer.clientX}
-  :y:num=^{pointer.clientY}>`;
+  :y:num=^{pointer.clientY} throttle="16">`;
 const readout='<output hson:part <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>';
 const pointer=()=>({
   pos:{hson:point},
@@ -528,8 +528,8 @@ export async function resourceBearingIterator() {
           once: '<hson:event on:click once {local:ONCE}>',
           item: '<hson:event on:click :row:data=^{item} {local:ITEM}>',
           index: '<hson:event on:click :index:num=^{i} {local:INDEX}>',
-          later: '<hson:event on:click debounce="40" :name:str=^{item.label} :detail:num=^{click.detail} {local:LATER}>',
-          throttle: '<hson:event on:click throttle="5000" :name:str=^{item.label} {local:THROTTLE}>',
+          later: '<hson:event on:click :name:str=^{item.label} :detail:num=^{click.detail} debounce="40" {local:LATER}>',
+          throttle: '<hson:event on:click :name:str=^{item.label} throttle="5000" {local:THROTTLE}>',
           pending: '<hson:event on:click {local:PENDING} ok {local:SETTLED}>',
         },
         css: { '& .scroller': { height: '20px', overflowY: 'scroll' }, '& .long': { height: '140px' } },

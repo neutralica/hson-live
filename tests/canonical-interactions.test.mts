@@ -213,7 +213,7 @@ await check("strict Schema and authoring semantics reject before revision moveme
   assert.equal(map.rev, before);
   assert.throws(() => add_interaction(map, {
     ...local("bad-target", "run"), listener: { ...listener, target: "body" },
-  } as unknown as InteractionDescriptor), /Schema/);
+  } as unknown as InteractionDescriptor), /Invalid native listener placement/);
   assert.throws(() => add_interaction(map, {
     ...local("bad-policy", "run"), listener: { ...listener, missingTarget: "later" },
   } as unknown as InteractionDescriptor), /Schema/);
@@ -793,7 +793,15 @@ await check("failure observers receive frozen public descriptors with authentica
   });
   try {
     fire(target);
-    assert.deepEqual(failures.map(({ descriptor }) => descriptor), descriptors);
+    assert.deepEqual(failures.map(({ descriptor }) => [descriptor.id, descriptor.kind, descriptor.key]),
+      descriptors.map(descriptor => [descriptor.id, descriptor.kind, descriptor.key]));
+    for (const { descriptor } of failures) {
+      assert.equal(descriptor.listener.preventDefault, false);
+      const plan = Hson.data.from(descriptor.eventArgs);
+      assert.deepEqual(plan.items()?.slice(0, 3).map(step => step.materialize()),
+        [["@effect", "stopImmediateProp"], ["@effect", "stopProp"], ["@effect", "preventDefault"]]);
+      assert.ok(plan.items()?.[3]?.items()?.[1]?.equals(data));
+    }
     assert.deepEqual(failures.map(({ phase }) => phase), ["browser-invocation", "locus-invocation"]);
     for (const failure of failures) {
       assert.equal(failure.cause, cause);
@@ -826,7 +834,10 @@ await check("interaction data admission shares action string rules and strict ow
   const data = (index: number) => {
     const descriptor = admitted[index];
     assert.ok(is_ordered_projected_object(descriptor));
-    return descriptor.entries.find(([key]) => key === "args")?.[1];
+    const input = descriptor.entries.find(([key]) => key === "args")?.[1];
+    const plan = descriptor.entries.find(([key]) => key === "eventArgs")?.[1];
+    const capture = Array.isArray(plan) ? plan.find(row => Array.isArray(row) && row[0] === "@data") : undefined;
+    return input ?? (Array.isArray(capture) ? capture[1] : undefined);
   };
   assert.equal(data(1), 123);
   assert.equal(data(2), "123");
@@ -990,7 +1001,7 @@ await check("document current-tree provider fails safely while retaining its reg
   reflection.disposeAttachment();
 });
 
-await check("native Document once is consumed when the current-tree provider suppresses dispatch", () => {
+await check("Document once waits for an occurrence with a current subject", () => {
   const map = map_fixture();
   const mirror = hsonLiveTree.attach(map.doc.must("page"));
   const doc = globalThis.document, { addEventListener, removeEventListener } = doc;
@@ -1017,19 +1028,20 @@ await check("native Document once is consumed when the current-tree provider sup
     target.dispatchEvent(new Event("suppressed"));
     assert.deepEqual(calls, []);
     assert.deepEqual(failures.map(({ phase }) => phase), ["subject-resolution"]);
-    assert.equal(getEventListeners(target, "suppressed").length, 0);
+    assert.equal(getEventListeners(target, "suppressed").length, 1);
 
     available = true;
     const { aggregate, system, descriptors } = canonical_descriptors(map);
     aggregate.commit([{ target: aggregate.systemTarget(system, ["descriptors"]), kind: "replace",
       value: ordered_projected_array([descriptors[1]!, descriptors[0]!, descriptors[2]!]) }]);
-    assert.equal(getEventListeners(target, "suppressed").length, 0, "reordering must skip the consumed registration");
+    assert.equal(getEventListeners(target, "suppressed").length, 1, "reordering retains an unconsumed registration");
     assert.deepEqual(getEventListeners(target, "persistent"), [persistent]);
     assert.deepEqual(getEventListeners(target, "normal"), [normal]);
     target.dispatchEvent(new Event("suppressed"));
     target.dispatchEvent(new Event("normal"));
     target.dispatchEvent(new Event("normal"));
-    assert.deepEqual(calls, ["normal"]);
+    assert.deepEqual(calls, ["suppressed", "normal"]);
+    assert.equal(getEventListeners(target, "suppressed").length, 0);
   } finally {
     stop(); mirror.disposeAttachment();
     Object.assign(doc, { addEventListener, removeEventListener });

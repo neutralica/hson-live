@@ -9,8 +9,7 @@ import { is_ordered_projected_object, ordered_projected_array, ordered_projected
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { interaction_descriptors_from_root } from "../../internal/interaction-partitions.js";
 import { encode_event_outcomes, outcome_captures_lexical, read_event_outcomes, validate_descriptor_event_outcomes } from "../../internal/event-outcome-plan.js";
-import { validate_descriptor_event_plan } from "../../internal/event-argument-plan.js";
-import { MAX_EVENT_TIMING_MS, read_ordered_interaction_timing } from "../../internal/event-timing.js";
+import { event_plan_discloses_operands, validate_descriptor_event_plan } from "../../internal/event-argument-plan.js";
 import type { OrdinaryEventProjection } from "../../internal/ordinary-hosted-locus.js";
 
 export type AuthorityEventProjection = OrdinaryEventProjection | "automatic";
@@ -28,16 +27,12 @@ function qualify_interaction_schema(): HsonSchemaFacts {
       event: "string",
       target: { union: NATIVE_LISTENER_TARGETS.map(exact => ({ exact })) },
       capture: "boolean",
-      once: "boolean",
+      once: { exact: false },
       passive: { union: ["boolean", { exact: null }] },
       missingTarget: { union: [{ exact: "ignore" }, { exact: "warn" }, { exact: "throw" }] },
-      preventDefault: "boolean",
-      stopPropagation: "boolean",
-      stopImmediatePropagation: "boolean",
-      timing: { optional: { object: {
-        kind: { union: [{ exact: "debounce" }, { exact: "throttle" }] },
-        milliseconds: { number: { int: true, min: 1, max: MAX_EVENT_TIMING_MS } },
-      } } },
+      preventDefault: { exact: false },
+      stopPropagation: { exact: false },
+      stopImmediatePropagation: { exact: false },
     } },
   };
   const eventArgs = { optional: { array: { array: "any" } } };
@@ -73,11 +68,6 @@ export function validate_interaction_state_internal(
   for (const descriptor of descriptors) {
     validate_descriptor_event_plan(descriptor);
     validate_descriptor_event_outcomes(descriptor);
-    if (!is_ordered_projected_object(descriptor)) throw new TypeError("Canonical interaction descriptor is malformed.");
-    const listener = descriptor.entries.find(([key]) => key === "listener")?.[1];
-    if (!is_ordered_projected_object(listener)) throw new TypeError("Canonical interaction listener is malformed.");
-    const timing = listener.entries.find(([key]) => key === "timing")?.[1];
-    if (timing !== undefined) read_ordered_interaction_timing(timing);
   }
   return descriptors;
 }
@@ -126,9 +116,9 @@ export function project_authority_interaction_state_internal(root: HsonNode, inc
     const action = descriptor.entries.find(([key]) => key === "key")?.[1];
     if (descriptor.entries.find(([key]) => key === "kind")?.[1] === "locus") {
       if (ordinary.eventActions !== undefined && (typeof action !== "string" || !ordinary.eventActions.includes(action))) return undefined;
-      // State admission has validated the plan. An origin header by itself has no outgoing Data.
+      // State admission has validated the plan and the route decides which operands it may disclose.
       const hasOperands = descriptor.entries.some(([key, value]) => key === "payload" || key === "eventArgs"
-        && !(Array.isArray(value) && value.length === 1 && Array.isArray(value[0]) && value[0].length === 1));
+        && event_plan_discloses_operands(value));
       if (ordinary.eventActions === undefined || !hasOperands) {
         return project_outcomes(descriptor, true, key => ordinary.onLocalActionOmitted?.(library, key));
       }

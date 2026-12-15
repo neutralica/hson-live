@@ -1,3 +1,6 @@
+import { migrate_unordered_interaction } from "../interactions/interactions.descriptor.js";
+import { interaction_descriptors_from_root } from "../../internal/interaction-partitions.js";
+import { projected_value_from_hson_node, projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import { interaction_schema_facts_internal, validate_interaction_state_internal } from "../interactions/interactions.projection.js";
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
@@ -21,6 +24,7 @@ import { is_Node } from "../../core/node-guards.js";
 import {
   is_ordered_projected_object,
   ordered_projected_value_equal,
+  ordered_projected_object,
   ordered_projected_array,
   type OrderedProjectedObject,
   type OrderedProjectedValue,
@@ -856,6 +860,7 @@ export function own_libraries_snapshot(input: LiveMapSnapshot, scoped = false): 
 }
 
 const DETACHED_INTERACTION_SCHEMA_DIGESTS = new Set([
+  "3047902d3be9a1e26f8b2e337da167dd3a60b118fb958bd962ad03a6abdcb079", // Before ordered occurrences
   "6d15e9fb38135f5a93c15e628ab2da75380a22771f45da6d24d02dbceb172438", // Before Event outcomes
   "743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d", // Before native placement and passive defaults
 ]);
@@ -876,12 +881,24 @@ export function migrate_detached_interaction_schema(snapshot: LiveMapSnapshot): 
   const priorSchema = qualify_snapshot_schema(system, library, problem);
   const root = decode_hosted_root(library.root, HOSTED_MAX_SNAPSHOT_BYTES);
   validate_hson_schema_graph(priorSchema, root);
-  validate_interaction_state_internal(root);
+  const descriptors = interaction_descriptors_from_root(projected_value_from_hson_node(root));
+  const migrated = descriptors.map(descriptor => {
+    if (!is_ordered_projected_object(descriptor)) return descriptor;
+    const plan = descriptor.entries.find(([name]) => name === "eventArgs")?.[1];
+    if (Array.isArray(plan) && plan.some(row => Array.isArray(row) && typeof row[0] === "string"
+      && ["@effect", "@time", "@when", "@data"].includes(row[0]))) {
+      throw new HostedAggregateRepresentationError("Prior Schema validation failed: ordered Event steps require the current schema.");
+    }
+    return migrate_unordered_interaction(descriptor);
+  });
+  const changed = migrated.some((descriptor, index) => descriptor !== descriptors[index]);
+  const current = changed ? projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array(migrated)]])) : root;
+  validate_interaction_state_internal(current);
   const { source: schema, digest: schemaDigest } = hson_schema_state(interaction_schema_facts_internal());
   const registry = registry_from_entries([...snapshot.registry.libraries.slice(0, -1), { ...system, schema, schemaDigest }]);
   assert_full_hosted_registry(registry.libraries);
   const compatible = { ...snapshot, registry, registryDigest: registry.digest,
-    libraries: [...snapshot.libraries.slice(0, -1), { ...library, schema, schemaDigest }] };
+    libraries: [...snapshot.libraries.slice(0, -1), { ...library, schema, schemaDigest, ...(changed ? { root: encode_hosted_root(current, HOSTED_MAX_SNAPSHOT_BYTES) } : {}) }] };
   assert_libraries_snapshot_bound(compatible);
   return freeze_owned_commit_description(compatible);
 }

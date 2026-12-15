@@ -960,13 +960,13 @@ export function expand_document_composition(
         observeText(path, item);
       }
     }
-    for (const { attribute, declaration: { args, family, bindings, key, kind, listener, outcomes: authoredOutcomes } } of attached) {
+    for (const { attribute, declaration: { args, family, bindings, steps, key, kind, listener, outcomes: authoredOutcomes } } of attached) {
       const read = (site: PartEventReference) => resolve_part_event_binding(site, item, attribute, environment).value;
       const invalid = (message: string, site: PartEventReference) => fail_part_event_reference(message, site, item, attribute);
       const bounded = (length: number) => {
         if (length > limits.maxCharacters - characters) throw new Error("Document composition character limit exceeded.");
       };
-      const prepared = authored_event_args(args, read, invalid, bounded, family, bindings);
+      const prepared = authored_event_args(args, read, invalid, bounded, family, bindings, steps);
       const outcomes = prepare_event_outcomes(authoredOutcomes, read, invalid, bounded);
       charge(key);
       const input = prepared.eventArgs ?? prepared.data;

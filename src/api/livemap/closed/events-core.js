@@ -4,8 +4,7 @@ import { ordered_projected_object as object, ordered_projected_array as array,
   is_ordered_projected_object } from "../../../core/ordered-projected-value.js";
 import { parse_ordered_json_text as parseExact, emit_ordered_json as emitExact } from "../../../core/exact-data-codec.js";
 import { validate_native_placement } from "../../../internal/native-listener-placement.js";
-import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
-import { read_interaction_timing } from "../../../internal/event-timing.js";
+import { event_plan_discloses_operands, read_event_argument_plan, reject_unordered_event_controls } from "../../../internal/event-argument-plan.js";
 import { resolve_document_path, validate_document_path } from "../livemap.document.path.js";
 import { is_Node } from "../../../core/node-guards.js";
 
@@ -73,18 +72,14 @@ function admit(spec, grant, root, existing) {
   requireValue(typeof spec.id === "string" && typeof spec.key === "string", "invalid id or Action");
   const operandField = spec.kind === "locus" ? "payload" : "args";
   requireValue(spec.kind === "locus" || (grant.mixed && spec.kind === "browser")/* browser-local:start */ || (spec.kind === "browser" && grant.browserLocal?.(spec) === true)/* browser-local:end */, "unauthorized destination");
-  if (grant.allowed) requireValue(grant.allowed.includes(spec.key) && !Object.hasOwn(spec, operandField) &&
-    !Object.hasOwn(spec, "eventArgs"), "Action or operands outside route disclosure");
+  if (grant.allowed) requireValue(grant.allowed.includes(spec.key) && !Object.hasOwn(spec, operandField), "Action or operands outside route disclosure");
   fixedFields(spec, ["id", "subject", "kind", "listener", "key",
     ...(Object.hasOwn(spec, operandField) ? [operandField] : []), ...(Object.hasOwn(spec, "eventArgs") ? ["eventArgs"] : [])]);
   const listener = { ...spec.listener };
   const hasTiming = Object.hasOwn(listener, "timing");
   fixedFields(listener, hasTiming ? [...listenerFields, "timing"] : listenerFields);
-  if (hasTiming) {
-    read_interaction_timing(listener.timing);
-    // Keep nested wire field order for the predecessor agreement check.
-    listener.timing = Object.freeze({ ...listener.timing });
-  }
+  reject_unordered_event_controls(listener.once, listener.preventDefault, listener.stopPropagation,
+    listener.stopImmediatePropagation, listener.timing);
   Object.freeze(listener);
   requireValue(typeof listener.event === "string" && (listener.passive === null || typeof listener.passive === "boolean")
     && ["ignore", "warn", "throw"].includes(listener.missingTarget) && bools.every(k => typeof listener[k] === "boolean"), "listener");
@@ -103,7 +98,10 @@ function admit(spec, grant, root, existing) {
   if (field) {
     requireValue(typeof spec[field] === "string", "invalid exact data encoding");
     operand = parseExact(spec[field]);
-    if (field === "eventArgs") read_event_argument_plan(listener.event, operand);
+    if (field === "eventArgs") {
+      read_event_argument_plan(listener.event, operand);
+      requireValue(!grant.allowed || !event_plan_discloses_operands(operand), "Event operands outside route disclosure");
+    }
   }
   validate_native_placement(listener.target, listener.event, listener.missingTarget, subject.kind === "document",
     field === "eventArgs" ? operand : undefined);

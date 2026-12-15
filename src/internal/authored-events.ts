@@ -1,7 +1,7 @@
 import { read_data_construction } from "./data-construction-source.js";
 import { construct_data, type DataConstruction } from "./data-construction.js";
 import type { Position } from "../api/transform/token.types.js";
-import { AUTHORED_EVENT_FLAGS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
+import { AUTHORED_EVENT_FLAGS, EVENT_OCCURRENCE_EFFECTS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import { _throw_transform_err } from "../core/errors.js";
 import { ordered_projected_object, type OrderedProjectedObject, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { tokenize_authored_event } from "../api/transform/parsers/tokenize-hson.js";
@@ -11,8 +11,9 @@ import { PART_LOCAL_REFERENCE_MIGRATION, part_reference_text, whole_part_referen
 import { interpolate_part_string, part_scalar_operand } from "./part-scalar.js";
 import { decode_part_string_sigils } from "./part-scalar-source.js";
 import type { Primitive } from "../core/types.js";
-import { event_alias_lookup, event_native_alias, event_local_lookup, event_local_path_possible, event_native_accepts_qualifier, is_event_argument_value, native_event_operation, native_event_paths, native_event_scalar_qualifier, read_event_local_value, read_event_path,
-  native_event_root, type DeferredEventArgument, type EventArgumentField, type EventArgumentQualifier, type EventProjectionSlot, type EventLocalLookup, type EventNativeAlias, type NativeEventFamily, type NativeEventOperand } from "./event-argument-plan.js";
+import { is_projected_scalar, same_scalar } from "../core/exact-scalar.js";
+import { event_alias_lookup, event_native_alias, event_local_lookup, event_local_path_possible, event_native_accepts_qualifier, is_event_argument_value, native_event_operation, native_event_paths, native_event_scalar_qualifier, predicate_value_kind, read_event_local_value, read_event_path,
+  native_event_root, type DeferredEventArgument, type EventArgumentField, type EventArgumentQualifier, type EventProjectionSlot, type EventOccurrenceStep, type EventLocalLookup, type EventNativeAlias, type NativeEventFamily, type NativeEventOperand } from "./event-argument-plan.js";
 import { is_native_listener_target, is_related_listener_target, validate_native_placement } from "./native-listener-placement.js";
 import { native_default_target, native_origin_rule } from "./native-event-profiles.js";
 import { event_outcome_root } from "./event-outcomes.js";
@@ -53,15 +54,18 @@ type AuthoredInvocation = Readonly<{
 type AuthoredEventOutcome = AuthoredInvocation & Readonly<{
   name: AuthoredEventOutcomeName;
 }>;
+type AuthoredOccurrenceStep = Readonly<{ header: Position; step: EventOccurrenceStep }>;
 export type AuthoredEvent = AuthoredInvocation & Readonly<{
   listener: InteractionListener;
   family?: NativeEventFamily;
   bindings: readonly AuthoredEventArgument[];
+  steps: readonly AuthoredOccurrenceStep[];
   outcomes: readonly AuthoredEventOutcome[];
 }>;
 export type InformationalDocumentEvent = Readonly<{
   kind: "informational";
   bindings: readonly AuthoredEventArgument[];
+  steps: readonly AuthoredOccurrenceStep[];
   listener: InteractionListener;
   family?: NativeEventFamily;
   args: readonly AuthoredEventArgument[];
@@ -88,7 +92,7 @@ function read_event(source: string, operation: string, allowInformational: false
 function read_event(source: string, operation: string, allowInformational: true): AuthoredEvent | InformationalDocumentEvent;
 function read_event(source: string, operation: string, allowInformational: boolean): AuthoredEvent | InformationalDocumentEvent {
   if (typeof source !== "string") throw new TypeError(`${operation} requires Hson source text.`);
-  const { start, flags, custom, args, action, timing, outcomes } = tokenize_authored_event(source, authored_event_selector);
+  const { start, flags, custom, args, action, timing, conditions, outcomes } = tokenize_authored_event(source, authored_event_selector);
   let family: NativeEventFamily | undefined;
   let eventPosition: Position | undefined;
   let event: string | undefined;
@@ -145,17 +149,66 @@ function read_event(source: string, operation: string, allowInformational: boole
   try { validate_native_placement(target, event, missingTarget, false, family === undefined ? undefined : [[family]]); }
   catch (cause) { return fail(cause instanceof Error ? cause.message : String(cause), placement ?? eventPosition ?? start); }
   const listener: InteractionListener = { ...DOCUMENT_CLICK_LISTENER, event, target, missingTarget,
-    once: flags.has("once"), capture: flags.has("capture"),
-    passive: flags.has("passive") ? true : flags.has("active") ? false : null,
-    preventDefault: flags.has("preventDefault"), stopPropagation: flags.has("stopProp"),
-    stopImmediatePropagation: flags.has("stopImmediateProp"), ...(timing === undefined ? {} : { timing }) };
+    capture: flags.has("capture"), passive: flags.has("passive") ? true : flags.has("active") ? false : null };
+  const steps: AuthoredOccurrenceStep[] = [];
+  for (const effect of EVENT_OCCURRENCE_EFFECTS) {
+    const header = flags.get(effect);
+    if (header !== undefined) steps.push({ header, step: ["@effect", effect] });
+  }
+  if (timing !== undefined) {
+    const misplaced = [...args, ...conditions, ...steps.filter(({ step }) => step[1] !== "once")]
+      .filter(({ header }) => header.index > timing.header.index)
+      .sort((left, right) => left.header.index - right.header.index)[0];
+    if (misplaced !== undefined) {
+      return fail("Only once and the Action may follow Event timing. Move conditions, controls and argument capture before timing.",
+        misplaced.header, timing.header);
+    }
+    steps.push({ header: timing.header, step: ["@time", timing.policy.kind, timing.policy.milliseconds] });
+  }
   const environment = family === undefined ? {} : { family };
   const bindings: AuthoredEventArgument[] = [], outgoing: AuthoredEventArgument[] = [];
   const visible = new Map<string, EventArgumentQualifier>();
   const aliases = new Map<string, EventNativeAlias>();
   const declared = new Set(args.filter(arg => arg.local).map(arg => arg.name));
   const nativeRoot = family === undefined ? undefined : native_event_root(family);
-  for (const token of args) {
+  const bind = (leaf: AuthoredEventArgument): AuthoredEventArgument => {
+    const site = event_argument_references(leaf).find(({ reference }) => reference.namespace === "local" && declared.has(reference.name));
+    if (site === undefined) return bind_event_argument(family, event, leaf, operation);
+    const alias = aliases.get(site.reference.name);
+    if (alias !== undefined) {
+      const { reference } = site;
+      const member = leaf.operand.kind === "reference" && !reference.reference.includes('."')
+        ? event_alias_lookup(alias, reference.path, reference.optional, leaf.qualifier) : undefined;
+      if (member === undefined) return fail_event_reference("A native alias can only supply a qualified member value.", site, operation);
+      return { ...leaf, operand: { kind: "alias-member", site, ...member } };
+    }
+    const qualifier = visible.get(site.reference.name);
+    if (qualifier === undefined) return fail_event_reference("An Event-local reference requires an earlier declaration.", site, operation);
+    if (leaf.operand.kind !== "reference" || site.reference.path.length > 24) {
+      return fail_event_reference("Use an entire Event-local reference with dot path segments.", site, operation);
+    }
+    if (!event_local_path_possible(qualifier, leaf.qualifier, site.reference.path)) {
+      return fail_event_reference(`An Event-local ${qualifier} binding cannot supply this ${leaf.qualifier} path.`, site, operation);
+    }
+    return { ...leaf, operand: { kind: "binding", site, lookup: event_local_lookup(site.reference.name, site.reference.path, site.reference.optional) } };
+  };
+  const reads = [...args, ...conditions].sort((a, b) => a.header.index - b.header.index);
+  for (const token of reads) {
+    if ("literal" in token) {
+      const { header, start, end, reference, literal } = token;
+      const site = { reference, start, end, root: { start: start.index + 2, end: start.index + 2 + reference.name.length } };
+      const bound = bind({ name: "when", qualifier: "data", header, start, end, operand: { kind: "reference", site } }).operand;
+      if (bound.kind === "binding") {
+        const qualifier = visible.get(reference.name);
+        if (reference.path.length === 0 && (qualifier === "arr" || qualifier === "obj")) {
+          return fail_event_reference("An Event condition requires a scalar value.", site, operation);
+        }
+      } else if (bound.kind === "native" || bound.kind === "alias-member") {
+        if (!predicate_value_kind(bound.valueKind)) return fail_event_reference("An Event condition requires a scalar value.", site, operation);
+      } else return fail_event_reference("An Event condition requires a qualified native reference or an earlier occurrence-local binding.", site, operation);
+      steps.push({ header, step: ["@when", literal, ...bound.lookup] });
+      continue;
+    }
     let arg = read_event_argument(token, operation);
     if (arg.local && arg.name === nativeRoot) {
       return fail(`An Event-local declaration cannot shadow the native ${nativeRoot} binding.`, arg.header);
@@ -171,27 +224,6 @@ function read_event(source: string, operation: string, allowInformational: boole
       bindings.push({ ...arg, operand: { kind: "alias-declaration", plan: alias } });
       continue;
     }
-    const bind = (leaf: AuthoredEventArgument): AuthoredEventArgument => {
-      const site = event_argument_references(leaf).find(({ reference }) => reference.namespace === "local" && declared.has(reference.name));
-      if (site === undefined) return bind_event_argument(family, event, leaf, operation);
-      const alias = aliases.get(site.reference.name);
-      if (alias !== undefined) {
-        const { reference } = site;
-        const member = leaf.operand.kind === "reference" && !reference.reference.includes('."')
-          ? event_alias_lookup(alias, reference.path, reference.optional, leaf.qualifier) : undefined;
-        if (member === undefined) return fail_event_reference("A native alias can only supply a qualified member value.", site, operation);
-        return { ...leaf, operand: { kind: "alias-member", site, ...member } };
-      }
-      const qualifier = visible.get(site.reference.name);
-      if (qualifier === undefined) return fail_event_reference("An Event-local reference requires an earlier declaration.", site, operation);
-      if (leaf.operand.kind !== "reference" || site.reference.path.length > 24) {
-        return fail_event_reference("Use an entire Event-local reference with dot path segments.", site, operation);
-      }
-      if (!event_local_path_possible(qualifier, leaf.qualifier, site.reference.path)) {
-        return fail_event_reference(`An Event-local ${qualifier} binding cannot supply this ${leaf.qualifier} path.`, site, operation);
-      }
-      return { ...leaf, operand: { kind: "binding", site, lookup: event_local_lookup(site.reference.name, site.reference.path, site.reference.optional) } };
-    };
     if (arg.operand.kind === "projection") {
       const { shape, slots } = arg.operand.construction;
       const bound = slots.map(({ path, operand }) => {
@@ -208,7 +240,7 @@ function read_event(source: string, operation: string, allowInformational: boole
   }
   if (action === undefined) {
     if (outgoing.length === 0) return fail("An informational Document Event requires captured Data.", start);
-    return { kind: "informational", listener, ...environment, args: outgoing, bindings };
+    return { kind: "informational", listener, ...environment, args: outgoing, bindings, steps };
   }
   const destination = action_destination(action.raw, action.start);
   const uncertainty = outcomes.find(outcome => outcome.name === "unk");
@@ -216,7 +248,7 @@ function read_event(source: string, operation: string, allowInformational: boole
     return fail("The unk Event outcome requires a hosted primary Action.", uncertainty.start);
   }
   return { ...destination, listener, ...environment,
-    args: outgoing, bindings,
+    args: outgoing, bindings, steps,
     outcomes: outcomes.map(outcome => ({
       ...action_destination(outcome.action.raw, outcome.action.start), name: outcome.name,
       args: outcome.args.map(argument => {
@@ -405,14 +437,33 @@ export function authored_event_args(args: readonly AuthoredEventArgument[],
   read: (site: AuthoredEventReference) => OrderedProjectedValue | undefined,
   invalid: (message: string, site: AuthoredEventReference) => never,
   bound: (length: number) => void,
-  family?: NativeEventFamily, bindings: readonly AuthoredEventArgument[] = []): AuthoredEventArguments {
+  family?: NativeEventFamily, bindings: readonly AuthoredEventArgument[] = [],
+  steps: readonly AuthoredOccurrenceStep[] = []): AuthoredEventArguments {
   const requiresOrigin = family !== undefined && native_origin_rule(family);
-  if (args.length === 0 && bindings.length === 0 && !requiresOrigin) return { data: undefined };
+  if (args.length === 0 && bindings.length === 0 && steps.length === 0 && !requiresOrigin) return { data: undefined };
   const fields: DeferredEventArgument[] = requiresOrigin ? [[family]] : [];
-  let deferred = requiresOrigin;
+  let deferred = requiresOrigin || steps.length !== 0;
+  // Fold immutable lexical values without publishing unused Part Data. A
+  // statically known failed read remains a failure at its occurrence step.
   const staticBindings = new Map<string, OrderedProjectedValue | undefined>();
-  const argumentsInOrder = bindings.length === 0 ? args : [...args, ...bindings].sort((a, b) => a.header.index - b.header.index);
-  for (const { name, qualifier, operand, local } of argumentsInOrder) {
+  const invalidRead = Symbol();
+  const readStatic = ([, binding, path, optional]: EventLocalLookup, qualifier: EventArgumentQualifier) => {
+    try { return read_event_local_value(staticBindings.get(binding), path, optional, qualifier); }
+    catch { return invalidRead; }
+  };
+  const argumentsInOrder = bindings.length === 0 && steps.length === 0 ? args
+    : [...args, ...bindings, ...steps].sort((a, b) => a.header.index - b.header.index);
+  for (const argument of argumentsInOrder) {
+    if ("step" in argument) {
+      const step = argument.step;
+      if (step[0] === "@when" && step.length > 2 && step[2] === "@local" && staticBindings.has(step[3])) {
+        const value = readStatic([step[2], step[3], step[4], step[5]], "data");
+        if (value === invalidRead || value !== undefined && !is_projected_scalar(value)) fields.push(["@when", step[1], "@invalid", null]);
+        else fields.push(["@when", value !== undefined && same_scalar(value, step[1])]);
+      } else fields.push(step);
+      continue;
+    }
+    const { name, qualifier, operand, local } = argument;
     const append = (field: EventArgumentField): void => { fields.push(local ? ["@bind", field] : field); };
     let value: OrderedProjectedValue | undefined;
     if (operand.kind === "alias-declaration") {
@@ -426,25 +477,29 @@ export function authored_event_args(args: readonly AuthoredEventArgument[],
       continue;
     }
     if (operand.kind === "binding") {
-      const [, binding, path, optional] = operand.lookup;
-      if (!staticBindings.has(binding)) {
-        append([name, qualifier, ...operand.lookup]);
+      const lookup = operand.lookup;
+      if (!staticBindings.has(lookup[1])) {
+        append([name, qualifier, ...lookup]);
         continue;
       }
-      try { value = read_event_local_value(staticBindings.get(binding), path, optional, qualifier); }
-      catch (cause) { invalid(cause instanceof Error ? cause.message : String(cause), operand.site); }
+      const resolved = readStatic(lookup, qualifier);
+      if (resolved === invalidRead) {
+        append([name, qualifier, "@invalid", null]);
+        deferred = true;
+        continue;
+      }
+      value = resolved;
     } else if (operand.kind === "projection") {
       const slots: EventProjectionSlot[] = [];
       const prepared = operand.construction.slots.map(({ path, operand }) => ({ path, operand: { path, operand } }));
       value = construct_data({ shape: operand.construction.shape, slots: prepared }, ({ path, operand }) => {
-        if (operand.kind === "native" || operand.kind === "alias-member" || operand.kind === "binding" && !staticBindings.has(operand.lookup[1])) {
-          slots.push([path, operand.lookup]);
-          return null;
-        }
         if (operand.kind === "reference") return read(operand.site);
-        const [, binding, pathInBinding, optional] = operand.lookup;
-        try { return read_event_local_value(staticBindings.get(binding), pathInBinding, optional, "data"); }
-        catch (cause) { return invalid(cause instanceof Error ? cause.message : String(cause), operand.site); }
+        if (operand.kind === "binding" && staticBindings.has(operand.lookup[1])) {
+          const resolved = readStatic(operand.lookup, "data");
+          if (resolved !== invalidRead) return resolved;
+          slots.push([path, ["@invalid", null]]);
+        } else slots.push([path, operand.lookup]);
+        return null;
       });
       if (slots.length > 0) {
         append([name, qualifier, "@project", value, slots]);

@@ -1,7 +1,7 @@
 import { validate_event_extraction_envelope } from "./event-extraction-capability.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { construction_has_only_slots } from "./data-construction.js";
-import { read_event_argument_plan } from "./event-argument-plan.js";
+import { read_event_argument_plan, reject_unordered_event_controls } from "./event-argument-plan.js";
 import { declarative_data_qualifier } from "./declarative-data-qualifier.js";
 import { browserMaintainedProgram, prepareBrowserQueries } from "./browser-maintained-program.js";
 
@@ -20,19 +20,21 @@ export function browserLocalArgumentSignature(binding, name, extraction) {
   if (subject !== null && !path(subject) || fields.length !== 8 || fields[0] !== ""
     || !Array.isArray(fields[1]) || fields[3] !== "browser" || fields[4] !== name
     || fields[5] !== null || fields[6] !== null) throw new TypeError("Invalid browser-local Event binding.");
+  reject_unordered_event_controls(fields[1][4], fields[1][6], fields[1][7], fields[1][8], fields[2] ?? undefined);
   if (fields[7] === null) return "[]";
   const value = parse_ordered_json_text(fields[7]);
   const args = read_event_argument_plan(fields[1][0], value, extraction);
   // A public link can carry structural names and native operands. A projection
   // must not hide captured values in its shape, including empty containers.
   for (const row of args) {
+    if (row[0] === "@effect" || row[0] === "@time" || row[0] === "@when") continue;
     const field = row[0] === "@bind" ? row[1] : row;
-    if (field.length === 3 || field.length === 5 && field[2] === "@project"
+    if (field[0] === "@data" || field.length === 3 || field.length === 5 && field[2] === "@project"
       && !construction_has_only_slots({ shape: field[3], slots: field[4].map(([path, operand]) => ({ path, operand })) })) {
       throw new TypeError("Browser-local Event binding contains unsupported operands.");
     }
   }
-  return key(args.filter(row => row.length >= 4 && row[0] !== "@native").map(row => row.slice(0, 2)));
+  return key(args.filter(row => row.length >= 4 && row[0] !== "@native" && row[0] !== "@when").map(row => row.slice(0, 2)));
 }
 
 const inertOutput = new Set(["output", "span", "strong", "em", "p", "div"]);

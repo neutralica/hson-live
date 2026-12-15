@@ -4,9 +4,12 @@ export const AUTHORED_EVENT_TAG = "hson:event";
 export const AUTHORED_EVENT_OUTCOMES = ["pend", "ok", "fail", "unk"] as const;
 export type AuthoredEventOutcomeName = typeof AUTHORED_EVENT_OUTCOMES[number];
 
+export const EVENT_OCCURRENCE_EFFECTS = ["once", "preventDefault", "stopProp", "stopImmediateProp"] as const;
+export type EventOccurrenceEffect = typeof EVENT_OCCURRENCE_EFFECTS[number];
+
 /** Bare native listener options shared by Event admission and editor completion. */
 export const AUTHORED_EVENT_FLAGS: ReadonlyMap<string, string> = new Map([
-  ["once", "Remove the native listener after its first occurrence"],
+  ["once", "Consume this registration when the occurrence reaches this step"],
   ["capture", "Listen during the native capture phase"],
   ["passive", "Register a passive native listener"],
   ["active", "Register an explicitly non-passive native listener"],
