@@ -176,3 +176,64 @@ test("closed timed descriptors retain their portable option order and deferred d
   advance(20);
   assert.deepEqual(calls, ["RUN"]);
 });
+
+test("closed same-target order repairs keep an unchanged suffix's debounce, throttle and once state", t => {
+  const advance = withClock(t);
+  const target = new EventTarget();
+  const restore = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: target });
+  t.after(() => {
+    if (restore === undefined) Reflect.deleteProperty(globalThis, "document");
+    else Object.defineProperty(globalThis, "document", restore);
+  });
+  const common = { subject: { library: "page", kind: "document" }, kind: "locus" };
+  const listener = { ...DOCUMENT_CLICK_LISTENER, target: "document" };
+  const first = { ...common, id: "first", key: "FIRST", listener, payload: '"before"' };
+  const later = { ...common, id: "later", key: "LATER", payload: '"selected"',
+    listener: { ...listener, once: true, timing: { kind: "debounce", milliseconds: 40 } } };
+  const rate = { ...common, id: "rate", key: "RATE",
+    listener: { ...listener, timing: { kind: "throttle", milliseconds: 100 } } };
+  const last = { ...common, id: "last", key: "LAST", listener };
+  const grant = { disclose: true, document: "page" }, generation = {};
+  const initial = admitEventCut([first, later, rate, last], grant, undefined, generation);
+  const calls: Array<[string, string | undefined]> = [];
+  const metrics = { listenerAdds: 0, listenerRemoves: 0 };
+  const owner = eventOwner({ verify() {} }, () => true,
+    (name: string, payload?: string) => calls.push([name, payload]), metrics, (cause: unknown) => { throw cause; });
+  t.after(() => owner.release());
+  const fence = () => {};
+  owner.reconcile(initial, fence);
+  target.dispatchEvent(new Event("click"));
+  assert.deepEqual(calls, [["FIRST", '"before"'], ["RATE", undefined], ["LAST", undefined]]);
+  advance(15);
+  let refusedAdd: number | undefined;
+  t.mock.method(target, "addEventListener", (type: string, callback: EventListener, options: AddEventListenerOptions) => {
+    EventTarget.prototype.addEventListener.call(target, type, callback, options);
+    target.dispatchEvent(new Event(type));
+    if (refusedAdd !== undefined && --refusedAdd === 0) throw new Error("native add interrupted");
+  });
+  const next = admitEventCut([{ ...first, payload: '"after"' }, later, rate, last], grant, undefined, generation,
+    undefined, initial.records);
+  owner.reconcile(next, fence);
+  assert.deepEqual(metrics, { listenerAdds: 8, listenerRemoves: 4 });
+  advance(25);
+  assert.deepEqual(calls.at(-1), ["LATER", '"selected"']);
+  target.dispatchEvent(new Event("click"));
+  advance(40);
+  assert.deepEqual(calls.slice(3), [["LATER", '"selected"'], ["FIRST", '"after"'], ["LAST", undefined]]);
+  assert.equal(owner.size, 4);
+  owner.release();
+  assert.equal(metrics.listenerAdds, metrics.listenerRemoves);
+
+  owner.reconcile(next, fence);
+  target.dispatchEvent(new Event("click"));
+  const successor = admitEventCut([{ ...first, payload: '"recovered"' }, later, rate, last], grant, undefined, generation,
+    undefined, next.records);
+  refusedAdd = 4;
+  assert.throws(() => owner.reconcile(successor, fence), /native add interrupted/);
+  const beforeRecovery = calls.length;
+  owner.reconcile(successor, fence);
+  advance(40);
+  target.dispatchEvent(new Event("click"));
+  assert.deepEqual(calls.slice(beforeRecovery), [["LATER", '"selected"'], ["FIRST", '"recovered"'], ["LAST", undefined]]);
+});
