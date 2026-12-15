@@ -15,6 +15,17 @@ export function prepare_event_outcomes(
     fields: args.map(({ name: field, qualifier, operand, ...source }): EventOutcomeField => {
       if (operand.kind === "literal") return { name: field, qualifier, operand: { source: "literal", value: operand.value } };
       if (operand.kind === "native") return invalid("Native Event references are unavailable in outcome arguments.", operand.site);
+      if (operand.kind === "projection") {
+        const { shape, slots } = operand.construction;
+        return { name: field, qualifier, operand: { source: "projection", construction: { shape, slots: slots.map(({ path, operand: slot }) => {
+          if (slot.kind !== "reference") return invalid("An outcome projection requires a lexical or invocation reference.", slot.site);
+          const { reference } = slot.site;
+          const root = event_outcome_root(reference);
+          return { path, operand: root === undefined
+            ? { source: "lexical", value: read(slot.site) }
+            : { source: "contextual", root, path: reference.path, optional: reference.optional } };
+        }) } } };
+      }
       if (operand.kind === "reference") {
         const root = event_outcome_root(operand.site.reference);
         if (root !== undefined) {

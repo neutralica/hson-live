@@ -297,7 +297,7 @@ export class EventAuthoringObserver {
               if (closed) field = { start: a, end: b };
             } else {
               if (segment === "punctuation") punctuate(a, b);
-              else emit(segment === "root" ? "nativeRoot" : "operation", a, b);
+              else emit(segment === "root" ? "nativeRoot" : segment === "result" ? "nativeProperty" : "operation", a, b);
               if (segment === "method") methodEnd = b;
             }
           })?.reference.end === value.length;

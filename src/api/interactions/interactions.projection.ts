@@ -7,7 +7,7 @@ import { projected_value_from_hson_node, projected_value_to_hson_root } from "..
 import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue, type OrderedProjectedObject } from "../../core/ordered-projected-value.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { interaction_descriptors_from_root } from "../../internal/interaction-partitions.js";
-import { encode_event_outcomes, read_event_outcomes, validate_descriptor_event_outcomes } from "../../internal/event-outcome-plan.js";
+import { encode_event_outcomes, outcome_captures_lexical, read_event_outcomes, validate_descriptor_event_outcomes } from "../../internal/event-outcome-plan.js";
 import { validate_descriptor_event_plan } from "../../internal/event-argument-plan.js";
 import { MAX_EVENT_TIMING_MS, read_ordered_interaction_timing } from "../../internal/event-timing.js";
 import type { OrdinaryEventProjection } from "../../internal/ordinary-hosted-locus.js";
@@ -108,7 +108,7 @@ function project_outcomes(descriptor: OrderedProjectedObject, ordinary: boolean,
   // captured lexical field is local to its composing owner, including optional absence.
   const all = read_event_outcomes(field[1]);
   if (ordinary && onOmitted !== undefined) for (const outcome of all) onOmitted(outcome.key);
-  const visible = ordinary ? [] : all.filter(outcome => outcome.fields.every(({ operand }) => operand.source !== "lexical"));
+  const visible = ordinary ? [] : all.filter(outcome => outcome.fields.every(({ operand }) => !outcome_captures_lexical(operand)));
   if (visible.length === all.length) return descriptor;
   return ordered_projected_object(visible.length === 0
     ? descriptor.entries.filter(entry => entry !== field)

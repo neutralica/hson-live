@@ -67,8 +67,8 @@ test("composed Part outcomes detach lexical values and correlate overlapping loc
   });
   const map = composed(`<hson:event on:pointer:move
     :x:num=^{pointer.clientX} {local:PRIMARY}
-    pend :arg:num=^{args.x} :phase:str=^{settlement.status} {local:OBSERVE}
-    ok :arg:num=^{args.x} :msg:str=^{result.message} :label:str=^{privateLabel} {local:OBSERVE}
+    pend :notice:obj={<arg ^{args.x} phase ^{settlement.status}>} {local:OBSERVE}
+    ok :notice:obj={<arg ^{args.x} result «^{result.message},<label ^{privateLabel} missing ^{result.missing?} present null>»>} {local:OBSERVE}
     fail :arg:num=^{args.x} {local:OBSERVE}>`);
   const { tree, button } = attach(map);
   t.after(() => tree.disposeAttachment());
@@ -91,24 +91,24 @@ test("composed Part outcomes detach lexical values and correlate overlapping loc
   t.after(dispose);
   const emit = (value: number) => button.dispatchEvent(new TestPointerEvent(value));
   emit(1); emit(2);
-  assert.deepEqual(observed, [{ arg: 1, phase: "pend" }, { arg: 2, phase: "pend" }], String(failures));
+  assert.deepEqual(observed, [{ notice: { arg: 1, phase: "pend" } }, { notice: { arg: 2, phase: "pend" } }], String(failures));
   running.get(2)?.resolve({ message: "done" });
   running.get(1)?.reject(new Error("known failure"));
   await settlements();
-  assert.deepEqual(observed, [{ arg: 1, phase: "pend" }, { arg: 2, phase: "pend" },
-    { arg: 2, msg: "done", label: "private-operand" }, { arg: 1 }]);
+  assert.deepEqual(observed, [{ notice: { arg: 1, phase: "pend" } }, { notice: { arg: 2, phase: "pend" } },
+    { notice: { arg: 2, result: ["done", { label: "private-operand", present: null }] } }, { arg: 1 }]);
   assert.ok(failures.some(failure => failure.includes("known failure")));
   emit(3);
   dispose();
   running.get(3)?.resolve({ message: "late" });
   await settlements();
-  assert.deepEqual(observed.at(-1), { arg: 3, phase: "pend" });
+  assert.deepEqual(observed.at(-1), { notice: { arg: 3, phase: "pend" } });
 });
 
 test("authority projection omits lexical outcomes and ordinary projection emits only granted primary intent", () => {
   const map = composed(`<hson:event on:click {host:PRIMARY}
-    pend :label:str=^{privateLabel} {local:PRIVATE_REACTION}
-    ok :label:str="public-literal" :phase:str=^{settlement.status} {local:PUBLIC_REACTION}>`);
+    pend :notice:obj={<value ^{privateLabel} phase ^{settlement.status}>} {local:PRIVATE_REACTION}
+    ok :notice:obj={<value "public-literal" phase ^{settlement.status}>} {local:PUBLIC_REACTION}>`);
   const root = current_interactions(map);
   const documents = new Set(["page"]);
   const source = (value: typeof root) => JSON.stringify(projected_value_from_hson_node(value));
@@ -178,6 +178,17 @@ test("automatic delivery keeps outcomes outside ignition, recovery, and live upd
   assert.equal(echo.sync.appliedRev, locus.rev);
   assert.match(wireState(), /LIVE/);
   assert.doesNotMatch(wireState(), omitted);
+});
+
+test("structured outcome references retain phase, array density and required-path checks", () => {
+  for (const text of [
+    'fail :packet:obj={<value ^{result.value}>}',
+    'ok :packet:obj={<value ^{settlement.extra}>}',
+    'ok :packet:arr={«^{result.value?}»}',
+    'ok :packet:obj={<value ^{formdata:get("item").name}>}',
+  ]) {
+    assert.throws(() => composed(`<hson:event on:click {local:PRIMARY} ${text} {local:OBSERVE}>`));
+  }
 });
 
 test("canonical admission rejects outcomes that a local primary cannot observe", () => {

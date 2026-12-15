@@ -6,7 +6,7 @@ import { ordered_projected_value_at } from "../../core/ordered-projected-value-m
 import type { HsonNode } from "../../core/types.js";
 import { descriptor_id } from "../interactions/interactions.descriptor.js";
 import { informational_document_event, type DocumentOccurrenceSource } from "../../internal/document-occurrences.js";
-import { is_event_argument_value } from "../../internal/event-argument-plan.js";
+import { is_event_argument_value, native_event_lookup_optional } from "../../internal/event-argument-plan.js";
 import type { AuthoredPathPart } from "../../internal/maintained-reference.js";
 import type { DocumentOccurrenceField } from "../../internal/document-occurrences.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
@@ -268,7 +268,7 @@ function qualifies(field: DocumentOccurrenceField, value: OrderedProjectedValue)
   }
   if (operand.kind === "alias-member") return is_native_event_scalar(operand.valueKind, value);
   if (operand.kind !== "native") return is_event_argument_value(field.qualifier, value);
-  if (operand.lookup[0] === "formdata") {
+  if (operand.lookup[0] === "formdata" && operand.lookup[1] === "formData") {
     if (operand.lookup[2] === "get" && value === null) return true;
     if (operand.lookup[2] === "getAll") return Array.isArray(value) && value.every(item => typeof item === "string");
   }
@@ -286,7 +286,7 @@ function matches_occurrence_packet(fields: readonly DocumentOccurrenceField[], v
     if (entry?.[0] !== field.name) {
       const operand = field.operand;
       if (field.absent || (operand.kind === "binding" || operand.kind === "alias-member") && operand.lookup[3]
-        || operand.kind === "native" && operand.lookup[1] === "read" && operand.lookup[3] === true) continue;
+        || operand.kind === "native" && native_event_lookup_optional(operand.lookup)) continue;
       return false;
     }
     if (!qualifies(field, entry[1])) return false;

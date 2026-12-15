@@ -88,7 +88,7 @@ function closed_hosted_profile() {
 function extraction_profile(capabilities) {
   const omitted = new Set();
   if (!capabilities.includes("structured")) {
-    for (const name of ["qualify_structured_native_path", "capture_structured_native_value"]) omitted.add(name);
+    for (const name of ["qualify_structured_native_path", "qualify_formdata_file_result", "capture_structured_native_value"]) omitted.add(name);
   }
   if (!capabilities.includes("alias")) {
     omitted.add("qualify_native_relationship");

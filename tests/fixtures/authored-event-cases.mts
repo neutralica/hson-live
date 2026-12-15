@@ -132,7 +132,7 @@ function structured_construction_cases(): void {
   assert.throws(() => read_event_argument_plan("touchmove", aliases, ["structured"]), { code: "HSON_EVENT_EXTRACTION_CAPABILITY_UNAVAILABLE" });
   assert.throws(() => read_event_argument_plan("touchmove", [aliases[1], aliases[0]]), /Invalid canonical event argument plan/);
   for (const source of [
-    '<hson:event on:touch:move native:contact=^{touch.target} :x:num=^{contact.clientX} {local:TRACK}>',
+    '<hson:event on:touch:move native:contact=^{touch.target} :x:num=^{contact.unqualified} {local:TRACK}>',
     '<hson:event on:touch:move :x:num=^{contact.clientX} native:contact=^{touch.changedTouches.0} {local:TRACK}>',
     '<hson:event on:touch:move native:contact=^{touch.changedTouches.0} :x:data=^{contact} {local:TRACK}>',
     '<hson:event on:touch:move native:contact=^{touch.changedTouches.0} native:contact=^{touch.changedTouches.1} {local:TRACK}>',
@@ -513,10 +513,21 @@ async function submission_event_cases() {
       }
     }
   }
+  for (const [expression, lookup] of [
+    ['^{formdata:get("upload").name?}', ["formdata", "entry", "get", "upload", ["name"], true]],
+    ['^{formdata:getAll("upload").2.type}', ["formdata", "entry", "getAll", "upload", [2, "type"], false]],
+  ] as const) {
+    const operand = parse_authored_event(source(expression)).args[0]?.operand;
+    assert.equal(operand?.kind, "native");
+    if (operand?.kind === "native") assert.deepEqual(operand.lookup, lookup);
+  }
+  const filePlan = [["file", "num", "formdata", "entry", "getAll", "upload", [0, "size"], true]] as const;
+  assert.doesNotThrow(() => read_event_argument_plan("formdata", filePlan, ["structured"]));
+  assert.throws(() => read_event_argument_plan("formdata", filePlan, []), { code: "HSON_EVENT_EXTRACTION_CAPABILITY_UNAVAILABLE" });
   for (const operand of ['^{formdata:get}', '^{formdata:get()}', '^{formdata:get(email)}', "^{formdata:get('email')}",
     '^{formdata:get("a","b")}', '^{formdata:get("a",)}', '^{formdata:get(("a"))}', '^{formdata:get("a"}',
     '^{formdata:get("a)}', '^{formdata:get("a\\q")}', '^{formdata:entries("a")}', '^{formdata:set("a")}',
-    '^{formdata:get(^{field})}', '^{formdata:get("a").name}', '^{formdata:get("a"):has("b")}', '^{formdata:get("a")?}',
+    '^{formdata:get(^{field})}', '^{formdata:get("a").text}', '^{formdata:get("a"):has("b")}', '^{formdata:get("a")?}',
     '^{formdata.formData.get."a"."entry-or-null"}', '^{formdata.data}', '^{formdata:get("a")}tail']) {
     assert.throws(() => parse_authored_event(source(operand)), /FormData|Unsupported formdata/, operand);
   }

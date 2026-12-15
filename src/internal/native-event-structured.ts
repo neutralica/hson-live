@@ -3,7 +3,7 @@ import { ordered_projected_value_at } from "../core/ordered-projected-value-muta
 import { is_valid_hson_data_name } from "../core/hson-name.js";
 import { is_ordered_projected_object, ordered_projected_array, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { admit_projected_value } from "../core/projected-value-admission.js";
-import { is_native_event_scalar, native_getter, type NativeEventFamily, type NativeEventValueKind } from "./native-event-profiles.js";
+import { is_native_event_scalar, native_getter, native_event_reads, qualify_native_receiver_member, type NativeEventFamily, type NativeEventValueKind } from "./native-event-profiles.js";
 
 export type NativeEventPath = readonly (string | number)[];
 export const is_native_event_path_part = (value: unknown): value is string | number =>
@@ -96,8 +96,6 @@ function structured_reads(family: NativeEventFamily): ReadonlyMap<string, Read> 
     define("target.elements.length", { kind: "number", start: elements, finish: ["HTMLCollection", "length"] });
   }
 
-  const fileMetadata = [["File", "name", "string"], ["File", "lastModified", "number"],
-    ["Blob", "size", "number"], ["Blob", "type", "string"]] as const;
   if (family === "input" || family === "change" || family === "file-cancel") {
     const inputFiles: Getter[] = [["Event", "target"], ["HTMLInputElement", "files", true]];
     define("target.files.length", { kind: "number", start: inputFiles, finish: ["FileList", "length"] });
@@ -209,12 +207,46 @@ function structured_reads(family: NativeEventFamily): ReadonlyMap<string, Read> 
   return reads;
 }
 
+const fileMetadata = [["File", "name", "string"], ["File", "lastModified", "number"],
+    ["Blob", "size", "number"], ["Blob", "type", "string"]] as const;
+
+export function qualify_formdata_file_result(operation: "get" | "getAll", path: NativeEventPath): ReadPlan | undefined {
+  const [part, member] = path;
+  const index = operation === "getAll" && typeof part === "number" ? part : undefined;
+  const fieldName = operation === "get" && path.length === 1 ? part : index !== undefined && path.length === 2 ? member : undefined;
+  const field = fileMetadata.find(([, name]) => name === fieldName);
+  if (fieldName === undefined || field === undefined) return undefined;
+  const [native, property, kind] = field;
+  return { kind, read(entry) {
+    const value = index === undefined ? entry : selectedIndex(entry, index, "array");
+    return value == null ? undefined : getter([native, property], value);
+  } };
+}
+
 const composedMembers: ReadonlyMap<string, Getter> = new Map([
   ["nodeName", ["Node", "nodeName"]],
   ["nodeType", ["Node", "nodeType"]],
   ["id", ["Element", "id"]],
   ["tagName", ["Element", "tagName"]],
 ]);
+
+function composed_path_member(member: string | number | undefined): ReadPlan | undefined {
+  const field = typeof member === "string" ? composedMembers.get(member) : undefined;
+  if (field === undefined) return undefined;
+  return { kind: member === "nodeType" ? "number" : "string", read: receiver => getter(field, receiver) };
+}
+
+function composed_path_item(event: unknown, index: number): unknown {
+  return selectedIndex(method("Event", "composedPath", event, []), index, "array");
+}
+
+function target_relationship_reader(family: NativeEventFamily, prefix: NativeEventPath): Getter | undefined {
+  const [member] = prefix;
+  if (prefix.length !== 1 || (member !== "target" && member !== "currentTarget"
+    && member !== "relatedTarget" && member !== "submitter")) return undefined;
+  const reader = native_event_reads(family).get(member + ".id")?.[1][0];
+  if (reader !== undefined && reader.property === member) return [reader.interfaces, member, true];
+}
 
 const dataMembers = {
   custom: ["CustomEvent", "detail"],
@@ -311,12 +343,12 @@ export function qualify_structured_native_path(family: NativeEventFamily, path: 
     return { kind: "data", dataPath: path.slice(1), read: event => getter(data, event) };
   }
   const [relationship, position, member] = path;
-  if (relationship === "composedPath" && path.length === 3 && typeof position === "number" && typeof member === "string") {
-    const field = composedMembers.get(member);
-    if (field === undefined) return undefined;
-    return { kind: member === "nodeType" ? "number" : "string", read(event) {
-      const item = selectedIndex(method("Event", "composedPath", event, []), position, "array");
-      return item === undefined ? undefined : getter(field, item);
+  if (relationship === "composedPath" && path.length === 3 && typeof position === "number") {
+    const plan = composed_path_member(member);
+    if (plan === undefined) return undefined;
+    return { kind: plan.kind, read(event) {
+      const item = composed_path_item(event, position);
+      return item === undefined ? undefined : plan.read(item);
     } };
   }
   const fixed = fixed_read(family, path);
@@ -394,6 +426,14 @@ function native_relationship(family: NativeEventFamily, path: NativeEventPath): 
 }
 
 export function qualify_native_relationship(family: NativeEventFamily, path: NativeEventPath) {
+  // Native Event access provides the common EventTarget contract. Specific
+  // Node, Element and control interfaces are qualified by member access.
+  const target = target_relationship_reader(family, path);
+  if (target !== undefined) return (event: Event): unknown => getter(target, event) ?? undefined;
+  const [relationshipName, index] = path;
+  if (relationshipName === "composedPath" && path.length === 2 && typeof index === "number") {
+    return (event: Event): unknown => composed_path_item(event, index);
+  }
   const relationship = native_relationship(family, path);
   if (relationship === undefined) return undefined;
   return (event: Event): unknown => {
@@ -404,7 +444,25 @@ export function qualify_native_relationship(family: NativeEventFamily, path: Nat
   };
 }
 
-export function qualify_native_alias_member(family: NativeEventFamily, prefix: NativeEventPath, suffix: NativeEventPath): ReadPlan | undefined {
+export function qualify_native_alias_member(family: NativeEventFamily, prefix: NativeEventPath, suffix: NativeEventPath,
+  optional = false): ReadPlan | undefined {
+  if (prefix[0] === "composedPath" && prefix.length === 2 && typeof prefix[1] === "number") {
+    return suffix.length === 1 ? composed_path_member(suffix[0]) : undefined;
+  }
+  const target = target_relationship_reader(family, prefix);
+  if (target !== undefined && suffix.length > 0) {
+    if (suffix.length === 1 && (suffix[0] === "nodeType" || suffix[0] === "nodeName")) return composed_path_member(suffix[0]);
+    const absolute = [...prefix, ...suffix];
+    const scalar = suffix.every(part => typeof part === "string" && !part.includes("."))
+      ? qualify_native_receiver_member(family, absolute.join("."), optional) : undefined;
+    if (scalar !== undefined) return scalar;
+    const read = fixed_read(family, absolute);
+    if (read?.start[0]?.[0] === "Event" && read.start[0][1] === target[1]) {
+      const remaining = { ...read, start: read.start.slice(1) };
+      return { kind: read.kind, read: receiver => read_finish(read, read_receiver(remaining, suffix, receiver), absolute) };
+    }
+    return undefined;
+  }
   const relationship = native_relationship(family, prefix);
   if (relationship === undefined || suffix.length === 0) return undefined;
   const absolute = [...prefix, ...suffix];
@@ -424,7 +482,10 @@ export function qualify_native_alias_member(family: NativeEventFamily, prefix: N
 }
 
 export function native_relationship_paths(family: NativeEventFamily): readonly string[] {
-  const index = new Set<string>();
+  const index = new Set<string>(["composedPath.0"]);
+  for (const name of ["target", "currentTarget", "relatedTarget", "submitter"]) {
+    if (target_relationship_reader(family, [name]) !== undefined) index.add(name);
+  }
   for (const path of structured_reads(family).keys()) {
     const prefix = path.split(".").slice(0, -1);
     const authored = prefix.map(part => part === "#" ? 0 : part);
@@ -502,6 +563,17 @@ export function capture_modifier_state(family: NativeEventFamily, key: string, e
 export function native_alias_paths(family: NativeEventFamily, prefix: NativeEventPath): ReadonlyMap<string, NativeEventValueKind> {
   const terms = prefix.map(part => typeof part === "number" ? "#" : part);
   const paths = new Map<string, NativeEventValueKind>();
+  if (prefix[0] === "composedPath" && prefix.length === 2 && typeof prefix[1] === "number") {
+    for (const member of composedMembers.keys()) paths.set(member, composed_path_member(member)!.kind);
+    return paths;
+  }
+  if (target_relationship_reader(family, prefix) !== undefined) {
+    paths.set("nodeType", "number");
+    paths.set("nodeName", "string");
+    for (const [path, [kind]] of native_event_reads(family)) {
+      if (path.startsWith(prefix[0] + ".")) paths.set(path.slice(String(prefix[0]).length + 1), kind);
+    }
+  }
   for (const path of structured_reads(family).keys()) {
     const keys = path.split(".");
     if (!terms.every((term, index) => term === keys[index])) continue;

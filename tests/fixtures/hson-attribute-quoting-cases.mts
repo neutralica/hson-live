@@ -46,7 +46,7 @@ export function run_attribute_quoting_cases(): number {
   }
   reject('<hson-part :Lib:str=components/>', "HSON_ATTRIBUTE_QUOTES_REQUIRED", "components");
   for (const value of ["pre%{bar}", "%{bar}post", "%{bar}%{other}", "components/^{item.kind}"]) {
-    for (const [tag, name] of [["p", "title"], ["hson-part", "at"], ["hson-part", "payload:data"]]) {
+    for (const [tag, name] of [["p", "title"], ["hson-part", "at"], ["hson-part", ":payload:str"]]) {
       reject(`<${tag} ${name}=${value} next="kept"/>`, "HSON_ATTRIBUTE_QUOTES_REQUIRED", value);
       assert.doesNotThrow(() => parse_hson(`<${tag} ${name}=${JSON.stringify(value)}/>`));
       checks++;
@@ -54,7 +54,7 @@ export function run_attribute_quoting_cases(): number {
   }
   const references = ["%{bar}", "%{bar?}", "^{slide.title}", "^{slide.items.0.label?}",
     ...["a b", "/>[]<", "brace}key", 'quote"key', "slash\\key", "equals=key", "#{key}", "雪", "line\nkey", ""]
-      .map(key => `^{slide[${JSON.stringify(key)}].0?}`)];
+      .map(key => `^{slide.${JSON.stringify(key)}.0?}`)];
   for (const value of references) {
     const source = `<main <p title=${value} id="after"/>/>`;
     assert.deepEqual(parse_hson(source), parse_hson(`<main <p title=${JSON.stringify(value)} id="after"/>/>`));
@@ -67,7 +67,7 @@ export function run_attribute_quoting_cases(): number {
     checks++;
   }
   const boundaryKeys = ["a b", "a>b", "a<b", "a/>b", 'quote" > key', String.raw`slash\ > key`];
-  const boundaryReferences = boundaryKeys.map(key => `^{slide[${JSON.stringify(key)}]}`);
+  const boundaryReferences = boundaryKeys.map(key => `^{slide.${JSON.stringify(key)}}`);
   for (const value of ["%{name}", "%{name?}", ...boundaryReferences]) {
     for (const content of ['"Hello"', '<b/>']) {
       const source = `<p title=${value}${content}/>`;
@@ -90,7 +90,7 @@ export function run_attribute_quoting_cases(): number {
     }
   }
   const malformedReferences = [...boundaryReferences.map(value => value.slice(0, -1) + ".}"),
-    '^{slide."a b"}', String.raw`^{slide."bad\q>b"}`];
+    '^{slide["a b"]}', String.raw`^{slide."bad\q>b"}`];
   for (const value of malformedReferences) {
     for (const source of [`<p title=${value} next="ok"/>`, `<main\r\n <p title=${value} next="ok"/>/>`,
       `<p title=${value}"Hello"/>`, `<p title=${value}`]) {

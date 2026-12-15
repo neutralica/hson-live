@@ -159,7 +159,7 @@ const profiles = {
   "page-error": ["error", "ErrorEvent", "", "window", "page"],
   page: ["pageshow pagehide", "PageTransitionEvent", "target:Document", "window-document"],
   "page-reveal": ["pagereveal", "PageRevealEvent", "", "window", "page"],
-  "page-swap": ["pageswap", "PageSwapEvent", "", "window", "page"],
+  "page-swap": ["pageswap", "PageSwapEvent", "", "window-document", "page"],
   history: ["popstate", "PopStateEvent", "", "window"],
   "history-hash": ["hashchange", "HashChangeEvent", "", "window", "history"],
   network: ["online offline", "Event", "", "window"],
@@ -333,8 +333,20 @@ export function read_native_event_value(family: NativeEventFamily, path: string,
   const lookup = `${native_event_root(family)}.${path}`;
   const read = native_event_reads(family).get(path);
   if (read === undefined) throw new TypeError(`Unsupported Event lookup ${lookup}.`);
+  return read_native_scalar(read, lookup, event, optional);
+}
+
+export function qualify_native_receiver_member(family: NativeEventFamily, path: string, optional: boolean) {
+  const read = native_event_reads(family).get(path);
+  if (read === undefined || read[1].length < 2) return undefined;
   const [kind, steps] = read;
-  let value: unknown = event;
+  const remainder: NativeRead = [kind, steps.slice(1)];
+  return { kind, read: (receiver: unknown) => read_native_scalar(remainder, path, receiver, optional) };
+}
+
+function read_native_scalar([kind, steps]: NativeRead, lookup: string, receiver: unknown,
+  optional: boolean): string | number | boolean | null | undefined {
+  let value = receiver;
   for (const [index, { interfaces: expected, property }] of steps.entries()) {
     if (value === null && optional && nullable_relationships.has(steps[index - 1]!.property)) return undefined;
     if (value === null) throw new TypeError(`Event lookup ${lookup} is inapplicable: a native relationship is null and cannot be traversed.`);

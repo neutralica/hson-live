@@ -23,6 +23,7 @@ import { is_ordinary_element_node } from "../../core/node-guards.js";
 import { admit_data_source } from "../../core/data-source-admission.js";
 import { certain_part_invocations, part_data_contexts, part_data_projection } from "../editor-introspection/part-data-evidence.js";
 import type { PartBindingReference } from "../editor-introspection/part-bindings.js";
+import { native_event_lookup_optional } from "../event-argument-plan.js";
 import { event_argument_references, type AuthoredEventArgument } from "../authored-events.js";
 import { maintained_value_reader, preview_maintained_values } from "../../api/livemap/livemap.queries.js";
 import { is_part_scalar_value, part_data_shape_matches } from "../part-scalar.js";
@@ -201,8 +202,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       }
       const evidence = (argument: AuthoredEventArgument, connector?: PartConnectorSource): EventArgumentEvidence => {
         if (argument.operand.kind === "literal") return { value: argument.operand.value };
-        if (argument.operand.kind === "native") return argument.operand.lookup[1] === "read"
-          && argument.operand.lookup[3] === true ? "conditional" : "present";
+        if (argument.operand.kind === "native") return native_event_lookup_optional(argument.operand.lookup) ? "conditional" : "present";
         if (argument.operand.kind === "binding") return "opaque";
         if (argument.operand.kind === "alias-member") return argument.operand.lookup[3] ? "conditional" : "present";
         if (argument.operand.kind === "projection") return "present";

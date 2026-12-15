@@ -1,5 +1,5 @@
-import { native_event_operation } from "./event-argument-plan.js";
-import type { PartReference } from "./part-placeholder.js";
+import { formdata_file_operation, native_event_operation } from "./event-argument-plan.js";
+import { scan_part_reference_tail, type PartReference } from "./part-placeholder.js";
 
 const native_operation_head = /^\^\{(formdata|key|mouse|pointer|click|context|wheel|drag|clipboard|input):/;
 export const starts_native_event_operation = (source: string, start: number): boolean =>
@@ -7,7 +7,7 @@ export const starts_native_event_operation = (source: string, start: number): bo
 
 /** Event-only connector grammar. This never extends ordinary Part references or calls. */
 export function scan_native_event_operation(source: string, start: number,
-  observe?: (segment: "sigil" | "root" | "punctuation" | "method" | "field", start: number, end: number, closed?: boolean) => void) {
+  observe?: (segment: "sigil" | "root" | "punctuation" | "method" | "field" | "result", start: number, end: number, closed?: boolean) => void) {
   const head = native_operation_head.exec(source.slice(start, start + 20));
   if (head === null) return undefined;
   const root = head[1]!;
@@ -42,12 +42,19 @@ export function scan_native_event_operation(source: string, start: number,
   catch { fail("Field names must use HSON double-quoted string escaping (JSON escapes)."); }
   if (source[at++] !== ")") fail("Expected ) immediately after the single quoted field name; additional arguments are unsupported.");
   observe?.("punctuation", at - 1, at);
-  if (source[at++] !== "}") fail("Expected } after the operation; traversal, chaining, and optional operation syntax are unsupported.");
-  observe?.("punctuation", at - 1, at);
-  const native = native_event_operation(family, method, name);
-  if (native === undefined) return fail("Expected a supported operation with one string field name.");
-  // A source site for diagnostics and native-root tooling, never a Part path to resolve.
-  const reference: PartReference = { namespace: "local", name: root, path: [], optional: false,
+  const suffixStart = at;
+  const suffix = source[at] === "." && (method === "get" || method === "getAll") && family === "formdata"
+    ? scan_part_reference_tail(source, at, false, (segment, from, to) => observe?.(
+      segment === "member" || segment === "key" || segment === "index" ? "result" : "punctuation", from, to)) : undefined;
+  if (suffix === undefined) {
+    if (source[at++] !== "}") fail("Expected } after the operation or an allowlisted FormData File result path.");
+    observe?.("punctuation", at - 1, at);
+  } else at = suffix.end;
+  const native = suffix === undefined ? native_event_operation(family, method, name)
+    : source.slice(suffixStart, at).includes('."') ? undefined
+    : formdata_file_operation(method, name, suffix.path, suffix.optional);
+  if (native === undefined) return fail("Expected a supported operation or one qualified FormData File metadata field.");
+  const reference: PartReference = { namespace: "local", name: root, path: suffix?.path ?? [], optional: suffix?.optional ?? false,
     reference: source.slice(start + 2, at - 1), start, end: at };
   return { ...native, reference };
 }

@@ -5,7 +5,7 @@ import type { InteractionListener } from "../../types/interaction.descriptor.typ
 import { is_ordinary_element_node } from "../../core/node-guards.js";
 import { authored_event_args, fail_event_reference, parse_authored_event, standalone_event_reference_issue, type AuthoredEventReference } from "../../internal/authored-events.js";
 import { prepare_event_outcomes } from "../../internal/authored-event-outcomes.js";
-import { event_outcome_arguments } from "../../internal/event-outcome-plan.js";
+import { event_outcome_arguments, outcome_needs_scope } from "../../internal/event-outcome-plan.js";
 import { observe_event_invocation, type EventOutcomeScope } from "../../internal/event-outcomes.js";
 import { extract_event_arguments } from "../../internal/event-argument-plan.js";
 import { make_local_actions } from "../../internal/local-actions.js";
@@ -136,7 +136,7 @@ export function parse_livetree_authored_event(source: string): Readonly<{
       const bound = eventArgs === undefined ? action.bindArgs(captured) : undefined;
       const terminal = new Map(reactions.map(plan => {
         const outcome = resolve(plan.key);
-        const boundOutcome = plan.fields.some(field => field.operand.source === "contextual") ? undefined
+        const boundOutcome = plan.fields.some(field => outcome_needs_scope(field.operand)) ? undefined
           : outcome.bindArgs(event_outcome_arguments(plan, { status: plan.name }));
         const onFailure = (cause: unknown) =>
           report_livetree_runtime_failure(`LiveTree Event ${plan.name} Action ${JSON.stringify(plan.key)} failed.`, cause);

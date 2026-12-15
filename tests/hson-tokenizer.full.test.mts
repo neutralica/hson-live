@@ -236,7 +236,7 @@ check("invalid operand diagnostics never set the editor's structural cursor", ()
   for (const [open, close] of [
     ["^{bad'/> \\' ", "'"], ['%{bad"/> \\" ', '"'], ['#{bad[/> ', ']'],
     ['^{bad«/> ', '»'], ['^{good}^{bad[«[/> ', ']»]'],
-    ['^{bad."escaped \\" /> ', '"'], ."^{bad['outer [ /> ", "']",
+    ['^{bad."escaped \\" /> ', '"'], ["^{bad['outer [ /> ", "']"],
   ]) {
     const prefix = earlier + '\r\n<aside a=' + open + part;
     const end = prefix.length + close.length + 2;
@@ -293,7 +293,7 @@ check("interpolation never completes an escape, reference key or closer across l
     [['"a\\q', '\\" ' + part + '"', part], false],
     [['<aside a=^', '{bad[/> ' + part + ']/>', part], true],
     [['<aside a=^{bad[', "'/> " + part + "'", ']/>', part], true],
-    [['<aside a=^{bad."a\\', '"/> ' + part + ']/>', part], true],
+    [['<aside a=^{bad[."a\\', '"/> ' + part + ']/>', part], true],
     // With a slot between / and > the outer angle closes as an object.
     [['<aside a=^{bad[/> ', part + '] /', '>' + part], false],
   ] as const) {

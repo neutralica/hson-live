@@ -204,16 +204,44 @@ export async function checkStandardEventCoverage({ graft }) {
     video.dispatchEvent(new Event("timeupdate"));
     same(values("track"), { label: track.label, count: 0 }, "native text track and empty TimeRanges");
 
-    listen(owner, "composedPath", "on:click",
+    listen(owner, "directComposedPath", "on:click",
       ":target:str=^{click.target.id} :origin:str=^{click.composedPath.0.id} :missing:str=^{click.composedPath.4294967296.id?}");
+    listen(owner, "composedPath", "on:click",
+      "native:retargeted=^{click.target} native:origin=^{click.composedPath.0} native:outside=^{click.composedPath.4294967296?} :target:str=^{retargeted.id} :origin:str=^{origin.id} :node:num=^{origin.nodeType} :missing:str=^{outside.id?}");
     internal.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
-    same(values("composedPath"), { target: "shadow", origin: "internal" }, "native composed path follows browser retargeting");
+    same(values("composedPath"), { target: "shadow", origin: "internal", node: 1 }, "aliased native composed path follows browser retargeting");
+    same(values("directComposedPath"), { target: "shadow", origin: "internal" }, "direct native composed path follows browser retargeting");
+    const closed = section.appendChild(document.createElement("div"));
+    closed.id = "closed-shadow";
+    const hidden = closed.attachShadow({ mode: "closed" }).appendChild(document.createElement("button"));
+    hidden.id = "hidden-origin";
+    hidden.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    same(values("composedPath"), { target: "closed-shadow", origin: "closed-shadow", node: 1 }, "alias cannot see into a closed shadow path");
+    listen(owner, "nullableAlias", "on:focus:in",
+      "native:previous=^{focus.relatedTarget?} :id:str=^{previous.id?}");
+    fromNative.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: null }));
+    same(values("nullableAlias"), {}, "missing alias remains absent");
+    fromNative.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget: nextNative }));
+    same(values("nullableAlias"), { id: "next" }, "qualified interface field through relatedTarget");
 
     listen(owner, "storageLength", "on:storage", ":length:num=^{storage.storageArea.length?}");
     window.dispatchEvent(new StorageEvent("storage", { storageArea: sessionStorage }));
     same(values("storageLength"), { length: sessionStorage.length }, "qualified native Storage relationship");
     window.dispatchEvent(new StorageEvent("storage"));
     same(values("storageLength"), {}, "optional native Storage relationship");
+
+    if (typeof FormDataEvent === "function") {
+      listen(owner, "fileResult", "on:formdata",
+        ':file:obj={<name ^{formdata:get("upload").name} size ^{formdata:getAll("upload").1.size} missing ^{formdata:get("other").type?} negative ^{formdata:getAll("upload").4294967296.name?}>}');
+      const data = new FormData();
+      data.append("upload", new File(["x"], "first.txt", { type: "text/plain" }));
+      data.append("upload", new File(["yyyy"], "second.txt"));
+      fromNative.dispatchEvent(new FormDataEvent("formdata", { bubbles: true, formData: data }));
+      same(values("fileResult"), { file: { name: "first.txt", size: 4 } }, "named File metadata and numeric occurrence");
+      data.set("upload", "not a File");
+      fromNative.dispatchEvent(new FormDataEvent("formdata", { bubbles: true, formData: data }));
+      same(rows("fileResult").length, 1, "a string FormData entry cannot supply File metadata");
+    }
 
     const structuredSupport = { touch: false, clipboard: false, pointer: false, files: false, inputTransfer: false, pageSwap: false };
     if (typeof PageSwapEvent === "function") {

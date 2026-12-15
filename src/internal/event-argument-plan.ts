@@ -2,7 +2,7 @@ import { require_event_extraction, type EventExtractionCapability } from "./even
 import { check_data_construction, construct_data } from "./data-construction.js";
 import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
 import { capture_modifier_state, capture_structured_native_value, capture_transfer_text, charge_projected_capture, is_native_event_path_part, native_capture_budget,
-  qualify_native_alias_member, qualify_native_relationship, qualify_structured_native_path, structured_native_event_paths, type NativeEventPath } from "./native-event-structured.js";
+  qualify_formdata_file_result, qualify_native_alias_member, qualify_native_relationship, qualify_structured_native_path, structured_native_event_paths, type NativeEventPath } from "./native-event-structured.js";
 import { is_valid_hson_data_name } from "../core/hson-name.js";
 import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { hson_data_from_value, type HsonDataValue } from "../api/data/hson-data.js";
@@ -49,8 +49,10 @@ type NativeScalarLookup =
   | readonly [family: NativeEventFamily, first: string, second: string]
   | readonly [family: NativeEventFamily, first: string, second: string, third: string];
 type StructuredEventLookup = readonly [family: NativeEventFamily, "read", path: NativeEventPath, optional: boolean];
+type FormDataFileLookup = readonly [family: "formdata", "entry", method: "get" | "getAll",
+  name: string, path: NativeEventPath, optional: boolean];
 type BoundedEventOperation = readonly [family: NativeEventFamily, "call", method: "getModifierState" | "getData", argument: string];
-export type NativeEventLookup = NativeScalarLookup | FormDataOperationLookup | StructuredEventLookup | BoundedEventOperation;
+export type NativeEventLookup = NativeScalarLookup | FormDataOperationLookup | FormDataFileLookup | StructuredEventLookup | BoundedEventOperation;
 const modifier_families = new Set(["key", "mouse", "pointer", "click", "context", "wheel", "drag"]);
 
 export function native_event_operation(family: unknown, method: unknown, argument: unknown, event?: string): NativeEventOperand | undefined {
@@ -66,6 +68,17 @@ export function native_event_operation(family: unknown, method: unknown, argumen
     && /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(argument)) {
     return { lookup: [family, "call", method, argument], valueKind: "string" };
   }
+}
+
+export function formdata_file_operation(method: unknown, name: unknown, path: readonly unknown[], optional: boolean): NativeEventOperand | undefined {
+  if ((method !== "get" && method !== "getAll") || typeof name !== "string" || !path.every(is_native_event_path_part)) return undefined;
+  const result = qualify_formdata_file_result(method, path);
+  if (result !== undefined) return { lookup: ["formdata", "entry", method, name,
+    ordered_projected_array(path) as NativeEventPath, optional], valueKind: result.kind };
+}
+
+export function native_event_lookup_optional(lookup: NativeEventLookup): boolean {
+  return lookup[1] === "read" && lookup[3] === true || lookup.length === 6 && lookup[5];
 }
 
 export function event_native_accepts_qualifier(qualifier: EventArgumentQualifier, kind: NativeEventValueKind): boolean {
@@ -114,7 +127,7 @@ export function event_native_alias(name: string, family: NativeEventFamily, path
 }
 
 export function event_alias_lookup(alias: EventNativeAlias, path: NativeEventPath, optional: boolean, qualifier: EventArgumentQualifier): Readonly<{ lookup: EventAliasLookup; valueKind: NativeEventValueKind }> | undefined {
-  const member = qualify_native_alias_member(alias[2], alias[3], path);
+  const member = qualify_native_alias_member(alias[2], alias[3], path, optional);
   if (member === undefined || !event_native_accepts_qualifier(qualifier, member.kind)) return undefined;
   return { lookup: ["@alias", alias[1], ordered_projected_array(path) as NativeEventPath, optional], valueKind: member.kind };
 }
@@ -209,6 +222,9 @@ export function read_event_argument_plan(event: unknown, value: OrderedProjected
       native = native_event_operation(operand, path[1], path[2], event);
       if (native?.lookup[1] === "call") require_event_extraction(path[1] === "getData" ? "transfer" : "modifier", approved);
       if (native?.lookup[1] !== "call") native = undefined;
+    } else if (operand === "formdata" && path.length === 5 && path[0] === "entry" && Array.isArray(path[3]) && typeof path[4] === "boolean") {
+      require_event_extraction("structured", approved);
+      native = formdata_file_operation(path[1], path[2], path[3], path[4]);
     } else if (operand === "formdata" && path.length === 4 && path[0] === "formData") {
       const operation = formdata_operation(path[1], path[2]);
       if (operation?.lookup[4] === path[3]) native = operation;
@@ -231,7 +247,7 @@ export function read_event_argument_plan(event: unknown, value: OrderedProjected
     if (!Array.isArray(field)) throw new TypeError("Invalid canonical event argument plan field.");
     if (!binding && field[0] === "@native") {
       const [, name, family, path, optional]: readonly OrderedProjectedValue[] = field;
-      if (field.length !== 5 || typeof name !== "string" || !is_part_parameter_name(name) || !supports(family) || aliases.has(name) || bindings.has(name)
+      if (field.length !== 5 || !is_valid_hson_data_name(name) || !is_part_parameter_name(name) || !supports(family) || aliases.has(name) || bindings.has(name)
         || !Array.isArray(path) || !path.every(is_native_event_path_part) || typeof optional !== "boolean"
         || name === native_event_root(family)) throw new TypeError("Invalid canonical native Event alias.");
       require_event_extraction("alias", approved);
@@ -264,7 +280,7 @@ export function read_event_argument_plan(event: unknown, value: OrderedProjected
           || !Array.isArray(slot[1]) || slot[1].length < 2) throw new TypeError("Invalid canonical structured Event slot.");
         const [root, ...tail]: readonly OrderedProjectedValue[] = slot[1];
         const read = readLookup(name, "data", root, tail);
-        const optional = read[0] === "@local" || read[0] === "@alias" ? read[3] : read[1] === "read" && read[3] === true;
+        const optional = read[0] === "@local" || read[0] === "@alias" ? read[3] : native_event_lookup_optional(read);
         if (optional && typeof slot[0].at(-1) === "number") throw new TypeError("A structured Event array item cannot be optional.");
         return [slot[0], read];
       });
@@ -325,7 +341,7 @@ export function extract_event_arguments(plan: readonly DeferredEventArgument[], 
     if (lookup[0] === "@alias") {
       const alias = aliases.get(lookup[1]);
       if (alias === undefined) throw new TypeError("Undeclared native Event alias.");
-      const plan = qualify_native_alias_member(alias.declaration[2], alias.declaration[3], lookup[2]);
+      const plan = qualify_native_alias_member(alias.declaration[2], alias.declaration[3], lookup[2], lookup[3]);
       if (plan === undefined) throw new TypeError("Unknown qualified native Event alias member.");
       const value = alias.receiver === undefined ? undefined : capture_structured_native_value(plan, alias.receiver, charge ??= native_capture_budget());
       if (value === undefined ? !lookup[3] : !is_event_argument_value(qualifier, value)) {
@@ -352,6 +368,12 @@ export function extract_event_arguments(plan: readonly DeferredEventArgument[], 
       value = lookup[2] === "getModifierState" ? capture_modifier_state(family, lookup[3], event)
         : (family === "drag" || family === "clipboard" || family === "before-input") ? capture_transfer_text(family, lookup[3], event, charge ??= native_capture_budget()) : undefined;
       if (value === undefined) throw new TypeError(`Required native Event operation ${JSON.stringify(lookup[2])} selected an unavailable value.`);
+    } else if (lookup.length === 6) {
+      const result = qualify_formdata_file_result(lookup[2], lookup[4]);
+      if (result === undefined) throw new TypeError("Unknown FormData File result member.");
+      value = capture_structured_native_value(result, call_native_formdata_operation(lookup[2], lookup[3], event),
+        charge ??= native_capture_budget());
+      if (value === undefined && lookup[5]) return undefined;
     } else if (lookup.length === 5) value = read_native_formdata_operation(lookup[2], lookup[3], event);
     else value = read_native_event_value(family, lookup.slice(1).join("."), event);
     if (value === undefined) throw new TypeError("Required native Event value is absent.");
@@ -392,7 +414,7 @@ export function extract_event_arguments(plan: readonly DeferredEventArgument[], 
   return outgoing ? hson_data_from_value(ordered_projected_object(entries)) : undefined;
 }
 
-function read_native_formdata_operation(method: FormDataOperation, name: string, event: Event): OrderedProjectedValue {
+function call_native_formdata_operation(method: FormDataOperation, name: string, event: Event): unknown {
   const getter = native_getter("FormDataEvent", "formData");
   const receiver = getter === undefined ? undefined : Reflect.apply(getter, event, []);
   const operation: unknown = Object.getOwnPropertyDescriptor(globalThis.FormData?.prototype ?? {}, method)?.value;
@@ -402,10 +424,15 @@ function read_native_formdata_operation(method: FormDataOperation, name: string,
     if (typeof operation !== "function") throw new TypeError("Native FormData method is unavailable.");
     value = Reflect.apply(operation, receiver, [name]);
   } catch (cause) { throw new TypeError(`Event operation ${label} requires native FormDataEvent.formData and FormData.${method}.`, { cause }); }
+  return value;
+}
+
+function read_native_formdata_operation(method: FormDataOperation, name: string, event: Event): OrderedProjectedValue {
+  const value = call_native_formdata_operation(method, name, event);
   if (method === "has" && typeof value === "boolean") return value;
   if (method === "get" && (value === null || typeof value === "string")) return value;
   if (method === "getAll" && Array.isArray(value) && value.every(entry => typeof entry === "string")) {
     return ordered_projected_array(value);
   }
-  throw new TypeError(`Event operation ${label} selected an unsupported value (File entries cannot enter HSON Data). Select string fields or use formdata:has to test presence; resource support is not available.`);
+  throw new TypeError(`Event operation formdata:${method}(${JSON.stringify(name)}) selected an unsupported value (File entries cannot enter HSON Data). Select string fields or use formdata:has to test presence; resource support is not available.`);
 }

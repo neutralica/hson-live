@@ -112,16 +112,34 @@ export function scan_part_reference(value: string, start: number, incomplete = f
     while (at < value.length && /[A-Za-z0-9_-]/.test(value[at]!)) at++;
     return value.slice(begin, at);
   };
-  const atEnd = (): boolean => incomplete && (at === value.length || value[at] === "}");
   const root = name();
   if (root !== undefined) observe?.("root", nameAt, at);
+  if (root === undefined && (!incomplete || at < value.length && value[at] !== "}")) return undefined;
+  const tail = scan_part_reference_tail(value, at, incomplete, observe);
+  if (tail !== undefined) {
+    const { path, optional, end, referenceEnd } = tail;
+    return { path, optional, namespace, name: root ?? "", reference: value.slice(nameAt, referenceEnd), start, end };
+  }
+}
+
+/** Scan numeric-dot and exact-key selectors after an already qualified root. */
+export function scan_part_reference_tail(value: string, start: number, incomplete = false,
+  observe?: (segment: ReferenceSegment, start: number, end: number, closed?: boolean) => void):
+  (Pick<PartReference, "path" | "optional" | "end"> & { referenceEnd: number }) | undefined {
+  let at = start;
+  const atEnd = (): boolean => incomplete && (at === value.length || value[at] === "}");
   const path: (string | number)[] = [];
   let optional = false;
-  const result = (): PartReference => {
+  const result = () => {
     if (value[at] === "}") observe?.("close", at, at + 1);
-    return { namespace, name: root ?? "", path, optional, reference: value.slice(nameAt, at), start, end: at + (value[at] === "}" ? 1 : 0) };
+    return { path, optional, end: at + Number(value[at] === "}"), referenceEnd: at };
   };
-  if (root === undefined) return atEnd() ? result() : undefined;
+  const name = (): string | undefined => {
+    if (!/[A-Za-z_]/.test(value[at] ?? "")) return undefined;
+    const begin = at++;
+    while (at < value.length && /[A-Za-z0-9_-]/.test(value[at]!)) at++;
+    return value.slice(begin, at);
+  };
   const quotedKey = (): string | undefined => {
     const begin = at++;
     while (at < value.length && value[at] !== '"') {
@@ -153,7 +171,7 @@ export function scan_part_reference(value: string, start: number, incomplete = f
       : /[0-9]/.test(lead) ? numericKey()
       : name();
     if (key === undefined) {
-      if (lead === '"' && incomplete && at >= value.length) return { ...result(), end: value.length, reference: value.slice(nameAt) };
+      if (lead === '"' && incomplete && at >= value.length) return { ...result(), end: value.length };
       return begin === at && atEnd() ? result() : undefined;
     }
     if (lead !== '"' && typeof key === "string") observe?.("member", begin, at);

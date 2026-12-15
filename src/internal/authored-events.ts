@@ -223,8 +223,8 @@ function read_event(source: string, operation: string, allowInformational: boole
           }
           const root = event_outcome_root(site.reference);
           if (root === undefined) continue;
-          if (arg.operand.kind !== "reference") {
-            return fail_event_reference("A contextual outcome reference must occupy the whole argument.", site, operation);
+          if (arg.operand.kind !== "reference" && arg.operand.kind !== "projection") {
+            return fail_event_reference("A contextual outcome reference requires a whole value position.", site, operation);
           }
           if (root === "result" && outcome.name !== "ok") {
             return fail_event_reference("The result binding is available only in an ok outcome.", site, operation);
