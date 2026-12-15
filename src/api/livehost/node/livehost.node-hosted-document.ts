@@ -1,6 +1,6 @@
 import { locus_publication_byte_limit_internal } from "../../locus/locus.transport.internal.js";
 import { hosted_digest, type InstalledHostedGeneration } from "./livehost.node-hosted-generation.js";
-import type { HostedRouteApproval } from "./livehost.node-hosted-approval.js";
+import type { InstalledRouteApproval } from "./livehost.node-hosted-approval.js";
 import { hosted_economical_delivery } from "../../../internal/hosted-deployment.js";
 import { application_hosting } from "../../../internal/application-admission.js";
 import type { LiveHostApplication, LiveHostApplicationContext, LiveHostPrincipal, LiveHostRequestRoute } from "../../../types/livehost.types.js";
@@ -24,7 +24,7 @@ type InternalRoute = Readonly<{
 type HostedLocus = Pick<Locus, "session">;
 
 export function create_node_document_host(application: LiveHostApplication, authored: readonly LiveHostRequestRoute[],
-  installed: InstalledHostedGeneration, approvals: readonly HostedRouteApproval[], generation: string | undefined,
+  installed: InstalledHostedGeneration, approvals: readonly InstalledRouteApproval[], generation: string | undefined,
   diagnose?: (route: string, code: string, message: string) => void) {
   const lifetime = new AbortController();
   const ownership = application_hosting(application);
@@ -77,7 +77,8 @@ export function create_node_document_host(application: LiveHostApplication, auth
     if (select !== undefined && access === undefined) throw new TypeError("Dynamic Document delivery requires an ordinary access policy.");
     const approval = access === undefined && select === undefined && page.method.toUpperCase() === "GET"
       ? approvals.find(entry => entry.path === page.path) : undefined;
-    const economical = approval === undefined || approval.evidence === null ? undefined : installed.economical;
+    const economical = approval === undefined || approval.evidence === null ? undefined
+      : approval.browserLocal?.receiver ?? installed.economical;
     const assets = economical === undefined ? [installed.ordinary] : [installed.ordinary, economical];
     const deliveryDiagnostics = new Set<string>();
     function reportSelection(reason: string): void {
@@ -130,7 +131,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
       if (approval !== undefined && economical !== undefined) {
         hosted_economical_delivery.set(paths, {
           module: prefix + economical.filename, document: approval.document, events: approval.events,
-          liveRecordLimit: locus_publication_byte_limit_internal(locus),
+          liveRecordLimit: locus_publication_byte_limit_internal(locus), browserLocal: approval.browserLocal?.plan,
           selected: () => reportSelection("ECONOMICAL"),
           ordinary: reason => reportSelection("ORDINARY_" + reason),
         });
@@ -144,7 +145,8 @@ export function create_node_document_host(application: LiveHostApplication, auth
       if (seen.size > 64) return;
       const label = (name: string) => JSON.stringify(name.length <= 160 ? name : name.slice(0, 160) + "…");
       let message = "Ordinary delivery of Document " + label(document) + " omitted local Action " + label(action)
-        + ". Application-defined local Actions require explicit browser continuation.";
+        + (approval?.browserLocal === undefined ? ". Application-defined local Actions require explicit browser continuation."
+          : ". The reviewed economical profile qualifies browser-local bindings separately.");
       if (seen.has(message)) return;
       if (seen.size === 64) message = "Further local Action omission diagnostics for this route are suppressed.";
       seen.add(message);

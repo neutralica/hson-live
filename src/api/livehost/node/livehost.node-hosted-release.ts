@@ -11,7 +11,8 @@ import { application_hosting } from "../../../internal/application-admission.js"
 import type { LiveHostApplication } from "../../../types/livehost.types.js";
 import { start_node_application_host, type NodeApplicationHostOptions } from "./livehost.node-application-host.js";
 import type { NodeApplicationSecurity } from "./livehost.node-policy.js";
-import { hosted_release_approval, type HostedRouteApproval } from "./livehost.node-hosted-approval.js";
+import { browserLocalPlan } from "../../../internal/browser-local-plan.js";
+import { hosted_release_approval, type HostedRouteApproval, type InstalledRouteApproval } from "./livehost.node-hosted-approval.js";
 
 type ReleaseApplication = Readonly<{ entry: string; digest: string; name: string; routes: readonly HostedRouteApproval[] }>;
 type Release = Readonly<{ format: 1; receiver: string; applications: readonly ReleaseApplication[] }>;
@@ -43,11 +44,17 @@ function application(input: unknown): ReleaseApplication {
   if (Object.keys(extra).length !== 0 || typeof entry !== "string" || !/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.mjs$/u.test(entry)
     || !is_hosted_digest(digest)) throw new TypeError("Invalid hosted release application identity.");
   return { entry, digest, name: label(name), routes: ordered(list(routes).map(route => {
-    const { path, document, events, evidence, ...extra } = object(route);
+    const { path, document, events, evidence, execution, ...extra } = object(route);
     if (Object.keys(extra).length !== 0 || typeof path !== "string" || !path.startsWith("/")
       || (events !== "withheld" && events !== "authorized")
       || (!is_hosted_digest(evidence) && !(evidence === null && events === "withheld"))) {
       throw new TypeError("Invalid hosted release route approval.");
+    }
+    if (execution !== undefined) {
+      const { plan, asset, ...other } = object(execution);
+      if (events !== "authorized" || evidence === null || Object.keys(other).length !== 0
+        || !is_hosted_digest(plan) || !is_hosted_digest(asset)) throw new TypeError("Invalid hosted browser-local approval.");
+      return { path: label(path), document: label(document), events, evidence, execution: { plan, asset } };
     }
     return { path: label(path), document: label(document), events, evidence };
   }), route => route.path) };
@@ -67,7 +74,8 @@ function check_evidence(source: Buffer, receiver: string, item: ReleaseApplicati
   const reserve = evidence.cpuBudgetMsPerSecond;
   if (hosted_digest(source) !== route.evidence || evidence.format !== 1 || evidence.receiver !== receiver
     || evidence.application !== item.digest || evidence.path !== route.path || evidence.document !== route.document
-    || evidence.events !== route.events || typeof steady !== "number" || !Number.isFinite(steady) || steady <= 0
+    || evidence.events !== route.events || JSON.stringify(evidence.execution) !== JSON.stringify(route.execution)
+    || typeof steady !== "number" || !Number.isFinite(steady) || steady <= 0
     || typeof economical !== "number" || !Number.isFinite(economical) || economical <= 0
     || typeof reserve !== "number" || !Number.isFinite(reserve) || economical > Math.min(steady, reserve)) {
     throw new Error("Hosted route evidence does not qualify the immutable release and CPU budget.");
@@ -113,14 +121,29 @@ export async function start_node_hosted_release(
     if (dirname(entry) !== directory || basename(entry) !== item.entry || hosted_digest(bytes) !== item.digest) {
       throw new Error("Hosted application entry differs from its reviewed release.");
     }
-    for (const route of item.routes) {
-      if (route.evidence === null) continue;
+    const routes = await Promise.all(item.routes.map(async (route): Promise<InstalledRouteApproval> => {
+      if (route.evidence === null) return route;
       if (installed.economical === undefined) throw new Error("Hosted release requires an economical receiver.");
       const evidence = await readFile(resolve(directory, route.evidence + ".json"));
       check_evidence(evidence, installed.id, item, route);
-    }
+      if (route.execution === undefined) return route;
+      const { plan: planId, asset: assetId } = route.execution;
+      const filename = "bootstrap-" + assetId + ".js";
+      const [planBytes, linked] = await Promise.all([
+        readFile(resolve(directory, planId + ".json")), readFile(resolve(directory, filename)),
+      ]);
+      if (hosted_digest(planBytes) !== planId || hosted_digest(linked) !== assetId
+        || !linked.toString("utf8").endsWith("// hson-browser-local-plan:" + planId + "\n")) {
+        throw new Error("Browser-local plan or executable differs from its reviewed identity.");
+      }
+      const plan = browserLocalPlan(JSON.parse(planBytes.toString("utf8")));
+      if (plan.receiver !== installed.id || plan.application !== item.digest || plan.route !== route.path || plan.document !== route.document) {
+        throw new Error("Browser-local plan does not qualify the reviewed route.");
+      }
+      return { ...route, browserLocal: { plan, receiver: {filename, bytes: linked} } };
+    }));
     check_entry_imports(entry, bytes);
-    return { item, entry };
+    return { item, entry, routes };
   }));
   const entryPaths = new Set(entries.map(({ entry }) => entry));
   if (entryPaths.size !== entries.length || [...entryPaths].some(entry => consumedEntries.has(entry))) {
@@ -131,9 +154,9 @@ export async function start_node_hosted_release(
   const loaderIdentity = randomUUID();
   const applications: LiveHostApplication[] = [];
   const security = new Map<string, NodeApplicationSecurity>();
-  const approvals = new Map<LiveHostApplication, readonly HostedRouteApproval[]>();
+  const approvals = new Map<LiveHostApplication, readonly InstalledRouteApproval[]>();
   try {
-    for (const { item, entry } of entries) {
+    for (const { item, entry, routes } of entries) {
       const url = pathToFileURL(entry);
       url.searchParams.set("hostedRelease", loaderIdentity);
       const module = await import(url.href);
@@ -154,7 +177,7 @@ export async function start_node_hosted_release(
           throw new Error("Hosted release route is absent or ineligible.");
         }
       }
-      approvals.set(app, item.routes);
+      approvals.set(app, routes);
     }
     const options: NodeApplicationHostOptions = { ...host, applications, security };
     hosted_release_approval.set(options, { installed, id: hosted_digest(source), approvals });

@@ -25,7 +25,7 @@ export function deliver_hosted_document(
     const candidate = deployment === undefined ? undefined
       : deployment.document !== now.document || capture === undefined ? "SCOPE"
       : deployment.liveRecordLimit > DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES ? "ENVELOPE"
-      : capture(deployment.events === "authorized");
+      : capture(deployment.events === "authorized", deployment.browserLocal);
     owner.begin(() => { claimed = true; });
     if (!owner.baseVerified) {
       throw new Error("Hosted delivery cannot verify an absolute or foreign HTML base; use a relative base href.");
@@ -54,6 +54,9 @@ export function deliver_hosted_document(
         payload = packed;
         selected = true;
       }
+    }
+    if (!selected && deployment?.browserLocal !== undefined) {
+      throw new Error("Required browser-local receiving profile is unavailable.");
     }
     module ??= ignition_path(paths.module);
     const html = now.html.slice(0, -14)

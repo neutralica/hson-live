@@ -1,3 +1,4 @@
+import type { browserLocalPlan } from "../../../internal/browser-local-plan.js";
 import type { HsonNode } from "../../../core/types.js";
 import type { OrdinaryEventProjection } from "../../../internal/ordinary-hosted-locus.js";
 import type { InternalLiveMapAggregateAuthority } from "../../livemap/livemap.internal.js";
@@ -8,6 +9,7 @@ import type { LocusEffectiveProjection } from "../locus.projection.js";
 
 export type ClosedRulePin = Readonly<{ document: string; definition: string; rules: string }>;
 export type ClosedProfile = "compact" | "exact";
+export type BrowserLocalPlan = ReturnType<typeof browserLocalPlan>;
 
 export type ClosedGrant = Readonly<{
   logicalMapId: string;
@@ -34,6 +36,7 @@ export type ClosedTransition = Readonly<{
   aggregate: InternalLiveMapAggregateAuthority;
   effective: LocusEffectiveProjection;
   ordinary: OrdinaryEventProjection | undefined;
+  browserLocal?: BrowserLocalPlan;
   registryDigest: string;
   id: string;
   sequence: number;

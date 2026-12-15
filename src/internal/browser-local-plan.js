@@ -1,0 +1,72 @@
+// Private release ABI. A plan is reviewed with its Application, route and linked code.
+const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
+const label = value => typeof value === "string" && /^[A-Za-z_$][A-Za-z0-9_$-]{0,127}$/u.test(value);
+const path = value => Array.isArray(value) && value.length <= 64
+  && value.every(index => Number.isSafeInteger(index) && index >= 0 && !Object.is(index, -0));
+const exact = (value, keys) => value !== null && typeof value === "object" && !Array.isArray(value)
+  && Reflect.ownKeys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+const unique = list => new Set(list).size === list.length;
+const key = JSON.stringify;
+export function browserLocalArgumentSignature(binding, name) {
+  const [subject, normalized] = JSON.parse(binding);
+  const fields = JSON.parse(normalized);
+  if (subject !== null && !path(subject) || fields.length !== 8 || fields[0] !== ""
+    || !Array.isArray(fields[1]) || fields[3] !== "browser" || fields[4] !== name
+    || fields[5] !== null || fields[6] !== null) throw new TypeError("Invalid browser-local Event binding.");
+  if (fields[7] === null) return "[]";
+  const args = JSON.parse(fields[7]);
+  if (!Array.isArray(args) || args.length === 0 || args.some(row => !Array.isArray(row) || row.length === 3
+    || !row.every(value => typeof value === "string"))) {
+    throw new TypeError("Browser-local Event binding contains unsupported operands.");
+  }
+  // Captured argument values must never be embedded in a publicly served link.
+  return key(args.filter(row => row.length >= 4).map(row => row.slice(0, 2)));
+}
+
+const inertOutput = new Set(["output", "span", "strong", "em", "p", "div"]);
+const capabilities = new Set(["read", "select", "propose", "focus"]);
+
+export function browserLocalPlan(input) {
+  if (!exact(input, ["abi", "receiver", "application", "route", "document", "collection", "outputs", "definitions"])
+    || input.abi !== 1 || !digest(input.receiver) || !digest(input.application)
+    || typeof input.route !== "string" || !input.route.startsWith("/") || input.route.length > 2048
+    || typeof input.document !== "string" || input.document.length === 0 || input.document.length > 2048
+    || !exact(input.collection, ["path", "tag", "id", "member"]) || !path(input.collection.path)
+    || !label(input.collection.tag) || !label(input.collection.id) || !path(input.collection.member)
+    || !Array.isArray(input.outputs) || input.outputs.length < 1 || input.outputs.length > 16
+    || !input.outputs.every(output => exact(output, ["path", "tag", "id", "kind"]) && path(output.path)
+      && inertOutput.has(output.tag) && label(output.id) && ["index", "label"].includes(output.kind))
+    || !unique(input.outputs.map(output => key(output.path)))) {
+    throw new TypeError("Invalid browser-local receiving plan.");
+  }
+  const collectionPath = input.collection.path;
+  if (input.outputs.some(output => {
+    const length = Math.min(collectionPath.length, output.path.length);
+    return collectionPath.slice(0, length).every((part, index) => part === output.path[index]);
+  })) throw new TypeError("Browser-local output overlaps its authorized operand.");
+  if (!Array.isArray(input.definitions) || input.definitions.length === 0 || input.definitions.length > 64) {
+    throw new TypeError("Browser-local plan requires named definitions.");
+  }
+  if (!input.definitions.every(definition => exact(definition, ["name", "version", "capabilities", "bindings"])
+    && label(definition.name) && label(definition.version) && Array.isArray(definition.capabilities)
+    && definition.capabilities.every(capability => capabilities.has(capability)) && unique(definition.capabilities)
+    && !(definition.capabilities.includes("select") && definition.capabilities.includes("propose"))
+    && Array.isArray(definition.bindings) && definition.bindings.length > 0 && definition.bindings.length <= 64
+    && definition.bindings.every(binding => typeof binding === "string" && binding.length <= 16384)
+    && unique(definition.bindings))) throw new TypeError("Invalid browser-local definition or capability.");
+  if (!unique(input.definitions.map(definition => definition.name))) throw new TypeError("Duplicate browser-local definition.");
+  for (const definition of input.definitions) {
+    const signatures = definition.bindings.map(binding => browserLocalArgumentSignature(binding, definition.name));
+    if (new Set(signatures).size !== 1) throw new TypeError("Incompatible browser-local argument contracts for " + definition.name);
+    Object.freeze(definition.bindings);
+    Object.freeze(definition.capabilities);
+    Object.freeze(definition);
+  }
+  for (const output of input.outputs) { Object.freeze(output.path); Object.freeze(output); }
+  Object.freeze(input.collection.path);
+  Object.freeze(input.collection.member);
+  Object.freeze(input.collection);
+  Object.freeze(input.outputs);
+  Object.freeze(input.definitions);
+  return Object.freeze(input);
+}

@@ -171,7 +171,7 @@ export function create_registry_locus_internal<
         const deliveryScope = authority.ordinary_scope(sessionId);
         const selected = effective.libraries.length===1 ? effective.libraries[0] : undefined;
         if (deliveryScope !== undefined && selected?.mode === "document") {
-          closedDelivery.set(captured, discloseEvents => {
+          closedDelivery.set(captured, (discloseEvents, browserLocal) => {
             if (authority.sessions.key(sessionId) !== key || authority.sessions.projection(sessionId) !== effective
               || resolve_livemap_library_internal(map, selected.name)?.handle !== deliveryScope.documentBinding) {
               throw new LocusProjectionUnavailableError();
@@ -185,9 +185,9 @@ export function create_registry_locus_internal<
             const aggregate = internal_livemap_aggregate_authority(map);
             try {
               const cut = publishClosedCut(aggregate, effective, ordinary_event_projection(deliveryScope),
-                projected_registry_digest(effective), crypto.randomUUID(), 0);
+                projected_registry_digest(effective), crypto.randomUUID(), 0, undefined, "compact", browserLocal, true);
               if (cut.grant.revision !== snapshot.revision) return "REVISION";
-              return { cut, select: () => select_closed_delivery(deliveryScope, discloseEvents) };
+              return { cut, select: () => select_closed_delivery(deliveryScope, discloseEvents, browserLocal) };
             } catch (cause) {
               if (exceedsCompactDocumentProfile(cause)) return "REPRESENTATION";
               throw cause;

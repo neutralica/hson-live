@@ -1,7 +1,7 @@
 import type { OrdinaryEventProjection } from "../../../internal/ordinary-hosted-locus.js";
 import type { InternalLiveMapAggregateAuthority } from "../../livemap/livemap.internal.js";
 import type { LocusEffectiveProjection } from "../locus.projection.js";
-import type { ClosedCut, ClosedPosition, ClosedTransition, ClosedRulePin, ClosedProfile } from "./closed-publication.types.js";
+import type { ClosedCut, ClosedPosition, ClosedTransition, ClosedRulePin, ClosedProfile, BrowserLocalPlan } from "./closed-publication.types.js";
 
 export function exceedsCompactDocumentProfile(error: unknown): boolean;
 export function publishClosedCut(
@@ -13,5 +13,7 @@ export function publishClosedCut(
   sequence: number,
   pin?: ClosedRulePin,
   profile?: ClosedProfile,
+  browserLocal?: BrowserLocalPlan,
+  strictBrowserLocal?: boolean,
 ): ClosedCut;
 export function publishClosedTransition(transition: ClosedTransition): Readonly<{ frame: string; next: ClosedPosition }>;

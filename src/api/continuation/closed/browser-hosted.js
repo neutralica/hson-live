@@ -17,7 +17,7 @@ function localPath(value) {
     && /^\/(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\/)*[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/.test(value);
 }
 
-export function bootstrap(mode, moduleUrl, admit) {
+export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provision/* browser-local:end */) {
   const m = { ...createDocumentMetrics(), nativeQualifications: 0, nativePlacements: 0, nativeAllocations: 0,
     nativeAttributeWrites: 0, nativeCharacterWrites: 0, listenerAdds: 0, listenerRemoves: 0, cuts: 0, updates: 0,
     nativeMs: 0, semanticMs: 0, admittedPeers: 0, registeredEvents: 0, scopeIds: 0, ledgerIds: 0 };
@@ -35,7 +35,13 @@ export function bootstrap(mode, moduleUrl, admit) {
 
   const mayInvoke = () => !disposed && !suspended && status.phase === "ready" && !installing
     && owner?.read()?.revision === status.realizedRev;
-  const events = eventOwner(native, mayInvoke, (name, payload) => { void action(name, payload); }, m, report);
+/* browser-local:start */  let local, realizedAuthority, localReady = false, sessionReady = false;
+  const canInvokeLocal = () => sessionReady && localReady && !failedNative
+    && owner?.read() === realizedAuthority && mayInvoke();
+/* browser-local:end */  const events = eventOwner(native, mayInvoke, (name, payload) => { void action(name, payload); }, m, report/* browser-local:start */, {
+    ready: canInvokeLocal,
+    invoke: (rec, payload, subject) => local?.invoke(rec, payload, subject)
+  }/* browser-local:end */);
 
   function measured(key, fn) {
     const start = performance.now();
@@ -86,6 +92,10 @@ export function bootstrap(mode, moduleUrl, admit) {
 
   function closeFeed() {
     generation += 1;
+/* browser-local:start */    sessionReady = false;
+    local?.revoke("connection");
+    if (local) events.cancelLocal();
+/* browser-local:end */
     clearTimeout(retry);
     clearTimeout(recoveryDeadline);
     openingController?.abort();
@@ -108,7 +118,10 @@ export function bootstrap(mode, moduleUrl, admit) {
       queueMicrotask(() => release(phase, false));
       return;
     }
-    owner?.withdraw();
+/* browser-local:start */    local?.release();
+    local = undefined;
+    realizedAuthority = undefined;
+/* browser-local:end */    owner?.withdraw();
     owner = undefined;
     native.release();
     gauge();
@@ -141,27 +154,46 @@ export function bootstrap(mode, moduleUrl, admit) {
     attached = false;
     endpoint.disconnect();
     suspend_echo_transport_internal(transport);
-  }
+/* browser-local:start */    restoreAuthority();
+/* browser-local:end */  }
   function show(event) {
     if (!event.persisted || !suspended || disposed) return;
     suspended = false;
     void connect();
   }
 
-  function present(state, steps, turn, checkState, staticReuse = false) {
-    const fence = () => {
-      assertCurrent(turn);
+/* browser-local:start */  function restoreAuthority() {
+    const authority = owner?.read();
+    if (local === undefined || installing || authority === undefined) return;
+    localReady = false;
+    try { present(authority, authority === realizedAuthority ? [] : undefined, generation,
+      () => check(owner?.read() === authority, "Displaced authority presentation"), false, true); }
+    catch (cause) { report(cause); }
+  }
+
+/* browser-local:end */  function present(state, steps, turn, checkState, staticReuse = false/* browser-local:start */, prepared = false/* browser-local:end */) {
+/* browser-local:start */    const authoritative = owner?.read();
+    const restoringSuspended = prepared && suspended && status.phase === "suspended";
+/* browser-local:end */    const fence = () => {
+/* browser-local:start */      if (restoringSuspended) check(turn === generation && !disposed && suspended, "Obsolete suspension presentation");
+      else /* browser-local:end */assertCurrent(turn);
       checkState();
     };
     installing = true;
     try {
       measured("nativeMs", () => {
-        native.install(state, steps, fence, failedNative, staticReuse, () => events.reconcile(state.events, fence));
+/* browser-local:start */        if (!prepared && local !== undefined) {
+          const display = local.display(state, grant.disclose);
+          state = display.state;
+          localReady = display.ready;
+        }
+/* browser-local:end */        native.install(state, steps, fence, failedNative, staticReuse, () => events.reconcile(state.events, fence));
         fence();
         if (failedNative) native.reveal(visibility.reveal, fence);
       });
       status.realizedRev = state.revision;
-      failedNative = false;
+/* browser-local:start */      realizedAuthority = authoritative;
+/* browser-local:end */      failedNative = false;
     } catch (cause) {
       if (!disposed) {
         failedNative = true;
@@ -189,6 +221,8 @@ export function bootstrap(mode, moduleUrl, admit) {
     }
     closeFeed();
     status.phase = failedNative ? "failed" : "recovering";
+/* browser-local:start */    if (grantChanged) restoreAuthority();
+/* browser-local:end */
     if (cause !== undefined) report(cause);
     retry = setTimeout(() => { void connect(); }, Math.min(1000, 40 * (1 + attempts++)));
   }
@@ -201,6 +235,10 @@ export function bootstrap(mode, moduleUrl, admit) {
     // Keep the qualified semantic and native predecessor under its retained
     // control observation. No callback can invoke an Action in this phase.
     status.phase = "incompatible";
+/* browser-local:start */    sessionReady = false;
+    local?.revoke("incompatible");
+    restoreAuthority();
+/* browser-local:end */
   }
 
   async function connect() {
@@ -280,7 +318,8 @@ export function bootstrap(mode, moduleUrl, admit) {
               refuse(msg.grant.projectionDigest, msg.opening.sequence);
               return;
             }
-            const first = cutSessionBinding === undefined;
+/* browser-local:start */            local?.revoke("cut");
+/* browser-local:end */            const first = cutSessionBinding === undefined;
             const sameGrant = grant.projectionDigest === msg.grant.projectionDigest
               && grant.registryDigest === msg.grant.registryDigest;
             grant = msg.grant;
@@ -298,14 +337,17 @@ export function bootstrap(mode, moduleUrl, admit) {
             grantInvalidated = false;
             nativeRecoveryAttempted = false;
             reattachedDuringFailure = false;
-            status.phase = "ready";
+/* browser-local:start */            sessionReady = true;
+/* browser-local:end */            status.phase = "ready";
             status.readyMs = performance.now();
             attempts = 0;
             return;
           }
           if (msg.type === "plan") return;
           const receipt = measured("semanticMs", () => owner.prepare(msg.frame, m).install());
-          status.acceptedRev = receipt.successor.revision;
+/* browser-local:start */          local?.revoke("authority");
+          if (local) events.cancelLocal();
+/* browser-local:end */          status.acceptedRev = receipt.successor.revision;
           m.updates++;
           present(receipt.successor, receipt.steps, turn, receipt.assertCurrent);
         },
@@ -347,12 +389,28 @@ export function bootstrap(mode, moduleUrl, admit) {
     check(!carrier.isConnected, "Ignition removal");
     grant = cfg.grant;
     position = cfg.opening;
-    owner = measured("semanticMs", () => admit(cfg.cut, grant, position, m));
+/* browser-local:start */    if (provision) {
+      provision = provision();
+      check(grant.document === provision.plan.document, "Browser-local release Document mismatch");
+      Object.assign(m, { localRevision: 0, localAttempts: 0, localInvocationMs: 0, localAcceptanceMs: 0, localPlanMs: 0, localVerifyMs: 0, nativePlanningMs: 0, nativeQualificationMs: 0 });
+      status.local = [];
+      local = provision.attach({ current: () => owner?.read(), ready: canInvokeLocal,
+        native, report, metrics: m, record(name, settlement) {
+          status.local.push({name, ...settlement});
+          if (status.local.length > 32) status.local.shift();
+        }, publish(state, fence, failed) {
+          const turn = generation;
+          try { present(state, [], turn, fence, false, true); }
+          catch (cause) { failed(); retryFeed(turn, cause); throw cause; }
+        } });
+    }
+/* browser-local:end */    owner = measured("semanticMs", () => admit(cfg.cut, grant, position, m/* browser-local:start */, undefined, {browserLocal: provision?.qualify}/* browser-local:end */));
     delete cfg.cut;
     m.cuts++;
     const first = owner.read();
     measured("nativeMs", () => native.install(first, undefined, () => check(!disposed, "Obsolete SSR mount")));
-    status.realizedRev = first.revision;
+/* browser-local:start */    realizedAuthority = first;
+/* browser-local:end */    status.realizedRev = first.revision;
     status.presentationMs = performance.now();
     gauge();
     transport = create_echo_http_transport_internal({ endpoint: cfg.endpoint }, async () => ({

@@ -1,6 +1,8 @@
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, dirname, relative, resolve, sep } from "node:path";
+import { createHash } from "node:crypto";
+import ts from "typescript";
 
 function ordinary_hosted_profile() {
   // Specialize the lexical selectors before esbuild links the modules.
@@ -27,6 +29,31 @@ function ordinary_hosted_profile() {
   };
 }
 
+function stock_closed_profile() {
+  // Keep the audited stock asset exact. The selected variant links the same
+  // receiver modules with their private integration points enabled.
+  const sites = /\/(?:browser-hosted|browser-events|browser-native|canonical-receiver|events-core)\.js$/;
+  const hooks = /\/\* browser-local:start \*\/[\s\S]*?\/\* browser-local:end \*\//gu;
+  return {
+    name: "stock-closed-profile",
+    setup(builder) {
+      builder.onLoad({ filter: sites }, async ({ path }) => {
+        const source = await readFile(path, "utf8");
+        const contents = source.replace(hooks, "");
+        if (source === contents || contents.includes("/* browser-local:")) {
+          throw new Error("Unmatched browser-local build hook in " + path);
+        }
+        return { contents, loader: "js" };
+      });
+    },
+  };
+}
+
+function pathInside(directory, file) {
+  const local = relative(directory, file);
+  return local !== ".." && !local.startsWith(".." + sep) && !local.split(sep).includes("node_modules");
+}
+
 function closed_hosted_profile() {
   // Exact wire Data uses the same carrier. Only the private receiving asset
   // omits its source-facing conversion module.
@@ -45,20 +72,57 @@ function closed_hosted_profile() {
 }
 
 /** Build a self-contained matched hosted Document module. */
-export async function build_hosted_bootstrap(profile = "public") {
+export async function build_hosted_bootstrap(profile = "public", deployment) {
   const ordinary = profile === "ordinary";
-  const closed = profile === "closed";
+  const configured = profile === "browser-local";
+  const closed = configured || profile === "closed";
+  let applicationDirectory, linkedEntry, footer;
+  if (configured) {
+    const { browserLocalPlan } = await import(new URL("../dist/internal/browser-local-plan.js", import.meta.url).href);
+    const plan = browserLocalPlan(JSON.parse(deployment.plan));
+    const entry = resolve(deployment.entry);
+    applicationDirectory = dirname(entry);
+    const planId = createHash("sha256").update(deployment.plan).digest("hex");
+    // The namespace is closed by the build. Explicit imports diagnose missing
+    // exports before browser startup, including re-exports through helpers.
+    const definitions = plan.definitions.map((definition, index) => ({
+      ...definition, binding: "definition" + index,
+    }));
+    const imports = definitions.map(({name, binding}) => JSON.stringify(name) + " as " + binding).join(", ");
+    const handlers = definitions.map(({name, binding}) => "[" + JSON.stringify(name) + "]: " + binding).join(", ");
+    linkedEntry = {
+      sourcefile: "browser-local-linked.js", resolveDir: process.cwd(), loader: "js",
+      contents: `import {bootstrap} from "./dist/api/continuation/closed/browser-hosted.js";
+import {openCanonical} from "./dist/api/livemap/closed/canonical-receiver.js";
+import {provisionBrowserLocal} from "./dist/api/continuation/closed/browser-local.js";
+import {${imports}} from ${JSON.stringify(entry)};
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(plan)}, {${handlers}}));`,
+    };
+    footer = {js: "// hson-browser-local-plan:" + planId};
+  }
   const plugins = ordinary ? [ordinary_hosted_profile()] : closed ? [closed_hosted_profile()] : [];
   if (closed) {
     const { closedSchemaImageProfile } = await import("./closed-schema-images.mjs");
+    if (!configured) plugins.push(stock_closed_profile());
     plugins.push(closedSchemaImageProfile());
   }
   const asset = await build({ bundle: true, format: "esm", platform: "browser", target: "es2022",
     plugins,
+    ...(configured && {logLevel: "silent"}),
     minify: true, write: false, metafile: true, legalComments: "none",
-    entryPoints: [closed ? "dist/api/continuation/closed/browser-canonical.js"
-      : ordinary ? "dist/api/continuation/hosted-bootstrap.ordinary.js" : "dist/api/continuation/hosted-bootstrap.js"],
+    ...(configured ? {stdin: linkedEntry, footer} : {
+      entryPoints: [closed ? "dist/api/continuation/closed/browser-canonical.js"
+        : ordinary ? "dist/api/continuation/hosted-bootstrap.ordinary.js" : "dist/api/continuation/hosted-bootstrap.js"],
+    }),
     outfile: closed ? "dist/hosted-document-closed.js" : ordinary ? "dist/hosted-document-ordinary.js" : "dist/hosted-document.js" });
+  if (configured) {
+    const syntax = ts.createSourceFile("linked.js", asset.outputFiles[0].text, ts.ScriptTarget.ESNext, false, ts.ScriptKind.JS);
+    function fixedClosure(node) {
+      if (node.kind === ts.SyntaxKind.ImportKeyword) throw new Error("Browser-local executable imports must be static.");
+      ts.forEachChild(node, fixedClosure);
+    }
+    fixedClosure(syntax);
+  }
   const [output] = Object.values(asset.metafile.outputs);
   if (asset.outputFiles.length !== 1 || output.imports.length || Object.values(asset.metafile.outputs).length !== 1) {
     throw new Error("Hosted bootstrap must be a self-contained browser module.");
@@ -68,7 +132,9 @@ export async function build_hosted_bootstrap(profile = "public") {
   }
   // This file is independently served without its npm package's notice files.
   for (const [path, input] of Object.entries(output.inputs)) {
-    if (input.bytesInOutput > 0 && (!path.startsWith("dist/") || path.includes("/node_modules/"))) {
+    const library = path.startsWith("dist/") && !path.includes("/node_modules/");
+    const application = configured && (path === "browser-local-linked.js" || pathInside(applicationDirectory, resolve(path)));
+    if (input.bytesInOutput > 0 && !library && !application) {
       throw new Error(`Review redistribution notices before including ${path} in the hosted browser asset.`);
     }
   }

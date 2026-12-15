@@ -550,7 +550,7 @@ export function create_locus_hosted_aggregate_authority_internal<
         if (prior !== undefined) {
           const projectionSequence=sessions().projection_sequence(connection.sessionId) ?? 0;
           const canonical = publishClosedTransition({aggregate,effective,ordinary:ordinary_events(connection.sessionId),
-            registryDigest:projected_registry_digest(effective),id:subscription.recoveryId,sequence:projectionSequence,
+            browserLocal: closed?.browserLocal, registryDigest:projected_registry_digest(effective),id:subscription.recoveryId,sequence:projectionSequence,
             prior,commit,beforeSystem:roots.before,afterSystem:roots.after,graphSteps:roots.graphSteps});
           output = Object.freeze({ type: "closed-update", id: subscription.recoveryId, projectionSequence,
             projectionDigest: effective.digest, frame: canonical.frame });
@@ -1076,7 +1076,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     if (scope !== undefined && closed !== undefined && document_binding_current(scope.document, scope.documentBinding)) {
       const makeCut = (candidate: NonNullable<typeof profile>) => {
         const cut = publishClosedCut(aggregate, effective, ordinary_events(sessionId), digest, request.id, sequence,
-          closed.pin, candidate);
+          closed.pin, candidate, closed.browserLocal);
         const output = Object.freeze({ type: "closed-cut" as const, id: request.id, cut: cut.cut, grant: cut.grant });
         const bytes = prepare_closed_graph_record(output, HOSTED_MAX_SNAPSHOT_BYTES);
         if (bytes === undefined) throw new Error("Closed cut exceeds the recovery ceiling.");

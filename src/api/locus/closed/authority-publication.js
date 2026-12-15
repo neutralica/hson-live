@@ -9,6 +9,7 @@ import { map_scoped_css_operation } from "../../livemap/livemap.document.scoped-
 import { remap_portable_document_css_identities } from "../../../internal/css/css-identity-translation.js";
 import { project_authority_interaction_state_internal } from "../../interactions/interactions.projection.js";
 import { interaction_descriptors_from_root } from "../../../internal/interaction-partitions.js";
+import { matchBrowserLocal, qualifyBrowserLocalRoles } from "../../livemap/closed/browser-local-binding.js";
 import { admitEventCut, fromEventCarrier, relocateEvents } from "../../livemap/closed/events-core.js";
 import { encode_exact_hson_value } from "../../livemap/livemap.document.view-state-codec.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
@@ -21,14 +22,20 @@ import { COMPILER_REVISION } from "../../livemap/closed/canonical-profile.js";
 
 export function exceedsCompactDocumentProfile(error) { return error instanceof CompactDocumentLimit; }
 
-function events(root,grant,ordinary) {
+function events(root,grant,ordinary,browserLocal,strict = false) {
   if(!grant.disclose)return [];
   check(root,"Missing authorized Event state");
-  const selected=project_authority_interaction_state_internal(root,new Set([grant.document]),ordinary);
+  const route = browserLocal === undefined ? ordinary : { ...ordinary, browserLocal(descriptor) {
+    const spec = fromEventCarrier(descriptor);
+    const permitted = matchBrowserLocal(browserLocal, spec) !== undefined;
+    if (!permitted && strict) throw new Error("Unresolved or incompatible browser-local Event for " + spec.key);
+    return permitted;
+  }};
+  const selected=project_authority_interaction_state_internal(root,new Set([grant.document]),route);
   return interaction_descriptors_from_root(projected_value_from_hson_node(selected)).map(fromEventCarrier);
 }
 
-function capture(aggregate,effective,ordinary,registryDigest,system) {
+function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal,strict) {
   check(ordinary && ordinary.eventActions === undefined && effective.libraries.length===1&&effective.libraries[0].name===ordinary.document
     && effective.libraries[0].mode==="document" && !effective.writableDocuments.length && !effective.local.length,
   "Selected closed receiving profile");
@@ -43,7 +50,8 @@ function capture(aggregate,effective,ordinary,registryDigest,system) {
     :{root:source.root,...canonical_flat_correspondence(source.root,css,source.quads)};
   const grant=Object.freeze({...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
     registryDigest,projectionDigest:effective.digest,disclose:disclosure});
-  const specs=events(system??captured.system,grant,ordinary);
+  if (strict && disclosure && browserLocal) qualifyBrowserLocalRoles(browserLocal, doc.root);
+  const specs=events(system??captured.system,grant,ordinary,browserLocal,strict);
   return {grant,identity,doc,specs,schema:()=>aggregate.librarySchema(identity)};
 }
 
@@ -59,8 +67,8 @@ function capture(aggregate,effective,ordinary,registryDigest,system) {
  * @param {import("./closed-publication.types.js").ClosedProfile} [profile]
  * @returns {import("./closed-publication.types.js").ClosedCut}
  */
-export function publishClosedCut(aggregate,effective,ordinary,registryDigest,id,sequence,pin,profile="compact") {
-  const {grant,doc,specs,schema}=capture(aggregate,effective,ordinary,registryDigest);
+export function publishClosedCut(aggregate,effective,ordinary,registryDigest,id,sequence,pin,profile="compact",browserLocal,strictBrowserLocal = false) {
+  const {grant,doc,specs,schema}=capture(aggregate,effective,ordinary,registryDigest,undefined,browserLocal,strictBrowserLocal);
   const opening={id,sequence}, offer=schemaOffer(schema());
   check(offer.pin.definition===grant.schemaDigest,"Unqualified rule association");
   check(pin === undefined || pin.document === grant.document, "Unqualified rule Library binding");
@@ -105,15 +113,16 @@ function packedScoped(operation,effect,encodeValue) {
  * @param {import("./closed-publication.types.js").ClosedTransition} transition
  * @returns {{frame: string, next: import("./closed-publication.types.js").ClosedPosition}}
  */
-export function publishClosedTransition({aggregate,effective,ordinary,registryDigest,id,sequence,prior,commit,beforeSystem,afterSystem,graphSteps}) {
-  const {grant,doc,specs,identity}=capture(aggregate,effective,ordinary,registryDigest,afterSystem);
+export function publishClosedTransition({aggregate,effective,ordinary,browserLocal,registryDigest,id,sequence,prior,commit,beforeSystem,afterSystem,graphSteps}) {
+  const {grant,doc,specs,identity}=capture(aggregate,effective,ordinary,registryDigest,afterSystem,browserLocal);
   check(prior.grant.projectionDigest===grant.projectionDigest && prior.opening.id===id
     && prior.opening.sequence===sequence && prior.grant.revision===commit.prevRev && grant.revision===commit.rev,
     "Prepared authority position changed");
-  const beforeEvents=events(beforeSystem,grant,ordinary);
+  const beforeEvents=events(beforeSystem,grant,ordinary,browserLocal);
+  const eventGrant = browserLocal === undefined ? grant : {...grant, browserLocal: spec => matchBrowserLocal(browserLocal, spec) !== undefined};
   const steps=graphSteps?.get(identity)??[];
   const oldRoot=steps[0]?.before??doc.root;
-  const automatic=relocateEvents(admitEventCut(beforeEvents,grant,oldRoot,{}).records,steps.map(step=>{
+  const automatic=relocateEvents(admitEventCut(beforeEvents,eventGrant,oldRoot,{}).records,steps.map(step=>{
     const effect=document_path_effect_for_graph_operation(step.operation);
     return {operation:step.operation,root:step.after,mapPath:path=>map_document_operation_path(path,effect,step.operation.lineage)};
   }));

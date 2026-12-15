@@ -1,3 +1,4 @@
+import type { OrderedProjectedObject } from "../core/ordered-projected-value.js";
 import type { SelectedDeliveryDocument } from "./delivery-document.js";
 import type { LocusConnectionContext, LocusRequestedProjection, LocusSession } from "../types/locus.types.js";
 
@@ -34,7 +35,7 @@ export type OrdinaryDocumentScope = Readonly<{
 
 /** The selected Document supplies the host-directed Event contract in every deployment mode. */
 export type OrdinaryEventProjection = Pick<OrdinaryDocumentScope, "document" | "onLocalActionOmitted" | "onEventOmitted">
-  & Readonly<{ eventActions: readonly string[] | undefined }>;
+  & Readonly<{ eventActions: readonly string[] | undefined; browserLocal?: (descriptor: OrderedProjectedObject) => boolean }>;
 
 export function ordinary_event_projection(scope: OrdinaryDocumentScope): OrdinaryEventProjection {
   return { document: scope.document, eventActions: scope.access?.eventActions,

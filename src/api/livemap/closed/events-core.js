@@ -69,7 +69,7 @@ function admit(spec, grant, root, existing) {
   requireValue(grant.disclose && spec.subject?.library === grant.document, "unauthorized subject or partition");
   requireValue(typeof spec.id === "string" && typeof spec.key === "string", "invalid id or Action");
   const operandField = spec.kind === "locus" ? "payload" : "args";
-  requireValue(spec.kind === "locus" || (grant.mixed && spec.kind === "browser"), "unauthorized destination");
+  requireValue(spec.kind === "locus" || (grant.mixed && spec.kind === "browser")/* browser-local:start */ || (spec.kind === "browser" && grant.browserLocal?.(spec) === true)/* browser-local:end */, "unauthorized destination");
   if (grant.allowed) requireValue(grant.allowed.includes(spec.key) && !Object.hasOwn(spec, operandField) &&
     !Object.hasOwn(spec, "eventArgs"), "Action or operands outside route disclosure");
   fixedFields(spec, ["id", "subject", "kind", "listener", "key",

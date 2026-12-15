@@ -128,7 +128,9 @@ export function nativeOwner(dom,m) {
   function ownsMount(){return dom.documentElement===mount && mount.isConnected && mount.parentNode===dom
     && get_node_for_dom(mount)===undefined;}
   function make(state,old,steps,adopting,staticReuse=false) {
-    check(ownsMount() && dom.doctype?.name==="html","displaced Document mount or doctype");
+/* browser-local:start */    const start = performance.now();
+    try {
+/* browser-local:end */    check(ownsMount() && dom.doctype?.name==="html","displaced Document mount or doctype");
     const plan=plan_browser_realization(state.doc.root);
     check(plan.roots.length===1 && plan.roots[0].localName==="html","full hosted Document required");
     const from=new Map();
@@ -217,9 +219,12 @@ export function nativeOwner(dom,m) {
     function fromHasPeer(peer){return mappedPeers.has(peer);}
     const rootEntry=build(root,null,0,old?.root,mount);
     return {root:rootEntry,byPath,peers,parents,state,css};
-  }
+/* browser-local:start */    } finally { m.nativePlanningMs += performance.now() - start; }
+/* browser-local:end */  }
   function qualify(next,initial=false) {
-    check(ownsMount() && next.root.peer===mount,"native mount custody");
+/* browser-local:start */    const start = performance.now();
+    try {
+/* browser-local:end */    check(ownsMount() && next.root.peer===mount,"native mount custody");
     const independent = node => get_node_for_dom(node) === undefined && [...nativeChildren(node)].every(independent);
     function visit(e) {
       const {plan:p,peer:n}=e;m.nativeQualifications++;
@@ -245,7 +250,8 @@ export function nativeOwner(dom,m) {
       }
     }
     visit(next.root);
-  }
+/* browser-local:start */    } finally { m.nativeQualificationMs += performance.now() - start; }
+/* browser-local:end */  }
   function maskedAttrs(plan) {
     const scratch=dom.createElement("div"),style=plan.attrs.find(a=>a.name==="style")?.value;
     if(style!==undefined)scratch.setAttribute("style",style);

@@ -1,0 +1,193 @@
+import { browserLocalArgumentSignature, browserLocalPlan } from "../../../internal/browser-local-plan.js";
+import { qualify_receiving_selection } from "../../../internal/receiving-selection.js";
+import { make_local_actions } from "../../../internal/local-actions.js";
+import { admit_data_input, decode_hson_data_internal } from "../../data/hson-data.js";
+import { hson_data_value } from "../../data/hson-data-state.js";
+import { browserLocalCollection, browserLocalLabel, browserLocalOutput, matchBrowserLocal } from "../../livemap/closed/browser-local-binding.js";
+import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
+
+// Escaped contexts and asynchronous settlements hold only a revocable slot.
+function context(slot, capabilities) {
+  const use = (operation, value) => {
+    if (!slot.active) throw new Error("Obsolete browser-local execution.");
+    return slot.active(operation, value);
+  };
+  return Object.freeze({
+    signal: slot.signal,
+    ...(capabilities.includes("read") && { read: () => use("read") }),
+    ...(capabilities.includes("select") && { select: index => use("select", index) }),
+    ...(capabilities.includes("propose") && { propose: index => use("propose", index) }),
+    ...(capabilities.includes("focus") && { focus: () => use("focus") }),
+  });
+}
+
+function diagnostic(slot) { return cause => slot.report?.(cause); }
+
+function settle(result, slot) {
+  void result.then(outcome => slot.finish?.(outcome));
+}
+
+/** The existing closed attachment owns the accepted position and sole native installation. */
+export function provisionBrowserLocal(input, handlers) {
+  const plan = browserLocalPlan(input);
+  const catalog = [...plan.definitions].sort((a, b) => a.name < b.name ? -1 : 1);
+  const definitions = new Map(catalog.map(definition => {
+    const handler = handlers[definition.name];
+    if (!Object.hasOwn(handlers, definition.name) || typeof handler !== "function") {
+      throw new TypeError("Unresolved browser-local definition " + definition.name);
+    }
+    return [definition.name, { definition, handler }];
+  }));
+  const qualify = spec => matchBrowserLocal(plan, spec) !== undefined;
+  return { plan, qualify, attach({ current, ready, publish, native, report, metrics, record }) {
+    let data = admit_data_input({index: 0}), active, localRevision = 0;
+    const selection = () => hson_data_value(data).entries[0][1];
+    const executor = make_local_actions(source => source.context);
+    for (const [name, { definition, handler }] of definitions) {
+      const requiresArgs = browserLocalArgumentSignature(definition.bindings[0], name) !== "[]";
+      executor.registry.define(name, handler, { args: { required: requiresArgs } });
+    }
+
+    // No handler, cleanup or native call runs while acceptance changes rights.
+    function revoke(reason) {
+      const previous = active;
+      if (previous === undefined) return;
+      active = undefined;
+      previous.slot.active = undefined;
+      previous.slot.finish = undefined;
+      previous.slot.report = undefined;
+      metrics.localAttempts = 0;
+      if (reason !== "settled") {
+        record(previous.name, { execution: "cancelled", proposal: previous.proposal, native: previous.native, reason });
+      }
+      const { abort } = previous;
+      queueMicrotask(() => abort.abort(reason));
+    }
+
+    const collection = state => browserLocalCollection(plan, state.doc.root);
+    const selectedLabel = (rows, index) => browserLocalLabel(plan, rows, index);
+
+    function presentation(state, index = selection()) {
+      const rows = collection(state);
+      if (rows === undefined) throw new Error("Unavailable browser-local projected collection.");
+      const label = selectedLabel(rows, index);
+      const records = [];
+      for (const output of plan.outputs) {
+        const previous = browserLocalOutput(state.doc.root, output);
+        if (previous === undefined) throw new Error("Unavailable browser-local presentation role.");
+        const value = output.kind === "index" ? String(index) : label ?? previous;
+        if (previous === value) continue;
+        records.push({ domain: "graph", op: "replace-content", target: { kind: "path", path: [...output.path, 0, 0] },
+          index: 0, replacement: value });
+      }
+      if (records.length === 0) return state;
+      const changes = state.doc.scopes
+        ? records.map(op => ({type: "scoped", op, effect: {added: [], created: [], styles: []}}))
+        : [{type: "flat", operations: records}];
+      const {state: doc} = prepareDecodedDocument(state.doc, changes, {metrics});
+      return {...state, doc};
+    }
+
+    function planned(state, index) {
+      const start = performance.now();
+      try { return presentation(state, index); }
+      finally { metrics.localPlanMs += performance.now() - start; }
+    }
+    return {
+      revoke,
+      release() { revoke("disposed"); data = undefined; localRevision = 0; },
+      display(state, disclosed) {
+        if (!disclosed) return { state, ready: false };
+        try { return { state: planned(state), ready: true }; }
+        catch (cause) {
+          report(cause);
+          return { state, ready: false };
+        }
+      },
+      invoke(rec, payload, subject) {
+        const {spec} = rec;
+        const binding = matchBrowserLocal(plan, spec);
+        if (binding === undefined || !ready()) return;
+        const state = current();
+        const resolved = executor.resolve(spec.key);
+        if (!state || !resolved) return;
+        const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
+        revoke("superseded");
+        const abort = new AbortController(), slot = { signal: abort.signal, report };
+        const attempt = { abort, slot, name: spec.key, proposal: "none", native: "none" };
+        active = attempt;
+        metrics.localAttempts = 1;
+        const check = () => {
+          if (active !== attempt || !ready() || current() !== state
+            || (spec.subject.kind !== "document" && native.at(spec.subject.path) !== subject)) {
+            throw new Error("Obsolete browser-local execution.");
+          }
+        };
+        const verify = () => {
+          check();
+          const start = performance.now();
+          try { native.verify(); }
+          finally { metrics.localVerifyMs += performance.now() - start; }
+          check();
+        };
+        slot.active = (operation, value) => {
+          check();
+          if (operation === "read") {
+            const index = selection();
+            return Object.freeze({ index, label: selectedLabel(collection(state), index) });
+          }
+          if (operation === "focus") {
+            if (spec.subject.kind === "document" || !(subject instanceof HTMLElement)
+              || !["button", "input", "select", "textarea"].includes(subject.localName)) {
+              throw new Error("Unqualified browser-local focus subject.");
+            }
+            verify();
+            HTMLElement.prototype.focus.call(subject, {preventScroll: true});
+            verify();
+            return;
+          }
+          if (attempt.proposal !== "none") throw new Error("Browser-local proposal already used.");
+          attempt.proposal = "rejected";
+          const start = performance.now();
+          let display;
+          try {
+            const selected = selection();
+            qualify_receiving_selection(selected, value, index => selectedLabel(collection(state), index) !== undefined);
+            if (value === selected) { verify(); attempt.proposal = "unchanged"; return; }
+            display = planned(state, value);
+            const candidate = admit_data_input({index: value});
+            verify();
+            // No foreign code between the final fence and acceptance.
+            data = candidate;
+            localRevision++;
+            metrics.localRevision = localRevision;
+            attempt.proposal = operation === "propose" ? "result-accepted" : "mutation-accepted";
+          } finally { metrics.localAcceptanceMs += performance.now() - start; }
+          const installed = localRevision;
+          try {
+            publish(display, () => {
+              if (active !== attempt || current() !== state || installed !== localRevision) {
+                throw new Error("Displaced browser-local presentation.");
+              }
+            }, () => { attempt.native = "failed"; });
+            attempt.native = "realized";
+          } catch (cause) {
+            attempt.native = "failed";
+          }
+        };
+        slot.finish = outcome => {
+          record(spec.key, { execution: outcome.ok ? "succeeded" : "failed", proposal: attempt.proposal, native: attempt.native });
+          revoke("settled");
+        };
+        const start = performance.now();
+        try {
+          let pending = false;
+          const result = resolved.invoke(args, { context: context(slot, binding.capabilities), onFailure: diagnostic(slot),
+            onPending() { pending = true; } });
+          if (!pending) slot.active = undefined;
+          settle(result, slot);
+        } finally { metrics.localInvocationMs += performance.now() - start; }
+      },
+    };
+  } };
+}

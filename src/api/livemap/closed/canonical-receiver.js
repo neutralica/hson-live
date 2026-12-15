@@ -55,8 +55,8 @@ function admitCut(text, external, opening, metrics, continuing, options) {
   // registration lifetime. M4A proof for a fresh element cut is narrower.
   const sameGraph = samePresentation && !continuing.doc.scopes && !doc.scopes
     && !continuing.doc.subjects.length && !doc.subjects.length;
-  const eligible = continuing?.events.records.filter(record => sameGraph || record.spec.subject.kind === "document");
-  const events = admitEventCut(eventTerms.map(t => decodeEvent(t, grant.document)), grant, doc.root, generation, undefined, eligible);
+  const eligible = continuing?.events.records.filter(record => /* browser-local:start */(!options.browserLocal || record.spec.kind !== "browser") && (/* browser-local:end */sameGraph || record.spec.subject.kind === "document"/* browser-local:start */)/* browser-local:end */);
+  const events = admitEventCut(eventTerms.map(t => decodeEvent(t, grant.document)), /* browser-local:start */options.browserLocal ? {...grant, browserLocal: options.browserLocal} : /* browser-local:end */grant, doc.root, generation, undefined, eligible);
   const firstCharge = grant.disclose ? verifyEvents(events, true, metrics) : 0;
   const first = commitment(doc, events, grant.document, metrics, encodeRoot);
   check(first === expected, "wrong cut commitment");
@@ -65,7 +65,8 @@ function admitCut(text, external, opening, metrics, continuing, options) {
 }
 
 export function openCanonical(text, grant, opening, metrics = createDocumentMetrics(), previous = undefined, options = {}) {
-  let installed = admitCut(text, grant, opening, metrics, previous?.read(), options);
+/* browser-local:start */  const browserLocal = options.browserLocal;
+/* browser-local:end */  let installed = admitCut(text, grant, opening, metrics, previous?.read(), options);
   function at(state) { check(installed?.current === state && state !== undefined, "obsolete binding or predecessor"); }
   return Object.freeze({
     withdraw() { installed = undefined; },
@@ -80,7 +81,7 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
       at(prior?.current);
       check(grant.logicalMapId === prior.grant.logicalMapId && grant.incarnationId === prior.grant.incarnationId
         && grant.document === prior.grant.document && grant.schemaDigest === prior.grant.schemaDigest, "Displaced Document contract");
-      const next = admitCut(text, grant, opening, work, prior.current, options);
+      const next = admitCut(text, grant, opening, work, prior.current, options/* browser-local:start */ && {...options, browserLocal}/* browser-local:end */);
       at(prior.current);
       check(installed === prior, "obsolete cut owner");
       installed = next;
@@ -127,7 +128,8 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
         }
         const relocated = relocateEvents(base.events.records, steps, work);
         events = prepareEventDelta({generation, records: relocated}, [], decodeEventEdits(edits, grant.document),
-          {generation, grant, root: doc.root}, work);
+          {generation, grant/* browser-local:start */: browserLocal ? {...grant, browserLocal} : grant/* browser-local:end */, root: doc.root}, work);
+/* browser-local:start */        if (browserLocal) check(events.records.every(r => r.spec.kind !== "browser" || browserLocal(r.spec)), "Unqualified local Event successor.");/* browser-local:end */
         if (edits.length) {
           const canonical = encodeEventEdits(relocated, events.records.map(r => r.spec), grant.document);
           check(JSON.stringify(edits) === JSON.stringify(canonical), "noncanonical Event edits");

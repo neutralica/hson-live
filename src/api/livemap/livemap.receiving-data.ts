@@ -1,3 +1,4 @@
+import { is_receiving_ordinal, qualify_receiving_selection } from "../../internal/receiving-selection.js";
 import type { ReceivingConsequence, ReceivingConsequenceBorrow, ReceivingDocumentConsequence,
   ReceivingDocumentVersion, ReceivingPosition } from "./livemap.receiving-consequence.js";
 import { LiveMapTransitionError } from "./livemap.authority.js";
@@ -42,7 +43,7 @@ type Active = {
 
 function ordinal(root: HsonNode, path: LivePath): number {
   const index = project_live_path(root, path);
-  if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || Object.is(index, -0)) {
+  if (!is_receiving_ordinal(index)) {
     throw new Error("Receiving selection requires a non-negative ordinal.");
   }
   return index;
@@ -187,9 +188,8 @@ export function make_receiving_data_control(enqueuePublication: Queue) {
         const index = ordinal(root, local.path);
         // An unchanged preference may remain out of range after a remote
         // change. Independent local writes and genuine no-ops remain legal.
-        if (index !== ordinal(access.root(local.library), local.path) && (session?.grantInvalidated || select(index) === undefined)) {
-          throw new Error("Invalid receiving selection.");
-        }
+        qualify_receiving_selection(ordinal(access.root(local.library), local.path), index,
+          next => !session?.grantInvalidated && select(next) !== undefined);
       },
       retire() {
         slot.current = undefined;
@@ -228,7 +228,7 @@ export function make_receiving_data_control(enqueuePublication: Queue) {
       }
       verify();
       return (index: number) => {
-        if (!Number.isSafeInteger(index) || index < 0 || Object.is(index, -0)) throw new Error("Invalid receiving ordinal.");
+        if (!is_receiving_ordinal(index)) throw new Error("Invalid receiving ordinal.");
         verify();
         return access.set(local, index, verify);
       };

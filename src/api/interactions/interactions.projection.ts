@@ -135,6 +135,7 @@ export function project_authority_interaction_state_internal(root: HsonNode, inc
       ordinary.onEventOmitted?.();
       return undefined;
     }
+    if (ordinary.browserLocal?.(descriptor)) return descriptor;
     if (typeof action === "string") ordinary.onLocalActionOmitted?.(library, action);
     return undefined;
   });
