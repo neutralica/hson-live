@@ -59,7 +59,7 @@ test("the complete candidate governs source order, required evaluation and pendi
   assert.throws(() => engine.commit([write(-0)]), /valid array index/);
 });
 
-test("exact no-ops preserve the result snapshot, while ordered keys and signed zero survive", () => {
+test("equal assignment and retirement reuse the Query result, while ordered keys and signed zero survive", () => {
   const map = hsonLiveMap.create({ source: { hson: Hson.data`<v <'10' -0 '2' 2>>` } });
   const engine = internal_livemap_aggregate_authority(map);
   const library = engine.libraryBindings()[0]!.identity;
@@ -70,12 +70,17 @@ test("exact no-ops preserve the result snapshot, while ordered keys and signed z
     map.data.must("source").at(["v"]).replace(Hson.data.fromSource(source));
   const first = v();
   assert.deepEqual(v().entries()!.map(([name, value]) => [name, value.scalar()]), [["10", -0], ["2", 2]]);
-  assert.equal(edit(Hson.data`<'10' -0 '2' 2>`).rev, 0);
+  const same = Hson.data`<'10' -0 '2' 2>`;
+  assert.equal(map.data.must("source").at(["v"]).set(Hson.data.fromSource(same)).rev, 0);
   assert.equal(v(), first);
-  assert.equal(edit(Hson.data`<'10' 0 '2' 2>`).rev, 1);
+  const replacement = edit(same);
+  assert.equal(replacement.rev, 1);
+  assert.deepEqual(replacement.operations.map(entry => entry.operation.kind), ["replace"]);
+  assert.equal(v(), first);
+  assert.equal(edit(Hson.data`<'10' 0 '2' 2>`).rev, 2);
   assert.notEqual(v(), first);
   assert.ok(Object.is(v().entries()![0]![1].scalar(), 0));
-  assert.equal(edit(Hson.data`<'2' 2 '10' 0>`).rev, 2);
+  assert.equal(edit(Hson.data`<'2' 2 '10' 0>`).rev, 3);
   assert.deepEqual(v().entries()!.map(([name]) => name), ["2", "10"]);
 });
 
