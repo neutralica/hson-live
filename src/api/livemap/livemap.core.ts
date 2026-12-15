@@ -1,8 +1,9 @@
+import type { CompositionSite } from "./livemap.document.composition.js";
 import { complete_iterator_events, iterator_event_position, plan_complete_iterator, type IteratorExecution } from "./livemap.document.iterator.js";
 import { qualify_iterator_registration_review, type IteratorRegistrationReview } from "./livemap.iterator-review.js";
 import { iteratorPublication, type IteratorPublication } from "./livemap.iterator-publication.js";
 import {closedPublicationGraphs, needs_closed_publication_graphs, type ClosedGraphStep} from "./livemap.closed-publication.js";
-import { attach_maintained_document_regions, prepare_maintained_region, stable_composition_inputs, track_maintained_document_regions,
+import { attach_maintained_document_regions, region_companions, prepare_maintained_region, stable_composition_inputs, track_maintained_document_regions,
   verify_maintained_region_resources, verify_restored_region, refresh_maintained_document_region, verify_maintained_relocations, restore_maintained_recipes, MAX_MAINTAINED_REGIONS, type MaintainedDocumentRegion, attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText } from "./livemap.document.maintained.js";
 import type { DocumentComposition, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import { qualify_document_material, qualify_flat_document_companions, take_qualified_document_material, type FlatDocumentCompanions, type QualifiedDocument,
@@ -1905,6 +1906,17 @@ function make_livemap_registry_engine(
           }
         }
       }
+      const regionParts = !hostedReceiverBuild && canRefreshHostedCaptures
+        ? new Map<string, ReturnType<NonNullable<typeof readPartCandidate>>>() : undefined;
+      const readRegionPart = regionParts === undefined ? readPartCandidate! : (collection: string, member: string) => {
+        const key = JSON.stringify([collection, member]);
+        let part = regionParts.get(key);
+        if (part === undefined) {
+          part = readPartCandidate!(collection, member);
+          regionParts.set(key, part);
+        }
+        return part;
+      };
       for (const [identity, regions] of nextRegions) {
         const library = require_library(identity);
         const preparedCss = cssCandidates?.get(identity);
@@ -1918,29 +1930,39 @@ function make_livemap_registry_engine(
           const canPlanIterator = regions.length === 1 && !nextText.has(identity);
           const reviewed = iteratorReviews?.get(identity);
           const canTrace = !hostedReceiverBuild && library.documentScopes !== undefined
-            && (reviewed !== undefined || canRefreshRegionCaptures || !verifyResources && canPlanIterator && (dataEffects?.size ?? 0) !== 0);
+            && (reviewed !== undefined || !verifyResources && canPlanIterator && (dataEffects?.size ?? 0) !== 0);
+          const captureSites: CompositionSite[] | undefined = !hostedReceiverBuild && canRefreshRegionCaptures
+            && reviewed === undefined && library.documentScopes !== undefined && !newRegionOwners.has(region.owner) ? [] : undefined;
           let iteration: { execution: IteratorExecution; actual: HsonNode; expected: HsonNode } | undefined;
-          const prepared = prepare_maintained_region(region, current?.root ?? library.root, overlay, readPartCandidate!, readText,
-            stableInputs && !verifyResources, canTrace ? (execution, actual, expected) => { iteration = { execution, actual, expected }; } : undefined);
+          const prepared = prepare_maintained_region(region, current?.root ?? library.root, overlay, readRegionPart, readText,
+            stableInputs && !verifyResources, canTrace ? (execution, actual, expected) => { iteration = { execution, actual, expected }; } : undefined,
+            captureSites === undefined ? undefined : site => captureSites.push(site));
           if (reviewed !== undefined && (iteration === undefined || reviewed.owner !== region.owner)) {
             throw new Error("Reviewed iterator lost its authored registration owner.");
           }
-          if (!hostedReceiverBuild && iteration !== undefined) {
-            if (reviewed !== undefined) {
-              qualify_iterator_registration_review(reviewed.review, iteration.execution, prepared.composition, reviewed.width);
-            }
-            const source = query_data_identity(iteration.execution.site.library);
-            const effects = source === undefined ? undefined : dataEffects?.get(source);
-            const before = source === undefined ? undefined : survivingQueryRoot!(source);
-            const after = source === undefined ? undefined : completedDataRoot(source);
-            const name = libraryRegistry.binding(identity)!.name;
-            const eventRoot = () => systemCandidate?.root ?? interaction_state().root;
+          const name = libraryRegistry.binding(identity)!.name;
+          const eventRoot = () => systemCandidate?.root ?? interaction_state().root;
+          if (!hostedReceiverBuild && captureSites !== undefined && prepared.capturesOnly && prepared.composition.interactions.length !== 0) {
             const descriptors = interaction_descriptors_from_root(project_live_path(eventRoot(), [])!);
             const eventPosition = iterator_event_position(descriptors, name, prepared.path);
-            const hasEvents = prepared.composition.interactions.length !== 0 || eventPosition !== descriptors.length;
-            if (reviewed === undefined && canRefreshRegionCaptures && !newRegionOwners.has(region.owner)
-              && prepared.capturesOnly && eventPosition !== undefined && hasEvents) {
-              // The same fixed authored sites and Document companions are still
+            const currentSiteLayout = () => {
+              if (iteration !== undefined && !region.omittedSelection && !prepared.composition.omittedSelection) return true;
+              const oldSites: CompositionSite[] = [];
+              const before = region.recipe.render(readRegionPart, candidate_maintained_reader!(queries), undefined, undefined,
+                site => oldSites.push(site));
+              const companions = region_companions(before);
+              const installed = resolve_document_path(library.root, "document", require_document_overlay(library.documentOverlay).pathForQuid(region.owner)!);
+              const rendered = before.root.$_content[0];
+              return companions.sites === region.companions.sites && companions.captures === region.companions.captures
+                && is_Node(installed) && is_Node(rendered) && canonical_graph_equal(installed, rendered)
+                && oldSites.length === captureSites.length && oldSites.every((site, index) => {
+                  const candidate = captureSites[index]!;
+                  return site.authored === candidate.authored && site.ordinal === candidate.ordinal
+                    && site.path.length === candidate.path.length && site.path.every((segment, i) => segment === candidate.path[i]);
+                });
+            };
+            if (eventPosition !== undefined && currentSiteLayout()) {
+              // The same authored placements and Document companions are still
               // installed. Capture refresh does not create a graph effect or
               // transport the source's member correspondence. Keep the binding
               // IDs so filtering a changed capture leaves the admitted view
@@ -1963,6 +1985,18 @@ function make_livemap_registry_engine(
               recomposedRegions.set(refreshed, region);
               continue;
             }
+          }
+          if (!hostedReceiverBuild && iteration !== undefined) {
+            if (reviewed !== undefined) {
+              qualify_iterator_registration_review(reviewed.review, iteration.execution, prepared.composition, reviewed.width);
+            }
+            const source = query_data_identity(iteration.execution.site.library);
+            const effects = source === undefined ? undefined : dataEffects?.get(source);
+            const before = source === undefined ? undefined : survivingQueryRoot!(source);
+            const after = source === undefined ? undefined : completedDataRoot(source);
+            const descriptors = interaction_descriptors_from_root(project_live_path(eventRoot(), [])!);
+            const eventPosition = iterator_event_position(descriptors, name, prepared.path);
+            const hasEvents = prepared.composition.interactions.length !== 0 || eventPosition !== descriptors.length;
             const styleSubjects = document_css_subject_identities(encode_portable_document_stylesheet(stylesheet(identity)), "outbound")
               .filter(quid => {
                 const path = overlay.pathForQuid(quid);

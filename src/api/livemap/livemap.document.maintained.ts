@@ -13,7 +13,7 @@ import { ELEM_TAG, STR_TAG } from "../../core/constants.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
-import type { DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
+import type { CompositionSite, DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import type { IteratorExecution } from "./livemap.document.iterator.js";
 import type { QueryResults } from "./livemap.queries.js";
 import type { LiveMapAggregateOperation } from "./livemap.library.js";
@@ -214,9 +214,9 @@ function region_output(composition: DocumentComposition): HsonNode {
   return output;
 }
 
-type RegionCompanions = Readonly<{ sites: string; captures: string }>;
+export type RegionCompanions = Readonly<{ sites: string; captures: string }>;
 
-function region_companions(composition: DocumentComposition): RegionCompanions {
+export function region_companions(composition: DocumentComposition): RegionCompanions {
   const sites = [], captures = [];
   for (const { data, eventArgs, outcomes, attachment: _attachment, ...descriptor } of composition.interactions) {
     sites.push(descriptor);
@@ -365,7 +365,9 @@ function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
 }
 
 export function prepare_maintained_region(region: MaintainedDocumentRegion, root: HsonNode,
-  overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue, stableInputs = false, observeIterator?: (execution: IteratorExecution, actual: HsonNode, expected: HsonNode) => void):
+  overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue, stableInputs = false,
+  observeIterator?: (execution: IteratorExecution, actual: HsonNode, expected: HsonNode) => void,
+  observeSite?: (site: CompositionSite) => void):
   Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operations: readonly LiveMapGraphOp[];
     retained?: MaintainedDocumentRegion; capturesOnly?: true }> {
   const path = overlay.pathForQuid(region.owner);
@@ -376,7 +378,7 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
   const text = stableInputs && !region.omittedSelection ? region_text_candidate(actual, path) : undefined;
   let execution: IteratorExecution | undefined;
   const composition = region.recipe.render(readPart, read, text?.observe,
-    observeIterator === undefined ? undefined : value => { execution = value; });
+    observeIterator === undefined ? undefined : value => { execution = value; }, observeSite);
   const replacement = region_output(composition);
   if (execution !== undefined) observeIterator?.(execution, actual, replacement);
   // Demands are derived from these same bindings, scopes and style subjects.
@@ -393,7 +395,7 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
   let capturesOnly: true | undefined;
   if (sameSites && canonical_graph_equal(actual, replacement)) {
     if (sameCaptures) return { path, composition, operations: [] };
-    if (execution !== undefined && !region.omittedSelection && !composition.omittedSelection) capturesOnly = true;
+    capturesOnly = true;
   }
   return { path, composition, operations: [{ domain: "graph", op: "replace-content",
     target: { kind: "path", path: validate_document_path(path.slice(0, -1)) },

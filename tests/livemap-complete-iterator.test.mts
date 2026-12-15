@@ -333,18 +333,32 @@ test("page and interactions without source see no row registration change on a p
   receiver.withdraw();
 });
 
-test("filtered captures cannot force a managed graph or unrelated Event renewal", async () => {
+test("filtered captures cannot force renewal through direct, nested, optional or dynamic placement", async t => {
+  const placements = ["direct", "nested", "optional", "dynamic"] as const;
+  for (const placement of placements) await t.test(placement, () => filtered_capture_placement(placement));
+});
+
+async function filtered_capture_placement(placement: "direct" | "nested" | "optional" | "dynamic") {
   const member = (hidden: string) => ({ label: "same", hidden, shown: "before" });
+  const optional = placement === "optional" ? " part:optional" : "";
+  const row = `<article for:item=^{rows} <button${optional} event:take event:shown event:hidden/> <span "^{item.label}"/>/>`;
+  const nested = '<hson-part @:body at=parts/rows :rows:data=^{rows}/>';
+  const body = placement === "direct" ? row : placement === "nested" ? nested : placement === "optional"
+    ? '<aside part:optional "?{source «omitted»}"/> ' + nested
+    : '<hson-part @:body at=^{kind} :rows:data=^{rows}/>';
+  const events = {
+    take: '<hson:event on:click once {host:TAKE} ok :secret:str=^{item.hidden} {local:REACT}>',
+    shown: '<hson:event on:click :shown:str=^{item.shown} debounce="40" {host:SHOW}>',
+    hidden: '<hson:event on:click :secret:str=^{item.hidden} {local:HIDDEN}>',
+  };
   const map = hsonLiveMap.create({
-    source: { json: { rows: [member("PRIVATE_A"), member("PRIVATE_B"), member("PRIVATE_C")], noise: 0, footer: "static" } },
-    parts: { parts: { summary: { document: '<footer hson:part "?{source «footer»}"/>' }, view: {
-      document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:take event:shown event:hidden/> <span "^{item.label}"/>/>/>',
-      events: {
-        take: '<hson:event on:click once {host:TAKE} ok :secret:str=^{item.hidden} {local:REACT}>',
-        shown: '<hson:event on:click :shown:str=^{item.shown} debounce="40" {host:SHOW}>',
-        hidden: '<hson:event on:click :secret:str=^{item.hidden} {local:HIDDEN}>',
-      },
-    } } },
+    source: { json: { rows: [member("PRIVATE_A"), member("PRIVATE_B"), member("PRIVATE_C")], noise: 0, footer: "static", kind: "rows" } },
+    parts: { parts: {
+      summary: { document: '<footer hson:part "?{source «footer»}"/>' },
+      view: { document: `<main hson:part data:rows=?{source «rows»} ${placement === "dynamic" ? 'str:kind=?{source «kind»}' : ""} ${body}/>`,
+        ...(placement === "direct" ? { events } : {}) },
+      rows: { document: `<div hson:part data:rows=%{rows} ${row}/>`, events },
+    } },
     page: { document: '<section <hson-part at=parts/summary/> <hson-part @:view at=parts/view/>/>' },
   });
   const a = authority(map), registry = a.hostedRegistry(), fence = a.hostedPosition().authority;
@@ -472,7 +486,35 @@ test("filtered captures cannot force a managed graph or unrelated Event renewal"
     for (const c of clients) c.r.dispose();
     for (const c of closed) c.receiver.withdraw();
   }
+}
+
+test("an equal-looking optional invocation at a different site does not inherit the Event binding", () => {
+  const map = hsonLiveMap.create({
+    source: { json: { a: { capture: "before" }, b: {} } },
+    parts: { parts: {
+      view: { document: `<main hson:part data:a=?{source «a»} data:b=?{source «b»}
+        <hson-part at=parts/optional :present:data=^{a}/>
+        <hson-part at=parts/optional :present:data=^{b}/>
+      />` },
+      optional: { document: '<button hson:part part:optional data:present=%{present} event:show "Equal"/>',
+        events: { show: '<hson:event on:click :value:str=^{present.capture?} {host:SHOW}>' } },
+    } },
+    page: { document: '<hson-part at=parts/view/>' },
+  });
+  const a = authority(map);
+  const events = () => interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem())));
+  assert.equal(events().length, 1);
+  const [before] = events().map(descriptor_id);
+  const rendered = map.doc.must("page").hson();
+  publish_test_stage(map, w => {
+    w.data.must("source").at(["a", "capture"]).delete();
+    w.data.must("source").at(["b"]).replace({ capture: "after" });
+  }, true);
+  assert.equal(map.doc.must("page").hson(), rendered);
+  assert.equal(events().length, 1);
+  assert.notEqual(descriptor_id(events()[0]!), before);
 });
+
 
 test("scalars, nested iterators and two adjacent sites use existing composition", () => {
   for (const map of [

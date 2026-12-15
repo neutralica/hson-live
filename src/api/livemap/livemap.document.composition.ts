@@ -216,11 +216,13 @@ export type DocumentTextRecipe = Readonly<{
 type ReadPartSource = (collection: string, member: string) => DocumentCompositionSource;
 // Only the structural owner may inspect covered text during its full expansion.
 // These sites are never installed as independently writable text recipes.
+export type CompositionSite = Readonly<{ path: readonly number[]; authored: HsonNode; ordinal?: number }>;
+type ObserveCompositionSite = (site: CompositionSite) => void;
 type ObserveRegionText = (path: LiveMapDocumentPath, node: HsonNode) => void;
 export type DocumentRegionRecipe = Readonly<{
   path: LiveMapDocumentPath;
   optionalLeaves?: readonly Readonly<{ path: readonly number[]; direct: DirectMaintainedText }>[];
-  render: (readPart: ReadPartSource, readMaintained: ReadMaintainedValue, observeText?: ObserveRegionText, observeIterator?: ObserveRegionIterator) => DocumentComposition;
+  render: (readPart: ReadPartSource, readMaintained: ReadMaintainedValue, observeText?: ObserveRegionText, observeIterator?: ObserveRegionIterator, observeSite?: ObserveCompositionSite) => DocumentComposition;
 }>;
 export type DocumentComposition = Readonly<{
   root: HsonNode;
@@ -257,6 +259,7 @@ type PartEnvironment = {
   readonly textRecipes: WeakMap<HsonNode, DocumentTextRecipe["render"]>;
   readonly argumentReads: WeakMap<HsonNode, Map<string, MaintainedPartValue>>;
   readonly region: RegionDemand;
+  authoredSites?: WeakMap<HsonNode, Omit<CompositionSite, "path">>;
   omitted?: (node: HsonNode) => boolean;
   optionalConnectors?: ReadonlySet<HsonNode>;
   authoredArguments?: ReadonlyMap<HsonNode, readonly string[]>;
@@ -320,8 +323,15 @@ export function expand_document_composition(
   readMaintained?: ReadMaintainedValue,
   rootArguments?: ReadonlyMap<string, PartBinding>,
   observeText?: ObserveRegionText,
-  observeIterator?: ObserveRegionIterator,
+  observeIterator?: ObserveRegionIterator /* browser-maintained:start */, observeSite?: ObserveCompositionSite /* browser-maintained:end */
 ): DocumentComposition {
+  /* browser-maintained:start */
+  const reportSite = (node: HsonNode, path: readonly number[], environment: PartEnvironment | undefined): void => {
+    if (observeSite === undefined) return;
+    const authored = environment?.authoredSites?.get(node) ?? { authored: node };
+    observeSite({ path, ...authored });
+  };
+  /* browser-maintained:end */
   const sources = new Map<string, Map<string, DocumentCompositionSource>>();
   const part = (collection: string, member: string): DocumentCompositionSource => {
     assert_hson_identifier_name(collection, "Library");
@@ -836,6 +846,9 @@ export function expand_document_composition(
       const environment: PartEnvironment = { bindings: parameters, locals: new Map(), context, selected: `${lib}/${member}`,
         region: localRegion, readMaintained, textRecipes: new WeakMap(), argumentReads: new WeakMap(),
         signature, ...(definition.events === undefined ? {} : { events: definition.events }) };
+      /* browser-maintained:start */
+      if (observeSite !== undefined) environment.authoredSites = new WeakMap();
+      /* browser-maintained:end */
       const iteratorSite = observeIterator !== undefined && frame.outputPath.length === 0 && rootPreset !== undefined
         ? complete_iterator_site(definition, signature) : undefined;
       const selected = { ...definition, root: substitute_part_parameters(definition, analysis(definition), environment, limits.maxCharacters - characters, preparation, (connector, inspectInterface, local) => validateConnector(connector, lib, local, inspectInterface), iteratorSite, observeIterator) };
@@ -858,6 +871,9 @@ export function expand_document_composition(
         throw new Error(`Recursive document composition cycle: ${[...chain, label(selection)].join(" -> ")}.`);
       }
       const coordinate = [...frame.outputPath, frame.output.length];
+      /* browser-maintained:start */
+      reportSite(item, coordinate, frame.occurrence.parameters);
+      /* browser-maintained:end */
       const childOccurrence = occurrence(selected, lib, coordinate, frame.occurrence.evidence.root, environment.names);
       const rootAliases = [...(iterationNames?.get(item) ?? []), ...(frame.rootAlias === undefined ? [] : [frame.rootAlias])];
       for (const alias of rootAliases) {
@@ -888,7 +904,7 @@ export function expand_document_composition(
           && frame.occurrence.parameters === undefined && iterationNames === undefined;
         regions.push({
           path: validate_document_path(coordinate), demand: localRegion,
-          render: (parts, values, observe, iteration) => {
+          render: (parts, values, observe, iteration /* browser-maintained:start */, sites /* browser-maintained:end */) => {
             if (names.length > 1) throw new Error("A maintained Part region requires one receiving name.");
             const refreshed = new Map<string, PartBinding>();
             for (const [name, binding] of parameters) {
@@ -900,7 +916,7 @@ export function expand_document_composition(
               }
             }
             return expand_document_composition("maintained Part", () => shell, rerender, parts, "content", values, refreshed,
-              observe, direct ? iteration : undefined);
+              observe, direct ? iteration : undefined /* browser-maintained:start */, sites /* browser-maintained:end */);
           },
         });
       }
@@ -954,6 +970,9 @@ export function expand_document_composition(
     // Output is append-only. Connector frames share the actual receiver; child
     // frames extend its final path, never the selected source's coordinates.
     const outputPath = [...frame.outputPath, frame.output.length];
+    /* browser-maintained:start */
+    reportSite(item, outputPath, environment);
+    /* browser-maintained:end */
     const render = environment?.textRecipes.get(item);
     if (render !== undefined && frame.occurrence.evidence.root !== null) {
       const path = scopedPath(outputPath);
@@ -1223,8 +1242,8 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
   const sourceRoot = source.root.$_content[0];
   const optionalRoot = is_Node(sourceRoot) && Object.hasOwn(sourceRoot.$_attrs ?? {}, PART_OPTIONAL);
   const append = (node: HsonNode, output: NodeContent, locals: ReadonlyMap<string, PartBinding>,
-    localNames: PartLocalNames, depth: number, repeated = false): void => {
-    const iterator = repeated ? undefined : analysis.iterators.get(node);
+    localNames: PartLocalNames, depth: number, ordinal?: number): void => {
+    const iterator = ordinal === undefined ? analysis.iterators.get(node) : undefined;
     if (iterator !== undefined) {
       const binding = resolve_part_reference(iterator.source, { ...environment, locals });
       if (binding.maintained !== undefined) {
@@ -1245,7 +1264,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         if (iterator.value !== undefined) inner.set(iterator.value, { kind: "data", value: array === undefined ? entries![index]![1] : array[index] });
         if (iterator.index !== undefined) inner.set(iterator.index, { kind: "scalar", value: index });
         if (iterator.key !== undefined) inner.set(iterator.key, { kind: "scalar", value: entries![index]![0] });
-        append(node, output, inner, new Map(), depth, true);
+        append(node, output, inner, new Map(), depth, index);
       }
       return;
     }
@@ -1264,7 +1283,10 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     output.push(copy); nodeLocals.set(copy, locals);
     const declared = authoredNames.get(node);
     if (declared !== undefined) localNames.set(copy, declared);
-    if (repeated) iterations.set(copy, localNames);
+    if (ordinal !== undefined) iterations.set(copy, localNames);
+    /* browser-maintained:start */
+    environment.authoredSites?.set(copy, { authored: node, ordinal });
+    /* browser-maintained:end */
     for (const child of node.$_content) {
       if (is_Node(child)) append(child, copy.$_content, locals, localNames, depth + 1);
       else { if (typeof child === "string") budget.text(child.length); copy.$_content.push(child); }
