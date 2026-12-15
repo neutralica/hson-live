@@ -100,7 +100,7 @@ import {
   prepare_document_graph_operation,
 } from "./livemap.document.mutation.js";
 import { changes_equal_document_subjects } from "./livemap.document.lineage.js";
-import { LiveMapDocumentPathError, document_path_effect_for_graph_operation, document_path_equal, document_path_is_prefix, resolve_document_path, transform_document_path, validate_document_path } from "./livemap.document.path.js";
+import { LiveMapDocumentPathError, document_path_effect_for_graph_operation, document_path_equal, document_path_is_prefix, resolve_document_path, transform_document_path } from "./livemap.document.path.js";
 import { livemap_document_identity_quid_unavailable } from "./livemap.document.registration.js";
 import {
   clone_live_root,
@@ -4987,9 +4987,16 @@ function make_livemap_registry_engine(
         return Object.freeze({
           text: Object.freeze(text?.map(recipe => recipe.path) ?? []),
           /* browser-maintained-proof:start */
-          textProofs: Object.freeze(text?.map(recipe => Object.freeze({
-            path: recipe.path, direct: recipe.render.direct,
-          })) ?? []),
+          textProofs: Object.freeze([
+            ...(text?.map(recipe => Object.freeze({ path: recipe.path, direct: recipe.render.direct })) ?? []),
+            ...(regions?.flatMap(region => {
+              const base = overlay.pathForQuid(region.owner);
+              if (base === undefined) throw new Error("Maintained Part owner is unavailable during cut.");
+              return (region.optionalLeaves ?? []).map(leaf => Object.freeze({
+                path: Object.freeze([...base, ...leaf.path]), direct: leaf.direct, optionalLeaf: true as const,
+              }));
+            }) ?? []),
+          ]),
           /* browser-maintained-proof:end */
           regions: Object.freeze(regions?.map(region => {
             const path = overlay.pathForQuid(region.owner);

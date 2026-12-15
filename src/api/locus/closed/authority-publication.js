@@ -54,7 +54,8 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
   let heldBrowserLocal;
   if (disclosure && browserLocal && (strict || cut && browserLocal.abi === 2)) {
     try {
-      qualifyBrowserLocalRoles(browserLocal, doc.root, browserLocal.abi === 2 ? aggregate.maintainedCoordinates(entry.name) : undefined);
+      qualifyBrowserLocalRoles(browserLocal, doc.root, browserLocal.abi === 2 ? aggregate.maintainedCoordinates(entry.name) : undefined,
+        doc.scopes?.subjects ?? doc.subjects);
     } catch (cause) {
       if (strict) throw cause;
       browserLocal = undefined;

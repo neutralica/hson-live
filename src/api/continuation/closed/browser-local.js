@@ -6,6 +6,8 @@ import { hson_data_value } from "../../data/hson-data-state.js";
 import { browserLocalCollection, browserLocalLabel, browserLocalOutput, matchBrowserLocal } from "../../livemap/closed/browser-local-binding.js";
 import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
 
+const now = performance.now.bind(performance);
+
 // Escaped contexts and asynchronous settlements hold only a revocable slot.
 function context(slot, binding) {
   const {capabilities, reads} = binding;
@@ -44,6 +46,7 @@ export function provisionBrowserLocal(plan, handlers, maintain) {
   return { plan, qualify, attach({ current, ready, publish, native, report, metrics, record }) {
     const maintained = plan.abi === 2 ? maintain(plan.maintained, metrics) : undefined;
     let data = maintained === undefined ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
+    let accepting = false;
     const selection = () => hson_data_value(data).entries[0][1];
     const executor = make_local_actions(source => source.context);
     for (const [name, { definition, handler }] of definitions) {
@@ -93,11 +96,12 @@ export function provisionBrowserLocal(plan, handlers, maintain) {
     }
 
     function planned(state, index) {
-      const start = performance.now();
+      const start = now();
       try { return presentation(state, index); }
-      finally { metrics.localPlanMs += performance.now() - start; }
+      finally { metrics.localPlanMs += now() - start; }
     }
     return {
+      get accepting() { return accepting; },
       get retainsDerivedDisplay() { return maintained !== undefined; },
       revoke,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
@@ -111,7 +115,10 @@ export function provisionBrowserLocal(plan, handlers, maintain) {
           maintained.invalidate("grant");
           return {state, ready: false};
         }
-        try { return { state: maintained ? maintained.present(state, fallbackOnly) : planned(state), ready: !fallbackOnly }; }
+        try {
+          const display = maintained ? maintained.present(state, fallbackOnly) : {state: planned(state, selection())};
+          return {...display, ready: !fallbackOnly};
+        }
         catch (cause) {
           report(cause);
           return { state, ready: false, blocked: maintained !== undefined };
@@ -119,9 +126,11 @@ export function provisionBrowserLocal(plan, handlers, maintain) {
       },
       invoke(rec, payload, subject) {
         const {spec} = rec;
-        const binding = matchBrowserLocal(plan, spec);
-        if (binding === undefined || !ready()) return;
+        if (!ready()) return;
         const state = current();
+        const authoritySpec = state?.events.records.find(record => record.spec.id === spec.id)?.spec;
+        const binding = authoritySpec === undefined ? undefined : matchBrowserLocal(plan, authoritySpec);
+        if (binding === undefined) return;
         const resolved = executor.resolve(spec.key);
         if (!state || !resolved) return;
         const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
@@ -138,9 +147,9 @@ export function provisionBrowserLocal(plan, handlers, maintain) {
         };
         const verify = () => {
           check();
-          const start = performance.now();
+          const start = now();
           try { native.verify(); }
-          finally { metrics.localVerifyMs += performance.now() - start; }
+          finally { metrics.localVerifyMs += now() - start; }
           check();
         };
         slot.active = (operation, value) => {
@@ -166,60 +175,65 @@ export function provisionBrowserLocal(plan, handlers, maintain) {
           }
           if (attempt.proposal !== "none") throw new Error("Browser-local proposal already used.");
           attempt.proposal = "rejected";
-          const start = performance.now();
-          let display;
+          const start = now();
           try {
-            if (operation === "publish") {
-              const prepared = maintained.prepare(state, value);
-              verify();
-              if (prepared === undefined) { attempt.proposal = "unchanged"; return; }
-              prepared.accept();
-              localRevision++;
-              metrics.localRevision = localRevision;
-              attempt.proposal = "mutation-accepted";
-              if (prepared.unchanged) { attempt.native = "realized"; return; }
-              display = prepared.state;
-            } else {
-              const selected = selection();
-              qualify_receiving_selection(selected, value, index => selectedLabel(collection(state), index) !== undefined);
-              if (value === selected) { verify(); attempt.proposal = "unchanged"; return; }
-              display = planned(state, value);
-              const candidate = admit_data_input({index: value});
-              verify();
-              // No foreign code between the final fence and acceptance.
-              data = candidate;
-              localRevision++;
-              metrics.localRevision = localRevision;
-              attempt.proposal = operation === "propose" ? "result-accepted" : "mutation-accepted";
-            }
-          } finally { metrics.localAcceptanceMs += performance.now() - start; }
-          const installed = localRevision;
-          const publishing = performance.now();
-          try {
-            publish(display, () => {
-              if (active !== attempt || current() !== state || installed !== localRevision) {
-                throw new Error("Displaced browser-local presentation.");
+            let display, projection;
+            try {
+              if (operation === "publish") {
+                const prepared = maintained.prepare(state, value);
+                verify();
+                if (prepared === undefined) { attempt.proposal = "unchanged"; return; }
+                accepting = true;
+                prepared.accept();
+                localRevision++;
+                metrics.localRevision = localRevision;
+                attempt.proposal = "mutation-accepted";
+                if (prepared.unchanged) { attempt.native = "realized"; return; }
+                display = prepared.state;
+                projection = prepared.projection;
+              } else {
+                const selected = selection();
+                qualify_receiving_selection(selected, value, index => selectedLabel(collection(state), index) !== undefined);
+                if (value === selected) { verify(); attempt.proposal = "unchanged"; return; }
+                display = planned(state, value);
+                const candidate = admit_data_input({index: value});
+                verify();
+                // No foreign code between the final fence and acceptance.
+                accepting = true;
+                data = candidate;
+                localRevision++;
+                metrics.localRevision = localRevision;
+                attempt.proposal = operation === "propose" ? "result-accepted" : "mutation-accepted";
               }
-            }, () => { attempt.native = "failed"; });
-            attempt.native = "realized";
-          } catch (cause) {
-            attempt.native = "failed";
-          } finally {
-            if (maintained) metrics.localPublicationMs += performance.now() - publishing;
-          }
+            } finally { metrics.localAcceptanceMs += now() - start; }
+            const installed = localRevision;
+            const publishing = now();
+            try {
+              publish(display, () => {
+                if (active !== attempt || current() !== state || installed !== localRevision) {
+                  throw new Error("Displaced browser-local presentation.");
+                }
+              }, () => { attempt.native = "failed"; }, projection);
+              attempt.native = "realized";
+            } catch (cause) {
+              attempt.native = "failed";
+            } finally {
+              if (maintained) metrics.localPublicationMs += now() - publishing;
+            }
+          } finally { accepting = false; }
         };
         slot.finish = outcome => {
           record(spec.key, { execution: outcome.ok ? "succeeded" : "failed", proposal: attempt.proposal, native: attempt.native });
           revoke("settled");
         };
-        const start = performance.now();
+        const start = now();
         try {
           let pending = false;
           const result = resolved.invoke(args, { context: context(slot, binding), onFailure: diagnostic(slot),
             onPending() { pending = true; } });
           if (!pending) slot.active = undefined;
           settle(result, slot);
-        } finally { metrics.localInvocationMs += performance.now() - start; }
+        } finally { metrics.localInvocationMs += now() - start; }
       },
     };
   } };

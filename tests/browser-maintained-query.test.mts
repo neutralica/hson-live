@@ -83,3 +83,44 @@ test("a covered replacement cannot transfer a receiving binding through native e
   binding.present({doc: {root: next}}, false);
   assert.equal(binding.query(0), undefined);
 });
+
+test("authored maintained Data copies agree with LiveMap and close unavailable ancestor reads", () => {
+  const authored = '<before "independent" payload ?{selection/payload} present null>';
+  const formulas = {
+    payload: Hson.query`<hson:query ?{visitor «choice.payload»}>`,
+    whole: Hson.query`<hson:query ?{copy}>`,
+    field: Hson.query`<hson:query ?{copy «payload»}>`,
+    sibling: Hson.query`<hson:query ?{copy «before»}>`,
+  };
+  const options = {local: "visitor", dataCopies: {copy: authored}, queries: {selection: formulas}, uses: []};
+  const {program, querySlot} = compileBrowserMaintained(composition, options);
+  const whole = querySlot("selection/whole"), field = querySlot("selection/field"), sibling = querySlot("selection/sibling");
+  for (const value of [null, -0, "", [false, null], {first: 2, second: 1}]) {
+    const visitor = {choice: {payload: value}};
+    const rich = hsonLiveMap.create({visitor: {json: visitor}, copy: {hson: authored}, selection: {queries: formulas}});
+    const sample = evaluateBrowserQueries(program, [], admit_projected_value(visitor));
+    const expected = rich.queries.read("selection/whole");
+    assert.ok(expected !== undefined && sample.results[whole] !== undefined);
+    assert.ok(ordered_projected_value_equal(sample.results[whole], hson_data_value(expected)));
+  }
+  const missing = evaluateBrowserQueries(program, [], admit_projected_value({choice: {}}));
+  assert.equal(missing.results[whole], undefined);
+  assert.equal(missing.results[field], undefined);
+  assert.equal(missing.results[sibling], "independent");
+  assert.equal(missing.invalid[field], false);
+  const malformed = evaluateBrowserQueries(program, [], admit_projected_value({choice: null}));
+  assert.equal(malformed.invalid[field], true);
+  assert.equal(malformed.results[sibling], "independent");
+  assert.throws(() => compileBrowserMaintained(composition, {...options, dataCopies: {copy: '<payload ?{copy «payload»}>'}}), /cycle/i);
+});
+
+test("a malformed fallback is distinguishable from an absent fallback", () => {
+  const {program} = compileBrowserMaintained(composition, {
+    local: "visitor", queries: {sample: {value: "<hson:query ?{visitor «primary»}>"}}, uses: [],
+    fallbacks: {"sample/value": "?{visitor «fallback.member»}"},
+  });
+  const evaluate = (value: unknown) => evaluateBrowserQueries(program, [], admit_projected_value(value));
+  assert.deepEqual(evaluate({fallback: null}).invalid, [true]);
+  assert.deepEqual(evaluate({fallback: {}}).invalid, [false]);
+  assert.deepEqual(evaluate({fallback: {member: null}}).results, [null]);
+});

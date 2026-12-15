@@ -1,5 +1,8 @@
 import { declarative_data_qualifier, is_declarative_data_value } from "./declarative-data-qualifier.js";
-import { query_index, query_path_value, query_pick } from "./query-evaluation.js";
+import { is_ordered_projected_object, ordered_projected_object } from "../core/ordered-projected-value.js";
+import { parse_ordered_json_text } from "../core/exact-data-codec.js";
+import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
+import { query_index, query_pick } from "./query-evaluation.js";
 
 // All references use resolved slots. There is no source language in this asset.
 const integer = (value, count) => Number.isSafeInteger(value) && value >= 0 && value < count && !Object.is(value, -0);
@@ -34,12 +37,22 @@ export function browserMaintainedProgram(program) {
       || tuple(result, 4) && result[0] === "pick" && ref(result[1], base + locals.length)
       && [result[2], result[3]].every(slot => slot === -1 || slot === -2 || integer(slot, locals.length))
       || tuple(result, 3) && result[0] === "index" && ref(result[1], base + locals.length)
-      && ref(result[2], base + locals.length));
+      && ref(result[2], base + locals.length)
+      || tuple(result, 2) && result[0] === "copy" && locals.length === 0 && fallback === null
+      && list(result[1], 256) && result[1].every(row => tuple(row, 2) && typeof row[0] === "string"
+        && row[0].length <= 2048 && ref(row[1], base)) && distinct(result[1].map(row => row[0]))
+      || tuple(result, 2) && result[0] === "literal" && locals.length === 0 && fallback === null
+      && typeof result[1] === "string" && result[1].length <= 262144);
+    if (result[0] === "literal") parse_ordered_json_text(result[1]);
   }
   check(writes.every(slot => integer(slot, queries.length)));
   for (const [index, use] of uses.entries()) {
-    check(tuple(use, 5) && role(use[0]) && (use[1] === null ? leafText(use[0][1]) && use[3] === false : attr(use[1]))
+    const omission = tuple(use, 6) && use[1] === null && use[3] === true && use[5] === "omit";
+    check((tuple(use, 5) || omission) && role(use[0]) && (use[1] === null
+      ? leafText(use[0][1]) && (use[3] === false || omission) : attr(use[1]))
       && ref(use[2], sources + queries.length) && use[2][0] >= sources && typeof use[3] === "boolean" && (use[4] === null || ["str", "num", "bool"].includes(use[4])));
+    if (omission) check(use[0][0].length > 2 && !inputs.some(([site]) => overlaps(site[0], use[0][0]))
+      && !uses.some(other => other !== use && overlaps(other[0][0], use[0][0])));
     check(!uses.slice(0, index).some(previous => JSON.stringify(previous[0][0]) === JSON.stringify(use[0][0])
       && (previous[1] === use[1] || previous[1]?.startsWith("style:") && use[1]?.startsWith("style:"))));
     // Attribute names can coexist at one role. Text only edits the sole STR.
@@ -55,42 +68,117 @@ export function browserMaintainedProgram(program) {
   return program;
 }
 
-export function evaluateBrowserQueries(program, inputs, local) {
+const invalid = Symbol();
+export { invalid as invalidBrowserQueryValue };
+const literals = new WeakMap();
+
+function checkedPath(value, path, charge) {
+  for (const part of path) {
+    if (value === undefined || value === invalid) return value;
+    const object = is_ordered_projected_object(value);
+    if (typeof part === "string" ? !object : !Array.isArray(value)) return invalid;
+    charge(1 + (object ? value.entries.length * (part.length + 1) : 0));
+    value = ordered_projected_value_at(value, [part]);
+  }
+  return value;
+}
+
+function valid(value) {
+  return value === invalid ? undefined : value;
+}
+
+export function prepareBrowserQueries(program) {
+  const [inputs, queries] = program;
+  const dependent = [...inputs.map(() => false), true];
+  for (const [locals, result, fallback] of queries) {
+    const [op, first, second] = result;
+    const reads = locals.some(([, reference]) => dependent[reference[0]])
+      || fallback !== null && dependent[fallback[0]]
+      || (op === "copy" ? first.some(([, reference]) => dependent[reference[0]])
+        : op !== "literal" && (dependent[first[0]] || op === "index" && dependent[second[0]]));
+    dependent.push(Boolean(reads));
+  }
+  const localSlots = dependent.slice(inputs.length + 1);
+  return {
+    evaluate(projected, local, previous) {
+      return evaluateBrowserQueries(program, projected, local, localSlots, previous);
+    },
+    dependsOnLocal([slot]) { return dependent[slot]; },
+  };
+}
+
+export function evaluateBrowserQueries(program, inputs, local, localSlots, previous) {
   const [, queries] = program;
-  const results = [], failed = [];
+  const results = [], failed = [], invalidResults = [];
   const values = [...inputs, local];
-  let work = 0;
+  let reused = 0, work = 0;
   const charge = amount => {
     work += amount;
     if (work > 4_000_000) throw new RangeError("Browser-local Query candidate material limit exceeded.");
   };
   for (const [locals, result, fallback] of queries) {
+    const index = results.length;
+    if (previous && !localSlots[index]) {
+      const value = previous.raw(index);
+      failed.push(previous.failed[index]);
+      invalidResults.push(previous.invalid[index]);
+      results.push(valid(value));
+      values.push(value);
+      reused++;
+      continue;
+    }
     const bindings = [];
-    const read = ([slot, path]) => query_path_value(slot < values.length ? values[slot] : bindings[slot - values.length], path, charge);
+    const read = ([slot, path]) => checkedPath(slot < values.length ? values[slot] : bindings[slot - values.length], path, charge);
     let value;
     for (const [type, reference] of locals) {
       const input = read(reference);
-      if (input === undefined || !is_declarative_data_value(type, input)) break;
+      if (input === undefined) break;
+      if (input === invalid || !is_declarative_data_value(type, input)) {
+        value = invalid;
+        break;
+      }
       bindings.push(input);
     }
     if (bindings.length === locals.length) {
       const [op, first, second, third] = result;
-      const input = read(first);
-      if (op === "value") value = input;
-      else if (op === "index") {
-        const index = read(second);
-        if (query_index(index) && Array.isArray(input)) value = input[index];
-      } else if (Array.isArray(input)) {
-        const term = slot => (item, index) => slot === -1 ? item : slot === -2 ? index : bindings[slot];
-        const invalid = {};
-        try { value = query_pick(input, term(second), term(third), charge, () => { throw invalid; }); }
-        catch (cause) { if (cause !== invalid) throw cause; }
+      if (op === "literal") {
+        if (!literals.has(result)) literals.set(result, parse_ordered_json_text(first));
+        value = literals.get(result);
+      } else if (op === "copy") {
+        const entries = [];
+        for (const [name, reference] of first) {
+          charge(name.length + 1);
+          const member = read(reference);
+          if (member === invalid || member === undefined) { value = member; break; }
+          entries.push([name, member]);
+        }
+        if (entries.length === first.length) value = ordered_projected_object(entries);
+      } else {
+        const input = read(first);
+        if (op === "value" || input === invalid || input === undefined) value = input;
+        else if (!Array.isArray(input)) value = invalid;
+        else if (op === "index") {
+          const index = read(second);
+          value = index === undefined ? undefined : query_index(index) ? input[index] : invalid;
+        } else {
+          const term = slot => (item, index) => slot === -1 ? item : slot === -2 ? index : bindings[slot];
+          try { value = query_pick(input, term(second), term(third), charge, () => { throw invalid; }); }
+          catch (cause) { if (cause !== invalid) throw cause; value = invalid; }
+        }
       }
     }
-    failed.push(value === undefined);
-    if (value === undefined && fallback !== null) value = read(fallback);
-    results.push(value);
+    const primaryInvalid = value === invalid;
+    failed.push(value === undefined || primaryInvalid);
+    if (failed.at(-1) && fallback !== null) value = read(fallback);
+    invalidResults.push(primaryInvalid || value === invalid);
+    results.push(valid(value));
     values.push(value);
   }
-  return {results, failed, read: reference => query_path_value(values[reference[0]], reference[1], charge)};
+  const select = ([slot, path]) => checkedPath(values[slot], path, charge);
+  return {results, failed, invalid: invalidResults, reused, raw: index => values[inputs.length + 1 + index],
+    presentation(reference) {
+      const value = select(reference);
+      return {value: valid(value), invalid: value === invalid};
+    },
+    read: reference => valid(select(reference))};
 }

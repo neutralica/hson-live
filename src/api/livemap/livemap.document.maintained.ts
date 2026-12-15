@@ -200,6 +200,7 @@ export type MaintainedDocumentRegion = Readonly<{
   owner: string;
   recipe: DocumentRegionRecipe;
   companions: string;
+  optionalLeaves?: DocumentRegionRecipe["optionalLeaves"];
   omittedSelection?: true;
 }>;
 
@@ -220,8 +221,16 @@ function region_companions(composition: DocumentComposition): string {
       outcomes.length === 0 ? undefined : emit_ordered_json(encode_event_outcomes(outcomes))])]);
 }
 
+/* browser-maintained:start */
+function optional_region_leaves(completed: DocumentComposition) {
+  if (completed.regions.length !== 1 || completed.regions[0]?.path.length !== 1) return undefined;
+  return completed.regions[0].optionalLeaves;
+}
+
+/* browser-maintained:end */
+
 export function refresh_maintained_document_region(region: MaintainedDocumentRegion, completed: DocumentComposition): MaintainedDocumentRegion {
-  return Object.freeze({ ...region, companions: region_companions(completed), omittedSelection: completed.omittedSelection });
+  return Object.freeze({ ...region, companions: region_companions(completed), /* browser-maintained:start */ optionalLeaves: optional_region_leaves(completed), /* browser-maintained:end */ omittedSelection: completed.omittedSelection });
 }
 
 export function attach_maintained_document_regions(recipes: readonly DocumentRegionRecipe[], root: HsonNode,
@@ -238,7 +247,7 @@ export function attach_maintained_document_regions(recipes: readonly DocumentReg
     }
     if (saved !== undefined) verify_restored_region(recipe.path, completed, saved);
     return Object.freeze({ owner, recipe, companions: region_companions(completed),
-      omittedSelection: completed.omittedSelection });
+      /* browser-maintained:start */ optionalLeaves: optional_region_leaves(completed), /* browser-maintained:end */ omittedSelection: completed.omittedSelection });
   });
 }
 

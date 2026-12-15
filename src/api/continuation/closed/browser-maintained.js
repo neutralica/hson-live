@@ -1,8 +1,10 @@
 import { hson_data_from_value } from "../../data/hson-data.js";
 import { is_hson_data_value, hson_data_value } from "../../data/hson-data-state.js";
 import { is_ordered_projected_object, optional_ordered_projected_value_equal } from "../../../core/ordered-projected-value.js";
-import { evaluateBrowserQueries } from "../../../internal/browser-maintained-program.js";
+import { prepareBrowserQueries } from "../../../internal/browser-maintained-program.js";
 import { maintainedInput, maintainedPresentation } from "../../livemap/closed/browser-local-binding.js";
+import { compare_document_paths } from "../../livemap/livemap.document.path.js";
+import { relocateEvents } from "../../livemap/closed/events-core.js";
 import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
 
 import { assert_canonical_hson_data_value } from "../../../core/projected-value-graph.js";
@@ -34,33 +36,45 @@ function dataCandidate(input) {
 
 export function browserMaintained(program, metrics) {
   const [sources, , uses, writes, current] = program;
+  const evaluator = prepareBrowserQueries(program);
+  const structural = uses.some(use => use[5] === "omit");
   let data, display, authority, projected;
   const retired = new Set();
   const roles = sources.map(([site]) => site).concat(uses.map(([site]) => site));
-  Object.assign(metrics, {localDataMs: 0, localQueryMs: 0, localCompositionMs: 0, localPublicationMs: 0});
+  Object.assign(metrics, {localDataMs: 0, localQueryMs: 0, localQueryReuses: 0, localInvalidationMs: 0, localCompositionMs: 0, localPublicationMs: 0});
   const measured = (key, run) => {
     const start = performance.now();
     try { return run(); } finally { metrics[key] += performance.now() - start; }
   };
 
   function evaluate(state, candidate) {
-    const operands = authority === state ? projected : sources.map(input => retired.has(input[0]) ? undefined : maintainedInput(state.doc.root, input));
-    return {operands, sample: measured("localQueryMs", () => evaluateBrowserQueries(program, operands, candidate))};
+    const continuing = authority === state;
+    const operands = continuing ? projected : sources.map(input => retired.has(input[0]) ? undefined : maintainedInput(state.doc.root, input));
+    const sample = measured("localQueryMs", () => evaluator.evaluate(operands, candidate, continuing ? display?.sample : undefined));
+    metrics.localQueryReuses += sample.reused;
+    return {operands, sample};
   }
 
-  function compose(state, sample) {
+  function compose(state, sample, authoritative = false) {
     return measured("localCompositionMs", () => {
       // Every use is a scalar consequence at a fixed role. Only a qualified
       // effective predecessor for this very authority position is reusable.
-      const prior = authority === state ? display?.state ?? state : state;
-      const ops = [];
+      const prior = !structural && authority === state ? display?.state ?? state : state;
+      const ops = [], omissions = [];
       for (const use of uses) {
-        const [site, , , optional] = use;
+        const [site, , reference, optional] = use;
         if (retired.has(site)) {
           if (optional) continue;
           throw new Error("Required browser-local Part occurrence retired.");
         }
-        const {previous, replacement, name} = maintainedPresentation(prior.doc.root, use, sample.read);
+        const {previous, replacement, name, unavailable, invalid} = maintainedPresentation(prior.doc.root, use, sample.presentation);
+        if (!authoritative && (invalid || unavailable) && evaluator.dependsOnLocal(reference)) {
+          throw new Error("Browser-local proposal violates a presentation obligation.");
+        }
+        if (use[5] === "omit" && replacement === undefined && previous !== undefined) {
+          omissions.push(site[0]);
+          continue;
+        }
         if (previous === replacement) continue;
         const target = {kind: "path", path: site[0]};
         if (name === null) ops.push({domain: "graph", op: "replace-content",
@@ -68,12 +82,20 @@ export function browserMaintained(program, metrics) {
         else if (replacement === undefined) ops.push({domain: "graph", op: "remove-attr", target, name});
         else ops.push({domain: "graph", op: "set-attr", target, name, value: replacement});
       }
-      if (!ops.length) return prior;
+      for (const path of omissions.sort((left, right) => compare_document_paths(right, left))) {
+        ops.push({domain: "graph", op: "remove-content", target: {kind: "path", path: path.slice(0, -1)}, index: path.at(-1)});
+      }
+      if (!ops.length) return {state: prior, projection: []};
       const changes = prior.doc.scopes
         ? ops.map(op => ({type: "scoped", op, effect: {added: [], created: [], styles: []}}))
         : [{type: "flat", operations: ops}];
-      const doc = prepareDecodedDocument(prior.doc, changes, {metrics, finalRootBudget: true}).state;
-      return {...state, doc};
+      const {state: doc, steps} = prepareDecodedDocument(prior.doc, changes, {metrics, finalRootBudget: true});
+      // Scalar slot changes keep the canonical paths of native element peers.
+      // Only structural effects change the relationship to the wire predecessor.
+      const projection = omissions.length ? steps.slice(-omissions.length) : [];
+      const events = projection.length ? {...state.events,
+        records: relocateEvents(state.events.records.filter(record => record.token), projection)} : state.events;
+      return {state: {...state, doc, events}, projection: projection.map(({mapPath}) => ({mapPath}))};
     });
   }
 
@@ -86,32 +108,36 @@ export function browserMaintained(program, metrics) {
       const candidate = measured("localDataMs", () => input === undefined ? undefined : dataCandidate(input));
       if (optional_ordered_projected_value_equal(candidate, data)) return undefined;
       const {sample} = evaluate(state, candidate);
-      if (candidate !== undefined && writes.some(index => sample.failed[index])) {
+      if (candidate !== undefined && (writes.some(index => sample.failed[index])
+        || sample.invalid.some((invalid, index) => invalid && evaluator.dependsOnLocal([sources.length + 1 + index])))) {
         throw new Error("Browser-local Data proposal has an invalid dependent Query.");
       }
       const next = compose(state, sample);
-      const unchanged = next === display?.state;
-      return {state: next, unchanged, accept() { data = candidate; display = {state: next, sample}; }};
+      const unchanged = next.state === display?.state;
+      return {...next, unchanged, accept() { data = candidate; display = {...next, sample}; }};
     },
     advance(steps, cut) {
-      if (cut) { retired.clear(); return; }
-      for (const site of roles) {
-        let path = site[0];
-        for (const step of steps ?? []) {
-          // Native element lineage can survive a replacement that retires
-          // the enclosing Part. A closed role never inherits that binding.
-          path = step.mapPath(path, false, false);
-          if (path === undefined) break;
+      measured("localInvalidationMs", () => {
+        if (cut) { retired.clear(); return; }
+        for (const site of roles) {
+          let path = site[0];
+          for (const step of steps ?? []) {
+            // Native element lineage can survive a replacement that retires
+            // the enclosing Part. A closed role never inherits that binding.
+            path = step.mapPath(path, false, false);
+            if (path === undefined) break;
+          }
+          if (path === undefined || path.length !== site[0].length
+            || path.some((part, index) => part !== site[0][index])) retired.add(site);
         }
-        if (path === undefined || JSON.stringify(path) !== JSON.stringify(site[0])) retired.add(site);
-      }
+      });
     },
     present(state, fallbackOnly) {
       const {sample, operands} = evaluate(state, fallbackOnly ? undefined : data);
-      const next = compose(state, sample);
+      const next = compose(state, sample, true);
       authority = state;
       projected = operands;
-      display = fallbackOnly ? undefined : {state: next, sample};
+      display = fallbackOnly ? undefined : {...next, sample};
       return next;
     },
     invalidate(reason) {

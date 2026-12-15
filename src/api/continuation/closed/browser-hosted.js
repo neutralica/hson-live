@@ -24,7 +24,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     nativeMs: 0, semanticMs: 0, admittedPeers: 0, registeredEvents: 0, scopeIds: 0, ledgerIds: 0 };
   // Only the opt-in qualification asset exposes the instrumentation.
   const status = globalThis.__p14 = { phase: "starting", acceptedRev: null, realizedRev: null, settlements: [], errors: [], metrics: m };
-  const report = cause => { status.errors.push(String(cause?.cause?.message ?? cause?.message ?? cause)); if (status.errors.length > 12) status.errors.shift(); };
+/* browser-local:start */  if (provision !== undefined) Object.defineProperty(status, "metrics", {get: () => ({...m})});
+/* browser-local:end */  const report = cause => { status.errors.push(String(cause?.cause?.message ?? cause?.message ?? cause)); if (status.errors.length > 12) status.errors.shift(); };
   const native = nativeOwner(document, m);
   const visibility = document_concealment(document.documentElement);
   const settling = new Set();
@@ -35,8 +36,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
   let grantInvalidated = false;
 
   const mayInvoke = () => !disposed && !suspended && status.phase === "ready" && !installing
-    && owner?.read()?.revision === status.realizedRev/* browser-local:start */ && !blockedLocal/* browser-local:end */;
-/* browser-local:start */  let local, realizedAuthority, localReady = false, sessionReady = false, blockedLocal = false;
+    && owner?.read()?.revision === status.realizedRev/* browser-local:start */ && !blockedLocal && !local?.accepting/* browser-local:end */;
+/* browser-local:start */  let local, realizedAuthority, realizedProjection = [], localReady = false, sessionReady = false, blockedLocal = false;
   const canInvokeLocal = () => sessionReady && localReady && !failedNative
     && owner?.read() === realizedAuthority && mayInvoke();
 /* browser-local:end */  const events = eventOwner(native, mayInvoke, (name, payload) => { void action(name, payload); }, m, report/* browser-local:start */, {
@@ -122,6 +123,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 /* browser-local:start */    local?.release();
     local = undefined;
     realizedAuthority = undefined;
+    realizedProjection = [];
 /* browser-local:end */    owner?.withdraw();
     owner = undefined;
     native.release();
@@ -174,7 +176,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     catch (cause) { report(cause); }
   }
 
-/* browser-local:end */  function present(state, steps, turn, checkState, staticReuse = false/* browser-local:start */, prepared = false/* browser-local:end */) {
+/* browser-local:end */  function present(state, steps, turn, checkState, staticReuse = false/* browser-local:start */, prepared = false, projection = []/* browser-local:end */) {
 /* browser-local:start */    const authoritative = owner?.read();
     let holdMask = blockedLocal;
     const restoringSuspended = prepared && suspended && status.phase === "suspended";
@@ -190,16 +192,23 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
         else if (prepared !== true && local !== undefined) {
           const display = local.display(state, grant.disclose, prepared === "fallback");
           state = display.state;
+          projection = display.projection ?? [];
           localReady = display.ready;
           blockedLocal = display.blocked === true;
         } else if (prepared) blockedLocal = false;
         holdMask ||= blockedLocal;
+        if (steps !== undefined && (projection.length || realizedProjection.length)) {
+          // The native predecessor is effective, while wire effects start at authority.
+          const undo = realizedProjection.map(step => ({mapPath: path => step.mapPath(path, true)})).reverse();
+          steps = [...undo, ...steps, ...projection];
+        }
 /* browser-local:end */        native.install(state, steps, fence, failedNative, staticReuse, () => events.reconcile(state.events, fence)/* browser-local:start */, holdMask/* browser-local:end */);
         fence();
         if (/* browser-local:start */!blockedLocal && (holdMask || /* browser-local:end */failedNative/* browser-local:start */)/* browser-local:end */) native.reveal(visibility.reveal, fence);
       });
       status.realizedRev = state.revision;
 /* browser-local:start */      realizedAuthority = authoritative;
+      realizedProjection = projection;
 /* browser-local:end */      failedNative = false;
     } catch (cause) {
       if (!disposed) {
@@ -348,7 +357,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
             cutSessionBinding = cfg.sessionBinding;
             m.cuts++;
             status.acceptedRev = receipt.successor.revision;
-            present(receipt.successor, receipt.continuesPresentation && !failedNative ? [] : undefined,
+            present(receipt.successor, receipt.continuesPresentation && !failedNative
+/* browser-local:start */              && (!local?.retainsDerivedDisplay || first)/* browser-local:end */ ? [] : undefined,
               turn, receipt.assertCurrent, first && sameGrant);
             return;
           }
@@ -426,9 +436,9 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
         native, report, metrics: m, record(name, settlement) {
           status.local.push({name, ...settlement});
           if (status.local.length > 32) status.local.shift();
-        }, publish(state, fence, failed) {
+        }, publish(state, fence, failed, projection) {
           const turn = generation;
-          try { present(state, [], turn, fence, false, true); }
+          try { present(state, [], turn, fence, false, true, projection); }
           catch (cause) { failed(); retryFeed(turn, cause); throw cause; }
         } });
     }

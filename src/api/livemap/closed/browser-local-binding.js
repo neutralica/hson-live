@@ -4,7 +4,7 @@ import { is_Node } from "../../../core/node-guards.js";
 import { decode_hson_data_internal } from "../../data/hson-data.js";
 import { hson_data_value } from "../../data/hson-data-state.js";
 import { is_declarative_data_value } from "../../../internal/declarative-data-qualifier.js";
-import { evaluateBrowserQueries } from "../../../internal/browser-maintained-program.js";
+import { evaluateBrowserQueries, invalidBrowserQueryValue } from "../../../internal/browser-maintained-program.js";
 import { eventFingerprint } from "./events-core.js";
 
 // Occurrence IDs are allocated by the authority. They are never definition IDs.
@@ -65,13 +65,13 @@ export function browserLocalOutput(root, output) {
 export function maintainedInput(root, [site, exact]) {
   const value = maintainedText(root, site);
   if (value === undefined || !exact) return value;
-  if (value.length > 262144) return undefined;
+  if (value.length > 262144) return invalidBrowserQueryValue;
   try { return hson_data_value(decode_hson_data_internal(value)); }
-  catch { return undefined; }
+  catch { return invalidBrowserQueryValue; }
 }
 
-/** @returns {{previous?: import("../../../core/types.js").CanonicalPublicAttrValue, replacement?: string, name?: string | null}} */
-export function maintainedPresentation(root, [site, attr, ref, optional, qualifier], read) {
+/** @returns {{previous?: import("../../../core/types.js").CanonicalPublicAttrValue, replacement?: string, name?: string | null, unavailable?: true, invalid?: true}} */
+export function maintainedPresentation(root, [site, attr, ref, optional, qualifier, omission], read) {
   const node = maintainedRole(root, site);
   const css = attr?.startsWith("style:") ? attr.slice(6) : undefined;
   const name = css !== undefined ? "style" : attr;
@@ -81,37 +81,48 @@ export function maintainedPresentation(root, [site, attr, ref, optional, qualifi
   if (css !== undefined && previous !== undefined && !String(previous).match(new RegExp("^" + css + ": [-#a-zA-Z0-9.]+;$", "u"))) {
     throw new Error("Browser-local CSS property does not own the inline style.");
   }
-  const value = read(ref);
-  if (value === undefined && optional) return {previous, name};
+  const {value, invalid: invalidOperand} = read(ref);
+  const invalid = () => ({previous, name, replacement: name === null && omission !== "omit" ? "" : undefined,
+    unavailable: true, invalid: true});
+  if (invalidOperand) return invalid();
+  if (value === undefined) {
+    if (optional) return {previous, name};
+    return {previous, name, replacement: name === null ? "" : undefined, unavailable: true};
+  }
   if (!(value === null || ["string", "number", "boolean"].includes(typeof value))
     || qualifier !== null && !is_declarative_data_value(qualifier, value)) {
-    throw new Error("Required browser-local value is unavailable.");
+    return invalid();
   }
   let replacement = Object.is(value, -0) ? "-0" : String(value);
   if (replacement.length > 65536 || /[\u0000\r\uD800-\uDFFF]/u.test(replacement)
     || (name === "fill" || name === "stroke" || css !== undefined) && !/^(?:[a-zA-Z]{1,32}|#[a-fA-F0-9]{3,8}|-?[0-9]{1,8}(?:\.[0-9]{1,6})?)$/u.test(replacement)) {
-    throw new Error("Browser-local value violates its presentation contract.");
+    return invalid();
   }
   if (css !== undefined) replacement = css + ": " + replacement + ";";
   return {previous, replacement, name};
 }
 
-export function qualifyBrowserLocalRoles(plan, root, coordinates) {
+export function qualifyBrowserLocalRoles(plan, root, coordinates, subjects = []) {
   if (plan.abi === 2) {
     const [inputs, , uses, , , proofs] = plan.maintained;
     const sample = evaluateBrowserQueries(plan.maintained, inputs.map(input => maintainedInput(root, input)), undefined);
     let nextProof = 0;
     for (const use of uses) {
-      const [site, name] = use;
+      const [site, name, , , , omission] = use;
       if (name === null) {
+        if (omission === "omit" && (maintainedText(root, site) === undefined
+          || subjects.some(subject => site[0].every((part, index) => part === subject.path[index])))) {
+          throw new Error("Browser-local omission requires a present Part leaf without an external stylesheet subject.");
+        }
         const path = JSON.stringify([...site[0], 0, 0]);
-        const actual = coordinates?.textProofs?.find(proof => JSON.stringify(proof.path) === path)?.direct;
-        if (actual === undefined || maintainedTextProof(actual) !== proofs[nextProof++]) {
+        const actual = coordinates?.textProofs?.find(proof => JSON.stringify(proof.path) === path
+          && Boolean(proof.optionalLeaf) === (omission === "omit"))?.direct;
+        if (actual === undefined || maintainedTextProof(actual, omission === "omit") !== proofs[nextProof++]) {
           throw new Error("Browser-local text no longer owns the reviewed Part consequence.");
         }
       }
-      const {previous, replacement} = maintainedPresentation(root, use, sample.read);
-      if (previous !== replacement) throw new Error("Browser-local initial presentation differs from the authoritative Document.");
+      const {previous, replacement, unavailable} = maintainedPresentation(root, use, sample.presentation);
+      if (unavailable || previous !== replacement) throw new Error("Browser-local initial presentation differs from the authoritative Document.");
     }
     return;
   }

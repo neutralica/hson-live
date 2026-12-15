@@ -1,3 +1,6 @@
+import { emit_ordered_json } from "../../../core/exact-data-codec.js";
+import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
+import { parse_authored_data_library } from "../../livemap/livemap.data.authoring.js";
 import { is_Node } from "../../../core/node-guards.js";
 import { maintainedTextProof } from "../../../internal/browser-maintained-proof.js";
 import { capture_query_collection, QUERY_MAX_MEMBERS } from "../../livemap/livemap.queries.js";
@@ -12,6 +15,7 @@ type Establishment = Readonly<{
   projectedText?: Readonly<Record<string, string>>;
   projectedData?: Readonly<Record<string, string>>;
   currentLocalData?: true;
+  dataCopies?: Readonly<Record<string, string>>;
   queries: Readonly<Record<string, unknown>>;
   fallbacks?: Readonly<Record<string, string>>;
   uses: readonly Readonly<{ id: string; from: string; attribute?: string; optional?: true }>[];
@@ -25,7 +29,7 @@ function reference(source: string): AuthoredReference {
 }
 
 /** Private release compiler. Only the completed, disclosable Document supplies role coordinates. */
-export function compileBrowserMaintained(composition: Pick<DocumentComposition, "root" | "textRecipes">, options: Establishment) {
+export function compileBrowserMaintained(composition: Pick<DocumentComposition, "root" | "textRecipes"> & Partial<Pick<DocumentComposition, "regions" | "styles">>, options: Establishment) {
   const ids = new Map<string, MaintainedRole>();
   const duplicate = new Set<string>();
   function visit(node: DocumentComposition["root"], path: readonly number[]) {
@@ -59,8 +63,19 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
   if (!is_maintained_definition_name(options.local)) throw new Error("Invalid browser-local Data name.");
   bindings.set(options.local, inputs.length);
   const sources = bindings.size;
+  const copies = new Map(Object.entries(options.dataCopies ?? {}).map(([name, text]) => {
+    if (!is_maintained_definition_name(name) || bindings.has(name) || typeof text !== "string" || text.length > 262144) {
+      throw new Error("Invalid browser-local maintained Data source.");
+    }
+    const copy = parse_authored_data_library(text);
+    if (copy.fields.length === 0 || copy.members.length > 256 || new Set(copy.members).size !== copy.members.length) {
+      throw new Error("Browser-local copy requires qualified Data members.");
+    }
+    return [name, copy] as const;
+  }));
   const members = new Map<string, ReturnType<typeof capture_query_collection>[number]["declaration"]>();
   for (const [name, collection] of Object.entries(options.queries)) {
+    if (copies.has(name)) throw new Error("Conflicting browser-local maintained name.");
     for (const member of capture_query_collection(name, collection, QUERY_MAX_MEMBERS - members.size)) {
       members.set(member.name, member.declaration);
     }
@@ -69,10 +84,41 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
   const queries: BrowserMaintainedProgram[1][number][] = [];
   const slots = new Map<string, number>();
   const active = new Set<string>();
+  const copySlots = new Map<string, number>();
+  function copySlot(name: string, field?: string): number {
+    const key = JSON.stringify([name, field]);
+    const prior = copySlots.get(key);
+    if (prior !== undefined) return prior;
+    if (active.has(key)) throw new Error("Browser-local maintained Data dependency cycle.");
+    active.add(key);
+    const copy = copies.get(name)!;
+    let result: BrowserMaintainedProgram[1][number][1];
+    if (field === undefined) {
+      result = ["copy", copy.members.map(member => [member, [copySlot(name, member), []]])];
+    } else {
+      const reference = copy.fields.find(item => item.key === field)?.reference;
+      const literal = ordered_projected_value_at(copy.value, [field]);
+      if (reference !== undefined) result = ["value", source(reference)];
+      else {
+        if (literal === undefined) throw new Error("Unqualified browser-local maintained Data member.");
+        result = ["literal", emit_ordered_json(literal)];
+      }
+    }
+    const slot = sources + queries.length;
+    copySlots.set(key, slot);
+    active.delete(key);
+    queries.push([[], result, null]);
+    return slot;
+  }
   const fallbacks = new Map(Object.entries(options.fallbacks ?? {}).map(([key, source]) => [key, reference(source)]));
   for (const key of fallbacks.keys()) if (!members.has(key)) throw new Error("Fallback requires an established Query.");
   function source(ref: AuthoredReference): ResidualReference {
     if (ref.member !== undefined) return [sources + querySlot(`${ref.library}/${ref.member}`), ref.path];
+    if (copies.has(ref.library)) {
+      if (ref.path.length === 0) return [copySlot(ref.library), []];
+      if (typeof ref.path[0] !== "string") throw new Error("Browser-local Data copy requires an object member.");
+      return [copySlot(ref.library, ref.path[0]), ref.path.slice(1)];
+    }
     const slot = bindings.get(ref.library);
     if (slot === undefined) throw new Error("Unqualified browser-local Query input.");
     if (slot < inputs.length && !inputs[slot]?.[1] && ref.path.length) {
@@ -126,16 +172,33 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
   const uses = options.uses.map(({id, from, attribute, optional}) => {
     const site = role(id);
     const read = reference(from);
-    if (read.member === undefined) throw new Error("Browser-local composition requires a Query result.");
-    const direct = attribute === undefined
-      ? composition.textRecipes.find(recipe => JSON.stringify(recipe.path) === JSON.stringify([...site[0], 0, 0]))?.render.direct
-      : undefined;
+    if (read.member === undefined && !copies.has(read.library)) throw new Error("Browser-local composition requires maintained information.");
+    const omit = attribute === undefined && optional === true;
+    if (omit && composition.styles?.some(style => style.subjects.some(subject =>
+      site[0].every((part, index) => part === subject.path[index])))) {
+      throw new Error("Browser-local omission cannot retire a subject from a surviving Part stylesheet.");
+    }
+    const coordinate = JSON.stringify([...site[0], 0, 0]);
+    const direct = omit
+      ? composition.regions?.flatMap(region => (region.optionalLeaves ?? []).map(leaf => ({
+        direct: leaf.direct, path: [...region.path, ...leaf.path],
+      }))).find(leaf => JSON.stringify(leaf.path) === coordinate)?.direct
+      : attribute === undefined
+        ? composition.textRecipes.find(recipe => JSON.stringify(recipe.path) === coordinate)?.render.direct
+        : undefined;
     if (attribute === undefined && (direct?.reference.library !== read.library || direct.reference.member !== read.member
-      || JSON.stringify(direct.reference.path) !== JSON.stringify(read.path) || optional)) {
+      || JSON.stringify(direct.reference.path) !== JSON.stringify(read.path))) {
       throw new Error("Browser-local text requires one direct maintained Part consequence.");
     }
-    if (direct !== undefined) proofs.push(maintainedTextProof(direct));
-    return [site, attribute ?? null, source(read), optional === true, direct?.qualifier ?? null] as const;
+    if (direct !== undefined) proofs.push(maintainedTextProof(direct, omit));
+    let operand = source(read);
+    if (direct?.requires !== undefined) {
+      const locals = direct.requires.map(({reference, qualifier}) => [qualifier, source(reference)] as const);
+      const slot = sources + queries.length;
+      queries.push([locals, ["value", operand], null]);
+      operand = [slot, []];
+    }
+    return [site, attribute ?? null, operand, optional === true, direct?.qualifier ?? null, ...(omit ? ["omit" as const] : [])] as const;
   });
   const program = browserMaintainedProgram([inputs, queries, uses, (options.requiredOnWrite ?? []).map(querySlot), options.currentLocalData === true, proofs]);
   return {program, querySlot(name: string) {

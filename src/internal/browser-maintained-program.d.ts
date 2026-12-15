@@ -8,18 +8,22 @@ export type BrowserMaintainedEvaluation = readonly [
   queries: readonly (readonly [
     locals: readonly (readonly [DeclarativeDataQualifier, ResidualReference])[],
     result: readonly ["value", ResidualReference] | readonly ["pick", ResidualReference, number, number]
-      | readonly ["index", ResidualReference, ResidualReference],
+      | readonly ["index", ResidualReference, ResidualReference]
+      | readonly ["copy", readonly (readonly [string, ResidualReference])[]] | readonly ["literal", string],
     fallback: ResidualReference | null,
   ])[],
-  uses: readonly (readonly [MaintainedRole, string | null, ResidualReference, boolean, "str" | "num" | "bool" | null])[],
+  uses: readonly (readonly [MaintainedRole, string | null, ResidualReference, boolean, "str" | "num" | "bool" | null, "omit"?])[],
   writes: readonly number[],
   current: boolean,
 ];
 export type BrowserMaintainedProgram = readonly [...BrowserMaintainedEvaluation, authorityTextProofs: readonly string[]];
+export const invalidBrowserQueryValue: unique symbol;
 export function browserMaintainedProgram(input: unknown): BrowserMaintainedProgram;
-export function evaluateBrowserQueries(program: BrowserMaintainedEvaluation | BrowserMaintainedProgram, inputs: readonly (OrderedProjectedValue | undefined)[],
+export function evaluateBrowserQueries(program: BrowserMaintainedEvaluation | BrowserMaintainedProgram, inputs: readonly (OrderedProjectedValue | undefined | typeof invalidBrowserQueryValue)[],
   local: OrderedProjectedValue | undefined): Readonly<{
     results: readonly (OrderedProjectedValue | undefined)[];
     failed: readonly boolean[];
-    read(reference: ResidualReference): OrderedProjectedValue | undefined;
+    invalid: readonly boolean[];
+  presentation(reference: ResidualReference): {value: OrderedProjectedValue | undefined; invalid: boolean};
+  read(reference: ResidualReference): OrderedProjectedValue | undefined;
   }>;

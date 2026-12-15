@@ -1,3 +1,4 @@
+import type { MaintainedTextOperand } from "../../internal/browser-maintained-proof.js";
 import { construct_data } from "../../internal/data-construction.js";
 import { read_part_data_construction } from "../../internal/data-construction-source.js";
 import { whole_maintained_reference, type AuthoredReference } from "../../internal/maintained-reference.js";
@@ -200,10 +201,11 @@ export type DocumentCompositionStyle = Readonly<{
   subjects: readonly Readonly<{ name: string; path: readonly number[] }>[];
 }>;
 export type ReadMaintainedValue = (reference: AuthoredReference) => OrderedProjectedValue | undefined;
-type DirectMaintainedText = Readonly<{ reference: AuthoredReference; qualifier?: PartScalarQualifier }>;
+type DirectMaintainedText = MaintainedTextOperand;
 type MaintainedPartValue = ((read: ReadMaintainedValue) => OrderedProjectedValue | undefined)
   & Readonly<{ direct?: DirectMaintainedText }>;
-type RenderMaintainedText = ((read: ReadMaintainedValue) => string) & Readonly<{ direct?: DirectMaintainedText }>;
+type RenderMaintainedText = ((read: ReadMaintainedValue) => string)
+  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true }>;
 export type DocumentTextRecipe = Readonly<{
   path: LiveMapDocumentPath;
   owner: LiveMapDocumentPath;
@@ -215,6 +217,7 @@ type ReadPartSource = (collection: string, member: string) => DocumentCompositio
 type ObserveRegionText = (path: LiveMapDocumentPath, node: HsonNode) => void;
 export type DocumentRegionRecipe = Readonly<{
   path: LiveMapDocumentPath;
+  optionalLeaves?: readonly Readonly<{ path: readonly number[]; direct: DirectMaintainedText }>[];
   render: (readPart: ReadPartSource, readMaintained: ReadMaintainedValue, observeText?: ObserveRegionText, observeIterator?: ObserveRegionIterator) => DocumentComposition;
 }>;
 export type DocumentComposition = Readonly<{
@@ -1029,7 +1032,16 @@ export function expand_document_composition(
     textRecipes: Object.freeze(textRecipes
       .filter(recipe => !maintainedRegions.some(region => document_path_is_prefix(region.path, recipe.path)))
       .map(recipe => Object.freeze({ ...recipe, path: finalize(recipe.path), owner: finalize(recipe.owner) }))),
-    regions: Object.freeze(maintainedRegions.map(({ path, render }) => Object.freeze({ path: finalize(path), render }))),
+    regions: Object.freeze(maintainedRegions.map(({ path, render }) => {
+      /* browser-maintained:start */
+      const base = finalize(path);
+      const optionalLeaves = textRecipes.flatMap(recipe => recipe.render.optionalLeaf && recipe.render.direct
+        && recipe.owner.length === path.length && document_path_is_prefix(path, recipe.owner)
+        ? [{ path: Object.freeze(finalize(recipe.path).slice(base.length)), direct: recipe.render.direct }] : []);
+      if (optionalLeaves.length) return Object.freeze({ path: base, render, optionalLeaves: Object.freeze(optionalLeaves) });
+      /* browser-maintained:end */
+      return Object.freeze({ path: finalize(path), render });
+    })),
     ...(associations.length === 0 ? {} : { quads: Object.freeze(associations.map(association => Object.freeze({ ...association, path: finalize(association.path) }))) }) });
 }
 
@@ -1062,7 +1074,10 @@ function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: Or
     maintained: Object.assign((read: ReadMaintainedValue) => check(maintained(read)),
       maintained.direct !== undefined && (kind === "scalar" || is_part_scalar_qualifier(kind))
         && (maintained.direct.qualifier === undefined || maintained.direct.qualifier === kind)
-        ? { direct: { reference: maintained.direct.reference, ...(kind === "scalar" ? {} : { qualifier: kind }) } } : {}),
+        ? { direct: { /* browser-maintained:start */ ...maintained.direct, /* browser-maintained:end */
+          reference: maintained.direct.reference, ...(kind === "scalar" ? {} : { qualifier: kind }) } }
+        : /* browser-maintained:start */ is_part_data_qualifier(kind) && maintained.direct !== undefined
+          ? { direct: maintained.direct } : /* browser-maintained:end */ {}),
   };
   if (is_part_data_qualifier(kind)) return { kind, value: current, ...provenance };
   if (!parameter_scalar(current)) throw new TypeError("Part bindings require scalar Data in this position.");
@@ -1105,6 +1120,24 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
   const value = select(binding.value);
   if (!is_part_data_qualifier(binding.kind)) return binding;
   const maintained = binding.maintained;
+  /* browser-maintained:start */
+  if (maintained?.direct !== undefined) {
+    if (reference.path.length === 0) return binding;
+    const first = reference.path[0];
+    const direct = maintained.direct;
+    const qualified = binding.kind === "data"
+      || (binding.kind === "obj" ? typeof first === "string" : typeof first === "number");
+    if (qualified) {
+      return { ...binding, kind: "data", value, maintained: Object.assign(
+        (read: ReadMaintainedValue) => select(maintained(read)),
+        { direct: {
+          reference: { ...direct.reference, path: [...direct.reference.path, ...reference.path] },
+          requires: [...(direct.requires ?? []), { reference: direct.reference, qualifier: binding.kind }],
+        } },
+      ) };
+    }
+  }
+  /* browser-maintained:end */
   return { ...binding, kind: reference.path.length === 0 ? binding.kind : "data", value, ...(maintained === undefined ? {} : { maintained: read => select(maintained(read)) }) };
 }
 
@@ -1147,7 +1180,9 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         if (binding.kind === "doc") throw new TypeError("A Part Data local requires Data.");
         rootLocals.set(local.name, asserted_part_binding(kind, binding.value, binding.maintained));
       } else {
-        const read: MaintainedPartValue = source => source(initializer);
+        const read: MaintainedPartValue = /* browser-maintained:start */ Object.assign(
+          /* browser-maintained:end */ (source: ReadMaintainedValue) => source(initializer)
+          /* browser-maintained:start */, { direct: { reference: initializer } }) /* browser-maintained:end */;
         rootLocals.set(local.name, asserted_part_binding(kind, read(required_maintained_reader(environment.readMaintained)), read));
       }
       continue;
@@ -1241,6 +1276,9 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
   const copy = prepared[0];
   if (!is_Node(copy)) throw new Error("Part preparation lost its root.");
   const optional = new Set<HsonNode>(), absent = new Set<HsonNode>(), present = new Set<HsonNode>();
+  /* browser-maintained:start */
+  const optionalLeafHeaders = new Set<HsonNode>();
+  /* browser-maintained:end */
   const parents = new Map<HsonNode, HsonNode>();
   const connectors: HsonNode[] = [];
   const structures = new Map<HsonNode, Extract<PartBinding, { kind: "doc" }>>();
@@ -1309,7 +1347,18 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     },
     enter(node, parent) {
       if (parent !== undefined) parents.set(node, parent);
-      if (Object.hasOwn(node.$_attrs ?? {}, PART_OPTIONAL)) optional.add(node);
+      if (Object.hasOwn(node.$_attrs ?? {}, PART_OPTIONAL)) {
+        optional.add(node);
+        /* browser-maintained:start */
+        if (is_ordinary_element_node(node) && node.$_tag !== "hson-part" && sole_immediate_string(node) !== undefined
+          && Object.entries(node.$_attrs ?? {}).every(([name, value]) => {
+            if (typeof value === "string" && matches(value, node, name).length !== 0) return false;
+            if (event_attachment_position(node, name) === undefined) return true;
+            const event = part_event_attachment(node, name, source.events);
+            return event.args.length === 0 && event.bindings.length === 0 && event.outcomes.length === 0;
+          })) optionalLeafHeaders.add(node);
+        /* browser-maintained:end */
+      }
       if (node.$_tag.toLowerCase() === "hson-part") { connectors.push(node); validateConnector(node, false, part_environment_at(environment, node)!); }
     },
     structure(reference, node) {
@@ -1399,6 +1448,16 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     if (selected.some(use => use.read !== undefined)) {
       if (node.$_tag === STR_TAG) {
         const direct = whole ? selected[0]!.read?.direct : undefined;
+        /* browser-maintained:start */
+        // A single authored text operand can control an optional ordinary leaf.
+        // Additional presence conditions belong to the full region recipe.
+        let withinOptional = false;
+        for (let parent = parents.get(owner); parent !== undefined; parent = parents.get(parent)) {
+          if (optional.has(parent)) { withinOptional = true; break; }
+        }
+        const optionalLeaf = direct !== undefined && optionalLeafHeaders.has(owner) && !withinOptional;
+        if (optionalLeaf) Object.assign(render, { optionalLeaf: true as const });
+        /* browser-maintained:end */
         environment.textRecipes.set(node, direct === undefined ? render : Object.assign(render, { direct }));
       }
       else if (attribute !== undefined && (node.$_tag.toLowerCase() !== "hson-part" || attribute === "at" || attribute === "lib")) {

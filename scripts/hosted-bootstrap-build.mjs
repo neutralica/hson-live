@@ -10,12 +10,22 @@ function hosted_receiver_profile(ordinary) {
   const selector = "const ordinaryHostedBuild = false;";
   const ordinaryFiles = new Set(["livemap.core.js", "hson-schema.js", "ssr-bootstrap.js", "receiving-document-attachment.js", "authored-events.js"]);
   const files = ordinary ? ordinaryFiles : new Set(["livemap.core.js"]);
+  const serverOnlyProofs = new Set(["livemap.document.composition.js", "livemap.document.maintained.js"]);
+  const proofHooks = /\/\* browser-maintained:start \*\/[\s\S]*?\/\* browser-maintained:end \*\//gu;
   const selected = new Set();
   return {
     name: "hosted-receiver-profile",
     setup(builder) {
-      builder.onLoad({ filter: /\/(?:livemap\.core|hson-schema|ssr-bootstrap|receiving-document-attachment|authored-events)\.js$/ }, async ({ path }) => {
+      builder.onLoad({ filter: /\/(?:livemap\.core|livemap\.document\.(?:composition|maintained)|hson-schema|ssr-bootstrap|receiving-document-attachment|authored-events)\.js$/ }, async ({ path }) => {
         const name = basename(path);
+        if (serverOnlyProofs.has(name)) {
+          const contents = await readFile(path, "utf8");
+          const specialized = contents.replace(proofHooks, "");
+          if (specialized === contents || specialized.includes("/* browser-maintained:")) {
+            throw new Error("Unmatched server-only composition proof in " + path);
+          }
+          return { contents: specialized, loader: "js" };
+        }
         if (!files.has(name)) return;
         let specialized = await readFile(path, "utf8");
         if (ordinary) {

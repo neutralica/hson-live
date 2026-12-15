@@ -106,6 +106,8 @@ async function performanceSample(browser, count, invoke = index => pick(index % 
     ...(done.localQueryMs === undefined ? {} : {
       dataMs: done.localDataMs - start.localDataMs,
       queryMs: done.localQueryMs - start.localQueryMs,
+      queryReuses: (done.localQueryReuses ?? 0) - (start.localQueryReuses ?? 0),
+      invalidationMs: (done.localInvalidationMs ?? 0) - (start.localInvalidationMs ?? 0),
       compositionMs: done.localCompositionMs - start.localCompositionMs,
       publicationMs: done.localPublicationMs - start.localPublicationMs,
     }),
@@ -552,7 +554,11 @@ await test("compiled Deck Queries maintain ordinary Part text through one closed
         // withholding its revision or fetching recovery for the local failure.
         const priorCuts = await a.evaluate("__p14.metrics.cuts");
         await change({role: "detached-authority-title", path: program[0][0][0][0]});
-        await a.until('__p14.acceptedRev === 4 && __p14.realizedRev === 4 && getComputedStyle(document.documentElement).display === "none"', "required local operand unavailable");
+        await a.until('__p14.acceptedRev === 4 && __p14.realizedRev === 4 && ' + current + ' === ""', "required local operand unavailable");
+        assert.equal(await a.evaluate('getComputedStyle(document.documentElement).display !== "none"'), true);
+        assert.equal(await a.evaluate('document.getElementById("footer").textContent'), "Authoritative successor");
+        await a.evaluate(read);
+        assert.equal(await a.evaluate("deckRead.display"), undefined);
         assert.equal(await a.evaluate("__p14.metrics.cuts"), priorCuts);
         await change({role: "authority-title", path: program[0][0][0][0]});
         await a.until('__p14.acceptedRev === 5 && __p14.realizedRev === 5 && getComputedStyle(document.documentElement).display !== "none"', "required local operand restored");
@@ -593,6 +599,186 @@ await test("compiled Deck Queries maintain ordinary Part text through one closed
         t.diagnostic(JSON.stringify({bytes: {configured: size(asset), plan: size(planText), executable: size(await readFile(executable)),
           contentEncoding: assetResponse.headers.get("content-encoding"), contentLength: assetResponse.headers.get("content-length")},
           startup: [first.startup, second.startup], before, performance, pointer, beforeDispose, afterDispose, authority: await stats()}));
+      });
+    });
+  } finally {
+    await host?.dispose();
+    await specimen.application.dispose();
+    await rm(directory, {recursive: true, force: true});
+  }
+});
+
+await test("maintained Data and optional Part consequences share the economical hosted attachment", {timeout: 90000}, async t => {
+  const {compileBrowserMaintained} = await import("../dist/api/locus/closed/compile-browser-maintained.js");
+  const {document_authoring} = await import("../dist/api/livemap/livemap.document.authoring.js");
+  const {validate_part_member} = await import("../dist/api/livemap/livemap.parts.js");
+  const {qualifyBrowserLocalRoles} = await import("../dist/api/livemap/closed/browser-local-binding.js");
+  const {admit_projected_value} = await import("../dist/core/projected-value-admission.js");
+  const {ordered_projected_value_at} = await import("../dist/core/ordered-projected-value-mutation.js");
+  const source = new URL("./fixtures/browser-composition-release-application.mjs", import.meta.url);
+  const executable = new URL("./fixtures/browser-composition-release-executable.mjs", import.meta.url);
+  const specimen = await import(source.href);
+  const directory = await mkdtemp(join(process.cwd(), ".browser-composition-"));
+  let host;
+  try {
+    const {locus, parts, documentSource, copySource, rows, panel, selected} = specimen;
+    const generation = load_installed_hosted_generation();
+    const contents = await readFile(source);
+    const applicationDigest = digest(contents);
+    const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));
+    const page = authority.libraryBindings().find(({name}) => name === "page");
+    const specs = interaction_descriptors_from_root(projected_value_from_hson_node(
+      authority.systemRoot(authority.interactionSystem()))).map(fromEventCarrier);
+    const seed = admit_projected_value({rows, panel, footer: "Initial footer"});
+    const initialPanel = admit_projected_value(JSON.parse(panel));
+    const initialMirror = admit_projected_value({label: selected.label, selected, stable: "independent"});
+    const composition = document_authoring.compose("page", document_authoring.parse(documentSource),
+      (_, key) => validate_part_member(key, admit_projected_value(parts[key])),
+      ({library, path}) => ordered_projected_value_at(
+        library === "seed" ? seed : library === "presentation" ? initialPanel : initialMirror, path));
+    const {program, querySlot} = compileBrowserMaintained(composition, {
+      local: "visitor",
+      projectedData: {rows: "rows", defaultPanel: "panel-data"},
+      dataCopies: {mirror: copySource},
+      queries: {presentation: {
+        panel: "<hson:query obj:p=?{visitor «panel»} ^{p}>",
+        first: "<hson:query arr:xs=?{rows} num:n=?{defaultPanel «first»} <pick for::ix=^{xs} where={ix IS n}>>",
+        selection: "<hson:query arr:xs=?{rows} num:n=?{visitor «index»} <pick for::ix=^{xs} where={ix IS n}>>",
+        record: "<hson:query ?{mirror}>",
+        selected: "<hson:query ?{mirror «selected»}>",
+        stable: "<hson:query ?{mirror «stable»}>",
+        width: "<hson:query ?{visitor «widths.current»}>",
+      }},
+      fallbacks: {"presentation/panel": "?{defaultPanel}", "presentation/selection": "?{presentation/first}"},
+      uses: [
+        {id: "headline", from: "?{mirror «label»}"},
+        {id: "detail", from: "?{mirror «label»}"},
+        {id: "optional", from: "?{presentation/panel «caption»}", optional: true},
+        {id: "ruler", from: "?{presentation/width}", attribute: "width", optional: true},
+      ],
+      requiredOnWrite: ["presentation/selection"],
+    });
+    const plan = {abi: 2, receiver: generation.id, application: applicationDigest, route: "/composition", document: "page",
+      maintained: program, extraction: ["structured"], definitions: ["WRITE", "READ", "HOLD", "ONCE", "OPTIONAL"].map(name => ({
+        name, version: "v1", capabilities: ["WRITE", "HOLD"].includes(name) ? ["publish"] : [],
+        bindings: specs.filter(spec => spec.key === name).map(browserLocalBinding),
+        reads: (name === "READ" ? ["record", "selected", "stable"] : name === "HOLD" ? ["record"] : [])
+          .map(alias => [alias, querySlot("presentation/" + alias)]),
+      }))};
+    qualifyBrowserLocalRoles(plan, authority.root(page.identity), authority.maintainedCoordinates("page"));
+    const proofless = {textProofs: authority.maintainedCoordinates("page").textProofs.filter(proof => !proof.optionalLeaf)};
+    assert.throws(() => qualifyBrowserLocalRoles(plan, authority.root(page.identity), proofless), /reviewed Part consequence/);
+    await specimen.application.dispose();
+    const entry = join(directory, "executable.mjs");
+    await Promise.all([writeFile(join(directory, "application.mjs"), contents), writeFile(entry, await readFile(executable))]);
+    const planText = JSON.stringify(plan) + "\n";
+    const asset = (await build_hosted_bootstrap("browser-local", {plan: planText, entry})).outputFiles[0].contents;
+    assert.doesNotMatch(Buffer.from(asset).toString(), /composition-private-unprojected/);
+    const execution = {plan: digest(planText), asset: digest(asset)};
+    const evidence = JSON.stringify({format: 1, receiver: generation.id, application: applicationDigest, path: "/composition", document: "page",
+      events: "authorized", execution, ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
+    const release = encode_hosted_release(generation.id, [{entry: "application.mjs", digest: applicationDigest, name: "browser-composition-release",
+      routes: [{path: "/composition", document: "page", events: "authorized", evidence: digest(evidence), execution}]}]);
+    const releasePath = join(directory, "release.json");
+    await Promise.all([writeFile(releasePath, release), writeFile(join(directory, digest(evidence) + ".json"), evidence),
+      writeFile(join(directory, execution.plan + ".json"), planText), writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset)]);
+    host = await start_node_hosted_release(releasePath, digest(release), {port: 0});
+    const url = host.httpUrl;
+    const initial = await fetch(url + "/composition");
+    const initialHtml = await initial.text();
+    assert.equal(initial.status, 200, initialHtml);
+    assert.doesNotMatch(initialHtml, /composition-private-unprojected/);
+    assert.equal(ignition(initialHtml).path.endsWith(execution.asset + ".js"), true);
+    async function change(values) {
+      assert.equal((await fetch(url + "/change", {method: "POST", body: JSON.stringify(values)})).status, 204);
+    }
+    async function warmComposition(browser, name) {
+      const network = watchNetwork(browser);
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-hson-witness": name}});
+      await browser.command("Page.enable");
+      await browser.command("Page.navigate", {url: url + "/composition"});
+      try { await browser.until('globalThis.__p14?.phase === "ready"', name + " ready"); }
+      catch (cause) { throw new Error(JSON.stringify(await browser.evaluate('({status:globalThis.__p14,url:location.href,body:document.body?.innerText.slice(0,500)})')), {cause}); }
+      return network;
+    }
+    const write = value => 'document.getElementById("write").dispatchEvent(new CustomEvent("Sample:Local",{detail:' + JSON.stringify(value) + '}))';
+    const labels = '["headline","detail","optional","footer"].map(id=>document.getElementById(id)?.textContent ?? null)';
+    const read = 'document.getElementById("read").click()';
+    const inspect = browser => ({...browser, async evaluate(expression) {
+      try { return await browser.evaluate(expression); }
+      catch (cause) { throw new Error(cause.message + " during " + expression, {cause}); }
+    }});
+    await withChrome(async first => {
+      const a = inspect(first);
+      const network = await warmComposition(a, "composition-a");
+      await withChrome(async second => {
+        const b = inspect(second);
+        await warmComposition(b, "composition-b");
+        await b.evaluate('void (globalThis.initialPanel = document.getElementById("optional"))');
+        assert.deepEqual(await a.evaluate(labels), ["Amber", "Amber", "Initial panel", "Initial footer"]);
+        await a.evaluate(`globalThis.independentOnce = document.getElementById("once");
+          globalThis.originalOptional = document.getElementById("optional");
+          globalThis.retainedInput = document.getElementById("retained");
+          retainedInput.value = "native"; retainedInput.focus(); originalOptional.click(); independentOnce.click()`);
+        const before = network();
+        await a.evaluate(write({index: 1, panel: {}, widths: {current: 5}}));
+        assert.deepEqual(await a.evaluate(labels), ["Blue", "Blue", null, "Initial footer"], JSON.stringify(await a.evaluate("__p14")));
+        assert.deepEqual(await b.evaluate(labels), ["Amber", "Amber", "Initial panel", "Initial footer"]);
+        await a.evaluate(`originalOptional.click(); independentOnce.click(); ${read}`);
+        assert.equal(await a.evaluate('originalOptional.isConnected || document.activeElement !== retainedInput || retainedInput.value !== "native"'), false);
+        assert.deepEqual(await a.evaluate("[compositionOnce, optionalOnce]"), [1, 1]);
+        assert.deepEqual(await a.evaluate("compositionRead"), {
+          record: {label: "Blue", selected: {label: "Blue", rank: 1}, stable: "independent"},
+          selected: {label: "Blue", rank: 1}, stable: "independent",
+        });
+        for (const value of [{index: 1, panel: {}, widths: null}, {index: 1, panel: {caption: {}}, widths: {current: 7}},
+          {index: 8, panel: {caption: "rejected"}}]) {
+          const revision = await a.evaluate("__p14.metrics.localRevision");
+          await a.evaluate(write(value));
+          assert.equal(await a.evaluate("__p14.metrics.localRevision"), revision);
+          assert.equal(await a.evaluate("__p14.local.at(-1).proposal"), "rejected");
+        }
+        await a.evaluate(write({index: 1, panel: {caption: "Visitor A"}, widths: {current: 5}}));
+        assert.equal(await a.evaluate('document.getElementById("optional") !== originalOptional'), true);
+        await a.evaluate('document.getElementById("optional").click(); independentOnce.click()');
+        assert.deepEqual(await a.evaluate("[compositionOnce, optionalOnce]"), [1, 2]);
+        assert.equal(await a.evaluate('getComputedStyle(document.getElementById("optional")).color'), "rgb(0, 0, 128)");
+        assert.equal(await a.evaluate('document.getElementById("ruler").getAttribute("width")'), "5");
+        assert.deepEqual(network(), before);
+        await a.evaluate('document.getElementById("hold").click()');
+        await a.evaluate(`(() => {
+          const descriptor = Object.getOwnPropertyDescriptor(CharacterData.prototype, "data");
+          globalThis.restoreCompositionSetter = () => Object.defineProperty(CharacterData.prototype, "data", descriptor);
+          globalThis.reentrantCompositionWrites = 0;
+          Object.defineProperty(CharacterData.prototype, "data", {...descriptor, set(value) {
+            descriptor.set.call(this, value);
+            reentrantCompositionWrites++;
+            ${read};
+          }});
+        })()`);
+        await change({rows: "[]", panel: JSON.stringify({first: 0}, null, 2), footer: "Authority advanced"});
+        for (const browser of [a, b]) await browser.until("__p14.acceptedRev === 1 && __p14.realizedRev === 1", "authority loss accepted");
+        assert.deepEqual(await a.evaluate(labels), ["", "", "Visitor A", "Authority advanced"]);
+        assert.deepEqual(await b.evaluate(labels), ["", "", null, "Authority advanced"]);
+        assert.equal(await a.evaluate("reentrantCompositionWrites > 0 && compositionReads === 1"), true);
+        await a.evaluate("void restoreCompositionSetter()");
+        assert.equal(await a.evaluate("(() => {try { oldCompositionRead(); return false; } catch {return true;}})()"), true);
+        await a.evaluate("finishComposition()");
+        await a.until("globalThis.oldCompositionRejected === true", "obsolete executable publication");
+        await a.evaluate(read);
+        assert.deepEqual(await a.evaluate("compositionRead"), {stable: "independent"});
+        await change({rows, panel, footer: "Authority restored"});
+        for (const browser of [a, b]) await browser.until("__p14.acceptedRev === 2 && __p14.realizedRev === 2", "operands restored");
+        assert.deepEqual(await a.evaluate(labels), ["Blue", "Blue", "Visitor A", "Authority restored"]);
+        assert.deepEqual(await b.evaluate(labels), ["Amber", "Amber", "Initial panel", "Authority restored"]);
+        assert.equal(await b.evaluate('!initialPanel.isConnected && initialPanel !== document.getElementById("optional")'), true);
+        assert.equal(await a.evaluate('document.getElementById("once") === independentOnce && document.getElementById("retained") === retainedInput'), true);
+        const workload = await performanceSample(a, Number(process.env.HSON_BL03B_WITNESS_INVOCATIONS ?? "24"),
+          index => write({index: index % 2, panel: index % 2 ? {caption: "Visitor A"} : {}, widths: {current: 5}}));
+        await a.evaluate(lifecycle("pagehide", false));
+        await a.until('__p14.phase === "disposed" && __p14.metrics.registeredEvents === 0', "disposed composition");
+        t.diagnostic(JSON.stringify({configured: size(asset), workload}));
       });
     });
   } finally {
