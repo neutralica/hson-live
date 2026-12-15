@@ -12,6 +12,7 @@ type Queue = (deliver: () => void, installed?: () => void) => void;
 type Check = () => void;
 type Session = Readonly<{
   grantInvalidated: boolean;
+  captureCssActionPosition(): Readonly<{ assertCurrent: Check }>;
   replica: Readonly<{ ready: boolean; onStateChange: (listener: () => void) => () => void }>;
 }>;
 type Endpoint = Readonly<{ library: LiveMapLibraryIdentity; path: LivePath }>;
@@ -212,11 +213,15 @@ export function make_receiving_data_control(enqueuePublication: Queue) {
     function capture(qualified?: () => boolean) {
       check();
       const position = access.position(), pending = slot.current?.pending;
+      // Echo already qualifies session epoch, digest and projection sequence
+      // for CSS dispatch. Grant-only changes need not advance either revision.
+      const projection = session?.captureCssActionPosition();
       function verify() {
         check();
         position();
         if (qualified !== undefined && qualified() !== true) throw new Error("Unqualified receiving subject.");
         // Native inspection can itself install, retire or dispose.
+        projection?.assertCurrent();
         if (slot.current?.pending !== pending) throw new Error("Receiving invocation interrupted.");
         position();
         check();

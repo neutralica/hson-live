@@ -377,3 +377,38 @@ test("first receiving subscriber at installation cannot lose strict publication 
     } finally { stop?.(); off(); v.dispose(); host.dispose(); }
   }
 });
+
+test("receiving work belongs to the captured session position even at an unchanged revision", async () => {
+  const host = await selection_host();
+  try {
+    for (const restricted of [false, true]) {
+      const v = host.visitor(restricted);
+      let sequence = 0, ready = true, changed = () => {};
+      const session = {
+        grantInvalidated: false,
+        replica: {
+          get ready() { return ready; },
+          onStateChange(listener: () => void) { changed = listener; return () => { changed = () => {}; }; },
+        },
+        captureCssActionPosition() {
+          const at = sequence;
+          return { assertCurrent() { if (sequence !== at) throw new Error("Changed projection"); } };
+        },
+      };
+      const plan = v.a.bindReceivingSelection!(v.owner, v.local, v.source, ["label"], session);
+      try {
+        const earlier = plan.capture();
+        sequence++;
+        assert.throws(() => earlier(1), /projection/);
+        const interrupted = plan.capture();
+        ready = false; changed();
+        assert.throws(() => plan.capture());
+        ready = true; changed();
+        assert.throws(() => interrupted(1));
+        assert.deepEqual(v.read(), [0, "A"]);
+        plan.capture()(1);
+        assert.deepEqual(v.read(), [1, "B"]);
+      } finally { plan.dispose(); v.dispose(); }
+    }
+  } finally { host.dispose(); }
+});
