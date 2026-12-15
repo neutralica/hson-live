@@ -380,27 +380,27 @@ check("Part placeholders pair in quoted document text and ordinary attribute val
   }
 });
 check("Part placeholder typing reuses decoded selector closers and preserves incomplete suffixes", () => {
-  for (const reference of ['slide.title', 'slide.items[0].label', 'slide["odd.key"]', 'slide["brace}key"]',
-    String.raw`slide["quote\"key"]`, String.raw`slide["slash\\key"]`]) {
+  for (const reference of ['slide.title', 'slide.items.0.label', 'slide."odd.key"', 'slide."brace}key"',
+    String.raw`slide."quote\"key"`, String.raw`slide."slash\\key"`]) {
     const value = JSON.stringify('%|' + reference + '}');
     for (const body of ['<span ' + value + '/>', '<span title=' + value + '/>']) {
       assertTypingResult(authored(body), '{', '{$0');
     }
   }
-  assertTypingResult(authored('<span "%{first} %|slide.items[0].label} %{last}"/>'), '{', '{$0');
+  assertTypingResult(authored('<span "%{first} %|slide.items.0.label} %{last}"/>'), '{', '{$0');
   assertTypingResult(authored('<span title=%|slide.title}/>'), '{', '{$0');
-  assertTypingResult(authored('<span title=%|slide.items[0].label}/>'), '{', '{$0');
-  for (const suffix of ['slide.title', 'slide.items[0].', 'slide[0]', 'slide[-1]}']) {
+  assertTypingResult(authored('<span title=%|slide.items.0.label}/>'), '{', '{$0');
+  for (const suffix of ['slide.title', 'slide.items.0.', 'slide.0', 'slide.-1}']) {
     assertTypingResult(authored('<span ' + JSON.stringify('%|' + suffix) + '/>'), '{', '{$0}');
   }
-  for (const body of ['<span "%{slide.%|title}"/>', '<span "%{slide.items[%|0]}"/>']) {
+  for (const body of ['<span "%{slide.%|title}"/>', '<span "%{slide.items.%|0}"/>']) {
     assert.equal(typingSnippet(authored(body), '{'), undefined, body);
   }
 });
 check("bare Part reference witnesses preserve source and validate the whole document", () => {
   for (const sigil of ['%', '^']) {
     for (const [suffix, snippet] of [['/>', '{$0}'], ['}/>', '{$0'], ['name}/>', '{$0'],
-      ['model.items[0].label}/>', '{$0'], ['model["brace}key"]}/>', '{$0']] as const) {
+      ['model.items.0.label}/>', '{$0'], ['model."brace}key"}/>', '{$0']] as const) {
       assertTypingResult(authored('<span title=' + sigil + '|' + suffix), '{', snippet);
     }
     for (const body of ['<span title=prefix-' + sigil + '|/>', '<span title=' + sigil + '|suffix/>',
@@ -738,7 +738,7 @@ check("Event formatting recovers a bounded partial or invalid declaration", () =
   const host = 'import { Hson } from "hson-live";\n  Hson.event`\n';
   const partial = '<hson:event\nunknown:broken\nonce\n          `;';
   assert.equal(format(host + partial, true, 4), host + '<hson:event\n    unknown:broken\n    once\n  `;');
-  const unsafeQuote = '<hson:event\:nunknown:str="a\n  keep  \n          `;';
+  const unsafeQuote = '<hson:event\n:unknown:str="a\n  keep  \n          `;';
   assert.equal(format(host + unsafeQuote), host + '<hson:event\n  :unknown:str="a\n  keep  \n          `;');
   for (const unrelated of ['<hson:eventual\nplain\n>`;', '<hson:event\nunterminated']) {
     assert.equal(format(host + unrelated), host + unrelated);
@@ -1205,13 +1205,13 @@ check("local Part references pair through the production checkpoint and preserve
     assert.equal(typingSnippet(authored(body), '{'), undefined, body);
   }
   for (const body of ['<span "#|"/>', '<span title="#|"/>', '<hson-part #|/>']) assert.equal(typingSnippet(authored(body), '{'), undefined);
-  for (const sigil of ['%', '^']) for (const reference of ['model.items[0].label', 'model["odd}key"]']) {
+  for (const sigil of ['%', '^']) for (const reference of ['model.items.0.label', 'model."odd}key"']) {
     assertTypingResult(authored('<p ' + JSON.stringify(sigil + '|' + reference + '}') + '/>'), '{', '{$0');
   }
-  const body = '<main doc:c="%{control}" data:d="%{payload}"\n<hson-part ^{c}/>\n<p ' + JSON.stringify('^{d."odd}key"[0].label}') + '/>\n/>';
+  const body = '<main doc:c="%{control}" data:d="%{payload}"\n<hson-part ^{c}/>\n<p ' + JSON.stringify('^{d."odd}key".0.label}') + '/>\n/>';
   const source = authored(body), formatted = format(source);
   assert.ok(formatted.includes('<hson-part ^{c}/>'));
-  assert.ok(formatted.includes(JSON.stringify('^{d."odd}key"[0].label}')));
+  assert.ok(formatted.includes(JSON.stringify('^{d."odd}key".0.label}')));
   assert.deepEqual(parse_authored_document_library(formatted.slice(formatted.indexOf('<main'), formatted.lastIndexOf('`'))).root,
     parse_authored_document_library(body).root);
   assert.equal(format(formatted), formatted);
