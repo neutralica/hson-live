@@ -41,6 +41,8 @@ class RuntimeDocument {
 }
 
 class RuntimeElement {
+  readonly childNodes: RuntimeElement[] = [];
+  readonly parentNode = null;
   readonly nodeType = 1;
   isConnected = false;
   readonly namespaceURI = "http://www.w3.org/1999/xhtml";
