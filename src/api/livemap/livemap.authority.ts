@@ -47,6 +47,7 @@ type AuthorityTransitionRecord<TCommit> = {
   pending?: {
     baseStillCurrent: () => boolean;
     assertManagementCurrent?: () => void;
+    installationStarted?: () => boolean;
     install: () => void;
     requiresInstallation: boolean;
     observeInstalled?: () => void;
@@ -64,6 +65,8 @@ export type LiveMapAuthorityTransitionPreparation = Readonly<{
   baseStillCurrent: () => boolean;
   /** Retain the invocation's exact management grant even across reservation/no-op acceptance. */
   assertManagementCurrent?: () => void;
+  /** Whether installation crossed its first write. Omission is conservative. */
+  installationStarted?: () => boolean;
   install: () => void;
   /** An obligation change advances the preparation fence without a public revision. */
   privateChanged?: boolean;
@@ -167,6 +170,7 @@ export function make_livemap_transition_controller(
       commit,
       pending: { baseStillCurrent: preparation.baseStillCurrent,
         assertManagementCurrent: preparation.assertManagementCurrent,
+        installationStarted: preparation.installationStarted,
         install: preparation.install, requiresInstallation: commit.changed || preparation.privateChanged === true,
         observeInstalled: preparation.observeInstalled, notify: preparation.notify, release: preparation.release },
     });
@@ -245,8 +249,9 @@ export function make_livemap_transition_controller(
       try { pending.install(); }
       catch (cause) {
         record.state = "discarded";
+        // A rejected preflight cannot supersede an installed strict borrow.
+        if (pending.installationStarted?.() !== false) generation += 1;
         release_planning(record);
-        generation += 1;
         throw new LiveMapTransitionError("LIVEMAP_TRANSITION_INVALID", `Prepared ${label} transition installation failed.`, { cause });
       }
       generation += 1;

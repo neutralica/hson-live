@@ -6,12 +6,12 @@ function ordinary_hosted_profile() {
   // Specialize the lexical selectors before esbuild links the modules.
   // Standalone ESM, the public browser profile and editor consumers keep false.
   const selector = "const ordinaryHostedBuild = false;";
-  const files = new Set(["livemap.core.js", "hson-schema.js", "ssr-bootstrap.js"]);
+  const files = new Set(["livemap.core.js", "hson-schema.js", "ssr-bootstrap.js", "receiving-document-attachment.js"]);
   const selected = new Set();
   return {
     name: "ordinary-hosted-profile",
     setup(builder) {
-      builder.onLoad({ filter: /\/(?:livemap\.core|hson-schema|ssr-bootstrap)\.js$/ }, async ({ path }) => {
+      builder.onLoad({ filter: /\/(?:livemap\.core|hson-schema|ssr-bootstrap|receiving-document-attachment)\.js$/ }, async ({ path }) => {
         const contents = await readFile(path, "utf8");
         if (contents.split(selector).length !== 2) throw new Error(`Missing or repeated ordinary hosted selector in ${path}.`);
         selected.add(basename(path));
