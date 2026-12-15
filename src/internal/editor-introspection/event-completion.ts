@@ -1,4 +1,4 @@
-import { is_native_listener_target, native_placement_family } from "../native-listener-placement.js";
+import { is_native_listener_target, is_related_listener_target, validate_native_placement } from "../native-listener-placement.js";
 import { native_alias_paths, native_relationship_paths } from "../native-event-structured.js";
 import { authored_event_completion_checkpoint } from "../hson-declarative.js";
 import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG, EVENT_OCCURRENCE_EFFECTS } from "../../core/authored-event-names.js";
@@ -146,7 +146,9 @@ export function complete_authored_event(source: string, cursor: number, context 
     case "header": {
       const item = slot.item;
       const others = observation.flags.filter(flag => flag !== item);
-      const selector = observation.selectors.some(found => found !== item);
+      const selected = observation.selectors.filter(found => found !== item);
+      const selector = selected.length !== 0;
+      const standard = selected.length === 1 ? authored_event_selector(selected[0]!.raw) : undefined;
       const hasFlag = (name: string) => others.some(flag => flag.raw === name);
       const afterTiming = observation.timing.some(timing => timing.start < slot.range.start);
       const beforeCapture = [...observation.arguments, ...observation.locals, ...observation.conditions,
@@ -197,12 +199,16 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
         for (const [name, detail] of AUTHORED_EVENT_FLAGS) {
           if (afterTiming && name !== "once" && EVENT_OCCURRENCE_EFFECTS.some(effect => effect === name)) continue;
-          if (is_native_listener_target(name) && others.some(flag => is_native_listener_target(flag.raw))) continue;
-          const placedFamily = native_placement_family(name);
-          if (placedFamily !== undefined && observation.family !== undefined && observation.family !== placedFamily
-            && !(name === "viewport" && observation.family === "viewport")
-            && !(name === "navigation" && (observation.family === "navigation-start" || observation.family === "navigation-error"))
-            && !(name === "serviceWorker" && observation.family === "service-worker-message")) continue;
+          if (is_native_listener_target(name)) {
+            if (others.some(flag => is_native_listener_target(flag.raw))) continue;
+            if (standard !== undefined || selected.length === 1 && selected[0]!.valued) {
+              const family = standard?.family === "viewport" && name === "viewport" ? "visual-viewport" : standard?.family;
+              try {
+                validate_native_placement(name, standard?.event, is_related_listener_target(name) ? "throw" : "ignore",
+                  false, family === undefined ? undefined : [[family]]);
+              } catch { continue; }
+            }
+          }
           if (name === "active" && hasFlag("passive") || name === "passive" && hasFlag("active")) continue;
           if (name.startsWith(prefix) && !hasFlag(name)) header(name, name, detail);
         }

@@ -1,3 +1,4 @@
+import { is_named_native_getter } from "./native-getter-proof.js";
 import { is_reserved_native_event_name } from "./native-event-names.js";
 
 /** Portable profiles carry registration names and native reads. Authored selector paths live separately. */
@@ -320,6 +321,17 @@ function native_value(names: readonly string[], property: string, receiver: unkn
     try { return Reflect.apply(getter, receiver, []); }
     catch { /* Qualification failed for this native interface. */ }
   }
+  if ((property === "pageX" || property === "pageY") && names.includes("MouseEvent")) {
+    // WebKit exposes these two coordinates on UIEvent. Keep the MouseEvent brand.
+    const brand = native_getter("MouseEvent", "clientX");
+    const read = native_getter("UIEvent", property);
+    if (is_named_native_getter("clientX", brand) && is_named_native_getter(property, read)) {
+      try {
+        Reflect.apply(brand, receiver, []);
+        return Reflect.apply(read, receiver, []);
+      } catch { /* The receiver did not qualify. */ }
+    }
+  }
   // isTrusted is an own accessor in some engines and its get may be unbranded.
   if (names.includes("Event") && property === "isTrusted" && typeof receiver === "object" && receiver !== null) {
     const genuine = native_getter("Event", "type");
@@ -397,10 +409,23 @@ export function qualify_native_receiver_member(family: NativeEventFamily, path: 
 function read_native_scalar([kind, steps]: NativeRead, lookup: string, receiver: unknown,
   optional: boolean): string | number | boolean | null | undefined {
   let value = receiver;
+  const motion = steps.length === 2 && steps[0]!.interfaces[0] === "DeviceMotionEvent";
   for (const [index, { interfaces: expected, property }] of steps.entries()) {
     if (value === null && optional && nullable_relationships.has(steps[index - 1]!.property)) return undefined;
     if (value === null) throw new TypeError(`Event lookup ${lookup} is inapplicable: a native relationship is null and cannot be traversed.`);
-    value = native_value(expected, property, value);
+    if (motion && index === 0) {
+      const get = native_getter("DeviceMotionEvent", property);
+      value = is_named_native_getter(property, get) ? Reflect.apply(get, value, []) : undefined;
+    } else if (motion && native_getter(expected[0]!, property) === undefined && typeof value === "object") {
+      // Gecko returns a native motion component with no exposed constructor.
+      // Only the branded event getter can supply this receiver. Inspect its
+      // immediate prototype for the named native component accessor.
+      const prototype: object | null = Object.getPrototypeOf(value);
+      const get = prototype === null ? undefined : Object.getOwnPropertyDescriptor(prototype, property)?.get;
+      value = is_named_native_getter(property, get) ? Reflect.apply(get, value, []) : undefined;
+    } else {
+      value = native_value(expected, property, value);
+    }
     if (value === undefined) {
       throw new TypeError(`Event lookup ${lookup} requires a native ${expected.join(" or ")} receiver that supplies a ${kind} value through ${property}.`);
     }

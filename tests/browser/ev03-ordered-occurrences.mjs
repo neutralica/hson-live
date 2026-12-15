@@ -10,7 +10,92 @@ function check(condition, message) {
 
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
+function checkNativeScalarBrowserDifferences() {
+  const button = document.body.appendChild(document.createElement("button"));
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  const checkbox = document.body.appendChild(document.createElement("input"));
+  checkbox.type = "checkbox";
+  const tree = graft(button, { unsafe: false });
+  const inputTree = graft(checkbox, { unsafe: false });
+  const failures = [], calls = [];
+  const onError = error => {
+    if (error.error?.message.includes("could not extract Event arguments")) {
+      failures.push(error.error.cause.message);
+      error.preventDefault();
+    }
+  };
+  window.addEventListener("error", onError);
+  tree.actions.define("TAKE", (_, args) => calls.push(args.materialize()));
+  try {
+    const pointer = tree.listen.event('<hson:event on:pointer:move :x:num=^{pointer.pageX} :y:num=^{pointer.pageY} {local:TAKE}>');
+    const click = tree.listen.event('<hson:event on:click :x:num=^{click.pageX} :y:num=^{click.pageY} {local:TAKE}>');
+    const foreign = frame.contentWindow;
+    for (const occurrence of [
+      new MouseEvent("click", { clientX: 46, clientY: 22 }),
+      new foreign.MouseEvent("click", { clientX: 52, clientY: 17 }),
+      new PointerEvent("pointermove", { clientX: 21, clientY: 18 }),
+    ]) {
+      const { pageX, pageY } = occurrence;
+      Object.defineProperty(occurrence, "pageX", { get() { throw Error("Own coordinate accessor ran."); } });
+      button.dispatchEvent(occurrence);
+      check(calls.at(-1)?.x === pageX && calls.at(-1)?.y === pageY, "Qualified page coordinates differ from the native values.");
+    }
+    let activation;
+    button.addEventListener("click", event => { activation = [event.pageX, event.pageY]; }, { once: true });
+    button.click();
+    check(calls.length === 4 && calls.at(-1).x === activation[0] && calls.at(-1).y === activation[1],
+      "Native button activation did not supply page coordinates.");
+    const fakeClick = new UIEvent("click");
+    Object.defineProperty(fakeClick, "pageX", { value: 46 });
+    button.dispatchEvent(fakeClick);
+    check(calls.length === 4 && failures.length === 1, "A UIEvent passed MouseEvent qualification.");
+    click.off();
+    pointer.off();
+
+    let input;
+    const observed = inputTree.listen.onInput(event => { input = event; });
+    checkbox.click();
+    check(input?.type === "input", "The input convenience did not forward a native checkbox occurrence.");
+    observed.off();
+
+    const motion = tree.listen.event('<hson:event on:device:motion :x:data=^{device.acceleration.x} :beta:data=^{device.rotationRate.beta} {local:TAKE}>');
+    for (const realm of [window, foreign]) {
+      let occurrence;
+      try {
+        occurrence = new realm.DeviceMotionEvent("devicemotion", {
+          acceleration: { x: 2 }, rotationRate: { beta: 3 },
+        });
+      } catch { continue; }  // Some engines do not expose a constructible motion event.
+      check(occurrence.acceleration?.x === 2 && occurrence.rotationRate?.beta === 3,
+        "Constructed device motion must carry the fixture values.");
+      Object.defineProperty(occurrence, "acceleration", { get() { throw Error("Own motion accessor ran."); } });
+      window.dispatchEvent(occurrence);
+      check(calls.at(-1)?.x === 2 && calls.at(-1)?.beta === 3, "The qualified motion components were lost.");
+      calls.pop();
+    }
+    const fakeMotion = new Event("devicemotion");
+    Object.defineProperty(fakeMotion, "acceleration", { value: { x: 2 } });
+    window.dispatchEvent(fakeMotion);
+    check(calls.length === 4 && failures.length === 2, "An ordinary object passed the device motion relationship check.");
+    motion.off();
+
+    const math = document.createElementNS("http://www.w3.org/1998/Math/MathML", "math");
+    button.appendChild(math);
+    const descendant = tree.listen.onCustom("math-probe", event => { input = event; });
+    math.dispatchEvent(new Event("math-probe", { bubbles: true }));
+    check(input?.target === math, "The HTML ancestor did not observe the bubbling MathML occurrence.");
+    descendant.off();
+    math.remove();
+  } finally {
+    window.removeEventListener("error", onError);
+    tree.remove();
+    inputTree.remove();
+    frame.remove();
+  }
+}
+
 export async function checkOrderedOccurrences() {
+  checkNativeScalarBrowserDifferences();
   const element = document.body.appendChild(document.createElement("button"));
   const tree = graft(element, { unsafe: false });
   const calls = [], failures = [];

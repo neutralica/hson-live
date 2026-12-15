@@ -81,7 +81,7 @@ export interface ListenerBuilder extends NativeListenerOptions<ListenerBuilder> 
   event(source: string): ListenerSub;
 
   // Form / input
-  onInput(fn: (ev: InputEvent) => void): ListenerSub;
+  onInput(fn: (ev: Event) => void): ListenerSub;
   onChange(fn: (ev: Event) => void): ListenerSub;
   onSubmit(fn: (ev: SubmitEvent) => void): ListenerSub;
 

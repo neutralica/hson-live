@@ -36,7 +36,7 @@ type NativeElementEvents = typeof globalThis extends { HTMLElement: { prototype:
 export interface DocumentCallbackListener extends NativeListenerOptions<DocumentCallbackListener> {
   on<K extends keyof NativeElementEvents>(type: K, handler: (event: NativeElementEvents[K]) => void): NativeListenerSub;
   // Form / input
-  onInput(fn: (ev: NativeEventOf<"InputEvent">) => void): NativeListenerSub;
+  onInput(fn: (ev: NativeEvent) => void): NativeListenerSub;
   onChange(fn: (ev: NativeEventOf<"Event">) => void): NativeListenerSub;
   onSubmit(fn: (ev: NativeEventOf<"SubmitEvent">) => void): NativeListenerSub;
 

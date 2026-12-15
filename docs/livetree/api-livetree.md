@@ -869,6 +869,8 @@ callback registration.
 
 ### Native callback builders
 
+`onInput` observes the browser’s `input` occurrence as an `Event` on LiveTree and Document callbacks. Text editing can deliver an `InputEvent`, while checkbox activation can deliver a base `Event`. Narrow to `InputEvent` before using editing-specific fields.
+
 Base listener calls:
 
 ```ts

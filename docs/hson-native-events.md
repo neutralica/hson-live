@@ -10,6 +10,10 @@ Event Data follows qualified paths, with native occurrence aliases scoped to syn
 
 AudioTrackList, VideoTrackList, RemotePlayback, CookieStore and Navigation vary by engine and browser version. MediaDevices, CookieStore and service workers can also depend on context and policy. Permission, autoplay, user activation, native dispatch support and callback timing follow the browser.
 
+Mouse page coordinates can use the platform's `UIEvent` getters after qualifying the occurrence as a `MouseEvent`. Motion-event components use qualified native accessors. When Firefox does not expose the component constructor, the named native accessor is resolved on the component supplied by the branded motion getter. Device permission and the availability of motion data depend on the browser.
+
+LiveTree and maintained Documents realize HTML and SVG subjects. A MathML element cannot be grafted as a direct subject. An HTML ancestor can observe a bubbling occurrence from native MathML in application-owned DOM. Application code that already owns a MathML node can use its platform listener API.
+
 The editor completes authored placement flags, selectors and approved references from the browser-independent catalogue. A supported completion describes a valid HSON declaration. Availability is determined on the actual native receiver when HSON installs it. Related placement in a selective receiver requires `native-placement`. Structured and alias projections use their corresponding capabilities.
 
 ## Borrowed interfaces

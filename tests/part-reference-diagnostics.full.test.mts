@@ -1954,8 +1954,9 @@ check('submission Event diagnostics retain native result categories and bounded 
     assert.deepEqual(inspect(call(operand)).codes, []);
   }
   assert.deepEqual(inspect(call(':value:str=^{formdata:get("missing")}')).codes, []);
+  assert.deepEqual(inspect(call(':value:data=^{formdata:get("a").name}')).codes, []);
   for (const operand of [':value:str=^{formdata:get(name)}', ':value:str=^{formdata:get("a","b")}',
-    ':value:data=^{formdata:entries("a")}', ':value:data=^{formdata:get("a").name}']) {
+    ':value:data=^{formdata:entries("a")}', ':value:data=^{formdata:get("a").contents}']) {
     const result = inspect(call(operand));
     assert.deepEqual(result.codes, ['HSON_EVENT_DECLARATION_INVALID']);
     assert.match(result.diagnostics[0]!.message, /FormData Event operation/);
@@ -1986,6 +1987,10 @@ check('Event listener options complete as bare flags and diagnose structural err
   assert.deepEqual(complete(call('|')).map(entry => entry[0]), clickFlags);
   assert.deepEqual(complete(call('view|').replace('on:click', 'on:viewport:resize')), [['viewport', 'view']]);
   assert.deepEqual(complete(call('font|').replace('on:click', 'on:fonts:loading:done')), [['fonts', 'font']]);
+  assert.deepEqual(complete(call('|').replace('on:click', 'on:fonts:loading:done')).map(entry => entry[0]),
+    [...clickFlags.filter(flag => flag !== 'document' && flag !== 'window'), 'fonts']);
+  assert.deepEqual(complete(call('doc|').replace('on:click', 'on:fonts:loading:done')), []);
+  assert.deepEqual(complete(call('win|').replace('on:click', 'on:viewport:resize')), [['window', 'win']]);
   assert.deepEqual(complete(call('ori|').replace('on:click', 'on:orientation:change')), [['orientation', 'ori']]);
   assert.deepEqual(complete(call('textT|').replace('on:click', 'on:text:track:add')), [['textTracks', 'textT']]);
   assert.deepEqual(timing('|'), [String.raw`debounce=\"250\"`, String.raw`throttle=\"16\"`]);

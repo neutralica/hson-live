@@ -23,7 +23,16 @@ const configured: ListenerBuilder = selection.listen.document.capture().once().p
 const click: ListenerSub = configured.element.onClick(event => { event satisfies MouseEvent; });
 click.off() satisfies void;
 selection.listen.toWindow().on("keydown", event => { event satisfies KeyboardEvent; }).off();
-selection.listen.toDocument().onInput(event => { event satisfies InputEvent; }).off();
+selection.listen.toDocument().onInput(event => {
+  event satisfies Event;
+  // @ts-expect-error Native input on controls such as checkboxes can be a base Event.
+  event satisfies InputEvent;
+}).off();
+hsonLiveMap.create({ page: { document: "<input/>" } }).doc.must("page").at([0]).asElement()?.listen.onInput(event => {
+  event satisfies Event;
+  // @ts-expect-error The Document callback forwards base input events as well.
+  event satisfies InputEvent;
+}).off();
 selection.listen.onCustom<CustomEvent<number>>("custom", event => { event.detail satisfies number; }).off();
 selection.listen.onCustomDetail<{ ready: boolean }>("detail", event => { event.detail.ready satisfies boolean; }).off();
 // @ts-expect-error Registration returns only a subscription, not another builder.
