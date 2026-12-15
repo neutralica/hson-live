@@ -37,7 +37,7 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
   if (!is_ordinary_element_node(owner) || owner.$_content.length !== 1) return;
   const cluster = owner.$_content[0];
   if (!is_Node(cluster) || cluster.$_tag !== ELEM_TAG) return;
-  const ordinaryBody = (node: HsonNode): boolean => node.$_tag !== "hson-part"
+  const ordinaryBody = (node: HsonNode): boolean => node.$_tag.toLowerCase() !== "hson-part"
     && (node.$_tag === ELEM_TAG || node.$_tag === STR_TAG || is_ordinary_element_node(node))
     && !Object.hasOwn(node.$_attrs ?? {}, PART_OPTIONAL)
     && node.$_content.every(child => !is_Node(child) || ordinaryBody(child));
