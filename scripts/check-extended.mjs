@@ -13,6 +13,7 @@ const libraryFiles = [
   "tests/livemap-query-obligations.test.mts",
   "tests/hson-authored-queries.test.mts",
   "tests/livemap-maintained-part-text.test.mts",
+  "tests/livemap-selective-composition.test.mts",
   "tests/livemap-maintained-data.test.mjs",
   "tests/livemap-occurrence-data.test.mjs",
   "tests/livemap-query-data.test.mjs",

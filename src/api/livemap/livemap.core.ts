@@ -1,5 +1,5 @@
 import {closedPublicationGraphs, needs_closed_publication_graphs, type ClosedGraphStep} from "./livemap.closed-publication.js";
-import { attach_maintained_document_regions, prepare_maintained_region, track_maintained_document_regions,
+import { attach_maintained_document_regions, prepare_maintained_region, stable_composition_inputs, track_maintained_document_regions,
   verify_maintained_region_resources, verify_maintained_relocations, restore_maintained_recipes, MAX_MAINTAINED_REGIONS, type MaintainedDocumentRegion, attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText } from "./livemap.document.maintained.js";
 import type { DocumentComposition, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import { qualify_document_material, qualify_flat_document_companions, take_qualified_document_material, type FlatDocumentCompanions, type QualifiedDocument,
@@ -1358,7 +1358,7 @@ function make_livemap_registry_engine(
     };
 
     function apply_scoped_write(library: LiveMapLibraryState, write: Extract<LiveMapAggregateWrite, { kind: "graph" | "css" }>,
-      derived?: MaintainedDocumentText, completedRegion?: DocumentComposition): void {
+      derived?: MaintainedDocumentText | MaintainedDocumentRegion, completedRegion?: DocumentComposition): void {
       const target = aggregate_target(library.identity, write.target.path);
       if (write.kind === "css" && target.path.length !== 0) throw new Error("CSS operations require a document Library root.");
       const candidate = candidate_for(library.identity);
@@ -1402,7 +1402,8 @@ function make_livemap_registry_engine(
       const step = next.steps[0], effect = next.effects?.[0];
       if (!ordinaryHostedBuild && step !== undefined) {
         const beforeRegions = nextRegions.get(library.identity) ?? [];
-        const retained = track_maintained_document_regions(beforeRegions, step.operation, before.overlay, next.overlay);
+        const retained = track_maintained_document_regions(beforeRegions, step.operation, before.overlay, next.overlay,
+          derived !== undefined && "recipe" in derived ? derived : undefined);
         const incoming = step.regions === undefined ? [] : attach_maintained_document_regions(step.regions,
           next.root, next.overlay, readPartCandidate!, preview_candidate_reader!());
         for (const region of incoming) newRegionOwners.add(region.owner);
@@ -1415,7 +1416,8 @@ function make_livemap_registry_engine(
           assert_region_budget!(nextRegions);
         }
         const beforeText = nextText.get(library.identity) ?? [];
-        const tracked = track_maintained_document_text(beforeText, step.operation, next.overlay, derived);
+        const tracked = track_maintained_document_text(beforeText, step.operation, next.overlay,
+          derived !== undefined && "render" in derived ? derived : undefined);
         const added = step.textRecipes === undefined ? [] : attach_maintained_document_text(step.textRecipes,
           next.root, next.overlay, preview_candidate_reader!());
         for (const recipe of added) newTextOwners.add(recipe.owner);
@@ -1773,6 +1775,11 @@ function make_livemap_registry_engine(
       const eventSystem = systemCandidate?.system;
       const editsEvents = eventSystem?.key === INTERACTION_RESERVED_LIBRARY_KEY
         && operations.some(({ target }) => target.domain === "system" && target.system === eventSystem.identity);
+      // Capture before appending derived operations. Disjoint outermost regions
+      // can each explain their own result from the same accepted source edit.
+      const stableInputs = nextRegions.size !== 0 && retirement === undefined && occurrenceWrites === undefined
+        && !queryChanges?.length && receiving === undefined && !replayingSystem && partPlans.size === 0
+        && writes.length === 1 && writes[0]!.kind === "set" && stable_composition_inputs(operations, nextQueries);
       for (const [identity, regions] of nextRegions) {
         const library = require_library(identity);
         const verifyResources = editsEvents || cssCandidates?.has(identity) === true;
@@ -1780,17 +1787,27 @@ function make_livemap_registry_engine(
           const current = candidates.get(identity);
           const overlay = current !== undefined && is_aggregate_document_candidate(current)
             ? current.overlay : require_document_overlay(library.documentOverlay);
-          const prepared = prepare_maintained_region(region, current?.root ?? library.root, overlay, readPartCandidate!, readText);
+          const prepared = prepare_maintained_region(region, current?.root ?? library.root, overlay, readPartCandidate!, readText,
+            stableInputs && !verifyResources);
           if (prepared.operation !== undefined) {
             if (newRegionOwners.has(region.owner)) throw new Error("New Part region must already match the completed candidate.");
             apply_scoped_write(library, { kind: "graph",
               target: aggregate_target(identity, document_operation_path(prepared.operation)), operation: prepared.operation },
-            undefined, prepared.composition);
-            const successorOverlay = scopedCandidates!.get(identity)!.overlay;
-            const successor = nextRegions.get(identity)?.find(item =>
-              document_path_equal(successorOverlay.pathForQuid(item.owner)!, prepared.path));
-            // The original recipe itself produced this successor.
-            if (successor !== undefined) recomposedRegions.set(successor, region);
+            prepared.retained, prepared.retained === undefined ? prepared.composition : undefined);
+            if (prepared.retained === undefined) {
+              const successorOverlay = scopedCandidates!.get(identity)!.overlay;
+              const successor = nextRegions.get(identity)?.find(item =>
+                document_path_equal(successorOverlay.pathForQuid(item.owner)!, prepared.path));
+              // The original recipe itself produced this successor.
+              if (successor !== undefined) recomposedRegions.set(successor, region);
+            }
+          } else if (region.omittedSelection !== prepared.composition.omittedSelection) {
+            // An omitted invocation and an invocation with an omitted root
+            // can have identical output. Refresh only the private evidence.
+            const refreshed = Object.freeze({ ...region, omittedSelection: prepared.composition.omittedSelection });
+            nextRegions = new Map(nextRegions).set(identity,
+              nextRegions.get(identity)!.map(item => item === region ? refreshed : item));
+            recomposedRegions.set(refreshed, region);
           }
           if (verifyResources) {
             resourceRegions ??= new Map();

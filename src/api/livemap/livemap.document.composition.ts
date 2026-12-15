@@ -204,9 +204,12 @@ export type DocumentTextRecipe = Readonly<{
   render: (read: ReadMaintainedValue) => string;
 }>;
 type ReadPartSource = (collection: string, member: string) => DocumentCompositionSource;
+// Only the structural owner may inspect covered text during its full expansion.
+// These sites are never installed as independently writable text recipes.
+type ObserveRegionText = (path: LiveMapDocumentPath, node: HsonNode) => void;
 export type DocumentRegionRecipe = Readonly<{
   path: LiveMapDocumentPath;
-  render: (readPart: ReadPartSource, readMaintained: ReadMaintainedValue) => DocumentComposition;
+  render: (readPart: ReadPartSource, readMaintained: ReadMaintainedValue, observeText?: ObserveRegionText) => DocumentComposition;
 }>;
 export type DocumentComposition = Readonly<{
   root: HsonNode;
@@ -216,6 +219,7 @@ export type DocumentComposition = Readonly<{
   textRecipes: readonly DocumentTextRecipe[];
   regions: readonly DocumentRegionRecipe[];
   selections: readonly Selection[];
+  omittedSelection?: true;
   scoped: DocumentScopedQuadRecord;
   identityDemands: readonly (readonly number[])[];
 }>;
@@ -304,6 +308,7 @@ export function expand_document_composition(
   receiver: "document" | "content" = "content",
   readMaintained?: ReadMaintainedValue,
   rootArguments?: ReadonlyMap<string, PartBinding>,
+  observeText?: ObserveRegionText,
 ): DocumentComposition {
   const sources = new Map<string, Map<string, DocumentCompositionSource>>();
   const part = (collection: string, member: string): DocumentCompositionSource => {
@@ -453,6 +458,7 @@ export function expand_document_composition(
   // Preorder selection is the actual expansion order, independent of completion order.
   const styles: NonNullable<Occurrence["style"]>[] = [];
   const interactions: DocumentCompositionInteraction[] = [];
+  let omittedSelection: true | undefined;
   const textRecipes: DocumentTextRecipe[] = [];
   const selectedParts: Selection[] = [];
   const regions: Array<DocumentRegionRecipe & { demand: RegionDemand }> = [];
@@ -797,6 +803,7 @@ export function expand_document_composition(
         localRegion.parent.changedStructure = true;
       }
       if (is_Node(content[0]) && environment.omitted?.(content[0])) {
+        omittedSelection = true;
         chargeOmitted(content[0]);
         if (style !== undefined && styledName !== undefined) style.absent.add(styledName);
         if (configuration?.q !== undefined) throw new TypeError("Composition receiving QUAD requires exactly one ordinary resulting element.");
@@ -837,7 +844,7 @@ export function expand_document_composition(
           : { attrs: childCustomization.attrs, text: childCustomization.text, at: configured?.at ?? [] } };
         regions.push({
           path: validate_document_path(coordinate), demand: localRegion,
-          render: (parts, values) => {
+          render: (parts, values, observe) => {
             if (names.length > 1) throw new Error("A maintained Part region requires one receiving name.");
             const refreshed = new Map<string, PartBinding>();
             for (const [name, binding] of parameters) {
@@ -848,7 +855,7 @@ export function expand_document_composition(
                 refreshed.set(name, asserted_part_binding(binding.kind, read(values), read));
               }
             }
-            return expand_document_composition("maintained Part", () => shell, rerender, parts, "content", values, refreshed);
+            return expand_document_composition("maintained Part", () => shell, rerender, parts, "content", values, refreshed, observe);
           },
         });
       }
@@ -857,6 +864,7 @@ export function expand_document_composition(
         ...(style === undefined || styledName === undefined ? {} : { styledConnector: { name: styledName, style, start: frame.output.length } }),
         ...(receiving.length === 0 ? {} : { receiving: { names: receiving, start: frame.output.length } }),
         customization: childCustomization, scope: childScope,
+        ...(iterationNames === undefined ? {} : { iterationRoot: item }),
         occurrence: { ...childOccurrence, parameters: environment, scopes: [childScope],
           region: localRegion },
       });
@@ -903,7 +911,11 @@ export function expand_document_composition(
     const outputPath = [...frame.outputPath, frame.output.length];
     const render = environment?.textRecipes.get(item);
     if (render !== undefined && frame.occurrence.evidence.root !== null) {
-      textRecipes.push({ path: scopedPath(outputPath), owner: scopedPath(frame.occurrence.evidence.root), render });
+      const path = scopedPath(outputPath);
+      textRecipes.push({ path, owner: scopedPath(frame.occurrence.evidence.root), render });
+      if (observeText !== undefined && !frames.some(ancestor => ancestor.iterationRoot !== undefined)) {
+        observeText(path, item);
+      }
     }
     for (const { attribute, declaration: { args, key, kind, listener, outcomes: authoredOutcomes } } of attached) {
       const read = (site: PartEventReference) => resolve_part_event_binding(site, item, attribute, environment).value;
@@ -973,6 +985,7 @@ export function expand_document_composition(
   return Object.freeze({ root: realizedRoot, scoped, identityDemands: Object.freeze([...demands.values()]),
     interactions: Object.freeze(interactions.map(item => Object.freeze({ ...item, path: finalize(item.path) }))),
     styles: Object.freeze(finalStyles), selections: Object.freeze(selectedParts),
+    omittedSelection,
     textRecipes: Object.freeze(textRecipes
       .filter(recipe => !maintainedRegions.some(region => document_path_is_prefix(region.path, recipe.path)))
       .map(recipe => Object.freeze({ ...recipe, path: finalize(recipe.path), owner: finalize(recipe.owner) }))),

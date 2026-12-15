@@ -9,11 +9,13 @@ import type { DocumentScopedQuadRecord, ScopedQuadBindingRecord, ScopedQuadOccur
 import type { PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { encode_event_argument_plan } from "../../internal/event-argument-plan.js";
 import { encode_event_outcomes } from "../../internal/event-outcome-plan.js";
-import { STR_TAG } from "../../core/constants.js";
+import { ELEM_TAG, STR_TAG } from "../../core/constants.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
 import type { DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
+import type { QueryResults } from "./livemap.queries.js";
+import type { LiveMapAggregateOperation } from "./livemap.library.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import { document_path_effect_for_graph_operation, document_path_equal, document_path_is_prefix, parent_document_path, resolve_document_path, transform_document_path, validate_document_path } from "./livemap.document.path.js";
 
@@ -197,6 +199,7 @@ export type MaintainedDocumentRegion = Readonly<{
   owner: string;
   recipe: DocumentRegionRecipe;
   companions: string;
+  omittedSelection?: true;
 }>;
 
 export const MAX_MAINTAINED_REGIONS = 256;
@@ -229,17 +232,19 @@ export function attach_maintained_document_regions(recipes: readonly DocumentReg
       throw new Error("Maintained region disagrees with its completed Document.");
     }
     if (saved !== undefined) verify_restored_region(recipe.path, completed, saved);
-    return Object.freeze({ owner, recipe, companions: region_companions(completed) });
+    return Object.freeze({ owner, recipe, companions: region_companions(completed),
+      omittedSelection: completed.omittedSelection });
   });
 }
 
 export function track_maintained_document_regions(regions: readonly MaintainedDocumentRegion[],
-  operation: LiveMapGraphOp, before: LiveMapDocumentIdentityOverlay, after: LiveMapDocumentIdentityOverlay) {
+  operation: LiveMapGraphOp, before: LiveMapDocumentIdentityOverlay, after: LiveMapDocumentIdentityOverlay,
+  derived?: MaintainedDocumentRegion) {
   const kept = regions.filter(region => {
     if (after.pathForQuid(region.owner) === undefined) return false;
     const path = before.pathForQuid(region.owner);
     if (operation.op !== "replace-root" && operation.op !== "ensure-quid" && path !== undefined
-      && document_path_is_prefix(path, operation.target.path)) {
+      && document_path_is_prefix(path, operation.target.path) && derived !== region) {
       throw new Error("An independent write cannot edit a surviving maintained Part region.");
     }
     return true;
@@ -247,15 +252,92 @@ export function track_maintained_document_regions(regions: readonly MaintainedDo
   return kept.length === regions.length ? regions : kept;
 }
 
+/** One effective edit to an existing scalar member cannot change container
+ * membership or presence. Query projections preserve that property only if
+ * every selection is fixed. A nonnumeric edit cannot change a numeric index.
+ * Reject member comparisons even when two picks would render alike. */
+export function stable_composition_inputs(operations: readonly LiveMapAggregateOperation[], queries: QueryResults): boolean {
+  const entry = operations.length === 1 ? operations[0] : undefined;
+  if (entry?.target.domain !== "application") return false;
+  const edit = entry.projected;
+  if (edit?.kind !== "set" || typeof edit.path.at(-1) !== "string"
+    || typeof edit.prev !== typeof edit.next || typeof edit.next === "object") return false;
+  for (const { plan } of queries.values()) {
+    if (plan.kind === "reference" || plan.kind === "declaration" && plan.result.kind === "value") continue;
+    if (typeof edit.next === "number") return false;
+    if (plan.kind === "declaration" && plan.result.kind === "pick") {
+      const { member, index, left, right } = plan.result;
+      if (member === left || member === right || index !== left && index !== right) return false;
+    }
+  }
+  return true;
+}
+
+/** The composer nominates existing, non-iterated authored uses. Compare the
+ * completed candidate against one path copy of the admitted occurrence.
+ * A coincidentally matching string elsewhere is never a nomination. */
+function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
+  let change: { relative: LiveMapDocumentPath; replacement: HsonNode } | undefined;
+
+  return {
+    observe(relative: LiveMapDocumentPath, replacement: HsonNode) {
+      // The exact comparison below rules out a second difference.
+      if (change !== undefined) return;
+      let parent = actual;
+      for (let i = 1; i < relative.length - 1; i++) {
+        const child = parent.$_content[relative[i]!];
+        if (!is_Node(child)) return;
+        parent = child;
+      }
+      const prior = parent.$_content[0];
+      if (parent.$_tag !== ELEM_TAG || parent.$_content.length !== 1 || relative.at(-1) !== 0
+        || !is_Node(prior) || prior.$_tag !== STR_TAG || prior.$_content.length !== 1
+        || typeof prior.$_content[0] !== "string" || !prior.$_content[0] || prior.$_content[0] === replacement.$_content[0]) return;
+      change = { relative, replacement };
+    },
+    operation(expected: HsonNode): LiveMapGraphOp | undefined {
+      if (change === undefined) return;
+      const { relative, replacement } = change;
+      const value = replacement.$_content[0];
+      if (replacement.$_tag !== STR_TAG || replacement.$_content.length !== 1 || typeof value !== "string" || !value) return;
+      const copy = { ...actual, $_content: actual.$_content.slice() };
+      let parent = copy;
+      for (let i = 1; i < relative.length - 1; i++) {
+        const index = relative[i]!, child = parent.$_content[index];
+        if (!is_Node(child)) return;
+        const next = { ...child, $_content: child.$_content.slice() };
+        parent.$_content[index] = next;
+        parent = next;
+      }
+      parent.$_content[0] = replacement;
+      if (!canonical_graph_equal(copy, expected)) return;
+      return { domain: "graph", op: "replace-content", index: 0, replacement,
+        target: { kind: "path", path: validate_document_path([...owner, ...relative.slice(1, -1)]) } };
+    },
+  };
+}
+
 export function prepare_maintained_region(region: MaintainedDocumentRegion, root: HsonNode,
-  overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue):
-  Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operation?: LiveMapGraphOp }> {
+  overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue, stableInputs = false):
+  Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operation?: LiveMapGraphOp; retained?: MaintainedDocumentRegion }> {
   const path = overlay.pathForQuid(region.owner);
   const actual = path === undefined ? undefined : resolve_document_path(root, "document", path);
   if (path === undefined || !is_Node(actual)) throw new Error("Maintained region lost its admitted occurrence.");
-  const composition = region.recipe.render(readPart, read);
+  // An invocation whose selected root disappeared is absent from the
+  // admitted selection sequence. Do not infer its lexical correspondence.
+  const text = stableInputs && !region.omittedSelection ? region_text_candidate(actual, path) : undefined;
+  const composition = region.recipe.render(readPart, read, text?.observe);
   const replacement = region_output(composition);
-  if (canonical_graph_equal(actual, replacement) && region_companions(composition) === region.companions) {
+  // Demands are derived from these same bindings, scopes and style subjects.
+  const owner = composition.regions[0]?.path;
+  const narrow = text !== undefined && !composition.omittedSelection && composition.regions.length === 1
+    && owner?.length === 1 && owner[0] === 0 && composition.textRecipes.length === 0;
+  const companions = narrow ? region_companions(composition) : undefined;
+  if (narrow && companions === region.companions) {
+    const operation = text.operation(replacement);
+    if (operation !== undefined) return { path, composition, operation, retained: region };
+  }
+  if (canonical_graph_equal(actual, replacement) && (companions ?? region_companions(composition)) === region.companions) {
     return { path, composition };
   }
   return { path, composition, operation: { domain: "graph", op: "replace-content",

@@ -572,6 +572,20 @@ selection of a missing coordinate fails at admission or restore.
 
 A structural Part region can recreate its internal occurrences while surrounding page resources keep their identities. Optional descendants can appear or disappear within an enclosing rooted Part. An optional maintained root that can disappear requires such an enclosing Part.
 
+The same Part remains responsible for all of its output when only one
+maintained string changes. After evaluating the complete region, the
+authority can replace just that string carrier when it can verify the
+continuing invocation, surrounding content, bindings, styles and Event
+arguments. This preserves the other subjects and permits a qualified
+attachment to update the existing native Text. The covered slot remains
+protected from independent writes.
+
+This first case covers a single existing scalar member set and one changed
+nonempty text use per eligible region outside iteration. Selection changes,
+uncertain occurrence correspondence and other effects can still require
+whole-region replacement. Equal content alone gives no guarantee that a
+draft or other local state will follow a collection item.
+
 ## 13. Implications for HsonExp
 
 **Status: proposed separate capability.**
