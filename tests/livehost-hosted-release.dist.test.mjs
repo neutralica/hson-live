@@ -114,3 +114,71 @@ application.GET("/long", long.doc.must("page"));`;
     finally { await rm(directory, { recursive: true, force: true }); }
   }
 });
+
+await test("matched hosted receivers deliver native CSS, click and custom Events", { timeout: 45000 }, async () => {
+  const generation = load_installed_hosted_generation();
+  const directory = await mkdtemp(join(process.cwd(), ".event-release-test-"));
+  const entrySource = securitySource + `import { hsonLiveHost, hsonLiveMap } from "hson-live";
+const locus = hsonLiveMap.locus.create({
+  page: { document: '<main <button id="point" "Point"/>/>', access: "shared", events: {
+    css: '<hson:event on:animation:end label:str=^{animation.name} {host:NOTE}>',
+    click: '<hson:event on:click x:num=^{click.clientX} {host:NOTE}>',
+    custom: '<hson:event on="Deck:Ready" once {host:NOTE}>',
+  } },
+}, { authorizeProjection: ({ requested }) => requested });
+const samples = [];
+export const application = hsonLiveHost.create({ name: "event-release-witness", dispose: () => locus.dispose(),
+  actions: { NOTE: { target: "locus", authorize: () => true, handler(context, args) { samples.push(args?.materialize() ?? null); } } },
+});
+application.bind(locus);
+application.GET("/closed", locus.doc.must("page"));
+application.GET("/ordinary", locus.doc.must("page"));
+application.GET("/samples", () => Response.json(samples));
+let turn = 0;
+application.POST("/barrier", async () => {
+  await locus.stage(stage => stage.doc.must("page").at([]).asElement().attrs.set("data-witness", String(++turn)));
+  return new Response(null, { status: 204 });
+});
+`;
+  const entry = digest(entrySource), document = "page", path = "/closed";
+  const evidence = JSON.stringify({
+    format: 1, receiver: generation.id, application: entry, path, document, events: "authorized",
+    ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2,
+  });
+  const evidenceId = digest(evidence);
+  const plan = join(directory, "release.json");
+  const source = encode_hosted_release(generation.id, [{
+    name: "event-release-witness", entry: "event.mjs", digest: entry,
+    routes: [{ path, document, events: "authorized", evidence: evidenceId }],
+  }]);
+  let host;
+  try {
+    await Promise.all([writeFile(join(directory, "event.mjs"), entrySource),
+      writeFile(join(directory, evidenceId + ".json"), evidence), writeFile(plan, source)]);
+    host = await start_node_hosted_release(plan, digest(source), { port: 0, host: "127.0.0.1" });
+    const base = host.httpUrl;
+    await withChrome(async ({ command, evaluate, until }) => {
+      for (const [route, receiver, turn] of [["/ordinary", generation.ordinary, 1], ["/closed", generation.economical, 2]]) {
+        const html = await fetch(base + route).then(r => r.text());
+        assert.ok(html.includes(receiver.filename), "wrong receiver asset for " + route);
+        await command("Page.navigate", { url: base + route });
+        await until(`location.pathname === ${JSON.stringify(route)} && document.readyState === "complete" && !document.querySelector("[data-hson-ignition]")`, "ignition completes");
+        assert.equal((await fetch(base + "/barrier", { method: "POST" })).status, 204);
+        await until(`document.documentElement.dataset.witness === "${turn}"`, "active receiver follows publication");
+        await evaluate(`(() => {
+          const b = document.getElementById("point");
+          b.dispatchEvent(new AnimationEvent("animationend", { bubbles: true, animationName: "CaseCSS" }));
+          b.dispatchEvent(new PointerEvent("click", { bubbles: true, clientX: 42 }));
+          b.dispatchEvent(new CustomEvent("deck:ready", { bubbles: true }));
+          b.dispatchEvent(new CustomEvent("Deck:Ready", { bubbles: true }));
+          b.dispatchEvent(new CustomEvent("Deck:Ready", { bubbles: true }));
+        })()`);
+        await until(`fetch("/samples").then(r => r.json()).then(samples => samples.length === ${turn * 3})`, "three exact host packets");
+        assert.deepEqual((await fetch(base + "/samples").then(r => r.json())).slice(-3), [{ label: "CaseCSS" }, { x: 42 }, null]);
+      }
+    });
+  } finally {
+    try { await host?.dispose(); }
+    finally { await rm(directory, { recursive: true, force: true }); }
+  }
+});

@@ -12,12 +12,15 @@ import { PART_LOCAL_REFERENCE_MIGRATION, part_reference_text, whole_part_referen
 import { interpolate_part_string, part_scalar_operand } from "./part-scalar.js";
 import { decode_part_string_sigils } from "./part-scalar-source.js";
 import type { Primitive } from "../core/types.js";
-import { AUTHORED_EVENT_NAMES, is_event_argument_value, native_event_family, native_event_paths, native_event_scalar_qualifier, read_native_event_lookup,
-  type DeferredEventArgument, type EventArgumentQualifier } from "./event-argument-plan.js";
+import { is_event_argument_value, native_event_paths, native_event_scalar_qualifier, read_native_event_lookup,
+  type DeferredEventArgument, type EventArgumentQualifier, type NativeEventFamily } from "./event-argument-plan.js";
 import { event_outcome_root } from "./event-outcomes.js";
 import { scan_formdata_operation } from "./event-operation-source.js";
 
-const AUTHORED_EVENT_SELECTORS = [...AUTHORED_EVENT_NAMES.keys()].join(", ");
+import { authored_event_selector, authored_event_selectors, is_reserved_native_event } from "./authored-event-selectors.js";
+
+// The private ordinary bootstrap admits canonical interactions only.
+const ordinaryHostedBuild: boolean = false;
 
 export type AuthoredEventReference = Readonly<{ reference: PartReference; start: Position; end: Position; root: Readonly<{ start: number; end: number }> }>;
 type EventOperand =
@@ -44,11 +47,13 @@ type AuthoredEventOutcome = AuthoredInvocation & Readonly<{
 }>;
 export type AuthoredEvent = AuthoredInvocation & Readonly<{
   listener: InteractionListener;
+  family?: NativeEventFamily;
   outcomes: readonly AuthoredEventOutcome[];
 }>;
 export type InformationalDocumentEvent = Readonly<{
   kind: "informational";
   listener: InteractionListener;
+  family?: NativeEventFamily;
   args: readonly AuthoredEventArgument[];
 }>;
 
@@ -59,19 +64,22 @@ function action_destination(raw: string, actionStart: Position): Omit<AuthoredIn
 
 /** Parse one declaration and bind native lookups, leaving Part references unresolved. */
 export function parse_authored_event(source: string, operation = "Authored event declaration"): AuthoredEvent {
-  return read_event(source, operation, false);
+  if (!ordinaryHostedBuild) return read_event(source, operation, false);
+  throw new TypeError("Event source requires the authoring entry.");
 }
 
 /** Missing Action is provisional until the trusted named definition finds its receiver. */
 export function parse_named_document_event(source: string, operation = "Document Event declaration"): AuthoredEvent | InformationalDocumentEvent {
-  return read_event(source, operation, true);
+  if (!ordinaryHostedBuild) return read_event(source, operation, true);
+  throw new TypeError("Event source requires the authoring entry.");
 }
 
 function read_event(source: string, operation: string, allowInformational: false): AuthoredEvent;
 function read_event(source: string, operation: string, allowInformational: true): AuthoredEvent | InformationalDocumentEvent;
 function read_event(source: string, operation: string, allowInformational: boolean): AuthoredEvent | InformationalDocumentEvent {
   if (typeof source !== "string") throw new TypeError(`${operation} requires Hson source text.`);
-  const { start, flags, args, action, timing, outcomes } = tokenize_authored_event(source);
+  const { start, flags, custom, args, action, timing, outcomes } = tokenize_authored_event(source, authored_event_selector);
+  let family: NativeEventFamily | undefined;
   let eventPosition: Position | undefined;
   let event: string | undefined;
   let placement: Position | undefined;
@@ -88,28 +96,48 @@ function read_event(source: string, operation: string, allowInformational: boole
     if (AUTHORED_EVENT_FLAGS.has(flag)) continue;
     if (eventPosition !== undefined) fail("An authored event requires exactly one on: selector.", position, eventPosition);
     eventPosition = position;
-    event = AUTHORED_EVENT_NAMES.get(flag);
-    if (event === undefined) fail(`Unsupported Event selector ${JSON.stringify(flag)}. Use ${AUTHORED_EVENT_SELECTORS}.`, position);
+    const selector = authored_event_selector(flag);
+    if (selector === undefined) {
+      const standard = authored_event_selectors().find(({ event }) => `on:${event}` === flag);
+      return fail(`Unsupported Event selector ${JSON.stringify(flag)}.`
+        + (standard === undefined ? " Use a standard on: selector or on=\"name\" for a custom Event." : ` Use ${standard.selector}.`), position);
+    }
+    ({ event, family } = selector);
+  }
+  if (custom !== undefined) {
+    if (eventPosition !== undefined) {
+      const [first, second] = eventPosition.index < custom.start.index
+        ? [eventPosition, custom.start] : [custom.start, eventPosition];
+      return fail("An authored event requires exactly one Event selector.", second, first);
+    }
+    if (custom.name === "") return fail("A custom Event name cannot be empty.", custom.value);
+    if (is_reserved_native_event(custom.name)) {
+      const standard = authored_event_selectors().find(({ event }) => event === custom.name);
+      return fail(`Event name ${JSON.stringify(custom.name)} is reserved for the platform.`
+        + (standard === undefined ? " Choose an application-defined name." : ` Use ${standard.selector}.`), custom.value);
+    }
+    event = custom.name;
   }
   if (event === undefined || action === undefined && !allowInformational) {
-    return fail(`An authored event requires one of ${AUTHORED_EVENT_SELECTORS} and one braced {host:KEY} or {local:KEY} Action reference.`, args[0]?.header ?? start);
+    return fail("An authored event requires an Event selector and one braced {host:KEY} or {local:KEY} Action reference.", args[0]?.header ?? start);
   }
   const listener: InteractionListener = { ...DOCUMENT_CLICK_LISTENER, event,
     target: flags.has("document") ? "document" : flags.has("window") ? "window" : "element",
     once: flags.has("once"), capture: flags.has("capture"), passive: flags.has("passive"),
     preventDefault: flags.has("preventDefault"), stopPropagation: flags.has("stopProp"),
     stopImmediatePropagation: flags.has("stopImmediateProp"), ...(timing === undefined ? {} : { timing }) };
-  const bindArguments = () => args.map(arg => bind_event_argument(event, read_event_argument(arg, operation), operation));
+  const environment = family === undefined ? {} : { family };
+  const bindArguments = () => args.map(arg => bind_event_argument(family, read_event_argument(arg, operation), operation));
   if (action === undefined) {
     if (args.length === 0) return fail("An informational Document Event requires captured Data.", start);
-    return { kind: "informational", listener, args: bindArguments() };
+    return { kind: "informational", listener, ...environment, args: bindArguments() };
   }
   const destination = action_destination(action.raw, action.start);
   const uncertainty = outcomes.find(outcome => outcome.name === "unk");
   if (destination.kind === "browser" && uncertainty !== undefined) {
     return fail("The unk Event outcome requires a hosted primary Action.", uncertainty.start);
   }
-  return { ...destination, listener,
+  return { ...destination, listener, ...environment,
     args: bindArguments(),
     outcomes: outcomes.map(outcome => ({
       ...action_destination(outcome.action.raw, outcome.action.start), name: outcome.name,
@@ -139,15 +167,14 @@ function read_event(source: string, operation: string, allowInformational: boole
 }
 
 export function missing_native_event_binding(reference: PartReference): string | undefined {
+  if (ordinaryHostedBuild || reference.namespace !== "local") return undefined;
   const { name } = reference;
-  if (reference.namespace !== "local") return undefined;
-  const selectors = [...AUTHORED_EVENT_NAMES].filter(([, event]) => native_event_family(event) === name).map(([selector]) => selector);
+  const selectors = authored_event_selectors().filter(({ family }) => family === name).map(({ selector }) => selector);
   if (selectors.length === 0) return undefined;
   return `The native ${name} binding requires ${selectors.join(" or ")}.`;
 }
 
-function bind_event_argument(event: string, argument: AuthoredEventArgument, operation: string): AuthoredEventArgument {
-  const family = native_event_family(event);
+function bind_event_argument(family: NativeEventFamily | undefined, argument: AuthoredEventArgument, operation: string): AuthoredEventArgument {
   if (argument.operand.kind === "native") {
     if (family !== "formdata") return fail_event_reference("The native formdata operation requires on:formdata.", argument.operand.site, operation);
     const scalar = native_event_scalar_qualifier(argument.operand.valueKind);

@@ -1226,7 +1226,57 @@ async function obsolete_action_ingress_cases(): Promise<void> {
   } finally { await locus.dispose(); }
 }
 
+function native_selector_cases(): void {
+  const css = [
+    ["animation", "start", "animationstart"], ["animation", "iteration", "animationiteration"],
+    ["animation", "end", "animationend"], ["animation", "cancel", "animationcancel"],
+    ["transition", "run", "transitionrun"], ["transition", "start", "transitionstart"],
+    ["transition", "end", "transitionend"], ["transition", "cancel", "transitioncancel"],
+  ] as const;
+  for (const [family, phase, event] of css) {
+    const field = family === "animation" ? "name" : "propertyName";
+    const source = `<hson:event on:${family}:${phase} name:str=^{${family}.${field}} time:num=^{${family}.elapsedTime} {host:RUN}>`;
+    assert.equal(parse_authored_event(source).listener.event, event);
+    const map = hsonLiveMap.create({ page: { document: "<main/>", events: { sample: source } } });
+    const system = authority(map).systemState(INTERACTION_RESERVED_LIBRARY_KEY)!;
+    const descriptor = new Map(descriptor_data(authority(map).systemRoot(system))[0]!.entries());
+    assert.equal(new Map(descriptor.get("listener")?.entries()).get("event")?.scalar(), event);
+    assert.deepEqual(descriptor.get("eventArgs")?.materialize(),
+      [["name", "str", family, field], ["time", "num", family, "elapsedTime"]]);
+    assert.throws(() => parse_authored_event(source.replace(`on:${family}:${phase}`, `on:${event}`)), /Unsupported Event selector/);
+    assert.throws(() => parse_authored_event(source.replace(family + "." + field, family + ".animationName")), /Unsupported .* Event lookup/);
+  }
+
+  const custom = (name: string) => `<hson:event on=${JSON.stringify(name)} {host:RUN}>`;
+  for (const name of [" deck:Ready ", "e\u0301:é", 'deck:"ready"', "^{static.literal}", "on:click", "🎛️"]) {
+    assert.equal(parse_authored_event(custom(name)).listener.event, name);
+  }
+  for (const name of ["animationend", "DOMContentLoaded", "webkitAnimationEnd", "icecandidate"]) {
+    assert.throws(() => parse_authored_event(custom(name)), /reserved for the platform/);
+  }
+  assert.throws(() => parse_authored_event(String.raw`<hson:event on="animatio\u006eend" {host:RUN}>`), /reserved for the platform/);
+  assert.throws(() => parse_authored_event(custom("")), /cannot be empty/);
+  assert.throws(() => parse_authored_event('<hson:event on=deck:ready {host:RUN}>'), /double-quoted/);
+  for (const selector of ['on="deck:ready" on:click', 'on:click on="deck:ready"', 'on="a" on="b"']) {
+    assert.throws(() => parse_authored_event(`<hson:event ${selector} {host:RUN}>`), /exactly one Event selector/);
+  }
+  assert.equal(parse_authored_event('<hson:event on="deck:ready" on:str="ordinary" {host:RUN}>').args.length, 1);
+
+  assert.equal(parse_authored_event('<hson:event on:click x:num=^{click.clientX} {host:RUN}>').args[0]?.operand.kind, "native");
+  for (const [event, family, property] of [
+    ["animationend", "transition", "elapsedTime"], ["animationend", "animation", "animationName"],
+    ["click", "pointer", "clientX"], ["deck:ready", "click", "clientX"], ["click", "constructor", "name"],
+  ]) {
+    assert.throws(() => read_event_argument_plan(event, [["x", "data", family, property]]), /Invalid canonical event argument plan operand/);
+  }
+  assert.throws(() => hsonLiveMap.create({ parts: { parts: { row: {
+    document: '<button hson:part data:click=%{position} event:check/>',
+    events: { check: '<hson:event on:click x:num=^{click.clientX} {local:RUN}>' },
+  } } } }), /Part local "click" conflicts with the native click binding/);
+}
+
 export async function authored_event_cases(): Promise<void> {
+  native_selector_cases();
   await document_event_cases();
   authored_attachment_order_cases();
   contextual_action_reference_cases();

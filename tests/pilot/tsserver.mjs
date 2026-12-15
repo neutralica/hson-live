@@ -32,7 +32,9 @@ const completion = 'import { Hson, type HsonFromSchema } from "hson-live"; '
   + 'const value: HsonFromSchema<typeof S> = Hson.data`<na`;';
 const lookalike = 'const Hson = { data: (parts: TemplateStringsArray) => parts };'
   + completion.slice(completion.indexOf("const value:")).replace("value: HsonFromSchema<typeof S>", "value");
-for (const [name, source] of [["proof.ts", proof], ["complete.ts", completion], ["lookalike.ts", lookalike]]) {
+const eventCompletion = 'import { Hson } from "hson-live";\r\n'
+  + 'const value = Hson.event`<hson:event on:transition: {local:RUN}>`;';
+for (const [name, source] of [["event-complete.ts", eventCompletion], ["proof.ts", proof], ["complete.ts", completion], ["lookalike.ts", lookalike]]) {
   writeFileSync(file(name), source);
 }
 const child = spawn(process.execPath, [serverPath, "--globalPlugins", plugin, "--pluginProbeLocations", extension, "--disableAutomaticTypingAcquisition", "--logVerbosity", "verbose", "--logFile", file("server.log")], { stdio: ["pipe", "pipe", "pipe"] });
@@ -95,6 +97,16 @@ try {
   assert.deepEqual(shape(await diagnostics("proof.ts")), [ordinary]);
   assert.equal(readFileSync(file("proof.ts"), "utf8"), proof, "unsaved edit did not write the fixture");
 
+  await request("open", { file: file("event-complete.ts") });
+  const at = eventCompletion.indexOf("on:transition:") + "on:transition:".length;
+  const eventEntries = (await request("completionInfo", { file: file("event-complete.ts"), ...location(eventCompletion, at),
+    includeExternalModuleExports: false, includeInsertTextCompletions: true })).entries.filter(entry => entry.name.startsWith("on:"));
+  assert.deepEqual(eventEntries.map(entry => entry.name).sort(), [
+    "on:transition:cancel", "on:transition:end", "on:transition:run", "on:transition:start",
+  ]);
+  const run = eventEntries.find(entry => entry.name === "on:transition:run");
+  assert.equal(run.insertText, "on:transition:run");
+  assert.deepEqual(run.replacementSpan, { start: location(eventCompletion, at - "on:transition:".length), end: location(eventCompletion, at) });
   for (const [name, source, expected] of [["complete.ts", completion, ["name"]], ["lookalike.ts", lookalike, []]]) {
     await request("open", { file: file(name) });
     const offset = source.lastIndexOf("<na") + 3;

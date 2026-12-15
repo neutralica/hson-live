@@ -28,7 +28,7 @@ import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG, type
 import { MAX_EVENT_TIMING_MS } from "../../../internal/event-timing.js";
 import type { InteractionTiming } from "../../../types/interaction.descriptor.types.js";
 import { scan_formdata_operation } from "../../../internal/event-operation-source.js";
-import { AUTHORED_EVENT_NAMES, EVENT_ARGUMENT_QUALIFIERS, type EventArgumentQualifier } from "../../../internal/event-argument-plan.js";
+import { EVENT_ARGUMENT_QUALIFIERS, type EventArgumentQualifier } from "../../../internal/event-argument-plan.js";
 import { EventAuthoringObserver, event_destination_domain, type EventAuthoringObservation } from "../../../internal/event-authoring-source.js";
 import type {
   HsonSourceLexicalCollector,
@@ -284,8 +284,8 @@ type EventArgumentToken = Readonly<{
 }>;
 
 /** Dedicated authored event envelope. Only the inline Data operand emits Hson tokens. @internal */
-export function tokenize_authored_event(source: string) {
-  return new HsonScanner(source, 0).scanEventDeclaration();
+export function tokenize_authored_event(source: string, standardSelector: (word: string) => unknown) {
+  return new HsonScanner(source, 0).scanEventDeclaration(standardSelector);
 }
 
 /** @internal Lexical access for declaration readers. */
@@ -333,7 +333,7 @@ export function observe_authored_event(source: string, cursor?: number, incomple
       }
     },
   });
-  try { scanner.scanEventDeclaration(observer); }
+  try { scanner.scanEventDeclaration(observer.standardSelector, observer); }
   catch { /* Keep the scanner's proven prefix while a declaration is under edit. */ }
   return observer.finish();
 }
@@ -345,6 +345,7 @@ class HsonScanner {
   private col = 1;
   private nextSlot = 0;
   private eventObserver: EventAuthoringObserver | undefined;
+  private standardEventSelector?: (word: string) => unknown;
   private maintainedDataSlot?: (key: string, reference: AuthoredReference) => void;
   private authoredDataMember?: (name: string) => void;
 
@@ -406,15 +407,17 @@ class HsonScanner {
     };
   }
 
-  public scanEventDeclaration(observer?: EventAuthoringObserver): Readonly<{
+  public scanEventDeclaration(standardSelector: (word: string) => unknown, observer?: EventAuthoringObserver): Readonly<{
     start: Position;
     flags: ReadonlyMap<string, Position>;
+    custom?: Readonly<{ name: string; start: Position; value: Position }>;
     args: readonly EventArgumentToken[];
     action?: EventActionToken;
     timing?: InteractionTiming;
     outcomes: readonly EventOutcomeToken[];
   }> {
     this.eventObserver = observer;
+    this.standardEventSelector = standardSelector;
     const code = "HSON_EVENT_DECLARATION_INVALID";
     const invalid = (message: string, at = this.position()): never => this.fail(message, at, code);
     this.skipTrivia();
@@ -430,6 +433,7 @@ class HsonScanner {
     if (this.scanBareName("event tag") !== AUTHORED_EVENT_TAG) invalid("Expected one literal <hson:event declaration.");
     observer?.head(start.index, headStart, this.index, true);
     const flags = new Map<string, Position>();
+    let custom: { name: string; start: Position; value: Position } | undefined;
     const args: EventArgumentToken[] = [];
     let action: EventActionToken | undefined;
     let timing: InteractionTiming | undefined;
@@ -497,6 +501,24 @@ class HsonScanner {
       if (!hasValue && event_destination_domain(raw) !== undefined) {
         if (!completing) invalid(obsolete_event_destination(raw), at);
         // An editor can recover past an obsolete token. It never supplies the Action value.
+        continue;
+      }
+      if (outcome === undefined && raw === "on" && hasValue) {
+        if (custom !== undefined && !completing) this.fail("An authored event requires exactly one Event selector.",
+          at, code, [{ role: "first-declaration", pos: custom.start }]);
+        observer?.role("assignment", this.index);
+        this.consumeExpected("=");
+        this.skipTrivia();
+        const value = this.position();
+        if (this.peek() !== '"') {
+          if (!completing) invalid("Expected a double-quoted custom Event name.", value);
+          separated = headerTrivia();
+          continue;
+        }
+        const text = this.scanAttributeString(raw).text;
+        observer?.quotedString(value.index, this.index, true);
+        custom = { name: JSON.parse('"' + text + '"'), start: at, value };
+        separated = headerTrivia();
         continue;
       }
       if (outcome === undefined && (raw === "debounce" || raw === "throttle")) {
@@ -682,7 +704,7 @@ class HsonScanner {
     this.consumeExpected(">");
     this.skipTrivia();
     if (!this.atEnd()) invalid("Expected exactly one authored event declaration.");
-    return { start, flags, args, action, timing, outcomes };
+    return { start, flags, custom, args, action, timing, outcomes };
   }
 
   private scanEventAction(observer?: EventAuthoringObserver, localOnly = false): EventActionToken {
@@ -2440,7 +2462,7 @@ class HsonScanner {
   }
 
   /** Confirm a header name and its boundary before giving it authority over an operand. */
-  private eventHeaderAhead(start: number, includeUnknown = false): { end: number; next: number; qualifier?: EventArgumentQualifier; unknown?: true } | undefined {
+  private eventHeaderAhead(start: number, includeUnknown = false): { end: number; next: number; qualifier?: EventArgumentQualifier; custom?: true; unknown?: true } | undefined {
     if (this.source[start] === "{") {
       const nameStart = this.nextNonTrivia(start + 1);
       let nameEnd = nameStart;
@@ -2458,12 +2480,13 @@ class HsonScanner {
     const raw = this.source.slice(start, end);
     const next = this.nextNonTrivia(end);
     if (this.source[next] === "=") {
+      if (raw === "on") return { end, next, custom: true };
       const { argument, qualifier } = event_argument_header(raw);
       return argument !== undefined && qualifier !== undefined ? { end, next, qualifier }
         : includeUnknown ? { end, next, unknown: true } : undefined;
     }
     if (!this.eventOperandBoundary(end)) return undefined;
-    if (AUTHORED_EVENT_FLAGS.has(raw) || AUTHORED_EVENT_NAMES.has(raw)) return { end, next };
+    if (AUTHORED_EVENT_FLAGS.has(raw) || this.standardEventSelector?.(raw) !== undefined) return { end, next };
     return includeUnknown ? { end, next, unknown: true } : undefined;
   }
 
@@ -2497,7 +2520,7 @@ class HsonScanner {
       const header = this.eventHeaderAhead(next, true);
       if (header === undefined) return false;
       if (header.unknown) return establishedItem && ownsQuote;
-      if (header.qualifier === undefined) {
+      if (header.qualifier === undefined && !header.custom) {
         if (newline !== undefined && next > newline) establishedItem = true;
         next = suffixTrivia(header.end, header.next);
       } else {
@@ -2508,7 +2531,7 @@ class HsonScanner {
           continue;
         }
         operandOwnsQuote = false;
-        const end = probe.eventRecoveryOperandEnd(start, ownsQuote ? undefined : observeQuote);
+        const end = header.custom && this.source[start] !== '"' ? undefined : probe.eventRecoveryOperandEnd(start, ownsQuote ? undefined : observeQuote);
         if (end === undefined || !this.eventOperandBoundary(end)) {
           // An independently bounded header item preserves the prefix when a
           // later argument has its own error. A line break can also separate

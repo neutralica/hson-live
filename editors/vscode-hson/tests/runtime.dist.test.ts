@@ -182,14 +182,32 @@ check("Event head, qualified selector and the declaration closer have bounded ed
   }
 });
 
+check("Event selectors complete one colon segment at a time", () => {
+  const labels = (text: string) => eventEdits(text).edits.map(edit => edit.candidate.label).sort();
+  expectEventEdit("<hson:event on:anim|ation:start {local:RUN}>", "on:animation:",
+    "<hson:event on:animation:| {local:RUN}>");
+  assert.deepEqual(labels("<hson:event on:animation:| {local:RUN}>"), [
+    "on:animation:cancel", "on:animation:end", "on:animation:iteration", "on:animation:start",
+  ]);
+  assert.deepEqual(labels("<hson:event on:transition:| {local:RUN}>"), [
+    "on:transition:cancel", "on:transition:end", "on:transition:run", "on:transition:start",
+  ]);
+  expectEventEdit('<hson:event on:animation:start name:str=^{animation.na|me} {local:RUN}>',
+    "animation.name", '<hson:event on:animation:start name:str=^{animation.name}| {local:RUN}>', true);
+  expectEventEdit('<hson:event on:click x:num=^{click.cli|entX} {local:RUN}>',
+    "click.clientX", '<hson:event on:click x:num=^{click.clientX}| {local:RUN}>', true);
+  expectEventEdit('<hson:event on| {local:RUN}>', 'on="..."', '<hson:event on="|" {local:RUN}>');
+  assert.ok(labels('<hson:event on="deck:ready" | {local:RUN}>').every(name => !name.startsWith("on:") && name !== "on=\"...\""));
+  assert.deepEqual(labels('<hson:event on="deck:|ready" {local:RUN}>'), []);
+});
+
 check("Event header observations exclude occupied tokens on both sides and distinguish valued domains", () => {
   const labels = (text: string) => eventEdits(text).edits.map(edit => edit.candidate.label);
   const options = labels('<hson:event once | capture document on:click host:str="x" x:num="0" {local:go}>');
   for (const item of ["once", "capture", "document", "window", "on:click", "host:", "local:", "stopPropagation"]) assert.ok(!options.includes(item), item);
   for (const item of ["passive", "preventDefault", "stopProp", "stopImmediateProp", "name:type=value"]) assert.ok(options.includes(item), item);
   assert.deepEqual(labels('<hson:event on:| {host:go}>').sort(),
-    ['on:change', 'on:click', 'on:formdata', 'on:input', 'on:key:down', 'on:key:up', 'on:pointer:cancel',
-      'on:pointer:down', 'on:pointer:move', 'on:pointer:up', 'on:submit']);
+    ['on:animation:', 'on:change', 'on:click', 'on:formdata', 'on:input', 'on:key:', 'on:pointer:', 'on:submit', 'on:transition:']);
   assert.ok(!labels('<hson:event on:click | host:str="x">').includes("host:"));
   expectEventEdit('<hson:event on:click host:str="x" |>', 'host:', '<hson:event on:click host:str="x" {host:|}>');
   assert.ok(!labels('<hson:event on:click age:| age:num="0" {local:go}>').includes("age:num"));

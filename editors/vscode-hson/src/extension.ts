@@ -402,6 +402,32 @@ export function activate(context: vscode.ExtensionContext): void {
   const localSymbols = (document: vscode.TextDocument) => local_hson_schema_symbols(document.fileName, document.getText());
   context.subscriptions.push(
     // Completions share the authored TypeScript program through the tsserver plugin.
+    vscode.languages.registerCompletionItemProvider(localSchemaSelector, {
+      async provideCompletionItems(document, position, token, completion) {
+        // The TypeScript provider does not request completions on a colon.
+        if (completion.triggerCharacter !== ":" || !/(?:^|[\s<])on:(?:[a-z]+:)*$/u.test(
+          document.lineAt(position).text.slice(0, position.character))) return [];
+        const version = document.version;
+        try {
+          const reply = await vscode.commands.executeCommand<ts.server.protocol.CompletionInfoResponse>(
+            "typescript.tsserverRequest", "completionInfo", {
+              file: document.uri, line: position.line + 1, offset: position.character + 1,
+              includeExternalModuleExports: false, includeInsertTextCompletions: true,
+            });
+          if (token.isCancellationRequested || document.version !== version) return [];
+          return (reply?.body?.entries ?? []).flatMap(entry => {
+            const span = entry.replacementSpan;
+            if (!/^on:(?:[a-z]+:)*[a-z]*$/u.test(entry.name) || entry.insertText === undefined || span === undefined) return [];
+            const item = new vscode.CompletionItem(entry.name, vscode.CompletionItemKind.Keyword);
+            item.range = new vscode.Range(span.start.line - 1, span.start.offset - 1, span.end.line - 1, span.end.offset - 1);
+            item.insertText = entry.insertText;
+            item.sortText = entry.sortText;
+            if (entry.name.endsWith(":")) item.command = { command: "editor.action.triggerSuggest", title: "Continue Event selector" };
+            return [item];
+          });
+        } catch { return []; }
+      },
+    }, ":"),
     vscode.languages.registerDefinitionProvider(localSchemaSelector, {
       provideDefinition(document, position) {
         const target = schema_target_at(localSymbols(document), document.offsetAt(position));

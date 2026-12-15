@@ -5,9 +5,10 @@ import { map_static_hson_range, static_hson_literal_correspondence } from "../em
 import { EVENT_OUTCOME_ROOTS } from "../event-outcomes.js";
 import { event_destination_domain, type EventRange } from "../event-authoring-source.js";
 import {
-  AUTHORED_EVENT_NAMES, EVENT_ARGUMENT_QUALIFIERS, FORMDATA_OPERATIONS, formdata_operation,
+  EVENT_ARGUMENT_QUALIFIERS, FORMDATA_OPERATIONS, formdata_operation,
   native_event_class, native_event_paths, native_event_scalar_qualifier,
 } from "../event-argument-plan.js";
+import { authored_event_selectors } from "../authored-event-selectors.js";
 import { scan_formdata_operation } from "../event-operation-source.js";
 import type { EventLiteral, PartSourceFacts } from "../hson-schema/part-source.js";
 import { part_scalar_operand } from "../part-scalar.js";
@@ -127,7 +128,7 @@ export function complete_authored_event(source: string, cursor: number, context 
     case "header": {
       const item = slot.item;
       const others = observation.flags.filter(flag => flag !== item);
-      const selector = others.some(flag => flag.raw.startsWith("on:"));
+      const selector = observation.selectors.some(found => found !== item);
       const hasFlag = (name: string) => others.some(flag => flag.raw === name);
       const before = item === undefined && cursor > 0 && !/[ \t\r\n]/.test(source[cursor - 1]!) ? " " : "";
       const after = item === undefined && (source[cursor] === "{" || is_hson_bare_name_char(source[cursor] ?? "")) ? " " : "";
@@ -149,8 +150,20 @@ export function complete_authored_event(source: string, cursor: number, context 
         if (item === undefined) header("name:type=value", ":", "Enter a typed outcome argument", 0);
       }
       if (!slot.outcome && !item?.valued) {
-        if (!selector) for (const name of AUTHORED_EVENT_NAMES.keys()) {
-          if (name.startsWith(prefix)) header(name, name, "Native Event selector");
+        if (!selector) {
+          const colon = prefix.lastIndexOf(":");
+          const stem = colon === -1 ? "" : prefix.slice(0, colon + 1);
+          const choices = new Set<string>();
+          for (const { selector: name } of authored_event_selectors()) {
+            if (!name.startsWith(prefix)) continue;
+            const next = name.indexOf(":", stem === "" ? 3 : stem.length);
+            choices.add(next === -1 ? name : name.slice(0, next + 1));
+          }
+          for (const name of choices) {
+            header(name, name, name.endsWith(":") ? "Continue Event selector" : "Native Event selector",
+              name.endsWith(":") ? name.length : undefined);
+          }
+          if ("on".startsWith(prefix)) header('on="..."', 'on=""', "Custom Event selector", 'on="'.length);
         }
         if (actionValue) {
           for (const domain of context.destinations) {

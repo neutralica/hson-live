@@ -1,7 +1,6 @@
 import { AUTHORED_EVENT_FLAGS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
-import {
-  AUTHORED_EVENT_NAMES, native_event_family, type EventArgumentQualifier, type NativeEventFamily,
-} from "./event-argument-plan.js";
+import type { EventArgumentQualifier, NativeEventFamily } from "./event-argument-plan.js";
+import { authored_event_selector } from "./authored-event-selectors.js";
 import { scan_formdata_operation } from "./event-operation-source.js";
 import { part_reference_checkpoint, scan_part_reference, type PartReference } from "./part-placeholder.js";
 import { decode_part_string_sigils } from "./part-scalar-source.js";
@@ -47,6 +46,7 @@ export type EventAuthoringObservation = Readonly<{
   spans: readonly EventSourceSpan[];
   slot?: EventCompletionSlot;
   flags: readonly Header[];
+  selectors: readonly Header[];
   arguments: readonly Header[];
   timing: readonly Header[];
   family?: NativeEventFamily;
@@ -76,6 +76,8 @@ export class EventAuthoringObserver {
   private missingCloseAt: number | undefined;
 
   constructor(private readonly source: string, private readonly cursor?: number) {}
+
+  public readonly standardSelector = authored_event_selector;
 
   public role(role: EventSourceRole, start: number, end = start + 1): void {
     if (start < end) this.spans.push({ role, start, end });
@@ -114,7 +116,7 @@ export class EventAuthoringObserver {
     if (!outcome && (raw === "debounce" || raw === "throttle" || !valued && AUTHORED_EVENT_FLAGS.has(raw))) {
       this.role("option", start, end);
     }
-    else if (!valued && raw.startsWith("on:")) {
+    else if (!outcome && (valued ? raw === "on" : raw.startsWith("on:"))) {
       this.role("selectorDomain", start, start + 2);
       let part = start + 2;
       for (const segment of raw.slice(2).split(":").slice(1)) {
@@ -174,9 +176,11 @@ export class EventAuthoringObserver {
   public finish(): EventAuthoringObservation {
     const flags = this.headers.filter(header => !header.outcome && !header.valued && (AUTHORED_EVENT_FLAGS.has(header.raw)
       || header.raw.startsWith("on:")));
-    const selectors = flags.filter(header => header.raw.startsWith("on:"));
-    const family = selectors.length === 1 ? native_event_family(AUTHORED_EVENT_NAMES.get(selectors[0]!.raw)) : undefined;
-    const flagHeaders = new Set(flags);
+    const selectors = this.headers.filter(header => !header.outcome
+      && (header.valued ? header.raw === "on" : header.raw.startsWith("on:")));
+    const family = selectors.length === 1 && !selectors[0]!.valued
+      ? authored_event_selector(selectors[0]!.raw)?.family : undefined;
+    const flagHeaders = new Set([...flags, ...selectors]);
     const arguments_ = this.headers.filter(header => !header.outcome && header.argument !== undefined && !flagHeaders.has(header)
       && (header.valued || event_destination_domain(header.raw) === undefined));
     const cursor = this.cursor;
@@ -188,7 +192,7 @@ export class EventAuthoringObserver {
       } else {
         const item = this.headers.find(header => header.start <= cursor && cursor <= header.end);
         const gap = this.headerGaps.find(gap => gap.start <= cursor && cursor <= gap.end);
-        const completedItem = item === undefined || AUTHORED_EVENT_FLAGS.has(item.raw) || AUTHORED_EVENT_NAMES.has(item.raw);
+        const completedItem = item === undefined || AUTHORED_EVENT_FLAGS.has(item.raw) || authored_event_selector(item.raw) !== undefined;
         const bare = item ?? this.headers.find(header => header.end === gap?.start);
         if (bare !== undefined && !bare.valued && event_destination_domain(bare.raw) !== undefined) {
           slot = { kind: "header", range: bare, item: bare, outcome: bare.outcome };
@@ -222,7 +226,7 @@ export class EventAuthoringObserver {
       }
     }
     const timing = this.headers.filter(header => !header.outcome && header.valued && (header.raw === "debounce" || header.raw === "throttle"));
-    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, arguments: arguments_, timing, family, slot,
+    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, timing, family, slot,
       ...(this.primaryActionDomain !== undefined ? { primaryActionDomain: this.primaryActionDomain } : {}),
       dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }
