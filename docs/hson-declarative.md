@@ -325,17 +325,27 @@ Standard Events use a canonical colon-separated selector. After each colon the e
 
 | Selector family | Lookup examples |
 |---|---|
-| `on:click` | `^{click.clientX}`, `^{click.clientY}`, `^{click.detail}` |
+| `on:click`, `on:click:aux`, `on:click:double` | `^{click.clientX}`, `^{click.clientY}`, `^{click.detail}` |
 | `on:animation:start/end/iteration/cancel` | `^{animation.name}`, `^{animation.elapsedTime}`, `^{animation.pseudoElement}` |
 | `on:transition:run/start/end/cancel` | `^{transition.propertyName}`, `^{transition.elapsedTime}`, `^{transition.pseudoElement}` |
 | `on:pointer:down/move/up/cancel` | `^{pointer.clientX}`, `^{pointer.pointerId}` |
-| `on:key:down/up` | `^{key.key}`, `^{key.code}` |
-| `on:input` | `^{input.target.value}` |
+| `on:mouse:move`, `on:wheel`, `on:touch:start` | `^{mouse.clientX}`, `^{wheel.deltaMode}`, `^{touch.touches.length}` |
+| `on:key:down/up`, `on:composition:update` | `^{key.key}`, `^{key.code}`, `^{composition.data}` |
+| `on:focus:gain/loss/in/out` | `^{focus.target.id}`, `^{focus.currentTarget.id}`, `^{focus.relatedTarget.id}`, `^{focus.detail}` |
+| `on:selection:control:change`, `on:selection:document:change` | `^{selection.target.selectionEnd}` for a text control, `^{selection.target.readyState}` for a Document |
+| `on:drag:drop`, `on:clipboard:paste` | `^{drag.dataTransfer.dropEffect}`, `^{clipboard.isTrusted}` |
+| `on:media:time:update`, `on:viewport:resize` | `^{media.target.currentTime}`, `^{viewport.currentTarget.innerWidth}` |
+| `on:dom:content:loaded`, `on:page:show`, `on:network:offline` | `^{dom.target.readyState}`, `^{page.persisted}`, `^{network.type}` |
+| `on:input`, `on:input:before` | `^{input.target.value}`, `^{input.inputType}`, `^{input.data}` |
 | `on:change` | `^{change.target.checked}` |
 | `on:submit` | `^{submit.target.id}`, supported submitter paths |
 | `on:formdata` | `^{formdata.target.id}`, approved FormData operations |
 
 Click coordinates are native mouse coordinates in CSS pixels. Keyboard activation can produce zero coordinates. CSS elapsed times are in seconds and pseudo-element names can be empty.
+
+Focus gain and loss can be observed directly or during capture. Focus in and out also bubble. The browser determines `target`, `currentTarget`, and `relatedTarget` at that listener's position, including shadow-tree retargeting. The Element fields of a relationship require an actual Element. A null relationship fails traversal. A nullable scalar such as `value:data=^{input.data}` preserves the browser's null. An absent optional Part operand omits its field. Native accessors and the declared argument type still qualify each read.
+
+Selectors can share a registration name. Control selection and Document selection both use `selectionchange`. Media error, page script error, and resource error all use `error`. Their native occurrence profiles distinguish the target and the fields available. Required Window or Document placements use the subject's realized view or Document by default.
 
 Write `on="deck:ready"` for an application-defined occurrence. The decoded name must be nonempty and keeps exact case, punctuation and whitespace. Quoted `animationend` and bare `on:animationend` are invalid. Use `on:animation:end`. Custom listeners can use literal or lexical arguments. An immediate local Action may read CustomEvent detail through its native Event.
 

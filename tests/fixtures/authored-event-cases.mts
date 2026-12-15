@@ -29,7 +29,9 @@ import { assertCanonicalClosure, assertCanonicalSerializedClosure, TransformOrac
 import type { HsonNode } from "../../src/core/types.ts";
 import type { LocusProjectionAuthorizer } from "../../src/types/locus.types.ts";
 import { parse_authored_event } from "../../src/internal/authored-events.ts";
-import { read_event_argument_plan } from "../../src/internal/event-argument-plan.ts";
+import { authored_event_selectors } from "../../src/internal/authored-event-selectors.ts";
+import { native_event_paths, native_event_root, native_event_scalar_qualifier, read_event_argument_plan } from "../../src/internal/event-argument-plan.ts";
+import { native_origin_rule } from "../../src/internal/native-event-profiles.ts";
 
 const advance = "<hson:event once stopProp document capture passive preventDefault stopImmediateProp on:click step:num=\"3\" {host:ADVANCE_SLIDE}>";
 const literal = { document: Hson.document`<button hson:part event:advance id="literal" "Next"/>`,
@@ -612,12 +614,12 @@ async function native_event_cases() {
     control: { ...control, document, events: { move: action } },
   } } });
   const button = '<button hson:part event:move/>';
-  for (const property of ['pointer', 'pointer.pressure', 'pointer.clientX.foo', 'pointer[0]']) {
+  for (const property of ['pointer', 'pointer.twisT', 'pointer.clientX.foo', 'pointer[0]']) {
     assert.throws(() => admit(button, move.replace('pointer.movementX', property)), /Unsupported pointer Event lookup/);
   }
   assert.throws(() => admit(button, move.replace('x:num=', 'x:str=')), /requires a whole :num or :data argument/);
   assert.throws(() => admit(button, '<hson:event on:pointer:move x:str="x ^{pointer.clientX}" {local:MOVE}>'), /requires a whole/);
-  for (const selector of ['on:pointermove', 'on:wheel', 'on:keydown', 'on:key:press']) {
+  for (const selector of ['on:pointermove', 'on:mousewheel', 'on:keydown', 'on:key:press']) {
     assert.throws(() => admit(button, move.replace('on:pointer:move', selector)), /Unsupported Event selector/);
   }
   assert.throws(() => admit(button, move.replace('on:pointer:move', 'on:click')), /native pointer binding requires/);
@@ -702,7 +704,7 @@ async function native_event_cases() {
   assert.deepEqual(install_libraries_snapshot(structuredClone(snapshot)).map.capture(), snapshot);
   const revision = plain.rev;
   for (const [event, source] of [["click", '[["x","num","pointer","clientX"]]'], ["pointermove", '[]'],
-    ["pointermove", '[["x","str","pointer","clientX"]]'], ["pointermove", '[["x","num","pointer","pressure"]]'],
+    ["pointermove", '[["x","str","pointer","clientX"]]'], ["pointermove", '[["x","num","pointer","twisT"]]'],
     ["pointermove", '[["x","num","pointer","clientX"],["x","num",0]]'],
     ["pointermove", '[["bad.name","num","pointer","clientX"]]'],
     ["pointermove", '[["x","num","pointer","clientX"],["y","num","2"]]'],
@@ -1227,6 +1229,36 @@ async function obsolete_action_ingress_cases(): Promise<void> {
 }
 
 function native_selector_cases(): void {
+  const selectors = new Set<string>();
+  for (const { selector, event, family } of authored_event_selectors()) {
+    assert.equal(selectors.has(selector), false, selector);
+    selectors.add(selector);
+    assert.equal(parse_authored_event(`<hson:event ${selector} {local:RUN}>`).listener.event, event);
+    for (const [path, kind] of native_event_paths(family)) {
+      const qualifier = native_event_scalar_qualifier(kind) ?? "data";
+      const root = native_event_root(family);
+      const argument = parse_authored_event(
+        `<hson:event ${selector} value:${qualifier}=^{${root}.${path}} {local:RUN}>`,
+      ).args[0];
+      assert.ok(argument?.operand.kind === "native", `${selector} / ${path}`);
+      const plan = native_origin_rule(family) ? [[family], ["value", qualifier, ...argument.operand.lookup]]
+        : [["value", qualifier, ...argument.operand.lookup]];
+      assert.deepEqual(read_event_argument_plan(event, plan), plan);
+    }
+  }
+  for (const source of [
+    '<hson:event on:focus {local:RUN}>',
+    '<hson:event on:selection:change {local:RUN}>',
+    '<hson:event on:resize {local:RUN}>',
+    '<hson:event on:error {local:RUN}>',
+    '<hson:event on:touch:start x:num=^{touch.touches[0].clientX} {local:RUN}>',
+    '<hson:event on:focus:in data:data=^{focus.relatedTarget} {local:RUN}>',
+    '<hson:event on:selection:control:change value:num=^{selection.target.selectionStart} {local:RUN}>',
+  ]) assert.throws(() => parse_authored_event(source), /Event (selector|lookup)/);
+  assert.throws(() => read_event_argument_plan("selectionchange", [["value", "data", "selection-control", "target", "selectionStart"]]), /canonical event argument plan/);
+  assert.throws(() => read_event_argument_plan("selectionchange", [["selection-document"], ["value", "data", "selection-control", "target", "selectionStart"]]), /canonical event argument plan/);
+  assert.throws(() => read_event_argument_plan("focus", [["value", "str", "focus", "target.id"]]), /canonical event argument plan/);
+  assert.throws(() => read_event_argument_plan("error", [["selection-control"]]), /canonical event argument plan/);
   const css = [
     ["animation", "start", "animationstart"], ["animation", "iteration", "animationiteration"],
     ["animation", "end", "animationend"], ["animation", "cancel", "animationcancel"],

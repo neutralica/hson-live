@@ -57,10 +57,10 @@ export function build_selection_listener(trees: readonly LiveTree[]): ListenerBu
         throw new TypeError("listen.event() cannot combine fluent listener options with an authored declaration.");
       }
       // Resolve every selected action before the first native registration.
-      const { listener, bind } = parse_livetree_authored_event(source);
+      const { listener, bind, matchesOccurrence } = parse_livetree_authored_event(source);
       const prepared = trees.map(tree => ({ tree, ...bind(tree) }));
       return registerGroup(prepared, ({ tree, handler, actionOwner }) =>
-        install_livetree_listener(tree, listener, handler, { actionOwner }));
+        install_livetree_listener(tree, listener, handler, { actionOwner, matchesOccurrence }));
     },
     onCustom: (type, handler) => register(builder => builder.onCustom(type, handler)),
     onCustomDetail: (type, handler) => register(builder => builder.onCustomDetail(type, handler)),

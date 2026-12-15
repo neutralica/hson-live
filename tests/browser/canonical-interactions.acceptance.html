@@ -14,6 +14,7 @@
       bind_locus_http,
       continue_hosted_document,
       checkAuthoredEventTiming,
+      checkStandardEventCoverage,
       checkDocumentEventLifetimes,
       checkDocumentEventRecovery,
       checkReentrantDocumentRegistrationRollback,
@@ -124,6 +125,7 @@
       checkStandaloneNativeLifecycle();
       await checkPointerEvents();
       await checkNativeEventVocabulary();
+      await checkStandardEventCoverage({ graft });
       await checkCssClickAndCustomEvents();
       await checkNativeFormEvents();
       await checkNativeSubmissionEvents();

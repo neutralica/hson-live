@@ -1,10 +1,11 @@
+import { is_native_event_scalar } from "../../internal/native-event-profiles.js";
 import { is_ordered_projected_object, optional_ordered_projected_value_equal, ordered_projected_value_equal,
   type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import type { HsonNode } from "../../core/types.js";
 import { descriptor_id } from "../interactions/interactions.descriptor.js";
 import { informational_document_event, type DocumentOccurrenceSource } from "../../internal/document-occurrences.js";
-import { is_event_argument_value, native_event_scalar_qualifier } from "../../internal/event-argument-plan.js";
+import { is_event_argument_value } from "../../internal/event-argument-plan.js";
 import type { AuthoredPathPart } from "../../internal/maintained-reference.js";
 import type { AuthoredEventArgument } from "../../internal/authored-events.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
@@ -212,7 +213,7 @@ function qualifies(field: AuthoredEventArgument, value: OrderedProjectedValue): 
     if (operand.lookup[2] === "get" && value === null) return true;
     if (operand.lookup[2] === "getAll") return Array.isArray(value) && value.every(item => typeof item === "string");
   }
-  return is_event_argument_value(native_event_scalar_qualifier(operand.valueKind), value);
+  return is_native_event_scalar(operand.valueKind, value);
 }
 
 export function verify_occurrence_data(plan: DataOccurrencePlan | undefined,

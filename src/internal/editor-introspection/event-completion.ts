@@ -6,7 +6,7 @@ import { EVENT_OUTCOME_ROOTS } from "../event-outcomes.js";
 import { event_destination_domain, type EventRange } from "../event-authoring-source.js";
 import {
   EVENT_ARGUMENT_QUALIFIERS, FORMDATA_OPERATIONS, formdata_operation,
-  native_event_class, native_event_paths, native_event_scalar_qualifier,
+  native_event_class, native_event_root, native_event_paths, native_event_scalar_qualifier,
 } from "../event-argument-plan.js";
 import { authored_event_selectors } from "../authored-event-selectors.js";
 import { scan_formdata_operation } from "../event-operation-source.js";
@@ -202,6 +202,7 @@ export function complete_authored_event(source: string, cursor: number, context 
     case "operand": {
       const { operand, reference } = slot;
       const family = operand.outcome ? undefined : observation.family;
+      const root = family === undefined ? undefined : native_event_root(family);
       const qualifier = operand.qualifier;
       const outcomeRoots = EVENT_OUTCOME_ROOTS.filter(root => root !== "result" || operand.outcomePhase === "ok");
       const fits = (kind: Parameters<typeof native_event_scalar_qualifier>[0]) => qualifier === "data" || qualifier === native_event_scalar_qualifier(kind);
@@ -243,9 +244,9 @@ export function complete_authored_event(source: string, cursor: number, context 
           add("%{name}", "%{}" + space, "Incoming Part reference syntax", 2, range, "reference");
           add("^{name}", "^{}" + space, "Local Part reference syntax", 2, range, "reference");
         }
-        if (family !== undefined) {
+        if (family !== undefined && root !== undefined) {
           const paths = [...native_event_paths(family)].some(([, kind]) => fits(kind));
-          if (paths) add(family, `^{${family}.}` + space, `Native ${native_event_class(family)} lookup`, family.length + 3, range, "reference");
+          if (paths) add(root, `^{${root}.}` + space, `Native ${native_event_class(family)} lookup`, root.length + 3, range, "reference");
           if (family === "formdata") {
             for (const method of FORMDATA_OPERATIONS) {
               const operation = formdata_operation(method, "");
@@ -363,28 +364,28 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
       }
       if (parsed === undefined || parsed.end !== value.length) {
-        if (value === "^" && family !== undefined && [...native_event_paths(family)].some(([, kind]) => fits(kind))) {
-          referenceEdit(family, `^{${family}.}`, "Native Event lookup", whole, family.length + 3);
+        if (value === "^" && family !== undefined && root !== undefined && [...native_event_paths(family)].some(([, kind]) => fits(kind))) {
+          referenceEdit(root, `^{${root}.}`, "Native Event lookup", whole, root.length + 3);
         }
         break;
       }
-      if (checkpoint && checkpoint.start === 2 && parsed.namespace === "local" && family !== undefined) {
-        if (/^[A-Za-z]*$/.test(parsed.reference) && family.startsWith(checkpoint.prefix)
+      if (checkpoint && checkpoint.start === 2 && parsed.namespace === "local" && family !== undefined && root !== undefined) {
+        if (/^[A-Za-z]*$/.test(parsed.reference) && root.startsWith(checkpoint.prefix)
           && [...native_event_paths(family)].some(([, kind]) => fits(kind))) {
-          referenceEdit(family, `^{${family}.}`, "Native Event lookup", whole, family.length + 3);
+          referenceEdit(root, `^{${root}.}`, "Native Event lookup", whole, root.length + 3);
         }
         for (const [path, kind] of native_event_paths(family)) {
           if (!fits(kind)) continue;
           const spellings = path.split(".").reduce<string[]>((choices, part) =>
-            choices.flatMap(choice => [choice + "." + part, choice + "[" + JSON.stringify(part) + "]"]), [family]);
+            choices.flatMap(choice => [choice + "." + part, choice + "[" + JSON.stringify(part) + "]"]), [root]);
           const spelling = spellings.find(choice => choice.startsWith(checkpoint.prefix));
           if (spelling !== undefined) {
             const text = "^{" + spelling + (parsed.optional ? "?}" : "}");
-            referenceEdit(family + "." + path, text, `${native_event_class(family)} ${kind === "number" ? "finite number" : kind}`, whole);
+            referenceEdit(root + "." + path, text, `${native_event_class(family)} ${kind === "number" ? "finite number" : kind}`, whole);
           }
         }
       }
-      if (context.partReferences && checkpoint && checkpoint.start === 2 && (parsed.namespace !== "local" || parsed.name !== family)) {
+      if (context.partReferences && checkpoint && checkpoint.start === 2 && (parsed.namespace !== "local" || parsed.name !== root)) {
         if (parsed.name === "") {
           referenceEdit(value[0] + "{name}", value[0] + "{}", "Enter a Part reference source name", whole, 2);
         } else if (at === value.length && !checkpoint.complete) {

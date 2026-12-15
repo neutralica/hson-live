@@ -1,3 +1,4 @@
+import { native_event_root } from "./native-event-profiles.js";
 import { event_outcome_root } from "./event-outcomes.js";
 import { event_argument_references, missing_native_event_binding, type AuthoredEventArgument } from "./authored-events.js";
 import { whole_maintained_reference } from "./maintained-reference.js";
@@ -347,13 +348,15 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
       const conditional = alternatives.length > 1 ? true : undefined;
       const reportedFamilies = new Set<string>();
       for (const candidate of alternatives) {
-        if (typeof candidate === "string" || candidate.family === undefined || reportedFamilies.has(candidate.family)) continue;
-        const local = locals.get(candidate.family);
+        if (typeof candidate === "string" || candidate.family === undefined) continue;
+        const root = native_event_root(candidate.family);
+        if (reportedFamilies.has(root)) continue;
+        const local = locals.get(root);
         if (local === undefined) continue;
-        reportedFamilies.add(candidate.family);
+        reportedFamilies.add(root);
         const operand = candidate.args.find(argument => argument.operand.kind === "native")?.operand;
         const site = operand?.kind === "native" ? operand.site : undefined;
-        issue(node, `Part local ${JSON.stringify(local.name)} conflicts with the native ${candidate.family} binding at this Event attachment. Rename the Part local or its iterator alias.`,
+        issue(node, `Part local ${JSON.stringify(local.name)} conflicts with the native ${root} binding at this Event attachment. Rename the Part local or its iterator alias.`,
           attribute, undefined, site, local);
       }
       const reads = alternatives.map(event => {

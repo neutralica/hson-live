@@ -192,6 +192,17 @@ check("Event selectors complete one colon segment at a time", () => {
   assert.deepEqual(labels("<hson:event on:transition:| {local:RUN}>"), [
     "on:transition:cancel", "on:transition:end", "on:transition:run", "on:transition:start",
   ]);
+  assert.deepEqual(labels("<hson:event on:selection:| {local:RUN}>"), [
+    "on:selection:control:", "on:selection:document:", "on:selection:start",
+  ]);
+  expectEventEdit('<hson:event on:selection:document:change state:str=^{selection.target.read|} {local:RUN}>',
+    "selection.target.readyState", '<hson:event on:selection:document:change state:str=^{selection.target.readyState}| {local:RUN}>', true);
+  expectEventEdit('<hson:event on:focus:in name:str=^{focus.relatedTarget.i|} {local:RUN}>',
+    "focus.relatedTarget.id", '<hson:event on:focus:in name:str=^{focus.relatedTarget.id}| {local:RUN}>', true);
+  expectEventEdit('<hson:event on:selection:control:change end:data=^{selection.target.selectionE|} {local:RUN}>',
+    "selection.target.selectionEnd", '<hson:event on:selection:control:change end:data=^{selection.target.selectionEnd}| {local:RUN}>', true);
+  assert.ok(!labels('<hson:event on:selection:control:change end:num=^{selection.target.selectionE|} {local:RUN}>')
+    .includes("selection.target.selectionEnd"));
   expectEventEdit('<hson:event on:animation:start name:str=^{animation.na|me} {local:RUN}>',
     "animation.name", '<hson:event on:animation:start name:str=^{animation.name}| {local:RUN}>', true);
   expectEventEdit('<hson:event on:click x:num=^{click.cli|entX} {local:RUN}>',
@@ -206,8 +217,12 @@ check("Event header observations exclude occupied tokens on both sides and disti
   const options = labels('<hson:event once | capture document on:click host:str="x" x:num="0" {local:go}>');
   for (const item of ["once", "capture", "document", "window", "on:click", "host:", "local:", "stopPropagation"]) assert.ok(!options.includes(item), item);
   for (const item of ["passive", "preventDefault", "stopProp", "stopImmediateProp", "name:type=value"]) assert.ok(options.includes(item), item);
-  assert.deepEqual(labels('<hson:event on:| {host:go}>').sort(),
-    ['on:animation:', 'on:change', 'on:click', 'on:formdata', 'on:input', 'on:key:', 'on:pointer:', 'on:submit', 'on:transition:']);
+  const selectors = labels('<hson:event on:| {host:go}>');
+  for (const name of ['animation:', 'change', 'click', 'click:', 'focus:', 'formdata', 'input', 'input:', 'key:', 'media:',
+    'network:', 'page:', 'pointer:', 'selection:', 'submit', 'touch:', 'transition:', 'viewport:', 'wheel']) {
+    assert.ok(selectors.includes(`on:${name}`), name);
+  }
+  assert.ok(!selectors.includes("on:focus:gain"));
   assert.ok(!labels('<hson:event on:click | host:str="x">').includes("host:"));
   expectEventEdit('<hson:event on:click host:str="x" |>', 'host:', '<hson:event on:click host:str="x" {host:|}>');
   assert.ok(!labels('<hson:event on:click age:| age:num="0" {local:go}>').includes("age:num"));

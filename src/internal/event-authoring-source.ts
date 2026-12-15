@@ -1,5 +1,5 @@
 import { AUTHORED_EVENT_FLAGS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
-import type { EventArgumentQualifier, NativeEventFamily } from "./event-argument-plan.js";
+import { native_event_root, type EventArgumentQualifier, type NativeEventFamily } from "./event-argument-plan.js";
 import { authored_event_selector } from "./authored-event-selectors.js";
 import { scan_formdata_operation } from "./event-operation-source.js";
 import { part_reference_checkpoint, scan_part_reference, type PartReference } from "./part-placeholder.js";
@@ -217,7 +217,7 @@ export class EventAuthoringObserver {
       }
     }
     for (const operand of this.operands) {
-      const reference = operand.form === "quoted" || operand.form === "bare" ? this.observeReferenceOperand(operand, operand.outcome ? undefined : family) : undefined;
+      const reference = operand.form === "quoted" || operand.form === "bare" ? this.observeReferenceOperand(operand, operand.outcome || family === undefined ? undefined : native_event_root(family)) : undefined;
       if (editable && operand.bounded && operand.start <= cursor && cursor <= operand.end
         && !(cursor === operand.end && (operand.closed
           || slot?.kind === "header" && slot.item === undefined && (reference?.part?.checkpoint?.complete || reference?.operation?.complete
@@ -231,7 +231,7 @@ export class EventAuthoringObserver {
       dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }
 
-  private observeReferenceOperand(operand: Operand, family: NativeEventFamily | undefined): ReferenceSlot | undefined {
+  private observeReferenceOperand(operand: Operand, family: string | undefined): ReferenceSlot | undefined {
     const { start, end, form, closed, qualifier } = operand;
     if (start === end) return undefined;
     const quoted = form === "quoted";

@@ -76,6 +76,7 @@ type RegistrationConfig = Readonly<{
   canInvokeDeferred?: () => boolean;
   canObserve?: () => boolean;
   timing?: InteractionTiming;
+  matchesOccurrence?: (event: Event) => boolean;
 }>;
 
 const TARGET_LISTENER_REG = new WeakMap<EventTarget, Set<() => void>>();
@@ -201,7 +202,7 @@ function addWithOff(
 ): (() => void) | undefined {
   const { actionOwner, canInvoke, canInvokeDeferred, canObserve = canInvoke, isCurrent, onNativeOnce, onRollbackIncomplete } = config;
   const timing = config.timing === undefined ? undefined : make_event_timing(config.timing);
-  const gated = timing !== undefined || canInvoke !== undefined;
+  const gated = timing !== undefined || canInvoke !== undefined || config.matchesOccurrence !== undefined;
   const runtime = is_document_listener_binding(tree) || is_mounted_element(tree) ? tree.runtime : runtime_for_tree(tree);
   const additionalOwner = actionOwner === owner ? undefined : actionOwner;
   const bindingListeners = "kind" in owner ? owner.listeners : undefined;
@@ -277,7 +278,7 @@ function addWithOff(
     // Debounce still admits a newer native occurrence during capture.
     dispatching = once && config.timing?.kind !== "debounce";
     try {
-      if (canInvoke?.() === false) return;
+      if (canInvoke?.() === false || config.matchesOccurrence?.(event) === false) return;
       // Native once is reserved before ordinary user code. Timed listeners
       // consume only after selecting a valid occurrence.
       if (timing === undefined && (!gated || onNativeOnce === undefined)) consumeOnce();
@@ -418,7 +419,7 @@ export function _listeners_debug_hard_reset(): void {
 /** Authored and canonical listeners use the same normalized native registration. @internal */
 export function install_livetree_listener(
   tree: NativeListenerSubject, listener: InteractionListener, handler: ListenerInvocation,
-  { actionOwner, owningListeners, onNativeOnce, isCurrent, canInvoke, canInvokeDeferred, canObserve, onRollbackIncomplete }: {
+  { actionOwner, owningListeners, onNativeOnce, isCurrent, canInvoke, canInvokeDeferred, canObserve, onRollbackIncomplete, matchesOccurrence }: {
     actionOwner?: LifecycleOwner;
     owningListeners?: Set<() => void>;
     onNativeOnce?: () => void;
@@ -427,6 +428,7 @@ export function install_livetree_listener(
     canInvoke?: () => boolean;
     canInvokeDeferred?: () => boolean;
     canObserve?: () => boolean;
+    matchesOccurrence?: (event: Event) => boolean;
   } = {},
 ): ListenerSub {
   assert_listener_subject(tree);
@@ -444,6 +446,7 @@ export function install_livetree_listener(
     canInvoke,
     canInvokeDeferred,
     canObserve,
+    matchesOccurrence,
     timing: listener.timing,
   }, owningListeners);
 }
@@ -476,7 +479,7 @@ function attachListener(
   // Remove its exact registration after invoking, with reentry fenced before the call.
   const options: AddEventListenerOptions = Object.freeze({
     capture: !!config.opts.capture,
-    once: config.canInvoke === undefined && config.timing === undefined && !!config.opts.once,
+    once: config.matchesOccurrence === undefined && config.canInvoke === undefined && config.timing === undefined && !!config.opts.once,
     passive: !!config.opts.passive,
   });
   const offs: Array<() => void> = [];

@@ -13,7 +13,8 @@ import { interpolate_part_string, part_scalar_operand } from "./part-scalar.js";
 import { decode_part_string_sigils } from "./part-scalar-source.js";
 import type { Primitive } from "../core/types.js";
 import { is_event_argument_value, native_event_paths, native_event_scalar_qualifier, read_native_event_lookup,
-  type DeferredEventArgument, type EventArgumentQualifier, type NativeEventFamily } from "./event-argument-plan.js";
+  native_event_root, type DeferredEventArgument, type EventArgumentQualifier, type NativeEventFamily, type NativeEventOperand } from "./event-argument-plan.js";
+import { native_default_target, native_origin_rule } from "./native-event-profiles.js";
 import { event_outcome_root } from "./event-outcomes.js";
 import { scan_formdata_operation } from "./event-operation-source.js";
 
@@ -26,7 +27,7 @@ export type AuthoredEventReference = Readonly<{ reference: PartReference; start:
 type EventOperand =
   | Readonly<{ kind: "literal"; value: OrderedProjectedValue }>
   | Readonly<{ kind: "reference"; site: AuthoredEventReference }>
-  | Readonly<{ kind: "native"; site: AuthoredEventReference }> & NonNullable<ReturnType<typeof read_native_event_lookup>>
+  | Readonly<{ kind: "native"; site: AuthoredEventReference }> & NativeEventOperand
   | Readonly<{ kind: "interpolation"; text: string; sites: readonly AuthoredEventReference[] }>;
 export type AuthoredEventArgument = Readonly<{
   name: string;
@@ -122,7 +123,8 @@ function read_event(source: string, operation: string, allowInformational: boole
     return fail("An authored event requires an Event selector and one braced {host:KEY} or {local:KEY} Action reference.", args[0]?.header ?? start);
   }
   const listener: InteractionListener = { ...DOCUMENT_CLICK_LISTENER, event,
-    target: flags.has("document") ? "document" : flags.has("window") ? "window" : "element",
+    target: flags.has("document") ? "document" : flags.has("window") ? "window"
+      : (family === undefined ? undefined : native_default_target(family)) ?? "element",
     once: flags.has("once"), capture: flags.has("capture"), passive: flags.has("passive"),
     preventDefault: flags.has("preventDefault"), stopPropagation: flags.has("stopProp"),
     stopImmediatePropagation: flags.has("stopImmediateProp"), ...(timing === undefined ? {} : { timing }) };
@@ -169,7 +171,7 @@ function read_event(source: string, operation: string, allowInformational: boole
 export function missing_native_event_binding(reference: PartReference): string | undefined {
   if (ordinaryHostedBuild || reference.namespace !== "local") return undefined;
   const { name } = reference;
-  const selectors = authored_event_selectors().filter(({ family }) => family === name).map(({ selector }) => selector);
+  const selectors = authored_event_selectors().filter(({ family }) => native_event_root(family) === name).map(({ selector }) => selector);
   if (selectors.length === 0) return undefined;
   return `The native ${name} binding requires ${selectors.join(" or ")}.`;
 }
@@ -184,16 +186,17 @@ function bind_event_argument(family: NativeEventFamily | undefined, argument: Au
     return argument;
   }
   if (family === undefined) return argument;
-  const site = event_argument_references(argument).find(({ reference }) => reference.namespace === "local" && reference.name === family);
+  const root = native_event_root(family);
+  const site = event_argument_references(argument).find(({ reference }) => reference.namespace === "local" && reference.name === root);
   if (site === undefined) return argument;
   const native = read_native_event_lookup(family, site.reference.path);
   if (native === undefined) {
-    return fail_event_reference(`Unsupported ${family} Event lookup ${part_reference_text(site.reference)}. Use ${[...native_event_paths(family).keys()].map(name => `${family}.${name}`).join(", ")}.`, site, operation);
+    return fail_event_reference(`Unsupported ${root} Event lookup ${part_reference_text(site.reference)}. Use ${[...native_event_paths(family).keys()].map(name => `${root}.${name}`).join(", ")}.`, site, operation);
   }
   const { valueKind } = native;
   const scalar = native_event_scalar_qualifier(valueKind);
   if (argument.operand.kind !== "reference" || argument.qualifier !== "data" && argument.qualifier !== scalar) {
-    return fail_event_reference(`A ${family} Event lookup supplies a ${valueKind} and requires a whole ${scalar === undefined ? "" : `:${scalar} or `}:data argument.`, site, operation);
+    return fail_event_reference(`A ${root} Event lookup supplies a ${valueKind} and requires a whole ${scalar === undefined ? "" : `:${scalar} or `}:data argument.`, site, operation);
   }
   return { ...argument, operand: { kind: "native", site, ...native } };
 }
@@ -298,10 +301,12 @@ export type AuthoredEventArguments = Readonly<{ data: OrderedProjectedObject | u
 export function authored_event_args(args: readonly AuthoredEventArgument[],
   read: (site: AuthoredEventReference) => OrderedProjectedValue | undefined,
   invalid: (message: string, site: AuthoredEventReference) => never,
-  bound: (length: number) => void): AuthoredEventArguments {
-  if (args.length === 0) return { data: undefined };
-  const fields: DeferredEventArgument[] = [];
-  let deferred = false;
+  bound: (length: number) => void,
+  family?: NativeEventFamily): AuthoredEventArguments {
+  const requiresOrigin = family !== undefined && native_origin_rule(family);
+  if (args.length === 0 && !requiresOrigin) return { data: undefined };
+  const fields: DeferredEventArgument[] = requiresOrigin ? [[family]] : [];
+  let deferred = requiresOrigin;
   for (const { name, qualifier, operand } of args) {
     if (operand.kind === "native") {
       fields.push([name, qualifier, ...operand.lookup]);

@@ -115,13 +115,15 @@ application.GET("/long", long.doc.must("page"));`;
   }
 });
 
-await test("matched hosted receivers deliver native CSS, click and custom Events", { timeout: 45000 }, async () => {
+await test("matched hosted receivers deliver native focus, storage, CSS, click and custom Events", { timeout: 45000 }, async () => {
   const generation = load_installed_hosted_generation();
   const directory = await mkdtemp(join(process.cwd(), ".event-release-test-"));
   const entrySource = securitySource + `import { hsonLiveHost, hsonLiveMap } from "hson-live";
 const locus = hsonLiveMap.locus.create({
   page: { document: '<main <button id="point" "Point"/>/>', access: "shared", events: {
     css: '<hson:event on:animation:end label:str=^{animation.name} {host:NOTE}>',
+    focus: '<hson:event on:focus:gain capture id:str=^{focus.target.id} trusted:bool=^{focus.isTrusted} {host:NOTE}>',
+    storage: '<hson:event on:storage value:data=^{storage.newValue} {host:NOTE}>',
     click: '<hson:event on:click x:num=^{click.clientX} {host:NOTE}>',
     custom: '<hson:event on="Deck:Ready" once {host:NOTE}>',
   } },
@@ -167,14 +169,18 @@ application.POST("/barrier", async () => {
         await until(`document.documentElement.dataset.witness === "${turn}"`, "active receiver follows publication");
         await evaluate(`(() => {
           const b = document.getElementById("point");
+          b.focus();
+          window.dispatchEvent(new StorageEvent("storage", { key: "test", oldValue: "old", newValue: null }));
           b.dispatchEvent(new AnimationEvent("animationend", { bubbles: true, animationName: "CaseCSS" }));
           b.dispatchEvent(new PointerEvent("click", { bubbles: true, clientX: 42 }));
           b.dispatchEvent(new CustomEvent("deck:ready", { bubbles: true }));
           b.dispatchEvent(new CustomEvent("Deck:Ready", { bubbles: true }));
           b.dispatchEvent(new CustomEvent("Deck:Ready", { bubbles: true }));
         })()`);
-        await until(`fetch("/samples").then(r => r.json()).then(samples => samples.length === ${turn * 3})`, "three exact host packets");
-        assert.deepEqual((await fetch(base + "/samples").then(r => r.json())).slice(-3), [{ label: "CaseCSS" }, { x: 42 }, null]);
+        await until(`fetch("/samples").then(r => r.json()).then(samples => samples.length === ${turn * 5})`, "five exact host packets");
+        assert.deepEqual((await fetch(base + "/samples").then(r => r.json())).slice(-5), [
+          { id: "point", trusted: true }, { value: null }, { label: "CaseCSS" }, { x: 42 }, null,
+        ]);
       }
     });
   } finally {

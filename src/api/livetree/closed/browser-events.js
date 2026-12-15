@@ -1,5 +1,5 @@
 import { eventFingerprint } from "../../livemap/closed/events-core.js";
-import {read_event_argument_plan,extract_event_arguments} from "../../../internal/event-argument-plan.js";
+import {read_event_argument_plan,extract_event_arguments,event_argument_origin} from "../../../internal/event-argument-plan.js";
 import {encode_hson_data_internal} from "../../data/hson-data-state.js";
 import { make_event_timing } from "../../../internal/event-timing.js";
 
@@ -66,6 +66,7 @@ export function eventOwner(native,canInvoke,send,metrics,report) {
       if(item.old){item.old.rec=item.rec;continue;}
       const {rec,subject,target,fingerprint}=item, {spec}=rec,l=spec.listener;
       const plan=spec.eventArgs===undefined?undefined:read_event_argument_plan(l.event,rec.operand);
+      const matchesOccurrence = event_argument_origin(plan);
       const timing = l.timing === undefined ? undefined : make_event_timing(l.timing);
       const r={id:spec.id,listener:l,token:rec.token,subject,target,fingerprint,rec,consumed:false,live:true,bound:true,timing};
       let dispatching = false;
@@ -98,6 +99,7 @@ export function eventOwner(native,canInvoke,send,metrics,report) {
         if (dispatching || !mayDispatch()) return;
         dispatching = l.once && l.timing?.kind !== "debounce";
         try {
+          if (matchesOccurrence?.(event) === false) return;
           const occurrence = timing?.begin();
           if (!hasCurrentSubject()) return;
           native.verify();
@@ -107,7 +109,10 @@ export function eventOwner(native,canInvoke,send,metrics,report) {
           if(l.stopImmediatePropagation)event.stopImmediatePropagation();
           if (timing !== undefined && occurrence === undefined) return;
           let payload;
-          try { payload = plan ? encode_hson_data_internal(extract_event_arguments(plan, event)) : spec.payload; }
+          try {
+            const data = plan === undefined ? undefined : extract_event_arguments(plan, event);
+            payload = plan === undefined ? spec.payload : data === undefined ? undefined : encode_hson_data_internal(data);
+          }
           catch (cause) {
             if (timing === undefined && l.once && mayDispatch()) r.consumed = true;
             report(cause);

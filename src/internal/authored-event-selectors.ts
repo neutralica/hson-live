@@ -1,25 +1,99 @@
-import { NATIVE_EVENT_READ_NAMES, type NativeEventFamily } from "./event-argument-plan.js";
+import type { NativeEventFamily } from "./native-event-profiles.js";
 
-export type AuthoredEventSelector = Readonly<{ selector: string; event: string; family?: NativeEventFamily }>;
+export type AuthoredEventSelector = Readonly<{ selector: string; event: string; family: NativeEventFamily }>;
 
-let catalogue: readonly AuthoredEventSelector[] | undefined;
+// A term is the semantic path, followed by its exact registration string when different.
+const vocabulary = {
+  dom: "dom:content:loaded=DOMContentLoaded",
+  media: "media:load:abort=abort media:can:play=canplay media:can:play:through=canplaythrough media:duration:change=durationchange media:emptied=emptied media:ended=ended media:error=error media:loaded:data=loadeddata media:loaded:metadata=loadedmetadata media:load:start=loadstart media:pause=pause media:play=play media:playing=playing media:progress=progress media:rate:change=ratechange media:seeked=seeked media:seeking=seeking media:stalled=stalled media:suspend=suspend media:time:update=timeupdate media:volume:change=volumechange media:waiting=waiting media:waiting:for:key=waitingforkey",
+  print: "print:after=afterprint print:before=beforeprint",
+  animation: "animation:cancel=animationcancel animation:end=animationend animation:iteration=animationiteration animation:start=animationstart",
+  click: "click:aux=auxclick click click:double=dblclick",
+  "before-input": "input:before=beforeinput",
+  match: "match:before=beforematch",
+  toggle: "toggle:before=beforetoggle toggle",
+  unload: "unload:before=beforeunload",
+  focus: "focus:loss=blur focus:gain=focus focus:in=focusin focus:out=focusout",
+  cancel: "cancel",
+  change: "change",
+  close: "close",
+  composition: "composition:end=compositionend composition:start=compositionstart composition:update=compositionupdate",
+  context2d: "context:lost=contextlost context:restored=contextrestored",
+  context: "context:menu=contextmenu",
+  clipboard: "clipboard:copy=copy clipboard:cut=cut clipboard:paste=paste",
+  "media-track": "media:cue:change=cuechange",
+  "device-motion": "device:motion=devicemotion",
+  "device-orientation": "device:orientation=deviceorientation device:orientation:absolute=deviceorientationabsolute",
+  drag: "drag drag:end=dragend drag:enter=dragenter drag:leave=dragleave drag:over=dragover drag:start=dragstart drag:drop=drop",
+  "media-encrypted": "media:encrypted=encrypted",
+  "media-pip": "media:picture:in:picture:enter=enterpictureinpicture media:picture:in:picture:leave=leavepictureinpicture",
+  "page-error": "page:error=error",
+  resource: "resource:error=error resource:load=load",
+  formdata: "formdata",
+  fullscreen: "fullscreen:change=fullscreenchange fullscreen:error=fullscreenerror",
+  gamepad: "gamepad:connected=gamepadconnected gamepad:disconnected=gamepaddisconnected",
+  pointer: "pointer:capture:got=gotpointercapture pointer:capture:lost=lostpointercapture pointer:cancel=pointercancel pointer:down=pointerdown pointer:enter=pointerenter pointer:leave=pointerleave pointer:move=pointermove pointer:out=pointerout pointer:over=pointerover pointer:raw:update=pointerrawupdate pointer:up=pointerup",
+  "history-hash": "history:hash:change=hashchange",
+  input: "input",
+  invalid: "invalid",
+  key: "key:down=keydown key:up=keyup",
+  language: "language:change=languagechange",
+  "page-load": "page:load=load",
+  message: "message message:error=messageerror",
+  mouse: "mouse:down=mousedown mouse:enter=mouseenter mouse:leave=mouseleave mouse:move=mousemove mouse:out=mouseout mouse:over=mouseover mouse:up=mouseup",
+  network: "network:offline=offline network:online=online",
+  page: "page:hide=pagehide page:show=pageshow",
+  "page-reveal": "page:reveal=pagereveal",
+  "page-swap": "page:swap=pageswap",
+  "pointer-lock": "pointer:lock:change=pointerlockchange pointer:lock:error=pointerlockerror",
+  history: "history:pop:state=popstate",
+  ready: "ready:state:change=readystatechange",
+  rejection: "rejection:handled=rejectionhandled rejection:unhandled=unhandledrejection",
+  reset: "reset",
+  "media-video": "media:resize=resize",
+  viewport: "viewport:resize=resize",
+  visibility: "page:resume=resume visibility:change=visibilitychange page:freeze=freeze",
+  scroll: "scroll scroll:end=scrollend",
+  security: "security:policy:violation=securitypolicyviolation",
+  "selection-control": "selection:control:select=select selection:control:change=selectionchange",
+  "selection-document": "selection:document:change=selectionchange",
+  "selection-start": "selection:start=selectstart",
+  slot: "slot:change=slotchange",
+  storage: "storage",
+  submit: "submit",
+  touch: "touch:cancel=touchcancel touch:end=touchend touch:move=touchmove touch:start=touchstart",
+  transition: "transition:cancel=transitioncancel transition:end=transitionend transition:run=transitionrun transition:start=transitionstart",
+  wheel: "wheel",
+  install: "app:installed=appinstalled",
+  command: "command",
+  "scroll-snap": "scroll:snap:change=scrollsnapchange scroll:snap:changing=scrollsnapchanging",
+  webgl: "webgl:context:lost=webglcontextlost webgl:context:restored=webglcontextrestored webgl:context:creation:error=webglcontextcreationerror",
+  "file-cancel": "cancel:file=cancel",
+} as const satisfies Record<NativeEventFamily, string>;
 
-/** Source vocabulary. Rows can share registration strings and select different extraction profiles. */
-export function authored_event_selectors(): readonly AuthoredEventSelector[] {
-  return catalogue ??= entries();
+let catalogue: ReadonlyMap<string, AuthoredEventSelector> | undefined;
+
+function selectors(): ReadonlyMap<string, AuthoredEventSelector> {
+  if (catalogue !== undefined) return catalogue;
+  const rows = new Map<string, AuthoredEventSelector>();
+  for (const family of Object.keys(vocabulary) as NativeEventFamily[]) {
+    for (const term of vocabulary[family].split(" ")) {
+      const [path, event = path] = term.split("=") as [string, string?];
+      const selector = "on:" + path;
+      rows.set(selector, { selector, event, family });
+    }
+  }
+  catalogue = rows;
+  return rows;
 }
 
-function entries(): AuthoredEventSelector[] {
-  const families: readonly NativeEventFamily[] = [
-    "click", "pointer", "key", "input", "change", "submit", "formdata", "animation", "transition",
-  ];
-  return families.flatMap(family => Object.entries(NATIVE_EVENT_READ_NAMES[family]).map(([phase, event]) => ({
-    selector: phase === "" ? `on:${family}` : `on:${family}:${phase}`, event, family,
-  })));
+/** Source vocabulary. Multiple semantic profiles can share a registration string. */
+export function authored_event_selectors(): readonly AuthoredEventSelector[] {
+  return [...selectors().values()];
 }
 
 export function authored_event_selector(selector: string): AuthoredEventSelector | undefined {
-  return authored_event_selectors().find(entry => entry.selector === selector);
+  return selectors().get(selector);
 }
 
 // Exact reviewed native names, including platform spellings outside the current authored subset.

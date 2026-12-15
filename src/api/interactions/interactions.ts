@@ -23,7 +23,7 @@ import {
   type HsonDataValue,
 } from "../data/hson-data.js";
 import { emit_ordered_json } from "../../core/exact-data-codec.js";
-import { extract_event_arguments, read_event_argument_plan } from "../../internal/event-argument-plan.js";
+import { event_argument_origin, extract_event_arguments, read_event_argument_plan } from "../../internal/event-argument-plan.js";
 import { DOCUMENT_OCCURRENCE_KEY } from "../../internal/document-occurrences.js";
 import { observe_event_invocation, type EventOutcomeScope } from "../../internal/event-outcomes.js";
 import { event_outcome_arguments, read_event_outcomes, type EventOutcomePlan } from "../../internal/event-outcome-plan.js";
@@ -505,6 +505,7 @@ function activate_event_bindings(
               ? { ...descriptor.listener, missingTarget: "throw" as const } : descriptor.listener;
             const sub = install_livetree_listener(subject, listener, handler, {
               owningListeners,
+              matchesOccurrence: event_argument_origin(plan),
               isCurrent: () => !state.retired && isCurrent(),
               onNativeOnce: () => { state.consumed = true; },
               onRollbackIncomplete: () => { incompleteRollback = true; },

@@ -132,7 +132,7 @@ Use `str` for strings, `num` for finite numbers, `bool` for booleans, `arr` for 
 
 | Authored selector | Native event | Event-local root |
 | --- | --- | --- |
-| `on:click` | `click` | |
+| `on:click` | `click` | `click` |
 | `on:pointer:down` | `pointerdown` | `pointer` |
 | `on:pointer:move` | `pointermove` | `pointer` |
 | `on:pointer:up` | `pointerup` | `pointer` |
@@ -151,6 +151,8 @@ Use `str` for strings, `num` for finite numbers, `bool` for booleans, `arr` for 
 | `input`, `change` | | `target.tagName`, `target.id`, `target.name`, `target.type`, `target.value` | `target.checked` |
 | `submit` | | `target` and `submitter` followed by the same Element/control properties | `target.checked`, `submitter.checked` where applicable |
 | `formdata` | | `target` followed by the same Element/control properties | `target.checked` where applicable |
+
+The [native Event authoring examples](hson-declarative.md#72-native-environments) show additional families and the fields available on their native interfaces. A canonical Event can carry a qualified profile in its argument plan when a registration name identifies several contracts. The profile still uses the existing listener owner and exact native registration.
 
 Use native lookups as whole argument values. They require the matching native Event class and a value of the expected type, including for references ending in `?`. Pointer movement values come directly from the browser. `button` reports the changed button, `buttons` carries the button-state bitmask, and `pointerId` has the lifetime defined by the browser's pointer model. Release and cancellation dispatch separately. Keyboard `key` reports the logical value and `code` identifies the physical key.
 
