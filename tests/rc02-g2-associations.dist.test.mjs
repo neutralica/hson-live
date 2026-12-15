@@ -1,0 +1,286 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import { brotliCompressSync, gzipSync } from "node:zlib";
+import { build_hosted_bootstrap } from "../scripts/hosted-bootstrap-build.mjs";
+import { withChrome } from "../scripts/pilot/chrome.mjs";
+import { load_installed_hosted_generation } from "../dist/api/livehost/node/livehost.node-hosted-generation.js";
+import { encode_hosted_release, start_node_hosted_release } from "../dist/api/livehost/node/livehost.node-hosted-release.js";
+import { browserLocalBinding } from "../dist/api/livemap/closed/browser-local-binding.js";
+import { openCanonical } from "../dist/api/livemap/closed/canonical-receiver.js";
+import { fromEventCarrier } from "../dist/api/livemap/closed/events-core.js";
+import { internal_livemap_aggregate_authority } from "../dist/api/livemap/livemap.internal.js";
+import { locus_map_internal } from "../dist/internal/governor-maps.js";
+import { projected_value_from_hson_node } from "../dist/core/projected-value-graph.js";
+import { interaction_descriptors_from_root } from "../dist/internal/interaction-partitions.js";
+
+const fixture = new URL("./fixtures/rc02-g2-application.mjs", import.meta.url);
+const executable = new URL("./fixtures/rc02-g2-executable.mjs", import.meta.url);
+const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+const size = bytes => ({ raw: bytes.length, gzip: gzipSync(bytes, {level: 9}).length,
+  brotli: brotliCompressSync(bytes).length, sha256: digest(bytes) });
+const dispatch = (id, type) => `document.getElementById(${JSON.stringify(id)}).dispatchEvent(
+  new Event(${JSON.stringify(type)}, {bubbles:true}))`;
+const itemOrder = "Array.from(document.querySelectorAll('#cards button'), button => button.id)";
+
+function review(locus, receiver, application) {
+  const aggregate = internal_livemap_aggregate_authority(locus_map_internal(locus));
+  const byId = new Map();
+  function visit(node, path = []) {
+    const id = node?.$_attrs?.id;
+    if (id !== undefined) byId.set(id, { path, tag: node.$_tag, id });
+    node?.$_content?.forEach((child, index) => visit(child, [...path, index]));
+  }
+  visit(locus.doc.must("page").root());
+  const descriptors = interaction_descriptors_from_root(projected_value_from_hson_node(aggregate.systemRoot(aggregate.interactionSystem())))
+    .map(fromEventCarrier);
+  const focus = descriptors.filter(spec => spec.kind === "browser" && spec.key === "FOCUS");
+  assert.deepEqual(focus.map(spec => spec.subject.path), ["slot-0", "slot-1"].map(id => byId.get(id).path));
+  assert.equal(descriptors.filter(spec => spec.kind === "locus" && spec.key === "OPEN").length, 4);
+  return { abi: 1, receiver, application, route: "/linked", document: "page",
+    collection: { ...byId.get("preview"), member: [] },
+    outputs: [{ ...byId.get("selection"), kind: "index" }],
+    definitions: [{ name: "FOCUS", version: "v1", capabilities: ["focus"], bindings: focus.map(browserLocalBinding) }],
+  };
+}
+
+async function release(directory) {
+  const { id: receiver, ordinary, economical } = load_installed_hosted_generation();
+  const source = await readFile(fixture);
+  const application = digest(source);
+  const probe = await import(fixture.href);
+  let plan;
+  try { plan = JSON.stringify(review(probe.locus, receiver, application)) + "\n"; }
+  finally { await probe.application.dispose(); }
+  const entry = join(directory, "executable.mjs");
+  await writeFile(entry, await readFile(executable));
+  const { outputFiles: [{ contents }] } = await build_hosted_bootstrap("browser-local", {plan, entry});
+  const execution = { plan: digest(plan), asset: digest(contents) };
+  const routes = [];
+  for (const path of ["/linked", "/closed", "/withheld"]) {
+    const events = path === "/withheld" ? "withheld" : "authorized";
+    const link = path === "/linked" ? { execution } : {};
+    const evidence = JSON.stringify({ format: 1, receiver, application, path, document: "page", events, ...link,
+      ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2 });
+    const evidenceDigest = digest(evidence);
+    await writeFile(join(directory, evidenceDigest + ".json"), evidence);
+    routes.push({ path, document: "page", events, evidence: evidenceDigest, ...link });
+  }
+  const record = encode_hosted_release(receiver, [{ entry: "application.mjs", digest: application,
+    name: "rc02-g2-review-desk", routes }]);
+  const path = join(directory, "release.json");
+  await Promise.all([
+    writeFile(path, record),
+    writeFile(join(directory, "application.mjs"), source),
+    writeFile(join(directory, execution.plan + ".json"), plan),
+    writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), contents),
+  ]);
+  assert.doesNotMatch(Buffer.from(contents).toString(), /authority-only-slot-label/);
+  return { host: await start_node_hosted_release(path, digest(record), {port: 0}),
+    assets: { linked: size(contents), closed: size(economical.bytes), ordinary: size(ordinary.bytes) } };
+}
+
+async function open(browser, origin, path, credential, draft) {
+  browser.events.set("Network.responseReceived", []);
+  browser.events.set("Network.dataReceived", []);
+  await browser.command("Network.enable");
+  await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-hson-witness": credential}});
+  await browser.command("Page.enable");
+  await browser.command("Page.navigate", {url: origin + path});
+  await browser.until("document.querySelector('#draft') && !document.querySelector('[data-hson-ignition]')", path + " continued");
+  if (path !== "/general") await browser.until("__p14?.phase === 'ready'", path + " ready");
+  await browser.evaluate(`document.querySelector('#draft').value = ${JSON.stringify(draft)};
+    globalThis.firstSlot = document.querySelector('#slot-0');
+    globalThis.amberCard = document.querySelector('#item-amber'); true`);
+  assert.equal(await browser.evaluate("document.body.innerHTML.includes('authority-only-slot-label')"), false);
+}
+
+function ignition(html) {
+  const match = html.match(/data-hson-ignition="([a-zA-Z0-9_-]+)"/);
+  assert.ok(match);
+  return JSON.parse(Buffer.from(match[1], "base64url"));
+}
+
+async function captureClosedUpdates(browser) {
+  const response = browser.events.get("Network.responseReceived").find(({response}) => response.mimeType === "application/x-ndjson");
+  assert.ok(response, "live NDJSON stream");
+  const {requestId} = response;
+  const {bufferedData} = await browser.command("Network.streamResourceContent", {requestId});
+  return () => {
+    const chunks = [bufferedData, ...browser.events.get("Network.dataReceived")
+      .filter(event => event.requestId === requestId && event.data).map(event => event.data)];
+    const text = Buffer.concat(chunks.map(chunk => Buffer.from(chunk, "base64"))).toString();
+    assert.doesNotMatch(text, /authority-only-slot-label/);
+    return text.trim().split("\n").map(line => JSON.parse(line));
+  };
+}
+
+test("review desk keeps a fixed slot and follows a disclosed item using the same hosted Action", {timeout: 90_000}, async t => {
+  const directory = await mkdtemp(join(process.cwd(), ".rc02-g2-release-"));
+  const reviewer = randomUUID(), harness = randomUUID();
+  const priorEnv = process.env;
+  process.env = {...priorEnv, HSON_RC02_G2_REVIEWER: reviewer, HSON_RC02_G2_HARNESS: harness};
+  t.after(() => { process.env = priorEnv; });
+  let host;
+  try {
+    const review = await release(directory);
+    host = review.host;
+    const origin = host.httpUrl;
+    const headers = {"x-hson-witness": harness};
+    assert.equal((await fetch(origin + "/observed", {headers: {"x-hson-witness": "reviewer"}})).status, 403);
+    assert.equal((await fetch(origin + "/advance", {method: "POST", headers: {"x-hson-witness": reviewer},
+      body: JSON.stringify("hidden-move")})).status, 403);
+    const observed = async () => (await fetch(origin + "/observed", {headers})).json();
+    const authorityAndProjectionCpuUs = {};
+    const advance = async turn => {
+      const response = await fetch(origin + "/advance", {method: "POST", headers, body: JSON.stringify(turn)});
+      assert.equal(response.status, 204, await response.text());
+      authorityAndProjectionCpuUs[turn] = Number(response.headers.get("x-test-cpu-us"));
+      return (await observed()).revision;
+    };
+    await withChrome(async a => {
+      await open(a, origin, "/linked", reviewer, "visitor-A");
+      assert.equal(await a.evaluate("__p14.metrics.registeredEvents"), 8);
+      await a.evaluate(dispatch("slot-0", "Review:Focus"));
+      assert.equal(await a.evaluate("document.activeElement === firstSlot"), true);
+      await withChrome(async b => {
+        await open(b, origin, "/withheld", "withheld", "visitor-B");
+        assert.equal(await b.evaluate("__p14.metrics.registeredEvents"), 0);
+        const ready = async revision => {
+          await Promise.all([a, b].map(browser => browser.until(`__p14.realizedRev === ${revision}`, "accepted authority turn")));
+        };
+        const streams = await Promise.all([a, b].map(captureClosedUpdates));
+        const initialDocument = b.events.get("Network.responseReceived").find(event => event.type === "Document");
+        const {body: initialHTML} = await b.command("Network.getResponseBody", {requestId: initialDocument.requestId});
+        await a.command("HeapProfiler.startSampling", {samplingInterval: 32768,
+          includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true});
+        const initial = await a.evaluate("({ ...__p14.metrics })");
+        await a.evaluate(dispatch("slot-0", "Review:Pin"));
+        await a.until("__p14.settlements.some(x => x.name === 'PIN' && x.state === 'succeeded')", "consumed slot once");
+        for (const turn of ["hidden-noise", "hidden-move"]) {
+          if (turn === "hidden-move") await a.evaluate(dispatch("slot-0", "click"));
+          await ready(await advance(turn));
+          assert.equal(await a.evaluate("firstSlot === document.querySelector('#slot-0')"), true);
+          assert.equal(await a.evaluate("__p14.metrics.listenerAdds"), initial.listenerAdds);
+          assert.equal(await b.evaluate("__p14.metrics.registeredEvents"), 0);
+        }
+        await a.until("__p14.settlements.filter(x => x.name === 'OPEN').length === 1", "slot invocation after hidden occupancy change");
+        assert.deepEqual((await observed()).calls, [{request: {slot: 0}, itemId: "blue"}]);
+        await a.evaluate(dispatch("slot-0", "Review:Pin"));
+        await ready(await advance("hidden-replace"));
+
+        await a.evaluate(dispatch("item-amber", "click"));
+        await ready(await advance("visible-item-move"));
+        assert.deepEqual(await b.evaluate(itemOrder), ["item-blue", "item-amber"]);
+        assert.equal(await a.evaluate("amberCard === document.querySelector('#item-amber')"), true);
+        await a.until("__p14.settlements.filter(x => x.name === 'OPEN').length === 2", "item invocation after moving its native peer");
+        assert.deepEqual((await observed()).calls.at(-1), {request: {itemId: "amber"}, itemId: "amber"});
+        assert.equal((await observed()).pinned, 1);
+        assert.equal(await a.evaluate("__p14.metrics.listenerAdds"), initial.listenerAdds);
+
+        await a.evaluate(dispatch("item-amber", "click"));
+        await ready(await advance("deny-amber"));
+        await a.until("__p14.settlements.filter(x => x.name === 'OPEN').length === 3", "delayed dispatch reauthorizes target");
+        assert.equal(await a.evaluate("__p14.settlements.at(-1).state"), "rejected");
+        assert.equal((await observed()).calls.length, 2);
+
+        await a.evaluate(dispatch("item-amber", "click"));
+        await ready(await advance("remove-amber"));
+        await ready(await advance("visible-suffix"));
+        assert.equal(await a.evaluate("!amberCard.isConnected && firstSlot.isConnected"), true);
+        assert.equal(await a.evaluate("__p14.metrics.registeredEvents"), 7);
+        assert.equal(await b.evaluate("__p14.metrics.registeredEvents"), 0);
+        assert.deepEqual(await Promise.all([a, b].map(browser => browser.evaluate("document.querySelector('#draft').value"))),
+          ["visitor-A", "visitor-B"]);
+        const metrics = await a.evaluate("({ ...__p14.metrics })");
+        const {profile} = await a.command("HeapProfiler.stopSampling");
+        const wireBytes = streams.map(read => {
+          const updates = read().filter(record => record.type === "closed-update");
+          assert.equal(updates.length, 7);
+          const privateFrames = updates.slice(0, 3).map(update => JSON.parse(update.frame));
+          assert.ok(privateFrames.every(([kind]) => kind === 2));
+          // Compare the same projection and opening. The predecessor revision
+          // is the only legitimate difference among these private turns.
+          assert.deepEqual(privateFrames.map(([kind, position, , seal]) => [kind, position, seal]),
+            Array.from({length: 3}, () => [privateFrames[0][0], privateFrames[0][1], privateFrames[0][3]]));
+          return updates.map(update => Buffer.byteLength(update.frame));
+        });
+        const {cut, grant, opening} = ignition(initialHTML);
+        const replay = openCanonical(cut, grant, opening);
+        const stream = streams[1]();
+        const plan = stream.find(record => record.type === "recovery-plan");
+        if (plan.outcome === "current") replay.confirm({id: plan.id, sequence: plan.projectionSequence ?? 0});
+        else {
+          const recovered = stream.find(record => record.type === "closed-cut");
+          replay.installCut(recovered.cut, recovered.grant, {id: plan.id, sequence: plan.projectionSequence ?? 0},
+            undefined, {profile: "compact"});
+        }
+        for (const [index, {frame}] of stream.filter(record => record.type === "closed-update").entries()) {
+          const before = replay.read();
+          if (index === 3) {
+            const corrupt = JSON.parse(frame);
+            corrupt[6] = before.seal;
+            assert.throws(() => replay.prepare(JSON.stringify(corrupt)), /wrong combined successor/);
+            assert.equal(replay.read(), before);
+          }
+          const stale = replay.prepare(frame);
+          replay.prepare(frame).install();
+          assert.throws(() => stale.install(), /obsolete binding or predecessor/);
+        }
+        const fresh = ignition(await (await fetch(origin + "/withheld", {headers: {"x-hson-witness": "withheld"}})).text());
+        const freshReplay = openCanonical(fresh.cut, fresh.grant, fresh.opening);
+        assert.equal(freshReplay.read().seal, replay.read().seal);
+        assert.equal(freshReplay.read().events.records.length, 0);
+        freshReplay.withdraw();
+        replay.withdraw();
+        t.diagnostic(JSON.stringify({assets: review.assets, authorityAndProjectionCpuUs, wireBytes,
+          semanticMs: metrics.semanticMs, nativeMs: metrics.nativeMs, nativeAllocations: metrics.nativeAllocations,
+          heapSampleBytes: profile.samples.reduce((total, sample) => total + sample.size, 0),
+          listeners: [metrics.listenerAdds, metrics.listenerRemoves], cuts: metrics.cuts, updates: metrics.updates}));
+        const revision = await a.evaluate("__p14.realizedRev");
+        await open(b, origin, "/closed", reviewer, "fresh");
+        assert.equal(await b.evaluate("__p14.realizedRev"), revision);
+        assert.equal(await b.evaluate("__p14.metrics.registeredEvents"), 5);
+        assert.equal(await b.evaluate("document.querySelector('#version').title"), "published");
+        await a.evaluate("new Promise(resolve => setTimeout(resolve, 775))");
+        assert.equal(await a.evaluate("__p14.settlements.filter(x => x.name === 'OPEN').length"), 3);
+        const suspend = "dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}))";
+        const resume = "dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))";
+        await a.evaluate(suspend);
+        await advance("withdraw-events");
+        await a.evaluate(resume);
+        await a.until("__p14.phase === 'ready' && __p14.metrics.registeredEvents === 0", "withdrawn Event grant takes effect at recovery");
+        await a.evaluate(dispatch("slot-0", "Review:Pin"));
+        await a.evaluate(suspend);
+        const regrant = await advance("regrant-events");
+        await a.evaluate(resume);
+        await a.until(`__p14.phase === 'ready' && __p14.realizedRev === ${regrant} && __p14.metrics.registeredEvents === 7`,
+          "regrant opens fresh native lifetimes after the gap");
+        await a.evaluate(dispatch("slot-0", "Review:Pin"));
+        await a.until("__p14.settlements.filter(x => x.name === 'PIN').length === 2", "new grant gets its own once state");
+        assert.equal((await observed()).pinned, 2);
+        await a.evaluate("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })); true");
+        assert.equal(await a.evaluate("__p14.metrics.registeredEvents"), 0);
+      });
+    });
+    await withChrome(async browser => {
+      await open(browser, origin, "/general", reviewer, "ordinary");
+      assert.deepEqual(await browser.evaluate(itemOrder), ["item-blue"]);
+      await browser.evaluate(dispatch("item-blue", "click"));
+      await advance("visible-general");
+      await browser.until("document.querySelector('#version').title === 'ordinary live'", "ordinary live successor");
+      assert.equal(await browser.evaluate("firstSlot === document.querySelector('#slot-0')"), true);
+      const deadline = performance.now() + 5000;
+      while ((await observed()).calls.length < 3) {
+        assert.ok(performance.now() < deadline, "ordinary receiver dispatched the authored target");
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      assert.deepEqual((await observed()).calls.at(-1), {request: {itemId: "blue"}, itemId: "blue"});
+    });
+  } finally {
+    try { await host?.dispose(); }
+    finally { await rm(directory, {recursive: true, force: true}); }
+  }
+});
