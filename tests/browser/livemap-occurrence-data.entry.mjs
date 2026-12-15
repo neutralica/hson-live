@@ -38,10 +38,16 @@ const emit=(x,y)=>window.dispatchEvent(new PointerEvent("pointermove",{clientX:x
 const shown=()=>Array.from(document.querySelectorAll("output"),n=>n.textContent);
 const flat=()=>({pos:{hson:point},page:{document:"<main/>",events:{move:immediate}}});
 
-function display(region) {
+function display(mode) {
+  const views={
+    flat:'<output hson:part "x: ?{pos «x»} y: ?{pos «y»}"/>',
+    nested:readout,
+    pair:'<output hson:part <span part:optional "x: ?{pos «x»}"/> <span " y: ?{pos «y»}"/>/>',
+    iterated:'<output hson:part data:items=?{pos «items»} <span for:item=^{items} "x: ?{pos «x»} y: ?{pos «y»}"/>/>',
+  };
   const map=hsonLiveMap.create({
-    pos:{hson:"<x 0 y 0>"},
-    ui:{parts:{xy:{document:region?readout:'<output hson:part "x: ?{pos «x»} y: ?{pos «y»}"/>'}}},
+    pos:mode==="iterated"?{json:{x:0,y:0,items:[1]}}:{hson:"<x 0 y 0>"},
+    ui:{parts:{xy:{document:views[mode]}}},
     page:{document:'<main <hson-part at=ui/xy/> <input value="initial"/> <p "other"/>/>',
       events:{move:immediate.slice(0,-1)+" {local:TRACK}>"}}
   });
@@ -51,22 +57,31 @@ function display(region) {
 }
 
 export async function displayCorrespondence() {
-  for (const region of [false,true]) {
-    const {map,tree,main,p,output}=display(region), runtime=runtime_for_tree(tree);
-    const input=main.querySelector("input"), text=output.querySelector("span")?.firstChild??output.firstChild;
+  for (const mode of ["flat","nested","pair","iterated"]) {
+    // Two scalar members can change one or two fixed carriers. A use in
+    // an iterator still requires the full replacement and its fault path.
+    const replace=mode==="iterated";
+    const {map,tree,main,p,output}=display(mode), runtime=runtime_for_tree(tree);
+    const input=main.querySelector("input");
+    const texts=element=>mode==="flat"?[element.firstChild]:Array.from(element.children,n=>n.firstChild);
+    const initial=texts(output);
+    check(initial.length===(mode==="pair"?2:1),"carrier count "+mode);
     const handle=tree.find.must.byTag("output"), token=attached_subject_for_tree(handle);
     const paragraph=tree.find.must.byTag("p"), quid=paragraph.quid, first=handle.quid;
-    const old=get_node_for_dom(text), peer=get_node_for_dom(p);
+    const retired=[], peer=get_node_for_dom(p);
     try {
       input.value="draft";input.focus();input.setSelectionRange(1,4,"backward");
       for(let x=1;x<=25;x++) {
+        for (const node of texts(main.querySelector("output"))) retired.push(get_node_for_dom(node));
         emit(x,x+35);
         check(map.rev===x && tree.realization.realizedRevision===x && tree.realization.status==="active","publication");
         const live=main.querySelector("output");
-        check(live.textContent==="x: "+x+" y: "+(x+35) && (live!==output)===region && text.isConnected!==region,"display continuity");
-        check(token.retired()===region && !get_dom_for_node(old) && !runtime_for_node(old)
-          && !is_receiving_document_subject(old),"retired carrier or handle");
-        check(region?!runtime.quidToNode.has(first):runtime.quidToNode.get(first)===get_node_for_dom(live),"output identity");
+        const current=texts(live);
+        check(live.textContent==="x: "+x+" y: "+(x+35) && (live!==output)===replace
+          && current.length===initial.length && initial.every((n,i)=>n.isConnected!==replace && (current[i]!==n)===replace),"display continuity "+mode);
+        check(token.retired()===replace && retired.every(old=>old && !get_dom_for_node(old) && !runtime_for_node(old)
+          && !is_receiving_document_subject(old)),"retired carrier or handle "+mode);
+        check(replace?!runtime.quidToNode.has(first):runtime.quidToNode.get(first)===get_node_for_dom(live),"output identity");
         check(get_node_for_dom(p)===peer && paragraph.dom.must.el()===p && runtime.quidToNode.get(quid)===peer
           && runtime.nodeToQuid.get(peer)===quid,"unrelated QUID and routing");
         const walk=node=>{
@@ -94,7 +109,7 @@ export async function displayCorrespondence() {
     check(!main.isConnected && !runtime_for_node(peer) && !get_node_for_dom(p) && !runtime.quidToNode.has(quid),"disposal");
 
     for (const fault of ["reenter","silent","drift","after","dispose"]) {
-      const {map,tree,main,p,output}=display(region);
+      const {map,tree,main,p,output}=display(mode);
       const old=get_node_for_dom(main);
       let called=false;
       const intervene=()=>{
@@ -108,14 +123,14 @@ export async function displayCorrespondence() {
           if(!called && get_node_for_dom(main)!==old){intervene();this.setAttribute("extra","");}
           return Element.prototype.getAttributeNames.call(this);
         };
-      } else if(region){
+      } else if(replace){
         main.replaceChild=function(fresh,prior){
           intervene();
           return fault==="silent"?prior:Node.prototype.replaceChild.call(this,fresh,prior);
         };
       } else {
         const value=Object.getOwnPropertyDescriptor(Node.prototype,"nodeValue");
-        Object.defineProperty(output.firstChild,"nodeValue",{...value,set(v){
+        Object.defineProperty(texts(output).at(-1),"nodeValue",{...value,set(v){
           intervene();if(fault!=="silent")value.set.call(this,v);
         }});
       }
@@ -124,7 +139,7 @@ export async function displayCorrespondence() {
         await Promise.resolve();
         const expected=fault==="reenter"?"active":fault==="dispose"?"disposed":"failed";
         check(called && map.rev===1 && tree.realization.status===expected
-          && tree.realization.realizedRevision===(expected==="active"?1:0),"fault "+region+" "+fault);
+          && tree.realization.realizedRevision===(expected==="active"?1:0),"fault "+mode+" "+fault);
         if(expected!=="active"){emit(2,2);check(map.rev===1,"dispatch after "+fault);}
       } finally {tree.disposeAttachment();}
       check(!main.isConnected && !get_node_for_dom(p),"fault cleanup "+fault);
