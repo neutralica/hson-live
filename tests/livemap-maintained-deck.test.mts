@@ -822,6 +822,6 @@ test("a changing hosted list with no continuing rows replaces its nonempty carri
   assert.ok(shell.active && list.active && draft.active);
   assert.match(document.hson(), /New/);
   assert.doesNotMatch(document.hson(), /Old/);
-  assert.deepEqual(commit.operations.flatMap(({ operation }) => operation.domain === "graph" && "op" in operation
+  assert.deepEqual(commit.operations.flatMap(({ operation }) => "op" in operation && operation.domain === "graph"
     ? [operation.op] : []), ["replace-content"]);
 });

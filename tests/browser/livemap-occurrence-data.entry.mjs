@@ -46,10 +46,17 @@ function display(mode) {
     pair:'<output hson:part <span part:optional "x: ?{pos «x»}"/> <span " y: ?{pos «y»}"/>/>',
     iterated:'<output hson:part data:items=?{pos «items»} <span for:item=^{items} "x: ?{pos «x»} y: ?{pos «y»}"/>/>',
   };
+  const fallback=mode==="fallback";
+  const iterated=mode==="iterated" || fallback;
+  const extra=fallback ? '<hson-part at=ui/other/>' : "";
   const map=hsonLiveMap.create({
-    pos:mode==="iterated"?{json:{x:0,y:0,items:[1]}}:{hson:"<x 0 y 0>"},
-    ui:{parts:{xy:{document:views[mode]}}},
-    page:{document:'<main <hson-part at=ui/xy/> <input value="initial"/> <p "other"/>/>',
+    pos:iterated?{json:{x:0,y:0,items:[1]}}:{hson:"<x 0 y 0>"},
+    stable:{json:{text:"constant"}},
+    ui:{parts:{
+      xy:{document:views[fallback?"iterated":mode]},
+      other:{document:'<aside hson:part <span part:optional "?{stable «text»}"/>/>'},
+    }},
+    page:{document:`<main <hson-part at=ui/xy/> <input value="initial"/> <p "other"/> ${extra}/>`,
       events:{move:immediate.slice(0,-1)+" {local:TRACK}>"}}
   });
   map.actions.define("TRACK",(_,args)=>{map.data.pos.at([]).set(args);});
@@ -58,10 +65,10 @@ function display(mode) {
 }
 
 export async function displayCorrespondence() {
-  for (const mode of ["flat","nested","pair","iterated"]) {
-    // Two scalar members can change one or two fixed carriers. A use in
-    // an iterator still requires the full replacement and its fault path.
-    const replace=mode==="iterated";
+  for (const mode of ["flat","nested","pair","iterated","fallback"]) {
+    // The multiple-owner case still exercises replacement and its native
+    // fault path. With one owner the undisturbed iterator ordinal continues.
+    const replace=mode==="fallback";
     const {map,tree,main,p,output}=display(mode), runtime=runtime_for_tree(tree);
     const input=main.querySelector("input");
     const texts=element=>mode==="flat"?[element.firstChild]:Array.from(element.children,n=>n.firstChild);
@@ -88,7 +95,7 @@ export async function displayCorrespondence() {
         const walk=node=>{
           const subject=get_node_for_dom(node);
           check(subject && get_dom_for_node(subject)===node && runtime_for_node(subject)===runtime
-            && is_receiving_document_subject(subject),"current correspondence");
+            && is_receiving_document_subject(subject),"current correspondence "+mode+" "+node.nodeName+" "+node.textContent);
           node.childNodes.forEach(walk);
         };
         walk(tree.dom.must.el());
