@@ -103,6 +103,7 @@ export function browserMaintained(program, metrics, selections) {
   }
 
   return {
+    observed(index) { return display?.sample.results[index]; },
     query(index) {
       const value = display?.sample.results[index];
       return value === undefined ? undefined : hson_data_from_value(value);

@@ -125,6 +125,8 @@ export function nativeOwner(dom,m) {
   const mount=dom.documentElement;
   let model,pending,qualifying,labelsIssued=0,masked=false,withdrawalMask;
   const unresolved = new Map();
+/* browser-observation:start */  let presentationIds;
+/* browser-observation:end */
   function ownsMount(){return dom.documentElement===mount && mount.isConnected && mount.parentNode===dom
     && get_node_for_dom(mount)===undefined;}
   function make(state,old,steps,adopting,staticReuse=false) {
@@ -211,6 +213,21 @@ export function nativeOwner(dom,m) {
         byPath.set(coordinate,entry);
       }
       const prior=old?.peers.get(peer);
+/* browser-observation:start */      if (coordinate && p.kind === "element" && presentationIds?.has(p.attrs.find(attr => attr.name === "id")?.value)) {
+        const enclosing = [];
+        const lives = state.doc.occurrenceLives;
+        if (lives?.size) for (let size = 0; size <= path.length; size++) {
+          const life = lives.get(key(path.slice(0, size)));
+          if (life !== undefined) enclosing.push(life);
+        }
+        const predecessor = from.get(coordinate);
+        // RC can borrow a physical peer across replacement of its enclosing Part.
+        const continuing = predecessor?.peer === peer && predecessor.enclosing?.length === enclosing.length
+          && enclosing.every((life, index) => life === predecessor.enclosing[index]);
+        entry.enclosing = enclosing;
+        entry.continuity = continuing ? predecessor.continuity : Symbol();
+      }
+/* browser-observation:end */
       if(p.children)entry.children=p.children.map((c,i)=>build(c,entry,i,prior?.children[i],
         adopting?target(peer,p).childNodes[i]:undefined));
       return entry;
@@ -342,7 +359,25 @@ export function nativeOwner(dom,m) {
         throw effects.compensate(cause);
       }
     },
-    at(path){return (qualifying ?? model)?.byPath.get(key(path))?.peer;},
+/* browser-observation:start */    observeRoles(ids) { presentationIds = new Set(ids); },
+    presentation(role) {
+      let found;
+      for (const entry of model?.byPath.values() ?? []) {
+        const {plan} = entry;
+        if (plan.kind !== "element" || !plan.attrs.some(attr => attr.name === "id" && attr.value === role.id)) continue;
+        if (found) return undefined; // Ambiguous authored role, irrespective of native kind.
+        found = entry;
+      }
+      if (!found?.continuity || !found.peer.isConnected || found.peer.ownerDocument !== dom || found.plan.namespace !== role.namespace || found.plan.localName !== role.tag) return undefined;
+      const text = found.children.length === 1 && found.children[0].plan.kind === "text" ? found.children[0].plan.value : undefined;
+      if (role.value === "text" && (text === undefined || localEditable(found.plan))) return undefined;
+      return {identity: found.continuity, peer: found.peer, value: role.value === "text" ? text : undefined};
+    },
+    continues({peer, identity}) { return peer.isConnected && peer.ownerDocument === dom && model?.peers.get(peer)?.continuity === identity; },
+    renewPresentationLineage() {
+      for (const entry of model?.byPath.values() ?? []) if (entry.continuity) entry.continuity = Symbol();
+    },
+/* browser-observation:end */    at(path){return (qualifying ?? model)?.byPath.get(key(path))?.peer;},
     get size(){return model?.peers.size??0;},
     withdraw(reveal){
       if(!ownsMount())throw Error("lost Document withdrawal custody");

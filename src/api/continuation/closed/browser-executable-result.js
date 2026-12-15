@@ -1,6 +1,8 @@
 import { hson_data_from_value } from "../../data/hson-data.js";
 import { ordered_projected_object, optional_ordered_projected_value_equal } from "../../../core/ordered-projected-value.js";
 
+import { invocationDiagnostic, settleInvocation } from "./browser-invocation.js";
+
 const now = performance.now.bind(performance);
 
 // One running invocation and one coalesced demand for the attachment's
@@ -20,7 +22,7 @@ export function browserExecutableResult(spec, {resolve, ready, current, prepare,
     const {slot, abort, proposal, native} = active;
     active = undefined;
     slot.publish = undefined;
-    slot.diagnostic = undefined;
+    slot.report = undefined;
     slot.finish = finishLane;
     metrics.resultRevocations++;
     queueMicrotask(() => {
@@ -84,7 +86,7 @@ export function browserExecutableResult(spec, {resolve, ready, current, prepare,
       return;
     }
     const abort = new AbortController();
-    const slot = {diagnostic: safeReport};
+    const slot = {report: safeReport};
     const attempt = {slot, abort, next: 1, proposal: "none", native: "none"};
     active = attempt;
     running = slot;
@@ -145,10 +147,10 @@ function invoke(resolve, spec, args, signal, slot, metrics) {
   const started = now();
   let pending = false;
   const context = publicationContext(signal, slot, spec.mode === "producer");
-  const result = resolve.invoke(args, {context, onPending() { pending = true; }, onFailure: resultDiagnostic(slot)});
+  const result = resolve.invoke(args, {context, onPending() { pending = true; }, onFailure: invocationDiagnostic(slot)});
   if (!pending) slot.publish = undefined;
   metrics.localInvocationMs += now() - started;
-  settle(result, slot);
+  settleInvocation(result, slot);
 }
 
 function publicationContext(signal, slot, producer) {
@@ -159,6 +161,3 @@ function publicationContext(signal, slot, producer) {
     },
   })});
 }
-
-function resultDiagnostic(slot) { return cause => slot.diagnostic?.(cause); }
-function settle(result, slot) { void result.then(outcome => slot.finish?.(outcome)); }

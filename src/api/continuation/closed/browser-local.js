@@ -6,6 +6,8 @@ import { hson_data_value } from "../../data/hson-data-state.js";
 import { browserLocalCollection, browserLocalLabel, browserLocalOutput, matchBrowserLocal } from "../../livemap/closed/browser-local-binding.js";
 import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
 
+import { cancelInvocation, invocationDiagnostic, settleInvocation } from "./browser-invocation.js";
+
 const now = performance.now.bind(performance);
 
 // Escaped contexts and asynchronous settlements hold only a revocable slot.
@@ -26,14 +28,8 @@ function context(slot, binding) {
   });
 }
 
-function diagnostic(slot) { return cause => slot.report?.(cause); }
-
-function settle(result, slot) {
-  void result.then(outcome => slot.finish?.(outcome));
-}
-
 /** The existing closed attachment owns the accepted position and sole native installation. */
-export function provisionBrowserLocal(plan, handlers, maintain, assign) {
+export function provisionBrowserLocal(plan, handlers, maintain, assign, observe) {
   const catalog = [...plan.definitions].sort((a, b) => a.name < b.name ? -1 : 1);
   const definitions = new Map(catalog.map(definition => {
     const handler = handlers[definition.name];
@@ -43,17 +39,23 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign) {
     return [definition.name, { definition, handler }];
   }));
   const qualify = spec => matchBrowserLocal(plan, spec) !== undefined;
-  return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record }) {
+  return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
     const maintained = plan.abi === 2 ? maintain(plan.maintained, metrics, plan.assignment?.inputs) : undefined;
     let data = maintained === undefined ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
     let accepting = false;
     const selection = () => hson_data_value(data).entries[0][1];
     const executor = make_local_actions(source => source.context);
     for (const [name, { definition, handler }] of definitions) {
-      const requiresArgs = plan.assignment?.name === name && plan.assignment.mode !== "return"
+      const requiresArgs = definition.bindings.length === 0 || plan.assignment?.name === name && plan.assignment.mode !== "return"
         || browserLocalArgumentSignature(definition.bindings[0], name, plan.extraction) !== "[]";
       executor.registry.define(name, handler, { args: { required: requiresArgs } });
     }
+
+    const observationOnly = observe !== undefined && catalog.every(definition => definition.bindings.length === 0);
+    const observations = observe?.(plan.observations, {
+      resolve: executor.resolve, native, report, metrics, presentationReady, informationReady,
+    });
+    const sampleInformation = () => observations?.information(index => maintained.observed(index));
 
     const result = assign?.(plan.assignment, {
       resolve: executor.resolve(plan.assignment.name), ready: publicationReady, current, report, record, metrics,
@@ -64,6 +66,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign) {
         finally { metrics.localVerifyMs += now() - start; }
       },
       install(prepared, fence, failed) {
+        sampleInformation();
         localRevision++;
         metrics.localRevision = localRevision;
         if (prepared.unchanged) return;
@@ -74,7 +77,10 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign) {
     });
 
     // No handler, cleanup or native call runs while acceptance changes rights.
-    function revoke(reason) {
+    function revoke(reason, compatibleCut = false) {
+      if (!["settled", "superseded", "authority"].includes(reason)) {
+        observations?.reset(compatibleCut ? "compatible-cut" : reason);
+      }
       if (reason !== "settled" && reason !== "superseded") {
         if (result && reason !== "authority") result.reset(reason);
         if (!result || reason !== "authority") maintained?.invalidate(reason);
@@ -90,7 +96,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign) {
         record(previous.name, { execution: "cancelled", proposal: previous.proposal, native: previous.native, reason });
       }
       const { abort } = previous;
-      queueMicrotask(() => abort.abort(reason));
+      cancelInvocation(abort, reason);
     }
 
     const collection = state => browserLocalCollection(plan, state.doc.root);
@@ -124,18 +130,21 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign) {
     }
     return {
       get accepting() { return accepting || result?.busy === true; },
-      schedule() { result?.schedule(); },
-      get retainsDerivedDisplay() { return maintained !== undefined; },
+      schedule() { result?.schedule(); observations?.schedule(); },
+      presented() { observations?.presented(); },
+      get retainsDerivedDisplay() { return maintained !== undefined && !observationOnly; },
       revoke,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
       advance(steps, cut) { maintained?.advance(steps, cut); },
       display(state, disclosed, fallbackOnly = false) {
-        if (!disclosed) {
+        if (!disclosed && !observationOnly) {
+          observations?.information();
           result?.reset("grant");
           maintained?.invalidate("grant");
           return { state, ready: false };
         }
-        if (maintained && !state.events.records.some(record => qualify(record.spec))) {
+        if (maintained && !observationOnly && !state.events.records.some(record => qualify(record.spec))) {
+          observations?.information();
           result?.reset("grant");
           maintained.invalidate("grant");
           return {state, ready: false};
@@ -145,11 +154,13 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign) {
             && spec.key === plan.assignment.name && qualify(spec));
           const display = maintained ? maintained.present(state, fallbackOnly,
             result && ((sample, lifetime) => result.observe(sample, lifetime, anchors.length === 1 ? anchors[0] : undefined))) : {state: planned(state, selection())};
+          if (!fallbackOnly) sampleInformation();
           return {...display, ready: !fallbackOnly};
         }
         catch (cause) {
           result?.reset("grant");
           if (result) maintained.invalidate("grant");
+          observations?.information();
           report(cause);
           return { state, ready: false, blocked: maintained !== undefined };
         }
@@ -219,6 +230,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign) {
                 if (prepared === undefined) { attempt.proposal = "unchanged"; return; }
                 accepting = true;
                 prepared.accept();
+                sampleInformation();
                 localRevision++;
                 metrics.localRevision = localRevision;
                 attempt.proposal = "mutation-accepted";
@@ -263,10 +275,10 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign) {
         const start = now();
         try {
           let pending = false;
-          const result = resolved.invoke(args, { context: context(slot, binding), onFailure: diagnostic(slot),
+          const result = resolved.invoke(args, { context: context(slot, binding), onFailure: invocationDiagnostic(slot),
             onPending() { pending = true; } });
           if (!pending) slot.active = undefined;
-          settle(result, slot);
+          settleInvocation(result, slot);
         } finally { metrics.localInvocationMs += now() - start; }
       },
     };

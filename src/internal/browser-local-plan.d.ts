@@ -22,6 +22,15 @@ export type BrowserLocalPlan = Envelope & (Readonly<{
   }>[];
 }> | Readonly<{
   abi: 2;
+  observations?: readonly Readonly<{
+    name: string;
+    initial: boolean;
+    previous: boolean;
+    source: Readonly<{ query: number }> | Readonly<{
+      id: string; tag: string; namespace: "html" | "svg"; value: "text" | "none";
+      operation: "frame" | "selection" | "opacity" | "scaleX";
+    }>;
+  }>[];
   assignment?: Readonly<{
     name: string;
     mode: "return" | "current" | "producer";

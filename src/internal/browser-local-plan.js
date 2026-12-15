@@ -41,10 +41,11 @@ const capabilities = new Set(["read", "select", "propose", "focus"]);
 export function browserLocalPlan(input) {
   const maintained = input?.abi === 2;
   const restricted = typeof input === "object" && input !== null && Object.hasOwn(input, "extraction");
+  const observed = maintained && Object.hasOwn(input, "observations");
   const assigned = maintained && Object.hasOwn(input, "assignment");
   const envelope = ["abi", "receiver", "application", "route", "document", "definitions",
     ...(maintained ? ["maintained"] : ["collection", "outputs"]), ...(restricted ? ["extraction"] : []),
-    ...(assigned ? ["assignment"] : [])];
+    ...(assigned ? ["assignment"] : []), ...(observed ? ["observations"] : [])];
   if (!exact(input, envelope)
     || ![1, 2].includes(input.abi) || !digest(input.receiver) || !digest(input.application)
     || typeof input.route !== "string" || !input.route.startsWith("/") || input.route.length > 2048
@@ -60,7 +61,7 @@ export function browserLocalPlan(input) {
     && label(definition.name) && label(definition.version) && Array.isArray(definition.capabilities)
     && definition.capabilities.every(capability => maintained ? ["publish", "focus"].includes(capability) : capabilities.has(capability)) && unique(definition.capabilities)
     && !(definition.capabilities.includes("select") && definition.capabilities.includes("propose"))
-    && Array.isArray(definition.bindings) && definition.bindings.length > 0 && definition.bindings.length <= 64
+    && Array.isArray(definition.bindings) && (observed || definition.bindings.length > 0) && definition.bindings.length <= 64
     && definition.bindings.every(binding => typeof binding === "string" && binding.length <= 16384)
     && unique(definition.bindings)
     && (!maintained || Array.isArray(definition.reads) && definition.reads.length <= 64
@@ -72,7 +73,7 @@ export function browserLocalPlan(input) {
   if (!unique(input.definitions.map(definition => definition.name))) throw new TypeError("Duplicate browser-local definition.");
   for (const definition of input.definitions) {
     const signatures = definition.bindings.map(binding => browserLocalArgumentSignature(binding, definition.name, extraction));
-    if (new Set(signatures).size !== 1) throw new TypeError("Incompatible browser-local argument contracts for " + definition.name);
+    if (new Set(signatures).size > 1) throw new TypeError("Incompatible browser-local argument contracts for " + definition.name);
     if (maintained) {
       for (const row of definition.reads) Object.freeze(row);
       Object.freeze(definition.reads);
@@ -82,9 +83,45 @@ export function browserLocalPlan(input) {
     Object.freeze(definition);
   }
   if (assigned) qualifyAssignment(input, extraction);
+  if (observed) qualifyObservations(input);
   Object.freeze(input.definitions);
   if (restricted) Object.freeze(input.extraction);
   return Object.freeze(input);
+}
+
+function qualifyObservations({observations, definitions, maintained}) {
+  const operations = new Map([
+    ["frame", /^(?:h[1-6]|p|div)$/u],
+    ["selection", /^(?:input|textarea)$/u],
+    ["opacity", /^[a-z][a-z0-9-]{0,63}$/u],
+    ["scaleX", /^[a-z][a-z0-9-]{0,63}$/u],
+  ]);
+  const observationOnly = definitions.filter(definition => definition.bindings.length === 0);
+  if (observationOnly.length === definitions.length && (maintained[2].length || maintained[3].length)) {
+    throw new TypeError("Observations alone cannot install maintained presentation uses.");
+  }
+  if (!Array.isArray(observations) || observations.length === 0 || observations.length > 64
+    || !observations.every(item => {
+      if (!exact(item, ["name", "initial", "previous", "source"]) || typeof item.initial !== "boolean"
+        || typeof item.previous !== "boolean" || !observationOnly.some(definition => definition.name === item.name)) return false;
+      const source = item.source;
+      if (exact(source, ["query"])) return Number.isSafeInteger(source.query) && !Object.is(source.query, -0)
+        && source.query >= 0 && source.query < maintained[1].length;
+      return exact(source, ["id", "tag", "namespace", "value", "operation"])
+        && label(source.id) && typeof source.tag === "string" && typeof source.operation === "string"
+        && operations.get(source.operation)?.test(source.tag)
+        && ["html", "svg"].includes(source.namespace) && ["text", "none"].includes(source.value)
+        && (source.operation !== "frame" || source.value === "text")
+        && (!["frame", "selection"].includes(source.operation) || source.namespace === "html")
+        && item.initial;
+    }) || !unique(observations.map(item => item.name))
+    || !unique(observations.filter(item => !Object.hasOwn(item.source, "query")).map(item => item.source.id))
+    || observationOnly.some(definition => definition.capabilities.length || definition.reads.length
+      || !observations.some(item => item.name === definition.name))) {
+    throw new TypeError("Invalid browser-local observation or presentation role.");
+  }
+  for (const item of observations) { Object.freeze(item.source); Object.freeze(item); }
+  Object.freeze(observations);
 }
 
 function qualifyAssignment(input, extraction) {

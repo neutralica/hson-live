@@ -56,20 +56,47 @@ function stock_closed_profile() {
   // Keep the audited stock asset exact. The selected variant links the same
   // receiver modules with their private integration points enabled.
   const sites = /\/(?:browser-hosted|browser-events|browser-native|canonical-receiver|events-core)\.js$/;
-  const hooks = /\/\* browser-local:start \*\/[\s\S]*?\/\* browser-local:end \*\//gu;
   return {
     name: "stock-closed-profile",
     setup(builder) {
       builder.onLoad({ filter: sites }, async ({ path }) => {
         const source = await readFile(path, "utf8");
-        const contents = source.replace(hooks, "");
-        if (source === contents || contents.includes("/* browser-local:")) {
-          throw new Error("Unmatched browser-local build hook in " + path);
-        }
-        return { contents, loader: "js" };
+        return { contents: stripBrowserLocal(source, path), loader: "js" };
       });
     },
   };
+}
+
+function stripBrowserLocal(source, path) {
+  const contents = source.replace(/\/\* browser-local:start \*\/[\s\S]*?\/\* browser-local:end \*\//gu, "");
+  if (source === contents || contents.includes("/* browser-local:")) {
+    throw new Error("Unmatched browser-local build hook in " + path);
+  }
+  return contents;
+}
+
+// Strip this separately, including for existing configured plans. When both
+// specializations apply they use the same loader (esbuild uses the first result).
+const observationHooks = /\/\* browser-observation:start \*\/[\s\S]*?\/\* browser-observation:end \*\//gu;
+function omit_browser_observation() {
+  return {
+    name: "omit-browser-observation",
+    setup(builder) {
+      builder.onLoad({filter: /\/(?:browser-hosted|browser-native)\.js$/}, async ({path}) => {
+        const contents = stripObservation(await readFile(path, "utf8"), path);
+        if (!builder.initialOptions.stdin) return {contents: stripBrowserLocal(contents, path), loader: "js"};
+        return {contents, loader: "js"};
+      });
+    },
+  };
+}
+
+function stripObservation(source, path) {
+  const contents = source.replace(observationHooks, "");
+  if (source === contents || contents.includes("/* browser-observation:")) {
+    throw new Error("Unmatched browser observation build hook in " + path);
+  }
+  return contents;
 }
 
 function pathInside(directory, file) {
@@ -142,11 +169,12 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
   const ordinary = profile === "ordinary";
   const configured = profile === "browser-local";
   const closed = configured || profile === "closed";
-  let applicationDirectory, linkedEntry, footer, extraction;
+  let applicationDirectory, linkedEntry, footer, extraction, observations;
   if (configured) {
     const { browserLocalPlan } = await import(new URL("../dist/internal/browser-local-plan.js", import.meta.url).href);
     const plan = browserLocalPlan(JSON.parse(deployment.plan));
     extraction = plan.extraction;
+    observations = plan.abi === 2 && plan.observations !== undefined;
     const entry = resolve(deployment.entry);
     applicationDirectory = dirname(entry);
     const planId = createHash("sha256").update(deployment.plan).digest("hex");
@@ -165,8 +193,9 @@ import {openCanonical} from "./dist/api/livemap/closed/canonical-receiver.js";
 import {provisionBrowserLocal} from "./dist/api/continuation/closed/browser-local.js";
 ${plan.abi === 2 ? 'import {browserMaintained} from "./dist/api/continuation/closed/browser-maintained.js";' : ''}
 ${plan.abi === 2 && plan.assignment ? 'import {browserExecutableResult} from "./dist/api/continuation/closed/browser-executable-result.js";' : ''}
+${observations ? 'import {browserObservations} from "./dist/api/continuation/closed/browser-observations.js";' : ''}
 import {${imports}} from ${JSON.stringify(entry)};
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${plan.abi === 2 ? ", browserMaintained" : ""}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ""}));`,
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${plan.abi === 2 ? ", browserMaintained" : ""}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : ""}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }
@@ -179,6 +208,7 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
   }
   const plugins = closed ? [closed_hosted_profile()] : [hosted_receiver_profile(ordinary)];
   if (extraction !== undefined) plugins.push(extraction_profile(extraction));
+  if (closed && !observations) plugins.push(omit_browser_observation());
   if (closed) {
     const { closedSchemaImageProfile } = await import("./closed-schema-images.mjs");
     if (!configured) plugins.push(stock_closed_profile());
