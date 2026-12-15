@@ -33,7 +33,7 @@ function settle(result, slot) {
 }
 
 /** The existing closed attachment owns the accepted position and sole native installation. */
-export function provisionBrowserLocal(plan, handlers, maintain) {
+export function provisionBrowserLocal(plan, handlers, maintain, assign) {
   const catalog = [...plan.definitions].sort((a, b) => a.name < b.name ? -1 : 1);
   const definitions = new Map(catalog.map(definition => {
     const handler = handlers[definition.name];
@@ -43,20 +43,42 @@ export function provisionBrowserLocal(plan, handlers, maintain) {
     return [definition.name, { definition, handler }];
   }));
   const qualify = spec => matchBrowserLocal(plan, spec) !== undefined;
-  return { plan, qualify, attach({ current, ready, publish, native, report, metrics, record }) {
-    const maintained = plan.abi === 2 ? maintain(plan.maintained, metrics) : undefined;
+  return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record }) {
+    const maintained = plan.abi === 2 ? maintain(plan.maintained, metrics, plan.assignment?.inputs) : undefined;
     let data = maintained === undefined ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
     let accepting = false;
     const selection = () => hson_data_value(data).entries[0][1];
     const executor = make_local_actions(source => source.context);
     for (const [name, { definition, handler }] of definitions) {
-      const requiresArgs = browserLocalArgumentSignature(definition.bindings[0], name, plan.extraction) !== "[]";
+      const requiresArgs = plan.assignment?.name === name && plan.assignment.mode !== "return"
+        || browserLocalArgumentSignature(definition.bindings[0], name, plan.extraction) !== "[]";
       executor.registry.define(name, handler, { args: { required: requiresArgs } });
     }
 
+    const result = assign?.(plan.assignment, {
+      resolve: executor.resolve(plan.assignment.name), ready: publicationReady, current, report, record, metrics,
+      prepare: (state, value, contract) => maintained.prepare(state, value, contract),
+      verify() {
+        const start = now();
+        try { native.verify(); }
+        finally { metrics.localVerifyMs += now() - start; }
+      },
+      install(prepared, fence, failed) {
+        localRevision++;
+        metrics.localRevision = localRevision;
+        if (prepared.unchanged) return;
+        const start = now();
+        try { publish(prepared.state, fence, failed, prepared.projection); }
+        finally { metrics.localPublicationMs += now() - start; }
+      },
+    });
+
     // No handler, cleanup or native call runs while acceptance changes rights.
     function revoke(reason) {
-      if (reason !== "settled" && reason !== "superseded") maintained?.invalidate(reason);
+      if (reason !== "settled" && reason !== "superseded") {
+        if (result && reason !== "authority") result.reset(reason);
+        if (!result || reason !== "authority") maintained?.invalidate(reason);
+      }
       const previous = active;
       if (previous === undefined) return;
       active = undefined;
@@ -101,25 +123,33 @@ export function provisionBrowserLocal(plan, handlers, maintain) {
       finally { metrics.localPlanMs += now() - start; }
     }
     return {
-      get accepting() { return accepting; },
+      get accepting() { return accepting || result?.busy === true; },
+      schedule() { result?.schedule(); },
       get retainsDerivedDisplay() { return maintained !== undefined; },
       revoke,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
       advance(steps, cut) { maintained?.advance(steps, cut); },
       display(state, disclosed, fallbackOnly = false) {
         if (!disclosed) {
+          result?.reset("grant");
           maintained?.invalidate("grant");
           return { state, ready: false };
         }
         if (maintained && !state.events.records.some(record => qualify(record.spec))) {
+          result?.reset("grant");
           maintained.invalidate("grant");
           return {state, ready: false};
         }
         try {
-          const display = maintained ? maintained.present(state, fallbackOnly) : {state: planned(state, selection())};
+          const anchors = result && state.events.records.filter(({spec, token}) => token
+            && spec.key === plan.assignment.name && qualify(spec));
+          const display = maintained ? maintained.present(state, fallbackOnly,
+            result && ((sample, lifetime) => result.observe(sample, lifetime, anchors.length === 1 ? anchors[0] : undefined))) : {state: planned(state, selection())};
           return {...display, ready: !fallbackOnly};
         }
         catch (cause) {
+          result?.reset("grant");
+          if (result) maintained.invalidate("grant");
           report(cause);
           return { state, ready: false, blocked: maintained !== undefined };
         }
@@ -128,12 +158,16 @@ export function provisionBrowserLocal(plan, handlers, maintain) {
         const {spec} = rec;
         if (!ready()) return;
         const state = current();
-        const authoritySpec = state?.events.records.find(record => record.spec.id === spec.id)?.spec;
-        const binding = authoritySpec === undefined ? undefined : matchBrowserLocal(plan, authoritySpec);
+        const authorityRecord = state?.events.records.find(record => record.spec.id === spec.id);
+        const binding = authorityRecord === undefined ? undefined : matchBrowserLocal(plan, authorityRecord.spec);
         if (binding === undefined) return;
         const resolved = executor.resolve(spec.key);
         if (!state || !resolved) return;
         const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
+        if (plan.assignment?.name === spec.key) {
+          if (plan.assignment.mode === "return") result.start(args, authorityRecord);
+          return;
+        }
         revoke("superseded");
         const abort = new AbortController(), slot = { signal: abort.signal, report };
         const attempt = { abort, slot, name: spec.key, proposal: "none", native: "none" };

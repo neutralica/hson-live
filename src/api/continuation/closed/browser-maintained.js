@@ -1,6 +1,7 @@
 import { hson_data_from_value } from "../../data/hson-data.js";
 import { is_hson_data_value, hson_data_value } from "../../data/hson-data-state.js";
 import { is_ordered_projected_object, optional_ordered_projected_value_equal } from "../../../core/ordered-projected-value.js";
+import { qualifyExecutableResult } from "../../../internal/executable-result.js";
 import { prepareBrowserQueries } from "../../../internal/browser-maintained-program.js";
 import { maintainedInput, maintainedPresentation } from "../../livemap/closed/browser-local-binding.js";
 import { compare_document_paths } from "../../livemap/livemap.document.path.js";
@@ -34,11 +35,13 @@ function dataCandidate(input) {
   return value;
 }
 
-export function browserMaintained(program, metrics) {
+export function browserMaintained(program, metrics, selections) {
   const [sources, , uses, writes, current] = program;
   const evaluator = prepareBrowserQueries(program);
   const structural = uses.some(use => use[5] === "omit");
-  let data, display, authority, projected;
+  let data, display, authority, projected, selectionLifetime = 0;
+  const selectedRoles = selections?.length ? new Set(
+    [...evaluator.projectedSources(selections.map(([, index]) => index))].map(index => sources[index][0])) : undefined;
   const retired = new Set();
   const roles = sources.map(([site]) => site).concat(uses.map(([site]) => site));
   Object.assign(metrics, {localDataMs: 0, localQueryMs: 0, localQueryReuses: 0, localInvalidationMs: 0, localCompositionMs: 0, localPublicationMs: 0});
@@ -104,15 +107,18 @@ export function browserMaintained(program, metrics) {
       const value = display?.sample.results[index];
       return value === undefined ? undefined : hson_data_from_value(value);
     },
-    prepare(state, input) {
+    prepare(state, input, contract) {
       const candidate = measured("localDataMs", () => input === undefined ? undefined : dataCandidate(input));
-      if (optional_ordered_projected_value_equal(candidate, data)) return undefined;
+      if (contract !== undefined) qualifyExecutableResult(contract, candidate);
+      const equal = optional_ordered_projected_value_equal(candidate, data);
+      if (equal && contract === undefined) return undefined;
       const {sample} = evaluate(state, candidate);
       if (candidate !== undefined && (writes.some(index => sample.failed[index])
         || sample.invalid.some((invalid, index) => invalid && evaluator.dependsOnLocal([sources.length + 1 + index])))) {
         throw new Error("Browser-local Data proposal has an invalid dependent Query.");
       }
       const next = compose(state, sample);
+      if (equal) return undefined;
       const unchanged = next.state === display?.state;
       return {...next, unchanged, accept() { data = candidate; display = {...next, sample}; }};
     },
@@ -120,6 +126,7 @@ export function browserMaintained(program, metrics) {
       measured("localInvalidationMs", () => {
         if (cut) { retired.clear(); return; }
         for (const site of roles) {
+          if (retired.has(site)) continue;
           let path = site[0];
           for (const step of steps ?? []) {
             // Native element lineage can survive a replacement that retires
@@ -128,12 +135,19 @@ export function browserMaintained(program, metrics) {
             if (path === undefined) break;
           }
           if (path === undefined || path.length !== site[0].length
-            || path.some((part, index) => part !== site[0][index])) retired.add(site);
+            || path.some((part, index) => part !== site[0][index])) {
+            retired.add(site);
+            if (selectedRoles?.has(site)) selectionLifetime++;
+          }
         }
       });
     },
-    present(state, fallbackOnly) {
-      const {sample, operands} = evaluate(state, fallbackOnly ? undefined : data);
+    present(state, fallbackOnly, observe) {
+      let {sample, operands} = evaluate(state, fallbackOnly ? undefined : data);
+      if (!fallbackOnly && observe?.(sample, selectionLifetime) && data !== undefined) {
+        data = undefined;
+        sample = measured("localQueryMs", () => evaluator.evaluate(operands, undefined));
+      }
       const next = compose(state, sample, true);
       authority = state;
       projected = operands;

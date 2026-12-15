@@ -2,7 +2,8 @@ import { validate_event_extraction_envelope } from "./event-extraction-capabilit
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { construction_has_only_slots } from "./data-construction.js";
 import { read_event_argument_plan } from "./event-argument-plan.js";
-import { browserMaintainedProgram } from "./browser-maintained-program.js";
+import { declarative_data_qualifier } from "./declarative-data-qualifier.js";
+import { browserMaintainedProgram, prepareBrowserQueries } from "./browser-maintained-program.js";
 
 // Private release ABI. A plan is reviewed with its Application, route and linked code.
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
@@ -40,8 +41,10 @@ const capabilities = new Set(["read", "select", "propose", "focus"]);
 export function browserLocalPlan(input) {
   const maintained = input?.abi === 2;
   const restricted = typeof input === "object" && input !== null && Object.hasOwn(input, "extraction");
+  const assigned = maintained && Object.hasOwn(input, "assignment");
   const envelope = ["abi", "receiver", "application", "route", "document", "definitions",
-    ...(maintained ? ["maintained"] : ["collection", "outputs"]), ...(restricted ? ["extraction"] : [])];
+    ...(maintained ? ["maintained"] : ["collection", "outputs"]), ...(restricted ? ["extraction"] : []),
+    ...(assigned ? ["assignment"] : [])];
   if (!exact(input, envelope)
     || ![1, 2].includes(input.abi) || !digest(input.receiver) || !digest(input.application)
     || typeof input.route !== "string" || !input.route.startsWith("/") || input.route.length > 2048
@@ -78,9 +81,58 @@ export function browserLocalPlan(input) {
     Object.freeze(definition.capabilities);
     Object.freeze(definition);
   }
+  if (assigned) qualifyAssignment(input, extraction);
   Object.freeze(input.definitions);
   if (restricted) Object.freeze(input.extraction);
   return Object.freeze(input);
+}
+
+function qualifyAssignment(input, extraction) {
+  const {assignment, maintained, definitions} = input;
+  const check = (condition, detail) => { if (!condition) throw new TypeError(detail); };
+  check(exact(assignment, ["name", "mode", "inputs", "result"])
+    && ["return", "current", "producer"].includes(assignment.mode),
+  "Invalid executable result assignment.");
+  const {name, mode, inputs, result} = assignment;
+  const definition = definitions.find(definition => definition.name === name);
+  check(definition?.bindings.length === 1 && definition.reads.length === 0
+    && !definitions.some(item => item.capabilities.includes("publish"))
+    && definition.capabilities.length === 0,
+  "Executable result requires one exclusive Data writer and one binding.");
+  const [, normalized] = JSON.parse(definition.bindings[0]);
+  const [, listener] = JSON.parse(normalized);
+  // The assignment observes the governed Event occurrence. Related native
+  // receivers have a separate placement lifetime verified at dispatch.
+  check(["window", "document", "element"].includes(listener[1]),
+    "Executable result assignment requires a Document, Window or element Event target.");
+  const sources = maintained[0].length + 1;
+  const count = maintained[1].length;
+  check(Array.isArray(inputs) && (mode === "return" ? inputs.length === 0
+    : inputs.length > 0 && inputs.length <= 32
+      && browserLocalArgumentSignature(definition.bindings[0], name, extraction) === "[]")
+    && inputs.every(row => Array.isArray(row) && row.length === 2 && label(row[0])
+      && Number.isSafeInteger(row[1]) && row[1] >= 0 && row[1] < count)
+    && unique(inputs.map(row => row[0])),
+  "Invalid executable operand selection.");
+  check(mode === "return" || maintained[4], "Maintained executable output requires current Data.");
+  const evaluator = prepareBrowserQueries(maintained);
+  check(!inputs.some(([, index]) => evaluator.dependsOnLocal([sources + index])),
+    "Executable result dependency cycle.");
+  check(exact(result, ["kind", "fields"]) && declarative_data_qualifier(result.kind)
+    && Array.isArray(result.fields) && result.fields.length <= 64
+    && result.fields.every(row => Array.isArray(row) && row.length === 2 && Array.isArray(row[0])
+      && row[0].length > 0 && row[0].length <= 64
+      && row[0].every(part => typeof part === "string" ? part.length <= 2048
+        : Number.isSafeInteger(part) && part >= 0 && !Object.is(part, -0))
+      && declarative_data_qualifier(row[1]))
+    && unique(result.fields.map(([path]) => key(path))),
+  "Invalid executable snapshot contract.");
+  for (const row of inputs) Object.freeze(row);
+  for (const row of result.fields) { Object.freeze(row[0]); Object.freeze(row); }
+  Object.freeze(inputs);
+  Object.freeze(result.fields);
+  Object.freeze(result);
+  Object.freeze(assignment);
 }
 
 function qualifySelection(input) {

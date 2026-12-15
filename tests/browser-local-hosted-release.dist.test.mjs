@@ -787,3 +787,400 @@ await test("maintained Data and optional Part consequences share the economical 
     await rm(directory, {recursive: true, force: true});
   }
 });
+
+await test("BL04 executable returns, maintained attempts and producers use economical hosted delivery", {timeout: 90000}, async t => {
+  const {compileBrowserMaintained} = await import("../dist/api/locus/closed/compile-browser-maintained.js");
+  const {document_authoring} = await import("../dist/api/livemap/livemap.document.authoring.js");
+  const {validate_part_member} = await import("../dist/api/livemap/livemap.parts.js");
+  const {admit_projected_value} = await import("../dist/core/projected-value-admission.js");
+  const {browserLocalPlan} = await import("../dist/internal/browser-local-plan.js");
+  const source = new URL("./fixtures/bl04-hosted-application.mjs", import.meta.url);
+  const executableSource = new URL("./fixtures/bl04-hosted-executable.mjs", import.meta.url);
+  const specimen = await import(source.href);
+  const directory = await mkdtemp(join(process.cwd(), ".bl04-executable-"));
+  let host;
+  try {
+    const [sourceBytes, executableBytes] = await Promise.all([readFile(source), readFile(executableSource)]);
+    const application = digest(sourceBytes);
+    const generation = load_installed_hosted_generation();
+    const {locus, parts, documentSource, copySource, seed} = specimen;
+    const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));
+    const specs = interaction_descriptors_from_root(projected_value_from_hson_node(
+      authority.systemRoot(authority.interactionSystem()))).map(fromEventCarrier);
+    const composition = document_authoring.compose("page", document_authoring.parse(documentSource),
+      (_, key) => validate_part_member(key, admit_projected_value(parts[key])),
+      ({library, member, path}) => library === "seed" ? seed[path[0]]
+        : member === "seedOptional" ? seed.optional : seed.fallback);
+    const {program, querySlot} = compileBrowserMaintained(composition, {
+      local: "visitor",
+      projectedData: {source: "operand"},
+      projectedText: {fallback: "fallback"},
+      dataCopies: {mirror: copySource},
+      queries: {presentation: {
+        selected: "<hson:query ?{source «selected»}>",
+        title: "<hson:query str:t=?{visitor «title»} ^{t}>",
+        whole: "<hson:query ?{visitor}>",
+        copy: "<hson:query ?{mirror}>",
+        seedOptional: "<hson:query ?{visitor «caption»}>",
+        downstream: "<hson:query num:value=?{visitor «downstream»} ^{value}>",
+      }},
+      fallbacks: {
+        "presentation/title": "?{fallback}",
+        "presentation/seedOptional": "?{source «optional»}",
+      },
+      uses: [
+        {id: "headline", from: "?{mirror «title»}"},
+        {id: "detail", from: "?{presentation/title}"},
+        {id: "optional", from: "?{presentation/seedOptional}", optional: true},
+      ],
+      requiredOnWrite: ["presentation/downstream"],
+    });
+    const slot = name => querySlot("presentation/" + name);
+    const base = {abi: 2, receiver: generation.id, application, document: "page", maintained: program,
+      extraction: ["native-placement"],
+      definitions: ["ASSIGN", "COMPUTE", "READ", "VIEW"].map(name => ({
+        name, version: "v1", capabilities: [],
+        bindings: specs.filter(spec => spec.key === name).map(browserLocalBinding),
+        reads: (name === "READ" ? ["whole", "title", "copy"] : name === "VIEW" ? ["title"] : [])
+          .map(alias => [alias, slot(alias)]),
+      }))};
+    const fields = [[["title"], "str"], [["empty"], "str"], [["number"], "num"], [["flag"], "bool"]];
+    const plan = (mode, input = "selected") => ({
+      ...base, route: "/" + mode, maintained: mode === "return" ? program : program.with(4, true),
+      assignment: {
+        name: mode === "return" ? "ASSIGN" : "COMPUTE",
+        mode,
+        inputs: mode === "return" ? [] : [["selected", slot(input)]],
+        result: {kind: "obj", fields},
+      },
+    });
+    assert.throws(() => browserLocalPlan(structuredClone({...plan("return"), extraction: []})), /native-placement/);
+    const relatedWriter = base.definitions.map(row => row.name === "VIEW" ? {...row, reads: []} : row);
+    assert.throws(() => browserLocalPlan(structuredClone({...plan("return"), definitions: relatedWriter,
+      assignment: {...plan("return").assignment, name: "VIEW"}})), /Document, Window or element/);
+    const conflictingDefinitions = base.definitions.map(row => row.name === "ASSIGN" ? {...row, capabilities: ["publish"]} : row);
+    assert.throws(() => browserLocalPlan(structuredClone({...plan("current"), definitions: conflictingDefinitions})));
+    for (const cyclicInput of ["whole", "copy"]) {
+      assert.throws(() => browserLocalPlan(structuredClone(plan("current", cyclicInput))));
+    }
+    await specimen.application.dispose();
+    const executable = join(directory, "executable.mjs");
+    await Promise.all([writeFile(join(directory, "application.mjs"), sourceBytes), writeFile(executable, executableBytes)]);
+    const routes = [];
+    const packaged = {};
+    async function evidence(path, execution) {
+      const body = JSON.stringify({format: 1, receiver: generation.id, application, path, document: "page",
+        events: "authorized", ...(execution && {execution}), ordinaryCpuMsPerSecond: 2,
+        economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
+      const id = digest(body);
+      await writeFile(join(directory, id + ".json"), body);
+      routes.push({path, document: "page", events: "authorized", evidence: id, ...(execution && {execution})});
+    }
+    for (const mode of ["return", "current", "producer"]) {
+      const input = plan(mode);
+      const planText = JSON.stringify(input) + "\n";
+      const asset = (await build_hosted_bootstrap("browser-local", {plan: planText, entry: executable})).outputFiles[0].contents;
+      const execution = {plan: digest(planText), asset: digest(asset)};
+      packaged[mode] = {configured: size(asset), plan: size(planText)};
+      await Promise.all([writeFile(join(directory, execution.plan + ".json"), planText),
+        writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset), evidence(input.route, execution)]);
+    }
+    const withoutAssignment = await build_hosted_bootstrap("browser-local", {
+      plan: JSON.stringify({...base, route: "/producer"}) + "\n", entry: executable,
+    });
+    const stock = (await build_hosted_bootstrap("closed")).outputFiles[0].contents;
+    packaged.withoutAssignment = size(withoutAssignment.outputFiles[0].contents);
+    packaged.stock = size(stock);
+    packaged.executable = size(executableBytes);
+    await evidence("/stock");
+    const release = encode_hosted_release(generation.id, [{entry: "application.mjs", digest: application,
+      name: "bl04-hosted-witness", routes}]);
+    const releasePath = join(directory, "release.json");
+    await writeFile(releasePath, release);
+    host = await start_node_hosted_release(releasePath, digest(release), {port: 0});
+    const url = host.httpUrl;
+
+    async function change(values) {
+      if (values.operand !== undefined) values = {...values, operand: JSON.stringify(JSON.parse(values.operand), null, 2)};
+      const response = await fetch(url + "/change", {method: "POST", body: JSON.stringify(values)});
+      assert.equal(response.status, 200);
+      return (await response.json()).rev;
+    }
+    async function warmBL04(browser, mode, visitor) {
+      const network = watchNetwork(browser);
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-hson-witness": visitor}});
+      await browser.command("Page.enable");
+      const response = await fetch(url + "/" + mode, {headers: {"x-hson-witness": "inspect-" + visitor}});
+      assert.equal(response.status, 200);
+      const html = await response.text();
+      assert.doesNotMatch(html, /BL04_PRIVATE_AUTHORITY_MATERIAL/);
+      const {path, record} = ignition(html);
+      assert.equal(record.mode, "canonical");
+      assert.ok(path.endsWith(packaged[mode].configured.digest + ".js"));
+      await browser.command("Page.navigate", {url: url + "/" + mode});
+      await browser.until('globalThis.__p14?.phase === "ready"', mode + " ready");
+      await browser.evaluate("void (globalThis.bl04Visitor = " + JSON.stringify(visitor) + ")");
+      return network;
+    }
+    const labels = '["headline","detail","optional"].map(id=>document.getElementById(id)?.textContent ?? null)';
+    const read = 'document.getElementById("read").click(); bl04Read';
+    const assign = code => click("assign", code);
+    const runs = "(globalThis.bl04Attempts?.length ?? 0)";
+    const localRevision = "__p14.metrics.localRevision";
+    const complete = (index, title) => `void bl04Attempts[${index}].complete(${JSON.stringify(title)})`;
+    const readyAt = (browser, revision) => browser.until(
+      `__p14.acceptedRev === ${revision} && __p14.realizedRev === ${revision}`, "authority revision " + revision);
+    const invokePublisher = (index, ordinal, expression) => `(() => {
+      try { bl04Attempts[${index}].publish(${ordinal}, ${expression}); return "returned"; }
+      catch (error) { return String(error.message); }
+    })()`;
+    async function readWhole(browser, title) {
+      const value = await browser.evaluate(read);
+      assert.equal(value.title, title);
+      assert.equal(value.containsWhole && value.containsCopy, true);
+      assert.equal(value.signedZero, true);
+      assert.equal(value.whole.number, 0);
+      assert.equal(value.whole.flag, false);
+      assert.equal(value.whole.empty, "");
+      assert.equal(value.whole.nullValue, null);
+      assert.equal(value.copy.title, title);
+      assert.deepEqual(value.copy.result, value.whole);
+    }
+    async function absent(browser) {
+      assert.deepEqual(await browser.evaluate(labels), ["Fallback", "Fallback", null]);
+      assert.deepEqual(await browser.evaluate(read), {
+        title: "Fallback", containsWhole: false, containsCopy: false, signedZero: false,
+      });
+    }
+
+    const evidenceByMode = {};
+    await withChrome(async a => {
+      const returnNet = await warmBL04(a, "return", "return-visitor");
+      const firstReturnNet = returnNet();
+      assert.deepEqual(await a.evaluate(labels), ["Fallback", "Fallback", "Available"]);
+      await a.evaluate(assign(0));
+      await a.until(`${localRevision} === 1`, "one-shot result accepted");
+      assert.deepEqual(await a.evaluate(labels), ["Returned", "Returned", "Returned"]);
+      await readWhole(a, "Returned");
+      assert.equal(await a.evaluate(`(delete globalThis.bl04Viewport, window.dispatchEvent(new Event("resize")),
+        globalThis.bl04Viewport === undefined)`), true);
+      assert.deepEqual(await a.evaluate(`(visualViewport.dispatchEvent(new Event("resize")), bl04Viewport)`),
+        {width: await a.evaluate("visualViewport.width"), title: "Returned"});
+      assert.equal(await a.evaluate(localRevision), 1);
+      const assignments = '__p14.local.filter(row => row.name === "ASSIGN").length';
+      for (const code of [1, 2, 3, 4, 5]) {
+        const before = await a.evaluate(assignments);
+        await a.evaluate(assign(code));
+        await a.until(`${assignments} === ${before + 1}`, "return disposition " + code);
+        assert.equal(await a.evaluate(localRevision), 1);
+        await readWhole(a, "Returned");
+        assert.equal(await a.evaluate('__p14.local.filter(row => row.name === "ASSIGN").at(-1).execution'),
+          code === 3 ? "failed" : "succeeded");
+      }
+      await a.evaluate(assign(9));
+      await a.until(`${localRevision} === 2`, "replacement with an empty value");
+      assert.deepEqual(await a.evaluate(labels), ["", "", "Empty title"]);
+      await readWhole(a, "");
+      assert.deepEqual(returnNet(), firstReturnNet);
+      assert.deepEqual(await (await fetch(url + "/statistics")).json(), {rev: 0});
+      evidenceByMode.return = {network: returnNet(), metrics: await a.evaluate("__p14.metrics")};
+
+      const currentNet = await warmBL04(a, "current", "visitor-a");
+      await withChrome(async b => {
+        const otherNet = await warmBL04(b, "current", "visitor-b");
+        const browsers = [a, b];
+        assert.deepEqual(await Promise.all(browsers.map(browser => browser.evaluate(runs))), [0, 0]);
+        let revision = await change({operand: '{"selected":"A"}'});
+        for (const browser of browsers) {
+          await readyAt(browser, revision);
+          await browser.until(`${runs} === 1`, "required operand became ready");
+          await absent(browser);
+        }
+        const beforeLocal = [currentNet(), otherNet()];
+        for (const browser of browsers) await browser.evaluate(complete(0));
+        await a.until(`${localRevision} === 1`, "visitor A result");
+        await b.until(`${localRevision} === 1`, "visitor B result");
+        await readWhole(a, "visitor-a:A");
+        await readWhole(b, "visitor-b:A");
+        assert.deepEqual([currentNet(), otherNet()], beforeLocal);
+        // The anchor proves disclosure but native occurrences do not start associated computation.
+        await a.evaluate('document.getElementById("compute").click()');
+        assert.equal(await a.evaluate(runs), 1);
+
+        revision = await change({operand: '{"selected":"B"}'});
+        await readyAt(a, revision);
+        await a.until(`${runs} === 2`, "B starts");
+        await absent(a);
+        for (const selected of ["A", "B"]) {
+          revision = await change({operand: JSON.stringify({selected})});
+          await readyAt(a, revision);
+        }
+        assert.equal(await a.evaluate("bl04Attempts[1].signal.aborted"), true);
+        await absent(a);
+        // The stale handler deliberately ignores cancellation while accepted input progresses.
+        await a.command("HeapProfiler.startSampling", {samplingInterval: 32768,
+          includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true});
+        const burstStarted = performance.now();
+        for (let index = 0; index < 24; index++) {
+          revision = await change({operand: JSON.stringify({selected: index === 23 ? "B" : "burst-" + index})});
+        }
+        await readyAt(a, revision);
+        const {profile: burstHeap} = await a.command("HeapProfiler.stopSampling");
+        const burst = {count: 24, elapsedMs: performance.now() - burstStarted,
+          sampledBytes: burstHeap.samples.reduce((sum, sample) => sum + sample.size, 0),
+          starts: await a.evaluate("__p14.metrics.resultStarts"),
+          running: await a.evaluate("__p14.metrics.resultRunning"),
+          pending: await a.evaluate("__p14.metrics.resultPending")};
+        assert.deepEqual([burst.starts, burst.running, burst.pending], [2, 1, 1]);
+        await a.evaluate(complete(1, "Obsolete original B"));
+        await a.until(`${runs} >= 3 && bl04Attempts.at(-1).selected === "B"`, "latest B becomes executable");
+        assert.equal(await a.evaluate(localRevision), 1, "old B did not become current when B returned");
+        await absent(a);
+
+        const stillCurrent = await a.evaluate(`${runs} - 1`);
+        const speculativeBroadInvalidations = [];
+        for (const input of [{footer: "Unrelated progress"}, {operand: '{"selected":"B","different":true}'}]) {
+          const previous = revision;
+          revision = await change(input);
+          await readyAt(a, revision);
+          speculativeBroadInvalidations.push(revision > previous);
+          assert.equal(await a.evaluate(runs), stillCurrent + 1);
+          assert.equal(await a.evaluate(`bl04Attempts[${stillCurrent}].signal.aborted`), false);
+        }
+        await a.evaluate(complete(stillCurrent, "Current B after unrelated progress"));
+        await a.until(`${localRevision} > 1`, "current B result accepted");
+        await readWhole(a, "Current B after unrelated progress");
+
+        revision = await change({operand: '{"selected":"Grant"}'});
+        await readyAt(a, revision);
+        await a.until('bl04Attempts.at(-1).selected === "Grant"', "grant-bound work entered");
+        const granted = await a.evaluate(`${runs} - 1`);
+        await a.evaluate(lifecycle("pagehide", true));
+        assert.equal(await a.evaluate(`bl04Attempts[${granted}].signal.aborted`), true);
+        await change({events: false});
+        await a.evaluate(lifecycle("pageshow", true));
+        await a.until('__p14.phase === "ready" && __p14.metrics.registeredEvents === 0', "grant lost");
+        assert.equal(await a.evaluate(`(delete globalThis.bl04Viewport, visualViewport.dispatchEvent(new Event("resize")),
+          globalThis.bl04Viewport === undefined)`), true);
+        const prior = await a.evaluate(localRevision);
+        await a.evaluate(complete(granted, "Obsolete after withdrawal"));
+        assert.equal(await a.evaluate(localRevision), prior);
+        assert.ok(!(await a.evaluate(labels)).includes("Obsolete after withdrawal"));
+        const priorCuts = await a.evaluate("__p14.metrics.cuts");
+        await a.evaluate(lifecycle("pagehide", true));
+        await change({events: true, operand: '{"optional":"Available"}'});
+        await a.evaluate(lifecycle("pageshow", true));
+        await a.until(`__p14.phase === "ready" && __p14.metrics.cuts > ${priorCuts}
+          && __p14.metrics.registeredEvents === 4`, "fresh cut and grant restoration");
+        assert.equal(await a.evaluate(localRevision), prior);
+        assert.deepEqual(await a.evaluate(labels), ["Fallback", "Fallback", "Available"]);
+        assert.deepEqual(await a.evaluate(`(visualViewport.dispatchEvent(new Event("resize")), bl04Viewport)`),
+          {width: await a.evaluate("visualViewport.width"), title: "Fallback"});
+        evidenceByMode.current = {burst, broadFenceInvalidations: speculativeBroadInvalidations.filter(Boolean).length,
+          selectiveFalseInvalidations: 0, network: [currentNet(), otherNet()], metrics: await a.evaluate("__p14.metrics")};
+      });
+
+      const producerRevision = await change({operand: '{"selected":"P","optional":"Available"}'});
+      const producerNet = await warmBL04(a, "producer", "producer-visitor");
+      await readyAt(a, producerRevision);
+      await a.until(`${runs} === 1`, "producer starts on initial readiness");
+      const beforeProducer = producerNet();
+      await a.evaluate(invokePublisher(0, 2, '"Sequence gap"'));
+      assert.equal(await a.evaluate(localRevision), 0);
+      await a.evaluate(invokePublisher(0, 1, '"Partial snapshot"'));
+      await readWhole(a, "Partial snapshot");
+      const partial = await a.evaluate(localRevision);
+      for (const [ordinal, proposal] of [[1, '"Duplicate ordinal"'], [2, '{title:"Missing fields"}']]) {
+        await a.evaluate(invokePublisher(0, ordinal, proposal));
+        assert.equal(await a.evaluate(localRevision), partial);
+        await readWhole(a, "Partial snapshot");
+      }
+      const reentrant = `new Proxy({title:"Corrected snapshot",caption:"Corrected snapshot",number:-0,flag:false,empty:"",nullValue:null,downstream:5}, {
+        ownKeys(target) {
+          ${invokePublisher(0, 2, '"Nested write"')};
+          return Reflect.ownKeys(target);
+        }
+      })`;
+      await a.evaluate(invokePublisher(0, 2, reentrant));
+      assert.equal(await a.evaluate(localRevision), partial + 1);
+      await readWhole(a, "Corrected snapshot");
+      const publicationCost = await performanceSample(a, 32, index => invokePublisher(0, index + 3, '"Progress ' + index + '"'));
+      assert.equal(publicationCost.localRevisions, 32);
+      assert.deepEqual(producerNet(), beforeProducer);
+      await a.evaluate("void bl04Attempts[0].fail()");
+      await a.until('__p14.local.some(row => row.name === "COMPUTE" && row.execution === "failed")', "producer failure settled");
+      await readWhole(a, "Progress 31");
+      const terminal = await a.evaluate(localRevision);
+      await a.evaluate(invokePublisher(0, 35, '"Post-terminal proposal"'));
+      assert.equal(await a.evaluate(localRevision), terminal);
+      await readyAt(a, await change({operand: '{"selected":"Succeeded"}'}));
+      await a.until(`${runs} === 2`, "producer restarted after failure");
+      await absent(a);
+      await a.evaluate(invokePublisher(1, 1, '"Terminal success snapshot"'));
+      await a.evaluate("void bl04Attempts[1].finish()");
+      await a.until('__p14.local.some(row => row.name === "COMPUTE" && row.execution === "succeeded")', "producer success settled");
+      await a.evaluate(invokePublisher(1, 2, '"After success"'));
+      await readWhole(a, "Terminal success snapshot");
+
+      await readyAt(a, await change({operand: '{"selected":"Interrupted","optional":"Available"}'}));
+      await a.until(`${runs} === 3`, "third producer started");
+      const beforeReentry = await a.evaluate(localRevision);
+      const getterRan = await a.evaluate(`(() => {
+        const descriptor = Object.getOwnPropertyDescriptor(CharacterData.prototype, "data");
+        let interrupted = false;
+        Object.defineProperty(CharacterData.prototype, "data", {...descriptor, get() {
+          if (!interrupted) {
+            interrupted = true;
+            ${lifecycle("pagehide", true)};
+          }
+          return descriptor.get.call(this);
+        }});
+        try { ${invokePublisher(2, 1, '"Obsolete during verification"')}; }
+        finally { Object.defineProperty(CharacterData.prototype, "data", descriptor); }
+        return interrupted;
+      })()`);
+      assert.equal(getterRan, true);
+      assert.equal(await a.evaluate(localRevision), beforeReentry);
+      await a.evaluate("void bl04Attempts[2].finish()");
+      await a.evaluate(lifecycle("pageshow", true));
+      await a.until('__p14.phase === "ready" && bl04Attempts.at(-1).selected === "Interrupted" && bl04Attempts.length === 4',
+        "a new attempt follows attachment recovery");
+      assert.ok(!(await a.evaluate(labels)).includes("Obsolete during verification"));
+
+      const setterRan = await a.evaluate(`(() => {
+        const descriptor = Object.getOwnPropertyDescriptor(CharacterData.prototype, "data");
+        let failed = false;
+        Object.defineProperty(CharacterData.prototype, "data", {...descriptor, set(value) {
+          descriptor.set.call(this, value);
+          if (!failed) { failed = true; throw new Error("Witness native realization failed"); }
+        }});
+        try { ${invokePublisher(3, 1, '"Native fault snapshot"')}; }
+        finally { Object.defineProperty(CharacterData.prototype, "data", descriptor); }
+        return failed;
+      })()`);
+      assert.equal(setterRan, true);
+      assert.equal(await a.evaluate(localRevision), beforeReentry + 1);
+      assert.equal(await a.evaluate('__p14.local.some(row => row.name === "COMPUTE" && row.proposal === "result-accepted" && row.native === "failed")'), true);
+      await a.until('__p14.phase === "ready" || __p14.phase === "failed"', "native recovery disposition");
+
+      await a.command("HeapProfiler.collectGarbage");
+      const beforeDispose = await a.command("Runtime.getHeapUsage");
+      await a.evaluate(lifecycle("pagehide", false));
+      await a.until('__p14.phase === "disposed" && __p14.metrics.admittedPeers === 0 && __p14.metrics.registeredEvents === 0', "disposed executable receiver");
+      const disposedRevision = await a.evaluate(localRevision);
+      await a.evaluate(invokePublisher(3, 2, '"Post-disposal proposal"'));
+      assert.equal(await a.evaluate(localRevision), disposedRevision);
+      await a.evaluate('delete globalThis.bl04Attempts; delete globalThis.bl04Read');
+      await a.command("HeapProfiler.collectGarbage");
+      evidenceByMode.producer = {performance: publicationCost, beforeDispose, afterDispose: await a.command("Runtime.getHeapUsage"),
+        authority: await (await fetch(url + "/statistics")).json(), network: producerNet(),
+        disposedMetrics: await a.evaluate("__p14.metrics")};
+    });
+    t.diagnostic(JSON.stringify({bl04: {packaged, ...evidenceByMode}}));
+  } finally {
+    await host?.dispose();
+    await specimen.application.dispose();
+    await rm(directory, {recursive: true, force: true});
+  }
+});

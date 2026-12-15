@@ -35,11 +35,14 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
   let nativeRecoveryAttempted = false, reattachedDuringFailure = false;
   let grantInvalidated = false;
 
-  const mayInvoke = () => !disposed && !suspended && status.phase === "ready" && !installing
+  const /* browser-local:start */nativeReady = () => !disposed && !suspended && status.phase === "ready" && !installing
+    && owner?.read()?.revision === status.realizedRev && !blockedLocal;
+  const /* browser-local:end */mayInvoke = () => !disposed && !suspended && status.phase === "ready" && !installing
     && owner?.read()?.revision === status.realizedRev/* browser-local:start */ && !blockedLocal && !local?.accepting/* browser-local:end */;
 /* browser-local:start */  let local, realizedAuthority, realizedProjection = [], localReady = false, sessionReady = false, blockedLocal = false;
-  const canInvokeLocal = () => sessionReady && localReady && !failedNative
-    && owner?.read() === realizedAuthority && mayInvoke();
+  const publicationReady = () => sessionReady && localReady && !failedNative
+    && owner?.read() === realizedAuthority && nativeReady();
+  const canInvokeLocal = () => publicationReady() && !local?.accepting;
 /* browser-local:end */  const events = eventOwner(native, mayInvoke, (name, payload) => { void action(name, payload); }, m, report/* browser-local:start */, {
     ready: canInvokeLocal,
     invoke: (rec, payload, subject) => local?.invoke(rec, payload, subject)
@@ -371,7 +374,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 /* browser-local:start */            sessionReady = true;
 /* browser-local:end */            delete status.unavailableExtraction;
             status.phase = "ready";
-            status.readyMs = performance.now();
+/* browser-local:start */            local?.schedule();
+/* browser-local:end */            status.readyMs = performance.now();
             attempts = 0;
             return;
           }
@@ -388,6 +392,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 /* browser-local:end */          status.acceptedRev = receipt.successor.revision;
           m.updates++;
           present(receipt.successor, receipt.steps, turn, receipt.assertCurrent);
+/* browser-local:start */          local?.schedule();
+/* browser-local:end */
         },
         onEnd(end) {
           if (turn !== generation || disposed || suspended || end.kind === "cancelled") return;
@@ -431,11 +437,12 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
       provision = provision();
       check(grant.document === provision.plan.document, "Browser-local release Document mismatch");
       Object.assign(m, { localRevision: 0, localAttempts: 0, localInvocationMs: 0, localAcceptanceMs: 0, localPlanMs: 0, localVerifyMs: 0, nativePlanningMs: 0, nativeQualificationMs: 0 });
-      status.local = [];
-      local = provision.attach({ current: () => owner?.read(), ready: canInvokeLocal,
+      const settlements = [];
+      Object.defineProperty(status, "local", {get: () => settlements.slice(), enumerable: true});
+      local = provision.attach({ current: () => owner?.read(), ready: canInvokeLocal, publicationReady,
         native, report, metrics: m, record(name, settlement) {
-          status.local.push({name, ...settlement});
-          if (status.local.length > 32) status.local.shift();
+          settlements.push({name, ...settlement});
+          if (settlements.length > 32) settlements.shift();
         }, publish(state, fence, failed, projection) {
           const turn = generation;
           try { present(state, [], turn, fence, false, true, projection); }

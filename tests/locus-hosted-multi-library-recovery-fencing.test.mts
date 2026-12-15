@@ -44,19 +44,10 @@ function deferred(): Readonly<{ promise: Promise<void>; resolve: () => void }> {
   return Object.freeze({ promise, resolve });
 }
 
-async function sent_request(messages: readonly Record<string, unknown>[], type: string, previousId?: unknown): Promise<Record<string, unknown>> {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    const request = messages.findLast((message) => message.type === type && message.id !== previousId);
-    if (request !== undefined) return request;
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-  throw new Error(`Expected ${type} request.`);
-}
-
 function socket_pair(): Readonly<{
   client: LocusWebSocketLike;
   server: LocusWebSocketLike;
-  clientSent: Record<string, unknown>[];
+  sentRequest: (type: string, previousId?: unknown) => Promise<Record<string, unknown>>;
   serverSent: Record<string, unknown>[];
   deliverToClient: (message: Record<string, unknown>) => void;
   disconnect: () => void;
@@ -66,6 +57,25 @@ function socket_pair(): Readonly<{
   const clientCloses = new Set<(code?: number, reason?: string) => void>();
   const serverCloses = new Set<(code?: number, reason?: string) => void>();
   const clientSent: Record<string, unknown>[] = [];
+  const clientSends = new Set<(request: Record<string, unknown>) => void>();
+  function sentRequest(type: string, previousId?: unknown): Promise<Record<string, unknown>> {
+    const matches = (request: Record<string, unknown>) => request.type === type && request.id !== previousId;
+    const sent = clientSent.findLast(matches);
+    if (sent !== undefined) return Promise.resolve(sent);
+    return new Promise((resolve, reject) => {
+      const deadline = setTimeout(() => {
+        clientSends.delete(observe);
+        reject(new Error(`Expected ${type} request.`));
+      }, 5_000);
+      const observe = (request: Record<string, unknown>): void => {
+        if (!matches(request)) return;
+        clearTimeout(deadline);
+        clientSends.delete(observe);
+        resolve(request);
+      };
+      clientSends.add(observe);
+    });
+  }
   const serverSent: Record<string, unknown>[] = [];
   let closed = false;
   const disconnect = (code?: number, reason?: string): void => {
@@ -77,7 +87,9 @@ function socket_pair(): Readonly<{
   return Object.freeze({
     client: Object.freeze({
       send(raw: string) {
-        clientSent.push(JSON.parse(raw) as Record<string, unknown>);
+        const request = JSON.parse(raw) as Record<string, unknown>;
+        clientSent.push(request);
+        for (const observe of clientSends) observe(request);
         for (const listener of [...serverMessages]) listener(raw);
       },
       close: disconnect,
@@ -93,7 +105,7 @@ function socket_pair(): Readonly<{
       onMessage(listener: (raw: string) => void) { serverMessages.add(listener); return () => serverMessages.delete(listener); },
       onClose(listener: (code?: number, reason?: string) => void) { serverCloses.add(listener); return () => serverCloses.delete(listener); },
     }),
-    clientSent,
+    sentRequest,
     serverSent,
     deliverToClient(message: Record<string, unknown>) {
       const raw = JSON.stringify(message);
@@ -263,7 +275,7 @@ await check("stale recovery identity cannot settle a replacement recovery on the
   const client = create_echo_aggregate_client_internal({ transport: test_echo_transport(pair.client), map: mirror });
   client.attachTransport();
   const created = client.session.create();
-  const createRequest = await sent_request(pair.clientSent, "session-create");
+  const createRequest = await pair.sentRequest("session-create");
   pair.deliverToClient({
     type: "session-created",
     format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT,
@@ -276,7 +288,7 @@ await check("stale recovery identity cannot settle a replacement recovery on the
   });
   await created;
   const recoveryA = client.connect();
-  const requestA = await sent_request(pair.clientSent, "recover");
+  const requestA = await pair.sentRequest("recover");
   pair.deliverToClient({
     type: "session-fenced",
     format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT,
@@ -287,7 +299,7 @@ await check("stale recovery identity cannot settle a replacement recovery on the
   await assert.rejects(recoveryA, /fenced/i);
 
   const attached = client.session.reattach();
-  const attachRequest = await sent_request(pair.clientSent, "session-attach");
+  const attachRequest = await pair.sentRequest("session-attach");
   pair.deliverToClient({
     type: "session-attached",
     format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT,
@@ -300,7 +312,7 @@ await check("stale recovery identity cannot settle a replacement recovery on the
   await attached;
   let replacementSettled = false;
   const recoveryB = client.connect().finally(() => { replacementSettled = true; });
-  const requestB = await sent_request(pair.clientSent, "recover", requestA.id);
+  const requestB = await pair.sentRequest("recover", requestA.id);
   assert.notEqual(requestA.id, requestB.id);
   pair.deliverToClient({
     type: "recovery-caught-up",
@@ -381,7 +393,7 @@ await check("replica synchronization failure leaves the attached endpoint usable
     map: projected.map,
   });
   const connecting = client.connect();
-  const create = await sent_request(pair.clientSent, "session-create");
+  const create = await pair.sentRequest("session-create");
   pair.deliverToClient({
     type: "session-created",
     format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT,
@@ -392,7 +404,7 @@ await check("replica synchronization failure leaves the attached endpoint usable
     logicalMapId: client.logicalMapId,
     incarnationId: client.incarnationId,
   });
-  const recover = await sent_request(pair.clientSent, "recover");
+  const recover = await pair.sentRequest("recover");
   pair.deliverToClient({
     type: "error",
     format: LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT,
@@ -405,7 +417,7 @@ await check("replica synchronization failure leaves the attached endpoint usable
   assert.equal(client.session.status, "attached");
 
   const action = client.action("endpoint.probe");
-  const request = await sent_request(pair.clientSent, "action");
+  const request = await pair.sentRequest("action");
   assert.equal(typeof request.id, "string");
   assert.equal(typeof request.requestId, "string");
   assert.equal(typeof request.attemptId, "string");

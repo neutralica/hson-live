@@ -542,6 +542,8 @@ export async function resourceBearingIterator() {
     page: { document: '<section <hson-part at=parts/view/> <hson-part at=parts/footer/>/>' },
   });
   const calls = { once: 0, item: [], index: [], order: [], later: [], throttle: [], settled: 0 };
+  const debounces = Promise.withResolvers();
+  const settlement = Promise.withResolvers();
   let finish;
   map.actions.define("ONCE", () => { calls.once++; });
   map.actions.define("ITEM", (_, args) => { calls.item.push(args.materialize().row.label); });
@@ -551,10 +553,14 @@ export async function resourceBearingIterator() {
   map.actions.define("LATER", (_, args) => {
     const { name, detail } = args.materialize();
     calls.later.push([name, detail]);
+    if (calls.later.length === 2) debounces.resolve();
   });
   map.actions.define("THROTTLE", (_, args) => { calls.throttle.push(args.materialize().name); });
   map.actions.define("PENDING", () => new Promise(resolve => { finish = resolve; }));
-  map.actions.define("SETTLED", () => { calls.settled++; });
+  map.actions.define("SETTLED", () => {
+    calls.settled++;
+    settlement.resolve();
+  });
   const errors = [], tree = install(map, errors);
   await Promise.resolve();
   const shell = document.querySelector("section"), main = shell.querySelector("main");
@@ -604,8 +610,19 @@ export async function resourceBearingIterator() {
     click(a, "throttle");
     check(calls.throttle.join(",") === "A", "reordered listener reset its throttle window");
     finish("continuing result");
-    await new Promise(resolve => setTimeout(resolve, 80));
-    check(JSON.stringify(calls.later) === '[["A",19],["B",23]]', "reordered listener lost its selected timer or arguments");
+    // The timers belong to separate registrations. Native dispatch order
+    // above does not impose an order on their deferred Action deliveries.
+    let deadline;
+    try {
+      await Promise.race([
+        Promise.all([debounces.promise, settlement.promise]),
+        new Promise((_, reject) => {
+          deadline = setTimeout(() => reject(Error("continuing Event work did not complete: " + JSON.stringify(calls))), 2000);
+        }),
+      ]);
+    } finally { clearTimeout(deadline); }
+    check(JSON.stringify(calls.later.toSorted()) === '[["A",19],["B",23]]',
+      "reordered listener lost its selected timer or arguments: " + JSON.stringify(calls.later));
     check(calls.settled === 1, "reordered registration lost a continuing settlement");
 
     handle.css.set.color("blue");

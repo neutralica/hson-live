@@ -90,20 +90,38 @@ function valid(value) {
 export function prepareBrowserQueries(program) {
   const [inputs, queries] = program;
   const dependent = [...inputs.map(() => false), true];
-  for (const [locals, result, fallback] of queries) {
+  const start = dependent.length;
+  const reads = queries.map(([locals, result, fallback]) => {
     const [op, first, second] = result;
-    const reads = locals.some(([, reference]) => dependent[reference[0]])
-      || fallback !== null && dependent[fallback[0]]
-      || (op === "copy" ? first.some(([, reference]) => dependent[reference[0]])
-        : op !== "literal" && (dependent[first[0]] || op === "index" && dependent[second[0]]));
-    dependent.push(Boolean(reads));
-  }
-  const localSlots = dependent.slice(inputs.length + 1);
+    const references = locals.map(([, reference]) => reference);
+    if (fallback !== null) references.push(fallback);
+    if (op === "copy") for (const [, reference] of first) references.push(reference);
+    else if (op !== "literal") {
+      references.push(first);
+      if (op === "index") references.push(second);
+    }
+    return references.map(([slot]) => slot);
+  });
+  for (const slots of reads) dependent.push(slots.some(slot => dependent[slot]));
+  const localSlots = dependent.slice(start);
   return {
     evaluate(projected, local, previous) {
       return evaluateBrowserQueries(program, projected, local, localSlots, previous);
     },
     dependsOnLocal([slot]) { return dependent[slot]; },
+    projectedSources(indices) {
+      const projected = new Set(), seen = new Set();
+      const visit = index => {
+        if (seen.has(index)) return;
+        seen.add(index);
+        for (const slot of reads[index]) {
+          if (slot < inputs.length) projected.add(slot);
+          else if (slot >= start && slot < start + index) visit(slot - start);
+        }
+      };
+      for (const index of indices) visit(index);
+      return projected;
+    },
   };
 }
 

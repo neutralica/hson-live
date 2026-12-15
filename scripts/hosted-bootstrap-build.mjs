@@ -164,8 +164,9 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
 import {openCanonical} from "./dist/api/livemap/closed/canonical-receiver.js";
 import {provisionBrowserLocal} from "./dist/api/continuation/closed/browser-local.js";
 ${plan.abi === 2 ? 'import {browserMaintained} from "./dist/api/continuation/closed/browser-maintained.js";' : ''}
+${plan.abi === 2 && plan.assignment ? 'import {browserExecutableResult} from "./dist/api/continuation/closed/browser-executable-result.js";' : ''}
 import {${imports}} from ${JSON.stringify(entry)};
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${plan.abi === 2 ? ", browserMaintained" : ""}));`,
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${plan.abi === 2 ? ", browserMaintained" : ""}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ""}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }

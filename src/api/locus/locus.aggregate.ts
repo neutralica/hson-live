@@ -5,6 +5,9 @@ import { is_Node } from "../../core/node-guards.js";
 import { has_part_connector } from "../livemap/livemap.document.construction-markers.js";
 import { prepare_locus_live_representation } from "./locus.live-projection.js";
 import type { JsonValue } from "../../core/types.js";
+import { is_ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { qualifyExecutableResult, type ExecutableResultContract } from "../../internal/executable-result.js";
+import { hson_data_value } from "../data/hson-data-state.js";
 import { type HsonDataValue, admit_data_input } from "../data/hson-data.js";
 import { capture_before_submission, capture_plain_instruction, freeze_owned_instruction } from "../../internal/capture-instruction.js";
 import type {
@@ -21,7 +24,7 @@ import {
 } from "../livemap/livemap.hosted.js";
 import type { AuthoredQueryMember } from "../livemap/livemap.queries.js";
 import type { PreparedLiveMapAuthorityTransition } from "../livemap/livemap.authority.js";
-import type { LiveMapAggregateCommit, LiveMapRetirementSelection } from "../livemap/livemap.library.js";
+import type { LiveMapAggregateCommit, LiveMapAggregateWrite, LiveMapLibraryIdentity, LiveMapRetirementSelection } from "../livemap/livemap.library.js";
 import { type OwnedLibraryDefinition, prepare_hosted_admitted_libraries_internal } from "../livemap/livemap.libraries.js";
 import { capture_hosted_library_sources_internal } from "../livemap/livemap.authored-libraries.js";
 import { is_staged_thenable, make_livemap_staged_writer } from "../livemap/livemap.staged.js";
@@ -49,6 +52,29 @@ export type LocusHostedAggregateOptions = Readonly<{
 
 type CommitListener = (commit: HostedAggregateCommit, representation: ReturnType<typeof prepare_locus_live_representation>) => void;
 
+type ResultDestination = Readonly<{
+  library: string;
+  member: string;
+  create: boolean;
+  result: ExecutableResultContract;
+}>;
+type ResultPublication = Readonly<{
+  signal: AbortSignal;
+  publish: (ordinal: number, value: unknown) => Promise<HostedAggregateCommit>;
+  close: () => void;
+}>;
+type ResultSlot = { publish?: ResultPublication["publish"]; close?: () => void };
+
+function resultPublication(slot: ResultSlot, signal: AbortSignal): ResultPublication {
+  return Object.freeze({
+    signal,
+    publish(ordinal: number, value: unknown) {
+      return slot.publish?.(ordinal, value) ?? Promise.reject(new Error("Obsolete authoritative publication."));
+    },
+    close() { slot.close?.(); },
+  });
+}
+
 export type LocusHostedAggregate = Readonly<{
   map: LiveMap;
   readonly logicalMapId: string;
@@ -66,6 +92,8 @@ export type LocusHostedAggregate = Readonly<{
   retire_internal: (selection: LiveMapRetirementSelection, author: ((writer: LocusHostedAggregateStageWriter) => void) | undefined,
     qualify: (selection: LiveMapRetirementSelection) => void,
     afterInstall: (selection: LiveMapRetirementSelection) => void) => Promise<LiveMapAggregateCommit>;
+  /** Exclusive, ordered private producer for a top-level member of ordinary owned Data. */
+  beginResultInternal: (destination: ResultDestination) => ResultPublication;
   executeAction: (operation: (writer: LocusHostedAggregateStageWriter) => unknown) => Promise<Readonly<{
     result: HsonDataValue | undefined; completionRev: number;
   }>>;
@@ -93,17 +121,38 @@ export function create_locus_hosted_aggregate_internal(
   let commitListeners: Set<CommitListener> | undefined;
   let disposed = false;
   let faulted = false;
-  let reservedDecision = false;
+  let reservedDecision = false, preparingDecision = false;
   let tail = Promise.resolve();
+  const resultWriters = new Map<LiveMapLibraryIdentity, {
+    close: () => void;
+    advance: (revision: number) => void;
+    check: () => void;
+  }>();
+
+  function refuseReservedWrites(writes: readonly LiveMapAggregateWrite[]) {
+    if (writes.some(({target, kind}) => kind !== "assert-data-location"
+      && target.domain === "application" && resultWriters.has(target.library))) {
+      throw new Error("Ordinary write overlaps a reserved executable result Library.");
+    }
+  }
 
   const accept_prepared = (
     transition: PreparedLiveMapAuthorityTransition,
     afterInstall?: () => void,
+    publication?: { check: () => void; advance: (revision: number) => void },
   ): HostedAggregateCommit => {
     let hosted: HostedAggregateCommit;
     let representation: ReturnType<typeof prepare_locus_live_representation>;
     let releaseReservation: (() => void) | undefined;
     let releaseWitness: (() => void) | void = undefined;
+    function releaseDecision() {
+      try { releaseWitness?.(); }
+      finally {
+        releaseReservation?.();
+        reservedDecision = false;
+        if (disposed && !faulted) aggregate.releaseManagement(owner);
+      }
+    }
     try {
       hosted = aggregate.prepareHostedPublication(transition);
       if (options.scopedDocuments === undefined && hosted.replay.operations.some(entry => entry.scoped !== undefined)) {
@@ -115,35 +164,44 @@ export function create_locus_hosted_aggregate_internal(
         reservedDecision = true;
         if (transition.commit.changed) releaseWitness = options.beforeInstall?.(transition, hosted);
       }
+      // All foreign work, including the authority's publication preparation,
+      // precedes this check in the same protected accepting turn.
+      publication?.check();
     } catch (cause) {
-      aggregate.discard(transition);
-      releaseReservation?.();
-      reservedDecision = false;
-      if (disposed && !faulted) aggregate.releaseManagement(owner);
+      try { aggregate.discard(transition); } finally { releaseDecision(); }
       throw cause;
     }
     if (!transition.commit.changed && !transition.privateChanged) {
       // Consume a no-op with the usual validity checks. It has no live successor.
       aggregate.accept(transition);
+      publication?.advance(transition.nextRevision);
       return hosted;
     }
     try {
       aggregate.accept(transition, afterInstall);
+      publication?.advance(transition.nextRevision);
+      if (transition.commit.changed || transition.privateChanged) {
+        for (const result of resultWriters.values()) if (result !== publication) result.close();
+      }
       for (const listener of !transition.commit.changed || commitListeners === undefined ? [] : [...commitListeners]) {
         try { listener(hosted, representation); } catch { /* External observers are isolated. */ }
       }
       return hosted;
     } catch (cause) {
       faulted = true;
+      for (const result of resultWriters.values()) result.close();
       try { options.onFault?.(cause); } catch { /* A failed installation leaves the authority fenced. */ }
       throw cause;
     } finally {
-      releaseWitness?.();
-      releaseReservation?.();
-      reservedDecision = false;
-      if (disposed && !faulted) aggregate.releaseManagement(owner);
+      releaseDecision();
     }
   };
+
+  function prepareDecision<T>(operation: () => T): T {
+    preparingDecision = true;
+    try { return operation(); }
+    finally { preparingDecision = false; }
+  }
 
   function run_exclusive<TResult>(operation: () => TResult | Promise<TResult>): Promise<TResult> {
     const next = tail.then(() => {
@@ -177,6 +235,7 @@ export function create_locus_hosted_aggregate_internal(
     // Result reflection can run caller code. The writer is closed and no managed preparation has started.
     const result = returned === undefined ? undefined : admit_data_input(returned);
     if (writes.length === 0) return Object.freeze({ result, commit: undefined, completionRev: options.map.rev });
+    refuseReservedWrites(writes);
 
     const scoped = options.scopedDocuments === true || options.scopedDocuments === "auto" && writes.some(write => {
       // A staged shape assertion does not submit a Document effect.
@@ -188,17 +247,18 @@ export function create_locus_hosted_aggregate_internal(
         : op.op === "replace-root" ? op.root : undefined;
       return is_Node(content) && has_part_connector(content);
     });
-    const transition = aggregate.prepareManaged(owner, writes, scoped ? options.scopedDocuments : undefined);
-    const commit = accept_prepared(transition);
+    const commit = prepareDecision(() => accept_prepared(
+      aggregate.prepareManaged(owner, writes, scoped ? options.scopedDocuments : undefined),
+    ));
     return Object.freeze({ result, commit, completionRev: options.map.rev });
   });
 
   function enqueue_libraries(prepare: () => ReturnType<typeof prepare_hosted_admitted_libraries_internal>,
     afterInstall?: () => void) {
-    return run_exclusive(() => {
+    return run_exclusive(() => prepareDecision(() => {
       const prepared = prepare();
       return accept_prepared(prepared.transition, () => { prepared.afterInstall(); afterInstall?.(); });
-    });
+    }));
   }
 
   const locus: LocusHostedAggregate = Object.freeze({
@@ -239,11 +299,83 @@ export function create_locus_hosted_aggregate_internal(
           accumulator.close();
         }
         qualify(captured);
-        const transition = aggregate.prepareRetirementManaged(owner, captured, accumulator.writes());
-        accept_prepared(transition, () => afterInstall(captured));
-        return transition.commit;
+        const writes = accumulator.writes();
+        refuseReservedWrites(writes);
+        if (captured.libraries.some(binding => resultWriters.has(binding.identity))) {
+          throw new Error("Library retirement overlaps a reserved executable result.");
+        }
+        return prepareDecision(() => {
+          const transition = aggregate.prepareRetirementManaged(owner, captured, writes);
+          accept_prepared(transition, () => afterInstall(captured));
+          return transition.commit;
+        });
       });
     }),
+    beginResultInternal(destination) {
+      if (disposed || faulted || preparingDecision || reservedDecision) throw new Error("Authoritative publication is unavailable.");
+      const {library, member, create, result} = freeze_owned_instruction(capture_plain_instruction(destination));
+      if (disposed || faulted || preparingDecision || reservedDecision || typeof member !== "string" || typeof create !== "boolean") {
+        throw new Error("Invalid authoritative result destination.");
+      }
+      const binding = aggregate.libraryBindings().find(binding => binding.name === library);
+      if (!binding || binding.mode === "document" || binding.validation !== undefined
+        || aggregate.hasMaintainedData(binding.identity) || resultWriters.has(binding.identity)) {
+        throw new Error("Invalid or conflicting authoritative result writer.");
+      }
+      const identity = binding.identity;
+      const parent = aggregate.projectData(identity, []);
+      if (!is_ordered_projected_object(parent) || !create && aggregate.projectData(identity, [member]) === undefined) {
+        throw new Error("Unavailable authoritative result destination.");
+      }
+      const abort = new AbortController(), slot: ResultSlot = {};
+      let expected = options.map.rev, next = 1, pending = false;
+      let proposed: OrderedProjectedValue | undefined;
+      const publication = {
+        check() {
+          if (disposed || faulted || resultWriters.get(identity) !== publication || options.map.rev !== expected) {
+            throw new Error("Obsolete authoritative publication.");
+          }
+        },
+        advance(revision: number) { expected = revision; next++; },
+        close() {
+          if (resultWriters.get(identity) !== publication) return;
+          resultWriters.delete(identity);
+          delete slot.publish;
+          delete slot.close;
+          proposed = undefined;
+          queueMicrotask(() => abort.abort());
+        },
+      };
+      resultWriters.set(identity, publication);
+      slot.close = publication.close;
+      slot.publish = (ordinal, input) => {
+        let claimed = false;
+        try {
+          publication.check();
+          if (pending || ordinal !== next || !Number.isSafeInteger(ordinal) || ordinal > 1024) {
+            throw new Error("Authoritative publication is busy, out of order or exhausted.");
+          }
+          pending = claimed = true;
+          const snapshot = input === undefined ? undefined : hson_data_value(admit_data_input(input));
+          qualifyExecutableResult(result, snapshot);
+          publication.check();
+          proposed = snapshot;
+          return run_exclusive(() => prepareDecision(() => {
+            publication.check();
+            const value = proposed;
+            if (value === undefined) throw new Error("Obsolete authoritative snapshot.");
+            const write: LiveMapAggregateWrite = aggregate.projectData(identity, [member]) === undefined
+              ? {target: aggregate.target(identity, []), kind: "set-key", key: member, value}
+              : {target: aggregate.target(identity, [member]), kind: "replace", value};
+            return accept_prepared(aggregate.prepareManaged(owner, [write], options.scopedDocuments), undefined, publication);
+          })).finally(() => { pending = false; proposed = undefined; });
+        } catch (cause) {
+          if (claimed) { pending = false; proposed = undefined; }
+          return Promise.reject(cause);
+        }
+      };
+      return resultPublication(slot, abort.signal);
+    },
     executeAction: (operation) => enqueue(operation),
     run_exclusive,
     on_commit(listener) {
@@ -256,6 +388,7 @@ export function create_locus_hosted_aggregate_internal(
     dispose() {
       if (disposed) return;
       disposed = true;
+      for (const result of resultWriters.values()) result.close();
       if (!faulted && !reservedDecision) aggregate.releaseManagement(owner);
     },
   });

@@ -22,6 +22,12 @@ export type BrowserLocalPlan = Envelope & (Readonly<{
   }>[];
 }> | Readonly<{
   abi: 2;
+  assignment?: Readonly<{
+    name: string;
+    mode: "return" | "current" | "producer";
+    inputs: readonly (readonly [string, number])[];
+    result: import("./executable-result.js").ExecutableResultContract;
+  }>;
   maintained: import("./browser-maintained-program.js").BrowserMaintainedProgram;
   definitions: readonly Readonly<{
     name: string;
