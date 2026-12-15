@@ -3,7 +3,7 @@ import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { decode_public_attrs } from "../../core/public-attrs.js";
 import type { HsonNode } from "../../core/types.js";
 import type { PartDefinitionAnalysis } from "../../internal/part-definition.js";
-import { is_part_iterator_attribute, is_part_receiving_attribute, part_scoped_text_references, PART_OPTIONAL } from "../../internal/part-placeholder.js";
+import { is_part_data_qualifier, is_part_iterator_attribute, is_part_receiving_attribute, part_scoped_text_references, PART_OPTIONAL } from "../../internal/part-placeholder.js";
 import { part_literal_sigils } from "../../internal/part-scalar-source.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp, LivePath } from "../../types/livemap.types.js";
 import type { DocumentComposition, DocumentCompositionSource } from "./livemap.document.composition.js";
@@ -60,7 +60,7 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
   if (!attrs(owner, true, true) || cluster.$_content.some(node => !fixedTree(node, node !== site))) return;
   if (prefix === -1 || iterator.source.namespace !== "local" || iterator.source.optional) return;
   const local = analysis.rootLocals.find(binding => binding.name === iterator.source.name);
-  if (local === undefined || !("initialization" in local) || local.initialization.kind !== "data") return;
+  if (local === undefined || !("initialization" in local) || !is_part_data_qualifier(local.initialization.kind)) return;
   const sourceOperand = local.initialization.initializer;
   if ("namespace" in sourceOperand || sourceOperand.member !== undefined) return;
   const path = [...sourceOperand.path, ...iterator.source.path];

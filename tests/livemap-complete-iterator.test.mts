@@ -287,19 +287,26 @@ test("a submitted equal Document write leaves an effective Data-only turn qualif
   assert.deepEqual(rows(authority(map)).map(row=>row.lifetime),[before[1]!.lifetime,before[2]!.lifetime,before[0]!.lifetime]);
 });
 
-test("the authored operand preserves array indexes and quoted numeric object keys", () => {
-  for (const [reference, path] of [
-    ["groups.0.rows", ["groups", 0, "rows"]],
-    ['numbered."0".rows', ["numbered", "0", "rows"]],
-  ] as const) {
+test("direct typed initializers preserve array indexes and quoted numeric object keys", () => {
+  for (const shape of ["arr", "obj"] as const) {
+    const input = shape === "arr" ? "groups.0.rows" : 'numbered."0".rows';
+    const iterator = shape === "arr"
+      ? '<article for:item=^{rows} "^{item.label}"/>'
+      : '<article per:key:item=^{rows} "^{key} ^{item.label}"/>';
     const map = hsonLiveMap.create({
-      source: { json: { groups: [{ rows: [row,row] }], numbered: { "0": { rows: [row,row] } } } },
-      parts: { parts: { view: { document: "<main hson:part data:rows=?{source «"+reference+"»} <article for:item=^{rows} \"^{item.label}\"/>/>" } } },
+      source: { json: { groups: [{ rows: [row,row] }], numbered: { "0": { rows: { first: row, second: row } } } } },
+      parts: { parts: { view: { document: `<main hson:part ${shape}:rows=?{source «${input}»} ${iterator}/>` } } },
       page: { document: '<hson-part @:view at=parts/view/>' },
     });
     const before = rows(authority(map));
-    const result = publish_test_stage(map,w=>w.data.must("source").at(path).asArray().array.move(0,1),true);
+    const result = publish_test_stage(map,w=>{
+      const src = w.data.must("source");
+      if (shape === "arr") src.at(["groups",0,"rows"]).asArray().array.move(0,1);
+      else src.at(["numbered","0","rows"]).asObject().object.renameKey("first","third");
+    },true);
     assert.equal(iteratorPublication.has(result.hosted),true);
-    assert.deepEqual(rows(authority(map)).map(row=>row.lifetime),[before[1]!.lifetime,before[0]!.lifetime]);
+    const after = rows(authority(map)).map(row=>row.lifetime);
+    assert.deepEqual(after, (shape === "arr" ? before.slice().reverse() : before).map(row=>row.lifetime));
+    if (shape === "obj") assert.match(map.doc.must("page").hson(), /third same/);
   }
 });
