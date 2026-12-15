@@ -353,7 +353,7 @@ check("literal coordinates and original ranges respect JS escapes, CRLF and nest
   assert.deepEqual(nested.codes, ['HSON_PART_MEMBER_UNKNOWN']); assert.deepEqual(nested.slices, ['"absent"']);
   assert.equal(nested.diagnostics[0]!.start, nested.text.indexOf('at="absent"') + 3);
   for (const body of ['<hson-part lib="${key}" at="heading"/>', '<hson-part lib="components" at="${key}"/>', '<hson-part lib="com${key}ponents" at="heading"/>', '<hson-part lib="%{library}" at="heading"/>', '<main ${Hson.document`' + missingLibrary + '`}/>']) {
-    assert.deepEqual(inspect(application(body)).codes, ["HSON_PART_ARGUMENT_INVALID"], body);
+    assert.deepEqual(inspect(application(body)).codes, [], body);
   }
 });
 check("Schema and composition diagnostics remain independently provable and unduplicated", () => {

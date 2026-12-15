@@ -150,7 +150,7 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
     const first = plan.definitions[0];
     const [subject, fingerprint] = JSON.parse(first.bindings[0]);
     const fields = JSON.parse(fingerprint);
-    fields[7] = '[["mouse"],["captured","str","withheld-value"]]';
+    fields[7] = JSON.stringify([...JSON.parse(fields[7]), ["captured", "str", "withheld-value"]]);
     await assert.rejects(link({...plan, definitions: [{...first, bindings: [JSON.stringify([subject, JSON.stringify(fields)])]},
       ...plan.definitions.slice(1)]}), /unsupported operands/);
     const linked = await link(plan);
@@ -181,7 +181,9 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
     const stockBytes = Buffer.from(await (await fetch(url + stockPage.path)).arrayBuffer());
     const ordinaryBytes = Buffer.from(await (await fetch(url + ordinaryPage.path)).arrayBuffer());
     assert.equal(digest(configuredBytes), linked.execution.asset);
+    assert.ok(configuredBytes.includes("hson-browser-local-plan:" + linked.execution.plan));
     assert.equal("bootstrap-" + digest(stockBytes) + ".js", generation.economical.filename);
+    assert.ok(!stockBytes.includes("hson-browser-local-plan:"));
     assert.equal("bootstrap-" + digest(ordinaryBytes) + ".js", generation.ordinary.filename);
     assert.equal((await fetch(url + stockPage.path.replace(generation.economical.filename,
       "bootstrap-" + linked.execution.asset + ".js"))).status, 404);
