@@ -200,11 +200,14 @@ export type DocumentCompositionStyle = Readonly<{
   subjects: readonly Readonly<{ name: string; path: readonly number[] }>[];
 }>;
 export type ReadMaintainedValue = (reference: AuthoredReference) => OrderedProjectedValue | undefined;
-type MaintainedPartValue = (read: ReadMaintainedValue) => OrderedProjectedValue | undefined;
+type DirectMaintainedText = Readonly<{ reference: AuthoredReference; qualifier?: PartScalarQualifier }>;
+type MaintainedPartValue = ((read: ReadMaintainedValue) => OrderedProjectedValue | undefined)
+  & Readonly<{ direct?: DirectMaintainedText }>;
+type RenderMaintainedText = ((read: ReadMaintainedValue) => string) & Readonly<{ direct?: DirectMaintainedText }>;
 export type DocumentTextRecipe = Readonly<{
   path: LiveMapDocumentPath;
   owner: LiveMapDocumentPath;
-  render: (read: ReadMaintainedValue) => string;
+  render: RenderMaintainedText;
 }>;
 type ReadPartSource = (collection: string, member: string) => DocumentCompositionSource;
 // Only the structural owner may inspect covered text during its full expansion.
@@ -719,7 +722,7 @@ export function expand_document_composition(
         const inherited = frame.occurrence.parameters?.argumentReads.get(item)?.get(raw);
         if (authored !== undefined) {
           if (argument.kind === "doc") throw new TypeError("A maintained Data value cannot initialize a Document argument.");
-          const read = (source: ReadMaintainedValue) => source(authored);
+          const read = Object.assign((source: ReadMaintainedValue) => source(authored), { direct: { reference: authored } });
           const resolved = read(required_maintained_reader(readMaintained));
           parameters.set(argument.name, asserted_part_binding(argument.kind, resolved, read));
         } else if (is_part_scalar_qualifier(argument.kind)) {
@@ -1055,7 +1058,12 @@ function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: Or
     return candidate;
   };
   const current = check(value);
-  const provenance = maintained === undefined ? {} : { maintained: (read: ReadMaintainedValue) => check(maintained(read)) };
+  const provenance = maintained === undefined ? {} : {
+    maintained: Object.assign((read: ReadMaintainedValue) => check(maintained(read)),
+      maintained.direct !== undefined && (kind === "scalar" || is_part_scalar_qualifier(kind))
+        && (maintained.direct.qualifier === undefined || maintained.direct.qualifier === kind)
+        ? { direct: { reference: maintained.direct.reference, ...(kind === "scalar" ? {} : { qualifier: kind }) } } : {}),
+  };
   if (is_part_data_qualifier(kind)) return { kind, value: current, ...provenance };
   if (!parameter_scalar(current)) throw new TypeError("Part bindings require scalar Data in this position.");
   return { kind, value: current, ...provenance };
@@ -1360,13 +1368,13 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
           text: is_part_data_qualifier(binding.kind) || (reference.namespace === "local" || is_part_scalar_qualifier(binding.kind))
             && node.$_tag.toLowerCase() !== "hson-part" };
       }
-      const read: MaintainedPartValue = source => {
+      const read = Object.assign((source: ReadMaintainedValue) => {
         const value = source(reference);
         if (value === undefined && !(whole && optional.has(owner))) {
           throw new TypeError(`Required maintained Part path is missing in ${environment.context}.`);
         }
         return value;
-      };
+      }, { direct: { reference } });
       return { reference, value: read(required_maintained_reader(environment.readMaintained)), read, text: true };
     });
     if (selected.some(use => use.value === undefined)) {
@@ -1389,7 +1397,10 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       return result + value.slice(at);
     };
     if (selected.some(use => use.read !== undefined)) {
-      if (node.$_tag === STR_TAG) environment.textRecipes.set(node, render);
+      if (node.$_tag === STR_TAG) {
+        const direct = whole ? selected[0]!.read?.direct : undefined;
+        environment.textRecipes.set(node, direct === undefined ? render : Object.assign(render, { direct }));
+      }
       else if (attribute !== undefined && (node.$_tag.toLowerCase() !== "hson-part" || attribute === "at" || attribute === "lib")) {
         environment.region.changedStructure = true;
       }

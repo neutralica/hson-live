@@ -258,14 +258,14 @@ export function nativeOwner(dom,m) {
     scratch.style.setProperty("display","none","important");
     return [...plan.attrs.filter(a=>a.name!=="style"),{name:"style",value:scratch.getAttribute("style")}];
   }
-  function install(state,steps,fence,recover=false,staticReuse=false,qualifyResources) {
+  function install(state,steps,fence,recover=false,staticReuse=false,qualifyResources/* browser-local:start */,holdMask=false/* browser-local:end */) {
     fence();
     if(!model){const next=make(state,undefined,undefined,true);qualify(next,true);fence();model=next;return;}
     const prior=model;if(!recover)qualify(prior);fence();
     const previousPending=pending;
     const next=make(state,prior,steps,false,staticReuse);pending=next;
     if(!recover)qualify(prior);
-    masked=recover;
+    masked=recover/* browser-local:start */||holdMask/* browser-local:end */;
     const previousPeers=new Map([...prior.peers,...(previousPending?.peers??[]),...unresolved]);
     const writes=custody(mount,[...previousPeers.values(),...next.peers.values()],fence,ownsMount);
     const removals=[];

@@ -81,20 +81,34 @@ async function warm(browser, url, name) {
   return {network, ready: await evaluate("({ready:__p14.readyMs,adopt:__p14.presentationMs})")};
 }
 
-async function performanceSample(browser, count) {
+async function performanceSample(browser, count, invoke = index => pick(index % 3), spacingMs = 0) {
   const {command, evaluate} = browser;
   await command("Performance.enable");
   await command("HeapProfiler.startSampling", {samplingInterval: 32768,
     includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true});
   const before = await command("Performance.getMetrics");
   const start = await evaluate("({ ...__p14.metrics })");
-  for (let index = 0; index < count; index++) await evaluate(pick(index % 3));
+  const wallStart = performance.now();
+  for (let index = 0; index < count; index++) {
+    if (spacingMs) {
+      const remaining = wallStart + spacingMs * index - performance.now();
+      if (remaining > 0) await delay(remaining);
+    }
+    await evaluate(invoke(index));
+  }
+  const elapsedMs = performance.now() - wallStart;
   const done = await evaluate("({ ...__p14.metrics })");
   const after = await command("Performance.getMetrics");
   const {profile} = await command("HeapProfiler.stopSampling");
   const sampledBytes = profile.samples.reduce((sum, sample) => sum + sample.size, 0);
   const task = ({metrics}) => metrics.find(({name}) => name === "TaskDuration").value;
-  return {count, taskMs: (task(after) - task(before)) * 1000, sampledBytes,
+  return {count, elapsedMs, taskMs: (task(after) - task(before)) * 1000, sampledBytes,
+    ...(done.localQueryMs === undefined ? {} : {
+      dataMs: done.localDataMs - start.localDataMs,
+      queryMs: done.localQueryMs - start.localQueryMs,
+      compositionMs: done.localCompositionMs - start.localCompositionMs,
+      publicationMs: done.localPublicationMs - start.localPublicationMs,
+    }),
     invocationMs: done.localInvocationMs - start.localInvocationMs,
     acceptanceMs: done.localAcceptanceMs - start.localAcceptanceMs,
     planMs: done.localPlanMs - start.localPlanMs, preacceptNativeVerifyMs: done.localVerifyMs - start.localVerifyMs,
@@ -362,5 +376,228 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
   } finally {
     try { await host?.dispose(); }
     finally { await rm(dir, {recursive: true, force: true}); }
+  }
+});
+
+await test("compiled Deck Queries maintain ordinary Part text through one closed attachment per visitor", {timeout: 90000}, async t => {
+  const {compileBrowserMaintained} = await import("../dist/api/locus/closed/compile-browser-maintained.js");
+  const {document_authoring} = await import("../dist/api/livemap/livemap.document.authoring.js");
+  const {validate_part_member} = await import("../dist/api/livemap/livemap.parts.js");
+  const {admit_projected_value} = await import("../dist/core/projected-value-admission.js");
+  const applicationSource = new URL("./fixtures/browser-maintained-release-application.mjs", import.meta.url);
+  const executableSource = new URL("./fixtures/browser-maintained-release-executable.mjs", import.meta.url);
+  const specimen = await import(applicationSource.href);
+  const {locus, title, rows, documentSource, parts} = specimen;
+  const directory = await mkdtemp(join(process.cwd(), ".browser-maintained-"));
+  let host;
+  try {
+    const generation = load_installed_hosted_generation();
+    const source = await readFile(applicationSource);
+    const applicationDigest = digest(source);
+    const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));
+    const page = authority.libraryBindings().find(({name}) => name === "deck");
+    const interaction = authority.systemRoot(authority.interactionSystem());
+    const specs = interaction_descriptors_from_root(projected_value_from_hson_node(interaction)).map(fromEventCarrier);
+    const fallback = {title, rows, footer: "Deck footer"};
+    const composition = document_authoring.compose("deck", document_authoring.parse(documentSource),
+      (_, key) => validate_part_member(key, admit_projected_value(parts[key])),
+      ({library, member, path}) => library === "presentation" && member === "display" ? title : fallback[path[0]]);
+    const {canonical_hson_graph_equal} = await import("../dist/core/canonical-hson-equal.js");
+    assert.ok(canonical_hson_graph_equal(authority.root(page.identity), composition.root));
+    const options = {
+      local: "visitor",
+      projectedText: {authorized: "authority-title"},
+      projectedData: {authorizedRows: "authority-rows"},
+      queries: {presentation: {
+        frame: "<hson:query ?{visitor}>",
+        frameTitle: "<hson:query str:t=?{presentation/frame «title»} ^{t}>",
+        display: "<hson:query ?{presentation/frameTitle}>",
+        width: "<hson:query num:w=?{presentation/frame «width»} ^{w}>",
+        tone: "<hson:query str:t=?{presentation/frame «tone»} ^{t}>",
+        selection: "<hson:query arr:xs=?{authorizedRows} num:n=?{visitor «index»} <pick for::ix=^{xs} where={ix IS n}>>",
+      }},
+      fallbacks: {"presentation/display": "?{authorized}"},
+      uses: [
+        {id: "deck-title", from: "?{presentation/display}"},
+        {id: "ruler", attribute: "width", from: "?{presentation/width}", optional: true},
+        {id: "deck", attribute: "style:--tone", from: "?{presentation/tone}", optional: true},
+      ],
+      requiredOnWrite: ["presentation/frameTitle", "presentation/selection"],
+    };
+    assert.throws(() => compileBrowserMaintained(composition, {...options, projectedText: {authorized: "authority-only-never-ship"}}), /role/i);
+    assert.throws(() => compileBrowserMaintained(composition, {...options, fallbacks: {"presentation/display": "?{presentation/display}"}}), /cycle/i);
+    assert.throws(() => compileBrowserMaintained(composition, {...options, uses: [{id: "deck-title", from: "?{presentation/frameTitle}"}]}), /Part consequence/i);
+    const {program, querySlot} = compileBrowserMaintained(composition, options);
+    const plan = {abi: 2, receiver: generation.id, application: applicationDigest, route: "/deck", document: "deck", maintained: program, extraction: ["structured"],
+      definitions: ["WRITE", "READ", "POINT"].map(name => ({name, version: "v1", capabilities: name === "READ" ? [] : ["publish"],
+        bindings: specs.filter(spec => spec.key === name).map(browserLocalBinding),
+        reads: name === "READ" ? ["display", "frame", "selection"].map(alias => [alias, querySlot("presentation/" + alias)])
+          : [["display", querySlot("presentation/display")]],
+      })),
+    };
+    const {qualifyBrowserLocalRoles} = await import("../dist/api/livemap/closed/browser-local-binding.js");
+    const coordinates = authority.maintainedCoordinates("deck");
+    qualifyBrowserLocalRoles(plan, authority.root(page.identity), coordinates);
+    assert.throws(() => qualifyBrowserLocalRoles(plan, authority.root(page.identity), {...coordinates,
+      textProofs: coordinates.textProofs.map(row => ({...row, direct: row.direct && {
+        ...row.direct, reference: {...row.direct.reference, member: "equalButDifferent"},
+      }})),
+    }), /reviewed Part consequence/i);
+    await specimen.application.dispose();
+    const app = join(directory, "application.mjs");
+    const executable = join(directory, "executable.mjs");
+    await Promise.all([writeFile(app, source), writeFile(executable, await readFile(executableSource))]);
+    const planText = JSON.stringify(plan) + "\n";
+    const linked = await build_hosted_bootstrap("browser-local", {plan: planText, entry: executable});
+    const asset = linked.outputFiles[0].contents;
+    assert.doesNotMatch(Buffer.from(asset).toString(), /authority-only-never-ship/);
+    for (const proof of program[5]) assert.ok(!Buffer.from(asset).includes(proof));
+    const execution = {plan: digest(planText), asset: digest(asset)};
+    const proof = JSON.stringify({format: 1, receiver: generation.id, application: applicationDigest, path: "/deck", document: "deck",
+      events: "authorized", execution, ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
+    const release = encode_hosted_release(generation.id, [{entry: "application.mjs", digest: applicationDigest, name: "browser-maintained-release",
+      routes: [{path: "/deck", document: "deck", events: "authorized", evidence: digest(proof), execution}]}]);
+    const releasePath = join(directory, "release.json");
+    await Promise.all([writeFile(releasePath, release), writeFile(join(directory, digest(proof) + ".json"), proof),
+      writeFile(join(directory, execution.plan + ".json"), planText), writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset)]);
+    host = await start_node_hosted_release(releasePath, digest(release), {port: 0});
+    const url = host.httpUrl;
+    const change = async values => assert.equal((await fetch(url + "/change", {method: "POST", body: JSON.stringify(values)})).status, 204);
+    const stats = async () => (await fetch(url + "/statistics")).json();
+    const fetchDeck = await fetch(url + "/deck");
+    assert.equal(fetchDeck.status, 200);
+    const html = await fetchDeck.text();
+    assert.doesNotMatch(html, /authority-only-never-ship/);
+    const boot = ignition(html);
+    const assetResponse = await fetch(url + boot.path);
+    assert.equal(digest(Buffer.from(await assetResponse.arrayBuffer())), execution.asset);
+    const current = 'document.getElementById("deck-title")?.textContent';
+    const read = 'document.getElementById("read").click()';
+    const write = frame => 'document.getElementById("write").dispatchEvent(new CustomEvent("Deck:Local",{bubbles:true, detail:{frame:' + JSON.stringify(frame) + '}}))';
+    async function warmDeck(browser, name) {
+      const network = watchNetwork(browser);
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-hson-witness": name}});
+      await browser.command("Page.enable");
+      await browser.command("Page.navigate", {url: url + "/deck"});
+      await browser.until('globalThis.__p14?.phase === "ready"', name);
+      assert.equal(await browser.evaluate(current), title);
+      return {network, startup: await browser.evaluate("({adopt:__p14.presentationMs,ready:__p14.readyMs})")};
+    }
+    await withChrome(async a => {
+      const first = await warmDeck(a, "deck-a");
+      await withChrome(async b => {
+        const second = await warmDeck(b, "deck-b");
+        const before = [first.network(), second.network()];
+        const hardwarePeers = '({heading: document.getElementById("deck-title"), text: document.getElementById("deck-title").firstChild})';
+        await a.evaluate("globalThis.deckInitialPeers = " + hardwarePeers);
+        await a.evaluate(read);
+        assert.deepEqual(await a.evaluate("deckRead"), {display: title, negativeZero: false});
+        const frame = {title: "vıew 👩‍🚀", index: 0, width: 5, tone: "tomato", extra: {null: null, empty: ""}};
+        await a.evaluate(write(frame));
+        await b.evaluate(write({...frame, title: "vie█", index: 1}));
+        assert.equal(await a.evaluate(current), frame.title, JSON.stringify(await a.evaluate("__p14")));
+        assert.equal(await b.evaluate(current), "vie█");
+        await a.evaluate(read);
+        assert.deepEqual(await a.evaluate("deckRead"), {display: frame.title, whole: frame, selected: "Intro", negativeZero: true});
+        assert.equal(await a.evaluate("deckDenied"), true);
+        assert.equal(await a.evaluate('document.getElementById("ruler").namespaceURI'), "http://www.w3.org/2000/svg");
+        assert.equal(await a.evaluate('document.getElementById("ruler").getAttribute("width")'), "5");
+        assert.equal(await a.evaluate('getComputedStyle(document.getElementById("tone")).color'), "rgb(255, 99, 71)");
+        for (const invalid of [{bad: true}, {large: true}, {reserved: true}, {...frame, index: 7}]) {
+          await a.evaluate(write(invalid));
+          assert.equal(await a.evaluate(current), frame.title, JSON.stringify(await a.evaluate("__p14")));
+          assert.equal(await a.evaluate("__p14.local.at(-1).proposal"), "rejected");
+        }
+        assert.equal(await a.evaluate("deckInitialPeers.heading === (" + hardwarePeers + ").heading && deckInitialPeers.text === (" + hardwarePeers + ").text"), true);
+        await a.evaluate(write({...frame, title: ""}));
+        assert.equal(await a.evaluate(current), "");
+        await a.evaluate(write(frame));
+        await a.evaluate("globalThis.deckInitialPeers = " + hardwarePeers);
+        assert.deepEqual(await stats(), {rev: 0, title});
+        assert.deepEqual([first.network(), second.network()], before);
+        await change({footer: "Authoritative successor"});
+        for (const browser of [a, b]) await browser.until('__p14.acceptedRev === 1 && __p14.realizedRev === 1', "continued authority delivery");
+        assert.equal(await a.evaluate(current), frame.title, JSON.stringify(await a.evaluate("__p14")));
+        assert.equal(await b.evaluate(current), "vie█");
+        assert.equal(await a.evaluate('document.getElementById("footer").textContent'), "Authoritative successor");
+        assert.equal(await a.evaluate("deckInitialPeers.heading === (" + hardwarePeers + ").heading && deckInitialPeers.text === (" + hardwarePeers + ").text"), true);
+
+        await a.evaluate(write({...frame, hold: true}));
+        await change({rows: "[]"});
+        await a.until("__p14.acceptedRev === 2 && __p14.realizedRev === 2", "remote invalid selection advances");
+        await a.evaluate(read);
+        assert.equal(await a.evaluate("deckRead.selected"), undefined);
+        assert.equal(await a.evaluate("(() => {try { deckEscapedQuery(); return false; } catch {return true;}})()"), true);
+        await a.evaluate("deckReleaseWriter(); delete globalThis.deckReleaseWriter; delete globalThis.deckEscapedQuery;");
+        await change({rows});
+        await a.until("__p14.acceptedRev === 3 && __p14.realizedRev === 3", "remote selection current again");
+        await a.evaluate(read);
+        assert.equal(await a.evaluate("deckRead.selected"), "Intro");
+
+        const measurementNetwork = first.network();
+        const performance = await performanceSample(a, Number(process.env.HSON_BL03_WITNESS_INVOCATIONS ?? "240"),
+          index => write({...frame, title: "sample " + index}));
+        assert.equal((await stats()).rev, 3);
+        assert.deepEqual(first.network(), measurementNetwork);
+        await a.evaluate(write({clear: true}));
+        assert.equal(await a.evaluate(current), title);
+        assert.equal(await a.evaluate('getComputedStyle(document.getElementById("tone")).color'), "rgb(0, 0, 128)");
+        const point = index => 'document.getElementById("pointer").dispatchEvent(new PointerEvent("pointermove",{bubbles:true,clientX:' + index + '}))';
+        const pointerBefore = first.network();
+        const pointer = await performanceSample(a, 72, point, 1000 / 120);
+        assert.deepEqual(first.network(), pointerBefore);
+        await a.evaluate(write({clear: true}));
+        // A valid authoritative successor can remove a required operand without
+        // withholding its revision or fetching recovery for the local failure.
+        const priorCuts = await a.evaluate("__p14.metrics.cuts");
+        await change({role: "detached-authority-title", path: program[0][0][0][0]});
+        await a.until('__p14.acceptedRev === 4 && __p14.realizedRev === 4 && getComputedStyle(document.documentElement).display === "none"', "required local operand unavailable");
+        assert.equal(await a.evaluate("__p14.metrics.cuts"), priorCuts);
+        await change({role: "authority-title", path: program[0][0][0][0]});
+        await a.until('__p14.acceptedRev === 5 && __p14.realizedRev === 5 && getComputedStyle(document.documentElement).display !== "none"', "required local operand restored");
+        assert.equal(await a.evaluate(current), title);
+        await a.evaluate(`(() => {
+          const desc = Object.getOwnPropertyDescriptor(CharacterData.prototype, "data");
+          let fired = false;
+          Object.defineProperty(CharacterData.prototype, "data", {...desc, set(value) {
+            desc.set.call(this, value);
+            if (!fired) { fired = true; throw new Error("Deck native fault"); }
+          }});
+          try { ${write(frame)}; } finally { Object.defineProperty(CharacterData.prototype, "data", desc); }
+          return fired;
+        })()`);
+        await a.until('__p14.phase === "ready" && ' + current + ' === ' + JSON.stringify(frame.title), "native failure recovered accepted local Data");
+        assert.equal(await a.evaluate("__p14.local.some(row => row.native === 'failed' && row.proposal === 'mutation-accepted')"), true);
+        await b.evaluate(lifecycle("pagehide", true));
+        assert.equal(await b.evaluate(current), title);
+        await change({events: false});
+        await b.evaluate(lifecycle("pageshow", true));
+        await b.until('__p14.phase === "ready" && __p14.metrics.registeredEvents === 0', "grant-only withdrawal");
+        await b.evaluate(write(frame));
+        assert.equal(await b.evaluate(current), title);
+        assert.deepEqual(await stats(), {rev: 5, title});
+        await b.evaluate(lifecycle("pagehide", true));
+        await change({events: true, role: "detached-authority-title", path: program[0][0][0][0]});
+        await b.evaluate(lifecycle("pageshow", true));
+        await b.until('__p14.phase === "ready" && __p14.acceptedRev === 6 && __p14.metrics.registeredEvents === 0',
+          "fresh cut admits authority but withholds the unqualified local association");
+        assert.equal(await b.evaluate(current), title);
+        assert.equal(await b.evaluate('getComputedStyle(document.documentElement).display === "none"'), false);
+        await a.evaluate("delete globalThis.deckInitialPeers; delete globalThis.deckRead;");
+        const beforeDispose = await a.command("Runtime.getHeapUsage");
+        await a.evaluate(lifecycle("pagehide", false));
+        await a.until('__p14.phase === "disposed" && __p14.metrics.admittedPeers === 0 && __p14.metrics.registeredEvents === 0', "disposed");
+        await a.command("HeapProfiler.collectGarbage");
+        const afterDispose = await a.command("Runtime.getHeapUsage");
+        t.diagnostic(JSON.stringify({bytes: {configured: size(asset), plan: size(planText), executable: size(await readFile(executable)),
+          contentEncoding: assetResponse.headers.get("content-encoding"), contentLength: assetResponse.headers.get("content-length")},
+          startup: [first.startup, second.startup], before, performance, pointer, beforeDispose, afterDispose, authority: await stats()}));
+      });
+    });
+  } finally {
+    await host?.dispose();
+    await specimen.application.dispose();
+    await rm(directory, {recursive: true, force: true});
   }
 });

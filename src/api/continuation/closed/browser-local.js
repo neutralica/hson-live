@@ -1,4 +1,4 @@
-import { browserLocalArgumentSignature, browserLocalPlan } from "../../../internal/browser-local-plan.js";
+import { browserLocalArgumentSignature } from "../../../internal/browser-local-plan.js";
 import { qualify_receiving_selection } from "../../../internal/receiving-selection.js";
 import { make_local_actions } from "../../../internal/local-actions.js";
 import { admit_data_input, decode_hson_data_internal } from "../../data/hson-data.js";
@@ -7,13 +7,16 @@ import { browserLocalCollection, browserLocalLabel, browserLocalOutput, matchBro
 import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
 
 // Escaped contexts and asynchronous settlements hold only a revocable slot.
-function context(slot, capabilities) {
+function context(slot, binding) {
+  const {capabilities, reads} = binding;
   const use = (operation, value) => {
     if (!slot.active) throw new Error("Obsolete browser-local execution.");
     return slot.active(operation, value);
   };
   return Object.freeze({
     signal: slot.signal,
+    ...(reads?.length > 0 && { query: name => use("query", name) }),
+    ...(capabilities.includes("publish") && { publish: value => use("publish", value) }),
     ...(capabilities.includes("read") && { read: () => use("read") }),
     ...(capabilities.includes("select") && { select: index => use("select", index) }),
     ...(capabilities.includes("propose") && { propose: index => use("propose", index) }),
@@ -28,8 +31,7 @@ function settle(result, slot) {
 }
 
 /** The existing closed attachment owns the accepted position and sole native installation. */
-export function provisionBrowserLocal(input, handlers) {
-  const plan = browserLocalPlan(input);
+export function provisionBrowserLocal(plan, handlers, maintain) {
   const catalog = [...plan.definitions].sort((a, b) => a.name < b.name ? -1 : 1);
   const definitions = new Map(catalog.map(definition => {
     const handler = handlers[definition.name];
@@ -40,16 +42,18 @@ export function provisionBrowserLocal(input, handlers) {
   }));
   const qualify = spec => matchBrowserLocal(plan, spec) !== undefined;
   return { plan, qualify, attach({ current, ready, publish, native, report, metrics, record }) {
-    let data = admit_data_input({index: 0}), active, localRevision = 0;
+    const maintained = plan.abi === 2 ? maintain(plan.maintained, metrics) : undefined;
+    let data = maintained === undefined ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
     const selection = () => hson_data_value(data).entries[0][1];
     const executor = make_local_actions(source => source.context);
     for (const [name, { definition, handler }] of definitions) {
-      const requiresArgs = browserLocalArgumentSignature(definition.bindings[0], name) !== "[]";
+      const requiresArgs = browserLocalArgumentSignature(definition.bindings[0], name, plan.extraction) !== "[]";
       executor.registry.define(name, handler, { args: { required: requiresArgs } });
     }
 
     // No handler, cleanup or native call runs while acceptance changes rights.
     function revoke(reason) {
+      if (reason !== "settled" && reason !== "superseded") maintained?.invalidate(reason);
       const previous = active;
       if (previous === undefined) return;
       active = undefined;
@@ -94,14 +98,23 @@ export function provisionBrowserLocal(input, handlers) {
       finally { metrics.localPlanMs += performance.now() - start; }
     }
     return {
+      get retainsDerivedDisplay() { return maintained !== undefined; },
       revoke,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
-      display(state, disclosed) {
-        if (!disclosed) return { state, ready: false };
-        try { return { state: planned(state), ready: true }; }
+      advance(steps, cut) { maintained?.advance(steps, cut); },
+      display(state, disclosed, fallbackOnly = false) {
+        if (!disclosed) {
+          maintained?.invalidate("grant");
+          return { state, ready: false };
+        }
+        if (maintained && !state.events.records.some(record => qualify(record.spec))) {
+          maintained.invalidate("grant");
+          return {state, ready: false};
+        }
+        try { return { state: maintained ? maintained.present(state, fallbackOnly) : planned(state), ready: !fallbackOnly }; }
         catch (cause) {
           report(cause);
-          return { state, ready: false };
+          return { state, ready: false, blocked: maintained !== undefined };
         }
       },
       invoke(rec, payload, subject) {
@@ -132,6 +145,11 @@ export function provisionBrowserLocal(input, handlers) {
         };
         slot.active = (operation, value) => {
           check();
+          if (operation === "query") {
+            const entry = binding.reads.find(row => row[0] === value);
+            if (entry === undefined) throw new Error("Unauthorized browser-local Query.");
+            return maintained.query(entry[1]);
+          }
           if (operation === "read") {
             const index = selection();
             return Object.freeze({ index, label: selectedLabel(collection(state), index) });
@@ -151,19 +169,32 @@ export function provisionBrowserLocal(input, handlers) {
           const start = performance.now();
           let display;
           try {
-            const selected = selection();
-            qualify_receiving_selection(selected, value, index => selectedLabel(collection(state), index) !== undefined);
-            if (value === selected) { verify(); attempt.proposal = "unchanged"; return; }
-            display = planned(state, value);
-            const candidate = admit_data_input({index: value});
-            verify();
-            // No foreign code between the final fence and acceptance.
-            data = candidate;
-            localRevision++;
-            metrics.localRevision = localRevision;
-            attempt.proposal = operation === "propose" ? "result-accepted" : "mutation-accepted";
+            if (operation === "publish") {
+              const prepared = maintained.prepare(state, value);
+              verify();
+              if (prepared === undefined) { attempt.proposal = "unchanged"; return; }
+              prepared.accept();
+              localRevision++;
+              metrics.localRevision = localRevision;
+              attempt.proposal = "mutation-accepted";
+              if (prepared.unchanged) { attempt.native = "realized"; return; }
+              display = prepared.state;
+            } else {
+              const selected = selection();
+              qualify_receiving_selection(selected, value, index => selectedLabel(collection(state), index) !== undefined);
+              if (value === selected) { verify(); attempt.proposal = "unchanged"; return; }
+              display = planned(state, value);
+              const candidate = admit_data_input({index: value});
+              verify();
+              // No foreign code between the final fence and acceptance.
+              data = candidate;
+              localRevision++;
+              metrics.localRevision = localRevision;
+              attempt.proposal = operation === "propose" ? "result-accepted" : "mutation-accepted";
+            }
           } finally { metrics.localAcceptanceMs += performance.now() - start; }
           const installed = localRevision;
+          const publishing = performance.now();
           try {
             publish(display, () => {
               if (active !== attempt || current() !== state || installed !== localRevision) {
@@ -173,6 +204,8 @@ export function provisionBrowserLocal(input, handlers) {
             attempt.native = "realized";
           } catch (cause) {
             attempt.native = "failed";
+          } finally {
+            if (maintained) metrics.localPublicationMs += performance.now() - publishing;
           }
         };
         slot.finish = outcome => {
@@ -182,7 +215,7 @@ export function provisionBrowserLocal(input, handlers) {
         const start = performance.now();
         try {
           let pending = false;
-          const result = resolved.invoke(args, { context: context(slot, binding.capabilities), onFailure: diagnostic(slot),
+          const result = resolved.invoke(args, { context: context(slot, binding), onFailure: diagnostic(slot),
             onPending() { pending = true; } });
           if (!pending) slot.active = undefined;
           settle(result, slot);

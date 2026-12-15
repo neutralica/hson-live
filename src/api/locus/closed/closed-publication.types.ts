@@ -28,6 +28,7 @@ export type ClosedPosition = Readonly<{
   opening: ClosedOpening;
   seal: string;
   scoped: boolean;
+  heldBrowserLocal?: true;
   profile: ClosedProfile;
 }>;
 export type ClosedCut = ClosedPosition & Readonly<{ cut: string }>;

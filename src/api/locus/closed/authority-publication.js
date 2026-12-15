@@ -36,7 +36,7 @@ function events(root,grant,ordinary,browserLocal,strict = false) {
   return interaction_descriptors_from_root(projected_value_from_hson_node(selected)).map(fromEventCarrier);
 }
 
-function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal,strict) {
+function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal,strict,cut = false) {
   check(ordinary && ordinary.eventActions === undefined && effective.libraries.length===1&&effective.libraries[0].name===ordinary.document
     && effective.libraries[0].mode==="document" && !effective.writableDocuments.length && !effective.local.length,
   "Selected closed receiving profile");
@@ -51,9 +51,18 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
     :{root:source.root,...canonical_flat_correspondence(source.root,css,source.quads)};
   const grant=Object.freeze({...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
     registryDigest,projectionDigest:effective.digest,disclose:disclosure});
-  if (strict && disclosure && browserLocal) qualifyBrowserLocalRoles(browserLocal, doc.root);
+  let heldBrowserLocal;
+  if (disclosure && browserLocal && (strict || cut && browserLocal.abi === 2)) {
+    try {
+      qualifyBrowserLocalRoles(browserLocal, doc.root, browserLocal.abi === 2 ? aggregate.maintainedCoordinates(entry.name) : undefined);
+    } catch (cause) {
+      if (strict) throw cause;
+      browserLocal = undefined;
+      heldBrowserLocal = true;
+    }
+  }
   const specs=events(system??captured.system,grant,ordinary,browserLocal,strict);
-  return {grant,identity,doc,specs,schema:()=>aggregate.librarySchema(identity)};
+  return {grant,identity,doc,specs,heldBrowserLocal,schema:()=>aggregate.librarySchema(identity)};
 }
 
 /**
@@ -69,14 +78,14 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
  * @returns {import("./closed-publication.types.js").ClosedCut}
  */
 export function publishClosedCut(aggregate,effective,ordinary,registryDigest,id,sequence,pin,profile="compact",browserLocal,strictBrowserLocal = false) {
-  const {grant,doc,specs,schema}=capture(aggregate,effective,ordinary,registryDigest,undefined,browserLocal,strictBrowserLocal);
+  const {grant,doc,specs,schema,heldBrowserLocal}=capture(aggregate,effective,ordinary,registryDigest,undefined,browserLocal,strictBrowserLocal,true);
   const opening={id,sequence}, offer=schemaOffer(schema());
   check(offer.pin.definition===grant.schemaDigest,"Unqualified rule association");
   check(pin === undefined || pin.document === grant.document, "Unqualified rule Library binding");
   admitRules(offer.wire,grant.schemaDigest,pin);
   const packed = packState(doc, specs, grant.document, undefined, encoder(profile, true));
   const seal = packedStateSeal(packed);
-  return {grant,opening,seal,scoped:!!doc.scopes,profile,cut:JSON.stringify([0,position(grant,opening,profile),grant.revision,
+  return {grant,opening,seal,scoped:!!doc.scopes,profile,...(heldBrowserLocal && {heldBrowserLocal}),cut:JSON.stringify([0,position(grant,opening,profile),grant.revision,
     [COMPILER_REVISION,offer.wire],...packed,seal])};
 }
 
@@ -115,6 +124,7 @@ function packedScoped(operation,effect,encodeValue) {
  * @returns {{frame: string, next: import("./closed-publication.types.js").ClosedPosition}}
  */
 export function publishClosedTransition({aggregate,effective,ordinary,browserLocal,registryDigest,id,sequence,prior,commit,beforeSystem,afterSystem,graphSteps}) {
+  if (prior.heldBrowserLocal) browserLocal = undefined;
   const {grant,doc,specs,identity}=capture(aggregate,effective,ordinary,registryDigest,afterSystem,browserLocal);
   check(prior.grant.projectionDigest===grant.projectionDigest && prior.opening.id===id
     && prior.opening.sequence===sequence && prior.grant.revision===commit.prevRev && grant.revision===commit.rev,
@@ -154,5 +164,5 @@ export function publishClosedTransition({aggregate,effective,ordinary,browserLoc
     if(!prior.scoped&&scoped.length)prefixes.unshift(scoped[0].before);
     if(prefixes.length)body.push(digest(["P14D/scoped-prefixes/1",...prefixes]));
   }
-  return {frame:JSON.stringify(body), next:{grant,opening,seal,scoped:!!doc.scopes,profile:prior.profile}};
+  return {frame:JSON.stringify(body), next:{grant,opening,seal,scoped:!!doc.scopes,profile:prior.profile,...(prior.heldBrowserLocal && {heldBrowserLocal:true})}};
 }

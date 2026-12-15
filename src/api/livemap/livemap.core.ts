@@ -4968,6 +4968,11 @@ function make_livemap_registry_engine(
         const overlay = require_document_overlay(require_library(binding.identity).documentOverlay);
         return Object.freeze({
           text: Object.freeze(text?.map(recipe => recipe.path) ?? []),
+          /* browser-maintained-proof:start */
+          textProofs: Object.freeze(text?.map(recipe => Object.freeze({
+            path: recipe.path, direct: recipe.render.direct,
+          })) ?? []),
+          /* browser-maintained-proof:end */
           regions: Object.freeze(regions?.map(region => {
             const path = overlay.pathForQuid(region.owner);
             if (path === undefined) throw new Error("Maintained Part owner is unavailable during cut.");

@@ -26,6 +26,9 @@ function hosted_receiver_profile(ordinary) {
           const authority = "const hostedReceiverBuild = false;";
           if (specialized.split(authority).length !== 2) throw new Error(`Missing or repeated hosted receiver selector in ${path}.`);
           specialized = specialized.replace(authority, "").replace(/\bhostedReceiverBuild\b/g, "true");
+          const proof = /\/\* browser-maintained-proof:start \*\/[\s\S]*?\/\* browser-maintained-proof:end \*\//gu;
+          if ([...specialized.matchAll(proof)].length !== 1) throw new Error("Missing server-only maintained role proof in " + path);
+          specialized = specialized.replace(proof, "");
         }
         selected.add(name);
         return { contents: specialized, loader: "js" };
@@ -132,14 +135,16 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
       ...definition, binding: "definition" + index,
     }));
     const imports = definitions.map(({name, binding}) => JSON.stringify(name) + " as " + binding).join(", ");
+    const linkedPlan = plan.abi === 2 ? {...plan, maintained: plan.maintained.slice(0, -1)} : plan;
     const handlers = definitions.map(({name, binding}) => "[" + JSON.stringify(name) + "]: " + binding).join(", ");
     linkedEntry = {
       sourcefile: "browser-local-linked.js", resolveDir: process.cwd(), loader: "js",
       contents: `import {bootstrap} from "./dist/api/continuation/closed/browser-hosted.js";
 import {openCanonical} from "./dist/api/livemap/closed/canonical-receiver.js";
 import {provisionBrowserLocal} from "./dist/api/continuation/closed/browser-local.js";
+${plan.abi === 2 ? 'import {browserMaintained} from "./dist/api/continuation/closed/browser-maintained.js";' : ''}
 import {${imports}} from ${JSON.stringify(entry)};
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(plan)}, {${handlers}}));`,
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${plan.abi === 2 ? ", browserMaintained" : ""}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }

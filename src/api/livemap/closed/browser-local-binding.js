@@ -1,5 +1,10 @@
+import { sha256_sync } from "../../../core/sha256-sync.js";
 import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
 import { is_Node } from "../../../core/node-guards.js";
+import { decode_hson_data_internal } from "../../data/hson-data.js";
+import { hson_data_value } from "../../data/hson-data-state.js";
+import { is_declarative_data_value } from "../../../internal/declarative-data-qualifier.js";
+import { evaluateBrowserQueries } from "../../../internal/browser-maintained-program.js";
 import { eventFingerprint } from "./events-core.js";
 
 // Occurrence IDs are allocated by the authority. They are never definition IDs.
@@ -37,6 +42,14 @@ function role(root, declaration) {
   return is_Node(node) && node.$_tag === declaration.tag && node.$_attrs?.id === declaration.id ? node : undefined;
 }
 
+export function maintainedRole(root, [path, tag, id]) {
+  return role(root, {path, tag, id});
+}
+
+export function maintainedText(root, site) {
+  return text(maintainedRole(root, site));
+}
+
 export function browserLocalCollection(plan, root) {
   return content(role(root, plan.collection));
 }
@@ -49,7 +62,65 @@ export function browserLocalOutput(root, output) {
   return text(role(root, output));
 }
 
-export function qualifyBrowserLocalRoles(plan, root) {
+export function maintainedInput(root, [site, exact]) {
+  const value = maintainedText(root, site);
+  if (value === undefined || !exact) return value;
+  if (value.length > 262144) return undefined;
+  try { return hson_data_value(decode_hson_data_internal(value)); }
+  catch { return undefined; }
+}
+
+/** @returns {{previous?: import("../../../core/types.js").CanonicalPublicAttrValue, replacement?: string, name?: string | null}} */
+export function maintainedPresentation(root, [site, attr, ref, optional, qualifier], read) {
+  const node = maintainedRole(root, site);
+  const css = attr?.startsWith("style:") ? attr.slice(6) : undefined;
+  const name = css !== undefined ? "style" : attr;
+  const previous = name === null ? maintainedText(root, site) : node?.$_attrs?.[name];
+  if (node === undefined && optional) return {};
+  if (node === undefined || name === null && previous === undefined) throw new Error("Required browser-local presentation role is unavailable.");
+  if (css !== undefined && previous !== undefined && !String(previous).match(new RegExp("^" + css + ": [-#a-zA-Z0-9.]+;$", "u"))) {
+    throw new Error("Browser-local CSS property does not own the inline style.");
+  }
+  const value = read(ref);
+  if (value === undefined && optional) return {previous, name};
+  if (!(value === null || ["string", "number", "boolean"].includes(typeof value))
+    || qualifier !== null && !is_declarative_data_value(qualifier, value)) {
+    throw new Error("Required browser-local value is unavailable.");
+  }
+  let replacement = Object.is(value, -0) ? "-0" : String(value);
+  if (replacement.length > 65536 || /[\u0000\r\uD800-\uDFFF]/u.test(replacement)
+    || (name === "fill" || name === "stroke" || css !== undefined) && !/^(?:[a-zA-Z]{1,32}|#[a-fA-F0-9]{3,8}|-?[0-9]{1,8}(?:\.[0-9]{1,6})?)$/u.test(replacement)) {
+    throw new Error("Browser-local value violates its presentation contract.");
+  }
+  if (css !== undefined) replacement = css + ": " + replacement + ";";
+  return {previous, replacement, name};
+}
+
+/** @param {{reference: import("../../../internal/maintained-reference.js").AuthoredReference, qualifier?: string}} proof */
+export function maintainedTextProof(proof) {
+  const {reference, qualifier} = proof;
+  return sha256_sync(JSON.stringify([reference.library, reference.member, reference.path, qualifier]));
+}
+
+export function qualifyBrowserLocalRoles(plan, root, coordinates) {
+  if (plan.abi === 2) {
+    const [inputs, , uses, , , proofs] = plan.maintained;
+    const sample = evaluateBrowserQueries(plan.maintained, inputs.map(input => maintainedInput(root, input)), undefined);
+    let nextProof = 0;
+    for (const use of uses) {
+      const [site, name] = use;
+      if (name === null) {
+        const path = JSON.stringify([...site[0], 0, 0]);
+        const actual = coordinates?.textProofs?.find(proof => JSON.stringify(proof.path) === path)?.direct;
+        if (actual === undefined || maintainedTextProof(actual) !== proofs[nextProof++]) {
+          throw new Error("Browser-local text no longer owns the reviewed Part consequence.");
+        }
+      }
+      const {previous, replacement} = maintainedPresentation(root, use, sample.read);
+      if (previous !== replacement) throw new Error("Browser-local initial presentation differs from the authoritative Document.");
+    }
+    return;
+  }
   if (browserLocalCollection(plan, root) === undefined
     || plan.outputs.some(output => browserLocalOutput(root, output) === undefined)) {
     throw new Error("Unavailable browser-local projected collection or presentation role.");

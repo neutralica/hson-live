@@ -35,6 +35,10 @@ import type {
 export type MaintainedDocumentCoordinates = Readonly<{
   text: readonly LiveMapDocumentPath[];
   regions: readonly LiveMapDocumentPath[];
+  textProofs?: readonly Readonly<{
+    path: LiveMapDocumentPath;
+    direct: import("./livemap.document.composition.js").DocumentTextRecipe["render"]["direct"];
+  }>[];
 }>;
 
 /** Detached graph and Document companions shared by selected cuts. @internal */

@@ -3,13 +3,15 @@ type Path = readonly number[];
 type Role = Readonly<{ path: Path; tag: string; id: string }>;
 type Capability = "read" | "select" | "propose" | "focus";
 
-export type BrowserLocalPlan = Readonly<{
-  abi: 1;
+type Envelope = Readonly<{
   extraction?: readonly EventExtractionCapability[];
   receiver: string;
   application: string;
   route: string;
   document: string;
+}>;
+export type BrowserLocalPlan = Envelope & (Readonly<{
+  abi: 1;
   collection: Role & Readonly<{ member: Path }>;
   outputs: readonly (Role & Readonly<{ kind: "index" | "label" }>)[];
   definitions: readonly Readonly<{
@@ -18,7 +20,17 @@ export type BrowserLocalPlan = Readonly<{
     capabilities: readonly Capability[];
     bindings: readonly string[];
   }>[];
-}>;
+}> | Readonly<{
+  abi: 2;
+  maintained: import("./browser-maintained-program.js").BrowserMaintainedProgram;
+  definitions: readonly Readonly<{
+    name: string;
+    version: string;
+    capabilities: readonly ("publish" | "focus")[];
+    bindings: readonly string[];
+    reads: readonly (readonly [string, number])[];
+  }>[];
+}>);
 
 export function browserLocalPlan(input: unknown): BrowserLocalPlan;
 export function browserLocalArgumentSignature(binding: string, name: string, extraction?: readonly EventExtractionCapability[]): string;

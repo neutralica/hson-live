@@ -35,8 +35,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
   let grantInvalidated = false;
 
   const mayInvoke = () => !disposed && !suspended && status.phase === "ready" && !installing
-    && owner?.read()?.revision === status.realizedRev;
-/* browser-local:start */  let local, realizedAuthority, localReady = false, sessionReady = false;
+    && owner?.read()?.revision === status.realizedRev/* browser-local:start */ && !blockedLocal/* browser-local:end */;
+/* browser-local:start */  let local, realizedAuthority, localReady = false, sessionReady = false, blockedLocal = false;
   const canInvokeLocal = () => sessionReady && localReady && !failedNative
     && owner?.read() === realizedAuthority && mayInvoke();
 /* browser-local:end */  const events = eventOwner(native, mayInvoke, (name, payload) => { void action(name, payload); }, m, report/* browser-local:start */, {
@@ -163,17 +163,20 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     void connect();
   }
 
-/* browser-local:start */  function restoreAuthority() {
+/* browser-local:start */  function restoreAuthority(grantChanged = false) {
     const authority = owner?.read();
     if (local === undefined || installing || authority === undefined) return;
     localReady = false;
+    if (grantChanged) local.revoke("grant");
     try { present(authority, authority === realizedAuthority ? [] : undefined, generation,
-      () => check(owner?.read() === authority, "Displaced authority presentation"), false, true); }
+      () => check(owner?.read() === authority, "Displaced authority presentation"), false,
+      grantChanged && local.retainsDerivedDisplay ? "concealed" : local.retainsDerivedDisplay ? "fallback" : true); }
     catch (cause) { report(cause); }
   }
 
 /* browser-local:end */  function present(state, steps, turn, checkState, staticReuse = false/* browser-local:start */, prepared = false/* browser-local:end */) {
 /* browser-local:start */    const authoritative = owner?.read();
+    let holdMask = blockedLocal;
     const restoringSuspended = prepared && suspended && status.phase === "suspended";
 /* browser-local:end */    const fence = () => {
 /* browser-local:start */      if (restoringSuspended) check(turn === generation && !disposed && suspended, "Obsolete suspension presentation");
@@ -183,14 +186,17 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     installing = true;
     try {
       measured("nativeMs", () => {
-/* browser-local:start */        if (!prepared && local !== undefined) {
-          const display = local.display(state, grant.disclose);
+/* browser-local:start */        if (prepared === "concealed") blockedLocal = true;
+        else if (prepared !== true && local !== undefined) {
+          const display = local.display(state, grant.disclose, prepared === "fallback");
           state = display.state;
           localReady = display.ready;
-        }
-/* browser-local:end */        native.install(state, steps, fence, failedNative, staticReuse, () => events.reconcile(state.events, fence));
+          blockedLocal = display.blocked === true;
+        } else if (prepared) blockedLocal = false;
+        holdMask ||= blockedLocal;
+/* browser-local:end */        native.install(state, steps, fence, failedNative, staticReuse, () => events.reconcile(state.events, fence)/* browser-local:start */, holdMask/* browser-local:end */);
         fence();
-        if (failedNative) native.reveal(visibility.reveal, fence);
+        if (/* browser-local:start */!blockedLocal && (holdMask || /* browser-local:end */failedNative/* browser-local:start */)/* browser-local:end */) native.reveal(visibility.reveal, fence);
       });
       status.realizedRev = state.revision;
 /* browser-local:start */      realizedAuthority = authoritative;
@@ -222,7 +228,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     }
     closeFeed();
     status.phase = failedNative ? "failed" : "recovering";
-/* browser-local:start */    if (grantChanged) restoreAuthority();
+/* browser-local:start */    if (grantChanged || local?.retainsDerivedDisplay && !failedNative) restoreAuthority(grantChanged);
 /* browser-local:end */
     if (cause !== undefined) report(cause);
     retry = setTimeout(() => { void connect(); }, Math.min(1000, 40 * (1 + attempts++)));
@@ -249,6 +255,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     status.phase = "incompatible";
 /* browser-local:start */    sessionReady = false;
     local?.revoke("incompatible");
+    if (local?.retainsDerivedDisplay) restoreAuthority(grantInvalidated);
 /* browser-local:end */
     return true;
   }
@@ -332,6 +339,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
               return;
             }
 /* browser-local:start */            local?.revoke("cut");
+            local?.advance(undefined, true);
 /* browser-local:end */            const first = cutSessionBinding === undefined;
             const sameGrant = grant.projectionDigest === msg.grant.projectionDigest
               && grant.registryDigest === msg.grant.registryDigest;
@@ -365,6 +373,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
             throw cause;
           }
 /* browser-local:start */          local?.revoke("authority");
+          local?.advance(receipt.steps, false);
           if (local) events.cancelLocal();
 /* browser-local:end */          status.acceptedRev = receipt.successor.revision;
           m.updates++;

@@ -2,6 +2,7 @@ import { validate_event_extraction_envelope } from "./event-extraction-capabilit
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { construction_has_only_slots } from "./data-construction.js";
 import { read_event_argument_plan } from "./event-argument-plan.js";
+import { browserMaintainedProgram } from "./browser-maintained-program.js";
 
 // Private release ABI. A plan is reviewed with its Application, route and linked code.
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
@@ -37,13 +38,53 @@ const inertOutput = new Set(["output", "span", "strong", "em", "p", "div"]);
 const capabilities = new Set(["read", "select", "propose", "focus"]);
 
 export function browserLocalPlan(input) {
-  const fields = ["abi", "receiver", "application", "route", "document", "collection", "outputs", "definitions"];
+  const maintained = input?.abi === 2;
   const restricted = typeof input === "object" && input !== null && Object.hasOwn(input, "extraction");
-  if (!exact(input, restricted ? [...fields, "extraction"] : fields)
-    || input.abi !== 1 || !digest(input.receiver) || !digest(input.application)
+  const envelope = ["abi", "receiver", "application", "route", "document", "definitions",
+    ...(maintained ? ["maintained"] : ["collection", "outputs"]), ...(restricted ? ["extraction"] : [])];
+  if (!exact(input, envelope)
+    || ![1, 2].includes(input.abi) || !digest(input.receiver) || !digest(input.application)
     || typeof input.route !== "string" || !input.route.startsWith("/") || input.route.length > 2048
-    || typeof input.document !== "string" || input.document.length === 0 || input.document.length > 2048
-    || !exact(input.collection, ["path", "tag", "id", "member"]) || !path(input.collection.path)
+    || typeof input.document !== "string" || input.document.length === 0 || input.document.length > 2048) {
+    throw new TypeError("Invalid browser-local receiving plan.");
+  }
+  if (maintained) browserMaintainedProgram(input.maintained);
+  else qualifySelection(input);
+  if (!Array.isArray(input.definitions) || input.definitions.length === 0 || input.definitions.length > 64) {
+    throw new TypeError("Browser-local plan requires named definitions.");
+  }
+  if (!input.definitions.every(definition => exact(definition, ["name", "version", "capabilities", "bindings", ...(maintained ? ["reads"] : [])])
+    && label(definition.name) && label(definition.version) && Array.isArray(definition.capabilities)
+    && definition.capabilities.every(capability => maintained ? ["publish", "focus"].includes(capability) : capabilities.has(capability)) && unique(definition.capabilities)
+    && !(definition.capabilities.includes("select") && definition.capabilities.includes("propose"))
+    && Array.isArray(definition.bindings) && definition.bindings.length > 0 && definition.bindings.length <= 64
+    && definition.bindings.every(binding => typeof binding === "string" && binding.length <= 16384)
+    && unique(definition.bindings)
+    && (!maintained || Array.isArray(definition.reads) && definition.reads.length <= 64
+      && definition.reads.every(row => Array.isArray(row) && row.length === 2 && label(row[0])
+        && Number.isSafeInteger(row[1]) && row[1] >= 0 && row[1] < input.maintained[1].length)
+      && unique(definition.reads.map(row => row[0]))))) throw new TypeError("Invalid browser-local definition or capability.");
+  const extraction = restricted ? validate_event_extraction_envelope(input.extraction) : undefined;
+  if (extraction && JSON.stringify(input.extraction) !== JSON.stringify(extraction)) throw new TypeError("Noncanonical Event extraction capability envelope.");
+  if (!unique(input.definitions.map(definition => definition.name))) throw new TypeError("Duplicate browser-local definition.");
+  for (const definition of input.definitions) {
+    const signatures = definition.bindings.map(binding => browserLocalArgumentSignature(binding, definition.name, extraction));
+    if (new Set(signatures).size !== 1) throw new TypeError("Incompatible browser-local argument contracts for " + definition.name);
+    if (maintained) {
+      for (const row of definition.reads) Object.freeze(row);
+      Object.freeze(definition.reads);
+    }
+    Object.freeze(definition.bindings);
+    Object.freeze(definition.capabilities);
+    Object.freeze(definition);
+  }
+  Object.freeze(input.definitions);
+  if (restricted) Object.freeze(input.extraction);
+  return Object.freeze(input);
+}
+
+function qualifySelection(input) {
+  if (!exact(input.collection, ["path", "tag", "id", "member"]) || !path(input.collection.path)
     || !label(input.collection.tag) || !label(input.collection.id) || !path(input.collection.member)
     || !Array.isArray(input.outputs) || input.outputs.length < 1 || input.outputs.length > 16
     || !input.outputs.every(output => exact(output, ["path", "tag", "id", "kind"]) && path(output.path)
@@ -56,32 +97,9 @@ export function browserLocalPlan(input) {
     const length = Math.min(collectionPath.length, output.path.length);
     return collectionPath.slice(0, length).every((part, index) => part === output.path[index]);
   })) throw new TypeError("Browser-local output overlaps its authorized operand.");
-  if (!Array.isArray(input.definitions) || input.definitions.length === 0 || input.definitions.length > 64) {
-    throw new TypeError("Browser-local plan requires named definitions.");
-  }
-  if (!input.definitions.every(definition => exact(definition, ["name", "version", "capabilities", "bindings"])
-    && label(definition.name) && label(definition.version) && Array.isArray(definition.capabilities)
-    && definition.capabilities.every(capability => capabilities.has(capability)) && unique(definition.capabilities)
-    && !(definition.capabilities.includes("select") && definition.capabilities.includes("propose"))
-    && Array.isArray(definition.bindings) && definition.bindings.length > 0 && definition.bindings.length <= 64
-    && definition.bindings.every(binding => typeof binding === "string" && binding.length <= 16384)
-    && unique(definition.bindings))) throw new TypeError("Invalid browser-local definition or capability.");
-  const extraction = restricted ? validate_event_extraction_envelope(input.extraction) : undefined;
-  if (extraction && JSON.stringify(input.extraction) !== JSON.stringify(extraction)) throw new TypeError("Noncanonical Event extraction capability envelope.");
-  if (!unique(input.definitions.map(definition => definition.name))) throw new TypeError("Duplicate browser-local definition.");
-  for (const definition of input.definitions) {
-    const signatures = definition.bindings.map(binding => browserLocalArgumentSignature(binding, definition.name, extraction));
-    if (new Set(signatures).size !== 1) throw new TypeError("Incompatible browser-local argument contracts for " + definition.name);
-    Object.freeze(definition.bindings);
-    Object.freeze(definition.capabilities);
-    Object.freeze(definition);
-  }
   for (const output of input.outputs) { Object.freeze(output.path); Object.freeze(output); }
   Object.freeze(input.collection.path);
   Object.freeze(input.collection.member);
   Object.freeze(input.collection);
   Object.freeze(input.outputs);
-  Object.freeze(input.definitions);
-  if (restricted) Object.freeze(input.extraction);
-  return Object.freeze(input);
 }
