@@ -64,7 +64,7 @@ test("custom data honors exact event names, payload shape, bounds and native bra
   assert.deepEqual(capture('<hson:event on="deck-selection" :text:data=^{event.detail} {host:SHOW}>',
     new CustomEvent("deck-selection", { detail: '{"still":"a string"}' })), { text: '{"still":"a string"}' });
   assert.throws(() => capture(whole, new Event("deck:selection")), /native CustomEvent/);
-  const moreThanAnIndex = [];
+  const moreThanAnIndex: unknown[] = [];
   Object.defineProperty(moreThanAnIndex, "4294967296", { value: "not an index", enumerable: true });
   assert.deepEqual(capture('<hson:event on="deck:selection" :x:str=^{event.detail.4294967296?} {local:SHOW}>',
     new CustomEvent("deck:selection", { detail: moreThanAnIndex })), {});
@@ -194,9 +194,12 @@ test("informational restore verifies optional and folded local fields", () => {
 
   const literal = create('<hson:event on="deck:selection" str:label="expected" :value:str=^{label}>');
   accept(literal, { value: "expected" });
-  const forged = structuredClone(literal.capture()), wrong = create('<hson:event on="deck:selection" :value:str="wrong">');
+  const captured = structuredClone(literal.capture());
+  const wrong = create('<hson:event on="deck:selection" :value:str="wrong">');
   accept(wrong, { value: "wrong" });
-  forged.libraries.find(({ name }) => name === "result")!.root = wrong.capture().libraries.find(({ name }) => name === "result")!.root;
+  const wrongRoot = wrong.capture().libraries.find(({ name }) => name === "result")!.root;
+  const forged = { ...captured, libraries: captured.libraries.map(library =>
+    library.name === "result" ? { ...library, root: wrongRoot } : library) };
   assert.throws(() => literal.restore(forged), /disagrees with the capture declaration/);
 
   const projection = create('<hson:event on="deck:selection" :selection:obj=^{event.detail}>', ' «selection.slides.0.title»');

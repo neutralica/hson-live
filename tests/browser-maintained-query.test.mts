@@ -8,7 +8,7 @@ import { ordered_projected_value_equal } from "../src/core/ordered-projected-val
 import { browserMaintained } from "../src/api/continuation/closed/browser-maintained.js";
 import { document_authoring } from "../src/api/livemap/livemap.document.authoring.js";
 import { document_path_effect_for_graph_operation, map_document_operation_path, validate_document_path } from "../src/api/livemap/livemap.document.path.js";
-import type { LiveMapGraphOp } from "../src/types/livemap.types.js";
+import type { DocumentGraphReplaceContentOp } from "../src/api/livemap/livemap.document.lineage.js";
 import { hson_data_value } from "../src/api/data/hson-data-state.js";
 
 const queries = {
@@ -73,7 +73,7 @@ test("a covered replacement cannot transfer a receiving binding through native e
   binding.present({doc: {root}}, false);
   assert.equal(binding.query(0)?.scalar(), "first");
   const empty = validate_document_path([]);
-  const op: LiveMapGraphOp = {domain: "graph", op: "replace-content", target: {kind: "path", path: empty},
+  const op: DocumentGraphReplaceContentOp = {domain: "graph", op: "replace-content", target: {kind: "path", path: empty},
     index: 0, replacement: next.$_content[0]!, lineage: [{source: empty, destination: empty}]};
   const effect = document_path_effect_for_graph_operation(op);
   assert.deepEqual(map_document_operation_path(validate_document_path([0]), effect, op.lineage), [0]);
