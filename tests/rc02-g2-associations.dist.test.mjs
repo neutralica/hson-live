@@ -284,3 +284,82 @@ test("review desk keeps a fixed slot and follows a disclosed item using the same
     finally { await rm(directory, {recursive: true, force: true}); }
   }
 });
+
+test("reviewed registration evidence provisions managed iterators before closed delivery", {timeout: 90_000}, async t => {
+  const directory = await mkdtemp(join(process.cwd(), ".rc02-g2-managed-"));
+  const reviewer = randomUUID(), harness = randomUUID();
+  const priorEnv = process.env;
+  process.env = {...priorEnv, HSON_RC02_G2_REVIEWER: reviewer, HSON_RC02_G2_HARNESS: harness};
+  t.after(() => { process.env = priorEnv; });
+  let host;
+  try {
+    const {id: receiver} = load_installed_hosted_generation();
+    const source = await readFile(new URL("./fixtures/rc02-g2-reviewed-iterator-application.mjs", import.meta.url));
+    const application = digest(source);
+    async function releaseEntry(entry, valid) {
+      await writeFile(join(directory, entry), source);
+      const routes = [];
+      for (const [document, role] of [["slots", "slot"], ["items", "item"]]) {
+        const path = "/" + document, events = "authorized";
+        const iteratorRegistrations = { source: "source", bindings: [{path: [0, 0], attachment: valid ? "open" : "absent", role}] };
+        const record = JSON.stringify({format: 1, receiver, application, path, document, events, iteratorRegistrations,
+          ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
+        const evidence = digest(record);
+        await writeFile(join(directory, evidence + ".json"), record);
+        routes.push({path, document, events, evidence});
+      }
+      const record = encode_hosted_release(receiver, [{entry, digest: application, name: "rc02-g2-reviewed-iterators", routes}]);
+      const pathname = join(directory, entry + ".json");
+      await writeFile(pathname, record);
+      return start_node_hosted_release(pathname, digest(record), {port: 0});
+    }
+    await assert.rejects(() => releaseEntry("unqualified.mjs", false), /Unqualified reviewed iterator Event attachment/);
+    host = await releaseEntry("reviewed.mjs", true);
+    const origin = host.httpUrl;
+    const headers = {"x-hson-witness": harness};
+    const observed = async () => (await fetch(origin + "/observed", {headers})).json();
+    await withChrome(async slot => {
+      await open(slot, origin, "/slots", reviewer, "slot visitor");
+      assert.equal(await slot.evaluate("__p14.metrics.registeredEvents"), 2);
+      await slot.evaluate("globalThis.firstButton = document.querySelector('article button')");
+      await withChrome(async item => {
+        await open(item, origin, "/items", reviewer, "independent reader");
+        assert.equal(await item.evaluate("__p14.metrics.registeredEvents"), 0);
+        const visitors = [slot, item];
+        const wires = await Promise.all(visitors.map(captureClosedUpdates));
+        const before = await Promise.all(visitors.map(browser => browser.evaluate("({ ...__p14.metrics })")));
+        await slot.evaluate("firstButton.click()");
+        const move = await fetch(origin + "/move", {method: "POST", headers});
+        assert.equal(move.status, 204);
+        const authorityAndProjectionCpuUs = Number(move.headers.get("x-test-cpu-us"));
+        assert.ok(authorityAndProjectionCpuUs > 0);
+        await Promise.all([slot, item].map(browser => browser.until(
+          "__p14.realizedRev === 1 && document.querySelector('article span').textContent === 'Blue'", "reviewed visible move")));
+        assert.equal(await slot.evaluate("firstButton === document.querySelector('article button')"), true);
+        const after = await Promise.all(visitors.map(browser => browser.evaluate("({ ...__p14.metrics })")));
+        assert.equal(after[0].listenerAdds, before[0].listenerAdds);
+        assert.equal(after[0].listenerRemoves, before[0].listenerRemoves);
+        assert.equal(after[1].registeredEvents, 0);
+        await slot.until("__p14.settlements.some(x => x.name === 'OPEN' && x.state === 'succeeded')", "slot authorization");
+        assert.deepEqual((await observed()).calls, ["private-blue-target"]);
+        assert.deepEqual(await Promise.all([slot, item].map(browser => browser.evaluate("document.querySelector('#draft').value"))),
+          ["slot visitor", "independent reader"]);
+        const frames = wires.map(read => read().find(record => record.type === "closed-update").frame);
+        assert.deepEqual(JSON.parse(frames[1])[5], []);
+        for (const frame of frames) assert.doesNotMatch(frame, /private-(?:amber|blue)-target/);
+        const costs = after.map((metrics, index) => ({
+          bytes: Buffer.byteLength(frames[index]),
+          semanticMs: metrics.semanticMs - before[index].semanticMs,
+          nativeMs: metrics.nativeMs - before[index].nativeMs,
+          nativeAllocations: metrics.nativeAllocations - before[index].nativeAllocations,
+          listenerAdds: metrics.listenerAdds - before[index].listenerAdds,
+          listenerRemoves: metrics.listenerRemoves - before[index].listenerRemoves,
+        }));
+        t.diagnostic(JSON.stringify({ authorityAndProjectionCpuUs, slot: costs[0], itemWithheld: costs[1] }));
+      });
+    });
+  } finally {
+    try { await host?.dispose(); }
+    finally { await rm(directory, {recursive: true, force: true}); }
+  }
+});

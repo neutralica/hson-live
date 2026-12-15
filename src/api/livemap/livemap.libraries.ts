@@ -1,3 +1,4 @@
+import { iterator_event_documents } from "./livemap.iterator-review.js";
 import { install_facade_retirement, observe_library_retirement_internal } from "./livemap.library-retirement.js";
 export { observe_library_retirement_internal } from "./livemap.library-retirement.js";
 import { qualify_document_material } from "./livemap.document-material.js";
@@ -985,7 +986,8 @@ function make_livemap_library_receiver(
     });
     const entry = registry.libraries[registry.libraries.length - 1];
     if (entry === undefined) throw new Error("Interaction system registry is unavailable.");
-    material.push({ name: entry.name, root: project_interaction_state_internal(captured.system!, new Set(documents)) });
+    material.push({ name: entry.name, root: project_interaction_state_internal(captured.system!,
+      iterator_event_documents(new Set(documents), aggregate.iteratorEventSources(), name => included.has(name))) });
     const libraryRoots = material.map(({ name, root, css, quads, scopes }, index) => {
       const { mode, schema, schemaDigest } = registry.libraries[index]!;
       return Object.freeze({ name, mode, schema, schemaDigest, root: encode_hosted_root(root, HOSTED_MAX_SNAPSHOT_BYTES),

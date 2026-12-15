@@ -26,6 +26,7 @@ export type IteratorSite = Readonly<{
   kind: "array" | "object";
   prefix: number;
   suffix: number;
+  capturesSourceMember: boolean;
 }>;
 export type IteratorExecution = Readonly<{ site: IteratorSite; keys: readonly Member[] }>;
 export type ObserveRegionIterator = (execution: IteratorExecution) => void;
@@ -68,7 +69,10 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
   const sourceOperand = local.initialization.initializer;
   if ("namespace" in sourceOperand || sourceOperand.member !== undefined) return;
   const path = [...sourceOperand.path, ...iterator.source.path];
-  return { library: sourceOperand.library, path, kind: iterator.kind, site, prefix, suffix: cluster.$_content.length - prefix - 1 };
+  const capturesSourceMember = analysis.uses.some(use => use.context === "event"
+    && (use.binding?.name === iterator.value || iterator.key !== undefined && use.binding?.name === iterator.key));
+  return { library: sourceOperand.library, path, kind: iterator.kind, site, prefix,
+    suffix: cluster.$_content.length - prefix - 1, capturesSourceMember };
 }
 
 type PlannedStep = Readonly<{ operation: LiveMapGraphOp; incoming?: DocumentComposition }>;
@@ -234,7 +238,7 @@ function slice_incoming(composition: DocumentComposition, from: LiveMapDocumentP
 export function plan_complete_iterator(execution: IteratorExecution, sourceBefore: HsonNode, sourceAfter: HsonNode,
   effects: readonly LiveMapProjectedDataOp[], actual: HsonNode, expected: HsonNode, ownerPath: LiveMapDocumentPath,
   ownerQuid: string, overlay: LiveMapDocumentIdentityOverlay, scopes: DocumentScopedQuads,
-  composition: DocumentComposition): IteratorPlan | undefined {
+  composition: DocumentComposition, slotContinuity = false): IteratorPlan | undefined {
   const { site, keys } = execution, { prefix, suffix } = site;
   const oldKeys = members(sourceBefore, site), newKeys = members(sourceAfter, site);
   // Scalar/mixed collections and unsupported companion shapes are outside the guarantee.
@@ -264,7 +268,10 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
   if (actual.$_tag !== expected.$_tag || JSON.stringify(actual.$_attrs) !== JSON.stringify(expected.$_attrs)
     || JSON.stringify(actual.$_meta) !== JSON.stringify(expected.$_meta)) return;
 
-  const links = correspondence(site, oldKeys, keys, effects), survivors = new Set(links.values());
+  if (slotContinuity && oldKeys.length !== keys.length) return;
+  const links = slotContinuity ? new Map(keys.map((_, ordinal) => [ordinal, ordinal]))
+    : correspondence(site, oldKeys, keys, effects);
+  const survivors = new Set(links.values());
   const steps: PlannedStep[] = [];
   if (old.length === 0 && next.length !== 0) {
     steps.push({ operation: { domain: "graph", op: "insert-content", target: target(ownerPath), index: 0, content: expected.$_content[0]! },

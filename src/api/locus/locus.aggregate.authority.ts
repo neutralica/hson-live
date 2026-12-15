@@ -560,7 +560,7 @@ export function create_locus_hosted_aggregate_authority_internal<
           subscription.closedPosition = canonical.next;
         } else {
           const event = project_prepared_locus_live_transition(commit, representation, effective, roots.before, roots.after,
-            event_projection(connection.sessionId));
+            event_projection(connection.sessionId), aggregate.iteratorEventSources());
           output = projected_live_output(connection, event, effective);
           bytes = encoded_bytes(output);
         }

@@ -1,3 +1,4 @@
+import { iterator_event_documents } from "../livemap/livemap.iterator-review.js";
 import { iteratorPublication } from "../livemap/livemap.iterator-publication.js";
 import { decode_document_scoped_effects, encode_document_scoped_effects, portable_document_scoped_effect } from "../livemap/livemap.document.scoped-effects.js";
 import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
@@ -132,6 +133,7 @@ export function project_prepared_locus_live_transition(
   beforeSystemRoot?: HsonNode,
   afterSystemRoot?: HsonNode,
   eventProjection?: AuthorityEventProjection,
+  reviewedEventSources?: ReadonlyMap<string, string>,
 ): LocusLiveProjectedEvent {
   if (authority.rev !== authority.prevRev + 1
     || authority.authority.logicalMapId !== effective.authority.logicalMapId
@@ -186,7 +188,9 @@ export function project_prepared_locus_live_transition(
     }
   }
   if (includeInteractions && beforeSystemRoot !== undefined && afterSystemRoot !== undefined && beforeSystemRoot !== afterSystemRoot) {
-    const includedDocuments = new Set(effective.libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
+    const includedDocuments = iterator_event_documents(
+      new Set(effective.libraries.filter(entry => entry.mode === "document").map(entry => entry.name)),
+      reviewedEventSources, effective.includesLibrary);
     const previous = project_authority_interaction_state_internal(beforeSystemRoot, includedDocuments, typeof eventProjection !== "object"
       ? eventProjection : { document: eventProjection.document, eventActions: eventProjection.eventActions });
     const next = project_authority_interaction_state_internal(afterSystemRoot, includedDocuments, eventProjection);

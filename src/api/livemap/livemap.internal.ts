@@ -361,6 +361,9 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
     writes?: readonly LiveMapAggregateWrite[]) => PreparedLiveMapAuthorityTransition;
   /** Prepare private Query obligation changes in the existing aggregate controller. */
   maintainedCoordinates: (name: string) => MaintainedDocumentCoordinates | undefined;
+  /** Provision authored registration reviews before hosted delivery. @internal */
+  provisionIteratorRegistrations: (reviews: readonly import("./livemap.iterator-review.js").IteratorRegistrationReview[]) => void;
+  iteratorEventSources: () => ReadonlyMap<string, string> | undefined;
   establishInitialComposition: (documents: readonly Readonly<{ name: string; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[];
     compositionScopes?: import("./livemap.document.scoped-quad-codec.js").DocumentScopedQuadRecord }>[], saved?: ReadonlyMap<string, SelectedLibraryState>) => void;
   hasMaintainedData: (identity: LiveMapLibraryIdentity) => boolean;

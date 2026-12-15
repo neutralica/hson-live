@@ -12,6 +12,9 @@ import { hsonLiveMap } from "../src/index.ts";
 import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
 import { internal_livemap_aggregate_authority as authority } from "../src/api/livemap/livemap.internal.ts";
 import { iteratorPublication } from "../src/api/livemap/livemap.iterator-publication.ts";
+import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
+import { cut_locus_libraries_internal } from "../src/api/livemap/livemap.libraries.ts";
+import { read_iterator_registration_review } from "../src/api/livemap/livemap.iterator-review.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
 import { publish_test_stage, open_test_projected_replica, project_test_transition } from "./helpers/authority-current.mts";
@@ -19,6 +22,7 @@ import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, decode_locus_live_projected_envelope_
   prepare_locus_live_representation, project_prepared_locus_live_transition } from "../src/api/locus/locus.live-projection.ts";
 import { acquire_projected_identity } from "./helpers/livemap-identity-internal.mts";
 import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.ts";
+import { ordered_projected_array } from "../src/core/ordered-projected-value.js";
 import { projected_value_from_hson_node } from "../src/core/projected-value-graph.ts";
 import { ordered_projected_value_at } from "../src/core/ordered-projected-value-mutation.ts";
 import type { LiveMap, LiveMapStagedWriter } from "../src/types/livemap.types.ts";
@@ -617,5 +621,140 @@ test("direct typed initializers preserve array indexes and quoted numeric object
     const after = rows(authority(map)).map(row=>row.lifetime);
     assert.deepEqual(after, (shape === "arr" ? before.slice().reverse() : before).map(row=>row.lifetime));
     if (shape === "obj") assert.match(map.doc.must("page").hson(), /third same/);
+  }
+});
+
+test("reviewed managed slots and source items retain their distinct ownership and projection", async () => {
+  for (const scenario of ["slot", "item", "slot-captured"] as const) {
+    const role = scenario === "item" ? "item" : "slot";
+    const restrictedAdmitsEvents = scenario === "slot";
+    const map = hsonLiveMap.create({
+      source: { json: { rows: [{ id: "PRIVATE_A", label: "Same" }, { id: "PRIVATE_B", label: "Same" }], noise: 0 } },
+      parts: { parts: { view: {
+        document: '<main hson:part data:rows=?{source «rows»} <article for:item:ordinal=^{rows} <button event:open/> <span "^{item.label}"/>/>/>',
+        events: { open: scenario === "slot" ? '<hson:event on:click :slot:num=^{ordinal} {host:OPEN}>'
+          : '<hson:event on:click :itemId:str=^{item.id} {host:OPEN}>' },
+      } } },
+      page: { document: '<hson-part at=parts/view/>' },
+    });
+    const a = authority(map);
+    const document = a.libraryBindings().find(entry => entry.name === "page")!.identity;
+    const currentSystem = () => a.systemRoot(a.interactionSystem());
+    const events = (root: ReturnType<typeof currentSystem>) => descriptor_array(ordered_projected_array(
+      interaction_descriptors_from_root(projected_value_from_hson_node(root))));
+    const review = read_iterator_registration_review("page", { source: "source", bindings: [{ path: [0, 0], attachment: "open", role }] });
+    assert.throws(() => a.provisionIteratorRegistrations([read_iterator_registration_review("page", {
+      source: "source", bindings: [{ path: [0, 0], attachment: "not-open", role }],
+    })]), /Unqualified reviewed iterator Event attachment/);
+    const stale = a.prepare([]);
+    a.provisionIteratorRegistrations([review]);
+    assert.throws(() => a.accept(stale), /Prepared LiveMap authority transition is stale/);
+    assert.throws(() => a.provisionIteratorRegistrations([review]), /precede hosted delivery/);
+
+    const requested = { libraries: ["page", "source"], systemFeatures: ["interactions" as const] };
+    const policy = make_locus_hosted_projection_policy(a.hostedRegistry(), a.hostedPosition().authority,
+      a.hostedRegistry().libraries.filter(entry => !entry.scope).map(({ name }) => ({ name, ownership: "shared" as const })),
+      requested, ({ requested }) => requested);
+    const grants = await Promise.all([
+      normalize_locus_effective_projection(policy, requested),
+      normalize_locus_effective_projection(policy, { ...requested, libraries: ["page"] }),
+      normalize_locus_effective_projection(policy, { libraries: ["page"], systemFeatures: [] }),
+    ]);
+    const ordinary = { document: "page", eventActions: undefined };
+    const ids = events(currentSystem()).map(descriptor_id);
+    const peers = grants.map(grant => ({
+      grant,
+      replica: open_test_projected_replica(capture_selected_authority_projection_snapshot(map, grant, true)),
+      digest: projected_registry_digest(grant),
+    }));
+    const cut = (id: string, profile: "compact" | "exact") =>
+      publishClosedCut(a, grants[1]!, ordinary, peers[1]!.digest, id, 0, undefined, profile);
+    const closed = (["compact", "exact"] as const).map(profile => {
+      const id = "reviewed-" + profile, position = cut(id, profile);
+      const options = profile === "exact" ? {profile, decodeValue: decodeCompatibilityValue} : {profile};
+      return { id, profile, position, replica: openCanonical(position.cut, position.grant, position.opening, undefined, undefined, options) };
+    });
+    const installedEvents = (r: typeof peers[number]["replica"]) => {
+      const receiving = authority(r.map!);
+      return events(receiving.systemRoot(receiving.interactionSystem()));
+    };
+
+    try {
+      assert.deepEqual(installedEvents(peers[0]!.replica).map(descriptor_id), ids);
+      assert.deepEqual(installedEvents(peers[1]!.replica).map(descriptor_id), restrictedAdmitsEvents ? ids : []);
+      const fullCut = cut_locus_libraries_internal(map, { documents: ["page"], data: ["source"] }).libs;
+      const restrictedCut = cut_locus_libraries_internal(map, { documents: ["page"], data: [] }).libs;
+      assert.deepEqual(events(decode_hosted_root(fullCut.libraries.at(-1)!.root)).map(descriptor_id), ids);
+      assert.deepEqual(events(decode_hosted_root(restrictedCut.libraries.at(-1)!.root)).map(descriptor_id),
+        restrictedAdmitsEvents ? ids : []);
+      for (const peer of closed) assert.equal(peer.replica.read().events.records.length, restrictedAdmitsEvents ? 2 : 0);
+
+      const accepted = (change: "noise" | "move" | "visible" | "replace") => {
+        const before = a.root(document), systemBefore = currentSystem();
+        const { hosted } = publish_test_stage(map, stage => {
+          const source = stage.data.must("source");
+          if (change === "noise") source.at(["noise"]).set(1);
+          if (change === "move") source.at(["rows"]).asArray().array.move(0, 1);
+          if (change === "visible") source.at(["rows", 0, "label"]).set("Visible");
+          if (change === "replace") source.at(["rows", 1]).replace({ id: "PRIVATE_NEW", label: "Same" });
+        }, true);
+        const after = a.root(document), systemAfter = currentSystem();
+        const expectedIds = change === "noise" ? ids
+          : role === "slot" ? ids : [ids[1], ids[0]];
+        if (change === "replace" && role === "item") {
+          assert.equal(descriptor_id(events(systemAfter)[0]!), ids[1]);
+          assert.ok(!ids.includes(descriptor_id(events(systemAfter)[1]!)));
+        } else assert.deepEqual(events(systemAfter).map(descriptor_id), expectedIds);
+        for (const [index, peer] of peers.entries()) {
+          const outbound = project_prepared_locus_live_transition(hosted, prepare_locus_live_representation(hosted),
+            peer.grant, systemBefore, systemAfter, undefined, a.iteratorEventSources());
+          assert.equal(outbound.kind, index === 0 || change === "visible" ? "commit" : "progress");
+          if (index > 0) assert.doesNotMatch(JSON.stringify(outbound), /PRIVATE_|move-content/);
+          if (outbound.kind === "progress") peer.replica.advanceHostedProgress(outbound.progress);
+          else peer.replica.replayHosted(decode_locus_live_projected_envelope_internal({
+            format: LOCUS_LIVE_PROJECTED_WIRE_FORMAT, ...peer.grant.authority, registryDigest: peer.digest, commit: outbound.commit,
+          }, { ...peer.grant.authority, registryDigest: peer.digest }), hosted.prevRev);
+          assert.ok(canonical_hson_graph_equal(peer.replica.map!.doc.must("page").root(), after));
+          if (index < 2) {
+            const fresh = open_test_projected_replica(capture_selected_authority_projection_snapshot(map, peer.grant, true));
+            try {
+              assert.deepEqual(installedEvents(peer.replica), installedEvents(fresh));
+              if (index === 1 && !restrictedAdmitsEvents) assert.deepEqual(installedEvents(fresh), []);
+            } finally { fresh.dispose(); }
+          }
+        }
+        for (const peer of closed) {
+          const graphSteps = new Map([[document, hosted.operations.flatMap(({ library, operation }) =>
+            library === "page" && "op" in operation && operation.domain === "graph" && operation.op === "replace-content"
+              ? [{operation, before, after}] : [])]]);
+          const live = publishClosedTransition({ aggregate: a, effective: grants[1]!, ordinary,
+            registryDigest: peers[1]!.digest, id: peer.id, sequence: 0, prior: peer.position, commit: hosted,
+            beforeSystem: systemBefore, afterSystem: systemAfter, graphSteps });
+          assert.equal(JSON.parse(live.frame)[0], change === "visible" ? 1 : 2);
+          assert.doesNotMatch(live.frame, /PRIVATE_|move-content/);
+          if (change === "visible") {
+            const before = peer.replica.read(), corrupted = JSON.parse(live.frame);
+            corrupted[6] = before.seal;
+            assert.throws(() => peer.replica.prepare(JSON.stringify(corrupted)), /wrong combined successor/);
+            assert.equal(peer.replica.read(), before);
+          }
+          const receipt = peer.replica.prepare(live.frame).install();
+          assert.equal(receipt.successor.seal, cut(peer.id, peer.profile).seal);
+          peer.position = { ...live.next, cut: peer.position.cut };
+        }
+      };
+      for (const change of ["noise", "move", "visible", "replace"] as const) accepted(change);
+      const revision = a.hostedPosition().revision;
+      assert.throws(() => publish_test_stage(map, stage => stage.data.must("source").at(["rows"]).asArray().array.splice(0, 1), true),
+        /outside its fixed presentation/);
+      for (const name of ["page", "source", "parts"]) {
+        const binding = a.libraryBindings().find(entry => entry.name === name)!;
+        assert.throws(() => a.prepareRetirement({ libraries: [binding], queries: [] }), /displace a reviewed iterator registration/);
+      }
+      assert.equal(a.hostedPosition().revision, revision);
+    } finally {
+      for (const peer of peers) peer.replica.dispose();
+      for (const peer of closed) peer.replica.withdraw();
+    }
   }
 });

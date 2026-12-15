@@ -16,6 +16,7 @@ import { decode_hosted_root, encode_hosted_root, make_hosted_registry, HOSTED_MA
 import { classify_live_root_mode } from "../livemap/livemap.document.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
 import { admit_portable_hson_node } from "../transform/utils/hson-utils/quid-ingress.js";
+import { iterator_event_documents } from "../livemap/livemap.iterator-review.js";
 import { interaction_schema_facts_internal, project_authority_interaction_state_internal, project_interaction_state_internal, type AuthorityEventProjection } from "../interactions/interactions.projection.js";
 import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
 import { assert_locus_interaction_binding } from "./locus.projection.js";
@@ -293,7 +294,8 @@ export function capture_selected_authority_projection_snapshot(
     const includedDocuments = new Set(effective.libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
     const selected = aggregate.captureSelectedHosted(
       effective.libraries.map((entry) => entry.name), effective.hasSystemFeature("interactions"), scoped,
-      root => project_authority_interaction_state_internal(root, includedDocuments, eventProjection));
+      root => project_authority_interaction_state_internal(root,
+        iterator_event_documents(includedDocuments, aggregate.iteratorEventSources(), effective.includesLibrary), eventProjection));
     if (selected.authority.logicalMapId !== effective.authority.logicalMapId
       || selected.authority.incarnationId !== effective.authority.incarnationId) return fail();
     const libraries: AuthorityProjectionLibrary[] = effective.libraries.map((contract, index) => {

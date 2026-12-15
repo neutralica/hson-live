@@ -116,6 +116,10 @@ function checkIds(records, localIds = []) {
     ids.add(spec.id);
   }
 }
+/**
+ * @param {readonly string[]} [localIds]
+ * @param {readonly ReturnType<typeof admit>[]} [continuing]
+ */
 export function admitEventCut(specs, grant, root, generation, localIds, continuing = []) {
   const records = [];
   for (const spec of specs) {

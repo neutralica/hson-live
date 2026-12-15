@@ -51,8 +51,10 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
     :{root:source.root,...canonical_flat_correspondence(source.root,css,source.quads)};
   const grant=Object.freeze({...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
     registryDigest,projectionDigest:effective.digest,disclose:disclosure});
+  const eventSource = aggregate.iteratorEventSources()?.get(entry.name);
+  const registrationsVisible = eventSource === undefined || effective.includesLibrary(eventSource);
   let heldBrowserLocal;
-  if (disclosure && browserLocal && (strict || cut && browserLocal.abi === 2)) {
+  if (disclosure && registrationsVisible && browserLocal && (strict || cut && browserLocal.abi === 2)) {
     try {
       qualifyBrowserLocalRoles(browserLocal, doc.root, browserLocal.abi === 2 ? aggregate.maintainedCoordinates(entry.name) : undefined,
         doc.scopes?.subjects ?? doc.subjects);
@@ -62,8 +64,8 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
       heldBrowserLocal = true;
     }
   }
-  const specs=events(system??captured.system,grant,ordinary,browserLocal,strict);
-  return {grant,identity,doc,specs,heldBrowserLocal,schema:()=>aggregate.librarySchema(identity)};
+  const specs=registrationsVisible ? events(system??captured.system,grant,ordinary,browserLocal,strict) : [];
+  return {grant,identity,doc,specs,registrationsVisible,heldBrowserLocal,schema:()=>aggregate.librarySchema(identity)};
 }
 
 /**
@@ -126,11 +128,11 @@ function packedScoped(operation,effect,encodeValue) {
  */
 export function publishClosedTransition({aggregate,effective,ordinary,browserLocal,registryDigest,id,sequence,prior,commit,beforeSystem,afterSystem,graphSteps}) {
   if (prior.heldBrowserLocal) browserLocal = undefined;
-  const {grant,doc,specs,identity}=capture(aggregate,effective,ordinary,registryDigest,afterSystem,browserLocal);
+  const {grant,doc,specs,identity,registrationsVisible}=capture(aggregate,effective,ordinary,registryDigest,afterSystem,browserLocal);
   check(prior.grant.projectionDigest===grant.projectionDigest && prior.opening.id===id
     && prior.opening.sequence===sequence && prior.grant.revision===commit.prevRev && grant.revision===commit.rev,
     "Prepared authority position changed");
-  const beforeEvents=events(beforeSystem,grant,ordinary,browserLocal);
+  const beforeEvents=registrationsVisible ? events(beforeSystem,grant,ordinary,browserLocal) : [];
   const eventGrant = browserLocal === undefined ? grant : {...grant, browserLocal: spec => matchBrowserLocal(browserLocal, spec) !== undefined};
   const view=iteratorPublication.get(commit)?.get(grant.document);
   const stock=view!==undefined&&!effective.includesLibrary(view.source)?view:undefined;

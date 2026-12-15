@@ -13,6 +13,9 @@ import type { LiveHostApplication } from "../../../types/livehost.types.js";
 import { start_node_application_host, type NodeApplicationHostOptions } from "./livehost.node-application-host.js";
 import type { NodeApplicationSecurity } from "./livehost.node-policy.js";
 import { browserLocalPlan } from "../../../internal/browser-local-plan.js";
+import { internal_livemap_aggregate_authority } from "../../livemap/livemap.internal.js";
+import { read_iterator_registration_review, type IteratorRegistrationReview } from "../../livemap/livemap.iterator-review.js";
+import { locus_map_internal } from "../../../internal/governor-maps.js";
 import { hosted_release_approval, type HostedRouteApproval, type InstalledRouteApproval } from "./livehost.node-hosted-approval.js";
 
 type ReleaseApplication = Readonly<{ entry: string; digest: string; name: string; routes: readonly HostedRouteApproval[] }>;
@@ -75,7 +78,7 @@ export function encode_hosted_release(receiver: string, applications: unknown): 
   return JSON.stringify(release) + "\n";
 }
 
-function check_evidence(source: Buffer, receiver: string, item: ReleaseApplication, route: HostedRouteApproval): void {
+function check_evidence(source: Buffer, receiver: string, item: ReleaseApplication, route: HostedRouteApproval): IteratorRegistrationReview | undefined {
   const evidence = object(JSON.parse(source.toString("utf8")));
   const steady = evidence.ordinaryCpuMsPerSecond;
   const economical = evidence.economicalCpuMsPerSecond;
@@ -88,6 +91,10 @@ function check_evidence(source: Buffer, receiver: string, item: ReleaseApplicati
     || typeof economical !== "number" || !Number.isFinite(economical) || economical <= 0
     || typeof reserve !== "number" || !Number.isFinite(reserve) || economical > Math.min(steady, reserve)) {
     throw new Error("Hosted route evidence does not qualify the immutable release and CPU budget.");
+  }
+  if (Object.hasOwn(evidence, "iteratorRegistrations")) {
+    if (route.events !== "authorized") throw new Error("Iterator registration review requires an authorized review route.");
+    return read_iterator_registration_review(route.document, evidence.iteratorRegistrations);
   }
 }
 
@@ -130,11 +137,12 @@ export async function start_node_hosted_release(
     if (dirname(entry) !== directory || basename(entry) !== item.entry || hosted_digest(bytes) !== item.digest) {
       throw new Error("Hosted application entry differs from its reviewed release.");
     }
-    const routes = await Promise.all(item.routes.map(async (route): Promise<InstalledRouteApproval> => {
+    const routes: InstalledRouteApproval[] = await Promise.all(item.routes.map(async (route): Promise<InstalledRouteApproval> => {
       if (route.evidence === null) return route;
       if (installed.economical === undefined) throw new Error("Hosted release requires an economical receiver.");
       const evidence = await readFile(resolve(directory, route.evidence + ".json"));
-      check_evidence(evidence, installed.id, item, route);
+      const iteratorRegistrations = check_evidence(evidence, installed.id, item, route);
+      const approved = iteratorRegistrations === undefined ? route : { ...route, iteratorRegistrations };
       if (route.extraction !== undefined) {
         const filename = "bootstrap-" + route.extraction.asset + ".js";
         const bytes = await readFile(resolve(directory, filename));
@@ -143,9 +151,9 @@ export async function start_node_hosted_release(
           || !bytes.toString("utf8").endsWith("// hson-event-extraction:" + identity + "\n")) {
           throw new Error("Event extraction asset differs from its approved capability envelope.");
         }
-        return { ...route, extractionReceiver: {filename, bytes} };
+        return { ...approved, extractionReceiver: {filename, bytes} };
       }
-      if (route.execution === undefined) return route;
+      if (route.execution === undefined) return approved;
       const { plan: planId, asset: assetId } = route.execution;
       const filename = "bootstrap-" + assetId + ".js";
       const [planBytes, linked] = await Promise.all([
@@ -159,7 +167,7 @@ export async function start_node_hosted_release(
       if (plan.receiver !== installed.id || plan.application !== item.digest || plan.route !== route.path || plan.document !== route.document) {
         throw new Error("Browser-local plan does not qualify the reviewed route.");
       }
-      return { ...route, browserLocal: { plan, receiver: {filename, bytes: linked} } };
+      return { ...approved, browserLocal: { plan, receiver: {filename, bytes: linked} } };
     }));
     check_entry_imports(entry, bytes);
     return { item, entry, routes };
@@ -174,6 +182,7 @@ export async function start_node_hosted_release(
   const applications: LiveHostApplication[] = [];
   const security = new Map<string, NodeApplicationSecurity>();
   const approvals = new Map<LiveHostApplication, readonly InstalledRouteApproval[]>();
+  const registrationReviews = new Map<ReturnType<typeof internal_livemap_aggregate_authority>, IteratorRegistrationReview[]>();
   try {
     for (const { item, entry, routes } of entries) {
       const url = pathToFileURL(entry);
@@ -189,15 +198,27 @@ export async function start_node_hosted_release(
         || typeof policy.authorize !== "function") throw new Error("Hosted release requires security from its reviewed application module.");
       security.set(app.name, policy);
       const authored = ownership.requests() ?? [];
-      for (const approved of item.routes) {
+      for (const approved of routes) {
         const route = authored.find(candidate => candidate.method.toUpperCase() === "GET" && candidate.path === approved.path);
-        if (route === undefined || direct_ordinary_document(route)?.name !== approved.document
+        const selected = route === undefined ? undefined : direct_ordinary_document(route);
+        if (route === undefined || selected?.name !== approved.document
           || ordinary_route_access(route) !== undefined || ordinary_route_selection(app, route) !== undefined) {
           throw new Error("Hosted release route is absent or ineligible.");
+        }
+        if (approved.iteratorRegistrations !== undefined) {
+          const issuer = selected.authority?.();
+          if (issuer === undefined || issuer.session.debug().sessions.length) {
+            throw new Error("Iterator registration review requires an undelivered hosted authority.");
+          }
+          const aggregate = internal_livemap_aggregate_authority(locus_map_internal(issuer));
+          const reviews = registrationReviews.get(aggregate);
+          if (reviews === undefined) registrationReviews.set(aggregate, [approved.iteratorRegistrations]);
+          else reviews.push(approved.iteratorRegistrations);
         }
       }
       approvals.set(app, routes);
     }
+    for (const [aggregate, reviews] of registrationReviews) aggregate.provisionIteratorRegistrations(reviews);
     const options: NodeApplicationHostOptions = { ...host, applications, security };
     hosted_release_approval.set(options, { installed, id: hosted_digest(source), approvals });
     return await start_node_application_host(options);

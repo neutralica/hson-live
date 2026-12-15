@@ -218,7 +218,7 @@ type RegionCompanions = Readonly<{ sites: string; captures: string }>;
 
 function region_companions(composition: DocumentComposition): RegionCompanions {
   const sites = [], captures = [];
-  for (const { data, eventArgs, outcomes, ...descriptor } of composition.interactions) {
+  for (const { data, eventArgs, outcomes, attachment: _attachment, ...descriptor } of composition.interactions) {
     sites.push(descriptor);
     captures.push([data === undefined ? undefined : emit_ordered_json(data),
       eventArgs === undefined ? undefined : emit_ordered_json(encode_event_argument_plan(eventArgs)),
