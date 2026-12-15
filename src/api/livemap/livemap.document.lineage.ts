@@ -12,7 +12,9 @@ import type {
 import {
   append_document_path,
   encode_document_path,
+  document_path_equal,
   document_path_is_prefix,
+  resolve_document_path,
   validate_document_path,
 } from "./livemap.document.path.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
@@ -32,6 +34,32 @@ export type DocumentGraphReplaceContentOp = LiveMapGraphReplaceContentOp & Reado
 
 /** Private graph operation representation; not exported by a package entrypoint. */
 export type DocumentGraphOp = Exclude<LiveMapGraphOp, LiveMapGraphReplaceContentOp> | DocumentGraphReplaceContentOp;
+
+/**
+ * A checked operation can change subjects even when its canonical graph is
+ * equal. For an equal move the entire shifted range has the same material.
+ * For replacement, validated lineage is injective on ordinary elements, so
+ * complete same-path coverage is the only way all subjects can stay put.
+ */
+export function changes_equal_document_subjects(root: HsonNode, operation: DocumentGraphOp): boolean {
+  if (operation.op === "replace-root") return true;
+  if (operation.op !== "replace-content" && operation.op !== "move-content") return false;
+  if (operation.op === "move-content" && operation.from === operation.to) return false;
+  const lineage = operation.op === "replace-content" ? operation.lineage : undefined;
+  if (lineage?.some(pair => !document_path_equal(pair.source, pair.destination))) return true;
+  let covered = lineage?.length ?? 0;
+  function displaced(value: HsonNode | Primitive): boolean {
+    if (!is_Node(value)) return false;
+    if (is_ordinary_element_node(value)) {
+      if (covered === 0) return true;
+      covered--;
+    }
+    return value.$_content.some(displaced);
+  }
+  const owner = resolve_document_path(root, "document", operation.target.path);
+  if (!is_Node(owner)) throw new Error("Missing Document content owner.");
+  return displaced(owner.$_content[operation.op === "move-content" ? operation.from : operation.index]!);
+}
 
 /** Validate one internal replacement's portable, relative correspondence. @internal */
 export function normalize_replacement_lineage(

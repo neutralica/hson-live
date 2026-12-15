@@ -33,12 +33,19 @@ identity reconciliation and replay evidence. A whole-Library ordered projection
 is temporary final Schema input, never candidate or installed storage. Parts
 remain preplanned before Document composition.
 
-Ordinary equal assignments preserve identity. Equal explicit replacements can
-retire identified subtrees; equal-content moves still move occurrences; splices
-retire removed identified occurrences even when inserted content is equal.
-Explicit root replacement shape is applied from normalized write intent, even
-when the equal replacement produces no operation evidence and a later write
-changes the same candidate. Container edits preserve a direct Data root's shape.
+Ordinary equal assignments preserve identity. Explicit replacement of a Data
+object or array retires the subject and its descendants even when the values
+compare equal. A splice preserves the array and retires removed containers,
+including when the inserted values equal the removed values. Equal primitive
+replacement, an empty splice and a primitive-only equal splice are no-ops.
+Actual moves carry the moved subjects even through equal content.
+
+These effects depend on the operation and its staged predecessor. Acquiring
+a handle only materializes local bookkeeping. Each effective operation keeps
+its position in the accepted batch. An equal container replacement at the
+root follows the same epoch rule as a changed root replacement and rejects
+in a map with multiple application Libraries. Container edits preserve a
+direct Data root's shape.
 
 JavaScript values enter through one descriptor-aware snapshot pass. Supported
 values are strings, booleans, `null`, finite primitive numbers, ordinary plain
@@ -212,11 +219,11 @@ Live calls accept path-only `LiveMapDocumentRequestTarget` values. Current publi
 | `remove-attr` | Ordinary element path; canonical public name | No path changes | Missing attribute is a no-op; the same target/name conflicts apply. |
 | `replace-attrs` | Ordinary element path; complete canonical public bag | No path changes | Exact bag equality is a no-op; malformed/protected bags and target conflicts reject. |
 | `insert-content` | Hson-node parent path; index `0..length` at its ordinal | New subtree occupies `index`; siblings at and after it shift `+1` | Invalid insertion index/content, identity admission, mode change, path, or witness conflicts reject. |
-| `replace-content` | Hson-node parent path; existing index | Old subtree at the slot is retired; siblings retain paths; replacement owns the slot | Exact canonical replacement is a no-op; invalid slot/content, identity, mode, path, or witness conflicts reject. |
+| `replace-content` | Hson-node parent path; existing index | Old subtree at the slot is retired; siblings retain paths; replacement owns the slot | Equal content still retires ordinary elements outside verified lineage. Equal text alone is a no-op. Invalid slot/content, identity, mode, path, or witness conflicts reject. |
 | `remove-content` | Hson-node parent path; existing index | Removed subtree retires; later siblings shift `-1` | A missing slot conflicts; a resulting document-mode change conflicts. |
 | `move-content` | Hson-node parent path; existing `from` and `to` | Moved subtree and descendants move to final index `to`; intervening siblings shift once | `from === to` is a no-op; malformed/out-of-range indexes conflict. |
 | legacy `ensure-quid` | Internal historical path and recorded QUID | Bounded same-runtime history handling only | Public replay rejects it before graph mutation or identity reservation. New demand does not produce this operation. |
-| `replace-root` | No target; same document mode | Every old path retires and the supplied canonical root becomes authoritative | Exact root equality is a no-op at install; in replay it must be the sole operation and mode must match. |
+| `replace-root` | No target; same document mode | Every old path retires and the supplied canonical root becomes authoritative | An explicit graph replacement retires the old elements even at equal content. Root admission and replay restrictions still apply. |
 
 `move-content.to` is the final position after removal, not a pre-removal insertion boundary. Thus moving `1 -> 3` in `[a,b,c,d]` yields `[a,c,d,b]`, while `3 -> 1` yields `[a,d,b,c]`.
 

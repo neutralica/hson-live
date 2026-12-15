@@ -1,3 +1,4 @@
+import { changes_equal_document_subjects } from "../livemap.document.lineage.js";
 import { prepareSharedGraph as prepareGraph } from "./shared-graph.js";
 // Bounded successor verifier. The enclosing recipient owns cut/sequence/generation and publication.
 // Resource reconciliation and sparse issuance extend the retained P14-B verifier.
@@ -252,7 +253,7 @@ function applyFlat(candidate,record,steps,options,base,m) {
     check(!incoming?.$_tag || !has_part_connector(incoming),"unresolved construction material");
     const priorIds=candidate.ids, {step}=graphCandidate(candidate,op,m);
     const moved=priorIds.size!==candidate.ids.size || [...priorIds].some(([p,q])=>candidate.ids.get(p)!==q);
-    check(op.op==="replace-root" || moved || !canonical_hson_graph_equal(step.owners[0].before,step.owners[0].after),"unaccepted flat no-op");
+    check(moved || !canonical_hson_graph_equal(step.owners[0].before,step.owners[0].after) || changes_equal_document_subjects(candidate.root,step.operation),"unaccepted flat no-op");
     candidate.root=step.root; steps.push(step);
   }
   const changes=steps.slice(start);
@@ -303,7 +304,8 @@ export function prepareDecodedDocument(before,records,options={}) {
         const ids=candidate.ids,{step}=graphCandidate(candidate,op,m);
         const moved=ids!==candidate.ids && (ids.size!==candidate.ids.size ||
           [...ids].some(([path,id])=>candidate.ids.get(path)!==id));
-        if(!moved && canonical_hson_graph_equal(step.owners[0].before,step.owners[0].after)) {
+        if(!moved && canonical_hson_graph_equal(step.owners[0].before,step.owners[0].after)
+          && !changes_equal_document_subjects(candidate.root,step.operation)) {
           candidate.ids=ids;continue;
         }
         changed=true;candidate.root=step.root;steps.push(step);

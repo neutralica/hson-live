@@ -98,7 +98,10 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
       const snapshot = locus.session.get(sessionId)!.now().libs;
       const attachedSent = pair.sent.length;
       await noop(); // Regression: identical operation and authority state across attachment.
-      await locus.stage(draft => data_draft(draft, "game").at([]).replace({ ready: true }));
+      await locus.stage(draft => data_draft(draft, "game").at([]).set({ ready: true }));
+      // Even an equal explicit root replacement must pass the single-Library epoch fence.
+      await assert.rejects(locus.stage(draft => data_draft(draft, "game").at([]).replace({ ready: true })),
+        /Whole-root replacement/);
       await locus.stage(draft => draft.doc.must("page").attrs.drop({ kind: "path", path: validate_document_path([0]) }, "missing"));
       await locus.stage(draft => data_draft(draft, "private").at(["ready"]).set(true));
       assert.deepEqual(map.capture(), initial);

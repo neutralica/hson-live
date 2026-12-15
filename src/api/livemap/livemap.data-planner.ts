@@ -1,6 +1,6 @@
 import type { HsonNode, JsonValue } from "../../core/types.js";
 import { ordered_projected_array_move, ordered_projected_array_splice, ordered_projected_object_rename } from "../../core/ordered-projected-value-mutation.js";
-import { is_ordered_projected_object, optional_ordered_projected_value_equal, ordered_projected_value_equal,
+import { is_ordered_projected_object, optional_ordered_projected_value_equal,
   type OrderedProjectedObject, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import type { LiveMapDataOp, LivePath } from "../../types/livemap.types.js";
 import type { CollectionCommand } from "./livemap.collection-command.js";
@@ -17,8 +17,7 @@ import { append_live_path, clone_live_path, format_live_path } from "./livemap.p
 import type { LiveMapProjectedDeleteWrite, LiveMapProjectedMoveWrite, LiveMapProjectedRenameWrite,
   LiveMapProjectedReplaceWrite, LiveMapProjectedSetWrite, LiveMapProjectedSpliceWrite,
   LiveMapProjectedPropagation, LiveMapProjectedPropagationWrite } from "./livemap.projected-propagation.js";
-import { is_livemap_projected_identity_target, livemap_projected_identity_has_at_or_below,
-  type LiveMapProjectedIdentityOverlay } from "./livemap.projected.identity.js";
+import { is_livemap_projected_identity_target } from "./livemap.projected.identity.js";
 
 type LiveMapConstructiveSetWriteOp = Readonly<{
   kind: "constructive-set";
@@ -172,12 +171,13 @@ export type LiveMapPlannedOps = Readonly<{
  * The existing aggregate planner edits its caller-owned private graph in place.
  * Only selected endpoints/containers become ordered scratch or immutable evidence.
  * Physical container replacement never changes the authored semantic operation.
+ * Only application Data owns container subjects. Determine retirement from
+ * the staged predecessor, independently of any local identity overlay.
  */
 export function plan_write_ops(
   candidate: HsonNode,
   writeOps: readonly LiveMapCoreWriteOp[],
-  overlay?: LiveMapProjectedIdentityOverlay,
-  retainAcceptedIdentityIntent = false,
+  domain: "data" | "system" | "parts" = "data",
 ): LiveMapPlannedOps {
   const effects: LiveMapProjectedDataOp[] = [];
   for (const op of writeOps) {
@@ -189,16 +189,11 @@ export function plan_write_ops(
       const current = must_resolved_projected_value("set", op.path, project_live_path(candidate, op.path));
       const result = ordered_projected_array_splice(current, [], op.start, op.deleteCount, op.items);
       const next = must_core_array_value(result.value, op.path);
-      // Splice retains its array identity; only removed eligible children can retire.
-      const acceptedIdentityIntent = retainAcceptedIdentityIntent && result.removed.some((_item, index) => {
-        const endpoint = resolve_value_node(candidate, [...op.path, op.start + index]);
-        return endpoint !== undefined && is_livemap_projected_identity_target(endpoint);
-      });
-      replace_live_path_from_projected(candidate, op.path, next, true, current);
-      if (ordered_projected_value_equal(current, next)
-        && !acceptedIdentityIntent
-        && !(op.deleteCount > 0 && overlay !== undefined
-          && result.removed.some((_item, index) => livemap_projected_identity_has_at_or_below(overlay, [...op.path, op.start + index])))) continue;
+      // The array survives. Only actual removals can retire child subjects.
+      const retires = domain === "data" && result.removed.some((item, index) =>
+        item !== null && typeof item === "object" && identity_target(candidate, [...op.path, op.start + index]));
+      const edit = replace_live_path_from_projected(candidate, op.path, next, true, current);
+      if (!edit.changed && !retires) continue;
       effects.push(Object.freeze({ kind: "splice", path: clone_live_path(op.path),
         start: op.start, removed: result.removed, inserted: op.items,
         prev: must_core_array_value(current, op.path), next }));
@@ -229,15 +224,10 @@ export function plan_write_ops(
       continue;
     }
     if (op.kind === "root-assignment" || op.kind === "replace") {
-      const endpoint = retainAcceptedIdentityIntent && op.kind === "replace"
-        ? resolve_value_node(candidate, op.path) : undefined;
-      const acceptedIdentityIntent = endpoint !== undefined && is_livemap_projected_identity_target(endpoint);
+      const retires = domain === "data" && op.kind === "replace" && identity_target(candidate, op.path);
       const edit = replace_live_path_from_projected(candidate, op.path, op.value);
       const current = must_resolved_projected_value(op.kind === "replace" ? "replace" : "set", op.path, edit.prev);
-      if (ordered_projected_value_equal(current, op.value)
-        && !acceptedIdentityIntent
-        && !(op.kind === "replace" && overlay !== undefined
-          && livemap_projected_identity_has_at_or_below(overlay, op.path))) continue;
+      if (!edit.changed && !retires) continue;
       effects.push(Object.freeze({ kind: op.kind === "root-assignment" ? "set" : "replace",
         path: clone_live_path(op.path), prev: current, next: op.value }));
       continue;
@@ -255,6 +245,11 @@ export function plan_write_ops(
   }
   const frozenEffects = Object.freeze(effects);
   return Object.freeze({ ops: Object.freeze(frozenEffects.map(materialize_livemap_projected_op)), effects: frozenEffects });
+}
+
+function identity_target(root: HsonNode, path: LivePath): boolean {
+  const node = resolve_value_node(root, path);
+  return node !== undefined && is_livemap_projected_identity_target(node);
 }
 
 function plan_constructive_set_write_op(

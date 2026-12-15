@@ -160,11 +160,13 @@ check("exact snapshots forward as proposals and invalid detached updates stay at
   assert.equal(Object.isFrozen(snapshot), false);
   assert.equal(Object.isFrozen(snapshot.flags), false);
   state.at([]).replace(Hson.data.fromSource(state.must.hson()));
+  assert.equal(map.rev, 1);
   state.at(["account"]).update(current => current);
   state.at(["flags"]).update(current => current);
+  assert.equal(map.rev, 1);
   state.at(["pair"]).replace(snapshot.pair);
-  assert.equal(map.rev, 0);
-  assert.equal(publications.length, 0);
+  assert.equal(map.rev, 2);
+  assert.equal(publications.length, 2);
 
   // Readonly is static discipline, not an immutable JS certificate.
   const detached: { code: string } = snapshot;
@@ -173,12 +175,12 @@ check("exact snapshots forward as proposals and invalid detached updates stay at
   const replaceRoot = state.at([]).replace;
   assert.throws(() => Reflect.apply(replaceRoot, undefined, [snapshot]));
   assert.throws(() => state.at(["age"]).update(() => -1));
-  assert.equal(map.rev, 0);
-  assert.equal(publications.length, 0);
+  assert.equal(map.rev, 2);
+  assert.equal(publications.length, 2);
   state.at(["age"]).update(current => current + 1);
   assert.equal(state.snap().age, 38);
-  assert.equal(map.rev, 1);
-  assert.equal(publications.length, 1);
+  assert.equal(map.rev, 3);
+  assert.equal(publications.length, 3);
 });
 
 check("nested recursive handles preserve governed reads while accepting ordinary candidates", () => {

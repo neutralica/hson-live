@@ -121,16 +121,6 @@ export function livemap_projected_identity_quids(
   return Object.freeze([...require_entries(overlay).keys()]);
 }
 
-export function livemap_projected_identity_has_at_or_below(
-  overlay: LiveMapProjectedIdentityOverlay,
-  path: LivePath,
-): boolean {
-  for (const activePath of require_entries(overlay).values()) {
-    if (path_is_prefix(path, activePath)) return true;
-  }
-  return false;
-}
-
 function transform_path(path: LivePath, op: LiveMapProjectedDataOp): LivePath | undefined {
   if (op.kind === "rename") return transform_rename(path, op.path, op.from, op.to);
   if (op.kind === "move") return transform_move(path, op.path, op.from, op.to);

@@ -97,6 +97,7 @@ import {
   lower_document_attrs_command,
   prepare_document_graph_operation,
 } from "./livemap.document.mutation.js";
+import { changes_equal_document_subjects } from "./livemap.document.lineage.js";
 import { LiveMapDocumentPathError, document_path_effect_for_graph_operation, document_path_equal, resolve_document_path, transform_document_path, validate_document_path } from "./livemap.document.path.js";
 import { livemap_document_identity_quid_unavailable } from "./livemap.document.registration.js";
 import {
@@ -1233,7 +1234,7 @@ function make_livemap_registry_engine(
           }
           // Governed Parts cannot own runtime identities; the same graph planner
           // produces their exact installation and transport evidence.
-          const planned = plan_write_ops(candidate.root, localWrites);
+          const planned = plan_write_ops(candidate.root, localWrites, "parts");
           partPlans.set(index, { candidate, ops: planned.ops, effects: planned.effects,
             ...(write.kind === "replay-data" ? { replay: { before, after: project_live_path(candidate.root, write.operation.path) } } : {}) });
         } catch (cause) {
@@ -1301,7 +1302,7 @@ function make_livemap_registry_engine(
         : ordered_projected_array([...current, ...attachments.map(attachment => composed_interaction_value(name, attachment))]);
       const candidate = system_candidate();
       const localWrite: LiveMapCoreWriteOp = { kind: "replace", path: ["descriptors"], value };
-      const planned = plan_write_ops(candidate.root, [localWrite]);
+      const planned = plan_write_ops(candidate.root, [localWrite], "system");
       emit_data(planned, path => aggregate_system_target(candidate.system.identity, path));
     };
     const planned_quid_is_active = (quid: string): boolean => {
@@ -1338,7 +1339,7 @@ function make_livemap_registry_engine(
     };
 
     function apply_data_writes(candidate: AggregateDataCandidate, localWrites: readonly LiveMapCoreWriteOp[]): void {
-      const planned = plan_write_ops(candidate.root, localWrites, candidate.overlay);
+      const planned = plan_write_ops(candidate.root, localWrites);
       const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
       if (!localWrites.some(operation => operation.kind === "replace" && operation.path.length === 0)) {
         stage_candidate_identity(livemap_projected_identity_quids(candidate.overlay), livemap_projected_identity_quids(nextOverlay));
@@ -1561,7 +1562,7 @@ function make_livemap_registry_engine(
               append({ target, operation: materialize_livemap_projected_op(composed), projected: composed });
               continue;
             }
-            const { planned } = plan_received_data_operation(candidate.root, write.operation, operationIndex);
+            const { planned } = plan_received_data_operation(candidate.root, write.operation, operationIndex, "system");
             emit_data(planned, () => target);
             continue;
           }
@@ -1575,7 +1576,7 @@ function make_livemap_registry_engine(
               write = { target, kind: "replace", value: write.edit(current) };
             }
             const localWrites = aggregate_write_ops(write, candidate.root);
-            const planned = plan_write_ops(candidate.root, localWrites);
+            const planned = plan_write_ops(candidate.root, localWrites, "system");
             emit_data(planned, path => aggregate_system_target(system.identity, path));
           }
           continue;
@@ -1722,6 +1723,7 @@ function make_livemap_registry_engine(
           const priorOverlay = candidate.overlay;
           const planned = prepare_document_graph_operation(candidate.root, "document", admittedOperation, candidate.overlay);
           if (!canonical_graph_equal(candidate.root, planned.root)
+            || changes_equal_document_subjects(candidate.root, planned.operation)
             || !livemap_document_identity_overlay_equal(planned.overlay, candidate.overlay)) {
             if (planned.operation.op !== "replace-root") {
               stage_candidate_identity(
@@ -1783,7 +1785,7 @@ function make_livemap_registry_engine(
             || nextOccurrences?.destinations.has(library.identity))) {
             assertIndependentDataWrites(library.identity, [write_op_from_projected_effect(write.operation)]);
           }
-          const { localWrite, planned } = plan_received_data_operation(candidate.root, write.operation, operationIndex, candidate.overlay);
+          const { localWrite, planned } = plan_received_data_operation(candidate.root, write.operation, operationIndex, "data");
           const nextOverlay = reconcile_livemap_projected_identity_overlay(candidate.overlay, planned.effects);
           if (!(localWrite.kind === "replace" && localWrite.path.length === 0)) {
             stage_candidate_identity(
@@ -1907,7 +1909,7 @@ function make_livemap_registry_engine(
       });
       if (retained.length !== descriptors.length) {
         // Removal of the descriptors is implicit in local topology, just like the removed stylesheet.
-        plan_write_ops(system_candidate().root, [{ kind: "replace", path: ["descriptors"], value: ordered_projected_array(retained) }]);
+        plan_write_ops(system_candidate().root, [{ kind: "replace", path: ["descriptors"], value: ordered_projected_array(retained) }], "system");
       }
     }
 
@@ -3185,7 +3187,7 @@ function make_livemap_registry_engine(
           };
           const partitions = partition_interaction_descriptors(current, classify);
           replaySharedRoot ??= projected_value_to_hson_root(ordered_projected_object([["descriptors", ordered_projected_array(partitions.shared)]]));
-          plan_received_data_operation(replaySharedRoot, entry.projected, operationIndex);
+          plan_received_data_operation(replaySharedRoot, entry.projected, operationIndex, "system");
           const incoming = project_live_path(replaySharedRoot, ["descriptors"]);
           if (incoming === undefined) throw new Error("Authority interaction descriptors are unavailable.");
           const incomingPartition = partition_interaction_descriptors(incoming, classify);
@@ -5098,21 +5100,18 @@ function must_replay_value(
   );
 }
 
-/** Require the existing planner's accepted effect to match every submitted field. */
 /** Independently reproduce an admitted received effect against this candidate. */
 function plan_received_data_operation(
   root: HsonNode,
   expected: LiveMapProjectedDataOp,
   index: number,
-  overlay?: LiveMapProjectedIdentityOverlay,
+  domain: "data" | "system",
 ) {
   must_replay_value(expected.path, expected.prev, project_live_path(root, expected.path), index);
   const localWrite = write_op_from_projected_effect(expected);
-  // A fresh receiver can reproduce accepted identity retirement without
-  // having issued the source subtree's identities. System state has no ledger.
-  const planned = plan_write_ops(root, [localWrite], overlay, overlay !== undefined);
+  const planned = plan_write_ops(root, [localWrite], domain);
   must_replay_value(expected.path, expected.next, project_live_path(root, expected.path), index);
-  must_replay_operation(expected, planned.effects, index, overlay === undefined);
+  must_replay_operation(expected, planned.effects, index, domain === "system");
   return { localWrite, planned };
 }
 

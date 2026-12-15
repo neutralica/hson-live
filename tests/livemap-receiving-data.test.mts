@@ -7,10 +7,18 @@ import { CssRuntimeManager } from "../src/api/livetree/managers/css-manager.ts";
 import { install_client_local_initializers_internal } from "../src/api/locus/locus.local-initializer.ts";
 import { selection_host } from "./fixtures/livemap-receiving-data.mts";
 import { mixed_publications, registration } from "./fixtures/livemap-mixed-observation-cases.mts";
-import { capture_current_test_snapshot, open_test_managed_replica, open_test_projected_replica, restore_test_projected_cut } from "./helpers/authority-current.mts";
+import { project_test_transition, publish_test_stage, capture_current_test_snapshot, open_test_managed_replica, open_test_projected_replica, restore_test_projected_cut } from "./helpers/authority-current.mts";
 import { compose_client_portable_aggregate_internal, local_initializers } from "./helpers/client-projection.mts";
 import { hsonLiveMap } from "../src/api/livemap/livemap.facade.ts";
 import { internal_livemap_aggregate_authority as core } from "../src/api/livemap/livemap.internal.ts";
+import { acquire_document_identity, acquire_projected_identity } from "./helpers/livemap-identity-internal.mts";
+import { make_test_receiving_replica } from "./helpers/semantic-restore.mts";
+import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
+import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { encode_authoritative_scoped_commit } from "../src/api/livemap/livemap.hosted.ts";
+import { acceptPackedDocument, preparePackedDocument } from "../src/api/livemap/closed/semantic-document.js";
+import { packOperation, packTerm } from "../src/api/livemap/closed/document-term.js";
+import { resolve_document_path, validate_document_path } from "../src/api/livemap/livemap.document.path.ts";
 
 test("strict delivery survives queued local writes, local admission and reserved progress reentry", async () => {
   const { start, cut, next } = await mixed_publications();
@@ -411,4 +419,117 @@ test("receiving work belongs to the captured session position even at an unchang
       } finally { plan.dispose(); v.dispose(); }
     }
   } finally { host.dispose(); }
+});
+
+test("private retirements publish progress while equal Query output keeps the installed Part", async () => {
+  for (const observed of [false, true]) {
+    const row = { label: "same", hidden: "PRIVATE_VALUE" };
+    const map = hsonLiveMap.create({
+      source: { json: { rows: [row] } },
+      read: { queries: {
+        row: Hson.query`<hson:query ?{source «rows.0»}>`,
+        label: Hson.query`<hson:query ?{read/row «label»}>`,
+      } },
+      parts: { parts: { pane: { document: Hson.document`<main hson:part <p "?{read/label}"/>/>` } } },
+      page: { document: Hson.document`<hson-part @:pane at=parts/pane/>` },
+    });
+    const a = core(map), registry = a.hostedRegistry(), authority = a.hostedPosition().authority;
+    const catalog = registry.libraries.filter(e => !e.scope).map(e => ({
+      name: e.name, ownership: e.name === "page" ? "shared" as const : "private" as const,
+    }));
+    const request = { libraries: ["page"] };
+    const policy = make_locus_hosted_projection_policy(registry, authority, catalog, request, () => request);
+    const grant = await normalize_locus_effective_projection(policy, request);
+    const replica = open_test_projected_replica(capture_selected_authority_projection_snapshot(map, grant, true));
+    const page = map.doc.must("page"), pane = page.q("pane")!, root = page.root();
+    const label = a.readQuery("read/label");
+    assert.equal(label?.scalar(), "same");
+    try {
+      for (const hidden of ["PRIVATE_VALUE", "PRIVATE_NEXT"]) {
+        const old = observed ? acquire_projected_identity(map.data.must("source"), ["rows", 0]) : undefined;
+        const previous = a.readQuery("read/row");
+        const { commit, hosted } = publish_test_stage(map, w =>
+          w.data.must("source").at(["rows", 0]).replace({ ...row, hidden }), true);
+        assert.deepEqual(commit.operations.map(o => o.projected?.kind), ["replace"]);
+        assert.equal(previous === a.readQuery("read/row"), hidden === row.hidden);
+        assert.equal(label, a.readQuery("read/label"));
+        assert.ok(pane.active);
+        assert.deepEqual(page.root(), root);
+        if (old) assert.equal(old.active, false);
+        const event = project_test_transition(hosted, grant);
+        assert.equal(event.kind, "progress");
+        assert.deepEqual(Object.keys(event.progress).sort(), ["incarnationId", "logicalMapId", "prevRev", "registryDigest", "rev"]);
+        assert.doesNotMatch(JSON.stringify(event), /PRIVATE|source|rows|quid/i);
+        replica.advanceHostedProgress(event.progress);
+        assert.equal(replica.clientProjection()?.revision, map.rev);
+        assert.equal(replica.map!.rev, 0);
+        assert.deepEqual(replica.map!.doc.must("page").root(), root);
+      }
+      assert.equal(map.rev, 2);
+    } finally { replica.dispose(); }
+  }
+});
+
+test("flat and scoped equal element edits reach both claimed and unclaimed receivers", () => {
+  for (const scoped of [false, true]) for (const observed of [false, true]) {
+    const map = scoped ? hsonLiveMap.create({
+      parts: { parts: { aside: { document: Hson.document`<aside hson:part/>` } } },
+      page: { document: Hson.document`<main <button/> <button/> <hson-part at=parts/aside/>/>` },
+    }) : hsonLiveMap.create({ page: { document: "<main <button/> <button/>/>" } });
+    const target = { kind: "path" as const, path: validate_document_path([0, 0, 1, 0, 0, 0]) };
+    const path = (index: number) => ({ kind: "path" as const, path: [...target.path, index] });
+    const page = map.doc.must("page"), before = page.root();
+    const original = observed ? acquire_document_identity(page.document, path(0)) : undefined;
+    const clients = [make_test_receiving_replica(map), make_test_receiving_replica(map)];
+    try {
+      const handle = acquire_document_identity(clients[1]!.map.doc.must("page").document, path(0));
+      for (const kind of ["move", "replace"]) {
+        const { commit, hosted } = publish_test_stage(map, w => {
+          const content = w.doc.must("page").content;
+          if (kind === "move") content.move(target, 0, 1);
+          else content.replace(target, 1, { $_tag: "button", $_content: [] });
+        }, true);
+        assert.equal(commit.operations.length, 1);
+        const wire = encode_authoritative_scoped_commit(hosted);
+        assert.doesNotMatch(JSON.stringify(wire), /quid/i);
+        for (const client of clients) {
+          client.replay(wire);
+          assert.equal(client.map.rev, kind === "move" ? 1 : 2);
+          assert.deepEqual(client.map.doc.must("page").root(), before);
+        }
+        assert.deepEqual(handle.path(), kind === "move" ? path(1).path : undefined);
+        if (original) assert.deepEqual(original.path(), handle.path());
+      }
+    } finally { clients.forEach(client => client.dispose()); }
+  }
+});
+
+test("closed receivers distinguish unclaimed equal effects from complete same-path lineage", () => {
+  const map = hsonLiveMap.create({ page: { document: "<main <button/> <button/>/>" } });
+  const root = map.doc.must("page").root();
+  const before = acceptPackedDocument({ term: packTerm(root, undefined, undefined), subjects: [] }, undefined);
+  const target = { kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) };
+  const path = validate_document_path([...target.path, 0]);
+  const carrier = resolve_document_path(root, "document", path);
+  const replace = { domain: "graph", op: "replace-content", target, index: 0, replacement: carrier };
+  const move = { domain: "graph", op: "move-content", target: { kind: "path", path }, from: 0, to: 1 };
+  const pair = (i: number, j = i) => ({ source: [i], destination: [j] });
+  for (const [op, effective] of [
+    [move, true], [{ ...move, to: 0 }, false], [replace, true],
+    [{ ...replace, lineage: [pair(0)] }, true],
+    [{ ...replace, lineage: [pair(0), pair(1)] }, false],
+    [{ ...replace, lineage: [pair(0, 1), pair(1, 0)] }, true],
+  ] as const) {
+    const packed = packOperation(op, undefined);
+    const plain = preparePackedDocument(before, [["p", packed]]);
+    assert.equal(plain.changed, effective);
+    assert.equal(plain.steps.length, Number(effective));
+    const flat = () => preparePackedDocument(before, [["f", [packed]]]);
+    if (effective) assert.equal(flat().steps.length, 1);
+    else assert.throws(flat, /unaccepted flat no-op/);
+  }
+  const invalid = packOperation({ ...replace, lineage: [pair(0), pair(1, 0)] }, undefined);
+  assert.throws(() => preparePackedDocument(before, [["p", packOperation(move, undefined)], ["p", invalid]]));
+  assert.deepEqual(before.root, root);
+  assert.equal(before.ids.size, 0);
 });

@@ -1,7 +1,7 @@
 import { is_Node } from "../../core/node-guards.js";
 import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { reconcile_operation_identity } from "./livemap.document.mutation.js";
-import { apply_replacement_lineage } from "./livemap.document.lineage.js";
+import { apply_replacement_lineage, changes_equal_document_subjects, type DocumentGraphOp } from "./livemap.document.lineage.js";
 import { map_scoped_css_operation } from "./livemap.document.scoped-css.js";
 import { apply_portable_document_css_op, canonical_portable_document_css_op } from "../../internal/css/portable-document-operations.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
@@ -16,7 +16,6 @@ import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-li
 import { assert_runtime_scoped_stylesheet, borrow_document_scoped_library, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
 import { decode_document_scoped_quads, DOCUMENT_SCOPED_QUAD_LIMITS, scoped_disposable_subject_label, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
 import { append_document_path, resolve_document_path, compare_document_paths, document_path_effect_for_graph_operation, document_path_is_prefix, map_document_operation_path, validate_document_path } from "./livemap.document.path.js";
-import type { DocumentGraphOp } from "./livemap.document.lineage.js";
 import { canonical_graph_equal } from "./livemap.document.install.js";
 import { replace_livemap_document_identity_overlay_effects, livemap_document_identity_overlay_equal, livemap_document_identity_quids } from "./livemap.document.identity.js";
 import { stage_livemap_identity_epoch } from "./livemap.identity-epoch.js";
@@ -331,7 +330,8 @@ export function replay_document_scoped_effects(before: PreparedDocumentScopedLib
     steps.push(step);
     const next = restore_document_scoped_library_styles({ ...materialized, identityEffects, steps, initialStyles: [],
       changed: true, assertCurrent: authority.assertCurrent }, state);
-    changed ||= !canonical_graph_equal(current.root, next.root) || !livemap_document_identity_overlay_equal(current.overlay, next.overlay)
+    changed ||= !canonical_graph_equal(current.root, next.root) || changes_equal_document_subjects(current.root, localOperation)
+      || !livemap_document_identity_overlay_equal(current.overlay, next.overlay)
       || !document_scoped_quads_equal(current.scopes, next.scopes) || !portable_document_stylesheet_equal(current.stylesheet, next.stylesheet);
     current = next;
     authority.assertCurrent();

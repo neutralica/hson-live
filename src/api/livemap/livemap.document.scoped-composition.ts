@@ -1,7 +1,7 @@
 import type { HsonNode } from "../../core/types.js";
 import type { MaintainedDisplayChange } from "./livemap.document.maintained-change.js";
 import type { DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
-import type { DocumentGraphOp } from "./livemap.document.lineage.js";
+import { changes_equal_document_subjects, type DocumentGraphOp } from "./livemap.document.lineage.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
 import type { AuthoredDocumentComposition, DocumentAuthoring, ReadDocumentPart } from "./livemap.document.authoring.js";
@@ -258,7 +258,8 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
       }));
       if (composition.regions.length) regions = composition.regions.map(region => ({ ...region, path: relocate(region.path) }));
     }
-    changed ||= !canonical_graph_equal(context.root, next.root) || !livemap_document_identity_overlay_equal(context.overlay, next.overlay)
+    changed ||= !canonical_graph_equal(context.root, next.root) || changes_equal_document_subjects(context.root, planned.operation)
+      || !livemap_document_identity_overlay_equal(context.overlay, next.overlay)
       || !document_scoped_quads_equal(state, nextScopes);
     context = next; state = nextScopes;
     steps.push(Object.freeze({ operation: planned.operation, context, scopes: state, styles: Object.freeze(styles),
