@@ -458,3 +458,59 @@ export function interleavedQueries() {
     tree.disposeAttachment();
   }
 }
+export async function completeIteratorContinuity() {
+  const row = { label: "same", private: "withheld" };
+  const evidence = [];
+  for (const fault of [false, true]) {
+    const map = hsonLiveMap.create({
+      source: { json: { rows: [row, row, row] } },
+      parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <input/> <span "^{item.label}"/>/>/>' } } },
+      page: { document: '<hson-part @:view at=parts/view/>' },
+    });
+    const tree = hsonLiveTree.attach(map.doc.page, { mount: document.body });
+    const main = document.querySelector("main");
+    const [first, second, last] = main.querySelectorAll("article");
+    const input = first.querySelector("input");
+    input.value = "draft";
+    input.focus();
+    input.setSelectionRange(1, 4);
+    const animation = input.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 100000 });
+    let insertions = 0;
+    if (fault) for (const method of ["insertBefore","moveBefore"]) {
+      const insert = main[method];
+      if (typeof insert !== "function") continue;
+      main[method] = function (child, before) {
+        const result = insert.call(this, child, before);
+        if (++insertions === 1) throw Error("fixture fault after native move");
+        return result;
+      };
+    }
+    try {
+      const moved = map.batch(w => w.data.must("source").at(["rows"]).asArray().array.move(0,2));
+      check(moved.rev === 1 && moved.operations.length === 2, "authority kept both effective moves");
+      await Promise.resolve();
+      const visible = [...main.querySelectorAll("article")];
+      const expected = fault ? [first, second, last] : [second, last, first];
+      check(expected.every((node, i) => visible[i] === node), "unexpected native row order");
+      check(input.value === "draft" && input.selectionStart === 1 && input.selectionEnd === 4 && document.activeElement === input,
+        "draft, selection or focus lost");
+      check(input.getAnimations().includes(animation), "animation replaced");
+      if (fault) {
+        check(insertions >= 1 && tree.realization.status === "failed", "native fault did not fence realization");
+      } else {
+        map.batch(w => w.data.must("source").at(["rows",2,"label"]).set("updated"));
+        await Promise.resolve();
+        check(main.querySelectorAll("article")[2] === first && first.querySelector("span").textContent === "updated", "interior write recreated its row");
+        map.batch(w => w.data.must("source").at(["rows",2]).replace({ ...row, label: "updated" }));
+        await Promise.resolve();
+        check(!first.isConnected && main.querySelectorAll("article")[0] === second, "equal replacement retained the old row or replaced a sibling");
+      }
+      evidence.push({ fault, authority: map.rev, keptDraft: true, keptSelection: true, keptFocus: true, keptAnimation: true });
+    } finally {
+      tree.disposeAttachment();
+      animation.cancel();
+      main.remove();
+    }
+  }
+  return evidence;
+}
