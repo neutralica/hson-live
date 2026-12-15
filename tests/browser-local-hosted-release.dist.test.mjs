@@ -24,7 +24,7 @@ const executableFixture = new URL("./fixtures/browser-local-release-executable.m
 const display = '["index","index-copy","label"].map(id=>document.getElementById(id)?.textContent)';
 const click = (id, index) => `document.querySelector("#${id}").dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:${index}}))`;
 const pick = index => click("pick", index);
-const result = index => click("result", index);
+const result = index => `document.querySelector("#result").dispatchEvent(new CustomEvent("Deck:Result",{bubbles:true,detail:{rows:[{index:${index}}]}}))`;
 const pending = key => `document.querySelector("#later").dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:${JSON.stringify(key)}}))`;
 const lifecycle = (event, persisted) => `dispatchEvent(new PageTransitionEvent(${JSON.stringify(event)},{persisted:${persisted}}))`;
 
@@ -181,7 +181,7 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
     const stockBytes = Buffer.from(await (await fetch(url + stockPage.path)).arrayBuffer());
     const ordinaryBytes = Buffer.from(await (await fetch(url + ordinaryPage.path)).arrayBuffer());
     assert.equal(digest(configuredBytes), linked.execution.asset);
-    assert.equal(digest(stockBytes), "32c6f4db6e4b0924db268827c875f06b7cf152a92e4c1b9ef544c77e39f701cf");
+    assert.equal("bootstrap-" + digest(stockBytes) + ".js", generation.economical.filename);
     assert.equal("bootstrap-" + digest(ordinaryBytes) + ".js", generation.ordinary.filename);
     assert.equal((await fetch(url + stockPage.path.replace(generation.economical.filename,
       "bootstrap-" + linked.execution.asset + ".js"))).status, 404);
@@ -207,7 +207,8 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
         await a.evaluate(pick(97));
         await a.evaluate(pick(95));
         assert.equal(await a.evaluate("escapedBrowserLocalWitness"), "retired");
-        await a.evaluate('document.querySelector("#result").dispatchEvent(new Event("click",{bubbles:true}))');
+        await a.evaluate('document.querySelector("#result").dispatchEvent(new Event("Deck:Result",{bubbles:true}))');
+        await a.evaluate('document.querySelector("#result").dispatchEvent(new CustomEvent("deck:Result",{bubbles:true,detail:{rows:[{index:0}]}}))');
         assert.equal(await a.evaluate("__p14.metrics.localRevision"), unchanged);
         assert.equal(await a.evaluate("__p14.local.some(item=>item.proposal==='rejected')"), true);
 

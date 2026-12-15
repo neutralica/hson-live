@@ -1,3 +1,6 @@
+import { parse_ordered_json_text } from "../core/exact-data-codec.js";
+import { read_event_argument_plan } from "./event-argument-plan.js";
+
 // Private release ABI. A plan is reviewed with its Application, route and linked code.
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
 const label = value => typeof value === "string" && /^[A-Za-z_$][A-Za-z0-9_$-]{0,127}$/u.test(value);
@@ -14,12 +17,12 @@ export function browserLocalArgumentSignature(binding, name) {
     || !Array.isArray(fields[1]) || fields[3] !== "browser" || fields[4] !== name
     || fields[5] !== null || fields[6] !== null) throw new TypeError("Invalid browser-local Event binding.");
   if (fields[7] === null) return "[]";
-  const args = JSON.parse(fields[7]);
-  if (!Array.isArray(args) || args.length === 0 || args.some(row => !Array.isArray(row) || row.length === 3
-    || !row.every(value => typeof value === "string"))) {
+  const value = parse_ordered_json_text(fields[7]);
+  // Captured argument values must never be embedded in a publicly served link.
+  if (Array.isArray(value) && value.some(row => Array.isArray(row) && row.length === 3)) {
     throw new TypeError("Browser-local Event binding contains unsupported operands.");
   }
-  // Captured argument values must never be embedded in a publicly served link.
+  const args = read_event_argument_plan(fields[1][0], value);
   return key(args.filter(row => row.length >= 4).map(row => row.slice(0, 2)));
 }
 

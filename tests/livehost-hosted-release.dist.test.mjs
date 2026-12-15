@@ -124,8 +124,8 @@ const locus = hsonLiveMap.locus.create({
     css: '<hson:event on:animation:end :label:str=^{animation.name} {host:NOTE}>',
     focus: '<hson:event on:focus:gain capture :id:str=^{focus.target.id} :trusted:bool=^{focus.isTrusted} {host:NOTE}>',
     storage: '<hson:event on:storage :value:data=^{storage.newValue} {host:NOTE}>',
-    click: '<hson:event on:click :x:num=^{click.clientX} {host:NOTE}>',
-    custom: '<hson:event on="Deck:Ready" once {host:NOTE}>',
+    click: '<hson:event on:click :x:num=^{click.clientX} :node:str=^{click.composedPath.0.id} {host:NOTE}>',
+    custom: '<hson:event on="Deck:Ready" once obj:row=^{event.detail.rows.0} :id:str=^{row.id} {host:NOTE}>',
   } },
 }, { authorizeProjection: ({ requested }) => requested });
 const samples = [];
@@ -176,12 +176,12 @@ application.POST("/barrier", async () => {
           b.dispatchEvent(new AnimationEvent("animationend", { bubbles: true, animationName: "CaseCSS" }));
           b.dispatchEvent(new PointerEvent("click", { bubbles: true, clientX: 42 }));
           b.dispatchEvent(new CustomEvent("deck:ready", { bubbles: true }));
-          b.dispatchEvent(new CustomEvent("Deck:Ready", { bubbles: true }));
-          b.dispatchEvent(new CustomEvent("Deck:Ready", { bubbles: true }));
+          b.dispatchEvent(new CustomEvent("Deck:Ready", { bubbles: true, detail: { rows: [{ id: "first", secret: "withheld" }] } }));
+          b.dispatchEvent(new CustomEvent("Deck:Ready", { bubbles: true, detail: { rows: [{ id: "second" }] } }));
         })()`);
         await until(`fetch("/samples").then(r => r.json()).then(samples => samples.length === ${turn * 5})`, "five exact host packets");
         assert.deepEqual((await fetch(base + "/samples").then(r => r.json())).slice(-5), [
-          { id: "point", trusted: true }, { value: null }, { label: "CaseCSS" }, { x: 42 }, null,
+          { id: "point", trusted: true }, { value: null }, { label: "CaseCSS" }, { x: 42, node: "point" }, { id: "first" },
         ]);
       }
     });
