@@ -1,4 +1,4 @@
-import { sha256_sync } from "../../../core/sha256-sync.js";
+import { maintainedTextProof } from "../../../internal/browser-maintained-proof.js";
 import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
 import { is_Node } from "../../../core/node-guards.js";
 import { decode_hson_data_internal } from "../../data/hson-data.js";
@@ -94,12 +94,6 @@ export function maintainedPresentation(root, [site, attr, ref, optional, qualifi
   }
   if (css !== undefined) replacement = css + ": " + replacement + ";";
   return {previous, replacement, name};
-}
-
-/** @param {{reference: import("../../../internal/maintained-reference.js").AuthoredReference, qualifier?: string}} proof */
-export function maintainedTextProof(proof) {
-  const {reference, qualifier} = proof;
-  return sha256_sync(JSON.stringify([reference.library, reference.member, reference.path, qualifier]));
 }
 
 export function qualifyBrowserLocalRoles(plan, root, coordinates) {

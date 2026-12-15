@@ -1,5 +1,5 @@
 import { is_Node } from "../../../core/node-guards.js";
-import { maintainedTextProof } from "../../livemap/closed/browser-local-binding.js";
+import { maintainedTextProof } from "../../../internal/browser-maintained-proof.js";
 import { capture_query_collection, QUERY_MAX_MEMBERS } from "../../livemap/livemap.queries.js";
 import type { DocumentComposition } from "../../livemap/livemap.document.composition.js";
 import { query_iterator_slot, type AuthoredQueryOperand } from "../../../internal/authored-queries.js";
