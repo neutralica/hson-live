@@ -230,7 +230,8 @@ export function native_event_reads(family: NativeEventFamily): ReadonlyMap<strin
   };
   const chain: string[] = [];
   for (let cursor: string | undefined = brand; cursor !== undefined; cursor = interfaces[cursor]?.[2]) chain.unshift(cursor);
-  for (const name of chain) add("", interfaces[name]?.[1], [name]);
+  // A platform can install an inherited accessor on the concrete interface as well.
+  for (const [index, name] of chain.entries()) add("", interfaces[name]?.[1], chain.slice(index).reverse());
   if (family === "input") {
     add("", interfaces.InputEvent?.[1], ["InputEvent"]);
   }
