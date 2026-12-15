@@ -502,7 +502,7 @@ test("an equal-looking optional invocation at a different site does not inherit 
     page: { document: '<hson-part at=parts/view/>' },
   });
   const a = authority(map);
-  const events = () => interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem())));
+  const events = () => descriptor_array(interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem()))));
   assert.equal(events().length, 1);
   const [before] = events().map(descriptor_id);
   const rendered = map.doc.must("page").hson();

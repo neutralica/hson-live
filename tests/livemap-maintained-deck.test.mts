@@ -3,11 +3,12 @@ import { internal_document_subject_logical_path } from "../src/api/livemap/livem
 import { resolve_document_scoped_quad } from "../src/api/livemap/livemap.document.scoped-quad.ts";
 import { validate_document_path as path, document_path_is_prefix, resolve_document_path } from "../src/api/livemap/livemap.document.path.ts";
 import { assert_correspondence, assert_affected_owners, observe_consequences } from "./helpers/receiving-consequence.mts";
-import { capture_current_test_snapshot, open_test_ordinary_receiver, publish_test_writes } from "./helpers/authority-current.mts";
+import { capture_current_test_snapshot, open_test_ordinary_receiver, publish_test_stage, publish_test_writes } from "./helpers/authority-current.mts";
 import { make_livemap_client_composition_from_portable_aggregate_internal } from "../src/api/livemap/livemap.libraries.ts";
 import type { DocumentGraphOp } from "../src/api/livemap/livemap.document.lineage.ts";
 import type { LiveMapAggregateCommit } from "../src/api/livemap/livemap.library.ts";
 import assert from "node:assert/strict";
+import { make_livemap_staged_writer } from "../src/api/livemap/livemap.staged.ts";
 import { test } from "node:test";
 import { bind_locus_http, Hson, hsonLiveMap, hsonTransform } from "../src/index.ts";
 import type { Locus } from "../src/types/locus.types.ts";
@@ -727,4 +728,100 @@ test("bounded private construction failure rolls back source and region", () => 
   assert.equal(map.rev, 0);
   assert.equal(state.snap(["copy"]), "short");
   assert.equal(page.hson(), before);
+});
+
+test("adjacent and nested iterators follow transparent Query and forwarding origins through compound changes", () => {
+  const row = { label: "equal", items: [{ label: "equal" }, { label: "equal" }] };
+  const map = hsonLiveMap.create({
+    source: { json: { left: [row, row], right: [row, row], show: {} } },
+    first: { queries: { input: Hson.query`<hson:query ?{source}>` } },
+    second: { queries: { left: Hson.query`<hson:query data:record=?{first/input} ^{record.left}>` } },
+    parts: { parts: {
+      shell: { document: `<main hson:part
+        data:left=?{second/left} data:right=?{first/input «right»}
+        <header @:header "Before"/>
+        <hson-part @:rows at=parts/rows :left:data=^{left} :right:data=^{right}/>
+        <aside part:optional @:detail "?{source «show.label»}"/>
+        <footer @:footer "After"/>
+      />`, css: { color: "navy" } },
+      rows: { document: `<section hson:part data:left=%{left} data:right=%{right}
+        <article for:item=^{left} <input/> <span "^{item.label}"/> <p for:inner=^{item.items} "^{inner.label}"/>/>
+        <article for:item=^{right} <input/> <span "^{item.label}"/>/>
+      />` },
+    } },
+    page: { document: '<hson-part @:shell at=parts/shell/>' },
+  });
+  const a = internal_livemap_aggregate_authority(map);
+  const document = a.libraryBindings().find(binding => binding.name === "page")!.identity;
+  const shell = map.doc.must("page").q("shell")!, header = shell.q("header")!, footer = shell.q("footer")!;
+  const layout = () => {
+    const overlay = a.documentOverlay(document)!;
+    const scopes = new Map(a.documentScopes(document)!.occurrences.map(scope => [scope.rootQuid, scope.lifetime]));
+    return (coordinate: number[]) => scopes.get(overlay.quidAtPath(path(coordinate))!);
+  };
+  const rowsScope = a.documentScopes(document)!.occurrences[1]!;
+  const section = a.documentOverlay(document)!.pathForQuid(rowsScope.rootQuid)!;
+  const outer = [...section, 0];
+  const before = layout(), css = map.doc.must("page").css.snapshot();
+  const aRow = before([...outer, 0]), bRow = before([...outer, 1]);
+  const cRow = before([...outer, 2]), dRow = before([...outer, 3]);
+  const aFirst = before([...outer, 0, 0, 2]), aSecond = before([...outer, 0, 0, 3]);
+  assert.ok(aRow && bRow && cRow && dRow && aFirst && aSecond);
+  const stage = (update: (writer: ReturnType<typeof make_livemap_staged_writer>["writer"]) => void) => {
+    const input = make_livemap_staged_writer(a);
+    update(input.writer);
+    input.close();
+    a.accept(a.prepare(input.writes()));
+  };
+  stage(writer => {
+    const data = writer.data.must("source");
+    data.at(["left"]).asArray().array.move(0, 1);
+    data.at(["left", 1, "items"]).asArray().array.move(0, 1);
+    data.at(["left", 0, "label"]).set("Changed left");
+    data.at(["left", 1, "items", 0, "label"]).set("Changed inner");
+    data.at(["right", 0]).replace(row);
+    data.at(["right"]).asArray().array.move(1, 0);
+    data.at(["show"]).replace({ label: "Visible" });
+  });
+  const after = layout();
+  assert.equal(after([...outer, 0]), bRow);
+  assert.equal(after([...outer, 1]), aRow);
+  assert.equal(after([...outer, 2]), dRow);
+  assert.notEqual(after([...outer, 3]), cRow);
+  assert.equal(after([...outer, 1, 0, 2]), aSecond);
+  assert.equal(after([...outer, 1, 0, 3]), aFirst);
+  assert.ok(shell.active && header.active && footer.active);
+  const detail = shell.q("detail")!;
+  assert.ok(detail.active);
+  assert.match(map.doc.must("page").hson(), /Changed inner/);
+  stage(writer => writer.data.must("source").at(["show", "label"]).delete());
+  assert.equal(detail.active, false);
+  stage(writer => writer.data.must("source").at(["show"]).replace({ label: "Visible" }));
+  assert.ok(shell.q("detail")?.active);
+  assert.equal(detail.active, false);
+  assert.ok(shell.active && header.active && footer.active);
+  assert.match(css, /color:navy/);
+  assert.equal(map.doc.must("page").css.snapshot(), css);
+});
+
+
+test("a changing hosted list with no continuing rows replaces its nonempty carrier atomically", () => {
+  const map = hsonLiveMap.create({
+    source: { json: { rows: [{ text: "Old one" }, { text: "Old two" }] } },
+    parts: { parts: { shell: { document: `<main hson:part data:rows=?{source «rows»}
+      <ul @:list <li for:row=^{rows} "^{row.text}"/>/>
+      <input @:draft/>
+    />` } } },
+    page: { document: '<hson-part @:shell at=parts/shell/>' },
+  });
+  const document = map.doc.must("page"), shell = document.q("shell")!;
+  const list = shell.q("list")!, draft = shell.q("draft")!;
+  const { commit } = publish_test_stage(map, w => {
+    w.data.must("source").at(["rows"]).replace([{ text: "New" }]);
+  }, true);
+  assert.ok(shell.active && list.active && draft.active);
+  assert.match(document.hson(), /New/);
+  assert.doesNotMatch(document.hson(), /Old/);
+  assert.deepEqual(commit.operations.flatMap(({ operation }) => operation.domain === "graph" && "op" in operation
+    ? [operation.op] : []), ["replace-content"]);
 });

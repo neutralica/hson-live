@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.ts";
+import { descriptor_array, descriptor_id } from "../src/api/interactions/interactions.descriptor.js";
+import { projected_value_from_hson_node } from "../src/core/projected-value-graph.js";
+import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.js";
 import { STR_TAG } from "../src/core/constants.ts";
 import { is_Node } from "../src/core/node-guards.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
@@ -86,13 +89,13 @@ test("each disjoint owner narrows one covered use, retains its scopes and reject
   } finally { stop(); }
 });
 
-test("selection and absence replace the region while two fixed uses continue together", () => {
+test("selection and absence preserve the surrounding pane and retire the omitted subject", () => {
   const map = hsonLiveMap.create({
     state: { json: { i: 0, items: [{ v: "first" }, { v: "second" }], x: "same" } },
     read: { queries: { current: Hson.query`<hson:query data:items=?{state «items»} num:i=?{state «i»}
       <pick for::n=^{items} where={n IS i}>>` } },
     parts: { parts: { pane: { document: Hson.document`<article hson:part
-      <p part:optional "?{read/current «v»}"/>
+      <p @:selected part:optional "?{read/current «v»}"/>
       <i "?{state «x»}"/> <b "?{state «x»}"/>
     />` } } },
     page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
@@ -105,23 +108,23 @@ test("selection and absence replace the region while two fixed uses continue tog
   state.at(["items", 1, "v"]).set("other");
   assert.ok(first.active);
   state.at(["i"]).set(1);
-  assert.ok(!first.active);
-  const second = pane();
+  assert.ok(first.active);
+  const selected = first.q("selected")!;
   assert.throws(() => state.at(["i"]).set(9), /no matching/);
-  assert.ok(second.active);
+  assert.ok(selected.active);
   state.at(["items", 1, "v"]).delete();
-  assert.ok(!second.active);
+  assert.ok(first.active);
+  assert.equal(selected.active, false);
   assert.doesNotMatch(doc.hson(), /<p/);
-  const absent = pane();
   state.at(["items", 1]).set({ v: "again" });
-  assert.ok(!absent.active && !second.active);
-  const visible = pane();
+  assert.equal(selected.active, false);
+  assert.ok(first.q("selected")?.active);
   state.at(["x"]).set("both");
-  assert.ok(visible.active);
+  assert.ok(first.active);
   assert.equal(doc.hson().match(/both/g)?.length, 2);
 });
 
-test("a changed Event capture prevents a narrow edit even with exactly one text difference", () => {
+test("a changed Event capture renews its registration while the subject continues", () => {
   const map = hsonLiveMap.create({
     model: { json: { count: 1 } },
     parts: { parts: { pane: {
@@ -131,8 +134,13 @@ test("a changed Event capture prevents a narrow edit even with exactly one text 
     page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
   });
   const before = map.doc.must("page").q("pane")!;
+  const authority = internal_livemap_aggregate_authority(map);
+  const id = () => descriptor_id(descriptor_array(interaction_descriptors_from_root(projected_value_from_hson_node(
+    authority.systemRoot(authority.interactionSystem()))))[0]!);
+  const original = id();
   map.data.must("model").at(["count"]).set(2);
-  assert.ok(!before.active);
+  assert.ok(before.active);
+  assert.notEqual(id(), original);
   assert.match(map.doc.must("page").hson(), /2/);
 });
 
@@ -178,7 +186,7 @@ test("an invisible change to an optional root refreshes proof without replacing 
   assert.match(map.doc.must("page").hson(), /"b"/);
 });
 
-test("one row still belongs to an iteration even if its Part reads a separate scalar", () => {
+test("a scalar ordinal stays in place across an independent visible edit", () => {
   const map = hsonLiveMap.create({
     d: { json: { items: [1], v: "before" } },
     p: { parts: {
@@ -190,7 +198,7 @@ test("one row still belongs to an iteration even if its Part reads a separate sc
   });
   const doc = map.doc.must("page"), view = doc.q("view")!;
   map.data.must("d").at(["v"]).set("after");
-  assert.equal(view.active, false);
+  assert.equal(view.active, true);
   assert.match(doc.hson(), /after/);
 });
 
@@ -298,7 +306,7 @@ test("stale preparation and a rejected later write publish nothing, reentry sees
   } finally { stop(); }
 });
 
-test("changed capture alongside two display edits requires one complete replacement", () => {
+test("changed capture and two display edits retain the enclosing occurrence", () => {
   const map = hsonLiveMap.create({
     model: { json: { count: 1, v: "before" } },
     parts: { parts: { pane: {
@@ -313,13 +321,13 @@ test("changed capture alongside two display edits requires one complete replacem
   const off = internal_livemap_aggregate_authority(map).observe(c => commits.push(c));
   try {
     map.data.must("model").at([]).set({ count: 2, v: "after" });
-    assert.ok(!pane.active);
-    assert.equal(replacements(commits[0]!).length, 1);
+    assert.ok(pane.active);
+    assert.equal(replacements(commits[0]!).length, 2);
     assert.match(doc.hson(), /2.*after/s);
   } finally { off(); }
 });
 
-test("dense changes and an unqualified sibling fall back before any selective step", () => {
+test("dense changes preserve qualified surroundings beyond eight edits", () => {
   for (const extra of ["", '<b "?{model «v»}"/>', '<b for:item=^{rows} "?{model «v»}"/>']) {
     const map = hsonLiveMap.create({
       model: { json: { v: "first", rows: ["x"] } },
@@ -332,8 +340,8 @@ test("dense changes and an unqualified sibling fall back before any selective st
     const off = internal_livemap_aggregate_authority(map).observe(c => commits.push(c));
     try {
       map.data.must("model").at(["v"]).set("next");
-      assert.equal(pane.active, !extra, doc.hson());
-      assert.equal(replacements(commits[0]!).length, extra ? 1 : 8);
+      assert.equal(pane.active, true, doc.hson());
+      assert.equal(replacements(commits[0]!).length, extra ? 9 : 8);
       assert.equal(doc.hson().match(/next/g)?.length, extra ? 9 : 8);
     } finally { off(); }
   }

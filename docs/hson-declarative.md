@@ -245,7 +245,9 @@ An editable attachment can continue these rows with fixed authored Event sites a
 
 Hosted source-derived structural effects cover regions without owned Event registrations or identity-bound styles. A hosted receiver needs current grants to both the Document and the source Data Library to receive those effects. A Document-only grant receives the ordinary visible update, or revision progress when the visible material is equal.
 
-In a managed complete iterator with the same admitted region, companion layout, and ordered Event sites, a capture change updates the Event binding independently of the Document. The existing binding locator stays in place. A receiver renews the registration when its disclosed invocation changes. An omitted capture leaves the disclosed registration unchanged. The existing browser-local execution fences still apply on authority advances. This capture refresh supplies no row correspondence for hosted Event-bearing iterators.
+In a managed region with the same admitted composition, authored placements, and ordered Event sites, a capture change can update the Event binding independently of the Document. The binding locator stays in place. A receiver renews the registration when its disclosed invocation changes. A filtered capture leaves the disclosed binding unchanged. Existing browser-local execution fences still apply on authority advances.
+
+A maintained region can also publish scoped edits beneath continuing authored subjects. The authority verifies the completed composition and its scope and resource companions. In editable Documents, exact collection origins can follow Data moves through transparent Query projections and typed forwarding, including nested and adjacent uses. Optional disappearance ends the corresponding occurrence. Dynamic Part selection uses the selected definition as evidence. Managed unreviewed repetitions can retain unchanged presentation at the same authored positions, without using private source movement to choose their graph effects. The established reviewed iterator rules still govern source-item and presentation-slot registrations.
 
 
 ### 6.3 Composition is not automatic live derivation

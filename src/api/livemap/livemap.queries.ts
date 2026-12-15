@@ -284,6 +284,29 @@ export function prepare_query_evaluation(
   };
 }
 
+/** A transparent projection can borrow its source coordinate for the current
+ * turn. A reused result value is insufficient evidence for a selected member. */
+export function transparent_query_source(results: QueryResults, name: string): Extract<QueryReference, { kind: "data" }> | undefined {
+  const plan = results.get(name)?.plan;
+  let reference: QueryReference | undefined;
+  if (plan?.kind === "reference") reference = plan.source;
+  if (plan?.kind === "declaration" && plan.result.kind === "value") {
+    let operand = plan.result.operand;
+    let suffix: QueryPath = [];
+    while (operand.kind === "local") {
+      const { name, path } = operand;
+      suffix = [...path, ...suffix];
+      const local = plan.locals.find(local => local.name === name);
+      if (local === undefined) return;
+      operand = local.operand;
+    }
+    reference = { ...operand.reference, path: [...operand.reference.path, ...suffix] };
+  }
+  if (reference === undefined || reference.kind === "data") return reference;
+  const upstream = transparent_query_source(results, reference.name);
+  return upstream === undefined ? undefined : { ...upstream, path: [...upstream.path, ...reference.path] };
+}
+
 /** Private read scope over one complete canonical candidate. */
 export function maintained_value_reader(results: QueryResults, data: (name: string) => HsonNode | undefined) {
   let remaining = MAX_QUERY_MATERIAL;

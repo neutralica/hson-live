@@ -216,7 +216,14 @@ export type DocumentTextRecipe = Readonly<{
 type ReadPartSource = (collection: string, member: string) => DocumentCompositionSource;
 // Only the structural owner may inspect covered text during its full expansion.
 // These sites are never installed as independently writable text recipes.
-export type CompositionSite = Readonly<{ path: readonly number[]; authored: HsonNode; ordinal?: number }>;
+type RepeatedSite = Readonly<{ ordinal: number; source?: AuthoredReference }>;
+export type CompositionSite = Readonly<{
+  path: readonly number[];
+  authored: HsonNode;
+  ordinal?: number;
+  repeated?: RepeatedSite;
+  arguments?: ReadonlyMap<string, PartBinding>;
+}>;
 type ObserveCompositionSite = (site: CompositionSite) => void;
 type ObserveRegionText = (path: LiveMapDocumentPath, node: HsonNode) => void;
 export type DocumentRegionRecipe = Readonly<{
@@ -242,7 +249,7 @@ type PartBinding = (Readonly<{ kind: "scalar" | PartScalarQualifier; value: Prim
   | Readonly<{ kind: PartDataQualifier; value: OrderedProjectedValue | undefined }>
   | Readonly<{ kind: "doc"; value: string; document: DocumentCompositionSource }>
   | Readonly<{ kind: "doc"; value: undefined; document?: never }>)
-  & Readonly<{ optionalAbsence?: true; missingInput?: string; maintained?: MaintainedPartValue }>;
+  & Readonly<{ optionalAbsence?: true; missingInput?: string; maintained?: MaintainedPartValue; origin?: AuthoredReference }>;
 type PartLocalNames = Map<HsonNode, readonly string[]>;
 type PartConnectorInspection = boolean | "literal";
 type PartEnvironment = {
@@ -326,10 +333,11 @@ export function expand_document_composition(
   observeIterator?: ObserveRegionIterator /* browser-maintained:start */, observeSite?: ObserveCompositionSite /* browser-maintained:end */
 ): DocumentComposition {
   /* browser-maintained:start */
-  const reportSite = (node: HsonNode, path: readonly number[], environment: PartEnvironment | undefined): void => {
+  const reportSite = (node: HsonNode, path: readonly number[], environment: PartEnvironment | undefined,
+    parameters?: ReadonlyMap<string, PartBinding>): void => {
     if (observeSite === undefined) return;
     const authored = environment?.authoredSites?.get(node) ?? { authored: node };
-    observeSite({ path, ...authored });
+    observeSite({ path, ...authored, arguments: parameters });
   };
   /* browser-maintained:end */
   const sources = new Map<string, Map<string, DocumentCompositionSource>>();
@@ -798,7 +806,7 @@ export function expand_document_composition(
             const binding = resolve_part_reference(reference, part_environment_at(frame.occurrence.parameters, item), true);
             if (binding.value === undefined && (reference.optional || binding.optionalAbsence)) retainOmittedDemand(binding.maintained);
             else if (is_part_data_qualifier(argument.kind) && binding.kind !== "doc") {
-              parameters.set(argument.name, asserted_part_binding(argument.kind, binding.value, binding.maintained));
+              parameters.set(argument.name, asserted_part_binding(argument.kind, binding.value, binding.maintained /* browser-maintained:start */, binding.origin /* browser-maintained:end */));
             } else if (binding.kind === argument.kind) parameters.set(argument.name, binding);
             else throw new TypeError("Typed Part forwarding requires the same declared representation.");
           } else if (argument.kind === "doc") {
@@ -872,7 +880,7 @@ export function expand_document_composition(
       }
       const coordinate = [...frame.outputPath, frame.output.length];
       /* browser-maintained:start */
-      reportSite(item, coordinate, frame.occurrence.parameters);
+      reportSite(item, coordinate, frame.occurrence.parameters, parameters);
       /* browser-maintained:end */
       const childOccurrence = occurrence(selected, lib, coordinate, frame.occurrence.evidence.root, environment.names);
       const rootAliases = [...(iterationNames?.get(item) ?? []), ...(frame.rootAlias === undefined ? [] : [frame.rootAlias])];
@@ -1081,7 +1089,7 @@ function required_maintained_reader(read: ReadMaintainedValue | undefined): Read
 }
 
 function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: OrderedProjectedValue | undefined,
-  maintained?: MaintainedPartValue): PartBinding {
+  maintained?: MaintainedPartValue /* browser-maintained:start */, origin?: AuthoredReference /* browser-maintained:end */): PartBinding {
   const check = (candidate: OrderedProjectedValue | undefined) => {
     if (candidate === undefined || (kind === "scalar" && !parameter_scalar(candidate))
       || (is_part_scalar_qualifier(kind) && !is_part_scalar_value(kind, candidate))
@@ -1100,7 +1108,7 @@ function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: Or
         : /* browser-maintained:start */ is_part_data_qualifier(kind) && maintained.direct !== undefined
           ? { direct: maintained.direct } : /* browser-maintained:end */ {}),
   };
-  if (is_part_data_qualifier(kind)) return { kind, value: current, ...provenance };
+  if (is_part_data_qualifier(kind)) return { kind, value: current, ...provenance /* browser-maintained:start */, origin /* browser-maintained:end */ };
   if (!parameter_scalar(current)) throw new TypeError("Part bindings require scalar Data in this position.");
   return { kind, value: current, ...provenance };
 }
@@ -1142,6 +1150,9 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
   if (!is_part_data_qualifier(binding.kind)) return binding;
   const maintained = binding.maintained;
   /* browser-maintained:start */
+  if (binding.origin !== undefined && reference.path.length !== 0) {
+    return { ...binding, kind: "data", value, origin: { ...binding.origin, path: [...binding.origin.path, ...reference.path] } };
+  }
   if (maintained?.direct !== undefined) {
     if (reference.path.length === 0) return binding;
     const first = reference.path[0];
@@ -1199,7 +1210,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       if ("namespace" in initializer) {
         const binding = resolve_part_reference(initializer, { ...environment, locals: rootLocals });
         if (binding.kind === "doc") throw new TypeError("A Part Data local requires Data.");
-        rootLocals.set(local.name, asserted_part_binding(kind, binding.value, binding.maintained));
+        rootLocals.set(local.name, asserted_part_binding(kind, binding.value, binding.maintained /* browser-maintained:start */, binding.origin /* browser-maintained:end */));
       } else {
         const read: MaintainedPartValue = /* browser-maintained:start */ Object.assign(
           /* browser-maintained:end */ (source: ReadMaintainedValue) => source(initializer)
@@ -1242,7 +1253,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
   const sourceRoot = source.root.$_content[0];
   const optionalRoot = is_Node(sourceRoot) && Object.hasOwn(sourceRoot.$_attrs ?? {}, PART_OPTIONAL);
   const append = (node: HsonNode, output: NodeContent, locals: ReadonlyMap<string, PartBinding>,
-    localNames: PartLocalNames, depth: number, ordinal?: number): void => {
+    localNames: PartLocalNames, depth: number, ordinal?: number /* browser-maintained:start */, repeated?: RepeatedSite /* browser-maintained:end */): void => {
     const iterator = ordinal === undefined ? analysis.iterators.get(node) : undefined;
     if (iterator !== undefined) {
       const binding = resolve_part_reference(iterator.source, { ...environment, locals });
@@ -1261,10 +1272,16 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       if (length === 0) emptyBody(node, locals, depth);
       for (let index = 0; index < length; index++) {
         const inner = new Map(locals);
-        if (iterator.value !== undefined) inner.set(iterator.value, { kind: "data", value: array === undefined ? entries![index]![1] : array[index] });
+        /* browser-maintained:start */
+        const member = entries === undefined ? index : entries[index]![0];
+        const reference = environment.authoredSites === undefined ? undefined : binding.origin ?? binding.maintained?.direct?.reference;
+        const origin = reference === undefined ? undefined : { ...reference, path: [...reference.path, member] };
+        /* browser-maintained:end */
+        if (iterator.value !== undefined) inner.set(iterator.value, { kind: "data",
+          value: array === undefined ? entries![index]![1] : array[index] /* browser-maintained:start */, origin /* browser-maintained:end */ });
         if (iterator.index !== undefined) inner.set(iterator.index, { kind: "scalar", value: index });
         if (iterator.key !== undefined) inner.set(iterator.key, { kind: "scalar", value: entries![index]![0] });
-        append(node, output, inner, new Map(), depth, index);
+        append(node, output, inner, new Map(), depth, index /* browser-maintained:start */, { ordinal: index, source: origin } /* browser-maintained:end */);
       }
       return;
     }
@@ -1285,7 +1302,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     if (declared !== undefined) localNames.set(copy, declared);
     if (ordinal !== undefined) iterations.set(copy, localNames);
     /* browser-maintained:start */
-    environment.authoredSites?.set(copy, { authored: node, ordinal });
+    environment.authoredSites?.set(copy, { authored: node, ordinal, repeated });
     /* browser-maintained:end */
     for (const child of node.$_content) {
       if (is_Node(child)) append(child, copy.$_content, locals, localNames, depth + 1);

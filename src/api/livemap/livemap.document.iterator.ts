@@ -75,9 +75,9 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
     suffix: cluster.$_content.length - prefix - 1, capturesSourceMember };
 }
 
-type PlannedStep = Readonly<{ operation: LiveMapGraphOp; incoming?: DocumentComposition }>;
+export type CompositionStep = Readonly<{ operation: LiveMapGraphOp; incoming?: DocumentComposition }>;
 export type IteratorPlan = Readonly<{
-  steps: readonly PlannedStep[];
+  steps: readonly CompositionStep[];
   verify: (overlay: LiveMapDocumentIdentityOverlay, scopes: DocumentScopedQuads) => void;
 }>;
 
@@ -105,7 +105,7 @@ export function iterator_event_position(descriptors: readonly OrderedProjectedVa
  * retirement. For hosted capture refresh, keep the binding IDs. The exact
  * projected invocation fingerprint governs realization at that site. */
 export function complete_iterator_events(value: OrderedProjectedValue, library: string, owner: LiveMapDocumentPath,
-  position: number, interactions: DocumentComposition["interactions"], keepBindingIds = false): OrderedProjectedValue {
+  position: number, interactions: DocumentComposition["interactions"], keepBindingIds = false, keepBindingOrder = keepBindingIds): OrderedProjectedValue {
   const installed = descriptor_array(value);
   const locations = new Map<string, ReturnType<typeof descriptor_array>[number][]>();
   const exterior: typeof installed[number][] = [];
@@ -135,7 +135,7 @@ export function complete_iterator_events(value: OrderedProjectedValue, library: 
     return keepBindingIds ? next : composed_interaction_value(library, attachment);
   });
   const result = [...exterior.slice(0, position), ...ordered, ...exterior.slice(position)];
-  if (keepBindingIds && !result.every((descriptor, index) => descriptor_id(descriptor) === descriptor_id(installed[index]!))) {
+  if (keepBindingOrder && !result.every((descriptor, index) => descriptor_id(descriptor) === descriptor_id(installed[index]!))) {
     throw new Error("Maintained Event capture changed its binding order.");
   }
   return result.every((descriptor, index) => descriptor === installed[index]) ? value : ordered_projected_array(result);
@@ -177,7 +177,7 @@ function correspondence(site: IteratorSite, former: readonly Member[], next: rea
 }
 
 /** Longest increasing survivor subsequence. Every other survivor moves once. */
-function stationary(order: readonly number[]): ReadonlySet<number> {
+export function stationary_subsequence(order: readonly number[]): ReadonlySet<number> {
   const ends: number[] = [], previous: number[] = [];
   for (const [index, row] of order.entries()) {
     let lo = 0, hi = ends.length;
@@ -196,7 +196,7 @@ function stationary(order: readonly number[]): ReadonlySet<number> {
 
 const target = (path: readonly number[]) => ({ kind: "path" as const, path: validate_document_path(path) });
 
-function update_fixed_body(before: HsonNode, after: HsonNode, path: readonly number[], steps: PlannedStep[]): void {
+function update_fixed_body(before: HsonNode, after: HsonNode, path: readonly number[], steps: CompositionStep[]): void {
   if (canonical_graph_equal(before, after)) return;
   if (before.$_tag !== after.$_tag || before.$_content.length !== after.$_content.length
     || JSON.stringify(before.$_meta) !== JSON.stringify(after.$_meta)) {
@@ -272,7 +272,7 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
   const links = slotContinuity ? new Map(keys.map((_, ordinal) => [ordinal, ordinal]))
     : correspondence(site, oldKeys, keys, effects);
   const survivors = new Set(links.values());
-  const steps: PlannedStep[] = [];
+  const steps: CompositionStep[] = [];
   if (old.length === 0 && next.length !== 0) {
     steps.push({ operation: { domain: "graph", op: "insert-content", target: target(ownerPath), index: 0, content: expected.$_content[0]! },
       incoming: slice_incoming(composition, validate_document_path([0, 0])) });
@@ -287,7 +287,7 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
       steps.push({ operation: { domain: "graph", op: "remove-content", target: target(cx), index: prefix + i } });
     }
     const order = [...links].sort(([left], [right]) => left - right).map(([, row]) => row);
-    const keep = stationary(order);
+    const keep = stationary_subsequence(order);
     for (let i = order.length - 1; i >= 0; i--) {
       const row = order[i]!;
       if (keep.has(row)) continue;
