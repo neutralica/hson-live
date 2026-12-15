@@ -30,6 +30,11 @@ test("maintained displays agree with full private qualification and preserve rol
       const before = current();
       const commit = write(value);
       operation = commit.operations.find(entry => entry.library === "page").operation;
+      // The region changes its whole output at an empty boundary. For a
+      // continuing nonempty span the operation addresses its own STR slot.
+      const whole = region && (value === "" || value === "restored");
+      assert.equal(operation.replacement.$_tag, whole ? "output" : "_hson_str");
+      assert.equal(operation.target.path.length, whole ? 6 : region ? 10 : 8);
       const full = prepare_document_graph_operation(before.root, "document", operation, before.overlay);
       const after = current();
       assert.deepEqual(after.root, full.root);
