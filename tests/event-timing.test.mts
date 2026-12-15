@@ -237,3 +237,36 @@ test("closed same-target order repairs keep an unchanged suffix's debounce, thro
   target.dispatchEvent(new Event("click"));
   assert.deepEqual(calls.slice(beforeRecovery), [["LATER", '"selected"'], ["FIRST", '"recovered"'], ["LAST", undefined]]);
 });
+
+test("closed recovery renews a listener after uncertain native detachment", t => {
+  const target = new EventTarget();
+  const restore = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: target });
+  t.after(() => {
+    if (restore === undefined) Reflect.deleteProperty(globalThis, "document");
+    else Object.defineProperty(globalThis, "document", restore);
+  });
+  const spec = (id: string) => ({
+    id, key: id, subject: { library: "page", kind: "document" }, kind: "locus",
+    listener: { ...DOCUMENT_CLICK_LISTENER, target: "document" },
+  });
+  const grant = { disclose: true, document: "page" }, generation = {};
+  const [a, b] = [spec("A"), spec("B")];
+  const initial = admitEventCut([a, b], grant, undefined, generation);
+  const reversed = admitEventCut([b, a], grant, undefined, generation, undefined, initial.records);
+  const calls: string[] = [];
+  const owner = eventOwner({ verify() {} }, () => true, (name: string) => calls.push(name),
+    { listenerAdds: 0, listenerRemoves: 0 }, (cause: unknown) => { throw cause; });
+  t.after(() => owner.release());
+  const fence = () => {};
+  owner.reconcile(initial, fence);
+  const refusal = t.mock.method(target, "removeEventListener", (event: string, callback: EventListener, capture: boolean) => {
+    EventTarget.prototype.removeEventListener.call(target, event, callback, capture);
+    throw new Error("native removal interrupted");
+  });
+  assert.throws(() => owner.reconcile(reversed, fence), /native removal interrupted/);
+  refusal.mock.restore();
+  owner.reconcile(initial, fence);
+  target.dispatchEvent(new Event("click"));
+  assert.deepEqual(calls, ["A", "B"]);
+});

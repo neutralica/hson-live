@@ -21,10 +21,13 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
     r.bound = false;
     metrics.listenerRemoves++;
   }
-  function remove(r){
+  function retire(r){
     r.live=false;
     r.timing?.cancel();
     retiring.add(r);
+  }
+  function remove(r){
+    retire(r);
     detach(r);
     retiring.delete(r);
   }
@@ -90,7 +93,13 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
     for (const r of retiring) { remove(r); fence(); }
     for (const r of installed) {
       if (retain.has(r)) continue;
-      detach(r);
+      try { detach(r); }
+      catch (cause) {
+        // The native edge may have disappeared before removal reported failure.
+        // Recover it through retirement instead of trusting its bound flag.
+        retire(r);
+        throw cause;
+      }
       fence();
     }
     for(const item of desired){
