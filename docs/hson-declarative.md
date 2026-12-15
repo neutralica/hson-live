@@ -315,16 +315,19 @@ page: {
 }
 ```
 
-Each such entry is directly Document-owned; it does not require an element attachment and does not acquire the lexical scope of nested Parts. Direct writable `.listen.event(source)` authoring similarly has no implicit Part environment.
+Each entry belongs to the Document Library and has no nested Part scope or element attachment. Direct writable `.listen.event(source)` authoring similarly has no implicit Part environment.
 
 Standalone LiveTree installation uses the same Event language with its supported local execution route. It creates a managed native subscription rather than canonical LiveMap state.
 
 ### 7.2 Native environments
 
-The `on:` selector establishes the matching native family root:
+Standard Events use a canonical colon-separated selector. After each colon the editor offers the next segment. For example, `on:animation:` offers `start`, `end`, `iteration` and `cancel`. The selector establishes the native extraction root.
 
 | Selector family | Lookup examples |
 |---|---|
+| `on:click` | `^{click.clientX}`, `^{click.clientY}`, `^{click.detail}` |
+| `on:animation:start/end/iteration/cancel` | `^{animation.name}`, `^{animation.elapsedTime}`, `^{animation.pseudoElement}` |
+| `on:transition:run/start/end/cancel` | `^{transition.propertyName}`, `^{transition.elapsedTime}`, `^{transition.pseudoElement}` |
 | `on:pointer:down/move/up/cancel` | `^{pointer.clientX}`, `^{pointer.pointerId}` |
 | `on:key:down/up` | `^{key.key}`, `^{key.code}` |
 | `on:input` | `^{input.target.value}` |
@@ -332,7 +335,9 @@ The `on:` selector establishes the matching native family root:
 | `on:submit` | `^{submit.target.id}`, supported submitter paths |
 | `on:formdata` | `^{formdata.target.id}`, approved FormData operations |
 
-The selector family and lookup root match. Existing `on:click` does not automatically introduce an unrelated native root.
+Click coordinates are native mouse coordinates in CSS pixels. Keyboard activation can produce zero coordinates. CSS elapsed times are in seconds and pseudo-element names can be empty.
+
+Write `on="deck:ready"` for an application-defined occurrence. The decoded name must be nonempty and keeps exact case, punctuation and whitespace. Quoted `animationend` and bare `on:animationend` are invalid. Use `on:animation:end`. Custom listeners can use literal or lexical arguments. An immediate local Action may read CustomEvent detail through its native Event.
 
 These roots are contextually established, not globally reserved names. Within the matching Event attachment, a conflicting visible Part local or iterator alias rejects rather than silently shadowing the native source. Outside that family, the same spelling can remain an ordinary local name. Incoming placeholders remain a distinct namespace of references.
 

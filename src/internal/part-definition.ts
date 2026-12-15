@@ -1,6 +1,5 @@
 import { event_outcome_root } from "./event-outcomes.js";
 import { event_argument_references, missing_native_event_binding, type AuthoredEventArgument } from "./authored-events.js";
-import { native_event_family } from "./event-argument-plan.js";
 import { whole_maintained_reference } from "./maintained-reference.js";
 import { part_scalar_argument_operand, part_scalar_source_possible } from "./part-scalar.js";
 import { copy_part_literal_sigils, part_bare_operand, part_literal_sigils } from "./part-scalar-source.js";
@@ -346,14 +345,15 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
         opaqueEvents.set(node, attributes);
       }
       const conditional = alternatives.length > 1 ? true : undefined;
-      const first = alternatives[0];
-      const family = typeof first === "object" ? native_event_family(first.listener.event) : undefined;
-      const local = family === undefined ? undefined : locals.get(family);
-      if (local !== undefined && alternatives.every(event => typeof event !== "string" && native_event_family(event.listener.event) === family)) {
-        const operand = alternatives.length === 1 && typeof first === "object"
-          ? first.args.find(argument => argument.operand.kind === "native")?.operand : undefined;
+      const reportedFamilies = new Set<string>();
+      for (const candidate of alternatives) {
+        if (typeof candidate === "string" || candidate.family === undefined || reportedFamilies.has(candidate.family)) continue;
+        const local = locals.get(candidate.family);
+        if (local === undefined) continue;
+        reportedFamilies.add(candidate.family);
+        const operand = candidate.args.find(argument => argument.operand.kind === "native")?.operand;
         const site = operand?.kind === "native" ? operand.site : undefined;
-        issue(node, `Part local ${JSON.stringify(local.name)} conflicts with the native ${family} binding at this Event attachment. Rename the Part local or its iterator alias.`,
+        issue(node, `Part local ${JSON.stringify(local.name)} conflicts with the native ${candidate.family} binding at this Event attachment. Rename the Part local or its iterator alias.`,
           attribute, undefined, site, local);
       }
       const reads = alternatives.map(event => {

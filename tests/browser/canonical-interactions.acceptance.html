@@ -124,6 +124,7 @@
       checkStandaloneNativeLifecycle();
       await checkPointerEvents();
       await checkNativeEventVocabulary();
+      await checkCssClickAndCustomEvents();
       await checkNativeFormEvents();
       await checkNativeSubmissionEvents();
       await checkHostedSubmissionEvents();
@@ -473,6 +474,118 @@
         restoredRoot.querySelector("button").dispatchEvent(new subjectWindow.KeyboardEvent("keyup", { code: "KeyQ", repeat: true }));
         check(keyValue?.equals(Hson.data.from({ code: "KeyQ", repeat: true })), "Restored snapshot did not install its keyboard lookups.");
       } finally { restoredContinuation.disposeAttachment(); }
+    }
+
+    async function checkCssClickAndCustomEvents() {
+      const check = (condition, message) => { if (!condition) throw new Error(message); };
+      const cases = [
+        ["animation", "start"], ["animation", "end"], ["animation", "iteration"], ["animation", "cancel"],
+        ["transition", "run"], ["transition", "start"], ["transition", "end"], ["transition", "cancel"],
+      ];
+      const events = Object.fromEntries(cases.map(([family, phase]) => [family + phase,
+        `<hson:event on:${family}:${phase} label:str=^{${family}.${family === "animation" ? "name" : "propertyName"}}
+          elapsed:num=^{${family}.elapsedTime} pseudo:str=^{${family}.pseudoElement} {local:NOTE}>`]));
+      events.click = '<hson:event on:click once x:num=^{click.clientX} y:num=^{click.clientY} d:num=^{click.detail} {local:NOTE}>';
+      events.custom = '<hson:event on="Deck:Ready" once value:num="7" {local:NOTE}>';
+      const map = hsonLiveMap.create({
+        parts: { parts: { control: { document: `<button hson:part id="css-probe" ${Object.keys(events).map(key => "event:" + key).join(" ")}/>`, events } } },
+        page: { document: '<main <hson-part at=parts/control/>/>' },
+      });
+      const calls = [], failures = [];
+      map.actions.define("NOTE", (context, args) => { calls.push({ event: context.event, args: args.materialize() }); });
+      const frame = document.createElement("iframe");
+      let attachment;
+      try {
+        const loaded = new Promise(resolve => frame.addEventListener("load", resolve, { once: true }));
+        frame.srcdoc = map.doc.must("page").render();
+        document.body.append(frame);
+        await loaded;
+        const { contentDocument: doc, contentWindow: win } = frame;
+        const button = doc.getElementById("css-probe");
+        attachment = hsonLiveTree.attach(map.doc.must("page"), { adopt: doc.documentElement,
+          interactions: { onFailure: failure => failures.push(failure.cause) } });
+        const custom = new win.CustomEvent("Deck:Ready", { detail: { raw: true } });
+        button.dispatchEvent(new win.CustomEvent("deck:ready"));
+        button.dispatchEvent(custom);
+        const click = new win.PointerEvent("click", { clientX: 23, clientY: -8, detail: 2 });
+        Object.defineProperty(click, "clientX", { get() { throw new Error("shadowed coordinate"); } });
+        button.dispatchEvent(click);
+        check(calls.length === 2 && calls[0].event === custom && calls[0].args.value === 7
+          && calls[1].event === click && calls[1].args.x === 23 && calls[1].args.y === -8 && calls[1].args.d === 2,
+          "Custom case or native click coordinates were lost.");
+        map.doc.must("page").at([1, 0]).asElement().attrs.set("data-retain", "yes");
+        check(doc.getElementById("css-probe") === button, "Unrelated presentation update replaced the Event subject.");
+        button.dispatchEvent(custom);
+        button.dispatchEvent(click);
+        check(calls.length === 2, "A continuing subject lost its consumed once state.");
+
+        const before = calls.length;
+        for (const [family, phase] of cases) {
+          const event = family === "animation"
+            ? new win.AnimationEvent(family + phase, { animationName: "evProbe", elapsedTime: 0.4 })
+            : new win.TransitionEvent(family + phase, { propertyName: "opacity", elapsedTime: 0.4 });
+          button.dispatchEvent(event);
+          const call = calls.at(-1);
+          check(call.event === event && call.args.label === (family === "animation" ? "evProbe" : "opacity")
+            && call.args.elapsed === 0.4 && call.args.pseudo === "", "Canonical CSS descriptor lost a scalar or native identity.");
+        }
+        button.dispatchEvent(new win.Event("animationend", { bubbles: true }));
+        check(calls.length === before + cases.length && failures.length === 1 && /AnimationEvent/.test(failures[0].message),
+          "A plain Event supplied an animation scalar.");
+        attachment.disposeAttachment();
+        button.dispatchEvent(new win.AnimationEvent("animationend", { animationName: "evProbe" }));
+        check(calls.length === before + cases.length, "A disposed Event attachment still invoked its Action.");
+      } finally {
+        attachment?.disposeAttachment();
+        frame.remove();
+      }
+
+      const style = document.createElement("style");
+      const element = document.createElement("button");
+      style.textContent = "@keyframes evProbe { from { transform: translateX(0) } to { transform: translateX(5px) } }";
+      document.head.append(style);
+      document.body.append(element);
+      const localTree = graft(element, { unsafe: false });
+      const native = [];
+      localTree.actions.define("NOTE", (context, args) => { native.push({ event: context.event, args: args.materialize() }); });
+      const subscriptions = [];
+      try {
+        for (const [family, phase] of cases) subscriptions.push(localTree.listen.event(events[family + phase]));
+        async function waitFor(type, label, ordinal = 1) {
+          for (let i = 0; i < 300; i++) {
+            const hit = native.filter(call => call.event.type === type && call.args.label === label)[ordinal - 1];
+            if (hit) {
+              check(hit.event.isTrusted && hit.args.pseudo === "" && Number.isFinite(hit.args.elapsed), `Incorrect CSS extraction for ${type}`);
+              return;
+            }
+            await new Promise(resolve => setTimeout(resolve, 10));
+          }
+          throw Error("CSS Event missing: " + type);
+        }
+        element.style.animation = "evProbe 40ms linear 2";
+        for (const [, phase] of cases.slice(0, 3)) await waitFor("animation" + phase, "evProbe");
+        element.style.animation = "none";
+        getComputedStyle(element).animationName;
+        element.style.animation = "evProbe 2s linear";
+        await waitFor("animationstart", "evProbe", 2);
+        element.style.animation = "none";
+        await waitFor("animationcancel", "evProbe");
+
+        element.style.opacity = "1";
+        getComputedStyle(element).opacity;
+        element.style.transition = "opacity 100ms linear";
+        element.style.opacity = "0.5";
+        for (const [, phase] of cases.slice(4, 7)) await waitFor("transition" + phase, "opacity");
+        element.style.transition = "opacity 2s linear";
+        element.style.opacity = "0.25";
+        await waitFor("transitionstart", "opacity", 2);
+        element.style.transition = "none";
+        await waitFor("transitioncancel", "opacity");
+      } finally {
+        subscriptions.forEach(subscription => subscription.off());
+        localTree.remove();
+        style.remove();
+      }
     }
 
     async function checkNativeEventVocabulary() {

@@ -6,7 +6,7 @@ import { is_part_scalar_value } from "./part-scalar.js";
 
 export const EVENT_ARGUMENT_QUALIFIERS = ["str", "num", "bool", "arr", "data"] as const;
 export type EventArgumentQualifier = typeof EVENT_ARGUMENT_QUALIFIERS[number];
-type OccurrenceEventFamily = "pointer" | "key";
+type OccurrenceEventFamily = "pointer" | "key" | "click" | "animation" | "transition";
 type TargetEventFamily = "input" | "change" | "submit" | "formdata";
 export type NativeEventFamily = OccurrenceEventFamily | TargetEventFamily;
 export type NativeEventValueKind = "number" | "string" | "boolean" | "array";
@@ -35,19 +35,15 @@ export function is_event_argument_value(qualifier: EventArgumentQualifier, value
     : qualifier === "bool" ? typeof value === "boolean" : is_part_scalar_value(qualifier, value));
 }
 
-export const AUTHORED_EVENT_NAMES: ReadonlyMap<string, string> = new Map([
-  ["on:click", "click"],
-  ["on:pointer:down", "pointerdown"],
-  ["on:pointer:move", "pointermove"],
-  ["on:pointer:up", "pointerup"],
-  ["on:pointer:cancel", "pointercancel"],
-  ["on:key:down", "keydown"],
-  ["on:key:up", "keyup"],
-  ["on:input", "input"],
-  ["on:change", "change"],
-  ["on:submit", "submit"],
-  ["on:formdata", "formdata"],
-]);
+// These exact names qualify the extraction profile carried in a portable plan.
+export const NATIVE_EVENT_READ_NAMES = {
+  pointer: { down: "pointerdown", move: "pointermove", up: "pointerup", cancel: "pointercancel" },
+  key: { down: "keydown", up: "keyup" },
+  animation: { start: "animationstart", end: "animationend", iteration: "animationiteration", cancel: "animationcancel" },
+  transition: { run: "transitionrun", start: "transitionstart", end: "transitionend", cancel: "transitioncancel" },
+  click: { "": "click" }, input: { "": "input" }, change: { "": "change" },
+  submit: { "": "submit" }, formdata: { "": "formdata" },
+} as const satisfies Record<NativeEventFamily, Readonly<Record<string, string>>>;
 
 const OCCURRENCE_PROPERTIES: Readonly<Record<OccurrenceEventFamily, ReadonlyMap<string, NativeEventValueKind>>> = {
   pointer: new Map([
@@ -55,6 +51,14 @@ const OCCURRENCE_PROPERTIES: Readonly<Record<OccurrenceEventFamily, ReadonlyMap<
     ["pointerId", "number"], ["pointerType", "string"], ["isPrimary", "boolean"], ["button", "number"], ["buttons", "number"],
     ["altKey", "boolean"], ["ctrlKey", "boolean"], ["metaKey", "boolean"], ["shiftKey", "boolean"],
   ]),
+  click: new Map([
+    ["clientX", "number"], ["clientY", "number"], ["screenX", "number"], ["screenY", "number"],
+    ["pageX", "number"], ["pageY", "number"], ["offsetX", "number"], ["offsetY", "number"],
+    ["movementX", "number"], ["movementY", "number"], ["button", "number"], ["buttons", "number"], ["detail", "number"],
+    ["altKey", "boolean"], ["ctrlKey", "boolean"], ["metaKey", "boolean"], ["shiftKey", "boolean"],
+  ]),
+  animation: new Map([["name", "string"], ["elapsedTime", "number"], ["pseudoElement", "string"]]),
+  transition: new Map([["propertyName", "string"], ["elapsedTime", "number"], ["pseudoElement", "string"]]),
   key: new Map([
     ["key", "string"], ["code", "string"], ["location", "number"], ["repeat", "boolean"], ["isComposing", "boolean"],
     ["altKey", "boolean"], ["ctrlKey", "boolean"], ["metaKey", "boolean"], ["shiftKey", "boolean"],
@@ -79,18 +83,25 @@ const TARGET_PROPERTIES: ReadonlyMap<string, Readonly<{
   ["checked", { kind: "boolean", interfaces: ["HTMLInputElement"] }],
 ]);
 
-export function native_event_family(event: unknown): NativeEventFamily | undefined {
-  switch (event) {
-    case "pointerdown": case "pointermove": case "pointerup": case "pointercancel": return "pointer";
-    case "keydown": case "keyup": return "key";
-    case "input": case "change": case "submit": case "formdata": return event;
-    default: return undefined;
-  }
+function is_native_event_family(family: unknown): family is NativeEventFamily {
+  return typeof family === "string" && Object.hasOwn(NATIVE_EVENT_READ_NAMES, family);
 }
 
-export function native_event_class(family: NativeEventFamily): "PointerEvent" | "KeyboardEvent" | "SubmitEvent" | "FormDataEvent" | "Event" {
-  return family === "pointer" ? "PointerEvent" : family === "key" ? "KeyboardEvent"
-    : family === "submit" ? "SubmitEvent" : family === "formdata" ? "FormDataEvent" : "Event";
+function supports_native_event(family: NativeEventFamily, event: unknown): boolean {
+  return Object.values(NATIVE_EVENT_READ_NAMES[family]).some(name => name === event);
+}
+
+const OCCURRENCE_BRANDS = {
+  pointer: ["PointerEvent", "pointerType"],
+  key: ["KeyboardEvent", "key"],
+  click: ["MouseEvent", "clientX"],
+  animation: ["AnimationEvent", "animationName"],
+  transition: ["TransitionEvent", "propertyName"],
+} as const satisfies Record<OccurrenceEventFamily, readonly [string, string]>;
+
+export function native_event_class(family: NativeEventFamily): string {
+  if (!is_target_family(family)) return OCCURRENCE_BRANDS[family][0];
+  return family === "submit" ? "SubmitEvent" : family === "formdata" ? "FormDataEvent" : "Event";
 }
 
 function is_target_family(family: NativeEventFamily): family is TargetEventFamily {
@@ -140,13 +151,12 @@ export function encode_event_argument_plan(plan: readonly DeferredEventArgument[
 
 /** Validate the portable plan before publication or listener materialization. */
 export function read_event_argument_plan(event: unknown, value: OrderedProjectedValue): readonly DeferredEventArgument[] {
-  const family = native_event_family(event);
-  if (family === undefined || !Array.isArray(value)) {
+  if (typeof event !== "string" || !Array.isArray(value)) {
     throw new TypeError("A canonical event argument plan requires an array and a supported native Event listener.");
   }
   const names = new Set<string>();
   const fields: DeferredEventArgument[] = [];
-  let deferred = false;
+  let planFamily: NativeEventFamily | undefined;
   for (const field of value) {
     if (!Array.isArray(field)) throw new TypeError("Invalid canonical event argument plan field.");
     const [name, qualifier, operand, ...path]: readonly OrderedProjectedValue[] = field;
@@ -159,18 +169,22 @@ export function read_event_argument_plan(event: unknown, value: OrderedProjected
     else if (field.length === 3 && operand !== undefined && is_event_argument_value(qualifier, operand)) {
       fields.push([name, qualifier, operand]);
     } else {
-      const operation = operand === "formdata" && family === "formdata" && path.length === 4 && path[0] === "formData"
+      if (!is_native_event_family(operand) || !supports_native_event(operand, event)
+        || planFamily !== undefined && planFamily !== operand) {
+        throw new TypeError(`Invalid canonical event argument plan operand for ${JSON.stringify(name)}. Use one supported extraction profile for the native Event listener.`);
+      }
+      const operation = operand === "formdata" && path.length === 4 && path[0] === "formData"
         ? formdata_operation(path[1], path[2]) : undefined;
-      const native = operation === undefined ? operand === family ? read_native_event_lookup(family, path) : undefined
+      const native = operation === undefined ? read_native_event_lookup(operand, path)
         : operation.lookup[4] === path[3] ? operation : undefined;
       if (native === undefined || qualifier !== "data" && qualifier !== native_event_scalar_qualifier(native.valueKind)) {
         throw new TypeError(`Invalid canonical event argument plan operand for ${JSON.stringify(name)}.`);
       }
       fields.push([name, qualifier, ...native.lookup]);
-      deferred = true;
+      planFamily = operand;
     }
   }
-  if (!deferred) throw new TypeError("A canonical event argument plan requires a deferred native lookup.");
+  if (planFamily === undefined) throw new TypeError("A canonical event argument plan requires a deferred native lookup.");
   return fields;
 }
 
@@ -208,11 +222,9 @@ function platform_getter(prototype: object | undefined, property: string): (() =
   return prototype === undefined ? undefined : Object.getOwnPropertyDescriptor(prototype, property)?.get;
 }
 
-function require_occurrence_prototype(family: OccurrenceEventFamily, event: Event): PointerEvent | KeyboardEvent {
-  const prototype: PointerEvent | KeyboardEvent | undefined = family === "pointer"
-    ? globalThis.PointerEvent?.prototype : globalThis.KeyboardEvent?.prototype;
-  const brand = family === "pointer" ? "pointerType" : "key";
-  const nativeClass = native_event_class(family);
+function require_occurrence_prototype(family: OccurrenceEventFamily, event: Event): object {
+  const [nativeClass, brand] = OCCURRENCE_BRANDS[family];
+  const prototype = globalThis[nativeClass]?.prototype;
   const brandError = `Event argument lookups require a native ${nativeClass}.`;
   const checkBrand = platform_getter(prototype, brand);
   if (prototype === undefined || checkBrand === undefined) throw new TypeError(brandError);
@@ -222,12 +234,14 @@ function require_occurrence_prototype(family: OccurrenceEventFamily, event: Even
 }
 
 function read_native_occurrence_property(family: OccurrenceEventFamily, property: string, event: Event,
-  prototype: PointerEvent | KeyboardEvent | undefined): string | number | boolean {
+  prototype: object | undefined): string | number | boolean {
   const nativeClass = native_event_class(family);
   const kind = OCCURRENCE_PROPERTIES[family].get(property);
   if (kind === undefined) throw new TypeError(`Unsupported ${nativeClass} lookup ${family}.${property}.`);
-  const getter = platform_getter(prototype, property)
-    ?? (family === "pointer" ? platform_getter(globalThis.MouseEvent?.prototype, property) : undefined);
+  const nativeProperty = family === "animation" && property === "name" ? "animationName" : property;
+  const getter = platform_getter(prototype, nativeProperty)
+    ?? (family === "pointer" ? platform_getter(globalThis.MouseEvent?.prototype, property) : undefined)
+    ?? (family === "click" && property === "detail" ? platform_getter(globalThis.UIEvent?.prototype, property) : undefined);
   const value: unknown = getter === undefined ? undefined : Reflect.apply(getter, event, []);
   if (!is_native_event_value(kind, value)) {
     throw new TypeError(`${nativeClass} lookup ${family}.${property} must produce ${kind === "number" ? "a finite number" : `a ${kind}`} from the native event.`);
