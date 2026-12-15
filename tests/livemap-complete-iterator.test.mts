@@ -8,6 +8,7 @@ import { descriptor_array, descriptor_id } from "../src/api/interactions/interac
 import { local_initializers } from "./helpers/client-projection.mts";
 import { projected_registry_digest } from "../src/api/locus/locus.live-projection.ts";
 import { test } from "node:test";
+import { make_livemap_staged_writer } from "../src/api/livemap/livemap.staged.ts";
 import { hsonLiveMap } from "../src/index.ts";
 import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
 import { internal_livemap_aggregate_authority as authority } from "../src/api/livemap/livemap.internal.ts";
@@ -757,4 +758,50 @@ test("reviewed managed slots and source items retain their distinct ownership an
       for (const peer of closed) peer.replica.withdraw();
     }
   }
+});
+
+test("reviewed item registrations reject missing lineage even when rendering and captures stay equal", () => {
+  const make = (rows: string[] | { marker: string }[]) => hsonLiveMap.create({
+    source: { json: { rows } },
+    unrelated: { json: {} },
+    parts: { parts: { view: {
+      document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Same"/>/>/>',
+      events: { open: '<hson:event on:click :value:str="common" debounce="100" once {host:OPEN}>' },
+    } } },
+    page: { document: '<hson-part at=parts/view/>' },
+  });
+  const review = read_iterator_registration_review("page", {
+    source: "source", bindings: [{ attachment: "open", path: [0, 0], role: "item" }],
+  });
+  const missing = /lacks qualified source and row correspondence/;
+  const scalar = authority(make(["a", "b"]));
+  assert.throws(() => scalar.provisionIteratorRegistrations([review]), missing);
+  const map = make([{marker: "a"}, {marker: "b"}]);
+  const a = authority(map);
+  a.provisionIteratorRegistrations([review]);
+  const installed = a.systemRoot(a.interactionSystem());
+  const source = map.data.must("source").snap();
+  const revision = a.hostedPosition().revision;
+  assert.throws(() => publish_test_stage(map, stage =>
+    stage.data.must("source").at(["rows", 0]).replace("scalar"), true), missing);
+  const pending = make_livemap_staged_writer(a);
+  pending.writer.data.must("source").at(["rows"]).asArray().array.move(0, 1);
+  pending.close();
+  const other = a.libraryBindings().find(binding => binding.name === "unrelated")!;
+  const owner = {};
+  a.claimManagement(owner);
+  try {
+    assert.throws(() => a.prepareRetirementManaged(owner, {libraries: [other], queries: []}, pending.writes()), missing);
+  } finally {
+    a.releaseManagement(owner);
+  }
+  assert.equal(a.hostedPosition().revision, revision);
+  assert.equal(a.systemRoot(a.interactionSystem()), installed);
+  assert.deepEqual(map.data.must("source").snap(), source);
+  assert.ok(a.libraryBindings().includes(other));
+
+  const ids = (root: typeof installed) => descriptor_array(ordered_projected_array(
+    interaction_descriptors_from_root(projected_value_from_hson_node(root)))).map(descriptor_id);
+  publish_test_stage(map, stage => stage.data.must("source").at(["rows"]).asArray().array.move(0, 1), true);
+  assert.deepEqual(ids(a.systemRoot(a.interactionSystem())), ids(installed).toReversed());
 });

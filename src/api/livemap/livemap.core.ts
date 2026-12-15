@@ -1889,15 +1889,20 @@ function make_livemap_registry_engine(
         && partPlans.size === 0 && operations.some(entry => entry.target.domain === "application" && entry.projected !== undefined);
       const dataOnlyTurn = operations.length !== 0
         && operations.every(entry => entry.target.domain === "application" && entry.projected !== undefined);
-      if (dataEffects !== undefined && clientComposition === undefined && retirement === undefined && occurrenceWrites === undefined
-        && !queryChanges?.length && receiving === undefined && !replayingSystem && partPlans.size === 0
-        && operations.length !== 0 && (iteratorReviews !== undefined || dataOnlyTurn)) {
+      const reviewedDataChanges = preparedIteratorReviews === undefined ? undefined : new Set<LiveMapLibraryIdentity>();
+      const collectsDataEffects = dataEffects !== undefined && clientComposition === undefined && retirement === undefined
+        && occurrenceWrites === undefined && !queryChanges?.length && receiving === undefined && !replayingSystem
+        && partPlans.size === 0 && operations.length !== 0 && (iteratorReviews !== undefined || dataOnlyTurn);
+      if (collectsDataEffects || reviewedDataChanges !== undefined) {
         for (const entry of operations) {
           if (entry.target.domain !== "application" || entry.projected === undefined) continue;
           const identity = entry.target.library;
-          const effects = dataEffects.get(identity) ?? [];
-          if (!dataEffects.has(identity)) dataEffects.set(identity, effects);
-          effects.push(entry.projected);
+          reviewedDataChanges?.add(identity);
+          if (collectsDataEffects) {
+            const effects = dataEffects.get(identity) ?? [];
+            if (!dataEffects.has(identity)) dataEffects.set(identity, effects);
+            effects.push(entry.projected);
+          }
         }
       }
       for (const [identity, regions] of nextRegions) {
@@ -2049,8 +2054,13 @@ function make_livemap_registry_engine(
               }
             }
           }
-          if (reviewed !== undefined && prepared.operations.length !== 0) {
-            throw new Error("Reviewed iterator transition lacks qualified source and row correspondence.");
+          if (reviewed !== undefined) {
+            const before = survivingQueryRoot!(reviewed.source), after = completedDataRoot(reviewed.source);
+            // Equal completed presentation does not prove that the source registrations continued.
+            if (prepared.operations.length !== 0 || reviewedDataChanges?.has(reviewed.source)
+              || before === undefined || after === undefined || before !== after && !canonical_graph_equal(before, after)) {
+              throw new Error("Reviewed iterator transition lacks qualified source and row correspondence.");
+            }
           }
           if (prepared.operations.length !== 0) {
             if (newRegionOwners.has(region.owner)) throw new Error("New Part region must already match the completed candidate.");
@@ -5098,7 +5108,9 @@ function make_livemap_registry_engine(
           }) ?? []),
         });
       },
-      provisionIteratorRegistrations: reviews => {
+      provisionIteratorRegistrations: hostedReceiverBuild ? () => {
+        throw new Error("Iterator registration review must precede hosted delivery.");
+      } : reviews => {
         if (ordinaryHostedBuild || clientComposition !== undefined || mapRevision !== 0
           || iteratorReviews !== undefined || !reviews.length) throw new Error("Iterator registration review must precede hosted delivery.");
         const assertCurrent = capture_fence();
@@ -5119,16 +5131,23 @@ function make_livemap_registry_engine(
             || document_css_subject_identities(encode_portable_document_stylesheet(stylesheet(binding.identity)), "outbound").length) {
             throw new Error("Reviewed registration requires one fixed complete iterator with unscoped presentation CSS.");
           }
-          let execution: IteratorExecution | undefined;
+          let iteration: { execution: IteratorExecution; actual: HsonNode; expected: HsonNode } | undefined;
           const prepared = prepare_maintained_region(region, library.root, overlay, read_installed_part, read, false,
-            value => { execution = value; });
-          if (execution === undefined || prepared.operations.length) throw new Error("Reviewed iterator lacks an installed complete composition.");
+            (execution, actual, expected) => { iteration = { execution, actual, expected }; });
+          if (iteration === undefined || prepared.operations.length) throw new Error("Reviewed iterator lacks an installed complete composition.");
+          const { execution, actual, expected } = iteration;
           const width = execution.keys.length;
           qualify_iterator_registration_review(review, execution, prepared.composition, width);
           const documentEvents = descriptors.filter(event => ordered_projected_value_at(event, ["subject", "library"]) === review.document);
-          if (documentEvents.length !== prepared.composition.interactions.length) {
-            throw new Error("Reviewed iterator must account for every installed Event in its Document.");
+          if (documentEvents.length !== prepared.composition.interactions.length
+            || iterator_event_position(descriptors, review.document, prepared.path) === undefined) {
+            throw new Error("Reviewed iterator requires every installed Event in one ordered Document block.");
           }
+          const installedSource = require_library(source).root;
+          const plan = plan_complete_iterator(execution, installedSource, installedSource, [], actual, expected,
+            prepared.path, region.owner, overlay, library.documentScopes, prepared.composition, review.role === "slot");
+          if (plan === undefined || plan.steps.length) throw new Error("Reviewed iterator lacks qualified source and row correspondence.");
+          plan.verify(overlay, library.documentScopes);
           verify_restored_region(prepared.path, prepared.composition, { name: review.document, descriptors,
             document: borrow_document_scoped_library({ owner: binding.identity, root: library.root, overlay,
               issued: mapIdentityEpoch.issued(), scopes: library.documentScopes, stylesheet: stylesheet(binding.identity), assertCurrent }) });
