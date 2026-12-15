@@ -14,6 +14,7 @@ import { is_Node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
 import type { DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
+import type { IteratorExecution } from "./livemap.document.iterator.js";
 import type { QueryResults } from "./livemap.queries.js";
 import type { LiveMapAggregateOperation } from "./livemap.library.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
@@ -219,6 +220,10 @@ function region_companions(composition: DocumentComposition): string {
       outcomes.length === 0 ? undefined : emit_ordered_json(encode_event_outcomes(outcomes))])]);
 }
 
+export function refresh_maintained_document_region(region: MaintainedDocumentRegion, completed: DocumentComposition): MaintainedDocumentRegion {
+  return Object.freeze({ ...region, companions: region_companions(completed), omittedSelection: completed.omittedSelection });
+}
+
 export function attach_maintained_document_regions(recipes: readonly DocumentRegionRecipe[], root: HsonNode,
   overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue,
   saved?: DocumentRestorationEvidence): readonly MaintainedDocumentRegion[] {
@@ -344,7 +349,7 @@ function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
 }
 
 export function prepare_maintained_region(region: MaintainedDocumentRegion, root: HsonNode,
-  overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue, stableInputs = false):
+  overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue, stableInputs = false, observeIterator?: (execution: IteratorExecution, actual: HsonNode, expected: HsonNode) => void):
   Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operations: readonly LiveMapGraphOp[]; retained?: MaintainedDocumentRegion }> {
   const path = overlay.pathForQuid(region.owner);
   const actual = path === undefined ? undefined : resolve_document_path(root, "document", path);
@@ -352,8 +357,11 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
   // An invocation whose selected root disappeared is absent from the
   // admitted selection sequence. Do not infer its lexical correspondence.
   const text = stableInputs && !region.omittedSelection ? region_text_candidate(actual, path) : undefined;
-  const composition = region.recipe.render(readPart, read, text?.observe);
+  let execution: IteratorExecution | undefined;
+  const composition = region.recipe.render(readPart, read, text?.observe,
+    observeIterator === undefined ? undefined : value => { execution = value; });
   const replacement = region_output(composition);
+  if (execution !== undefined) observeIterator?.(execution, actual, replacement);
   // Demands are derived from these same bindings, scopes and style subjects.
   const owner = composition.regions[0]?.path;
   const narrow = text !== undefined && !composition.omittedSelection && composition.regions.length === 1
@@ -373,7 +381,7 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
 
 /** Saved region coordinates already belong to the qualified snapshot. Match
  * its authored contributions without using disposable stylesheet or Event IDs. */
-function verify_restored_region(path: LiveMapDocumentPath, expected: DocumentComposition, saved: DocumentRestorationEvidence): void {
+export function verify_restored_region(path: LiveMapDocumentPath, expected: DocumentComposition, saved: DocumentRestorationEvidence): void {
   const relocate = (relative: readonly number[]) => validate_document_path([...path, ...relative.slice(1)]);
   const { scopes } = saved.document;
   const inside = (coordinate: LiveMapDocumentPath) => document_path_is_prefix(path, coordinate);

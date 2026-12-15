@@ -57,7 +57,7 @@ export function reconcile_livemap_projected_identity_overlay(
     let path: LivePath | undefined = initialPath;
     for (const op of ops) {
       if (path === undefined) break;
-      path = transform_path(path, op);
+      path = transform_livemap_projected_identity_path(path, op);
     }
     if (path !== undefined) add_entry(byQuid, byPath, quid, path);
   }
@@ -121,7 +121,7 @@ export function livemap_projected_identity_quids(
   return Object.freeze([...require_entries(overlay).keys()]);
 }
 
-function transform_path(path: LivePath, op: LiveMapProjectedDataOp): LivePath | undefined {
+export function transform_livemap_projected_identity_path(path: LivePath, op: LiveMapProjectedDataOp): LivePath | undefined {
   if (op.kind === "rename") return transform_rename(path, op.path, op.from, op.to);
   if (op.kind === "move") return transform_move(path, op.path, op.from, op.to);
   if (op.kind === "splice") return transform_splice(path, op.path, op.start, op.removed.length, op.inserted.length);

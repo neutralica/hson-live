@@ -35,6 +35,7 @@ import { materialize_projected_value } from "../../core/projected-value-material
 import { document_css_subject_identities, omit_part_css_subjects } from "../../internal/css/css-identity-translation.js";
 import { scope_part_stylesheet } from "../../internal/css/part-stylesheet.js";
 import { DOCUMENT_SCOPED_QUAD_LIMITS, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
+import { complete_iterator_site, type IteratorSite, type ObserveRegionIterator } from "./livemap.document.iterator.js";
 import type { DocumentCssRecord } from "../../types/document-css.types.js";
 
 /** Private construction bounds; callers may lower, but cannot disable, the caps. @internal */
@@ -209,7 +210,7 @@ type ReadPartSource = (collection: string, member: string) => DocumentCompositio
 type ObserveRegionText = (path: LiveMapDocumentPath, node: HsonNode) => void;
 export type DocumentRegionRecipe = Readonly<{
   path: LiveMapDocumentPath;
-  render: (readPart: ReadPartSource, readMaintained: ReadMaintainedValue, observeText?: ObserveRegionText) => DocumentComposition;
+  render: (readPart: ReadPartSource, readMaintained: ReadMaintainedValue, observeText?: ObserveRegionText, observeIterator?: ObserveRegionIterator) => DocumentComposition;
 }>;
 export type DocumentComposition = Readonly<{
   root: HsonNode;
@@ -309,6 +310,7 @@ export function expand_document_composition(
   readMaintained?: ReadMaintainedValue,
   rootArguments?: ReadonlyMap<string, PartBinding>,
   observeText?: ObserveRegionText,
+  observeIterator?: ObserveRegionIterator,
 ): DocumentComposition {
   const sources = new Map<string, Map<string, DocumentCompositionSource>>();
   const part = (collection: string, member: string): DocumentCompositionSource => {
@@ -796,7 +798,9 @@ export function expand_document_composition(
       const environment: PartEnvironment = { bindings: parameters, locals: new Map(), context, selected: `${lib}/${member}`,
         region: localRegion, readMaintained, textRecipes: new WeakMap(), argumentReads: new WeakMap(),
         signature, ...(definition.events === undefined ? {} : { events: definition.events }) };
-      const selected = { ...definition, root: substitute_part_parameters(definition, analysis(definition), environment, limits.maxCharacters - characters, preparation, (connector, inspectInterface, local) => validateConnector(connector, lib, local, inspectInterface)) };
+      const iteratorSite = observeIterator !== undefined && frame.outputPath.length === 0 && rootPreset !== undefined
+        ? complete_iterator_site(definition, signature) : undefined;
+      const selected = { ...definition, root: substitute_part_parameters(definition, analysis(definition), environment, limits.maxCharacters - characters, preparation, (connector, inspectInterface, local) => validateConnector(connector, lib, local, inspectInterface), iteratorSite, observeIterator) };
       const content = selected.root.$_content;
       if (localRegion.rootCanDisappear) {
         if (localRegion.parent === undefined) throw new TypeError("An optional maintained Part root requires an enclosing Part occurrence.");
@@ -842,9 +846,11 @@ export function expand_document_composition(
         const configured = configuration ?? frame.selectionConfiguration;
         const rerender = { ...limits, configuration: configured === undefined && !hasOverrides(childCustomization) ? undefined
           : { attrs: childCustomization.attrs, text: childCustomization.text, at: configured?.at ?? [] } };
+        const direct = parameters.size === 0 && configured === undefined && !hasOverrides(childCustomization)
+          && frame.occurrence.parameters === undefined && iterationNames === undefined;
         regions.push({
           path: validate_document_path(coordinate), demand: localRegion,
-          render: (parts, values, observe) => {
+          render: (parts, values, observe, iteration) => {
             if (names.length > 1) throw new Error("A maintained Part region requires one receiving name.");
             const refreshed = new Map<string, PartBinding>();
             for (const [name, binding] of parameters) {
@@ -855,7 +861,8 @@ export function expand_document_composition(
                 refreshed.set(name, asserted_part_binding(binding.kind, read(values), read));
               }
             }
-            return expand_document_composition("maintained Part", () => shell, rerender, parts, "content", values, refreshed, observe);
+            return expand_document_composition("maintained Part", () => shell, rerender, parts, "content", values, refreshed,
+              observe, direct ? iteration : undefined);
           },
         });
       }
@@ -1087,7 +1094,8 @@ function part_environment_at(environment: PartEnvironment | undefined, node: Hso
 function substitute_part_parameters(source: DocumentCompositionSource, analysis: PartDefinitionAnalysis,
   environment: PartEnvironment, remainingCharacters: number,
   budget: Readonly<{ node: (depth: number) => void; text: (length: number) => void }>,
-  validateConnector: (node: HsonNode, inspectInterface: PartConnectorInspection, local: PartEnvironment) => void): HsonNode {
+  validateConnector: (node: HsonNode, inspectInterface: PartConnectorInspection, local: PartEnvironment) => void,
+  iteratorSite?: IteratorSite, observeIterator?: ObserveRegionIterator): HsonNode {
   const rootLocals = new Map<string, PartBinding>();
   for (const [name, requiredness] of analysis.requiredness) if (requiredness === "required" && !environment.bindings.has(name)) {
     throw part_contract_error(environment.selected, analysis.parameters, "missing", name, analysis.parameters.get(name)!);
@@ -1153,6 +1161,8 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       const entries = iterator.kind === "object" && is_ordered_projected_object(collection) ? collection.entries : undefined;
       if (array === undefined && entries === undefined) throw new TypeError(`Part iteration source must resolve to ${iterator.kind} Data in ${environment.context}.`);
       const length = array?.length ?? entries!.length;
+      if (iteratorSite?.site === node) observeIterator?.({ site: iteratorSite,
+        keys: entries === undefined ? Array.from({ length }, (_, index) => index) : entries.map(([key]) => key) });
       if (length === 0) emptyBody(node, locals, depth);
       for (let index = 0; index < length; index++) {
         const inner = new Map(locals);

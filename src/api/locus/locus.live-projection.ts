@@ -1,3 +1,5 @@
+import { iteratorPublication } from "../livemap/livemap.iterator-publication.js";
+import { decode_document_scoped_effects, encode_document_scoped_effects, portable_document_scoped_effect } from "../livemap/livemap.document.scoped-effects.js";
 import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import type { HsonNode } from "../../core/types.js";
@@ -109,6 +111,11 @@ function prepare_projected_registry_digest(effective: LocusEffectiveProjection):
 /** Prepare the authority-wide representation once, before the graph is accepted. @internal */
 export function prepare_locus_live_representation(authority: HostedAggregateCommit) {
   if (!authority.changed) return undefined;
+  for (const { alternative } of iteratorPublication.get(authority)?.values() ?? []) {
+    if (alternative !== undefined) {
+      decode_document_scoped_effects(encode_document_scoped_effects([portable_document_scoped_effect(alternative.effect)]));
+    }
+  }
   return authority.topology !== undefined
     ? encode_authoritative_topology_commit(authority)
     : authority.replay.operations.some(entry => entry.scoped !== undefined || entry.flat !== undefined)
@@ -165,8 +172,19 @@ export function project_prepared_locus_live_transition(
       operations: Object.freeze([]),
     }) });
   }
-  const operations: PrivateScopedAggregateOperation[] = complete?.operations.filter((entry) =>
-    entry.library !== INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME && effective.includesLibrary(entry.library)) ?? [];
+  const operations: PrivateScopedAggregateOperation[] = [];
+  const views = iteratorPublication.get(authority);
+  const selectedAlternatives = new Set<string>();
+  for (const entry of complete?.operations ?? []) {
+    if (entry.library === INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME || !effective.includesLibrary(entry.library)) continue;
+    const view = views?.get(entry.library);
+    if (view === undefined || effective.includesLibrary(view.source)) operations.push(entry);
+    else if (!selectedAlternatives.has(entry.library)) {
+      selectedAlternatives.add(entry.library);
+      if (view.alternative !== undefined) operations.push({ library: entry.library, domain: "document",
+        effect: portable_document_scoped_effect(view.alternative.effect) });
+    }
+  }
   if (includeInteractions && beforeSystemRoot !== undefined && afterSystemRoot !== undefined && beforeSystemRoot !== afterSystemRoot) {
     const includedDocuments = new Set(effective.libraries.filter((entry) => entry.mode === "document").map((entry) => entry.name));
     const previous = project_authority_interaction_state_internal(beforeSystemRoot, includedDocuments, typeof eventProjection !== "object"
