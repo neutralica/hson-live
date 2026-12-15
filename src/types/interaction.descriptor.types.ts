@@ -11,7 +11,8 @@ export type InteractionTiming = Readonly<{
 /** Complete normalized portable semantics of one LiveTree listener registration. */
 export type InteractionListener = Readonly<{
   event: string;
-  target: "element" | "document" | "window" | "viewport" | "fonts" | "orientation" | "textTracks";
+  target: "element" | "document" | "window" | "viewport" | "fonts" | "orientation" | "textTracks"
+    | "cookieStore" | "mediaDevices" | "performance" | "serviceWorker" | "speechSynthesis" | "remotePlayback" | "shadowRoot" | "navigation" | "audioTracks" | "videoTracks";
   capture: boolean;
   once: boolean;
   /** Null delegates the passive default to the browser. */

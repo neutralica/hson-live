@@ -308,3 +308,14 @@ test("the pre-EV03 Boolean passive policies survive detached Library and Locus r
   assert.deepEqual(locus.cut().libs.libraries.at(-1)?.root, expected);
   assert.equal(locus.cut().libs.registryDigest, installed.registryDigest);
 });
+
+test("a detached EV03-III capture lifts its ordered witness without reordering or relowering", () => {
+  // capture() from the integrated RC02-G2 and EV03-III baseline.
+  const prior: LiveMapSnapshot = JSON.parse(readFileSync(new URL("./fixtures/ev03-iii-ordered-capture.json", import.meta.url), "utf8"));
+  assert.equal(prior.registry.libraries.at(-1)?.schemaDigest, "a2495c85138e47f7500e63e3bb35cb4893362011ceae2134c85f7e694ad2b5f9");
+  assert.throws(() => assert_full_hosted_registry(prior.registry.libraries), /required canonical interaction binding/);
+  const installed = install_libraries_snapshot(prior).map.capture();
+  assert.notEqual(installed.registryDigest, prior.registryDigest);
+  assert.deepEqual(installed.libraries.at(-1)?.root, prior.libraries.at(-1)?.root);
+  assert_full_hosted_registry(installed.registry.libraries);
+});

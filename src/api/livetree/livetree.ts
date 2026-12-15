@@ -604,11 +604,11 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
     this.assertActive("listen");
     const callbacks = document_binding_for_node(active_subject_for_tree(this))?.nativeCallbacks;
     return guard_api_surface(
-      build_listener(this, callbacks?.releases, source => {
+      build_listener(this, callbacks?.releases, (source, signal) => {
         const { listener, bind, matchesOccurrence, occurrence } = parse_livetree_authored_event(source);
         const { actionOwner, handler } = bind(this);
         return install_livetree_listener(this, listener, handler, {
-          actionOwner, matchesOccurrence, occurrence, owningListeners: callbacks?.releases, canInvoke: callbacks?.canInvoke,
+          actionOwner, matchesOccurrence, occurrence, signal, owningListeners: callbacks?.releases, canInvoke: callbacks?.canInvoke,
         });
       }, callbacks?.canInvoke),
       () => this.assertActive("listen"),

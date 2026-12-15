@@ -17,6 +17,7 @@
       checkOrderedOccurrences,
       checkStandardEventCoverage,
       ev03NativeListeners,
+      checkEventCompletion,
       checkDocumentEventLifetimes,
       checkDocumentEventRecovery,
       checkReentrantDocumentRegistrationRollback,
@@ -130,6 +131,7 @@
       await checkNativeEventVocabulary();
       await checkStandardEventCoverage({ graft });
       await ev03NativeListeners();
+      await checkEventCompletion();
       await checkCssClickAndCustomEvents();
       await checkNativeFormEvents();
       await checkNativeSubmissionEvents();

@@ -98,11 +98,24 @@ const interfaces: Readonly<Record<string, NativeInterface>> = {
   FontFaceSet: ["status", { string: "status" }],
   ScreenOrientation: ["angle", { number: "angle", string: "type" }],
   TextTrackList: ["length", { number: "length" }],
+  AudioTrackList: ["length", { number: "length" }],
+  VideoTrackList: ["length", { number: "length" }],
+  CookieStore: ["onchange"],
+  MediaDevices: ["ondevicechange"],
+  Performance: ["timeOrigin", { number: "timeOrigin" }],
+  ServiceWorkerContainer: ["controller"],
+  SpeechSynthesis: ["speaking", { boolean: "speaking pending paused" }],
+  RemotePlayback: ["state", { string: "state" }],
+  ShadowRoot: ["mode", { string: "mode" }],
+  Navigation: ["currentEntry", { boolean: "canGoBack canGoForward" }],
+  NavigateEvent: ["navigationType", { string: "navigationType", boolean: "canIntercept hashChange userInitiated" }, "Event"],
+  NavigationDestination: ["sameDocument", { string: "url", number: "index", boolean: "sameDocument" }],
   /* native-placement:end */
   Window: ["window", { number: "scrollX scrollY innerWidth innerHeight devicePixelRatio" }],
 };
 
-type Origin = "VisualViewport" | "FontFaceSet" | "ScreenOrientation" | "TextTrackList" | "media" | "video" | "track" | "resource" | "document" | "control" | "window" | "window-document" | "dialog" | "file";
+type Origin = "AudioTrackList" | "VideoTrackList" | "CookieStore" | "MediaDevices" | "Performance" | "ServiceWorkerContainer"
+  | "SpeechSynthesis" | "RemotePlayback" | "ShadowRoot" | "Navigation" | "VisualViewport" | "FontFaceSet" | "ScreenOrientation" | "TextTrackList" | "media" | "video" | "track" | "resource" | "document" | "control" | "window" | "window-document" | "dialog" | "file";
 type Profile = readonly [names: string, brand: string, relationships?: string, origin?: Origin, root?: string];
 
 const controls = "HTMLInputElement HTMLTextAreaElement HTMLSelectElement HTMLButtonElement HTMLFieldSetElement HTMLFormElement HTMLObjectElement HTMLOptionElement HTMLOutputElement";
@@ -149,6 +162,19 @@ const profiles = {
   fonts: ["loading loadingdone loadingerror", "Event", "currentTarget:FontFaceSet", "FontFaceSet"],
   orientation: ["change", "Event", "currentTarget:ScreenOrientation", "ScreenOrientation"],
   "text-tracks": ["change addtrack removetrack", "Event", "currentTarget:TextTrackList", "TextTrackList", "textTracks"],
+  "cookie-store": ["change", "Event", "", "CookieStore"],
+  "media-devices": ["devicechange", "Event", "", "MediaDevices"],
+  performance: ["resourcetimingbufferfull", "Event", "currentTarget:Performance", "Performance"],
+  "service-worker-container": ["controllerchange", "Event", "", "ServiceWorkerContainer", "serviceWorker"],
+  "service-worker-message": ["message messageerror", "MessageEvent", "", "ServiceWorkerContainer", "serviceWorker"],
+  "speech-synthesis": ["voiceschanged", "Event", "currentTarget:SpeechSynthesis", "SpeechSynthesis", "speech"],
+  "remote-playback": ["connect connecting disconnect", "Event", "currentTarget:RemotePlayback", "RemotePlayback", "media"],
+  "shadow-slot": ["slotchange", "Event", "currentTarget:ShadowRoot", "ShadowRoot", "slot"],
+  "audio-tracks": ["change addtrack removetrack", "Event", "currentTarget:AudioTrackList", "AudioTrackList", "audioTracks"],
+  "video-tracks": ["change addtrack removetrack", "Event", "currentTarget:VideoTrackList", "VideoTrackList", "videoTracks"],
+  navigation: ["currententrychange navigatesuccess", "Event", "currentTarget:Navigation", "Navigation"],
+  "navigation-start": ["navigate", "NavigateEvent", "currentTarget:Navigation destination:NavigationDestination", "Navigation", "navigation"],
+  "navigation-error": ["navigateerror", "ErrorEvent", "currentTarget:Navigation", "Navigation", "navigation"],
   /* native-placement:end */
   match: ["beforematch", "Event"],
   toggle: ["beforetoggle toggle", "ToggleEvent", "target:HTMLDetailsElement target:HTMLDialogElement source:Element"],
@@ -252,6 +278,9 @@ export function native_event_reads(family: NativeEventFamily): ReadonlyMap<strin
   if (family === "input") {
     add("", interfaces.InputEvent?.[1], ["InputEvent"]);
   }
+  if (chain.includes("UIEvent") || family === "input") {
+    add("view.", interfaces.Window?.[1], ["Window"], [{ interfaces: ["UIEvent"], property: "view" }]);
+  }
   const relationship = (name: string, eventInterfaces: readonly string[], fields = elementIdentity): void =>
     add(name + ".", fields, ["Element"], [{ interfaces: eventInterfaces, property: name }]);
   relationship("target", ["Event"]);
@@ -324,7 +353,12 @@ export function matches_native_event_origin(family: NativeEventFamily, event: Ev
   switch (origin) {
     /* native-placement:start */
     case "VisualViewport": case "FontFaceSet": case "ScreenOrientation": case "TextTrackList":
+    case "CookieStore": case "MediaDevices": case "Performance": case "ServiceWorkerContainer":
+    case "SpeechSynthesis": case "RemotePlayback": case "Navigation": case "AudioTrackList": case "VideoTrackList":
       return target === native_value(["Event"], "currentTarget", event) && has(origin);
+    case "ShadowRoot":
+      return has(origin, native_value(["Event"], "currentTarget", event))
+        && native_value(["HTMLSlotElement"], "name", target) !== undefined;
     /* native-placement:end */
     case "media": return has("HTMLMediaElement");
     case "video": return has("HTMLVideoElement");
@@ -375,7 +409,7 @@ function read_native_scalar([kind, steps]: NativeRead, lookup: string, receiver:
   throw new TypeError(`Event lookup ${lookup} must produce a ${kind} in HSON Data.`);
 }
 
-const nullable_relationships = new Set(["relatedTarget", "submitter", "fullscreenElement", "pointerLockElement",
+const nullable_relationships = new Set(["view", "relatedTarget", "submitter", "fullscreenElement", "pointerLockElement",
   "source", "snapTargetBlock", "snapTargetInline", "dataTransfer", "acceleration", "accelerationIncludingGravity", "rotationRate"]);
 
 export function is_native_event_scalar(kind: NativeEventValueKind, value: unknown): value is string | number | boolean | null {

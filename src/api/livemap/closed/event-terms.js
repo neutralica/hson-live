@@ -5,8 +5,10 @@ import {read_event_argument_plan} from "../../../internal/event-argument-plan.js
 import {read_interaction_timing} from "../../../internal/event-timing.js";
 
 function check(ok, message) { if (!ok) throw new TypeError("Event term: " + message); }
-import {NATIVE_LISTENER_TARGETS as targets} from "../../../internal/native-listener-placement.js";
+import {is_element_listener_target, NATIVE_LISTENER_TARGETS as targets} from "../../../internal/native-listener-placement.js";
 const legacyLimit = 1152;
+const legacyExtendedSize = 7;
+const legacyExtendedLimit = legacyLimit + legacyExtendedSize * 6 * 128;
 const missing = ["throw", "ignore", "warn"];
 const flags = ["capture","once","passive","preventDefault","stopPropagation","stopImmediatePropagation"];
 const timingKeys = ["kind", "milliseconds"];
@@ -59,7 +61,10 @@ export function encodeEvent(spec, library="page") {
   const location=subject.kind==="document"?null:subject.path.map(i=>Object.is(i,-0)?"-":i);
   const options=placement<3 && listener.passive!==null
     ? ((route*3+placement)*3+absent)*64+bits
-    : legacyLimit+((route*targets.length+placement)*3+absent)*128+bits+(listener.passive===null?64:0);
+    : (placement < legacyExtendedSize
+      ? legacyLimit+((route*legacyExtendedSize+placement)*3+absent)*128
+      : legacyExtendedLimit+(((placement-legacyExtendedSize)*2+route)*3+absent)*128)
+      +bits+(listener.passive===null?64:0);
   const term=[spec.id,location,listener.event,options,spec.key];
   const field=["eventArgs","args","payload"].find(k=>Object.hasOwn(spec,k));
   if(field) {
@@ -90,12 +95,15 @@ export function decodeEvent(term, library="page") {
   check(Array.isArray(term) && term.length>=5 && term.length<=8, "arity");
   const [id,location,event,options,key,operand,orders,policy]=term;
   check([id,event,key,library].every(s=>typeof s==="string") && index(options), "header");
-  const extended=options>=legacyLimit, packed=extended?options-legacyLimit:options;
-  const size=extended?targets.length:3, fields=Math.floor(packed/(extended?128:64));
-  const placement=Math.floor(fields/3)%size, target=targets[placement];
+  const extended=options>=legacyLimit, added=options>=legacyExtendedLimit;
+  const packed=added?options-legacyExtendedLimit:extended?options-legacyLimit:options;
+  const size=extended?legacyExtendedSize:3, fields=Math.floor(packed/(extended?128:64));
+  const group=Math.floor(fields/3);
+  const placement=added?legacyExtendedSize+Math.floor(group/2):group%size, target=targets[placement];
   const defaultPassive=extended && Boolean(packed&64);
-  check(fields<size*6 && (!extended || placement>=3 || defaultPassive) && (!defaultPassive || !(packed&4)), "listener options");
-  const kind=fields>=size*3?"browser":"locus";
+  check((added ? target!==undefined : fields<size*6) && (!extended || placement>=3 || defaultPassive)
+    && (!defaultPassive || !(packed&4)), "listener options");
+  const kind=(added?group%2:Math.floor(group/size))?"browser":"locus";
   const values={event,target,missingTarget:missing[fields%3],
     ...Object.fromEntries(flags.map((name,b)=>[name,name==="passive" && defaultPassive?null:Boolean((packed>>b)&1)]))};
   const listener=Object.fromEntries(listenerKeys.map(k=>[k,values[k]]));
@@ -106,7 +114,7 @@ export function decodeEvent(term, library="page") {
     read_interaction_timing(timing);
     listener.timing=policy.length===2?timing:restoreOrder(timing,policy[2]);
   }
-  check(location===null ? target!=="element" && target!=="textTracks" : Array.isArray(location) && location.every(i=>i==="-"||index(i)), "subject");
+  check(location===null ? !is_element_listener_target(target) : Array.isArray(location) && location.every(i=>i==="-"||index(i)), "subject");
   const subject=location===null?{library,kind:"document"}:{library,path:location.map(i=>i==="-"?-0:i)};
   const spec={id,subject,listener,kind,key};
   if(term.length>5 && operand!==null) {

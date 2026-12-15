@@ -859,7 +859,9 @@ export function own_libraries_snapshot(input: LiveMapSnapshot, scoped = false): 
   return freeze_owned_commit_description(candidate);
 }
 
+const PRIOR_ORDERED_INTERACTION_SCHEMA = "a2495c85138e47f7500e63e3bb35cb4893362011ceae2134c85f7e694ad2b5f9";
 const DETACHED_INTERACTION_SCHEMA_DIGESTS = new Set([
+  PRIOR_ORDERED_INTERACTION_SCHEMA, // Before additional native placement
   "3047902d3be9a1e26f8b2e337da167dd3a60b118fb958bd962ad03a6abdcb079", // Before ordered occurrences
   "6d15e9fb38135f5a93c15e628ab2da75380a22771f45da6d24d02dbceb172438", // Before Event outcomes
   "743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d", // Before native placement and passive defaults
@@ -882,7 +884,7 @@ export function migrate_detached_interaction_schema(snapshot: LiveMapSnapshot): 
   const root = decode_hosted_root(library.root, HOSTED_MAX_SNAPSHOT_BYTES);
   validate_hson_schema_graph(priorSchema, root);
   const descriptors = interaction_descriptors_from_root(projected_value_from_hson_node(root));
-  const migrated = descriptors.map(descriptor => {
+  const migrated = system.schemaDigest === PRIOR_ORDERED_INTERACTION_SCHEMA ? descriptors : descriptors.map(descriptor => {
     if (!is_ordered_projected_object(descriptor)) return descriptor;
     const plan = descriptor.entries.find(([name]) => name === "eventArgs")?.[1];
     if (Array.isArray(plan) && plan.some(row => Array.isArray(row) && typeof row[0] === "string"

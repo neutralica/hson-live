@@ -22,6 +22,16 @@ export const AUTHORED_EVENT_FLAGS: ReadonlyMap<string, string> = new Map([
   ["fonts", "Listen on the owning Document's FontFaceSet"],
   ["orientation", "Listen on the owning screen's ScreenOrientation"],
   ["textTracks", "Listen on the media subject's TextTrackList"],
+  ["cookieStore", "Listen on the owning Window's CookieStore"],
+  ["mediaDevices", "Listen on the owning Navigator's MediaDevices"],
+  ["performance", "Listen on the owning Window's Performance"],
+  ["serviceWorker", "Listen on the owning Navigator's ServiceWorkerContainer"],
+  ["speechSynthesis", "Listen on the owning Window's SpeechSynthesis"],
+  ["remotePlayback", "Listen on the media subject's RemotePlayback"],
+  ["shadowRoot", "Listen on the subject's open ShadowRoot"],
+  ["navigation", "Listen on the owning Window's Navigation"],
+  ["audioTracks", "Listen on the media subject's AudioTrackList"],
+  ["videoTracks", "Listen on the media subject's VideoTrackList"],
 ]);
 
 export function is_event_attachment_attribute(name: string): boolean {

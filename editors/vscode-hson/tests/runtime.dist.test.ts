@@ -205,6 +205,14 @@ check("Event selectors complete one colon segment at a time", () => {
     .includes("selection.target.selectionEnd"));
   expectEventEdit('<hson:event on:animation:start :name:str=^{animation.na|me} {local:RUN}>',
     "animation.name", '<hson:event on:animation:start :name:str=^{animation.name}| {local:RUN}>', true);
+  assert.deepEqual(labels("<hson:event on:navigation:| {local:RUN}>"), [
+    "on:navigation:entry:", "on:navigation:error", "on:navigation:start", "on:navigation:success",
+  ]);
+  assert.ok(labels("<hson:event on:navigation:start navi| {local:RUN}>").includes("navigation"));
+  assert.ok(labels("<hson:event on:audio:track:change audioT| {local:RUN}>").includes("audioTracks"));
+  assert.ok(!labels("<hson:event on:audio:track:change videoT| {local:RUN}>").includes("videoTracks"));
+  expectEventEdit('<hson:event on:fonts:loading:done fonts :family:str=^{fonts.fontfaces.0.fa|} {local:RUN}>',
+    "fonts.fontfaces.0.family", '<hson:event on:fonts:loading:done fonts :family:str=^{fonts.fontfaces.0.family}| {local:RUN}>', true);
   expectEventEdit('<hson:event on:click :x:num=^{click.cli|entX} {local:RUN}>',
     "click.clientX", '<hson:event on:click :x:num=^{click.clientX}| {local:RUN}>', true);
   expectEventEdit('<hson:event on| {local:RUN}>', 'on="..."', '<hson:event on="|" {local:RUN}>');

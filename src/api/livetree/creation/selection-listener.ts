@@ -1,8 +1,9 @@
+import { borrowed_listener } from "../../../internal/borrowed-native-listener.js";
 import { listener_conveniences } from "../../../internal/listener-conveniences.js";
 import type { ListenerBuilder, ListenerSub } from "../../../types/listen.types.js";
 import { parse_livetree_authored_event } from "../livetree.actions.js";
 import type { LiveTree } from "../livetree.js";
-import { install_livetree_listener } from "../managers/listener-builder.js";
+import { inert_livetree_listener, install_livetree_listener, listener_source_aborted } from "../managers/listener-builder.js";
 
 function registerGroup<T>(subjects: readonly T[], attach: (subject: T) => ListenerSub): ListenerSub {
   const subscriptions: ListenerSub[] = [];
@@ -38,6 +39,7 @@ function registerGroup<T>(subjects: readonly T[], attach: (subject: T) => Listen
 export function build_selection_listener(trees: readonly LiveTree[]): ListenerBuilder {
   type Configure = (builder: ListenerBuilder) => ListenerBuilder;
   let configuration: Configure[] = [];
+  let signal: AbortSignal | undefined;
   const configure = (apply: Configure): ListenerBuilder => {
     configuration.push(apply);
     return api;
@@ -45,22 +47,46 @@ export function build_selection_listener(trees: readonly LiveTree[]): ListenerBu
   const register = (attach: (builder: ListenerBuilder) => ListenerSub): ListenerSub => {
     // Consume configuration even if a later subject rejects registration.
     const pending = configuration;
+    const lifetime = signal;
     configuration = [];
-    return registerGroup(trees, tree => attach(pending.reduce((builder, apply) => apply(builder), tree.listen)));
+    signal = undefined;
+    if (lifetime !== undefined && listener_source_aborted(lifetime)) return inert_livetree_listener;
+    return registerGroup(trees, tree => {
+      const builder = pending.reduce((builder, apply) => apply(builder), tree.listen);
+      return attach(lifetime === undefined ? builder : builder.until(lifetime));
+    });
   };
 
   const api: ListenerBuilder = {
     on: (type, handler) => register(builder => builder.on(type, handler)),
+    until(lifetime) { listener_source_aborted(lifetime); signal = lifetime; return api; },
+    borrow(name, instance) {
+      const pending = configuration;
+      const lifetime = signal;
+      configuration = [];
+      signal = undefined;
+      return borrowed_listener(name, lifetime, (type, handler, next) => {
+        if (next !== undefined && listener_source_aborted(next)) return inert_livetree_listener;
+        return registerGroup(trees, tree => {
+          const builder = pending.reduce((configured, apply) => apply(configured), tree.listen);
+          if (next !== undefined) builder.until(next);
+          return builder.borrow(name, instance).on(type, handler);
+        });
+      }, listener_source_aborted);
+    },
     event(source) {
+      const lifetime = signal;
+      signal = undefined;
       if (configuration.length !== 0) {
         configuration = [];
         throw new TypeError("listen.event() cannot combine fluent listener options with an authored declaration.");
       }
+      if (lifetime !== undefined && listener_source_aborted(lifetime)) return inert_livetree_listener;
       // Resolve every selected action before the first native registration.
       const { listener, bind, matchesOccurrence, occurrence } = parse_livetree_authored_event(source);
       const prepared = trees.map(tree => ({ tree, ...bind(tree) }));
       return registerGroup(prepared, ({ tree, handler, actionOwner }) =>
-        install_livetree_listener(tree, listener, handler, { actionOwner, matchesOccurrence, occurrence }));
+        install_livetree_listener(tree, listener, handler, { actionOwner, matchesOccurrence, occurrence, signal: lifetime }));
     },
     onCustom: (type, handler) => register(builder => builder.onCustom(type, handler)),
     onCustomDetail: (type, handler) => register(builder => builder.onCustomDetail(type, handler)),

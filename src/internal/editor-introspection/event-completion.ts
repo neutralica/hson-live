@@ -200,7 +200,9 @@ export function complete_authored_event(source: string, cursor: number, context 
           if (is_native_listener_target(name) && others.some(flag => is_native_listener_target(flag.raw))) continue;
           const placedFamily = native_placement_family(name);
           if (placedFamily !== undefined && observation.family !== undefined && observation.family !== placedFamily
-            && !(name === "viewport" && observation.family === "viewport")) continue;
+            && !(name === "viewport" && observation.family === "viewport")
+            && !(name === "navigation" && (observation.family === "navigation-start" || observation.family === "navigation-error"))
+            && !(name === "serviceWorker" && observation.family === "service-worker-message")) continue;
           if (name === "active" && hasFlag("passive") || name === "passive" && hasFlag("active")) continue;
           if (name.startsWith(prefix) && !hasFlag(name)) header(name, name, detail);
         }

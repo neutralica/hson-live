@@ -199,7 +199,7 @@ LiveTree `attrs` retains the complete canonical attr bag: `false`, `null`, zero,
 
 `tree.dom` resolves the mounted element lazily. Ordinary methods such as `el()`, `rect()`, `closest()`, and computed-style reads return `undefined` or a safe false value when unavailable. The parallel `dom.must` surface throws when the requested DOM state is required.
 
-`listen` attaches DOM event listeners to the element, document, or window and returns subscriptions with `off()`. `events` is a separate tree-local event bus and does not dispatch DOM events.
+`listen` returns subscriptions with `off()` for DOM callbacks, standalone authored Events, and supported application-owned EventTargets. `until(signal)` bounds the next subscription. See the [listener API](livetree/api-livetree.md#native-callback-builders). `events` is a separate tree-local event bus and does not dispatch DOM events.
 
 `svg` and `canvas` are present on every LiveTree, with `inScope()` indicating
 whether the current node supports that specialized API. Their DOM-dependent reads follow the same soft/default and explicit-`must` split.

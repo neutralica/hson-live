@@ -1,3 +1,4 @@
+import { is_named_native_getter } from "./native-getter-proof.js";
 import { hson_data_value, is_hson_data_value } from "../api/data/hson-data-state.js";
 import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
 import { is_valid_hson_data_name } from "../core/hson-name.js";
@@ -44,6 +45,7 @@ type Read = Readonly<{
   after?: Getter;
   finishMethod?: readonly [interfaceName: string, method: string];
   countArray?: true;
+  historyEntry?: true;
 }>;
 type ReadPlan = Readonly<{ kind: NativeEventValueKind; read: (receiver: unknown) => unknown; dataPath?: NativeEventPath }>;
 const structuredReads = new Map<NativeEventFamily, ReadonlyMap<string, Read>>();
@@ -192,13 +194,42 @@ function structured_reads(family: NativeEventFamily): ReadonlyMap<string, Read> 
     define("gamepad.axes.#", { kind: "number", start: [["GamepadEvent", "gamepad"], ["Gamepad", "axes"]], index: "array" });
   }
 
+  /* native-placement:start */
+  if (family === "cookie-store") {
+    for (const member of ["changed", "deleted"]) {
+      define(member + ".length", { kind: "number", start: [["CookieChangeEvent", member]], countArray: true });
+    }
+  }
+  if (family === "fonts") {
+    const start: Getter[] = [["FontFaceSetLoadEvent", "fontfaces"]];
+    define("fontfaces.length", { kind: "number", start, countArray: true });
+    for (const member of ["family", "style", "weight", "stretch", "status", "unicodeRange"]) {
+      define("fontfaces.#." + member, { kind: "string", start, index: "array", finish: ["FontFace", member] });
+    }
+  }
+
+  if (family === "text-tracks" || family === "audio-tracks" || family === "video-tracks") {
+    const list: Getter[] = [["Event", "currentTarget"]];
+    const track: Getter[] = [["TrackEvent", "track", true]];
+    const [type, field, fieldKind] = family === "text-tracks" ? ["TextTrack", "mode", "string"] as const
+      : family === "audio-tracks" ? ["AudioTrack", "enabled", "boolean"] as const : ["VideoTrack", "selected", "boolean"] as const;
+    for (const member of ["id", "kind", "label", "language", field]) {
+      const kind = member === field ? fieldKind : "string";
+      define("currentTarget.#." + member, { kind, start: list,
+        index: [type + "List", "length"], finish: [type, member] });
+      define("track." + member, { kind, start: track, finish: [type, member] });
+    }
+  }
+
+  /* native-placement:end */
+
   if (family === "page-swap") {
     const activation: Getter[] = [["PageSwapEvent", "activation", true]];
     define("activation.navigationType", { kind: "string", start: activation, finish: ["NavigationActivation", "navigationType"] });
     for (const relationship of ["entry", "from"]) {
       const start: Getter[] = [...activation, ["NavigationActivation", relationship, true]];
       for (const [member, kind] of [["url", "string or null"], ["index", "number"], ["sameDocument", "boolean"]] as const) {
-        define(`activation.${relationship}.${member}`, { kind, start, finish: ["NavigationHistoryEntry", member] });
+        define("activation." + relationship + "." + member, { kind, start, finish: ["NavigationHistoryEntry", member], historyEntry: true });
       }
     }
   }
@@ -252,6 +283,7 @@ const dataMembers = {
   custom: ["CustomEvent", "detail"],
   history: ["PopStateEvent", "state"],
   message: ["MessageEvent", "data"],
+  "service-worker-message": ["MessageEvent", "data"],
   rejection: ["PromiseRejectionEvent", "reason"],
   "page-error": ["ErrorEvent", "error"],
 } as const satisfies Partial<Record<NativeEventFamily, Getter>>;
@@ -376,11 +408,27 @@ function read_receiver(read: Read, path: NativeEventPath, receiver: unknown): un
   return value;
 }
 
+// Safari exposes these entry objects through the native PageSwap relationship
+// even when it does not expose their constructor. Only that proven route
+// (including an occurrence alias made by it) may use the hidden accessor.
+function page_swap_entry_member(member: string, entry: unknown): unknown {
+  const exposed = native_getter("NavigationHistoryEntry", member);
+  if (exposed !== undefined) return Reflect.apply(exposed, entry, []);
+  if (entry !== null && typeof entry === "object") {
+    const prototype = Object.getPrototypeOf(entry);
+    const hidden = prototype === null ? undefined : Object.getOwnPropertyDescriptor(prototype, member)?.get;
+    if (is_named_native_getter(member, hidden)) {
+      return Reflect.apply(hidden, entry, []);
+    }
+  }
+  throw new TypeError("Native NavigationHistoryEntry." + member + " is unavailable.");
+}
+
 function read_finish(read: Read, receiver: unknown, path: NativeEventPath): unknown {
   if (receiver === undefined) return undefined;
   let value: unknown = receiver;
   if (read.finish !== undefined) {
-    value = getter(read.finish, value);
+    value = read.historyEntry ? page_swap_entry_member(read.finish[1], value) : getter(read.finish, value);
     if (value === null && read.finish[2]) return undefined;
   }
   if (read.after !== undefined) value = getter(read.after, value);
@@ -409,6 +457,12 @@ const aliasRoutes = [
   [["selection-document"], /^target\.selection\.ranges\.#$/, "collapsed"],
   [["media", "media-video", "media-encrypted", "media-pip"], /^target\.(?:buffered|played|seekable)$/, "length"],
   [["media", "media-video", "media-encrypted", "media-pip"], /^target\.textTracks\.#$/, "mode"],
+  /* native-placement:start */
+  [["fonts"], /^fontfaces\.#$/, "family"],
+  [["text-tracks"], /^(?:track|currentTarget\.#)$/, "mode"],
+  [["audio-tracks"], /^(?:track|currentTarget\.#)$/, "enabled"],
+  [["video-tracks"], /^(?:track|currentTarget\.#)$/, "selected"],
+  /* native-placement:end */
   [["page-swap"], /^activation$/, "navigationType"],
   [["page-swap"], /^activation\.(?:from|entry)$/, "sameDocument"],
 ] as const satisfies readonly (readonly [readonly NativeEventFamily[], RegExp, string])[];
@@ -439,7 +493,7 @@ export function qualify_native_relationship(family: NativeEventFamily, path: Nat
   return (event: Event): unknown => {
     const value = read_receiver(relationship.anchor, path, event);
     if (value === undefined || value === null && relationship.anchor.index !== undefined) return undefined;
-    getter(relationship.brand, value);
+    read_finish(relationship.anchor, value, path);
     return value;
   };
 }

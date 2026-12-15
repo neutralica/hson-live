@@ -905,6 +905,29 @@ Options, target selection, missing-target policy, and event-flow modifiers apply
 to the next registration only. A registration attempt consumes that configuration,
 including when its target is missing or strict resolution throws.
 
+For a single registration, `until(signal)` accepts a native AbortSignal. It applies to `on`, custom handlers, convenience methods and standalone `event(source)`. An already-aborted signal yields an inert subscription before target resolution or standalone declaration binding. A later abort releases the edge and retires queued Event work and outstanding outcome observations. Already-running callbacks and Actions retain their native and application behavior. Signal composition requires the browser's native `AbortSignal.any` implementation.
+
+```ts
+const lifetime = new AbortController();
+const changes = tree.listen.until(lifetime.signal)
+  .borrow("MediaQueryList", matchMedia("(prefers-reduced-motion: reduce)"))
+  .on("change", event => applyMotionPreference(event.matches));
+
+const tracked = tree.listen.until(lifetime.signal)
+  .event("<hson:event on:click debounce=\"50\" {local:REFRESH}>");
+
+changes.off();
+tracked.off();
+```
+
+Use `borrow(interfaceName, instance)` to observe the exact application-owned instance. It uses the active subject's qualified Window and the named Web IDL interface. Same-origin instances from another accessible realm are accepted when that realm's native object implements the admitted interface and the subject's realm provides the needed interface evidence. An unknown name, mismatched object or unavailable native interface is refused before native add. For a borrowed registration, choose callback flags first, then call `borrow` and use its single typed `on`. `until(signal)` also chains after `borrow`. A selection creates one registration per selected subject and returns a group disposer.
+
+The application creates, starts, transfers, closes and otherwise operates its native resources. For example, the application starts a MessagePort when it wants queued messages delivered. HSON owns each listener registration. Replace a borrowed target by calling `off()` successfully and borrowing the next instance. If native removal throws, the retired callback is fenced and `off()` can be retried. If a fresh installation fails after successful removal, the subscription is absent. Terminal subject removal and managed attachment disposal retire associated registrations.
+
+To observe an AbortSignal, borrow it and listen for `abort`. An already-aborted observed signal has no event replay. Use a distinct lifetime when the callback must observe abort. A signal used both as the observed target and as its own lifetime removes that listener during the native abort steps.
+
+See [Native Events](../hson-native-events.md) for supported interface families and portability limits.
+
 Convenience event methods:
 
 ```ts

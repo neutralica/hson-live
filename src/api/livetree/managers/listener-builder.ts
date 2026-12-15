@@ -1,4 +1,6 @@
-import { is_related_listener_target, resolve_related_listener_target } from "../../../internal/native-listener-placement.js";
+import { is_element_listener_target, is_related_listener_target, native_realm_getter, resolve_related_listener_target } from "../../../internal/native-listener-placement.js";
+import { borrowed_listener, qualify_borrowed_target, type NativeListenerOperations } from "../../../internal/borrowed-native-listener.js";
+import { is_named_native_getter } from "../../../internal/native-getter-proof.js";
 import type { HsonNode } from "../../../core/types.js";
 import { listener_conveniences } from "../../../internal/listener-conveniences.js";
 import { collect_subtree_nodes } from "../utils/subtree-traversal.js";
@@ -81,6 +83,7 @@ type RegistrationConfig = Readonly<{
   occurrence?: EventOccurrencePolicy;
   matchesOccurrence?: (event: Event) => boolean;
   signal?: AbortSignal;
+  borrowed?: Readonly<{ name: import("../../../types/listen.types.js").BorrowedNativeInterface; instance: EventTarget }>;
   onInstalledTarget?: (target: EventTarget) => void;
 }>;
 
@@ -150,8 +153,7 @@ export function resolve_livetree_listener_targets_internal(
 ): readonly EventTarget[] {
   if (is_document_listener_binding(tree)) {
     tree.assertActive();
-    if (target === "element") throw new TypeError("A Document interaction subject cannot use element listener placement.");
-    if (target === "textTracks") throw new TypeError("TextTrackList placement requires a media element subject.");
+    if (is_element_listener_target(target)) throw new TypeError("A Document interaction subject cannot use element listener placement.");
     const nativeTarget = target === "window" ? tree.document?.defaultView
       : target === undefined || target === "document" ? tree.document : resolve_related_listener_target(target, tree.document);
     return nativeTarget === null || nativeTarget === undefined ? [] : [nativeTarget];
@@ -232,6 +234,7 @@ function addWithOff(
   owningListeners: Set<() => void> | undefined,
   onOff: (release: () => void) => void,
   config: RegistrationConfig,
+  nativeOperations?: NativeListenerOperations,
 ): (() => void) | undefined {
   const { actionOwner, canInvoke, canInvokeDeferred, canObserve = canInvoke, isCurrent, onNativeOnce, onRollbackIncomplete } = config;
   const ordered = config.occurrence;
@@ -239,11 +242,12 @@ function addWithOff(
   const timing = policy === undefined ? undefined : make_event_timing(policy);
   const signal = opts.signal;
   const aborted = () => signal?.aborted === true;
-  const gated = ordered !== undefined || timing !== undefined || canInvoke !== undefined || config.matchesOccurrence !== undefined;
+  const gated = nativeOperations !== undefined || ordered !== undefined || timing !== undefined
+    || canInvoke !== undefined || config.matchesOccurrence !== undefined;
   const runtime = is_document_listener_binding(tree) || is_mounted_element(tree) ? tree.runtime : runtime_for_tree(tree);
   const additionalOwner = actionOwner === owner ? undefined : actionOwner;
   const bindingListeners = "kind" in owner ? owner.listeners : undefined;
-  const attachmentOwned = ("kind" in owner && owner.kind === "attached") || bindingListeners !== undefined;
+  const attachmentOwned = config.borrowed !== undefined || ("kind" in owner && owner.kind === "attached") || bindingListeners !== undefined;
   // A failed install has no subscription to retry. Clear retired wrappers for
   // this target and event before adding another one.
   for (const off of [...(TARGET_LISTENER_REG.get(target) ?? [])]) {
@@ -254,7 +258,7 @@ function addWithOff(
     }
   }
 
-  const addNative = target.addEventListener.bind(target);
+  const addNative = nativeOperations?.add ?? target.addEventListener.bind(target);
   let installation: "adding" | "rollback" | "restoring" | "finished" = "adding";
   let removing = false;
   let released = false;
@@ -363,14 +367,15 @@ function addWithOff(
       if (removing) throw new Error("LiveTree native listener removal is already in progress.");
       removing = true;
       try {
-        target.removeEventListener(type, nativeHandler, nativeOptions);
+        if (nativeOperations === undefined) target.removeEventListener(type, nativeHandler, nativeOptions);
+        else nativeOperations.remove(type, nativeHandler, nativeOptions);
         nativeRelease.detached = true;
       } finally { removing = false; }
     },
     restore(reordering) {
       if (nativeRelease.retired) return;
       nativeRelease.detached = false;
-      if (!reordering) {
+      if (!reordering && nativeOperations === undefined) {
         addNative(type, nativeHandler, nativeOptions);
         return;
       }
@@ -383,7 +388,7 @@ function addWithOff(
         if (nativeRelease.retired) throw new Error("LiveTree native listener was retired during restoration.");
       } finally {
         installation = "finished";
-        if (aborted()) off();
+        if (aborted() || nativeOperations !== undefined && nativeRelease.retired) off();
       }
     },
   };
@@ -538,6 +543,15 @@ export function install_livetree_listener(
   }, owningListeners);
 }
 
+export function listener_source_aborted(source: AbortSignal): boolean {
+  const getter = native_realm_getter(globalThis, "AbortSignal", "aborted");
+  if (!is_named_native_getter("aborted", getter)) throw new TypeError("Native AbortSignal is unavailable.");
+  try { return Reflect.apply(getter, source, []) === true; }
+  catch { throw new TypeError("Listener lifetime requires a native AbortSignal."); }
+}
+
+export const inert_livetree_listener: ListenerSub = Object.freeze({ off() {} });
+
 function attachListener(
   tree: NativeListenerSubject, type: string, handler: ListenerInvocation, config: RegistrationConfig, owningListeners?: Set<() => void>,
 ): ListenerSubscription {
@@ -552,11 +566,19 @@ function attachListener(
 
   // The private dependent signal receives abort even if a source listener
   // stops propagation. No user callback can consume its abort notification.
+  if (config.signal !== undefined && listener_source_aborted(config.signal)) return new ListenerSubscription([]);
+  if (config.signal !== undefined && typeof AbortSignal.any !== "function") {
+    throw new TypeError("Listener lifetime requires native AbortSignal.any().");
+  }
   const signal = config.signal === undefined ? undefined : AbortSignal.any([config.signal]);
   if (signal?.aborted) return new ListenerSubscription([]);
-  const targets = resolve_livetree_listener_targets_internal(tree, config.opts.target);
+  const borrowed = config.borrowed;
+  const nativeOperations = borrowed === undefined ? undefined : qualify_borrowed_target(borrowed.name, borrowed.instance,
+    is_document_listener_binding(tree) ? tree.document : undefined,
+    is_document_listener_binding(tree) ? undefined : (is_mounted_element(tree) ? tree.element() : tree.dom.el()) ?? undefined);
+  const targets = borrowed === undefined ? resolve_livetree_listener_targets_internal(tree, config.opts.target) : [borrowed.instance];
   for (const target of targets) {
-    if (!is_event_target(target)) throw new Error("listen.attach(): non-EventTarget in selection");
+    if (borrowed === undefined && !is_event_target(target)) throw new Error("listen.attach(): non-EventTarget in selection");
   }
   if (targets.length === 0) {
     const message = is_related_listener_target(config.opts.target)
@@ -569,10 +591,12 @@ function attachListener(
   }
 
   // A gated once listener is consumed only when its invocation is permitted.
-  // Remove its exact registration after invoking, with reentry fenced before the call.
+  // Borrowed add can reenter before acceptance, so fence that dispatch and
+  // consume the exact edge only on the first accepted occurrence.
   const options: AddEventListenerOptions = Object.freeze({
     capture: !!config.opts.capture,
-    once: config.occurrence === undefined && config.matchesOccurrence === undefined && config.canInvoke === undefined && config.timing === undefined && !!config.opts.once,
+    once: borrowed === undefined && config.occurrence === undefined && config.matchesOccurrence === undefined
+      && config.canInvoke === undefined && config.timing === undefined && !!config.opts.once,
     ...(config.opts.passive === null ? {} : { passive: !!config.opts.passive }),
     ...(signal === undefined ? {} : { signal }),
   });
@@ -597,7 +621,7 @@ function attachListener(
       const off = addWithOff(target, String(type), wrapped, options, listener_owner(tree), tree, owningListeners, release => {
         const index = offs.indexOf(release);
         if (index >= 0) offs.splice(index, 1);
-      }, guarded);
+      }, guarded, nativeOperations);
       if (off !== undefined) {
         offs.push(off);
         config.onInstalledTarget?.(target);
@@ -635,18 +659,20 @@ function attachListener(
 export function build_listener(
   tree: NativeListenerSubject,
   owningListeners?: Set<() => void>,
-  authorEvent?: (source: string) => ListenerSub,
+  authorEvent?: (source: string, signal?: AbortSignal) => ListenerSub,
   canInvoke?: () => boolean,
 ): ListenerBuilder {
   let opts: ListenOpts = {};
   let missingPolicy: MissingPolicy = "warn";
   let hasMissingPolicy = false;
+  let signal: AbortSignal | undefined;
   let stops: Partial<Pick<RegistrationConfig, "preventDefault" | "stopPropagation" | "stopImmediatePropagation">> = {};
 
   const reset = (): void => {
     opts = {};
     missingPolicy = "warn";
     hasMissingPolicy = false;
+    signal = undefined;
     stops = {};
   };
 
@@ -658,6 +684,7 @@ export function build_listener(
       preventDefault: stops.preventDefault ?? false,
       stopPropagation: stops.stopPropagation ?? false,
       stopImmediatePropagation: stops.stopImmediatePropagation ?? false,
+      signal,
       ...(canInvoke === undefined ? {} : { canInvoke }),
     });
     reset();
@@ -668,8 +695,8 @@ export function build_listener(
     type: K,
     handler: (ev: ElemMap[K]) => void
   ): ListenerSub => {
-    assert_listener_subject(tree);
     const config = takeRegistrationConfig();
+    assert_listener_subject(tree);
     return attachListener(tree, type, event => handler(event as ElemMap[K]), config, owningListeners);
   };
   const onCustom = <E extends Event = Event>(type: string, handler: (ev: E) => void): ListenerSub =>
@@ -680,10 +707,23 @@ export function build_listener(
     on,
     event(source) {
       const hasPending = Object.keys(opts).length !== 0 || hasMissingPolicy || Object.keys(stops).length !== 0;
+      const lifetime = signal;
       reset();
       if (hasPending) throw new TypeError("listen.event() cannot combine fluent listener options with an authored declaration.");
       if (authorEvent === undefined) throw new TypeError("Document authored Events require canonical admission.");
-      return authorEvent(source);
+      if (lifetime !== undefined && listener_source_aborted(lifetime)) return inert_livetree_listener;
+      return authorEvent(source, lifetime);
+    },
+
+    until(source) { listener_source_aborted(source); signal = source; return api; },
+    borrow(name, instance) {
+      const config = takeRegistrationConfig();
+      return borrowed_listener(name, config.signal, (type, handler, lifetime) => {
+        assert_listener_subject(tree);
+        return attachListener(tree, type, event => handler(event as Parameters<typeof handler>[0]), {
+          ...config, opts: { ...config.opts, target: undefined }, borrowed: { name, instance }, signal: lifetime,
+        }, owningListeners);
+      }, listener_source_aborted);
     },
 
     // target selection

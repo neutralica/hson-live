@@ -75,6 +75,19 @@ const vocabulary = {
   "scroll-snap": "scroll:snap:change=scrollsnapchange scroll:snap:changing=scrollsnapchanging",
   webgl: "webgl:context:lost=webglcontextlost webgl:context:restored=webglcontextrestored webgl:context:creation:error=webglcontextcreationerror",
   "file-cancel": "cancel:file=cancel",
+  "cookie-store": "cookie:change=change",
+  "media-devices": "media:device:change=devicechange",
+  "performance": "performance:resource:timing:full=resourcetimingbufferfull",
+  "service-worker-container": "service:worker:controller:change=controllerchange",
+  "service-worker-message": "service:worker:message=message service:worker:message:error=messageerror",
+  "speech-synthesis": "speech:voices:change=voiceschanged",
+  "remote-playback": "media:remote:connect=connect media:remote:connecting=connecting media:remote:disconnect=disconnect",
+  "shadow-slot": "shadow:slot:change=slotchange",
+  "navigation": "navigation:entry:change=currententrychange navigation:success=navigatesuccess",
+  "audio-tracks": "audio:track:change=change audio:track:add=addtrack audio:track:remove=removetrack",
+  "video-tracks": "video:track:change=change video:track:add=addtrack video:track:remove=removetrack",
+  "navigation-start": "navigation:start=navigate",
+  "navigation-error": "navigation:error=navigateerror",
 } as const satisfies Record<Exclude<NativeEventFamily, "custom">, string>;
 
 let catalogue: ReadonlyMap<string, AuthoredEventSelector> | undefined;

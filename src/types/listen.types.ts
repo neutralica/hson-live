@@ -49,9 +49,35 @@ export type ListenOpts = {
 /** Idempotently remove the native registration from its event target. */
 export interface ListenerSub extends NativeListenerSub {}
 
+type BorrowedProfiles = typeof import("../internal/borrowed-native-listener.js").borrowed_native_profiles;
+export type BorrowedNativeInterface = keyof BorrowedProfiles;
+export type BorrowedNativeTarget<K extends BorrowedNativeInterface> =
+  typeof globalThis extends { [P in K]: { prototype: infer Target extends EventTarget } } ? Target : EventTarget;
+
+type EventNames<S extends string> = S extends `${infer First} ${infer Rest}` ? First | EventNames<Rest> : S;
+type NativeHandlerEvent<T, K extends string> = `on${K}` extends keyof T
+  ? NonNullable<T[`on${K}`]> extends (event: infer E extends Event) => unknown ? E : Event
+  : Event;
+
+/** Native callback types for exact application-owned EventTargets. */
+export type BorrowedNativeEvents = {
+  [K in BorrowedNativeInterface]: {
+    [E in EventNames<BorrowedProfiles[K][1]>]: NativeHandlerEvent<BorrowedNativeTarget<K>, E>;
+  };
+};
+
+export interface BorrowedListenerBuilder<K extends BorrowedNativeInterface> {
+  until(signal: AbortSignal): BorrowedListenerBuilder<K>;
+  on<E extends keyof BorrowedNativeEvents[K] & string>(type: E, handler: (event: BorrowedNativeEvents[K][E]) => void): ListenerSub;
+}
+
 export interface ListenerBuilder extends NativeListenerOptions<ListenerBuilder> {
   on<K extends keyof ElemMap>(type: K, handler: (ev: ElemMap[K]) => void): ListenerSub;
-  /** Attach one authored Hson click declaration using a registered local action. */
+  /** Use this signal as the lifetime of the next registration. */
+  until(signal: AbortSignal): ListenerBuilder;
+  /** Configure one native callback registration on the exact application-owned instance. */
+  borrow<K extends BorrowedNativeInterface>(interfaceName: K, instance: NoInfer<BorrowedNativeTarget<K>>): BorrowedListenerBuilder<K>;
+  /** Attach one standalone authored Hson Event using a registered local Action. */
   event(source: string): ListenerSub;
 
   // Form / input

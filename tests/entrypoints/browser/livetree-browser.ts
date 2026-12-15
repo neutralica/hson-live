@@ -88,3 +88,19 @@ actions.trigger("PANEL_TOGGLE", [true]);
 actions.trigger("PANEL_TOGGLE", new MouseEvent("click"));
 // @ts-expect-error Registrations are additive.
 actions.unregister("PANEL_TOGGLE");
+
+const nativeLifetime = new AbortController();
+const query = window.matchMedia("(min-width: 1px)");
+const channel = new MessageChannel();
+const querySub: ListenerSub = tree.listen.until(nativeLifetime.signal).borrow("MediaQueryList", query)
+  .on("change", event => { event satisfies MediaQueryListEvent; });
+querySub.off();
+selection.listen.borrow("MessagePort", channel.port1).until(nativeLifetime.signal)
+  .on("message", event => { event satisfies MessageEvent; }).off();
+tree.listen.until(nativeLifetime.signal).event("<hson:event on:click {local:PANEL_TOGGLE}>").off();
+// @ts-expect-error An interface name must match the exact native target type.
+tree.listen.borrow("MediaQueryList", channel.port1);
+// @ts-expect-error Borrowed callbacks expose only the interface's admitted event names.
+tree.listen.borrow("MessagePort", channel.port1).on("click", () => {});
+// @ts-expect-error A lifetime is a signal, rather than its controller.
+tree.listen.until(nativeLifetime);

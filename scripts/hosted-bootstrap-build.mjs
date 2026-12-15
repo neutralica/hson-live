@@ -136,19 +136,22 @@ function extraction_profile(capabilities) {
   return {
     name: "hosted-event-extraction",
     setup(builder) {
-      if (!capabilities.includes("native-placement")) {
-        builder.onLoad({ filter: /\/native-event-profiles\.js$/ }, async ({ path }) => {
-          const source = await readFile(path, "utf8");
-          const profiles = /\/\* native-placement:start \*\/[\s\S]*?\/\* native-placement:end \*\//gu;
-          const contents = source.replace(profiles, "");
-          if ([...source.matchAll(profiles)].length !== 3 || contents.includes("/* native-placement:")) {
-            throw new Error("Unmatched hosted native placement profile specialization.");
-          }
-          return { contents, loader: "js" };
-        });
+      const placements = capabilities.includes("native-placement");
+      const stripPlacements = (source, expected) => {
+        const blocks = /\/\* native-placement:start \*\/[\s\S]*?\/\* native-placement:end \*\//gu;
+        const contents = source.replace(blocks, "");
+        if ([...source.matchAll(blocks)].length !== expected || contents.includes("/* native-placement:")) {
+          throw new Error("Unmatched hosted native placement profile specialization.");
+        }
+        return contents;
+      };
+      if (!placements) {
+        builder.onLoad({ filter: /\/native-event-profiles\.js$/ }, async ({ path }) =>
+          ({ contents: stripPlacements(await readFile(path, "utf8"), 3), loader: "js" }));
       }
       builder.onLoad({filter: /\/native-event-structured\.js$/}, async ({path}) => {
-        const source = await readFile(path, "utf8");
+        const raw = await readFile(path, "utf8");
+        const source = placements ? raw : stripPlacements(raw, 2);
         const tree = ts.createSourceFile(path, source, ts.ScriptTarget.ESNext, false, ts.ScriptKind.JS);
         const declarations = tree.statements.filter(node => ts.isFunctionDeclaration(node) && omitted.has(node.name?.text));
         if (declarations.length !== omitted.size) throw new Error("Unmatched hosted Event extraction specialization.");
