@@ -93,10 +93,16 @@ const interfaces: Readonly<Record<string, NativeInterface>> = {
     boolean: "valid badInput customError patternMismatch rangeOverflow rangeUnderflow stepMismatch tooLong tooShort typeMismatch valueMissing",
   }],
   HTMLCollection: ["length", { number: "length" }],
+  /* native-placement:start */
+  VisualViewport: ["width", { number: "width height scale offsetLeft offsetTop pageLeft pageTop" }],
+  FontFaceSet: ["status", { string: "status" }],
+  ScreenOrientation: ["angle", { number: "angle", string: "type" }],
+  TextTrackList: ["length", { number: "length" }],
+  /* native-placement:end */
   Window: ["window", { number: "scrollX scrollY innerWidth innerHeight devicePixelRatio" }],
 };
 
-type Origin = "media" | "video" | "track" | "resource" | "document" | "control" | "window" | "window-document" | "dialog" | "file";
+type Origin = "VisualViewport" | "FontFaceSet" | "ScreenOrientation" | "TextTrackList" | "media" | "video" | "track" | "resource" | "document" | "control" | "window" | "window-document" | "dialog" | "file";
 type Profile = readonly [names: string, brand: string, relationships?: string, origin?: Origin, root?: string];
 
 const controls = "HTMLInputElement HTMLTextAreaElement HTMLSelectElement HTMLButtonElement HTMLFieldSetElement HTMLFormElement HTMLObjectElement HTMLOptionElement HTMLOutputElement";
@@ -138,6 +144,12 @@ const profiles = {
   scroll: ["scroll scrollend", "Event", "target:scroll currentTarget:Window"],
   "scroll-snap": ["scrollsnapchange scrollsnapchanging", "SnapEvent", "snapTargetBlock:Element snapTargetInline:Element", undefined, "scroll"],
   viewport: ["resize", "Event", "currentTarget:Window", "window"],
+  /* native-placement:start */
+  "visual-viewport": ["resize scroll scrollend", "Event", "currentTarget:VisualViewport", "VisualViewport", "viewport"],
+  fonts: ["loading loadingdone loadingerror", "Event", "currentTarget:FontFaceSet", "FontFaceSet"],
+  orientation: ["change", "Event", "currentTarget:ScreenOrientation", "ScreenOrientation"],
+  "text-tracks": ["change addtrack removetrack", "Event", "currentTarget:TextTrackList", "TextTrackList", "textTracks"],
+  /* native-placement:end */
   match: ["beforematch", "Event"],
   toggle: ["beforetoggle toggle", "ToggleEvent", "target:HTMLDetailsElement target:HTMLDialogElement source:Element"],
   cancel: ["cancel", "Event", "target:HTMLDialogElement", "dialog"],
@@ -310,6 +322,10 @@ export function matches_native_event_origin(family: NativeEventFamily, event: Ev
     return name === "Window" ? branded === value : branded !== undefined;
   };
   switch (origin) {
+    /* native-placement:start */
+    case "VisualViewport": case "FontFaceSet": case "ScreenOrientation": case "TextTrackList":
+      return target === native_value(["Event"], "currentTarget", event) && has(origin);
+    /* native-placement:end */
     case "media": return has("HTMLMediaElement");
     case "video": return has("HTMLVideoElement");
     case "track": return has("HTMLTrackElement");

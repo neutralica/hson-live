@@ -223,7 +223,7 @@ function grammar_cases() {
   assert.ok(literalDescriptor.data?.equals(Hson.data.from({ step: 3 })));
   const flagSource = (flags: string) => `<hson:event on:click ${flags} {local:run}>`;
   const defaults = parse_authored_event(flagSource("")).listener;
-  assert.deepEqual(defaults, { event: "click", target: "element", capture: false, once: false, passive: false,
+  assert.deepEqual(defaults, { event: "click", target: "element", capture: false, once: false, passive: null,
     missingTarget: "ignore", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false });
   for (const [flag, field, value] of [
     ["once", "once", true], ["capture", "capture", true], ["passive", "passive", true],

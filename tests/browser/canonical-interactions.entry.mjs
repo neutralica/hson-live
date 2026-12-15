@@ -10,3 +10,4 @@ export { install_libraries_snapshot } from "../../dist/api/livemap/index.js";
 export { checkDocumentEventLifetimes, checkDocumentEventRecovery, checkReentrantDocumentRegistrationRollback, checkSharedDocumentEventOwners } from "./canonical-document-event-lifetime.mjs";
 export { checkAuthoredEventTiming } from "./event-timing.mjs";
 export { checkStandardEventCoverage } from "./native-event-coverage.mjs";
+export { ev03NativeListeners } from "./ev03-native-listeners.mjs";

@@ -3,6 +3,7 @@
 import { ordered_projected_object as object, ordered_projected_array as array,
   is_ordered_projected_object } from "../../../core/ordered-projected-value.js";
 import { parse_ordered_json_text as parseExact, emit_ordered_json as emitExact } from "../../../core/exact-data-codec.js";
+import { validate_native_placement } from "../../../internal/native-listener-placement.js";
 import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
 import { read_interaction_timing } from "../../../internal/event-timing.js";
 import { resolve_document_path, validate_document_path } from "../livemap.document.path.js";
@@ -13,8 +14,10 @@ function fixedFields(record, keys) {
   requireValue(record && typeof record === "object" && !Array.isArray(record) &&
     Object.keys(record).length === keys.length && keys.every(k => Object.hasOwn(record, k)), "invalid fields");
 }
-const bools = ["capture", "once", "passive", "preventDefault", "stopPropagation", "stopImmediatePropagation"];
-const listenerFields = ["event", "target", "missingTarget", ...bools];
+// This order also identifies a reviewed browser-local Event binding.
+const listenerFields = ["event", "target", "missingTarget", "capture", "once", "passive",
+  "preventDefault", "stopPropagation", "stopImmediatePropagation"];
+const bools = listenerFields.slice(3).filter(field => field !== "passive");
 // Transport agreement retains envelope order. Registration lifetime uses
 // the normalized semantic fields and retains the order of exact operands.
 export function eventFingerprint(spec) {
@@ -83,7 +86,7 @@ function admit(spec, grant, root, existing) {
     listener.timing = Object.freeze({ ...listener.timing });
   }
   Object.freeze(listener);
-  requireValue(typeof listener.event === "string" && ["window", "element", "document"].includes(listener.target)
+  requireValue(typeof listener.event === "string" && (listener.passive === null || typeof listener.passive === "boolean")
     && ["ignore", "warn", "throw"].includes(listener.missingTarget) && bools.every(k => typeof listener[k] === "boolean"), "listener");
   const subject = { ...spec.subject };
   if (subject.kind === "document") {
@@ -102,6 +105,8 @@ function admit(spec, grant, root, existing) {
     operand = parseExact(spec[field]);
     if (field === "eventArgs") read_event_argument_plan(listener.event, operand);
   }
+  validate_native_placement(listener.target, listener.event, listener.missingTarget, subject.kind === "document",
+    field === "eventArgs" ? operand : undefined);
   const owned = Object.freeze({ ...spec, subject, listener });
   // The trial retains exact operand text plus its parsed carrier when one is present.
   return Object.freeze({ spec: owned, token: freshToken(existing, subject, root), operand });

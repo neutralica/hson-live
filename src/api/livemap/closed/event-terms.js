@@ -5,7 +5,8 @@ import {read_event_argument_plan} from "../../../internal/event-argument-plan.js
 import {read_interaction_timing} from "../../../internal/event-timing.js";
 
 function check(ok, message) { if (!ok) throw new TypeError("Event term: " + message); }
-const targets = ["element", "document", "window"];
+import {NATIVE_LISTENER_TARGETS as targets} from "../../../internal/native-listener-placement.js";
+const legacyLimit = 1152;
 const missing = ["throw", "ignore", "warn"];
 const flags = ["capture","once","passive","preventDefault","stopPropagation","stopImmediatePropagation"];
 const timingKeys = ["kind", "milliseconds"];
@@ -53,10 +54,13 @@ export function encodeEvent(spec, library="page") {
   check(subject.library===library, "wrong library");
   const route=spec.kind==="locus"?0:spec.kind==="browser"?1:-1;
   const placement=targets.indexOf(listener.target), absent=missing.indexOf(listener.missingTarget);
-  check(route>=0 && placement>=0 && absent>=0 && flags.every(k=>typeof listener[k]==="boolean"), "listener fields");
+  check(route>=0 && placement>=0 && absent>=0 && flags.every(k=>typeof listener[k]==="boolean" || k==="passive" && listener[k]===null), "listener fields");
   const bits=flags.reduce((sum,k,b)=>sum+(Number(listener[k])<<b),0);
   const location=subject.kind==="document"?null:subject.path.map(i=>Object.is(i,-0)?"-":i);
-  const term=[spec.id,location,listener.event,((route*3+placement)*3+absent)*64+bits,spec.key];
+  const options=placement<3 && listener.passive!==null
+    ? ((route*3+placement)*3+absent)*64+bits
+    : legacyLimit+((route*targets.length+placement)*3+absent)*128+bits+(listener.passive===null?64:0);
+  const term=[spec.id,location,listener.event,options,spec.key];
   const field=["eventArgs","args","payload"].find(k=>Object.hasOwn(spec,k));
   if(field) {
     check(field==="eventArgs" || field===(route?"args":"payload"), "operand destination");
@@ -85,10 +89,15 @@ export function encodeEvent(spec, library="page") {
 export function decodeEvent(term, library="page") {
   check(Array.isArray(term) && term.length>=5 && term.length<=8, "arity");
   const [id,location,event,options,key,operand,orders,policy]=term;
-  check([id,event,key,library].every(s=>typeof s==="string") && index(options) && options<1152, "header");
-  const fields=Math.floor(options/64), kind=fields>=9?"browser":"locus", target=targets[Math.floor(fields/3)%3];
+  check([id,event,key,library].every(s=>typeof s==="string") && index(options), "header");
+  const extended=options>=legacyLimit, packed=extended?options-legacyLimit:options;
+  const size=extended?targets.length:3, fields=Math.floor(packed/(extended?128:64));
+  const placement=Math.floor(fields/3)%size, target=targets[placement];
+  const defaultPassive=extended && Boolean(packed&64);
+  check(fields<size*6 && (!extended || placement>=3 || defaultPassive) && (!defaultPassive || !(packed&4)), "listener options");
+  const kind=fields>=size*3?"browser":"locus";
   const values={event,target,missingTarget:missing[fields%3],
-    ...Object.fromEntries(flags.map((name,b)=>[name,Boolean((options>>b)&1)]))};
+    ...Object.fromEntries(flags.map((name,b)=>[name,name==="passive" && defaultPassive?null:Boolean((packed>>b)&1)]))};
   const listener=Object.fromEntries(listenerKeys.map(k=>[k,values[k]]));
   if (term.length===8) {
     check(Array.isArray(policy) && (policy.length===2 || (policy.length===3 && policy[2]==="10"))
@@ -97,7 +106,7 @@ export function decodeEvent(term, library="page") {
     read_interaction_timing(timing);
     listener.timing=policy.length===2?timing:restoreOrder(timing,policy[2]);
   }
-  check(location===null ? target!=="element" : Array.isArray(location) && location.every(i=>i==="-"||index(i)), "subject");
+  check(location===null ? target!=="element" && target!=="textTracks" : Array.isArray(location) && location.every(i=>i==="-"||index(i)), "subject");
   const subject=location===null?{library,kind:"document"}:{library,path:location.map(i=>i==="-"?-0:i)};
   const spec={id,subject,listener,kind,key};
   if(term.length>5 && operand!==null) {

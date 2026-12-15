@@ -1,3 +1,4 @@
+import { NATIVE_LISTENER_TARGETS } from "../../internal/native-listener-placement.js";
 import { validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
 import { nominal_hson_schema, type HsonSchema } from "../schema/hson-schema.js";
 import { qualify_builtin_schema } from "../../internal/hson-schema/qualified-definition.js";
@@ -25,10 +26,10 @@ function qualify_interaction_schema(): HsonSchemaFacts {
     } },
     listener: { object: {
       event: "string",
-      target: { union: [{ exact: "element" }, { exact: "document" }, { exact: "window" }] },
+      target: { union: NATIVE_LISTENER_TARGETS.map(exact => ({ exact })) },
       capture: "boolean",
       once: "boolean",
-      passive: "boolean",
+      passive: { union: ["boolean", { exact: null }] },
       missingTarget: { union: [{ exact: "ignore" }, { exact: "warn" }, { exact: "throw" }] },
       preventDefault: "boolean",
       stopPropagation: "boolean",

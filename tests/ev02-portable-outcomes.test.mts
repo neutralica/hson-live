@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Hson, activate_interactions, add_interaction, bind_locus_http, hsonLiveMap, hsonLiveTree, type LiveMap } from "../src/index.ts";
 import { activate_document_interactions_internal, type DispatchHostedEvent } from "../src/api/interactions/interactions.ts";
@@ -16,7 +17,7 @@ import { projected_value_from_hson_node } from "../src/core/projected-value-grap
 import { FakeElement, install_fake_document } from "./helpers/fake-document.mts";
 import { client_projection_map } from "./helpers/client-projection.mts";
 import { create_recovery_test_driver } from "./helpers/replica-driver.mts";
-import type { LiveMapSnapshot } from "../src/types/livemap.types.ts";
+import type { LiveMapCut, LiveMapSnapshot } from "../src/types/livemap.types.ts";
 import type { LocusClientActionResult } from "../src/types/locus.protocol.types.ts";
 
 install_fake_document();
@@ -263,14 +264,14 @@ test("the EV01 canonical interaction schema is lifted only for detached local ca
       entry.name === INTERACTION_RESERVED_LIBRARY_KEY ? { ...entry, schema, schemaDigest } : entry) };
   }
   const map = hsonLiveMap.create({ page: { document: '<button/>' } });
-  map.doc.must("page").listen.event('<hson:event on:click {host:PAST}>');
+  map.doc.must("page").listen.event('<hson:event on:click active {host:PAST}>');
   const snapshot = map.capture();
   const prior = withPriorRegistry(snapshot);
   assert.throws(() => assert_full_hosted_registry(prior.registry.libraries), /required canonical interaction binding/);
   assert.deepEqual(install_libraries_snapshot(prior).map.capture(), snapshot);
   map.restore(prior);
   assert.equal(map.capture().registryDigest, snapshot.registryDigest);
-  map.doc.must("page").listen.event('<hson:event on:click debounce="16" {host:PAST}>');
+  map.doc.must("page").listen.event('<hson:event on:click active debounce="16" {host:PAST}>');
   assert.throws(() => install_libraries_snapshot(withPriorRegistry(map.capture())), /Schema validation failed/);
 
   const definitions = { page: { document: '<button/>', access: "shared" } } as const;
@@ -280,4 +281,19 @@ test("the EV01 canonical interaction schema is lifted only for detached local ca
   const restored = hsonLiveMap.locus.create(definitions, { restore });
   t.after(() => restored.dispose());
   assert.equal(restored.cut().libs.registryDigest, original.cut().libs.registryDigest);
+});
+
+test("the pre-EV03 Boolean passive policies survive detached Library and Locus restoration", t => {
+  // A real cut produced by 4b867e25 from two authored Document wheel listeners.
+  const prior: LiveMapCut = JSON.parse(readFileSync(new URL("./fixtures/ev03-prior-locus-cut.json", import.meta.url), "utf8"));
+  assert.equal(prior.libs.registry.libraries.at(-1)?.schemaDigest, "743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d");
+  assert.throws(() => assert_full_hosted_registry(prior.libs.registry.libraries), /required canonical interaction binding/);
+  const installed = install_libraries_snapshot(prior.libs).map.capture();
+  const expected = prior.libs.libraries.at(-1)?.root;
+  assert.deepEqual(installed.libraries.at(-1)?.root, expected);
+  assert_full_hosted_registry(installed.registry.libraries);
+  const locus = hsonLiveMap.locus.create({ page: { document: "<button/>", access: "shared" } }, { restore: prior });
+  t.after(() => locus.dispose());
+  assert.deepEqual(locus.cut().libs.libraries.at(-1)?.root, expected);
+  assert.equal(locus.cut().libs.registryDigest, installed.registryDigest);
 });

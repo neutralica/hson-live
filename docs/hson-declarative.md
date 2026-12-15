@@ -368,17 +368,36 @@ The canonical subject is explicit and required. It identifies either an element 
 
 The native target identifies the occurrence’s browser-visible origin. It may be a descendant, a different control observed by delegation, or an element exposed after native retargeting.
 
-Listener placement is separate. An element-owned Event normally installs on its element; `document` or `window` changes installation while retaining the element owner. A Document Library-owned Event normally installs on its realized native Document. The two placement flags are mutually exclusive.
+An element-owned Event normally installs on its element. A Document Library-owned Event normally installs on its realized native Document. A bare placement flag changes the native receiver and leaves the HSON subject as the Action owner. A declaration can contain one placement flag.
+
+| Placement | Native receiver | Compatible selectors |
+|---|---|---|
+| `document`, `window` | The subject’s owning Document or Window | Existing qualified Event profiles |
+| `viewport` | The owning Window’s VisualViewport | `on:viewport:resize`, `on:viewport:scroll`, `on:viewport:scroll:end` |
+| `fonts` | The owning Document’s FontFaceSet | `on:fonts:loading`, `on:fonts:loading:done`, `on:fonts:loading:error` |
+| `orientation` | The owning screen’s ScreenOrientation | `on:orientation:change` |
+| `textTracks` | The media element’s TextTrackList | `on:text:track:change`, `on:text:track:add`, `on:text:track:remove` |
+
+The related targets require successful native resolution. `textTracks` requires a realized audio or video subject. A continuing installation depends on the same native receiver as well as the same HSON subject and descriptor. Related-target scalar reads use the family’s `currentTarget`, for example `^{fonts.currentTarget.status}`, `^{orientation.currentTarget.angle}` and `^{textTracks.currentTarget.length}`.
+
+```hson
+<hson:event on:viewport:resize viewport
+  :width:num=^{viewport.currentTarget.width}
+  {local:LAYOUT}
+>
+```
+
+Without the bare flag, `on:viewport:resize` continues to listen for Window resize and supports `^{viewport.currentTarget.innerWidth}`.
 
 Local Action contexts receive the applicable HSON subject. An immediate native invocation also receives its Event. A delayed invocation or an outcome receives only the subject. Document-owned local invocations identify their Library explicitly. Direct Action triggers use their existing registry context.
 
 ### 7.4 Native controls and lifetime
 
-Implemented bare flags are `once`, `capture`, `passive`, `preventDefault`, `stopProp`, `stopImmediateProp`, `document`, and `window`. They configure existing native behavior rather than HSON-specific event redistribution.
+Listener controls include `once`, `capture`, `passive`, `active`, `preventDefault`, `stopProp` and `stopImmediateProp`. `passive` supplies the native option true. `active` supplies false. The flags are mutually exclusive. Omission delegates to the browser’s default. Use `active` in existing source that relies on explicit non-passive behavior, including applicable root-level wheel or touch listeners that call `preventDefault`. Native cancellation additionally requires a cancelable occurrence. Existing canonical Boolean values retain their native meanings.
 
 Native controls run at their established synchronous dispatch point. Hosted completion does not reverse cancellation. A native `once` registration is consumed by delivery, not successful Action settlement. Reversible detach is not terminal destruction, and listener disposal does not retract an already-running Action.
 
-Structurally ambiguous placement rejects. Valid but ineffective native combinations, such as passive cancellation, are not prohibited by an additional design-policy validator. Optional warnings require appropriate user control; they are not a second admission rule.
+Ambiguous placement rejects. A passive listener’s request to prevent the default has no effect in the browser.
 
 ### 7.5 Timing attributes
 

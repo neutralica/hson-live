@@ -187,8 +187,9 @@ export class EventAuthoringObserver {
       || header.raw.startsWith("on:")));
     const selectors = this.headers.filter(header => !header.outcome
       && (header.valued ? header.raw === "on" : header.raw.startsWith("on:")));
-    const family = selectors.length === 1
+    const selectedFamily = selectors.length === 1
       ? selectors[0]!.valued ? "custom" : authored_event_selector(selectors[0]!.raw)?.family : undefined;
+    const family = selectedFamily === "viewport" && flags.some(flag => flag.raw === "viewport") ? "visual-viewport" : selectedFamily;
     const flagHeaders = new Set([...flags, ...selectors]);
     const arguments_ = this.headers.filter(header => !header.outcome && !header.local && header.argument !== undefined && !flagHeaders.has(header)
       && (header.valued || event_destination_domain(header.raw) === undefined));

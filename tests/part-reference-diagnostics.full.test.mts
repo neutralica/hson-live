@@ -1966,7 +1966,8 @@ check('Event listener options complete as bare flags and diagnose structural err
   const cache = new HsonEditorCompletionCache(ts);
   const call = (header: string) => imports + 'maps.create({page:{document:"<main/>",events:{go:'
     + JSON.stringify(`<hson:event on:click ${header} {local:go}>`) + '}}});';
-  const flags = ['once', 'capture', 'passive', 'preventDefault', 'stopProp', 'stopImmediateProp', 'document', 'window'];
+  const clickFlags = ['once', 'capture', 'passive', 'active', 'preventDefault', 'stopProp', 'stopImmediateProp', 'document', 'window'];
+  const flags = [...clickFlags, 'viewport', 'fonts', 'orientation', 'textTracks'];
   const edits = (text: string) => {
     const offset = text.indexOf('|'), source = text.replace('|', '');
     const { program } = inspect(source);
@@ -1982,11 +1983,15 @@ check('Event listener options complete as bare flags and diagnose structural err
   const timing = (header: string) => edits(call(header))
     .filter(({ candidate }) => candidate.label === 'debounce' || candidate.label === 'throttle')
     .map(({ candidate }) => candidate.insertText);
-  assert.deepEqual(complete(call('|')).map(entry => entry[0]), flags);
+  assert.deepEqual(complete(call('|')).map(entry => entry[0]), clickFlags);
+  assert.deepEqual(complete(call('view|').replace('on:click', 'on:viewport:resize')), [['viewport', 'view']]);
+  assert.deepEqual(complete(call('font|').replace('on:click', 'on:fonts:loading:done')), [['fonts', 'font']]);
+  assert.deepEqual(complete(call('ori|').replace('on:click', 'on:orientation:change')), [['orientation', 'ori']]);
+  assert.deepEqual(complete(call('textT|').replace('on:click', 'on:text:track:add')), [['textTracks', 'textT']]);
   assert.deepEqual(timing('|'), [String.raw`debounce=\"250\"`, String.raw`throttle=\"16\"`]);
   assert.deepEqual(timing('debounce="250" |'), []);
   assert.deepEqual(complete(call('cap|ture')), [['capture', 'capture']]);
-  assert.deepEqual(complete(call('passive | document')).map(entry => entry[0]), flags.filter(flag => !['passive', 'document', 'window'].includes(flag)));
+  assert.deepEqual(complete(call('passive | document')).map(entry => entry[0]), clickFlags.filter(flag => !['passive', 'active', 'document', 'window'].includes(flag)));
   assert.deepEqual(complete(call('doc| window')), []);
   assert.deepEqual(complete(call('window doc|')), []);
   assert.deepEqual(complete(call('capture cap|')), []);
@@ -2007,6 +2012,7 @@ check('Event listener options complete as bare flags and diagnose structural err
     for (const [header, range, message] of [
       ['document window', 'window', /Ambiguous listener target/], ['window document', 'document', /Ambiguous listener target/],
       ['capture capture', 'capture', /Duplicate authored event header/],
+      ['passive active', 'active', /mutually exclusive/],
       ['passive="true"', 'passive', /Invalid Event argument/], ['stopImmediatePropagation', 'stopImmediatePropagation', /Unsupported authored event header/],
       ['element', 'element', /Unsupported authored event header/], ['capture:true', 'capture:true', /Unsupported authored event header/],
     ] as const) {

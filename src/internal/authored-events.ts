@@ -13,6 +13,7 @@ import { decode_part_string_sigils } from "./part-scalar-source.js";
 import type { Primitive } from "../core/types.js";
 import { event_alias_lookup, event_native_alias, event_local_lookup, event_local_path_possible, event_native_accepts_qualifier, is_event_argument_value, native_event_operation, native_event_paths, native_event_scalar_qualifier, read_event_local_value, read_event_path,
   native_event_root, type DeferredEventArgument, type EventArgumentField, type EventArgumentQualifier, type EventProjectionSlot, type EventLocalLookup, type EventNativeAlias, type NativeEventFamily, type NativeEventOperand } from "./event-argument-plan.js";
+import { is_native_listener_target, is_related_listener_target, validate_native_placement } from "./native-listener-placement.js";
 import { native_default_target, native_origin_rule } from "./native-event-profiles.js";
 import { event_outcome_root } from "./event-outcomes.js";
 import { scan_native_event_operation } from "./event-operation-source.js";
@@ -92,15 +93,22 @@ function read_event(source: string, operation: string, allowInformational: boole
   let eventPosition: Position | undefined;
   let event: string | undefined;
   let placement: Position | undefined;
+  let target: InteractionListener["target"] | undefined;
+  let passive: Position | undefined;
   const fail = (message: string, position: Position, first?: Position): never =>
     _throw_transform_err(message, operation, undefined, undefined, {
       code: "HSON_EVENT_DECLARATION_INVALID", stage: "source-admission", source: event_source_position(position),
       ...(first === undefined ? {} : { related: [{ role: "first-declaration", source: event_source_position(first) }] }),
     });
   for (const [flag, position] of flags) {
-    if (flag === "document" || flag === "window") {
-      if (placement !== undefined) fail("Ambiguous listener target: document and window are mutually exclusive.", position, placement);
+    if (flag !== "element" && is_native_listener_target(flag)) {
+      if (placement !== undefined) fail("Ambiguous listener target. Native placement flags are mutually exclusive.", position, placement);
       placement = position;
+      target = flag;
+    }
+    if (flag === "passive" || flag === "active") {
+      if (passive !== undefined) fail("Passive and active listener flags are mutually exclusive.", position, passive);
+      passive = position;
     }
     if (AUTHORED_EVENT_FLAGS.has(flag)) continue;
     if (eventPosition !== undefined) fail("An authored event requires exactly one on: selector.", position, eventPosition);
@@ -131,10 +139,14 @@ function read_event(source: string, operation: string, allowInformational: boole
   if (event === undefined || action === undefined && !allowInformational) {
     return fail("An authored event requires an Event selector and one braced {host:KEY} or {local:KEY} Action reference.", args[0]?.header ?? start);
   }
-  const listener: InteractionListener = { ...DOCUMENT_CLICK_LISTENER, event,
-    target: flags.has("document") ? "document" : flags.has("window") ? "window"
-      : (family === undefined ? undefined : native_default_target(family)) ?? "element",
-    once: flags.has("once"), capture: flags.has("capture"), passive: flags.has("passive"),
+  if (family === "viewport" && target === "viewport") family = "visual-viewport";
+  target ??= (family === undefined ? undefined : native_default_target(family)) ?? "element";
+  const missingTarget = is_related_listener_target(target) ? "throw" : DOCUMENT_CLICK_LISTENER.missingTarget;
+  try { validate_native_placement(target, event, missingTarget, false, family === undefined ? undefined : [[family]]); }
+  catch (cause) { return fail(cause instanceof Error ? cause.message : String(cause), placement ?? eventPosition ?? start); }
+  const listener: InteractionListener = { ...DOCUMENT_CLICK_LISTENER, event, target, missingTarget,
+    once: flags.has("once"), capture: flags.has("capture"),
+    passive: flags.has("passive") ? true : flags.has("active") ? false : null,
     preventDefault: flags.has("preventDefault"), stopPropagation: flags.has("stopProp"),
     stopImmediatePropagation: flags.has("stopImmediateProp"), ...(timing === undefined ? {} : { timing }) };
   const environment = family === undefined ? {} : { family };

@@ -26,7 +26,7 @@ The 4 MiB exact-value bound applies to the whole prospective interaction root at
 
 A server-side Locus cut includes the fixed interaction binding and the accepted Descriptors for selected Documents. Restoration validates the Descriptors with the saved Document state and supplied definitions. It preserves their order, IDs, subjects and exact Data and installs the result in a fresh authority.
 
-The reserved slot and registry use the same structural Schema, including Document subjects and `eventArgs`. Its definition digest is `6d15e9fb38135f5a93c15e628ab2da75380a22771f45da6d24d02dbceb172438`. Admission and recovery also enforce exact subject alternatives and the cross-field rules below.
+The reserved slot and registry use the same structural Schema, including Document subjects and `eventArgs`. Its definition digest is `3047902d3be9a1e26f8b2e337da167dd3a60b118fb958bd962ad03a6abdcb079`. Qualified detached captures from the previous Boolean-only schema lift to the current registry while preserving the listener values. Admission and recovery also enforce exact subject alternatives and the cross-field rules below.
 
 ```hson
 <hson:schema:data <object <'descriptors' <array <union [<object <
@@ -38,10 +38,10 @@ The reserved slot and registry use the same structural Schema, including Documen
           >>
           'listener' <object <
             'event' <string>
-            'target' <union [<exact "element">, <exact "document">, <exact "window">]>
+            'target' <union [<exact "element">, <exact "document">, <exact "window">, <exact "viewport">, <exact "fonts">, <exact "orientation">, <exact "textTracks">]>
             'capture' <boolean>
             'once' <boolean>
-            'passive' <boolean>
+            'passive' <union [<boolean>, <exact null>]>
             'missingTarget' <union [<exact "ignore">, <exact "warn">, <exact "throw">]>
             'preventDefault' <boolean>
             'stopPropagation' <boolean>
@@ -60,10 +60,10 @@ The reserved slot and registry use the same structural Schema, including Documen
           >>
           'listener' <object <
             'event' <string>
-            'target' <union [<exact "element">, <exact "document">, <exact "window">]>
+            'target' <union [<exact "element">, <exact "document">, <exact "window">, <exact "viewport">, <exact "fonts">, <exact "orientation">, <exact "textTracks">]>
             'capture' <boolean>
             'once' <boolean>
-            'passive' <boolean>
+            'passive' <union [<boolean>, <exact null>]>
             'missingTarget' <union [<exact "ignore">, <exact "warn">, <exact "throw">]>
             'preventDefault' <boolean>
             'stopPropagation' <boolean>
@@ -261,7 +261,7 @@ The supplied dispatcher provides hosted transport. Locus remains the configured 
 
 ## Listener realization
 
-`InteractionListener` is the normalized portable form of current `LiveTree.listen` semantics: event, element/document/window target, capture, once, passive, missing-target policy, prevent-default, propagation stop, and immediate-propagation stop. Activation uses the shared LiveTree listener installer and lifecycle registry. Canonical intent needs no browser realization.
+`InteractionListener` is the normalized portable form of current `LiveTree.listen` semantics: event, native target, capture, once, passive, missing-target policy, prevent-default, propagation stop, and immediate-propagation stop. Authored omission lowers to a required null passive field and omits the native option. Boolean fields retain explicit native true and false semantics. Related targets require their matching Event argument profile and the required target policy. Selective economical receivers require the reviewed `native-placement` capability to admit those profiles. Activation uses the shared LiveTree listener installer and lifecycle registry. Canonical intent needs no browser realization.
 
 An active Library realization also supports managed native callbacks: `page.listen.onKeyDown(handler)`, `page.listen.window.onKeyDown(handler)`, generic `.on(...)`, `.onCustom(...)`, `.onCustomDetail(...)`, and the current LiveTree convenience methods and fluent options. These return subscriptions with `.off()`. Targets come from that realization's owning Document and `defaultView`, including iframe realms. Echo-projected handles expose these callbacks without canonical `.event`, `.local`, or `.host` authoring; read and staged handles expose no runtime listener builder.
 

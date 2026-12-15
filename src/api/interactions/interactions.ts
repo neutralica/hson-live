@@ -24,6 +24,7 @@ import {
 } from "../data/hson-data.js";
 import { emit_ordered_json } from "../../core/exact-data-codec.js";
 import { event_argument_origin, extract_event_arguments, read_event_argument_plan } from "../../internal/event-argument-plan.js";
+import { is_native_listener_target, is_related_listener_target } from "../../internal/native-listener-placement.js";
 import { DOCUMENT_OCCURRENCE_KEY } from "../../internal/document-occurrences.js";
 import { observe_event_invocation, type EventOutcomeScope } from "../../internal/event-outcomes.js";
 import { event_outcome_arguments, read_event_outcomes, type EventOutcomePlan } from "../../internal/event-outcome-plan.js";
@@ -278,7 +279,7 @@ function activate_event_bindings(
           let target: EventTarget | undefined;
           try {
             subject = descriptor === undefined ? undefined : activation.resolveSubject(descriptor);
-            if (descriptor !== undefined && subject !== undefined && (consequenceDriven || is_document_listener_binding(subject))) {
+            if (descriptor !== undefined && subject !== undefined && (consequenceDriven || is_document_listener_binding(subject) || is_related_listener_target(descriptor.listener.target))) {
               target = resolve_livetree_listener_targets_internal(subject, descriptor.listener.target)[0];
             }
           }
@@ -292,7 +293,7 @@ function activate_event_bindings(
             || isInformational(descriptor) && occurrence(descriptor) === undefined
             || registration_owner(subject) !== record.owner
             || (bindingChanged && !record.state.consumed)
-            || ((consequenceDriven || is_document_listener_binding(subject)) && target !== record.target) || fingerprint !== record.fingerprint) {
+            || ((consequenceDriven || is_document_listener_binding(subject) || is_related_listener_target(descriptor.listener.target)) && target !== record.target) || fingerprint !== record.fingerprint) {
             record.sub.off();
             records.delete(id);
           }
@@ -406,6 +407,7 @@ function activate_event_bindings(
           let materialized = false;
           const fingerprint = descriptor_fingerprint(descriptor);
           let targetAtStart: EventTarget | undefined;
+          let installedTarget: EventTarget | undefined;
           const isolateRefusal = initializing && reportDefault !== undefined;
           let incompleteRollback = false;
           try {
@@ -528,6 +530,7 @@ function activate_event_bindings(
             const sub = install_livetree_listener(subject, listener, handler, {
               owningListeners,
               matchesOccurrence: event_argument_origin(plan),
+              onInstalledTarget: target => { installedTarget = target; },
               isCurrent: () => !state.retired && isCurrent(),
               onNativeOnce: () => { state.consumed = true; },
               onRollbackIncomplete: () => { incompleteRollback = true; },
@@ -538,7 +541,7 @@ function activate_event_bindings(
             let target: EventTarget | undefined;
             try {
               if (isCurrent() && (!is_document_listener_binding(subject) || activation.documentBinding === subject)) {
-                target = resolve_livetree_listener_targets_internal(subject, descriptor.listener.target)[0];
+                target = installedTarget;
               }
             } catch (cause) {
               try { sub.off(); } catch { incompleteRollback = true; /* Keep native rollback reachable through the activation. */ }
@@ -812,7 +815,7 @@ function read_listener(value: OrderedProjectedObject): InteractionListener {
     target: require_listener_target(member(value, "target")),
     capture: require_boolean(member(value, "capture")),
     once: require_boolean(member(value, "once")),
-    passive: require_boolean(member(value, "passive")),
+    passive: member(value, "passive") === null ? null : require_boolean(member(value, "passive")),
     missingTarget: require_missing_policy(member(value, "missingTarget")),
     preventDefault: require_boolean(member(value, "preventDefault")),
     stopPropagation: require_boolean(member(value, "stopPropagation")),
@@ -838,7 +841,7 @@ function require_boolean(value: OrderedProjectedValue | undefined): boolean {
 }
 
 function require_listener_target(value: OrderedProjectedValue | undefined): InteractionListener["target"] {
-  if (value === "element" || value === "document" || value === "window") return value;
+  if (is_native_listener_target(value)) return value;
   throw new Error("Canonical interaction listener target is malformed.");
 }
 
@@ -868,7 +871,7 @@ function descriptor_fingerprint(descriptor: RuntimeDescriptor): string {
   // read_descriptor fixes listener field order. Its Data carriers are already
   // admitted; fingerprinting must not repeat public admission or plan decoding.
   fields.push(["listener", ordered_projected_object(Object.entries(descriptor.listener).map(([name, value]) =>
-    [name, typeof value === "object" ? ordered_projected_object(Object.entries(value)) : value]))],
+    [name, value !== null && typeof value === "object" ? ordered_projected_object(Object.entries(value)) : value]))],
     ["kind", descriptor.kind], ["key", descriptor.key]);
   const input = descriptor.kind === "browser" ? descriptor.args : descriptor.payload;
   if (input !== undefined) fields.push([descriptor.kind === "browser" ? "args" : "payload", hson_data_value(input)]);

@@ -15,6 +15,7 @@
       continue_hosted_document,
       checkAuthoredEventTiming,
       checkStandardEventCoverage,
+      ev03NativeListeners,
       checkDocumentEventLifetimes,
       checkDocumentEventRecovery,
       checkReentrantDocumentRegistrationRollback,
@@ -126,6 +127,7 @@
       await checkPointerEvents();
       await checkNativeEventVocabulary();
       await checkStandardEventCoverage({ graft });
+      await ev03NativeListeners();
       await checkCssClickAndCustomEvents();
       await checkNativeFormEvents();
       await checkNativeSubmissionEvents();

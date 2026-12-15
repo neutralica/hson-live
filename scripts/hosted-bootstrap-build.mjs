@@ -109,6 +109,17 @@ function extraction_profile(capabilities) {
   return {
     name: "hosted-event-extraction",
     setup(builder) {
+      if (!capabilities.includes("native-placement")) {
+        builder.onLoad({ filter: /\/native-event-profiles\.js$/ }, async ({ path }) => {
+          const source = await readFile(path, "utf8");
+          const profiles = /\/\* native-placement:start \*\/[\s\S]*?\/\* native-placement:end \*\//gu;
+          const contents = source.replace(profiles, "");
+          if ([...source.matchAll(profiles)].length !== 3 || contents.includes("/* native-placement:")) {
+            throw new Error("Unmatched hosted native placement profile specialization.");
+          }
+          return { contents, loader: "js" };
+        });
+      }
       builder.onLoad({filter: /\/native-event-structured\.js$/}, async ({path}) => {
         const source = await readFile(path, "utf8");
         const tree = ts.createSourceFile(path, source, ts.ScriptTarget.ESNext, false, ts.ScriptKind.JS);
@@ -174,7 +185,8 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
   }
   const asset = await build({ bundle: true, format: "esm", platform: "browser", target: "es2022",
     plugins,
-    ...(extraction !== undefined && {define: {__HSON_LINKED_EVENT_EXTRACTION__: JSON.stringify(extraction.join(","))}}),
+    ...(extraction !== undefined && {define: {__HSON_LINKED_EVENT_EXTRACTION__: JSON.stringify(extraction.join(",")),
+      __HSON_LINKED_NATIVE_PLACEMENT__: JSON.stringify(extraction.includes("native-placement"))}}),
     ...(configured && {logLevel: "silent"}),
     minify: true, write: false, metafile: true, legalComments: "none",
     ...(footer !== undefined && {footer}),

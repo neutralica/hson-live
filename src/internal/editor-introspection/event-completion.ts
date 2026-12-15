@@ -1,3 +1,4 @@
+import { is_native_listener_target, native_placement_family } from "../native-listener-placement.js";
 import { native_alias_paths, native_relationship_paths } from "../native-event-structured.js";
 import { authored_event_completion_checkpoint } from "../hson-declarative.js";
 import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG } from "../../core/authored-event-names.js";
@@ -180,8 +181,12 @@ export function complete_authored_event(source: string, cursor: number, context 
           }
         }
         for (const [name, detail] of AUTHORED_EVENT_FLAGS) {
-          if (name.startsWith(prefix) && !hasFlag(name) && !(name === "document" && hasFlag("window"))
-            && !(name === "window" && hasFlag("document"))) header(name, name, detail);
+          if (is_native_listener_target(name) && others.some(flag => is_native_listener_target(flag.raw))) continue;
+          const placedFamily = native_placement_family(name);
+          if (placedFamily !== undefined && observation.family !== undefined && observation.family !== placedFamily
+            && !(name === "viewport" && observation.family === "viewport")) continue;
+          if (name === "active" && hasFlag("passive") || name === "passive" && hasFlag("active")) continue;
+          if (name.startsWith(prefix) && !hasFlag(name)) header(name, name, detail);
         }
         if (!observation.timing.some(existing => existing !== item)) {
           if ("debounce".startsWith(prefix)) header("debounce", 'debounce="250"', "Trailing debounce in milliseconds", 10);

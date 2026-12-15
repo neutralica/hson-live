@@ -855,13 +855,16 @@ export function own_libraries_snapshot(input: LiveMapSnapshot, scoped = false): 
   return freeze_owned_commit_description(candidate);
 }
 
-const EV01_INTERACTION_SCHEMA_DIGEST = "6d15e9fb38135f5a93c15e628ab2da75380a22771f45da6d24d02dbceb172438";
+const DETACHED_INTERACTION_SCHEMA_DIGESTS = new Set([
+  "6d15e9fb38135f5a93c15e628ab2da75380a22771f45da6d24d02dbceb172438", // Before Event outcomes
+  "743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d", // Before native placement and passive defaults
+]);
 
-/** Lift exactly the previous reserved schema when restoring an owned detached Library capture. @internal */
+/** Lift known previous reserved schemas when restoring an owned detached Library capture. @internal */
 export function migrate_detached_interaction_schema(snapshot: LiveMapSnapshot): LiveMapSnapshot {
   const system = snapshot.registry.libraries.at(-1);
   if (system?.name !== INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME || system.scope !== "hson-internal"
-    || system.schemaDigest !== EV01_INTERACTION_SCHEMA_DIGEST) return snapshot;
+    || !DETACHED_INTERACTION_SCHEMA_DIGESTS.has(system.schemaDigest)) return snapshot;
   const library = snapshot.libraries.at(-1);
   const problem = "Detached capture has an invalid prior canonical interaction binding.";
   if (library === undefined || system.mode !== "data-object" || library.name !== system.name || library.mode !== system.mode

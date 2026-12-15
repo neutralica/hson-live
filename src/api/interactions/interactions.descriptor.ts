@@ -4,7 +4,7 @@ import { admit_data_input, hson_data_from_value, hson_data_value, type HsonDataV
 import type { BrowserInteractionDescriptor, InteractionDescriptor, InteractionListener, InteractionSubject, LocusInteractionDescriptor } from "../../types/interaction.descriptor.types.js";
 import type { DocumentCompositionInteraction } from "../livemap/livemap.document.composition.js";
 import { encode_event_outcomes, read_event_outcomes } from "../../internal/event-outcome-plan.js";
-import { encode_event_argument_plan, read_event_argument_plan } from "../../internal/event-argument-plan.js";
+import { encode_event_argument_plan, validate_descriptor_event_plan } from "../../internal/event-argument-plan.js";
 import { read_interaction_timing } from "../../internal/event-timing.js";
 
 export function new_interaction_id(): string {
@@ -89,7 +89,6 @@ export function descriptor_to_value(descriptor: InteractionDescriptor): OrderedP
   if (record.eventArgs !== undefined) {
     if (input !== undefined) throw new TypeError("A canonical event argument plan cannot accompany resolved args or payload.");
     const plan = hson_data_value(admit_data_input(record.eventArgs));
-    read_event_argument_plan(listener.event, plan);
     fields.push(["eventArgs", plan]);
   }
   if (record.eventOutcomes !== undefined) {
@@ -97,7 +96,9 @@ export function descriptor_to_value(descriptor: InteractionDescriptor): OrderedP
     read_event_outcomes(plan, descriptor.kind);
     fields.push(["eventOutcomes", plan]);
   }
-  return ordered_projected_object(fields);
+  const owned = ordered_projected_object(fields);
+  validate_descriptor_event_plan(owned);
+  return owned;
 }
 
 function exact_record(input: unknown, keys: readonly string[], label: string, optionalKeys: readonly string[] = []): Record<string, unknown> {

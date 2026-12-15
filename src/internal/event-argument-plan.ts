@@ -1,3 +1,4 @@
+import { is_related_placement_family, validate_native_placement } from "./native-listener-placement.js";
 import { require_event_extraction, type EventExtractionCapability } from "./event-extraction-capability.js";
 import { check_data_construction, construct_data } from "./data-construction.js";
 import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
@@ -238,11 +239,14 @@ export function read_event_argument_plan(event: unknown, value: OrderedProjected
   for (const entry of value) {
     const binding = Array.isArray(entry) && entry.length === 2 && entry[0] === "@bind";
     const field = binding ? entry[1] : entry;
-    if (!binding && fields.length === 0 && Array.isArray(field) && field.length === 1
-      && is_native_event_family(field[0]) && supports_native_event(field[0], event) && native_origin_rule(field[0])) {
-      planFamily = field[0];
-      fields.push([planFamily]);
-      continue;
+    if (!binding && fields.length === 0 && Array.isArray(field) && field.length === 1) {
+      const family = field[0];
+      if (is_related_placement_family(family)) require_event_extraction("native-placement", approved);
+      if (is_native_event_family(family) && supports_native_event(family, event) && native_origin_rule(family)) {
+        planFamily = family;
+        fields.push([planFamily]);
+        continue;
+      }
     }
     if (!Array.isArray(field)) throw new TypeError("Invalid canonical event argument plan field.");
     if (!binding && field[0] === "@native") {
@@ -297,13 +301,19 @@ export function read_event_argument_plan(event: unknown, value: OrderedProjected
 export function validate_descriptor_event_plan(value: OrderedProjectedValue): void {
   if (!is_ordered_projected_object(value)) throw new TypeError("Canonical interaction descriptor is malformed.");
   const plan = value.entries.find(([name]) => name === "eventArgs")?.[1];
-  if (plan === undefined) return;
-  if (value.entries.some(([name]) => name === "args" || name === "payload")) {
+  if (plan !== undefined && value.entries.some(([name]) => name === "args" || name === "payload")) {
     throw new TypeError("A canonical event argument plan cannot accompany resolved args or payload.");
   }
   const listener = value.entries.find(([name]) => name === "listener")?.[1];
-  const event = is_ordered_projected_object(listener) ? listener.entries.find(([name]) => name === "event")?.[1] : undefined;
-  read_event_argument_plan(event, plan);
+  const subject = value.entries.find(([name]) => name === "subject")?.[1];
+  if (!is_ordered_projected_object(listener) || !is_ordered_projected_object(subject)) {
+    throw new TypeError("Canonical interaction subject or listener is malformed.");
+  }
+  const option = (key: string) => listener.entries.find(([name]) => name === key)?.[1];
+  const event = option("event");
+  validate_native_placement(option("target"), event, option("missingTarget"),
+    subject.entries.some(([name, value]) => name === "kind" && value === "document"), plan);
+  if (plan !== undefined) read_event_argument_plan(event, plan);
 }
 
 export function read_event_local_value(value: OrderedProjectedValue | undefined, path: NativeEventPath,

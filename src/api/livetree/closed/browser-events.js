@@ -1,3 +1,4 @@
+import { is_related_listener_target, resolve_related_listener_target } from "../../../internal/native-listener-placement.js";
 import { eventFingerprint } from "../../livemap/closed/events-core.js";
 import {read_event_argument_plan,extract_event_arguments,event_argument_origin} from "../../../internal/event-argument-plan.js";
 import {encode_hson_data_internal} from "../../data/hson-data-state.js";
@@ -34,17 +35,21 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
     if (failures.length) throw new AggregateError(failures, "Listener withdrawal did not finish.");
   }
   function reconcile(events,fence) {
-    active=false;
     const desired=[];
     for(const rec of events.records){
       const {spec}=rec;
       const subject=spec.subject.kind==="document"?document:native.at(spec.subject.path);
       if(!rec.token||!subject || (spec.subject.kind!=="document" && subject.nodeType!==1)){
+        if (is_related_listener_target(spec.listener.target)) throw new Error("Required native Event subject is unavailable.");
         if(spec.listener.missingTarget!=="ignore")report("Event subject unavailable");continue;
       }
-      const target=spec.listener.target==="window"?window:spec.listener.target==="document"?document:subject;
+      const placement=spec.listener.target;
+      const target=placement==="window"?window:placement==="document"?document:placement==="element"?subject
+        : resolve_related_listener_target(placement, document, subject === document ? undefined : subject);
+      if (!target) throw new Error("Required native Event placement is unavailable: " + placement);
       desired.push({rec,subject,target,fingerprint:eventFingerprint(spec)});
     }
+    active=false;
     const retain=new Set();
     // Native listeners of one event type and capture phase run in insertion
     // order. Consumed once records survive coordinate movement and reordering.
@@ -75,7 +80,9 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
       const mayDispatch = () => active && r.live && !r.consumed && canInvoke()/* browser-local:start */ && (spec.kind !== "browser" || browserLocal?.ready())/* browser-local:end */;
       const hasCurrentSubject = () => {
         const current = r.rec.spec.subject;
-        return current.kind === "document" || native.at(current.path) === subject;
+        return (current.kind === "document" || native.at(current.path) === subject)
+          && (!is_related_listener_target(l.target)
+            || resolve_related_listener_target(l.target, document, subject === document ? undefined : subject) === target);
       };
       const finishDispatch = () => {
         dispatching = false;
@@ -133,7 +140,7 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
 
       installed.push(r);
       try {
-        target.addEventListener(l.event,r.callback,{capture:l.capture,passive:l.passive});
+        target.addEventListener(l.event,r.callback,{capture:l.capture,...(l.passive===null?{}:{passive:l.passive})});
       } catch (cause) {
         try { remove(r); }
         catch (cleanup) { throw new AggregateError([cause, cleanup], "Listener installation rollback failed."); }

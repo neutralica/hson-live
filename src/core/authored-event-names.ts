@@ -9,11 +9,16 @@ export const AUTHORED_EVENT_FLAGS: ReadonlyMap<string, string> = new Map([
   ["once", "Remove the native listener after its first occurrence"],
   ["capture", "Listen during the native capture phase"],
   ["passive", "Register a passive native listener"],
+  ["active", "Register an explicitly non-passive native listener"],
   ["preventDefault", "Attempt native default cancellation during dispatch"],
   ["stopProp", "Stop native propagation"],
   ["stopImmediateProp", "Stop native immediate propagation"],
   ["document", "Listen on the subject's owning Document"],
   ["window", "Listen on the subject's owning Window"],
+  ["viewport", "Listen on the owning Window's VisualViewport"],
+  ["fonts", "Listen on the owning Document's FontFaceSet"],
+  ["orientation", "Listen on the owning screen's ScreenOrientation"],
+  ["textTracks", "Listen on the media subject's TextTrackList"],
 ]);
 
 export function is_event_attachment_attribute(name: string): boolean {

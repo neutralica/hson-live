@@ -1,4 +1,4 @@
-export const EVENT_EXTRACTION_CAPABILITIES = ["structured", "modifier", "transfer", "alias"] as const;
+export const EVENT_EXTRACTION_CAPABILITIES = ["structured", "modifier", "transfer", "alias", "native-placement"] as const;
 export type EventExtractionCapability = typeof EVENT_EXTRACTION_CAPABILITIES[number];
 
 // A qualified deployment binds this constant into its immutable browser asset.
@@ -9,7 +9,9 @@ const linked = typeof __HSON_LINKED_EVENT_EXTRACTION__ === "undefined"
 export class EventExtractionCapabilityError extends TypeError {
   readonly code = "HSON_EVENT_EXTRACTION_CAPABILITY_UNAVAILABLE";
   constructor(readonly capability: EventExtractionCapability) {
-    super(`The receiving generation lacks the ${capability} Event extraction capability.`);
+    super(capability === "native-placement"
+      ? "The receiving generation lacks the native-placement Event capability."
+      : `The receiving generation lacks the ${capability} Event extraction capability.`);
   }
 }
 export function require_event_extraction(capability: EventExtractionCapability, approved?: readonly EventExtractionCapability[]) {
