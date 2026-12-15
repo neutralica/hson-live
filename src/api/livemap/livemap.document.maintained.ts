@@ -199,7 +199,7 @@ type ReadPartSource = (collection: string, member: string) => DocumentCompositio
 export type MaintainedDocumentRegion = Readonly<{
   owner: string;
   recipe: DocumentRegionRecipe;
-  companions: string;
+  companions: RegionCompanions;
   optionalLeaves?: DocumentRegionRecipe["optionalLeaves"];
   omittedSelection?: true;
 }>;
@@ -214,11 +214,18 @@ function region_output(composition: DocumentComposition): HsonNode {
   return output;
 }
 
-function region_companions(composition: DocumentComposition): string {
-  return JSON.stringify([composition.scoped, composition.styles, composition.selections, composition.interactions.map(({ data, eventArgs, outcomes, ...descriptor }) =>
-    [descriptor, data === undefined ? undefined : emit_ordered_json(data),
+type RegionCompanions = Readonly<{ sites: string; captures: string }>;
+
+function region_companions(composition: DocumentComposition): RegionCompanions {
+  const sites = [], captures = [];
+  for (const { data, eventArgs, outcomes, ...descriptor } of composition.interactions) {
+    sites.push(descriptor);
+    captures.push([data === undefined ? undefined : emit_ordered_json(data),
       eventArgs === undefined ? undefined : emit_ordered_json(encode_event_argument_plan(eventArgs)),
-      outcomes.length === 0 ? undefined : emit_ordered_json(encode_event_outcomes(outcomes))])]);
+      outcomes.length === 0 ? undefined : emit_ordered_json(encode_event_outcomes(outcomes))]);
+  }
+  return { sites: JSON.stringify([composition.scoped, composition.styles, composition.selections, sites]),
+    captures: JSON.stringify(captures) };
 }
 
 /* browser-maintained:start */
@@ -359,7 +366,8 @@ function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
 
 export function prepare_maintained_region(region: MaintainedDocumentRegion, root: HsonNode,
   overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue, stableInputs = false, observeIterator?: (execution: IteratorExecution, actual: HsonNode, expected: HsonNode) => void):
-  Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operations: readonly LiveMapGraphOp[]; retained?: MaintainedDocumentRegion }> {
+  Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operations: readonly LiveMapGraphOp[];
+    retained?: MaintainedDocumentRegion; capturesOnly?: true }> {
   const path = overlay.pathForQuid(region.owner);
   const actual = path === undefined ? undefined : resolve_document_path(root, "document", path);
   if (path === undefined || !is_Node(actual)) throw new Error("Maintained region lost its admitted occurrence.");
@@ -375,17 +383,21 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
   const owner = composition.regions[0]?.path;
   const narrow = text !== undefined && !composition.omittedSelection && composition.regions.length === 1
     && owner?.length === 1 && owner[0] === 0 && composition.textRecipes.length === 0;
-  const companions = narrow ? region_companions(composition) : undefined;
-  if (narrow && companions === region.companions) {
+  const companions = region_companions(composition);
+  const sameSites = companions.sites === region.companions.sites;
+  const sameCaptures = companions.captures === region.companions.captures;
+  if (narrow && sameSites && sameCaptures) {
     const operations = text.operations(replacement);
     if (operations !== undefined) return { path, composition, operations, retained: region };
   }
-  if (canonical_graph_equal(actual, replacement) && (companions ?? region_companions(composition)) === region.companions) {
-    return { path, composition, operations: [] };
+  let capturesOnly: true | undefined;
+  if (sameSites && canonical_graph_equal(actual, replacement)) {
+    if (sameCaptures) return { path, composition, operations: [] };
+    if (execution !== undefined && !region.omittedSelection && !composition.omittedSelection) capturesOnly = true;
   }
   return { path, composition, operations: [{ domain: "graph", op: "replace-content",
     target: { kind: "path", path: validate_document_path(path.slice(0, -1)) },
-    index: path.at(-1)!, replacement }] };
+    index: path.at(-1)!, replacement }], capturesOnly };
 }
 
 /** Saved region coordinates already belong to the qualified snapshot. Match

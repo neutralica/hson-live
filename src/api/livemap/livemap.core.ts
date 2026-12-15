@@ -29,7 +29,7 @@ import { assert_runtime_scoped_stylesheet, borrow_document_scoped_library, norma
 import type { DocumentCompositionStyle, DocumentCompositionInteraction } from "./livemap.document.composition.js";
 import type { DocumentAuthoring } from "./livemap.document.authoring.js";
 import { has_part_connector } from "./livemap.document.construction-markers.js";
-import { composed_interaction_value } from "../interactions/interactions.descriptor.js";
+import { composed_interaction_value, descriptor_array } from "../interactions/interactions.descriptor.js";
 import { retire_part_styles } from "../../internal/css/part-stylesheet.js";
 import { registry_from_entries } from "./livemap.hosted.js";
 import {
@@ -1866,8 +1866,9 @@ function make_livemap_registry_engine(
           const current = candidates.get(identity);
           const overlay = current !== undefined && is_aggregate_document_candidate(current)
             ? current.overlay : require_document_overlay(library.documentOverlay);
-          const canTrace = !hostedReceiverBuild && (dataEffects?.size ?? 0) !== 0 && regions.length === 1
-            && !nextText.has(identity) && !verifyResources && library.documentScopes !== undefined;
+          const canPlanIterator = regions.length === 1 && !nextText.has(identity);
+          const canTrace = !hostedReceiverBuild && (dataEffects?.size ?? 0) !== 0 && !verifyResources
+            && library.documentScopes !== undefined && (capturePublication || canPlanIterator);
           let iteration: { execution: IteratorExecution; actual: HsonNode; expected: HsonNode } | undefined;
           const prepared = prepare_maintained_region(region, current?.root ?? library.root, overlay, readPartCandidate!, readText,
             stableInputs && !verifyResources, canTrace ? (execution, actual, expected) => { iteration = { execution, actual, expected }; } : undefined);
@@ -1881,6 +1882,30 @@ function make_livemap_registry_engine(
             const descriptors = interaction_descriptors_from_root(project_live_path(eventRoot(), [])!);
             const eventPosition = iterator_event_position(descriptors, name, prepared.path);
             const hasEvents = prepared.composition.interactions.length !== 0 || eventPosition !== descriptors.length;
+            if (capturePublication && prepared.capturesOnly && eventPosition !== undefined && hasEvents) {
+              // The same fixed authored sites and Document companions are still
+              // installed. Capture refresh does not create a graph effect or
+              // transport the source's member correspondence. Keep the binding
+              // IDs so filtering a changed capture leaves the admitted view
+              // intact. A changed admitted invocation gets a new native lifetime
+              // through the existing fingerprint comparison.
+              const currentEvents = project_live_path(eventRoot(), ["descriptors"])!;
+              const nextEvents = complete_iterator_events(currentEvents, name, prepared.path, eventPosition,
+                prepared.composition.interactions, true);
+              const material = borrow_document_scoped_library(scopedCandidates?.get(identity) ?? {
+                owner: identity, root: library.root, overlay, issued: stagedIssuedLedger,
+                scopes: library.documentScopes!, stylesheet: stylesheet(identity), assertCurrent: assertScopedCurrent,
+              });
+              verify_restored_region(prepared.path, prepared.composition, {
+                document: material, descriptors: descriptor_array(nextEvents), name,
+              });
+              if (nextEvents !== currentEvents) stage_interaction_descriptors(nextEvents);
+              const refreshed = refresh_maintained_document_region(region, prepared.composition);
+              nextRegions = new Map(nextRegions).set(identity,
+                nextRegions.get(identity)!.map(item => item === region ? refreshed : item));
+              recomposedRegions.set(refreshed, region);
+              continue;
+            }
             const styleSubjects = document_css_subject_identities(encode_portable_document_stylesheet(stylesheet(identity)), "outbound")
               .filter(quid => {
                 const path = overlay.pathForQuid(quid);
@@ -1894,7 +1919,7 @@ function make_livemap_registry_engine(
             const editable = managementOwner === undefined && clientComposition === undefined;
             const fixedOwnerStyle = styles.length === 1 && styles[0]!.subjects.every(({ path }) => path.length === 1 && path[0] === 0)
               && styleSubjects.every(quid => quid === region.owner);
-            if (before !== undefined && after !== undefined && effects !== undefined
+            if (canPlanIterator && before !== undefined && after !== undefined && effects !== undefined
               && (!hasEvents || editable && eventPosition !== undefined) && (!hasStyles || fixedOwnerStyle)) {
               const plan = plan_complete_iterator(iteration.execution, before, after, effects, iteration.actual, iteration.expected,
                 prepared.path, region.owner, overlay, library.documentScopes!, prepared.composition);

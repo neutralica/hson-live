@@ -97,10 +97,11 @@ export function iterator_event_position(descriptors: readonly OrderedProjectedVa
   return first;
 }
 
-/** Structural steps already transport and retire descriptors. Use the completed
- * authored order to place those objects and renew only changed invocations. */
+/** Use the completed authored order after any structural transport or
+ * retirement. For hosted capture refresh, keep the binding IDs. The exact
+ * projected invocation fingerprint governs realization at that site. */
 export function complete_iterator_events(value: OrderedProjectedValue, library: string, owner: LiveMapDocumentPath,
-  position: number, interactions: DocumentComposition["interactions"]): OrderedProjectedValue {
+  position: number, interactions: DocumentComposition["interactions"], keepBindingIds = false): OrderedProjectedValue {
   const installed = descriptor_array(value);
   const locations = new Map<string, ReturnType<typeof descriptor_array>[number][]>();
   const exterior: typeof installed[number][] = [];
@@ -126,9 +127,13 @@ export function complete_iterator_events(value: OrderedProjectedValue, library: 
         throw new Error("Complete iterator changed its Event registration intent.");
       }
     }
-    return ordered_projected_value_equal(former, next) ? former : composed_interaction_value(library, attachment);
+    if (ordered_projected_value_equal(former, next)) return former;
+    return keepBindingIds ? next : composed_interaction_value(library, attachment);
   });
   const result = [...exterior.slice(0, position), ...ordered, ...exterior.slice(position)];
+  if (keepBindingIds && !result.every((descriptor, index) => descriptor_id(descriptor) === descriptor_id(installed[index]!))) {
+    throw new Error("Maintained Event capture changed its binding order.");
+  }
   return result.every((descriptor, index) => descriptor === installed[index]) ? value : ordered_projected_array(result);
 }
 
