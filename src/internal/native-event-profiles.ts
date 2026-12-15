@@ -62,6 +62,7 @@ const interfaces: Readonly<Record<string, NativeInterface>> = {
   Gamepad: ["index", { number: "index timestamp", boolean: "connected", string: "id mapping" }],
   WebGLContextEvent: ["statusMessage", { string: "statusMessage" }, "Event"],
   CommandEvent: ["command", { string: "command" }, "Event"],
+  ContentVisibilityAutoStateChangeEvent: ["skipped", { boolean: "skipped" }, "Event"],
   SnapEvent: ["snapTargetBlock", {}, "Event"],
 
   Element: ["tagName", { string: "tagName id", number: "scrollTop scrollLeft" }],
@@ -139,6 +140,7 @@ const profiles = {
   "file-cancel": ["cancel", "Event", "target:HTMLInputElement", "file", "cancel"],
   close: ["close", "Event", "target:HTMLDialogElement", "dialog"],
   command: ["command", "CommandEvent", "source:Element"],
+  "content-visibility": ["contentvisibilityautostatechange", "ContentVisibilityAutoStateChangeEvent", "", undefined, "visibility"],
   fullscreen: ["fullscreenchange fullscreenerror", "Event", "currentTarget.fullscreenElement:Element<Document>"],
   slot: ["slotchange", "Event"],
   context2d: ["contextlost contextrestored", "Event", "target:HTMLCanvasElement", undefined, "context"],

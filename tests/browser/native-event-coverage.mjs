@@ -112,6 +112,13 @@ export async function checkStandardEventCoverage({ graft }) {
     nextNative.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaX: -3.5, deltaMode: 1, shiftKey: true, detail: 2 }));
     same(values("wheel"), { horizontal: -3.5, mode: 1, shift: true, detail: 2 }, "wheel units and inherited reads");
 
+    const supportsContentVisibility = typeof ContentVisibilityAutoStateChangeEvent === "function";
+    if (supportsContentVisibility) {
+      listen(owner, "content", "on:visibility:content:auto:change", "skipped:bool=^{visibility.skipped}");
+      section.dispatchEvent(new ContentVisibilityAutoStateChangeEvent("contentvisibilityautostatechange", { skipped: true }));
+      same(values("content"), { skipped: true }, "CSS content visibility state");
+    }
+
     const focused = rows("gain").length;
     from.id.set("from-edited");
     check(from.dom.must.el() === fromNative, "Native subject changed across ordinary DOM property update.");
@@ -140,7 +147,7 @@ export async function checkStandardEventCoverage({ graft }) {
     nextNative.focus();
     fromNative.focus();
     same(observed.length, seen, "Disposed listener delivered another occurrence.");
-    return { observations: observed.length, nativeFailures: failures, trustedFocus: true, trustedResourceAndMediaErrors: true };
+    return { observations: observed.length, nativeFailures: failures, trustedFocus: true, trustedResourceAndMediaErrors: true, supportsContentVisibility };
   } finally {
     for (const sub of subscriptions) sub.off();
     window.removeEventListener("error", catchFailure);

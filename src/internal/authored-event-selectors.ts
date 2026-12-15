@@ -66,6 +66,7 @@ const vocabulary = {
   wheel: "wheel",
   install: "app:installed=appinstalled",
   command: "command",
+  "content-visibility": "visibility:content:auto:change=contentvisibilityautostatechange",
   "scroll-snap": "scroll:snap:change=scrollsnapchange scroll:snap:changing=scrollsnapchanging",
   webgl: "webgl:context:lost=webglcontextlost webgl:context:restored=webglcontextrestored webgl:context:creation:error=webglcontextcreationerror",
   "file-cancel": "cancel:file=cancel",
