@@ -9,11 +9,8 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
 /* browser-local:start */  let localDispatch = 0;
 /* browser-local:end */
   const retiring = new Set();
-  function remove(r){
-    r.live=false;
-    r.timing?.cancel();
+  function detach(r){
     if (!r.bound) return;
-    retiring.add(r);
     try {
       r.target.removeEventListener(r.listener.event,r.callback,r.listener.capture);
     } catch (cause) {
@@ -22,8 +19,26 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
       nativeRemove.call(r.target, r.listener.event, r.callback, r.listener.capture);
     }
     r.bound = false;
-    retiring.delete(r);
     metrics.listenerRemoves++;
+  }
+  function remove(r){
+    r.live=false;
+    r.timing?.cancel();
+    retiring.add(r);
+    detach(r);
+    retiring.delete(r);
+  }
+  function attach(r){
+    const {target,listener:l,callback}=r;
+    r.bound=true;
+    try {
+      target.addEventListener(l.event,callback,{capture:l.capture,...(l.passive===null?{}:{passive:l.passive})});
+    } catch (cause) {
+      try { remove(r); }
+      catch (cleanup) { throw new AggregateError([cause, cleanup], "Listener installation rollback failed."); }
+      throw cause;
+    }
+    metrics.listenerAdds++;
   }
   function release(){
     active=false;
@@ -50,32 +65,53 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
       desired.push({rec,subject,target,fingerprint:eventFingerprint(spec)});
     }
     active=false;
-    const retain=new Set();
-    // Native listeners of one event type and capture phase run in insertion
-    // order. Consumed once records survive coordinate movement and reordering.
+    const continuing=new Set(), retain=new Set();
+    // Within each native phase keep the prefix that is already in order.
+    // Reattach other continuing registrations with their original timing state.
     const phases=new Map();
     for(const item of desired){
-      const r=installed.find(old=>old.id===item.rec.spec.id && old.token===item.rec.token &&
+      const r=installed.find(old=>(old.live || old.consumed) &&
+        old.id===item.rec.spec.id && old.token===item.rec.token &&
         old.subject===item.subject && old.target===item.target && old.fingerprint===item.fingerprint);
-      if(r?.consumed){retain.add(r);item.old=r;continue;}
+      if(r){
+        continuing.add(r);
+        item.registration=r;
+        if(r.consumed){retain.add(r);continue;}
+      }
       let groups=phases.get(item.target);
       if(!groups){groups=new Map();phases.set(item.target,groups);}
       const l=item.rec.spec.listener, group=JSON.stringify([l.event,l.capture]);
       const prior=groups.get(group)??-1, index=installed.indexOf(r);
-      if(r && index>prior){retain.add(r);item.old=r;groups.set(group,index);}
+      if(r?.bound && index>prior){retain.add(r);groups.set(group,index);}
       else groups.set(group,Infinity);
     }
-    const former=installed;installed=installed.filter(r=>retain.has(r));
-    for (const r of former) if (!retain.has(r)) retiring.add(r);
-    for (const r of retiring) { remove(r); retiring.delete(r); fence(); }
+    const former=installed;installed=installed.filter(r=>continuing.has(r));
+    for (const r of former) if (!continuing.has(r)) retiring.add(r);
+    for (const r of retiring) { remove(r); fence(); }
+    for (const r of installed) {
+      if (retain.has(r)) continue;
+      detach(r);
+      fence();
+    }
     for(const item of desired){
       fence();
-      if(item.old){item.old.rec=item.rec;continue;}
+      if(item.registration){
+        const r=item.registration;
+        r.rec=item.rec;
+        if(!retain.has(r)){
+          // Keep installation order accurate if a later native call fails.
+          installed.splice(installed.indexOf(r),1);
+          installed.push(r);
+          attach(r);
+          fence();
+        }
+        continue;
+      }
       const {rec,subject,target,fingerprint}=item, {spec}=rec,l=spec.listener;
       const plan=spec.eventArgs===undefined?undefined:read_event_argument_plan(l.event,rec.operand);
       const matchesOccurrence = event_argument_origin(plan);
       const timing = l.timing === undefined ? undefined : make_event_timing(l.timing);
-      const r={id:spec.id,listener:l,token:rec.token,subject,target,fingerprint,rec,consumed:false,live:true,bound:true,timing};
+      const r={id:spec.id,listener:l,token:rec.token,subject,target,fingerprint,rec,consumed:false,live:true,bound:false,timing};
       let dispatching = false;
       const mayDispatch = () => active && r.live && !r.consumed && canInvoke()/* browser-local:start */ && (spec.kind !== "browser" || browserLocal?.ready())/* browser-local:end */;
       const hasCurrentSubject = () => {
@@ -139,14 +175,8 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
       };
 
       installed.push(r);
-      try {
-        target.addEventListener(l.event,r.callback,{capture:l.capture,...(l.passive===null?{}:{passive:l.passive})});
-      } catch (cause) {
-        try { remove(r); }
-        catch (cleanup) { throw new AggregateError([cause, cleanup], "Listener installation rollback failed."); }
-        throw cause;
-      }
-      metrics.listenerAdds++;fence();
+      attach(r);
+      fence();
     }
     active=true;
   }
