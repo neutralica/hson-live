@@ -1325,3 +1325,31 @@ check("Schema closer groups and complete Query indentation preserve structure", 
   const opaque = raw.replace("ix IS current", "\n ix IS\n current\n");
   assert.ok(mixed(opaque).includes("where={\n ix IS\n current\n}"));
 });
+
+check("standalone receiving applications indent without changing compact source or literal arguments", () => {
+  const options = {insertSpaces: true, tabSize: 2};
+  const format = (source: string) => [...structural_formatting_edits("receiving.hson", "hson", source, options)]
+    .reverse().reduce((text, edit) => text.slice(0, edit.start) + edit.text + text.slice(edit.end), source);
+  const compact = "<count ?{local:COUNT_WORDS(?{draft «text»}) OR 0}>";
+  assert.equal(format(compact), compact);
+  const expanded = "<count ?{\nlocal:COUNT_WORDS(\n?{ draft «text» }\n) OR 0\n}>";
+  const aligned = "<count ?{\n  local:COUNT_WORDS(\n    ?{ draft «text» }\n  ) OR 0\n}>";
+  assert.equal(format(expanded), aligned);
+  assert.equal(format(aligned), aligned);
+  const literal = '<caption ?{\nlocal:LABEL(\n"line one\n  exact  line two"\n) OR ""\n}>';
+  assert.equal(format(literal), literal.replace("\nlocal:", "\n  local:").replace('\n"line', '\n    "line').replace("\n) OR", "\n  ) OR"));
+  const crlf = expanded.replaceAll("\n", "\r\n");
+  assert.equal(format(crlf), aligned.replaceAll("\n", "\r\n"));
+  assert.equal(format(expanded.replace("COUNT_WORDS(", "COUNT_WORDS (")), expanded.replace("COUNT_WORDS(", "COUNT_WORDS ("));
+});
+
+
+check("Enter indents a proven receiving application and its argument list", () => {
+  const source = "<count ?{local:COUNT() OR 0}>";
+  const evidence = structural_editing_evidence("/workspace/stats.hson", "hson", source);
+  const options = {insertSpaces: true, tabSize: 2};
+  assert.deepEqual(structural_newline_plan_from_evidence(evidence, source.indexOf("?{") + 2, options, "\n"),
+    { beforeCursor: "\n  ", afterCursor: "" });
+  assert.deepEqual(structural_newline_plan_from_evidence(evidence, source.indexOf("(") + 1, options, "\n"),
+    { beforeCursor: "\n    ", afterCursor: "\n  " });
+});
