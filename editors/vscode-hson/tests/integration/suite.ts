@@ -484,14 +484,14 @@ async function runPartCompletions(workspace: string): Promise<void> {
     assert.ok(found); return found;
   };
   for (const [body, label, expected] of [
-    ['<hson-part lib=|/>', 'components', '<hson-part lib="components"/>'],
+    ['<hson-part lib=|/>', 'components', '<hson-part lib=components/>'],
     ['<hson-part lib=|"co"/>', 'components', '<hson-part lib="components"/>'],
     ['<hson-part lib="components" at=|"he"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
     ['<hson-part lib="co|', 'components', '<hson-part lib="components"'],
     ['<hson-part lib="components" at="\\u0068e|ading"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
-    ['<hson-part lib="components" at="heading" Ti|:tle-old:str="x" :content:str="kept"/>', 'Title-Case', '<hson-part lib="components" at="heading" :Title-Case:str="x" :content:str="kept"/>'],
-    ['<hson-part at="components/structured" pay|:load-old:str="1"/>', 'payload:data', '<hson-part at="components/structured" :payload:data="1"/>'],
-    ['<hson-part at="components/structure" con|:tent-old:str="<b/>"/>', 'content:doc', '<hson-part at="components/structure" :content:doc="<b/>"/>'],
+    ['<hson-part lib="components" at="heading" :Ti|tle-old:str="x" :content:str="kept"/>', ':Title-Case:str', '<hson-part lib="components" at="heading" :Title-Case:str="x" :content:str="kept"/>'],
+    ['<hson-part at="components/structured" :pay|load-old:str="1"/>', ':payload:data', '<hson-part at="components/structured" :payload:data="1"/>'],
+    ['<hson-part at="components/structure" :con|tent-old:str="<b/>"/>', ':content:doc', '<hson-part at="components/structure" :content:doc="<b/>"/>'],
     ['<main ${Hson.document`<hson-part lib="components" at="he|"/>`}/>', 'heading', '<main ${Hson.document`<hson-part lib="components" at="heading"/>`}/>'],
   ]) {
     await replace(document, prefix + body.replace("|", "") + suffix);
