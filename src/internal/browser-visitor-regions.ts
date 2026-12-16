@@ -14,12 +14,16 @@ export type VisitorEventTemplate = Readonly<{
   signature: ExecutableSignature;
   effects?: BrowserHostedOutcome["effects"];
 }>;
+type VisitorScalarSelection = readonly ["item", DataPath] | readonly ["source", BrowserGraphOperand] | readonly ["literal", string];
+export type VisitorScalar = Readonly<{target: GraphPath; attribute?: string; fragments: readonly (
+  string | Readonly<{choose: readonly VisitorScalarSelection[]; qualifier?: "str" | "num" | "bool"}>
+)[]}>;
 export type VisitorBranch = Readonly<{
   name: string;
   term: unknown;
   scopes: DocumentScopedQuadRecord["occurrences"];
   styles: readonly Readonly<{css: DocumentCssRecord; subjects: DocumentScopedQuadRecord["subjects"]}>[];
-  text: readonly Readonly<{target: GraphPath; from: DataPath; qualifier?: "str" | "num" | "bool"}>[];
+  scalars: readonly VisitorScalar[];
   events: readonly VisitorEventTemplate[];
   parts?: readonly BrowserPartExecution[];
   captures?: readonly (readonly (string | null)[])[];
@@ -40,6 +44,11 @@ const path = (value: unknown, typed = false) => list(value, 64)
   && value.every(segment => index(segment) || typed && typeof segment === "string" && segment.length <= 2048);
 const exact = (value: unknown, keys: readonly string[]) => value !== null && typeof value === "object"
   && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+
+/** Restrict visitor writes to inert presentation attributes. */
+export function visitorScalarAttribute(name: string): boolean {
+  return /^(?:title|class|alt|placeholder|role|aria-[a-z][a-z0-9-]*|data-(?!hson(?:-|$))[a-z][a-z0-9-]*)$/u.test(name);
+}
 
 export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
   source: (value: BrowserGraphOperand) => void, signature: (value: ExecutableSignature) => void,
@@ -66,11 +75,11 @@ export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
       check(list(region.branches, 32) && region.branches.length > 0 && (region.variant !== undefined || region.branches.length === 1));
       const names = new Set();
       for (const branch of region.branches) {
-        check(exact(branch, ["name", "term", "scopes", "styles", "text", "events", ...(branch?.parts === undefined ? [] : ["parts", "captures"]),
+        check(exact(branch, ["name", "term", "scopes", "styles", "scalars", "events", ...(branch?.parts === undefined ? [] : ["parts", "captures"]),
           ...(branch?.regions === undefined ? [] : ["regions"])])
           && is_hson_identifier(branch.name) && !names.has(branch.name) && Array.isArray(branch.term)
           && list(branch.scopes, 256) && branch.scopes[0]?.root.length === 1 && branch.scopes[0].root[0] === 0
-          && list(branch.styles, 256) && list(branch.text, 256) && list(branch.events, 256));
+          && list(branch.styles, 256) && list(branch.scalars, 256) && list(branch.events, 256));
         names.add(branch.name);
         if (branch.regions !== undefined) qualify(branch.regions, depth + 1);
         if (branch.parts !== undefined) {
@@ -82,8 +91,23 @@ export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
               && values.every(value => value === null || typeof value === "string"));
           }
         }
-        for (const text of branch.text) check(exact(text, ["target", "from", ...(text?.qualifier === undefined ? [] : ["qualifier"])]) && path(text.target) && path(text.from, true)
-          && (text.qualifier === undefined || ["str", "num", "bool"].includes(text.qualifier)));
+        for (const use of branch.scalars) {
+          check(exact(use, ["target", "fragments", ...(use?.attribute === undefined ? [] : ["attribute"])])
+            && path(use.target) && (use.attribute === undefined || typeof use.attribute === "string" && visitorScalarAttribute(use.attribute))
+            && list(use.fragments, 256) && use.fragments.length > 0);
+          for (const fragment of use.fragments) {
+            if (typeof fragment === "string") continue;
+            check(exact(fragment, ["choose", ...(fragment?.qualifier === undefined ? [] : ["qualifier"])])
+              && (fragment.qualifier === undefined || ["str", "num", "bool"].includes(fragment.qualifier))
+              && list(fragment.choose, 32) && fragment.choose.length > 0);
+            for (const term of fragment.choose) {
+              check(Array.isArray(term) && term.length === 2);
+              if (term[0] === "item") check(path(term[1], true));
+              else if (term[0] === "literal") check(typeof term[1] === "string");
+              else { check(term[0] === "source"); source(term[1]); }
+            }
+          }
+        }
         for (const event of branch.events) {
           check(exact(event, ["spec", "signature", ...(event?.effects === undefined ? [] : ["effects"])])
             && event.spec?.kind === "browser" && is_hson_identifier(event.spec.key)

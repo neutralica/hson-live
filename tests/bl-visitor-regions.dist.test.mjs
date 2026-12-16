@@ -121,7 +121,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
         "one-shot Document material accepts onto its independent receiving role");
       assert.ok(await browser.evaluate('original[0] === document.querySelector("#rows article") && deepPeers[0] === document.querySelector("#rows li")'));
       assert.deepEqual(await browser.evaluate("original.map(row => getComputedStyle(row).color)"), ["rgb(180, 0, 0)", "rgb(0, 0, 180)"]);
-      assert.deepEqual(await browser.evaluate("original.map(row => row.querySelector('h3').textContent)"), ["First", "Second"]);
+      assert.deepEqual(await browser.evaluate("original.map(row => row.querySelector('h3').textContent)"), ["First · 0", "Second · 0"]);
 
       const setItems = async items => {
         await browser.evaluate(`(() => {
@@ -130,7 +130,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
           input.dispatchEvent(new InputEvent("input"));
         })()`);
       };
-      const a = {id: "a", variant: "primary", title: "Renamed",
+      const a = {id: "a", variant: "primary", title: "Renamed", score: 17,
         children: [{id: "peer", title: "Two"}, {id: "shared", title: "New title"}, {id: "new", title: "New descendant"}]};
       const b = {id: "b", variant: "secondary", title: "Second", children: [{id: "shared", title: "Three"}]};
       await setItems([b, a, {id: "c", variant: "secondary", title: "Third"}]);
@@ -139,7 +139,8 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       assert.ok(await browser.evaluate('document.querySelectorAll("#rows article")[1] === original[0]'));
       assert.deepEqual(await browser.evaluate('[...document.querySelectorAll("#rows li")].map(peer => [deepPeers.indexOf(peer), peer.textContent])'),
         [[2, "Three"], [1, "Two"], [0, "New title"], [-1, "New descendant"]]);
-      assert.equal(await browser.evaluate('original[0].querySelector("h3").textContent'), "Renamed");
+      assert.deepEqual(await browser.evaluate('(() => { const title = original[0].querySelector("h3"); return [title.textContent, title.title]; })()'),
+        ["Renamed · 17", "Renamed"]);
       await browser.until('visitorJobs.length === 4', "fresh input and a new occurrence each establish one attempt");
       await browser.evaluate('visitorJobs[0].finish("Obsolete"); visitorJobs[1].finish("Second accepted")');
       await browser.until('original[1].querySelector("output").textContent === "Second accepted"', "pending result follows the same visitor occurrence");

@@ -1,4 +1,5 @@
 import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
+import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
 import { is_ordinary_element_node, is_Node } from "../../../core/node-guards.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
@@ -70,7 +71,7 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
     }
   }
 
-  function rows(region, branches, value, old) {
+  function rows(region, branches, value, old, material) {
     if (value === undefined) return [];
     if (!Array.isArray(value) || value.length > 256) throw new TypeError("Visitor composition requires a bounded Data array.");
     const seen = new Set(), previous = new Map(old.map(entry => [entry.key, entry]));
@@ -85,27 +86,43 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
       if (branch === undefined) throw new TypeError("Unknown reviewed visitor Part.");
       const former = previous.get(key);
       const id = former?.branch === branch ? former.id : ++nextId;
-      const text = branch.text.map(site => {
-        const selected = ordered_projected_value_at(item, site.from);
-        const leaf = at(branch.node, site.target.slice(1));
-        if (leaf?.$_tag !== STR_TAG || leaf.$_content.length !== 1
-          || selected !== null && !["string", "number", "boolean"].includes(typeof selected)
-          || site.qualifier !== undefined && !is_part_scalar_value(site.qualifier, selected)) {
-          throw new TypeError("Visitor composition text requires its authored scalar.");
+      const scalars = branch.scalars.map(site => site.fragments.map(fragment => {
+        if (typeof fragment === "string") return fragment;
+        let selected;
+        for (const [kind, operand] of fragment.choose) {
+          if (kind === "item") selected = ordered_projected_value_at(item, operand);
+          else if (kind === "source") selected = material?.select(operand).value;
+          else selected = parse_ordered_json_text(operand);
+          if (selected !== undefined) break;
+        }
+        if (selected !== null && !["string", "number", "boolean"].includes(typeof selected)
+          || fragment.qualifier !== undefined && !is_part_scalar_value(fragment.qualifier, selected)) {
+          throw new TypeError("Visitor composition requires its authored scalar.");
         }
         return part_scalar_text(selected);
-      });
-      return {key, id, branch, text, item};
+      }).join(""));
+      return {key, id, branch, scalars, item};
     });
   }
 
   function patch(operations, path, row, previous) {
-    for (const [index, use] of row.branch.text.entries()) {
+    for (const [index, use] of row.branch.scalars.entries()) {
       const relative = use.target.slice(1);
-      const earlier = previous?.text[index] ?? at(row.branch.node, relative).$_content[0];
-      if (earlier !== row.text[index]) operations.push(graph({
-        op: "replace-content", target: target([...path, ...relative]), index: 0, replacement: row.text[index],
-      }));
+      const node = at(row.branch.node, relative);
+      const replacement = row.scalars[index];
+      const position = target([...path, ...relative]);
+      const {attribute} = use;
+      if (attribute !== undefined) {
+        if (!is_ordinary_element_node(node)) throw new TypeError("Visitor attribute requires its authored element.");
+        if ((previous?.scalars[index] ?? node.$_attrs?.[attribute]) !== replacement) {
+          operations.push(graph({op: "set-attr", target: position, name: attribute, value: replacement}));
+        }
+      } else {
+        if (node?.$_tag !== STR_TAG || node.$_content.length !== 1) throw new TypeError("Visitor text requires its authored carrier.");
+        if ((previous?.scalars[index] ?? node.$_content[0]) !== replacement) {
+          operations.push(graph({op: "replace-content", target: position, index: 0, replacement}));
+        }
+      }
     }
   }
 
@@ -173,7 +190,7 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
         throw new TypeError("Displaced visitor-local composition holder.");
       }
       const prior = priorRegions.get(pathKey([parent, index])) ?? [];
-      const next = rows(region, templates.get(region), value, prior);
+      const next = rows(region, templates.get(region), value, prior, material);
       budget -= next.length;
       if (budget < 0) throw new RangeError("Visitor composition exceeds its total occurrence limit.");
       reconcile(operations, path, continuing ? prior : [], next, enclosing);

@@ -19,7 +19,7 @@ export const panel = Hson.part`<main hson:part
   <div id="preview" <p "Preview waiting"/>/>
 />`;
 export const decoration = Hson.part`<output hson:part str:caption=?{local:FORMAT(?{item «title»}) OR "Waiting"} "^{caption}"/>`;
-export const headline = Hson.part`<h3 hson:part "?{item «title»}"/>`;
+export const headline = Hson.part`<h3 hson:part title="?{item «title»}" "?{item «title»} · ?{item «score» OR 0}"/>`;
 export const control = Hson.part`<button hson:part event:pick={<hson:event on:click once :x:num=^{click.clientX} {local:PICK}>} "Pick"/>`;
 export const child = {...Hson.part`<li hson:part str:origin=%{origin}
   event:pick={<hson:event on:click once :x:num=^{click.clientX} :origin:str=^{origin} {local:PICK}

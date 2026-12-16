@@ -227,8 +227,9 @@ export type PartExecutionSite = Readonly<{
 }>;
 type MaintainedPartValue = ((read: ReadMaintainedValue) => OrderedProjectedValue | undefined)
   & Readonly<{ direct?: DirectMaintainedText; partResult?: PartResult }>;
+type ScalarFragment = string | DirectMaintainedText;
 type RenderMaintainedText = ((read: ReadMaintainedValue) => string)
-  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult }>;
+  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult; fragments?: readonly ScalarFragment[] }>;
 export type DocumentTextRecipe = Readonly<{
   path: LiveMapDocumentPath;
   owner: LiveMapDocumentPath;
@@ -266,6 +267,7 @@ export type DocumentComposition = Readonly<{
   styles: readonly DocumentCompositionStyle[];
   interactions: readonly DocumentCompositionInteraction[];
   textRecipes: readonly DocumentTextRecipe[];
+  visitorPresentation?: readonly Readonly<{path: LiveMapDocumentPath; attribute?: string; render: RenderMaintainedText}>[];
   regions: readonly DocumentRegionRecipe[];
   selections: readonly Selection[];
   omittedSelection?: true;
@@ -273,7 +275,7 @@ export type DocumentComposition = Readonly<{
   identityDemands: readonly (readonly number[])[];
   executions?: readonly PartExecutionSite[];
 }>;
-type RegionDemand = { changedStructure: boolean; rootCanDisappear?: true; parent?: RegionDemand };
+type RegionDemand = { changedStructure: boolean; changedAttributes?: true; rootCanDisappear?: true; parent?: RegionDemand };
 type Landmark = Readonly<{ node: HsonNode; path: readonly number[] }>;
 type PartBinding = (Readonly<{ kind: "scalar" | PartScalarQualifier; value: Primitive | undefined }>
   | Readonly<{ kind: PartDataQualifier; value: OrderedProjectedValue | undefined }>
@@ -294,6 +296,7 @@ type PartEnvironment = {
   readonly events?: PartEvents;
   readonly readMaintained?: ReadMaintainedValue;
   readonly textRecipes: WeakMap<HsonNode, DocumentTextRecipe["render"]>;
+  readonly attributeRecipes: WeakMap<HsonNode, Map<string, RenderMaintainedText>>;
   readonly argumentReads: WeakMap<HsonNode, Map<string, MaintainedPartValue>>;
   executions?: PartExecutionDeclaration[];
   readonly region: RegionDemand;
@@ -558,6 +561,7 @@ export function expand_document_composition(
   const interactions: DocumentCompositionInteraction[] = [];
   let omittedSelection: true | undefined;
   const textRecipes: DocumentTextRecipe[] = [];
+  const attributeRecipes: {path: LiveMapDocumentPath; attribute: string; render: RenderMaintainedText}[] = [];
   const executableDeclarations: { owner: LiveMapDocumentPath; declaration: PartExecutionDeclaration }[] = [];
   const selectedParts: Selection[] = [];
   const regions: Array<DocumentRegionRecipe & { demand: RegionDemand }> = [];
@@ -950,7 +954,7 @@ export function expand_document_composition(
         parameters.set(name, asserted_part_binding("scalar", binding.value, binding.maintained));
       }
       const environment: PartEnvironment = { bindings: parameters, locals: new Map(), context, selected: `${lib}/${member}`,
-        region: localRegion, readMaintained, textRecipes: new WeakMap(), argumentReads: new WeakMap(),
+        region: localRegion, readMaintained, textRecipes: new WeakMap(), attributeRecipes: new WeakMap(), argumentReads: new WeakMap(),
         signature, ...(definition.events === undefined ? {} : { events: definition.events }) };
       /* browser-maintained:start */
       if (observation !== undefined) environment.authoredSites = new WeakMap();
@@ -1097,6 +1101,9 @@ export function expand_document_composition(
         observeText(path, item);
       }
     }
+    for (const [attribute, render] of environment?.attributeRecipes.get(item) ?? []) {
+      attributeRecipes.push({path: scopedPath(outputPath), attribute, render});
+    }
     for (const { attribute, declaration: { args, family, bindings, steps, key, kind, listener, outcomes: authoredOutcomes } } of attached) {
       const read = (site: PartEventReference) => resolve_part_event_binding(site, item, attribute, environment).value;
       const invalid = (message: string, site: PartEventReference) => fail_part_event_reference(message, site, item, attribute);
@@ -1156,9 +1163,9 @@ export function expand_document_composition(
     demands.set(JSON.stringify(path), path);
   }
   const maintainedRegions = regions.filter(({ demand }) => {
-    if (!demand.changedStructure) return false;
+    if (!demand.changedStructure && !demand.changedAttributes) return false;
     for (let parent = demand.parent; parent !== undefined; parent = parent.parent) {
-      if (parent.changedStructure) return false;
+      if (parent.changedStructure || parent.changedAttributes) return false;
     }
     return true;
   });
@@ -1178,6 +1185,10 @@ export function expand_document_composition(
     interactions: Object.freeze(interactions.map(item => Object.freeze({ ...item, path: finalize(item.path) }))),
     styles: Object.freeze(finalStyles), selections: Object.freeze(selectedParts),
     omittedSelection,
+    ...(regions.some(({demand}) => demand.changedStructure) ? {} : {
+      visitorPresentation: Object.freeze([...textRecipes.filter(({render}) => render.partResult === undefined), ...attributeRecipes]
+        .map(({path, render, ...placement}) => Object.freeze({...placement, path: finalize(path), render}))),
+    }),
     textRecipes: Object.freeze(textRecipes
       .filter(recipe => !maintainedRegions.some(region => document_path_is_prefix(region.path, recipe.path)))
       .map(recipe => Object.freeze({ ...recipe, path: finalize(recipe.path), owner: finalize(recipe.owner) }))),
@@ -1666,6 +1677,17 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       return result + value.slice(at);
     };
     if (selected.some(use => use.read !== undefined)) {
+      const fragments: ScalarFragment[] = [];
+      if (selected.every(use => use.read === undefined || use.read.direct !== undefined)) {
+        let at = 0;
+        for (const use of selected) {
+          fragments.push(value.slice(at, use.reference.start),
+            use.read?.direct ?? part_scalar_text(scalar(use.value)));
+          at = use.reference.end;
+        }
+        fragments.push(value.slice(at));
+        Object.assign(render, {fragments: Object.freeze(fragments)});
+      }
       if (node.$_tag === STR_TAG) {
         const direct = whole ? selected[0]!.read?.direct : undefined;
         /* browser-maintained:start */
@@ -1682,7 +1704,15 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         environment.textRecipes.set(node, Object.assign(render, direct === undefined ? {} : {direct},
           partResult === undefined ? {} : {partResult}));
       }
-      else if (attribute !== undefined && (node.$_tag.toLowerCase() !== "hson-part" || attribute === "at" || attribute === "lib")) {
+      else if (attribute !== undefined && node.$_tag.toLowerCase() !== "hson-part") {
+        if (fragments.length === 0) environment.region.changedStructure = true;
+        else {
+          environment.region.changedAttributes = true;
+          const attributes = environment.attributeRecipes.get(node) ?? new Map<string, RenderMaintainedText>();
+          attributes.set(attribute, render);
+          environment.attributeRecipes.set(node, attributes);
+        }
+      } else if (attribute === "at" || attribute === "lib") {
         environment.region.changedStructure = true;
       }
       if (attribute !== undefined && node.$_tag.toLowerCase() === "hson-part") {

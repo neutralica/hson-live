@@ -1,5 +1,8 @@
 import type { EventOutcomePlan } from "../../../internal/event-outcome-plan.js";
 import type { BrowserHostedOutcome } from "../../../internal/browser-executable-graph.js";
+import { emit_ordered_json } from "../../../core/exact-data-codec.js";
+import { visitorScalarAttribute, type VisitorScalar } from "../../../internal/browser-visitor-regions.js";
+import type { AuthoredReference } from "../../../internal/maintained-reference.js";
 import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
 import { part_execution_evidence } from "../../livemap/livemap.part-execution.js";
 import { validate_document_path } from "../../livemap/livemap.document.path.js";
@@ -65,7 +68,7 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
         || composition.scoped.occurrences[0]?.root.length !== 1 || composition.scoped.occurrences[0].root[0] !== 0) {
         throw new TypeError("Visitor-local branch requires a completed authored Part without an exterior anchor.");
       }
-      if (composition.regions.length) {
+      if (composition.visitorPresentation === undefined) {
         throw new TypeError("Visitor-local branch has an unresolved structural template.");
       }
       const assertPassive = (node: typeof child) => {
@@ -76,13 +79,23 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
         for (const nested of node.$_content) if (is_Node(nested)) assertPassive(nested);
       };
       assertPassive(child);
-      const text = composition.textRecipes.filter(recipe => recipe.render.partResult === undefined).map(recipe => {
-        const direct = recipe.render.direct;
-        if (direct?.reference.library !== "item" || direct.reference.member !== undefined
-          || direct.reference.alternatives?.length || direct.requires?.length) {
-          throw new TypeError("Visitor-local branch text requires a direct item member.");
+      function scalarSource(reference: AuthoredReference): readonly ["item", AuthoredReference["path"]] | readonly ["source", BrowserGraphOperand] {
+        return reference.library === "item" && reference.member === undefined
+          ? ["item", reference.path] : ["source", source(reference)];
+      }
+      const scalars = composition.visitorPresentation.map(({path, attribute, render}): VisitorScalar => {
+        if (render.fragments === undefined || render.optionalLeaf || attribute !== undefined && !visitorScalarAttribute(attribute)) {
+          throw new TypeError("Visitor-local branch requires qualified scalar presentation.");
         }
-        return {target: recipe.path, from: direct.reference.path, ...(direct.qualifier === undefined ? {} : {qualifier: direct.qualifier})};
+        const fragments = render.fragments.map(fragment => {
+          if (typeof fragment === "string") return fragment;
+          if (fragment.requires?.length) throw new TypeError("Visitor-local scalar has an unresolved Part input proof.");
+          const reference = fragment.reference;
+          return {choose: [scalarSource(reference), ...(reference.alternatives ?? []).map(alternative => "value" in alternative
+            ? ["literal", emit_ordered_json(alternative.value)] as const : scalarSource(alternative))],
+            ...(fragment.qualifier === undefined ? {} : {qualifier: fragment.qualifier})};
+        });
+        return {target: path, fragments, ...(attribute === undefined ? {} : {attribute})};
       });
       const styles = composition.styles.map(({css, subjects}) => {
         if (css.entries.some(entry => entry.kind !== "rule" || typeof entry.selector === "string")) {
@@ -113,7 +126,7 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
         }
         return {...region, fromItem: from.path};
       });
-      return {name, term: packTerm(child), scopes: composition.scoped.occurrences, styles, text, events, ...parts,
+      return {name, term: packTerm(child), scopes: composition.scoped.occurrences, styles, scalars, events, ...parts,
         ...(nested === undefined ? {} : {regions: nested})};
     });
     if (Object.keys(region.children ?? {}).some(name => !Object.hasOwn(region.branches, name))) {
