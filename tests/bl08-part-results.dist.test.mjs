@@ -19,7 +19,8 @@ import { projected_value_from_hson_node } from "../dist/core/projected-value-gra
 import { admit_projected_value } from "../dist/core/projected-value-admission.js";
 import { interaction_descriptors_from_root } from "../dist/internal/interaction-partitions.js";
 import { fromEventCarrier } from "../dist/api/livemap/closed/events-core.js";
-import { authoredOccurrenceBinding } from "../dist/api/livemap/closed/browser-local-binding.js";
+import { browserLocalPlan } from "../dist/internal/browser-local-plan.js";
+import { authoredOccurrenceBinding, pinHostedOccurrences } from "../dist/api/livemap/closed/browser-local-binding.js";
 import { document_authoring } from "../dist/api/livemap/livemap.document.authoring.js";
 import { validate_part_member } from "../dist/api/livemap/livemap.parts.js";
 
@@ -96,6 +97,9 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
           ...(spec.key === "PREVIEW" ? {document: {result: "document-result", input: {name: "snapshot", id: "document-input"}}} : {}),
         }))},
     });
+    assert.throws(() => pinHostedOccurrences(browserLocalPlan(JSON.parse(plan)), specs),
+      /reviewed one-shot Event occurrence is unavailable/i,
+      "a conventional Document descriptor ID cannot establish authoring custody");
     const saved = JSON.stringify(specimen.locus.cut());
     assert.ok(specs.every(spec => saved.includes(spec.id)));
     await specimen.locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().move(0, 1));

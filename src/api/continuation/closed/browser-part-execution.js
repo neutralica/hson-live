@@ -119,7 +119,7 @@ export function browserPartExecution(sites, handlers, owner) {
       },
       publish(_site, value, check, installed) {
         if (!is_declarative_data_value(site.qualifier, value)) throw new TypeError("Part executable result fails its lexical qualifier.");
-        const result = {value};
+        const result = {value, provenance: lane.samples.flatMap(sample => sample?.provenance ?? [])};
         const guard = () => {
           check();
           if (lanes.get(index) !== lane) throw new Error("Obsolete Part executable occurrence.");
@@ -149,7 +149,7 @@ export function browserPartExecution(sites, handlers, owner) {
       const requiredInputLost = lane.samples.some((sample, index) =>
         sample?.withdrawn || !sample?.pending && (sample?.value === undefined
           ? !lane.site.optional.includes(index) : !is_executable_data(lane.site.signature.parameters[index].type, sample.value)));
-      if (requiredInputLost) {
+      if (requiredInputLost || lane.result !== undefined && owner.sourceLost(lane.result.provenance)) {
         lane.withdrawn = true;
         if (lane.result !== undefined && !lane.withdrawing) {
           lane.withdrawing = true;

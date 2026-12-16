@@ -86,7 +86,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
 
     let graph;
     if (plan.graph?.parts !== undefined) part = browserPartExecution(plan.graph.parts, handlers, {
-      ready: publicationReady, report,
+      ready: publicationReady, report, sourceLost: maintained.sourceLost,
       select(operand, type) {
         const sample = maintained.select(operand, type);
         // Standalone Part code cannot receive provisional results from the Data graph.

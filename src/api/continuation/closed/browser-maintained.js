@@ -218,6 +218,7 @@ export function browserMaintained(program, metrics, selections, graph, partText)
       return display?.state.events.records.find(item => item.token === record.token && item.spec.id === record.spec.id)?.spec.subject;
     },
     select(reference, type) { return display?.material?.select(reference, type); },
+    sourceLost(provenance) { return display?.material?.sourceLost(provenance) === true; },
     preparePart(state, pending) {
       const {sample, material} = evaluate(state, data, draft);
       const next = compose(state, sample, false, false, material, pending);

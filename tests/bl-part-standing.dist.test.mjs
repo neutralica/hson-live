@@ -153,6 +153,7 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       const revised = await mutation("/policy", "revised ");
       await browser.until(`__p14.realizedRev === ${revised} && partJobs.length === 4`, "accepted input refreshes each occurrence");
       assert.deepEqual(await browser.evaluate("partJobs.slice(2).map(job => job.input)"), ["revised private first", "revised private second"]);
+      assert.deepEqual(await browser.evaluate(output), [["second result", "[second result]"], fallback]);
       await browser.evaluate('partJobs[0].finish("superseded result"); partJobs[3].fail()');
       await browser.until('peers[1].textContent === "waiting" && rows[1].lastElementChild.textContent === "pending"',
         "failed replacement withdraws both result and dependent consequence");
@@ -162,10 +163,15 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       await browser.until('partJobs.length === 6', "valid input qualifies new work after withdrawal");
       await browser.evaluate('partJobs[5].finish("current result")');
       await browser.until('peers[1].textContent === "current result"', "qualified recovery through same native peer");
+      const backup = await mutation("/policy", {backup: ""});
+      await browser.until(`__p14.realizedRev === ${backup} && partJobs.length === 8 && peers[1].textContent === "waiting"
+        && rows[1].lastElementChild.textContent === "pending"`, "equal fallback takes fresh work after the prior branch is withdrawn");
+      await browser.evaluate('partJobs[7].finish("current result")');
+      await browser.until('rows[1].lastElementChild.textContent === "[current result]"', "new branch proof reaches the lexical consumer");
       const replaced = await mutation("/replace");
       await browser.until(`__p14.realizedRev === ${replaced} && !rows[0].isConnected`, "equal replacement retires original occurrence");
-      await browser.evaluate('partJobs[2].finish("superseded result"); partJobs[4].finish("displaced result")');
-      assert.deepEqual(await browser.evaluate("partFinishes"), ["second result", "current result"]);
+      await browser.evaluate('partJobs[2].finish("superseded result"); partJobs[4].finish("obsolete result"); partJobs[6].finish("displaced result")');
+      assert.deepEqual(await browser.evaluate("partFinishes"), ["second result", "current result", "current result"]);
       assert.deepEqual(await browser.evaluate(output), [["current result", "[current result]"], fallback]);
       assert.ok(await browser.evaluate("peers[1].isConnected && rows[1].firstElementChild === peers[1]"));
     });

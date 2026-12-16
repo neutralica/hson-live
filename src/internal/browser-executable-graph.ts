@@ -404,6 +404,7 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
       withdrawal: boolean;
       select(operand: Operand, type?: ExecutableDataType): Selection;
       provenance(site: Site): readonly object[];
+      sourceLost(provenance: readonly object[]): boolean;
     }> {
       const resolved = new Map<Field, Selection>();
       const retained = new Map(accepted);
@@ -517,6 +518,7 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
         accepted: retained,
         withdrawal,
         provenance: site => origins.get(site) ?? [],
+        sourceLost: provenance => provenance.some(token => lost.has(token)),
         select(operand: Operand, type?: ExecutableDataType) {
           const selection = select(operand, type);
           return selection.withdrawn ? { ...selection, value: undefined } : selection;

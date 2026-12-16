@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
 
 export const row = Hson.part`<article hson:part str:label=%{label}
-  str:result=?{local:FORMAT(^{label} ?{policy «prefix»}) OR "waiting"}
+  str:result=?{local:FORMAT(^{label} ?{policy «prefix» OR ?{policy «backup»}}) OR "waiting"}
   str:derived=?{local:FINISH(^{result}) OR "pending"}
   <hson-part at=ui/output :value:str=^{result}/>
   <span "^{derived}"/>
@@ -40,8 +40,9 @@ application.POST("/rights", async request => {
   return Response.json({rev: locus.rev});
 });
 application.POST("/policy", async request => {
-  const prefix = await request.json();
-  await locus.stage(writer => writer.data.must("seed").at(["policy"]).set(JSON.stringify({prefix}, null, 2)));
+  const input = await request.json();
+  const policy = typeof input === "object" ? input : {prefix: input};
+  await locus.stage(writer => writer.data.must("seed").at(["policy"]).set(JSON.stringify(policy, null, 2)));
   return Response.json({rev: locus.rev});
 });
 application.POST("/move", async () => {
