@@ -1275,8 +1275,9 @@ class HsonScanner {
       if (depth === 0) this.authoredDataMember?.(name);
       const reference = depth === 0 && this.maintainedDataSlot !== undefined && this.startsWith("?{")
         ? scan_maintained_reference(this.source, this.index) : undefined;
-      if (depth === 0 && this.authoredApplication !== undefined && this.startsWith("?{")
+      if (depth === 0 && this.maintainedDataSlot !== undefined && this.startsWith("?{")
         && this.source.startsWith("local:", this.nextNonTrivia(this.index + 2))) {
+        if (this.authoredApplication === undefined) this.fail("Invalid maintained Data reference", this.position());
         const application = this.scanExecutableApplication(false);
         this.authoredApplication(name, application);
         if (application.fallback !== undefined) {
