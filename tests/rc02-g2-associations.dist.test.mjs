@@ -377,11 +377,14 @@ test("reviewed registration evidence provisions managed iterators before closed 
       const wire = await captureClosedUpdates(mixed);
       await change("capture");
       await mixed.until("document.querySelector('article span').textContent === 'Changed'", "mixed successor");
-      assert.deepEqual(await mixed.evaluate("[__p14.metrics.registeredEvents, mixedButton === document.querySelector('article button')]"), [0, true]);
+      assert.deepEqual(await mixed.evaluate("[__p14.metrics.registeredEvents, mixedButton === document.querySelector('article button')]"), [0, false]);
       assert.doesNotMatch(JSON.stringify(wire()), /private-changed-target|bySlot|byItem/);
-      const rejected = await fetch(mixedOrigin + "/move", {method: "POST", headers});
-      assert.equal(rejected.status, 500);
-      assert.equal((await state()).revision, 1);
+      const moved = await fetch(mixedOrigin + "/move", {method: "POST", headers});
+      assert.equal(moved.status, 204);
+      await mixed.until("__p14.realizedRev === 2 && document.querySelector('article span').textContent === 'Blue'", "source-hidden move");
+      assert.deepEqual(await mixed.evaluate("[__p14.metrics.registeredEvents, document.querySelector('#draft').value]"), [0, "mixed visitor"]);
+      assert.doesNotMatch(JSON.stringify(wire()), /private-changed-target|bySlot|byItem|move-content/);
+      assert.equal((await state()).revision, 2);
     });
     await withChrome(async nested => {
       await open(nested, mixedOrigin, "/nested", reviewer, "nested visitor");
@@ -399,7 +402,7 @@ test("reviewed registration evidence provisions managed iterators before closed 
       })()`);
       assert.deepEqual(added, ["rgb(0, 128, 128)", "rgb(128, 0, 0)", true]);
       await change("nested-retire");
-      await nested.until("__p14.realizedRev === 3 && !document.querySelector('#detail')", "nested CSS retirement");
+      await nested.until("__p14.realizedRev === 4 && !document.querySelector('#detail')", "nested CSS retirement");
       await nested.evaluate('document.querySelector("#pin").dispatchEvent(new Event("Pin"))');
       await nested.until("__p14.settlements.some(s => s.name === 'OPEN' && s.state === 'succeeded')", "continuing delayed Event");
       assert.equal((await state()).pins, 1);

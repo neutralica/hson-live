@@ -8,8 +8,10 @@ import { descriptor_array, descriptor_id } from "../src/api/interactions/interac
 import { local_initializers } from "./helpers/client-projection.mts";
 import { projected_registry_digest } from "../src/api/locus/locus.live-projection.ts";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { install_fake_document } from "./helpers/fake-document.mts";
 import { make_livemap_staged_writer } from "../src/api/livemap/livemap.staged.ts";
-import { Hson, hsonLiveMap } from "../src/index.ts";
+import { Hson, hsonLiveMap, hsonLiveTree } from "../src/index.ts";
 import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
 import { compare_document_paths } from "../src/api/livemap/livemap.document.path.ts";
 import { internal_livemap_aggregate_authority as authority } from "../src/api/livemap/livemap.internal.ts";
@@ -622,16 +624,19 @@ test("hosted text and progress are independent of filtered writes with fixed Doc
 
 test("exact text replay leaves a changed typed item slot unqualified", async () => {
   for (const operand of ["?{query/active}", "?{source «slides.0»}"]) {
+    const readout = operand === "?{query/active}" ? "?{query/active «title»}" : "?{source «slides.0.title»}";
     const map = hsonLiveMap.create({
       source: { json: { slides: [{ title: "First", label: "Same" }, { title: "Second", label: "Same" }], index: 0 } },
       query: { queries: { active: Hson.query`<hson:query data:slides=?{source «slides»} num:ix=?{source «index»}
         <pick for::i=^{slides} where={i IS ix}>>` } },
       parts: { parts: {
         view: { document: `<main hson:part data:slides=?{source «slides»}
+          <hson-part @:readout at=parts/readout :title:str=${readout}/>
           <hson-part @:slot at=parts/slide :slide:data=${operand}/>
           <nav @:nav "Deck"/>
           <i for:item=^{slides} "^{item.label}"/>
         />` },
+        readout: { document: '<output hson:part str:title=%{title} "^{title}"/>' },
         slide: { document: '<section hson:part data:slide=%{slide} <h1 "^{slide.title}"/>/>' },
       } },
       page: { document: '<hson-part @:view at=parts/view/>' },
@@ -639,13 +644,15 @@ test("exact text replay leaves a changed typed item slot unqualified", async () 
     const [reader] = await recipients(map, [["page"]]);
     try {
       const page = reader!.r.map!.doc.must("page"), view = page.q("view")!, slot = view.q("slot")!, nav = view.q("nav")!;
+      const display = view.q("readout")!;
       const { hosted } = publish_test_stage(map, w => {
         const source = w.data.must("source");
         if (operand === "?{query/active}") source.at(["index"]).set(1);
         else source.at(["slides"]).asArray().array.move(0, 1);
       }, true);
       assert.equal(reader!.receive(hosted).kind, "commit");
-      assert.ok(view.active && nav.active);
+      assert.ok(view.active && nav.active && display.active);
+      assert.match(page.hson(), /<output "Second"/);
       assert.equal(slot.active, false);
       assert.ok(view.q("slot")!.active);
       assert.match(page.hson(), /<h1 "Second"/);
@@ -1099,18 +1106,19 @@ test("reviewed item registrations reject missing lineage even when rendering and
   assert.deepEqual(ids(a.systemRoot(a.interactionSystem())), ids(installed).toReversed());
 });
 
-test("mixed reviewed registrations continue only when item and slot qualify the same row", () => {
+test("mixed reviewed Events reassociate by slot while the native row follows its item", async () => {
   for (const separate of [false, true]) {
     const map = hsonLiveMap.create({
       source: {json: {rows: [{label: "Same", key: "PRIVATE_A"}, {label: "Same", key: "PRIVATE_B"}]}},
       parts: {parts: {view: {
         document: `<main hson:part data:rows=?{source «rows»}
-          <article for:item:slot=^{rows} <button event:slot ${separate ? "" : "event:item"} "Slot"/>
+          <article for:item:slot=^{rows} <button event:slot ${separate ? "" : "event:item"} event:deferred "Slot"/>
             ${separate ? '<button event:item "Item"/>' : ""} <span "^{item.label}"/>/>
         />`,
         events: {
           slot: '<hson:event on:click :slot:num=^{slot} once {host:SLOT}>',
-          item: '<hson:event on:click :key:str=^{item.key} debounce="100" {host:ITEM}>',
+          item: '<hson:event on:click :key:str=^{item.key} debounce="250" {host:ITEM}>',
+          deferred: '<hson:event on="Deferred" :slot:num=^{slot} debounce="250" {host:DEFERRED}>',
         },
       }}},
       page: {document: '<hson-part at=parts/view/>'},
@@ -1119,6 +1127,7 @@ test("mixed reviewed registrations continue only when item and slot qualify the 
     const bindings = [
       {path: [0, 0], attachment: "slot", role: "slot"},
       {path: [0, separate ? 1 : 0], attachment: "item", role: "item"},
+      {path: [0, 0], attachment: "deferred", role: "slot"},
     ];
     assert.throws(() => read_iterator_registration_review("page", {source: "source", bindings: [bindings[0], bindings[0]]}),
       /distinct attachment sites/);
@@ -1127,7 +1136,11 @@ test("mixed reviewed registrations continue only when item and slot qualify the 
     const descriptors = () => descriptor_array(ordered_projected_array(
       interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem())))));
     const before = descriptors();
-    assert.deepEqual(before.map(event => ordered_projected_value_at(event, ["key"])), ["SLOT", "ITEM", "SLOT", "ITEM"]);
+    const roleRecords = (values: typeof before, key: string) => values
+      .filter(event => ordered_projected_value_at(event, ["key"]) === key);
+    const ids = (values: typeof before, key: string) => roleRecords(values, key).map(descriptor_id);
+    assert.deepEqual(before.map(event => ordered_projected_value_at(event, ["key"])),
+      separate ? ["SLOT", "DEFERRED", "ITEM", "SLOT", "DEFERRED", "ITEM"] : ["SLOT", "ITEM", "DEFERRED", "SLOT", "ITEM", "DEFERRED"]);
 
     publish_test_stage(map, stage => {
       const source = stage.data.must("source");
@@ -1138,22 +1151,277 @@ test("mixed reviewed registrations continue only when item and slot qualify the 
     assert.deepEqual(rows(a).map(row => row.lifetime), lifetimes);
     assert.deepEqual(after.map(descriptor_id), before.map(descriptor_id));
     assert.deepEqual(after[0], before[0]);
-    assert.match(JSON.stringify(after[1]), /PRIVATE_CHANGED/);
+    assert.match(JSON.stringify(roleRecords(after, "ITEM")[0]), /PRIVATE_CHANGED/);
     const full = cut_locus_libraries_internal(map, {documents: ["page"], data: ["source"]}).libs;
     const filtered = cut_locus_libraries_internal(map, {documents: ["page"], data: []}).libs;
     assert.match(JSON.stringify(full.libraries.map(library => decode_hosted_root(library.root))), /PRIVATE_CHANGED/);
     assert.doesNotMatch(JSON.stringify(filtered.libraries.map(library => decode_hosted_root(library.root))), /PRIVATE_CHANGED|"ITEM"/);
 
-    const revision = map.rev, installed = a.systemRoot(a.interactionSystem());
-    for (const change of ["move", "replace"]) {
-      assert.throws(() => publish_test_stage(map, stage => {
-        const source = stage.data.must("source");
-        if (change === "move") source.at(["rows"]).asArray().array.move(0, 1);
-        else source.at(["rows", 1]).replace({label: "Same", key: "PRIVATE_B"});
-      }, true), /lacks qualified source and row correspondence/);
+    const request = {libraries: ["page", "source"], systemFeatures: ["interactions" as const]};
+    const registry = a.hostedRegistry();
+    const policy = make_locus_hosted_projection_policy(registry, a.hostedPosition().authority,
+      registry.libraries.filter(entry => !entry.scope).map(({name}) => ({name, ownership: "shared" as const})),
+      request, ({requested}) => requested);
+    const grant = await normalize_locus_effective_projection(policy, request);
+    const hiddenGrant = await normalize_locus_effective_projection(policy, {...request, libraries: ["page"]});
+    const load = (reader: typeof grant) => open_test_projected_replica(capture_selected_authority_projection_snapshot(map, reader, true));
+    const rich = load(grant), hidden = load(hiddenGrant);
+    install_fake_document();
+    const calls: Array<[string, unknown]> = [];
+    const tree = hsonLiveTree.attach(rich.map!.doc.must("page"), {
+      interactions: {async dispatch(key, data) { calls.push([key, data?.materialize()]); }},
+    });
+    const buttons = () => {
+      const nodes = [tree.currentRoot()!.dom.must.el() as Node], result: Element[] = [];
+      for (let node = nodes.shift(); node !== undefined; node = nodes.shift()) {
+        if (node.nodeType === 1 && (node as Element).localName === "button") result.push(node as Element);
+        nodes.unshift(...node.childNodes);
+      }
+      return result;
+    };
+    const system = () => a.systemRoot(a.interactionSystem());
+    function advance(write: (stage: LiveMapStagedWriter<LiveMap, void>) => void) {
+      const old = system();
+      const {hosted} = publish_test_stage(map, write, true);
+      const representation = prepare_locus_live_representation(hosted);
+      for (const [reader, receiver] of [[grant, rich], [hiddenGrant, hidden]] as const) {
+        const frame = project_prepared_locus_live_transition(hosted, representation, reader, old, system(),
+          undefined, a.iteratorEventSources());
+        if (reader === hiddenGrant) assert.doesNotMatch(JSON.stringify(frame), /PRIVATE_|move-content|DEFERRED/);
+        if (frame.kind === "progress") receiver.advanceHostedProgress(frame.progress);
+        else receiver.replayHosted(decode_locus_live_projected_envelope_internal({
+          format: LOCUS_LIVE_PROJECTED_WIRE_FORMAT, ...reader.authority, registryDigest: frame.commit.registryDigest, commit: frame.commit,
+        }, {...reader.authority, registryDigest: frame.commit.registryDigest}), hosted.prevRev);
+      }
+      const fresh = load(grant), replica = authority(rich.map!), freshAuthority = authority(fresh.map!);
+      try {
+        assert.ok(canonical_hson_graph_equal(replica.systemRoot(replica.interactionSystem()),
+          freshAuthority.systemRoot(freshAuthority.interactionSystem())));
+      } finally { fresh.dispose(); }
+    }
+    try {
+      const original = buttons(), stride = separate ? 2 : 1;
+      original[0]!.dispatchEvent(new Event("click"));
+      original[0]!.dispatchEvent(new Event("Deferred"));
+      if (separate) original[1]!.dispatchEvent(new Event("click"));
+      assert.deepEqual(calls, [["SLOT", {slot: 0}]]);
+
+      advance(stage => stage.data.must("source").at(["rows"]).asArray().array.move(0, 1));
+      const moved = descriptors();
+      assert.deepEqual(rows(a).map(row => row.lifetime), lifetimes.toReversed());
+      assert.deepEqual(ids(moved, "SLOT"), ids(before, "SLOT"));
+      assert.deepEqual(ids(moved, "DEFERRED"), ids(before, "DEFERRED"));
+      assert.deepEqual(ids(moved, "ITEM"), ids(before, "ITEM").toReversed());
+      assert.deepEqual(buttons(), [...original.slice(stride), ...original.slice(0, stride)]);
+      await delay(320);
+      assert.deepEqual(calls, [["SLOT", {slot: 0}], ["ITEM", {key: "PRIVATE_CHANGED"}]],
+        "only the continuing item keeps its pending native work");
+
+      original[stride]!.dispatchEvent(new Event("click"));
+      original[stride]!.dispatchEvent(new Event("click"));
+      await delay(320);
+      assert.deepEqual(calls.slice(2), separate ? [["SLOT", {slot: 0}]] : [["SLOT", {slot: 0}], ["ITEM", {key: "PRIVATE_B"}]]);
+
+      const beforeEqual = hidden.map!.rev;
+      advance(stage => stage.data.must("source").at(["rows", 0]).replace({label: "Same", key: "PRIVATE_B"}));
+      const replaced = descriptors();
+      assert.deepEqual(ids(replaced, "SLOT"), ids(before, "SLOT"));
+      assert.notEqual(ids(replaced, "ITEM")[0], ids(moved, "ITEM")[0]);
+      assert.notEqual(rows(a)[0]!.lifetime, lifetimes[1]);
+      assert.equal(rows(a)[1]!.lifetime, lifetimes[0]);
+      assert.equal(hidden.map!.rev, beforeEqual);
+      assert.notEqual(buttons()[0], original[stride]);
+
+      const revision = map.rev, installed = system();
+      assert.throws(() => publish_test_stage(map, stage => stage.data.must("source").at(["rows"]).asArray().array.splice(0, 1), true),
+        /outside its fixed presentation/);
       assert.equal(map.rev, revision);
-      assert.equal(a.systemRoot(a.interactionSystem()), installed);
-      assert.deepEqual(rows(a).map(row => row.lifetime), lifetimes);
+      assert.equal(system(), installed);
+    } finally { tree.disposeAttachment(); rich.dispose(); hidden.dispose(); }
+  }
+});
+
+test("editable selection retires a proven displaced item even when its interior renders equally", () => {
+  const record = {label: "Same"};
+  for (const nested of [true, false]) {
+    const connector = '<hson-part @:detail at=parts/detail :item:data=?{source «records.0»}/>';
+    const map = hsonLiveMap.create({
+      source: {json: {records: [record, record], noise: 0}},
+      parts: {parts: {
+        view: {document: `<main hson:part <header @:fixed/> ${connector}
+          <p part:optional "?{source «optional»}"/>
+        />`},
+        detail: {document: '<section hson:part data:item=%{item} <input/> <p part:optional "^{item.label?}"/>/>'},
+      }},
+      page: {document: nested ? '<hson-part @:view at=parts/view/>' : `<main <header @:fixed/> ${connector}/>`},
+    });
+    const page = map.doc.must("page"), view = nested ? page.q("view")! : page;
+    const source = map.data.must("source"), fixed = view.q("fixed")!;
+    const shown = page.hson();
+    for (const change of ["move", "replace"] as const) {
+      const previous = view.q("detail")!, revision = map.rev;
+      assert.equal(previous.active, true);
+      source.at(["noise"]).set(revision + 1);
+      assert.equal(previous.active, true);
+      if (change === "move") source.at(["records"]).asArray().array.move(0, 1);
+      else source.at(["records", 0]).replace(record);
+      assert.equal(page.hson(), shown);
+      assert.equal(previous.active, false, "the one uncertain interior cannot inherit a displaced record");
+      assert.ok(view.q("detail")?.active && fixed.active);
+      if ("active" in view) assert.equal(view.active, true);
     }
   }
+});
+
+test("indexed pick of an equally rendered record separates the readout from item continuity", () => {
+  const map = hsonLiveMap.create({
+    source: {json: {rows: [{label: "Same"}, {label: "Same"}], selected: 0, status: "a"}},
+    query: {queries: {selection: Hson.query`<hson:query data:rows=?{source «rows»} num:selected=?{source «selected»}
+      <pick for::index=^{rows} where={index IS selected}>>`}},
+    parts: {parts: {
+      view: {document: `<main hson:part
+        <output @:readout "?{query/selection «label»}"/>
+        <hson-part @:detail at=parts/detail :row:data=?{query/selection}/>
+        <aside part:optional "?{source «extra»}"/>
+      />`},
+      detail: {document: '<article hson:part data:row=%{row} <input/> <p "^{row.label}"/>/>'},
+    }},
+    page: {document: '<hson-part @:view at=parts/view/>'},
+  });
+  const page = map.doc.must("page"), view = page.q("view")!;
+  const readout = view.q("readout")!, initial = view.q("detail")!;
+  const display = page.hson();
+  map.batch(stage => {
+    const source = stage.data.must("source");
+    source.at(["rows"]).asArray().array.move(0, 1);
+    source.at(["selected"]).set(1);
+  });
+  assert.ok(initial.active && readout.active, "the same selected item moved to index one");
+  map.data.must("source").at(["selected"]).set(0);
+  assert.equal(page.hson(), display);
+  assert.equal(initial.active, false, "equal Query output cannot qualify the other item");
+  const successor = view.q("detail")!;
+  assert.ok(view.active && readout.active && successor.active);
+  map.data.must("source").at(["status"]).set("b");
+  assert.ok(successor.active && readout.active);
+});
+
+test("equal item displacement replaces its styled interior at the original cascade position", () => {
+  const map = hsonLiveMap.create({
+    source: {json: {rows: ["first", "second", "third"].map(style => ({label: "Same", style}))}},
+    parts: {parts: {
+      view: {document: `<main hson:part
+        <header @:readout/>
+        <hson-part @:detail at=parts/detail :row:data=?{source «rows.0»}/>
+        <hson-part @:tail at=parts/tail/>
+        <aside part:optional "?{source «extra»}"/>
+      />`},
+      detail: {document: '<article hson:part data:row=%{row} <input/> <p "^{row.label}"/> <hson-part at=^{row.style}/> />'},
+      first: {document: '<section hson:part "Same"/>', css: {color: "red"}},
+      second: {document: '<section hson:part "Same"/>', css: {color: "green"}},
+      third: {document: '<section hson:part "Same"/>', css: {color: "teal", "& p": {color: "purple"}}},
+      tail: {document: '<footer hson:part "Tail"/>', css: {color: "blue"}},
+    }},
+    page: {document: '<hson-part @:view at=parts/view/>', stylesheet: "/* independent sheet */"},
+  });
+  const page = map.doc.must("page"), view = page.q("view")!;
+  const initial = view.q("detail")!, tail = view.q("tail")!, readout = view.q("readout")!;
+  const colors = () => page.css.snapshot().match(/independent sheet|color:(?:red|green|teal|purple|blue)/g);
+  const markup = page.hson();
+  assert.deepEqual(colors(), ["independent sheet", "color:red", "color:blue"]);
+  const rows = map.data.must("source").at(["rows"]).asArray().array;
+  rows.move(0, 1);
+  assert.equal(page.hson(), markup);
+  assert.equal(initial.active, false);
+  assert.ok(view.active && tail.active && readout.active && view.q("detail")?.active);
+  assert.deepEqual(colors(), ["independent sheet", "color:green", "color:blue"]);
+  const second = view.q("detail")!;
+  rows.move(2, 0);
+  assert.equal(page.hson(), markup);
+  assert.equal(second.active, false);
+  assert.ok(view.active && tail.active && readout.active);
+  assert.deepEqual(colors(), ["independent sheet", "color:teal", "color:purple", "color:blue"]);
+  const installed = view.q("detail")!;
+  rows.move(0, 0);
+  assert.ok(installed.active && tail.active);
+  assert.deepEqual(colors(), ["independent sheet", "color:teal", "color:purple", "color:blue"]);
+});
+
+test("a displaced CSS block can change width beside interleaved independent CSS", () => {
+  const map = hsonLiveMap.create({
+    source: {json: {details: ["red", "wide"].map(style => ({style})), tails: ["blue", "lime"].map(style => ({style}))}},
+    parts: {parts: {
+      view: {document: `<main hson:part
+        <header @:readout/>
+        <hson-part @:detail at=parts/detail :row:data=?{source «details.0»}/>
+        <hson-part @:tail at=parts/detail :row:data=?{source «tails.0»}/>
+        <aside part:optional "?{source «extra»}"/>
+      />`},
+      detail: {document: '<article hson:part data:row=%{row} <hson-part at=^{row.style}/> />'},
+      red: {document: '<section hson:part "Same"/>', css: {color: "red"}},
+      wide: {document: '<section hson:part "Same"/>', css: {color: "teal", "& p": {color: "purple"}}},
+      blue: {document: '<section hson:part "Same"/>', css: {color: "blue"}},
+      lime: {document: '<section hson:part "Same"/>', css: {color: "lime"}},
+    }},
+    page: {document: '<hson-part @:view at=parts/view/>'},
+  });
+  const page = map.doc.must("page"), view = page.q("view")!;
+  const detail = view.q("detail")!, readout = view.q("readout")!, markup = page.hson();
+  const colors = () => page.css.snapshot().match(/color:(?:red|blue|teal|purple|black|lime)/g);
+  const source = map.data.must("source");
+  page.css.rule("external", ".external").set.color("black");
+  source.at(["tails"]).asArray().array.move(0, 1);
+  const tail = view.q("tail")!;
+  assert.deepEqual(colors(), ["color:red", "color:black", "color:lime"]);
+  source.at(["details"]).asArray().array.move(0, 1);
+  assert.equal(page.hson(), markup);
+  assert.equal(detail.active, false);
+  assert.ok(view.active && readout.active && tail.active);
+  assert.deepEqual(colors(), ["color:teal", "color:purple", "color:black", "color:lime"]);
+  const successor = view.q("detail")!;
+  source.at(["details"]).asArray().array.move(0, 1);
+  assert.equal(successor.active, false);
+  assert.ok(view.active && readout.active && tail.active);
+  assert.deepEqual(colors(), ["color:red", "color:black", "color:lime"]);
+});
+
+test("a source-hidden mixed iterator has the same visible effect with or without a private move", async () => {
+  const transfers = [];
+  for (const move of [false, true]) {
+    const map = hsonLiveMap.create({
+      source: {json: {rows: [{label: "Same", id: "PRIVATE_A"}, {label: "Same", id: "PRIVATE_B"}]}},
+      parts: {parts: {view: {
+        document: '<main hson:part data:rows=?{source «rows»} <button for:item:slot=^{rows} event:slot event:item "^{item.label}"/>/>',
+        events: {
+          slot: '<hson:event on:click :slot:num=^{slot} {host:SLOT}>',
+          item: '<hson:event on:click :id:str=^{item.id} {host:ITEM}>',
+        },
+      }}},
+      page: {document: '<hson-part at=parts/view/>'},
+    });
+    const a = authority(map);
+    a.provisionIteratorRegistrations([read_iterator_registration_review("page", {
+      source: "source", bindings: [
+        {path: [], attachment: "slot", role: "slot"}, {path: [], attachment: "item", role: "item"},
+      ],
+    })]);
+    const request = {libraries: ["page"], systemFeatures: ["interactions" as const]};
+    const registry = a.hostedRegistry();
+    const policy = make_locus_hosted_projection_policy(registry, a.hostedPosition().authority,
+      registry.libraries.filter(entry => !entry.scope).map(({name}) => ({name, ownership: "shared" as const})),
+      request, ({requested}) => requested);
+    const grant = await normalize_locus_effective_projection(policy, request);
+    const before = a.systemRoot(a.interactionSystem());
+    const {hosted} = publish_test_stage(map, stage => {
+      const source = stage.data.must("source");
+      if (move) source.at(["rows"]).asArray().array.move(0, 1);
+      source.at(["rows", 0, "label"]).set("Shown");
+    }, true);
+    const result = project_prepared_locus_live_transition(hosted, prepare_locus_live_representation(hosted),
+      grant, before, a.systemRoot(a.interactionSystem()), undefined, a.iteratorEventSources());
+    assert.equal(result.kind, "commit");
+    assert.doesNotMatch(JSON.stringify(result.commit.operations), /PRIVATE_|move-content|SLOT|ITEM/);
+    transfers.push(result.commit.operations);
+  }
+  assert.deepEqual(transfers[0], transfers[1]);
 });
