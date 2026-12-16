@@ -56,6 +56,16 @@ async function run(): Promise<void> {
     assert.deepEqual(issues(malformed.replace('"hson-live"', '"other"')), []);
     assert.deepEqual(issues(prefix + '<count "?{local:COUNT() OR}">' + suffix), []);
   });
+  check("Part-local executable syntax diagnostics preserve CRLF and astral offsets", () => {
+    const prefix = 'import { Hson } from "hson-live";\r\nconst text = "🌱";\r\nconst row = Hson.part`';
+    const body = '<p hson:part str:label=%{title} str:status=?{local:FORMAT(^{label}) OR "waiting"} "^{status}"/>';
+    const issues = (text: string) => produce_document_diagnostics({ fileName: "/workspace/standing.ts", languageId: "typescript", text });
+    assert.deepEqual(issues(prefix + body + "`;"), []);
+    const broken = (prefix + body + "`;").replace(' OR "waiting"', " OR");
+    const [issue] = issues(broken);
+    assert.equal(issue?.code, "HSON_EXECUTABLE_APPLICATION_INVALID");
+    assert.equal(issue?.range.start, broken.indexOf("OR}") + 2);
+  });
   check("genuine embedded Events use scanner roles and leave host substitutions to TypeScript", () => {
     const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
     const prefix = 'import { Hson as E } from "hson-live/hson";\r\nconst source=E.event`';

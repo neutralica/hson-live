@@ -89,7 +89,7 @@ const prefixFailures = new Set(["HSON_NUMBER_LEADING_PLUS", "HSON_NUMBER_LEADING
 // content slots. They must not disappear through the conservative prefix filter.
 const declarationFailures = new Set(["HSON_EVENT_DECLARATION_INVALID", "HSON_EVENT_REFERENCE_INVALID", "HSON_LIBRARY_QUAD_INVALID", "HSON_LIBRARY_QUAD_DUPLICATE",
   "HSON_LIBRARY_QUAD_INELIGIBLE", "HSON_ELEMENT_QUID_INVALID", "HSON_ELEMENT_HEADER_AFTER_CONTENT",
-  "PORTABLE_RUNTIME_QUID_FORBIDDEN", "HSON_PART_DECLARATION_INVALID"]);
+  "PORTABLE_RUNTIME_QUID_FORBIDDEN", "HSON_PART_DECLARATION_INVALID", "HSON_EXECUTABLE_APPLICATION_INVALID"]);
 
 export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, literalQuadsOnly = false): readonly DocumentDiagnosticSpec[] {
   if (source.authoringKind === "event" || source.authoringKind === "query") return [{

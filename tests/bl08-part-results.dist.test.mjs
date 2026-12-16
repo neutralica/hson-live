@@ -155,9 +155,11 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       assert.equal(await browser.evaluate('document.querySelector("#right-x").textContent'), "9");
       assert.deepEqual(await browser.evaluate('["#left-first","#left-second"].map(id => document.querySelector(id).textContent)'), ["5", "6"]);
       assert.deepEqual(await browser.evaluate('jobs.map(job => job.label)'), ["Left", "Right", "Left"]);
+      assert.deepEqual(await browser.evaluate('partOutcomes'), ["Left pend", "Right pend", "Left pend"]);
       await browser.evaluate('jobs[1].finish("right result"); jobs[0].finish("stale")');
       await browser.until('document.querySelector("#right").textContent === "right result"', "right owns its result");
       assert.equal(await browser.evaluate('document.querySelector("#left").textContent'), "Waiting");
+      assert.deepEqual(await browser.evaluate('partOutcomes.slice(-2)'), ["Right ok right result", "Left ok stale"]);
       const changed = await (await fetch(url + "/progress", {method: "POST"})).json();
       await browser.until(`__p14.realizedRev === ${changed.rev}`, "unrelated authority update");
       const moved = await fetch(url + "/move", {method: "POST"});
@@ -188,6 +190,9 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       await browser.until(`__p14.realizedRev === ${rev}`, "replacement realized");
       await browser.evaluate('jobs[3].finish("obsolete"); document.querySelectorAll("section button")[1].click()');
       assert.equal(await browser.evaluate('jobs.length'), 4);
+      assert.ok(await browser.evaluate('partOutcomes.includes("Left ok left result") && !partOutcomes.includes("Left ok obsolete")'));
+      await browser.evaluate('buttons[1].click(); jobs[4].fail()');
+      await browser.until('partOutcomes.at(-1) === "Right fail"', "rejected one-shot delivers its authored failure outcome");
       assert.equal(await browser.evaluate('document.querySelector("#left").textContent'), "Waiting");
       assert.ok(await browser.evaluate('buttons[0] !== document.querySelectorAll("section button")[1] && buttons[1] === document.querySelector("button")'));
       await browser.evaluate('document.querySelector("#predicate").dispatchEvent(new MouseEvent("click",{clientX:6}))');
@@ -260,7 +265,7 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       await browser.until('__p14.errors.length > 0', "inadmissible Document return rejected");
       assert.equal(await browser.evaluate('document.querySelector("#document-result").textContent'), "accepted");
       await browser.evaluate('buttons[1].click()');
-      await browser.until('jobs.length === 5', "pending before disposal");
+      await browser.until('jobs.length === 6', "pending before disposal");
       assert.ok(await browser.evaluate('resultPeer === document.querySelector("#document-result article")'));
       await preview();
       await browser.until('documents.length === 4', "pending Document work before equal replacement");
@@ -306,7 +311,7 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
         assert.equal(await fresh.evaluate('globalThis.documents?.length ?? 0'), 0);
         assert.equal(await fresh.evaluate('document.querySelector("#document-result").textContent'), "Authority fallback");
       });
-      await browser.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: false})); jobs[4].finish("obsolete")');
+      await browser.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: false})); jobs[5].finish("obsolete")');
       await browser.until('__p14.phase === "disposed"', "disposed");
       assert.equal(await browser.evaluate('document.querySelector("#left")?.textContent'), "Waiting");
     });

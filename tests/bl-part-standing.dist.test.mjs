@@ -109,14 +109,29 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       assert.equal(response.status, 200);
       return (await response.json()).rev;
     }
+    const sessions = async () => (await fetch(url + "/sessions")).json();
+    const earlierSessions = new Set(await sessions());
     await withChrome(async browser => {
       await browser.command("Network.enable");
-      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": "guest"}});
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": "late-writer"}});
       await browser.command("Page.enable");
       await browser.command("Page.navigate", {url});
       await browser.until('globalThis.__p14?.phase === "ready"', "guest fallback ready");
       assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
       assert.equal(await browser.evaluate("globalThis.partJobs?.length ?? 0"), 0);
+      const [id] = (await sessions()).filter(id => !earlierSessions.has(id));
+      assert.ok(id);
+      await mutation("/rights", {id, grant: true});
+      await browser.until('globalThis.__p14?.phase === "ready" && globalThis.partJobs?.length === 2', "late Application grant activates occurrences");
+      await browser.evaluate('partJobs[0].finish("authorized late")');
+      await browser.until('document.querySelector("article output").textContent === "authorized late"', "late grant accepts a local result");
+      await mutation("/rights", {id, grant: false});
+      await browser.until('globalThis.__p14?.phase === "ready" && document.querySelector("article output").textContent === "waiting"',
+        "withdrawn grant removes the accepted result");
+      await browser.evaluate('partJobs[1].finish("withdrawn result")');
+      assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
+      await mutation("/rights", {id, grant: true});
+      await browser.until('globalThis.__p14?.phase === "ready" && partJobs.length === 4', "fresh lifetimes after reauthorization");
     });
     await withChrome(async browser => {
       await browser.command("Network.enable");

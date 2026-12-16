@@ -11,6 +11,7 @@ export type ClosedEventSpec = Readonly<{
   payload?: string;
   args?: string;
   eventArgs?: string;
+  eventOutcomes?: string;
 }>;
 
 export function eventFingerprint(spec: ClosedEventSpec): string;

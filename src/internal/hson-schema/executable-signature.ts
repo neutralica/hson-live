@@ -4,7 +4,7 @@ import type { ExecutableDataType, ExecutableParameter, ExecutableSignature } fro
 
 /** Resolve a named export in a checked entry. Nothing in the entry is evaluated. */
 export function infer_executable_signature(typescript: typeof ts, program: ts.Program, entry: ts.SourceFile,
-  name: string): ExecutableSignature {
+  name: string, outcome = false): ExecutableSignature {
   function invalid(detail: string): never {
     throw new TypeError(`Cannot infer signature of ${name} in ${entry.fileName}. ${detail}`);
   }
@@ -76,6 +76,7 @@ export function infer_executable_signature(typescript: typeof ts, program: ts.Pr
     return { name: typescript.isIdentifier(location.name) ? parameter.name : location.name.getText(), type: data(type, 0, optional),
       ...(optional ? { optional: true } : {}) };
   });
+  if (outcome) return {parameters, result: "null", successive: false};
   const returned = checker.getReturnTypeOfSignature(signature);
   const awaited = checker.getAwaitedType(returned);
   if (awaited === undefined) return invalid("Return does not resolve to a proved Data type.");

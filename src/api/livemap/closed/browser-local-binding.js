@@ -1,3 +1,4 @@
+import { read_event_outcomes } from "../../../internal/event-outcome-plan.js";
 import { validate_native_placement } from "../../../internal/native-listener-placement.js";
 import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
@@ -31,7 +32,7 @@ export function authoredOccurrenceBinding(spec) {
 export function browserOccurrenceBinding(binding, portable = false, extraction) {
   const [subject, normalized, authored] = JSON.parse(binding);
   const fields = JSON.parse(normalized);
-  if (subject !== null && !Array.isArray(subject) || typeof authored !== "string" || !/^[a-f0-9]{32}$/u.test(authored) || fields.length !== 8 || fields[3] !== "browser") return;
+  if (subject !== null && !Array.isArray(subject) || typeof authored !== "string" || !/^[a-f0-9]{32}$/u.test(authored) || ![8, 9].includes(fields.length) || fields[3] !== "browser") return;
   let plan;
   try {
     const operand = fields[7] === null ? undefined : parse_ordered_json_text(fields[7]);
@@ -58,14 +59,22 @@ export function browserOccurrenceBinding(binding, portable = false, extraction) 
     if (!is_ordered_projected_object(value)) return;
     fields[6] = value.entries.map(([name]) => name);
   }
+  if (fields.length === 9) {
+    try {
+      const operand = value => value.source === "contextual" ? [value.source, value.root, value.path, value.optional]
+        : value.source === "projection" ? [value.source, value.construction.shape,
+          value.construction.slots.map(slot => [slot.path, operand(slot.operand)])] : [value.source];
+      fields[8] = read_event_outcomes(parse_ordered_json_text(fields[8]), "browser")
+        .map(outcome => [outcome.name, outcome.key, outcome.fields.map(field => [field.name, field.qualifier, operand(field.operand)])]);
+    } catch { return; }
+  }
   return sha256_sync(JSON.stringify([portable ? null : subject, authored, fields]));
 }
 
 const wireId = /^one-shot\/([a-f0-9]{64})\/(.+)$/u;
 
 export function matchBrowserLocal(plan, spec) {
-  if (plan === undefined || spec.kind !== "browser" || spec.subject.library !== plan.document
-    || Object.hasOwn(spec, "eventOutcomes")) return undefined;
+  if (plan === undefined || spec.kind !== "browser" || spec.subject.library !== plan.document) return undefined;
   if (plan.graph?.returns?.length) {
     const wire = wireId.exec(spec.id);
     if (wire !== null) {
@@ -74,7 +83,7 @@ export function matchBrowserLocal(plan, spec) {
       return plan.graph.returns.find(site => site.name === spec.key && site.binding === wire[1] && site.contract === contract);
     }
   }
-  if (Object.hasOwn(spec, "args")) return undefined;
+  if (Object.hasOwn(spec, "args") || Object.hasOwn(spec, "eventOutcomes")) return undefined;
   const edit = plan.graph?.edit;
   if (edit?.name === spec.key && edit.binding === browserLocalBinding(spec)) return edit;
   const definition = plan.definitions.find(item => item.name === spec.key);
@@ -100,7 +109,7 @@ export function selectHostedOccurrences(plan, specs, restoredOrigins) {
   const claims = new Map();
   const contracts = new Map();
   for (const spec of specs) {
-    if (spec.kind !== "browser" || spec.subject.library !== plan.document || Object.hasOwn(spec, "eventOutcomes")
+    if (spec.kind !== "browser" || spec.subject.library !== plan.document
       || (spec.subject.kind === "document" ? namedDocuments?.has(eventFingerprint(spec)) !== true
         : !owns_authored_event_occurrence(spec.id, plan.document))) continue;
     const path = restoredOrigins?.get(spec.id);

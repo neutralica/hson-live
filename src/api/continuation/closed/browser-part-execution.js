@@ -34,10 +34,13 @@ export function browserPartExecution(sites, handlers, owner) {
     generation = undefined;
   }
   function prepare(state, openings) {
-    if (opened && generation === state.generation) return;
+    const installed = new Set(state.doc.scopes?.occurrences.map(occurrence => key(occurrence.root)));
+    if (opened && generation === state.generation) {
+      for (const [index, lane] of lanes) if (!installed.has(key(lane.path))) retire(index);
+      return;
+    }
     clear();
     if (!Array.isArray(openings) || openings.length !== sites.length) throw new Error("Missing reviewed Part occurrence material.");
-    const installed = new Set(state.doc.scopes?.occurrences.map(occurrence => key(occurrence.root)));
     for (const [index, opening] of openings.entries()) {
       if (opening === null) continue;
       const [path, text, captured] = opening;
@@ -139,7 +142,10 @@ export function browserPartExecution(sites, handlers, owner) {
     if (!owner.ready()) return;
     for (const [index, lane] of lanes) {
       if (lane.engine === undefined) mount(index, lane);
-      lane.samples = lane.reads.map(read => read(lane));
+      lane.samples = lane.reads.map(read => {
+        try { return read(lane); }
+        catch (cause) { owner.report(cause); return {producers: [], withdrawn: true}; }
+      });
       const requiredInputLost = lane.samples.some((sample, index) =>
         sample?.withdrawn || !sample?.pending && (sample?.value === undefined
           ? !lane.site.optional.includes(index) : !is_executable_data(lane.site.signature.parameters[index].type, sample.value)));

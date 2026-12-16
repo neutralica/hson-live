@@ -1,8 +1,9 @@
-type Job = {label: string; finish(value: string): void};
+type Job = {label: string; finish(value: string): void; fail(): void};
 export function SELECT(label: string, x: number): Promise<string> {
   const browser = globalThis as typeof globalThis & {jobs?: Job[]; delivery?: string[]};
   (browser.delivery ??= []).push("select " + label + " " + x);
-  return new Promise(resolve => (browser.jobs ??= []).push({label, finish: resolve}));
+  return new Promise((resolve, reject) => (browser.jobs ??= []).push({label, finish: resolve,
+    fail: () => reject(new Error("Reviewed one-shot failure"))}));
 }
 
 export function CAPTURE(x: number): number {
@@ -31,3 +32,8 @@ export function STANDALONE(key: string): string { return "document " + key; }
 export function WINDOW_KEY(key: string): string { return "window " + key; }
 
 export function VIEWPORT(width: number): number { return width; }
+
+export function OBSERVE(label: string, phase: string, result?: string): void {
+  const browser = globalThis as typeof globalThis & {partOutcomes?: string[]};
+  (browser.partOutcomes ??= []).push([label, phase, result].filter(field => field !== undefined).join(" "));
+}

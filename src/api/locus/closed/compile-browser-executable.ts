@@ -1,3 +1,4 @@
+import { read_event_outcomes } from "../../../internal/event-outcome-plan.js";
 import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
 import type { PartExecutionSite } from "../../livemap/livemap.document.composition.js";
 import type { MaintainedChoice } from "../../../internal/maintained-choice.js";
@@ -180,8 +181,26 @@ export function compileBrowserExecutable(
         throw new TypeError(`One-shot Event argument does not satisfy ${site.name}.${parameter.name}.`);
       }
     }
+    const outcomes = fields[8] === undefined ? undefined
+      : read_event_outcomes(parse_ordered_json_text(fields[8]), "browser").map(outcome => {
+        const effect = infer_executable_signature(typescript, project, entry, outcome.key, true);
+        if (outcome.name === "unk") throw new TypeError("A browser outcome requires a known settlement.");
+        for (const parameter of effect.parameters) {
+          const field = outcome.fields.find(item => item.name === parameter.name);
+          const operand = field?.operand;
+          const fixed = operand?.source === "literal" || operand?.source === "lexical";
+          if (field === undefined ? !parameter.optional : fixed
+            ? operand.value === undefined ? !parameter.optional : !is_executable_data(parameter.type, operand.value)
+            : !coversEventQualifier(parameter.type, field.qualifier)
+              || operand?.source === "contextual" && operand.optional && !parameter.optional) {
+            throw new TypeError(`One-shot Event outcome argument does not satisfy ${outcome.key}.${parameter.name}.`);
+          }
+        }
+        signatures.set(outcome.key, effect);
+        return {phase: outcome.name, name: outcome.key, parameters: effect.parameters};
+      });
     signatures.set(site.name, signature);
-    return {...site, signature, anchor, contract, ordinal, binding: sha256_sync(JSON.stringify([anchor, ordinal])),
+    return {...site, signature, anchor, contract, ordinal, ...(outcomes === undefined ? {} : {outcomes}), binding: sha256_sync(JSON.stringify([anchor, ordinal])),
       ...(target === undefined ? {} : {document: {target, ...(source === undefined || document?.input === undefined ? {}
         : {input: {name: document.input.name, role: source}})}})};
   });

@@ -18,17 +18,27 @@ export const page = Hson.document`<html <head <title "Standing Parts"/>/>
 const restore = await readFile(new URL("./saved-cut.json", import.meta.url), "utf8")
   .then(text => JSON.parse(text), cause => { if (cause.code !== "ENOENT") throw cause; });
 export const policySeed = JSON.stringify({prefix: ""}, null, 2);
+const approved = new Set(["writer"]);
 export const locus = hsonLiveMap.locus.create({
   page: {document: page, access: "shared"},
   ui: {parts: {row, output, policy}},
   seed: {json: {policy: policySeed}, access: "private"},
 }, {restore, authorizeProjection({requested, connection, standingExecutable}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
-    standingExecutable: standingExecutable?.name === "results" && connection?.principalId === "writer"};
+    standingExecutable: standingExecutable?.name === "results" && approved.has(connection?.principalId)};
 }});
 export const application = hsonLiveHost.create({name: "standing-parts", dispose: () => locus.dispose()});
 application.bind(locus);
 application.GET("/", locus.doc.must("page"));
+application.GET("/sessions", () => Response.json(locus.session.debug().sessions
+  .filter(session => session.state === "attached").map(session => session.sessionId)));
+application.POST("/rights", async request => {
+  const {id, grant} = await request.json();
+  if (grant) approved.add("late-writer");
+  else approved.delete("late-writer");
+  await locus.session.get(id).update({libraries: ["page"], systemFeatures: ["interactions"]});
+  return Response.json({rev: locus.rev});
+});
 application.POST("/policy", async request => {
   const prefix = await request.json();
   await locus.stage(writer => writer.data.must("seed").at(["policy"]).set(JSON.stringify({prefix}, null, 2)));

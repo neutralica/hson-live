@@ -1,3 +1,4 @@
+import { event_outcome_arguments } from "../../../internal/event-outcome-plan.js";
 import { admit_data_input, hson_data_from_value, hson_data_value } from "../../data/hson-data.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
 import { is_executable_data } from "../../../internal/executable-signature.js";
@@ -8,7 +9,11 @@ import { matchBrowserLocal } from "../../livemap/closed/browser-local-binding.js
 export function browserOccurrenceReturns(plan, handlers, owner) {
   const lanes = new Map();
   function retire(lane) {
-    if (lane.attempt) lane.attempt.finish = undefined;
+    for (const attempt of lane.observations) {
+      attempt.finish = undefined;
+      attempt.pending = undefined;
+    }
+    lane.observations.clear();
     lane.attempt = undefined;
   }
   function binding(record) {
@@ -42,7 +47,8 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
           catch (cause) { owner.report(cause); }
           if (snapshot === undefined) continue;
         }
-        next.set(site, {token: record.token, id: record.spec.id, fingerprint: eventFingerprint(record.spec), snapshot, destination});
+        next.set(site, {token: record.token, id: record.spec.id, fingerprint: eventFingerprint(record.spec), snapshot, destination,
+          observations: new Set()});
       }
       const removed = [];
       for (const [site, lane] of lanes) {
@@ -74,24 +80,50 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
         else if (field === undefined || !is_executable_data(parameter.type, field)) return;
         else args.push(parameter.exactData ? hson_data_from_value(field) : owner.materialize(field));
       }
-      retire(lane);
+      if (site.outcomes === undefined) retire(lane);
+      if (lane.observations.size >= 64) { owner.report(new RangeError("Too many outstanding Event outcomes.")); return; }
       const attempt = {};
       lane.attempt = attempt;
+      lane.observations.add(attempt);
+      const current = () => lanes.get(site) === lane && lane.observations.has(attempt) && owner.current(record) && currentNative();
       const check = () => {
-        if (lanes.get(site) !== lane || lane.attempt !== attempt || !owner.current(record)) {
-          throw new Error("Obsolete occurrence return.");
-        }
+        if (!current() || lane.attempt !== attempt) throw new Error("Obsolete occurrence return.");
       };
-      attempt.finish = (ok, value) => {
-        if (lane.attempt !== attempt) return;
+      const effect = (status, result) => {
+        const plan = record.outcomes?.find(outcome => outcome.name === status);
+        const linked = site.outcomes?.find(outcome => outcome.phase === status && outcome.name === plan?.key);
+        if (linked === undefined || !current()) return;
         try {
-          if (!ok) { owner.report(value); return; }
-          check();
-          const result = hson_data_value(admit_data_input(value));
-          if (!is_executable_data(site.signature.result, result)) throw new TypeError("Invalid one-shot Event result.");
-          owner.publish(site, result, check, lane, record, currentNative);
+          const payload = event_outcome_arguments(plan, {status, args: data, result});
+          const named = payload === undefined ? undefined : hson_data_value(payload);
+          const values = linked.parameters.map(parameter => {
+            const field = named === undefined ? undefined : ordered_projected_value_at(named, [parameter.name]);
+            if (field === undefined && parameter.optional) return;
+            if (field === undefined || !is_executable_data(parameter.type, field)) throw new TypeError("Invalid Event outcome argument.");
+            return parameter.exactData ? hson_data_from_value(field) : owner.materialize(field);
+          });
+          if (!current()) return;
+          const returned = handlers[linked.name](...values);
+          if (returned !== undefined) void Promise.resolve(returned).catch(owner.report);
         } catch (cause) { owner.report(cause); }
-        finally { if (lane.attempt === attempt) retire(lane); }
+      };
+      attempt.pending = () => effect("pend");
+      attempt.finish = (ok, value) => {
+        try {
+          if (!current()) return;
+          if (!ok) { effect("fail"); owner.report(value); return; }
+          const result = admit_data_input(value);
+          const admitted = hson_data_value(result);
+          if (!is_executable_data(site.signature.result, admitted)) throw new TypeError("Invalid one-shot Event result.");
+          if (lane.attempt === attempt) owner.publish(site, admitted, check, lane, record, currentNative);
+          effect("ok", result);
+        } catch (cause) {
+          effect("fail");
+          owner.report(cause);
+        } finally {
+          lane.observations.delete(attempt);
+          if (lane.attempt === attempt) lane.attempt = undefined;
+        }
       };
       invoke(handlers[site.name], args, attempt);
     },
@@ -100,15 +132,21 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
 
 // Promise callbacks retain a severable slot, including when an Action never settles.
 function invoke(handler, args, attempt) {
+  const finish = (ok, value) => {
+    const settle = attempt.finish;
+    attempt.pending = attempt.finish = undefined;
+    settle?.(ok, value);
+  };
   try {
     const result = handler(...args);
     const then = result !== null && (typeof result === "object" || typeof result === "function")
       ? Reflect.get(result, "then") : undefined;
     if (typeof then !== "function") {
-      attempt.finish?.(true, result);
+      finish(true, result);
     } else {
+      attempt.pending?.();
       Promise.resolve({then(resolve, reject) { Reflect.apply(then, result, [resolve, reject]); }})
-        .then(value => attempt.finish?.(true, value), cause => attempt.finish?.(false, cause));
+        .then(value => finish(true, value), cause => finish(false, cause));
     }
-  } catch (cause) { attempt.finish?.(false, cause); }
+  } catch (cause) { finish(false, cause); }
 }

@@ -2,7 +2,11 @@ import { readFile } from "node:fs/promises";
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
 
 export const pick = Hson.part`<button hson:part str:label=%{label}
-  event:select={ <hson:event on:click :label:str=^{label} :x:num=^{click.clientX} {local:SELECT}> }
+  event:select={ <hson:event on:click :label:str=^{label} :x:num=^{click.clientX} {local:SELECT}
+    pend :label:str=^{label} :phase:str=^{settlement.status} {local:OBSERVE}
+    ok :label:str=^{args.label} :phase:str=^{settlement.status} :result:str=^{result} {local:OBSERVE}
+    fail :label:str=^{label} :phase:str=^{settlement.status} {local:OBSERVE}
+    > }
   event:capture={<hson:event on:click :x:num=^{click.clientX} {local:CAPTURE}>}
   event:first={<hson:event on:click {local:PING}>}
   event:second={<hson:event on:click {local:PING}>}

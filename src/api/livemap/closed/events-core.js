@@ -3,6 +3,7 @@
 import { ordered_projected_object as object, ordered_projected_array as array,
   is_ordered_projected_object } from "../../../core/ordered-projected-value.js";
 import { parse_ordered_json_text as parseExact, emit_ordered_json as emitExact } from "../../../core/exact-data-codec.js";
+import { read_event_outcomes } from "../../../internal/event-outcome-plan.js";
 import { validate_native_placement } from "../../../internal/native-listener-placement.js";
 import { event_plan_discloses_operands, read_event_argument_plan, reject_unordered_event_controls } from "../../../internal/event-argument-plan.js";
 import { resolve_document_path, validate_document_path } from "../livemap.document.path.js";
@@ -23,7 +24,7 @@ const bools = listenerFields.slice(3).filter(field => field !== "passive");
 export function eventFingerprint(spec) {
   const timing = spec.listener.timing;
   return JSON.stringify([spec.id, listenerFields.map(field => spec.listener[field]),
-    timing === undefined ? null : [timing.kind, timing.milliseconds], spec.kind, spec.key, spec.payload, spec.args, spec.eventArgs]);
+    timing === undefined ? null : [timing.kind, timing.milliseconds], spec.kind, spec.key, spec.payload, spec.args, spec.eventArgs, ...(spec.eventOutcomes === undefined ? [] : [spec.eventOutcomes])]);
 }
 const samePath = (a, b) => a === b || (a && b && a.length === b.length && a.every((x, i) => x === b[i]));
 function wireObject(value) {
@@ -40,7 +41,7 @@ export function fromEventCarrier(carrier) {
       record[name] = wireObject(record[name]);
       if (name === "listener" && Object.hasOwn(record.listener, "timing")) record.listener.timing = wireObject(record.listener.timing);
     }
-    else if (["payload", "args", "eventArgs"].includes(name)) record[name] = emitExact(record[name]);
+    else if (["payload", "args", "eventArgs", "eventOutcomes"].includes(name)) record[name] = emitExact(record[name]);
   }
   return record;
 }
@@ -52,6 +53,7 @@ export function eventCarrier(record) {
     if (name === "listener") return [name, object(Object.entries(value).map(([key, item]) =>
       [key, key === "timing" ? object(Object.entries(item)) : item]))];
     if (["payload", "args", "eventArgs"].includes(name)) return [name, record.operand];
+    if (name === "eventOutcomes") return [name, record.outcomeValue];
     return [name, value];
   }));
 }
@@ -75,7 +77,8 @@ function admit(spec, grant, root, existing) {
   requireValue(spec.kind === "locus" || (grant.mixed && spec.kind === "browser")/* browser-local:start */ || (spec.kind === "browser" && grant.browserLocal?.(spec) === true)/* browser-local:end */, "unauthorized destination");
   if (grant.allowed) requireValue(grant.allowed.includes(spec.key) && !Object.hasOwn(spec, operandField), "Action or operands outside route disclosure");
   fixedFields(spec, ["id", "subject", "kind", "listener", "key",
-    ...(Object.hasOwn(spec, operandField) ? [operandField] : []), ...(Object.hasOwn(spec, "eventArgs") ? ["eventArgs"] : [])]);
+    ...(Object.hasOwn(spec, operandField) ? [operandField] : []), ...(Object.hasOwn(spec, "eventArgs") ? ["eventArgs"] : []),
+    ...(Object.hasOwn(spec, "eventOutcomes") ? ["eventOutcomes"] : [])]);
   const listener = { ...spec.listener };
   const hasTiming = Object.hasOwn(listener, "timing");
   fixedFields(listener, hasTiming ? [...listenerFields, "timing"] : listenerFields);
@@ -106,9 +109,17 @@ function admit(spec, grant, root, existing) {
   }
   validate_native_placement(listener.target, listener.event, listener.missingTarget, subject.kind === "document",
     field === "eventArgs" ? operand : undefined);
+  let outcomeValue, outcomes;
+  if (Object.hasOwn(spec, "eventOutcomes")) {
+    const reviewed = false /* browser-local:start */ || grant.browserLocal?.(spec) === true /* browser-local:end */;
+    requireValue(reviewed && spec.kind === "browser" && typeof spec.eventOutcomes === "string" && !grant.allowed,
+      "unauthorized Event outcomes");
+    outcomeValue = parseExact(spec.eventOutcomes);
+    outcomes = read_event_outcomes(outcomeValue, "browser");
+  }
   const owned = Object.freeze({ ...spec, subject, listener });
   // The trial retains exact operand text plus its parsed carrier when one is present.
-  return Object.freeze({ spec: owned, token: freshToken(existing, subject, root), operand });
+  return Object.freeze({ spec: owned, token: freshToken(existing, subject, root), operand, ...(outcomes === undefined ? {} : {outcomeValue, outcomes}) });
 }
 function checkIds(records, localIds = []) {
   const ids = new Set(localIds);

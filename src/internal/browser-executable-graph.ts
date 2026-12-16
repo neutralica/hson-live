@@ -29,6 +29,7 @@ type Site = Destination & Readonly<{
 export type BrowserOccurrenceReturn = Readonly<{
   name: string; binding: string; anchor: string; contract: string; ordinal: number; library: string; key: string; signature: ExecutableSignature;
   absent?: true;
+  outcomes?: readonly Readonly<{ phase: "pend" | "ok" | "fail"; name: string; parameters: ExecutableSignature["parameters"] }>[];
   document?: Readonly<{ target: MaintainedRole; input?: Readonly<{ name: string; role: MaintainedRole }> }>;
 }>;
 type Copy = Destination & Readonly<{ from: ResidualReference }>;
@@ -259,12 +260,21 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   }
   check(graph.returns === undefined || boundedArray(graph.returns, 64));
   for (const site of graph.returns ?? []) {
-    check(object(site, ["name", "binding", "anchor", "contract", "ordinal", "library", "key", "signature", ...(site?.absent === undefined ? [] : ["absent"]), ...(site?.document === undefined ? [] : ["document"])]) && is_hson_identifier(site.name)
+    check(object(site, ["name", "binding", "anchor", "contract", "ordinal", "library", "key", "signature", ...(site?.absent === undefined ? [] : ["absent"]), ...(site?.document === undefined ? [] : ["document"]), ...(site?.outcomes === undefined ? [] : ["outcomes"])]) && is_hson_identifier(site.name)
       && [site.binding, site.anchor, site.contract].every(value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value))
       && Number.isSafeInteger(site.ordinal) && site.ordinal >= 0 && site.ordinal < 64
       && boundedArray(site.signature?.parameters, 64) && site.signature.successive === false
       && !graph.sites.some(writer => writer.name === site.name) && graph.edit?.name !== site.name);
     qualifySignature(site.signature);
+    if (site.outcomes !== undefined) {
+      check(boundedArray(site.outcomes, 3) && site.outcomes.length > 0
+        && new Set(site.outcomes.map(outcome => outcome.phase)).size === site.outcomes.length);
+      for (const outcome of site.outcomes) {
+        check(object(outcome, ["phase", "name", "parameters"]) && ["pend", "ok", "fail"].includes(outcome.phase)
+          && is_hson_identifier(outcome.name) && boundedArray(outcome.parameters, 64));
+        qualifySignature({parameters: outcome.parameters, result: "null", successive: false});
+      }
+    }
     const id = address(site.library, site.key);
     const fallback = libraries.get(site.library)?.initial.get(site.key);
     check(!destinations.has(id) && !bindings.has(site.binding) && !bindings.has(address(site.anchor, String(site.ordinal))) && !fields.has(id)
