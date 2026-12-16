@@ -224,7 +224,7 @@ check("Event header observations exclude occupied tokens on both sides and disti
   const labels = (text: string) => eventEdits(text).edits.map(edit => edit.candidate.label);
   const options = labels('<hson:event once | capture document on:click :host:str="x" :x:num="0" {local:go}>');
   for (const item of ["once", "capture", "document", "window", "on:click", "host:", "local:", "stopPropagation"]) assert.ok(!options.includes(item), item);
-  for (const item of ["passive", "preventDefault", "stopProp", "stopImmediateProp", "name:type=value"]) assert.ok(options.includes(item), item);
+  for (const item of ["passive", "preventDefault", "stopProp", "stopImmediateProp", ":name:type=value"]) assert.ok(options.includes(item), item);
   const selectors = labels('<hson:event on:| {host:go}>');
   for (const name of ['animation:', 'change', 'click', 'click:', 'focus:', 'formdata', 'input', 'input:', 'key:', 'media:',
     'network:', 'page:', 'pointer:', 'selection:', 'submit', 'touch:', 'transition:', 'viewport:', 'wheel']) {
@@ -233,12 +233,12 @@ check("Event header observations exclude occupied tokens on both sides and disti
   assert.ok(!selectors.includes("on:focus:gain"));
   assert.ok(!labels('<hson:event on:click | :host:str="x">').includes("host:"));
   expectEventEdit('<hson:event on:click :host:str="x" |>', 'host:', '<hson:event on:click :host:str="x" {host:|}>');
-  assert.ok(!labels('<hson:event on:click age:| :age:num="0" {local:go}>').includes("age:num"));
+  assert.ok(!labels('<hson:event on:click :age:| :age:num="0" {local:go}>').includes(":age:num"));
   assert.ok(!labels('<hson:event on:click once| once {local:go}>').includes("once"));
   assert.deepEqual(labels('<hson:event on:click {local:go} // cap|ture\r\n>'), []);
   expectEventEdit('<hson:event on:click lo|>', 'local:', '<hson:event on:click {local:|}>');
-  expectEventEdit('<hson:event on:click host:n|um = "1" {local:go}>', 'host:num', '<hson:event on:click :host:num| = "1" {local:go}>', true);
-  expectEventEdit('<hson:event on:click arbitrary:b| {local:go}>', 'arbitrary:bool', '<hson:event on:click :arbitrary:bool=| {local:go}>');
+  expectEventEdit('<hson:event on:click :host:n|um = "1" {local:go}>', ':host:num', '<hson:event on:click :host:num| = "1" {local:go}>', true);
+  expectEventEdit('<hson:event on:click :arbitrary:b| {local:go}>', ':arbitrary:bool', '<hson:event on:click :arbitrary:bool=| {local:go}>');
 });
 
 check("Event typed operand edits use only supported literal and reference forms", () => {
@@ -326,7 +326,7 @@ check("A bounded missing Boolean quote preserves following Event evidence", () =
     assert.ok(observed.some(span => span.role === "nativeProperty" && source.slice(span.start, span.end) === "repeat"));
   }
   const bracket = ' :native:bool=^{key.repeat} once {local:go}>';
-  expectEventEdit(prefix + bracket.replace("repeat", "re|peat"), "key.repeat", prefix + bracket.replace('"]}', '"]}|'));
+  expectEventEdit(prefix + bracket.replace("repeat", "re|peat"), "key.repeat", prefix + bracket.replace("repeat}", "repeat}|"));
   const formPrefix = '<hson:event on:formdata :broken:bool="tr';
   const formTail = ' :field:str=^{formdata:get("em 🧪")} once {host:go}>';
   expectEventEdit(formPrefix + '|' + formTail, "true", formPrefix + 'ue"|' + formTail, true);
@@ -401,7 +401,7 @@ check("Boolean recovery keeps lexically established operands before later indepe
     expectEventEdit(source.replace("repeat", "re|peat"), "key.repeat", source.replace("repeat}", "repeat}|"));
   }
   const sameLine = broken.replace('"tr', '"fa') + ' :lookup:bool=^{key.repeat}';
-  for (const tail of [' bogus>', ' task:unknown="hello">',
+  for (const tail of [' bogus>', ' :task:unknown="hello">',
     ' // 🧭\r\n :bad:data=^{row."unfinished', ' :watch:data={<item [true']) {
     const before = sameLine + tail;
     const repaired = before.replace('"fa ', '"false" ');
@@ -412,7 +412,7 @@ check("Boolean recovery keeps lexically established operands before later indepe
     assert.deepEqual(roles(before), ["repeat"], tail);
     assert.deepEqual(roles(repaired), ["repeat"], tail);
     expectEventEdit(before.replace('"fa ', '"fa| '), "false", repaired.replace('"false" ', '"false"| '));
-    expectEventEdit(before.replace("repeat", "re|peat"), "key.repeat", before.replace('"]}', '"]}|'));
+    expectEventEdit(before.replace("repeat", "re|peat"), "key.repeat", before.replace("repeat}", "repeat}|"));
   }
   const two = broken + '\r\n :next:bool="fa  \r\n :native:bool=^{key.repeat} once {local:go}>';
   const fixFirst = two.replace('"tr', '"true"');
@@ -455,7 +455,7 @@ check("Confirmed Event header and operand edits survive incomplete syntax to the
   for (const tail of [' :text:str="unclosed', ' :text:str=^{row."unclosed', ' :items:arr={[1,', ' :value:data={<item "unfinished']) {
     expectEventEdit('<hson:event on:cli| {local:go}' + tail, "on:click", '<hson:event on:click| {local:go}' + tail);
     expectEventEdit('<hson:event on:click {lo|cal}' + tail, "local:", '<hson:event on:click {local:|}' + tail);
-    expectEventEdit('<hson:event on:click amount:nu|m="1" {local:go}' + tail, "amount:num",
+    expectEventEdit('<hson:event on:click :amount:nu|m="1" {local:go}' + tail, ":amount:num",
       '<hson:event on:click :amount:num|="1" {local:go}' + tail);
     expectEventEdit('<hson:event on:pointer:down :x:num=^{pointer.cli|entX} {local:go}' + tail, "pointer.clientX",
       '<hson:event on:pointer:down :x:num=^{pointer.clientX}| {local:go}' + tail);
@@ -493,7 +493,7 @@ check("Long Boolean headers retain all closed or independently recoverable opera
   for (const [literal, role] of [['"tr // "', 'string'], ['"tr', 'string'], ['{true}', 'boolean']]) {
     const count = 6000;
     const source = '<hson:event on:key:up\n'
-      + Array.from({ length: count }, (_, i) => ` x${i}:bool=${literal}\n`).join('') + ' once {local:go}>';
+      + Array.from({ length: count }, (_, i) => ` :x${i.toString(36)}:bool=${literal}\n`).join('') + ' once {local:go}>';
     assert.ok(source.length < 128_000);
     const observed = authored_event_completion_checkpoint(source);
     assert.equal(observed?.arguments.length, count, literal);
@@ -548,7 +548,7 @@ check("Event header gaps preserve the complete items on both sides", () => {
   expectEventEdit(prefix + " once| window {local:go}>", "capture", prefix + " once capture| window {local:go}>", true);
   expectEventEdit(prefix + " on|ce {local:go}>", "once", prefix + " once| {local:go}>", true);
   expectEventEdit(prefix + " |{local:go}>", "capture", prefix + " capture |{local:go}>", true);
-  expectEventEdit(prefix + ' n:n|um="7" {local:go}>', "n:num", prefix + ' n:num|="7" {local:go}>', true);
+  expectEventEdit(prefix + ' :n:n|um="7" {local:go}>', ":n:num", prefix + ' :n:num|="7" {local:go}>', true);
   expectEventEdit(prefix + ' :n:num="7"| once {local:go}>', "capture", prefix + ' :n:num="7" capture| once {local:go}>', true);
   expectEventEdit(prefix + ' // 🧪\r\n|once {local:go}>', "capture", prefix + ' // 🧪\r\ncapture |once {local:go}>', true);
 });
@@ -578,6 +578,18 @@ check("Event head completion agrees with Declarative recognition and admission",
   }
 });
 
+check("a complete Part delegates inline native Event completion to the Event reader", () => {
+  const cache = new HsonEditorCompletionCache();
+  const marked = 'import { Hson } from "hson-live/hson";\r\n'
+    + 'const part = Hson.part`<button hson:part str:label=%{name} // 🧪\r\n'
+    + 'event:select={<hson:event on:click :label:str=^{label} :x:num=^{click.cl|ientX} {local:SELECT}>}/>`;';
+  const cursor = marked.indexOf("|");
+  const text = marked.replace("|", "");
+  const edit = cache.complete(eventFile, text, 1, cursor).find(item => item.candidate.label === "click.clientX");
+  assert.ok(edit);
+  assert.equal(text.slice(edit.range.start, edit.range.end), "click.clientX}");
+  assert.equal(applyEventEdit(text, edit), text.replace("click.clientX}", "click.clientX}|"));
+});
 check("Event native lookup edits filter families, paths and carriers and preserve operation punctuation", () => {
   expectEventEdit('<hson:event on:pointer:down :x:num=^{pointer.cl|x?} {local:go}>', 'pointer.clientX',
     '<hson:event on:pointer:down :x:num=^{pointer.clientX?}| {local:go}>', true);

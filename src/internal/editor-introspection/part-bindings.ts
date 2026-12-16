@@ -1,3 +1,5 @@
+import { tokenize_authored_part } from "../authored-part-source.js";
+import { event_argument_references, type AuthoredEventReference } from "../authored-events.js";
 import type { HsonNode } from "../../core/types.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { PartDefinitionAnalysis, PartLocalDeclaration, PartReferenceUse } from "../part-definition.js";
@@ -9,9 +11,11 @@ import { assemble_authored_document } from "../../api/document/hson-authored.js"
 
 /** Shared source bridge for compiler facts and editor-only authoring regions.
  * Callers establish static structure; dynamic values cannot manufacture names. */
-export function parse_part_binding_source(source: string, slots: readonly HsonTemplateSlot[] = []) {
+export function parse_part_binding_source(source: string, slots: readonly HsonTemplateSlot[] = [], completePart = false) {
   const builder = new HsonSourceProvenanceBuilder();
-  const tokens = tokenize_authored_document_library(source, builder, slots.length ? { slots, substitutions: slots.map(() => "") } : undefined);
+  const template = slots.length ? { slots, substitutions: slots.map(() => "") } : undefined;
+  const authored = completePart ? tokenize_authored_part(source, builder, template) : undefined;
+  const tokens = authored?.tokens ?? tokenize_authored_document_library(source, builder, template);
   for (const token of tokens) {
     if (token.kind === "OPEN") for (const attr of token.rawAttrs) if (attr.value?.direct === true) {
       if (is_part_iterator_attribute(attr.name) || is_part_receiving_attribute(token.tag, attr.name)
@@ -21,7 +25,15 @@ export function parse_part_binding_source(source: string, slots: readonly HsonTe
     if (token.kind === "TEXT" && token.directValue !== undefined) token.directValue = "";
   }
   const root = assemble_authored_document(tokens, [], new Map(), builder);
-  return { root, provenance: builder.finalize(root, source.length) };
+  const eventReferences = new Map<PartReference, {start: number; site: AuthoredEventReference}>();
+  for (const [name, event] of authored?.parsed ?? []) {
+    const position = authored!.eventRanges.get(name)!;
+    for (const argument of [...event.bindings, ...event.args, ...event.outcomes.flatMap(outcome => outcome.args)]) {
+      if (argument.operand.kind === "native") continue;
+      for (const site of event_argument_references(argument)) eventReferences.set(site.reference, {start: position.start, site});
+    }
+  }
+  return { root, provenance: builder.finalize(root, source.length), events: authored?.parsed, eventReferences };
 }
 
 /** Internal source projection. Object identity is the analyzer's lexical identity,
@@ -107,18 +119,19 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
     const existing = declarations.get(binding);
     if (existing !== undefined) return existing;
     const iterator = analysis.iterators.get(binding.node);
-    const attribute = binding.receiving === undefined ? iterator?.attribute : `${binding.kind}:${binding.name}`;
+    const rootLocal = binding.receiving !== undefined || "initialization" in binding;
+    const attribute = rootLocal ? `${binding.kind}:${binding.name}` : iterator?.attribute;
     if (attribute === undefined) return undefined;
     const where = range(binding.node, attribute, "name");
     if (where === undefined || source.slice(where.start, where.end) !== attribute) return undefined;
     // The analyzer selected the alias. Split only its already-validated attribute.
     const fields = attribute.split(":");
-    const index = binding.receiving !== undefined ? 1 : fields.indexOf(binding.name, 1);
+    const index = rootLocal ? 1 : fields.indexOf(binding.name, 1);
     if (index < 0) return undefined;
     const start = where.start + fields.slice(0, index).reduce((size, field) => size + field.length + 1, 0);
     const location = mapped({ start, end: start + binding.name.length });
     if (location === undefined) return undefined;
-    const origin = binding.receiving !== undefined ? "receiving" : iterator?.value === binding.name ? "iteration-value"
+    const origin = rootLocal ? "receiving" : iterator?.value === binding.name ? "iteration-value"
       : iterator?.kind === "array" ? "iteration-index" : "iteration-key";
     const elementOf = binding.elementOf === undefined ? undefined : reference(binding.elementOf);
     const result: PartBindingDeclaration = { name: binding.name, kind: binding.kind, origin, location,

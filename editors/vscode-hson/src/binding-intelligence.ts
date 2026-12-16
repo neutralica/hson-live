@@ -25,10 +25,10 @@ export type BindingSnapshot = Readonly<{
   eventHighlights?: WeakMap<IGrammar, EventBodyCache<readonly HsonHighlight[]>>;
 }>;
 function standalone(source: string, map: (range: { start: number; end: number }) => PartSourceLocation | undefined,
-  slots: readonly HsonTemplateSlot[] = []): PartBindingSources {
+  slots: readonly HsonTemplateSlot[] = [], completePart = false): PartBindingSources {
   const parts: PartBindingSources[] = [];
   let nextSlot = 0;
-  for (const { start, end } of completed_hson_element_ranges(source, slots)) {
+  for (const { start, end } of completed_hson_element_ranges(source, slots, completePart)) {
     // Slots at the edges are siblings. The scanner takes substitution indices
     // relative to the supplied list, while the host map takes region offsets.
     while (nextSlot < slots.length && slots[nextSlot]!.offset <= start) nextSlot++;
@@ -39,12 +39,18 @@ function standalone(source: string, map: (range: { start: number; end: number })
     const element = source.slice(start, end);
     try {
       if (localSlots.length && !hson_interpolation_roles(element, "document", localSlots).every(role => role === "quoted-string")) continue;
-      const { root, provenance } = parse_part_binding_source(element, localSlots);
+      const { root, provenance, events, eventReferences } = parse_part_binding_source(element, localSlots, completePart);
       const node = root.$_content[0];
       if (root.$_content.length !== 1 || !is_ordinary_element_node(node) || !Object.hasOwn(node.$_attrs ?? {}, PART_DECLARATION)) continue;
-      const analysis = analyze_part_definition(root, () => {});
-      parts.push(project_part_bindings(root, analysis, provenance, element, range =>
-        map({ start: start + range.start, end: start + range.end })).sources);
+      const analysis = analyze_part_definition(root, () => {}, events);
+      const location = (range: {start: number; end: number}) =>
+        map({ start: start + range.start, end: start + range.end });
+      parts.push(project_part_bindings(root, analysis, provenance, element, location, (reference, role) => {
+        const event = eventReferences.get(reference);
+        if (event === undefined) return undefined;
+        const range = role === "root" ? event.site.root : {start: event.site.start.index, end: event.site.end.index};
+        return location({start: event.start + range.start, end: event.start + range.end});
+      }).sources);
     } catch {
       // A framed but invalid element retains lexical highlighting.
     }
@@ -81,7 +87,7 @@ export class HsonBindingCache {
       const tags = discover_hson_tagged_templates(fileName, text, program);
       const calls = discover_static_from_hson_sources(fileName, text, program);
       for (const tag of [...tags.sources.map(source => ({ ...source, substitutionRanges: [], expressionRanges: [] })), ...tags.interpolated]) {
-        if (tag.authoringKind !== "document" && tag.authoringKind !== "canonical") continue;
+        if (tag.authoringKind !== "document" && tag.authoringKind !== "canonical" && tag.authoringKind !== "part") continue;
         const site = interpolation_site(tag, fileName);
         let source = "";
         const segments: GeneratedSegment[] = [], slots: HsonTemplateSlot[] = [];
@@ -94,7 +100,7 @@ export class HsonBindingCache {
         sources.push(standalone(source, range => {
           const mapped = map_interpolation_range(site, segments, { ...range, precision: "exact" });
           return mapped.kind !== "literal-exact" ? undefined : { file: fileName, ...mapped.range, precision: "exact" };
-        }, slots));
+        }, slots, tag.authoringKind === "part"));
       }
       for (const call of calls.sources) {
         if (call.literalRange.start < call.callRange.start || call.literalRange.end > call.callRange.end) continue;

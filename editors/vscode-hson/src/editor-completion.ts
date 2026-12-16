@@ -1,3 +1,4 @@
+import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import ts from "typescript";
 import { create_hson_source_program, discover_hson_tagged_templates, hson_source_syntactic_eligibility, type HsonTaggedTemplateDiscoveryResult } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
@@ -77,6 +78,21 @@ export class HsonEditorCompletionCache {
             detail: "Part argument from the authored definition (current governed definition may differ)",
             certainty: "possible", sortText: String(index).padStart(4, "0") } };
       });
+    }
+    if (site.authoringKind === "part" && !("substitutionRanges" in site)) {
+      const literal = raw_hson_template_literal(text, site.bodyRange);
+      const cursor = literal.boundaries.indexOf(offset);
+      const regions = (() => {
+        try { return tokenize_authored_part(literal.raw).eventRanges; }
+        catch { return undefined; }
+      })();
+      const event = [...regions?.values() ?? []].find(({start, end}) => cursor >= start && cursor <= end);
+      if (event !== undefined) {
+        return map_event_completions(complete_authored_event(literal.raw.slice(event.start, event.end), cursor - event.start), range => {
+          const start = literal.boundaries[event.start + range.start], end = literal.boundaries[event.start + range.end];
+          return start === undefined || end === undefined ? undefined : {start, end};
+        }, source => source.replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{"));
+      }
     }
     if (site.authoringKind === "event") {
       if ("substitutionRanges" in site) return [];

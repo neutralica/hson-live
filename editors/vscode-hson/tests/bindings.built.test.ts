@@ -50,6 +50,20 @@ check("maintained operands have the same syntax roles in Query and Document isla
   assert.ok(escaped > 0);
   assert.ok(!tokens.some(token => token.type === "hsonOperator" && token.range.start === escaped));
 });
+check("complete Part inline Event captures navigate to their lexical declaration", () => {
+  const source = [
+    'import { Hson } from "hson-live";',
+    'const p = Hson.part`<button hson:part str:title=%{name} // 🧪',
+    '  event:pick={<hson:event on:click :label:str=^{title} :x:num=^{click.clientX} {local:PICK}>}',
+    '/>`;',
+  ].join("\r\n");
+  const bound = snapshot(source, "typescript", 1, "untitled:inline-part-binding");
+  const start = source.indexOf("^{title}") + 2;
+  const target = binding_definition_at(bound, start);
+  assert.deepEqual(target?.origin, {file: bound.document.fileName, start, end: start + 5, precision: "exact"});
+  assert.equal(target?.target.start, source.indexOf("str:title") + 4);
+  assert.equal(binding_definition_at(bound, source.indexOf("^{click") + 2), undefined);
+});
 check("Part Event literals receive exact cooked-to-host roles only at project-proven occurrences", () => {
   const event = "<hson:event on:pointer:down {local:go}>";
   const quoted = JSON.stringify(event).replace("hson:", "hson\\u003a");

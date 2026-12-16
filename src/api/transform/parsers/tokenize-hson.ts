@@ -250,9 +250,10 @@ export function tokenize_authored_data_library(source: string, record: AuthoredD
 }
 
 /** Editor-only framing. A closed element may still fail its own parse. */
-export function completed_hson_element_ranges(source: string, slots: readonly HsonTemplateSlot[]) {
+export function completed_hson_element_ranges(source: string, slots: readonly HsonTemplateSlot[], completePart = false) {
   const ranges: { start: number; end: number }[] = [];
   const scanner = new HsonScanner(source, 0, undefined, slots, "document", slots.map(() => ""));
+  if (completePart) scanner.readInlinePartEvent = () => {};
   try {
     scanner.scan((start, end) => ranges.push({ start, end }));
   } catch {
@@ -2956,7 +2957,16 @@ class HsonScanner {
       if (!ownsQuote && possibleQuote !== undefined && next > possibleQuote) return false;
       const header = this.eventHeaderAhead(next, true);
       if (header === undefined) return false;
-      if (header.unknown) return establishedItem && ownsQuote;
+      if (header.unknown) {
+        if (!establishedItem || ownsQuote) return establishedItem && ownsQuote;
+        // An outward header with an unknown qualifier can independently own a complete quoted operand.
+        // Its malformed qualifier still belongs to the later item.
+        const name = this.source.slice(next, header.end);
+        if (!name.startsWith(":") || event_argument_header(name).argument === undefined
+          || this.source[header.next] !== "=" || possibleQuote !== this.nextNonTrivia(header.next + 1)) return false;
+        const end = probe.eventRecoveryOperandEnd(possibleQuote);
+        return end !== undefined && this.eventOperandBoundary(end);
+      }
       if (header.qualifier === undefined && !header.custom) {
         if (newline !== undefined && next > newline) establishedItem = true;
         next = suffixTrivia(header.end, header.next);

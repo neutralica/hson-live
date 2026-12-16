@@ -391,7 +391,7 @@ function scan_highlights(grammar: IGrammar, fileName: string, text: string,
       offset = hole.end;
     }
     body += text.slice(offset, source.bodyRange.end);
-    const kind = "authoringKind" in source ? source.authoringKind : undefined;
+    const kind = "authoringKind" in source ? source.authoringKind === "part" ? "document" : source.authoringKind : undefined;
     // The observer stops at the first real JS hole. The lexical fallback can
     // still color subsequent literal portions, with all holes omitted from output.
     const prefixLength = (holes[0]?.start ?? source.bodyRange.end) - source.bodyRange.start;

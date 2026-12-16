@@ -12,6 +12,7 @@ export function tokenize_authored_part(source: string,
 ) {
   const events = new Map<string, HsonEventSource>();
   const parsed = new Map<string, PartEvent>();
+  const eventRanges = new Map<string, Readonly<{start: number; end: number}>>();
   const tokens = tokenize_authored_document_library(source, collector, template, (name, declaration, at, open) => {
     if (events.has(name)) {
       _throw_transform_err(`Invalid or duplicate inline Part Event ${JSON.stringify(name)}.`, "Hson.part", undefined, undefined,
@@ -35,6 +36,7 @@ export function tokenize_authored_part(source: string,
       }, error);
     }
     events.set(name, declaration as HsonEventSource);
+    eventRanges.set(name, {start: open.index + 1, end: open.index + 1 + declaration.length});
   });
-  return { tokens, events, parsed };
+  return { tokens, events, parsed, eventRanges };
 }
