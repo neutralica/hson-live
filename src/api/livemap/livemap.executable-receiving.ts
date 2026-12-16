@@ -1,6 +1,7 @@
 import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import type { HsonNode } from "../../core/types.js";
 import { executable_receiving, type ExecutableDestination, type ExecutableReceivingDefinition, type ExecutableReceivingSite } from "../../internal/executable-receiving.js";
+import { lower_maintained_choice } from "../../internal/maintained-choice.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LivePath } from "../../types/livemap.types.js";
 import { keys_live_path, project_bounded_data_path } from "./livemap.editor.js";
@@ -148,7 +149,21 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
   const graph = executable_receiving(sites, authorization.resolve, {
     resolve(operand, site) {
       if (operand.kind !== "maintained") throw new TypeError("A receiving Data field has no lexical Part bindings.");
-      return resolve(operand.reference, site);
+      const choice = lower_maintained_choice(operand.reference);
+      const primary = resolve(choice, site);
+      if (choice.alternatives === undefined) return primary;
+      const branches = [primary, ...choice.alternatives.map(alternative => "value" in alternative
+        ? {producers: [], read: () => alternative.value} : resolve(alternative, site))];
+      return {
+        producers: [...new Set(branches.flatMap(branch => branch.producers))],
+        sample() {
+          for (const branch of branches) {
+            const value = branch.read();
+            if (value !== undefined) return {value, producers: branch.producers, provenance: [branch]};
+          }
+          return undefined;
+        },
+      };
     },
     publish(site, value, assertCurrent, installed) {
       const {identity, operation} = write(site, value);

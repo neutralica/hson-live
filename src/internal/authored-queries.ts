@@ -2,12 +2,12 @@ import { declarative_data_qualifier, type DeclarativeDataQualifier } from "./dec
 import { hson_lexical_cursor } from "../api/transform/parsers/tokenize-hson.js";
 import { _throw_transform_err } from "../core/errors.js";
 import { dispatch_hson_declaration, QUERY_DECLARATION, recognize_hson_declaration } from "./hson-declarative.js";
-import { scan_maintained_reference, type AuthoredReference } from "./maintained-reference.js";
+import { read_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";
 import { is_part_parameter_name, part_iterator_declaration, scan_part_reference } from "./part-placeholder.js";
 import type { LivePath } from "../types/livemap.types.js";
 
 export type QueryLexicalReference = Readonly<{ kind: "local"; name: string; path: LivePath }>;
-export type AuthoredQueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: AuthoredReference }>;
+export type AuthoredQueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: MaintainedChoice }>;
 export type AuthoredQueryLocal<T> = Readonly<{
   name: string;
   type: DeclarativeDataQualifier;
@@ -83,7 +83,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
   const locals: AuthoredQueryLocal<AuthoredQueryOperand>[] = [];
   const operand = (): AuthoredQueryOperand => {
     const at = cursor.offset();
-    const live = scan_maintained_reference(source, at);
+    const live = read_maintained_choice(source, at);
     if (live !== undefined) {
       advance(live.end);
       observe?.({ role: "reference", start: at, end: live.end });

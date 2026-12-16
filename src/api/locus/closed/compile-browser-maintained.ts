@@ -5,8 +5,9 @@ import { is_Node } from "../../../core/node-guards.js";
 import { maintainedTextProof } from "../../../internal/browser-maintained-proof.js";
 import { capture_query_collection, QUERY_MAX_MEMBERS } from "../../livemap/livemap.queries.js";
 import type { DocumentComposition } from "../../livemap/livemap.document.composition.js";
+import { maintained_choice_address, whole_maintained_choice, type MaintainedChoice } from "../../../internal/maintained-choice.js";
 import { query_iterator_slot, type AuthoredQueryOperand } from "../../../internal/authored-queries.js";
-import { is_maintained_definition_name, whole_maintained_reference, type AuthoredReference } from "../../../internal/maintained-reference.js";
+import { is_maintained_definition_name, type AuthoredReference } from "../../../internal/maintained-reference.js";
 import { browserMaintainedProgram, type BrowserMaintainedProgram, type MaintainedRole,
   type ResidualReference } from "../../../internal/browser-maintained-program.js";
 
@@ -23,8 +24,8 @@ type Establishment = Readonly<{
   requiredOnWrite?: readonly string[];
 }>;
 
-function reference(source: string): AuthoredReference {
-  const parsed = whole_maintained_reference(source, true);
+function reference(source: string): MaintainedChoice {
+  const parsed = whole_maintained_choice(source, true);
   if (!parsed) throw new Error("Expected an exact maintained reference.");
   return parsed;
 }
@@ -106,7 +107,7 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     const copy = copies.get(name)!;
     let result: BrowserMaintainedProgram[1][number][1];
     if (field === undefined) {
-      result = ["copy", copy.members.map(member => [member, [copySlot(name, member), []]])];
+      result = ["copy", copy.members.map(member => [member, [copySlot(name, member), []]] as const)];
     } else {
       const reference = copy.fields.find(item => item.key === field)?.reference;
       const literal = ordered_projected_value_at(copy.value, [field]);
@@ -144,6 +145,20 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     return [slot, localLibraries?.has(ref.library) ? [ref.library, ...ref.path] : ref.path];
   }
 
+  function select(read: MaintainedChoice): ResidualReference {
+    const primary = source(read);
+    if (read.alternatives === undefined) return primary;
+    const operands = [primary, ...read.alternatives.map(alternative => {
+      if (!("value" in alternative)) return source(alternative);
+      const literal = sources + queries.length;
+      queries.push([[], ["literal", emit_ordered_json(alternative.value)], null]);
+      return [literal, []] as const;
+    })];
+    const slot = sources + queries.length;
+    queries.push([[], ["choose", operands], null]);
+    return [slot, []];
+  }
+
   function querySlot(name: string): number {
     const prior = slots.get(name);
     if (prior !== undefined) return prior;
@@ -153,13 +168,14 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     active.add(name);
     const dependencies = definition.locals.map(local => local.operand);
     if (definition.result.kind === "value") dependencies.push(definition.result.operand);
-    for (const operand of dependencies) if (operand.kind === "source") source(operand.reference);
+    const resolved = new Map(dependencies.flatMap(operand => operand.kind === "source"
+      ? [[operand, select(operand.reference)] as const] : []));
     const fallback = fallbacks.get(name);
     const alternative = fallback === undefined ? null : source(fallback);
     const locals = new Map<string, number>();
     const base = sources + queries.length;
     const operand = (read: AuthoredQueryOperand): ResidualReference => {
-      if (read.kind === "source") return source(read.reference);
+      if (read.kind === "source") return resolved.get(read)!;
       const index = locals.get(read.name);
       if (index === undefined) throw new Error("Unresolved browser-local Query lexical slot.");
       return [base + index, read.path];
@@ -203,14 +219,14 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
       : attribute === undefined
         ? composition.textRecipes.find(recipe => JSON.stringify(recipe.path) === coordinate)?.render.direct
         : undefined;
-    if (attribute === undefined && (direct?.reference.library !== read.library || direct.reference.member !== read.member
-      || JSON.stringify(direct.reference.path) !== JSON.stringify(read.path))) {
+    if (attribute === undefined && (direct === undefined
+      || JSON.stringify(maintained_choice_address(direct.reference)) !== JSON.stringify(maintained_choice_address(read)))) {
       throw new Error("Browser-local text requires one direct maintained Part consequence.");
     }
     if (direct !== undefined) proofs.push(maintainedTextProof(direct, omit));
-    let operand = source(read);
+    let operand = select(read);
     if (direct?.requires !== undefined || operand[0] < sources) {
-      const locals = (direct?.requires ?? []).map(({reference, qualifier}) => [qualifier, source(reference)] as const);
+      const locals = (direct?.requires ?? []).map(({reference, qualifier}) => [qualifier, select(reference)] as const);
       const slot = sources + queries.length;
       queries.push([locals, ["value", operand], null]);
       operand = [slot, []];

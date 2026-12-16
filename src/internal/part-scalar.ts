@@ -1,6 +1,6 @@
 import { is_ordered_projected_object } from "../core/ordered-projected-value.js";
 import type { Primitive } from "../core/types.js";
-import type { AuthoredReference } from "./maintained-reference.js";
+import type { MaintainedChoice } from "./maintained-choice.js";
 import { part_scoped_text_references, part_placeholder_matches, type PartReference, type PartScalarQualifier, type PartArgumentKind, type PartDataQualifier } from "./part-placeholder.js";
 
 type PartScalarOperand<InterpolationReference = PartReference> =
@@ -30,7 +30,7 @@ export function part_scalar_operand(kind: PartScalarQualifier, text: unknown, li
 
 /** A quoted string argument can render both maintained and ordinary Part references. */
 export function part_scalar_argument_operand(kind: PartScalarQualifier, text: unknown,
-  literalSigils?: ReadonlySet<number>, quoted = false): PartScalarOperand<PartReference | AuthoredReference> {
+  literalSigils?: ReadonlySet<number>, quoted = false): PartScalarOperand<PartReference | MaintainedChoice> {
   if (kind === "str" && quoted && typeof text === "string" && text.includes("?{")) {
     const references = part_scoped_text_references(text, literalSigils);
     if (references.some(reference => "library" in reference)) return { kind: "interpolation", text, references };

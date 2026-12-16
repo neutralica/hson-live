@@ -226,3 +226,40 @@ test("a rejected LiveMap result preserves the previous accepted value and its in
   control.dispose();
   assert.deepEqual(out.snap(), {count: 0});
 });
+
+test("rich executable inputs follow ordered alternatives and retain equal-value source freshness", async () => {
+  const { Hson, hsonLiveMap } = await import("../src/index.js");
+  const { document_authoring } = await import("../src/api/livemap/livemap.document.authoring.js");
+  const { register_live_map_authoring } = await import("../src/api/livemap/livemap.authoring-capability.js");
+  const { executable_receiving_control } = await import("../src/api/livemap/livemap.executable-receiving.js");
+  const called: unknown[] = [], errors: unknown[] = [];
+  const authoring = register_live_map_authoring({...document_authoring, executableReceiving: {
+    resolve: () => ({signature, invoke: value => {called.push(value); return value;}}),
+    report(_site, cause) {errors.push(cause);},
+  }});
+  const map = hsonLiveMap.create({
+    choice: {json: {primary: {}, backup: 3}},
+    read: {queries: {backup: Hson.query`<hson:query ?{choice «backup» OR -0}>`}},
+    out: {hson: "<count ?{local:COUNT(?{choice «primary.n» OR ?{read/backup OR -0}}) OR 9}>"},
+  }, authoring);
+  const control = executable_receiving_control(map)!;
+  try {
+    const choice = map.data.must("choice");
+    const out = map.data.must("out");
+    await tick();
+    assert.deepEqual(called, [3]);
+    choice.at(["primary"]).set({n: 3});
+    await tick();
+    assert.deepEqual(called, [3, 3]);
+    choice.at(["primary"]).set(null);
+    await tick();
+    assert.deepEqual(called, [3, 3]);
+    assert.equal(errors.length, 1);
+    assert.deepEqual(out.snap(), {count: 3});
+    choice.at(["primary"]).delete();
+    choice.at(["backup"]).delete();
+    await tick();
+    assert.deepEqual(called, [3, 3, -0]);
+    assert.deepEqual(out.snap(), {count: -0});
+  } finally { control.dispose(); }
+});

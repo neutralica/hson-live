@@ -5,6 +5,7 @@ import { compileBrowserMaintained } from "../src/api/locus/closed/compile-browse
 import { browserMaintainedProgram, evaluateBrowserQueries } from "../src/internal/browser-maintained-program.js";
 import { admit_projected_value } from "../src/core/projected-value-admission.js";
 import { ordered_projected_value_equal } from "../src/core/ordered-projected-value.js";
+import { ordered_projected_value_at } from "../src/core/ordered-projected-value-mutation.js";
 import { browserMaintained } from "../src/api/continuation/closed/browser-maintained.js";
 import { document_authoring } from "../src/api/livemap/livemap.document.authoring.js";
 import { document_path_effect_for_graph_operation, map_document_operation_path, validate_document_path } from "../src/api/livemap/livemap.document.path.js";
@@ -33,6 +34,69 @@ test("compiled Queries agree with rich HSON for structured values, typed paths a
       assert.ok(result !== undefined && ordered_projected_value_equal(result, hson_data_value(richValue)), name);
     }
   }
+});
+
+test("inline Query OR selects the first present value in rich and linked evaluation", () => {
+  const inline = {
+    answer: Hson.query`<hson:query ?{visitor «first.value» OR ?{visitor «second» OR -0}}>`,
+    typed: Hson.query`<hson:query bool:value=?{visitor «flag» OR false} ^{value}>`,
+    exact: Hson.query`<hson:query ?{visitor «third» OR <'9' "last" '2' -0>}>`,
+  };
+  const linked = compileBrowserMaintained(composition, {local: "visitor", queries: {inline}, uses: []});
+  const sample = (value: unknown) => evaluateBrowserQueries(linked.program, [], admit_projected_value(value));
+  const slot = (name: string) => linked.querySlot("inline/" + name);
+  for (const input of [
+    {first: {value: null}, second: 4}, {first: {}, second: ""}, {second: false}, {flag: true}, {},
+  ]) {
+    const map = hsonLiveMap.create({visitor: {json: input}, inline: {queries: inline}});
+    const result = sample(input);
+    for (const name of Object.keys(inline)) {
+      const expected = map.queries.read("inline/" + name)!;
+      assert.ok(ordered_projected_value_equal(result.results[slot(name)]!, hson_data_value(expected)), name);
+    }
+    assert.equal(result.failed[slot("answer")], false);
+  }
+  const invalid = sample({first: null, second: 8});
+  assert.equal(invalid.results[slot("answer")], undefined);
+  assert.equal(invalid.invalid[slot("answer")], true);
+  assert.throws(() => hsonLiveMap.create({visitor: {json: {first: null, second: 8}}, inline: {queries: inline}}), /required source or path/i);
+  const cycle = {cycle: Hson.query`<hson:query ?{visitor «second» OR ?{inline/cycle}}>`};
+  assert.throws(() => hsonLiveMap.create({visitor: {json: {second: 8}}, inline: {queries: cycle}}), /cycle/i);
+  assert.throws(() => compileBrowserMaintained(composition, {local: "visitor", queries: {inline: cycle}, uses: []}), /cycle/i);
+});
+
+test("linked Document text proves the entire authored choice and agrees with its rich updates", async () => {
+  const source = '<main <hson-part at=parts/status :state=?{visitor «current» OR ?{visitor «previous» OR "Offline"}}/>/>';
+  const part = document_authoring.parse('<output hson:part id="status" str:state=%{state} "^{state}"/>');
+  const definitions = {
+    visitor: {json: {previous: "Before"}},
+    parts: {parts: {status: {document: '<output hson:part id="status" str:state=%{state} "^{state}"/>'}}},
+    page: {document: source},
+  } as const;
+  const locus = hsonLiveMap.locus.create(definitions);
+  try {
+    const read = (local: unknown) => {
+      const root = admit_projected_value(local);
+      return (reference: {path: readonly (string | number)[]}) => ordered_projected_value_at(root, reference.path);
+    };
+    const composed = document_authoring.compose("page", document_authoring.parse(source), () => part, read({previous: "Before"}));
+    const from = '?{visitor «current» OR ?{visitor «previous» OR "Offline"}}';
+    const options = {local: "visitor", queries: {}};
+    assert.throws(() => compileBrowserMaintained(composed, {...options, uses: [{id: "status", from: '?{visitor «current» OR "A different fallback"}'}]}), /consequence/i);
+    const {program} = compileBrowserMaintained(composed, {...options, uses: [{id: "status", from}]});
+    const value = program[2][0]![2];
+    const visitor = locus.data.must("visitor");
+    for (const [candidate, expected, update] of [
+      [{current: "", previous: "Before"}, "", () => visitor.at([]).set({current: ""})],
+      [{previous: "Before"}, "Before", () => visitor.at(["current"]).delete()],
+      [{}, "Offline", () => visitor.at(["previous"]).delete()],
+    ] as const) {
+      await update();
+      assert.match(locus.doc.must("page").snap(), new RegExp(`<output id="status">${expected}</output>`));
+      const sample = evaluateBrowserQueries(program, [], admit_projected_value(candidate));
+      assert.equal(sample.results[value[0] - program[0].length - 1], expected);
+    }
+  } finally { locus.dispose(); }
 });
 
 test("missing and invalid operands do not yield an enclosing Query or revive a previous snapshot", () => {

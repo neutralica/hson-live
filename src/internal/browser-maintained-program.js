@@ -38,6 +38,8 @@ export function browserMaintainedProgram(program) {
       && [result[2], result[3]].every(slot => slot === -1 || slot === -2 || integer(slot, locals.length))
       || tuple(result, 3) && result[0] === "index" && ref(result[1], base + locals.length)
       && ref(result[2], base + locals.length)
+      || tuple(result, 2) && result[0] === "choose" && locals.length === 0 && fallback === null
+      && list(result[1], 17) && result[1].length >= 2 && result[1].every(reference => ref(reference, base))
       || tuple(result, 2) && result[0] === "copy" && locals.length === 0 && fallback === null
       && list(result[1], 256) && result[1].every(row => tuple(row, 2) && typeof row[0] === "string"
         && row[0].length <= 2048 && ref(row[1], base)) && distinct(result[1].map(row => row[0]))
@@ -96,6 +98,7 @@ export function prepareBrowserQueries(program) {
     const references = locals.map(([, reference]) => reference);
     if (fallback !== null) references.push(fallback);
     if (op === "copy") for (const [, reference] of first) references.push(reference);
+    else if (op === "choose") references.push(...first);
     else if (op !== "literal") {
       references.push(first);
       if (op === "index") references.push(second);
@@ -162,6 +165,11 @@ export function evaluateBrowserQueries(program, inputs, local, localSlots, previ
       if (op === "literal") {
         if (!literals.has(result)) literals.set(result, parse_ordered_json_text(first));
         value = literals.get(result);
+      } else if (op === "choose") {
+        for (const reference of first) {
+          value = read(reference);
+          if (value !== undefined) break;
+        }
       } else if (op === "copy") {
         const entries = [];
         for (const [name, reference] of first) {

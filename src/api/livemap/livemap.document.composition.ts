@@ -1,7 +1,8 @@
 import type { MaintainedTextOperand } from "../../internal/browser-maintained-proof.js";
 import { construct_data } from "../../internal/data-construction.js";
 import { read_part_data_construction } from "../../internal/data-construction-source.js";
-import { whole_maintained_reference, type AuthoredReference } from "../../internal/maintained-reference.js";
+import type { AuthoredReference } from "../../internal/maintained-reference.js";
+import { choose_maintained_value, whole_maintained_choice, type MaintainedChoice } from "../../internal/maintained-choice.js";
 import { prepare_event_outcomes } from "../../internal/authored-event-outcomes.js";
 import { encode_event_outcomes, type EventOutcomePlan } from "../../internal/event-outcome-plan.js";
 import { event_outcome_root } from "../../internal/event-outcomes.js";
@@ -810,9 +811,9 @@ export function expand_document_composition(
         if (authored !== undefined) {
           if (argument.kind === "doc") throw new TypeError("A maintained Data value cannot initialize a Document argument.");
           /* browser-maintained:start */
-          if (is_part_data_qualifier(argument.kind)) inputRoutes?.set(argument.name, authored);
+          if (is_part_data_qualifier(argument.kind)) inputRoutes?.set(argument.name, authored.alternatives === undefined ? authored : "opaque");
           /* browser-maintained:end */
-          const read = Object.assign((source: ReadMaintainedValue) => source(authored), { direct: { reference: authored } });
+          const read = Object.assign((source: ReadMaintainedValue) => choose_maintained_value(authored, source), { direct: { reference: authored } });
           const resolved = read(required_maintained_reader(readMaintained));
           parameters.set(argument.name, asserted_part_binding(argument.kind, resolved, read));
         } else if (is_part_scalar_qualifier(argument.kind)) {
@@ -836,7 +837,7 @@ export function expand_document_composition(
                 const binding = resolve_part_reference(reference, local);
                 return { reference, value: binding.value, read: binding.maintained };
               }
-              const read: MaintainedPartValue = inputs => inputs(reference);
+              const read: MaintainedPartValue = inputs => choose_maintained_value(reference, inputs);
               const value = read(required_maintained_reader(readMaintained));
               if (value === undefined) throw new TypeError(`Required maintained Part argument ${raw} is missing.`);
               return { reference, value, read };
@@ -1169,8 +1170,8 @@ function require_static_inferred_selection(attrs: Record<string, unknown>, overr
   }
 }
 
-function maintained_argument(attrs: object, name: string, value: unknown): AuthoredReference | undefined {
-  return whole_maintained_reference(value, part_bare_operand(attrs, name));
+function maintained_argument(attrs: object, name: string, value: unknown): MaintainedChoice | undefined {
+  return whole_maintained_choice(value, part_bare_operand(attrs, name));
 }
 
 function required_maintained_reader(read: ReadMaintainedValue | undefined): ReadMaintainedValue {
@@ -1243,7 +1244,7 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
   if (binding.origin !== undefined && reference.path.length !== 0) {
     return { ...binding, kind: "data", value, origin: { ...binding.origin, path: [...binding.origin.path, ...reference.path] } };
   }
-  if (maintained?.direct !== undefined) {
+  if (maintained?.direct !== undefined && maintained.direct.reference.alternatives === undefined) {
     if (reference.path.length === 0) return binding;
     const first = reference.path[0];
     const direct = maintained.direct;
@@ -1310,7 +1311,8 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       const { kind, initializer } = local.initialization;
       /* browser-maintained:start */
       if (environment.localInputRoutes !== undefined) {
-        environment.localInputRoutes.set(local.name, "namespace" in initializer ? structured_input_route(initializer, environment) : initializer);
+        environment.localInputRoutes.set(local.name, "namespace" in initializer ? structured_input_route(initializer, environment)
+          : initializer.alternatives === undefined ? initializer : "opaque");
       }
       /* browser-maintained:end */
       if ("namespace" in initializer) {
@@ -1319,7 +1321,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         rootLocals.set(local.name, asserted_part_binding(kind, binding.value, binding.maintained /* browser-maintained:start */, binding.origin /* browser-maintained:end */));
       } else {
         const read: MaintainedPartValue = /* browser-maintained:start */ Object.assign(
-          /* browser-maintained:end */ (source: ReadMaintainedValue) => source(initializer)
+          /* browser-maintained:end */ (source: ReadMaintainedValue) => choose_maintained_value(initializer, source)
           /* browser-maintained:start */, { direct: { reference: initializer } }) /* browser-maintained:end */;
         rootLocals.set(local.name, asserted_part_binding(kind, read(required_maintained_reader(environment.readMaintained)), read));
       }
@@ -1453,9 +1455,9 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     if (binding.maintained !== undefined) observeOptional(node);
     if (binding.value !== undefined) present.add(node);
   };
-  const observeMaintained = (reference: AuthoredReference, node: HsonNode): void => {
+  const observeMaintained = (reference: MaintainedChoice, node: HsonNode): void => {
     observeOptional(node);
-    if (required_maintained_reader(environment.readMaintained)(reference) !== undefined) present.add(node);
+    if (choose_maintained_value(reference, required_maintained_reader(environment.readMaintained)) !== undefined) present.add(node);
   };
   transform_part_parameter_strings(copy, (value, node, _owner, attribute) => {
     const authored = attribute === undefined ? undefined : maintained_argument(node.$_attrs ?? {}, attribute, value);
@@ -1568,7 +1570,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
             && node.$_tag.toLowerCase() !== "hson-part" };
       }
       const read = Object.assign((source: ReadMaintainedValue) => {
-        const value = source(reference);
+        const value = choose_maintained_value(reference, source);
         if (value === undefined && !(whole && optional.has(owner))) {
           throw new TypeError(`Required maintained Part path is missing in ${environment.context}.`);
         }

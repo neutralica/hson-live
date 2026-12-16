@@ -3,7 +3,7 @@ import { read_part_data_construction } from "./data-construction-source.js";
 import { native_event_root } from "./native-event-profiles.js";
 import { event_outcome_root } from "./event-outcomes.js";
 import { event_argument_references, missing_native_event_binding, type AuthoredEventArgument } from "./authored-events.js";
-import { whole_maintained_reference } from "./maintained-reference.js";
+import { whole_maintained_choice } from "./maintained-choice.js";
 import { part_scalar_argument_operand, part_scalar_source_possible } from "./part-scalar.js";
 import { copy_part_literal_sigils, part_bare_operand, part_literal_sigils } from "./part-scalar-source.js";
 import type { HsonNode, Primitive } from "../core/types.js";
@@ -326,7 +326,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
       try {
         const literal = part_literal_sigils(node.$_attrs, attribute);
         const bare = part_bare_operand(node.$_attrs, attribute);
-        if (whole_maintained_reference(value, bare) !== undefined) return;
+        if (whole_maintained_choice(value, bare) !== undefined) return;
         const operand = part_scalar_argument_operand(kind, value, literal, !bare);
         if (operand.kind === "reference") observe(operand.reference, node, "forwarding", kind, attribute);
         else if (operand.kind === "interpolation") for (const reference of operand.references) {

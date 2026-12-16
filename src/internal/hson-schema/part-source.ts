@@ -1,7 +1,8 @@
 import { read_part_data_construction } from "../data-construction-source.js";
 import { action_args_keys_valid, action_args_schema_is_data } from "../action-args.js";
 import { ANY_DATA, compiled_hson_schema_of } from "../../api/schema/hson-schema.js";
-import { whole_maintained_reference, type AuthoredReference } from "../maintained-reference.js";
+import { whole_maintained_choice } from "../maintained-choice.js";
+import type { AuthoredReference } from "../maintained-reference.js";
 import { capture_query_collection, QUERY_MAX_MEMBERS, type AuthoredQueryMember } from "../../api/livemap/livemap.queries.js";
 import { parse_canonical_hson_data } from "../../core/hson-data-canonical-codec.js";
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
@@ -860,7 +861,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               const kind = argument?.kind;
               if (is_part_scalar_qualifier(kind)) {
                 try {
-                  if (whole_maintained_reference(value, attr.value?.quoted === false) !== undefined) continue;
+                  if (whole_maintained_choice(value, attr.value?.quoted === false) !== undefined) continue;
                   const operand = part_scalar_argument_operand(kind, value, attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined, attr.value?.quoted === true);
                   if (operand.kind === "reference") observeUses(value, range, "attribute", kind, [operand.reference]);
                   else if (operand.kind === "interpolation") observeUses(value, range, "attribute", undefined,
@@ -892,7 +893,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const kind = argument?.kind;
             const literalSigils = attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined;
             const maintainedReference = (argument === undefined && inferred_part_argument_name(attr.name) === undefined) || attr.value?.direct === true
-              ? undefined : whole_maintained_reference(value, attr.value?.quoted === false);
+              ? undefined : whole_maintained_choice(value, attr.value?.quoted === false);
             const structured = is_part_data_qualifier(kind) || kind === "doc";
             let scalarIssue: string | undefined, scalarLiteral: boolean | undefined;
             if (is_part_scalar_qualifier(kind) && attr.value?.direct !== true && maintainedReference === undefined) {
@@ -1094,7 +1095,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             scalarArgument(value, node, kind, attribute) {
               try {
                 const bare = part_bare_operand(node.$_attrs, attribute);
-                if (whole_maintained_reference(value, bare) !== undefined) { count(node, 1); return; }
+                if (whole_maintained_choice(value, bare) !== undefined) { count(node, 1); return; }
                 const operand = part_scalar_argument_operand(kind, value, part_literal_sigils(node.$_attrs, attribute), !bare);
                 if (operand.kind !== "literal") count(node, operand.kind === "reference" ? 1 : operand.references.length);
               } catch { /* The analyzer already reported the invalid operand. */ }

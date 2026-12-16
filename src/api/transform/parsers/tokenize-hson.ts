@@ -139,11 +139,14 @@ function classifyAttributeOperand(source: string, start: number,
   { tag, name, framing = false, eventHeader = false }: { tag?: string; name?: string; framing?: boolean; eventHeader?: boolean } = {}): AttributeOperand {
   if (source[start] === '"') return { kind: "quoted", end: start };
   if (source.startsWith("?{", start)) {
-    const reference = scan_maintained_reference(source, start);
+    const governed = tag === undefined || name !== undefined && is_part_maintained_operand(tag, name);
+    let reference = scan_maintained_reference(source, start);
+    if (reference === undefined && governed && !eventHeader && scan_maintained_reference_head(source, start) !== undefined) {
+      try { reference = tokenize_maintained_choice(source, start); } catch { /* Admission reports the invalid operand. */ }
+    }
     const end = reference?.end ?? start;
     const boundary = end === source.length || isHsonTrivia(source[end]!) || source.startsWith("/>", end)
       || source.startsWith("//", end) || source[end] === '"' || source[end] === "<" || eventHeader && source[end] === ">";
-    const governed = tag === undefined || name !== undefined && is_part_maintained_operand(tag, name);
     if (reference !== undefined && boundary && governed) return { kind: "reference", end };
     return { kind: "invalid", end: reference?.end ?? start + 2, code: "HSON_PART_REFERENCE_INVALID",
       message: "Expected one maintained reference in a governed Part operand." };
@@ -325,6 +328,11 @@ export type ExecutableApplicationTokens = Readonly<{
 /** A separate reader for established application sites. It never invokes a function. */
 export function tokenize_executable_application(source: string) {
   return new HsonScanner(source, 0).scanExecutableApplication();
+}
+
+/** Read one maintained selection in a caller-owned authoring context. */
+export function tokenize_maintained_choice(source: string, start: number) {
+  return new HsonScanner(source, 0).readMaintainedChoice(start);
 }
 
 type EventArgumentToken = Readonly<{
@@ -1402,11 +1410,22 @@ class HsonScanner {
     return fallback;
   }
 
+  readMaintainedChoice(start: number): AuthoredFallbackReference {
+    const position = this.positionAt(start);
+    this.index = start;
+    this.line = position.line;
+    this.col = position.col;
+    return this.scanMaintainedChoice();
+  }
+
   private scanMaintainedChoice(depth = 0): AuthoredFallbackReference {
     const head = scan_maintained_reference_head(this.source, this.index);
     if (head === undefined) return this.fail("Expected a maintained source.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
     while (this.index < head.end) this.consume();
     const separated = this.skipTrivia() || isHsonTrivia(this.source[head.end - 1] ?? "");
+    if (this.peek() !== "}" && (!separated || !this.startsWith("OR"))) {
+      this.fail("Expected } or an OR fallback in a maintained reference.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
+    }
     const alternative = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, true, depth);
     this.consumeExpected("}");
     return {...head, end: this.index, ...(alternative === undefined ? {} : {alternative})};

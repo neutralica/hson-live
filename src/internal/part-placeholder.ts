@@ -1,5 +1,5 @@
 import { DECLARATIVE_DATA_QUALIFIERS } from "./declarative-data-qualifier.js";
-import { scan_maintained_reference, type AuthoredReference } from "./maintained-reference.js";
+import { read_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";
 import type { HsonNode } from "../core/types.js";
 import { hson_identifier_end, is_hson_identifier } from "../core/hson-name.js";
 import { is_event_attachment_attribute } from "../core/authored-event-names.js";
@@ -207,15 +207,15 @@ export function has_authored_part_opener(value: string, literal?: ReadonlySet<nu
   return false;
 }
 
-export function part_scoped_text_references(value: string, literal?: ReadonlySet<number>): readonly (PartReference | AuthoredReference)[] {
-  const matches: (PartReference | AuthoredReference)[] = [];
+export function part_scoped_text_references(value: string, literal?: ReadonlySet<number>): readonly (PartReference | MaintainedChoice)[] {
+  const matches: (PartReference | MaintainedChoice)[] = [];
   const opener = /[%^#?]\{/g;
   while (true) {
     const found = opener.exec(value);
     if (found === null) return matches;
     if (literal?.has(found.index)) continue;
     const start = found.index;
-    const match = found[0] === "?{" ? scan_maintained_reference(value, start) : scan_part_reference(value, start);
+    const match = found[0] === "?{" ? read_maintained_choice(value, start) : scan_part_reference(value, start);
     if (match === undefined) throw new TypeError(found[0] === "#{" ? PART_LOCAL_REFERENCE_MIGRATION : "Invalid Part placeholder.");
     matches.push(match);
     opener.lastIndex = match.end;
@@ -276,7 +276,7 @@ export function part_receiving_declaration(raw: string, value: unknown): PartRec
 export type PartLocalInitialization = Readonly<{
   name: string;
   kind: PartDataQualifier | PartScalarQualifier;
-  initializer: AuthoredReference | PartReference;
+  initializer: MaintainedChoice | PartReference;
 }>;
 export type PartRootBinding = PartReceivingDeclaration | PartLocalInitialization;
 
@@ -288,7 +288,7 @@ export function part_root_binding(raw: string, value: unknown, bare: boolean): P
       || !is_part_parameter_name(name) || extra !== undefined) {
       throw new TypeError(`Invalid typed Part initializer ${JSON.stringify(raw)}.`);
     }
-    const initializer = value.startsWith("?{") ? scan_maintained_reference(value, 0) : whole_part_reference(value);
+    const initializer = value.startsWith("?{") ? read_maintained_choice(value, 0) : whole_part_reference(value);
     if (initializer === undefined || initializer.end !== value.length || "optional" in initializer && initializer.optional) {
       throw new TypeError(`Part initializer ${JSON.stringify(raw)} requires one whole maintained or lexical reference.`);
     }

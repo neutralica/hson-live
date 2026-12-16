@@ -19,7 +19,9 @@ export type QueryReference = Readonly<{ path: QueryPath } & (
   | { kind: "query"; name: string }
 )>;
 
-type QueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: QueryReference }>;
+type QueryAlternative = QueryReference | Readonly<{value: OrderedProjectedValue}>;
+type QueryOperand = QueryLexicalReference | Readonly<{ kind: "source"; reference: QueryReference;
+  alternatives?: readonly QueryAlternative[] }>;
 type DeclaredQueryPlan = Readonly<{
   kind: "declaration";
   locals: readonly AuthoredQueryLocal<QueryOperand>[];
@@ -83,7 +85,9 @@ export function establish_authored_queries(members: readonly AuthoredQueryMember
   if (members.length > QUERY_MAX_MEMBERS) throw new Error("Query admission count exceeds the limit.");
   return members.map(({ name, declaration }) => {
     const bind = (operand: AuthoredQueryOperand): QueryOperand => operand.kind === "local" ? operand
-      : { kind: "source", reference: bind_query_reference(operand.reference, resolveData) };
+      : { kind: "source", reference: bind_query_reference(operand.reference, resolveData),
+        ...(operand.reference.alternatives === undefined ? {} : {alternatives: operand.reference.alternatives
+          .map(alternative => "value" in alternative ? alternative : bind_query_reference(alternative, resolveData))}) };
     const locals = declaration.locals.map(local => ({ ...local, operand: bind(local.operand) }));
     const result = declaration.result.kind === "pick" ? declaration.result
       : { kind: "value" as const, operand: bind(declaration.result.operand) };
@@ -121,7 +125,9 @@ function own_plan(plan: QueryPlan): QueryPlan {
       const own_local = (operand: QueryLexicalReference): QueryLexicalReference =>
         Object.freeze({ kind: "local", name: operand.name, path: Object.freeze([...operand.path]) });
       const own_operand = (operand: QueryOperand): QueryOperand => operand.kind === "local" ? own_local(operand)
-        : Object.freeze({ kind: "source", reference: own_reference(operand.reference) });
+        : Object.freeze({ kind: "source", reference: own_reference(operand.reference),
+          ...(operand.alternatives === undefined ? {} : {alternatives: Object.freeze(operand.alternatives
+            .map(alternative => "value" in alternative ? Object.freeze({value: alternative.value}) : own_reference(alternative)))}) });
       const locals = Object.freeze(plan.locals.map(local => Object.freeze({ ...local, operand: own_operand(local.operand) })));
       const result = plan.result.kind === "pick" ? Object.freeze({ ...plan.result, source: own_local(plan.result.source) })
         : Object.freeze({ kind: "value" as const, operand: own_operand(plan.result.operand) });
@@ -135,11 +141,13 @@ export function query_sources(plan: QueryPlan): readonly QueryReference[] {
   if (plan.kind === "index") return [plan.array, plan.index];
   const operands = plan.locals.map(local => local.operand);
   if (plan.result.kind === "value") operands.push(plan.result.operand);
-  return operands.flatMap(operand => operand.kind === "source" ? [operand.reference] : []);
+  return operands.flatMap(operand => operand.kind === "source" ? [
+    operand.reference, ...(operand.alternatives ?? []).filter((alternative): alternative is QueryReference => !("value" in alternative)),
+  ] : []);
 }
 
 function evaluate_declaration(plan: DeclaredQueryPlan, name: string,
-  read: (reference: QueryReference) => OrderedProjectedValue, charge: (amount: number) => void): OrderedProjectedValue {
+  read: (reference: QueryReference, suffix?: LivePath, allowMissing?: boolean) => OrderedProjectedValue | undefined, charge: (amount: number) => void): OrderedProjectedValue {
   const locals = new Map<string, OrderedProjectedValue>();
   const lexical = ({ name: local, path }: QueryLexicalReference): OrderedProjectedValue => {
     let value = locals.get(local);
@@ -152,7 +160,16 @@ function evaluate_declaration(plan: DeclaredQueryPlan, name: string,
     if (value === undefined) throw new Error(`Query ${name} could not resolve required local ${local}.`);
     return value;
   };
-  const operand = (value: QueryOperand) => value.kind === "source" ? read(value.reference) : lexical(value);
+  const operand = (input: QueryOperand): OrderedProjectedValue => {
+    if (input.kind === "local") return lexical(input);
+    let value = read(input.reference, undefined, input.alternatives !== undefined);
+    for (const alternative of input.alternatives ?? []) {
+      if (value !== undefined) break;
+      value = "value" in alternative ? alternative.value : read(alternative, undefined, true);
+    }
+    if (value === undefined) throw new Error(`Query ${name} could not resolve its required source or path.`);
+    return value;
+  };
   for (const local of plan.locals) {
     const value = operand(local.operand);
     if (!is_declarative_data_value(local.type, value)) {
@@ -235,6 +252,22 @@ export function prepare_query_evaluation(
       }
     }
   }
+  if (changes.length > 0) {
+    const active = new Set<string>(), checked = new Set<string>();
+    function verify(name: string) {
+      if (checked.has(name)) return;
+      if (active.has(name)) throw new Error(`Query dependency cycle involving ${name}.`);
+      const definition = pending.get(name);
+      if (definition === undefined) return;
+      active.add(name);
+      for (const source of query_sources(definition.plan)) {
+        if (source.kind === "query" && !definition.retiredSources?.has(source.name)) verify(source.name);
+      }
+      active.delete(name);
+      checked.add(name);
+    }
+    for (const name of names) verify(name);
+  }
   const visiting = new Set<string>();
   const evaluated = new Map<string, QueryResult>();
   let work = 0;
@@ -261,10 +294,11 @@ export function prepare_query_evaluation(
         }
       }
     }
-    const read = (reference: QueryReference, suffix: LivePath = []): OrderedProjectedValue => {
+    const read = (reference: QueryReference, suffix: LivePath = [], allowMissing = false): OrderedProjectedValue | undefined => {
       const path = [...reference.path, ...suffix];
       if (reference.kind === "query" && lost?.has(reference.name)) {
         affected = true;
+        if (allowMissing) return undefined;
         throw new Error(`Query ${name} source ${reference.name} retired.`);
       }
       const root = reference.kind === "data" ? dataRoot(reference.library, path) : result(reference.name)?.root;
@@ -277,12 +311,12 @@ export function prepare_query_evaluation(
         if (!(cause instanceof TypeError)) throw cause;
         throw new TypeError(`Query ${name} could not resolve its required source or path: ${cause.message}`, { cause });
       }
-      if (value === undefined) throw new Error(`Query ${name} could not resolve its required source or path.`);
+      if (value === undefined && !allowMissing) throw new Error(`Query ${name} could not resolve its required source or path.`);
       return value;
     };
     try {
       const plan = definition.plan;
-      let value: OrderedProjectedValue;
+      let value: OrderedProjectedValue | undefined;
       if (plan.kind === "index") {
         const index = read(plan.index);
         if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || Object.is(index, -0)) {
@@ -290,6 +324,7 @@ export function prepare_query_evaluation(
         }
         value = read(plan.array, [index]);
       } else value = plan.kind === "declaration" ? evaluate_declaration(plan, name, read, charge) : read(plan.source);
+      if (value === undefined) throw new Error(`Query ${name} could not resolve its required source or path.`);
       if (prior?.value !== undefined && ordered_projected_value_equal(hson_data_value(prior.value), value)) {
         evaluated.set(name, prior);
       } else {
@@ -334,6 +369,7 @@ function lexical_query_reference(plan: DeclaredQueryPlan, initial: QueryOperand)
     if (local === undefined) return;
     operand = local.operand;
   }
+  if (operand.alternatives !== undefined) return;
   return { ...operand.reference, path: [...operand.reference.path, ...suffix] };
 }
 

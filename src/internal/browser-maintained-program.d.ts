@@ -9,6 +9,7 @@ export type BrowserMaintainedEvaluation = readonly [
     locals: readonly (readonly [DeclarativeDataQualifier, ResidualReference])[],
     result: readonly ["value", ResidualReference] | readonly ["pick", ResidualReference, number, number]
       | readonly ["index", ResidualReference, ResidualReference]
+      | readonly ["choose", readonly ResidualReference[]]
       | readonly ["copy", readonly (readonly [string, ResidualReference])[]] | readonly ["literal", string],
     fallback: ResidualReference | null,
   ])[],
