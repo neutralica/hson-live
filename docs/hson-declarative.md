@@ -260,6 +260,21 @@ Part arguments and lookups are resolved for a composition occurrence. Accepted o
 
 An ordinary Data argument is captured at composition. A maintained reference introduces provenance that lexical lookups, typed initializers and forwarded Part arguments carry.
 
+### 6.4 Reviewed hosted Part execution
+
+A reviewed hosted release may use a maintained executable initializer for a typed Part local.
+
+```hson
+<article hson:part str:title=%{title}
+  str:label=?{local:FORMAT(^{title}) OR "Waiting"}
+  <hson-part at=ui/heading :value:str=^{label}/>
+/>
+```
+
+The Application links the checked definition and grants execution to the recipient. Each qualified Part occurrence owns its executable binding. Admission and input readiness activate the binding. Reading a lexical result, rendering a Part, or planning a composition performs no invocation. The accepted result can be read with ordinary lexical references and passed explicitly to another Part. Pending work follows proven occurrence continuity. Replacement, omission, withdrawal, and disposal retire its publication rights.
+
+A reviewed visitor layout can select and order keyed Parts from admitted Data or a maintained Query. Its reviewed branches can contain child regions, nested Events, scoped stylesheet rules and scalar presentation. The verified native installation owns the realized peers and registration order. The authority Document retains its independent state and Actions. A process restart establishes fresh execution lifetimes and reopens moved authored holders through trusted scope evidence.
+
 ## 7. Events as occurrence-driven declarations
 
 An Event declaration names an occurrence and may include typed arguments and native listener controls. An executable Event also names an Action:

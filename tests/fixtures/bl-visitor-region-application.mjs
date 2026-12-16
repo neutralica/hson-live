@@ -3,6 +3,8 @@ import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
 
 export const initial = JSON.stringify([{id: "a", title: "First", variant: "primary", children: [{id: "shared", title: "One"}, {id: "peer", title: "Two"}]},
   {id: "b", title: "Second", variant: "secondary", children: [{id: "shared", title: "Three"}]}]);
+export const note = "Authority note";
+export const notePart = Hson.part`<aside hson:part <span part:optional id="note" "?{visitor «caption»}"/>/>`;
 export const panel = Hson.part`<main hson:part
   <output id="seed" hidden "?{seed «text»}"/>
   <textarea id="editor" event:edit={<hson:event on:input :value:str=^{input.target.value} {local:EDIT}>}/>
@@ -28,7 +30,7 @@ export const child = {...Hson.part`<li hson:part str:origin=%{origin}
   >} "?{item «title»}"/>`, css: {color: "rgb(0, 130, 0)"}};
 export const primary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/> <hson-part at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(180, 0, 0)"}};
 export const secondary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/> <hson-part at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(0, 0, 180)"}};
-export const page = Hson.document`<html <head <title "Visitor composition"/>/> <body <hson-part @:panel at=ui/panel/>/>/>`;
+export const page = Hson.document`<html <head <title "Visitor composition"/>/> <body <hson-part @:panel at=ui/panel/> <hson-part at=ui/notePart/>/>/>`;
 
 const restore = await readFile(new URL("./saved-visitor-cut.json", import.meta.url), "utf8")
   .then(text => JSON.parse(text), error => { if (error.code !== "ENOENT") throw error; });
@@ -39,7 +41,8 @@ export const locus = hsonLiveMap.locus.create({
     >`,
   }},
   seed: {json: {text: initial}, access: "private"},
-  ui: {parts: {panel, headline, control, decoration, child, primary, secondary}},
+  visitor: {json: {caption: note}, access: "private"},
+  ui: {parts: {panel, notePart, headline, control, decoration, child, primary, secondary}},
 }, {restore, authorizeProjection({requested, connection, standingExecutable}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
     standingExecutable: standingExecutable?.name === "visitor" && connection?.principalId === "writer"};

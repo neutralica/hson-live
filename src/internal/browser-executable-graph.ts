@@ -232,9 +232,10 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
         && reference[1].length <= 64 && reference[1].every(part => typeof part === "string" ? part.length <= 2048
           : Number.isSafeInteger(part) && part >= 0 && !Object.is(part, -0)));
     });
-    check(!program[2].some(use => use[5] === "omit"));
     for (const {holder: [holder]} of graph.regions) {
-      check(!program[2].some(([[path], field]) => path.every((segment, index) => holder[index] === segment) && field === null));
+      check(!program[2].some(([[path], field, , , , omission]) => field === null
+        && (path.every((segment, index) => holder[index] === segment)
+          || omission === "omit" && holder.every((segment, index) => path[index] === segment))));
     }
   }
   if (graph.parts !== undefined) qualifyBrowserPartExecutions(graph.parts, qualifySignature, qualifyOperand);

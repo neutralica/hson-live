@@ -99,7 +99,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         return {...sample, producers: []};
       },
       publish(lane, result, check, installed) {
-        const path = lane.row === undefined ? lane.path : maintained.visitorPartPath(lane);
+        const path = maintained.partNativePath(lane);
         if (!publicationReady() || accepting || path === undefined || native.at(path) === undefined) throw new Error("Unavailable Part executable proposal.");
         const state = current();
         accepting = true;

@@ -1,3 +1,4 @@
+import { ELEM_TAG } from "../../../core/constants.js";
 import { browserVisitorRegions } from "./browser-visitor-regions.js";
 import { STR_TAG } from "../../../core/constants.js";
 import { is_Node } from "../../../core/node-guards.js";
@@ -160,7 +161,22 @@ export function browserMaintained(program, metrics, selections, graph, partText,
           ops.push(op);
         }
       }
-      for (const path of omissions.sort((left, right) => compare_document_paths(right, left))) {
+      const omittedByParent = new Map();
+      for (const path of omissions) {
+        const parent = path.slice(0, -1);
+        const key = JSON.stringify(parent);
+        const group = omittedByParent.get(key) ?? {parent, paths: []};
+        group.paths.push(path);
+        omittedByParent.set(key, group);
+      }
+      const removals = [];
+      for (const {parent, paths} of omittedByParent.values()) {
+        const group = parent.reduce((node, index) => is_Node(node) ? node.$_content[index] : undefined, prior.doc.root);
+        // The canonical representation removes the relationship when its final child is omitted.
+        if (group?.$_tag === ELEM_TAG && group.$_content.length === paths.length) removals.push(parent);
+        else removals.push(...paths);
+      }
+      for (const path of removals.sort((left, right) => compare_document_paths(right, left))) {
         ops.push({domain: "graph", op: "remove-content", target: {kind: "path", path: path.slice(0, -1)}, index: path.at(-1)});
       }
       const changes = prior.doc.scopes
@@ -177,7 +193,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
       if (visitor === undefined || fallbackOnly) {
         return {state: doc === prior.doc && events === prior.events ? prior : {...state, doc, events}, projection};
       }
-      const viewed = visitor.compose(state, doc, material, display?.visitor, prior !== state, discloseVisitor, pendingPart, sample.presentation);
+      const viewed = visitor.compose(state, doc, material, display?.visitor, prior !== state, discloseVisitor, pendingPart, sample.presentation, structuralSteps);
       const displayedEvents = viewed.events.size === 0 ? events : {...events,
         records: [...events.records, ...Array.from(viewed.events.values(), entry => entry.record)]};
       return {state: {...state, doc: viewed.doc, events: displayedEvents}, projection: [...projection, {visitor: viewed.layout}], visitor: viewed};
@@ -222,7 +238,16 @@ export function browserMaintained(program, metrics, selections, graph, partText,
     invokeVisitor: visitor?.invoke,
     retireVisitorOutcomes() { visitor?.retain(); },
     visitorParts() { return display?.visitor?.parts ?? []; },
-    visitorPartPath(lane) {
+    partNativePath(lane) {
+      if (lane.row === undefined) {
+        let path = lane.path;
+        for (const step of display?.projection ?? []) {
+          if (step.visitor !== undefined) continue;
+          path = step.mapPath(path, false, false);
+          if (path === undefined) return;
+        }
+        return path;
+      }
       const root = display?.visitor?.parts.find(part => part.id === lane.row)?.path;
       return root === undefined ? undefined : [...root, ...lane.site.owner.slice(1)];
     },

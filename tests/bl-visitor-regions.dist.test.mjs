@@ -56,7 +56,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
   try {
     const readPart = (_, key) => validate_part_member(key, admit_projected_value(specimen[key]));
     const composition = document_authoring.compose("page", document_authoring.parse(specimen.page), readPart,
-      () => specimen.initial);
+      ({library}) => library === "visitor" ? specimen.note : specimen.initial);
     const branch = key => document_authoring.expand("catalog",
       () => document_authoring.parse(key === "primary" ? Hson.document`<hson-part at=ui/primary/>`
         : Hson.document`<hson-part at=ui/secondary/>`), document_authoring.options(undefined), readPart, "content",
@@ -74,10 +74,10 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
     const applicationBytes = await readFile(fixture);
     const {document, plan, asset} = await build_hosted_executable({
       application: specimen.application, path: "/", applicationBytes, composition,
-      bindings: {local: "visitor", queries: {presentation: {rows: Hson.query`<hson:query ?{visitor «items»}>`}}, projectedText: {draft: {id: "seed", member: "text"}}, uses: []},
+      bindings: {local: "visitor", queries: {presentation: {rows: Hson.query`<hson:query ?{visitor «items»}>`}}, projectedText: {draft: {id: "seed", member: "text"}}, uses: [{id: "note", from: "?{visitor «caption»}", optional: true}]},
       authoring: {
         hostedOutcomes: ["SUBMIT"],
-        source: `<items ?{local:ROWS(?{draft «text»}) OR []} preview ${JSON.stringify(term('<p "Preview waiting"/>'))}>`,
+        source: `<items ?{local:ROWS(?{draft «text»}) OR []} caption ?{visitor «items.2.title»} preview ${JSON.stringify(term('<p "Preview waiting"/>'))}>`,
         returns: [{name: "PREVIEW", binding: previewBinding, library: "visitor", key: "preview", document: {result: "preview"}}],
         typescript: ts, project, entry: project.getSourceFile(entry),
         edit: {name: "EDIT", binding: edit, source: 0, field: "text"},
@@ -134,7 +134,8 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.evaluate('document.dispatchEvent(new KeyboardEvent("keyup", {key: "m"}))');
       await browser.until('hostedOutcomes.length === 7', "named Document Event delivers its reviewed host outcome");
       assert.deepEqual(await browser.evaluate('hostedOutcomes.at(-1)'), ["ok", 77, "Accepted 77"]);
-      await browser.until('document.querySelectorAll("#rows article").length === 2', "initial visitor branches");
+      await browser.until('document.querySelectorAll("#rows article").length === 2 && !document.getElementById("note")',
+        "initial visitor branches and independently omitted sibling");
       await browser.until('globalThis.visitorJobs?.length === 2', "standing execution activates after visitor occurrences are admitted");
       assert.deepEqual(await browser.evaluate("visitorJobs.map(job => job.title)"), ["First", "Second"]);
       await browser.evaluate(`globalThis.original = [...document.querySelectorAll("#rows article")];
@@ -167,6 +168,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.until('document.querySelectorAll("#rows article").length === 3 && document.querySelector("#rows article") === original[1]',
         "new occurrence and verified move");
       assert.ok(await browser.evaluate('document.querySelectorAll("#rows article")[1] === original[0]'));
+      assert.equal(await browser.evaluate('document.getElementById("note").textContent'), "Third");
       assert.deepEqual(await browser.evaluate('[...document.querySelectorAll("#rows li")].map(peer => [deepPeers.indexOf(peer), peer.textContent])'),
         [[2, "Three"], [1, "Two"], [0, "New title"], [-1, "New descendant"]]);
       assert.deepEqual(await browser.evaluate('(() => { const title = original[0].querySelector("h3"); return [title.textContent, title.title]; })()'),
@@ -211,6 +213,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.until('__p14.settlements.some(entry => entry.state === "succeeded")', "ordinary primary remains independently authorized");
       assert.equal(await browser.evaluate("globalThis.hostedOutcomes"), undefined);
       assert.equal(await browser.evaluate('document.querySelector("#rows").children.length'), 0);
+      assert.equal(await browser.evaluate('document.getElementById("note").textContent'), specimen.note);
     });
     await withChrome(async browser => {
       await open(browser, "writer");

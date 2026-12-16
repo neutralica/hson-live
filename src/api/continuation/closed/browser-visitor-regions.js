@@ -180,7 +180,7 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
     return prepareDecodedDocument(doc, [{type: "scoped", op, effect}], {metrics}).state;
   }
 
-  function compose(state, doc, material, previous, sameAuthority, disclosed, pendingPart, presentation) {
+  function compose(state, doc, material, previous, sameAuthority, disclosed, pendingPart, presentation, structuralSteps) {
     const layout = [];
     const operations = [];
     const priorRegions = new Map((previous?.layout ?? []).map(region => [pathKey([region.parent, region.index]), region.rows]));
@@ -214,12 +214,17 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
       }
     }
     for (const [index, region] of regions.entries()) {
-      const path = positions[index];
-      if (path === undefined) continue;
+      const position = positions[index];
+      if (position === undefined) continue;
+      let path = position;
+      for (const step of structuralSteps) {
+        path = step.mapPath(path, false, false);
+        if (path === undefined) throw new TypeError("A separate local structure displaced a visitor holder.");
+      }
       const scopes = doc.scopes?.occurrences ?? [];
       const enclosing = scopes.findLast(occurrence => document_path_is_prefix(occurrence.root, path))?.root ?? null;
       const value = region.query === undefined ? material?.select(region.from).value : query(region.query);
-      expand(region, index, path, at(state.doc.root, path), enclosing, value);
+      expand(region, index, path, at(state.doc.root, position), enclosing, value);
     }
     const prepared = operations.length ? prepareDecodedDocument(doc, operations, {metrics, finalRootBudget: true}).state : doc;
     const changedParts = [], parts = [];
