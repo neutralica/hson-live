@@ -113,14 +113,17 @@ export function restored_part_event_qualifier(expected: DocumentScopedQuadRecord
   const configured = index_scopes(expected), restored = index_scopes(saved);
   const eligible = new Map<string, boolean>();
   return (path: LiveMapDocumentPath): boolean => {
-    const owner = expected.occurrences.findLast(scope => document_path_is_prefix(scope.root, path));
+    let owner: LiveMapDocumentPath | undefined;
+    for (const scope of expected.occurrences) {
+      if ((owner === undefined || scope.root.length > owner.length) && document_path_is_prefix(scope.root, path)) owner = scope.root;
+    }
     if (owner === undefined) return false;
-    const key = JSON.stringify(owner.root);
+    const key = JSON.stringify(owner);
     const previous = eligible.get(key);
     if (previous !== undefined) return previous;
     let matches = false;
     try {
-      matches = document_path_equal(owner.root, verified_restored_part_owner(owner.root, configured, restored, true, false));
+      matches = document_path_equal(owner, verified_restored_part_owner(owner, configured, restored, true, false));
     } catch {
       // A portable occurrence without complete scope evidence stays unauthorized.
     }
