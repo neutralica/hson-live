@@ -293,7 +293,7 @@ function materialize_effective_projection(
     .sort((a, b) => a.name.localeCompare(b.name)));
   const features = Object.freeze((requested.systemFeatures ?? []).filter((feature) => allowedFeatures.has(feature)));
   const writable = Object.freeze(included.filter((entry) => entry.mode === "document" && allowedWritable.has(entry.name)).map((entry) => entry.name));
-  const standingExecution = standingExecutable !== undefined && grant.standingExecutable === true
+  const standingExecution = standingExecutable !== undefined && Object.hasOwn(grant, "standingExecutable") && grant.standingExecutable === true
     && included.length === 1 && included[0].mode === "document" && included[0].name === standingExecutable.document
     ? standingExecutable.plan : undefined;
   return materialize_contract(policy.authority, Object.freeze(included), local, features, writable, standingExecution);

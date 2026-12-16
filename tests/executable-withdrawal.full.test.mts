@@ -176,6 +176,45 @@ test("retiring an executable input fences only its transitive lanes and the old 
   control.dispose();
 });
 
+test("accepted executable selection and fallback each retire the displaced equal item", async () => {
+  let complete!: (value: number) => void;
+  const authoring = register_live_map_authoring({ ...document_authoring, executableReceiving: {
+    resolve: () => ({ signature: numberResult, invoke: () => new Promise<number>(resolve => { complete = resolve; }) }),
+  } });
+  const map = hsonLiveMap.create({
+    rows: { json: { items: [{ title: "Same" }, { title: "Same" }] } },
+    choice: { hson: "<index ?{local:CHOOSE() OR 0}>" },
+    view: { queries: {
+      active: Hson.query`<hson:query data:items=?{rows «items»} num:selected=?{choice «index»} <pick for::index=^{items} where={index IS selected}>>`,
+    } },
+    ui: { parts: {
+      shell: { document: `<main hson:part <header @:banner "Stable"/>
+        <hson-part @:detail at=ui/detail :row:data=?{view/active}/><aside part:optional "?{rows «extra»}"/>
+      />` },
+      detail: { document: '<article hson:part data:row=%{row} <input/> <p "^{row.title}"/>/>' },
+    } },
+    page: { document: "<hson-part @:shell at=ui/shell/>" },
+  }, authoring);
+  const control = executable_receiving_control(map)!;
+  const page = map.doc.must("page"), shell = page.q("shell")!, banner = shell.q("banner")!;
+  const initial = shell.q("detail")!, markup = page.hson();
+  try {
+    await tick();
+    complete(1);
+    await tick();
+    assert.equal(map.data.must("choice").snap(["index"]), 1);
+    const authorized = shell.q("detail")!;
+    assert.equal(initial.active, false);
+    assert.ok(shell.active && banner.active && authorized.active);
+    assert.equal(page.hson(), markup);
+    control.dispose();
+    assert.equal(map.data.must("choice").snap(["index"]), 0);
+    assert.equal(authorized.active, false);
+    assert.ok(shell.active && banner.active && shell.q("detail")?.active);
+    assert.equal(page.hson(), markup);
+  } finally { control.dispose(); }
+});
+
 test("a fallback that fails the receiving Schema cannot preserve its last maintained copy", async () => {
   const schema = Hson.schema`<hson:schema:data <object <'title' <string minlen="3"> 'count' <number>>>>`;
   const authoring = register_live_map_authoring({ ...document_authoring, executableReceiving: {

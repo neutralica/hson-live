@@ -46,7 +46,7 @@ export function read_iterator_registration_review(document: string, input: unkno
 
 export function qualify_iterator_registration_review(
   review: IteratorRegistrationReview, execution: IteratorExecution, composition: DocumentComposition, width: number,
-): void {
+): ReadonlySet<number> {
   if (execution.site.library !== review.source || execution.keys.length !== width || width === 0
     || composition.regions.length !== 1 || composition.omittedSelection || composition.textRecipes.length
     || composition.styles.length || composition.selections.length !== 1
@@ -55,7 +55,8 @@ export function qualify_iterator_registration_review(
   }
   const approved = new Map(review.bindings.map(binding => [siteKey(binding.path, binding.attachment), binding.role]));
   const seen = new Set<string>();
-  for (const event of composition.interactions) {
+  const slots = new Set<number>();
+  for (const [index, event] of composition.interactions.entries()) {
     const [root, body, row, ...subject] = event.path;
     const key = siteKey(subject, event.attachment);
     const rowSite = JSON.stringify([row, key]);
@@ -68,7 +69,9 @@ export function qualify_iterator_registration_review(
       throw new Error("A reviewed source-item Event requires explicit invocation arguments.");
     }
     seen.add(rowSite);
+    if (review.role === "mixed" && role === "slot") slots.add(index);
   }
+  return slots;
 }
 
 export function iterator_event_documents(documents: ReadonlySet<string>, sources: ReadonlyMap<string, string> | undefined,

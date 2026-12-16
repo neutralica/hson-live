@@ -3,7 +3,8 @@ import { canonical_hson_graph_equal as equal_graph } from "../../core/canonical-
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { decode_public_attrs } from "../../core/public-attrs.js";
 import type { HsonNode, Primitive } from "../../core/types.js";
-import { remap_portable_document_css_identities } from "../../internal/css/css-identity-translation.js";
+import { remap_portable_document_css_identities, translate_document_css_identities } from "../../internal/css/css-identity-translation.js";
+import { document_stylesheet, type PortableDocumentStylesheet } from "../../internal/css/portable-document-stylesheet.js";
 import { is_part_data_qualifier, part_argument_name } from "../../internal/part-placeholder.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
@@ -12,6 +13,7 @@ import { livemap_document_identity_quids, type LiveMapDocumentIdentityOverlay } 
 import { stationary_subsequence, type CompositionStep } from "./livemap.document.iterator.js";
 import { document_path_is_prefix, validate_document_path } from "./livemap.document.path.js";
 import type { DocumentScopedQuads } from "./livemap.document.scoped-quad.js";
+import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
 
 type Layout = Readonly<{ composition: DocumentComposition; sites: readonly CompositionSite[] }>;
 type Endpoint = { node?: CompositionSite; invocation?: CompositionSite };
@@ -75,7 +77,8 @@ function incoming_branch(composition: DocumentComposition, path: LiveMapDocument
  * is supplied only for editable item occurrences. Hosted unreviewed repetitions
  * may continue their unchanged presentation at the same authored placements. */
 export function plan_maintained_region(before: Layout, after: Layout, ownerPath: LiveMapDocumentPath,
-  overlay: LiveMapDocumentIdentityOverlay, scopes: DocumentScopedQuads, identify: IdentifySource | undefined) {
+  base: PreparedDocumentScopedLibrary, identify: IdentifySource | undefined) {
+  const { overlay, scopes } = base;
   const oldRoot = before.composition.root.$_content[0], newRoot = after.composition.root.$_content[0];
   if (!is_ordinary_element_node(oldRoot) || !is_ordinary_element_node(newRoot)
     || has_document_operands(before.sites) || has_document_operands(after.sites)) return;
@@ -96,6 +99,7 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
   const sameNode = (old: HsonNode, next: HsonNode) => old.$_tag === next.$_tag
     && JSON.stringify(old.$_meta) === JSON.stringify(next.$_meta);
   const abs = (path: readonly number[]) => validate_document_path([...ownerPath, ...path.slice(1)]);
+  let displaced = false;
 
   function compatible(old: HsonNode, next: HsonNode, a: Endpoint, b: Endpoint, owner = false): boolean {
     if (!sameNode(old, next) || a.node?.authored !== b.node?.authored || a.invocation?.authored !== b.invocation?.authored) return false;
@@ -113,29 +117,39 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
     }
     const oldArguments = a.invocation?.arguments, newArguments = b.invocation?.arguments;
     if (oldArguments === undefined || newArguments === undefined) return oldArguments === newArguments;
+    const inputs = itemInputs(a, b);
+    if (inputs === "displaced") displaced = true;
+    return inputs === "continuing" || inputs === "unqualified" && equal_graph(old, next);
+  }
+
+  function itemInputs(a: Endpoint, b: Endpoint): "continuing" | "displaced" | "unqualified" {
+    const oldArguments = a.invocation?.arguments, newArguments = b.invocation?.arguments;
+    if (oldArguments === undefined || newArguments === undefined) return "unqualified";
+    let unqualified = false;
     for (const parameter of new Set([...oldArguments.keys(), ...newArguments.keys()])) {
       const former = oldArguments.get(parameter), current = newArguments.get(parameter);
-      if (former?.kind === "doc" || current?.kind === "doc") return false;
+      if (former?.kind === "doc" || current?.kind === "doc") return "unqualified";
       const oldValue = former?.value, newValue = current?.value;
       if ((oldValue === null || typeof oldValue !== "object") && (newValue === null || typeof newValue !== "object")) continue;
-      // The receiving Part declares a representation. It need not declare
-      // whether a change of selected item renews its presentation slot.
       const oldRef = former?.origin ?? former?.maintained?.direct?.reference;
       const newRef = current?.origin ?? current?.maintained?.direct?.reference;
-      if (oldRef !== undefined && newRef !== undefined) {
-        const source = identify(oldRef, true);
-        if (typeof source === "string" && source === identify(newRef, false)) continue;
-      }
-      if (!equal_graph(old, next)) return false;
+      const oldSource = oldRef === undefined ? undefined : identify?.(oldRef, true);
+      const newSource = newRef === undefined ? undefined : identify?.(newRef, false);
+      if (oldSource === null) return "displaced";
+      if (typeof oldSource === "string" && typeof newSource === "string") {
+        if (oldSource !== newSource) return "displaced";
+      } else unqualified = true;
     }
-    return true;
+    return unqualified ? "unqualified" : "continuing";
   }
 
   const oldOwner = oldSites.get("[0]"), newOwner = newSites.get("[0]");
   if (oldOwner?.node === undefined || newOwner?.node === undefined || !compatible(oldRoot, newRoot, oldOwner, newOwner, true)) return;
+  if (identify !== undefined && itemInputs(oldOwner, newOwner) === "displaced") return "replace-owner" as const;
   const nestedStyles = [before.composition, after.composition].some(composition =>
     composition.styles.some(style => style.subjects.some(subject => subject.path.length > 1)));
-  if (nestedStyles && (oldOwner.invocation?.unqualifiedStructuredInput || newOwner.invocation?.unqualifiedStructuredInput)) return;
+  if ((oldOwner.invocation?.unqualifiedStructuredInput || newOwner.invocation?.unqualifiedStructuredInput)
+    && (nestedStyles || !equal_graph(oldRoot, newRoot))) return;
 
   function repeatKey(site: CompositionSite, former: boolean): string | undefined {
     if (site.repeated === undefined) return "fixed";
@@ -261,6 +275,7 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
   }
 
   visit(oldRoot, newRoot, [0], [0]);
+  let restoreStyles: ((result: PreparedDocumentScopedLibrary) => PortableDocumentStylesheet) | undefined;
   if (before.composition.styles.length || after.composition.styles.length) {
     const labels = new Map<string, string>();
     const label = (path: readonly number[]) => {
@@ -272,22 +287,83 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
     const entries = (style: DocumentCompositionStyle) => remap_portable_document_css_identities(style.css,
       new Map(style.subjects.map(subject => [subject.name, label(subject.path)]))).entries;
     const retained: DocumentCompositionStyle[] = [];
+    const formerStyles: (DocumentCompositionStyle | number)[] = [];
     for (const style of before.composition.styles) {
       if (style.css.entries.length === 0) continue;
       const subjects = style.subjects.flatMap(subject => {
         const to = survivors.get(path_key(subject.path));
         return to === undefined ? [] : [{ ...subject, path: [0, ...to.slice(ownerPath.length)] }];
       });
-      if (subjects.length === 0) continue;
-      if (subjects.length !== style.subjects.length) return;
-      retained.push({ ...style, subjects });
+      if (subjects.length === 0) {
+        formerStyles.push(style.css.entries.length);
+        continue;
+      }
+      if (subjects.length !== style.subjects.length) return displaced ? "replace-owner" as const : undefined;
+      const continued = { ...style, subjects };
+      retained.push(continued);
+      formerStyles.push(continued);
     }
     // Graph operations retain contribution order and append incoming styles.
     // Qualify that exact order before staging the first graph operation.
     const expected = after.composition.styles.flatMap(entries);
-    if (JSON.stringify([...retained, ...addedStyles].flatMap(entries)) !== JSON.stringify(expected)) return;
+    const actual = [...retained, ...addedStyles].flatMap(entries).map(entry => JSON.stringify(entry));
+    const authored = expected.map(entry => JSON.stringify(entry));
+    if (JSON.stringify(actual) !== JSON.stringify(authored)) {
+      if (!displaced) return;
+      // Editable graph steps can leave a pure permutation of the correct
+      // contributions. Use the existing CSS replacement in the same turn,
+      // using the old region's slots or replacing a contiguous block.
+      if (JSON.stringify(actual.sort()) !== JSON.stringify([...authored].sort())) return "replace-owner" as const;
+      const cssSlots = (state: PreparedDocumentScopedLibrary) => state.stylesheet.entries.map(entry => {
+        const path = entry.owner === undefined ? undefined : state.overlay.pathForQuid(entry.owner.name);
+        return path !== undefined && document_path_is_prefix(ownerPath, path);
+      });
+      const materialize = (layout: Layout, state: PreparedDocumentScopedLibrary) => layout.composition.styles.flatMap(style =>
+        translate_document_css_identities(style.css, "inbound", {
+          associations: style.subjects.map(subject => ({ name: subject.name, quid: state.overlay.quidAtPath(abs(subject.path))!,
+            disposition: "authored" as const })),
+          assertCurrent: state.assertCurrent,
+        }).entries);
+      const oldSlots = cssSlots(base);
+      const positions = oldSlots.flatMap((owned, index) => owned ? [index] : []);
+      const sameWidth = positions.length === expected.length;
+      if (JSON.stringify(base.stylesheet.entries.filter((_, i) => oldSlots[i])) !== JSON.stringify(materialize(before, base))) {
+        return "replace-owner" as const;
+      }
+      let prefix = 0, suffix = 0;
+      let first = positions[0] ?? -1, last = positions.at(-1) ?? -1;
+      if (!sameWidth && last - first + 1 !== positions.length) {
+        // Independent CSS can separate continuing contributions from the
+        // changed block. Trim only contributions proved to survive in order.
+        const former = formerStyles.flatMap(style => typeof style === "number"
+          ? Array.from({ length: style }, () => undefined) : entries(style).map(entry => JSON.stringify(entry)));
+        const limit = Math.min(former.length, authored.length);
+        while (prefix < limit && former[prefix] === authored[prefix]) prefix++;
+        while (suffix < limit - prefix && former[former.length - 1 - suffix] === authored[authored.length - 1 - suffix]) suffix++;
+        first = positions[prefix] ?? -1;
+        last = positions[positions.length - 1 - suffix] ?? -1;
+      }
+      if (!sameWidth && (first < 0 || last < first || last - first + 1 !== positions.length - prefix - suffix)) {
+        return "replace-owner" as const;
+      }
+      restoreStyles = result => {
+        const incoming = materialize(after, result), afterSlots = cssSlots(result);
+        const keys = (values: typeof incoming) => JSON.stringify(values.map(entry => JSON.stringify(entry)).sort());
+        if (keys(incoming) !== keys(result.stylesheet.entries.filter((_, i) => afterSlots[i]))
+          || JSON.stringify(base.stylesheet.entries.filter((_, i) => !oldSlots[i]))
+            !== JSON.stringify(result.stylesheet.entries.filter((_, i) => !afterSlots[i]))) {
+          throw new Error("Maintained region stylesheet continuation changed during preparation.");
+        }
+        if (!sameWidth) {
+          return document_stylesheet([...base.stylesheet.entries.slice(0, first),
+            ...incoming.slice(prefix, incoming.length - suffix), ...base.stylesheet.entries.slice(last + 1)]);
+        }
+        let index = 0;
+        return document_stylesheet(base.stylesheet.entries.map((entry, i) => oldSlots[i] ? incoming[index++]! : entry));
+      };
+    }
   }
-  return { steps, verify(nextOverlay: LiveMapDocumentIdentityOverlay, nextScopes: DocumentScopedQuads) {
+  return { steps, restoreStyles, verify(nextOverlay: LiveMapDocumentIdentityOverlay, nextScopes: DocumentScopedQuads) {
     for (const { quid, relative } of subjects) {
       const destination = survivors.get(path_key(relative));
       const actual = nextOverlay.pathForQuid(quid);

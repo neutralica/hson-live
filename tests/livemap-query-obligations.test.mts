@@ -3,6 +3,9 @@ import { test } from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import type { QueryChange, QueryReference } from "../src/api/livemap/livemap.queries.ts";
+import { evaluate_queries, indexed_query_source, transparent_query_source } from "../src/api/livemap/livemap.queries.ts";
+import { ordered_projected_array, ordered_projected_object } from "../src/core/ordered-projected-value.js";
+import { projected_value_to_hson_root } from "../src/core/projected-value-graph.js";
 import { create_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.ts";
 import type { LivePath } from "../src/types/livemap.types.ts";
 
@@ -23,6 +26,43 @@ function fixture() {
   const write = (value: number) => ({ target: engine.target(library, ["index"]), kind: "set" as const, value });
   return { map, engine, data, copy, slide, write };
 }
+
+test("withdrawn indexed sources cannot attest an occurrence through a recovered name", () => {
+  const { data, copy, slide } = fixture();
+  const independent = fixture();
+  const array = data(["slides"]);
+  const otherArray = independent.data(["slides"]);
+  assert.equal(array.kind, "data");
+  assert.equal(otherArray.kind, "data");
+  const root = projected_value_to_hson_root(ordered_projected_object([
+    ["index", 0], ["slides", ordered_projected_array([ordered_projected_object([["title", "Equal"]])])],
+  ]));
+  const installed = evaluate_queries(new Map(), () => root, [
+    slide,
+    copy("presentation/title", { kind: "query", name: slide.name, path: ["title"] }),
+    copy("presentation/direct", array),
+    copy("presentation/independent", otherArray),
+  ]);
+  const identify = (results: typeof installed, name: string) => indexed_query_source(results, name, () => 0);
+  assert.deepEqual(identify(installed, "presentation/title"), { ...array, path: ["slides", 0, "title"] });
+
+  const after = evaluate_queries(installed, library => library === otherArray.library ? root : undefined, [], undefined, {
+    data: library => library === array.library, queries: new Set(),
+  });
+  assert.ok(after.has(slide.name));
+  assert.equal(transparent_query_source(after, "presentation/direct"), undefined);
+  assert.equal(identify(after, slide.name), undefined);
+  assert.equal(identify(after, "presentation/title"), undefined);
+  assert.deepEqual(identify(after, "presentation/independent"), otherArray);
+
+  const successor = fixture().data(["slides"]);
+  assert.equal(successor.kind, "data");
+  const recovered = evaluate_queries(after, library => library === successor.library || library === otherArray.library ? root : undefined);
+  assert.equal(identify(recovered, slide.name), undefined);
+  assert.equal(identify(recovered, "presentation/title"), undefined);
+  assert.deepEqual(identify(recovered, "presentation/independent"), otherArray);
+  assert.deepEqual(identify(installed, slide.name), { ...array, path: ["slides", 0] });
+});
 
 test("fixed producers establish whole selected values and preserve detached captures", () => {
   const { map, engine, data, copy, slide } = fixture();

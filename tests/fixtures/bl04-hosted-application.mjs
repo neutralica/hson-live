@@ -49,12 +49,13 @@ export const locus = hsonLiveMap.locus.create({
     seedOptional: Hson.query`<hson:query ?{seed «optional»}>`,
   }},
   parts: {parts},
-}, {authorizeProjection: ({requested, connection, standingExecutable}) => ({
-  libraries: requested.libraries,
-  systemFeatures: discloseEvents ? requested.systemFeatures : [],
-  standingExecutable: standingExecutable?.name === "COMPUTE" && standingExecutable.route === "/standing"
-    && standingRecipients.has(connection?.principalId),
-})});
+}, {authorizeProjection({requested, connection, standingExecutable}) {
+  const grants = {libraries: requested.libraries, systemFeatures: discloseEvents ? requested.systemFeatures : []};
+  if (standingExecutable?.name !== "COMPUTE" || standingExecutable.route !== "/standing") return grants;
+  if (standingRecipients.has(connection?.principalId)) return {...grants, standingExecutable: true};
+  // Ambient prototype values must not supply an explicit recipient grant.
+  return Object.assign(Object.create({standingExecutable: true}), grants);
+}});
 
 export const application = hsonLiveHost.create({name: "bl04-hosted-witness", dispose: () => locus.dispose()});
 application.bind(locus);
