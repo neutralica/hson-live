@@ -825,3 +825,42 @@ test("a changing hosted list with no continuing rows replaces its nonempty carri
   assert.deepEqual(commit.operations.flatMap(({ operation }) => "op" in operation && operation.domain === "graph"
     ? [operation.op] : []), ["replace-content"]);
 });
+
+test("nested maintained styles follow their exact owner through insertion, relocation and retirement", () => {
+  const map = hsonLiveMap.create({
+    source: {json: {title: "First", optional: {}, label: "Independent"}},
+    parts: {parts: {
+      shell: {document: `<main hson:part
+        data:optional=?{source «optional»}
+        <header @:header "Heading"/>
+        <aside @:label "?{source «label»}"/>
+        <hson-part @:early at=parts/optional :title:str=^{optional.title?}/>
+        <hson-part @:fixed at=parts/fixed :title:str=?{source «title»}/>
+      />`, css: {color: "navy"}},
+      fixed: {document: '<section hson:part str:title=%{title} <span "^{title}"/>/>', css: {color: "maroon"}},
+      optional: {document: '<section hson:part part:optional str:title=%{title?} <span part:optional "^{title?}"/>/>', css: {color: "teal"}},
+    }},
+    page: {document: '<hson-part @:shell at=parts/shell/>', stylesheet: "/* independent sheet */"},
+  });
+  const source = map.data.must("source"), page = map.doc.must("page");
+  const shell = page.q("shell")!, fixed = shell.q("fixed")!;
+  const original = page.css.snapshot();
+  source.at(["title"]).set("Second");
+  assert.ok(shell.active && fixed.active);
+  assert.equal(page.css.snapshot(), original);
+  assert.match(page.hson(), /Second/);
+
+  // Inserting an earlier style would reverse the required authored cascade
+  // if simply appended. The closed replacement must provide the full order.
+  source.at(["optional"]).replace({title: "Earlier"});
+  assert.equal(shell.active, false);
+  const successor = page.q("shell")!, earlier = successor.q("early")!, later = successor.q("fixed")!;
+  const both = page.css.snapshot();
+  assert.ok(both.indexOf("teal") > -1 && both.indexOf("teal") < both.indexOf("maroon"));
+  source.at(["optional", "title"]).delete();
+  assert.ok(successor.active && later.active);
+  assert.equal(earlier.active, false);
+  assert.doesNotMatch(page.css.snapshot(), /teal/);
+  assert.match(page.css.snapshot(), /maroon/);
+  assert.match(page.css.snapshot(), /independent sheet/);
+});

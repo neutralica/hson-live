@@ -425,9 +425,11 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
             if (refuseExtraction(cause)) return;
             throw cause;
           }
-/* browser-local:start */          local?.revoke("authority");
-          local?.advance(receipt.steps, false);
-          if (local) events.fenceLocal();
+/* browser-local:start */          if (local && !receipt.progress) {
+            local.revoke("authority");
+            local.advance(receipt.steps, false);
+            events.fenceLocal();
+          }
 /* browser-local:end */          status.acceptedRev = receipt.successor.revision;
           m.updates++;
           present(receipt.successor, receipt.steps, turn, receipt.assertCurrent);

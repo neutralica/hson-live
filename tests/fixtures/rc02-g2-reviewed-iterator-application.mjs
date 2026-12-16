@@ -3,7 +3,7 @@ import { hsonLiveHost, hsonLiveMap } from "hson-live";
 const locus = hsonLiveMap.locus.create({
   source: { access: "private", json: { rows: [
     { id: "private-amber-target", label: "Amber" }, { id: "private-blue-target", label: "Blue" },
-  ] } },
+  ], detail: {} } },
   parts: { parts: {
     slots: {
       document: '<main hson:part data:rows=?{source «rows»} <article for:item:slot=^{rows} <button event:open "Slot ^{slot}"/> <span "^{item.label}"/>/>/>',
@@ -13,11 +13,40 @@ const locus = hsonLiveMap.locus.create({
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Open"/> <span "^{item.label}"/>/>/>',
       events: { open: '<hson:event on:click :itemId:str=^{item.id} {host:OPEN}>' },
     },
+    mixed: {
+      document: '<main hson:part data:rows=?{source «rows»} <article for:item:slot=^{rows} <button event:bySlot event:byItem "Open"/> <span "^{item.label}"/>/>/>',
+      events: {
+        bySlot: '<hson:event on:click :slot:num=^{slot} once {host:OPEN}>',
+        byItem: '<hson:event on:click :itemId:str=^{item.id} debounce="750" {host:OPEN}>',
+      },
+    },
+    shell: {
+      document: `<main hson:part data:detail=?{source «detail»}
+        <hson-part at=parts/fixed/>
+        <hson-part at=parts/detail :title:str=^{detail.title?}/>
+      />`,
+      css: {color: "navy"},
+    },
+    fixed: {
+      document: '<section id="fixed" hson:part <button id="pin" event:pin "Pin"/> <button id="use" event:use "Use"/>/>',
+      css: {color: "maroon"},
+      events: {
+        pin: '<hson:event on="Pin" once {host:PIN}>',
+        use: '<hson:event on:click :slot:num="0" debounce="750" {host:OPEN}>',
+      },
+    },
+    detail: {
+      document: '<aside id="detail" hson:part part:optional str:title=%{title?} <p part:optional "^{title?}"/>/>',
+      css: {color: "teal"},
+    },
   } },
   slots: { access: "shared", document: '<html <head/> <body <hson-part at=parts/slots/> <input id="draft"/>/>/>' },
   items: { access: "shared", document: '<html <head/> <body <hson-part at=parts/items/> <input id="draft"/>/>/>' },
+  mixed: { access: "shared", document: '<html <head/> <body <hson-part at=parts/mixed/> <input id="draft"/>/>/>' },
+  nested: { access: "shared", document: '<html <head/> <body <hson-part at=parts/shell/> <input id="draft"/>/>/>' },
 }, { authorizeProjection: ({ requested }) => requested });
 const calls = [];
+let pins = 0;
 function target(args) {
   const request = args?.materialize();
   const rows = locus.data.must("source").at(["rows"]).snap();
@@ -27,7 +56,8 @@ function target(args) {
 }
 export const application = hsonLiveHost.create({
   name: "rc02-g2-reviewed-iterators", dispose: () => locus.dispose(),
-  actions: { OPEN: { target: "locus", args: { required: true },
+  actions: { PIN: {target: "locus", authorize: context => context.connection?.principalId === "reviewer", handler() { pins++; }},
+    OPEN: { target: "locus", args: { required: true },
     authorize: (context, args) => context.connection?.principalId === "reviewer" && target(args) !== undefined,
     handler(_context, args) {
       const id = target(args);
@@ -39,7 +69,22 @@ export const application = hsonLiveHost.create({
 application.bind(locus);
 application.GET("/slots", locus.doc.must("slots"));
 application.GET("/items", locus.doc.must("items"));
-application.GET("/observed", () => Response.json({ calls, revision: locus.rev }));
+application.GET("/mixed", locus.doc.must("mixed"));
+application.GET("/nested", locus.doc.must("nested"));
+application.GET("/observed", () => Response.json({ calls, pins, revision: locus.rev }));
+application.POST("/change", async request => {
+  const turn = await request.json();
+  await locus.stage(stage => {
+    const source = stage.data.must("source");
+    if (turn === "capture") {
+      source.at(["rows", 0, "id"]).set("private-changed-target");
+      source.at(["rows", 0, "label"]).set("Changed");
+    }
+    if (turn === "nested-add") source.at(["detail"]).replace({title: "Optional"});
+    if (turn === "nested-retire") source.at(["detail", "title"]).delete();
+  });
+  return new Response(null, {status: 204});
+});
 application.POST("/move", async () => {
   const cpuStart = process.cpuUsage();
   await locus.stage(stage => stage.data.must("source").at(["rows"]).asArray().array.move(0, 1));
@@ -54,6 +99,6 @@ export const security = {
       : token !== undefined && token === process.env.HSON_RC02_G2_HARNESS ? "harness" : "withheld";
     return { ok: true, value: { id, anonymous: id === "withheld" } };
   },
-  authorize: (request, principal) => ["/observed", "/move"].includes(request.url.pathname) && principal.id !== "harness"
+  authorize: (request, principal) => ["/observed", "/move", "/change"].includes(request.url.pathname) && principal.id !== "harness"
     ? { ok: false, status: 403, code: "RC02_G2_HARNESS" } : { ok: true },
 };

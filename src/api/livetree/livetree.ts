@@ -454,7 +454,7 @@ export class LiveTree implements LiveTreeApi<LiveTree> {
 
   /** Stable QUID for this branch. */
   public get quid(): string {
-    this.assertActive("access QUID");
+    if (attached_subject_for_tree(this) === undefined) this.assertActive("access QUID");
     return this.nodeRef.q;
   }
 

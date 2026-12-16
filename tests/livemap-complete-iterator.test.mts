@@ -1098,3 +1098,62 @@ test("reviewed item registrations reject missing lineage even when rendering and
   publish_test_stage(map, stage => stage.data.must("source").at(["rows"]).asArray().array.move(0, 1), true);
   assert.deepEqual(ids(a.systemRoot(a.interactionSystem())), ids(installed).toReversed());
 });
+
+test("mixed reviewed registrations continue only when item and slot qualify the same row", () => {
+  for (const separate of [false, true]) {
+    const map = hsonLiveMap.create({
+      source: {json: {rows: [{label: "Same", key: "PRIVATE_A"}, {label: "Same", key: "PRIVATE_B"}]}},
+      parts: {parts: {view: {
+        document: `<main hson:part data:rows=?{source «rows»}
+          <article for:item:slot=^{rows} <button event:slot ${separate ? "" : "event:item"} "Slot"/>
+            ${separate ? '<button event:item "Item"/>' : ""} <span "^{item.label}"/>/>
+        />`,
+        events: {
+          slot: '<hson:event on:click :slot:num=^{slot} once {host:SLOT}>',
+          item: '<hson:event on:click :key:str=^{item.key} debounce="100" {host:ITEM}>',
+        },
+      }}},
+      page: {document: '<hson-part at=parts/view/>'},
+    });
+    const a = authority(map);
+    const bindings = [
+      {path: [0, 0], attachment: "slot", role: "slot"},
+      {path: [0, separate ? 1 : 0], attachment: "item", role: "item"},
+    ];
+    assert.throws(() => read_iterator_registration_review("page", {source: "source", bindings: [bindings[0], bindings[0]]}),
+      /distinct attachment sites/);
+    a.provisionIteratorRegistrations([read_iterator_registration_review("page", {source: "source", bindings})]);
+    const lifetimes = rows(a).map(row => row.lifetime);
+    const descriptors = () => descriptor_array(ordered_projected_array(
+      interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem())))));
+    const before = descriptors();
+    assert.deepEqual(before.map(event => ordered_projected_value_at(event, ["key"])), ["SLOT", "ITEM", "SLOT", "ITEM"]);
+
+    publish_test_stage(map, stage => {
+      const source = stage.data.must("source");
+      source.at(["rows", 0, "key"]).set("PRIVATE_CHANGED");
+      source.at(["rows", 0, "label"]).set("Changed");
+    }, true);
+    const after = descriptors();
+    assert.deepEqual(rows(a).map(row => row.lifetime), lifetimes);
+    assert.deepEqual(after.map(descriptor_id), before.map(descriptor_id));
+    assert.deepEqual(after[0], before[0]);
+    assert.match(JSON.stringify(after[1]), /PRIVATE_CHANGED/);
+    const full = cut_locus_libraries_internal(map, {documents: ["page"], data: ["source"]}).libs;
+    const filtered = cut_locus_libraries_internal(map, {documents: ["page"], data: []}).libs;
+    assert.match(JSON.stringify(full.libraries.map(library => decode_hosted_root(library.root))), /PRIVATE_CHANGED/);
+    assert.doesNotMatch(JSON.stringify(filtered.libraries.map(library => decode_hosted_root(library.root))), /PRIVATE_CHANGED|"ITEM"/);
+
+    const revision = map.rev, installed = a.systemRoot(a.interactionSystem());
+    for (const change of ["move", "replace"]) {
+      assert.throws(() => publish_test_stage(map, stage => {
+        const source = stage.data.must("source");
+        if (change === "move") source.at(["rows"]).asArray().array.move(0, 1);
+        else source.at(["rows", 1]).replace({label: "Same", key: "PRIVATE_B"});
+      }, true), /lacks qualified source and row correspondence/);
+      assert.equal(map.rev, revision);
+      assert.equal(a.systemRoot(a.interactionSystem()), installed);
+      assert.deepEqual(rows(a).map(row => row.lifetime), lifetimes);
+    }
+  }
+});

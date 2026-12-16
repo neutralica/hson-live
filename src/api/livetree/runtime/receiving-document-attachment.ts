@@ -492,12 +492,9 @@ export class ReceivingDocumentAttachment {
         return current === undefined ? undefined : rootElement(current);
       },
       quid: () => {
-        subject.assertActive();
         const attachment = owner.deref();
-        const quid = attachment?.currentDocument()?.document.overlay.quidAtPath(subject.path!);
-        if (quid !== undefined) return quid;
-        if (attachment === undefined || attachment.options.edits === undefined) throw new LiveTreeLinkedIdentityRequiredError("access QUID");
-        return ensure_livemap_document_canonical_identity(attachment.documentOwner, { kind: "path", path: subject.path! });
+        if (attachment === undefined || subject.path === undefined) throw new Error("Attached LiveTree subject is unavailable.");
+        return attachment.subjectQuid(subject.path);
       },
       retired: () => subject.path === undefined || owner.deref() === undefined,
       assertActive: () => { if (subject.resolve() === undefined) throw new Error("Attached LiveTree subject is unavailable."); },
@@ -511,8 +508,39 @@ export class ReceivingDocumentAttachment {
     return subject;
   };
 
+  private pendingIdentityRoot(): HsonNode | undefined {
+    if (this.options.local === true && this.state === "active" && this.options.canRead() && this.ownsRoot()) {
+      return this.lastRoot?.deref();
+    }
+  }
+
+  private subjectQuid(path: LiveMapDocumentPath): string {
+    const root = this.currentRoot(), current = this.currentDocument();
+    if (current === undefined) throw new Error("Attached LiveTree subject is unavailable.");
+    const overlay = current.document.overlay;
+    if (root !== undefined) {
+      const quid = overlay.quidAtPath(path);
+      if (quid !== undefined) return quid;
+    } else if (!ordinaryHostedBuild) {
+      // During queued observation, the old mounted path is only a coordinate
+      // in the realized graph. Read an issued claim from the accepted overlay,
+      // or qualify new issuance through the map's ordered pending operations.
+      const realized = this.pendingIdentityRoot();
+      if (realized === undefined) throw new Error("Attached LiveTree subject is unavailable.");
+      const quid = this.runtime.nodeToQuid.get(nodeAt(realized, path));
+      if (quid !== undefined && overlay.pathForQuid(quid) !== undefined) return quid;
+      if (quid !== undefined || overlay.quidAtPath(path) !== undefined) {
+        throw new Error("Local Document identity requires current subject correspondence.");
+      }
+    } else throw new Error("Attached LiveTree subject is unavailable.");
+    if (this.options.edits === undefined) throw new LiveTreeLinkedIdentityRequiredError("access QUID");
+    return ensure_livemap_document_canonical_identity(this.documentOwner, { kind: "path", path });
+  }
+
   private acquireIdentity = (path: LiveMapDocumentPath, quid: string) => {
-    const root = this.requireCurrentRoot();
+    const current = this.currentRoot();
+    const root = current ?? (ordinaryHostedBuild ? undefined : this.pendingIdentityRoot());
+    if (root === undefined) throw new Error("Local identity requires current subject correspondence.");
     const subject = nodeAt(root, path);
     const native = get_dom_for_node(subject);
     if (native?.nodeType !== 1) throw new Error("Local identity requires exact Element custody.");
@@ -520,6 +548,7 @@ export class ReceivingDocumentAttachment {
     const owns = this.ownerPlacement(subject);
     const effects = new NativeEffects();
     return {
+      ...(!ordinaryHostedBuild && current === undefined ? { documentPosition: { revision: this.revision, root } } : {}),
       preflight: () => {
         if (!owns() || get_node_for_dom(element) !== subject || this.runtime.pendingQuidClaims.has(quid)
           || this.runtime.issuedQuids.has(quid) || this.runtime.quidToNode.has(quid)

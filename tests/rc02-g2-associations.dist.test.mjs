@@ -296,12 +296,17 @@ test("reviewed registration evidence provisions managed iterators before closed 
     const {id: receiver} = load_installed_hosted_generation();
     const source = await readFile(new URL("./fixtures/rc02-g2-reviewed-iterator-application.mjs", import.meta.url));
     const application = digest(source);
-    async function releaseEntry(entry, valid) {
+    async function releaseEntry(entry, valid, additions = false) {
       await writeFile(join(directory, entry), source);
       const routes = [];
-      for (const [document, role] of [["slots", "slot"], ["items", "item"]]) {
+      const selected = additions ? [["mixed", "mixed"], ["nested", undefined]] : [["slots", "slot"], ["items", "item"]];
+      for (const [document, role] of selected) {
         const path = "/" + document, events = "authorized";
-        const iteratorRegistrations = { source: "source", bindings: [{path: [0, 0], attachment: valid ? "open" : "absent", role}] };
+        const bindings = role === "mixed" ? [
+          {path: [0, 0], attachment: "bySlot", role: "slot"},
+          {path: [0, 0], attachment: "byItem", role: "item"},
+        ] : [{path: [0, 0], attachment: valid ? "open" : "absent", role}];
+        const iteratorRegistrations = role === undefined ? undefined : {source: "source", bindings};
         const record = JSON.stringify({format: 1, receiver, application, path, document, events, iteratorRegistrations,
           ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
         const evidence = digest(record);
@@ -357,6 +362,51 @@ test("reviewed registration evidence provisions managed iterators before closed 
         }));
         t.diagnostic(JSON.stringify({ authorityAndProjectionCpuUs, slot: costs[0], itemWithheld: costs[1] }));
       });
+    });
+    await host.dispose();
+    host = await releaseEntry("mixed.mjs", true, true);
+    const mixedOrigin = host.httpUrl;
+    const change = async turn => {
+      const response = await fetch(mixedOrigin + "/change", {method: "POST", headers, body: JSON.stringify(turn)});
+      assert.equal(response.status, 204, await response.text());
+    };
+    const state = async () => (await fetch(mixedOrigin + "/observed", {headers})).json();
+    await withChrome(async mixed => {
+      await open(mixed, mixedOrigin, "/mixed", reviewer, "mixed visitor");
+      await mixed.evaluate("globalThis.mixedButton = document.querySelector('article button')");
+      const wire = await captureClosedUpdates(mixed);
+      await change("capture");
+      await mixed.until("document.querySelector('article span').textContent === 'Changed'", "mixed successor");
+      assert.deepEqual(await mixed.evaluate("[__p14.metrics.registeredEvents, mixedButton === document.querySelector('article button')]"), [0, true]);
+      assert.doesNotMatch(JSON.stringify(wire()), /private-changed-target|bySlot|byItem/);
+      const rejected = await fetch(mixedOrigin + "/move", {method: "POST", headers});
+      assert.equal(rejected.status, 500);
+      assert.equal((await state()).revision, 1);
+    });
+    await withChrome(async nested => {
+      await open(nested, mixedOrigin, "/nested", reviewer, "nested visitor");
+      await nested.evaluate(`globalThis.fixed = document.querySelector("#fixed");
+        document.querySelector("#draft").focus();
+        document.querySelector("#pin").dispatchEvent(new Event("Pin"));
+        document.querySelector("#use").click(); true`);
+      await nested.until("__p14.settlements.some(s => s.name === 'PIN' && s.state === 'succeeded')", "initial once");
+      const wire = await captureClosedUpdates(nested);
+      await change("nested-add");
+      await nested.until("document.querySelector('#detail')?.textContent === 'Optional'", "nested CSS insertion");
+      const added = await nested.evaluate(`(() => {
+        globalThis.oldDetail = document.querySelector("#detail");
+        return [getComputedStyle(oldDetail).color, getComputedStyle(fixed).color, fixed === document.querySelector("#fixed")];
+      })()`);
+      assert.deepEqual(added, ["rgb(0, 128, 128)", "rgb(128, 0, 0)", true]);
+      await change("nested-retire");
+      await nested.until("__p14.realizedRev === 3 && !document.querySelector('#detail')", "nested CSS retirement");
+      await nested.evaluate('document.querySelector("#pin").dispatchEvent(new Event("Pin"))');
+      await nested.until("__p14.settlements.some(s => s.name === 'OPEN' && s.state === 'succeeded')", "continuing delayed Event");
+      assert.equal((await state()).pins, 1);
+      assert.deepEqual(await nested.evaluate(`[oldDetail.isConnected, fixed === document.querySelector("#fixed"),
+        document.activeElement.id, document.querySelector("#draft").value]`), [false, true, "draft", "nested visitor"]);
+      t.diagnostic(JSON.stringify({nestedFrames: wire().filter(record => record.type === "closed-update")
+        .map(record => Buffer.byteLength(record.frame)), nestedWork: await nested.evaluate("({ ...__p14.metrics })")}));
     });
   } finally {
     try { await host?.dispose(); }
