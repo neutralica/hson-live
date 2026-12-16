@@ -2,7 +2,8 @@ import { OBJ_TAG } from "../../../src/core/constants.js";
 import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
 import { decode_hson_content_string } from "../../../src/core/hson-content-string.js";
 import { is_hson_bare_name_char } from "../../../src/core/hson-name.js";
-import { maintained_path_start, maintained_reference_address, scan_maintained_reference } from "../../../src/internal/maintained-reference.js";
+import { maintained_path_start, maintained_reference_address, scan_maintained_reference, scan_maintained_reference_head } from "../../../src/internal/maintained-reference.js";
+import { tokenize_maintained_choice, type AuthoredFallbackReference } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { observe_authored_query, parse_authored_query } from "../../../src/internal/authored-queries.js";
 import { parse_authored_event } from "../../../src/internal/authored-events.js";
 import { QUERY_DECLARATION, recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
@@ -519,7 +520,7 @@ type EditingFrame = { start: number; opener: "<" | "[" | "«" | "{"; end?: numbe
   attributeSyntax?: true; tag?: string; partDefinition?: true };
 type EditingReference = Readonly<{
   start: number; end: number; addressStart: number; addressEnd: number; pathStart: number;
-  pathOpenEnd?: number; pathClose?: number; pathCloseEnd?: number; closingStart?: number;
+  pathOpenEnd?: number; pathClose?: number; pathCloseEnd?: number; closingStart?: number; alternativeStart?: number;
 }>;
 type EditingLayout = Readonly<{ frames: readonly EditingFrame[]; protectedRanges: readonly StructuralRange[];
   references: readonly EditingReference[]; maintainedSigils: ReadonlySet<number> }>;
@@ -566,6 +567,27 @@ function editingReference(text: string, start: number, limit: number): EditingRe
     ...(opener !== "«" ? {} : { pathOpenEnd: pathStart + 1 }),
     ...(pathClose === undefined ? {} : { pathClose }),
     ...(opener !== "«" || pathClose === undefined ? {} : { pathCloseEnd: pathClose + 1 }) };
+}
+
+/** Use the source reader for complete alternatives, including quoted literal Data. */
+function editingReferences(text: string, start: number, limit: number): readonly EditingReference[] {
+  const direct = editingReference(text, start, limit);
+  if (direct.closingStart !== undefined) return [direct];
+  const head = scan_maintained_reference_head(text, start, limit);
+  if (head === undefined || !text.startsWith("OR", head.end)) return [direct];
+  const choice = (() => {
+    try { return tokenize_maintained_choice(text, start); } catch { return undefined; }
+  })();
+  if (choice === undefined || choice.end > limit) return [direct];
+  const references: EditingReference[] = [];
+  for (let branch: AuthoredFallbackReference | undefined = choice; branch !== undefined;) {
+    const token = editingReference(text, branch.start, limit);
+    const header = scan_maintained_reference_head(text, branch.start, limit);
+    references.push({...token, end: branch.end, closingStart: branch.end - 1,
+      ...(branch.alternative === undefined || header === undefined ? {} : {alternativeStart: header.end})});
+    branch = branch.alternative === undefined || "tokens" in branch.alternative ? undefined : branch.alternative;
+  }
+  return references;
 }
 
 const editingTag = /[A-Za-z_:][A-Za-z0-9:._-]*/y;
@@ -632,14 +654,20 @@ function quotedEditingReferences(text: string, from: number, to: number, referen
     if (text[start] !== "?") continue;
     sigils.add(start);
     if (decoded[at + 1] !== "{") continue;
-    const reference = editingReference(decoded, at, decoded.length);
-    references.push({ start, end: boundaries[reference.end]!, addressStart: boundaries[reference.addressStart]!,
-      addressEnd: boundaries[reference.addressEnd]!, pathStart: boundaries[reference.pathStart]!,
-      ...(reference.pathClose === undefined ? {} : { pathClose: boundaries[reference.pathClose]! }),
-      ...(reference.pathOpenEnd === undefined ? {} : { pathOpenEnd: boundaries[reference.pathOpenEnd]! }),
-      ...(reference.pathCloseEnd === undefined ? {} : { pathCloseEnd: boundaries[reference.pathCloseEnd]! }),
-      ...(reference.closingStart === undefined ? {} : { closingStart: boundaries[reference.closingStart]! }) });
-    at = reference.end - 1;
+    const decodedReferences = editingReferences(decoded, at, decoded.length);
+    for (const reference of decodedReferences) {
+      const start = boundaries[reference.start]!;
+      if (text[start] !== "?") continue;
+      sigils.add(start);
+      references.push({ start, end: boundaries[reference.end]!, addressStart: boundaries[reference.addressStart]!,
+        addressEnd: boundaries[reference.addressEnd]!, pathStart: boundaries[reference.pathStart]!,
+        ...(reference.pathClose === undefined ? {} : { pathClose: boundaries[reference.pathClose]! }),
+        ...(reference.pathOpenEnd === undefined ? {} : { pathOpenEnd: boundaries[reference.pathOpenEnd]! }),
+        ...(reference.pathCloseEnd === undefined ? {} : { pathCloseEnd: boundaries[reference.pathCloseEnd]! }),
+        ...(reference.closingStart === undefined ? {} : { closingStart: boundaries[reference.closingStart]! }),
+        ...(reference.alternativeStart === undefined ? {} : { alternativeStart: boundaries[reference.alternativeStart]! }) });
+    }
+    at = decodedReferences[0]!.end - 1;
   }
 }
 
@@ -707,11 +735,14 @@ function editingLayout(text: string, region: StructuralRegion): EditingLayout {
       || (region.authoredDocument || region.mixedOrdinary) && documentReferencePosition(text, offset, stack, comments, false))) {
       maintainedSigils.add(offset);
       if (next === "{" && offset + 1 < limit) {
-        const reference = editingReference(text, offset, limit);
-        references.push(reference);
-        // Do not let the reference's delimiters change angle layout.
-        offset = reference.end;
-        protectedRanges.push({ start: reference.start, end: offset });
+        const qualified = editingReferences(text, offset, limit);
+        for (const reference of qualified) {
+          references.push(reference);
+          maintainedSigils.add(reference.start);
+        }
+        // Do not let the choice's delimiters change angle layout.
+        offset = qualified[0]!.end;
+        protectedRanges.push({ start: qualified[0]!.start, end: offset });
         continue;
       }
     }

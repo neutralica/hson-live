@@ -214,7 +214,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       revoke,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
       advance(steps, cut) { maintained?.advance(steps, cut); },
-      display(state, disclosed, fallbackOnly = false, standingExecution) {
+      display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles) {
         if (observationOnly && maintained === undefined) return {state, ready: !fallbackOnly};
         const granted = standing ? standingExecution === standingPlan
           : observationOnly || disclosed && (!maintained || state.events.records.some(record => qualify(record.spec)));
@@ -231,7 +231,10 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           if (fallbackOnly) {
             returns?.clear();
             closeGraph();
-          } else returns?.reconcile(state.events.records);
+          } else {
+            maintained?.prepareDocumentRoles(state.generation, documentRoles);
+            returns?.reconcile(state.events.records);
+          }
           const display = maintained ? maintained.present(state, fallbackOnly,
             result && ((sample, lifetime) => result.observe(sample, lifetime, binding))) : {state: planned(state, selection())};
           if (!fallbackOnly) { sampleInformation(); refreshGraph(); }

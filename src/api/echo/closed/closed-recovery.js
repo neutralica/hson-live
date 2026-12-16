@@ -18,16 +18,21 @@ const grantFields = ["logicalMapId", "incarnationId", "document", "revision", "s
 
 function admitGrant(value) {
   const standing = Object.hasOwn(value, "standingExecution");
-  record(value, [...grantFields, ...(Object.hasOwn(value, "allowed") ? ["allowed"] : []), ...(standing ? ["standingExecution"] : [])]);
+  const roles = Object.hasOwn(value, "documentRoles");
+  record(value, [...grantFields, ...(Object.hasOwn(value, "allowed") ? ["allowed"] : []),
+    ...(standing ? ["standingExecution"] : []), ...(roles ? ["documentRoles"] : [])]);
   check(isClosedGrantText(value.logicalMapId) && isClosedGrantText(value.incarnationId) && isClosedGrantText(value.document) && count(value.revision)
     && digest(value.schemaDigest) && digest(value.registryDigest) && digest(value.projectionDigest)
     && typeof value.disclose === "boolean" && (!standing || digest(value.standingExecution))
+    && (!roles || standing && Array.isArray(value.documentRoles) && value.documentRoles.length > 0 && value.documentRoles.length <= 128
+      && value.documentRoles.every(path => path === null || Array.isArray(path) && path.length > 0 && path.length <= 64 && path.every(count)))
     && (value.allowed === undefined || Array.isArray(value.allowed) && value.allowed.every(isClosedGrantText)
       && new Set(value.allowed).size === value.allowed.length), "Invalid selected grant");
 }
 
 export function standingRecoveryFingerprint(grant, seal) {
-  return grant.standingExecution === undefined ? undefined : fingerprint(["P14C/standing-recovery/1", seal, grant.standingExecution]);
+  return grant.standingExecution === undefined ? undefined : fingerprint(["P14C/standing-recovery/1", seal, grant.standingExecution,
+    ...(grant.documentRoles === undefined ? [] : [grant.documentRoles])]);
 }
 
 export function closedIgnition(config) {

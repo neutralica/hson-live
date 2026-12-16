@@ -12,7 +12,7 @@ const event = '<hson:event on:pointer:down once :x:num=^{pointer.clientX} :y:str
 const form = '<hson:event on:formdata :field:str=^{formdata:get("email")} {host:save}>';
 const schema = '<hson:schema:data <defs <\'Age\' <number int min="0"> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>';
 const documentSchema = '<hson:schema:document any>';
-const query = '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide»} <pick for::ix=^{slides} where={ix IS current}>>';
+const query = '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide» OR ?{defaults «start» OR 0}} <pick for::ix=^{slides} where={ix IS current}>>';
 const document = '<section @:deck hson:part part:optional data:user=%{who} meta:title="Intro" disabled "^{user.title?}" <hson-part at=cards/slide :id:num=?{state «ix»}/> / >'.replace(' ', '');
 const data = '<catalog <title "Book" colors «1,2» enabled true falseValue false nothing null literal "^{row}">>';
 
@@ -51,6 +51,10 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
   has("deckData", "reference.address", "base");
   has("«", "reference.pathDelimiters", "base", text.indexOf("deckData"));
   has("slides", "query.binding", "base", text.indexOf("data:slides"));
+  has("OR", "query.operator", "base", text.indexOf("currentSlide"));
+  has("defaults", "reference.address", "base");
+  has("start", "reference.path", "base", text.indexOf("defaults"));
+  has("OR", "query.operator", "base", text.indexOf("defaults"));
   has("pick", "query.operation", "base");
   has("for", "iteration.keyword", "base", text.indexOf("pick"));
   has("ix", "iteration.name", "base", text.indexOf("for::"));

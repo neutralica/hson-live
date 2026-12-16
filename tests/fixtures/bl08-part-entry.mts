@@ -20,3 +20,8 @@ export function PREVIEW(snapshot: string): Promise<string> {
 }
 
 export function CONDITION(x: number): number { return x; }
+
+export function PACKET(packet: { title: string; empty: null; count: number }): string {
+  if (packet.empty !== null || !Object.is(packet.count, -0)) throw new Error("Exact named Data was lost.");
+  return packet.title + " " + Object.keys(packet).join(",");
+}

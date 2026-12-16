@@ -217,6 +217,9 @@ export function part_scoped_text_references(value: string, literal?: ReadonlySet
     const start = found.index;
     const match = found[0] === "?{" ? read_maintained_choice(value, start) : scan_part_reference(value, start);
     if (match === undefined) throw new TypeError(found[0] === "#{" ? PART_LOCAL_REFERENCE_MIGRATION : "Invalid Part placeholder.");
+    if ("alternatives" in match && match.alternatives?.some(alternative => !("value" in alternative) && literal?.has(alternative.start))) {
+      throw new TypeError("A maintained Part alternative requires an authored reference opener.");
+    }
     matches.push(match);
     opener.lastIndex = match.end;
   }

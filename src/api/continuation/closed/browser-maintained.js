@@ -52,6 +52,7 @@ export function browserMaintained(program, metrics, selections, graph) {
   const retired = new Set();
   const documentRoles = new Map(documents.flatMap(site => [site.document.target, ...(site.document.input === undefined ? [] : [site.document.input.role])])
     .map(role => [role, {path: role[0], epoch: {}}]));
+  let roleGeneration;
   const roles = sources.map(([site]) => site).concat(uses.map(([site]) => site));
   Object.assign(metrics, {localDataMs: 0, localQueryMs: 0, localQueryReuses: 0, localInvalidationMs: 0, localCompositionMs: 0, localPublicationMs: 0});
   const measured = (key, run) => {
@@ -265,6 +266,16 @@ export function browserMaintained(program, metrics, selections, graph) {
           }
         }
       });
+    },
+    prepareDocumentRoles(generation, admittedRoles) {
+      if (roleGeneration === generation) return;
+      if (admittedRoles !== undefined && admittedRoles.length !== documentRoles.size) throw new Error("Unexpected reviewed Document role count.");
+      let index = 0;
+      for (const [role, live] of documentRoles) {
+        live.path = admittedRoles === undefined ? role[0] : admittedRoles[index++] ?? undefined;
+        live.epoch = {};
+      }
+      roleGeneration = generation;
     },
     present(state, fallbackOnly, observe) {
       if (draft !== undefined && state !== authority) {

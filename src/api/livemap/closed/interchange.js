@@ -18,7 +18,8 @@ export function position(grant,opening,profile="compact"){
   // Authenticated feed supplies this immutable context independently on both ends.
   return digest(["P14C/binding/1",grant.logicalMapId,grant.incarnationId,grant.registryDigest,grant.projectionDigest,
     grant.document,grant.schemaDigest,grant.disclose,grant.allowed??null,grant.mixed??false,opening.id,opening.sequence,profile,
-    ...(grant.standingExecution === undefined ? [] : [grant.standingExecution])]);
+    ...(grant.standingExecution === undefined ? [] : [grant.standingExecution]),
+    ...(grant.documentRoles === undefined ? [] : [grant.documentRoles])]);
 }
 export function parseFrame(text,maxBytes){
   check(typeof text==="string" && text.length<=maxBytes && byteLength(text)<=maxBytes,"transport byte budget");

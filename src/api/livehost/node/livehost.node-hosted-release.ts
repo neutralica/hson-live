@@ -1,3 +1,4 @@
+import { trackHostedDocumentRoles } from "../../locus/closed/authority-document-roles.js";
 import { pinHostedOccurrences } from "../../livemap/closed/browser-local-binding.js";
 import { fromEventCarrier } from "../../livemap/closed/events-core.js";
 import { interaction_descriptors_from_root } from "../../../internal/interaction-partitions.js";
@@ -190,6 +191,7 @@ export async function start_node_hosted_release(
   const applications: LiveHostApplication[] = [];
   const security = new Map<string, NodeApplicationSecurity>();
   const approvals = new Map<LiveHostApplication, readonly InstalledRouteApproval[]>();
+  const stopRoleTracking: (() => void)[] = [];
   const registrationReviews = new Map<ReturnType<typeof internal_livemap_aggregate_authority>, IteratorRegistrationReview[]>();
   try {
     for (const { item, entry, routes } of entries) {
@@ -225,6 +227,8 @@ export async function start_node_hosted_release(
           const aggregate = internal_livemap_aggregate_authority(locus_map_internal(issuer));
           const root = projected_value_from_hson_node(aggregate.systemRoot(aggregate.interactionSystem()));
           pinHostedOccurrences(plan, interaction_descriptors_from_root(root).map(fromEventCarrier));
+          const stop = trackHostedDocumentRoles(plan, aggregate);
+          if (stop !== undefined) stopRoleTracking.push(stop);
         }
         if (approved.iteratorRegistrations !== undefined) {
           const issuer = selected.authority?.();
@@ -242,8 +246,14 @@ export async function start_node_hosted_release(
     for (const [aggregate, reviews] of registrationReviews) aggregate.provisionIteratorRegistrations(reviews);
     const options: NodeApplicationHostOptions = { ...host, applications, security };
     hosted_release_approval.set(options, { installed, id: hosted_digest(source), approvals });
-    return await start_node_application_host(options);
+    const runtime = await start_node_application_host(options);
+    if (stopRoleTracking.length === 0) return runtime;
+    return Object.freeze({...runtime, dispose() {
+      for (const stop of stopRoleTracking.splice(0)) stop();
+      return runtime.dispose();
+    }});
   } catch (cause) {
+    for (const stop of stopRoleTracking.splice(0)) stop();
     // Application disposal is idempotent after host custody has passed.
     await Promise.allSettled(applications.map(app => app.dispose()));
     throw cause;

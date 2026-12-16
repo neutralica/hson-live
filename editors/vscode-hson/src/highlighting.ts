@@ -321,7 +321,7 @@ export function maintained_highlights(body: string, mode: "query" | "document", 
     for (const range of physical_line_ranges(body, { start, end })) tokens.push({ range, type, construct, scopes: [], modifiers: [] });
   };
   for (const reference of structural_maintained_references(body, mode, holes)) {
-    const { start, end, addressStart, addressEnd, pathStart, pathOpenEnd, pathClose, pathCloseEnd, closingStart } = reference;
+    const { start, end, addressStart, addressEnd, pathStart, pathOpenEnd, pathClose, pathCloseEnd, closingStart, alternativeStart } = reference;
     add(start, start + 1, "hsonOperator", "reference.maintained.marker");
     add(start + 1, addressStart, "hsonDelimiter", "reference.braces");
     add(addressStart, addressEnd, "hsonType", "reference.address");
@@ -330,9 +330,10 @@ export function maintained_highlights(body: string, mode: "query" | "document", 
       add(pathOpenEnd, pathClose ?? closingStart ?? end, "hsonProperty", "reference.path");
     }
     if (pathClose !== undefined && pathCloseEnd !== undefined) add(pathClose, pathCloseEnd, "hsonDelimiter", "reference.pathDelimiters");
+    if (alternativeStart !== undefined) add(alternativeStart, alternativeStart + 2, "hsonOperator", "query.operator");
     if (closingStart !== undefined) add(closingStart, end, "hsonDelimiter", "reference.braces");
   }
-  return tokens;
+  return tokens.sort((left, right) => left.range.start - right.range.start);
 }
 
 /** Raw examples share the same observer overlays as admitted template islands. */
