@@ -192,12 +192,13 @@ export async function build_hosted_executable({application, path, applicationByt
   const envelope = validate_event_extraction_envelope(extraction);
   const route = application_hosting(application)?.requests()?.find(candidate => candidate.method.toUpperCase() === "GET" && candidate.path === path);
   const document = route === undefined || ordinary_route_access(route) !== undefined ? undefined : direct_ordinary_document(route);
-  if (!document?.authority?.()) throw new Error("Hosted executable linking requires a direct authoritative GET Document route.");
+  const authority = document?.authority?.();
+  if (authority === undefined || document === undefined) throw new Error("Hosted executable linking requires a direct authoritative GET Document route.");
   const plan = JSON.stringify({
     abi: 2, receiver: load_installed_hosted_generation().id,
     application: createHash("sha256").update(applicationBytes).digest("hex"),
     route: path, document: document.name, extraction: envelope,
-    ...compileBrowserExecutable(composition, bindings, authoring, envelope),
+    ...compileBrowserExecutable(composition, bindings, authoring, envelope, {authority, document: document.name}),
   });
   const asset = (await build_hosted_bootstrap("browser-local", {plan, entry: authoring.entry.fileName})).outputFiles[0].contents;
   return {document: document.name, plan, asset};

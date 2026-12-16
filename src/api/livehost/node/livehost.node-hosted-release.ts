@@ -237,7 +237,8 @@ export async function start_node_hosted_release(
           if (issuer === undefined || issuer.session.debug().sessions.length) {
             throw new Error("Document role review requires an undelivered hosted authority.");
           }
-          const stop = trackHostedDocumentRoles(plan, internal_livemap_aggregate_authority(locus_map_internal(issuer)));
+          const map = locus_map_internal(issuer);
+          const stop = trackHostedDocumentRoles(plan, map, internal_livemap_aggregate_authority(map));
           if (stop !== undefined) stopRoleTracking.push(stop);
         }
         if (plan?.abi === 2 && plan.graph?.parts?.length) {

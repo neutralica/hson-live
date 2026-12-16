@@ -1,5 +1,10 @@
+import { projected_value_from_hson_node } from "../../../core/projected-value-graph.js";
+import { interaction_descriptors_from_root } from "../../../internal/interaction-partitions.js";
+import { authored_document_events } from "../../../internal/authored-event-occurrence.js";
+import { internal_livemap_aggregate_authority } from "../../livemap/livemap.internal.js";
+import { locus_map_internal } from "../../../internal/governor-maps.js";
 import { composed_interaction_value } from "../../interactions/interactions.descriptor.js";
-import { fromEventCarrier } from "../../livemap/closed/events-core.js";
+import { fromEventCarrier, eventFingerprint, type ClosedEventSpec } from "../../livemap/closed/events-core.js";
 import type { DocumentCompositionInteraction } from "../../livemap/livemap.document.composition.js";
 import { compileBrowserVisitorRegions, type AuthoredVisitorRegion } from "./compile-browser-visitor-regions.js";
 import { read_event_outcomes, type EventOutcomePlan } from "../../../internal/event-outcome-plan.js";
@@ -48,6 +53,7 @@ export function compileBrowserExecutable(
     returns?: readonly (Pick<NonNullable<BrowserExecutableGraph["returns"]>[number], "name" | "binding" | "library" | "key" | "absent"> & {ordinal?: number; document?: {result: string; input?: {name: string; id: string}}})[];
   }>,
   extraction: readonly EventExtractionCapability[] = [],
+  delivery?: Readonly<{authority: Parameters<typeof locus_map_internal>[0]; document: string}>,
 ) {
   const { typescript, project, entry } = authoring;
   if (project.getSourceFile(entry.fileName) !== entry || project.getSyntacticDiagnostics(entry).length
@@ -108,14 +114,32 @@ export function compileBrowserExecutable(
     return {phase: outcome.name, name: outcome.key, parameters: effect.parameters};
   }
 
+  const named: ClosedEventSpec[] = [];
+  if (authoring.hostedOutcomes?.length && delivery !== undefined) {
+    const map = locus_map_internal(delivery.authority);
+    const authored = authored_document_events(map);
+    if (authored?.size) {
+      const aggregate = internal_livemap_aggregate_authority(map);
+      const descriptors = interaction_descriptors_from_root(projected_value_from_hson_node(aggregate.systemRoot(aggregate.interactionSystem())));
+      for (const descriptor of descriptors) {
+        const spec = fromEventCarrier(descriptor);
+        if (spec.subject.kind === "document" && spec.subject.library === delivery.document
+          && authored.has(eventFingerprint(spec))) named.push(spec);
+      }
+    }
+  }
   const hosted = new Map<string, NonNullable<BrowserExecutableGraph["hostedOutcomes"]>[number]>();
   for (const action of authoring.hostedOutcomes ?? []) {
-    const authored = composition.interactions?.filter(site => site.kind === "locus" && site.key === action && site.outcomes.length > 0);
-    if (!authored?.length) throw new TypeError(`Missing authored hosted Event outcomes for ${action}.`);
-    for (const site of authored) {
-      const contract = hostedOutcomeContract(fromEventCarrier(composed_interaction_value("reviewed", site, "")));
+    const composed = (composition.interactions ?? []).filter(site => site.kind === "locus" && site.key === action && site.outcomes.length)
+      .map(site => fromEventCarrier(composed_interaction_value("reviewed", site, "")));
+    const authored = [...composed, ...named.filter(spec => spec.kind === "locus" && spec.key === action && spec.eventOutcomes !== undefined)];
+    if (!authored.length) throw new TypeError(`Missing authored hosted Event outcomes for ${action}.`);
+    for (const spec of authored) {
+      const contract = hostedOutcomeContract(spec);
       if (contract === undefined) throw new TypeError("Hosted Event outcomes require independently disclosable arguments.");
-      if (!hosted.has(contract)) hosted.set(contract, {contract, effects: site.outcomes.map(linkEffect)});
+      if (!hosted.has(contract) && spec.eventOutcomes !== undefined) {
+        hosted.set(contract, {contract, effects: read_event_outcomes(parse_ordered_json_text(spec.eventOutcomes), "locus").map(linkEffect)});
+      }
     }
   }
   function partSource(choice: MaintainedChoice): BrowserGraphOperand {

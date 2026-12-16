@@ -1,3 +1,5 @@
+import {spawn} from "node:child_process";
+import {once} from "node:events";
 import {packTerm} from "../dist/api/livemap/closed/document-term.js";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
@@ -21,6 +23,31 @@ import {fromEventCarrier} from "../dist/api/livemap/closed/events-core.js";
 const fixture = new URL("./fixtures/bl-visitor-region-application.mjs", import.meta.url);
 const entry = fileURLToPath(new URL("./fixtures/bl-visitor-region-entry.mts", import.meta.url));
 const digest = value => createHash("sha256").update(value).digest("hex");
+
+async function restartedRelease(manifest, proof) {
+  const receiver = new URL("../dist/api/livehost/node/livehost.node-hosted-release.js", import.meta.url);
+  const child = spawn(process.execPath, ["--input-type=module", "--eval", `
+    import { start_node_hosted_release } from ${JSON.stringify(receiver.href)};
+    const host = await start_node_hosted_release(process.argv[1], process.argv[2], {port: 0});
+    process.once("message", async () => { await host.dispose(); process.disconnect(); });
+    process.send(host.httpUrl);
+  `, manifest, proof], {stdio: ["ignore", "inherit", "inherit", "ipc"]});
+  const exited = once(child, "exit");
+  try {
+    const [httpUrl] = await Promise.race([
+      once(child, "message", {signal: AbortSignal.timeout(10_000)}),
+      exited.then(([code]) => { throw new Error("Restarted visitor release exited: " + code); }),
+    ]);
+    return {httpUrl, async dispose() {
+      if (child.connected) child.send("dispose");
+      assert.deepEqual(await exited, [0, null]);
+    }};
+  } catch (cause) {
+    child.kill();
+    await exited;
+    throw cause;
+  }
+}
 
 test("Visitor Data establishes, moves and retires nested styled Parts and their native Events", {timeout: 60000}, async () => {
   const specimen = await import(fixture.href);
@@ -104,6 +131,9 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.until('__p14.settlements.some(entry => entry.via === "status" && entry.state === "succeeded")',
         "status proves the uncertain primary without repeating its outcome");
       assert.equal(await browser.evaluate("hostedOutcomes.length"), 6);
+      await browser.evaluate('document.dispatchEvent(new KeyboardEvent("keyup", {key: "m"}))');
+      await browser.until('hostedOutcomes.length === 7', "named Document Event delivers its reviewed host outcome");
+      assert.deepEqual(await browser.evaluate('hostedOutcomes.at(-1)'), ["ok", 77, "Accepted 77"]);
       await browser.until('document.querySelectorAll("#rows article").length === 2', "initial visitor branches");
       await browser.until('globalThis.visitorJobs?.length === 2', "standing execution activates after visitor occurrences are admitted");
       assert.deepEqual(await browser.evaluate("visitorJobs.map(job => job.title)"), ["First", "Second"]);
@@ -188,7 +218,20 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
         "fresh grant opens the moved structural role through its authority evidence");
       assert.deepEqual(await browser.evaluate("visitorJobs.map(job => job.title)"), ["First", "Second"]);
     });
-    assert.deepEqual((await (await fetch(host.httpUrl + "/calls")).json()).sort((a, b) => a - b), [17, 22, 29, 33]);
+    assert.deepEqual((await (await fetch(host.httpUrl + "/calls")).json()).sort((a, b) => a - b), [17, 22, 29, 33, 77]);
+    const saved = await (await fetch(host.httpUrl + "/cut")).text();
+    await writeFile(join(directory, "saved-visitor-cut.json"), saved);
+    await host.dispose();
+    host = await restartedRelease(manifest, digest(release));
+    await withChrome(async browser => {
+      await open(browser, "writer");
+      await browser.until('document.querySelectorAll("#rows article").length === 2 && globalThis.visitorJobs?.length === 2',
+        "trusted scoped alias opens the moved empty holder after a process restart");
+      assert.deepEqual(await browser.evaluate("visitorJobs.map(job => job.title)"), ["First", "Second"]);
+      assert.equal(await browser.evaluate('document.querySelector("#rows article output").textContent'), "Waiting");
+      await browser.evaluate('document.dispatchEvent(new KeyboardEvent("keyup", {key: "m"}))');
+      await browser.until('globalThis.hostedOutcomes?.length === 1', "restored named Event has independent authorization");
+    });
   } finally {
     await host?.dispose();
     await specimen.application.dispose();

@@ -1,3 +1,4 @@
+import { restored_document_role } from "../../livemap/livemap.document.role-custody.js";
 import { is_Node } from "../../../core/node-guards.js";
 import type { BrowserLocalPlan } from "../../../internal/browser-local-plan.js";
 import type { InternalLiveMapAggregateAuthority } from "../../livemap/livemap.internal.js";
@@ -8,7 +9,7 @@ type Position = { revision: number; paths: (LiveMapDocumentPath | null)[] };
 const positions = new WeakMap<BrowserLocalPlan, Position>();
 
 /** A reviewed route follows only installed graph operations in its original Document. */
-export function trackHostedDocumentRoles(plan: BrowserLocalPlan, aggregate: InternalLiveMapAggregateAuthority) {
+export function trackHostedDocumentRoles(plan: BrowserLocalPlan, owner: object, aggregate: InternalLiveMapAggregateAuthority) {
   if (plan.abi !== 2) return;
   const holders = plan.graph?.regions?.map(region => region.holder) ?? [];
   const roles = new Set((plan.graph?.returns ?? []).flatMap(({document}) =>
@@ -16,18 +17,21 @@ export function trackHostedDocumentRoles(plan: BrowserLocalPlan, aggregate: Inte
   if (!roles.size && !holders.length) return;
   const library = aggregate.libraryBindings().find(binding => binding.name === plan.document);
   if (library === undefined || library.mode !== "document") throw new Error("Reviewed Document role owner is unavailable.");
-  if (holders.length) {
-    const [installed] = aggregate.captureSelectedLibraries([plan.document], false, true).libraries;
-    for (const [path, tag, id] of holders) {
-      let holder: unknown = installed?.root;
-      for (const index of path) holder = is_Node(holder) ? holder.$_content[index] : undefined;
-      if (!is_Node(holder) || holder.$_tag !== tag || holder.$_attrs?.id !== id || holder.$_content.length !== 0) {
-        throw new Error("Reviewed visitor composition holder is unavailable.");
-      }
+  const [installed] = holders.length ? aggregate.captureSelectedLibraries([plan.document], false, true).libraries : [];
+  const holderPaths = holders.map(([path, tag, id]) => {
+    const configured = validate_document_path(path);
+    const restored = restored_document_role(owner, plan.document, configured);
+    if (restored === null) return null;
+    const selected = restored ?? configured;
+    let holder: unknown = installed?.root;
+    for (const index of selected) holder = is_Node(holder) ? holder.$_content[index] : undefined;
+    if (!is_Node(holder) || holder.$_tag !== tag || holder.$_attrs?.id !== id || holder.$_content.length !== 0) {
+      throw new Error("Reviewed visitor composition holder is unavailable.");
     }
-  }
+    return selected;
+  });
   const position: Position = {revision: aggregate.revision(),
-    paths: [...roles, ...holders].map(([path]) => validate_document_path(path))};
+    paths: [...Array.from(roles, ([path]) => validate_document_path(path)), ...holderPaths]};
   positions.set(plan, position);
   const retire = () => position.paths.fill(null);
   const stopCommit = aggregate.observe(commit => {

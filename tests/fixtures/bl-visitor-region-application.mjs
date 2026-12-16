@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
 
 export const initial = JSON.stringify([{id: "a", title: "First", variant: "primary", children: [{id: "shared", title: "One"}, {id: "peer", title: "Two"}]},
@@ -5,7 +6,7 @@ export const initial = JSON.stringify([{id: "a", title: "First", variant: "prima
 export const panel = Hson.part`<main hson:part
   <output id="seed" hidden "?{seed «text»}"/>
   <textarea id="editor" event:edit={<hson:event on:input :value:str=^{input.target.value} {local:EDIT}>}/>
-  <section id="rows"/>
+  <section @:rows id="rows"/>
   <aside id="neighbor" "Neighbor"/>
   <button id="submit"
     event:submit={<hson:event on:click :x:num=^{click.clientX} {host:SUBMIT}
@@ -27,13 +28,19 @@ export const child = {...Hson.part`<li hson:part str:origin=%{origin}
   >} "?{item «title»}"/>`, css: {color: "rgb(0, 130, 0)"}};
 export const primary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/> <hson-part at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(180, 0, 0)"}};
 export const secondary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/> <hson-part at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(0, 0, 180)"}};
-export const page = Hson.document`<html <head <title "Visitor composition"/>/> <body <hson-part at=ui/panel/>/>/>`;
+export const page = Hson.document`<html <head <title "Visitor composition"/>/> <body <hson-part @:panel at=ui/panel/>/>/>`;
 
+const restore = await readFile(new URL("./saved-visitor-cut.json", import.meta.url), "utf8")
+  .then(text => JSON.parse(text), error => { if (error.code !== "ENOENT") throw error; });
 export const locus = hsonLiveMap.locus.create({
-  page: {document: page, access: "shared"},
+  page: {document: page, access: "shared", events: {
+    namedSubmit: Hson.event`<hson:event on:key:up :x:num="77" {host:SUBMIT}
+      ok :status:str=^{settlement.status} :x:num=^{args.x} :message:str=^{result.message} {local:OUTCOME}
+    >`,
+  }},
   seed: {json: {text: initial}, access: "private"},
   ui: {parts: {panel, headline, control, decoration, child, primary, secondary}},
-}, {authorizeProjection({requested, connection, standingExecutable}) {
+}, {restore, authorizeProjection({requested, connection, standingExecutable}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
     standingExecutable: standingExecutable?.name === "visitor" && connection?.principalId === "writer"};
 }});
@@ -55,6 +62,7 @@ application.POST("/move", async () => {
   await locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().move(2, 3));
   return Response.json({rev: locus.rev});
 });
+application.GET("/cut", () => Response.json(locus.cut()));
 application.GET("/revision", () => Response.json({rev: locus.rev}));
 export const security = {
   origin: () => ({ok: true}), authorize: () => ({ok: true}),

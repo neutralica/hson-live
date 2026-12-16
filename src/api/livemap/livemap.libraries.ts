@@ -1,3 +1,4 @@
+import { remember_restored_document_roles } from "./livemap.document.role-custody.js";
 import { remember_part_execution_sites } from "./livemap.part-execution.js";
 import { eventFingerprint, fromEventCarrier } from "./closed/events-core.js";
 import { remember_authored_document_events, remember_restored_event_origins } from "../../internal/authored-event-occurrence.js";
@@ -862,6 +863,7 @@ export function make_livemap_from_locus_cut_internal(
   remember_restored_event_origins(map, renewed.origins);
   remember_named_events(map, definitions);
   remember_part_execution_sites(map, authored, restored);
+  remember_restored_document_roles(map, authored, restored);
   return map;
 }
 
