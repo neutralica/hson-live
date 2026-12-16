@@ -1,3 +1,4 @@
+import { trackHostedPartExecutions } from "../../locus/closed/authority-part-execution.js";
 import { restored_event_origins } from "../../../internal/authored-event-occurrence.js";
 import { trackHostedDocumentRoles } from "../../locus/closed/authority-document-roles.js";
 import { pinHostedOccurrences } from "../../livemap/closed/browser-local-binding.js";
@@ -230,6 +231,15 @@ export async function start_node_hosted_release(
           const root = projected_value_from_hson_node(aggregate.systemRoot(aggregate.interactionSystem()));
           pinHostedOccurrences(plan, interaction_descriptors_from_root(root).map(fromEventCarrier), restored_event_origins(map));
           const stop = trackHostedDocumentRoles(plan, aggregate);
+          if (stop !== undefined) stopRoleTracking.push(stop);
+        }
+        if (plan?.abi === 2 && plan.graph?.parts?.length) {
+          const issuer = selected.authority?.();
+          if (issuer === undefined || issuer.session.debug().sessions.length) {
+            throw new Error("Part standing execution review requires an undelivered hosted authority.");
+          }
+          const map = locus_map_internal(issuer);
+          const stop = trackHostedPartExecutions(plan, map, internal_livemap_aggregate_authority(map));
           if (stop !== undefined) stopRoleTracking.push(stop);
         }
         if (approved.iteratorRegistrations !== undefined) {

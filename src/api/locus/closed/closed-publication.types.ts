@@ -23,6 +23,7 @@ export type ClosedGrant = Readonly<{
   disclose: boolean;
   standingExecution?: string;
   documentRoles?: readonly (readonly number[] | null)[];
+  partExecution?: readonly (import("../../../internal/browser-part-execution.js").BrowserPartOpening | null)[];
   allowed?: readonly string[];
 }>;
 export type ClosedOpening = Readonly<{ id: string; sequence: number }>;

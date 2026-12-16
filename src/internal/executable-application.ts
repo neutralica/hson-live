@@ -18,8 +18,8 @@ export type ExecutableApplication = Readonly<Range & {
   fallbackReference?: AuthoredFallbackReference;
 }>;
 
-export function read_executable_application(source: string): ExecutableApplication {
-  return lower_executable_application(tokenize_executable_application(source));
+export function read_executable_application(source: string, part = false): ExecutableApplication {
+  return lower_executable_application(tokenize_executable_application(source, part));
 }
 
 export function lower_executable_value(operand: Extract<ExecutableApplicationTokens["operands"][number], { kind: "value" }>): DataConstruction<ExecutableRead> {

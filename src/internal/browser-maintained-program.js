@@ -23,7 +23,7 @@ export function browserMaintainedProgram(program) {
   check(tuple(program, 6));
   const [inputs, queries, uses, writes, current, proofs] = program;
   check(typeof current === "boolean");
-  check(list(inputs, 32) && inputs.every(input => tuple(input, 2) && role(input[0]) && typeof input[1] === "boolean") && list(queries, 256) && queries.length > 0
+  check(list(inputs, 32) && inputs.every(input => tuple(input, 2) && role(input[0]) && typeof input[1] === "boolean") && list(queries, 256)
     && list(uses, 64) && list(writes, 64) && distinct(writes));
   const sources = inputs.length + 1; // Local Data follows the projected operands.
   for (const [index, definition] of queries.entries()) {

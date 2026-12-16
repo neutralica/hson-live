@@ -1,3 +1,4 @@
+import { remember_part_execution_sites } from "./livemap.part-execution.js";
 import { remember_restored_event_origins } from "../../internal/authored-event-occurrence.js";
 import { lower_authored_data_fallback } from "./livemap.data.authoring.js";
 import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
@@ -188,6 +189,7 @@ export type OwnedLibraryDefinition = CanonicalLibraryDefinition & Readonly<{ par
   executableFields?: readonly import("./livemap.data.authoring.js").AuthoredExecutableField[];
   compositionText?: readonly import("./livemap.document.composition.js").DocumentTextRecipe[];
   compositionRegions?: readonly import("./livemap.document.composition.js").DocumentRegionRecipe[];
+  compositionExecutions?: readonly import("./livemap.document.composition.js").PartExecutionSite[];
 }>;
 
 function require_source_authoring(authoring: DocumentAuthoring | undefined): DocumentAuthoring {
@@ -732,6 +734,7 @@ export function make_livemap_from_admitted_libraries_internal(
   const aggregate = internal_livemap_aggregate_authority(map);
   aggregate.establishInitialData(realized, queries);
   aggregate.establishInitialComposition(realized);
+  remember_part_execution_sites(map, realized);
   if (authoring?.executableReceiving !== undefined) {
     const receiving = aggregate.establishExecutableReceiving(realized, authoring.executableReceiving);
     if (receiving !== undefined) register_executable_receiving(map, receiving);
@@ -850,6 +853,7 @@ export function make_livemap_from_locus_cut_internal(
   aggregate.establishInitialQueries(queries);
   aggregate.establishInitialComposition(authored, restored);
   remember_restored_event_origins(map, renewed.origins);
+  remember_part_execution_sites(map, authored, restored);
   return map;
 }
 

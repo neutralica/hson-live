@@ -487,6 +487,17 @@ check('iterator suffix names preserve receiving navigation and iteration semanti
     assert.equal(highlights.find(token => token.range.start === iterator.location.start)?.type, 'hsonIteration');
   }
 });
+check('executable operands and results share lexical declarations in a complete Part', () => {
+  const text = 'import {Hson} from "hson-live";\r\nconst part = Hson.part`<p hson:part str:label=%{text} '
+    + 'str:result=?{local:FORMAT(<title ^{label} emoji "🌱">) OR "waiting"} "^{result}"/>`;';
+  const resolved = snapshot(text, "typescript");
+  for (const name of ["label", "result"]) {
+    const value = text.indexOf(`^{${name}}`) + 2;
+    const definition = binding_definition_at(resolved, value);
+    assert.equal(definition?.origin.start, value);
+    assert.equal(definition?.target.start, text.indexOf(`str:${name}`) + 4);
+  }
+});
 check('active themes receive standard categories without a House palette override', () => {
   assert.equal(hsonTokenDefinitions.hsonReceiving.superType, 'parameter');
   assert.equal(hsonTokenDefinitions.hsonIteration.superType, 'variable');

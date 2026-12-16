@@ -1,3 +1,5 @@
+import { starts_executable_application } from "../api/transform/parsers/tokenize-hson.js";
+import { read_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { DECLARATIVE_DATA_QUALIFIERS } from "./declarative-data-qualifier.js";
 import { read_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";
 import type { HsonNode } from "../core/types.js";
@@ -279,7 +281,7 @@ export function part_receiving_declaration(raw: string, value: unknown): PartRec
 export type PartLocalInitialization = Readonly<{
   name: string;
   kind: PartDataQualifier | PartScalarQualifier;
-  initializer: MaintainedChoice | PartReference;
+  initializer: MaintainedChoice | PartReference | ExecutableApplication;
 }>;
 export type PartRootBinding = PartReceivingDeclaration | PartLocalInitialization;
 
@@ -291,7 +293,8 @@ export function part_root_binding(raw: string, value: unknown, bare: boolean): P
       || !is_part_parameter_name(name) || extra !== undefined) {
       throw new TypeError(`Invalid typed Part initializer ${JSON.stringify(raw)}.`);
     }
-    const initializer = value.startsWith("?{") ? read_maintained_choice(value, 0) : whole_part_reference(value);
+    const initializer = starts_executable_application(value) ? read_executable_application(value, true)
+      : value.startsWith("?{") ? read_maintained_choice(value, 0) : whole_part_reference(value);
     if (initializer === undefined || initializer.end !== value.length || "optional" in initializer && initializer.optional) {
       throw new TypeError(`Part initializer ${JSON.stringify(raw)} requires one whole maintained or lexical reference.`);
     }

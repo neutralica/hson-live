@@ -1,3 +1,6 @@
+import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
+import type { PartExecutionSite } from "../../livemap/livemap.document.composition.js";
+import type { MaintainedChoice } from "../../../internal/maintained-choice.js";
 import type ts from "typescript";
 import { browserDocumentSnapshot } from "../../livemap/closed/browser-document-operand.js";
 import { sha256_sync } from "../../../core/sha256-sync.js";
@@ -30,7 +33,7 @@ function coversEventQualifier(type: ExecutableDataType, qualifier: string): bool
 }
 
 export function compileBrowserExecutable(
-  composition: Parameters<typeof compileBrowserMaintained>[0],
+  composition: Parameters<typeof compileBrowserMaintained>[0] & Readonly<{executions?: readonly PartExecutionSite[]}>,
   options: Omit<Parameters<typeof compileBrowserMaintained>[1], "localLibraries">,
   authoring: Sources & Readonly<{
     typescript: typeof ts; project: ts.Program; entry: ts.SourceFile;
@@ -73,16 +76,30 @@ export function compileBrowserExecutable(
   const sites: BrowserExecutableGraph["sites"][number][] = [];
   const copies: BrowserExecutableGraph["copies"][number][] = [];
   const signatures = new Map<string, ReturnType<typeof infer_executable_signature>>();
+  function infer(name: string) {
+    let signature = signatures.get(name);
+    if (signature === undefined) {
+      signature = infer_executable_signature(typescript, project, entry, name);
+      signatures.set(name, signature);
+    }
+    return signature;
+  }
+  function partSource(choice: MaintainedChoice): BrowserGraphOperand {
+    let fallback: BrowserGraphOperand | undefined;
+    for (const alternative of [...choice.alternatives ?? []].reverse()) {
+      const branch = "value" in alternative ? emit_ordered_json(alternative.value) : read(alternative);
+      fallback = fallback === undefined ? branch : {or: [branch, fallback]};
+    }
+    const primary = read(choice);
+    return fallback === undefined ? primary : {or: [primary, fallback]};
+  }
+  const parts = composition.executions?.length ? compileBrowserPartExecution(composition.executions, infer, partSource) : undefined;
   const libraries = Object.entries(sources).map(([name, source]) => {
     if (typeof source !== "string" || source.length > 262144) throw new Error("Invalid authored receiving Library source.");
     const data = parse_authored_data_library(source, "executable");
     if (!is_ordered_projected_object(data.value)) throw new Error("Hosted receiving Library requires authored object Data.");
     for (const {key, application} of data.applications) {
-      let signature = signatures.get(application.key);
-      if (signature === undefined) {
-        signature = infer_executable_signature(typescript, project, entry, application.key);
-        signatures.set(application.key, signature);
-      }
+      const signature = infer(application.key);
       qualify_executable_application(application, signature);
       const operands = application.operands.map(operand => {
         if (operand.kind === "value") {
@@ -171,7 +188,7 @@ export function compileBrowserExecutable(
   const graph: BrowserExecutableGraph = {
     library: options.local, libraries: libraries.map(library => ({
       ...library, members: [...library.members, ...(returns ?? []).filter(site => site.absent && site.library === library.name).map(site => site.key)],
-    })), sites, copies, ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
+    })), sites, copies, ...(parts === undefined ? {} : {parts}), ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
   };
   qualifyBrowserExecutableGraph(graph, maintained.program);
   return { maintained: maintained.program, graph, definitions: [...signatures.keys()]

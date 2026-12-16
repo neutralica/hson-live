@@ -58,6 +58,7 @@ export async function checkExtended(root, { temporary, offlineCache, verify = ()
     host("scripts/run-queries-deck-browser.mjs", "typescript"),
     host("tests/bl07-maintained-execution.dist.test.mjs"),
     host("tests/bl08-part-results.dist.test.mjs"),
+    host("tests/bl-part-standing.dist.test.mjs"),
     host("scripts/run-native-placement-browser.mjs", "typescript"),
     host("tests/echo-http-completion.acceptance.mts", "typescript"),
     host("tests/echo-http2.acceptance.mts", "typescript"),

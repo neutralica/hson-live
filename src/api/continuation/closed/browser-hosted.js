@@ -224,7 +224,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
       measured("nativeMs", () => {
 /* browser-local:start */        if (prepared === "concealed") blockedLocal = true;
         else if (prepared !== true && local !== undefined) {
-          const display = local.display(state, grant.disclose, prepared === "fallback", grant.standingExecution, grant.documentRoles);
+          const display = local.display(state, grant.disclose, prepared === "fallback", grant.standingExecution, grant.documentRoles, grant.partExecution);
           state = display.state;
           projection = display.projection ?? [];
           localReady = display.ready;

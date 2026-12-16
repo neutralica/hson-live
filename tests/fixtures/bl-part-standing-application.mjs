@@ -1,0 +1,53 @@
+import { readFile } from "node:fs/promises";
+import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
+
+export const row = Hson.part`<article hson:part str:label=%{label}
+  str:result=?{local:FORMAT(^{label} ?{policy «prefix»}) OR "waiting"}
+  str:derived=?{local:FINISH(^{result}) OR "pending"}
+  <hson-part at=ui/output :value:str=^{result}/>
+  <span "^{derived}"/>
+/>`;
+export const output = Hson.part`<output hson:part str:value=%{value} "^{value}"/>`;
+export const policy = Hson.part`<output hson:part id="policy" hidden "?{seed «policy»}"/>`;
+export const page = Hson.document`<html <head <title "Standing Parts"/>/>
+  <body <main <hson-part @:first at=ui/row :label:str="private first"/>
+    <hson-part @:second at=ui/row :label:str="private second"/>
+  /> <hson-part at=ui/policy/>/>
+/>`;
+
+const restore = await readFile(new URL("./saved-cut.json", import.meta.url), "utf8")
+  .then(text => JSON.parse(text), cause => { if (cause.code !== "ENOENT") throw cause; });
+export const policySeed = JSON.stringify({prefix: ""}, null, 2);
+export const locus = hsonLiveMap.locus.create({
+  page: {document: page, access: "shared"},
+  ui: {parts: {row, output, policy}},
+  seed: {json: {policy: policySeed}, access: "private"},
+}, {restore, authorizeProjection({requested, connection, standingExecutable}) {
+  return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
+    standingExecutable: standingExecutable?.name === "results" && connection?.principalId === "writer"};
+}});
+export const application = hsonLiveHost.create({name: "standing-parts", dispose: () => locus.dispose()});
+application.bind(locus);
+application.GET("/", locus.doc.must("page"));
+application.POST("/policy", async request => {
+  const prefix = await request.json();
+  await locus.stage(writer => writer.data.must("seed").at(["policy"]).set(JSON.stringify({prefix}, null, 2)));
+  return Response.json({rev: locus.rev});
+});
+application.POST("/move", async () => {
+  await locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().move(0, 1));
+  return Response.json({rev: locus.rev});
+});
+application.POST("/replace", async () => {
+  await locus.stage(writer => {
+    const document = writer.doc.must("page");
+    document.at([1, 0, 1]).delete();
+    document.at([1, 0]).asElement().insert(1,
+      hsonTransform.fromHson('<article <output "waiting"/> <span "pending"/>/>').toNode().$_content[0]);
+  });
+  return Response.json({rev: locus.rev});
+});
+export const security = {
+  origin: () => ({ok: true}), authorize: () => ({ok: true}),
+  authenticate: request => ({ok: true, value: {id: request.headers.get("x-writer") ?? "guest", anonymous: false}}),
+};

@@ -67,7 +67,7 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
   const local = analysis.rootLocals.find(binding => binding.name === iterator.source.name);
   if (local === undefined || !("initialization" in local) || !is_part_data_qualifier(local.initialization.kind)) return;
   const sourceOperand = local.initialization.initializer;
-  if ("namespace" in sourceOperand || sourceOperand.member !== undefined) return;
+  if (!("library" in sourceOperand) || sourceOperand.member !== undefined) return;
   const path = [...sourceOperand.path, ...iterator.source.path];
   const capturesSourceMember = analysis.uses.some(use => use.context === "event"
     && (use.binding?.name === iterator.value || iterator.key !== undefined && use.binding?.name === iterator.key));

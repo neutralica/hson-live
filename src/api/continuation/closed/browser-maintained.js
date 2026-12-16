@@ -1,3 +1,5 @@
+import { STR_TAG } from "../../../core/constants.js";
+import { is_Node } from "../../../core/node-guards.js";
 import { canonical_hson_graph_equal } from "../../../core/canonical-hson-equal.js";
 import { browserDocumentResult, browserDocumentSnapshot, documentRoleChild, qualifyPresentation } from "../../livemap/closed/browser-document-operand.js";
 import { prepareBrowserGraph } from "../../../internal/browser-executable-graph.js";
@@ -39,7 +41,7 @@ function dataCandidate(input) {
   return value;
 }
 
-export function browserMaintained(program, metrics, selections, graph) {
+export function browserMaintained(program, metrics, selections, graph, partText) {
   const [sources, , uses, writes, current] = program;
   const evaluator = prepareBrowserQueries(program);
   const documents = (graph?.returns ?? []).filter(site => site.document !== undefined);
@@ -97,7 +99,7 @@ export function browserMaintained(program, metrics, selections, graph) {
     return position;
   }
 
-  function compose(state, sample, authoritative = false, withdrawal = false, material) {
+  function compose(state, sample, authoritative = false, withdrawal = false, material, pendingPart) {
     return measured("localCompositionMs", () => {
       // Every use is a scalar consequence at a fixed role. Only a qualified
       // effective predecessor for this very authority position is reusable.
@@ -124,6 +126,19 @@ export function browserMaintained(program, metrics, selections, graph) {
           target: {kind: "path", path: [...site[0], 0, 0]}, index: 0, replacement});
         else if (replacement === undefined) ops.push({domain: "graph", op: "remove-attr", target, name});
         else ops.push({domain: "graph", op: "set-attr", target, name, value: replacement});
+      }
+      for (const {path, value} of partText?.(pendingPart) ?? []) {
+        let node = prior.doc.root;
+        for (const index of path) node = is_Node(node) ? node.$_content[index] : undefined;
+        if (node?.$_tag !== STR_TAG || node.$_content.length !== 1) throw new Error("Part executable text no longer owns its consequence.");
+        let replacement = value;
+        if (replacement === undefined) {
+          let fallback = state.doc.root;
+          for (const index of path) fallback = is_Node(fallback) ? fallback.$_content[index] : undefined;
+          if (fallback?.$_tag !== STR_TAG || typeof fallback.$_content[0] !== "string") throw new Error("Unavailable Part fallback text.");
+          replacement = fallback.$_content[0];
+        }
+        if (node.$_content[0] !== replacement) ops.push({domain: "graph", op: "replace-content", target: {kind: "path", path}, index: 0, replacement});
       }
       const scalarCount = ops.length;
       for (const site of documents) {
@@ -203,6 +218,13 @@ export function browserMaintained(program, metrics, selections, graph) {
       return display?.state.events.records.find(item => item.token === record.token && item.spec.id === record.spec.id)?.spec.subject;
     },
     select(reference, type) { return display?.material?.select(reference, type); },
+    preparePart(state, pending) {
+      const {sample, material} = evaluate(state, data, draft);
+      const next = compose(state, sample, false, false, material, pending);
+      return {...next, changed: true, unchanged: next.state === display?.state, accept() {
+        display = {...next, sample, material};
+      }};
+    },
     prepareField(state, site, value, lifetime) {
       const result = { value, provenance: display?.material?.provenance(site) ?? [],
         ...(lifetime === undefined ? {} : {publication: {}, lifetime}) };

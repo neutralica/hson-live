@@ -1,3 +1,4 @@
+import { browserPartExecution } from "./browser-part-execution.js";
 import { browserLocalArgumentSignature } from "../../../internal/browser-local-plan.js";
 import { qualify_receiving_selection } from "../../../internal/receiving-selection.js";
 import { make_local_actions } from "../../../internal/local-actions.js";
@@ -43,7 +44,9 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
   }));
   const qualify = spec => matchBrowserLocal(plan, spec) !== undefined;
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
-    const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph);
+    let part;
+    const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph,
+      plan.graph?.parts === undefined ? undefined : pending => part?.textResults(pending));
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
     let accepting = false;
     const selection = () => hson_data_value(data).entries[0][1];
@@ -82,6 +85,23 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     });
 
     let graph;
+    if (plan.graph?.parts !== undefined) part = browserPartExecution(plan.graph.parts, handlers, {
+      ready: publicationReady, report,
+      select(operand, type) {
+        const sample = maintained.select(operand, type);
+        // Standalone Part code cannot receive provisional results from the Data graph.
+        if (sample === undefined) return;
+        if (!sample.withdrawn && sample.producers.some(source => graph?.current(source) !== true)) return {producers: [], pending: true};
+        return {...sample, producers: []};
+      },
+      publish(lane, result, check, installed) {
+        if (!publicationReady() || accepting || native.at(lane.path) === undefined) throw new Error("Unavailable Part executable proposal.");
+        const state = current();
+        accepting = true;
+        try { acceptGraph(state, maintained.preparePart(state, {lane, result}), check, installed); }
+        finally { accepting = false; }
+      },
+    });
     const returns = plan.graph?.returns?.length ? browserOccurrenceReturns(plan, handlers, {
       discard: maintained.discard,
       report,
@@ -119,6 +139,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       if (current() !== state || !publicationReady()) throw new Error("Obsolete authored executable proposal.");
       if (prepared !== undefined) prepared.accept();
       installed();
+      if (part !== undefined) queueMicrotask(part.refresh);
       if (prepared === undefined) return;
       if (prepared.changed) metrics.localRevision = ++localRevision;
       if (!prepared.unchanged) publish(prepared.state, () => {
@@ -152,6 +173,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       }
       if (reason !== "settled" && reason !== "superseded") {
         if (reason !== "authority") {
+          part?.clear();
           result?.reset(reason);
           returns?.clear();
           closeGraph();
@@ -208,17 +230,18 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
 
     return {
       get accepting() { return accepting || result?.busy === true; },
-      schedule() { result?.schedule(); graph?.refresh(); observations?.schedule(); },
+      schedule() { result?.schedule(); graph?.refresh(); part?.refresh(); observations?.schedule(); },
       presented() { observations?.presented(); },
       get retainsDerivedDisplay() { return maintained !== undefined && !observationOnly; },
       revoke,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
-      advance(steps, cut) { maintained?.advance(steps, cut); },
-      display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles) {
+      advance(steps, cut) { maintained?.advance(steps, cut); part?.advance(steps, cut); },
+      display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles, partExecution) {
         if (observationOnly && maintained === undefined) return {state, ready: !fallbackOnly};
         const granted = standing ? standingExecution === standingPlan
           : observationOnly || disclosed && (!maintained || state.events.records.some(record => qualify(record.spec)));
         if (!granted) {
+          part?.clear();
           observations?.information();
           result?.reset("grant");
           returns?.clear();
@@ -229,10 +252,12 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         try {
           const binding = result && (standing ? standingPlan : eventBinding(state));
           if (fallbackOnly) {
+            part?.clear();
             returns?.clear();
             closeGraph();
           } else {
             maintained?.prepareDocumentRoles(state.generation, documentRoles);
+            part?.prepare(state, partExecution);
             returns?.reconcile(state.events.records);
           }
           const display = maintained ? maintained.present(state, fallbackOnly,
@@ -241,6 +266,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           return {...display, ready: !fallbackOnly};
         }
         catch (cause) {
+          part?.clear();
           result?.reset("grant");
           returns?.clear();
           closeGraph();

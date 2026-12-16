@@ -1,8 +1,10 @@
+import { executable_application_reads, type ExecutableApplication } from "../../internal/executable-application.js";
+import type { ExecutableRead } from "../transform/parsers/tokenize-hson.js";
 import type { MaintainedTextOperand } from "../../internal/browser-maintained-proof.js";
 import { construct_data } from "../../internal/data-construction.js";
 import { read_part_data_construction } from "../../internal/data-construction-source.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
-import { choose_maintained_value, whole_maintained_choice, type MaintainedChoice } from "../../internal/maintained-choice.js";
+import { choose_maintained_value, lower_maintained_choice, whole_maintained_choice, type MaintainedChoice } from "../../internal/maintained-choice.js";
 import { prepare_event_outcomes } from "../../internal/authored-event-outcomes.js";
 import { encode_event_outcomes, type EventOutcomePlan } from "../../internal/event-outcome-plan.js";
 import { event_outcome_root } from "../../internal/event-outcomes.js";
@@ -206,10 +208,27 @@ export type DocumentCompositionStyle = Readonly<{
 }>;
 export type ReadMaintainedValue = (reference: AuthoredReference) => OrderedProjectedValue | undefined;
 type DirectMaintainedText = MaintainedTextOperand;
+type PartResult = Readonly<{ declaration: PartExecutionDeclaration; path: AuthoredReference["path"] }>;
+export type PartExecutionInput = Readonly<{ kind: "captured"; value: OrderedProjectedValue | undefined }
+  | { kind: "maintained"; choice: MaintainedChoice }
+  | { kind: "result"; result: PartResult }
+  | { kind: "opaque" }>;
+export type PartExecutionDeclaration = Readonly<{
+  part: string;
+  local: string;
+  qualifier: Exclude<PartArgumentKind, "doc" | "scalar">;
+  application: ExecutableApplication;
+  reads: ReadonlyMap<ExecutableRead, PartExecutionInput>;
+}>;
+export type PartExecutionSite = Readonly<{
+  owner: LiveMapDocumentPath;
+  declaration: PartExecutionDeclaration;
+  text: readonly Readonly<{ path: LiveMapDocumentPath; result: PartResult }>[];
+}>;
 type MaintainedPartValue = ((read: ReadMaintainedValue) => OrderedProjectedValue | undefined)
-  & Readonly<{ direct?: DirectMaintainedText }>;
+  & Readonly<{ direct?: DirectMaintainedText; partResult?: PartResult }>;
 type RenderMaintainedText = ((read: ReadMaintainedValue) => string)
-  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true }>;
+  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult }>;
 export type DocumentTextRecipe = Readonly<{
   path: LiveMapDocumentPath;
   owner: LiveMapDocumentPath;
@@ -252,6 +271,7 @@ export type DocumentComposition = Readonly<{
   omittedSelection?: true;
   scoped: DocumentScopedQuadRecord;
   identityDemands: readonly (readonly number[])[];
+  executions?: readonly PartExecutionSite[];
 }>;
 type RegionDemand = { changedStructure: boolean; rootCanDisappear?: true; parent?: RegionDemand };
 type Landmark = Readonly<{ node: HsonNode; path: readonly number[] }>;
@@ -275,6 +295,7 @@ type PartEnvironment = {
   readonly readMaintained?: ReadMaintainedValue;
   readonly textRecipes: WeakMap<HsonNode, DocumentTextRecipe["render"]>;
   readonly argumentReads: WeakMap<HsonNode, Map<string, MaintainedPartValue>>;
+  executions?: PartExecutionDeclaration[];
   readonly region: RegionDemand;
   authoredSites?: WeakMap<HsonNode, Omit<CompositionSite, "path">>;
   inputRoutes?: ReadonlyMap<string, StructuredInputRoute>;
@@ -537,6 +558,7 @@ export function expand_document_composition(
   const interactions: DocumentCompositionInteraction[] = [];
   let omittedSelection: true | undefined;
   const textRecipes: DocumentTextRecipe[] = [];
+  const executableDeclarations: { owner: LiveMapDocumentPath; declaration: PartExecutionDeclaration }[] = [];
   const selectedParts: Selection[] = [];
   const regions: Array<DocumentRegionRecipe & { demand: RegionDemand }> = [];
   let bindingCount = 0, pathSegments = 0;
@@ -959,6 +981,7 @@ export function expand_document_composition(
         throw new Error(`Recursive document composition cycle: ${[...chain, label(selection)].join(" -> ")}.`);
       }
       const coordinate = [...frame.outputPath, frame.output.length];
+      for (const declaration of environment.executions ?? []) executableDeclarations.push({owner: scopedPath(coordinate), declaration});
       /* browser-maintained:start */
       if (observation !== undefined) {
         const qualify = observation.qualifyTextSource;
@@ -1139,7 +1162,19 @@ export function expand_document_composition(
     }
     return true;
   });
+  const executionText = new Map<PartExecutionDeclaration, Array<PartExecutionSite["text"][number]>>();
+  for (const {path, render} of textRecipes) {
+    const result = render.partResult;
+    if (result === undefined) continue;
+    const list = executionText.get(result.declaration) ?? [];
+    if (!executionText.has(result.declaration)) executionText.set(result.declaration, list);
+    list.push({path: finalize(path), result});
+  }
+  const executions = executableDeclarations.map(({owner, declaration}): PartExecutionSite => ({
+    owner: finalize(owner), declaration, text: executionText.get(declaration) ?? [],
+  }));
   return Object.freeze({ root: realizedRoot, scoped, identityDemands: Object.freeze([...demands.values()]),
+    ...(executions.length ? {executions} : {}),
     interactions: Object.freeze(interactions.map(item => Object.freeze({ ...item, path: finalize(item.path) }))),
     styles: Object.freeze(finalStyles), selections: Object.freeze(selectedParts),
     omittedSelection,
@@ -1197,7 +1232,8 @@ function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: Or
         ? { direct: { /* browser-maintained:start */ ...maintained.direct, /* browser-maintained:end */
           reference: maintained.direct.reference, ...(kind === "scalar" ? {} : { qualifier: kind }) } }
         : /* browser-maintained:start */ is_part_data_qualifier(kind) && maintained.direct !== undefined
-          ? { direct: maintained.direct } : /* browser-maintained:end */ {}),
+          ? { direct: maintained.direct } : /* browser-maintained:end */ {},
+      maintained.partResult === undefined ? {} : {partResult: maintained.partResult}),
   };
   if (is_part_data_qualifier(kind)) return { kind, value: current, ...provenance /* browser-maintained:start */, origin /* browser-maintained:end */ };
   if (!parameter_scalar(current)) throw new TypeError("Part bindings require scalar Data in this position.");
@@ -1240,6 +1276,10 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
   const value = select(binding.value);
   if (!is_part_data_qualifier(binding.kind)) return binding;
   const maintained = binding.maintained;
+  if (maintained?.partResult !== undefined && reference.path.length !== 0) {
+    const partResult = {...maintained.partResult, path: [...maintained.partResult.path, ...reference.path]};
+    return {...binding, kind: "data", value, maintained: Object.assign((read: ReadMaintainedValue) => select(maintained(read)), {partResult})};
+  }
   /* browser-maintained:start */
   if (binding.origin !== undefined && reference.path.length !== 0) {
     return { ...binding, kind: "data", value, origin: { ...binding.origin, path: [...binding.origin.path, ...reference.path] } };
@@ -1309,6 +1349,34 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
   for (const local of analysis.rootLocals) {
     if ("initialization" in local) {
       const { kind, initializer } = local.initialization;
+      if ("operands" in initializer) {
+        const reads = new Map<ExecutableRead, PartExecutionInput>();
+        for (const read of executable_application_reads(initializer)) {
+          if (read.kind === "maintained") {
+            reads.set(read, {kind: "maintained", choice: lower_maintained_choice(read.reference)});
+            continue;
+          }
+          const binding = resolve_part_reference(read.reference, {...environment, locals: rootLocals}, true);
+          if (binding.kind === "doc") throw new TypeError("A Part executable input requires Data.");
+          const result = binding.maintained?.partResult;
+          const choice = binding.maintained?.direct?.reference ?? binding.origin;
+          reads.set(read, result !== undefined ? {kind: "result", result}
+            : choice !== undefined ? {kind: "maintained", choice}
+            : binding.maintained !== undefined ? {kind: "opaque"} : {kind: "captured", value: binding.value});
+        }
+        const declaration: PartExecutionDeclaration = {part: environment.selected, local: local.name, qualifier: kind, application: initializer, reads};
+        (environment.executions ??= []).push(declaration);
+        const fallback = initializer.fallbackReference === undefined ? undefined : lower_maintained_choice(initializer.fallbackReference);
+        const maintained = Object.assign((read: ReadMaintainedValue) =>
+          fallback === undefined ? initializer.fallback : choose_maintained_value(fallback, read), {partResult: {declaration, path: []}});
+        const value = fallback === undefined ? initializer.fallback : maintained(required_maintained_reader(environment.readMaintained));
+        rootLocals.set(local.name, value === undefined ? {kind, value, optionalAbsence: true, maintained}
+          : asserted_part_binding(kind, value, maintained));
+        /* browser-maintained:start */
+        environment.localInputRoutes?.set(local.name, "opaque");
+        /* browser-maintained:end */
+        continue;
+      }
       /* browser-maintained:start */
       if (environment.localInputRoutes !== undefined) {
         environment.localInputRoutes.set(local.name, "namespace" in initializer ? structured_input_route(initializer, environment)
@@ -1569,7 +1637,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
           text: is_part_data_qualifier(binding.kind) || (reference.namespace === "local" || is_part_scalar_qualifier(binding.kind))
             && node.$_tag.toLowerCase() !== "hson-part" };
       }
-      const read = Object.assign((source: ReadMaintainedValue) => {
+      const read: MaintainedPartValue = Object.assign((source: ReadMaintainedValue) => {
         const value = choose_maintained_value(reference, source);
         if (value === undefined && !(whole && optional.has(owner))) {
           throw new TypeError(`Required maintained Part path is missing in ${environment.context}.`);
@@ -1610,7 +1678,9 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         const optionalLeaf = direct !== undefined && optionalLeafHeaders.has(owner) && !withinOptional;
         if (optionalLeaf) Object.assign(render, { optionalLeaf: true as const });
         /* browser-maintained:end */
-        environment.textRecipes.set(node, direct === undefined ? render : Object.assign(render, { direct }));
+        const partResult = whole ? selected[0]!.read?.partResult : undefined;
+        environment.textRecipes.set(node, Object.assign(render, direct === undefined ? {} : {direct},
+          partResult === undefined ? {} : {partResult}));
       }
       else if (attribute !== undefined && (node.$_tag.toLowerCase() !== "hson-part" || attribute === "at" || attribute === "lib")) {
         environment.region.changedStructure = true;

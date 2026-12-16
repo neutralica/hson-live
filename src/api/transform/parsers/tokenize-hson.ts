@@ -1,5 +1,5 @@
 import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
-import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references, escape_open_part_reference } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
@@ -136,10 +136,26 @@ type AttributeOperand = Readonly<{ end: number } & (
 /** Source-only classification shared with closer lookahead. Receiving semantics
  * remain with Part admission; only invocation coordinates admit bare literals. */
 function classifyAttributeOperand(source: string, start: number,
-  { tag, name, framing = false, eventHeader = false }: { tag?: string; name?: string; framing?: boolean; eventHeader?: boolean } = {}): AttributeOperand {
+  { tag, name, framing = false, eventHeader = false, partExecutable = false }:
+  { tag?: string; name?: string; framing?: boolean; eventHeader?: boolean; partExecutable?: boolean } = {}): AttributeOperand {
   if (source[start] === '"') return { kind: "quoted", end: start };
   if (source.startsWith("?{", start)) {
     const governed = tag === undefined || name !== undefined && is_part_maintained_operand(tag, name);
+    if (partExecutable && (tag === undefined || name !== undefined && is_part_receiving_attribute(tag, name))
+      && starts_executable_application(source, start)) {
+      let application;
+      try { application = tokenize_part_executable_initializer(source, start); }
+      catch (cause) {
+        if (!framing) throw cause;
+      }
+      const end = application?.end ?? start + 2;
+      if (application === undefined) return {kind: "invalid", end, code: "HSON_EXECUTABLE_APPLICATION_INVALID",
+        message: "Expected a complete executable Part initializer."};
+      const boundary = end === source.length || isHsonTrivia(source[end]!) || source.startsWith("/>", end)
+        || source.startsWith("//", end) || source[end] === '"' || source[end] === "<";
+      return boundary ? {kind: "reference", end} : {kind: "invalid", end,
+        code: "HSON_EXECUTABLE_APPLICATION_INVALID", message: "Expected a complete executable Part initializer."};
+    }
     let reference = scan_maintained_reference(source, start);
     if (reference === undefined && governed && !eventHeader && scan_maintained_reference_head(source, start) !== undefined) {
       try { reference = tokenize_maintained_choice(source, start); } catch { /* Admission reports the invalid operand. */ }
@@ -326,9 +342,26 @@ export type ExecutableApplicationTokens = Readonly<{
   fallbackReference?: AuthoredFallbackReference;
 }>;
 
+export function starts_executable_application(source: string, start = 0): boolean {
+  if (!source.startsWith("?{", start)) return false;
+  let offset = start + 2;
+  for (;;) {
+    while (isHsonTrivia(source[offset] ?? "")) offset++;
+    if (!source.startsWith("//", offset)) return source.startsWith("local:", offset);
+    while (offset < source.length && source[offset] !== "\n" && source[offset] !== "\r") offset++;
+  }
+}
+
 /** A separate reader for established application sites. It never invokes a function. */
-export function tokenize_executable_application(source: string) {
-  return new HsonScanner(source, 0).scanExecutableApplication();
+/** Read a parser-proven Part attribute operand with original source coordinates. */
+export function tokenize_part_executable_initializer(source: string, start: number): ExecutableApplicationTokens | undefined {
+  if (!starts_executable_application(source, start)) return;
+  return new HsonScanner(source, 0).readPartExecutable(start);
+}
+
+export function tokenize_executable_application(source: string, part = false) {
+  const scanner = new HsonScanner(source, 0);
+  return part ? scanner.readPartExecutable(0, true) : scanner.scanExecutableApplication();
 }
 
 /** Read one maintained selection in a caller-owned authoring context. */
@@ -1352,6 +1385,17 @@ class HsonScanner {
     }
   }
 
+  private partExecutable = false;
+
+  readPartExecutable(start: number, standalone = false) {
+    const position = this.positionAt(start);
+    this.index = start;
+    this.line = position.line;
+    this.col = position.col;
+    this.partExecutable = true;
+    return this.scanExecutableApplication(standalone);
+  }
+
   public scanExecutableApplication(standalone = true): ExecutableApplicationTokens {
     const start = this.position();
     const invalid = (message: string, at = this.position()): never =>
@@ -1383,7 +1427,7 @@ class HsonScanner {
     const closeArguments = this.index;
     this.consumeExpected(")");
     const separated = this.skipTrivia();
-    const fallback = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, !standalone);
+    const fallback = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, !standalone || this.partExecutable);
     this.consumeExpected("}");
     if (this.index - start.index > 262144) invalid("Executable application exceeds its source limit.", start);
     if (standalone && !this.atEnd()) invalid("Unexpected input after executable application.");
@@ -1434,7 +1478,7 @@ class HsonScanner {
 
   private executableRead(): ExecutableRead | undefined {
     if (this.startsWith("?{")) {
-      if (this.authoredApplication !== undefined) return {kind: "maintained", reference: this.scanMaintainedChoice()};
+      if (this.partExecutable || this.authoredApplication !== undefined) return {kind: "maintained", reference: this.scanMaintainedChoice()};
       const reference = scan_maintained_reference(this.source, this.index);
       if (reference === undefined) this.fail("Expected a maintained read in executable arguments.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
       return { kind: "maintained", reference };
@@ -2186,7 +2230,8 @@ class HsonScanner {
       return attr;
     }
 
-    const operand = classifyAttributeOperand(this.source, this.index, { tag, name });
+    const operand = classifyAttributeOperand(this.source, this.index, { tag, name,
+      partExecutable: this.authoredQuads || this.readInlinePartEvent !== undefined });
     if (!startsWithSlot && operand.kind === "quoted") {
       const valueStart = this.position();
       const kind = tag.toLowerCase() === "hson-part" ? part_argument_name(name)?.kind : undefined;
@@ -2697,7 +2742,8 @@ class HsonScanner {
           // and escapes. Keep those searches within one literal segment.
           const slotOffset = framing ? this.templateSlots[slotIndex]?.offset : undefined;
           const segment = slotOffset === undefined ? this.source : this.source.slice(0, slotOffset);
-          const operand = classifyAttributeOperand(segment, cursor, { framing });
+          const operand = classifyAttributeOperand(segment, cursor, { framing,
+            partExecutable: this.authoredQuads || this.readInlinePartEvent !== undefined });
           if (!framing && operand.kind === "invalid" && operand.code === "HSON_PART_REFERENCE_INVALID"
             && !this.templateSlots.some(slot => slot.offset >= cursor && slot.offset <= operand.end)) {
             invalidReference ??= { start: cursor, operand };

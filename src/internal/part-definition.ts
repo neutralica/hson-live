@@ -1,3 +1,4 @@
+import { executable_application_reads } from "./executable-application.js";
 import type { DataConstructionSlot } from "../api/transform/parsers/tokenize-hson.js";
 import { read_part_data_construction } from "./data-construction-source.js";
 import { native_event_root } from "./native-event-profiles.js";
@@ -301,8 +302,12 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
       const base = { name: declaration.name, kind: declaration.kind, node };
       const local: PartRootLocal = "reference" in declaration
         ? { ...base, receiving: declaration } : { ...base, initialization: declaration };
-      if ("initialization" in local && "namespace" in local.initialization.initializer) {
-        observe(local.initialization.initializer, node, "value", undefined, attribute);
+      if ("initialization" in local) {
+        const {initializer} = local.initialization;
+        if ("namespace" in initializer) observe(initializer, node, "value", undefined, attribute);
+        else if ("operands" in initializer) for (const read of executable_application_reads(initializer)) {
+          if (read.kind === "lexical") observe(read.reference, node, "value", undefined, attribute);
+        }
       }
       const conflict = register_receiving_name(names, local.name);
       if (conflict !== undefined) {

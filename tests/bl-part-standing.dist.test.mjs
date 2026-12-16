@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import ts from "typescript";
+import { build_hosted_executable } from "../scripts/hosted-bootstrap-build.mjs";
+import { withChrome } from "../scripts/pilot/chrome.mjs";
+import { encode_hosted_release, start_node_hosted_release } from "../dist/api/livehost/node/livehost.node-hosted-release.js";
+import { load_installed_hosted_generation } from "../dist/api/livehost/node/livehost.node-hosted-generation.js";
+import { admit_projected_value } from "../dist/core/projected-value-admission.js";
+import { document_authoring } from "../dist/api/livemap/livemap.document.authoring.js";
+import { validate_part_member } from "../dist/api/livemap/livemap.parts.js";
+
+const fixture = new URL("./fixtures/bl-part-standing-application.mjs", import.meta.url);
+const entry = fileURLToPath(new URL("./fixtures/bl-part-standing-entry.mts", import.meta.url));
+const digest = source => createHash("sha256").update(source).digest("hex");
+const output = '[...document.querySelectorAll("article")].map(row => [...row.children].map(leaf => leaf.textContent))';
+const fallback = ["waiting", "pending"];
+
+async function restartedRelease(manifest, proof) {
+  const receiver = new URL("../dist/api/livehost/node/livehost.node-hosted-release.js", import.meta.url);
+  const child = spawn(process.execPath, ["--input-type=module", "--eval", `
+    import { start_node_hosted_release } from ${JSON.stringify(receiver.href)};
+    const host = await start_node_hosted_release(process.argv[1], process.argv[2], {port: 0});
+    process.once("message", async () => { await host.dispose(); process.disconnect(); });
+    process.send(host.httpUrl);
+  `, manifest, proof], {stdio: ["ignore", "inherit", "inherit", "ipc"]});
+  const exited = once(child, "exit");
+  try {
+    const [httpUrl] = await Promise.race([
+      once(child, "message", {signal: AbortSignal.timeout(10_000)}),
+      exited.then(([code]) => { throw new Error("Restarted Part release exited: " + code); }),
+    ]);
+    return {httpUrl, async dispose() {
+      if (child.connected) child.send("dispose");
+      assert.deepEqual(await exited, [0, null]);
+    }};
+  } catch (cause) {
+    child.kill();
+    await exited;
+    throw cause;
+  }
+}
+
+test("Reviewed Part declarations activate independently, preserve moves and retire replacements", {timeout: 60_000}, async () => {
+  const specimen = await import(fixture);
+  const directory = await mkdtemp(join(process.cwd(), ".bl-part-standing-"));
+  let host;
+  try {
+    const composition = document_authoring.compose("page", document_authoring.parse(specimen.page),
+      (_, name) => validate_part_member(name, admit_projected_value(specimen[name])), ({library}) => library === "seed" ? specimen.policySeed : undefined);
+    assert.equal(composition.executions.length, 4);
+    assert.deepEqual(composition.executions.map(({text}) => text.length), [1, 1, 1, 1]);
+    assert.equal(globalThis.partJobs, undefined);
+    const project = ts.createProgram([entry], {strict: true, target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.NodeNext, skipLibCheck: true, types: []});
+    assert.deepEqual(ts.getPreEmitDiagnostics(project), []);
+    const applicationBytes = await readFile(fixture);
+    const {document, plan, asset} = await build_hosted_executable({
+      application: specimen.application, path: "/", applicationBytes, composition,
+      bindings: {local: "results", queries: {}, projectedData: {policy: "policy"}, uses: []},
+      authoring: {source: '<untouched "visitor Data">', typescript: ts, project, entry: project.getSourceFile(entry)},
+    });
+    assert.equal(plan.includes("private first"), false);
+    assert.equal(asset.includes("private first"), false);
+    assert.deepEqual(JSON.parse(plan).graph.parts.map(site => site.name), ["FORMAT", "FINISH", "FORMAT", "FINISH"]);
+    await specimen.locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().move(0, 1));
+    const movedCut = JSON.stringify(specimen.locus.cut());
+    await specimen.application.dispose();
+
+    const application = digest(applicationBytes), receiver = load_installed_hosted_generation().id;
+    const execution = {plan: digest(plan), asset: digest(asset)};
+    const evidence = JSON.stringify({format: 1, receiver, application, path: "/", document, events: "authorized",
+      execution, ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
+    const release = encode_hosted_release(receiver, [{name: "standing-parts", entry: "application.mjs", digest: application,
+      routes: [{path: "/", document, events: "authorized", evidence: digest(evidence), execution}]}]);
+    const manifest = join(directory, "release.json");
+    await Promise.all([
+      writeFile(join(directory, "application.mjs"), applicationBytes),
+      writeFile(join(directory, execution.plan + ".json"), plan),
+      writeFile(join(directory, digest(evidence) + ".json"), evidence),
+      writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset),
+      writeFile(manifest, release),
+    ]);
+    host = await start_node_hosted_release(manifest, digest(release), {port: 0});
+    const url = host.httpUrl;
+    const ignition = async headers => {
+      const response = await fetch(url, {headers});
+      assert.equal(response.status, 200);
+      const html = await response.text();
+      assert.equal(html.includes("private first"), false);
+      const carrier = html.match(/data-hson-ignition="([^"]+)"/);
+      assert.ok(carrier);
+      return JSON.parse(Buffer.from(carrier[1], "base64url")).grant;
+    };
+    const denied = await ignition({});
+    assert.equal(denied.standingExecution, undefined);
+    assert.equal(denied.partExecution, undefined);
+    const allowed = await ignition({"x-writer": "writer"});
+    assert.equal(allowed.standingExecution, execution.plan);
+    assert.equal(allowed.partExecution.length, 4);
+
+    async function mutation(path, body) {
+      const response = await fetch(url + path, {method: "POST", body: JSON.stringify(body)});
+      assert.equal(response.status, 200);
+      return (await response.json()).rev;
+    }
+    await withChrome(async browser => {
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": "guest"}});
+      await browser.command("Page.enable");
+      await browser.command("Page.navigate", {url});
+      await browser.until('globalThis.__p14?.phase === "ready"', "guest fallback ready");
+      assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
+      assert.equal(await browser.evaluate("globalThis.partJobs?.length ?? 0"), 0);
+    });
+    await withChrome(async browser => {
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": "writer"}});
+      await browser.command("Page.enable");
+      await browser.command("Page.navigate", {url});
+      await browser.until('globalThis.__p14?.phase === "ready" && globalThis.partJobs?.length === 2', "automatic occurrence starts");
+      assert.deepEqual(await browser.evaluate("partJobs.map(job => job.input)"), ["private first", "private second"]);
+      assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
+      await browser.evaluate('globalThis.rows = [...document.querySelectorAll("article")]; globalThis.peers = rows.map(row => row.firstElementChild)');
+      const moved = await mutation("/move");
+      await browser.until(`__p14.realizedRev === ${moved} && document.querySelector("article") === rows[1]`, "verified native move");
+      assert.equal(await browser.evaluate("partJobs.length"), 2);
+      await browser.evaluate('partJobs[1].finish("second result")');
+      await browser.until('peers[1].textContent === "second result" && rows[1].lastElementChild.textContent === "[second result]"',
+        "accepted outward send and dependent lexical result");
+      assert.deepEqual(await browser.evaluate(output), [["second result", "[second result]"], fallback]);
+
+      const revised = await mutation("/policy", "revised ");
+      await browser.until(`__p14.realizedRev === ${revised} && partJobs.length === 4`, "accepted input refreshes each occurrence");
+      assert.deepEqual(await browser.evaluate("partJobs.slice(2).map(job => job.input)"), ["revised private first", "revised private second"]);
+      await browser.evaluate('partJobs[0].finish("superseded result"); partJobs[3].fail()');
+      await browser.until('peers[1].textContent === "waiting" && rows[1].lastElementChild.textContent === "pending"',
+        "failed replacement withdraws both result and dependent consequence");
+      assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
+      await mutation("/policy", 17);
+      await mutation("/policy", "");
+      await browser.until('partJobs.length === 6', "valid input qualifies new work after withdrawal");
+      await browser.evaluate('partJobs[5].finish("current result")');
+      await browser.until('peers[1].textContent === "current result"', "qualified recovery through same native peer");
+      const replaced = await mutation("/replace");
+      await browser.until(`__p14.realizedRev === ${replaced} && !rows[0].isConnected`, "equal replacement retires original occurrence");
+      await browser.evaluate('partJobs[2].finish("superseded result"); partJobs[4].finish("displaced result")');
+      assert.deepEqual(await browser.evaluate("partFinishes"), ["second result", "current result"]);
+      assert.deepEqual(await browser.evaluate(output), [["current result", "[current result]"], fallback]);
+      assert.ok(await browser.evaluate("peers[1].isConnected && rows[1].firstElementChild === peers[1]"));
+    });
+    await withChrome(async browser => {
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": "writer"}});
+      await browser.command("Page.enable");
+      await browser.command("Page.navigate", {url});
+      await browser.until('globalThis.__p14?.phase === "ready" && globalThis.partJobs?.length === 1', "fresh moved occurrence lifetime");
+      assert.deepEqual(await browser.evaluate("partJobs.map(job => job.input)"), ["private second"]);
+    });
+    await host.dispose();
+    host = undefined;
+
+    await writeFile(join(directory, "saved-cut.json"), movedCut);
+    host = await restartedRelease(manifest, digest(release));
+    await withChrome(async browser => {
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": "writer"}});
+      await browser.command("Page.enable");
+      await browser.command("Page.navigate", {url: host.httpUrl});
+      await browser.until('globalThis.__p14?.phase === "ready" && globalThis.partJobs?.length === 2', "trusted restart requalifies moved occurrences");
+      await browser.evaluate('partJobs[0].finish("restored first"); partJobs[1].finish("restored second")');
+      await browser.until('document.querySelectorAll("output")[0].textContent === "restored second"', "restored report targets moved peer");
+      await browser.until('document.querySelectorAll("output")[1].textContent === "restored first"', "restored report preserves authored custody");
+    });
+  } finally {
+    await host?.dispose();
+    await specimen.application.dispose();
+    await rm(directory, {recursive: true, force: true});
+  }
+});

@@ -1,3 +1,4 @@
+import { qualifyBrowserPartExecutions, type BrowserPartExecution, type BrowserPartOperand } from "./browser-part-execution.js";
 import { check_data_construction, construct_data } from "./data-construction.js";
 import { HSON_MAX_NESTING } from "../core/constants.js";
 import { assert_valid_hson_data_name, is_hson_identifier } from "../core/hson-name.js";
@@ -40,6 +41,7 @@ export type BrowserExecutableGraph = Readonly<{
   sites: readonly Site[];
   copies: readonly Copy[];
   returns?: readonly BrowserOccurrenceReturn[];
+  parts?: readonly BrowserPartExecution[];
   edit?: BrowserGraphEdit;
 }>;
 
@@ -173,9 +175,10 @@ function link(graph: BrowserExecutableGraph, localSlot: number) {
 }
 
 export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, program: BrowserMaintainedProgram): void {
-  check(object(graph, ["library", "libraries", "sites", "copies", ...(graph?.edit === undefined ? [] : ["edit"]), ...(graph?.returns === undefined ? [] : ["returns"])])
+  check(object(graph, ["library", "libraries", "sites", "copies", ...(graph?.edit === undefined ? [] : ["edit"]), ...(graph?.returns === undefined ? [] : ["returns"]),
+    ...(graph?.parts === undefined ? [] : ["parts"])])
     && is_hson_identifier(graph.library) && boundedArray(graph.libraries, 32)
-    && boundedArray(graph.sites, 64) && (graph.sites.length > 0 || graph.returns?.length) && boundedArray(graph.copies, 192) && program[4]);
+    && boundedArray(graph.sites, 64) && (graph.sites.length > 0 || graph.returns?.length || graph.parts?.length) && boundedArray(graph.copies, 192) && program[4]);
   const localSlot = program[0].length;
   let material = 0;
   let members = 0;
@@ -214,6 +217,7 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
     return undefined;
   }
 
+  if (graph.parts !== undefined) qualifyBrowserPartExecutions(graph.parts, qualifySignature, qualifyOperand);
   for (const library of graph.libraries) {
     check(object(library, ["name", "members", "initial"]) && is_hson_identifier(library.name)
       && typeof library.initial === "string" && library.initial.length <= 262144
@@ -244,9 +248,10 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
     if (copy.fallback !== undefined) qualifyOperand(copy.fallback);
   }
   check(material <= 262144 && members <= 1024);
-  const {libraries, fields} = link(graph, localSlot);
+  const {libraries, fields, dependencies: linkedDependencies} = link(graph, localSlot);
   const destinations = new Set<string>(), bindings = new Set<string>();
   const documentRoles: MaintainedRole[] = [];
+  for (const site of graph.parts ?? []) for (const operand of partSources(site.operands)) linkedDependencies(operand);
   function qualifyRole(role: MaintainedRole) {
     check(Array.isArray(role) && role.length === 3 && Array.isArray(role[0]) && role[0].length <= 64
       && role[0].every(index => Number.isSafeInteger(index) && index >= 0)
@@ -330,6 +335,11 @@ type Accepted = Readonly<{ value?: OrderedProjectedValue; provenance: readonly o
 type Projected = OrderedProjectedValue | undefined | typeof invalidBrowserQueryValue;
 const absent: Selection = { producers: [] };
 
+function partSources(operands: readonly BrowserPartOperand[]): readonly Operand[] {
+  return operands.flatMap(operand => operand[0] === "source" ? [operand[1]]
+    : operand[0] === "construct" ? partSources(operand[2].map(([, nested]) => nested)) : []);
+}
+
 /** Resolve ordered visitor Data and the provenance of the selected OR branches. */
 export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: number) {
   const { libraries, fields, order, producers, dependencies, resolvePath } = link(graph, localSlot);
@@ -373,6 +383,7 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
     if ("from" in field && field.fallback !== undefined) alternatives.set(field, {});
     for (const operand of [...("from" in field ? [] : field.operands), field.fallback]) prepare(operand);
   }
+  for (const site of graph.parts ?? []) for (const operand of partSources(site.operands)) prepare(operand);
   return {
     producers(operand: Operand) {
       return [...new Set(dependencies(operand).flatMap(field => producers.get(field)!))];

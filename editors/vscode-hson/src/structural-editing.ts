@@ -17,7 +17,7 @@ import { parse_authored_document_library } from "../../../src/api/livemap/livema
 import type { Tokens } from "../../../src/api/transform/token.types.js";
 import { create_hson_source_program, discover_hson_tagged_templates, type HsonAuthoringKind } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { compile_hson_schema_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
-import { executableDataApplications, executableDataSources } from "./executable-data-source.js";
+import { executableDataApplications, executableDataSources, executablePartApplications } from "./executable-data-source.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 import type { StandaloneAuthoringMode } from './authoring-mode.js';
 import { cachedRawRegions } from './raw-regions.js';
@@ -40,6 +40,7 @@ export type StructuralRegion = Readonly<{
   closedTemplate?: boolean;
   openSubstitution?: boolean;
   executableData?: readonly ExecutableApplicationTokens[];
+  executablePart?: readonly ExecutableApplicationTokens[];
 }>;
 export type StructuralDocumentEvidence = Readonly<{
   fileName: string;
@@ -154,6 +155,8 @@ function discoverStructuralRegions(
     substitutionRanges?: readonly StructuralRange[];
   }>, closed?: boolean, openSubstitution?: boolean): void => {
     const { bodyRange } = source;
+    const partApplications = source.authoringKind === "part" && (source.substitutionRanges?.length ?? 0) !== 0
+      ? [] : source.authoringKind === "part" ? executablePartApplications(text.slice(bodyRange.start, bodyRange.end)) : [];
     const authoringKind = source.authoringKind === "part" ? "document" : source.authoringKind;
     const hostStart = authoringKind === "event" ? source.tagRange.start : source.templateRange.start;
     const hostIndentation = /^[ \t]*/.exec(text.slice(lineStart(text, hostStart)))?.[0] ?? "";
@@ -170,6 +173,7 @@ function discoverStructuralRegions(
       ...(authoringKind === "event" ? { event: Object.freeze({ rootStart, hostIndentation }) } : { authoringKind }),
       ...(closed === undefined ? {} : { closedTemplate: closed, openSubstitution }),
       bodyRange,
+      ...(partApplications.length === 0 ? {} : {executablePart: partApplications}),
       protectedRanges: Object.freeze(source.substitutionRanges ?? []),
       baseIndentation: authoringKind === "event" ? rootIndentation
         : editing ? baseIndentation : leadingWhitespaceAt(text, bodyRange.end),
@@ -1307,6 +1311,9 @@ export function structural_formatting_edits(
       edits.push(...executableIndentationEdits(text, region.bodyRange.start, region.executableData, requestedRange));
       continue;
     }
+    if (region.executablePart?.length) {
+      edits.push(...executableIndentationEdits(text, region.bodyRange.start, region.executablePart, requestedRange));
+    }
     if (region.event) {
       edits.push(...eventIndentationEdits(text, region, options, requestedRange));
       continue;
@@ -1485,8 +1492,9 @@ export function structural_newline_plan_from_evidence(
   if (region === undefined) return undefined;
   const { text } = evidence;
   if (text.startsWith("?{", offset - 2) || text[offset - 1] === "(") {
-    const baseOffset = region.executableData === undefined ? 0 : region.bodyRange.start;
-    const applications = region.executableData
+    const embedded = region.executableData ?? region.executablePart;
+    const baseOffset = embedded === undefined ? 0 : region.bodyRange.start;
+    const applications = embedded
       ?? (evidence.languageId === "hson" && !region.authoredDocument ? executableDataApplications(text) : []);
     for (const application of applications) {
       const afterApplicationOpen = baseOffset + application.start + 2 === offset;

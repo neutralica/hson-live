@@ -19,7 +19,8 @@ export function position(grant,opening,profile="compact"){
   return digest(["P14C/binding/1",grant.logicalMapId,grant.incarnationId,grant.registryDigest,grant.projectionDigest,
     grant.document,grant.schemaDigest,grant.disclose,grant.allowed??null,grant.mixed??false,opening.id,opening.sequence,profile,
     ...(grant.standingExecution === undefined ? [] : [grant.standingExecution]),
-    ...(grant.documentRoles === undefined ? [] : [grant.documentRoles])]);
+    ...(grant.documentRoles === undefined ? [] : [grant.documentRoles]),
+    ...(grant.partExecution === undefined ? [] : [["partExecution", grant.partExecution]])]);
 }
 export function parseFrame(text,maxBytes){
   check(typeof text==="string" && text.length<=maxBytes && byteLength(text)<=maxBytes,"transport byte budget");

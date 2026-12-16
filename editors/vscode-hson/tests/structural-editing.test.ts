@@ -1401,3 +1401,21 @@ check("embedded receiving Enter requires a literal under the admitted constructo
     assert.equal(evidence(unowned).regions.some(region => region.executableData !== undefined), false);
   }
 });
+
+check("Part-local executables use the same checked application indentation", () => {
+  const text = [
+    'import { Hson } from "hson-live/hson";',
+    'const part = Hson.part`<p hson:part str:label=%{title} str:status=?{local:FORMAT(',
+    ' ^{label}',
+    ' ) OR "waiting"',
+    ' } "^{status}"/>`;',
+  ].join("\r\n");
+  const file = "/workspace/standing.ts";
+  const options = {insertSpaces: true, tabSize: 2};
+  const evidence = structural_editing_evidence(file, "typescript", text);
+  assert.equal(evidence.regions[0]?.executablePart?.length, 1);
+  assert.deepEqual(structural_newline_plan_from_evidence(evidence, text.indexOf("FORMAT(") + 7, options, "\r\n"),
+    {beforeCursor: "\r\n    ", afterCursor: ""});
+  const formatted = applyEdits(text, structural_formatting_edits(file, "typescript", text, options));
+  assert.match(formatted, /\r\n    \^\{label\}\r\n  \) OR "waiting"/u);
+});
