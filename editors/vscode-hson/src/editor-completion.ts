@@ -55,7 +55,7 @@ export class HsonEditorCompletionCache {
     const site = [...cached.discovery.interpolated, ...cached.discovery.sources, ...cached.discovery.incompleteEvents, ...cached.discovery.incompleteSchemas, ...cached.discovery.incompleteQueries]
       .filter(source => offset >= source.bodyRange.start && offset <= source.bodyRange.end)
       .sort((a, b) => a.bodyRange.end - a.bodyRange.start - (b.bodyRange.end - b.bodyRange.start))[0];
-    if (site === undefined || site.authoringKind === "event" || site.authoringKind === "document") {
+    if (site === undefined || site.authoringKind === "event" || site.authoringKind === "document" || site.authoringKind === "part") {
       if (this.partFacts?.program !== cached.program) this.partFacts = { program: cached.program, facts: this.collectPartFacts(cached.program) };
     }
     if (site === undefined) {
@@ -151,8 +151,9 @@ export class HsonEditorCompletionCache {
     }
     const schema = site.authoringKind === "data" ? this.resolveSchema(cached, site.tagRange.start) : undefined;
     if (schema === null) return [];
-    const result = query_hson_editor_context({ mode: site.authoringKind, source, cursor, slots, schema,
-      ...(site.authoringKind !== "document" || this.partFacts === undefined ? {} : { parts: { facts: this.partFacts.facts, file: fileName, offset } }) });
+    const mode = site.authoringKind === "part" ? "document" : site.authoringKind;
+    const result = query_hson_editor_context({ mode, source, cursor, slots, schema,
+      ...(mode !== "document" || this.partFacts === undefined ? {} : { parts: { facts: this.partFacts.facts, file: fileName, offset } }) });
     const range = result.checkpoint?.range === undefined ? undefined : map(result.checkpoint.range);
     return range === undefined ? [] : result.candidates.map(candidate => ({ candidate, range }));
   }

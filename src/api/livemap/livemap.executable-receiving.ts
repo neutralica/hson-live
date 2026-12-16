@@ -95,8 +95,11 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
       for (const [key, copy] of copies?.destinations.get(identity) ?? []) {
         if ((path.length && name !== key) || seenCopies.has(copy)) continue;
         seenCopies.add(copy);
-        if (copy.source.kind === "query") query(copy.source.name);
-        else data(copy.source.identity, copy.reference.path);
+        for (const operand of copy.operands) {
+          if (!("source" in operand) || operand.retired) continue;
+          if (operand.source.kind === "query") query(operand.source.name);
+          else data(operand.source.identity, operand.reference.path);
+        }
       }
     }
     if (reference.member !== undefined) {

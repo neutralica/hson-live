@@ -1,5 +1,6 @@
 import * as messages from "./diagnostic-messages.js";
 import { admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
+import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
 import { HSON_TAGGED_TEMPLATE_REQUIRED } from "../../../src/api/transform/hson-admission.js";
 import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { reject_portable_quid_tokens } from "../../../src/api/transform/parsers/parse-hson-source.js";
@@ -27,7 +28,7 @@ function diagnostic(error: unknown, literal: Literal, fallback: HostSourceRange,
     return start === undefined || end === undefined ? undefined : { start, end };
   });
   const primary = details?.source && map(details.source.index);
-  const valueEnd = kind === "event" ? details?.related?.find(item => item.role === "value-end")?.source.index : undefined;
+  const valueEnd = (kind === "event" || kind === "part") ? details?.related?.find(item => item.role === "value-end")?.source.index : undefined;
   const end = valueEnd === undefined ? undefined : literal.boundaries[valueEnd];
   const span = primary && end !== undefined && end >= primary.end ? { start: primary.start, end } : undefined;
   return {
@@ -44,7 +45,7 @@ function diagnostic(error: unknown, literal: Literal, fallback: HostSourceRange,
 export function diagnose_hson_tag(source: HsonTaggedTemplateSource): readonly DocumentDiagnosticSpec[] {
   // Reuse D5's raw-template newline/UTF-16 correspondence, with zero holes.
   const literal = hson_tagged_literal(source);
-  const escapeRanges = source.authoringKind === "event" || source.authoringKind === "schema" || source.authoringKind === "query" ? hson_tagged_escape_ranges(source) : [];
+  const escapeRanges = source.authoringKind === "event" || source.authoringKind === "schema" || source.authoringKind === "query" || source.authoringKind === "part" ? hson_tagged_escape_ranges(source) : [];
   try {
     if (source.authoringKind === "event") {
       parse_hson_event_tagged_source(source, literal.raw, escapeRanges);
@@ -86,7 +87,7 @@ const prefixFailures = new Set(["HSON_NUMBER_LEADING_PLUS", "HSON_NUMBER_LEADING
   "HSON_STRING_CONTROL_UNESCAPED", "HSON_NAME_CONTROL_UNESCAPED", "HSON_NAME_LEGACY_BACKTICK", "HSON_UNSUPPORTED_WHITESPACE"]);
 // These declarations are wholly owned by literal source, even around unknown
 // content slots. They must not disappear through the conservative prefix filter.
-const declarationFailures = new Set(["HSON_LIBRARY_QUAD_INVALID", "HSON_LIBRARY_QUAD_DUPLICATE",
+const declarationFailures = new Set(["HSON_EVENT_DECLARATION_INVALID", "HSON_EVENT_REFERENCE_INVALID", "HSON_LIBRARY_QUAD_INVALID", "HSON_LIBRARY_QUAD_DUPLICATE",
   "HSON_LIBRARY_QUAD_INELIGIBLE", "HSON_ELEMENT_QUID_INVALID", "HSON_ELEMENT_HEADER_AFTER_CONTENT",
   "PORTABLE_RUNTIME_QUID_FORBIDDEN", "HSON_PART_DECLARATION_INVALID"]);
 
@@ -135,7 +136,9 @@ export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, l
   if (preview.slots.length !== 0 || literalQuadsOnly) {
     try {
       const substitutions = site.expressions.map(() => "x");
-      const tokens = source.authoringKind === "document"
+      const tokens = source.authoringKind === "part"
+        ? tokenize_authored_part(preview.source, collector, { slots: preview.slots, substitutions }).tokens
+        : source.authoringKind === "document"
         ? tokenize_authored_document_library(preview.source, collector, { slots: preview.slots, substitutions })
         : tokenize_hson(preview.source, 0, undefined, preview.slots, source.authoringKind, substitutions, source.authoringKind);
       reject_portable_quid_tokens(tokens);
@@ -166,7 +169,8 @@ export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, l
   }
   if (literalQuadsOnly) return quadDiagnostics;
   try {
-    if (source.authoringKind === "document") tokenize_authored_document_library(literal.raw);
+    if (source.authoringKind === "part") tokenize_authored_part(literal.raw);
+    else if (source.authoringKind === "document") tokenize_authored_document_library(literal.raw);
     else tokenize_hson(literal.raw);
   } catch (error) {
     const details = read_transform_error_details(error);

@@ -258,7 +258,7 @@ export function completed_hson_element_ranges(source: string, slots: readonly Hs
   return ranges;
 }
 
-type InlinePartEvent = (name: string, source: string, at: Position) => void;
+type InlinePartEvent = (name: string, source: string, at: Position, open: Position) => void;
 
 /** Explicit authored document-Library context; ordinary scanners retain their grammar. @internal */
 export function tokenize_authored_document_library(hson: string, collector?: HsonSourceLexicalCollector,
@@ -1284,7 +1284,8 @@ class HsonScanner {
           this.tokens.push(...application.fallback.tokens);
           this.emit(CREATE_END_TOKEN(CLOSE_KIND.obj, this.previousPosition()));
         }
-      } else if (depth === 0 && this.authoredApplication !== undefined && this.startsWith("?{")) {
+      } else if (depth === 0 && this.maintainedDataSlot !== undefined && this.startsWith("?{")
+        && (this.authoredApplication !== undefined || reference === undefined)) {
         const head = scan_maintained_reference_head(this.source, this.index);
         if (head === undefined) this.fail("Invalid maintained Data reference.", this.position());
         while (this.index < head.end) this.consume();
@@ -2125,7 +2126,7 @@ class HsonScanner {
       const slot = this.templateSlots[this.nextSlot]?.offset;
       if (slot !== undefined && slot < end) this.fail("Inline Part Events require literal source.", open, "HSON_EVENT_DECLARATION_INVALID");
       while (this.index < end) this.consume();
-      this.readInlinePartEvent(name.slice("event:".length), this.source.slice(open.index + 1, end - 1), start);
+      this.readInlinePartEvent(name.slice("event:".length), this.source.slice(open.index + 1, end - 1), start, open);
       const attr = { name, start, end: this.previousPosition() };
       this.collector?.recordAttribute(attr, { coverage: { start: start.index, end },
         name: { start: start.index, end: start.index + name.length }, value: { start: open.index, end } });

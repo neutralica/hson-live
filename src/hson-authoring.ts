@@ -20,9 +20,8 @@ import { is_transform_error } from "./core/errors.js";
 import { is_Node } from "./core/node-guards.js";
 import { admit_authored_hson_schema, HsonSchema } from "./api/schema/hson-schema.js";
 import { parse_authored_query } from "./internal/authored-queries.js";
-import { assert_hson_identifier_name } from "./core/hson-name.js";
 import { analyze_part_definition, validate_part_definition_flags } from "./internal/part-definition.js";
-import { type PartEvent } from "./internal/part-events.js";
+import { tokenize_authored_part } from "./internal/authored-part-source.js";
 import { parse_authored_event } from "./internal/authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "./internal/hson-declarative.js";
 export { ANY_DATA, ANY_DOCUMENT } from "./api/schema/hson-schema.js";
@@ -172,22 +171,12 @@ function document_tag(strings: TemplateStringsArray, ...substitutions: readonly 
 }
 
 /** Capture a complete Part and lower its named inline Events in authored order. */
-function part_tag(strings: TemplateStringsArray, ...substitutions: readonly DocumentSubstitution[]) {
+function part_tag(strings: TemplateStringsArray, ...substitutions: readonly DocumentSubstitution[]):
+  Readonly<{document: HsonAuthored; events?: Readonly<Record<string, HsonEventSource>>}> {
   const template = reconstruct_hson_interpolated_template(strings, substitutions);
   const quads = new Map<HsonNode, string>();
-  const events = new Map<string, HsonEventSource>();
-  const parsed = new Map<string, PartEvent>();
-  const tokens = tokenize_authored_document_library(template.source, undefined,
-    template.slots.length ? { slots: template.slots, substitutions } : undefined, (name, source, at) => {
-      if (events.has(name)) {
-        _throw_transform_err(`Invalid or duplicate inline Part Event ${JSON.stringify(name)}.`, "Hson.part", undefined, undefined,
-          { code: "HSON_EVENT_DECLARATION_INVALID", stage: "source-admission",
-            source: {index: at.index, line: at.line, column: at.col} });
-      }
-      assert_hson_identifier_name(name, "Part");
-      parsed.set(name, parse_authored_event(source, "Hson.part inline Event"));
-      events.set(name, source as HsonEventSource);
-    });
+  const { tokens, events, parsed } = tokenize_authored_part(template.source, undefined,
+    template.slots.length ? { slots: template.slots, substitutions } : undefined);
   const values = interpolation_values(template.source, tokens, substitutions, "document", quads);
   const root = assemble_authored_document(tokens, values, quads);
   if (root.$_content.length !== 1) throw new TypeError("Hson.part requires one governed element.");

@@ -28,6 +28,34 @@ async function run(): Promise<void> {
   const check = (name: string, body: () => void) => { body(); console.log(`ok ${++checks} - ${name}`); };
   const source = (body: string, imported = "Hson", tag = "Hson", pkg = "hson-live/hson") => `import { ${imported} } from "${pkg}";\nconst source = ${tag}.canonical\`${body}\`;`;
   const tokens = (text: string, fileName = "/workspace/baseline.ts") => hson_highlights(grammar, fileName, text);
+  check("complete Part diagnostics use the runtime inline Event grammar and host ranges", () => {
+    const prefix = 'import { Hson as Alias } from "hson-live";\r\nconst component = Alias.part`';
+    const part = '<button hson:part str:label=%{label}\r\n event:go={<hson:event on:click :label:str=^{label} :x:num=^{click.clientX} {local:GO}>} "^{label}"/>';
+    const issues = (text: string) => produce_document_diagnostics({ fileName: "/workspace/complete.ts", languageId: "typescript", text });
+    assert.deepEqual(issues(prefix + part + "`;"), []);
+    const invalid = prefix + part.replace("click.clientX", "click.noSuchField") + "`;";
+    const [diagnostic] = issues(invalid);
+    assert.equal(diagnostic?.code, "HSON_EVENT_REFERENCE_INVALID");
+    assert.equal(invalid.slice(diagnostic?.range.start, diagnostic?.range.end), "^{click.noSuchField}");
+    const duplicate = prefix + '<main hson:part <button event:go={<hson:event on:click {local:GO}>}/><button event:go={<hson:event on:click {local:GO}>}/>/>\`;';
+    const [repeated] = issues(duplicate);
+    assert.equal(repeated?.code, "HSON_EVENT_DECLARATION_INVALID");
+    assert.equal(repeated?.range.start, duplicate.lastIndexOf("event:go"));
+    assert.deepEqual(issues(invalid.replace('"hson-live"', '"other"')), []);
+    assert.match(issues(prefix + '<button/>\`;')[0]?.message ?? "", /definition root/i);
+  });
+  check("owned receiving Data reports executable syntax while quoted Data stays inert", () => {
+    const prefix = 'import { hsonLiveMap } from "hson-live";\nconst map = hsonLiveMap.create({ stats: { hson: `';
+    const suffix = '` }});';
+    const issues = (text: string) => produce_document_diagnostics({ fileName: "/workspace/receiving.ts", languageId: "typescript", text });
+    assert.deepEqual(issues(prefix + '<count ?{local:COUNT(?{draft «text»}) OR 0}>' + suffix), []);
+    const malformed = prefix + '<count ?{local:COUNT(?{draft «text»}) OR}>' + suffix;
+    const [issue] = issues(malformed);
+    assert.equal(issue?.code, "HSON_EXECUTABLE_APPLICATION_INVALID");
+    assert.ok(issue && issue.range.start >= malformed.lastIndexOf("OR"));
+    assert.deepEqual(issues(malformed.replace('"hson-live"', '"other"')), []);
+    assert.deepEqual(issues(prefix + '<count "?{local:COUNT() OR}">' + suffix), []);
+  });
   check("genuine embedded Events use scanner roles and leave host substitutions to TypeScript", () => {
     const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
     const prefix = 'import { Hson as E } from "hson-live/hson";\r\nconst source=E.event`';

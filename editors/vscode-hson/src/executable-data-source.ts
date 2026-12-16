@@ -1,16 +1,22 @@
 import ts from "typescript";
+import {read_transform_error_details, type TransformErrorDetails} from "../../../src/core/errors.js";
 import { tokenize_authored_data_library, type ExecutableApplicationTokens } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { read_supported_hson_import_symbols } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 
-export function executableDataApplications(source: string): readonly ExecutableApplicationTokens[] {
-  if (!source.includes("?{")) return [];
+function readExecutableData(source: string) {
   const applications: ExecutableApplicationTokens[] = [];
   try {
     tokenize_authored_data_library(source, () => {}, undefined, (_key, call) => applications.push(call));
-  } catch {
-    return [];
+    return {applications};
+  } catch (error) {
+    const details = read_transform_error_details(error);
+    const issue = details !== undefined && error instanceof Error ? {details, message: error.message} : undefined;
+    return {applications: [], issue};
   }
-  return applications;
+}
+
+export function executableDataApplications(source: string): readonly ExecutableApplicationTokens[] {
+  return source.includes("?{") ? readExecutableData(source).applications : [];
 }
 
 /** Keep host offsets exact. Strings with cooked escapes and interpolated
@@ -27,6 +33,7 @@ export function executableDataSources(program: ts.Program, fileName: string) {
     start: number;
     end: number;
     applications: readonly ExecutableApplicationTokens[];
+    issue?: Readonly<{details: TransformErrorDetails; message: string}>;
   }>> = [];
 
   function inspect(node: ts.Node): void {
@@ -50,8 +57,9 @@ export function executableDataSources(program: ts.Program, fileName: string) {
         if (diagnostics.some(({ start: at, length }) => at === undefined || at < end && at + (length ?? 0) >= start)) continue;
         const body = file.text.slice(start, end);
         if (body.replace(/\r\n?/g, "\n") !== literal.text) continue;
-        const applications = executableDataApplications(body);
-        if (applications.length !== 0) sources.push({ start, end, applications });
+        if (!body.includes("?{") || !body.includes("local:")) continue;
+        const {applications, issue} = readExecutableData(body);
+        if (applications.length !== 0 || issue !== undefined) sources.push({start, end, applications, issue});
       }
     }
   }

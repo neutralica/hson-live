@@ -1,5 +1,5 @@
 import { canonical_hson_graph_equal } from "../../../core/canonical-hson-equal.js";
-import { browserDocumentResult, documentRoleChild, qualifyPresentation } from "../../livemap/closed/browser-document-operand.js";
+import { browserDocumentResult, browserDocumentSnapshot, documentRoleChild, qualifyPresentation } from "../../livemap/closed/browser-document-operand.js";
 import { prepareBrowserGraph } from "../../../internal/browser-executable-graph.js";
 import { ordered_projected_value_at, ordered_projected_value_set } from "../../../core/ordered-projected-value-mutation.js";
 import { hson_data_from_value } from "../../data/hson-data.js";
@@ -50,10 +50,9 @@ export function browserMaintained(program, metrics, selections, graph) {
   const selectedRoles = selections?.length ? new Set(
     [...evaluator.projectedSources(selections.map(([, index]) => index))].map(index => sources[index][0])) : undefined;
   const retired = new Set();
-  const documentEpochs = new Map(documents.flatMap(site => [site.document.target, ...(site.document.input === undefined ? [] : [site.document.input.role])])
-    .map(role => [role, {}]));
-  const roles = sources.map(([site]) => site).concat(uses.map(([site]) => site),
-    documents.flatMap(site => [site.document.target, ...(site.document.input === undefined ? [] : [site.document.input.role])]));
+  const documentRoles = new Map(documents.flatMap(site => [site.document.target, ...(site.document.input === undefined ? [] : [site.document.input.role])])
+    .map(role => [role, {path: role[0], epoch: {}}]));
+  const roles = sources.map(([site]) => site).concat(uses.map(([site]) => site));
   Object.assign(metrics, {localDataMs: 0, localQueryMs: 0, localQueryReuses: 0, localInvalidationMs: 0, localCompositionMs: 0, localPublicationMs: 0});
   const measured = (key, run) => {
     const start = performance.now();
@@ -74,19 +73,27 @@ export function browserMaintained(program, metrics, selections, graph) {
     });
   }
 
+  function documentPosition(state, role) {
+    const live = documentRoles.get(role);
+    if (live.path === undefined) return;
+    const located = [live.path, role[1], role[2]];
+    const child = documentRoleChild(state.doc.root, located);
+    if (child === undefined) return;
+    const path = [...live.path, 0, 0];
+    const overlaps = other => path.every((part, index) => part === other[index]);
+    if (state.events.records.some(({spec}) => spec.subject.kind !== "document" && overlaps(spec.subject.path))
+      || (state.doc.scopes?.subjects ?? state.doc.subjects).some(subject => overlaps(subject.path))
+      || state.doc.scopes?.document.some(binding => overlaps(binding.path))
+      || state.doc.scopes?.occurrences.some(occurrence => overlaps(occurrence.root) || occurrence.bindings.some(binding => overlaps(binding.path)))) return;
+    return {located, child, path, epoch: live.epoch};
+  }
+
   function documentDestination(state, site) {
-    const role = site.document.target;
-    const child = !retired.has(role) && documentRoleChild(state.doc.root, role);
-    if (!child) return;
-    try { qualifyPresentation(child); }
+    const position = documentPosition(state, site.document.target);
+    if (position === undefined) return;
+    try { qualifyPresentation(position.child); }
     catch { return; }
-    const path = [...role[0], 0, 0];
-    const inside = other => path.every((part, index) => part === other[index]);
-    if (state.events.records.some(({spec}) => spec.subject.kind !== "document" && inside(spec.subject.path))
-      || (state.doc.scopes?.subjects ?? state.doc.subjects).some(subject => inside(subject.path))
-      || state.doc.scopes?.document.some(binding => inside(binding.path))
-      || state.doc.scopes?.occurrences.some(occurrence => inside(occurrence.root) || occurrence.bindings.some(binding => inside(binding.path)))) return;
-    return child;
+    return position;
   }
 
   function compose(state, sample, authoritative = false, withdrawal = false, material) {
@@ -121,13 +128,12 @@ export function browserMaintained(program, metrics, selections, graph) {
       for (const site of documents) {
         const value = material?.accepted.get(site)?.value;
         if (value === undefined) continue;
-        const role = site.document.target;
-        const child = documentDestination(state, site);
-        const path = [...role[0], 0, 0];
-        if (!child) {
+        const destination = documentDestination(state, site);
+        if (destination === undefined) {
           if (authoritative) continue;
           throw new Error("Executable Document destination is unavailable.");
         }
+        const {child, path} = destination;
         const replacement = browserDocumentResult(value);
         if (!canonical_hson_graph_equal(child, replacement)) {
           const op = {domain: "graph", op: "replace-content", target: {kind: "path", path: path.slice(0, -1)}, index: 0, replacement};
@@ -179,9 +185,13 @@ export function browserMaintained(program, metrics, selections, graph) {
 
   return {
     producers: linked?.producers,
-    documentInputAvailable: role => !retired.has(role),
-    documentEpoch: role => documentEpochs.get(role),
     documentDestination,
+    documentSnapshot(state, role) {
+      const position = documentPosition(state, role);
+      if (position === undefined) return;
+      const value = browserDocumentSnapshot(state.doc.root, position.located);
+      return value === undefined ? undefined : {value, epoch: position.epoch};
+    },
     discard(sites) {
       for (const site of sites) {
         const previous = accepted.get(site);
@@ -222,18 +232,21 @@ export function browserMaintained(program, metrics, selections, graph) {
       measured("localInvalidationMs", () => {
         if (cut) {
           retired.clear();
-          for (const role of documentEpochs.keys()) documentEpochs.set(role, {});
+          for (const [role, live] of documentRoles) {
+            live.path = role[0];
+            live.epoch = {};
+          }
           return;
         }
-        for (const role of documentEpochs.keys()) {
-          const origin = [...role[0], 0, 0];
-          let path = origin;
+        for (const live of documentRoles.values()) {
           for (const step of steps ?? []) {
-            path = step.mapPath(path);
-            if (path === undefined) break;
-          }
-          if (path === undefined || path.length !== origin.length || path.some((part, index) => part !== origin[index])) {
-            documentEpochs.set(role, {});
+            if (live.path === undefined) break;
+            const child = step.mapPath([...live.path, 0, 0]);
+            live.path = step.mapPath(live.path, false, false);
+            if (live.path === undefined || child === undefined || child.length !== live.path.length + 2
+              || child.at(-2) !== 0 || child.at(-1) !== 0 || !live.path.every((part, index) => child[index] === part)) {
+              live.epoch = {};
+            }
           }
         }
         for (const site of roles) {

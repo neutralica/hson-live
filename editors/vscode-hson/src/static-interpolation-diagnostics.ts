@@ -36,7 +36,8 @@ export function static_interpolation_diagnostics(fileName: string, text: string,
       source += literal.raw;
       if (index < site.expressions.length) slots.push({ offset: source.length, substitution: index });
     });
-    const roles = query_hson_editor_context({ mode: authoringKind, source, slots }).interpolationRoles;
+    const mode = authoringKind === "part" ? "document" : authoringKind;
+    const roles = query_hson_editor_context({ mode, source, slots }).interpolationRoles;
     roles.forEach((role, index) => {
       const range = template.expressionRanges[index];
       if (range === undefined) return;
@@ -46,7 +47,7 @@ export function static_interpolation_diagnostics(fileName: string, text: string,
         diagnostic.range.start < substitution.end && diagnostic.range.end > substitution.start)) return;
       const expression = expressions.get(range.start);
       if (expression === undefined) return;
-      const mismatch = interpolation_semantic_mismatch(role, expression_family(expression, checker, new Set()), authoringKind);
+      const mismatch = interpolation_semantic_mismatch(role, expression_family(expression, checker, new Set()), mode);
       if (mismatch === undefined) return;
       diagnostics.push({ message: mismatch.message, code: mismatch.code, source: "Hson", range, precision: "exact", related: [] });
     });

@@ -1,4 +1,5 @@
 import type ts from "typescript";
+import { Hson } from "../../hson-authoring.js";
 import { admit_hson, reconstruct_hson_interpolated_template } from "../../api/transform/hson-admission.js";
 import { admit_canonical_hson_data_value } from "../../api/data/hson-data-hson.js";
 import { qualify_authored_document_source } from "../../api/document/hson-authored.js";
@@ -106,6 +107,8 @@ export function admit_hson_tagged_source(source: HsonTaggedTemplateSource): stri
   if (source.authoringKind === "query") {
     const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined, [strings, []]);
     parse_authored_query(template.source);
+  } else if (source.authoringKind === "part") {
+    Reflect.apply(Hson.part, undefined, [strings]);
   } else if (source.authoringKind === "document") {
     const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined, [strings, []]);
     qualify_authored_document_source(template.source, new Map());
@@ -118,6 +121,7 @@ export function admit_hson_tagged_source(source: HsonTaggedTemplateSource): stri
 
 /** Producer/assignment proof admission, separate from recognizing source for diagnostics. */
 export function admit_hson_tagged_template(typescript: typeof ts, tagged: ts.TaggedTemplateExpression, kind: Exclude<HsonAuthoringKind, "event">): string {
+  if (kind === "part") throw new TypeError("Hson.part returns a governed Part definition.");
   if (kind === "query") throw new TypeError("Hson.query returns authored Query source.");
   if (kind === "document") throw new TypeError("Hson.document returns HsonAuthored; canonical document Schema evidence requires explicit canonical qualification and certification.");
   const source = hson_tagged_source(typescript, tagged, kind);

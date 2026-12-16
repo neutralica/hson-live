@@ -38,6 +38,30 @@ test("only the trusted receiving definition admits bare direct member references
   assert.throws(() => hsonLiveMap.create({ calc, view: {hson:"<x ?{calc/x}>"} }), /dependency cycle/);
 });
 
+test("trusted maintained Data selections preserve authored order, scalar distinctions and ownership", () => {
+  const selection = '<before true chosen ?{primary «pick» OR ?{backup «pick» OR -0}} after false>';
+  const map = hsonLiveMap.create({
+    primary: {json: {pick: null}},
+    backup: {json: {pick: false}},
+    view: {hson: selection},
+    downstream: {hson: '<copy ?{view «chosen»}>'},
+  });
+  const view = map.data.view;
+  assert.equal(view.snap(["chosen"]), null);
+  map.data.primary.at(["pick"]).delete();
+  assert.equal(view.snap(["chosen"]), false);
+  map.data.backup.at(["pick"]).delete();
+  assert.equal(map.data.downstream.snap(["copy"]), -0);
+  map.data.primary.at([]).asObject().object.setKey("pick", "");
+  assert.deepEqual(view.snap(), {before: true, chosen: "", after: false});
+  assert.deepEqual(view.at([]).asObject().object.keys(), ["before", "chosen", "after"]);
+  assert.throws(() => view.at(["chosen"]).set(""), /conflicts with maintained Data/);
+  assert.throws(() => Hson.data.fromSource(selection), /requires JSON or Hson Data/);
+  const quoted = hsonLiveMap.create({literal: {json: {selection}}});
+  assert.equal(quoted.data.literal.snap(["selection"]), selection);
+  assert.throws(() => hsonLiveMap.create({one: {hson: '<x ?{one «x» OR 0}>'}}), /cycle/);
+});
+
 test("transitive diamonds, same-Library ordinary dependencies and downstream Query and Part", () => {
   const map = hsonLiveMap.create({
     page:{document:"<main <hson-part at=output/xy/> <hson-part at=output/xy/>/>"}, output, calc,

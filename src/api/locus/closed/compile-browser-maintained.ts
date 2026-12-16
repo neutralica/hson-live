@@ -79,6 +79,7 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
       throw new Error("Invalid browser-local maintained Data source.");
     }
     const copy = parse_authored_data_library(text);
+    if (copy.fields.some(field => field.fallback !== undefined)) throw new Error("Browser-local copy alternatives require a reviewed executable graph.");
     if (copy.fields.length === 0 || copy.members.length > 256 || new Set(copy.members).size !== copy.members.length) {
       throw new Error("Browser-local copy requires qualified Data members.");
     }

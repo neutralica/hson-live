@@ -1,7 +1,6 @@
 import { browserLocalArgumentSignature } from "../../../internal/browser-local-plan.js";
 import { qualify_receiving_selection } from "../../../internal/receiving-selection.js";
 import { make_local_actions } from "../../../internal/local-actions.js";
-import { browserDocumentSnapshot } from "../../livemap/closed/browser-document-operand.js";
 import { browserOccurrenceReturns } from "./browser-occurrence-returns.js";
 import { admit_data_input, decode_hson_data_internal, hson_data_from_value } from "../../data/hson-data.js";
 import { hson_data_value } from "../../data/hson-data-state.js";
@@ -89,15 +88,11 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       materialize: value => hson_data_from_value(value).materialize(),
       destination(site) {
         const state = current();
-        return state !== undefined && maintained.documentDestination(state, site) !== undefined
-          ? maintained.documentEpoch(site.document.target) : undefined;
+        return state === undefined ? undefined : maintained.documentDestination(state, site)?.epoch;
       },
       snapshot(site) {
-        const root = current()?.doc.root;
-        const role = site.document?.input?.role;
-        if (root === undefined || role === undefined || !maintained.documentInputAvailable(role)) return;
-        const value = browserDocumentSnapshot(root, role);
-        return value === undefined ? undefined : {value, epoch: maintained.documentEpoch(role)};
+        const state = current();
+        return state === undefined ? undefined : maintained.documentSnapshot(state, site.document.input.role);
       },
       current(record) {
         return current()?.events.records.some(item => item.token === record.token && item.spec.id === record.spec.id);

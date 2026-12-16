@@ -152,7 +152,8 @@ function discoverStructuralRegions(
     bodyRange: StructuralRange;
     substitutionRanges?: readonly StructuralRange[];
   }>, closed?: boolean, openSubstitution?: boolean): void => {
-    const { authoringKind, bodyRange } = source;
+    const { bodyRange } = source;
+    const authoringKind = source.authoringKind === "part" ? "document" : source.authoringKind;
     const hostStart = authoringKind === "event" ? source.tagRange.start : source.templateRange.start;
     const hostIndentation = /^[ \t]*/.exec(text.slice(lineStart(text, hostStart)))?.[0] ?? "";
     const closingLine = lineStart(text, bodyRange.end);
@@ -178,6 +179,7 @@ function discoverStructuralRegions(
     ? create_hson_source_program(fileName, text) : undefined;
   if (program !== undefined) {
     for (const { start, end, applications } of executableDataSources(program, fileName)) {
+      if (applications.length === 0) continue;
       const baseIndentation = /^[ \t]*/.exec(text.slice(lineStart(text, start)))![0];
       regions.push({ kind: "template", bodyRange: { start, end }, protectedRanges: [],
         baseIndentation, bodyStartsAtLineStart: false, authoringKind: "data", closedTemplate: true, executableData: applications });

@@ -22,9 +22,13 @@ export const preview = Hson.part`<aside hson:part
   <button id="preview" event:preview={<hson:event on:click {local:PREVIEW}>} "Preview"/>
   <div id="document-input" <p "seed"/>/>
   <div id="document-result" <p "Document waiting"/>/>
+  <button id="predicate" event:condition={<hson:event on:click
+    num:x=^{click.clientX} when={^{x} IS 7} :x:num=^{x} {local:CONDITION}
+  >} "Condition"/>
+  <output id="condition-result" "?{answers «condition»}"/>
 />`;
 export const page = Hson.document`<html <head <title "Part results"/>/> <body <hson-part at=ui/panel/> <hson-part at=ui/preview/>/>/>`;
-export const initial = {left: "Waiting", right: "Waiting", leftX: 0, rightX: 0, leftFirst: 0, leftSecond: 0, rightFirst: 0, rightSecond: 0, document: '<p "Document waiting"/>'};
+export const initial = {left: "Waiting", right: "Waiting", leftX: 0, rightX: 0, leftFirst: 0, leftSecond: 0, rightFirst: 0, rightSecond: 0, condition: 0, document: '<p "Document waiting"/>'};
 export const locus = hsonLiveMap.locus.create({
   page: {document: page, access: "shared"},
   ui: {parts: {panel, pick, preview}},
@@ -70,6 +74,10 @@ application.POST("/replace-draft", async () => {
 });
 application.POST("/document-fallback", async () => {
   await locus.stage(writer => writer.doc.must("page").at([1, 1, 2, 0, 0]).asText().replace("Authority fallback"));
+  return Response.json({rev: locus.rev});
+});
+application.POST("/exchange-document-roles", async () => {
+  await locus.stage(writer => writer.doc.must("page").at([1, 1]).asElement().move(1, 2));
   return Response.json({rev: locus.rev});
 });
 export const security = {

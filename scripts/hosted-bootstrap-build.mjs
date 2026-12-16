@@ -179,23 +179,25 @@ export async function build_hosted_presentation({ application, path, application
 }
 
 /** Link authored executable fields for a reviewed direct hosted Document route. */
-export async function build_hosted_executable({application, path, applicationBytes, composition, bindings, authoring}) {
+export async function build_hosted_executable({application, path, applicationBytes, composition, bindings, authoring, extraction = []}) {
   const fromDist = name => import(new URL("../dist/" + name, import.meta.url));
   const [{application_hosting}, {direct_ordinary_document, ordinary_route_access}, {load_installed_hosted_generation},
-    {compileBrowserExecutable}] = await Promise.all([
+    {compileBrowserExecutable}, {validate_event_extraction_envelope}] = await Promise.all([
     fromDist("internal/application-admission.js"),
     fromDist("api/livehost/livehost.facade.js"),
     fromDist("api/livehost/node/livehost.node-hosted-generation.js"),
     fromDist("api/locus/closed/compile-browser-executable.js"),
+    fromDist("internal/event-extraction-capability.js"),
   ]);
+  const envelope = validate_event_extraction_envelope(extraction);
   const route = application_hosting(application)?.requests()?.find(candidate => candidate.method.toUpperCase() === "GET" && candidate.path === path);
   const document = route === undefined || ordinary_route_access(route) !== undefined ? undefined : direct_ordinary_document(route);
   if (!document?.authority?.()) throw new Error("Hosted executable linking requires a direct authoritative GET Document route.");
   const plan = JSON.stringify({
     abi: 2, receiver: load_installed_hosted_generation().id,
     application: createHash("sha256").update(applicationBytes).digest("hex"),
-    route: path, document: document.name, extraction: [],
-    ...compileBrowserExecutable(composition, bindings, authoring),
+    route: path, document: document.name, extraction: envelope,
+    ...compileBrowserExecutable(composition, bindings, authoring, envelope),
   });
   const asset = (await build_hosted_bootstrap("browser-local", {plan, entry: authoring.entry.fileName})).outputFiles[0].contents;
   return {document: document.name, plan, asset};

@@ -25,19 +25,27 @@ export function authoredOccurrenceBinding(spec) {
 }
 
 /** Seal the reviewed trigger and argument plan shape without disclosing captured Data. */
-export function browserOccurrenceBinding(binding, portable = false) {
+export function browserOccurrenceBinding(binding, portable = false, extraction) {
   const [subject, normalized, authored] = JSON.parse(binding);
   const fields = JSON.parse(normalized);
   if (!Array.isArray(subject) || typeof authored !== "string" || !/^[a-f0-9]{32}$/u.test(authored) || fields.length !== 8 || fields[1]?.[1] !== "element" || fields[3] !== "browser") return;
   if (fields[7] !== null) {
     let plan;
-    try { plan = read_event_argument_plan(fields[1][0], parse_ordered_json_text(fields[7]), []); }
+    try { plan = read_event_argument_plan(fields[1][0], parse_ordered_json_text(fields[7]), extraction); }
     catch { return; }
-    if (plan.some(row => row[0] === "@data" || row[0] === "@when")) return;
     const redact = row => row.length === 3 ? row.slice(0, 2)
       : row[2] === "@project" ? [row[0], row[1], row[2], row[4]] : row;
-    fields[7] = plan.map(row => row[0] === "@bind" ? [row[0], redact(row[1])]
-      : row[0] === "@effect" || row[0] === "@time" || row[0] === "@native" ? row : redact(row));
+    fields[7] = plan.map(row => {
+      switch (row[0]) {
+        case "@bind": return [row[0], redact(row[1])];
+        case "@data": return [row[0], is_ordered_projected_object(row[1]) ? row[1].entries.map(([name]) => name) : null];
+        case "@when": return [row[0], ...row.slice(2)];
+        case "@effect":
+        case "@time":
+        case "@native": return row;
+        default: return redact(row);
+      }
+    });
   }
   if (fields[6] !== null) {
     const value = parse_ordered_json_text(fields[6]);
@@ -56,7 +64,7 @@ export function matchBrowserLocal(plan, spec) {
     const wire = wireId.exec(spec.id);
     if (wire !== null) {
       const declaration = authoredOccurrenceBinding(spec);
-      const contract = declaration === undefined ? undefined : browserOccurrenceBinding(declaration, true);
+      const contract = declaration === undefined ? undefined : browserOccurrenceBinding(declaration, true, plan.extraction);
       return plan.graph.returns.find(site => site.name === spec.key && site.binding === wire[1] && site.contract === contract);
     }
   }
@@ -90,12 +98,12 @@ export function selectHostedOccurrences(plan, specs) {
       || !owns_authored_event_occurrence(spec.id, plan.document)) continue;
     const declaration = authoredOccurrenceBinding(spec);
     if (declaration === undefined) continue;
-    const origin = browserOccurrenceBinding(declaration);
+    const origin = browserOccurrenceBinding(declaration, false, plan.extraction);
     if (origin === undefined) continue;
     const list = claims.get(origin) ?? [];
     if (!claims.has(origin)) claims.set(origin, list);
     list.push(spec);
-    contracts.set(spec.id, browserOccurrenceBinding(declaration, true));
+    contracts.set(spec.id, browserOccurrenceBinding(declaration, true, plan.extraction));
   }
   const reserved = new Set(table.values());
   for (const site of plan.graph.returns) {

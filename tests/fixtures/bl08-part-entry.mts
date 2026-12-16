@@ -18,3 +18,5 @@ export function PREVIEW(snapshot: string): Promise<string> {
   const browser = globalThis as typeof globalThis & {documents?: {snapshot: string; finish(value: string): void}[]};
   return new Promise(resolve => (browser.documents ??= []).push({snapshot, finish: resolve}));
 }
+
+export function CONDITION(x: number): number { return x; }

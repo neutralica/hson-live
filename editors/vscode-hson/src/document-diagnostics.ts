@@ -1,3 +1,4 @@
+import { executableDataSources } from "./executable-data-source.js";
 import type ts from "typescript";
 import { cachedRawRegions, type RegionalKind } from "./raw-regions.js";
 import { parse_authored_query } from "../../../src/internal/authored-queries.js";
@@ -206,6 +207,17 @@ function validateEmbedded(input: DocumentDiagnosticInput, ignoreDiagnostics: boo
     for (const source of discovery.incompleteEvents.filter(withIntent)) {
       // An unfinished body can change meaning. A JavaScript hole already violates the tag contract.
       if ("substitutionRanges" in source && source.substitutionRanges.length > 0) diagnostics.push(...diagnose_hson_prefix(source));
+    }
+    if (input.text.includes("?{") && input.text.includes("local:")) {
+      const receiving = program ?? create_hson_source_program(input.fileName, input.text);
+      for (const {start, end, issue} of executableDataSources(receiving, input.fileName)) {
+        if (issue === undefined) continue;
+        const offset = Math.min(end, start + (issue.details.source?.index ?? 0));
+        const range = issue.details.source === undefined ? {start, end}
+          : {start: offset, end: Math.min(end, offset + (input.text.codePointAt(offset)! > 0xffff ? 2 : 1))};
+        diagnostics.push({message: issue.message, code: issue.details.code, source: "Hson", range,
+          precision: issue.details.source === undefined ? "fallback" : offset === end ? "eof" : "point", related: []});
+      }
     }
     diagnostics.push(...static_interpolation_diagnostics(input.fileName, input.text, discovery));
   }

@@ -7,10 +7,12 @@ import { is_ordered_projected_object, ordered_projected_object } from "../../../
 import { is_executable_data, qualify_executable_application, type ExecutableDataType } from "../../../internal/executable-signature.js";
 import { infer_executable_signature } from "../../../internal/hson-schema/executable-signature.js";
 import { qualifyBrowserExecutableGraph, type BrowserExecutableGraph, type BrowserGraphOperand } from "../../../internal/browser-executable-graph.js";
+import type { EventExtractionCapability } from "../../../internal/event-extraction-capability.js";
 import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
 import { lower_executable_value } from "../../../internal/executable-application.js";
 import type { AuthoredFallbackReference } from "../../transform/parsers/tokenize-hson.js";
 import { is_maintained_definition_name, type AuthoredReference } from "../../../internal/maintained-reference.js";
+import type { MaintainedDataFallback } from "../../livemap/livemap.data.maintained.js";
 import { parse_authored_data_library } from "../../livemap/livemap.data.authoring.js";
 import { compileBrowserMaintained } from "./compile-browser-maintained.js";
 
@@ -35,6 +37,7 @@ export function compileBrowserExecutable(
     edit?: BrowserExecutableGraph["edit"];
     returns?: readonly (Pick<NonNullable<BrowserExecutableGraph["returns"]>[number], "name" | "binding" | "library" | "key" | "absent"> & {ordinal?: number; document?: {result: string; input?: {name: string; id: string}}})[];
   }>,
+  extraction: readonly EventExtractionCapability[] = [],
 ) {
   const { typescript, project, entry } = authoring;
   if (project.getSourceFile(entry.fileName) !== entry || project.getSyntacticDiagnostics(entry).length
@@ -61,6 +64,11 @@ export function compileBrowserExecutable(
     const fallback = reference.alternative;
     if (fallback === undefined) return primary;
     return {or: [primary, "tokens" in fallback ? emit_ordered_json(lower_executable_value(fallback).shape) : selection(fallback)]};
+  }
+  function copyFallback(fallback: MaintainedDataFallback): BrowserGraphOperand {
+    if ("value" in fallback) return emit_ordered_json(fallback.value);
+    const primary = read(fallback.reference);
+    return fallback.alternative === undefined ? primary : {or: [primary, copyFallback(fallback.alternative)]};
   }
   const sites: BrowserExecutableGraph["sites"][number][] = [];
   const copies: BrowserExecutableGraph["copies"][number][] = [];
@@ -94,7 +102,7 @@ export function compileBrowserExecutable(
     }
     for (const {key, reference, fallback} of data.fields) copies.push({
       library: name, key, from: read(reference),
-      ...(fallback === undefined ? {} : {fallback: "reference" in fallback ? selection(fallback.reference) : emit_ordered_json(fallback.value)}),
+      ...(fallback === undefined ? {} : {fallback: copyFallback(fallback)}),
     });
     const produced = new Set(data.applications.map(field => field.key));
     return { name, members: data.members, initial: emit_ordered_json(
@@ -108,8 +116,8 @@ export function compileBrowserExecutable(
     }
   }
   const returns = authoring.returns?.map(({binding, ordinal = 0, document, ...site}) => {
-    const anchor = browserOccurrenceBinding(binding);
-    const contract = browserOccurrenceBinding(binding, true);
+    const anchor = browserOccurrenceBinding(binding, false, extraction);
+    const contract = browserOccurrenceBinding(binding, true, extraction);
     const [, fingerprint] = JSON.parse(binding);
     const fields = JSON.parse(fingerprint);
     if (anchor === undefined || contract === undefined || fields[4] !== site.name) {
@@ -117,8 +125,13 @@ export function compileBrowserExecutable(
     }
     const signature = infer_executable_signature(typescript, project, entry, site.name);
     const direct = fields[6] === null ? undefined : parse_ordered_json_text(fields[6]);
-    const authored = fields[7] === null ? [] : read_event_argument_plan(fields[1][0], parse_ordered_json_text(fields[7]));
-    const fixed = new Map(is_ordered_projected_object(direct) ? direct.entries : []);
+    const authored = fields[7] === null ? [] : read_event_argument_plan(fields[1][0], parse_ordered_json_text(fields[7]), extraction);
+    const capture = authored.find(row => row[0] === "@data");
+    const captured = capture === undefined ? direct : capture[1];
+    if (captured !== undefined && !is_ordered_projected_object(captured)) {
+      throw new TypeError("One-shot Event arguments require named Data members.");
+    }
+    const fixed = new Map(captured?.entries ?? []);
     const named = new Map(authored.filter(row => !row[0].startsWith("@") && row.length >= 2)
       .map(row => [row[0], row]));
 
@@ -145,7 +158,8 @@ export function compileBrowserExecutable(
       const value = fixed.has(parameter.name) ? fixed.get(parameter.name) : argument?.length === 3 ? argument[2] : undefined;
       const fixedPresent = fixed.has(parameter.name) || argument?.length === 3;
       if (fixedPresent ? value === undefined || !is_executable_data(parameter.type, value)
-        : argument === undefined ? !parameter.optional : !coversEventQualifier(parameter.type, String(argument[1]))) {
+        : argument === undefined || argument.length === 2
+          ? !parameter.optional : !coversEventQualifier(parameter.type, String(argument[1]))) {
         throw new TypeError(`One-shot Event argument does not satisfy ${site.name}.${parameter.name}.`);
       }
     }
