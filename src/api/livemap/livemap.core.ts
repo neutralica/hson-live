@@ -1991,7 +1991,8 @@ function make_livemap_registry_engine(
           };
           let regionOperations = prepared.operations;
           if (!hostedReceiverBuild && canRefreshRegionCaptures && candidateSites !== undefined
-            && prepared.equalPresentation && prepared.composition.interactions.length !== 0
+            && (prepared.equalPresentation || prepared.textWithCaptureRefresh !== undefined)
+            && prepared.composition.interactions.length !== 0
             && !has_document_operands(candidateSites)) {
             const fixedLayout = iteration !== undefined && !region.omittedSelection && !prepared.composition.omittedSelection;
             const predecessorSites = fixedLayout ? undefined : qualifyPredecessor()?.sites;
@@ -2011,13 +2012,15 @@ function make_livemap_registry_engine(
             }
             const descriptors = interaction_descriptors_from_root(project_live_path(eventRoot(), [])!);
             const eventPosition = iterator_event_position(descriptors, name, prepared.path);
-            if (prepared.capturesOnly && eventPosition !== undefined && sameLayout) {
-              // The same authored placements and Document companions are still
-              // installed. Capture refresh does not create a graph effect or
-              // transport the source's member correspondence. Keep the binding
-              // IDs so filtering a changed capture leaves the admitted view
-              // intact. A changed admitted invocation gets a new native lifetime
-              // through the existing fingerprint comparison.
+            if (eventPosition !== undefined && sameLayout
+              && (prepared.capturesOnly || prepared.textWithCaptureRefresh !== undefined)) {
+              // The qualified text edits and capture refresh are independent.
+              // Keep the binding IDs at these authored sites. The native
+              // fingerprint renews only a changed admitted invocation.
+              for (const operation of prepared.textWithCaptureRefresh ?? []) {
+                apply_scoped_write(library, { kind: "graph",
+                  target: aggregate_target(identity, document_operation_path(operation)), operation }, region);
+              }
               const currentEvents = project_live_path(eventRoot(), ["descriptors"])!;
               const nextEvents = complete_iterator_events(currentEvents, name, prepared.path, eventPosition,
                 prepared.composition.interactions, true);
@@ -2146,8 +2149,8 @@ function make_livemap_registry_engine(
               throw new Error("Reviewed iterator transition lacks qualified source and row correspondence.");
             }
           }
-          if (!hostedReceiverBuild && canPlanStructure && candidateSites !== undefined
-            && (capturePublication ? regionOperations.length !== 0 : prepared.retained === undefined)) {
+          if (!hostedReceiverBuild && canPlanStructure && candidateSites !== undefined && prepared.retained === undefined
+            && (regionOperations.length !== 0 || !capturePublication)) {
             const base: PreparedDocumentScopedLibrary = {
               owner: identity, root: library.root, overlay, issued: stagedIssuedLedger, scopes: library.documentScopes!,
               stylesheet: stylesheet(identity), assertCurrent: assertScopedCurrent, initialStyles: [], identityEffects: [],

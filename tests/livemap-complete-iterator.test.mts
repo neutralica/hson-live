@@ -558,6 +558,44 @@ test("hosted placement of a visible edit is independent of the shape of filtered
   assert.deepEqual(runs[0], runs[1]);
 });
 
+test("hosted text qualification is unchanged by an accompanying filtered capture edit", async () => {
+  for (const changeCapture of [false, true]) {
+    const map = hsonLiveMap.create({
+      source: { json: { secret: { hidden: "PRIVATE_BEFORE" }, shown: "Before", rows: [{ text: "Unchanged" }] } },
+      parts: { parts: {
+        view: { document: `<main hson:part data:arg=?{source «secret»} data:rows=?{source «rows»}
+          <hson-part @:target at=parts/target :arg:data=^{arg}/>
+          <i for:item=^{rows} "^{item.text}"/>
+        />` },
+        target: { document: '<p hson:part data:arg=%{arg} event:check "?{source «shown»}"/>',
+          events: { check: '<hson:event on:click :check:data=^{arg} once {host:CHECK}>' } },
+      } },
+      page: { document: '<hson-part @:view at=parts/view/>' },
+    });
+    const a = authority(map);
+    const events = () => descriptor_array(interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem()))));
+    const [before] = events();
+    const [reader] = await recipients(map, [["page"]]);
+    try {
+      const page = reader!.r.map!.doc.must("page"), handle = page.q("view")!.q("target")!;
+      const { commit, hosted } = publish_test_stage(map, writer => {
+        writer.data.must("source").at(["shown"]).set("After");
+        if (changeCapture) writer.data.must("source").at(["secret", "hidden"]).set("PRIVATE_AFTER");
+      }, true);
+      assert.deepEqual(commit.operations.flatMap(({ operation }) => "op" in operation && operation.op === "replace-content"
+        ? [operation.replacement] : []), [{ $_tag: "_hson_str", $_content: ["After"] }]);
+      const frame = reader!.receive(hosted);
+      assert.equal(frame.kind, "commit");
+      assert.equal(frame.commit.operations.length, 1);
+      assert.doesNotMatch(JSON.stringify(frame), /PRIVATE|CHECK/);
+      assert.ok(handle.active);
+      const [after] = events();
+      assert.equal(descriptor_id(before!), descriptor_id(after!));
+      assert.equal(JSON.stringify(after).includes("PRIVATE_AFTER"), changeCapture);
+    } finally { reader!.r.dispose(); }
+  }
+});
+
 test("a moved maintained owner carries its registration across a filtered capture change", async () => {
   for (const editHiddenCapture of [false, true]) {
     const map = hsonLiveMap.create({
