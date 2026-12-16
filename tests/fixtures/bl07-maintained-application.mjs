@@ -8,11 +8,11 @@ export const libraries = {
     progress ?{local:STEPS(?{ draft «text» }) OR 0}
   >`,
   summary: `<
-    label ?{local:LABEL(?{ bridge «words» } ?{ stats «lines» } ?{ policy «prefix» }) OR ?{ policy «waiting» }}
+    label ?{local:LABEL(<words ?{ bridge «words» } lines ?{ stats «lines» } prefix ?{ policy «prefix» OR ?{ policy «legacyPrefix» } }>) OR ?{ policy «waiting» }}
     step ?{local:STEP_LABEL(?{ stats «progress» }) OR "pending"}
     selected ?{ policy «optional» OR ?{ policy «backup» } }
   >`,
-  bridge: `<words ?{ stats «count» OR 0 } origin ?{ policy «origin» OR 1 } snapshot ?{ stats }>`,
+  bridge: `<words ?{ stats «count» OR 0 } origin ?{ policy «origin» OR ?{ policy «legacyOrigin» OR 1 } } snapshot ?{ stats }>`,
   caption: `<
     text ?{local:CAPTION(?{ summary «label» }) OR "waiting"}
     order ?{local:ORDER(?{ stats }) OR "waiting"}

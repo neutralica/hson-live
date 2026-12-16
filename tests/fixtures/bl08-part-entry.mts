@@ -1,7 +1,7 @@
 type Job = {label: string; finish(value: string): void};
-export function SELECT(label: string): Promise<string> {
+export function SELECT(label: string, x: number): Promise<string> {
   const browser = globalThis as typeof globalThis & {jobs?: Job[]; delivery?: string[]};
-  (browser.delivery ??= []).push("select " + label);
+  (browser.delivery ??= []).push("select " + label + " " + x);
   return new Promise(resolve => (browser.jobs ??= []).push({label, finish: resolve}));
 }
 
@@ -10,3 +10,6 @@ export function CAPTURE(x: number): number {
   (browser.delivery ??= []).push("capture " + x);
   return x;
 }
+
+let count = 0;
+export function PING(): number { return ++count; }

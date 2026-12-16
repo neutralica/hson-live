@@ -10,12 +10,12 @@ export function browserExecutableGraph(plan, handlers, owner) {
       library: site.library, key: site.key,
       application: {
         key: site.name, start: 0, end: 0, keyStart: 0, keyEnd: 0, closeArguments: 0,
-        operands: site.operands.map(operand => {
+        operands: site.operands.map((operand, index) => {
           if (typeof operand === "string") {
             return {kind: "value", start: 0, end: 0, value: {shape: parse_ordered_json_text(operand), slots: []}};
           }
-          const read = {kind: "maintained", start: 0, end: 0, reference: {library: site.library, path: operand[1]}};
-          reads.set(read, operand);
+          const read = {kind: "maintained", start: 0, end: 0, reference: {library: site.library, path: Array.isArray(operand) ? operand[1] : []}};
+          reads.set(read, {operand, type: site.signature.parameters[index].type});
           return read;
         }),
       },
@@ -27,9 +27,9 @@ export function browserExecutableGraph(plan, handlers, owner) {
     ready: owner.ready,
     replacePending: true,
     resolve(read) {
-      const operand = reads.get(read);
+      const {operand, type} = reads.get(read);
       return {
-        sample: () => owner.select(operand),
+        sample: () => owner.select(operand, type),
         producers: owner.producers(operand),
       };
     },

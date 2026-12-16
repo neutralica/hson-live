@@ -195,6 +195,7 @@ export type DocumentCompositionInteraction = Readonly<Pick<PartEvent, "kind" | "
   path: LiveMapDocumentPath;
   /** Authored attachment name, consumed by server-side registration review. */
   attachment: string;
+  authoredPart?: string;
   outcomes: readonly EventOutcomePlan[];
 }> & AuthoredEventArguments;
 /** Detached occurrence coordinates, consumed only by ordinary destination preparation. @internal */
@@ -1084,7 +1085,7 @@ export function expand_document_composition(
       const input = prepared.eventArgs ?? prepared.data;
       if (input !== undefined) charge(JSON.stringify(input));
       if (outcomes.length > 0) charge(JSON.stringify(encode_event_outcomes(outcomes)));
-      interactions.push({ kind, key, listener, path: scopedPath(outputPath), attachment: attribute.slice("event:".length), ...prepared, outcomes });
+      interactions.push({ kind, key, listener, path: scopedPath(outputPath), attachment: attribute.slice("event:".length), ...(environment?.selected === undefined ? {} : {authoredPart: environment.selected}), ...prepared, outcomes });
     }
     frame.output.push(copy);
     const localNames = frame.occurrence.localNames.get(item) ?? [];

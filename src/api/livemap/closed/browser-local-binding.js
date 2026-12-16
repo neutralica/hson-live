@@ -1,6 +1,7 @@
 import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
-import { browserLocalArgumentSignature } from "../../../internal/browser-local-plan.js";
+import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
 import { is_ordered_projected_object } from "../../../core/ordered-projected-value.js";
+import { authored_event_attachment, owns_authored_event_occurrence } from "../../../internal/authored-event-occurrence.js";
 import { sha256_sync } from "../../../core/sha256-sync.js";
 import { prepareBrowserGraph } from "../../../internal/browser-executable-graph.js";
 import { maintainedTextProof } from "../../../internal/browser-maintained-proof.js";
@@ -17,31 +18,46 @@ export function browserLocalBinding(spec) {
   return JSON.stringify([spec.subject.kind === "document" ? null : spec.subject.path, eventFingerprint({...spec, id: ""})]);
 }
 
-/** Bind authored placement and contract without putting captured lexical Data in the public asset. */
-export function browserOccurrenceBinding(binding) {
-  const [subject, normalized] = JSON.parse(binding);
+export function authoredOccurrenceBinding(spec) {
+  const authored = authored_event_attachment(wireId.exec(spec.id)?.[2] ?? spec.id);
+  if (authored === undefined) return;
+  return JSON.stringify([...JSON.parse(browserLocalBinding(spec)), authored]);
+}
+
+/** Seal the reviewed trigger and argument plan shape without disclosing captured Data. */
+export function browserOccurrenceBinding(binding, portable = false) {
+  const [subject, normalized, authored] = JSON.parse(binding);
   const fields = JSON.parse(normalized);
-  if (!Array.isArray(subject) || fields.length !== 8 || fields[1]?.[1] !== "element" || fields[3] !== "browser") return;
+  if (!Array.isArray(subject) || typeof authored !== "string" || !/^[a-f0-9]{32}$/u.test(authored) || fields.length !== 8 || fields[1]?.[1] !== "element" || fields[3] !== "browser") return;
   if (fields[7] !== null) {
-    try { browserLocalArgumentSignature(binding, fields[4], []); }
+    let plan;
+    try { plan = read_event_argument_plan(fields[1][0], parse_ordered_json_text(fields[7]), []); }
     catch { return; }
+    if (plan.some(row => row[0] === "@data" || row[0] === "@when")) return;
+    const redact = row => row.length === 3 ? row.slice(0, 2)
+      : row[2] === "@project" ? [row[0], row[1], row[2], row[4]] : row;
+    fields[7] = plan.map(row => row[0] === "@bind" ? [row[0], redact(row[1])]
+      : row[0] === "@effect" || row[0] === "@time" || row[0] === "@native" ? row : redact(row));
   }
   if (fields[6] !== null) {
     const value = parse_ordered_json_text(fields[6]);
     if (!is_ordered_projected_object(value)) return;
     fields[6] = value.entries.map(([name]) => name);
   }
-  return sha256_sync(JSON.stringify([subject, fields]));
+  return sha256_sync(JSON.stringify([portable ? null : subject, authored, fields]));
 }
+
+const wireId = /^one-shot\/([a-f0-9]{64})\/(.+)$/u;
 
 export function matchBrowserLocal(plan, spec) {
   if (plan === undefined || spec.kind !== "browser" || spec.subject.library !== plan.document
     || Object.hasOwn(spec, "eventOutcomes")) return undefined;
   if (plan.graph?.returns?.length && spec.subject.kind !== "document") {
-    const matches = plan.graph.returns.filter(site => site.name === spec.key);
-    if (matches.length) {
-      const binding = browserOccurrenceBinding(browserLocalBinding(spec));
-      return matches.find(site => site.binding === binding);
+    const wire = wireId.exec(spec.id);
+    if (wire !== null) {
+      const declaration = authoredOccurrenceBinding(spec);
+      const contract = declaration === undefined ? undefined : browserOccurrenceBinding(declaration, true);
+      return plan.graph.returns.find(site => site.name === spec.key && site.binding === wire[1] && site.contract === contract);
     }
   }
   if (Object.hasOwn(spec, "args")) return undefined;
@@ -51,28 +67,54 @@ export function matchBrowserLocal(plan, spec) {
   return definition?.bindings.includes(browserLocalBinding(spec)) ? definition : undefined;
 }
 
-// Authority-local IDs are pinned before delivery. They never enter the reviewed asset.
+// The route owns these runtime IDs. Wire IDs carry the reviewed site identity
+// and the particular admitted registration, never an input value.
 const hostedOccurrenceIds = new WeakMap();
 
 export function pinHostedOccurrences(plan, specs) {
-  const ids = new Map();
+  const active = new Map();
+  hostedOccurrenceIds.set(plan, {active, retired: new Set()});
+  selectHostedOccurrences(plan, specs);
+  if (active.size !== plan.graph.returns.length) throw new Error("Reviewed one-shot Event occurrence is unavailable.");
+}
+
+export function selectHostedOccurrences(plan, specs) {
+  const state = hostedOccurrenceIds.get(plan);
+  const selected = new Map();
+  if (state === undefined) return selected;
+  const {active: table, retired} = state;
+  const claims = new Map();
+  const contracts = new Map();
   for (const spec of specs) {
-    const site = matchBrowserLocal(plan, spec);
-    if (site === undefined || !Object.hasOwn(site, "signature")) continue;
-    if (ids.has(site)) throw new Error("Reviewed one-shot Event binding is ambiguous.");
-    ids.set(site, spec.id);
+    if (spec.kind !== "browser" || spec.subject.library !== plan.document || Object.hasOwn(spec, "eventOutcomes")
+      || !owns_authored_event_occurrence(spec.id, plan.document)) continue;
+    const declaration = authoredOccurrenceBinding(spec);
+    if (declaration === undefined) continue;
+    const origin = browserOccurrenceBinding(declaration);
+    if (origin === undefined) continue;
+    const list = claims.get(origin) ?? [];
+    if (!claims.has(origin)) claims.set(origin, list);
+    list.push(spec);
+    contracts.set(spec.id, browserOccurrenceBinding(declaration, true));
   }
-  if (ids.size !== plan.graph.returns.length) throw new Error("Reviewed one-shot Event occurrence is unavailable.");
-  hostedOccurrenceIds.set(plan, ids);
-}
-
-export function ownsHostedOccurrence(plan, site, id) {
-  return hostedOccurrenceIds.get(plan)?.get(site) === id;
-}
-
-export function knowsHostedOccurrence(plan, id) {
-  const table = hostedOccurrenceIds.get(plan);
-  return table !== undefined && [...table.values()].includes(id);
+  const reserved = new Set(table.values());
+  for (const site of plan.graph.returns) {
+    let id = table.get(site);
+    if (id === undefined || contracts.get(id) !== site.contract || retired.has(id)) {
+      if (id !== undefined) {
+        table.delete(site);
+        if (retired.size < 4096) retired.add(id);
+      }
+      const replacement = claims.get(site.anchor)?.[site.ordinal];
+      if (replacement === undefined || retired.size >= 4096 || reserved.has(replacement.id) || retired.has(replacement.id)
+        || contracts.get(replacement.id) !== site.contract) continue;
+      id = replacement.id;
+      table.set(site, id);
+      reserved.add(id);
+    }
+    if (contracts.get(id) === site.contract) selected.set(id, "one-shot/" + site.binding + "/" + id);
+  }
+  return selected;
 }
 
 function at(root, path) {

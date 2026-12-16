@@ -145,7 +145,7 @@ export function browserMaintained(program, metrics, selections, graph) {
         if (previous?.publication !== undefined) accepted.set(site, {lifetime: previous.lifetime, provenance: [], retired: true});
       }
     },
-    select(reference) { return display?.material?.select(reference); },
+    select(reference, type) { return display?.material?.select(reference, type); },
     prepareField(state, site, value, lifetime) {
       const result = { value, provenance: display?.material?.provenance(site) ?? [],
         ...(lifetime === undefined ? {} : {publication: {}, lifetime}) };

@@ -42,7 +42,6 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     return [definition.name, { definition, handler }];
   }));
   const qualify = spec => matchBrowserLocal(plan, spec) !== undefined;
-  if (plan.graph?.returns?.length) qualify.carries = spec => plan.graph.returns.some(site => site.name === spec.key);
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
     const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph);
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;

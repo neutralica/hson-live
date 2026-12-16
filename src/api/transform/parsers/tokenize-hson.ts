@@ -293,7 +293,7 @@ export function tokenize_data_construction(source: string) {
 }
 
 export type ExecutableRead =
-  | Readonly<{ kind: "maintained"; reference: AuthoredReference }>
+  | Readonly<{ kind: "maintained"; reference: AuthoredFallbackReference }>
   | Readonly<{ kind: "lexical"; reference: PartReference }>;
 
 type ExecutableValueTokens = Readonly<{
@@ -306,7 +306,8 @@ type ExecutableValueTokens = Readonly<{
 }>);
 
 type LiteralFallback = Extract<ExecutableValueTokens, { kind: "value" }>;
-export type AuthoredDataFallback = LiteralFallback | AuthoredReference;
+export type AuthoredFallbackReference = AuthoredReference & { readonly alternative?: AuthoredDataFallback };
+export type AuthoredDataFallback = LiteralFallback | AuthoredFallbackReference;
 type AuthoredDataSlot = (key: string, reference: AuthoredReference, fallback?: AuthoredDataFallback) => void;
 
 export type ExecutableApplicationTokens = Readonly<{
@@ -318,7 +319,7 @@ export type ExecutableApplicationTokens = Readonly<{
   closeArguments: number;
   operands: readonly ExecutableValueTokens[];
   fallback?: LiteralFallback;
-  fallbackReference?: AuthoredReference;
+  fallbackReference?: AuthoredFallbackReference;
 }>;
 
 /** A separate reader for established application sites. It never invokes a function. */
@@ -1379,19 +1380,17 @@ class HsonScanner {
       ...(fallback === undefined ? {} : "tokens" in fallback ? { fallback } : { fallbackReference: fallback }) };
   }
 
-  private scanExecutableFallback(separated: boolean, references = true): AuthoredDataFallback {
+  private scanExecutableFallback(separated: boolean, references = true, depth = 0): AuthoredDataFallback {
     const invalid = (message: string): never =>
       this.fail(message, this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
+    if (depth >= 16) invalid("Too many nested OR alternatives.");
     if (!separated || !this.startsWith("OR")) invalid("Expected } or an OR fallback.");
     this.consumeExpected("O");
     this.consumeExpected("R");
     if (!this.skipTrivia()) invalid("Expected whitespace and a Data fallback after OR.");
     let fallback: AuthoredDataFallback;
     if (references && this.startsWith("?{")) {
-      const read = scan_maintained_reference(this.source, this.index);
-      if (read === undefined) return invalid("Expected an exact maintained reference after OR.");
-      while (this.index < read.end) this.consume();
-      fallback = read;
+      fallback = this.scanMaintainedChoice(depth + 1);
     } else {
       const value = this.scanExecutableValue(false, "}");
       if (value.kind !== "value") return invalid("Expected a literal Data fallback.");
@@ -1401,8 +1400,19 @@ class HsonScanner {
     return fallback;
   }
 
+  private scanMaintainedChoice(depth = 0): AuthoredFallbackReference {
+    const head = scan_maintained_reference_head(this.source, this.index);
+    if (head === undefined) return this.fail("Expected a maintained source.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
+    while (this.index < head.end) this.consume();
+    const separated = this.skipTrivia() || isHsonTrivia(this.source[head.end - 1] ?? "");
+    const alternative = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, true, depth);
+    this.consumeExpected("}");
+    return {...head, end: this.index, ...(alternative === undefined ? {} : {alternative})};
+  }
+
   private executableRead(): ExecutableRead | undefined {
     if (this.startsWith("?{")) {
+      if (this.authoredApplication !== undefined) return {kind: "maintained", reference: this.scanMaintainedChoice()};
       const reference = scan_maintained_reference(this.source, this.index);
       if (reference === undefined) this.fail("Expected a maintained read in executable arguments.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
       return { kind: "maintained", reference };
@@ -1472,9 +1482,9 @@ class HsonScanner {
   private scanConstructionSlot(): boolean {
     const executable = this.executableSlots;
     if (executable !== undefined) {
+      const start = this.position();
       const operand = this.executableRead();
       if (operand !== undefined) {
-        const start = this.position();
         const path = this.editorPath.slice(this.constructionBasePath);
         if (executable.length >= 256) this.fail("Executable argument exceeds its structured read limit.", start);
         if (operand.kind === "lexical" && operand.reference.optional && typeof path.at(-1) === "number") {

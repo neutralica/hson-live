@@ -1,8 +1,10 @@
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
 
 export const pick = Hson.part`<button hson:part str:label=%{label}
-  event:select={ <hson:event on:click :label:str=^{label} {local:SELECT}> }
+  event:select={ <hson:event on:click :label:str=^{label} :x:num=^{click.clientX} {local:SELECT}> }
   event:capture={<hson:event on:click :x:num=^{click.clientX} {local:CAPTURE}>}
+  event:first={<hson:event on:click {local:PING}>}
+  event:second={<hson:event on:click {local:PING}>}
   "^{label}"
 />`;
 export const panel = {document: Hson.document`<section hson:part
@@ -12,10 +14,12 @@ export const panel = {document: Hson.document`<section hson:part
   <output id="right" "?{answers «right»}"/>
   <output id="left-x" "?{answers «leftX»}"/>
   <output id="right-x" "?{answers «rightX»}"/>
+  <output id="left-first" "?{answers «leftFirst»}"/>
+  <output id="left-second" "?{answers «leftSecond»}"/>
   <span id="progress" "?{progress}"/>
 />`};
 export const page = Hson.document`<html <head <title "Part results"/>/> <body <hson-part at=ui/panel/>/>/>`;
-export const initial = {left: "Waiting", right: "Waiting", leftX: 0, rightX: 0};
+export const initial = {left: "Waiting", right: "Waiting", leftX: 0, rightX: 0, leftFirst: 0, leftSecond: 0, rightFirst: 0, rightSecond: 0};
 export const locus = hsonLiveMap.locus.create({
   page: {document: page, access: "shared"},
   ui: {parts: {panel, pick}},

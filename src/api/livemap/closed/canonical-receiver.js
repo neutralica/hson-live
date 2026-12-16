@@ -131,8 +131,7 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
         const relocated = relocateEvents(base.events.records, steps, work);
         events = prepareEventDelta({generation, records: relocated}, [], eventEdits,
           {generation, grant/* browser-local:start */: browserLocal ? {...grant, browserLocal} : grant/* browser-local:end */, root: doc.root}, work);
-/* browser-local:start */        if (browserLocal) check(events.records.every(r => r.spec.kind !== "browser" || browserLocal(r.spec)
-          || browserLocal.carries?.(r.spec) && relocated.includes(r)), "Unqualified local Event successor.");/* browser-local:end */
+/* browser-local:start */        if (browserLocal) check(events.records.every(r => r.spec.kind !== "browser" || browserLocal(r.spec)), "Unqualified local Event successor.");/* browser-local:end */
         if (edits.length) {
           const canonical = encodeEventEdits(relocated, events.records.map(r => r.spec), grant.document);
           check(JSON.stringify(edits) === JSON.stringify(canonical), "noncanonical Event edits");

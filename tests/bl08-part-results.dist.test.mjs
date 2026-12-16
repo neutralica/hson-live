@@ -16,7 +16,7 @@ import { projected_value_from_hson_node } from "../dist/core/projected-value-gra
 import { admit_projected_value } from "../dist/core/projected-value-admission.js";
 import { interaction_descriptors_from_root } from "../dist/internal/interaction-partitions.js";
 import { fromEventCarrier } from "../dist/api/livemap/closed/events-core.js";
-import { browserLocalBinding } from "../dist/api/livemap/closed/browser-local-binding.js";
+import { authoredOccurrenceBinding } from "../dist/api/livemap/closed/browser-local-binding.js";
 import { document_authoring } from "../dist/api/livemap/livemap.document.authoring.js";
 import { validate_part_member } from "../dist/api/livemap/livemap.parts.js";
 
@@ -38,7 +38,7 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
     const engine = internal_livemap_aggregate_authority(locus_map_internal(specimen.locus));
     const interactions = projected_value_from_hson_node(engine.systemRoot(engine.interactionSystem()));
     const specs = interaction_descriptors_from_root(interactions).map(fromEventCarrier);
-    assert.deepEqual(specs.map(spec => spec.key), ["SELECT", "CAPTURE", "SELECT", "CAPTURE"]);
+    assert.deepEqual(specs.map(spec => spec.key), ["SELECT", "CAPTURE", "PING", "PING", "SELECT", "CAPTURE", "PING", "PING"]);
     const composition = document_authoring.compose("page", document_authoring.parse(specimen.page),
       (_, name) => validate_part_member(name, admit_projected_value(specimen[name])),
       ({library, path}) => library === "progress" ? 0 : specimen.initial[path[0]]);
@@ -52,14 +52,15 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       bindings: {local: "answers", queries: {}, uses: [
         {id: "left", from: "?{answers «left»}"}, {id: "right", from: "?{answers «right»}"},
         {id: "left-x", from: "?{answers «leftX»}"}, {id: "right-x", from: "?{answers «rightX»}"},
+        {id: "left-first", from: "?{answers «leftFirst»}"}, {id: "left-second", from: "?{answers «leftSecond»}"},
       ]},
-      authoring: {source: '<left "Waiting" right "Waiting" leftX 0 rightX 0>', typescript: ts, project, entry: project.getSourceFile(executable),
+      authoring: {source: '<left "Waiting" right "Waiting" leftX 0 rightX 0 leftFirst 0 leftSecond 0 rightFirst 0 rightSecond 0>', typescript: ts, project, entry: project.getSourceFile(executable),
         returns: specs.map((spec, index) => ({
-          name: spec.key, binding: browserLocalBinding(spec), library: "answers", key: ["left", "leftX", "right", "rightX"][index],
+          name: spec.key, binding: authoredOccurrenceBinding(spec), library: "answers", key: ["left", "leftX", "leftFirst", "leftSecond", "right", "rightX", "rightFirst", "rightSecond"][index],
         }))},
     });
     await specimen.application.dispose();
-    assert.equal(JSON.parse(plan).graph.returns.length, 4);
+    assert.equal(JSON.parse(plan).graph.returns.length, 8);
     assert.ok(!plan.includes("Left") && !plan.includes("Right"));
     const execution = {plan: digest(plan), asset: digest(asset)};
     const evidence = JSON.stringify({format: 1, receiver, application, path: "/", document, events: "authorized",
@@ -90,8 +91,9 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       await browser.until('globalThis.__p14?.phase === "ready"', "authorized Part delivery");
       await browser.evaluate('globalThis.buttons = [...document.querySelectorAll("button")]; buttons[0].click(); buttons[1].dispatchEvent(new MouseEvent("click",{clientX:9})); buttons[0].click()');
       await browser.until('globalThis.jobs?.length === 3', "independent lexical occurrences");
-      assert.deepEqual(await browser.evaluate('delivery'), ["select Left", "capture 0", "select Right", "capture 9", "select Left", "capture 0"]);
+      assert.deepEqual(await browser.evaluate('delivery'), ["select Left 0", "capture 0", "select Right 9", "capture 9", "select Left 0", "capture 0"]);
       assert.equal(await browser.evaluate('document.querySelector("#right-x").textContent'), "9");
+      assert.deepEqual(await browser.evaluate('["#left-first","#left-second"].map(id => document.querySelector(id).textContent)'), ["5", "6"]);
       assert.deepEqual(await browser.evaluate('jobs.map(job => job.label)'), ["Left", "Right", "Left"]);
       await browser.evaluate('jobs[1].finish("right result"); jobs[0].finish("stale")');
       await browser.until('document.querySelector("#right").textContent === "right result"', "right owns its result");
@@ -108,9 +110,12 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
         await fresh.command("Page.enable");
         await fresh.command("Page.navigate", {url});
         await fresh.until('globalThis.__p14?.phase === "ready"', "fresh cut after a movement");
-        await fresh.evaluate('[...document.querySelectorAll("button")].forEach(button => button.click())');
-        assert.equal(await fresh.evaluate('__p14.metrics.registeredEvents'), 0);
-        assert.equal(await fresh.evaluate('globalThis.jobs?.length ?? 0'), 0);
+        await fresh.evaluate('document.querySelector("button").click()');
+        assert.equal(await fresh.evaluate('__p14.metrics.registeredEvents'), 8);
+        await fresh.until('globalThis.jobs?.length === 1 && jobs[0].label === "Right"', "fresh moved Event has its original binding");
+        await fresh.evaluate('jobs[0].finish("fresh right")');
+        await fresh.until('document.querySelector("#right").textContent === "fresh right"', "fresh result uses the original destination");
+        assert.equal(await fresh.evaluate('document.querySelector("#left").textContent'), "Waiting");
       });
       await browser.evaluate('jobs[2].finish("left result")');
       await browser.until('document.querySelector("#left").textContent === "left result"', "retained Part completes");

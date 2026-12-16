@@ -20,7 +20,7 @@ export function COUNT_WORDS(text: string) {
 export function LINES(text: string) {
   return defer("lines", text, text ? text.split("\n").length : 0);
 }
-export function LABEL(words: number, lines: number, prefix: string): string {
+export function LABEL({words, lines, prefix}: {words: number; lines: number; prefix: string}): string {
   called("label");
   return `${prefix}: ${words} words / ${lines} lines`;
 }

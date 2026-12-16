@@ -1,11 +1,14 @@
 import type ts from "typescript";
+import { sha256_sync } from "../../../core/sha256-sync.js";
 import { browserOccurrenceBinding } from "../../livemap/closed/browser-local-binding.js";
 import { emit_ordered_json, parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { is_ordered_projected_object, ordered_projected_object } from "../../../core/ordered-projected-value.js";
-import { is_executable_data, qualify_executable_application } from "../../../internal/executable-signature.js";
+import { is_executable_data, qualify_executable_application, type ExecutableDataType } from "../../../internal/executable-signature.js";
 import { infer_executable_signature } from "../../../internal/hson-schema/executable-signature.js";
-import { qualifyBrowserExecutableGraph, type BrowserExecutableGraph } from "../../../internal/browser-executable-graph.js";
+import { qualifyBrowserExecutableGraph, type BrowserExecutableGraph, type BrowserGraphOperand } from "../../../internal/browser-executable-graph.js";
 import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
+import { lower_executable_value } from "../../../internal/executable-application.js";
+import type { AuthoredFallbackReference } from "../../transform/parsers/tokenize-hson.js";
 import { is_maintained_definition_name, type AuthoredReference } from "../../../internal/maintained-reference.js";
 import { parse_authored_data_library } from "../../livemap/livemap.data.authoring.js";
 import { compileBrowserMaintained } from "./compile-browser-maintained.js";
@@ -13,13 +16,23 @@ import { compileBrowserMaintained } from "./compile-browser-maintained.js";
 type Sources = Readonly<{ source: string; libraries?: never }> |
   Readonly<{ source?: never; libraries: Readonly<Record<string, string>> }>;
 
+function coversEventQualifier(type: ExecutableDataType, qualifier: string): boolean {
+  if (type === "data" || type === qualifier) return true;
+  if (typeof type === "string") return false;
+  if ("union" in type) {
+    if (qualifier === "bool" && [true, false].every(value => is_executable_data(type, value))) return true;
+    return type.union.some(member => coversEventQualifier(member, qualifier));
+  }
+  return qualifier === "obj" && "object" in type || qualifier === "arr" && ("array" in type || "tuple" in type);
+}
+
 export function compileBrowserExecutable(
   composition: Parameters<typeof compileBrowserMaintained>[0],
   options: Omit<Parameters<typeof compileBrowserMaintained>[1], "localLibraries">,
   authoring: Sources & Readonly<{
     typescript: typeof ts; project: ts.Program; entry: ts.SourceFile;
     edit?: BrowserExecutableGraph["edit"];
-    returns?: readonly Omit<NonNullable<BrowserExecutableGraph["returns"]>[number], "signature">[];
+    returns?: readonly (Pick<NonNullable<BrowserExecutableGraph["returns"]>[number], "name" | "binding" | "library" | "key"> & {ordinal?: number})[];
   }>,
 ) {
   const { typescript, project, entry } = authoring;
@@ -42,6 +55,12 @@ export function compileBrowserExecutable(
     }
     return maintained.operand(reference);
   }
+  function selection(reference: AuthoredFallbackReference): BrowserGraphOperand {
+    const primary = read(reference);
+    const fallback = reference.alternative;
+    if (fallback === undefined) return primary;
+    return {or: [primary, "tokens" in fallback ? emit_ordered_json(lower_executable_value(fallback).shape) : selection(fallback)]};
+  }
   const sites: BrowserExecutableGraph["sites"][number][] = [];
   const copies: BrowserExecutableGraph["copies"][number][] = [];
   const signatures = new Map<string, ReturnType<typeof infer_executable_signature>>();
@@ -57,17 +76,24 @@ export function compileBrowserExecutable(
       }
       qualify_executable_application(application, signature);
       const operands = application.operands.map(operand => {
-        if (operand.kind === "value" && operand.value.slots.length === 0) return emit_ordered_json(operand.value.shape);
+        if (operand.kind === "value") {
+          const shape = emit_ordered_json(operand.value.shape);
+          if (!operand.value.slots.length) return shape;
+          return {shape, slots: operand.value.slots.map(({path, operand: slot}) => {
+            if (slot.kind !== "maintained") throw new Error("An executable Data construction requires maintained source slots.");
+            return {path, operand: selection(slot.reference)};
+          })};
+        }
         if (operand.kind !== "maintained") throw new Error("Invalid hosted executable operand placement.");
-        return read(operand.reference);
+        return selection(operand.reference);
       });
-      const fallback = application.fallbackReference !== undefined ? read(application.fallbackReference)
+      const fallback = application.fallbackReference !== undefined ? selection(application.fallbackReference)
         : application.fallback === undefined ? undefined : emit_ordered_json(application.fallback);
       sites.push({ library: name, key, name: application.key, signature, operands, ...(fallback === undefined ? {} : {fallback}) });
     }
     for (const {key, reference, fallback} of data.fields) copies.push({
       library: name, key, from: read(reference),
-      ...(fallback === undefined ? {} : {fallback: "reference" in fallback ? read(fallback.reference) : emit_ordered_json(fallback.value)}),
+      ...(fallback === undefined ? {} : {fallback: "reference" in fallback ? selection(fallback.reference) : emit_ordered_json(fallback.value)}),
     });
     const produced = new Set(data.applications.map(field => field.key));
     return { name, members: data.members, initial: emit_ordered_json(
@@ -80,27 +106,32 @@ export function compileBrowserExecutable(
       throw new Error("A draft edit requires its authored projected text member.");
     }
   }
-  const returns = authoring.returns?.map(({binding, ...site}) => {
-    const token = browserOccurrenceBinding(binding);
+  const returns = authoring.returns?.map(({binding, ordinal = 0, ...site}) => {
+    const anchor = browserOccurrenceBinding(binding);
+    const contract = browserOccurrenceBinding(binding, true);
     const [, fingerprint] = JSON.parse(binding);
     const fields = JSON.parse(fingerprint);
-    if (token === undefined || fields[4] !== site.name) {
+    if (anchor === undefined || contract === undefined || fields[4] !== site.name) {
       throw new Error("One-shot result requires a reviewed element Event binding.");
     }
     const signature = infer_executable_signature(typescript, project, entry, site.name);
     const direct = fields[6] === null ? undefined : parse_ordered_json_text(fields[6]);
     const authored = fields[7] === null ? [] : read_event_argument_plan(fields[1][0], parse_ordered_json_text(fields[7]));
     const fixed = new Map(is_ordered_projected_object(direct) ? direct.entries : []);
-    const names = new Set(authored.filter(row => !row[0].startsWith("@")).map(row => row[0]));
+    const named = new Map(authored.filter(row => !row[0].startsWith("@") && row.length >= 2)
+      .map(row => [row[0], row]));
+
     for (const parameter of signature.parameters) {
-      const value = fixed.get(parameter.name);
-      if (value !== undefined ? !is_executable_data(parameter.type, value)
-        : !parameter.optional && !names.has(parameter.name)) {
+      const argument = named.get(parameter.name);
+      const value = fixed.has(parameter.name) ? fixed.get(parameter.name) : argument?.length === 3 ? argument[2] : undefined;
+      const fixedPresent = fixed.has(parameter.name) || argument?.length === 3;
+      if (fixedPresent ? value === undefined || !is_executable_data(parameter.type, value)
+        : argument === undefined ? !parameter.optional : !coversEventQualifier(parameter.type, String(argument[1]))) {
         throw new TypeError(`One-shot Event argument does not satisfy ${site.name}.${parameter.name}.`);
       }
     }
     signatures.set(site.name, signature);
-    return {...site, signature, binding: token};
+    return {...site, signature, anchor, contract, ordinal, binding: sha256_sync(JSON.stringify([anchor, ordinal]))};
   });
   const graph: BrowserExecutableGraph = {
     library: options.local, libraries, sites, copies, ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),

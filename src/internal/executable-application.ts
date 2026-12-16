@@ -1,8 +1,7 @@
-import { tokenize_executable_application, type ExecutableApplicationTokens, type ExecutableRead } from "../api/transform/parsers/tokenize-hson.js";
+import { tokenize_executable_application, type AuthoredFallbackReference, type ExecutableApplicationTokens, type ExecutableRead } from "../api/transform/parsers/tokenize-hson.js";
 import { assemble_hson_tokens } from "../api/transform/parsers/assemble-hson-tokens.js";
 import { reject_portable_quid_tokens } from "../api/transform/parsers/parse-hson-source.js";
 import { canonical_hson_data_from_node } from "../core/hson-data-canonical-codec.js";
-import type { AuthoredReference } from "./maintained-reference.js";
 import type { OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { check_data_construction, construct_data, type DataConstruction } from "./data-construction.js";
 
@@ -16,7 +15,7 @@ export type ExecutableApplication = Readonly<Range & {
   closeArguments: number;
   operands: readonly ApplicationOperand[];
   fallback?: OrderedProjectedValue;
-  fallbackReference?: AuthoredReference;
+  fallbackReference?: AuthoredFallbackReference;
 }>;
 
 export function read_executable_application(source: string): ExecutableApplication {

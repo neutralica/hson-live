@@ -1,3 +1,4 @@
+import { authored_event_occurrence_id } from "../../internal/authored-event-occurrence.js";
 import { validate_document_path } from "../livemap/livemap.document.path.js";
 import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedObject, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { admit_data_input, hson_data_from_value, hson_data_value, type HsonDataValue } from "../data/hson-data.js";
@@ -27,9 +28,11 @@ export function interaction_descriptor(id: string, subject: InteractionSubject, 
 
 /** Normalize a resolved authored attachment through the same Descriptor admission as an imperative edit. */
 export function composed_interaction_value(library: string, attachment: DocumentCompositionInteraction,
-  id = new_interaction_id()): OrderedProjectedObject {
+  id?: string): OrderedProjectedObject {
   const { path, listener, kind, key, data, eventArgs, outcomes } = attachment;
-  return descriptor_to_value(interaction_descriptor(id, { library, path }, listener, kind, key,
+  const occurrence = id ?? (kind === "browser"
+    ? authored_event_occurrence_id(new_interaction_id(), library, JSON.stringify([attachment.authoredPart, attachment.attachment])) : new_interaction_id());
+  return descriptor_to_value(interaction_descriptor(occurrence, { library, path }, listener, kind, key,
     data === undefined ? undefined : hson_data_from_value(data),
     eventArgs === undefined ? undefined : hson_data_from_value(encode_event_argument_plan(eventArgs)),
     outcomes.length === 0 ? undefined : hson_data_from_value(encode_event_outcomes(outcomes))));

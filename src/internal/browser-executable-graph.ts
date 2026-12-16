@@ -1,3 +1,4 @@
+import { check_data_construction, construct_data } from "./data-construction.js";
 import { HSON_MAX_NESTING } from "../core/constants.js";
 import { assert_valid_hson_data_name, is_hson_identifier } from "../core/hson-name.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
@@ -7,7 +8,17 @@ import { invalidBrowserQueryValue, type BrowserMaintainedProgram, type ResidualR
 import { is_executable_data, type ExecutableDataType, type ExecutableSignature } from "./executable-signature.js";
 
 export type BrowserGraphEdit = Readonly<{ name: string; binding: string; source: number; field: string }>;
-type Operand = ResidualReference | string;
+export type BrowserGraphOperand = ResidualReference | string
+  | Readonly<{ or: readonly [BrowserGraphOperand, BrowserGraphOperand] }>
+  | Readonly<{ shape: string; slots: readonly Readonly<{ path: readonly (string | number)[]; operand: BrowserGraphOperand }>[] }>;
+type Operand = BrowserGraphOperand;
+function residual(operand: Exclude<Operand, string>): operand is ResidualReference {
+  return Array.isArray(operand);
+}
+function operands(operand: Operand): readonly Operand[] {
+  if (typeof operand === "string" || residual(operand)) return [];
+  return "or" in operand ? operand.or : operand.slots.map(slot => slot.operand);
+}
 type Destination = Readonly<{ library: string; key: string; fallback?: Operand }>;
 type Site = Destination & Readonly<{
   name: string;
@@ -15,7 +26,7 @@ type Site = Destination & Readonly<{
   operands: readonly Operand[];
 }>;
 export type BrowserOccurrenceReturn = Readonly<{
-  name: string; binding: string; library: string; key: string; signature: ExecutableSignature;
+  name: string; binding: string; anchor: string; contract: string; ordinal: number; library: string; key: string; signature: ExecutableSignature;
 }>;
 type Copy = Destination & Readonly<{ from: ResidualReference }>;
 type Field = Site | Copy;
@@ -122,6 +133,7 @@ function link(graph: BrowserExecutableGraph, localSlot: number) {
 
   function dependencies(operand: Operand): readonly Field[] {
     if (typeof operand === "string") return [];
+    if (!residual(operand)) return operands(operand).flatMap(dependencies);
     const [slot, path] = resolvePath(operand);
     if (slot !== localSlot) return [];
     const [name, key] = path;
@@ -165,10 +177,33 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   const localSlot = program[0].length;
   let material = 0;
   let members = 0;
-  function qualifyOperand(operand: Operand) {
+  let remaining = 4096;
+  function qualifyOperand(operand: Operand, type?: ExecutableDataType, depth = 0): OrderedProjectedValue | undefined {
+    check(--remaining >= 0 && depth <= 32);
     if (typeof operand === "string") {
       material += operand.length;
-      return parse_ordered_json_text(operand);
+      check(material <= 262144);
+      const value = parse_ordered_json_text(operand);
+      check(type === undefined || is_executable_data(type, value));
+      return value;
+    }
+    check(operand !== null && typeof operand === "object");
+    if (!residual(operand)) {
+      if ("or" in operand) {
+        check(object(operand, ["or"]) && boundedArray(operand.or, 2) && operand.or.length === 2);
+        for (const choice of operand.or) qualifyOperand(choice, type, depth + 1);
+      } else {
+        check(object(operand, ["shape", "slots"]) && typeof operand.shape === "string"
+          && boundedArray(operand.slots, 128) && operand.slots.length > 0);
+        material += operand.shape.length;
+        check(material <= 262144);
+        check_data_construction({shape: parse_ordered_json_text(operand.shape), slots: operand.slots});
+        for (const slot of operand.slots) {
+          check(object(slot, ["path", "operand"]) && Array.isArray(slot.path) && slot.path.length <= 64);
+          qualifyOperand(slot.operand, undefined, depth + 1);
+        }
+      }
+      return undefined;
     }
     check(Array.isArray(operand) && operand.length === 2 && Number.isSafeInteger(operand[0]) && !Object.is(operand[0], -0)
       && operand[0] >= 0 && operand[0] <= localSlot && Array.isArray(operand[1]) && operand[1].length <= 65
@@ -194,12 +229,10 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
     check(site.operands.length <= site.signature.parameters.length
       && site.signature.parameters.slice(site.operands.length).every(parameter => parameter.optional === true));
     for (const [index, operand] of site.operands.entries()) {
-      const value = qualifyOperand(operand);
-      check(value === undefined || is_executable_data(site.signature.parameters[index].type, value));
+      qualifyOperand(operand, site.signature.parameters[index].type);
     }
     if (site.fallback !== undefined) {
-      const value = qualifyOperand(site.fallback);
-      check(value === undefined || is_executable_data(site.signature.result, value));
+      qualifyOperand(site.fallback, site.signature.result);
     }
   }
   for (const copy of graph.copies) {
@@ -213,21 +246,23 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   const destinations = new Set<string>(), bindings = new Set<string>();
   check(graph.returns === undefined || boundedArray(graph.returns, 64));
   for (const site of graph.returns ?? []) {
-    check(object(site, ["name", "binding", "library", "key", "signature"]) && is_hson_identifier(site.name)
-      && typeof site.binding === "string" && /^[a-f0-9]{64}$/u.test(site.binding)
+    check(object(site, ["name", "binding", "anchor", "contract", "ordinal", "library", "key", "signature"]) && is_hson_identifier(site.name)
+      && [site.binding, site.anchor, site.contract].every(value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value))
+      && Number.isSafeInteger(site.ordinal) && site.ordinal >= 0 && site.ordinal < 64
       && boundedArray(site.signature?.parameters, 64) && site.signature.successive === false
       && !graph.sites.some(writer => writer.name === site.name) && graph.edit?.name !== site.name);
     qualifySignature(site.signature);
     const id = address(site.library, site.key);
     const fallback = libraries.get(site.library)?.initial.get(site.key);
-    check(!destinations.has(id) && !bindings.has(site.binding) && !fields.has(id)
+    check(!destinations.has(id) && !bindings.has(site.binding) && !bindings.has(address(site.anchor, String(site.ordinal))) && !fields.has(id)
       && fallback !== undefined && is_executable_data(site.signature.result, fallback));
     destinations.add(id);
     bindings.add(site.binding);
+    bindings.add(address(site.anchor, String(site.ordinal)));
   }
   for (const site of graph.sites) {
     const fallback = site.fallback;
-    if (fallback === undefined || typeof fallback === "string" || fallback[0] !== localSlot) continue;
+    if (fallback === undefined || typeof fallback === "string" || !residual(fallback) || fallback[0] !== localSlot) continue;
     const [name, key, ...path] = fallback[1];
     if (typeof name !== "string" || typeof key !== "string") continue;
     const literal = libraries.get(name)?.initial.get(key);
@@ -274,6 +309,8 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
   const { libraries, fields, order, producers, dependencies, resolvePath } = link(graph, localSlot);
   const literals = new Map<string, OrderedProjectedValue>();
   const alternatives = new Map<Copy, object>();
+  const choices = new Map<Operand, readonly [object, object]>();
+  const shapes = new Map<string, OrderedProjectedValue>();
   const returns = new Map((graph.returns ?? []).map(site => [address(site.library, site.key), site]));
   // The same immutable object can appear under several authored members. Each
   // occurrence counts against the expanded material limit.
@@ -296,21 +333,29 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
     sizes.set(value, measured);
     return measured;
   }
-  for (const field of order) {
-    if ("from" in field && field.fallback !== undefined) alternatives.set(field, {});
-    for (const operand of [...("from" in field ? [] : field.operands), field.fallback]) {
-      if (typeof operand === "string" && !literals.has(operand)) literals.set(operand, parse_ordered_json_text(operand));
+  function prepare(operand: Operand | undefined) {
+    if (operand === undefined) return;
+    if (typeof operand === "string") {
+      if (!literals.has(operand)) literals.set(operand, parse_ordered_json_text(operand));
+    } else if (!residual(operand)) {
+      if ("or" in operand) choices.set(operand, [{}, {}]);
+      else if (!shapes.has(operand.shape)) shapes.set(operand.shape, parse_ordered_json_text(operand.shape));
+      for (const child of operands(operand)) prepare(child);
     }
   }
+  for (const field of order) {
+    if ("from" in field && field.fallback !== undefined) alternatives.set(field, {});
+    for (const operand of [...("from" in field ? [] : field.operands), field.fallback]) prepare(operand);
+  }
   return {
-    producers(operand: ResidualReference) {
+    producers(operand: Operand) {
       return [...new Set(dependencies(operand).flatMap(field => producers.get(field)!))];
     },
     sample(projected: readonly Projected[], accepted: ReadonlyMap<Writer, Accepted>): Readonly<{
       data: OrderedProjectedValue;
       accepted: ReadonlyMap<Writer, Accepted>;
       withdrawal: boolean;
-      select(operand: ResidualReference): Selection;
+      select(operand: Operand, type?: ExecutableDataType): Selection;
       provenance(site: Site): readonly object[];
     }> {
       const resolved = new Map<Field, Selection>();
@@ -349,9 +394,40 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
         whole.set(name, result);
         return result;
       }
-      function select(operand: Operand | undefined): Selection {
+      function choice(primary: Selection, alternative: Selection, tokens: readonly [object, object]): Selection {
+        const usable = (value: Selection) => value.value !== undefined && !value.withdrawn;
+        const first = usable(primary);
+        if (!first) lost.add(tokens[0]);
+        if (!usable(alternative)) lost.add(tokens[1]);
+        const selected = first ? primary : alternative;
+        return {
+          ...selected,
+          producers: first || primary.withdrawn ? selected.producers : [...new Set([...primary.producers, ...alternative.producers])],
+          provenance: [...new Set([tokens[first ? 0 : 1], ...(selected.provenance ?? [])])],
+        };
+      }
+      function select(operand: Operand | undefined, type?: ExecutableDataType): Selection {
+        const chosen = project(operand, type);
+        return type !== undefined && chosen.value !== undefined && !is_executable_data(type, chosen.value)
+          ? {...chosen, value: undefined, withdrawn: true} : chosen;
+      }
+      function project(operand: Operand | undefined, type?: ExecutableDataType): Selection {
         if (operand === undefined) return absent;
         if (typeof operand === "string") return { value: literals.get(operand), producers: [] };
+        if (!residual(operand)) {
+          if ("or" in operand) return choice(select(operand.or[0], type), select(operand.or[1], type), choices.get(operand)!);
+          const inputs = new Map(operand.slots.map(slot => [slot, select(slot.operand)]));
+          const items = [...inputs.values()];
+          const producers = [...new Set(items.flatMap(input => input.producers))];
+          const provenance = [...new Set(items.flatMap(input => input.provenance ?? []))];
+          if (items.some(input => input.withdrawn || input.value === undefined)) {
+            return {producers, provenance, withdrawn: items.some(input => input.withdrawn)};
+          }
+          const value = construct_data({shape: shapes.get(operand.shape)!, slots: operand.slots.map(slot => ({path: slot.path, operand: slot}))},
+            slot => inputs.get(slot)?.value);
+          size(value);
+          return {value, producers, provenance};
+        }
         const [slot, path] = resolvePath(operand);
         if (slot !== localSlot) {
           const value = projected[slot];
@@ -366,22 +442,11 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
       for (const field of order) {
         if ("from" in field) {
           const primary = select(field.from);
-          const fallback = select(field.fallback);
-          if (primary.value === undefined || primary.withdrawn) lost.add(field);
-          const alternative = alternatives.get(field);
-          if (alternative !== undefined && (fallback.value === undefined || fallback.withdrawn)) lost.add(alternative);
-          if (primary.value !== undefined && !primary.withdrawn || field.fallback === undefined) {
-            resolved.set(field, { ...primary, provenance: [...new Set([field, ...(primary.provenance ?? [])])] });
-          } else {
-            resolved.set(field, {
-              ...fallback,
-              producers: primary.withdrawn ? fallback.producers : [...new Set([...primary.producers, ...fallback.producers])],
-              provenance: [...new Set([alternative!, ...(fallback.provenance ?? [])])],
-            });
-          }
+          resolved.set(field, field.fallback === undefined ? primary
+            : choice(primary, select(field.fallback), [field, alternatives.get(field)!]));
           continue;
         }
-        const inputs = field.operands.map(select);
+        const inputs = field.operands.map((operand, index) => select(operand, field.signature.parameters[index].type));
         const invalid = inputs.some((read, index) =>
           read.withdrawn || read.value === undefined || !is_executable_data(field.signature.parameters[index].type, read.value));
         const previous = retained.get(field);
@@ -392,7 +457,7 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
         }
         origins.set(field, [...new Set(inputs.flatMap(read => read.provenance ?? []))]);
         const value = retained.get(field)?.value;
-        const fallback = value === undefined ? select(field.fallback) : absent;
+        const fallback = value === undefined ? select(field.fallback, field.signature.result) : absent;
         const alternative = !fallback.withdrawn && fallback.value !== undefined
           && is_executable_data(field.signature.result, fallback.value) ? fallback.value : undefined;
         resolved.set(field, { value: value === undefined ? alternative : value,
@@ -405,8 +470,8 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
         accepted: retained,
         withdrawal,
         provenance: site => origins.get(site) ?? [],
-        select(operand: ResidualReference) {
-          const selection = select(operand);
+        select(operand: Operand, type?: ExecutableDataType) {
+          const selection = select(operand, type);
           return selection.withdrawn ? { ...selection, value: undefined } : selection;
         },
       };

@@ -11,8 +11,8 @@ import { map_scoped_css_operation } from "../../livemap/livemap.document.scoped-
 import { remap_portable_document_css_identities } from "../../../internal/css/css-identity-translation.js";
 import { project_authority_interaction_state_internal } from "../../interactions/interactions.projection.js";
 import { interaction_descriptors_from_root } from "../../../internal/interaction-partitions.js";
-import { knowsHostedOccurrence, matchBrowserLocal, ownsHostedOccurrence, qualifyBrowserLocalRoles } from "../../livemap/closed/browser-local-binding.js";
-import { admitEventCut, eventFingerprint, fromEventCarrier, relocateEvents } from "../../livemap/closed/events-core.js";
+import { matchBrowserLocal, qualifyBrowserLocalRoles, selectHostedOccurrences } from "../../livemap/closed/browser-local-binding.js";
+import { admitEventCut, fromEventCarrier, relocateEvents } from "../../livemap/closed/events-core.js";
 import { encode_exact_hson_value } from "../../livemap/livemap.document.view-state-codec.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
 import { CompactDocumentLimit, packOperation, packTerm } from "../../livemap/closed/document-term.js";
@@ -24,26 +24,27 @@ import { COMPILER_REVISION } from "../../livemap/closed/canonical-profile.js";
 
 export function exceedsCompactDocumentProfile(error) { return error instanceof CompactDocumentLimit; }
 
-function events(root,grant,ordinary,browserLocal,strict = false, carried = []) {
+function events(root,grant,ordinary,browserLocal,strict = false) {
   if(!grant.disclose)return [];
   if (isBrowserStandingPlan(browserLocal) && browserLocal.graph?.edit === undefined && !browserLocal.graph?.returns?.length) browserLocal = undefined;
   check(root,"Missing authorized Event state");
+  const returns = browserLocal?.graph?.returns;
+  const occurrenceNames = new Set(returns?.map(site => site.name));
+  const occurrences = !returns || grant.standingExecution === undefined ? undefined : selectHostedOccurrences(browserLocal,
+    interaction_descriptors_from_root(projected_value_from_hson_node(root)).map(fromEventCarrier));
   const route = browserLocal === undefined ? ordinary : { ...ordinary, browserLocal(descriptor) {
     const spec = fromEventCarrier(descriptor);
-    const binding = matchBrowserLocal(browserLocal, spec);
-    const occurrence = binding !== undefined && Object.hasOwn(binding, "signature");
-    const selected = binding !== undefined && (!occurrence
-      || grant.standingExecution !== undefined && ownsHostedOccurrence(browserLocal, binding, spec.id));
-    const permitted = selected || grant.standingExecution !== undefined
-      && browserLocal.graph?.returns?.some(site => site.name === spec.key)
-      && carried.some(record => record.token && eventFingerprint(record.spec) === eventFingerprint(spec)
-        && JSON.stringify(record.spec.subject) === JSON.stringify(spec.subject));
-    if (!permitted && (occurrence || knowsHostedOccurrence(browserLocal, spec.id))) return false;
+    if (occurrenceNames.has(spec.key)) return occurrences?.has(spec.id) === true;
+    const permitted = matchBrowserLocal(browserLocal, spec) !== undefined;
     if (!permitted && strict) throw new Error("Unresolved or incompatible browser-local Event for " + spec.key);
     return permitted;
   }};
   const selected=project_authority_interaction_state_internal(root,new Set([grant.document]),route);
-  return interaction_descriptors_from_root(projected_value_from_hson_node(selected)).map(fromEventCarrier);
+  return interaction_descriptors_from_root(projected_value_from_hson_node(selected)).map(descriptor => {
+    const spec = fromEventCarrier(descriptor);
+    const id = occurrences?.get(spec.id);
+    return id === undefined ? spec : {...spec, id};
+  });
 }
 
 function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal,strict,cut = false) {
@@ -143,7 +144,7 @@ function packedScoped(operation,effect,encodeValue) {
  */
 export function publishClosedTransition({aggregate,effective,ordinary,browserLocal,registryDigest,id,sequence,prior,commit,beforeSystem,afterSystem,graphSteps}) {
   if (prior.heldBrowserLocal) browserLocal = undefined;
-  const {grant,doc,specs: captured,identity,registrationsVisible}=capture(aggregate,effective,ordinary,registryDigest,afterSystem,browserLocal);
+  const {grant,doc,specs,identity,registrationsVisible}=capture(aggregate,effective,ordinary,registryDigest,afterSystem,browserLocal);
   check(prior.grant.projectionDigest===grant.projectionDigest && prior.grant.standingExecution===grant.standingExecution
     && prior.opening.id===id
     && prior.opening.sequence===sequence && prior.grant.revision===commit.prevRev && grant.revision===commit.rev,
@@ -159,8 +160,6 @@ export function publishClosedTransition({aggregate,effective,ordinary,browserLoc
     const effect=document_path_effect_for_graph_operation(step.operation);
     return {operation:step.operation,root:step.after,mapPath:path=>map_document_operation_path(path,effect,step.operation.lineage)};
   }));
-  const specs = prior.occurrenceEvents === undefined || !registrationsVisible ? captured
-    : events(afterSystem,grant,ordinary,browserLocal,false,automatic);
   const encodeValue = encoder(prior.profile);
   const edits=encodeEventEdits(automatic,specs,grant.document), scoped=[], operations=[];
   const evidence=stock===undefined?commit.operations.flatMap((entry,index)=>entry.library!==grant.document
