@@ -249,6 +249,10 @@ In a managed region with the same admitted composition, authored placements, and
 
 A maintained region can also publish scoped edits beneath continuing authored subjects. The authority verifies the completed composition and its scope and resource companions. In editable Documents, exact collection origins can follow Data moves through transparent Query projections and typed forwarding, including nested and adjacent uses. Optional disappearance ends the corresponding occurrence. Dynamic Part selection uses the selected definition as evidence. Managed unreviewed repetitions can retain unchanged presentation at the same authored positions, without using private source movement to choose their graph effects. The established reviewed iterator rules still govern source-item and presentation-slot registrations.
 
+A fixed scalar readout can receive the display value from a newly selected item. Editable composition can qualify an indexed Query selection against the accepted Data effects. If those effects displace the selected item, its item-dependent occurrence retires even when its replacement renders the same value.
+
+Within a qualified fixed-width mixed iterator, the row and its native resources follow the continuing item. A reviewed slot registration keeps its logical ordinal association and can bind to the Element that now occupies that slot. When the native target changes, its old registration ends. Continuing native work still requires the same target and exact invocation evidence, and a new dispatch requires current execution authority.
+
 
 ### 6.3 Composition is not automatic live derivation
 

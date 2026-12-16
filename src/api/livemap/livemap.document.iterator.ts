@@ -1,7 +1,7 @@
 import { ELEM_TAG, STR_TAG } from "../../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { decode_public_attrs } from "../../core/public-attrs.js";
-import { ordered_projected_array, ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { ordered_projected_array, ordered_projected_value_equal, type OrderedProjectedObject, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import type { HsonNode } from "../../core/types.js";
 import { composed_interaction_value, descriptor_array, descriptor_id } from "../interactions/interactions.descriptor.js";
@@ -78,6 +78,7 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
 export type CompositionStep = Readonly<{ operation: LiveMapGraphOp; incoming?: DocumentComposition }>;
 export type IteratorPlan = Readonly<{
   steps: readonly CompositionStep[];
+  changesOccupants: boolean;
   verify: (overlay: LiveMapDocumentIdentityOverlay, scopes: DocumentScopedQuads) => void;
 }>;
 
@@ -105,24 +106,36 @@ export function iterator_event_position(descriptors: readonly OrderedProjectedVa
  * retirement. For hosted capture refresh, keep the binding IDs. The exact
  * projected invocation fingerprint governs realization at that site. */
 export function complete_iterator_events(value: OrderedProjectedValue, library: string, owner: LiveMapDocumentPath,
-  position: number, interactions: DocumentComposition["interactions"], keepBindingIds = false, keepBindingOrder = keepBindingIds): OrderedProjectedValue {
+  position: number, interactions: DocumentComposition["interactions"], keepBindingIds = false, keepBindingOrder = keepBindingIds,
+  reassociation?: Readonly<{ descriptors: readonly OrderedProjectedObject[]; slots: ReadonlySet<number> }>): OrderedProjectedValue {
   const installed = descriptor_array(value);
-  const locations = new Map<string, ReturnType<typeof descriptor_array>[number][]>();
   const exterior: typeof installed[number][] = [];
-  for (const descriptor of installed) {
-    const path = iterator_event_path(descriptor, library, owner);
-    if (path === undefined) { exterior.push(descriptor); continue; }
-    const location = JSON.stringify(path);
-    let at = locations.get(location);
-    if (at === undefined) locations.set(location, at = []);
-    at.push(descriptor);
-  }
+  const atPaths = (entries: readonly OrderedProjectedObject[], outside?: typeof exterior) => {
+    const locations = new Map<string, typeof installed[number][]>();
+    for (const descriptor of entries) {
+      const path = iterator_event_path(descriptor, library, owner);
+      if (path === undefined) { outside?.push(descriptor); continue; }
+      const key = JSON.stringify(path);
+      let at = locations.get(key);
+      if (at === undefined) locations.set(key, at = []);
+      at.push(descriptor);
+    }
+    return locations;
+  };
+  const locations = atPaths(installed, exterior);
+  const priorSlots = reassociation === undefined ? undefined : atPaths(reassociation.descriptors);
   if (installed.length - exterior.length !== interactions.length || position > exterior.length)
     throw new Error("Complete iterator lost an Event registration.");
-  const ordered = interactions.map(event => {
+  const ordered = interactions.map((event, index) => {
     const path = validate_document_path([...owner, ...event.path.slice(1)]);
-    const former = locations.get(JSON.stringify(path))?.shift();
-    if (former === undefined) throw new Error("Complete iterator changed its Event attachment sites.");
+    const key = JSON.stringify(path);
+    const transported = locations.get(key)?.shift();
+    const priorSlot = priorSlots?.get(key)?.shift();
+    // Attachment order at this exact path is fixed by the reviewed template.
+    // The slot uses its pre-transport binding. The item uses its transported
+    // binding, which may be fresh after item retirement.
+    const former = reassociation?.slots.has(index) ? priorSlot : transported;
+    if (former === undefined || transported === undefined) throw new Error("Complete iterator changed its Event attachment sites.");
     const attachment = { ...event, path };
     const next = composed_interaction_value(library, attachment, descriptor_id(former));
     for (const field of ["listener", "kind", "key"]) {
@@ -135,6 +148,9 @@ export function complete_iterator_events(value: OrderedProjectedValue, library: 
     return keepBindingIds ? next : composed_interaction_value(library, attachment);
   });
   const result = [...exterior.slice(0, position), ...ordered, ...exterior.slice(position)];
+  if (reassociation !== undefined && new Set(result.map(descriptor_id)).size !== result.length) {
+    throw new Error("Reviewed iterator reassociation must identify distinct Event bindings.");
+  }
   if (keepBindingOrder && !result.every((descriptor, index) => descriptor_id(descriptor) === descriptor_id(installed[index]!))) {
     throw new Error("Maintained Event capture changed its binding order.");
   }
@@ -271,9 +287,8 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
   if (role !== "item" && oldKeys.length !== keys.length) return;
   const links = role === "slot" ? new Map(keys.map((_, ordinal) => [ordinal, ordinal]))
     : correspondence(site, oldKeys, keys, effects);
-  // Both roles can continue on this row only when they agree on the same
-  // native successor. Equal row output cannot settle a conflicting move.
-  if (role === "mixed" && (links.size !== keys.length || [...links].some(([to, from]) => to !== from))) return;
+  const changesOccupants = role === "mixed"
+    && (links.size !== keys.length || [...links].some(([to, from]) => to !== from));
   const survivors = new Set(links.values());
   const steps: CompositionStep[] = [];
   if (old.length === 0 && next.length !== 0) {
@@ -309,7 +324,7 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
       else update_fixed_body(old[prefix + from]!, next[index]!, [...cx, index], steps);
     }
   }
-  return { steps, verify(overlay, scopes) {
+  return { steps, changesOccupants, verify(overlay, scopes) {
     const byLifetime = new Map(scopes.occurrences.map(row => [row.lifetime, row]));
     const finalOwner = overlay.pathForQuid(ownerQuid);
     if (byLifetime.get(owner.lifetime)?.rootQuid !== ownerQuid

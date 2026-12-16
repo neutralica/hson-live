@@ -284,26 +284,63 @@ export function prepare_query_evaluation(
   };
 }
 
+function lexical_query_reference(plan: DeclaredQueryPlan, initial: QueryOperand): QueryReference | undefined {
+  let operand = initial;
+  let suffix: QueryPath = [];
+  while (operand.kind === "local") {
+    const { name, path } = operand;
+    suffix = [...path, ...suffix];
+    const local = plan.locals.find(local => local.name === name);
+    if (local === undefined) return;
+    operand = local.operand;
+  }
+  return { ...operand.reference, path: [...operand.reference.path, ...suffix] };
+}
+
+function transparent_query_reference(plan: QueryPlan | undefined) {
+  if (plan?.kind === "reference") return plan.source;
+  if (plan?.kind === "declaration" && plan.result.kind === "value") return lexical_query_reference(plan, plan.result.operand);
+}
+
 /** A transparent projection can borrow its source coordinate for the current
  * turn. A reused result value is insufficient evidence for a selected member. */
 export function transparent_query_source(results: QueryResults, name: string): Extract<QueryReference, { kind: "data" }> | undefined {
-  const plan = results.get(name)?.plan;
-  let reference: QueryReference | undefined;
-  if (plan?.kind === "reference") reference = plan.source;
-  if (plan?.kind === "declaration" && plan.result.kind === "value") {
-    let operand = plan.result.operand;
-    let suffix: QueryPath = [];
-    while (operand.kind === "local") {
-      const { name, path } = operand;
-      suffix = [...path, ...suffix];
-      const local = plan.locals.find(local => local.name === name);
-      if (local === undefined) return;
-      operand = local.operand;
-    }
-    reference = { ...operand.reference, path: [...operand.reference.path, ...suffix] };
-  }
+  const reference = transparent_query_reference(results.get(name)?.plan);
   if (reference === undefined || reference.kind === "data") return reference;
   const upstream = transparent_query_source(results, reference.name);
+  return upstream === undefined ? undefined : { ...upstream, path: [...upstream.path, ...reference.path] };
+}
+
+/** Recover an exact indexed source from the same accepted inputs as the Query.
+ * The caller owns the transient predecessor and successor reads. @internal */
+export function indexed_query_source(results: QueryResults, name: string,
+  readIndex: (reference: QueryReference) => OrderedProjectedValue | undefined): Extract<QueryReference, { kind: "data" }> | undefined {
+  const plan = results.get(name)?.plan;
+  let reference = transparent_query_reference(plan);
+  let array: QueryReference | undefined, indexSource: QueryReference | undefined;
+  if (plan?.kind === "index") {
+    array = plan.array;
+    indexSource = plan.index;
+  } else if (plan?.kind === "declaration" && plan.result.kind === "pick") {
+    const { index, left, right, member, source } = plan.result;
+    const operand = index === left ? right : index === right ? left : undefined;
+    // An equality against a separately read index has exactly one possible
+    // match. A member predicate needs the actual evaluation evidence.
+    const local = operand === undefined || operand === member || operand === index
+      ? undefined : plan.locals.find(local => local.name === operand);
+    if (local !== undefined) {
+      array = lexical_query_reference(plan, source);
+      indexSource = lexical_query_reference(plan, local.operand);
+    }
+  }
+  if (array !== undefined && indexSource !== undefined) {
+    const index = readIndex(indexSource);
+    if (typeof index === "number" && Number.isSafeInteger(index) && index >= 0 && !Object.is(index, -0)) {
+      reference = { ...array, path: [...array.path, index] };
+    }
+  }
+  if (reference === undefined || reference.kind === "data") return reference;
+  const upstream = indexed_query_source(results, reference.name, readIndex);
   return upstream === undefined ? undefined : { ...upstream, path: [...upstream.path, ...reference.path] };
 }
 
