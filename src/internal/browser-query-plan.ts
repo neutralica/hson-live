@@ -5,7 +5,6 @@ export type BrowserQueryInput = Readonly<{ kind: "data" | "query"; name: string;
   path: readonly AuthoredPathPart[]; libraries: readonly string[] }>;
 type Operand = string | readonly [number] | readonly [number, "answer"];
 export type BrowserQueryPlan = Readonly<{
-  scope: string;
   inputs: readonly BrowserQueryInput[];
   sites: readonly Readonly<{library: string; key: string; name: string; operands: readonly Operand[]}>[];
   outputs: readonly Readonly<{path: readonly number[]; source: number; proof: string}>[];
@@ -18,7 +17,7 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
   const count = (n: number) => Number.isSafeInteger(n) && n >= 0 && !Object.is(n, -0);
   const name = (value: string) => typeof value === "string" && is_maintained_definition_name(value);
   const qualified = (value: string) => typeof value === "string" && value.split("/").length === 2 && value.split("/").every(name);
-  check(exact(plan, ["scope", "inputs", "sites", "outputs"]) && name(plan.scope)
+  check(exact(plan, ["inputs", "sites", "outputs"])
     && Array.isArray(plan.inputs) && plan.inputs.length <= 32
     && Array.isArray(plan.sites) && plan.sites.length > 0 && plan.sites.length <= 32
     && Array.isArray(plan.outputs) && plan.outputs.length > 0 && plan.outputs.length <= 256);

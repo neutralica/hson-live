@@ -1,7 +1,6 @@
 import { locus_publication_byte_limit_internal } from "../../locus/locus.transport.internal.js";
 import { hosted_digest, type InstalledHostedGeneration } from "./livehost.node-hosted-generation.js";
 import type { InstalledRouteApproval } from "./livehost.node-hosted-approval.js";
-import { browserStandingExecutableName } from "../../../internal/browser-local-plan.js";
 import { hosted_economical_delivery } from "../../../internal/hosted-deployment.js";
 import { application_hosting } from "../../../internal/application-admission.js";
 import type { LiveHostApplication, LiveHostApplicationContext, LiveHostPrincipal, LiveHostRequestRoute } from "../../../types/livehost.types.js";
@@ -162,14 +161,17 @@ export function create_node_document_host(application: LiveHostApplication, auth
         "Ordinary delivery omitted an eligible Event. Check recipient Event disclosure and the operand-free Event contract."));
     }
     const reviewedPlan = approval?.browserLocal?.plan;
-    const standingName = browserStandingExecutableName(reviewedPlan);
     const query = reviewedPlan?.abi === 2 ? reviewedPlan.query : undefined;
-    const standingExecutable = approval?.execution && reviewedPlan && standingName !== undefined ? Object.freeze({
-      document: reviewedPlan.document, route: reviewedPlan.route, name: standingName, plan: approval.execution.plan,
-      ...(query === undefined ? {} : { queryInputs: Object.freeze([...new Set(query.inputs.flatMap(input => input.libraries))]) }),
+    const localExecution = approval?.execution && reviewedPlan ? Object.freeze({
+      offer: Object.freeze({
+        document: reviewedPlan.document, route: reviewedPlan.route,
+        names: Object.freeze(reviewedPlan.definitions.map(definition => definition.name)),
+        inputs: Object.freeze([...new Set(query?.inputs.flatMap(input => input.libraries))]),
+      }),
+      plan: approval.execution.plan,
     }) : undefined;
     mounts.set(page, { signal, applicationIdentity: admission ?? application, prepare, select,
-      access, withholdEventsFor: approval?.events === "withheld" ? approval.document : undefined, standingExecutable,
+      access, withholdEventsFor: approval?.events === "withheld" ? approval.document : undefined, localExecution,
       onLocalActionOmitted, onEventOmitted });
     routes.push({
       page, method: "GET", matches: path => assets.some(asset => path === prefix + asset.filename),

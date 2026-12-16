@@ -27,14 +27,15 @@ export const locus = hsonLiveMap.locus.create({
   model: { access: "private", json: {
     rows: [{label: "Amber"}, {label: "Blue"}, {label: "Coral"}], privateMarker: "authority-only-marker",
   } },
-}, { authorizeProjection: ({requested}) => ({
+}, { authorizeProjection: ({requested, localActions}) => ({
+  localActions: localActions !== undefined,
   libraries: pageDisclosure ? requested.libraries : [],
   systemFeatures: eventDisclosure ? requested.systemFeatures : [],
 }) });
 
 export const application = hsonLiveHost.create({
   name: "browser-local-release", dispose: () => locus.dispose(),
-  actions: { CONFIRM: { target: "locus", authorize: () => true, handler() { hostCalls++; } } },
+  actions: { CONFIRM: { target: "host", authority: "locus", authorize: () => true, handler() { hostCalls++; } } },
 });
 application.bind(locus);
 for (const path of ["/linked", "/stock", "/ordinary", "/unresolved", "/scalar"]) application.GET(path, locus.doc.must("page"));

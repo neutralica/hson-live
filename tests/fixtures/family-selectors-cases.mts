@@ -81,7 +81,7 @@ export async function family_selector_cases() {
   let read: object | undefined;
   const locus = hsonLiveMap.locus.create(Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [name, { ...definition, access: "shared" as const }])));
   const application = hsonLiveHost.create({ name: "family-selectors", actions: {
-    inspect: { target: "locus", handler(context: LocusActionContext) {
+    inspect: { target: "host", authority: "locus", handler(context: LocusActionContext) {
       const selected = context.data.must("state", same);
       assert.equal(selected, context.data("state")); assert.equal(selected, Reflect.get(context.data, "state"));
       assert.notEqual(selected, locus.data.must("state"));

@@ -30,7 +30,10 @@ export type OrdinaryDocumentScope = Readonly<{
   credentialContext?: string;
   access?: OrdinaryAccess;
   withholdEvents?: boolean;
-  standingExecutable?: NonNullable<LocusProjectionAuthorizationContext["standingExecutable"]>;
+  localExecution?: Readonly<{
+    offer: NonNullable<LocusProjectionAuthorizationContext["localActions"]>;
+    plan: string;
+  }>;
   onLocalActionOmitted?: (document: string, action: string) => void;
   onEventOmitted?: () => void;
 }>;

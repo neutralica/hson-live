@@ -67,12 +67,13 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
   const css=source.css??encode_portable_document_stylesheet(aggregate.stylesheet(identity));
   const doc=source.scopes?{root:source.root,scopes:source.scopes,css}
     :{root:source.root,...canonical_flat_correspondence(source.root,css,source.quads)};
-  const standing = isBrowserStandingPlan(browserLocal);
+  if (effective.standingExecution === undefined) browserLocal = undefined;
+  const ownedExecution = isBrowserStandingPlan(browserLocal) || browserLocal?.observations !== undefined;
   const eventSource = aggregate.iteratorEventSources()?.get(entry.name);
   const registrationsVisible = eventSource === undefined || effective.includesLibrary(eventSource);
   let heldBrowserLocal;
   let queryInputs;
-  const qualifyRoles = standing ? effective.standingExecution !== undefined : disclosure && registrationsVisible;
+  const qualifyRoles = ownedExecution || disclosure && registrationsVisible;
   if (qualifyRoles && browserLocal && (strict || cut && browserLocal.abi === 2 || browserLocal.query !== undefined)) {
     try {
       qualifyBrowserLocalRoles(browserLocal, doc.root, browserLocal.abi === 2 ? aggregate.maintainedCoordinates(entry.name) : undefined,
@@ -88,7 +89,7 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
       heldBrowserLocal = true;
     }
   }
-  const standingExecution = standing && !heldBrowserLocal ? effective.standingExecution : undefined;
+  const standingExecution = ownedExecution && !heldBrowserLocal ? effective.standingExecution : undefined;
   const documentRoles = cut && standingExecution !== undefined ? hostedDocumentRolePaths(browserLocal, captured.revision) : undefined;
   const partExecution = cut && standingExecution !== undefined ? hostedPartExecutionOpenings(browserLocal, captured.revision) : undefined;
   const grant=Object.freeze({...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
@@ -161,7 +162,7 @@ function packedScoped(operation,effect,encodeValue) {
  * @returns {{frame: string, next: import("./closed-publication.types.js").ClosedPosition}}
  */
 export function publishClosedTransition({aggregate,effective,ordinary,browserLocal,registryDigest,id,sequence,prior,commit,beforeSystem,afterSystem,graphSteps}) {
-  if (prior.heldBrowserLocal) browserLocal = undefined;
+  if (prior.heldBrowserLocal || effective.standingExecution === undefined) browserLocal = undefined;
   const {grant: nextGrant,doc,specs,identity,registrationsVisible,queryInputs}=capture(aggregate,effective,ordinary,registryDigest,afterSystem,browserLocal);
   const grant = {...nextGrant,
     ...(prior.grant.documentRoles === undefined ? {} : {documentRoles: prior.grant.documentRoles}),

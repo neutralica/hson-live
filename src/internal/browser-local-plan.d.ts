@@ -28,10 +28,7 @@ export type BrowserLocalPlan = Envelope & (Readonly<{
     name: string;
     initial: boolean;
     previous: boolean;
-    source: Readonly<{ query: number }> | Readonly<{
-      id: string; tag: string; namespace: "html" | "svg"; value: "text" | "none";
-      operation: "frame" | "selection" | "opacity" | "scaleX";
-    }>;
+    source: Readonly<{ query: number }>;
   }>[];
   assignment?: Readonly<{
     name: string;
@@ -53,10 +50,4 @@ export type BrowserLocalPlan = Envelope & (Readonly<{
 export function browserLocalPlan(input: unknown): BrowserLocalPlan;
 export function browserLocalArgumentSignature(binding: string, name: string, extraction?: readonly EventExtractionCapability[]): string;
 
-type MaintainedPlan = Extract<BrowserLocalPlan, { abi: 2 }>;
-type Observation = NonNullable<MaintainedPlan["observations"]>[number];
-type PresentationObservation = Observation & Readonly<{ source: Exclude<Observation["source"], { query: number }> }>;
-export function browserStandingExecutableName(plan: BrowserLocalPlan | undefined): string | undefined;
 export function isBrowserStandingPlan(plan: BrowserLocalPlan | undefined): boolean;
-export function isBrowserPresentationPlan(plan: BrowserLocalPlan | undefined): plan is MaintainedPlan
-  & Readonly<{ observations: readonly PresentationObservation[] }>;

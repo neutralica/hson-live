@@ -1,3 +1,4 @@
+import { isBrowserStandingPlan } from "../../internal/browser-local-plan.js";
 import { prepare_closed_graph_record } from "./locus.semantic-codec.internal.js";
 import { closed_delivery, uses_closed_delivery } from "./locus.closed-delivery.js";
 import type { ClosedCut, ClosedPosition, ClosedTransition } from "./closed/closed-publication.types.js";
@@ -691,7 +692,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       document: ordinary.selected.name, documentBinding: ordinary.selected.binding,
       deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity, issuerCurrent: ordinary.issuerCurrent,
       credentialContext: ordinary.credentialContext, access: ordinary.access, withholdEvents: ordinary.withholdEvents,
-      standingExecutable: ordinary.standingExecutable,
+      localExecution: ordinary.localExecution,
       onLocalActionOmitted: ordinary.onLocalActionOmitted, onEventOmitted: ordinary.onEventOmitted,
     });
     return locus.run_exclusive(async () => {
@@ -737,7 +738,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       const ordinary = sessions().ordinary_scope(sessionId);
       if (ordinary !== undefined) requested = Object.freeze({ ...requested,
         libraries: Object.freeze(requested.libraries.filter(name => name === ordinary.document
-          || ordinary.standingExecutable?.queryInputs?.includes(name))),
+          || ordinary.localExecution?.offer.inputs.includes(name))),
         ...(ordinary.withholdEvents ? { systemFeatures: Object.freeze([]) } : {}) });
     } catch { return Promise.reject(new LocusProjectionUnavailableError()); }
     const requestedCurrent = capture_requested_bindings(requested);
@@ -1072,8 +1073,8 @@ export function create_locus_hosted_aggregate_authority_internal<
       reject(connection, "LOCUS_SYNC_INVALID_TARGET", "The retained Session was not delivered a closed profile.", request.id);
       return;
     }
-    // Reopening a standing lane needs a fresh cut, unless the initial cursor proves its grant.
-    if (closed !== undefined && scope?.standingExecutable !== undefined && cursor?.initialSessionBinding === undefined) {
+    // Reopening standing execution needs a fresh cut unless the initial cursor proves its grant.
+    if (isBrowserStandingPlan(closed?.browserLocal) && cursor?.initialSessionBinding === undefined) {
       reason ??= "no_usable_revision";
     }
     let closedCut: ClosedCut | undefined;

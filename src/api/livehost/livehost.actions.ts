@@ -8,9 +8,9 @@ import { select_delivery_document, type DeliveryDocument, type HostedDocumentLoc
   type SelectedDeliveryDocument } from "../../internal/delivery-document.js";
 import type { LiveHost, LiveHostActionCatalog, LiveHostActionContext } from "../../types/livehost.types.js";
 import type { Locus, LocusActionTerminalOutcome } from "../../types/locus.types.js";
-type CapturedAction = Readonly<{ target: "host"; run: (payload: HsonDataValue | undefined) => unknown }>
-  | Readonly<{ target: "local"; handler: Extract<LiveHostActionCatalog[string], { target: "local" }>["handler"] }>
-  | Readonly<{ target: "locus"; prepare: (payload: HsonDataValue | undefined) => PreparedLocusAction }>;
+type CapturedAction = Readonly<{ kind: "host"; run: (payload: HsonDataValue | undefined) => unknown }>
+  | Readonly<{ kind: "local"; handler: Extract<LiveHostActionCatalog[string], { target: "local" }>["handler"] }>
+  | Readonly<{ kind: "locus"; prepare: (payload: HsonDataValue | undefined) => PreparedLocusAction }>;
 
 function capture_actions(entries: LiveHostActionCatalog | undefined, context: LiveHostActionContext): Map<string, CapturedAction> {
   if (entries === undefined) return new Map();
@@ -26,14 +26,15 @@ function capture_actions(entries: LiveHostActionCatalog | undefined, context: Li
       throw new TypeError(`Application Action ${JSON.stringify(name)} requires an executable handler.`);
     }
     const { target, handler } = entry;
+    const authority = Object.hasOwn(entry, "authority") ? entry.authority : undefined;
     const authorize = Object.hasOwn(entry, "authorize") ? entry.authorize : undefined;
     const args = Object.hasOwn(entry, "args") ? entry.args : undefined;
-    if (target === "local" && typeof handler === "function" && args === undefined && authorize === undefined) {
-      catalog.set(name, { target, handler });
+    if (target === "local" && typeof handler === "function" && args === undefined && authorize === undefined && authority === undefined) {
+      catalog.set(name, { kind: "local", handler });
       continue;
     }
-    if ((target !== "locus" && target !== "host") || typeof handler !== "function"
-      || (authorize !== undefined && (target !== "locus" || typeof authorize !== "function"))) {
+    if (target !== "host" || typeof handler !== "function" || (authority !== undefined && authority !== "locus")
+      || (authorize !== undefined && (authority !== "locus" || typeof authorize !== "function"))) {
       throw new TypeError(`Invalid Application Action definition ${JSON.stringify(name)}.`);
     }
     const label = `Application Action ${JSON.stringify(name)}`;
@@ -42,13 +43,13 @@ function capture_actions(entries: LiveHostActionCatalog | undefined, context: Li
       const error = action_args_error(contract, payload, label);
       if (error !== undefined) throw new TypeError(error);
     }
-    if (target === "host") {
-      catalog.set(name, { target, run(payload) {
+    if (authority === undefined) {
+      catalog.set(name, { kind: "host", run(payload) {
         validate(payload);
         return Reflect.apply(handler, undefined, [context, payload]);
       } });
     } else {
-      catalog.set(name, { target, prepare(payload) {
+      catalog.set(name, { kind: "locus", prepare(payload) {
         validate(payload);
         // The captured handler and policy share the one exact, qualified argument value.
         return {
@@ -71,7 +72,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
   public: Pick<LiveHost<A>, "actions" | "bind" | "dispose">;
   soleLocus(): Locus | undefined;
   bindDeliveryLocus(locus: Locus): void;
-  localActions(): ReadonlyMap<string, Extract<CapturedAction, { target: "local" }>["handler"]>;
+  localActions(): ReadonlyMap<string, Extract<CapturedAction, { kind: "local" }>["handler"]>;
   invokeOnDocument(document: DeliveryDocument, name: string, input?: ActionArgsInput): Promise<LocusActionTerminalOutcome>;
   afterDrain(release: () => void): () => void;
 }> {
@@ -98,7 +99,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
     track,
     resolve(name) {
       const entry = catalog.get(name);
-      return entry?.target === "locus" ? entry.prepare : undefined;
+      return entry?.kind === "locus" ? entry.prepare : undefined;
     },
   };
 
@@ -131,7 +132,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
         return (async () => {
           assertAccepting();
           const entry = catalog.get(name);
-          if (entry?.target !== "host") throw new Error(`Unknown host Action ${JSON.stringify(name)}.`);
+          if (entry?.kind !== "host") throw new Error(`Unknown host Action ${JSON.stringify(name)}.`);
           const release = track();
           try {
             const payload = input === undefined ? undefined : admit_data_input(input);
@@ -170,7 +171,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
     soleLocus: () => bindings.size === 1 ? bindings.values().next().value?.locus : undefined,
     bindDeliveryLocus: bind,
     localActions: () => new Map([...catalog].flatMap(([name, action]) =>
-      action.target === "local" ? [[name, action.handler] as const] : [])),
+      action.kind === "local" ? [[name, action.handler] as const] : [])),
     async invokeOnDocument(document, name, input) {
       assertAccepting();
       const selected = select_delivery_document(document);

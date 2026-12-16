@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import ts from "typescript";
 import { packedRoot } from "../scripts/pack-validation.mjs";
@@ -26,7 +26,7 @@ DocumentSsrError Echo EchoActionFn EchoActionPromise EchoActionRequest
 EchoActionStatusResult EchoAttachmentEvent EchoEndpointTransport EchoReplicaTransport EchoSubmission EchoHttpTransport EchoHttpTransportOptions EchoWebSocketConstructor EchoWebSocketLike EchoWebSocketTransport EchoWebSocketTransportOptions EchoOptions EchoReplicaOptions EchoSyncError EchoRetryActionFn EchoSession EchoSessionError EchoSessionFailure EchoSessionOptions
 EchoSessionResult EchoSessionStatus EncodedSsrBootstrap HostedDocumentContinuation LocusLocalInitializer LocusSessionApi LocusSession LocusSessionCreateOptions LocusSessionNow LocusSessionHtmlNow Hson HsonCanonical
 HsonAuthored HsonData HsonDataValue HsonDataInput HsonDocument HsonEventSource HsonFacade HsonNumber HsonQuerySource HsonSchema HsonSchemaData InteractionActionDispatcher
-InteractionActivationOptions InteractionDescriptor InteractionFailure InteractionListener InteractionLocalBehavior InteractionLocalBehaviors LiveHost LiveHostActionAuthorizationContext LiveHostActionCatalog LiveHostActionContext LiveHostActionDefinition
+InteractionActivationOptions InteractionDescriptor InteractionFailure InteractionListener InteractionLocalBehavior InteractionLocalBehaviors LiveHost LiveHostActionAuthorizationContext LiveHostActionCatalog LiveHostActionContext LiveHostActionDefinition LiveHostGovernedActionDefinition
 LocalBehaviorContext LocalBehaviorDefinitionOptions LocalBehaviorResult
 LiveHostApplication LiveHostApplicationContext LiveHostRuntime LiveHostConnection LiveHostConnectionRoute LiveHostCreateInput LiveHostLocusAcquisition LiveHostLocusEvictionResult LiveHostLocusRegistry LiveHostLocusRegistryOptions
 LiveHostLocusRegistryResult LiveHostPrincipal LiveHostRequestRoute LiveMap LiveMapDataLibrary LiveMapDataLibraryInput LiveMapDocumentAttributeNotFoundError LiveMapDocumentIdentityProvenanceError
@@ -126,7 +126,14 @@ await check("Installed LiveMap declarations type-check in bare, DOM, and Worker 
     const archive = readFileSync(packedRoot);
     copyFileSync(packedRoot, join(temporary, archiveName));
 
-    type LockedPackage = { readonly [key: string]: unknown; readonly version?: string; readonly dev?: boolean };
+    type LockedPackage = {
+      readonly [key: string]: unknown;
+      readonly version?: string;
+      readonly dev?: boolean;
+      readonly optional?: boolean;
+      readonly os?: readonly string[];
+      readonly cpu?: readonly string[];
+    };
     const { packages: locked }: { packages: Record<string, LockedPackage> } =
       JSON.parse(readFileSync(join(repositoryRoot, "package-lock.json"), "utf8"));
     const consumer = { name: "livemap-portable-consumer", private: true, type: "module",
@@ -167,6 +174,8 @@ await check("Installed LiveMap declarations type-check in bare, DOM, and Worker 
     const installed = join(temporary, "node_modules/hson-live");
     for (const [name, metadata] of Object.entries(packages)) {
       if (name === "") continue;
+      if (metadata.optional && (metadata.os && !metadata.os.includes(process.platform)
+        || metadata.cpu && !metadata.cpu.includes(process.arch))) continue;
       const packageRoot = join(temporary, name);
       assert.ok(lstatSync(packageRoot).isDirectory(), name + " was not independently installed");
       assert.equal(realpathSync(packageRoot), packageRoot);
@@ -298,6 +307,13 @@ await check("Parts declarations enforce inferred key absence in public and Worke
     assert.equal(diagnostics.length, 0, diagnosticsText(diagnostics));
     const emitted = producer.emit();
     assert.equal(emitted.emitSkipped, false); assert.equal(emitted.diagnostics.length, 0, diagnosticsText(emitted.diagnostics));
+    // TypeScript does not emit authored declarations. Keep the typed contracts for their paired JavaScript modules.
+    const sourceRoot = join(repositoryRoot, "src");
+    for (const declaration of parsed.fileNames.filter(file => file.startsWith(sourceRoot + sep) && file.endsWith(".d.ts"))) {
+      const target = join(output, relative(sourceRoot, declaration));
+      mkdirSync(dirname(target), { recursive: true });
+      copyFileSync(declaration, target);
+    }
     symlinkSync(join(repositoryRoot, "node_modules"), join(temporary, "node_modules"), "dir");
     const manifest = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8")) as {
       exports: Record<string, { types: string }>;
@@ -555,7 +571,9 @@ await check("packed consumer resolves only curated package entrypoints", () => {
           "packed Echo retained a Locus authority/session/persistence family");
       } else {
         assert.ok(subsystem("locus").length > 8, "packed Locus authority is missing");
-        assert.deepEqual(subsystem("echo"), [], "packed Locus retained Echo client/transports");
+        // The authority uses the closed recovery protocol helpers shared with Echo.
+        const echoClientInputs = subsystem("echo").filter(input => !input.endsWith("/api/echo/closed/closed-recovery.js"));
+        assert.deepEqual(echoClientInputs, [], "packed Locus retained Echo client/transports");
       }
       const allInputs = Object.values(metadata.outputs).flatMap((output) => Object.keys(output.inputs));
       assert.deepEqual(allInputs.filter((input) => /api\/(?:locus|livehost)\/node\//i.test(input)), [],

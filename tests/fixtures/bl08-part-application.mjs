@@ -52,9 +52,9 @@ export const locus = hsonLiveMap.locus.create({
   ui: {parts: {panel, pick, preview}},
   answers: {json: initial},
   progress: {json: 0},
-}, {restore, authorizeProjection({requested, connection, standingExecutable}) {
+}, {restore, authorizeProjection({requested, connection, localActions}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
-    standingExecutable: standingExecutable?.name === "answers" && connection?.principalId === "writer"};
+    localActions: localActions?.names.includes("SELECT") === true && connection?.principalId === "writer"};
 }});
 export const application = hsonLiveHost.create({name: "part-results", dispose: () => locus.dispose()});
 application.bind(locus);

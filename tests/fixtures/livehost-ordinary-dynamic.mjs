@@ -40,7 +40,7 @@ export async function runDynamicFixture(options = {}) {
     dispose: () => registry.dispose(),
     actions: {
       INCREMENT: {
-        target: "locus", args: { schema: empty },
+        target: "host", authority: "locus", args: { schema: empty },
         authorize: context => action_document(context)?.name === "counter",
         async handler(context) {
           assert.equal(action_document(context)?.name, "counter");
@@ -52,7 +52,7 @@ export async function runDynamicFixture(options = {}) {
         },
       },
       NEXT_SLIDE: {
-        target: "locus",
+        target: "host", authority: "locus",
         authorize: context => action_document(context)?.name === "page",
         handler(context) {
           assert.equal(action_document(context)?.name, "page");

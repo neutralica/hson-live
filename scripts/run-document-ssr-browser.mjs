@@ -124,9 +124,9 @@ await test("Native Chrome server-rendered document adoption", async () => {
     librariesApplication = hsonLiveHost.create({
       name: "document-ssr-browser",
       actions: {
-        "state-increment": { target: "locus", authorize: () => true,
+        "state-increment": { target: "host", authority: "locus", authorize: () => true,
           handler: (context) => context.stage.data.must("state").at(["count"]).set(2) },
-        "state-interaction": { target: "locus", authorize: () => true,
+        "state-interaction": { target: "host", authority: "locus", authorize: () => true,
           handler: (context) => context.stage.data.must("state").at(["count"]).set(5) },
       },
     });

@@ -401,7 +401,7 @@ function grammar_cases() {
   assert.throws(() => admit(advance.replace("host:ADVANCE_SLIDE", "host:")), /Action key/);
   assert.throws(() => admit(advance.replace("host:", "remote:")), /Action key/);
   assert.throws(() => hsonLiveHost.create({ name: "reserved-document-action", actions: {
-    "document.attrs.set": { target: "locus", handler() {} },
+    "document.attrs.set": { target: "host", authority: "locus", handler() {} },
   } }), /reserved Application Action name "document\.attrs\.set"/);
   assert.throws(() => admit(advance, '<div hson:part <hson-part event:advance at="literal"/>/>'), /ordinary Part element/);
   assert.throws(() => hsonLiveMap.create({ parts: collection, page: { document: "<button event:advance/>" } }), /governed Part/);

@@ -43,14 +43,14 @@ export const locus = hsonLiveMap.locus.create({
   seed: {json: {text: initial}, access: "private"},
   visitor: {json: {caption: note}, access: "private"},
   ui: {parts: {panel, notePart, headline, control, decoration, child, primary, secondary}},
-}, {restore, authorizeProjection({requested, connection, standingExecutable}) {
+}, {restore, authorizeProjection({requested, connection, localActions}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
-    standingExecutable: standingExecutable?.name === "visitor" && connection?.principalId === "writer"};
+    localActions: localActions?.names.includes("FORMAT") === true && connection?.principalId === "writer"};
 }});
 
 const calls = [];
 export const application = hsonLiveHost.create({name: "visitor-regions", dispose: () => locus.dispose(),
-  actions: {SUBMIT: {target: "locus", args: {required: true, schema: Hson.schema`<hson:schema:data <object <'x' <number>>>>`},
+  actions: {SUBMIT: {target: "host", authority: "locus", args: {required: true, schema: Hson.schema`<hson:schema:data <object <'x' <number>>>>`},
     authorize: () => true,
     async handler(_context, args) {
       const {x} = args.materialize();

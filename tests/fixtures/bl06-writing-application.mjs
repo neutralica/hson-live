@@ -28,9 +28,9 @@ export const locus = hsonLiveMap.locus.create({
   stats: {json: initial},
   view: {queries: queries.view},
   ui: {parts},
-}, {authorizeProjection({requested, connection, standingExecutable}) {
+}, {authorizeProjection({requested, connection, localActions}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
-    standingExecutable: standingExecutable?.name === "stats" && allowed.has(connection?.principalId)};
+    localActions: localActions?.names.includes("COUNT_WORDS") === true && allowed.has(connection?.principalId)};
 }});
 
 export const application = hsonLiveHost.create({name: "writing", dispose: () => locus.dispose()});

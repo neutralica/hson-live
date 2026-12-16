@@ -164,8 +164,8 @@ await check("action input rejects before handlers and invalid computed results c
   const locus = hsonLiveMap.locus.create({ state: { json: { value: 0 } } });
   const application = hsonLiveHost.create({ name: "reserved-data-names",
     actions: {
-      probe: { target: "locus", authorize: () => true, handler() { executions++; } },
-      result: { target: "locus", handler() { computations++; return resultValue; } },
+      probe: { target: "host", authority: "locus", authorize: () => true, handler() { executions++; } },
+      result: { target: "host", authority: "locus", handler() { computations++; return resultValue; } },
     },
   });
   application.bind(locus);

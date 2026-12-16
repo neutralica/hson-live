@@ -116,7 +116,7 @@ export async function representation_required_cases() {
     page: { document: '<main <b "before"/>/>' }, state: { json: { value: [1] } },
   });
   const application = hsonLiveHost.create({ name: "required-representation", actions: {
-    inspect: { target: "locus", handler(context: LocusActionContext) {
+    inspect: { target: "host", authority: "locus", handler(context: LocusActionContext) {
       const page = context.doc.must("page"), state = context.data.must("state");
       assert.equal(page.must.snap(), "<html><head></head><body><main><b>before</b></main></body></html>");
       assert.equal(page.at([1, 0, 0]).must.hson(), Hson.document`<b "before"/>`);

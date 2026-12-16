@@ -19,11 +19,10 @@ import { application_hosting } from "../../../internal/application-admission.js"
 import type { LiveHostApplication } from "../../../types/livehost.types.js";
 import { start_node_application_host, type NodeApplicationHostOptions } from "./livehost.node-application-host.js";
 import type { NodeApplicationSecurity } from "./livehost.node-policy.js";
-import { browserLocalPlan, isBrowserPresentationPlan, isBrowserStandingPlan } from "../../../internal/browser-local-plan.js";
+import { browserLocalPlan, isBrowserStandingPlan } from "../../../internal/browser-local-plan.js";
 import { internal_livemap_aggregate_authority } from "../../livemap/livemap.internal.js";
 import { read_iterator_registration_review, type IteratorRegistrationReview } from "../../livemap/livemap.iterator-review.js";
 import { locus_map_internal } from "../../../internal/governor-maps.js";
-import { validate_authored_presentation } from "./livehost.node-presentation.js";
 import { hosted_release_approval, type HostedRouteApproval, type InstalledRouteApproval } from "./livehost.node-hosted-approval.js";
 
 type ReleaseApplication = Readonly<{ entry: string; digest: string; name: string; routes: readonly HostedRouteApproval[] }>;
@@ -175,7 +174,7 @@ export async function start_node_hosted_release(
       if (plan.receiver !== installed.id || plan.application !== item.digest || plan.route !== route.path || plan.document !== route.document) {
         throw new Error("Browser-local plan does not qualify the reviewed route.");
       }
-      if (route.events === "withheld" && !isBrowserPresentationPlan(plan) && !isBrowserStandingPlan(plan)) {
+      if (route.events === "withheld" && !isBrowserStandingPlan(plan)) {
         throw new Error("Hosted browser execution requires an independently qualified plan when Events are withheld.");
       }
       return { ...approved, browserLocal: { plan, receiver: {filename, bytes: linked} } };
@@ -217,9 +216,6 @@ export async function start_node_hosted_release(
           || ordinary_route_access(route) !== undefined || ordinary_route_selection(app, route) !== undefined) {
           throw new Error("Hosted release route is absent or ineligible.");
         }
-        validate_authored_presentation(ownership.presentation?.(approved.path), approved.browserLocal?.plan,
-          approved.events === "withheld" && approved.browserLocal !== undefined
-            && !isBrowserStandingPlan(approved.browserLocal.plan));
         const plan = approved.browserLocal?.plan;
         if (plan?.abi === 2 && plan.graph?.returns?.length) {
           const issuer = selected.authority?.();

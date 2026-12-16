@@ -42,7 +42,7 @@ export async function structured_css_review_cases(check: (name: string, run: () 
   await check('Library path snapshots and captured location snapshots agree across forwarding', async () => {
     const m=define(), l=hsonLiveMap.locus.create({parts:{parts:{p:part}}});
     const application = hsonLiveHost.create({ name: 'part-snapshots', actions: {
-      readSnapshots: { target: 'locus', handler(context: LocusActionContext) {
+      readSnapshots: { target: 'host', authority: 'locus', handler(context: LocusActionContext) {
         const library = context.parts.must('parts');
         assert.equal(library.snap(['p','document']),part.document);
         assert.deepEqual(library.at([]).snap(),library.snap());

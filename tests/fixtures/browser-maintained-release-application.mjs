@@ -44,7 +44,8 @@ export const locus = hsonLiveMap.locus.create({
   slides: {access: "private", json: {title, rows, footer: "Deck footer", privateMarker: "authority-only-never-ship"}},
   presentation: {queries: {display: Hson.query`<hson:query ?{slides «title»}>`}},
   parts: {parts},
-}, {authorizeProjection: ({requested}) => ({
+}, {authorizeProjection: ({requested, localActions}) => ({
+  localActions: localActions !== undefined,
   libraries: page ? requested.libraries : [],
   systemFeatures: disclosure ? requested.systemFeatures : [],
 })});

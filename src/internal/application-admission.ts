@@ -4,12 +4,10 @@ import type { DeliveryDocument } from "./delivery-document.js";
 import type { LocusActionTerminalOutcome } from "../types/locus.types.js";
 import type { Locus } from "../types/locus.types.js";
 
-export type PresentationAssociation = Readonly<{ id: string; action: string }>;
 
 type ApplicationAdmission = Readonly<{
   signal: AbortSignal;
   requests(): readonly LiveHostRequestRoute[] | undefined;
-  presentation?(path: string): readonly PresentationAssociation[] | undefined;
   localActions(): ReadonlyMap<string, Extract<CatalogAction, { target: "local" }>["handler"]>;
   soleLocus(): Locus | undefined;
   bindDeliveryLocus(locus: Locus): void;

@@ -4,7 +4,7 @@ import { ordered_projected_value_at } from "../core/ordered-projected-value-muta
 import { is_valid_hson_data_name } from "../core/hson-name.js";
 import { is_ordered_projected_object, ordered_projected_array, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { admit_projected_value } from "../core/projected-value-admission.js";
-import { is_native_event_scalar, native_getter, native_event_reads, qualify_native_receiver_member, type NativeEventFamily, type NativeEventValueKind } from "./native-event-profiles.js";
+import { is_native_event_scalar, native_getter, native_event_reads, qualify_native_receiver_member, type NativeEvent, type NativeEventFamily, type NativeEventValueKind } from "./native-event-profiles.js";
 
 export type NativeEventPath = readonly (string | number)[];
 export const is_native_event_path_part = (value: unknown): value is string | number =>
@@ -483,14 +483,14 @@ export function qualify_native_relationship(family: NativeEventFamily, path: Nat
   // Native Event access provides the common EventTarget contract. Specific
   // Node, Element and control interfaces are qualified by member access.
   const target = target_relationship_reader(family, path);
-  if (target !== undefined) return (event: Event): unknown => getter(target, event) ?? undefined;
+  if (target !== undefined) return (event: NativeEvent): unknown => getter(target, event) ?? undefined;
   const [relationshipName, index] = path;
   if (relationshipName === "composedPath" && path.length === 2 && typeof index === "number") {
-    return (event: Event): unknown => composed_path_item(event, index);
+    return (event: NativeEvent): unknown => composed_path_item(event, index);
   }
   const relationship = native_relationship(family, path);
   if (relationship === undefined) return undefined;
-  return (event: Event): unknown => {
+  return (event: NativeEvent): unknown => {
     const value = read_receiver(relationship.anchor, path, event);
     if (value === undefined || value === null && relationship.anchor.index !== undefined) return undefined;
     read_finish(relationship.anchor, value, path);
@@ -585,7 +585,7 @@ export function capture_structured_native_value(plan: ReadPlan, event: unknown, 
 
 /** Synchronous text reads are qualified by the dispatch-visible transfer phase. */
 export function capture_transfer_text(family: "drag" | "clipboard" | "before-input", format: string,
-  event: Event, charge: (units: number) => void): string | undefined {
+  event: NativeEvent, charge: (units: number) => void): string | undefined {
   const phase = getter(["Event", "type"], event);
   if (family === "drag" ? phase !== "drop" && phase !== "dragstart" : family === "clipboard" ? phase !== "paste" : phase !== "beforeinput") {
     throw new TypeError("Native transfer text requires a readable Event phase.");
@@ -607,7 +607,7 @@ export function capture_transfer_text(family: "drag" | "clipboard" | "before-inp
   return value;
 }
 
-export function capture_modifier_state(family: NativeEventFamily, key: string, event: Event): boolean {
+export function capture_modifier_state(family: NativeEventFamily, key: string, event: NativeEvent): boolean {
   const type = family === "key" ? "KeyboardEvent" : "MouseEvent";
   const granted = method(type, "getModifierState", event, [key]);
   if (typeof granted !== "boolean") throw new TypeError("Native modifier state must be Boolean.");

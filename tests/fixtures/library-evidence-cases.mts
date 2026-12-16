@@ -27,7 +27,7 @@ async function retained_data_write_cases() {
   const locus = hsonLiveMap.locus.create(hosted, options);
   const entered = deferred(), release = deferred();
   const application = hsonLiveHost.create({ name: "retained-data-writes", actions: {
-    reshape: { target: "locus", async handler(context: LocusActionContext) {
+    reshape: { target: "host", authority: "locus", async handler(context: LocusActionContext) {
       context.stage.data.must("state").at(["value"]).replace({ queued: true });
       entered.resolve();
       await release.promise;
@@ -539,7 +539,7 @@ export async function library_evidence_cases() {
   let retainedRead: ReturnType<ReadDataLocation<unknown>["asArray"]>;
   const locus = hsonLiveMap.locus.create({ "state": { json: { value: [1], parent: { value: { n: 1 } } }, schema, access: "shared" } });
   const application = hsonLiveHost.create({ name: "library-evidence", actions: {
-    inspect: { target: "locus", handler(context: LocusActionContext) {
+    inspect: { target: "host", authority: "locus", handler(context: LocusActionContext) {
       retainedRead = context.data.must("state").at(["value"]).asArray();
       assert.ok(retainedRead);
       assert.equal("set" in retainedRead, false);

@@ -530,7 +530,7 @@ test("a moved authored anchor keeps its maintenance across exact and portable Lo
     for (const restore of [cut, portable]) {
       const reopened = hsonLiveMap.locus.create(definitions, { restore });
       const app = hsonLiveHost.create({ name: "moved-maintained-part", actions: {
-        ADVANCE: { target: "locus", handler({ stage }) { stage.data.must("model").at(["count"]).set(2); } },
+        ADVANCE: { target: "host", authority: "locus", handler({ stage }) { stage.data.must("model").at(["count"]).set(2); } },
       } });
       try {
         app.bind(reopened);

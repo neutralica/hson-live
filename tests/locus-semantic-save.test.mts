@@ -40,7 +40,7 @@ test("an application-selected cut restores exact Data and independent scoped Doc
   const source = hsonLiveMap.locus.create(definitions);
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
   const app = hsonLiveHost.create({ name: "semantic-cut", actions: {
-    annotate: { target: "locus", async handler({ stage }: LocusActionContext) {
+    annotate: { target: "host", authority: "locus", async handler({ stage }: LocusActionContext) {
       entered.resolve();
       await release.promise;
       stage.data.must("notes").at(["10"]).set(-0);

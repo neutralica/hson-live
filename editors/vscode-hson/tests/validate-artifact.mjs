@@ -89,7 +89,10 @@ await test("Built VS Code extension and manifest", async () => {
   assert.match(extensionBundle, /Hson Extension\s+Schema:/);
   assert.doesNotMatch(extensionBundle, /hson\.schemaToolActions|hson\.localHostActions/);
   assert.match(localHostRunner, /parse_local_host_stop_request/);
-  assert.doesNotMatch(localHostRunner, /start_node_application_host\(options\)/);
+  assert.ok(/const options = \{ host: "127\.0\.0\.1", port: config\.port, applications, signal: startup\.signal \}/.test(localHostRunner),
+    "Local App must construct fixed loopback hosting options");
+  assert.ok(/await provision_local_app_browser_actions\(options, config\.applicationEntry, config\.workspaceFolder\);[\s\S]*?host = await liveHostNode\.start_node_application_host\(options\);/.test(localHostRunner),
+    "Local App must finish browser linking before handing the same options to the ordinary host");
   assert.ok(JSON.parse(localHostRunnerMap).sources.some(source => source.endsWith("/local-host-runner.ts")));
   assert.ok(manifest.contributes.semanticTokenTypes.some(type => type.id === "hsonType"));
   assert.deepEqual(manifest.contributes.colors.map(color => color.id), [

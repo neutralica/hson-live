@@ -24,9 +24,9 @@ export const locus = hsonLiveMap.locus.create({
   page: {document: page, access: "shared"},
   ui: {parts: {row, output, policy}},
   seed: {json: {policy: policySeed}, access: "private"},
-}, {restore, authorizeProjection({requested, connection, standingExecutable}) {
+}, {restore, authorizeProjection({requested, connection, localActions}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
-    standingExecutable: standingExecutable?.name === "results" && approved.has(connection?.principalId)};
+    localActions: localActions?.names.includes("FORMAT") === true && approved.has(connection?.principalId)};
 }});
 export const application = hsonLiveHost.create({name: "standing-parts", dispose: () => locus.dispose()});
 application.bind(locus);

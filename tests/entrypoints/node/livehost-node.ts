@@ -1,7 +1,7 @@
 import {
   bind_node_locus_websocket,
 } from "hson-live/locus/node";
-import { hsonLiveHost, type LiveHostActionDefinition, type LiveHostApplication } from "hson-live/livehost";
+import { hsonLiveHost, type LiveHostGovernedActionDefinition, type LiveHostApplication } from "hson-live/livehost";
 import { hsonLiveMap } from "hson-live/livemap";
 import { Hson } from "hson-live/hson";
 import {
@@ -27,8 +27,8 @@ const pointerLocus = hsonLiveMap.locus.create({
       key: "<hson:event on:key:down :key:str=^{key.key} :ctrl:data=^{key.ctrlKey} {host:MOVE}>" } } } },
   page: { document: Hson.document`<hson-part at=controls/handle/>` },
 });
-const move: LiveHostActionDefinition = {
-  target: "locus", handler(ctx, args) {
+const move: LiveHostGovernedActionDefinition = {
+  target: "host", authority: "locus", handler(ctx, args) {
     // @ts-expect-error A hosted Action receives Data without access to the browser event.
     void ctx.event;
     return args;

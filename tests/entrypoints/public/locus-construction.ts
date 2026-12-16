@@ -7,7 +7,7 @@ import type { HsonSchema } from "hson-live";
 import type { LocusPersistenceAdapter } from "hson-live/locus";
 // @ts-expect-error Journal resume options are no longer exported.
 import type { LocusResumeOptions } from "hson-live";
-import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live/livehost";
+import { hsonLiveHost, type LiveHostActionDefinition, type LiveHostGovernedActionDefinition } from "hson-live/livehost";
 
 const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
 const Page = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]);
@@ -98,8 +98,8 @@ void hsonLiveMap.locus.checkpoint;
 void locus.activity.snapshot().persistenceCount;
 
 declare const ActionArgs: HsonSchema<{ readonly value: number }, "data">;
-const advance: LiveHostActionDefinition<typeof ActionArgs, "locus", true> = {
-  target: "locus", args: { schema: ActionArgs, required: true },
+const advance: LiveHostGovernedActionDefinition<typeof ActionArgs, true> = {
+  target: "host", authority: "locus", args: { schema: ActionArgs, required: true },
   authorize(context, args) { return context.action === "count.advance" && args.materialize().value > 0; },
   handler(context, args) {
     const exact: HsonDataValue<typeof ActionArgs> = args;

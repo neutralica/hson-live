@@ -756,7 +756,7 @@ await check("own prototype-like and non-built-in document names remain Applicati
   for (const name of ["toString", "constructor", "valueOf", "__proto__", "document.custom"]) {
     const locus = hsonLiveMap.locus.create({});
     const app = hsonLiveHost.create({ name: "exact-name", actions: {
-      [name]: { target: "locus", handler: () => Hson.data.from(name) },
+      [name]: { target: "host", authority: "locus", handler: () => Hson.data.from(name) },
     } });
     app.bind(locus);
     try {
@@ -768,8 +768,8 @@ await check("own prototype-like and non-built-in document names remain Applicati
 
 await check("Application catalog admission ignores inherited entries and rejects non-executable own handlers", async () => {
   let inheritedCalls = 0;
-  const actions = { valid: { target: "locus" as const, handler: () => 7 } };
-  Object.setPrototypeOf(actions, { inherited: { target: "locus", handler: () => { inheritedCalls++; } } });
+  const actions = { valid: { target: "host" as const, authority: "locus" as const, handler: () => 7 } };
+  Object.setPrototypeOf(actions, { inherited: { target: "host", authority: "locus", handler: () => { inheritedCalls++; } } });
   const app = hsonLiveHost.create({ name: "catalog", actions });
   const locus = hsonLiveMap.locus.create({});
   app.bind(locus);
@@ -789,7 +789,7 @@ await check("actual built-in Document action collisions reject Application regis
     "document.attrs.dropMany", "document.attrs.clear", "document.attrs.replace", "document.content.replace",
     "document.content.insert", "document.content.remove", "document.content.move"]) {
     assert.throws(() => hsonLiveHost.create({ name: "reserved-name", actions: {
-      [name]: { target: "locus", handler: () => undefined },
+      [name]: { target: "host", authority: "locus", handler: () => undefined },
     } }), /reserved/i, name);
   }
 });

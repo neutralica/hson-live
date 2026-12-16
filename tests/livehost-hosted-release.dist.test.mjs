@@ -130,7 +130,7 @@ const locus = hsonLiveMap.locus.create({
 }, { authorizeProjection: ({ requested }) => requested });
 const samples = [];
 export const application = hsonLiveHost.create({ name: "event-release-witness", dispose: () => locus.dispose(),
-  actions: { NOTE: { target: "locus", authorize: () => true, handler(context, args) { samples.push(args?.materialize() ?? null); } } },
+  actions: { NOTE: { target: "host", authority: "locus", authorize: () => true, handler(context, args) { samples.push(args?.materialize() ?? null); } } },
 });
 application.bind(locus);
 application.GET("/closed", locus.doc.must("page"));

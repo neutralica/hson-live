@@ -185,7 +185,7 @@ export async function parts_write_cases() {
   let readWrite: (() => HsonAuthored) | undefined;
   const locus = hsonLiveMap.locus.create(definitions);
   const application = hsonLiveHost.create({ name: "parts-write", actions: {
-    inspect: { target: "locus", handler(context: LocusActionContext) {
+    inspect: { target: "host", authority: "locus", handler(context: LocusActionContext) {
       const components = context.parts.must("components");
       const read = components.at(["blank"]);
       const named: unknown = Reflect.get(components, "blank");

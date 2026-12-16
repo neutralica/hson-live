@@ -7,6 +7,7 @@ export type {
   LiveHostActionCatalog,
   LiveHostActionContext,
   LiveHostActionDefinition,
+  LiveHostGovernedActionDefinition,
   LiveHostRuntime,
   LiveHostApplication,
   LiveHostApplicationContext,

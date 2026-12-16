@@ -45,7 +45,8 @@ export const locus = hsonLiveMap.locus.create({
     items: { amber: { allowed: true }, blue: { allowed: true } },
     noise: 0,
   } },
-}, { authorizeProjection: ({ requested, connection }) => ({
+}, { authorizeProjection: ({ requested, connection, localActions }) => ({
+  localActions: localActions?.names.includes("FOCUS") === true,
   libraries: requested.libraries,
   systemFeatures: !discloseEvents || connection?.principalId === "withheld" ? [] : requested.systemFeatures,
 }) });
@@ -79,7 +80,7 @@ export const application = hsonLiveHost.create({
   dispose: () => locus.dispose(),
   actions: {
     OPEN: {
-      target: "locus", args: { required: true },
+      target: "host", authority: "locus", args: { required: true },
       authorize(context, args) {
         return context.connection?.principalId === "reviewer" && authorizedTarget(args) !== undefined;
       },
@@ -89,7 +90,7 @@ export const application = hsonLiveHost.create({
         calls.push({ request: args.materialize(), itemId });
       },
     },
-    PIN: { target: "locus", authorize: context => context.connection?.principalId === "reviewer", handler() { pinned++; } },
+    PIN: { target: "host", authority: "locus", authorize: context => context.connection?.principalId === "reviewer", handler() { pinned++; } },
   },
 });
 application.bind(locus);

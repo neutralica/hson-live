@@ -44,7 +44,7 @@ function fixture_application<TMap extends LiveMap>({ actions, authorizeFixtureAc
   const catalog = Object.fromEntries(Object.entries(actions).map(([name, entry]) => {
     const { handler, args, authorize = authorizeFixtureAction } = typeof entry === "function" ? { handler: entry } : entry;
     return [name, {
-      target: "locus" as const,
+      target: "host" as const, authority: "locus" as const,
       ...(args === undefined ? {} : { args }),
       ...(authorize === undefined ? {} : { authorize }),
       // The fixture only binds this application to the Locus that satisfies its inventory.

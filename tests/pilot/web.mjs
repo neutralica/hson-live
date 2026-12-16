@@ -12,7 +12,7 @@ const locus = hsonLiveMap.locus.create({
 }, { authorizeProjection: ({ requested }) => requested });
 let calls = 0;
 const app = hsonLiveHost.create({ name: "pilot-web", actions: {
-  COUNT: { target: "locus", authorize: () => true,
+  COUNT: { target: "host", authority: "locus", authorize: () => true,
     handler({ stage }) { stage.doc.must("page").at([]).asElement().attrs.set("data-count", String(++calls)); } },
 } });
 app.bind(locus);

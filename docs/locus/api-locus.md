@@ -80,11 +80,11 @@ LiveHost owns custom Action definitions. Create an Application with a keyed `act
 
 ```ts
 import { Hson } from "hson-live/hson";
-import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live/livehost";
+import { hsonLiveHost, type LiveHostGovernedActionDefinition } from "hson-live/livehost";
 
 const AdvanceArgs = Hson.schema`<hson:schema:data <object <'step' <number>>>>`;
-const advance: LiveHostActionDefinition<typeof AdvanceArgs, "locus", true> = {
-  target: "locus",
+const advance: LiveHostGovernedActionDefinition<typeof AdvanceArgs, true> = {
+  target: "host", authority: "locus",
   args: { schema: AdvanceArgs, required: true },
   authorize({ connection }) { return connection?.principalId === "presenter"; },
   handler(ctx, args) {
@@ -98,7 +98,7 @@ app.bind(locus);
 const execution = await app.actions.invokeOn(locus, "deck-advance", { step: 1 });
 ```
 
-Application initialization captures definitions, including their behavior, Data contract and operation policy. In a Schema-enabled authoring project, a named definition type gives the handler and policy the argument Schema's materialized types. Required arguments admit an exact object carrier or an ordinary Data object. `{}` is present, omission is optional by default, and `null` is not a top-level argument object. Use `Hson.data.fromSource()` to read encoded Hson or JSON Data. Handler results for Locus-targeted Actions admit as exact Data.
+Application initialization captures definitions, including their behavior, Data contract and operation policy. In a Schema-enabled authoring project, a named definition type gives the handler and policy the argument Schema's materialized types. Required arguments admit an exact object carrier or an ordinary Data object. `{}` is present, omission is optional by default, and `null` is not a top-level argument object. Use `Hson.data.fromSource()` to read encoded Hson or JSON Data. Use `target: "host", authority: "locus"` to select governed execution. Governed handler results admit as exact Data.
 
 Trusted `app.actions.invokeOn` returns the authoritative `LocusActionTerminalOutcome` from the explicit bound Locus without a Session or remote request. It includes the execution state and completion revision. A successful outcome reflects an installed authoritative turn and may complete at the current revision.
 

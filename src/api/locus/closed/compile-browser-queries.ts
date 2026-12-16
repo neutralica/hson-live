@@ -73,7 +73,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     return [{path, source: link(name), proof: maintainedTextProof(direct)}];
   });
   if (!outputs.length) return;
-  const plan = {scope: sites[outputs[0]!.source]!.library, sites, inputs, outputs};
+  const plan = {sites, inputs, outputs};
   qualifyBrowserQueryPlan(plan);
   return plan;
 }

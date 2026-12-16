@@ -48,7 +48,7 @@ export const locus = hsonLiveMap.locus.create({
   presentation: {queries: {panel: Hson.query`<hson:query ?{mirrorPanel}>`}},
   mirrorPanel: {access: "private", json: {first: 0, caption: "Initial panel"}},
   parts: {parts},
-}, {authorizeProjection: ({requested}) => ({libraries: requested.libraries, systemFeatures: requested.systemFeatures})});
+}, {authorizeProjection: ({requested, localActions}) => ({libraries: requested.libraries, systemFeatures: requested.systemFeatures, localActions: localActions !== undefined})});
 
 export const application = hsonLiveHost.create({name: "browser-composition-release", dispose: () => locus.dispose()});
 application.bind(locus);

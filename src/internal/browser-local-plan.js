@@ -44,20 +44,8 @@ export function browserLocalArgumentSignature(binding, name, extraction) {
 const inertOutput = new Set(["output", "span", "strong", "em", "p", "div"]);
 const capabilities = new Set(["read", "select", "propose", "focus"]);
 
-/** Presentation links use neither Event admission nor a browser Data evaluator. */
-export function isBrowserPresentationPlan(plan) {
-  return plan?.abi === 2 && plan.assignment === undefined && plan.graph === undefined && plan.observations?.length > 0
-    && plan.definitions.every(definition => definition.bindings.length === 0)
-    && plan.observations.every(({source}) => !Object.hasOwn(source, "query"));
-}
-
-export function browserStandingExecutableName(plan) {
-  if (plan?.abi !== 2) return undefined;
-  return plan.query?.scope ?? plan.graph?.library ?? (plan.assignment?.standing === true ? plan.assignment.name : undefined);
-}
-
 export function isBrowserStandingPlan(plan) {
-  return browserStandingExecutableName(plan) !== undefined;
+  return plan?.abi === 2 && (plan.query !== undefined || plan.graph !== undefined || plan.assignment?.standing === true);
 }
 
 export function browserLocalPlan(input) {
@@ -156,43 +144,21 @@ export function browserLocalPlan(input) {
 }
 
 function qualifyObservations({observations, definitions, maintained}) {
-  const operations = new Map([
-    ["frame", /^(?:h[1-6]|p|div)$/u],
-    ["selection", /^(?:input|textarea)$/u],
-    ["opacity", /^[a-z][a-z0-9-]{0,63}$/u],
-    ["scaleX", /^[a-z][a-z0-9-]{0,63}$/u],
-  ]);
   const observationOnly = definitions.filter(definition => definition.bindings.length === 0);
-  const kinds = new Map();
-  function coherentUse({name, source}) {
-    const kind = Object.hasOwn(source, "query") ? "query" : source.operation;
-    const prior = kinds.get(name);
-    if (prior !== undefined) return kind !== "query" && kind === prior;
-    kinds.set(name, kind);
-    return true;
-  }
   if (observationOnly.length === definitions.length && (maintained[2].length || maintained[3].length)) {
-    throw new TypeError("Observations alone cannot install maintained presentation uses.");
+    throw new TypeError("Observations alone cannot install maintained Document uses.");
   }
   if (!Array.isArray(observations) || observations.length === 0 || observations.length > 64
     || !observations.every(item => {
       if (!exact(item, ["name", "initial", "previous", "source"]) || typeof item.initial !== "boolean"
         || typeof item.previous !== "boolean" || !observationOnly.some(definition => definition.name === item.name)) return false;
       const source = item.source;
-      if (exact(source, ["query"])) return Number.isSafeInteger(source.query) && !Object.is(source.query, -0)
+      return exact(source, ["query"]) && Number.isSafeInteger(source.query) && !Object.is(source.query, -0)
         && source.query >= 0 && source.query < maintained[1].length;
-      return exact(source, ["id", "tag", "namespace", "value", "operation"])
-        && label(source.id) && typeof source.tag === "string" && typeof source.operation === "string"
-        && operations.get(source.operation)?.test(source.tag)
-        && ["html", "svg"].includes(source.namespace) && ["text", "none"].includes(source.value)
-        && (source.operation !== "frame" || source.value === "text")
-        && (!["frame", "selection"].includes(source.operation) || source.namespace === "html")
-        && item.initial;
-    }) || !observations.every(coherentUse)
-    || !unique(observations.filter(item => !Object.hasOwn(item.source, "query")).map(item => item.source.id))
+    }) || !unique(observations.map(item => item.name))
     || observationOnly.some(definition => definition.capabilities.length || definition.reads.length
       || !observations.some(item => item.name === definition.name))) {
-    throw new TypeError("Invalid browser-local observation or presentation role.");
+    throw new TypeError("Invalid browser-local information observation.");
   }
   for (const item of observations) { Object.freeze(item.source); Object.freeze(item); }
   Object.freeze(observations);

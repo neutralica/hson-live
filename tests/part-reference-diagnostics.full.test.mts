@@ -1054,7 +1054,7 @@ check("Document and imperative uses preserve each exact Part target", () => {
 
 check("Deck-style literal admissions expose owner-specific Action declarations, required flags and Data Schemas", () => {
   const schema = 'const Args=Hson.schema`<hson:schema:data <object <\'index\' <number>>>>`;';
-  const fields = '{target:"locus",handler(){},args:{required:true,schema:Args}}';
+  const fields = '{target:"host", authority:"locus",handler(){},args:{required:true,schema:Args}}';
   const localCall = 'map.actions.define("deck-preview",()=>{},{args:{required:false,schema:Args}});';
   const cache = new HsonEditorCompletionCache(ts);
   for (const [owner, create, admit, domain, name] of [
@@ -1114,7 +1114,7 @@ const attachedAction = (domain: "host" | "local", body: string, required = true,
     domain === "host" ? "maps.locus.create" : "maps.create")
   + (domain === "local" ? '\nloc.actions.define("run", () => {}, {args:{required:' + required + ',schema:Args}});'
     : '\nimport { hsonLiveHost } from "hson-live/livehost";\nconst app = hsonLiveHost.create({name:"app",actions:{'
-      + 'run:{target:"locus",handler(){},args:{required:' + required + ',schema:Args}}}});\napp.bind(loc);');
+      + 'run:{target:"host", authority:"locus",handler(){},args:{required:' + required + ',schema:Args}}}});\napp.bind(loc);');
 
 check("tagged outcomes preserve contextual, lexical, and attachment source boundaries", () => {
   for (const member of ["ok", "'ok'"]) {
@@ -1261,7 +1261,7 @@ check("host Action checking requires a unique static Application binding to the 
   const text = schema + attachedAction("host", 'click DEST :a:num="12"');
   const empty = 'const other = maps.locus.create({});';
   const unrelated = 'const unrelated = hsonLiveHost.create({name:"other",actions:{'
-    + 'run:{target:"locus",handler(){},args:{schema:Args}}}});';
+    + 'run:{target:"host", authority:"locus",handler(){},args:{schema:Args}}}});';
   const bound = 'app.bind(loc);';
   assert.deepEqual(inspect(text).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
   assert.deepEqual(inspect(schema + attachedAction("host", 'click DEST ', true, 'undeclared')).codes, []);
@@ -1274,7 +1274,7 @@ check("host Action checking requires a unique static Application binding to the 
   assert.deepEqual(inspect(text + unrelated + 'if(condition) unrelated.bind(loc);').codes, []);
   assert.deepEqual(inspect(text.replace(bound, 'if(condition) ' + bound)).codes, []);
   assert.deepEqual(inspect(text.replace(bound, 'dynamic.bind(loc);')).codes, []);
-  assert.deepEqual(inspect(text.replace('target:"locus"', 'target:"host"')).codes, []);
+  assert.deepEqual(inspect(text.replace('target:"host", authority:"locus"', 'target:"host"')).codes, []);
   assert.deepEqual(inspect(text.replace(' event:go', '')).codes, []);
   assert.deepEqual(inspect(text.replace('schema:Args', 'schema:dynamic')).codes, []);
   assert.deepEqual(inspect(text.replace('import { hsonLiveHost } from "hson-live/livehost";',
@@ -1288,8 +1288,8 @@ check("a shared Event is checked against each established Application owner", ()
     + 'const shared=Hson.event`<hson:event on:click :a:num="12" {host:run}>`;'
     + 'const left=maps.locus.create({parts:{parts:{card:{document:Hson.document`<button hson:part event:left/>`,events:{left:shared}}}}});'
     + 'const right=maps.locus.create({parts:{parts:{card:{document:Hson.document`<button hson:part event:right/>`,events:{right:shared}}}}});'
-    + 'const A=hsonLiveHost.create({name:"left",actions:{run:{target:"locus",args:{required:true,schema:StringArgs},handler(){}}}});A.bind(left);'
-    + 'const B=hsonLiveHost.create({name:"right",actions:{run:{target:"locus",args:{required:true,schema:NumberArgs},handler(){}}}});B.bind(right);';
+    + 'const A=hsonLiveHost.create({name:"left",actions:{run:{target:"host", authority:"locus",args:{required:true,schema:StringArgs},handler(){}}}});A.bind(left);'
+    + 'const B=hsonLiveHost.create({name:"right",actions:{run:{target:"host", authority:"locus",args:{required:true,schema:NumberArgs},handler(){}}}});B.bind(right);';
   const observed = inspect(text);
   assert.deepEqual(observed.codes, ["HSON_EVENT_ARGUMENT_INVALID"]);
   assert.deepEqual(observed.slices, [':a:num="12"']);
@@ -1300,16 +1300,16 @@ check("typed named Application Actions retain exact contracts across direct impo
   const attached = attachedAction("host", 'click DEST :a:num="12"');
   const text = attached.slice(0, attached.indexOf('const app = '))
     + 'const app = hsonLiveHost.create({name:"app",actions:{run}});app.bind(loc);';
-  const action = 'const run: LiveHostActionDefinition<typeof Args, "locus", true> = {'
-    + 'target:"locus",handler(){},args:{required:true,schema:Args}};';
-  const typeImport = 'import type { LiveHostActionDefinition } from "hson-live/livehost";';
+  const action = 'const run: LiveHostGovernedActionDefinition<typeof Args, true> = {'
+    + 'target:"host", authority:"locus",handler(){},args:{required:true,schema:Args}};';
+  const typeImport = 'import type { LiveHostGovernedActionDefinition } from "hson-live/livehost";';
   const schema = actionContract("'a' <string>");
   const local = inspect(typeImport + schema + action + text);
   assert.deepEqual(local.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
   assert.deepEqual(local.slices, [':a:num="12"']);
-  assert.deepEqual(inspect(schema + action.replace(/: LiveHostActionDefinition[^=]+/, ' ') + text).codes, []);
-  assert.deepEqual(inspect(typeImport.replace('import type { LiveHostActionDefinition } from "hson-live/livehost";',
-    'type LiveHostActionDefinition<A,B,C> = any;') + schema + action + text).codes, []);
+  assert.deepEqual(inspect(schema + action.replace(/: LiveHostGovernedActionDefinition[^=]+/, ' ') + text).codes, []);
+  assert.deepEqual(inspect(typeImport.replace('import type { LiveHostGovernedActionDefinition } from "hson-live/livehost";',
+    'type LiveHostGovernedActionDefinition<A,B> = any;') + schema + action + text).codes, []);
   edit('action.ts', imports + typeImport + schema + 'export ' + action);
   try {
     const imported = inspect('import { run } from "./action.js";' + text);

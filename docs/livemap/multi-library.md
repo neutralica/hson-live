@@ -101,7 +101,7 @@ Locus constructs its managed authoritative map from private and shared definitio
 
 ```ts
 import { Hson } from "hson-live/hson";
-import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live/livehost";
+import { hsonLiveHost, type LiveHostGovernedActionDefinition } from "hson-live/livehost";
 import { hsonLiveMap } from "hson-live/livemap";
 
 const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
@@ -113,8 +113,8 @@ const locus = hsonLiveMap.locus.create({
   authorizeProjection: () => ({ libraries: ["state", "colors"] }),
 });
 
-const setTheme: LiveHostActionDefinition = {
-  target: "locus",
+const setTheme: LiveHostGovernedActionDefinition = {
+  target: "host", authority: "locus",
   handler({ stage }) {
     stage.data.must("state").at(["count"]).set(1);
     stage.data.must("colors").at(["primary"]).set("green");

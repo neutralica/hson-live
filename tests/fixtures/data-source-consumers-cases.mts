@@ -294,7 +294,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
     assert.equal(publications, 0); assert.equal(map.rev, 0);
   });
 
-  await check("Locus-targeted Application Schema admission, authorizers, handlers and results use authenticated values", async () => {
+  await check("Governed host Action Schema admission, authorizers, handlers and results use authenticated values", async () => {
     const schema = Hson.schema`<hson:schema:data <object <'value' <any>>>>`;
     const received: HsonDataValue[] = [], authorized: HsonDataValue[] = [];
     let resultValue: HsonDataInput = {};
@@ -302,7 +302,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
     const application = hsonLiveHost.create({ name: "authenticated-data-sources",
       actions: {
         probe: {
-          target: "locus",
+          target: "host", authority: "locus",
           args: { schema },
           handler(_context: LocusActionContext, payload: HsonDataValue | undefined) {
             assert.ok(payload);

@@ -1,4 +1,4 @@
-import { ANY_DATA, ANY_DOCUMENT, Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, type LiveHostActionDefinition, type HsonData, type HsonFromSchema, type HsonSchema, type JsonFromSchema } from "../src/index.js";
+import { ANY_DATA, ANY_DOCUMENT, Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, type LiveHostGovernedActionDefinition, type HsonData, type HsonFromSchema, type HsonSchema, type JsonFromSchema } from "../src/index.js";
 import type { HsonDataValue as NarrowValue } from "../src/hson-authoring.js";
 
 declare const identityA: unique symbol;
@@ -83,8 +83,8 @@ map.parts.parts.p.write({ x: new Date() });
 // @ts-expect-error Library inputs do not accept arbitrary object instances.
 hsonLiveMap.create({ state: { json: new Date() } });
 const locus = hsonLiveMap.locus.create({});
-const forward: LiveHostActionDefinition<typeof A, "locus", true> = {
-  target: "locus", args: { schema: A, required: true },
+const forward: LiveHostGovernedActionDefinition<typeof A, true> = {
+  target: "host", authority: "locus", args: { schema: A, required: true },
   handler(_context, args) { return args satisfies HsonDataValue<typeof A>; },
 };
 const app = hsonLiveHost.create({ name: "data-values", actions: { forward } });

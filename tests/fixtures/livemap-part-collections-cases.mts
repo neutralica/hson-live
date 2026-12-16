@@ -663,10 +663,10 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     }] as const;
     const locus = hsonLiveMap.locus.create(options[0], options[1]), map = locus_map_internal(locus), pair = sockets();
     const app = hsonLiveHost.create({ name: "part-collection", actions: {
-      valid: { target: "locus", authorize: () => true, handler(context: LocusActionContext) {
+      valid: { target: "host", authority: "locus", authorize: () => true, handler(context: LocusActionContext) {
         context.stage.parts.must("collection").at([]).object.setKey("added", {document:'<p hson:part @:label/>'});
       } },
-      invalid: { target: "locus", authorize: () => true, handler(context: LocusActionContext) {
+      invalid: { target: "host", authority: "locus", authorize: () => true, handler(context: LocusActionContext) {
         context.stage.parts.must("collection").at(["二"]).replace({ ...parts()["二"], stylesheet: 42 as never });
       } },
     } });

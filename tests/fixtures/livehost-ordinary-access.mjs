@@ -31,15 +31,15 @@ export async function runOrdinaryAccessFixture({ sessions, authorizeProjection, 
 
   const executions = [];
   const app = hsonLiveHost.create({ name: "ordinary-access-witness", actions: {
-    INCREMENT: { target: "locus", authorize: authorizeIncrement, handler({ data, stage }) {
+    INCREMENT: { target: "host", authority: "locus", authorize: authorizeIncrement, handler({ data, stage }) {
       stage.data.tally.at(["displayed"]).set(data.tally.snap(["displayed"]) + 1);
       executions.push("INCREMENT");
     } },
-    NEXT_SLIDE: { target: "locus", handler({ data, stage }) {
+    NEXT_SLIDE: { target: "host", authority: "locus", handler({ data, stage }) {
       stage.data.deckState.at(["currentSlide"]).set(data.deckState.snap(["currentSlide"]) + 1);
       executions.push("NEXT_SLIDE");
     } },
-    UNAPPROVED: { target: "locus", authorize: () => true, handler() { executions.push("UNAPPROVED"); } },
+    UNAPPROVED: { target: "host", authority: "locus", authorize: () => true, handler() { executions.push("UNAPPROVED"); } },
   } });
   app.bind(locus);
   const writer = { read: true, discloseEvents: true, execute: ["INCREMENT"] };

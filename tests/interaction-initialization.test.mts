@@ -80,7 +80,7 @@ await test("Interaction provisioning, registry limit and ownership", async () =>
 
   const locus = hsonLiveMap.locus.create({ page: { document: "<main/>" } });
   const application = hsonLiveHost.create({ name: "interaction-initialization",
-    actions: { register: { target: "locus", handler(context: LocusActionContext) { add_interaction(context.stage, descriptor); } } },
+    actions: { register: { target: "host", authority: "locus", handler(context: LocusActionContext) { add_interaction(context.stage, descriptor); } } },
   });
   application.bind(locus);
   try {

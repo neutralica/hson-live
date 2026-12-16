@@ -45,7 +45,7 @@ async function run(closed, operation) {
   const page = locus.doc.must("page");
   let invocations = 0;
   const app = hsonLiveHost.create({ name: "closed-editable-custody", actions: {
-    PROVE: { target: "locus", authorize: () => true, handler() {
+    PROVE: { target: "host", authority: "locus", authorize: () => true, handler() {
       invocations++;
       if (input) throw new Error("private fixture failure");
     } },

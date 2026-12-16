@@ -11,7 +11,7 @@ async function receipts(options: LocusActionDedupeOptions, ownerPrincipalId?: st
   const entered = deferred(), release = deferred();
   let runs = 0;
   const application = hsonLiveHost.create({ name: "action-receipts", actions: {
-    write: { target: "locus", authorize: () => true, async handler({ stage }: LocusActionContext, args?: HsonDataValue) {
+    write: { target: "host", authority: "locus", authorize: () => true, async handler({ stage }: LocusActionContext, args?: HsonDataValue) {
       runs++;
       if (args?.entries()?.find(([key]) => key === "hold")?.[1].scalar() === true) {
         entered.resolve();
@@ -20,7 +20,7 @@ async function receipts(options: LocusActionDedupeOptions, ownerPrincipalId?: st
       stage.data.must("state").at(["count"]).set(runs);
       return Hson.data.fromSource('{"written":"雪","zero":-0}');
     } },
-    fail: { target: "locus", authorize: () => true, handler() { runs++; throw Error("expected failure"); } },
+    fail: { target: "host", authority: "locus", authorize: () => true, handler() { runs++; throw Error("expected failure"); } },
   } });
   application.bind(locus);
   const connections: ReturnType<typeof attach_locus_semantic_transport_internal>[] = [];

@@ -6,8 +6,7 @@ import type { CatalogAction, LiveHost, LiveHostActionCatalog, LiveHostApplicatio
 import { delivery_document_authority, is_delivery_document, select_delivery_document, type DeliveryDocument,
   type HostedDocumentLocus, type SelectedDeliveryDocument } from "../../internal/delivery-document.js";
 import { create_application_actions } from "./livehost.actions.js";
-import { is_hson_identifier } from "../../core/hson-name.js";
-import { register_application_admission, type PresentationAssociation } from "../../internal/application-admission.js";
+import { register_application_admission } from "../../internal/application-admission.js";
 import type { OrdinaryAccess } from "../../internal/ordinary-hosted-locus.js";
 
 type ResponseHandler = (request: Request, context: LiveHostApplicationContext) => LiveHostRequestResult | Promise<LiveHostRequestResult>;
@@ -25,33 +24,7 @@ function is_request_tuple(value: unknown): value is RequestTuple {
 export type LiveHostCreateInput<A extends LiveHostActionCatalog = LiveHostActionCatalog> = Omit<LiveHostApplication, "dispose"> &
   Partial<Pick<LiveHostApplication, "dispose">> & Readonly<{
     actions?: A;
-    /** GET path, authored HTML id, and exported browser frame executable. */
-    presentation?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   }>;
-
-function capture_presentation(input: LiveHostCreateInput["presentation"]) {
-  if (input === undefined) return undefined;
-  if (input === null || typeof input !== "object" || Array.isArray(input)) {
-    throw new TypeError("Application presentation requires a collection keyed by GET path.");
-  }
-  const routes = new Map<string, readonly PresentationAssociation[]>();
-  for (const [path, entries] of Object.entries(input)) {
-    if (!path.startsWith("/") || path.length > 2048 || entries === null || typeof entries !== "object" || Array.isArray(entries)) {
-      throw new TypeError("Invalid Application presentation route.");
-    }
-    const associations = Object.entries(entries);
-    if (!associations.length || associations.length > 64) {
-      throw new TypeError("Application presentation requires between 1 and 64 roles.");
-    }
-    routes.set(path, Object.freeze(associations.map(([id, action]) => {
-      if (!/^[A-Za-z_$][A-Za-z0-9_$-]{0,127}$/u.test(id) || !is_hson_identifier(action) || action.length > 128) {
-        throw new TypeError("Invalid presentation id or executable identifier.");
-      }
-      return Object.freeze({ id, action });
-    })));
-  }
-  return (path: string) => routes.get(path);
-}
 
 const documentRoutes = new WeakMap<LiveHostRequestRoute, DeliveryDocument | true>();
 const ordinaryAccess = new WeakMap<LiveHostRequestRoute, OrdinaryAccess>();
@@ -163,8 +136,8 @@ type ContextualActions<O> = { [K in keyof O]: ContextualAction<PresentField<O[K]
 type ForwardedActions<O> = {
   [K in keyof O]: ContextualActions<O>[K] | (CatalogAction extends O[K] ? O[K] : never);
 };
-type InvocationEntry<D extends CatalogAction> = D extends { target: "local" } ? D : (D extends { target: "host" }
-  ? { target: "host"; handler: () => ReturnType<D["handler"]> } : { target: "locus"; handler: () => void })
+type InvocationEntry<D extends CatalogAction> = D extends { target: "local" } ? D : (D extends { authority: "locus" }
+  ? { target: "host"; authority: "locus"; handler: () => void } : { target: "host"; handler: () => ReturnType<D["handler"]> })
   & (D extends { args: { required: true } } ? { args: { required: true } } : {});
 function create<const O extends object, const A extends ContextualActions<O>>(
   input: Omit<LiveHostCreateInput, "actions"> & { actions: A & ActionFields<O> & Record<string, unknown> },
@@ -179,7 +152,6 @@ function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInpu
   for (const route of input.requests ?? []) (requests ??= []).push(route);
   let ready = input.ready?.bind(input);
   let disposeResources = input.dispose?.bind(input);
-  const presentation = capture_presentation(input.presentation);
   const admission = new AbortController();
   const actions = create_application_actions(input.name, input.actions, async () => {
     const release = disposeResources;
@@ -203,7 +175,7 @@ function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInpu
     DELETE: http_method("DELETE", add),
   };
   register_application_admission(application, { signal: admission.signal, requests: () => requests,
-    ...(presentation === undefined ? {} : { presentation }), localActions: actions.localActions,
+    localActions: actions.localActions,
     soleLocus: actions.soleLocus, bindDeliveryLocus: actions.bindDeliveryLocus,
     invokeOnDocument: actions.invokeOnDocument, afterDrain: actions.afterDrain });
   return application;

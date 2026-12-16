@@ -183,7 +183,7 @@ export async function document_read_authority_cases() {
     authorizeProjection: () => ({ libraries: ["page", "panel"] }),
   });
   const application = hsonLiveHost.create({ name: "document-read-authority", actions: {
-    inspect: { target: "locus", handler(context: LocusActionContext) {
+    inspect: { target: "host", authority: "locus", handler(context: LocusActionContext) {
       const page = context.doc.must("page"); if (page.mode !== "document") throw Error("Expected document");
       const selected = page.at([1, 0]).id("button")!.asElement()!;
       assert.equal(selected.attrs.must.get("title"), "old"); assert.equal(selected.flags.has("disabled"), true);
@@ -352,7 +352,7 @@ export async function document_identity_authority_cases() {
     authorizeProjection: () => ({ libraries: ["page"] }),
   });
   const application = hsonLiveHost.create({ name: "document-identity-authority", actions: {
-    inspect: { target: "locus", handler(context: LocusActionContext) {
+    inspect: { target: "host", authority: "locus", handler(context: LocusActionContext) {
       const page = context.doc.must("page"); if (page.mode !== "document") throw Error("Expected document");
       const selected = page.q("button")!;
       assert.equal(selected.attrs.must.get("title"), "moved");

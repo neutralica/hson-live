@@ -50,7 +50,7 @@ export function retirementFixture(options = {}) {
     name: "ordinary-retirement-witness",
     actions: {
       NEXT_SLIDE: {
-        target: "locus",
+        target: "host", authority: "locus",
         authorize(context) {
           const name = action_document(context)?.name;
           return sources.has(name) && (options.authorizeAction?.(name) ?? true);

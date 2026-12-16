@@ -13,7 +13,7 @@ const active = mode === "reader" ? await store.read() : undefined;
 const locus = hsonLiveMap.locus.create(definitions, active === undefined ? options : { ...options, restore: active.state as LiveMapCut });
 let invocations = 0;
 const application = hsonLiveHost.create({ name: "semantic-save-fixture", actions: {
-  advance: { target: "locus", authorize: () => true, handler({ data, stage }: LocusActionContext) {
+  advance: { target: "host", authority: "locus", authorize: () => true, handler({ data, stage }: LocusActionContext) {
     invocations++;
     stage.data.must("state").at(["value"]).set(Number(data.must("state").snap(["value"])) + 1);
   } },

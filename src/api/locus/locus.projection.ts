@@ -221,15 +221,15 @@ export function normalize_locus_effective_projection(
 ): LocusEffectiveProjection | Promise<LocusEffectiveProjection> {
   if (ordinary?.access !== undefined) return normalize_ordinary_projection(policy, request, connection, ordinary, ordinary.access);
   const requested = request == null ? policy.defaultProjection ?? EMPTY_REQUEST : normalize_request(request);
-  const standingExecutable = ordinary?.standingExecutable;
+  const localExecution = ordinary?.localExecution;
   const decision = policy.authorizeProjection === undefined || (requested.libraries.length === 0 && (requested.systemFeatures?.length ?? 0) === 0)
     ? EMPTY_GRANT
     : policy.authorizeProjection(Object.freeze({ requested, ...policy.authority,
       ...(connection === undefined ? {} : { connection }),
-      ...(standingExecutable === undefined ? {} : { standingExecutable }),
+      ...(localExecution === undefined ? {} : { localActions: localExecution.offer }),
     }));
   const materialize = (grant: LocusProjectionAuthorization) =>
-    materialize_effective_projection(policy, requested, grant, standingExecutable);
+    materialize_effective_projection(policy, requested, grant, localExecution);
   return decision instanceof Promise ? decision.then(materialize) : materialize(decision);
 }
 
@@ -263,7 +263,7 @@ function materialize_effective_projection(
   policy: LocusHostedProjectionPolicy,
   requested: LocusRequestedProjection,
   grant: LocusProjectionAuthorization,
-  standingExecutable?: OrdinaryDocumentScope["standingExecutable"],
+  localExecution?: OrdinaryDocumentScope["localExecution"],
 ): LocusEffectiveProjection {
   if (typeof grant !== "object" || grant === null) throw new LocusProjectionUnavailableError();
   const allowed = authorized_names(grant.libraries);
@@ -289,7 +289,7 @@ function materialize_effective_projection(
       });
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  const inputs = standingExecutable?.queryInputs;
+  const inputs = localExecution?.offer.inputs;
   const sources = new Set(inputs);
   const included = inputs === undefined ? granted : granted.filter(entry => !sources.has(entry.name));
   const local = Object.freeze([...policy.local.values()]
@@ -297,10 +297,10 @@ function materialize_effective_projection(
     .sort((a, b) => a.name.localeCompare(b.name)));
   const features = Object.freeze((requested.systemFeatures ?? []).filter((feature) => allowedFeatures.has(feature)));
   const writable = Object.freeze(included.filter((entry) => entry.mode === "document" && allowedWritable.has(entry.name)).map((entry) => entry.name));
-  const standingExecution = standingExecutable !== undefined && Object.hasOwn(grant, "standingExecutable") && grant.standingExecutable === true
-    && included.length === 1 && included[0].mode === "document" && included[0].name === standingExecutable.document
+  const standingExecution = localExecution !== undefined && Object.hasOwn(grant, "localActions") && grant.localActions === true
+    && included.length === 1 && included[0].mode === "document" && included[0].name === localExecution.offer.document
     && (inputs === undefined || inputs.every(name => granted.some(entry => entry.name === name && entry.mode !== "document" && entry.validation === undefined)))
-    ? standingExecutable.plan : undefined;
+    ? localExecution.plan : undefined;
   return materialize_contract(policy.authority, Object.freeze(included), local, features, writable, standingExecution, inputs);
 }
 

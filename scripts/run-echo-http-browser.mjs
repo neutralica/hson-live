@@ -57,7 +57,7 @@ await test("Native Chrome HTTP Echo continuation", async () => {
     const application = hsonLiveHost.create({
       name: "echo-http-browser",
       actions: {
-        save: { target: "locus", authorize: () => true, handler() { handled = true; } },
+        save: { target: "host", authority: "locus", authorize: () => true, handler() { handled = true; } },
       },
       requests: [
         { method: "GET", path: "/", handle: () => new Response(html, { headers: { "content-type": "text/html" } }) },

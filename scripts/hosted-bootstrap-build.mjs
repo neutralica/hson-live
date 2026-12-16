@@ -85,7 +85,7 @@ function omit_browser_observation() {
   return {
     name: "omit-browser-observation",
     setup(builder) {
-      builder.onLoad({filter: /\/(?:browser-hosted|browser-native)\.js$/}, async ({path}) => {
+      builder.onLoad({filter: /\/browser-hosted\.js$/}, async ({path}) => {
         const contents = stripObservation(await readFile(path, "utf8"), path);
         if (!builder.initialOptions.stdin) return {contents: stripBrowserLocal(contents, path), loader: "js"};
         return {contents, loader: "js"};
@@ -170,17 +170,6 @@ function extraction_profile(capabilities) {
   };
 }
 
-/** Link the browser exports selected by an ordinary Application presentation association. */
-export async function build_hosted_presentation({ application, path, applicationBytes, entry }) {
-  const { hosted_presentation_plan } = await import(new URL("../dist/api/livehost/node/livehost.node-presentation.js", import.meta.url));
-  const { load_installed_hosted_generation } = await import(new URL("../dist/api/livehost/node/livehost.node-hosted-generation.js", import.meta.url));
-  const digest = createHash("sha256").update(applicationBytes).digest("hex");
-  const material = hosted_presentation_plan(application, path, load_installed_hosted_generation().id, digest);
-  const plan = JSON.stringify(material);
-  const asset = (await build_hosted_bootstrap("browser-local", { plan, entry })).outputFiles[0].contents;
-  return { document: material.document, plan, asset };
-}
-
 /** Link authored executable fields for a reviewed direct hosted Document route. */
 export async function build_hosted_executable({application, path, applicationBytes, composition, bindings, authoring, extraction = []}) {
   const fromDist = name => import(new URL("../dist/" + name, import.meta.url));
@@ -214,14 +203,12 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
   const closed = configured || profile === "closed";
   let applicationDirectories, linkedEntry, footer, extraction, observations;
   if (configured) {
-    const { browserLocalPlan, isBrowserStandingPlan } = await import(new URL("../dist/internal/browser-local-plan.js", import.meta.url).href);
+    const { browserLocalPlan } = await import(new URL("../dist/internal/browser-local-plan.js", import.meta.url).href);
     const plan = browserLocalPlan(JSON.parse(deployment.plan));
     extraction = plan.extraction;
     observations = plan.abi === 2 && plan.observations !== undefined;
-    const maintained = plan.abi === 2 && (!observations || plan.definitions.some(definition => definition.bindings.length)
-      || plan.observations.some(({source}) => Object.hasOwn(source, "query")));
+    const maintained = plan.abi === 2;
     const planId = createHash("sha256").update(deployment.plan).digest("hex");
-    const standing = isBrowserStandingPlan(plan);
     // The namespace is closed by the build. Explicit imports diagnose missing
     // exports before browser startup, including re-exports through helpers.
     const definitions = plan.definitions.map((definition, index) => ({
@@ -254,7 +241,7 @@ ${observations ? 'import {browserObservations} from "./dist/api/continuation/clo
 ${authored ? 'import {browserExecutableGraph} from "./dist/api/continuation/closed/browser-executable-graph.js";' : ''}
 ${queried ? 'import {browserQueryResults} from "./dist/api/continuation/closed/browser-query-results.js";' : ''}
 ${imports}
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : standing ? ", undefined" : ""}${standing ? ", " + JSON.stringify(planId) : ""}${authored ? ", browserExecutableGraph" : queried ? ", undefined, browserQueryResults" : ""}));`,
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : ", undefined"}, ${JSON.stringify(planId)}${authored ? ", browserExecutableGraph" : queried ? ", undefined, browserQueryResults" : ""}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }

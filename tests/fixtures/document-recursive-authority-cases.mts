@@ -21,7 +21,7 @@ export async function document_recursive_authority_cases() {
     authorizeProjection: () => ({ libraries: ["page"] }),
   });
   const application = hsonLiveHost.create({ name: "document-recursive-authority", actions: {
-    inspect: { target: "locus", handler(ctx: LocusActionContext) {
+    inspect: { target: "host", authority: "locus", handler(ctx: LocusActionContext) {
       const page = ctx.doc.must("page");
       const parent = page.q("left")!, relative = parent.at([999]), child = relative.q("buttonOne")!;
       assert.equal(relative.snap(), undefined); denied(parent); denied(child);

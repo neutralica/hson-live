@@ -437,6 +437,7 @@ export function clicked({signal}: {signal: AbortSignal}) {
     writeFileSync(join(root, "app.mts"), `
 import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
 import { clicked as click } from "./browser.mjs";
+let allowClick = true;
 const locus = hsonLiveMap.locus.create({
   ui: { parts: { button: Hson.part\`<button hson:part id="go"
     event:go={<hson:event on:click {local:CLICK}>} "Go"/>\` } },
@@ -444,13 +445,16 @@ const locus = hsonLiveMap.locus.create({
     document: Hson.document\`<html <head/> <body <hson-part at=ui/button/>/>/>\`,
     access: "shared",
   },
-}, { authorizeProjection: ({requested}) => requested });
+}, { authorizeProjection: ({requested, localActions}) => ({
+  ...requested, localActions: allowClick && localActions?.names.includes("CLICK") === true,
+}) });
 export const application = hsonLiveHost.create({ name: "local-click",
   actions: { CLICK: { target: "local", handler: click } },
   dispose: () => locus.dispose(),
 });
 application.bind(locus);
 application.GET("/", locus.doc.must("page"));
+application.POST("/deny-click", () => { allowClick = false; return new Response(null, {status: 204}); });
 `);
     execFileSync(process.execPath, [
       join(repositoryRoot, "node_modules/typescript/bin/tsc"), "app.mts", "browser.mts",
@@ -470,6 +474,12 @@ application.GET("/", locus.doc.must("page"));
       assert.equal(await evaluate("document.documentElement.dataset.clicked"), undefined);
       await evaluate('document.querySelector("#go").click()');
       await until('document.documentElement.dataset.clicked === "yes"', "registered local Action ran");
+      const denied = await fetch(new URL("/deny-click", started.httpUrl), { method: "POST" });
+      assert.equal(denied.status, 204);
+      await command("Page.navigate", { url: started.httpUrl! });
+      await until('globalThis.__p14?.phase === "ready"', "Document read remains granted");
+      assert.equal(await evaluate('document.querySelector("#go").textContent'), "Go");
+      assert.equal(await evaluate('document.querySelector("#go").click(); document.documentElement.dataset.clicked'), undefined);
     });
     await controller.stop();
 
@@ -517,8 +527,8 @@ const locus = hsonLiveMap.locus.create({
     mirror: Hson.part\`<p hson:part "?{view/mirror}"/>\`,
   }},
   page: {document: Hson.document\`<html <head/> <body <hson-part at=ui/title/> <hson-part at=ui/mirror/>/>/>\`, access:"shared"},
-}, {authorizeProjection: ({requested, standingExecutable}) => ({...requested,
-  standingExecutable: allowed && standingExecutable?.name === "view"})});
+}, {authorizeProjection: ({requested, localActions}) => ({...requested,
+  localActions: allowed && localActions?.names.includes("WRITE") === true})});
 export const application = hsonLiveHost.create({name:"local-query", actions:{WRITE:{target:"local", handler:write}},
   dispose: () => locus.dispose()});
 application.bind(locus);

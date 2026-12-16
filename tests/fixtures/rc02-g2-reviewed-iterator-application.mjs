@@ -56,8 +56,8 @@ function target(args) {
 }
 export const application = hsonLiveHost.create({
   name: "rc02-g2-reviewed-iterators", dispose: () => locus.dispose(),
-  actions: { PIN: {target: "locus", authorize: context => context.connection?.principalId === "reviewer", handler() { pins++; }},
-    OPEN: { target: "locus", args: { required: true },
+  actions: { PIN: {target: "host", authority: "locus", authorize: context => context.connection?.principalId === "reviewer", handler() { pins++; }},
+    OPEN: { target: "host", authority: "locus", args: { required: true },
     authorize: (context, args) => context.connection?.principalId === "reviewer" && target(args) !== undefined,
     handler(_context, args) {
       const id = target(args);

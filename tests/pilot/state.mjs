@@ -66,10 +66,10 @@ async function checkState() {
   const observer = locus.commits.observe(() => notifications++);
   const entered = Promise.withResolvers(), release = Promise.withResolvers();
   const app = hsonLiveHost.create({ name: "pilot-authority", actions: {
-    hold: { target: "locus", async handler() { entered.resolve(); await release.promise; } },
-    blocked: { target: "locus", authorize: ({ connection }) => connection?.principalId === "pilot-client",
+    hold: { target: "host", authority: "locus", async handler() { entered.resolve(); await release.promise; } },
+    blocked: { target: "host", authority: "locus", authorize: ({ connection }) => connection?.principalId === "pilot-client",
       handler() { blockedCalls++; } },
-    increment: { target: "locus", authorize: ({ connection }) => connection?.principalId === "pilot-client",
+    increment: { target: "host", authority: "locus", authorize: ({ connection }) => connection?.principalId === "pilot-client",
       handler({ stage }) { calls++; stage.data.must("left").at(["value"]).set(value(locus, "left") + 5); } },
   } });
   app.bind(locus);

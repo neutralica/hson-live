@@ -88,15 +88,15 @@ async function serve(isCounter, withLocal = false, explicitSession = false) {
   let calls = 0, reads = 0, session;
   const action = isCounter ? "INCREMENT" : "NEXT_SLIDE";
   const app = hsonLiveHost.create({ name: isCounter ? "placement-counter" : "placement-deck", actions: {
-    [action]: { target: "locus", authorize({ session: current }) { session = current.sessionId; return true; },
+    [action]: { target: "host", authority: "locus", authorize({ session: current }) { session = current.sessionId; return true; },
       handler({ stage, data }) {
         calls++;
         const name = isCounter ? "tally" : "deckState", key = isCounter ? [] : ["currentSlide"];
         stage.data.must(name).at(key).set(data.must(name).snap(key) + 1);
       } },
-    READ_BLOCK: { target: "locus", authorize: () => true, handler() { reads++; } },
-    INVALID_SLIDE: { target: "locus", authorize: () => false, handler() {} },
-    DENIED_SLIDE: { target: "locus", authorize: () => false, handler() {} },
+    READ_BLOCK: { target: "host", authority: "locus", authorize: () => true, handler() { reads++; } },
+    INVALID_SLIDE: { target: "host", authority: "locus", authorize: () => false, handler() {} },
+    DENIED_SLIDE: { target: "host", authority: "locus", authorize: () => false, handler() {} },
   } });
   app.bind(locus);
   app.GET("/page", locus.doc.must("page"));

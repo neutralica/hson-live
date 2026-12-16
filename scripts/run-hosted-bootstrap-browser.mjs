@@ -78,7 +78,7 @@ export async function start(root, gate) {
     name: 'scout-auto-browser',
     actions: {
       SCOUT_FORM_INPUT: {
-        target: 'locus',
+        target: 'host', authority: 'locus',
         authorize: authorizeScoutAction,
         handler({ stage }, args) {
           const { value, marker } = args.materialize();
@@ -90,13 +90,13 @@ export async function start(root, gate) {
         },
       },
       SCOUT_NEEDS_ARGS: {
-        target: 'locus',
+        target: 'host', authority: 'locus',
         args: { required: true },
         authorize: authorizeScoutAction,
         handler: () => assert.fail('Unadmitted handler executed'),
       },
       SCOUT_ONCE: {
-        target: 'locus',
+        target: 'host', authority: 'locus',
         authorize: () => true,
         handler({ stage }) { stage.doc.action.at([]).asElement().attrs.set('data-once', 'invoked'); },
       },

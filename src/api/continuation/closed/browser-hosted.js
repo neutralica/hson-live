@@ -275,8 +275,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 /* browser-local:start */      realizedAuthority = authoritative;
       realizedProjection = projection;
 /* browser-local:end */      failedNative = false;
-/* browser-observation:start */      local?.presented();
-/* browser-observation:end */    } catch (cause) {
+    } catch (cause) {
       if (!disposed) {
         failedNative = true;
         try { native.conceal(visibility.conceal); }
@@ -430,8 +429,6 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
               && state.revision === receipt.successor.revision;
             local?.revoke("cut", continuingPresentation, continuingExecution);
             local?.advance(undefined, true, continuingExecutionPresentation);
-/* browser-observation:start */            native.renewPresentationLineage();
-/* browser-observation:end */
 /* browser-local:end */            const first = cutSessionBinding === undefined;
             const sameGrant = grant.projectionDigest === msg.grant.projectionDigest
               && grant.registryDigest === msg.grant.registryDigest;
@@ -525,8 +522,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
       const settlements = [];
       Object.defineProperty(status, "local", {get: () => settlements.slice(), enumerable: true});
       local = provision.attach({ current: () => owner?.read(), ready: canInvokeLocal, publicationReady,
-/* browser-observation:start */        presentationReady: () => sessionReady && !failedNative && nativeReady() && owner?.read() === realizedAuthority,
-        informationReady: () => sessionReady && !disposed && !suspended && !installing && status.phase === "ready",
+/* browser-observation:start */        informationReady: () => sessionReady && !disposed && !suspended && !installing && status.phase === "ready",
 /* browser-observation:end */        native, report, metrics: m, record(name, settlement) {
           settlements.push({name, ...settlement});
           if (settlements.length > 32) settlements.shift();

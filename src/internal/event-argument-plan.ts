@@ -16,7 +16,7 @@ import { is_part_parameter_name } from "./part-placeholder.js";
 import { DECLARATIVE_DATA_QUALIFIERS, declarative_data_qualifier, is_declarative_data_value, type DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
 
 import { is_native_event_family, matches_native_event_origin, native_event_reads, native_getter, native_origin_rule,
-  qualify_native_event, read_native_event_value, supports_native_event, native_event_root, type NativeEventFamily, type NativeEventValueKind } from "./native-event-profiles.js";
+  qualify_native_event, read_native_event_value, supports_native_event, native_event_root, type NativeEvent, type NativeEventFamily, type NativeEventValueKind } from "./native-event-profiles.js";
 
 export const EVENT_ARGUMENT_QUALIFIERS = DECLARATIVE_DATA_QUALIFIERS;
 export type EventArgumentQualifier = DeclarativeDataQualifier;
@@ -207,7 +207,7 @@ export function event_local_lookup(binding: string, path: NativeEventPath, optio
 }
 
 export function event_argument_origin(plan: readonly DeferredEventArgument[] | undefined):
-  ((event: Event) => boolean) | undefined {
+  ((event: NativeEvent) => boolean) | undefined {
   const header = plan?.[0];
   if (header?.length !== 1) return undefined;
   const [family] = header;
@@ -426,7 +426,7 @@ export function read_event_local_value(value: OrderedProjectedValue | undefined,
 }
 
 /** Extract during dispatch. Native accessors check interface brands and ignore own lookalikes. */
-export function extract_event_arguments(plan: readonly DeferredEventArgument[], event: Event,
+export function extract_event_arguments(plan: readonly DeferredEventArgument[], event: NativeEvent,
   access?: EventOccurrenceAccess): HsonDataValue | undefined | null {
   const header = plan[0];
   const origin = header?.length === 1 ? header[0] : undefined;
@@ -547,7 +547,7 @@ export function extract_event_arguments(plan: readonly DeferredEventArgument[], 
   return outgoing ? hson_data_from_value(ordered_projected_object(entries)) : undefined;
 }
 
-function call_native_formdata_operation(method: FormDataOperation, name: string, event: Event): unknown {
+function call_native_formdata_operation(method: FormDataOperation, name: string, event: NativeEvent): unknown {
   const getter = native_getter("FormDataEvent", "formData");
   const receiver = getter === undefined ? undefined : Reflect.apply(getter, event, []);
   const operation: unknown = Object.getOwnPropertyDescriptor(globalThis.FormData?.prototype ?? {}, method)?.value;
@@ -560,7 +560,7 @@ function call_native_formdata_operation(method: FormDataOperation, name: string,
   return value;
 }
 
-function read_native_formdata_operation(method: FormDataOperation, name: string, event: Event): OrderedProjectedValue {
+function read_native_formdata_operation(method: FormDataOperation, name: string, event: NativeEvent): OrderedProjectedValue {
   const value = call_native_formdata_operation(method, name, event);
   if (method === "has" && typeof value === "boolean") return value;
   if (method === "get" && (value === null || typeof value === "string")) return value;

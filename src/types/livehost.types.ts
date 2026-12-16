@@ -79,7 +79,7 @@ export type LiveHostActionAuthorizationContext = Readonly<{
 }>;
 
 type DataSchema = HsonSchema<unknown, "data">;
-type ActionTarget = "locus" | "host" | "local";
+type ActionTarget = "host" | "local";
 type LocusActionOutput = HsonDataInput | void | Promise<HsonDataInput | void>;
 type LocalActionContext = Readonly<{ signal: AbortSignal }>;
 type LocalEventHandler = (context: LocalActionContext, args: HsonDataValue | undefined) => void | Promise<void>;
@@ -94,37 +94,49 @@ type ActionArgumentContract<Schema extends DataSchema | undefined, Required exte
 /** Named configuration type for an Action whose inputs are certified by its Schema. */
 export type LiveHostActionDefinition<
   Schema extends DataSchema | undefined = undefined,
-  Target extends ActionTarget = "locus",
+  Target extends ActionTarget = "host",
   Required extends boolean = false,
-  Output = Target extends "locus" ? LocusActionOutput : unknown,
-> = Target extends "local" ? LocalCatalogAction : Readonly<{
-  target: Target;
-  handler: (context: Target extends "locus" ? LocusActionContext : LiveHostActionContext,
-    args: ExactActionArgs<Schema, Required>) => Output;
-}> & (Target extends "locus" ? Readonly<{
-  authorize?: (context: LiveHostActionAuthorizationContext, args: ExactActionArgs<Schema, Required>) => boolean | Promise<boolean>;
-}> : Readonly<{ authorize?: never }>) & ([Schema, Required] extends [undefined, false]
+  Output = unknown,
+> = Target extends "local" ? LocalCatalogAction : ApplicationAction<ExactActionArgs<Schema, Required>, Output>
+  & NamedActionArgs<Schema, Required>;
+
+/** A host Action executed inside a bound Locus authority turn. */
+export type LiveHostGovernedActionDefinition<Schema extends DataSchema | undefined = undefined, Required extends boolean = false> =
+  GovernedAction<ExactActionArgs<Schema, Required>> & NamedActionArgs<Schema, Required>;
+
+type NamedActionArgs<Schema extends DataSchema | undefined, Required extends boolean> = [Schema, Required] extends [undefined, false]
   ? Readonly<{ args?: ActionArgumentContract<Schema, Required> }>
-  : Readonly<{ args: ActionArgumentContract<Schema, Required> }>);
+  : Readonly<{ args: ActionArgumentContract<Schema, Required> }>;
 
 type LocalCatalogAction = Readonly<{
   target: "local";
   /** A statically imported browser module export for authored Events or scalar Queries. */
   handler: LocalEventHandler | LocalQueryHandler;
+  authority?: never;
   authorize?: never;
   args?: never;
 }>;
 
-export type CatalogAction<Payload = never> = LocalCatalogAction | (ActionArgsOptions & (Readonly<{
-  target: "locus";
+type ApplicationAction<Payload, Output = unknown> = Readonly<{
+  target: "host";
+  authority?: never;
+  handler: (context: LiveHostActionContext, args: Payload) => Output;
+  authorize?: never;
+}>;
+
+type GovernedAction<Payload> = Readonly<{
+  target: "host";
+  authority: "locus";
   handler: (context: LocusActionContext, args: Payload) => LocusActionOutput;
   authorize?: (context: LiveHostActionAuthorizationContext, args: Payload) => boolean | Promise<boolean>;
-}> | Readonly<{ target: "host"; handler: (context: LiveHostActionContext, args: Payload) => unknown; authorize?: never }>));
+}>;
+
+export type CatalogAction<Payload = never> = LocalCatalogAction | (ActionArgsOptions & (ApplicationAction<Payload> | GovernedAction<Payload>));
 
 export type LiveHostActionCatalog = Readonly<Record<string, CatalogAction>>;
 
-type ActionNames<A extends LiveHostActionCatalog, Target extends ActionTarget> = {
-  [Name in keyof A]: Extract<A[Name], { target: Target }> extends never ? never : Name;
+type ActionNames<A extends LiveHostActionCatalog, Contract> = {
+  [Name in keyof A]: Extract<A[Name], Contract> extends never ? never : Name;
 }[keyof A] & string;
 
 type InvocationArgs<Action> = Action extends { args: { required: true } }
@@ -134,9 +146,9 @@ export type LiveHost<A extends LiveHostActionCatalog = LiveHostActionCatalog> = 
   requests: readonly LiveHostRequestRoute[];
   bind(locus: Locus): void;
   actions: Readonly<{
-    invoke<Name extends ActionNames<A, "host">>(name: Name,
+    invoke<Name extends ActionNames<A, { target: "host"; authority?: never }>>(name: Name,
       ...args: InvocationArgs<A[Name]>): Promise<Awaited<ReturnType<A[Name]["handler"]>>>;
-    invokeOn<Name extends ActionNames<A, "locus">>(locus: Locus, name: Name,
+    invokeOn<Name extends ActionNames<A, { target: "host"; authority: "locus" }>>(locus: Locus, name: Name,
       ...args: InvocationArgs<A[Name]>): Promise<LocusActionTerminalOutcome>;
   }>;
   dispose(): Promise<void>;

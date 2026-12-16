@@ -155,7 +155,7 @@ export async function collection_capability_cases() {
     authorizeProjection: () => ({ libraries: ["deck", "state", "page", "ui"] }),
   });
   const application = hsonLiveHost.create({ name: "library-collection-capability", actions: {
-    inspect: { target: "locus", handler(context: LocusActionContext) {
+    inspect: { target: "host", authority: "locus", handler(context: LocusActionContext) {
       const library = context.data.must("state");
       const location = library.at(["values"]).asArray()!;
       assert.equal("push" in location.array, false);

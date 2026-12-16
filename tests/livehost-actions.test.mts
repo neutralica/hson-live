@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { ANY_DATA, Hson, HsonDataValue, hsonLiveHost, hsonLiveMap, type LiveHostActionAuthorizationContext,
-  type LiveHostActionDefinition, type LocusActionContext, type LocusActionTerminalOutcome, type LocusInteractionDescriptor } from "../src/index.ts";
+  type LiveHostActionDefinition, type LiveHostGovernedActionDefinition, type LocusActionContext, type LocusActionTerminalOutcome, type LocusInteractionDescriptor } from "../src/index.ts";
 import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
 import { ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.ts";
 import { select_delivery_document } from "../src/internal/delivery-document.ts";
@@ -33,7 +33,7 @@ await test("ordinary Documents retain attachment, Action owner and receipt isola
   }, { authorizeProjection: () => ({ libraries: granted ? ["home", "other", "state"] : ["other"],
     writableDocuments: ["other"] }) });
   const app = hsonLiveHost.create({ name: "writer", actions: { count: {
-    target: "locus", authorize: () => true, handler: () => ++calls,
+    target: "host", authority: "locus", authorize: () => true, handler: () => ++calls,
   } } });
   const mount = {}, signal = new AbortController().signal;
   const port = ordinary_hosted_locus(locus);
@@ -89,6 +89,19 @@ function request(requestId: string, name: string, payload?: HsonDataValue) {
     ...(payload === undefined ? {} : { payload }) };
 }
 
+await test("Application Action destinations reject the retired target and inconsistent authority", () => {
+  const handler = () => {};
+  for (const definition of [
+    { target: "locus", handler },
+    { target: "local", authority: "locus", handler },
+    { target: "host", authorize: () => true, handler },
+  ]) {
+    assert.throws(() => Reflect.apply(hsonLiveHost.create, undefined, [
+      { name: "invalid", actions: { run: definition } },
+    ]), /Invalid Application Action definition "run"/);
+  }
+});
+
 await test("Application initialization captures modular host-only Actions and drains their real promises", async () => {
   const gate = deferred();
   const entered = deferred();
@@ -126,8 +139,8 @@ await test("one definition serves two borrowed Loci with isolated Applications a
   const second = hsonLiveMap.locus.create(definitions);
   const entered = deferred(), release = deferred();
   const reads: number[] = [];
-  const shared: LiveHostActionDefinition = {
-    target: "locus", async handler({ origin, data, stage }) {
+  const shared: LiveHostGovernedActionDefinition = {
+    target: "host", authority: "locus", async handler({ origin, data, stage }) {
       assert.deepEqual(origin, { kind: "direct" });
       const current = data.must("state").snap(["value"]);
       assert.equal(typeof current, "number");
@@ -140,7 +153,7 @@ await test("one definition serves two borrowed Loci with isolated Applications a
     },
   };
   const app = hsonLiveHost.create({ name: "shared", actions: { advance: shared } });
-  const other = hsonLiveHost.create({ name: "other", actions: { advance: { target: "locus", handler: () => "isolated" } } });
+  const other = hsonLiveHost.create({ name: "other", actions: { advance: { target: "host", authority: "locus", handler: () => "isolated" } } });
   const third = hsonLiveMap.locus.create(definitions);
   try {
     app.bind(first); app.bind(second); other.bind(third);
@@ -173,9 +186,9 @@ await test("exact Application arguments preserve omission, null members, Schema 
   const locus = hsonLiveMap.locus.create(definitions);
   const exact = Hson.data.from({ label: null, value: -0 });
   const app = hsonLiveHost.create({ name: "inputs", actions: {
-    required: { target: "locus", args: { required: true, schema: ANY_DATA }, handler(_context: LocusActionContext, args: HsonDataValue) { return args; } },
-    optional: { target: "locus", handler(_context: LocusActionContext, args: HsonDataValue | undefined) { return args; } },
-    count: { target: "locus", args: { required: true, schema: Count }, handler: () => {} },
+    required: { target: "host", authority: "locus", args: { required: true, schema: ANY_DATA }, handler(_context: LocusActionContext, args: HsonDataValue) { return args; } },
+    optional: { target: "host", authority: "locus", handler(_context: LocusActionContext, args: HsonDataValue | undefined) { return args; } },
+    count: { target: "host", authority: "locus", args: { required: true, schema: Count }, handler: () => {} },
   } });
   app.bind(locus);
   try {
@@ -206,19 +219,19 @@ await test("queued permission denial is terminal, eligible historical status sur
   let allow = true;
   let checks = 0;
   let runs = 0;
-  const inherited: LiveHostActionDefinition = Object.assign(Object.create({
+  const inherited: LiveHostGovernedActionDefinition = Object.assign(Object.create({
     authorize: () => true, args: { required: true },
-  }), { target: "locus", handler() { runs++; } });
+  }), { target: "host", authority: "locus", handler() { runs++; } });
   const app = hsonLiveHost.create({ name: "policy", actions: {
-    block: { target: "locus", async handler() { entered.resolve(); await blocker.promise; } },
-    write: { target: "locus", args: { required: true, schema: Count },
+    block: { target: "host", authority: "locus", async handler() { entered.resolve(); await blocker.promise; } },
+    write: { target: "host", authority: "locus", args: { required: true, schema: Count },
       authorize(context: LiveHostActionAuthorizationContext, args: HsonDataValue) {
         assert.equal(context.connection?.principalId, "alice");
         assert.equal(args, exact);
         if (++checks === 1) authorized.resolve();
         return allow;
       }, handler() { runs++; } },
-    unavailable: { target: "locus", handler() { runs++; } },
+    unavailable: { target: "host", authority: "locus", handler() { runs++; } },
     inherited,
     hostOnly: { target: "host", handler() { runs++; } },
   } });
@@ -266,11 +279,11 @@ await test("execution rechecks the Session after asynchronous policy and disposa
   let handlers = 0;
   let resourcesDisposed = false;
   const app = hsonLiveHost.create({ name: "drain", actions: {
-    revoke: { target: "locus", async authorize() {
+    revoke: { target: "host", authority: "locus", async authorize() {
       if (++policies === 2) { entry.resolve(); await resume.promise; }
       return true;
     }, handler() { handlers++; } },
-    pending: { target: "locus", async authorize() {
+    pending: { target: "host", authority: "locus", async authorize() {
       pendingAdmission.resolve(); await finishAdmission.promise;
       assert.equal(resourcesDisposed, false);
       return true;
@@ -314,7 +327,7 @@ await test("remote admission handles cross-realm policies and drain waits for ac
   let checks = 0;
   let resourcesDisposed = false;
   const app = hsonLiveHost.create({ name: "detached", actions: {
-    hold: { target: "locus", authorize() { checks++; return runInNewContext("Promise.resolve(true)"); },
+    hold: { target: "host", authority: "locus", authorize() { checks++; return runInNewContext("Promise.resolve(true)"); },
       async handler({ stage }: LocusActionContext) { held.resolve(); await release.promise; stage.data.must("state").at(["value"]).set(2); } },
   }, dispose() { resourcesDisposed = true; } });
   app.bind(locus);
@@ -341,8 +354,8 @@ await test("graceful close drains queued work on a disconnected Session and leav
   const holding = deferred(), release = deferred(), admitted = deferred();
   let checks = 0;
   const app = hsonLiveHost.create({ name: "queued-drain", actions: {
-    block: { target: "locus", async handler() { holding.resolve(); await release.promise; } },
-    advance: { target: "locus", authorize() { if (++checks === 1) admitted.resolve(); return true; },
+    block: { target: "host", authority: "locus", async handler() { holding.resolve(); await release.promise; } },
+    advance: { target: "host", authority: "locus", authorize() { if (++checks === 1) admitted.resolve(); return true; },
       handler({ stage }: LocusActionContext) { stage.data.must("state").at(["value"]).set(3); } },
   } });
   app.bind(locus);

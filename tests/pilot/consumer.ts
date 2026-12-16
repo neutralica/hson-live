@@ -1,12 +1,12 @@
 import { Hson, type HsonDataValue } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live";
-import { hsonLiveHost, type LiveHostActionDefinition } from "hson-live/livehost";
+import { hsonLiveHost, type LiveHostGovernedActionDefinition } from "hson-live/livehost";
 import type { Locus, LocusActionTerminalOutcome } from "hson-live/locus";
 
 const Form = Hson.schema`<hson:schema:data <object <'label' <string>>>>`;
 const Status = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
-const save: LiveHostActionDefinition<typeof Form, "locus", true> = {
-  target: "locus",
+const save: LiveHostGovernedActionDefinition<typeof Form, true> = {
+  target: "host", authority: "locus",
   args: { schema: Form, required: true },
   authorize(context, payload) { return context.connection?.principalId === payload.materialize().label; },
   handler({ stage }, payload) {

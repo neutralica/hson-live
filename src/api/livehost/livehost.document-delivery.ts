@@ -11,7 +11,7 @@ export type OrdinaryDocumentMount = Readonly<{
   applicationIdentity: object;
   access?: OrdinaryAccess;
   withholdEventsFor?: string;
-  standingExecutable?: OrdinaryDocumentScope["standingExecutable"];
+  localExecution?: OrdinaryDocumentScope["localExecution"];
   onLocalActionOmitted?: (document: string, action: string) => void;
   onEventOmitted?: () => void;
   signal: AbortSignal;
@@ -77,8 +77,8 @@ export async function deliver_livehost_document(selected: SelectedDeliveryDocume
     const withholdEvents = mount.withholdEventsFor === selected.name;
     const owned = await ordinary_hosted_locus(locus).create({ selected, connection, access: mount.access, issuerCurrent,
       issueCredential: issue === undefined ? undefined : () => issue(url, context.principal),
-      withholdEvents, standingExecutable: mount.standingExecutable,
-      requested: { libraries: [selected.name, ...mount.standingExecutable?.queryInputs ?? []],
+      withholdEvents, localExecution: mount.localExecution,
+      requested: { libraries: [selected.name, ...mount.localExecution?.offer.inputs ?? []],
         systemFeatures: withholdEvents || mount.access?.eventActions.length === 0 ? [] : ["interactions"] },
       deliveryScope: paths.deliveryScope, applicationIdentity: mount.applicationIdentity,
       credentialContext: ordinary_credential_context(url, context.principal), signal,

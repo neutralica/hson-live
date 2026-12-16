@@ -35,7 +35,7 @@ function context(slot, binding) {
 /** The existing closed attachment owns the accepted position and sole native installation. */
 export function provisionBrowserLocal(plan, handlers, maintain, assign, observe, standingPlan, bindGraph, bindQueries) {
   const standing = plan.assignment?.standing === true || bindGraph !== undefined || bindQueries !== undefined;
-  if (standing && typeof standingPlan !== "string") throw new TypeError("Missing reviewed standing execution identity.");
+  if (typeof standingPlan !== "string") throw new TypeError("Missing reviewed local execution identity.");
   const catalog = [...plan.definitions].sort((a, b) => a.name < b.name ? -1 : 1);
   const definitions = new Map(catalog.map(definition => {
     const handler = handlers[definition.name];
@@ -45,7 +45,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     return [definition.name, { definition, handler }];
   }));
   const qualify = spec => matchBrowserLocal(plan, spec) !== undefined || matchHostedOutcomes(plan, spec) !== undefined;
-  return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
+  return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, informationReady }) {
     let part;
     const query = bindQueries?.(plan.query, handlers, { ready: publicationReady, report,
       publish(pending, check, installed) {
@@ -71,7 +71,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
 
     const observationOnly = observe !== undefined && catalog.every(definition => definition.bindings.length === 0);
     const observations = observe?.(plan.observations, {
-      resolve: executor.resolve, native, report, metrics, presentationReady, informationReady,
+      resolve: executor.resolve, report, metrics, informationReady,
     });
     const sampleInformation = () => {
       if (maintained) observations?.information(index => maintained.observed(index));
@@ -270,7 +270,6 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       },
       get accepting() { return accepting || result?.busy === true; },
       schedule() { result?.schedule(); graph?.refresh(); graph?.resume(); query?.schedule(); refreshParts(); observations?.schedule(); },
-      presented() { observations?.presented(); },
       get ownsAuthoredExecution() { return bindGraph !== undefined; },
       get retainsDerivedDisplay() { return maintained !== undefined && !observationOnly; },
       get restoresQueryFallback() { return query !== undefined; },
@@ -278,13 +277,11 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
       advance(steps, cut, preserveVisitor) { maintained?.advance(steps, cut, preserveVisitor); part?.advance(steps, cut, preserveVisitor); },
       display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles, partExecution) {
-        if (observationOnly && maintained === undefined) return {state, ready: !fallbackOnly};
-        const queryGranted = query === undefined || standingExecution === standingPlan;
-        const granted = query !== undefined && !queryGranted ? disclosed && state.events.records.some(record => qualify(record.spec))
-          : standing ? standingExecution === standingPlan
-          : observationOnly || disclosed && (!maintained || state.events.records.some(record => qualify(record.spec)));
-        if (!queryGranted) query?.clear();
+        const eventReady = disclosed && (!maintained || state.events.records.some(record => qualify(record.spec)));
+        const ownershipGranted = standingExecution === standingPlan;
+        const granted = standing || observe !== undefined ? ownershipGranted && (standing || observationOnly || eventReady) : eventReady;
         if (!granted) {
+          query?.clear();
           part?.clear();
           observations?.information();
           result?.reset("grant");
@@ -294,7 +291,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           return { state, ready: false };
         }
         try {
-          if (queryGranted && !fallbackOnly) query?.display(state.queryInputs);
+          if (!fallbackOnly) query?.display(state.queryInputs);
           const binding = result && (standing ? standingPlan : eventBinding(state));
           if (fallbackOnly) {
             part?.pause();

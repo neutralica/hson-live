@@ -13,20 +13,20 @@ await test("Native Chrome Deck SSR, Actions and fresh-cut continuation", async (
   let denied = 0, invalid = 0, readBlock = 0;
   const index = () => locus.data.must("deckState").snap(["currentSlide"]);
   const app = hsonLiveHost.create({ name: "queries-deck", actions: {
-    NEXT_SLIDE: { target: "locus", authorize: () => true,
+    NEXT_SLIDE: { target: "host", authority: "locus", authorize: () => true,
       handler({ stage }) {
         const next = index() + 1;
         stage.data.must("deckState").at(["currentSlide"]).set(next);
         transitions.push(next);
       },
     },
-    INVALID_SLIDE: { target: "locus", authorize: () => true,
+    INVALID_SLIDE: { target: "host", authority: "locus", authorize: () => true,
       handler({ stage }) { invalid++; stage.data.must("deckState").at(["currentSlide"]).set(99); },
     },
-    DENIED_SLIDE: { target: "locus", authorize() { denied++; return false; },
+    DENIED_SLIDE: { target: "host", authority: "locus", authorize() { denied++; return false; },
       handler() { assert.fail("Denied Deck Action executed."); },
     },
-    READ_BLOCK: { target: "locus", authorize: () => true, handler() { readBlock++; } },
+    READ_BLOCK: { target: "host", authority: "locus", authorize: () => true, handler() { readBlock++; } },
   } });
   app.bind(locus);
   app.GET("/deck", locus.doc.must("page"));

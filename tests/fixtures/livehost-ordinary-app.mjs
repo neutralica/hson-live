@@ -26,7 +26,7 @@ export function ordinaryApplication(locusPolicy, authorizeAction) {
   const app = hsonLiveHost.create({
     name: "ordinary-news",
     actions: { CONFIRM: {
-      target: "locus", authorize: authorizeAction,
+      target: "host", authority: "locus", authorize: authorizeAction,
       handler({ stage }) { confirm(stage); },
     } },
   });

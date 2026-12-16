@@ -51,9 +51,9 @@ export const locus = hsonLiveMap.locus.create({
   other: {json: {text: "other"}, access: "private"},
   ...Object.fromEntries(Object.entries(fallback).map(([name, json]) => [name, {json, access: "private"}])),
   ui: {parts: {panel}},
-}, {authorizeProjection({requested, connection, standingExecutable}) {
+}, {authorizeProjection({requested, connection, localActions}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
-    standingExecutable: standingExecutable?.name === "stats" && allowed.has(connection?.principalId)};
+    localActions: localActions?.names.includes("COUNT_WORDS") === true && allowed.has(connection?.principalId)};
 }});
 
 export const application = hsonLiveHost.create({name: "maintained-writing", dispose: () => locus.dispose()});

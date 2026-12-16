@@ -32,7 +32,7 @@ export async function runParticipationFixture({ authorizeIncrement, beforeIncrem
   const runs = [], decisions = [], contexts = [];
   const app = hsonLiveHost.create({ name: "ordinary-participation-witness", actions: {
     INCREMENT: {
-      target: "locus", args: { schema: empty },
+      target: "host", authority: "locus", args: { schema: empty },
       authorize(context) {
         const name = action_document(context)?.name;
         contexts.push(context);
@@ -53,7 +53,7 @@ export async function runParticipationFixture({ authorizeIncrement, beforeIncrem
       },
     },
     NEXT_SLIDE: {
-      target: "locus",
+      target: "host", authority: "locus",
       authorize: context => action_document(context)?.name === "page",
       handler(context) {
         assert.equal(action_document(context)?.name, "page");
@@ -65,7 +65,7 @@ export async function runParticipationFixture({ authorizeIncrement, beforeIncrem
       assert.equal(action_document(context), undefined);
       return context.applicationName;
     } },
-    LOCUS: { target: "locus", handler(context) {
+    LOCUS: { target: "host", authority: "locus", handler(context) {
       assert.equal(action_document(context), undefined);
       context.stage.data.stateRight.at(["value"]).set(72);
     } },

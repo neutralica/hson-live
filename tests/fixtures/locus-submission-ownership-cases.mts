@@ -15,7 +15,7 @@ import { compile_portable_schema_definition } from "../../src/internal/hson-sche
 import { generate_hson_schema_types } from "../../src/internal/hson-schema/generate-types.js";
 import { capture_document_css_command } from "../../src/internal/document-css-commands.js";
 import { capture_document_content } from "../../src/api/livemap/livemap.document.mutation.js";
-import type { LiveHostActionDefinition } from "../../src/types/livehost.types.js";
+import type { LiveHostGovernedActionDefinition } from "../../src/types/livehost.types.js";
 import { make_locus_action_response } from "../../src/api/locus/locus.action-response.js";
 import { create_locus_hosted_aggregate_internal } from "../../src/api/locus/locus.aggregate.js";
 import { bind_locus_websocket, type LocusWebSocketLike } from "../../src/api/locus/locus.websocket.js";
@@ -114,8 +114,8 @@ async function action_result_admission_cases(check: Check): Promise<void> {
       const locus = hsonLiveMap.locus.create({ state: { json: { saved: false }, schema, access: "shared" } }, {
         logicalMapId: `action-result-${route}`,
       });
-      const save: LiveHostActionDefinition = {
-        target: "locus",
+      const save: LiveHostGovernedActionDefinition = {
+        target: "host", authority: "locus",
         authorize({ action, connection }) {
           authorized++;
           return action === "save" && connection?.principalId === "result-tester";
@@ -537,8 +537,8 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
   await check("direct Application arguments capture before deferred Locus work", async () => {
     const locus = create();
     let called = false;
-    const capture: LiveHostActionDefinition<undefined, "locus", true> = {
-      target: "locus", args: { required: true },
+    const capture: LiveHostGovernedActionDefinition<undefined, true> = {
+      target: "host", authority: "locus", args: { required: true },
       handler(_context, payload) { called = true; return payload; },
     };
     const app = hsonLiveHost.create({ name: "submission-ownership", actions: { capture } });

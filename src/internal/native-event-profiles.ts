@@ -214,6 +214,9 @@ const profiles = {
   install: ["appinstalled", "Event", "", "window"],
 } as const satisfies Record<string, Profile>;
 
+/** Native dispatch type without a DOM library requirement for declaration consumers. */
+export type NativeEvent = typeof globalThis extends { Event: { prototype: infer TEvent } } ? TEvent : never;
+
 export type NativeEventFamily = keyof typeof profiles;
 
 export function is_native_event_family(family: unknown): family is NativeEventFamily {
@@ -342,7 +345,7 @@ function native_value(names: readonly string[], property: string, receiver: unkn
   return undefined;
 }
 
-export function qualify_native_event(family: NativeEventFamily, event: Event): void {
+export function qualify_native_event(family: NativeEventFamily, event: NativeEvent): void {
   const prototype = native_event_class(family);
   const brand = interfaces[prototype]![0];
   if (native_value([prototype], brand, event) === undefined) throw new TypeError(`Event argument lookups require a native ${prototype}.`);
@@ -353,7 +356,7 @@ export function native_origin_rule(family: NativeEventFamily): boolean {
 }
 
 /** Distinguish native contracts that share a registration string before consuming the listener. */
-export function matches_native_event_origin(family: NativeEventFamily, event: Event): boolean {
+export function matches_native_event_origin(family: NativeEventFamily, event: NativeEvent): boolean {
   const origin = profile(family)[3];
   if (origin === undefined) return true;
   const target = native_value(["Event"], "target", event);
@@ -390,7 +393,7 @@ export function matches_native_event_origin(family: NativeEventFamily, event: Ev
   }
 }
 
-export function read_native_event_value(family: NativeEventFamily, path: string, event: Event,
+export function read_native_event_value(family: NativeEventFamily, path: string, event: NativeEvent,
   optional = false): string | number | boolean | null | undefined {
   const lookup = `${native_event_root(family)}.${path}`;
   const read = native_event_reads(family).get(path);

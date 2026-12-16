@@ -82,8 +82,8 @@ export type LocusRequestedProjection = Readonly<{
 
 export type LocusProjectionAuthorizationContext = Readonly<{
   requested: LocusRequestedProjection;
-  /** Exact reviewed browser executable eligible for separate recipient authorization. */
-  standingExecutable?: Readonly<{ document: string; route: string; name: string; plan: string; queryInputs?: readonly string[] }>;
+  /** Reviewed local Actions offered for this Document route and their shared input Libraries. */
+  localActions?: Readonly<{ document: string; route: string; names: readonly string[]; inputs: readonly string[] }>;
   logicalMapId: string;
   incarnationId: string;
   connection?: LocusConnectionContext;
@@ -94,8 +94,8 @@ export type LocusProjectionAuthorization = Readonly<{
   libraries?: readonly string[];
   systemFeatures?: readonly LocusProjectionSystemFeature[];
   writableDocuments?: readonly string[];
-  /** Explicitly grant the offered standing executable for this recipient. Omission denies. */
-  standingExecutable?: boolean;
+  /** Allow the offered local Actions to execute for this recipient. Omission denies. */
+  localActions?: boolean;
 }>;
 
 export type LocusProjectionAuthorizer = (

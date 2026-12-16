@@ -1,6 +1,6 @@
 import { hsonLiveTree } from "../src/index.ts";
 import assert from "node:assert/strict";
-import { add_interaction, replace_interaction, remove_interaction, activate_interactions, bind_locus_http, continue_hosted_document, hsonLiveHost, hsonLiveMap, type LiveHostActionDefinition, type InteractionDescriptor, type InteractionFailure } from "../src/index.ts";
+import { add_interaction, replace_interaction, remove_interaction, activate_interactions, bind_locus_http, continue_hosted_document, hsonLiveHost, hsonLiveMap, type LiveHostGovernedActionDefinition, type InteractionDescriptor, type InteractionFailure } from "../src/index.ts";
 import { echo_map_internal, locus_map_internal } from "../src/internal/governor-maps.ts";
 import { FakeElement, install_fake_document } from "./helpers/fake-document.mts";
 import { node } from "./fixtures/locus-scoped-ssr-cases.mts";
@@ -48,7 +48,7 @@ await test("Scoped canonical interactions activate only their selected subjects"
       hidden: { access: "private", document: scopedPage },
       data: { access: "shared", json: { count: 0 } },
     }, { interactions: descriptors, authorizeProjection: ({ requested }) => requested });
-    const save: LiveHostActionDefinition = { target: "locus", authorize: () => true,
+    const save: LiveHostGovernedActionDefinition = { target: "host", authority: "locus", authorize: () => true,
       handler(_context, payload) { actions.push(payload); } };
     const app = hsonLiveHost.create({ name: "scoped-interactions", actions: { save } });
     app.bind(locus);

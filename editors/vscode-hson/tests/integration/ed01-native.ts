@@ -5,6 +5,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import * as vscode from "vscode";
 import { ui, rendered } from "./appearance.js";
 import { paletteById, readPaletteState } from "../../src/construct-palette.js";
+import { constructIds, constructs } from "../../src/appearance-constructs.js";
 
 const rgb = (hex: string) => "rgb(" + [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16)).join(", ") + ")";
 const source = ['<section title="attributeproof" "documentproof"/>',
@@ -56,8 +57,8 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   };
   const view = await inspect();
   assert.deepEqual(view.titles, ["Construct", "Base", "Document", "Data"]);
-  assert.equal(view.rows.length, 75);
-  assert.equal(new Set(view.rows.map(row => row.label)).size, 75);
+  assert.deepEqual(view.rows.map(({id, label}) => [id, label]), constructIds.map(id => [id, constructs[id].label]));
+  assert.equal(new Set(view.rows.map(row => row.label)).size, constructIds.length);
   assert.deepEqual(view.rows.find(row => row.id === "schema.declaration")?.cells.slice(1), [null, null]);
   assert.equal(view.geometry.nestedScrollers, 0);
   assert.ok(view.geometry.scrollHeight > view.geometry.height);

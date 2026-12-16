@@ -636,7 +636,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     assert.ok(await editor.edit(change => change.replace(new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text)));
   };
   const attachment = (domain: "host" | "local", args: string, key = "run", input?: string) => [
-    'import { Hson, hsonLiveHost, hsonLiveMap as maps, type LiveHostActionDefinition } from "hson-live";',
+    'import { Hson, hsonLiveHost, hsonLiveMap as maps, type LiveHostGovernedActionDefinition } from "hson-live";',
     'import { Args } from "./args.js";',
     'const owner = ' + (domain === "host" ? 'maps.locus.create' : 'maps.create') + '({ cards: { parts: { button: {',
     '  document: Hson.document`<button hson:part'
@@ -646,7 +646,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     input === undefined ? '} } } });' : '} } }, page: { document: Hson.document`<main <hson-part at=cards/button'
       + input + '/>/>` } });',
     ...(domain === "host" ? [
-      'const run: LiveHostActionDefinition<typeof Args, "locus", true> = {target:"locus",handler(){},args:{required:true,schema:Args}};',
+      'const run: LiveHostGovernedActionDefinition<typeof Args, true> = {target:"host", authority:"locus",handler(){},args:{required:true,schema:Args}};',
       'const app = hsonLiveHost.create({name:"actions",actions:{run}});',
       'app.bind(owner);',
     ] : ['owner.actions.define("run", () => {}, {args:{required:true,schema:Args}});']),
@@ -1267,10 +1267,10 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     const definitions = '{bits:{parts:{card:{document:Hson.document`<button hson:part event:go/>`,events:{go:source}}}}}';
     const application = domain === "host"
       ? 'const locus=hsonLiveMap.locus.create(' + definitions + ');'
-        + 'const advance:LiveHostActionDefinition<undefined,"locus",true>={target:"locus",handler(){},args:{required:true}};'
+        + 'const advance:LiveHostGovernedActionDefinition<undefined, true>={target:"host", authority:"locus",handler(){},args:{required:true}};'
         + 'const app=hsonLiveHost.create({name:"completion",actions:{"deck-advance":advance}});app.bind(locus);'
       : 'const app=hsonLiveMap.create(' + definitions + '); app.actions.define("deck-advance",()=>{});';
-    return 'import {Hson,hsonLiveHost,hsonLiveMap,hsonLiveTree,type LiveHostActionDefinition} from "hson-live";\nconst source=Hson.event`<hson:event on:click '
+    return 'import {Hson,hsonLiveHost,hsonLiveMap,hsonLiveTree,type LiveHostGovernedActionDefinition} from "hson-live";\nconst source=Hson.event`<hson:event on:click '
       + '{' + domain + ':deck-ad}>`;\n' + application + '\nhsonLiveTree.create.button().listen.event(source);';
   };
   for (const domain of ["host", "local"] as const) {

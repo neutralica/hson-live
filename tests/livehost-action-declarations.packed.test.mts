@@ -31,10 +31,10 @@ await test("packed LiveHost Action declarations preserve generated Schema types 
   }));
   write("authoring/forms.ts", `
 import { Hson } from "hson-live/hson";
-import type { LiveHostActionDefinition } from "hson-live/livehost";
+import type { LiveHostGovernedActionDefinition } from "hson-live/livehost";
 export const Form = Hson.schema\`<hson:schema:data <object <'label' <string>>>>\`;
-export const save: LiveHostActionDefinition<typeof Form, "locus", true> = {
-  target: "locus", args: { schema: Form, required: true },
+export const save: LiveHostGovernedActionDefinition<typeof Form, true> = {
+  target: "host", authority: "locus", args: { schema: Form, required: true },
   authorize(context, args) { return context.connection?.principalId === args.materialize().label; },
   handler(context, args) {
     void context.stage;
@@ -121,7 +121,7 @@ hsonLiveHost.create({ name: "computed", actions: { [key]: { target: "host", args
 // @ts-expect-error A computed name cannot turn an optional payload into a required argument.
 hsonLiveHost.create({ name: "computed", actions: { [key]: { target: "host", args: { schema: Form }, handler(_ctx: unknown, p: HsonDataValue<typeof Form>) { return p; } } } });
 // @ts-expect-error The computed Locus Action's authorization uses the same exact payload.
-hsonLiveHost.create({ name: "computed", actions: { [key]: { target: "locus", args: { schema: Form }, handler() {}, authorize(_ctx: unknown, p: HsonDataValue<typeof Status>) { return !!p; } } } });
+hsonLiveHost.create({ name: "computed", actions: { [key]: { target: "host", authority: "locus", args: { schema: Form }, handler() {}, authorize(_ctx: unknown, p: HsonDataValue<typeof Status>) { return !!p; } } } });
 const computed = hsonLiveHost.create({ name: "computed", actions: { [key]: { target: "host",
   args: { schema: Status, required: true }, handler(ctx, p) { return p.materialize().count + ctx.applicationName.length; },
 } } });
@@ -164,11 +164,11 @@ const empty = hsonLiveHost.create({ name: "empty" });
 // @ts-expect-error No names are available on an empty catalog.
 empty.actions.invoke("unknown");
 // @ts-expect-error An annotated handler cannot substitute another schema for Form.
-hsonLiveHost.create({ name: "bad", actions: { save: { target: "locus", args: { schema: Form, required: true }, handler(_ctx: unknown, value: HsonDataValue<typeof Status>) { return value; } } } });
+hsonLiveHost.create({ name: "bad", actions: { save: { target: "host", authority: "locus", args: { schema: Form, required: true }, handler(_ctx: unknown, value: HsonDataValue<typeof Status>) { return value; } } } });
 // @ts-expect-error An optional contract cannot call a handler that requires a payload.
 hsonLiveHost.create({ name: "bad", actions: { save: { target: "host", args: { schema: Form }, handler(_ctx: unknown, value: HsonDataValue<typeof Form>) { return value; } } } });
 export const app = hsonLiveHost.create({ name: "inline", actions: {
-  save: { target: "locus", args: { schema: Form, required: true },
+  save: { target: "host", authority: "locus", args: { schema: Form, required: true },
     handler(writer, input) {
       void writer.stage;
       const label: string = input.materialize().label;

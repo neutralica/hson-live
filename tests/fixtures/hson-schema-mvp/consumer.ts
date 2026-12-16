@@ -69,7 +69,7 @@ const owned = hsonLiveMap.locus.create({
 });
 const app = hsonLiveHost.create({ name: "fixture-libraries", actions: {
   rename: {
-    target: "locus",
+    target: "host", authority: "locus",
     handler(context: LocusActionContext) {
       context.stage.data.must("user").at(["name"]).set("Lin");
     },

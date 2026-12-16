@@ -140,7 +140,7 @@ export async function parts_member_cases() {
   let retainedRead: { snap(): unknown } | undefined;
   const locus = hsonLiveMap.locus.create(definitions);
   const application = hsonLiveHost.create({ name: "parts-members", actions: {
-    inspect: { target: "locus", handler(context: LocusActionContext) {
+    inspect: { target: "host", authority: "locus", handler(context: LocusActionContext) {
       const location = context.parts.must("components").at(["heading"]);
       retainedRead = location;
       assert.deepEqual(location.snap(), heading);

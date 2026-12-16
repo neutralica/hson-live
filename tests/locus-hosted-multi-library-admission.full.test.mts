@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Hson, hsonLiveHost, hsonLiveMap } from "../src/index.ts";
-import type { LiveHostActionDefinition } from "../src/types/livehost.types.ts";
+import type { LiveHostGovernedActionDefinition } from "../src/types/livehost.types.ts";
 import type { Locus, LocusClientActionMessage, LocusConnectionContext } from "../src/types/locus.types.ts";
 import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
@@ -36,8 +36,8 @@ await check("application admission keeps one atomic commit, exact policy context
   const context = { principalId: "alice", attachment: { role: "editor" } };
   let executions = 0;
   const policyEpochs: number[] = [];
-  const cross: LiveHostActionDefinition<undefined, "locus", true> = {
-    target: "locus",
+  const cross: LiveHostGovernedActionDefinition<undefined, true> = {
+    target: "host", authority: "locus",
     args: { required: true },
     authorize(authorization, payload) {
       assert.equal(authorization.action, "cross");
@@ -92,16 +92,16 @@ await check("pre-admission denial reserves no receipt; turn-entry denial is term
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
   let permit = true;
   let blockedCalls = 0;
-  const held: LiveHostActionDefinition = {
-    target: "locus", authorize: () => true,
+  const held: LiveHostGovernedActionDefinition = {
+    target: "host", authority: "locus", authorize: () => true,
     async handler({ stage }) {
       entered.resolve();
       await release.promise;
       stage.data.must("state").at(["value"]).set(1);
     },
   };
-  const blocked: LiveHostActionDefinition = {
-    target: "locus", authorize: () => permit,
+  const blocked: LiveHostGovernedActionDefinition = {
+    target: "host", authority: "locus", authorize: () => permit,
     handler({ stage }) { blockedCalls++; stage.data.must("state").at(["value"]).set(2); },
   };
   const app = hsonLiveHost.create({ name: "queued-policy", actions: { held, blocked } });
@@ -145,8 +145,8 @@ await check("revocation during the awaited turn policy fences its handler but re
   const locus = authority();
   const policyEntered = Promise.withResolvers<void>(), policyRelease = Promise.withResolvers<void>();
   let checks = 0, executions = 0;
-  const held: LiveHostActionDefinition = {
-    target: "locus",
+  const held: LiveHostGovernedActionDefinition = {
+    target: "host", authority: "locus",
     async authorize() {
       if (++checks === 2) { policyEntered.resolve(); await policyRelease.promise; }
       return true;
@@ -182,12 +182,12 @@ for (const revoke of [false, true]) {
     : "closing an implicit socket attachment preserves its admitted authority turn", async () => {
     const locus = authority();
     const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
-    const hold: LiveHostActionDefinition = {
-      target: "locus",
+    const hold: LiveHostGovernedActionDefinition = {
+      target: "host", authority: "locus",
       async handler() { entered.resolve(); await release.promise; },
     };
-    const write: LiveHostActionDefinition = {
-      target: "locus",
+    const write: LiveHostGovernedActionDefinition = {
+      target: "host", authority: "locus",
       authorize: ({ session }) => session.resumable === false,
       handler({ stage }) { stage.data.must("state").at(["value"]).set(9); },
     };
@@ -240,12 +240,12 @@ for (const replaceWhile of ["queued", "awaiting-policy"] as const) {
     const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
     const policyFacts: Array<readonly [number, unknown]> = [];
     let writes = 0;
-    const hold: LiveHostActionDefinition = {
-      target: "locus",
+    const hold: LiveHostGovernedActionDefinition = {
+      target: "host", authority: "locus",
       async handler() { entered.resolve(); await release.promise; },
     };
-    const write: LiveHostActionDefinition = {
-      target: "locus",
+    const write: LiveHostGovernedActionDefinition = {
+      target: "host", authority: "locus",
       authorize({ session, connection }) {
         assert.equal(connection?.principalId, "alice");
         const role = connection?.attachment;

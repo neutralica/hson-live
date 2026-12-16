@@ -1032,17 +1032,17 @@
       const application = hsonLiveHost.create({
         name: "hosted-submission-events",
         actions: {
-          SAVE: { target: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
+          SAVE: { target: "host", authority: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
             handler(ctx, args) {
               check(!("event" in ctx) && !("subject" in ctx), "A native object entered a hosted Action context.");
               calls.push(args);
             } },
-          STRICT: { target: "locus", authorize: () => true,
+          STRICT: { target: "host", authority: "locus", authorize: () => true,
             args: { required: true, schema: Hson.schema`<hson:schema:data <object <'email' <string>>>>` },
             handler() { throw new Error("Native null bypassed the hosted Action Schema."); } },
-          FILE: { target: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
+          FILE: { target: "host", authority: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
             handler() { throw new Error("File crossed hosted transport."); } },
-          SUBMIT: { target: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
+          SUBMIT: { target: "host", authority: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
             handler(ctx, args) { submissions.push(args); } },
         },
       });
@@ -1126,7 +1126,7 @@
       const application = hsonLiveHost.create({
         name: "hosted-form-event",
         actions: {
-          toggle: { target: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
+          toggle: { target: "host", authority: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
             handler(context, args) {
               check(!("event" in context) && !("subject" in context), "A browser object reached the hosted Action.");
               calls.push(args);
@@ -1215,7 +1215,7 @@
         name: "hosted-native-event",
         actions: {
           move: {
-            target: "locus",
+            target: "host", authority: "locus",
             args: { required: true, schema },
             authorize({ action }, payload) {
               authorizations.push([action, payload]);
@@ -1990,7 +1990,7 @@
         name: "selected-hosted-listener",
         actions: {
           "deck-advance": {
-            target: "locus",
+            target: "host", authority: "locus",
             authorize: () => true,
             handler(context, payload) {
               check(!("event" in context) && !("subject" in context) && !!context.doc.must("page"), "Hosted Action received browser context.");
@@ -2141,12 +2141,12 @@
         name: "authored-hosted-events",
         actions: {
           "deck-advance": {
-            target: "locus",
+            target: "host", authority: "locus",
             authorize: () => true,
             args: { required: true, schema: Hson.schema`<hson:schema:data <object <'step' <number> 'offset' <number> 'title' <string> 'settings' <any>>>>` },
             handler: (_context, payload) => { payloads.push(payload); },
           },
-          "deck-reset": { target: "locus", authorize: () => true, args: { schema: ANY_DATA },
+          "deck-reset": { target: "host", authority: "locus", authorize: () => true, args: { schema: ANY_DATA },
             handler: (_context, payload) => { payloads.push(payload); } },
         },
       });

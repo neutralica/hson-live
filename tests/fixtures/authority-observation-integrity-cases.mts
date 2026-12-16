@@ -33,7 +33,7 @@ export async function locus_observation_lifetime_cases() {
     page: { document: '<main title="Visible" <b "Text"/>/>', stylesheet: 'main{color:red}' },
   });
   const application = hsonLiveHost.create({ name: "observation-lifetime", actions: {
-    inspect: { target: "locus", handler(context: LocusActionContext) {
+    inspect: { target: "host", authority: "locus", handler(context: LocusActionContext) {
       const library = context.parts.must("parts"), member = library.at(["p"]), object = member.asObject()!.object;
       const array = context.data.must("data").at(["nested", "items"]).asArray()!.array;
       const page = context.doc.must("page"), element = page.at([1, 0]).asElement()!;
@@ -235,7 +235,7 @@ export async function data_watch_preparation_cases() {
         const definitions = { data: { json: { n: 0 } } };
         const loc = hsonLiveMap.locus.create(definitions, options);
         const application = hsonLiveHost.create({ name: "data-watch-preparation", actions: {
-          inspect: { target: "locus", handler(ctx: LocusActionContext) { actionWatch = ctx.data.must("data").at(["n"]).watch; } },
+          inspect: { target: "host", authority: "locus", handler(ctx: LocusActionContext) { actionWatch = ctx.data.must("data").at(["n"]).watch; } },
         } });
         application.bind(loc);
         if (action) assert.equal((await application.actions.invokeOn(loc, "inspect")).state, "succeeded");
@@ -365,7 +365,7 @@ export async function quad_subscription_lifetime_cases() {
   let actionQuad: Quad | undefined;
   const loc = hsonLiveMap.locus.create({ page: { document: '<main @:main title="private"/>' } });
   const application = hsonLiveHost.create({ name: 'quad-subscription', actions: {
-    inspect: { target: "locus", handler(ctx: LocusActionContext) { actionQuad = ctx.doc.must('page').q('main'); } },
+    inspect: { target: "host", authority: "locus", handler(ctx: LocusActionContext) { actionQuad = ctx.doc.must('page').q('main'); } },
   } });
   application.bind(loc);
   assert.equal((await application.actions.invokeOn(loc, 'inspect')).state, 'succeeded');
@@ -388,7 +388,7 @@ export async function quad_subscription_lifetime_cases() {
     let register: (listener: (value: unknown) => void) => () => void = () => { throw Error('unselected'); };
     const owner = hsonLiveMap.locus.create({ data: { json: { n: 0 } }, page: { document: '<main title="old"/>' } });
     const application = hsonLiveHost.create({ name: 'observation-subscription', actions: {
-      inspect: { target: "locus", handler(ctx: LocusActionContext) {
+      inspect: { target: "host", authority: "locus", handler(ctx: LocusActionContext) {
         const page = ctx.doc.must('page');
         register = kind === 'data' ? ctx.data.must('data').at(['n']).watch : kind === 'document' ? page.watch
           : kind === 'location' ? page.at([1, 0]).watch : page.commits.observe;
