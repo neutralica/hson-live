@@ -1,6 +1,7 @@
 import { has_document_operands, plan_maintained_region } from "./livemap.document.region-plan.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { CompositionSite } from "./livemap.document.composition.js";
+import { bind_executable_receiving } from "./livemap.executable-receiving.js";
 import { complete_iterator_events, iterator_event_position, plan_complete_iterator, type IteratorExecution } from "./livemap.document.iterator.js";
 import { qualify_iterator_registration_review, type IteratorRegistrationReview } from "./livemap.iterator-review.js";
 import { iteratorPublication, type IteratorPublication } from "./livemap.iterator-publication.js";
@@ -461,6 +462,7 @@ function make_livemap_registry_engine(
   let queries: QueryResults = new Map();
   let maintainedData: MaintainedDataPlan | undefined;
   let maintainedOccurrences: DataOccurrencePlan | undefined;
+  let executableReceiving: ReturnType<typeof bind_executable_receiving>;
   const occurrenceTransfers = new WeakMap<object, (packet: HsonDataValue | undefined) => void>();
   const retiredQueryLifetimes = new WeakSet<object>();
   const capturedTopology = new WeakMap<LiveMapSnapshot, Readonly<{
@@ -1058,6 +1060,7 @@ function make_livemap_registry_engine(
       eventOperations?: NonNullable<ReceivingConsequence["events"]>["operations"] }>,
     retirement?: LiveMapRetirementSelection,
     occurrenceWrites?: ReadonlyMap<LiveMapLibraryIdentity, readonly LiveMapCoreWriteOp[]>,
+    executableInstalled?: () => void,
   ): PreparedLiveMapAuthorityTransition {
     const preparedGeneration = transitionController.generation;
     const managementOwner = transitionController.managedExecutionOwner();
@@ -1104,6 +1107,10 @@ function make_livemap_registry_engine(
     };
     const retiredLibraries = retirement?.libraries;
     const retiredIdentities = retiredLibraries?.length ? new Set(retiredLibraries.map(binding => binding.identity)) : undefined;
+    if (executableReceiving !== undefined && ([...retiredIdentities ?? []].some(identity => executableReceiving?.inputs.has(identity))
+      || queryChanges?.some(change => change.kind === "retire" && executableReceiving?.queryInputs.has(change.name)))) {
+      throw new Error("Retiring executable Data or Query sources requires releasing the executable receiving scope.");
+    }
     let reviewedDocuments: Set<string> | undefined;
     if (!ordinaryHostedBuild && preparedIteratorReviews !== undefined) {
       reviewedDocuments = new Set();
@@ -1391,13 +1398,16 @@ function make_livemap_registry_engine(
     const assertIndependentDataWrites = (identity: LiveMapLibraryIdentity, writes: readonly LiveMapCoreWriteOp[]) => {
       assert_maintained_data_writes(nextMaintainedData, identity, writes);
       assert_maintained_data_writes(nextOccurrences, identity, writes);
+      assert_maintained_data_writes(executableReceiving?.destinations, identity, writes);
     };
     const guardDataCommand = ordinaryHostedBuild ? undefined : (write: LiveMapAggregateWrite, identity: LiveMapLibraryIdentity) => {
       const assertPath = (path: LivePath) => {
         assert_maintained_data_path(nextMaintainedData, identity, path);
         assert_maintained_data_path(nextOccurrences, identity, path);
+        assert_maintained_data_path(executableReceiving?.destinations, identity, path);
       };
-      if ((!nextMaintainedData?.destinations.has(identity) && !nextOccurrences?.destinations.has(identity))
+      if ((!nextMaintainedData?.destinations.has(identity) && !nextOccurrences?.destinations.has(identity)
+        && !executableReceiving?.destinations.destinations.has(identity))
         || write.kind === "assert-data-location" || write.kind === "ensure-quid") return;
       const { path } = write.target;
       if (path.length !== 0 || write.kind === "replace" || write.kind === "delete") {
@@ -2822,6 +2832,7 @@ function make_livemap_registry_engine(
         }
         if (receivingRevision !== undefined) clientComposition = nextComposition;
         documentStateByAggregate.set(commit, observedDocuments);
+        executableInstalled?.();
       },
       observeInstalled: !ordinaryHostedBuild && receivingComposition !== undefined ? undefined : publishInstalledPosition,
       notify: (acceptedCommit) => {
@@ -4659,6 +4670,7 @@ function make_livemap_registry_engine(
         if (generation !== transitionController.generation) throw new Error("Restoration authority changed during preparation.");
       };
       checkRestore();
+      if (executableReceiving !== undefined) throw new Error("Restoring Data requires releasing its executable receiving scope.");
       const captured = capturedTopology.get(snapshot);
       const capturedRecipes = capturedDocumentRecipes.get(snapshot);
       const configuredRecipes = capturedRecipes ?? maintained_recipe_coordinates();
@@ -5341,7 +5353,8 @@ function make_livemap_registry_engine(
         }));
       },
       hasMaintainedData: identity => maintainedData?.destinations.has(identity) === true
-        || maintainedOccurrences?.destinations.has(identity) === true,
+        || maintainedOccurrences?.destinations.has(identity) === true
+        || executableReceiving?.destinations.destinations.has(identity) === true,
       previewMaintainedDefinitions: (definitions, members) => {
         assert_occurrence_query_names(maintainedOccurrences, members.map(member => member.name));
         return realize_maintained_definitions(definitions, members, queries, query_data_identity, query_data_root);
@@ -5380,6 +5393,44 @@ function make_livemap_registry_engine(
         };
         occurrenceTransfers.set(source, transfer);
         return transfer;
+      },
+      establishExecutableReceiving: (definitions, authorization) => {
+        assert_uncomposed_mutation_allowed();
+        if (executableReceiving !== undefined) throw new Error("Executable receiving scope is already installed.");
+        function prepare(writes: ReadonlyMap<LiveMapLibraryIdentity, readonly LiveMapCoreWriteOp[]>,
+          assertCurrent: () => void, installed?: () => void) {
+          const position = transitionController.captureManagementPosition();
+          return prepare_authority_transition([], false, undefined, undefined, undefined, () => {
+            position();
+            assertCurrent();
+          }, undefined, undefined, undefined, undefined, undefined, writes, installed);
+        }
+        const linked = bind_executable_receiving(definitions, authorization, query_data_identity, query_data_root, () => queries,
+          maintainedData, (writes, assertCurrent, installed) => transitionController.runUnmanaged(() => {
+            let reported = false;
+            const accept = () => { reported = true; installed(); };
+            const prepared = prepare(writes, assertCurrent, accept);
+            transitionController.acceptAuthority(prepared);
+            if (!reported) accept();
+          }));
+        if (linked === undefined) return undefined;
+        executableReceiving = linked;
+        const stop = subscribe(aggregatePositionObservers, { phase: "installed", listener: linked.graph.refresh });
+        linked.graph.refresh();
+        return Object.freeze({
+          current: linked.graph.current,
+          dispose() {
+            if (executableReceiving !== linked) return;
+            transitionController.runUnmanaged(() => {
+              const release = () => { executableReceiving = undefined; };
+              const pending = prepare(linked.fallbackWrites(), () => {}, release);
+              stop();
+              linked.graph.dispose(false);
+              transitionController.acceptAuthority(pending);
+              release();
+            });
+          },
+        });
       },
       establishInitialQueries: members => {
         if (members.length === 0) return;

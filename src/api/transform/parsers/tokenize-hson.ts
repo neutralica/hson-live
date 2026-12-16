@@ -242,8 +242,8 @@ export function tokenize_hson(
 
 /** Trusted receiving Data source only. @internal */
 export function tokenize_authored_data_library(source: string, record: (key: string, reference: AuthoredReference) => void,
-  member?: (name: string) => void): Tokens[] {
-  return new HsonScanner(source, 0).scanAuthoredData(record, member);
+  member?: (name: string) => void, application?: (key: string, tokens: ExecutableApplicationTokens) => void): Tokens[] {
+  return new HsonScanner(source, 0).scanAuthoredData(record, member, application);
 }
 
 /** Editor-only framing. A closed element may still fail its own parse. */
@@ -299,6 +299,17 @@ type ExecutableValueTokens = Readonly<{
   tokens: Tokens[];
   slots: readonly Readonly<{ path: readonly (string | number)[]; operand: ExecutableRead }>[];
 }>);
+
+export type ExecutableApplicationTokens = Readonly<{
+  key: string;
+  keyStart: number;
+  keyEnd: number;
+  start: number;
+  end: number;
+  closeArguments: number;
+  operands: readonly ExecutableValueTokens[];
+  fallback?: Extract<ExecutableValueTokens, { kind: "value" }>;
+}>;
 
 /** A separate reader for established application sites. It never invokes a function. */
 export function tokenize_executable_application(source: string) {
@@ -397,10 +408,13 @@ class HsonScanner {
   private standardEventSelector?: (word: string) => unknown;
   private maintainedDataSlot?: (key: string, reference: AuthoredReference) => void;
   private authoredDataMember?: (name: string) => void;
+  private authoredApplication?: (key: string, tokens: ExecutableApplicationTokens) => void;
 
-  scanAuthoredData(record: NonNullable<HsonScanner["maintainedDataSlot"]>, member?: (name: string) => void): Tokens[] {
+  scanAuthoredData(record: NonNullable<HsonScanner["maintainedDataSlot"]>, member?: (name: string) => void,
+    application?: (key: string, tokens: ExecutableApplicationTokens) => void): Tokens[] {
     this.maintainedDataSlot = record;
     this.authoredDataMember = member;
+    this.authoredApplication = application;
     return this.scan();
   }
 
@@ -1247,7 +1261,16 @@ class HsonScanner {
       if (depth === 0) this.authoredDataMember?.(name);
       const reference = depth === 0 && this.maintainedDataSlot !== undefined && this.startsWith("?{")
         ? scan_maintained_reference(this.source, this.index) : undefined;
-      if (reference?.member !== undefined) {
+      if (depth === 0 && this.authoredApplication !== undefined && this.startsWith("?{")
+        && this.source.startsWith("local:", this.nextNonTrivia(this.index + 2))) {
+        const application = this.scanExecutableApplication(false);
+        this.authoredApplication(name, application);
+        if (application.fallback !== undefined) {
+          this.emit(CREATE_OPEN_TOKEN(name, [], namePos));
+          this.tokens.push(...application.fallback.tokens);
+          this.emit(CREATE_END_TOKEN(CLOSE_KIND.obj, this.previousPosition()));
+        }
+      } else if (reference?.member !== undefined) {
         // A named source is recorded in the receiving declaration. Its member
         // emits no canonical tokens before an occurrence is accepted.
         this.maintainedDataSlot!(name, reference);
@@ -1296,11 +1319,11 @@ class HsonScanner {
     }
   }
 
-  public scanExecutableApplication() {
+  public scanExecutableApplication(standalone = true): ExecutableApplicationTokens {
     const start = this.position();
     const invalid = (message: string, at = this.position()): never =>
       this.fail(message, at, "HSON_EXECUTABLE_APPLICATION_INVALID");
-    if (this.source.length > 262144) invalid("Executable application exceeds its source limit.");
+    if (standalone && this.source.length > 262144) invalid("Executable application exceeds its source limit.");
     if (!this.startsWith("?{")) invalid("Expected a tight ?{ application opener.");
     this.consumeExpected("?");
     this.consumeExpected("{");
@@ -1327,17 +1350,20 @@ class HsonScanner {
     const closeArguments = this.index;
     this.consumeExpected(")");
     const separated = this.skipTrivia();
-    let fallback: ExecutableValueTokens | undefined;
+    let fallback: ExecutableApplicationTokens["fallback"];
     if (this.peek() !== "}") {
       if (!separated || !this.startsWith("OR")) invalid("Expected } or an OR fallback.");
       this.consumeExpected("O");
       this.consumeExpected("R");
       if (!this.skipTrivia()) invalid("Expected whitespace and a literal Data fallback after OR.");
-      fallback = this.scanExecutableValue(false, "}");
+      const value = this.scanExecutableValue(false, "}");
+      if (value.kind !== "value") return invalid("Expected a literal Data fallback.");
+      fallback = value;
       this.skipTrivia();
     }
     this.consumeExpected("}");
-    if (!this.atEnd()) invalid("Unexpected input after executable application.");
+    if (this.index - start.index > 262144) invalid("Executable application exceeds its source limit.", start);
+    if (standalone && !this.atEnd()) invalid("Unexpected input after executable application.");
     return { key, keyStart: keyStart.index, keyEnd, start: start.index, end: this.index, operands, closeArguments,
       ...(fallback === undefined ? {} : { fallback }) };
   }

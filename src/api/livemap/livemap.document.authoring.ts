@@ -53,4 +53,6 @@ export const document_authoring = /* @__PURE__ */ Object.freeze({ compose, reali
   options: document_composition_options, expand: expand_document_composition, events: document_event_contributions,
   captureStylesheet: normalize_css_map, stylesheet: structured_part_stylesheet, parts: admit_part_library });
 /** @internal */
-export type DocumentAuthoring = typeof document_authoring;
+export type DocumentAuthoring = typeof document_authoring & Readonly<{
+  executableReceiving?: import("./livemap.executable-receiving.js").ExecutableReceivingAuthorization;
+}>;

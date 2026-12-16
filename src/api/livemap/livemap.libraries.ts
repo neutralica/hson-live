@@ -1,3 +1,4 @@
+import { register_executable_receiving } from "./livemap.executable-receiving.js";
 import { iterator_event_documents } from "./livemap.iterator-review.js";
 import { install_facade_retirement, observe_library_retirement_internal } from "./livemap.library-retirement.js";
 export { observe_library_retirement_internal } from "./livemap.library-retirement.js";
@@ -181,6 +182,7 @@ export type OwnedLibraryDefinition = CanonicalLibraryDefinition & Readonly<{ par
   documentInteractions?: readonly import("../../core/ordered-projected-value.js").OrderedProjectedObject[];
   dataFields?: readonly AuthoredDataField[];
   dataMembers?: readonly string[];
+  executableFields?: readonly import("./livemap.data.authoring.js").AuthoredExecutableField[];
   compositionText?: readonly import("./livemap.document.composition.js").DocumentTextRecipe[];
   compositionRegions?: readonly import("./livemap.document.composition.js").DocumentRegionRecipe[];
 }>;
@@ -207,6 +209,8 @@ function capture_library_source(name: string, input: ReturnType<typeof must_libr
     : admit_authored_livemap_document(authored.root, operation);
   return Object.freeze({ name, root, schema: input.schema, family,
     ...("data" in input && input.dataFields?.length ? { dataFields: input.dataFields, dataMembers: input.dataMembers } : {}),
+    ...("data" in input && input.executableFields?.length
+      ? { executableFields: input.executableFields, dataMembers: input.dataMembers } : {}),
     ...("events" in input && input.events !== undefined
       ? { documentInteractions: require_source_authoring(authoring).events(name, input.events, allowInformational) } : {}),
     ...(authored?.declarations.length ? { quads: [...authored.declarations].sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0) } : {}),
@@ -714,6 +718,10 @@ export function make_livemap_from_admitted_libraries_internal(
   const aggregate = internal_livemap_aggregate_authority(map);
   aggregate.establishInitialData(realized, queries);
   aggregate.establishInitialComposition(realized);
+  if (authoring?.executableReceiving !== undefined) {
+    const receiving = aggregate.establishExecutableReceiving(realized, authoring.executableReceiving);
+    if (receiving !== undefined) register_executable_receiving(map, receiving);
+  }
   return map;
 }
 
@@ -1109,6 +1117,9 @@ function make_livemap_library_receiver(
     const checkCapture = aggregate.captureAdmissionFence();
     const sourceAuthoring = capability === undefined ? authoring : read_live_map_authoring(capability);
     const captured = admit_public_livemap_definitions(inputs, false, sourceAuthoring);
+    if (captured.definitions.some(definition => definition.executableFields?.length)) {
+      throw new TypeError("Executable receiving declarations require initial authorization with their owning Libraries.");
+    }
     const data = aggregate.previewMaintainedDefinitions(captured.definitions, captured.queries);
     const definitions = realize_authored_definitions(data.definitions, sourceAuthoring, readPart, undefined, data.read);
     checkCapture();
@@ -2218,7 +2229,8 @@ function make_document_library(
 }
 
 type NormalizedLibraryInput = Readonly<{ data: HsonDataInput; schema: HsonSchemaHandle;
-  dataFields?: readonly AuthoredDataField[]; dataMembers?: readonly string[] }> | LiveMapDocumentLibraryInput;
+  dataFields?: readonly AuthoredDataField[]; dataMembers?: readonly string[];
+  executableFields?: readonly import("./livemap.data.authoring.js").AuthoredExecutableField[] }> | LiveMapDocumentLibraryInput;
 type OwnedPartInput = Readonly<{ part: PartLibraryCandidate; schema: HsonSchemaHandle; validation?: DataLibraryValidation }>;
 
 function must_library_input(name: string, value: unknown, authoring: DocumentAuthoring | undefined, metadata?: {
@@ -2306,18 +2318,21 @@ function must_library_input(name: string, value: unknown, authoring: DocumentAut
   let data = selected.json;
   let dataFields: readonly AuthoredDataField[] | undefined;
   let dataMembers: readonly string[] | undefined;
+  let executableFields: readonly import("./livemap.data.authoring.js").AuthoredExecutableField[] | undefined;
   if (hasHson) {
     if (typeof selected.hson !== "string") throw new TypeError("LiveMap hson Library requires HSON source text.");
     if (metadata?.hosted === false && validation === undefined && authoring !== undefined && selected.hson.includes("?{")) {
-      const authored = authoring.data(selected.hson);
+      const authored = authoring.data(selected.hson, authoring.executableReceiving === undefined ? undefined : "executable");
       data = hson_data_from_value(authored.value);
       dataFields = authored.fields;
       dataMembers = authored.members;
+      executableFields = authored.applications;
     } else data = hson_data_from_value(admit_canonical_hson_data_value(selected.hson));
   }
   if (hasData) return Object.freeze(Object.assign(Object.create(null), {
     data, schema },
     dataFields === undefined || dataFields.length === 0 ? {} : { dataFields, dataMembers },
+    executableFields?.length ? { executableFields, dataMembers } : {},
     validation === undefined ? {} : { validation })) as NormalizedLibraryInput & Readonly<{ schema: HsonSchemaHandle }>;
   // Node fields are inspected only by exact admission, never by a getter-reading guard.
   if (metadata !== undefined) require_source_authoring(authoring);

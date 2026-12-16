@@ -1,4 +1,4 @@
-import { tokenize_executable_application, type ExecutableRead } from "../api/transform/parsers/tokenize-hson.js";
+import { tokenize_executable_application, type ExecutableApplicationTokens, type ExecutableRead } from "../api/transform/parsers/tokenize-hson.js";
 import { assemble_hson_tokens } from "../api/transform/parsers/assemble-hson-tokens.js";
 import { reject_portable_quid_tokens } from "../api/transform/parsers/parse-hson-source.js";
 import { canonical_hson_data_from_node } from "../core/hson-data-canonical-codec.js";
@@ -18,7 +18,10 @@ export type ExecutableApplication = Readonly<Range & {
 }>;
 
 export function read_executable_application(source: string): ExecutableApplication {
-  const { operands, fallback, ...site } = tokenize_executable_application(source);
+  return lower_executable_application(tokenize_executable_application(source));
+}
+
+export function lower_executable_application({ operands, fallback, ...site }: ExecutableApplicationTokens): ExecutableApplication {
   type Operand = typeof operands[number];
   function value(operand: Extract<Operand, { kind: "value" }>): DataConstruction<ExecutableRead> {
     reject_portable_quid_tokens(operand.tokens);
@@ -35,7 +38,7 @@ export function read_executable_application(source: string): ExecutableApplicati
     operands: operands.map(operand => operand.kind === "value"
       ? { kind: "value", value: value(operand), start: operand.start, end: operand.end }
       : operand),
-    ...(fallback?.kind === "value" ? { fallback: value(fallback).shape } : {}),
+    ...(fallback !== undefined ? { fallback: value(fallback).shape } : {}),
   };
 }
 

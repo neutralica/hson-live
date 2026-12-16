@@ -123,7 +123,7 @@ function own_plan(plan: QueryPlan): QueryPlan {
   }
 }
 
-function sources(plan: QueryPlan): readonly QueryReference[] {
+export function query_sources(plan: QueryPlan): readonly QueryReference[] {
   if (plan.kind === "reference") return [plan.source];
   if (plan.kind === "index") return [plan.array, plan.index];
   const operands = plan.locals.map(local => local.operand);
@@ -218,7 +218,7 @@ export function prepare_query_evaluation(
   if (pending.size > QUERY_MAX_MEMBERS) throw new Error("Established Query count exceeds the limit.");
   const names = [...pending.keys()];
   for (const name of names) {
-    for (const reference of sources(pending.get(name)!.plan)) {
+    for (const reference of query_sources(pending.get(name)!.plan)) {
       if (reference.kind === "query" && !pending.has(reference.name)) {
         throw new Error(`Query ${name} requires missing Query ${reference.name}.`);
       }

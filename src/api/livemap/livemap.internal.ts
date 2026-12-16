@@ -372,6 +372,9 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   }>>(definitions: readonly T[], members: readonly AuthoredQueryMember[]) => Readonly<{ definitions: readonly T[]; read: ReadMaintainedValue }>;
   establishInitialData: (definitions: readonly import("./livemap.data.occurrence.js").OccurrenceDefinition[],
     members: readonly AuthoredQueryMember[]) => void;
+  establishExecutableReceiving: (definitions: readonly import("./livemap.libraries.js").OwnedLibraryDefinition[],
+    authorization: import("./livemap.executable-receiving.js").ExecutableReceivingAuthorization) =>
+      import("./livemap.executable-receiving.js").ExecutableReceivingControl | undefined;
   establishInitialQueries: (members: readonly AuthoredQueryMember[]) => void;
   prepareQueryChanges: (changes: readonly QueryChange[], writes?: readonly LiveMapAggregateWrite[],
     owner?: object) => PreparedLiveMapAuthorityTransition;
