@@ -548,7 +548,7 @@ export class ReceivingDocumentAttachment {
     const owns = this.ownerPlacement(subject);
     const effects = new NativeEffects();
     return {
-      ...(!ordinaryHostedBuild && current === undefined ? { documentRevision: () => this.revision } : {}),
+      ...(!ordinaryHostedBuild && current === undefined ? { documentPosition: { revision: this.revision, root } } : {}),
       preflight: () => {
         if (!owns() || get_node_for_dom(element) !== subject || this.runtime.pendingQuidClaims.has(quid)
           || this.runtime.issuedQuids.has(quid) || this.runtime.quidToNode.has(quid)

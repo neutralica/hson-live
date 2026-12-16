@@ -111,7 +111,7 @@ export function exerciseDirectAttachment() {
   reopened.disposeAttachment(); right.disposeAttachment();
 
   for (const retire of [false, true]) {
-    const map = hsonLiveMap.create({state: {json: {count: 0}},
+    const map = hsonLiveMap.create({state: {json: {count: 0, unrelated: 0}},
       page: {document: '<main id="panel" <button id="target"/> <button id="neighbor"/>/>'}});
     const page = map.doc.must("page"), mirror = hsonLiveTree.attach(page, {mount: container});
     const button = mirror.find.must.byId("target"), peer = button.dom.must.el();
@@ -119,6 +119,7 @@ export function exerciseDirectAttachment() {
     const id = authority.libraryBindings().find(binding => binding.name === "page").identity;
     const path = find_document_node_path(authority.root(id), "document", get_node_for_el(peer));
     assert(path !== undefined, "Pending control requires the exact mounted subject.");
+    map.data.must("state").at(["unrelated"]).set(1);
     let quid, refusal;
     const stop = map.data.must("state").at(["count"]).watch(count => {
       if (count !== 1) return;
@@ -134,7 +135,7 @@ export function exerciseDirectAttachment() {
         stage.data.must("state").at(["count"]).set(1);
         stage.doc.must("page").at([]).asElement().attrs.set("title", "outer");
       });
-      assert(map.rev === 2 && mirror.realization.realizedRevision === 2 && mirror.realization.status === "active",
+      assert(map.rev === 3 && mirror.realization.realizedRevision === 3 && mirror.realization.status === "active",
         "Pending identity read interrupted ordered realization.");
       if (retire) {
         assert(quid === undefined && refusal instanceof Error && button.isDisposed

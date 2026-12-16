@@ -1,3 +1,5 @@
+import type { HsonNode } from "../../core/types.js";
+
 /** Internal participant in one synchronous map-local identity transaction. */
 export type LiveMapRuntimeIdentityReservation = Readonly<{
   apply: () => unknown;
@@ -6,7 +8,7 @@ export type LiveMapRuntimeIdentityReservation = Readonly<{
 }>;
 
 export type LiveMapRuntimeIdentityParticipant = Readonly<{
-  documentRevision?: () => number;
+  documentPosition?: Readonly<{ revision: number; root: HsonNode }>;
   preflight: () => LiveMapRuntimeIdentityReservation;
   realize: () => void;
   rollbackRealization: () => void;
