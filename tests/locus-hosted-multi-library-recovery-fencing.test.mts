@@ -416,7 +416,7 @@ await check("replica synchronization failure leaves the attached endpoint usable
   assert.equal(client.diagnostics().status, "failed");
   assert.equal(client.session.status, "attached");
 
-  const action = client.action("endpoint.probe");
+  const action = client.action("endpoint-probe");
   const request = await pair.sentRequest("action");
   assert.equal(typeof request.id, "string");
   assert.equal(typeof request.requestId, "string");

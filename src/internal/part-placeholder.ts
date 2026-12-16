@@ -1,6 +1,7 @@
 import { DECLARATIVE_DATA_QUALIFIERS } from "./declarative-data-qualifier.js";
 import { scan_maintained_reference, type AuthoredReference } from "./maintained-reference.js";
 import type { HsonNode } from "../core/types.js";
+import { hson_identifier_end, is_hson_identifier } from "../core/hson-name.js";
 import { is_event_attachment_attribute } from "../core/authored-event-names.js";
 
 export const PART_OPTIONAL = "part:optional";
@@ -51,9 +52,7 @@ export function is_part_argument_attribute(name: string): boolean {
   return !is_part_iterator_attribute(name) && !name.startsWith("^{") && name !== "lib" && name !== "at" && name !== PART_OPTIONAL && name !== PART_DECLARATION;
 }
 
-export function is_part_parameter_name(name: string): boolean {
-  return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(name);
-}
+export const is_part_parameter_name = is_hson_identifier;
 
 export const PART_QUALIFIERS = [...DECLARATIVE_DATA_QUALIFIERS, "doc"] as const;
 export type PartQualifier = typeof PART_QUALIFIERS[number];
@@ -107,13 +106,15 @@ export function scan_part_reference(value: string, start: number, incomplete = f
   let at = start + 2;
   const nameAt = at;
   const name = (): string | undefined => {
-    if (!/[A-Za-z_]/.test(value[at] ?? "")) return undefined;
-    const begin = at++;
-    while (at < value.length && /[A-Za-z0-9_-]/.test(value[at]!)) at++;
-    return value.slice(begin, at);
+    const begin = at;
+    at = hson_identifier_end(value, at);
+    return at === begin ? undefined : value.slice(begin, at);
   };
   const root = name();
-  if (root !== undefined) observe?.("root", nameAt, at);
+  if (root !== undefined) {
+    if (!incomplete && !is_part_parameter_name(root)) return undefined;
+    observe?.("root", nameAt, at);
+  }
   if (root === undefined && (!incomplete || at < value.length && value[at] !== "}")) return undefined;
   const tail = scan_part_reference_tail(value, at, incomplete, observe);
   if (tail !== undefined) {
@@ -135,10 +136,9 @@ export function scan_part_reference_tail(value: string, start: number, incomplet
     return { path, optional, end: at + Number(value[at] === "}"), referenceEnd: at };
   };
   const name = (): string | undefined => {
-    if (!/[A-Za-z_]/.test(value[at] ?? "")) return undefined;
-    const begin = at++;
-    while (at < value.length && /[A-Za-z0-9_-]/.test(value[at]!)) at++;
-    return value.slice(begin, at);
+    const begin = at;
+    at = hson_identifier_end(value, at);
+    return at === begin ? undefined : value.slice(begin, at);
   };
   const quotedKey = (): string | undefined => {
     const begin = at++;

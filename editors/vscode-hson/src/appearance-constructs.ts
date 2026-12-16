@@ -79,7 +79,7 @@ export const constructs = {
   "event.selectorName": {"label":"Event selector name","example":"pointer, down","help":"Trigger name components independent of Tag. Header colons use the qualifier separator.","overrides":[]},
   "event.destinationDomain": {"label":"Action destination","example":"host, local","help":"Where an Event sends the Action. Excludes ordinary qualifiers.","overrides":[]},
   "event.actionDelimiter": {"label":"Action reference braces","example":"{host:save}","help":"The opening and closing braces of a primary or outcome Action reference.","overrides":[]},
-  "event.action": {"label":"Action key","example":"deck.move","help":"One authored Action identity. Punctuation inside the key stays attached.","overrides":[]},
+  "event.action": {"label":"Action key","example":"deck-move","help":"One authored Action identifier. A hyphen or underscore can separate words.","overrides":[]},
   "event.option": {"label":"Listener option","example":"once","help":"Behavioral Event option. No fallback to a Document flag.","overrides":[]},
   "event.nativeRoot": {"label":"Native Event root","example":"pointer","help":"Recognized native Event object in a valid lookup position.","overrides":[]},
   "event.nativeProperty": {"label":"Native Event property","example":"clientX","help":"A field selected on that object, regardless of result type.","overrides":[]},

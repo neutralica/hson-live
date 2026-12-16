@@ -12,7 +12,7 @@ import {
 import { verify_canonical_schema_graph } from "../canonical-schema/verify.js";
 import { evaluate_canonical_projected_schema } from "../canonical-schema/evaluate.js";
 import { is_public_attr_name } from "../../core/public-attrs.js";
-import { is_valid_hson_data_name } from "../../core/hson-name.js";
+import { is_hson_identifier, is_valid_hson_data_name } from "../../core/hson-name.js";
 import type { HsonSemanticPrimitive } from "../../core/types.js";
 import {
   schema_source_span,
@@ -192,6 +192,10 @@ export function compile_hson_schema_definition(
   const definitions: HsonSchemaDefinition[] = [];
   for (const [name, input] of Object.entries(definitionsInput ?? {})) {
     const path = ["defs", name] as const;
+    if (!is_hson_identifier(name)) {
+      issue(issues, "INVALID_REFERENCE", path, `Invalid governed Schema definition name ${JSON.stringify(name)}.`);
+      continue;
+    }
     let schema: HsonSchemaDataSemanticNode | HsonSchemaDocumentElement | undefined;
     if (is_object(input) && "tag" in input) schema = decode_document_element(input, path, false, issues, ranges, source, definitionNames, referenceUses);
     else schema = decode_expression(input, path, false, issues, ranges, source, definitionNames, referenceUses)?.schema;
@@ -307,7 +311,7 @@ function decode_expression(
   let schema: HsonSchemaDataSemanticNode | undefined;
   switch (operator) {
     case "ref":
-      if (typeof operand !== "string" || operand.length === 0) issue(issues, "INVALID_REFERENCE", [...path, "ref"], "`ref` requires exactly one literal definition-name string.");
+      if (!is_hson_identifier(operand)) issue(issues, "INVALID_REFERENCE", [...path, "ref"], "`ref` requires exactly one literal definition-name string.");
       else {
         if (!definitionNames.has(operand)) issue(issues, "INVALID_REFERENCE", [...path, "ref"], `Unknown local Schema definition ${JSON.stringify(operand)}.`);
         schema = Object.freeze({ kind: "ref", name: operand });

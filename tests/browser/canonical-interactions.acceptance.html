@@ -1847,13 +1847,13 @@
       const panel = root.querySelector("#panel"), other = root.querySelector("#other");
       const exact = Hson.data.fromSource(Hson.canonical`<'10' -0 '2' 2 __proto__ <safe true>>`);
       const calls = [], failures = [];
-      map.actions.define("panel.toggle", (ctx, data) => { calls.push({ element: ctx.subject?.dom.el(), data }); },
+      map.actions.define("panel-toggle", (ctx, data) => { calls.push({ element: ctx.subject?.dom.el(), data }); },
         { args: { required: true, schema: ANY_DATA } });
       const continued = hsonLiveTree.attach(page, { adopt: root, interactions: { onFailure: failure => failures.push(failure) } });
       try {
         const at = page.at([1, 0, 0]).asElement(), quad = page.q("panel");
-        const first = at.listen.local.onClick("panel.toggle", exact);
-        const second = quad.listen.local.onClick("panel.toggle", exact);
+        const first = at.listen.local.onClick("panel-toggle", exact);
+        const second = quad.listen.local.onClick("panel-toggle", exact);
         check(typeof first === "string" && typeof second === "string" && first !== second && calls.length === 0,
           "Path and QUAD authoring did not return independent synchronous Descriptor IDs.");
         panel.click(); other.click();
@@ -1870,11 +1870,11 @@
         check(!quad.active && calls.length === 4 && failures.length === 0, "Retiring the subject left a canonical listener installed.");
         const revision = map.rev;
         let targetError;
-        try { retained.listen.local.onClick("panel.toggle", exact); } catch (error) { targetError = error; }
+        try { retained.listen.local.onClick("panel-toggle", exact); } catch (error) { targetError = error; }
         check(/ordinary element/.test(targetError?.message) && map.rev === revision,
           "The retained element handle lost its listener interface after deletion.");
         let coordinateError;
-        try { retainedCoordinate.listen.local.onClick("panel.toggle", exact); } catch (error) { coordinateError = error; }
+        try { retainedCoordinate.listen.local.onClick("panel-toggle", exact); } catch (error) { coordinateError = error; }
         check(/outside/.test(coordinateError?.message) && map.rev === revision,
           "First listener access on the retained coordinate did not reach subject validation.");
       } finally { continued.disposeAttachment(); }
@@ -1982,14 +1982,14 @@
       const payloads = [], failures = [];
       const locus = hsonLiveMap.locus.create({ page: {
         access: "shared", document: '<main <button @:advance id="advance"/>/>',
-        events: { shortcut: '<hson:event on:key:down :pressed:str=^{key.key} {host:deck.advance}>' },
+        events: { shortcut: '<hson:event on:key:down :pressed:str=^{key.key} {host:deck-advance}>' },
       } }, {
         authorizeProjection: ({ requested }) => requested,
       });
       const application = hsonLiveHost.create({
         name: "selected-hosted-listener",
         actions: {
-          "deck.advance": {
+          "deck-advance": {
             target: "locus",
             authorize: () => true,
             handler(context, payload) {
@@ -2049,7 +2049,7 @@
         check(!(await actions.trigger("projectedCallback")).ok, "Native attachment registered a named action.");
         native.off();
         const input = Hson.data.fromSource(Hson.canonical`<step -0>`);
-        const pending = locus.doc.must("page").q("advance").listen.host.onClick("deck.advance", input);
+        const pending = locus.doc.must("page").q("advance").listen.host.onClick("deck-advance", input);
         check(pending instanceof Promise && typeof await pending === "string" && payloads.length === 0,
           "Locus listener authoring did not report asynchronous acceptance without dispatch.");
         await until(() => continued.echo.sync.appliedRev === locus.rev, "Echo did not apply the accepted Descriptor.");
@@ -2123,14 +2123,14 @@
               ${Hson.document`<section ${oracleObserved} ${oracleTransplanted}/>`}
             />`,
             events: {
-              advance: "<hson:event once stopProp on:click :step:num=\"3\" :offset:num=\"-0\" :title:str=\"Next\" :settings:data={<'10' -0 '2' null>} {host:deck.advance}>",
-              panel: "<hson:event on:click :offset:num=\"-0\" {local:deck.panel}>",
-              reset: "<hson:event on:click {host:deck.reset}>",
+              advance: "<hson:event once stopProp on:click :step:num=\"3\" :offset:num=\"-0\" :title:str=\"Next\" :settings:data={<'10' -0 '2' null>} {host:deck-advance}>",
+              panel: "<hson:event on:click :offset:num=\"-0\" {local:deck-panel}>",
+              reset: "<hson:event on:click {host:deck-reset}>",
             },
           },
           extra: {
             document: Hson.document`<button hson:part id="extra" event:panel "Extra"/>`,
-            events: { panel: "<hson:event on:click :offset:data={null} {local:deck.panel}>" },
+            events: { panel: "<hson:event on:click :offset:data={null} {local:deck-panel}>" },
           },
         } },
       };
@@ -2140,13 +2140,13 @@
       const application = hsonLiveHost.create({
         name: "authored-hosted-events",
         actions: {
-          "deck.advance": {
+          "deck-advance": {
             target: "locus",
             authorize: () => true,
             args: { required: true, schema: Hson.schema`<hson:schema:data <object <'step' <number> 'offset' <number> 'title' <string> 'settings' <any>>>>` },
             handler: (_context, payload) => { payloads.push(payload); },
           },
-          "deck.reset": { target: "locus", authorize: () => true, args: { schema: ANY_DATA },
+          "deck-reset": { target: "locus", authorize: () => true, args: { schema: ANY_DATA },
             handler: (_context, payload) => { payloads.push(payload); } },
         },
       });
@@ -2193,7 +2193,7 @@
             return transport.operations.submit(request, options);
           } } },
           interactions: { registerActions(actions) {
-            actions.define("deck.panel", (ctx, data) => { args.push([ctx.subject?.dom.el(), data]); },
+            actions.define("deck-panel", (ctx, data) => { args.push([ctx.subject?.dom.el(), data]); },
               { args: { required: true, schema: ANY_DATA } });
           },
             onFailure: failure => failures.push(failure) },

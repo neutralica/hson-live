@@ -306,9 +306,9 @@ try {
   });
   await check("bundled inserted names survive TypeScript syntax and Hson Schema decoding exactly", async () => {
     const names = [
-      ['tick`name', "'tick\\u0060name'"],
-      ['${Math.random()}', "'\\u0024{Math.random()}'"],
-      ['quote"\\u0060\\Ω\n', "'quote\"\\\\u0060\\\\\\u03a9\\n'"],
+      ["tick_name", "'tick_name'"],
+      ["Count-2", "'Count-2'"],
+      ["_local", "'_local'"],
     ];
     const body = '<hson:schema:data <defs <' + names.map(([, authored]) => authored + ' <string>').join(' ') + '>> <ref "">>';
     const source = 'import { Hson } from "hson-live"; const S = Hson.schema`' + body + '`;\nconst after = "untouched"; // keep\nconst adjacent = Hson.data`<value "keep">`;';
@@ -671,9 +671,9 @@ const loc = hsonLiveMap.locus.create({
       'const loc = hsonLiveMap.create({',
       '  bits: { parts: {',
       '    typed: { document: Hson.document`<button hson:part data:args=%{args} event:go/>`,',
-      '      events: { go: "<hson:event on:click :selection:data=^{args} {local:deck.go}>" } },',
+      '      events: { go: "<hson:event on:click :selection:data=^{args} {local:deck-go}>" } },',
       '    scalar: { document: Hson.document`<button hson:part event:go/>`,',
-      '      events: { go: "<hson:event on:click :selection:data=%{text} {local:deck.go}>" } },',
+      '      events: { go: "<hson:event on:click :selection:data=%{text} {local:deck-go}>" } },',
       '  } },',
       '  page: { document: Hson.document`<main <hson-part lib="bits" at="scalar" :text:str="hi"/> <hson-part lib="bits" at="typed" :args:data="<>"/>/>` },',
       '});',
@@ -686,7 +686,7 @@ const loc = hsonLiveMap.locus.create({
     const input = valid.indexOf("^{args}") + 2;
     const definitions = await request("definition", { file: file("consumer.ts"), ...location(valid, input) });
     assert.deepEqual(definitions?.[0]?.start, location(valid, valid.indexOf("data:args") + "data:".length));
-    const typedEvents = 'events: { go: "<hson:event on:click :selection:data=^{args} {local:deck.go}>" }';
+    const typedEvents = 'events: { go: "<hson:event on:click :selection:data=^{args} {local:deck-go}>" }';
     for (const replacement of ['events: opaque', '...opaque']) {
       const uncertain = valid.replace(typedEvents, replacement)
         .replace('const loc', 'declare const opaque: Record<string, string>;\nconst loc');
@@ -707,7 +707,7 @@ const loc = hsonLiveMap.locus.create({
     }
     const partial = valid.replace('const loc', 'declare const opaque: string;\nconst loc')
       .replace('event:go', 'event:go event:other')
-      .replace('^{args} {local:deck.go}>" }', '^{unknown} {local:deck.go}>", other: opaque }');
+      .replace('^{args} {local:deck-go}>" }', '^{unknown} {local:deck-go}>", other: opaque }');
     const partialErrors = await hsonErrors(partial);
     assert.equal(partialErrors.length, 1, JSON.stringify(partialErrors));
     assert.match(partialErrors[0].text, /Unknown local reference "unknown"/);
@@ -725,7 +725,7 @@ const loc = hsonLiveMap.locus.create({
       [valid.replace("^{args}", "^{args.}"), /one whole Part reference/, "^{args.}"],
       [valid.replace("^{args}", String.raw`\u005e{args.}`), /one whole Part reference/, String.raw`\u005e{args.}`],
       [valid.replace("on:click", "on:click unknownOption"), /Unsupported authored event header item/, 'unknownOption'],
-      [valid.replace("{local:deck.go}", "host:obsolete"), /Bare Event Action destinations are obsolete/, 'host:obsolete'],
+      [valid.replace("{local:deck-go}", "host:obsolete"), /Bare Event Action destinations are obsolete/, 'host:obsolete'],
     ]) {
       const errors = await hsonErrors(source);
       assert.equal(errors.length, 1, JSON.stringify(errors));
@@ -734,7 +734,7 @@ const loc = hsonLiveMap.locus.create({
       assert.deepEqual(errors[0].start, location(source, start));
       assert.deepEqual(errors[0].end, location(source, start + span.length));
     }
-    const table = '{ go: "<hson:event on:click :selection:data=^{args.item} {local:deck.go}>" }';
+    const table = '{ go: "<hson:event on:click :selection:data=^{args.item} {local:deck-go}>" }';
     const scoped = [
       'import { Hson, hsonLiveMap } from "hson-live";',
       'const scopedMap = hsonLiveMap.create({ bits: { parts: { scoped: {  events: ' + table + ',',

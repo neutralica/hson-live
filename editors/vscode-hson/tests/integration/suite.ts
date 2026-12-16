@@ -789,7 +789,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await write(fallback, substitute);
   await write(bridge, genuine);
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\r\nimport { Hson as E } from "hson-live/hson";\r\n'
-    + 'export const go = E.event`<hson:event on:pointer:d \n  :note:str="é🧪" :x:num=^{pointer.clientXx} :selection:data=^{row.label} {local:deck.move}>`;\r\n';
+    + 'export const go = E.event`<hson:event on:pointer:d \n  :note:str="é🧪" :x:num=^{pointer.clientXx} :selection:data=^{row.label} {local:deck-move}>`;\r\n';
   const attachment = 'hsonLiveMap.create({ bits: { parts: { card: { document: '
     + 'Hson.document`<button hson:part data:row=%{rows} event:go/>`, events: {go} } } } });';
   await write(uri, prefix + attachment);
@@ -873,7 +873,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   console.log("ok - Event suggestion widget accepts a selector and mid-token native path with exact source/cursor and definition");
 
   const roles = [
-    ["down", "hsonEventSelectorName"], ["deck.move", "hsonEventAction"],
+    ["down", "hsonEventSelectorName"], ["deck-move", "hsonEventAction"],
     ["num", "hsonEventQualifier"], ["clientX", "hsonEventNativeProperty"],
   ] as const;
   const semantic = async () => {
@@ -923,8 +923,8 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     const houseColors = roles.map(([, role]) => String(theme[role]));
     assert.equal(new Set(await report("event-house", houseColors)).size, roles.length);
     console.log("ok - rendered selector, Action key, qualifier and native property are distinct in the same Event");
-    const actionStart = document.getText().indexOf("{local:deck.move}");
-    const braceSamples = [actionStart, actionStart + "{local:deck.move}".length - 1].map(offset => ({ offset, length: 1 }));
+    const actionStart = document.getText().indexOf("{local:deck-move}");
+    const braceSamples = [actionStart, actionStart + "{local:deck-move}".length - 1].map(offset => ({ offset, length: 1 }));
     const tokens = await semantic();
     for (const { offset, length } of braceSamples) {
       assert.deepEqual(tokens.get(offset), { type: "hsonEventActionDelimiter", length });
@@ -967,7 +967,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
       await waitFor(async () => {
         const completion = (await labels(offsetAfter("on:pointer:d"))).some(item => name(item) === "on:pointer:down");
         const definition = await partDefinition();
-        const actionToken = rendered ? (await semantic()).get(document.getText().indexOf("deck.move"))?.type === "hsonEventAction" : undefined;
+        const actionToken = rendered ? (await semantic()).get(document.getText().indexOf("deck-move"))?.type === "hsonEventAction" : undefined;
         observed = { completion, definition, actionToken };
         return completion && definition === attached && (!rendered || actionToken === true);
       }, label);
@@ -1268,17 +1268,17 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     const application = domain === "host"
       ? 'const locus=hsonLiveMap.locus.create(' + definitions + ');'
         + 'const advance:LiveHostActionDefinition<undefined,"locus",true>={target:"locus",handler(){},args:{required:true}};'
-        + 'const app=hsonLiveHost.create({name:"completion",actions:{"deck.advance":advance}});app.bind(locus);'
-      : 'const app=hsonLiveMap.create(' + definitions + '); app.actions.define("deck.advance",()=>{});';
+        + 'const app=hsonLiveHost.create({name:"completion",actions:{"deck-advance":advance}});app.bind(locus);'
+      : 'const app=hsonLiveMap.create(' + definitions + '); app.actions.define("deck-advance",()=>{});';
     return 'import {Hson,hsonLiveHost,hsonLiveMap,hsonLiveTree,type LiveHostActionDefinition} from "hson-live";\nconst source=Hson.event`<hson:event on:click '
-      + '{' + domain + ':deck.ad}>`;\n' + application + '\nhsonLiveTree.create.button().listen.event(source);';
+      + '{' + domain + ':deck-ad}>`;\n' + application + '\nhsonLiveTree.create.button().listen.event(source);';
   };
   for (const domain of ["host", "local"] as const) {
     const source = actionFixture(domain);
     await setSource(source);
-    const at = offsetAfter(":deck.ad");
-    await waitFor(async () => (await labels(at)).some(item => name(item) === domain + ":deck.advance"), domain + " Action completion");
-    assert.deepEqual(await replacement(at, domain + ":deck.advance"), [at - (domain + ":deck.ad").length, at]);
+    const at = offsetAfter(":deck-ad");
+    await waitFor(async () => (await labels(at)).some(item => name(item) === domain + ":deck-advance"), domain + " Action completion");
+    assert.deepEqual(await replacement(at, domain + ":deck-advance"), [at - (domain + ":deck-ad").length, at]);
   }
   console.log("ok - explicit host and local Action declarations complete in their owning Part");
 

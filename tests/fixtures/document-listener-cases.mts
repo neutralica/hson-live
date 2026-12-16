@@ -81,9 +81,9 @@ export async function document_listener_cases(): Promise<void> {
     assert.deepEqual(map.capture(), beforeCallbacks);
     assert.deepEqual(descriptors(map), []);
     let invoked = 0;
-    map.actions.define("panel.toggle", () => { invoked++; }, { args: { required: true, schema: ANY_DATA } });
-    const pathId = coordinate_listener<string>(coordinate).local.onClick("panel.toggle", exact);
-    const quadId = quad.listen.local.onClick("panel.toggle", exact);
+    map.actions.define("panel-toggle", () => { invoked++; }, { args: { required: true, schema: ANY_DATA } });
+    const pathId = coordinate_listener<string>(coordinate).local.onClick("panel-toggle", exact);
+    const quadId = quad.listen.local.onClick("panel-toggle", exact);
     assert.equal(typeof pathId, "string");
     assert.notEqual(pathId, quadId);
     assert.equal(invoked, 0);
@@ -91,19 +91,19 @@ export async function document_listener_cases(): Promise<void> {
       assert.equal(record.get("kind")?.scalar(), "browser");
       assert.ok(record.get("args")?.equals(exact));
     }
-    const noLocalInput = at.listen.local.onClick("panel.toggle");
-    const noHostInput = quad.listen.host.onClick("deck.advance", undefined);
+    const noLocalInput = at.listen.local.onClick("panel-toggle");
+    const noHostInput = quad.listen.host.onClick("deck-advance", undefined);
     const ids = [pathId, quadId, noLocalInput, noHostInput];
     const records = assert_subjects(map, ids, 0);
     assert.equal(records[2]?.has("args"), false);
     assert.equal(records[3]?.has("payload"), false);
     const saved = map.capture();
-    assert.throws(() => quad.at([0]).listen.local.onClick("panel.toggle", exact), /ordinary element/);
+    assert.throws(() => quad.at([0]).listen.local.onClick("panel-toggle", exact), /ordinary element/);
     assert.throws(() => map.batch(stage => {
       const parent = stage.doc.must("page").at([1, 0]).asElement();
       assert.equal("listen" in parent, false);
       parent.move(0, 1);
-      at.listen.local.onClick("panel.toggle", exact);
+      at.listen.local.onClick("panel-toggle", exact);
     }), /active batch/);
     assert_subjects(map, ids, 0);
     page.at([1, 0]).asElement()!.move(0, 1);
@@ -113,18 +113,18 @@ export async function document_listener_cases(): Promise<void> {
     const turnedText = textCoordinate.asElement()!;
     quad.replace("Retired");
     assert.equal(quad.active, false);
-    assert.throws(() => quad.listen.local.onClick("panel.toggle", exact), /no longer active/);
-    assert.throws(() => turnedText.listen.local.onClick("panel.toggle", unreadInput), /ordinary element/);
-    assert.throws(() => coordinate_listener<string>(textCoordinate).local.onClick("panel.toggle", unreadInput), /ordinary element/);
+    assert.throws(() => quad.listen.local.onClick("panel-toggle", exact), /no longer active/);
+    assert.throws(() => turnedText.listen.local.onClick("panel-toggle", unreadInput), /ordinary element/);
+    assert.throws(() => coordinate_listener<string>(textCoordinate).local.onClick("panel-toggle", unreadInput), /ordinary element/);
     page.at(second).delete();
     const deleted = page.at(first).asElement()!;
     deleted.insert(0, { $_tag: "span", $_content: [] });
     const deletedCoordinate = page.at([...first, 0]);
     deletedCoordinate.delete();
     assert.notEqual(deletedCoordinate.kind(), "element");
-    assert.throws(() => coordinate_listener<string>(deletedCoordinate).host.onClick("deck.advance", unreadInput), /ordinary element/);
+    assert.throws(() => coordinate_listener<string>(deletedCoordinate).host.onClick("deck-advance", unreadInput), /ordinary element/);
     deleted.delete();
-    assert.throws(() => deleted.listen.host.onClick("deck.advance", unreadInput), /ordinary element/);
+    assert.throws(() => deleted.listen.host.onClick("deck-advance", unreadInput), /ordinary element/);
     const missing = page.at(first);
     assert.deepEqual(descriptors(map), []);
     map.restore(saved);
@@ -159,7 +159,7 @@ export async function document_listener_cases(): Promise<void> {
     assert.equal(Reflect.get(text, "listen"), undefined);
     const fresh = page.at(first).asElement()!;
     assert.equal(typeof fresh.listen.local.onClick("new", exact), "string");
-    assert.throws(() => fresh.listen.host.onClick("deck.advance", reflectingInput(() => {
+    assert.throws(() => fresh.listen.host.onClick("deck-advance", reflectingInput(() => {
       fresh.replace({ $_tag: "span", $_content: [] });
     })), /subject changed/);
     assert_subjects(map, [keyedId], 1);
@@ -190,21 +190,21 @@ export async function document_listener_cases(): Promise<void> {
     fetch: (input, init) => binding.handle(new Request(input, init), {}) });
   try {
     const page = locus.doc.must("page"), coordinate = page.at(first), at = coordinate.asElement()!, quad = page.q("selected")!;
-    const pending = coordinate_listener<Promise<string>>(coordinate).local.onClick("panel.toggle");
+    const pending = coordinate_listener<Promise<string>>(coordinate).local.onClick("panel-toggle");
     assert.deepEqual(descriptors(map), []);
     const firstId = await pending;
     assert.equal(assert_subjects(map, [firstId], 0)[0]?.has("args"), false);
     const beforeRejected = locus.rev;
-    await assert.rejects(quad.listen.host.onClick("deck.advance", reflectingInput(() => {
+    await assert.rejects(quad.listen.host.onClick("deck-advance", reflectingInput(() => {
       throw new Error("Rejected listener input");
     })));
     assert.equal(locus.rev, beforeRejected);
     assert_subjects(map, [firstId], 0);
 
     const moved = page.at([1, 0]).asElement()!.move(0, 1);
-    const fromQuad = quad.listen.host.onClick("deck.advance", exact);
-    const fromPath = at.listen.local.onClick("panel.toggle", exact);
-    const stale = assert.rejects(page.at(second).asElement()!.listen.local.onClick("panel.toggle", exact), /subject changed/);
+    const fromQuad = quad.listen.host.onClick("deck-advance", exact);
+    const fromPath = at.listen.local.onClick("panel-toggle", exact);
+    const stale = assert.rejects(page.at(second).asElement()!.listen.local.onClick("panel-toggle", exact), /subject changed/);
     const [quadId, pathId] = await Promise.all([fromQuad, fromPath, moved, stale]);
     const ids = [firstId, quadId, pathId];
     assert.equal(new Set(ids).size, 3);
@@ -214,7 +214,7 @@ export async function document_listener_cases(): Promise<void> {
     let nested: Promise<void> | undefined;
     await locus.stage(stage => {
       assert.equal("listen" in stage.doc.must("page").at(second).asElement(), false);
-      nested = assert.rejects(quad.listen.host.onClick("deck.advance", exact), /active stage/);
+      nested = assert.rejects(quad.listen.host.onClick("deck-advance", exact), /active stage/);
     });
     await nested;
     assert_subjects(map, ids, 1);
@@ -236,10 +236,10 @@ export async function document_listener_cases(): Promise<void> {
     const textCoordinate = page.at(first);
     const turnedText = textCoordinate.asElement()!;
     await page.at(first).replace("text");
-    const invalid = turnedText.listen.local.onClick("panel.toggle", unreadInput);
+    const invalid = turnedText.listen.local.onClick("panel-toggle", unreadInput);
     assert.ok(invalid instanceof Promise);
     await assert.rejects(invalid, /ordinary element/);
-    const invalidCoordinate = coordinate_listener<Promise<string>>(textCoordinate).local.onClick("panel.toggle", unreadInput);
+    const invalidCoordinate = coordinate_listener<Promise<string>>(textCoordinate).local.onClick("panel-toggle", unreadInput);
     assert.ok(invalidCoordinate instanceof Promise);
     await assert.rejects(invalidCoordinate, /ordinary element/);
     assert_subjects(map, ids, 1);
@@ -254,12 +254,12 @@ export async function document_listener_cases(): Promise<void> {
     const childPath = [...first, 0];
     const child = page.at(childPath).asElement()!;
     const replacement = child.replace({ $_tag: "em", $_content: [] });
-    await Promise.all([replacement, assert.rejects(child.listen.host.onClick("deck.advance", exact), /subject changed/)]);
+    await Promise.all([replacement, assert.rejects(child.listen.host.onClick("deck-advance", exact), /subject changed/)]);
     const deletedCoordinate = page.at(childPath);
     const deleted = deletedCoordinate.asElement()!;
     await deleted.delete();
-    await assert.rejects(deleted.listen.host.onClick("deck.advance", unreadInput), /ordinary element/);
-    const missingCoordinate = coordinate_listener<Promise<string>>(deletedCoordinate).host.onClick("deck.advance", unreadInput);
+    await assert.rejects(deleted.listen.host.onClick("deck-advance", unreadInput), /ordinary element/);
+    const missingCoordinate = coordinate_listener<Promise<string>>(deletedCoordinate).host.onClick("deck-advance", unreadInput);
     assert.ok(missingCoordinate instanceof Promise);
     await assert.rejects(missingCoordinate, /ordinary element/);
     assert_subjects(map, ids, 1);
@@ -309,7 +309,7 @@ export async function document_listener_cases(): Promise<void> {
         }, /Shared canonical interactions require Locus/);
         receiver.data.must("ui").at(["count"]).set(1);
         receiver.doc.must("panel").q("button")!.attrs.set("title", "local");
-        localId = coordinate_listener<string>(panel.at(second)).local.onClick("panel.toggle");
+        localId = coordinate_listener<string>(panel.at(second)).local.onClick("panel-toggle");
         assert.deepEqual(descriptors(receiver).map(record => record.get("id")?.scalar()), [...ids, localId]);
         assert.equal(descriptors(receiver).at(-1)?.has("args"), false);
       });
@@ -336,10 +336,10 @@ export async function document_listener_cases(): Promise<void> {
       const button = panel.q("button")!;
       let reflected = false;
       const invalidInput = reflectingInput(() => { reflected = true; });
-      assert.throws(() => button.at([99]).listen.host.onClick("deck.advance", invalidInput), /outside/);
+      assert.throws(() => button.at([99]).listen.host.onClick("deck-advance", invalidInput), /outside/);
       const disposed = panel.q("button")!;
       disposed.dispose();
-      assert.throws(() => disposed.listen.host.onClick("deck.advance", invalidInput), /no longer active/);
+      assert.throws(() => disposed.listen.host.onClick("deck-advance", invalidInput), /no longer active/);
       assert.equal(reflected, false);
       const child = panel.at([...first, 0]);
       const retainedLocalText = child.asText()!;
@@ -347,21 +347,21 @@ export async function document_listener_cases(): Promise<void> {
       assert.equal(Reflect.get(retainedLocalText, "listen"), undefined);
       assert.equal("listen" in child, false);
       const replaced = child.asElement()!;
-      assert.throws(() => replaced.listen.host.onClick("deck.advance", reflectingInput(() => {
+      assert.throws(() => replaced.listen.host.onClick("deck-advance", reflectingInput(() => {
         child.replace({ $_tag: "em", $_content: [] });
       })), /subject changed/);
       const textCoordinate = panel.at([...first, 0]);
       const turnedText = textCoordinate.asElement()!;
       child.replace("Label");
-      assert.throws(() => turnedText.listen.local.onClick("panel.toggle", unreadInput), /ordinary element/);
-      assert.throws(() => coordinate_listener<string>(textCoordinate).local.onClick("panel.toggle", unreadInput), /ordinary element/);
+      assert.throws(() => turnedText.listen.local.onClick("panel-toggle", unreadInput), /ordinary element/);
+      assert.throws(() => coordinate_listener<string>(textCoordinate).local.onClick("panel-toggle", unreadInput), /ordinary element/);
       child.replace({ $_tag: "span", $_content: [] });
       const deletedCoordinate = panel.at([...first, 0]);
       const deleted = deletedCoordinate.asElement()!;
       deleted.delete();
-      assert.throws(() => deleted.listen.host.onClick("deck.advance", unreadInput), /ordinary element/);
-      assert.throws(() => coordinate_listener<string>(deletedCoordinate).host.onClick("deck.advance", unreadInput), /outside/);
-      const hostId = button.listen.host.onClick("deck.advance", reflectingInput(() => panel.at([1, 0]).asElement()!.move(0, 1)));
+      assert.throws(() => deleted.listen.host.onClick("deck-advance", unreadInput), /ordinary element/);
+      assert.throws(() => coordinate_listener<string>(deletedCoordinate).host.onClick("deck-advance", unreadInput), /outside/);
+      const hostId = button.listen.host.onClick("deck-advance", reflectingInput(() => panel.at([1, 0]).asElement()!.move(0, 1)));
       assert.equal(locus.rev, revision);
       assert.equal(echo.sync.appliedRev, cursor);
       assert_subjects(map, ids, 1);
@@ -373,7 +373,7 @@ export async function document_listener_cases(): Promise<void> {
       const replayed = deferred();
       const stopReplay = echo.commits.observe(() => replayed.resolve());
       try {
-        const sharedId = await quad.listen.host.onClick("deck.advance", exact);
+        const sharedId = await quad.listen.host.onClick("deck-advance", exact);
         await replayed.promise;
         assert_subjects(map, [...ids, sharedId], 1);
         assert.deepEqual(descriptors(client).map(record => record.get("id")?.scalar()), [...ids, sharedId, localId, hostId]);
@@ -401,12 +401,12 @@ export async function document_listener_cases(): Promise<void> {
         assert.deepEqual(aggregate.clientProjection(), projection);
         assert.equal(restores, 0);
       } finally { stopRestores(); }
-      const localAfterDisposal = receiver.doc.must("panel").q("button")!.listen.local.onClick("panel.toggle", exact);
+      const localAfterDisposal = receiver.doc.must("panel").q("button")!.listen.local.onClick("panel-toggle", exact);
       assert.equal(descriptors(receiver).at(-1)?.get("id")?.scalar(), localAfterDisposal);
       remove_interaction(receiver, localAfterDisposal);
       assert.equal(echo.sync.appliedRev, locus.rev);
       const input = new Proxy({ captured: true }, { ownKeys(value) { echo.dispose(); return Reflect.ownKeys(value); } });
-      assert.throws(() => panel.q("button")!.listen.local.onClick("panel.toggle", input), /Disposed Echo authority/);
+      assert.throws(() => panel.q("button")!.listen.local.onClick("panel-toggle", input), /Disposed Echo authority/);
       assert.equal(descriptors(client).length, 6);
     } finally { echo.dispose(); }
   } finally { actionReleased.resolve(); transport.dispose(); binding.dispose(); locus.dispose(); }

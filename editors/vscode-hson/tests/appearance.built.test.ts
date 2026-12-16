@@ -64,11 +64,11 @@ async function run() {
 
   const preciseText = 'import { Hson } from "hson-live";\r\nconst outside = "native";\r\n'
     + 'const event = Hson.event`<hson:event on:pointer:down :x:num=^{pointer.clientX}\r\n'
-    + '  :note:str="é🧪" :nested:data={<enabled true note "first\r\n second">} {local:deck.move} // comment\r\n>`;';
+    + '  :note:str="é🧪" :nested:data={<enabled true note "first\r\n second">} {local:deck-move} // comment\r\n>`;';
   const precise = { ...eventDocument, text: preciseText, version: 2 };
   const roles = appearance.get(grammar, precise);
   for (const [spelling, role] of [
-    ["down", "event.selectorName"], ["deck.move", "event.action"], ["num", "event.qualifier"],
+    ["down", "event.selectorName"], ["deck-move", "event.action"], ["num", "event.qualifier"],
     ["clientX", "event.nativeProperty"], ["é🧪", "event.string"], ["true", "event.boolean"], ["// comment", "event.comment"],
   ]) {
     const start = preciseText.indexOf(spelling!);
@@ -76,12 +76,12 @@ async function run() {
   }
   assert.ok(roles.every((span, index) => !/[\r\n]/.test(preciseText.slice(span.range.start, span.range.end))
     && (!index || roles[index - 1]!.range.end <= span.range.start)));
-  const outcomes = preciseText.replace("{local:deck.move}", "{host:deck.move} ok {local:show}");
+  const outcomes = preciseText.replace("{local:deck-move}", "{host:deck-move} ok {local:show}");
   const delimiters = appearance.get(grammar, { ...precise, text: outcomes, version: 3 })
     .filter(span => span.role === "event.actionDelimiter")
     .map(span => span.range.start);
-  const host = outcomes.indexOf("{host:deck.move}"), local = outcomes.indexOf("{local:show}");
-  assert.deepEqual(delimiters, [host, host + "{host:deck.move}".length - 1, local, local + "{local:show}".length - 1]);
+  const host = outcomes.indexOf("{host:deck-move}"), local = outcomes.indexOf("{local:show}");
+  assert.deepEqual(delimiters, [host, host + "{host:deck-move}".length - 1, local, local + "{local:show}".length - 1]);
   const holeText = preciseText.replace(':note:str="é🧪"', ':note:str="é🧪 ${outside.toUpperCase()}"');
   const holeStart = holeText.indexOf("${"), holeEnd = holeText.indexOf("}", holeStart) + 1;
   const aroundHole = appearance.get(grammar, { ...precise, text: holeText, version: 3 });

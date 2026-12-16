@@ -6,6 +6,7 @@ import { parse_ordered_json_text as parseExact, emit_ordered_json as emitExact }
 import { validate_native_placement } from "../../../internal/native-listener-placement.js";
 import { event_plan_discloses_operands, read_event_argument_plan, reject_unordered_event_controls } from "../../../internal/event-argument-plan.js";
 import { resolve_document_path, validate_document_path } from "../livemap.document.path.js";
+import { is_hson_identifier } from "../../../core/hson-name.js";
 import { is_Node } from "../../../core/node-guards.js";
 
 function requireValue(condition, why) { if (!condition) throw Error("Event: " + why); }
@@ -69,7 +70,7 @@ function freshToken(existing, subject, root) {
 }
 function admit(spec, grant, root, existing) {
   requireValue(grant.disclose && spec.subject?.library === grant.document, "unauthorized subject or partition");
-  requireValue(typeof spec.id === "string" && typeof spec.key === "string", "invalid id or Action");
+  requireValue(typeof spec.id === "string" && is_hson_identifier(spec.key) && is_hson_identifier(grant.document), "invalid id or Action");
   const operandField = spec.kind === "locus" ? "payload" : "args";
   requireValue(spec.kind === "locus" || (grant.mixed && spec.kind === "browser")/* browser-local:start */ || (spec.kind === "browser" && grant.browserLocal?.(spec) === true)/* browser-local:end */, "unauthorized destination");
   if (grant.allowed) requireValue(grant.allowed.includes(spec.key) && !Object.hasOwn(spec, operandField), "Action or operands outside route disclosure");

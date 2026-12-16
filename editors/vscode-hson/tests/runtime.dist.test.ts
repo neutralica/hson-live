@@ -155,7 +155,7 @@ check("Obsolete bare destinations keep their diagnostic without Action roles or 
   assert.match(issue?.message ?? "", /Bare Event Action destinations are obsolete.*Move \{host:obsolete\}/);
   expectEventEdit(source.replace("key.code", "key.co|de"), "key.code",
     source.replace("key.code}", "key.code}|"));
-  expectEventEdit("<hson:event on:click host:DECK:GO|>", "{host:DECK:GO}", "<hson:event on:click {host:DECK:GO}|>", true);
+  expectEventEdit("<hson:event on:click host:DECK_GO|>", "{host:DECK_GO}", "<hson:event on:click {host:DECK_GO}|>", true);
   expectEventEdit("<hson:event on:click local:go |>", "{local:go}", "<hson:event on:click {local:go}| >", true);
   expectEventEdit("<hson:event on:click {host:go} ok local:sh|ow>", "{local:show}",
     "<hson:event on:click {host:go} ok {local:show}|>", true);
@@ -166,10 +166,10 @@ check("Obsolete bare destinations keep their diagnostic without Action roles or 
 check("Event head, qualified selector and the declaration closer have bounded edits", () => {
   expectEventEdit("<hson:ev|", "hson:event", "<hson:event |>");
   expectEventEdit("|", "hson:event", "<hson:event |>");
-  expectEventEdit("<hson:event on:pointer:d|x {local:deck.move}>", "on:pointer:down",
-    "<hson:event on:pointer:down| {local:deck.move}>", true);
-  expectEventEdit("<hson:event on:pointer:| {local:deck.move}>", "on:pointer:cancel",
-    "<hson:event on:pointer:cancel| {local:deck.move}>", true);
+  expectEventEdit("<hson:event on:pointer:d|x {local:deck-move}>", "on:pointer:down",
+    "<hson:event on:pointer:down| {local:deck-move}>", true);
+  expectEventEdit("<hson:event on:pointer:| {local:deck-move}>", "on:pointer:cancel",
+    "<hson:event on:pointer:cancel| {local:deck-move}>", true);
   expectEventEdit("<hson:event on:click {local:go}|", ">", "<hson:event on:click {local:go}>|", true);
   expectEventEdit("<hson:event on:click {local:go} |", ">", "<hson:event on:click {local:go} >|", true);
   for (const operand of [':x:str="text <>>"', ':x:num=^{value}', ':x:data={<nested <>>}']) {
@@ -602,11 +602,11 @@ check("Event native lookup edits filter families, paths and carriers and preserv
 });
 
 check("Event scanner roles stay exact in partial and complete UTF-16 source", () => {
-  const source = String.raw`<hson:event on:pointer:down once :host:str="é🧪 { \" }" :x:num=^{pointer.clientX} :d:data={<flag true empty null>} :label:str="x%{from.\"key}\"?}" {host:deck.next}>`;
+  const source = String.raw`<hson:event on:pointer:down once :host:str="é🧪 { \" }" :x:num=^{pointer.clientX} :d:data={<flag true empty null>} :label:str="x%{from.\"key}\"?}" {host:deck-next}>`;
   const spans = authored_event_completion_checkpoint(source)?.spans ?? [];
   assert.ok(spans.every((range, index) => range.start < range.end && (!index || spans[index - 1]!.end <= range.start)));
   const text = (role: string) => spans.filter(span => span.role === role).map(span => source.slice(span.start, span.end));
-  assert.deepEqual(text("action"), ["deck.next"]);
+  assert.deepEqual(text("action"), ["deck-next"]);
   assert.deepEqual(text("argument"), ["host", "x", "d", "label"]);
   assert.deepEqual(text("selectorName"), ["pointer", "down"]);
   assert.deepEqual(text("nativeProperty"), ["clientX"]);
@@ -716,7 +716,7 @@ check("unattached Event tags use the authoritative Event contract", () => {
     ['<hson:schema:data>', 'HSON_DECLARATIVE_DOMAIN_MISMATCH', /found <hson:schema/],
     ['<hson:ev', 'HSON_DECLARATIVE_NAME_INCOMPLETE', /Finish the hson:event/],
     ['<hson:event on:unknown {local:save}>', 'HSON_EVENT_DECLARATION_INVALID', /Unsupported Event selector/],
-    ['<hson:event on:click {local:}>', 'HSON_EVENT_DECLARATION_INVALID', /followed by an Action key inside/],
+    ['<hson:event on:click {local:}>', 'HSON_EVENT_DECLARATION_INVALID', /followed by a governed Action identifier inside/],
     ['<hson:event on:click host:save>', 'HSON_EVENT_DECLARATION_INVALID', /Bare Event Action destinations are obsolete/],
     ['<hson:event on:click {local:save} {host:save}>', 'HSON_EVENT_DECLARATION_INVALID', /Event outcome/],
     ['<hson:event on:click document window {local:save}>', 'HSON_EVENT_DECLARATION_INVALID', /mutually exclusive/],

@@ -265,13 +265,13 @@ An Event declaration names an occurrence and may include typed arguments and nat
   on:change
   :name:str=^{change.target.name}
   :value:str=^{change.target.value}
-  {host:profile.update}
+  {host:profile-update}
 >
 ```
 
 `name` and `value` become fields of one ordered Action argument object. The closing `>` ends the declaration. The Action produces its outcome when invoked.
 
-The Action reference is the value of the `hson:event` member. Write `{local:KEY}` or `{host:KEY}` after the selector, listener flags, and outgoing arguments. The braces are contextual and hold one destination. A key containing additional colons retains those colons.
+The Action reference is the value of the `hson:event` member. Write `{local:KEY}` or `{host:KEY}` after the selector, listener flags, and outgoing arguments. The braces are contextual and hold one destination. Action keys use governed identifiers. Begin with an ASCII letter or underscore, then use ASCII letters, digits, underscores, or hyphens. HSON reserves the `_hson_` prefix.
 
 To migrate older source, move the destination after the last primary argument and listener flag and enclose it in braces. Keep argument order and move any attached comment with the destination.
 

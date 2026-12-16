@@ -20,6 +20,7 @@ import { read_transform_error_details } from "../../../core/errors.js";
 import { is_persisted_quid } from "../../../core/hson-node-quid.js";
 import {
   is_hson_bare_name_char,
+  is_hson_identifier,
   is_hson_bare_name_start,
   is_valid_hson_data_name,
 } from "../../../core/hson-name.js";
@@ -837,8 +838,8 @@ class HsonScanner {
     this.skipTrivia();
     const closed = this.peek() === "}";
     observer?.actionValue(start.index, raw, closed, localOnly);
-    if (event_destination_domain(raw) === undefined || raw.indexOf(":") === raw.length - 1) {
-      this.fail("Expected host: or local: followed by an Action key inside { }.", start, "HSON_EVENT_DECLARATION_INVALID");
+    if (event_destination_domain(raw) === undefined || !is_hson_identifier(raw.slice(raw.indexOf(":") + 1))) {
+      this.fail("Expected host: or local: followed by a governed Action identifier inside { }.", start, "HSON_EVENT_DECLARATION_INVALID");
     }
     if (localOnly && event_destination_domain(raw) !== "local") {
       this.fail("An Event outcome requires a local: Action.", start, "HSON_EVENT_DECLARATION_INVALID");

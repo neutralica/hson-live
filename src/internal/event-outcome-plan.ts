@@ -82,7 +82,7 @@ export function read_event_outcomes(value: OrderedProjectedValue, primary?: "bro
     if (!Array.isArray(entry) || entry.length !== 3) throw new TypeError("Invalid canonical Event outcome.");
     const [phase, key, fields]: readonly OrderedProjectedValue[] = entry;
     const name = AUTHORED_EVENT_OUTCOMES.find(outcome => phase === outcome);
-    if (name === undefined || names.has(name) || typeof key !== "string" || key.length === 0 || !Array.isArray(fields)) {
+    if (name === undefined || names.has(name) || !is_part_parameter_name(key) || !Array.isArray(fields)) {
       throw new TypeError("Invalid or duplicate canonical Event outcome.");
     }
     if (name === "unk" && primary === "browser") throw new TypeError("An unk Event outcome requires a host Action.");

@@ -200,7 +200,10 @@ export function prepare_query_evaluation(
   for (let index = 0; index < count; index += 1) {
     const change = changes[index]!;
     const { name } = change;
-    if (name.length > 2049 || !/^[^./]+\/[^./]+$/.test(name)) throw new TypeError("Query requires a qualified collection/member name.");
+    const [collection, member, extra] = name.split("/");
+    if (extra !== undefined || !is_maintained_definition_name(collection) || !is_maintained_definition_name(member)) {
+      throw new TypeError("Query requires a qualified collection/member name.");
+    }
     if (touched.has(name)) throw new Error(`Conflicting Query changes for ${name}.`);
     touched.add(name);
     const prior = pending.get(name);
@@ -213,7 +216,7 @@ export function prepare_query_evaluation(
     }
   }
   if (pending.size > QUERY_MAX_MEMBERS) throw new Error("Established Query count exceeds the limit.");
-  const names = [...pending.keys()].sort();
+  const names = [...pending.keys()];
   for (const name of names) {
     for (const reference of sources(pending.get(name)!.plan)) {
       if (reference.kind === "query" && !pending.has(reference.name)) {

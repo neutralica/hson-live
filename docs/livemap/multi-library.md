@@ -120,9 +120,9 @@ const setTheme: LiveHostActionDefinition = {
     stage.data.must("colors").at(["primary"]).set("green");
   },
 };
-const app = hsonLiveHost.create({ name: "theme", actions: { "theme.all": setTheme } });
+const app = hsonLiveHost.create({ name: "theme", actions: { "theme-all": setTheme } });
 app.bind(locus);
-const outcome = await app.actions.invokeOn(locus, "theme.all");
+const outcome = await app.actions.invokeOn(locus, "theme-all");
 ```
 
 The Application owns the executable Action catalog. The example uses trusted server invocation. A remote Action also needs an affirmative `authorize` policy on its definition and an authorized Session. The binding borrows the Locus. Dispose the Application and the independently owned Locus when finished. See [Application Actions](../locus/api-locus.md#application-actions).

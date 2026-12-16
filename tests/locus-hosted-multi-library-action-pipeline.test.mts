@@ -181,8 +181,8 @@ await check("independent aggregate endpoints use reload-safe client and request 
   try {
     assert.notEqual(first.clientId, second.clientId);
     assert.equal(explicit.clientId, "caller-owned-client-id");
-    const firstAction = first.action("identity.probe", { value: 1 });
-    const secondAction = second.action("identity.probe", { value: 1 });
+    const firstAction = first.action("identity-probe", { value: 1 });
+    const secondAction = second.action("identity-probe", { value: 1 });
     void firstAction.catch(() => {});
     void secondAction.catch(() => {});
     assert.notEqual(firstAction.request.requestId, secondAction.request.requestId);
@@ -330,8 +330,8 @@ await check("resumable session reattachment retains one projected aggregate auth
   const authority = make_map();
   let sessionNumber = 0;
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(authority), map: authority, sessionId: () => `aggregate-session-${++sessionNumber}`, sessions: { graceMs: 10_000, credential: () => "aggregate-session-credential-0001" } }),
-    authorizeFixtureAction: ({ action }) => action === "state.set", actions: {
-      "state.set": async (context, payload) => {
+    authorizeFixtureAction: ({ action }) => action === "state-set", actions: {
+      "state-set": async (context, payload) => {
         const value = (payload === undefined ? undefined : (payload).materialize()) as { value: number };
         await (() => { const draft = context.stage; draft.data.must("state").at(["value"]).set(value.value); })();
       },
@@ -343,7 +343,7 @@ await check("resumable session reattachment retains one projected aggregate auth
   const credential = first.session.credential;
   const sessionId = first.session.sessionId;
   assert.ok(credential);
-  await first.action("state.set", { value: 1 });
+  await first.action("state-set", { value: 1 });
   firstPair.disconnect();
   first.dispose();
 
@@ -361,7 +361,7 @@ await check("resumable session reattachment retains one projected aggregate auth
   assert.equal(second.session.logicalMapId, locus.logicalMapId);
   assert.equal(second.session.incarnationId, locus.incarnationId);
   assert.equal(second.session.debug().reattachCount, 1);
-  await second.action("state.set", { value: 2 });
+  await second.action("state-set", { value: 2 });
   assert.equal(locus.data.must("state").snap(["value"]), 2);
   assert.equal(locus.rev, 2);
   second.dispose();
@@ -372,8 +372,8 @@ await check("retry, dedupe conflict, and action status use the hosted request co
   const authority = make_map();
   let executions = 0;
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(authority), map: authority, sessions: { graceMs: 10_000, credential: () => "aggregate-dedupe-credential-01" } }),
-    authorizeFixtureAction: ({ action }) => action === "state.set", actions: {
-      "state.set": async (context, payload) => {
+    authorizeFixtureAction: ({ action }) => action === "state-set", actions: {
+      "state-set": async (context, payload) => {
         const value = (payload === undefined ? undefined : (payload).materialize()) as { value: number };
         executions += 1;
         await (() => { const draft = context.stage; draft.data.must("state").at(["value"]).set(value.value); })();
@@ -385,7 +385,7 @@ await check("retry, dedupe conflict, and action status use the hosted request co
   await activate_echo(first);
   const credential = first.session.credential;
   firstPair.dropNextActionResult();
-  const pending = first.action("state.set", { value: 7 });
+  const pending = first.action("state-set", { value: 7 });
   await wait_for_revision(locus_map_internal(locus), 1);
   firstPair.disconnect();
   await assert.rejects(pending, /closed|interrupted/i);
@@ -406,7 +406,7 @@ await check("retry, dedupe conflict, and action status use the hosted request co
   const status = await second.actionStatus(stable.requestId);
   assert.equal(status.state, "succeeded");
   assert.equal(status.outcome?.completionRev, 1);
-  const conflict = await second.retryAction(Object.freeze({ requestId: stable.requestId, name: "state.set", payload: { value: 8 } }));
+  const conflict = await second.retryAction(Object.freeze({ requestId: stable.requestId, name: "state-set", payload: { value: 8 } }));
   assert.equal(conflict.type, "error");
   if (conflict.type === "error") assert.equal(conflict.error.code, "LOCUS_ACTION_REQUEST_ID_CONFLICT");
   assert.equal(locus.rev, 1);
@@ -544,12 +544,12 @@ await check("built-ins and single- or cross-library application actions share on
   const authority = make_map();
   const order: string[] = [];
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(authority), map: authority }),
-    authorizeFixtureAction: ({ action }) => ["state.only", "cross.library"].includes(action), actions: {
-      "state.only": async (context) => {
+    authorizeFixtureAction: ({ action }) => ["state-only", "cross-library"].includes(action), actions: {
+      "state-only": async (context) => {
         order.push("state");
         await (() => { const draft = context.stage; draft.data.must("state").at(["value"]).set(1); })();
       },
-      "cross.library": async (context) => {
+      "cross-library": async (context) => {
         order.push("cross");
         await (() => { const draft = context.stage; draft.data.must("state").at(["value"]).set(2);
 draft.data.must("other").at(["value"]).set(2); })();
@@ -565,9 +565,9 @@ draft.data.must("other").at(["value"]).set(2); })();
     revisions.push(commit.rev);
     libraries.push(commit.operations.map((operation) => operation.library));
   });
-  const first = echo.action("state.only");
+  const first = echo.action("state-only");
   const second = echo.action("document.attrs.set", { library: "page", target: { kind: "path", path: [0] }, name: "title", value: "fifo" });
-  const third = echo.action("cross.library");
+  const third = echo.action("cross-library");
   const results = await Promise.all([first, second, third]);
   assert.deepEqual(results.map((result) => result.type), ["ack", "ack", "ack"]);
   assert.deepEqual(order, ["state", "cross"]);

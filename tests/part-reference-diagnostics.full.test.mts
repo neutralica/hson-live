@@ -1055,20 +1055,20 @@ check("Document and imperative uses preserve each exact Part target", () => {
 check("Deck-style literal admissions expose owner-specific Action declarations, required flags and Data Schemas", () => {
   const schema = 'const Args=Hson.schema`<hson:schema:data <object <\'index\' <number>>>>`;';
   const fields = '{target:"locus",handler(){},args:{required:true,schema:Args}}';
-  const localCall = 'map.actions.define("deck.preview",()=>{},{args:{required:false,schema:Args}});';
+  const localCall = 'map.actions.define("deck-preview",()=>{},{args:{required:false,schema:Args}});';
   const cache = new HsonEditorCompletionCache(ts);
   for (const [owner, create, admit, domain, name] of [
-    ["loc", 'hson.liveMap.locus.create({})', "admit", "host", "deck.advance"],
-    ["map", "maps.create()", "admit", "local", "deck.preview"],
+    ["loc", 'hson.liveMap.locus.create({})', "admit", "host", "deck-advance"],
+    ["map", "maps.create()", "admit", "local", "deck-preview"],
   ] as const) for (const part of [true,false]) {
     const doc = 'const pageTest=Hson.document`<main/>`;';
-    const event = 'const go=Hson.event`<hson:event on:click {' + domain + ':deck.}>`;';
+    const event = 'const go=Hson.event`<hson:event on:click {' + domain + ':deck-}>`;';
     const meta = part ? 'bits:{parts:{slide:{document:"<button hson:part event:go/>",events:{go}}}}'
       : 'pageTest:{document:pageTest,events:{go}' + (domain === "host" ? ',access:"shared"' : '') + '}';
     const prefix = imports + schema + doc + event + 'const ' + owner + '=' + create + ';';
     const define = domain === "local" ? 'if(condition){' + localCall + '}'
-      : 'const app=hson.liveHost.create({name:"deck",actions:{"deck.advance":' + fields + ',"deck.next":' + fields + '}});app.bind(loc);';
-    const other = 'const unrelated=maps.create({}); unrelated.actions.define("deck.foreign",()=>{});';
+      : 'const app=hson.liveHost.create({name:"deck",actions:{"deck-advance":' + fields + ',"deck-next":' + fields + '}});app.bind(loc);';
+    const other = 'const unrelated=maps.create({}); unrelated.actions.define("deck-foreign",()=>{});';
     const app = prefix + (part ? define : '') + 'await ' + owner + '.' + admit + '({' + meta + '});' + (part ? '' : define) + other;
     const result = inspect(app);
     assert.deepEqual(result.codes, []);
@@ -1082,10 +1082,10 @@ check("Deck-style literal admissions expose owner-specific Action declarations, 
     assert.equal(app.slice(action.location.start, action.location.end), JSON.stringify(name));
     const names = (text: string) => {
       const { program } = inspect(text);
-      return cache.complete(file("app.ts"), text, revision, text.indexOf(':deck.') + ':deck.'.length, program)
-        .map(item => item.candidate.label).filter(label => label.includes("deck."));
+      return cache.complete(file("app.ts"), text, revision, text.indexOf(':deck-') + ':deck-'.length, program)
+        .map(item => item.candidate.label).filter(label => label.includes("deck-"));
     };
-    assert.deepEqual(names(app).sort(), domain === "local" ? ["local:deck.preview"] : ["host:deck.advance","host:deck.next"]);
+    assert.deepEqual(names(app).sort(), domain === "local" ? ["local:deck-preview"] : ["host:deck-advance","host:deck-next"]);
     assert.deepEqual(names(app.replace('({' + meta + '})', '(Object.fromEntries(dynamic))')), []);
   }
 });

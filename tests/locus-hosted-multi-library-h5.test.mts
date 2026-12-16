@@ -171,15 +171,15 @@ await check("the public Locus and Echo paths bootstrap one typed aggregate recip
   install_fake_document();
   let serverMap = make_map();
   const locus = create_locus_fixture({ ...authority_definition_from_fixture_options({ ...test_public_projection(serverMap), map: serverMap }),
-    authorizeFixtureAction: ({ action }) => ["theme.all", "state.only", "invalid"].includes(action),
+    authorizeFixtureAction: ({ action }) => ["theme-all", "state-only", "invalid"].includes(action),
     actions: {
-      "theme.all": async (context) => {
+      "theme-all": async (context) => {
         await (() => { const draft = context.stage; draft.data.must("state").at(["theme"]).set("dark");
 draft.data.must("colors").at(["theme"]).set("blue");
 draft.doc.must("page").graph(insert_item()); })();
         return Hson.data.from("ok");
       },
-      "state.only": async (context) => {
+      "state-only": async (context) => {
         assert.equal("emitEvent" in context, false);
         assert.equal("map" in context, false);
         const current = context.data.must("state");
@@ -253,7 +253,7 @@ draft.doc.must("page").graph(insert_item()); })();
   const stopState = client.commits.observe((commit) => stateValues.push([theme("state"), commit.rev]));
   const stopColors = client.commits.observe((commit) => colorsValues.push([theme("colors"), commit.rev]));
   const aggregateStarted = performance.now();
-  const themeAll = await client.action("theme.all");
+  const themeAll = await client.action("theme-all");
   assert.equal(themeAll.type, "ack");
   if (themeAll.type === "ack") assert.equal(themeAll.result === undefined ? undefined : (themeAll.result).materialize(), "ok");
   const stateColorsPageMs = performance.now() - aggregateStarted;
@@ -279,7 +279,7 @@ draft.doc.must("page").graph(insert_item()); })();
   const initialMain = reflected_document_element(reflection).dom.el();
   assert.ok(initialMain);
   const stateOnlyStarted = performance.now();
-  await client.action("state.only");
+  await client.action("state-only");
   const stateOnlyMs = performance.now() - stateOnlyStarted;
   assert.equal(reflection.realization?.realizedRevision, 2);
   assert.equal(client.sync.appliedRev, 2);

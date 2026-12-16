@@ -55,7 +55,7 @@ Domain actions are the preferred application boundary for remote behavior.
 
 Conceptually:
 
-host.action("tests.run", handler);
+host.action("tests-run", handler);
 host.action("rename-user", handler);
 
 An action:

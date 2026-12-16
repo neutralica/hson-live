@@ -1,4 +1,5 @@
 import type { DocumentGraphOp } from "../api/livemap/livemap.document.lineage.js";
+import { is_hson_identifier } from "../core/hson-name.js";
 import { is_Node } from "../core/node-guards.js";
 import {
   is_ordered_projected_object,
@@ -50,10 +51,14 @@ export function validate_interaction_subjects(
     const subject = field(entry, "subject");
     if (!is_ordered_projected_object(subject)) throw new TypeError("Canonical interaction subject is malformed.");
     const library = field(subject, "library");
-    if (typeof library !== "string" || !isDocumentLibrary(library)) {
+    if (!is_hson_identifier(library) || !isDocumentLibrary(library)) {
       throw new TypeError("Canonical interaction subject must name a document Library.");
     }
     const kind = field(subject, "kind");
+    const action = field(entry, "key");
+    if (!(action === "" && kind === "document" && field(entry, "kind") === "browser") && !is_hson_identifier(action)) {
+      throw new TypeError("Canonical interaction requires a governed Action identifier.");
+    }
     const expected = kind === "document" ? ["library", "kind"] : ["library", "path"];
     if (subject.entries.length !== expected.length || subject.entries.some(([key]) => !expected.includes(key))) {
       throw new TypeError("Canonical interaction subject must be exactly { library, path } or { library, kind: \"document\" }.");

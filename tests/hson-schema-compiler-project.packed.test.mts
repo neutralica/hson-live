@@ -503,8 +503,8 @@ check("packaged compiler evaluates event-bearing Parts as graph-only Schema cand
     'const Page = Hson.schema`<hson:schema:document any>`;',
     'hsonLiveMap.create({',
     '  bits: { parts: {',
-    '    typed: { document: Hson.document`<button hson:part data:args=%{args} event:go/>`, events: { go: "<hson:event on:pointer:down :selection:data=^{args} :x:num=^{pointer.clientX} {local:deck.go}>" } },',
-    '    scalar: { document: Hson.document`<button hson:part event:go/>`, events: { go: "<hson:event on:key:up :selection:data=%{text} :key:str=^{key.key} :ctrl:data=^{key.ctrlKey} {local:deck.go}>" } },',
+    '    typed: { document: Hson.document`<button hson:part data:args=%{args} event:go/>`, events: { go: "<hson:event on:pointer:down :selection:data=^{args} :x:num=^{pointer.clientX} {local:deck-go}>" } },',
+    '    scalar: { document: Hson.document`<button hson:part event:go/>`, events: { go: "<hson:event on:key:up :selection:data=%{text} :key:str=^{key.key} :ctrl:data=^{key.ctrlKey} {local:deck-go}>" } },',
     '  } },',
     '  page: { document: Hson.document`<html <head/> <body <hson-part lib="bits" at="typed" :args:data="<>"/> <hson-part lib="bits" at="scalar" :text:str="hi"/>/>/>`, schema: Page },',
     '});',
@@ -512,10 +512,10 @@ check("packaged compiler evaluates event-bearing Parts as graph-only Schema cand
   writeFileSync(consumer, source);
   succeed(generate(directory));
   succeed(stock_check(join(directory, ".hson/compiler-input/tsconfig.json/tsconfig.json")));
-  const events = ', events: { go: "<hson:event on:pointer:down :selection:data=^{args} :x:num=^{pointer.clientX} {local:deck.go}>" }';
+  const events = ', events: { go: "<hson:event on:pointer:down :selection:data=^{args} :x:num=^{pointer.clientX} {local:deck-go}>" }';
   // None of these inventories proves a composed Schema candidate. Part
   // reference and unused-binding diagnostics belong to the editor projection.
-  for (const replacement of ["", ", events: {}", ', events: { go: "<hson:event on:click :selection:data=^{missing} {local:deck.go}>", other: unresolved }', ", events: opaque"]) {
+  for (const replacement of ["", ", events: {}", ', events: { go: "<hson:event on:click :selection:data=^{missing} {local:deck-go}>", other: unresolved }', ", events: opaque"]) {
     writeFileSync(consumer, 'declare const opaque: Record<string, string>, unresolved: string;\n' + source.replace(events, replacement));
     const result = generate(directory);
     succeed(result);

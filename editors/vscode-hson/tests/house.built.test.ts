@@ -95,7 +95,7 @@ async function run() {
       assert.equal(at('foo')?.type, 'hsonPartMember', 'qualified and unqualified members have one classification');
       if (body.includes('components/foo')) assert.equal(at('/foo')?.type, 'hsonPartSeparator');
     }
-    for (const [library, member] of [['组件 库', '名. ♥'], ['odd "library', 'a\\b'], [' spaced ', '😀']]) {
+    for (const [library, member] of [['_components', 'heading-2'], ['other-library', 'a_b'], ['Case', 'Member']]) {
       assert.deepEqual(part_coordinates(undefined, library + '/' + member), { library, member, qualified: true });
       const body = '<hson-part at=' + JSON.stringify(library + '/' + member) + '/>';
       const text = 'import { hson } from "hson-live";hson.fromHson(' + JSON.stringify(body) + ');';

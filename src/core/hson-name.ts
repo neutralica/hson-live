@@ -2,6 +2,9 @@ import { HSON_SYS_PREFIX } from "./constants.js";
 
 const BARE_NAME_START = /^[A-Za-z_:]$/;
 const BARE_NAME_CHAR = /^[A-Za-z0-9:._-]$/;
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+const IDENTIFIER_START = /^[A-Za-z_]$/;
+const IDENTIFIER_CHAR = /^[A-Za-z0-9_-]$/;
 const ATTRIBUTE_NAME = /^[A-Za-z_:][A-Za-z0-9:._-]*$/;
 
 export function is_hson_bare_name_start(value: string): boolean {
@@ -36,7 +39,7 @@ export function assert_valid_hson_data_name(value: unknown): asserts value is st
 }
 
 export function is_bare_hson_name(value: string): boolean {
-  return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(value);
+  return IDENTIFIER.test(value);
 }
 
 export function quote_hson_name(value: string): string {
@@ -63,7 +66,20 @@ export function serialize_hson_name(value: string): string {
   return is_bare_hson_name(value) ? value : quote_hson_name(value);
 }
 
-/** Require an individual Library or Part identifier, not a path. */
+/** Governed symbols use one atom, outside Hson's reserved namespaces. */
+export function is_hson_identifier(value: unknown): value is string {
+  return is_valid_hson_data_name(value) && is_bare_hson_name(value);
+}
+
+/** Locate the end of one lexical atom. Placement and reserved names are checked by its owner. */
+export function hson_identifier_end(source: string, start: number, limit = source.length): number {
+  if (start >= limit || !IDENTIFIER_START.test(source.charAt(start))) return start;
+  let end = start + 1;
+  while (end < limit && IDENTIFIER_CHAR.test(source.charAt(end))) end += 1;
+  return end;
+}
+
+/** Require an individual Library or Part identifier. */
 export function assert_hson_identifier_name(value: string, category: "Library" | "Part"): void {
-  if (value.includes("/")) throw new TypeError(`${category} name ${JSON.stringify(value)} must not contain "/".`);
+  if (!is_hson_identifier(value)) throw new TypeError(`${category} name ${JSON.stringify(value)} must be a governed Hson identifier.`);
 }

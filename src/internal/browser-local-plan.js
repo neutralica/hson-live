@@ -1,3 +1,4 @@
+import { is_hson_identifier } from "../core/hson-name.js";
 import { validate_event_extraction_envelope } from "./event-extraction-capability.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { construction_has_only_slots } from "./data-construction.js";
@@ -8,6 +9,7 @@ import { browserMaintainedProgram, prepareBrowserQueries } from "./browser-maint
 // Private release ABI. A plan is reviewed with its Application, route and linked code.
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
 const label = value => typeof value === "string" && /^[A-Za-z_$][A-Za-z0-9_$-]{0,127}$/u.test(value);
+const identifier = value => is_hson_identifier(value) && value.length <= 128;
 const path = value => Array.isArray(value) && value.length <= 64
   && value.every(index => Number.isSafeInteger(index) && index >= 0 && !Object.is(index, -0));
 const exact = (value, keys) => value !== null && typeof value === "object" && !Array.isArray(value)
@@ -51,7 +53,7 @@ export function browserLocalPlan(input) {
   if (!exact(input, envelope)
     || ![1, 2].includes(input.abi) || !digest(input.receiver) || !digest(input.application)
     || typeof input.route !== "string" || !input.route.startsWith("/") || input.route.length > 2048
-    || typeof input.document !== "string" || input.document.length === 0 || input.document.length > 2048) {
+    || !is_hson_identifier(input.document) || input.document.length > 2048) {
     throw new TypeError("Invalid browser-local receiving plan.");
   }
   if (maintained) browserMaintainedProgram(input.maintained);
@@ -60,14 +62,14 @@ export function browserLocalPlan(input) {
     throw new TypeError("Browser-local plan requires named definitions.");
   }
   if (!input.definitions.every(definition => exact(definition, ["name", "version", "capabilities", "bindings", ...(maintained ? ["reads"] : [])])
-    && label(definition.name) && label(definition.version) && Array.isArray(definition.capabilities)
+    && identifier(definition.name) && label(definition.version) && Array.isArray(definition.capabilities)
     && definition.capabilities.every(capability => maintained ? ["publish", "focus"].includes(capability) : capabilities.has(capability)) && unique(definition.capabilities)
     && !(definition.capabilities.includes("select") && definition.capabilities.includes("propose"))
     && Array.isArray(definition.bindings) && (observed || definition.bindings.length > 0) && definition.bindings.length <= 64
     && definition.bindings.every(binding => typeof binding === "string" && binding.length <= 16384)
     && unique(definition.bindings)
     && (!maintained || Array.isArray(definition.reads) && definition.reads.length <= 64
-      && definition.reads.every(row => Array.isArray(row) && row.length === 2 && label(row[0])
+      && definition.reads.every(row => Array.isArray(row) && row.length === 2 && identifier(row[0])
         && Number.isSafeInteger(row[1]) && row[1] >= 0 && row[1] < input.maintained[1].length)
       && unique(definition.reads.map(row => row[0]))))) throw new TypeError("Invalid browser-local definition or capability.");
   const extraction = restricted ? validate_event_extraction_envelope(input.extraction) : undefined;
@@ -149,7 +151,7 @@ function qualifyAssignment(input, extraction) {
   check(Array.isArray(inputs) && (mode === "return" ? inputs.length === 0
     : inputs.length > 0 && inputs.length <= 32
       && browserLocalArgumentSignature(definition.bindings[0], name, extraction) === "[]")
-    && inputs.every(row => Array.isArray(row) && row.length === 2 && label(row[0])
+    && inputs.every(row => Array.isArray(row) && row.length === 2 && identifier(row[0])
       && Number.isSafeInteger(row[1]) && row[1] >= 0 && row[1] < count)
     && unique(inputs.map(row => row[0])),
   "Invalid executable operand selection.");

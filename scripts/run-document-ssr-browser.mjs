@@ -114,7 +114,7 @@ await test("Native Chrome server-rendered document adoption", async () => {
       subject: Object.freeze({ library: "page", path: [0, 0, 1, 0, 0, 0, 0] }),
       listener: Object.freeze({ event: "click", target: "element", capture: false, once: false, passive: false, missingTarget: "throw", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false }),
       kind: "locus",
-      key: "state.interaction",
+      key: "state-interaction",
     });
     librariesLocus = hsonLiveMap.locus.create({ "state": { json: { count: 0 }, schema: StateSchema, access: "shared" }, "page": { document: '<main id="libraries-ssr" <button/>/>', schema: PageSchema, access: "shared" }, "admin": { document: "<aside/>", schema: AdminSchema, access: "shared" } }, {
       sessions: {}, interactions: [browserInteraction, authorityInteraction],
@@ -124,9 +124,9 @@ await test("Native Chrome server-rendered document adoption", async () => {
     librariesApplication = hsonLiveHost.create({
       name: "document-ssr-browser",
       actions: {
-        "state.increment": { target: "locus", authorize: () => true,
+        "state-increment": { target: "locus", authorize: () => true,
           handler: (context) => context.stage.data.must("state").at(["count"]).set(2) },
-        "state.interaction": { target: "locus", authorize: () => true,
+        "state-interaction": { target: "locus", authorize: () => true,
           handler: (context) => context.stage.data.must("state").at(["count"]).set(5) },
       },
     });

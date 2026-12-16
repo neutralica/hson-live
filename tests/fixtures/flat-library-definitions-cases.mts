@@ -34,25 +34,29 @@ async function rejected(locus: Locus, definitions: unknown) {
 }
 export async function flat_library_definition_cases() {
   await explicit_data_channel_cases();
-  for (const name of ["a/b", "/a", "a/", "a//b"]) {
+  for (const name of ["a/b", "/a", "a/", "a//b", "a:b", "a.b", "a\\b", "a%2Fb", "", "a b", "1", "$x", "é", "_hson_x", "valid\n"]) {
     for (const definition of [{ json: 1 }, { document: "<main/>" }, { parts: components }]) {
-      assert.throws(() => hsonLiveMap.create({ [name]: definition }), /Library name .*must not contain/);
-      assert.throws(() => hsonLiveMap.locus.create({ [name]: definition }), /Library name .*must not contain/);
+      assert.throws(() => hsonLiveMap.create({ [name]: definition }), /Library name .*governed Hson identifier/);
+      assert.throws(() => hsonLiveMap.locus.create({ [name]: definition }), /Library name .*governed Hson identifier/);
     }
     const map = hsonLiveMap.create({ valid: { json: 1 } });
     const before = map.capture();
-    assert.throws(() => map.admit({ earlier: { json: 1 }, [name]: { json: 2 } }), /Library name .*must not contain/);
+    assert.throws(() => map.admit({ earlier: { json: 1 }, [name]: { json: 2 } }), /Library name .*governed Hson identifier/);
     assert.deepEqual(map.capture(), before);
-    assert.throws(() => map.data(name), /Library name .*must not contain/);
+    assert.throws(() => map.data(name), /Library name .*governed Hson identifier/);
     const locus = hsonLiveMap.locus.create({ valid: { json: 1 } });
     await rejected(locus, { earlier: { json: 1 }, [name]: { json: 2 } });
     locus.dispose();
   }
   await document_stylesheet_cases();
   await local_correspondence_correction_cases();
-  const literalNames = hsonLiveMap.create({ "a\\b": { json: 1 }, "a%2Fb": { json: 2 } });
-  assert.equal(literalNames.data.must("a\\b").snap(), 1);
-  assert.equal(literalNames.data.must("a%2Fb").snap(), 2);
+  const literalNames = hsonLiveMap.create({
+    source: { json: { "a:b": 1, "a.b": 2, "a/b": 3, "a%2Fb": 4 } },
+    receiving: { hson: '<colon ?{ source «"a:b"» } dot ?{source «"a.b"»} slash ?{source «"a/b"»} percent ?{source «"a%2Fb"»}>' },
+    "_other-name": { json: 5 },
+  });
+  assert.deepEqual(literalNames.data.must("receiving").snap(), { colon: 1, dot: 2, slash: 3, percent: 4 });
+  assert.equal(literalNames.data.must("_other-name").snap(), 5);
   const minimal = hsonLiveMap.locus.create({ first: { json: 1 } });
   assert.equal(await minimal.admit({ page: { document: "<main/>" } }), undefined);
   assert.equal(minimal.doc.must("page").render(), "<!doctype html><html><head></head><body><main></main></body></html>");

@@ -238,10 +238,10 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     const map = fixture();
     for (const name of ["a/b", "/a", "a/", "a//b"]) {
       const member = { document: "<p hson:part/>" };
-      assert.throws(() => hsonLiveMap.create({ collection: { parts: { [name]: member } } }), /Part name .*must not contain/);
-      atomic(map, () => data(map).at([]).set({ good: member, [name]: member }), /Part name .*must not contain/);
-      assert.throws(() => read(map, "collection", name), /Part name .*must not contain/);
-      assert.throws(() => map.parts.must("collection").at([name]), /Part name .*must not contain/);
+      assert.throws(() => hsonLiveMap.create({ collection: { parts: { [name]: member } } }), /Part name .*governed Hson identifier/);
+      atomic(map, () => data(map).at([]).set({ good: member, [name]: member }), /Part name .*governed Hson identifier/);
+      assert.throws(() => read(map, "collection", name), /Part name .*governed Hson identifier/);
+      assert.throws(() => map.parts.must("collection").at([name]), /Part name .*governed Hson identifier/);
     }
     const ordinary = hsonLiveMap.create({ data: { json: { "a/b": "https://example.test/a/b" } } });
     assert.equal(ordinary.data.must("data").snap(["a/b"]), "https://example.test/a/b");
@@ -249,11 +249,11 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.throws(() => hsonLiveMap.create({ collection: { parts: {
       ok: { document: "<p hson:part/>" }, "a/b": { document: "<p hson:part/>" },
     } },
-      page: { document: '<main <hson-part lib="collection" at="ok"/>/>' } }), /Part name .*must not contain/);
+      page: { document: '<main <hson-part lib="collection" at="ok"/>/>' } }), /Part name .*governed Hson identifier/);
     // A slash in at is a qualified coordinate, independently forbidden with lib.
     assert.throws(() => hsonLiveMap.create({ collection: { parts: { ok: { document: "<p hson:part/>" } } },
       page: { document: '<main <hson-part lib="collection" at="other/ok"/>/>' } }), /cannot combine lib with qualified at/);
-    assert.throws(() => hsonLiveMap.create({ page: { document: '<main <hson-part lib="a/b" at="ok"/>/>' } }), /Library name .*must not contain/);
+    assert.throws(() => hsonLiveMap.create({ page: { document: '<main <hson-part lib="a/b" at="ok"/>/>' } }), /Library name .*governed Hson identifier/);
   });
   await check("portable names and governed member roots reject slash on reconstruction", () => {
     const map = fixture(), snapshot = map.capture(), entry = snapshot.registry.libraries[0]!;

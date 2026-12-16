@@ -674,7 +674,7 @@ try {
   check("hosted readonly observations show fresh async state", afterAsync.$_attrs?.['data-async'] === 'accepted'
     && afterAsync !== librariesButtonTree.node && Object.isFrozen(afterAsync.$_attrs));
   check("aggregate AsyncLiveTree uses local map revision", librariesButton.getAttribute("data-async") === "accepted" && librariesMap.rev === 3);
-  const action = await librariesEcho.action("state.increment");
+  const action = await librariesEcho.action("state-increment");
   check("configured aggregate action remains operational", action.type === "ack" && librariesEcho.data.must("state").snap(["count"]) === 2 && librariesMap.rev === 4);
   const hostedGlobalCss = librariesContinuation.tree.css.global;
   const hostedCssRev = librariesMap.rev;

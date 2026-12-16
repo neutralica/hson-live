@@ -1000,7 +1000,7 @@
       "label": "Event declaration",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "hson"
         }
       ],
@@ -1037,7 +1037,7 @@
       "label": "Event envelope punctuation",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "<",
           "occurrence": 1
         }
@@ -1056,7 +1056,7 @@
       "label": "Event selector domain",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "on",
           "occurrence": 2
         }
@@ -1075,7 +1075,7 @@
       "label": "Event selector name",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "down"
         }
       ],
@@ -1115,7 +1115,7 @@
       "label": "Event destination domain",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "local"
         }
       ],
@@ -1133,8 +1133,8 @@
       "label": "Event Action key",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
-          "highlight": "deck.move"
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "highlight": "deck-move"
         }
       ],
       "binding": {
@@ -1151,7 +1151,7 @@
       "label": "Event listener option",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "once"
         }
       ],
@@ -1169,7 +1169,7 @@
       "label": "Event argument name",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "x"
         }
       ],
@@ -1187,7 +1187,7 @@
       "label": "Event argument qualifier",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "num"
         }
       ],
@@ -1205,7 +1205,7 @@
       "label": "Event assignment",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "="
         }
       ],
@@ -1223,7 +1223,7 @@
       "label": "Event header separator",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": ":",
           "occurrence": 2
         }
@@ -1242,7 +1242,7 @@
       "label": "Native Event lookup root",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "pointer",
           "occurrence": 2
         }
@@ -1261,7 +1261,7 @@
       "label": "Native Event lookup property",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": "clientX"
         }
       ],
@@ -1570,7 +1570,7 @@
       "label": "Event declaration closer",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": ">",
           "occurrence": 1
         }
@@ -1589,7 +1589,7 @@
       "label": "Event reference separator",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck.move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
           "highlight": ".",
           "occurrence": 1
         }

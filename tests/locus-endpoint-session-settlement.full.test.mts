@@ -222,7 +222,7 @@ await check("aggregate session ending settles goodbye, action, and status while 
   }));
   await created;
 
-  const action = echo.action("retained.action", { value: 1 });
+  const action = echo.action("retained-action", { value: 1 });
   const status = echo.actionStatus(action.request.requestId);
   const goodbye = echo.session.goodbye();
   const goodbyeRequest = await last_sent(pair, "session-goodbye");

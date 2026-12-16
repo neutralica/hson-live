@@ -128,7 +128,7 @@ Inline outcomes keep their ordered local Action plans in the canonical Descripto
 
 ### Authored Event arguments
 
-Primary Events and outcomes supply outgoing arguments with `:name:type=value`. A primary declaration can introduce an immutable local with `type:local=operand`. For example, `<hson:event on:click :step:num="3" :title:str="Next" :settings:data={<speed 5>} {host:deck.advance}>` sends an ordered Data object with `step`, `title`, and `settings`. A field spelled `:input:data` has the name `input`. Its value stays nested under that name.
+Primary Events and outcomes supply outgoing arguments with `:name:type=value`. A primary declaration can introduce an immutable local with `type:local=operand`. For example, `<hson:event on:click :step:num="3" :title:str="Next" :settings:data={<speed 5>} {host:deck-advance}>` sends an ordered Data object with `step`, `title`, and `settings`. A field spelled `:input:data` has the name `input`. Its value stays nested under that name.
 
 Use `str` for strings, `num` for finite numbers, `bool` for booleans, `arr` for arrays, `obj` for objects, and `data` for any admissible Hson Data. Array and object qualifiers assert the outer shape. Schema owns field and element constraints. Numeric literals are double-quoted finite JSON numbers and preserve signed zero. Boolean literals can use `:ready:bool="false"` or `:ready:bool={false}`; array literals use `:tags:arr={["one","two"]}`. In Parts, whole `%{incoming}` and `^{local}` references preserve the resolved value, and a quoted `str` can interpolate primitive Part values. Each attachment resolves in its own occurrence scope. An absent optional Part operand omits its field. A declaration with zero arguments supplies `undefined`. A declaration whose optional fields are all absent supplies an empty object.
 
@@ -207,7 +207,7 @@ The browser owns event count, ordering, cancellation, propagation, and composed 
 The selected family establishes its root within the Event declaration. A visible Part local or iterator alias with that name conflicts at the attachment. The same name can be used as an ordinary local outside that Event scope. Incoming `%{...}` placeholders use their usual Part bindings. `part:optional` continues to depend on composition-time references.
 
 ```hson
-<hson:event on:pointer:move :x:num=^{pointer.clientX} :slide:data=^{currentSlide} :y:num=^{pointer.clientY} {host:deck.move}>
+<hson:event on:pointer:move :x:num=^{pointer.clientX} :slide:data=^{currentSlide} :y:num=^{pointer.clientY} {host:deck-move}>
 <hson:event on:key:down :pressed:str=^{key.key} :code:str=^{key.code} :repeat:data=^{key.repeat} {local:SHORTCUT}>
 ```
 
@@ -232,11 +232,11 @@ Descriptor inputs accept supported JavaScript values or authenticated carriers. 
 Register local actions on the operating map before activation. Each `define` adds one function for the life of that map. Invalid definitions and duplicate names throw before insertion. Executable definitions stay in memory across Document and activation disposal and are omitted from canonical state and captures.
 
 ```ts
-map.actions.define("panel.set", (ctx, args) => {
+map.actions.define("panel-set", (ctx, args) => {
   if (ctx.subjectKind !== "document") updatePanel(ctx.map, ctx.subject, args?.materialize());
 }, { args: { required: true, schema: panelSchema } });
 
-const result = await map.actions.trigger("panel.set", { open: true });
+const result = await map.actions.trigger("panel-set", { open: true });
 ```
 
 Direct and native invocations call `(ctx, args)`. `ctx.map` is the operating LiveMap. Element-owned native invocations retain `ctx.subject: LiveTree` and `ctx.event`. Document-owned invocations supply `ctx.subjectKind: "document"`, `ctx.subject` as the existing Document Library handle, and `ctx.event`. Narrow on `subjectKind` before using element-only methods. Direct `map.actions.trigger()` supplies only `{ map }`. Hosted Locus handlers continue to receive governed context and admitted Data, without browser events or subjects.

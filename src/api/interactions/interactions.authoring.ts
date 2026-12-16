@@ -1,3 +1,4 @@
+import { is_hson_identifier } from "../../core/hson-name.js";
 import { authored_interaction_descriptor } from "../../internal/document-events.js";
 import { assert_no_pending_document_options } from "../livemap/livemap.document.native-listener.js";
 import type { DocumentElementListener, DocumentListener, DocumentLibraryListener } from "../../types/interaction.descriptor.types.js";
@@ -57,7 +58,7 @@ export function capture_document_click(owner: object, library: string, select: (
   destination: Destination, key: string, input: HsonDataInput | undefined, assertLifetime?: () => void) {
   assertLifetime?.();
   const path = select === undefined ? undefined : capture_livemap_document_element(owner, select, assertLifetime);
-  if (typeof key !== "string" || key.length === 0) throw new TypeError("Document click requires an action name.");
+  if (!is_hson_identifier(key)) throw new TypeError("Document click requires a governed Action identifier.");
   const data = input === undefined ? undefined : admit_data_input(input);
   const id = new_interaction_id();
   const kind = destination === "local" ? "browser" : "locus";

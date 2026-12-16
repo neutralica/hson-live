@@ -92,10 +92,10 @@ const advance: LiveHostActionDefinition<typeof AdvanceArgs, "locus", true> = {
     ctx.stage.data.must("slides").at(["position"]).set(step);
   },
 };
-const actions: Readonly<{ "deck.advance": typeof advance }> = { "deck.advance": advance };
+const actions: Readonly<{ "deck-advance": typeof advance }> = { "deck-advance": advance };
 const app = hsonLiveHost.create({ name: "deck", actions });
 app.bind(locus);
-const execution = await app.actions.invokeOn(locus, "deck.advance", { step: 1 });
+const execution = await app.actions.invokeOn(locus, "deck-advance", { step: 1 });
 ```
 
 Application initialization captures definitions, including their behavior, Data contract and operation policy. In a Schema-enabled authoring project, a named definition type gives the handler and policy the argument Schema's materialized types. Required arguments admit an exact object carrier or an ordinary Data object. `{}` is present, omission is optional by default, and `null` is not a top-level argument object. Use `Hson.data.fromSource()` to read encoded Hson or JSON Data. Handler results for Locus-targeted Actions admit as exact Data.

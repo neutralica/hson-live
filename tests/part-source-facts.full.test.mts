@@ -38,14 +38,14 @@ const Shared = Text.document\`<main <hson-part lib="components" at="heading" :co
 const deck = kit.liveMap.locus.create({ components: { parts: importedParts } });
 const fresh = maps.create({ page: { document: Shared, schema: Page }, components: { parts: {
   heading: { document: Text.document\`<h1 hson:part title="%{mixed-Case}" "%{content} %{content}"/>\` },
-  "a.b": { document: "<p hson:part/>" },
+  "a-b": { document: "<p hson:part/>" },
 } } });
 const reverse = kit.liveMap.locus.create({ components: { parts: { heading: { document: "<h1 hson:part/>" } } }, page: { document: Shared } });
 const lines = Text.document\`<main
   <hson-part lib="components" at="heading"/>
 />\`;
 const escaped = Text.document\`<p "%\u007bMixed-name}"/>\`;
-const nested = Text.document\`<div <hson-part lib="components" at="a.b" :mixed-Case:str="v"/>/>\`;
+const nested = Text.document\`<div <hson-part lib="components" at="a-b" :mixed-Case:str="v"/>/>\`;
 const another = maps.create({ components: { parts: { different: { document: "<p hson:part/>" } } } });
 const later = deck.admit({ page: { document: Shared } });
 const added = fresh.admit({ next: { document: Shared } });
@@ -137,8 +137,8 @@ check("admitted names differ from identifiers; known members and parameters pres
   assert.equal(heading.certainty, "certain");
   assert.deepEqual(heading.documents[0]!.parameters.map(item => item.name).sort(), ["content", "mixed-Case"]);
   assert.equal(heading.documents[0]!.parameters.find(item => item.name === "content")!.uses.length, 2);
-  assert.equal(library("fresh").members[1]!.name, "a.b");
-  assert.equal(doc("nested").connectors[0]!.attributes.find(item => item.name === "at")!.value, "a.b");
+  assert.equal(library("fresh").members[1]!.name, "a-b");
+  assert.equal(doc("nested").connectors[0]!.attributes.find(item => item.name === "at")!.value, "a-b");
 });
 check("complete same-batch forward references are independent of field order", () => {
   for (const name of ["fresh", "reverse"]) {

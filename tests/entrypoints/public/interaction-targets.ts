@@ -13,7 +13,7 @@ declare const action: LocusActionContext;
 declare const writer: LiveMapStagedWriter<LiveMap, void>;
 declare const listener: InteractionDescriptor["listener"];
 
-const intent = { id: "no-input", subject: { library: "page", path: [0] }, key: "panel.reset", listener };
+const intent = { id: "no-input", subject: { library: "page", path: [0] }, key: "panel-reset", listener };
 const browser: BrowserInteractionDescriptor = { ...intent, kind: "browser" };
 const host: LocusInteractionDescriptor = { ...intent, kind: "locus" };
 add_interaction(map, browser);
@@ -25,7 +25,7 @@ add_interaction(map, { ...browser, payload: null });
 // @ts-expect-error A locus Descriptor cannot supply browser args.
 add_interaction(map, { ...host, args: null });
 const dispatch: InteractionActionDispatcher = async (_key, payload) => { payload satisfies HsonDataValue | undefined; };
-void dispatch("panel.reset");
+void dispatch("panel-reset");
 
 for (const helper of [add_interaction, replace_interaction]) {
   helper(map, descriptor);
@@ -72,16 +72,16 @@ add_interaction(governed, descriptor);
 declare const localDocument: EchoLocalDocumentLibrary;
 declare const projectedDocument: EchoProjectedDocumentLibrary;
 const pathElement = concrete.doc.must("page").at([1, 0]).asElement()!;
-const pathId: string = pathElement.listen.local.onClick("panel.toggle", -0);
-const quadId: string = concrete.doc.must("page").q("panel")!.listen.host.onClick("deck.advance", null);
-const governedPathId: Promise<string> = governed.doc.must("page").at([1, 0]).asElement()!.listen.host.onClick("deck.advance", {});
-const governedQuadId: Promise<string> = governed.doc.must("page").q("panel")!.listen.local.onClick("panel.toggle", []);
-const localPathId: string = localDocument.at([1, 0]).asElement()!.listen.local.onClick("panel.toggle", true);
-const localQuadId: string = localDocument.q("panel")!.listen.host.onClick("deck.advance", null);
+const pathId: string = pathElement.listen.local.onClick("panel-toggle", -0);
+const quadId: string = concrete.doc.must("page").q("panel")!.listen.host.onClick("deck-advance", null);
+const governedPathId: Promise<string> = governed.doc.must("page").at([1, 0]).asElement()!.listen.host.onClick("deck-advance", {});
+const governedQuadId: Promise<string> = governed.doc.must("page").q("panel")!.listen.local.onClick("panel-toggle", []);
+const localPathId: string = localDocument.at([1, 0]).asElement()!.listen.local.onClick("panel-toggle", true);
+const localQuadId: string = localDocument.q("panel")!.listen.host.onClick("deck-advance", null);
 void [pathId, quadId, governedPathId, governedQuadId, localPathId, localQuadId];
-pathElement.listen.local.onClick("panel.toggle") satisfies string;
-governed.doc.must("page").q("panel")!.listen.host.onClick("deck.advance") satisfies Promise<string>;
-localDocument.q("panel")!.listen.host.onClick("deck.advance") satisfies string;
+pathElement.listen.local.onClick("panel-toggle") satisfies string;
+governed.doc.must("page").q("panel")!.listen.host.onClick("deck-advance") satisfies Promise<string>;
+localDocument.q("panel")!.listen.host.onClick("deck-advance") satisfies string;
 // @ts-expect-error Canonical authoring returns the Descriptor ID.
 pathId.off();
 // @ts-expect-error Path locations have no QUAD scope lookup.
@@ -104,7 +104,7 @@ for (const sub of [pathSub, quadSub, localSub, projectedSub, projectedQuadSub]) 
 // @ts-expect-error Native click expects the LiveTree mouse callback signature.
 pathElement.listen.onClick((event: KeyboardEvent) => {});
 // @ts-expect-error Native click expects a callback.
-pathElement.listen.onClick("panel.toggle");
+pathElement.listen.onClick("panel-toggle");
 // @ts-expect-error A projected element has no local Descriptor write surface.
 projectedElement.listen.local;
 // @ts-expect-error A projected QUAD has no host Descriptor write surface.

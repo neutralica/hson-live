@@ -8,7 +8,7 @@ import { load_hson_grammar } from "../src/highlighting.js";
 import { rawRegions } from "../src/raw-regions.js";
 import { scratchpadCompletions } from "../src/scratchpad-completion.js";
 
-const event = '<hson:event on:pointer:down once :x:num=^{pointer.clientX} :y:str=%{label} :z:data={<label null>} {local:deck.move}>';
+const event = '<hson:event on:pointer:down once :x:num=^{pointer.clientX} :y:str=%{label} :z:data={<label null>} {local:deck-move}>';
 const form = '<hson:event on:formdata :field:str=^{formdata:get("email")} {host:save}>';
 const schema = '<hson:schema:data <defs <\'Age\' <number int min="0"> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>';
 const documentSchema = '<hson:schema:document any>';
@@ -76,7 +76,7 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
   has("null", "value.null", "data", text.indexOf("nothing"));
   has("^{row}", "value.string", "data");
   has("clientX", "event.nativeProperty", "base");
-  has("deck.move", "event.action", "base");
+  has("deck-move", "event.action", "base");
   has("label", "reference.incoming.content", "base", text.indexOf("%{label}"));
   has("label", "data.member", "data", text.indexOf("{<label"));
   has("null", "value.null", "data", text.indexOf("{<label"));

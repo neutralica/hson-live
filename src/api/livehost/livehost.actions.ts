@@ -1,4 +1,5 @@
 import { admit_data_input, type HsonDataValue } from "../data/hson-data.js";
+import { is_hson_identifier } from "../../core/hson-name.js";
 import { is_locus_document_action_name } from "../locus/locus.document-actions.js";
 import { action_args_error, capture_action_args, type ActionArgsInput } from "../../internal/action-args.js";
 import { locus_application_port, type LocusApplicationBinding, type LocusApplicationPort,
@@ -17,7 +18,7 @@ function capture_actions(entries: LiveHostActionCatalog | undefined, context: Li
   }
   const catalog = new Map<string, CapturedAction>();
   for (const [name, entry] of Object.entries(entries)) {
-    if (name.length === 0 || is_locus_document_action_name(name)) {
+    if (!is_hson_identifier(name) || is_locus_document_action_name(name)) {
       throw new TypeError(`Invalid or reserved Application Action name ${JSON.stringify(name)}.`);
     }
     if (entry === null || typeof entry !== "object" || !Object.hasOwn(entry, "handler") || !Object.hasOwn(entry, "target")) {

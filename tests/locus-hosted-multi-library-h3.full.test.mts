@@ -256,8 +256,8 @@ await check("custom socket action preserves one global projected commit", async 
   const server = create_locus_fixture({
     ...authority_definition_from_fixture_options({ ...test_public_projection(map), map }),
     actions: {
-      "theme.all": {
-        authorize: ({ action }) => action === "theme.all",
+      "theme-all": {
+        authorize: ({ action }) => action === "theme-all",
         handler({ stage }) {
           data(stage, "state").at(["theme"]).set("dark");
           data(stage, "colors").at(["theme"]).set("blue");
@@ -267,7 +267,7 @@ await check("custom socket action preserves one global projected commit", async 
   });
   const attached = await attach(server);
   const clientMap = attached.client.map!;
-  await attached.client.action("theme.all");
+  await attached.client.action("theme-all");
   assert.equal(clientMap.rev, 1);
   assert.equal(data_library(clientMap, "state").snap(["theme"]), "dark");
   assert.equal(data_library(clientMap, "colors").snap(["theme"]), "blue");

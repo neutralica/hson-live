@@ -1,4 +1,5 @@
 import { admit_data_input, type HsonDataInput, type HsonDataValue } from "../api/data/hson-data.js";
+import { is_hson_identifier } from "../core/hson-name.js";
 import type { LocalActionRegistry, LocalActionResult } from "../types/local-action.types.js";
 import { capture_action_args, action_args_error } from "./action-args.js";
 
@@ -21,7 +22,7 @@ export function make_local_actions<Context extends object, Source>(
   const registry: LocalActionRegistry<Context> = Object.freeze({
     define(name, handler, options) {
       assertOwnerActive?.();
-      if (!validName(name)) throw new TypeError("Local action name must be a nonempty string.");
+      if (!is_hson_identifier(name)) throw new TypeError("Local action name must be a governed Hson identifier.");
       if (typeof handler !== "function") throw new TypeError(`Local action ${JSON.stringify(name)} requires an executable handler.`);
       const contract = capture_action_args(options, "Local action", "local action");
       // Options can call application getters that reenter registration or retire the owner.
@@ -73,17 +74,13 @@ export function make_local_actions<Context extends object, Source>(
     async trigger(name, args) {
       try { assertOwnerActive?.(); }
       catch (cause) { return actionFailure(cause); }
-      if (!validName(name)) return actionFailure(new TypeError("Local action name must be a nonempty string."));
+      if (!is_hson_identifier(name)) return actionFailure(new TypeError("Local action name must be a governed Hson identifier."));
       const definition = definitions.get(name);
       if (definition === undefined) return actionFailure(new Error(`Unknown local action ${JSON.stringify(name)}.`));
       return definition.invoke(args);
     },
   });
   return { registry, resolve: (name: string) => definitions.get(name) };
-}
-
-function validName(name: unknown): name is string {
-  return typeof name === "string" && name.length > 0;
 }
 
 function actionSettlement(value: unknown): Promise<unknown> | undefined {

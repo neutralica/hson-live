@@ -155,18 +155,18 @@ function structured_construction_cases(): void {
 }
 
 function contextual_action_reference_cases(): void {
-  const source = '<hson:event on:pointer:down :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} {host:DECK:BEGIN}>';
+  const source = '<hson:event on:pointer:down :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} {host:DECK_BEGIN}>';
   const parsed = parse_authored_event(source);
-  assert.equal(parsed.key, "DECK:BEGIN");
+  assert.equal(parsed.key, "DECK_BEGIN");
   assert.equal(parsed.kind, "locus");
   assert.equal(parsed.actionStart.index, source.indexOf("host:"));
   assert.deepEqual(parsed.args.map(({ name }) => name), ["x", "y"]);
-  const legacy = '<hson:event on:pointer:down host:DECK:BEGIN :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>';
-  assert.throws(() => parse_authored_event(legacy), /Bare Event Action destinations are obsolete.*Move \{host:DECK:BEGIN\}/);
+  const legacy = '<hson:event on:pointer:down host:DECK_BEGIN :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>';
+  assert.throws(() => parse_authored_event(legacy), /Bare Event Action destinations are obsolete.*Move \{host:DECK_BEGIN\}/);
   assert.throws(() => hsonTransform.fromHson('<action {host:DECK}>').toNode(), { code: 'HSON_OBJECT_FLAG_FORBIDDEN' });
   for (const invalid of [
     'local:OLD {local:NEW}', '{local:NEW} local:OLD', '{host:}',
-    '{other:NEW}', '{local:NEW extra}', '{local:NEW', '{local:NEW} :x:str="late"',
+    '{host:DECK:BEGIN}', '{local:deck.move}', '{local:1}', '{local:_hson_x}', '{other:NEW}', '{local:NEW extra}', '{local:NEW', '{local:NEW} :x:str="late"',
     '{local:NEW} {local:OTHER}', '{local:NEW} once',
   ]) assert.throws(() => parse_authored_event('<hson:event on:click ' + invalid + '>'), /Action|authored event/i, invalid);
 }
@@ -396,8 +396,8 @@ function grammar_cases() {
 
   assert.throws(() => admit(advance, "<button hson:part event:unknown/>"), error =>
     read_transform_error_details(error)?.source?.index === "<button hson:part ".length);
-  const qualified = descriptors(admit(advance.replace("ADVANCE_SLIDE", "deck.advance")));
-  assert.equal(qualified[0]?.key, "deck.advance");
+  const qualified = descriptors(admit(advance.replace("ADVANCE_SLIDE", "deck-advance")));
+  assert.equal(qualified[0]?.key, "deck-advance");
   assert.throws(() => admit(advance.replace("host:ADVANCE_SLIDE", "host:")), /Action key/);
   assert.throws(() => admit(advance.replace("host:", "remote:")), /Action key/);
   assert.throws(() => hsonLiveHost.create({ name: "reserved-document-action", actions: {
