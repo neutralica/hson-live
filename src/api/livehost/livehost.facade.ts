@@ -6,7 +6,8 @@ import type { CatalogAction, LiveHost, LiveHostActionCatalog, LiveHostApplicatio
 import { delivery_document_authority, is_delivery_document, select_delivery_document, type DeliveryDocument,
   type HostedDocumentLocus, type SelectedDeliveryDocument } from "../../internal/delivery-document.js";
 import { create_application_actions } from "./livehost.actions.js";
-import { register_application_admission } from "../../internal/application-admission.js";
+import { is_hson_identifier } from "../../core/hson-name.js";
+import { register_application_admission, type PresentationAssociation } from "../../internal/application-admission.js";
 import type { OrdinaryAccess } from "../../internal/ordinary-hosted-locus.js";
 
 type ResponseHandler = (request: Request, context: LiveHostApplicationContext) => LiveHostRequestResult | Promise<LiveHostRequestResult>;
@@ -22,7 +23,35 @@ function is_request_tuple(value: unknown): value is RequestTuple {
 }
 
 export type LiveHostCreateInput<A extends LiveHostActionCatalog = LiveHostActionCatalog> = Omit<LiveHostApplication, "dispose"> &
-  Partial<Pick<LiveHostApplication, "dispose">> & Readonly<{ actions?: A }>;
+  Partial<Pick<LiveHostApplication, "dispose">> & Readonly<{
+    actions?: A;
+    /** GET path, authored HTML id, and exported browser frame executable. */
+    presentation?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  }>;
+
+function capture_presentation(input: LiveHostCreateInput["presentation"]) {
+  if (input === undefined) return undefined;
+  if (input === null || typeof input !== "object" || Array.isArray(input)) {
+    throw new TypeError("Application presentation requires a collection keyed by GET path.");
+  }
+  const routes = new Map<string, readonly PresentationAssociation[]>();
+  for (const [path, entries] of Object.entries(input)) {
+    if (!path.startsWith("/") || path.length > 2048 || entries === null || typeof entries !== "object" || Array.isArray(entries)) {
+      throw new TypeError("Invalid Application presentation route.");
+    }
+    const associations = Object.entries(entries);
+    if (!associations.length || associations.length > 64 || new Set(associations.map(([, action]) => action)).size !== associations.length) {
+      throw new TypeError("Application presentation requires distinct executables for at most 64 roles.");
+    }
+    routes.set(path, Object.freeze(associations.map(([id, action]) => {
+      if (!/^[A-Za-z_$][A-Za-z0-9_$-]{0,127}$/u.test(id) || !is_hson_identifier(action) || action.length > 128) {
+        throw new TypeError("Invalid presentation id or executable identifier.");
+      }
+      return Object.freeze({ id, action });
+    })));
+  }
+  return (path: string) => routes.get(path);
+}
 
 const documentRoutes = new WeakMap<LiveHostRequestRoute, DeliveryDocument | true>();
 const ordinaryAccess = new WeakMap<LiveHostRequestRoute, OrdinaryAccess>();
@@ -150,6 +179,7 @@ function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInpu
   for (const route of input.requests ?? []) (requests ??= []).push(route);
   let ready = input.ready?.bind(input);
   let disposeResources = input.dispose?.bind(input);
+  const presentation = capture_presentation(input.presentation);
   const admission = new AbortController();
   const actions = create_application_actions(input.name, input.actions, async () => {
     const release = disposeResources;
@@ -173,7 +203,7 @@ function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInpu
     DELETE: http_method("DELETE", add),
   };
   register_application_admission(application, { signal: admission.signal, requests: () => requests,
-    soleLocus: actions.soleLocus, bindDeliveryLocus: actions.bindDeliveryLocus,
+    ...(presentation === undefined ? {} : { presentation }), soleLocus: actions.soleLocus, bindDeliveryLocus: actions.bindDeliveryLocus,
     invokeOnDocument: actions.invokeOnDocument, afterDrain: actions.afterDrain });
   return application;
 }

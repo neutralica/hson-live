@@ -49,3 +49,9 @@ export type BrowserLocalPlan = Envelope & (Readonly<{
 
 export function browserLocalPlan(input: unknown): BrowserLocalPlan;
 export function browserLocalArgumentSignature(binding: string, name: string, extraction?: readonly EventExtractionCapability[]): string;
+
+type MaintainedPlan = Extract<BrowserLocalPlan, { abi: 2 }>;
+type Observation = NonNullable<MaintainedPlan["observations"]>[number];
+type PresentationObservation = Observation & Readonly<{ source: Exclude<Observation["source"], { query: number }> }>;
+export function isBrowserPresentationPlan(plan: BrowserLocalPlan | undefined): plan is MaintainedPlan
+  & Readonly<{ observations: readonly PresentationObservation[] }>;

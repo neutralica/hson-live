@@ -1,3 +1,4 @@
+import { isBrowserPresentationPlan } from "../../internal/browser-local-plan.js";
 import type { ClosedRulePin } from "../locus/closed/closed-publication.types.js";
 import { closedDelivery } from "../locus/locus.closed-delivery.js";
 import { hosted_economical_delivery } from "../../internal/hosted-deployment.js";
@@ -55,7 +56,7 @@ export function deliver_hosted_document(
         selected = true;
       }
     }
-    if (!selected && deployment?.browserLocal !== undefined) {
+    if (!selected && deployment?.browserLocal !== undefined && !isBrowserPresentationPlan(deployment.browserLocal)) {
       throw new Error("Required browser-local receiving profile is unavailable.");
     }
     module ??= ignition_path(paths.module);

@@ -12,10 +12,11 @@ import { application_hosting } from "../../../internal/application-admission.js"
 import type { LiveHostApplication } from "../../../types/livehost.types.js";
 import { start_node_application_host, type NodeApplicationHostOptions } from "./livehost.node-application-host.js";
 import type { NodeApplicationSecurity } from "./livehost.node-policy.js";
-import { browserLocalPlan } from "../../../internal/browser-local-plan.js";
+import { browserLocalPlan, isBrowserPresentationPlan } from "../../../internal/browser-local-plan.js";
 import { internal_livemap_aggregate_authority } from "../../livemap/livemap.internal.js";
 import { read_iterator_registration_review, type IteratorRegistrationReview } from "../../livemap/livemap.iterator-review.js";
 import { locus_map_internal } from "../../../internal/governor-maps.js";
+import { validate_authored_presentation } from "./livehost.node-presentation.js";
 import { hosted_release_approval, type HostedRouteApproval, type InstalledRouteApproval } from "./livehost.node-hosted-approval.js";
 
 type ReleaseApplication = Readonly<{ entry: string; digest: string; name: string; routes: readonly HostedRouteApproval[] }>;
@@ -63,7 +64,7 @@ function application(input: unknown): ReleaseApplication {
     }
     if (execution !== undefined) {
       const { plan, asset, ...other } = object(execution);
-      if (events !== "authorized" || evidence === null || Object.keys(other).length !== 0
+      if (evidence === null || Object.keys(other).length !== 0
         || !is_hosted_digest(plan) || !is_hosted_digest(asset)) throw new TypeError("Invalid hosted browser-local approval.");
       return { path: label(path), document: label(document), events, evidence, execution: { plan, asset } };
     }
@@ -167,6 +168,9 @@ export async function start_node_hosted_release(
       if (plan.receiver !== installed.id || plan.application !== item.digest || plan.route !== route.path || plan.document !== route.document) {
         throw new Error("Browser-local plan does not qualify the reviewed route.");
       }
+      if (route.events === "withheld" && !isBrowserPresentationPlan(plan)) {
+        throw new Error("Hosted browser execution without Event disclosure requires an independent presentation plan.");
+      }
       return { ...approved, browserLocal: { plan, receiver: {filename, bytes: linked} } };
     }));
     check_entry_imports(entry, bytes);
@@ -205,6 +209,8 @@ export async function start_node_hosted_release(
           || ordinary_route_access(route) !== undefined || ordinary_route_selection(app, route) !== undefined) {
           throw new Error("Hosted release route is absent or ineligible.");
         }
+        validate_authored_presentation(ownership.presentation?.(approved.path), approved.browserLocal?.plan,
+          approved.events === "withheld" && approved.browserLocal !== undefined);
         if (approved.iteratorRegistrations !== undefined) {
           const issuer = selected.authority?.();
           if (issuer === undefined || issuer.session.debug().sessions.length) {

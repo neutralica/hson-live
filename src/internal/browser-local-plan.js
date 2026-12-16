@@ -42,6 +42,13 @@ export function browserLocalArgumentSignature(binding, name, extraction) {
 const inertOutput = new Set(["output", "span", "strong", "em", "p", "div"]);
 const capabilities = new Set(["read", "select", "propose", "focus"]);
 
+/** Presentation links use neither Event admission nor a browser Data evaluator. */
+export function isBrowserPresentationPlan(plan) {
+  return plan?.abi === 2 && plan.assignment === undefined && plan.observations?.length > 0
+    && plan.definitions.every(definition => definition.bindings.length === 0)
+    && plan.observations.every(({source}) => !Object.hasOwn(source, "query"));
+}
+
 export function browserLocalPlan(input) {
   const maintained = input?.abi === 2;
   const restricted = typeof input === "object" && input !== null && Object.hasOwn(input, "extraction");

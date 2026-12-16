@@ -167,6 +167,17 @@ function extraction_profile(capabilities) {
   };
 }
 
+/** Link the browser exports selected by an ordinary Application presentation association. */
+export async function build_hosted_presentation({ application, path, applicationBytes, entry }) {
+  const { hosted_presentation_plan } = await import(new URL("../dist/api/livehost/node/livehost.node-presentation.js", import.meta.url));
+  const { load_installed_hosted_generation } = await import(new URL("../dist/api/livehost/node/livehost.node-hosted-generation.js", import.meta.url));
+  const digest = createHash("sha256").update(applicationBytes).digest("hex");
+  const material = hosted_presentation_plan(application, path, load_installed_hosted_generation().id, digest);
+  const plan = JSON.stringify(material);
+  const asset = (await build_hosted_bootstrap("browser-local", { plan, entry })).outputFiles[0].contents;
+  return { document: material.document, plan, asset };
+}
+
 /** Build a self-contained matched hosted Document module. */
 export async function build_hosted_bootstrap(profile = "public", deployment) {
   const ordinary = profile === "ordinary";
