@@ -3,7 +3,7 @@ import { hsonLiveMap, hsonLiveTree, LiveTree } from "../../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../../src/api/livemap/livemap.internal.ts";
 import { runtime_for_tree } from "../../src/api/livetree/runtime/livetree-runtime.ts";
 import { get_node_for_el } from "../../src/api/livetree/utils/node-map-helpers.ts";
-import { validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
+import { find_document_node_path, validate_document_path } from "../../src/api/livemap/livemap.document.path.ts";
 
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
@@ -109,6 +109,44 @@ export function exerciseDirectAttachment() {
   assert(leftSubject.isDisposed && reopened.find.must.byId("edit").quid === identity && right.realization.status === "active",
     "Reattachment lost an accepted sparse identity or revived the prior subject.");
   reopened.disposeAttachment(); right.disposeAttachment();
+
+  for (const retire of [false, true]) {
+    const map = hsonLiveMap.create({state: {json: {count: 0, unrelated: 0}},
+      page: {document: '<main id="panel" <button id="target"/> <button id="neighbor"/>/>'}});
+    const page = map.doc.must("page"), mirror = hsonLiveTree.attach(page, {mount: container});
+    const button = mirror.find.must.byId("target"), peer = button.dom.must.el();
+    const authority = internal_livemap_aggregate_authority(map);
+    const id = authority.libraryBindings().find(binding => binding.name === "page").identity;
+    const path = find_document_node_path(authority.root(id), "document", get_node_for_el(peer));
+    assert(path !== undefined, "Pending control requires the exact mounted subject.");
+    map.data.must("state").at(["unrelated"]).set(1);
+    let quid, refusal;
+    const stop = map.data.must("state").at(["count"]).watch(count => {
+      if (count !== 1) return;
+      if (retire) {
+        const parent = validate_document_path(path.slice(0, -1));
+        authority.commit([{kind: "graph", target: authority.target(id, parent),
+          operation: {domain: "graph", op: "remove-content", target: {kind: "path", path: parent}, index: path.at(-1)}}]);
+      } else page.at([]).asElement().attrs.set("title", "inner");
+      try { quid = button.quid; } catch (cause) { refusal = cause; }
+    });
+    try {
+      map.batch(stage => {
+        stage.data.must("state").at(["count"]).set(1);
+        stage.doc.must("page").at([]).asElement().attrs.set("title", "outer");
+      });
+      assert(map.rev === 3 && mirror.realization.realizedRevision === 3 && mirror.realization.status === "active",
+        "Pending identity read interrupted ordered realization.");
+      if (retire) {
+        assert(quid === undefined && refusal instanceof Error && button.isDisposed
+          && !mirror.find.must.byId("neighbor").dom.must.el().hasAttribute("hson:quid"),
+          "Pending identity demand claimed a different subject at the old path.");
+      } else {
+        assert(typeof quid === "string" && button.quid === quid && peer.getAttribute("hson:quid") === quid
+          && button.dom.must.el() === peer, "Continuing pending identity did not keep the exact native peer.");
+      }
+    } finally { stop(); mirror.disposeAttachment(); }
+  }
   container.remove();
   return true;
 }

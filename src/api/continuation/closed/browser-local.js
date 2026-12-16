@@ -187,21 +187,25 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe)
         const attempt = { abort, slot, name: spec.key, proposal: "none", native: "none" };
         active = attempt;
         metrics.localAttempts = 1;
-        const check = () => {
-          if (active !== attempt || !ready() || current() !== state
+        // A verified progress frame keeps the exact admitted Document and
+        // Event evidence. Every use still requires a current realized position.
+        const check = position => {
+          if (active !== attempt || !ready() || current() !== position || position.generation !== state.generation
+            || position.doc !== state.doc || position.events !== state.events
             || (spec.subject.kind !== "document" && native.at(spec.subject.path) !== subject)) {
             throw new Error("Obsolete browser-local execution.");
           }
         };
-        const verify = () => {
-          check();
+        const verify = position => {
+          check(position);
           const start = now();
           try { native.verify(); }
           finally { metrics.localVerifyMs += now() - start; }
-          check();
+          check(position);
         };
         slot.active = (operation, value) => {
-          check();
+          const position = current();
+          check(position);
           if (operation === "query") {
             const entry = binding.reads.find(row => row[0] === value);
             if (entry === undefined) throw new Error("Unauthorized browser-local Query.");
@@ -216,9 +220,9 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe)
               || !["button", "input", "select", "textarea"].includes(subject.localName)) {
               throw new Error("Unqualified browser-local focus subject.");
             }
-            verify();
+            verify(position);
             HTMLElement.prototype.focus.call(subject, {preventScroll: true});
-            verify();
+            verify(position);
             return;
           }
           if (attempt.proposal !== "none") throw new Error("Browser-local proposal already used.");
@@ -228,8 +232,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe)
             let display, projection;
             try {
               if (operation === "publish") {
-                const prepared = maintained.prepare(state, value);
-                verify();
+                const prepared = maintained.prepare(position, value);
+                verify(position);
                 if (prepared === undefined) { attempt.proposal = "unchanged"; return; }
                 accepting = true;
                 prepared.accept();
@@ -243,10 +247,10 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe)
               } else {
                 const selected = selection();
                 qualify_receiving_selection(selected, value, index => selectedLabel(collection(state), index) !== undefined);
-                if (value === selected) { verify(); attempt.proposal = "unchanged"; return; }
-                display = planned(state, value);
+                if (value === selected) { verify(position); attempt.proposal = "unchanged"; return; }
+                display = planned(position, value);
                 const candidate = admit_data_input({index: value});
-                verify();
+                verify(position);
                 // No foreign code between the final fence and acceptance.
                 accepting = true;
                 data = candidate;
@@ -259,7 +263,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe)
             const publishing = now();
             try {
               publish(display, () => {
-                if (active !== attempt || current() !== state || installed !== localRevision) {
+                if (active !== attempt || current() !== position || installed !== localRevision) {
                   throw new Error("Displaced browser-local presentation.");
                 }
               }, () => { attempt.native = "failed"; }, projection);

@@ -46,6 +46,9 @@ application.POST("/change", async request => {
   if (command.addTransfer) {
     await locus.doc.must("page").listen.event('<hson:event on:clipboard:paste :text:str=^{clipboard:getData("text/plain")} {host:CONFIRM}>');
   }
+  if (command.progress) {
+    await locus.stage(stage => stage.data.must("model").at(["privateMarker"]).set("authority-only-marker-advanced"));
+  }
   if (command.rows !== undefined) {
     await locus.stage(stage => stage.data.must("model").at(["rows"]).set(command.rows.map(label => ({label}))));
   }

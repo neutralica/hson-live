@@ -15,6 +15,7 @@ import { acquire_document_identity, acquire_projected_identity } from "./helpers
 import { make_test_receiving_replica } from "./helpers/semantic-restore.mts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { capture_selected_authority_projection_snapshot } from "../src/api/locus/locus.authority-projection-snapshot.ts";
+import { decode_locus_live_projected_envelope_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT } from "../src/api/locus/locus.live-projection.ts";
 import { encode_authoritative_scoped_commit } from "../src/api/livemap/livemap.hosted.ts";
 import { acceptPackedDocument, preparePackedDocument } from "../src/api/livemap/closed/semantic-document.js";
 import { packOperation, packTerm } from "../src/api/livemap/closed/document-term.js";
@@ -360,7 +361,7 @@ test("nested progress after flat cuts preserves exactly the retained button life
         element.attrs.set("title", "changed");
       }
       replica.restoreHosted(snapshot(), replica.captureRestorationFence());
-      const current = button(), after = current.dom.must.el(), retained = change !== "replacement";
+      const current = button(), after = current.dom.must.el(), retained = change === "equal";
       after.dispatchEvent(new Event("click"));
       assert.deepEqual([done, t.realization?.status, !old.isDisposed, id === current.quid, el === after,
         !!manager.getAllForQuid(id), events], [true, "active", retained, retained, retained, retained, retained ? 1 : 2], change);
@@ -532,4 +533,62 @@ test("closed receivers distinguish unclaimed equal effects from complete same-pa
   assert.throws(() => preparePackedDocument(before, [["p", packOperation(move, undefined)], ["p", invalid]]));
   assert.deepEqual(before.root, root);
   assert.equal(before.ids.size, 0);
+});
+
+test("whole-root replay and an equal gap cut retire projected claims while preserving independent visitor Data", async () => {
+  for (const kind of ["root", "gap"] as const) {
+    const item = {label: "same"}, value = {rows: [item]};
+    const host = hsonLiveMap.create({ remote: {json: value} }), a = core(host);
+    const request = {libraries: ["remote"]};
+    const policy = make_locus_hosted_projection_policy(a.hostedRegistry(), a.hostedPosition().authority,
+      [{name: "remote", ownership: "shared"}], request, () => request);
+    const grant = await normalize_locus_effective_projection(policy, request);
+    const cut = () => capture_selected_authority_projection_snapshot(host, grant, true);
+    const initial = cut();
+    const locals = local_initializers({scratch: {json: {draft: {text: ""}}}});
+    const replicas = [open_test_projected_replica(initial, locals), open_test_projected_replica(initial, locals)];
+    try {
+      const visitors = replicas.map((replica, index) => {
+        const map = replica.map!, aggregate = core(map), remote = map.data.must("remote"), scratch = map.data.must("scratch");
+        const local = acquire_projected_identity(scratch, ["draft"]);
+        scratch.at(["draft", "text"]).set("visitor-" + index);
+        const claim = acquire_projected_identity(remote, ["rows", 0]);
+        return {replica, map, aggregate, claim, local, remote};
+      });
+      const {hosted} = publish_test_stage(host, stage => {
+        const remote = stage.data.must("remote");
+        if (kind === "root") remote.at([]).replace(value);
+        else remote.at(["rows", 0]).replace(item);
+      }, true);
+      const transfer = project_test_transition(hosted, grant);
+      assert.equal(transfer.kind, "commit");
+      const envelope = {...grant.authority, registryDigest: transfer.commit.registryDigest};
+      const commit = decode_locus_live_projected_envelope_internal(JSON.parse(JSON.stringify({
+        format: LOCUS_LIVE_PROJECTED_WIRE_FORMAT, ...envelope, commit: transfer.commit,
+      })), envelope);
+      for (const [index, visitor] of visitors.entries()) {
+        const {replica, aggregate, claim, local, remote} = visitor;
+        const useCut = kind === "gap" && index === 1;
+        assert.throws(() => useCut
+          ? restore_test_projected_cut(replica, {...cut(), projectionDigest: "0".repeat(64)})
+          : replica.replayHosted(commit, 1));
+        assert.equal(replica.clientProjection()!.revision, 0);
+        assert.equal(claim.active, true);
+        assert.equal(local.active, true);
+        const binding = aggregate.libraryBindings().find(({name}) => name === "scratch")!;
+        const prepared = aggregate.prepare([{target: aggregate.target(binding.identity, ["draft", "text"]), kind: "set", value: "stale"}]);
+        if (useCut) restore_test_projected_cut(replica, cut());
+        else replica.replayHosted(commit, 0);
+        assert.throws(() => aggregate.accept(prepared), /stale|changed/i);
+        assert.equal(replica.clientProjection()!.revision, 1);
+        assert.equal(claim.active, false);
+        assert.equal(local.active, true);
+        assert.deepEqual(local.snap(), {text: "visitor-" + index});
+        const current = acquire_projected_identity(remote, ["rows", 0]);
+        restore_test_projected_cut(replica, cut());
+        assert.equal(current.active, true, "an equivalent same-position cut leaves the flat claim live");
+        assert.equal(claim.active, false);
+      }
+    } finally { replicas.forEach(replica => replica.dispose()); }
+  }
 });

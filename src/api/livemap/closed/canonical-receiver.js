@@ -56,7 +56,7 @@ function admitCut(text, external, opening, metrics, continuing, options) {
   // registration lifetime. M4A proof for a fresh element cut is narrower.
   const sameGraph = samePresentation && !continuing.doc.scopes && !doc.scopes
     && !continuing.doc.subjects.length && !doc.subjects.length;
-  const eligible = continuing?.events.records.filter(record => /* browser-local:start */(!options.browserLocal || record.spec.kind !== "browser") && (/* browser-local:end */sameGraph || record.spec.subject.kind === "document"/* browser-local:start */)/* browser-local:end */);
+  const eligible = continuing?.revision === rev ? continuing.events.records.filter(record => /* browser-local:start */(!options.browserLocal || record.spec.kind !== "browser") && (/* browser-local:end */sameGraph || record.spec.subject.kind === "document"/* browser-local:start */)/* browser-local:end */) : undefined;
   const events = admitEventCut(specs, /* browser-local:start */options.browserLocal ? {...grant, browserLocal: options.browserLocal} : /* browser-local:end */grant, doc.root, generation, undefined, eligible);
   const firstCharge = grant.disclose ? verifyEvents(events, true, metrics) : 0;
   const first = commitment(doc, events, grant.document, metrics, encodeRoot);
@@ -157,7 +157,7 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
         consumed = true;
         check(installed === accepted, "obsolete synchronization context");
         installed = { ...accepted, current: successor };
-        return Object.freeze({base, successor, steps, assertCurrent() { at(successor); }});
+        return Object.freeze({base, successor, steps, /* browser-local:start */progress, /* browser-local:end */assertCurrent() { at(successor); }});
       }});
     }
   });

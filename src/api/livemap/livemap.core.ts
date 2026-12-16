@@ -74,7 +74,7 @@ import {
   type OrderedProjectedValue
 } from "../../core/ordered-projected-value.js";
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
-import type { HsonNode, JsonValue } from "../../core/types.js";
+import type { HsonNode, JsonValue, ReadonlyHsonNode } from "../../core/types.js";
 import { rewrite_interaction_subjects, validate_interaction_descriptor_ids, validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
 import { interaction_descriptors_from_root, merge_interaction_descriptors, partition_interaction_descriptors } from "../../internal/interaction-partitions.js";
 import { INTERACTION_RESERVED_LIBRARY_KEY, INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME } from "../../internal/interaction-storage.js";
@@ -548,7 +548,10 @@ function make_livemap_registry_engine(
     Map<LiveMapLibraryIdentity, LiveMapGraphCommit<LiveMapGraphOp>>
   >();
   // Entries exist only while an accepted commit awaits or delivers its publication.
-  const documentStateByAggregate = new Map<LiveMapAggregateCommit, ObservedDocuments>();
+  const documentStateByAggregate = new Map<LiveMapAggregateCommit, Readonly<{
+    documents: ObservedDocuments;
+    nativePredecessors?: ReadonlyMap<LiveMapLibraryIdentity, ReadonlyHsonNode>;
+  }>>();
   const aggregateByDocumentCommit = new WeakMap<LiveMapGraphCommit, LiveMapAggregateCommit>();
   let hostedRegistry: HostedRegistry | undefined;
   let hostedFence: HostedAuthorityFence | undefined;
@@ -2584,11 +2587,15 @@ function make_livemap_registry_engine(
         );
       }
     }
-    const resetsIdentityEpoch = operations.some((entry) => entry.target.domain === "application"
+    const replacesRoot = operations.some((entry) => entry.target.domain === "application"
       && "kind" in entry.operation && entry.operation.kind === "replace" && "path" in entry.operation && entry.operation.path.length === 0)
       || [...candidates.values()].some((candidate) => is_aggregate_document_candidate(candidate)
         && candidate.operations.some((operation) => operation.op === "replace-root")
         && !scopedCandidates?.has(candidate.library.identity));
+    // Hosted replay applies a qualified Library effect in the replica's own
+    // epoch. The other Libraries and the receiver's issued ledger still belong
+    // to this runtime after the displaced root's claims retire.
+    const resetsIdentityEpoch = replacesRoot && !hostedIncremental;
     if (resetsIdentityEpoch && libraryRegistry.size() !== 1) {
       throw new Error("Whole-root replacement cannot reset a map-global QUID epoch across multiple application Libraries.");
     }
@@ -2752,7 +2759,7 @@ function make_livemap_registry_engine(
             || events !== undefined && !ordered_projected_value_equal(
               ordered_projected_array(events.before), ordered_projected_array(events.after));
           const kind = typeof observer.receive !== "function" && !affectsDispatch ? "progress" : "update";
-          return [{ observer, affectsDispatch, publish: prepare_local_document_publication(identity, change,
+          return [{ identity, before: before.root, observer, affectsDispatch, publish: prepare_local_document_publication(identity, change,
             local_document_position(identity, predecessor), commit.rev, kind, kind === "progress" ? undefined : events,
             nextEvents, observer) }];
         });
@@ -2766,6 +2773,8 @@ function make_livemap_registry_engine(
             receiving.checkGrant, receiving.delivery, { composition: nextComposition, mapRevision: commit.rev });
         }
         const observedDocuments = capture_observed_documents(afterStates);
+        const nativePredecessors = !ordinaryHostedBuild && localPublications.length !== 0
+          ? new Map(localPublications.map(({ identity, before }) => [identity, before])) : undefined;
         // Observation preparation and the acceptance hook may reenter. Recheck
         // the exact authority and local claims before the first installed write.
         assertPreparationCurrent();
@@ -2821,7 +2830,7 @@ function make_livemap_registry_engine(
           if (affectsDispatch) observer.dispatchRevision = commit.rev;
         }
         if (receivingRevision !== undefined) clientComposition = nextComposition;
-        documentStateByAggregate.set(commit, observedDocuments);
+        documentStateByAggregate.set(commit, { documents: observedDocuments, nativePredecessors });
       },
       observeInstalled: !ordinaryHostedBuild && receivingComposition !== undefined ? undefined : publishInstalledPosition,
       notify: (acceptedCommit) => {
@@ -3219,6 +3228,8 @@ function make_livemap_registry_engine(
     if (snapshot.authority.logicalMapId !== composition.authority.logicalMapId) {
       throw new Error("Client projection snapshot authority is incompatible.");
     }
+    const crossesHistory = snapshot.revision !== composition.revision
+      || snapshot.authority.incarnationId !== composition.authority.incarnationId;
     const hosted = require_hosted_state();
     const systemState = interaction_state();
     const localStates = libraryRegistry.all().filter((state) => !composition.projected.has(state.identity));
@@ -3323,6 +3334,7 @@ function make_livemap_registry_engine(
         }
         const graphChanged = scopedCandidate !== undefined || previous?.documentScopes !== undefined
           || previous === undefined || !canonical_graph_equal(previous.root, prepared.root)
+          || crossesHistory && (entry.mode === "document" || (previous.projectedOverlay?.size ?? 0) > 0)
           || own_document_quads(encoded) !== undefined || (previous.documentQuads?.byName.size ?? 0) > 0;
         const addressState = scopedCandidate !== undefined
           ? { documentOverlay: scopedCandidate.overlay, documentQuads: scoped_aliases(scopedCandidate), stylesheet: scopedCandidate.stylesheet }
@@ -3833,16 +3845,18 @@ function make_livemap_registry_engine(
       if (previous.quidAtPath(path) !== undefined) throw new Error("Local document identity target is already claimed.");
       const next = register_livemap_document_identity_at_path(previous, quid, path).overlay;
       const amendments: Array<readonly [ObservedDocuments, NonNullable<ReturnType<LiveMapAggregateRestore["documentState"]>>]> = [];
-      const observed = participant?.documentRevision?.();
-      if (observed !== undefined && observed !== mapRevision) {
-        // The native participant receives this local claim synchronously. Carry
-        // it through any outstanding commits where its exact path still holds.
-        let position = observed;
-        let lastRoot: HsonNode | undefined;
-        for (const [commit, documents] of documentStateByAggregate) {
-          if (commit.rev <= observed) continue;
+      const observed = participant?.documentPosition;
+      if (observed !== undefined) {
+        // A settled unrelated commit may have advanced the map without touching
+        // the mount. Start from the exact realized root, then require every
+        // pending transition to link that root and the next revision.
+        let position: number | undefined;
+        let lastRoot = observed.root;
+        for (const [commit, { documents, nativePredecessors }] of documentStateByAggregate) {
+          if (commit.rev <= observed.revision) continue;
           const state = documents.get(libraryIdentity);
-          if (commit.prevRev !== position || state === undefined) break;
+          if (state === undefined || (position !== undefined && commit.prevRev !== position)
+            || (nativePredecessors?.get(libraryIdentity) ?? state.root) !== lastRoot) break;
           for (const operation of documentCommitByAggregate.get(commit)?.get(libraryIdentity)?.ops ?? []) {
             const effect = document_path_effect_for_graph_operation(operation);
             if (effect !== undefined && transform_document_path(path, effect).kind !== "unchanged") {
@@ -3854,7 +3868,7 @@ function make_livemap_registry_engine(
           position = commit.rev;
           lastRoot = state.root;
         }
-        if (position !== mapRevision || lastRoot !== library.root) {
+        if ((position ?? observed.revision) !== mapRevision || lastRoot !== library.root) {
           throw new Error("Local Document identity requires current subject correspondence.");
         }
       }
@@ -4255,7 +4269,7 @@ function make_livemap_registry_engine(
             systemState.root = nextSystemRoot;
           }
           mapRevision = commit.rev;
-          documentStateByAggregate.set(commit, capture_observed_documents());
+          documentStateByAggregate.set(commit, { documents: capture_observed_documents() });
         },
         notify: (acceptedCommit) => {
           publicationQueued = true;
@@ -5439,7 +5453,7 @@ function make_livemap_registry_engine(
       commitDocumentOperation: (library, operation) => transitionController.runUnmanaged(
         () => commit_document_operation(library, operation)),
       documentCommitFor: (library, commit) => documentCommitByAggregate.get(commit)?.get(library),
-      documentStateFor: (library, commit) => documentStateByAggregate.get(commit)?.get(library),
+      documentStateFor: (library, commit) => documentStateByAggregate.get(commit)?.documents.get(library),
       aggregateCommitForDocument: (commit) => aggregateByDocumentCommit.get(commit),
       observe: (listener, library) => subscribe(aggregateObservers, commit => {
         if (library === undefined || libraryRegistry.get(library) !== undefined) listener(commit);
