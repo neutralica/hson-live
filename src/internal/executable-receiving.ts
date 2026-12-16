@@ -12,11 +12,11 @@ export type ExecutableDestination = Readonly<{ library: string; key: string }>;
 type Binding = Readonly<{ read(): OrderedProjectedValue | undefined; producers: readonly ExecutableDestination[] }>;
 export type ExecutableReceivingSite = Readonly<ExecutableDestination & { application: ExecutableApplication }>;
 type Owner = Readonly<{
-  resolve(read: ExecutableRead): Binding;
+  resolve(read: ExecutableRead, site: ExecutableReceivingSite): Binding;
   /** An admitted owner validates the complete candidate, then calls installed before notifying observers. */
   publish(site: ExecutableReceivingSite, value: OrderedProjectedValue, assertCurrent: () => void, installed: () => void): void;
   /** Withdraw all result visibility and choose independently authorized fallback material. */
-  withdraw(sites: readonly ExecutableDestination[]): void;
+  withdraw?(sites: readonly ExecutableDestination[]): void;
   report(site: ExecutableDestination, cause: unknown): void;
 }>;
 type Attempt = {
@@ -48,7 +48,7 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
     const definition = resolve(site.application.key, site);
     if (definition === undefined) throw new TypeError(`Unlinked executable ${site.application.key}.`);
     qualify_executable_application(site.application, definition.signature);
-    const reads = new Map(executable_application_reads(site.application).map(read => [read, owner.resolve(read)]));
+    const reads = new Map(executable_application_reads(site.application).map(read => [read, owner.resolve(read, site)]));
     lanes.set(address, {site, definition, reads, prerequisites: new Set(), generation: 0, accepted: -1, demand: false});
   }
   for (const lane of lanes.values()) for (const {producers} of lane.reads.values()) {
@@ -149,8 +149,32 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
     };
     invoke(lane.definition, args, attempt);
   }
+  function retire(lane: Lane) {
+    const attempt = lane.attempt;
+    invalidate(lane);
+    if (attempt !== undefined) attempt.finish = undefined;
+    lanes.delete(key(lane.site));
+  }
+
   return {
     refresh,
+    dependentSites(select: (site: ExecutableReceivingSite) => boolean) {
+      const affected = new Set<Lane>();
+      for (const lane of order) {
+        if (select(lane.site) || [...lane.prerequisites].some(source => affected.has(source))) affected.add(lane);
+      }
+      return [...affected].map(lane => lane.site);
+    },
+    retire(sites: readonly ExecutableReceivingSite[]) {
+      if (!active || !sites.length) return;
+      const selection = new Set(sites);
+      for (let index = order.length - 1; index >= 0; index -= 1) {
+        const lane = order[index]!;
+        if (!selection.has(lane.site)) continue;
+        retire(lane);
+        order.splice(index, 1);
+      }
+    },
     current(site: ExecutableDestination) {
       const lane = lanes.get(key(site));
       return active && lane !== undefined && lane.accepted === lane.generation;
@@ -158,15 +182,9 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
     dispose(withdraw = true) {
       if (!active) return;
       active = false;
-      for (const lane of lanes.values()) {
-        const attempt = lane.attempt;
-        if (attempt === undefined) continue;
-        invalidate(lane);
-        attempt.finish = undefined;
-      }
+      for (const lane of order) retire(lane);
       order.length = 0;
-      lanes.clear();
-      if (withdraw) owner.withdraw(sites);
+      if (withdraw) owner.withdraw?.(sites);
     },
   };
 }

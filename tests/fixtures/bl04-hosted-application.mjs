@@ -32,7 +32,7 @@ export const documentSource = Hson.document`<html <head <title "Executable publi
   />
 />`;
 export const seed = {
-  operand: JSON.stringify({optional: "Available"}, null, 2),
+  operand: JSON.stringify({optional: "Available", fallback: "Fallback"}, null, 2),
   fallback: "Fallback",
   footer: "Initial footer",
   optional: "Available",

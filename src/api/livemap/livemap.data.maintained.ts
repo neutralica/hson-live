@@ -5,7 +5,7 @@ import { informational_document_event } from "../../internal/document-occurrence
 import { clone_live_root, keys_live_path, project_bounded_data_path } from "./livemap.editor.js";
 import { plan_write_ops, type LiveMapCoreWriteOp } from "./livemap.data-planner.js";
 import { establish_authored_queries, evaluate_queries, maintained_value_reader, prepare_query_evaluation,
-  type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults } from "./livemap.queries.js";
+  type AuthoredQueryMember, type QueryChange, type QueryRestoreEvidence, type QueryResults, type WithdrawalDependencies } from "./livemap.queries.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
 import type { OccurrenceDefinition } from "./livemap.data.occurrence.js";
 
@@ -22,6 +22,7 @@ type BoundField = Readonly<{
   key: string;
   reference: AuthoredReference;
   members?: readonly string[];
+  sourceRetired?: true;
 }>;
 export type MaintainedDataPlan = Readonly<{
   fields: readonly BoundField[];
@@ -79,21 +80,26 @@ export function bind_maintained_data(definitions: readonly MaintainedDataDefinit
 }
 
 export function surviving_maintained_data(plan: MaintainedDataPlan | undefined,
-  includes: (identity: LiveMapLibraryIdentity) => boolean): MaintainedDataPlan | undefined {
+  includes: (identity: LiveMapLibraryIdentity) => boolean,
+  retiringQueries?: ReadonlySet<string>): MaintainedDataPlan | undefined {
   if (plan === undefined) return undefined;
-  const retained = plan.fields.filter(field => includes(field.receiver));
-  return retained.length === plan.fields.length ? plan : retained.length === 0 ? undefined : index_fields(retained);
+  const retained = plan.fields.filter(field => includes(field.receiver)).map(field =>
+    !field.sourceRetired && field.source.kind === "query" && retiringQueries?.has(field.source.name)
+      ? { ...field, sourceRetired: true as const } : field);
+  return retained.length === 0 ? undefined
+    : retained.length === plan.fields.length && retained.every((field, index) => field === plan.fields[index]) ? plan : index_fields(retained);
 }
 
-type ApplyField = (identity: LiveMapLibraryIdentity, key: string, value: OrderedProjectedValue,
+type ApplyField = (identity: LiveMapLibraryIdentity, key: string, value: OrderedProjectedValue | undefined,
   field: string, before?: string) => void;
 
 /** Walk the candidate's required paths. Data fields and pure Query results each
  * complete once. Whole object reads depend on every maintained member. */
 export function evaluate_maintained_values(plan: MaintainedDataPlan | undefined, installed: QueryResults,
   rootFor: (identity: LiveMapLibraryIdentity) => HsonNode | undefined, changed: ApplyField,
-  changes: readonly QueryChange[] = [], expected?: QueryRestoreEvidence): QueryResults {
-  if (plan === undefined) return evaluate_queries(installed, rootFor, changes, expected);
+  changes: readonly QueryChange[] = [], expected?: QueryRestoreEvidence,
+  withdrawal?: WithdrawalDependencies & { affect(identity: LiveMapLibraryIdentity, key: string, absent: boolean): void }): QueryResults {
+  if (plan === undefined) return evaluate_queries(installed, rootFor, changes, expected, withdrawal);
   function budget() {
     let remaining = MAX_PROJECTION_WORK;
     return (work: number) => {
@@ -118,7 +124,7 @@ export function evaluate_maintained_values(plan: MaintainedDataPlan | undefined,
     }
     return rootFor(identity);
   };
-  const queries = prepare_query_evaluation(installed, read_data, changes);
+  const queries = prepare_query_evaluation(installed, read_data, changes, withdrawal);
 
   function visit(field: BoundField): void {
     if (complete.has(field)) return;
@@ -126,20 +132,29 @@ export function evaluate_maintained_values(plan: MaintainedDataPlan | undefined,
     if (visiting.has(field)) throw new Error(`Maintained Data dependency cycle at ${label}.`);
     visiting.add(field);
     const path = field.reference.path;
-    const source = field.source.kind === "query" ? queries.root(field.source.name)
+    const source = field.sourceRetired ? undefined : field.source.kind === "query" ? queries.root(field.source.name)
       : read_data(field.source.identity, path);
     const destination = rootFor(field.receiver);
-    if (source === undefined) {
-      if (field.source.kind === "query") throw new Error(`Maintained Data ${label} requires its original Query ${field.source.name}.`);
-      throw new Error(`Maintained Data ${label} requires its original source and receiver Libraries.`);
-    }
+    const affected = field.sourceRetired || withdrawal?.data(field.receiver, [field.key]) === true
+      || (field.source.kind === "query"
+        ? withdrawal?.queries.has(field.source.name) === true
+        : withdrawal?.data(field.source.identity, path) === true);
     if (destination === undefined) throw new Error(`Maintained Data ${label} requires its original receiver Library.`);
     let value: OrderedProjectedValue | undefined;
-    try { value = project_bounded_data_path(source, path, chargeSource); }
-    catch (cause) { throw new Error(`Maintained Data ${label} could not read its required source path.`, { cause }); }
-    if (value === undefined) throw new Error(`Maintained Data ${label} could not resolve its required source path.`);
+    try {
+      if (source === undefined) {
+        if (field.source.kind === "query") throw new Error(`Maintained Data ${label} requires its original Query ${field.source.name}.`);
+        throw new Error(`Maintained Data ${label} requires its original source and receiver Libraries.`);
+      }
+      try { value = project_bounded_data_path(source, path, chargeSource); }
+      catch (cause) { throw new Error(`Maintained Data ${label} could not read its required source path.`, { cause }); }
+      if (value === undefined) throw new Error(`Maintained Data ${label} could not resolve its required source path.`);
+    } catch (cause) {
+      if (!affected) throw cause;
+    }
+    if (affected) withdrawal?.affect(field.receiver, field.key, value === undefined);
     const before = project_bounded_data_path(destination, [field.key], chargeDestinationPath, chargeDestinationValue);
-    if (before === undefined || !ordered_projected_value_equal(before, value)) {
+    if (value === undefined ? before !== undefined : before === undefined || !ordered_projected_value_equal(before, value)) {
       const members = field.members;
       let anchor: string | undefined;
       if (before === undefined && members !== undefined) {
@@ -199,7 +214,7 @@ export function realize_maintained_definitions<T extends OccurrenceDefinition & 
   const results = evaluate_maintained_values(plan, installed, readRoot, (identity, key, value, _label, before) => {
     let root = changed.get(identity);
     if (root === undefined) changed.set(identity, root = clone_live_root(roots.get(identity)!));
-    plan_write_ops(root, [{ kind: "set", path: [key], value, before }]);
+    plan_write_ops(root, [value === undefined ? { kind: "delete", path: [key] } : { kind: "set", path: [key], value, before }]);
   }, establish_authored_queries(members, resolve));
   return {
     definitions: definitions.map(definition => {

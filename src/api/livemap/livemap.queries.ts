@@ -39,11 +39,18 @@ export type QueryChange = Readonly<{ kind: "establish"; name: string; plan: Quer
 type QueryResult = Readonly<{
   lifetime: object;
   plan: QueryPlan;
-  root: HsonNode;
-  value: HsonDataValue;
+  retiredSources?: ReadonlySet<string>;
+  root?: HsonNode;
+  value?: HsonDataValue;
 }>;
 
 export type QueryResults = ReadonlyMap<string, QueryResult>;
+export type WithdrawalDependencies = Readonly<{
+  data(identity: LiveMapLibraryIdentity, path: LivePath): boolean;
+  queries: Set<string>;
+  retiringQueries?: ReadonlySet<string>;
+}>;
+
 export type QueryRestoreEvidence = ReadonlyMap<string, HsonDataValue>;
 export type AuthoredQueryMember = Readonly<{ name: string; declaration: AuthoredQuery }>;
 
@@ -180,9 +187,10 @@ export function evaluate_queries(
   dataRoot: (identity: LiveMapLibraryIdentity) => HsonNode | undefined,
   changes: readonly QueryChange[] = [],
   expected?: QueryRestoreEvidence,
+  withdrawal?: WithdrawalDependencies,
 ): QueryResults {
   if (installed.size === 0 && changes.length === 0 && expected === undefined) return installed;
-  return prepare_query_evaluation(installed, dataRoot, changes).complete(expected);
+  return prepare_query_evaluation(installed, dataRoot, changes, withdrawal).complete(expected);
 }
 
 /** Resolve pure Query results once against the candidate presented by the caller. */
@@ -190,12 +198,13 @@ export function prepare_query_evaluation(
   installed: QueryResults,
   dataRoot: (identity: LiveMapLibraryIdentity, path: QueryPath) => HsonNode | undefined,
   changes: readonly QueryChange[],
+  withdrawal?: WithdrawalDependencies,
 ) {
   const count = changes.length;
   if (!Number.isSafeInteger(count) || count < 0 || count > QUERY_MAX_MEMBERS) {
     throw new Error("Query change count exceeds the limit.");
   }
-  const pending = new Map<string, Readonly<{ lifetime: object; plan: QueryPlan }>>(installed);
+  const pending = new Map<string, QueryResult>(installed);
   const touched = new Set<string>();
   for (let index = 0; index < count; index += 1) {
     const change = changes[index]!;
@@ -219,7 +228,9 @@ export function prepare_query_evaluation(
   const names = [...pending.keys()];
   for (const name of names) {
     for (const reference of query_sources(pending.get(name)!.plan)) {
-      if (reference.kind === "query" && !pending.has(reference.name)) {
+      if (reference.kind === "query" && !pending.has(reference.name)
+        && !pending.get(name)!.retiredSources?.has(reference.name)
+        && (touched.has(name) || withdrawal?.retiringQueries?.has(reference.name) !== true)) {
         throw new Error(`Query ${name} requires missing Query ${reference.name}.`);
       }
     }
@@ -239,9 +250,26 @@ export function prepare_query_evaluation(
     if (definition === undefined) return undefined;
     if (visiting.has(name)) throw new Error(`Query dependency cycle involving ${name}.`);
     visiting.add(name);
+    const prior = installed.get(name);
+    const wasUnavailable = prior !== undefined && prior.root === undefined;
+    let affected = false;
+    let lost = definition.retiredSources;
+    if (!touched.has(name) && withdrawal?.retiringQueries !== undefined) {
+      for (const reference of query_sources(definition.plan)) {
+        if (reference.kind === "query" && withdrawal.retiringQueries.has(reference.name) && !lost?.has(reference.name)) {
+          lost = new Set([...lost ?? [], reference.name]);
+        }
+      }
+    }
     const read = (reference: QueryReference, suffix: LivePath = []): OrderedProjectedValue => {
       const path = [...reference.path, ...suffix];
+      if (reference.kind === "query" && lost?.has(reference.name)) {
+        affected = true;
+        throw new Error(`Query ${name} source ${reference.name} retired.`);
+      }
       const root = reference.kind === "data" ? dataRoot(reference.library, path) : result(reference.name)?.root;
+      affected ||= reference.kind === "data" ? withdrawal?.data(reference.library, path) === true
+        : withdrawal?.queries.has(reference.name) === true || pending.has(reference.name) && root === undefined;
       let value: OrderedProjectedValue | undefined;
       try {
         value = root === undefined ? undefined : project_bounded_data_path(root, path, charge);
@@ -252,24 +280,33 @@ export function prepare_query_evaluation(
       if (value === undefined) throw new Error(`Query ${name} could not resolve its required source or path.`);
       return value;
     };
-    const plan = definition.plan;
-    let value: OrderedProjectedValue;
-    if (plan.kind === "index") {
-      const index = read(plan.index);
-      if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || Object.is(index, -0)) {
-        throw new Error(`Query ${name} requires a valid array index.`);
+    try {
+      const plan = definition.plan;
+      let value: OrderedProjectedValue;
+      if (plan.kind === "index") {
+        const index = read(plan.index);
+        if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || Object.is(index, -0)) {
+          throw new Error(`Query ${name} requires a valid array index.`);
+        }
+        value = read(plan.array, [index]);
+      } else value = plan.kind === "declaration" ? evaluate_declaration(plan, name, read, charge) : read(plan.source);
+      if (prior?.value !== undefined && ordered_projected_value_equal(hson_data_value(prior.value), value)) {
+        evaluated.set(name, prior);
+      } else {
+        const root = projected_value_to_hson_root(value);
+        qualify_livemap_data(root, "Query result");
+        evaluated.set(name, Object.freeze({ lifetime: definition.lifetime, plan, root, value: hson_data_from_value(value) }));
       }
-      value = read(plan.array, [index]);
-    } else value = plan.kind === "declaration" ? evaluate_declaration(plan, name, read, charge) : read(plan.source);
-    const prior = installed.get(name);
-    if (prior !== undefined && ordered_projected_value_equal(hson_data_value(prior.value), value)) {
-      evaluated.set(name, prior);
-    } else {
-      const root = projected_value_to_hson_root(value);
-      qualify_livemap_data(root, "Query result");
-      evaluated.set(name, Object.freeze({ ...definition, root, value: hson_data_from_value(value) }));
+    } catch (cause) {
+      if (touched.has(name) || !wasUnavailable && !affected) throw cause;
+      affected = true;
+      evaluated.set(name, wasUnavailable && lost === prior.retiredSources ? prior : Object.freeze({
+        lifetime: definition.lifetime, plan: definition.plan, ...(lost === undefined ? {} : { retiredSources: lost }),
+      }));
+    } finally {
+      visiting.delete(name);
     }
-    visiting.delete(name);
+    if (affected) withdrawal?.queries.add(name);
     return evaluated.get(name);
   }
   return {
@@ -278,7 +315,7 @@ export function prepare_query_evaluation(
       for (const name of names) result(name);
       for (const [name, value] of expected ?? []) {
         const selected = evaluated.get(name);
-        if (selected === undefined || !ordered_projected_value_equal(hson_data_value(selected.value), hson_data_value(value))) {
+        if (selected?.value === undefined || !ordered_projected_value_equal(hson_data_value(selected.value), hson_data_value(value))) {
           throw new Error(`Saved Query result ${name} disagrees with its configured dependencies.`);
         }
       }
@@ -290,7 +327,8 @@ export function prepare_query_evaluation(
 /** A transparent projection can borrow its source coordinate for the current
  * turn. A reused result value is insufficient evidence for a selected member. */
 export function transparent_query_source(results: QueryResults, name: string): Extract<QueryReference, { kind: "data" }> | undefined {
-  const plan = results.get(name)?.plan;
+  const selected = results.get(name);
+  const plan = selected?.root === undefined ? undefined : selected.plan;
   let reference: QueryReference | undefined;
   if (plan?.kind === "reference") reference = plan.source;
   if (plan?.kind === "declaration" && plan.result.kind === "value") {
@@ -311,12 +349,15 @@ export function transparent_query_source(results: QueryResults, name: string): E
 }
 
 /** Private read scope over one complete canonical candidate. */
-export function maintained_value_reader(results: QueryResults, data: (name: string) => HsonNode | undefined) {
+export function maintained_value_reader(results: QueryResults, data: (name: string) => HsonNode | undefined,
+  withheld?: (reference: AuthoredReference) => boolean) {
   let remaining = MAX_QUERY_MATERIAL;
   return (reference: AuthoredReference): OrderedProjectedValue | undefined => {
-    const root = reference.member === undefined ? data(reference.library)
-      : results.get(`${reference.library}/${reference.member}`)?.root;
+    const query = reference.member === undefined ? undefined : results.get(`${reference.library}/${reference.member}`);
+    if (query !== undefined && query.root === undefined) return undefined;
+    const root = reference.member === undefined ? data(reference.library) : query?.root;
     if (root === undefined) {
+      if (withheld?.(reference)) return undefined;
       throw new Error(`Unknown maintained reference root ${JSON.stringify(reference.member === undefined
         ? reference.library : `${reference.library}/${reference.member}`)}.`);
     }

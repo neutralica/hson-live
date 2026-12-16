@@ -25,13 +25,20 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
   // Only the opt-in qualification asset exposes the instrumentation.
   const status = globalThis.__p14 = { phase: "starting", acceptedRev: null, realizedRev: null, settlements: [], errors: [], metrics: m };
 /* browser-local:start */  if (provision !== undefined) Object.defineProperty(status, "metrics", {get: () => ({...m})});
-/* browser-local:end */  const report = cause => { status.errors.push(String(cause?.cause?.message ?? cause?.message ?? cause)); if (status.errors.length > 12) status.errors.shift(); };
+/* browser-local:end */  const report = cause => {
+    try {
+      status.errors.push(String(cause?.cause?.message ?? cause?.message ?? cause));
+      if (status.errors.length > 12) status.errors.shift();
+    } catch { /* Diagnostics cannot interrupt withdrawal. */ }
+  };
   const native = nativeOwner(document, m);
   const visibility = document_concealment(document.documentElement);
   const settling = new Set();
   let cfg, transport, endpoint, owner, grant, position, cutSessionBinding, openingController, subscription, retry, timer, recoveryDeadline;
   let generation = 0, attempts = 0, failedNative = false, suspended = false, disposed = false, attached = false;
   let installing = false, deferredRelease;
+/* browser-local:start */  let deferredRestore;
+/* browser-local:end */
   let nativeRecoveryAttempted = false, reattachedDuringFailure = false;
   let grantInvalidated = false;
 
@@ -108,12 +115,21 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     subscription?.cancel();
     subscription = undefined;
   }
-  function release(phase, retry = true) {
+  function release(phase, retry = true/* browser-local:start */, authority, inverse/* browser-local:end */) {
     let failed = false;
     const attempt = operation => {
       try { operation(); } catch (cause) { failed = true; report(cause); }
     };
-    if (phase === "withdrawn") {
+/* browser-local:start */    if (authority !== undefined && phase !== "withdrawn") {
+      // Terminal disposal leaves only independently admitted authority at
+      // this mount. No visitor result or Event listener participates.
+      attempt(() => {
+        native.install(authority, inverse, () => check(disposed, "Obsolete disposal"), failedNative);
+        native.reveal(visibility.reveal, () => check(disposed, "Obsolete disposal"));
+      });
+      if (failed) phase = "withdrawn";
+    }
+/* browser-local:end */    if (phase === "withdrawn") {
       attempt(() => native.conceal(visibility.conceal));
       attempt(() => native.withdraw(visibility.reveal));
       status.realizedRev = null;
@@ -123,12 +139,6 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
       queueMicrotask(() => release(phase, false));
       return;
     }
-/* browser-local:start */    local?.release();
-    local = undefined;
-    realizedAuthority = undefined;
-    realizedProjection = [];
-/* browser-local:end */    owner?.withdraw();
-    owner = undefined;
     native.release();
     gauge();
   }
@@ -137,22 +147,36 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     if (phase === "failed" && grantInvalidated) phase = "withdrawn";
     disposed = true;
     status.phase = phase;
-    closeFeed();
+/* browser-local:start */    const authority = local?.retainsDerivedDisplay ? owner?.read() : undefined;
+    const inverse = authority === undefined || authority !== realizedAuthority || failedNative ? undefined
+      : realizedProjection.map(step => ({mapPath: path => step.mapPath(path, true)})).reverse();
+    local?.release();
+    local = undefined;
+    localReady = sessionReady = false;
+    realizedAuthority = undefined;
+    realizedProjection = [];
+/* browser-local:end */    owner?.withdraw();
+    owner = undefined;
+    const cleanup = operation => { try { operation(); } catch (cause) { report(cause); } };
+    cleanup(closeFeed);
     clearInterval(timer);
-    window.removeEventListener("pagehide", hide);
-    window.removeEventListener("pageshow", show);
-    if (installing) deferredRelease = phase;
-    else release(phase);
-    if (attached) void endpoint.session.goodbye().catch(() => {}).finally(disposeTransport);
-    else disposeTransport();
+    cleanup(() => window.removeEventListener("pagehide", hide));
+    cleanup(() => window.removeEventListener("pageshow", show));
+    if (installing) deferredRelease = () => release(phase, true/* browser-local:start */, authority, inverse/* browser-local:end */);
+    else release(phase, true/* browser-local:start */, authority, inverse/* browser-local:end */);
+    if (attached) {
+      try { void endpoint.session.goodbye().catch(() => {}).finally(disposeTransport); }
+      catch (cause) { report(cause); disposeTransport(); }
+    } else disposeTransport();
     settling.clear();
   }
   function disposeTransport() {
-    endpoint?.dispose();
-    transport?.dispose();
+    try { endpoint?.dispose(); } catch (cause) { report(cause); }
+    try { transport?.dispose(); } catch (cause) { report(cause); }
   }
   function hide(event) {
     if (!event.persisted) { stop("disposed"); return; }
+    if (suspended || disposed) return;
     suspended = true;
     status.phase = "suspended";
     closeFeed();
@@ -170,7 +194,12 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 
 /* browser-local:start */  function restoreAuthority(grantChanged = false) {
     const authority = owner?.read();
-    if (local === undefined || installing || authority === undefined) return;
+    if (local === undefined || authority === undefined) return;
+    if (installing) {
+      if (grantChanged) local.revoke("grant");
+      deferredRestore = grantChanged ? "grant" : deferredRestore ?? "connection";
+      return;
+    }
     localReady = false;
     if (grantChanged) local.revoke("grant");
     try { present(authority, authority === realizedAuthority ? [] : undefined, generation,
@@ -224,11 +253,16 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     } finally {
       installing = false;
       if (deferredRelease !== undefined) {
-        const phase = deferredRelease;
+        const finish = deferredRelease;
         deferredRelease = undefined;
-        release(phase);
+        finish();
       }
-      gauge();
+/* browser-local:start */      if (deferredRestore !== undefined) {
+        const reason = deferredRestore;
+        deferredRestore = undefined;
+        if (!disposed && (suspended || reason === "grant")) restoreAuthority(reason === "grant");
+      }
+/* browser-local:end */      gauge();
     }
   }
 

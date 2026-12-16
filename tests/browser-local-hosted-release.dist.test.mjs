@@ -825,7 +825,7 @@ await test("BL04 executable returns, maintained attempts and producers use econo
         downstream: "<hson:query num:value=?{visitor «downstream»} ^{value}>",
       }},
       fallbacks: {
-        "presentation/title": "?{fallback}",
+        "presentation/title": "?{source «fallback»}",
         "presentation/seedOptional": "?{source «optional»}",
       },
       uses: [
@@ -901,7 +901,11 @@ await test("BL04 executable returns, maintained attempts and producers use econo
     const url = host.httpUrl;
 
     async function change(values) {
-      if (values.operand !== undefined) values = {...values, operand: JSON.stringify(JSON.parse(values.operand), null, 2)};
+      if (values.operand !== undefined) {
+        const operand = JSON.parse(values.operand);
+        if (!values.invalidFallback) operand.fallback = "Fallback";
+        values = {...values, operand: JSON.stringify(operand, null, 2)};
+      }
       const response = await fetch(url + "/change", {method: "POST", body: JSON.stringify(values)});
       assert.equal(response.status, 200);
       return (await response.json()).rev;
@@ -1077,6 +1081,32 @@ await test("BL04 executable returns, maintained attempts and producers use econo
         assert.deepEqual(await a.evaluate(labels), ["Fallback", "Fallback", "Available"]);
         assert.deepEqual(await a.evaluate(`(visualViewport.dispatchEvent(new Event("resize")), bl04Viewport)`),
           {width: await a.evaluate("visualViewport.width"), title: "Fallback"});
+        // Only A relinquishes its live result. The now-absent fallback is
+        // withheld for A while B keeps its independently accepted result.
+        const finalRevision = await change({operand: '{"selected":"Final"}'});
+        for (const browser of browsers) {
+          await readyAt(browser, finalRevision);
+          await browser.evaluate('if (bl04Attempts.at(-1)?.selected !== "Final") void bl04Attempts.at(-1)?.finish()');
+          await browser.until('bl04Attempts.at(-1).selected === "Final"', "final visitor attempt");
+          const index = await browser.evaluate(`${runs} - 1`);
+          await browser.evaluate(complete(index, browser === a ? "A private result" : "B private result"));
+          await browser.until(`${labels}[0] === ${JSON.stringify(browser === a ? "A private result" : "B private result")}`,
+            "final visitor result");
+        }
+        revision = await change({operand: '{"selected":"Final"}', invalidFallback: true});
+        for (const browser of browsers) await readyAt(browser, revision);
+        await a.evaluate('void (globalThis.withdrawalFooter = document.getElementById("footer"))');
+        await a.evaluate(lifecycle("pagehide", true));
+        assert.deepEqual(await a.evaluate(labels), ["", "", null]);
+        assert.deepEqual(await b.evaluate(labels), ["B private result", "B private result", "B private result"]);
+        assert.equal(await a.evaluate('withdrawalFooter === document.getElementById("footer")'), true);
+        const finalIndex = await a.evaluate(`${runs} - 1`);
+        await a.evaluate(complete(finalIndex, "obsolete after pagehide"));
+        await a.evaluate(lifecycle("pageshow", true));
+        await a.until('__p14.phase === "ready" && bl04Attempts.length > ' + (finalIndex + 1), "reconnection starts fresh work");
+        assert.deepEqual(await a.evaluate(labels), ["", "", null]);
+        await a.evaluate(complete(finalIndex + 1, "A private result"));
+        await a.until(`${labels}[0] === "A private result"`, "equal-value result reauthorized");
         evidenceByMode.current = {burst, broadFenceInvalidations: speculativeBroadInvalidations.filter(Boolean).length,
           selectiveFalseInvalidations: 0, network: [currentNet(), otherNet()], metrics: await a.evaluate("__p14.metrics")};
       });
@@ -1168,6 +1198,7 @@ await test("BL04 executable returns, maintained attempts and producers use econo
       const beforeDispose = await a.command("Runtime.getHeapUsage");
       await a.evaluate(lifecycle("pagehide", false));
       await a.until('__p14.phase === "disposed" && __p14.metrics.admittedPeers === 0 && __p14.metrics.registeredEvents === 0', "disposed executable receiver");
+      assert.ok(!(await a.evaluate(labels)).includes("Native fault snapshot"));
       const disposedRevision = await a.evaluate(localRevision);
       await a.evaluate(invokePublisher(3, 2, '"Post-disposal proposal"'));
       assert.equal(await a.evaluate(localRevision), disposedRevision);

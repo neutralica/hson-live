@@ -94,6 +94,7 @@ export type LiveMapTransitionController = Readonly<{
   /** @internal */
   discardAuthority: (transition: PreparedLiveMapAuthorityTransition) => void;
   invalidate: () => void;
+  fenceWithdrawal: () => void;
   assertPublicMutationAllowed: () => void;
   /** Fence direct writes while one synchronous public batch describes commands. */
   withPublicBatch: <T>(callback: () => T) => T;
@@ -311,6 +312,12 @@ export function make_livemap_transition_controller(
       if (reserved !== undefined) throw new LiveMapTransitionError(
         "LIVEMAP_MANAGED_MUTATION_REJECTED", "LiveMap authority has a pending installation reservation.",
       );
+      generation += 1;
+    },
+    fenceWithdrawal(): void {
+      // A prepared or reserved candidate cannot extend a publication right
+      // beyond its lifetime, even while an application batch is open.
+      reserved = undefined;
       generation += 1;
     },
     assertPublicMutationAllowed,

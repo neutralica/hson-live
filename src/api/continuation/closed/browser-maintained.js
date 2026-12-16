@@ -67,7 +67,7 @@ export function browserMaintained(program, metrics, selections) {
       for (const use of uses) {
         const [site, , reference, optional] = use;
         if (retired.has(site)) {
-          if (optional) continue;
+          if (optional || authoritative) continue;
           throw new Error("Required browser-local Part occurrence retired.");
         }
         const {previous, replacement, name, unavailable, invalid} = maintainedPresentation(prior.doc.root, use, sample.presentation);
@@ -146,7 +146,9 @@ export function browserMaintained(program, metrics, selections) {
     present(state, fallbackOnly, observe) {
       let {sample, operands} = evaluate(state, fallbackOnly ? undefined : data);
       if (!fallbackOnly && observe?.(sample, selectionLifetime) && data !== undefined) {
-        data = undefined;
+        // Drop the accepted local sample before computing a replacement. The
+        // predecessor may contain both unavailable values and reusable proofs.
+        data = display = undefined;
         sample = measured("localQueryMs", () => evaluator.evaluate(operands, undefined));
       }
       const next = compose(state, sample, true);

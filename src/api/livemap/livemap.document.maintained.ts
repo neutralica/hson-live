@@ -178,8 +178,8 @@ export function track_maintained_document_text(recipes: readonly MaintainedDocum
 }
 
 export function prepare_maintained_text_operation(recipe: MaintainedDocumentText, root: HsonNode,
-  read: ReadMaintainedValue): LiveMapGraphOp | undefined {
-  const value = recipe.render(read);
+  read: ReadMaintainedValue, replacement?: string): LiveMapGraphOp | undefined {
+  const value = replacement ?? recipe.render(read);
   if (value === document_text_value(root, recipe.path)) return undefined;
   return { domain: "graph", op: "replace-content",
     target: { kind: "path", path: validate_document_path(recipe.path.slice(0, -1)) },

@@ -33,8 +33,7 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
   dataIdentity: (name: string) => LiveMapLibraryIdentity | undefined,
   dataRoot: (identity: LiveMapLibraryIdentity) => HsonNode | undefined, getQueries: () => QueryResults,
   copies: MaintainedDataPlan | undefined, publish: Publish) {
-  const inputs = new Set<LiveMapLibraryIdentity>();
-  const queryInputs = new Set<string>();
+  const dependencies = new Map<ExecutableReceivingSite, { data: Set<LiveMapLibraryIdentity>; queries: Set<string> }>();
   const authoredSites = new Map<LiveMapLibraryIdentity, Map<string, ExecutableReceivingSite>>();
   const sites: ExecutableReceivingSite[] = [];
   const members = new Map<ExecutableReceivingSite, readonly string[]>();
@@ -46,17 +45,18 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
     const fields = new Map<string, ExecutableReceivingSite>();
     authoredSites.set(identity, fields);
     receivers.set(definition.name, identity);
-    inputs.add(identity);
     for (const field of definition.executableFields) {
       const site = {...field, library: definition.name};
       fields.set(site.key, site);
       sites.push(site);
       members.set(site, definition.dataMembers);
+      dependencies.set(site, { data: new Set([identity]), queries: new Set() });
     }
   }
   if (!sites.length) return undefined;
-  const destinations: MaintainedDataDestinations = {destinations: new Map([...authoredSites].map(([identity, fields]) =>
-    [identity, new Map([...fields].map(([key, site]) => [key, { key, name: site.library }]))]))};
+  const destinationFields = new Map([...authoredSites].map(([identity, fields]) =>
+    [identity, new Map([...fields].map(([key, site]) => [key, { key, name: site.library }]))]));
+  const destinations: MaintainedDataDestinations = { destinations: destinationFields };
 
   function read_path(root: HsonNode, path: LivePath): OrderedProjectedValue | undefined {
     let work = 0;
@@ -66,7 +66,8 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
     });
   }
 
-  function resolve(reference: AuthoredReference) {
+  function resolve(reference: AuthoredReference, site: ExecutableReceivingSite) {
+    const sources = dependencies.get(site)!;
     const producers = new Set<ExecutableDestination>();
     const queries = getQueries();
     const seenQueries = new Set<string>();
@@ -75,7 +76,7 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
       if (seenQueries.has(name)) return;
       const selected = queries.get(name);
       if (selected === undefined) throw new Error(`Executable input requires Query ${name}.`);
-      queryInputs.add(name);
+      sources.queries.add(name);
       seenQueries.add(name);
       for (const source of query_sources(selected.plan)) {
         if (source.kind === "query") query(source.name);
@@ -83,7 +84,7 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
       }
     }
     function data(identity: LiveMapLibraryIdentity, path: LivePath) {
-      inputs.add(identity);
+      sources.data.add(identity);
       const name = path[0];
       const own = authoredSites.get(identity);
       if (path.length === 0) for (const site of own?.values() ?? []) producers.add(site);
@@ -104,7 +105,7 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
       const lifetime = queries.get(name)!.lifetime;
       return { producers: [...producers], read: () => {
         const current = getQueries().get(name);
-        return current?.lifetime === lifetime ? read_path(current.root, reference.path) : undefined;
+        return current?.lifetime === lifetime && current.root !== undefined ? read_path(current.root, reference.path) : undefined;
       }};
     }
     const identity = dataIdentity(reference.library);
@@ -127,10 +128,11 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
       : { kind: "set", path: [site.key], value, before };
     return {identity, operation, present: keys.has(site.key)};
   }
-  function fallbackWrites() {
+  function fallbackWrites(selected = [...dependencies.keys()], receiving = (_identity: LiveMapLibraryIdentity) => true) {
     const writes = new Map<LiveMapLibraryIdentity, LiveMapCoreWriteOp[]>();
     // Insert absent fields in authored order using the following installed member as an anchor.
-    for (const site of sites) {
+    for (const site of selected) {
+      if (!receiving(receivers.get(site.library)!)) continue;
       const value = site.application.fallback;
       const {identity, operation, present} = write(site, value);
       if (value === undefined && !present) continue;
@@ -141,16 +143,34 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
     return writes;
   }
   const graph = executable_receiving(sites, authorization.resolve, {
-    resolve(operand) {
+    resolve(operand, site) {
       if (operand.kind !== "maintained") throw new TypeError("A receiving Data field has no lexical Part bindings.");
-      return resolve(operand.reference);
+      return resolve(operand.reference, site);
     },
     publish(site, value, assertCurrent, installed) {
       const {identity, operation} = write(site, value);
       publish(new Map([[identity, [operation]]]), assertCurrent, installed);
     },
-    withdraw() { publish(fallbackWrites(), () => {}, () => {}); },
     report(site, error) {authorization.report?.(site, error); },
   });
-  return {graph, destinations, inputs, queryInputs, fallbackWrites};
+  return {
+    graph, destinations, fallbackWrites,
+    retiring(data: ReadonlySet<LiveMapLibraryIdentity> | undefined, queries: ReadonlySet<string>) {
+      return graph.dependentSites(site => {
+        const sources = dependencies.get(site)!;
+        return data !== undefined && [...sources.data].some(source => data.has(source))
+          || [...sources.queries].some(source => queries.has(source));
+      });
+    },
+    retire(sites: readonly ExecutableReceivingSite[]) {
+      graph.retire(sites);
+      for (const site of sites) {
+        dependencies.delete(site);
+        const identity = receivers.get(site.library)!;
+        const fields = destinationFields.get(identity)!;
+        fields.delete(site.key);
+        if (!fields.size) destinationFields.delete(identity);
+      }
+    },
+  };
 }
