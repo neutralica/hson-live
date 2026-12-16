@@ -1,5 +1,6 @@
 import { remember_part_execution_sites } from "./livemap.part-execution.js";
-import { remember_restored_event_origins } from "../../internal/authored-event-occurrence.js";
+import { eventFingerprint, fromEventCarrier } from "./closed/events-core.js";
+import { remember_authored_document_events, remember_restored_event_origins } from "../../internal/authored-event-occurrence.js";
 import { lower_authored_data_fallback } from "./livemap.data.authoring.js";
 import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
 import { register_executable_receiving } from "./livemap.executable-receiving.js";
@@ -256,6 +257,11 @@ function capture_library_definitions(definitions: readonly CanonicalLibraryDefin
 }
 
 /** Realize trusted authored definitions. Canonical receiver material bypasses this step. */
+function remember_named_events(map: LiveMap, definitions: readonly OwnedLibraryDefinition[]): void {
+  remember_authored_document_events(map, definitions.flatMap(definition =>
+    (definition.documentInteractions ?? []).map(descriptor => eventFingerprint(fromEventCarrier(descriptor)))));
+}
+
 function realize_authored_definitions(definitions: readonly OwnedLibraryDefinition[], authoring: DocumentAuthoring | undefined,
   readExisting?: (collection: string, member: string) => ValidatedPart,
   skipDocument?: (definition: OwnedLibraryDefinition) => boolean,
@@ -735,6 +741,7 @@ export function make_livemap_from_admitted_libraries_internal(
   aggregate.establishInitialData(realized, queries);
   aggregate.establishInitialComposition(realized);
   remember_part_execution_sites(map, realized);
+  remember_named_events(map, realized);
   if (authoring?.executableReceiving !== undefined) {
     const receiving = aggregate.establishExecutableReceiving(realized, authoring.executableReceiving);
     if (receiving !== undefined) register_executable_receiving(map, receiving);
@@ -853,6 +860,7 @@ export function make_livemap_from_locus_cut_internal(
   aggregate.establishInitialQueries(queries);
   aggregate.establishInitialComposition(authored, restored);
   remember_restored_event_origins(map, renewed.origins);
+  remember_named_events(map, definitions);
   remember_part_execution_sites(map, authored, restored);
   return map;
 }

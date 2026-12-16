@@ -25,3 +25,9 @@ export function PACKET(packet: { title: string; empty: null; count: number }): s
   if (packet.empty !== null || !Object.is(packet.count, -0)) throw new Error("Exact named Data was lost.");
   return packet.title + " " + Object.keys(packet).join(",");
 }
+
+export function STANDALONE(key: string): string { return "document " + key; }
+
+export function WINDOW_KEY(key: string): string { return "window " + key; }
+
+export function VIEWPORT(width: number): number { return width; }

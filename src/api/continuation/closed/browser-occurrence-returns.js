@@ -1,4 +1,4 @@
-import { admit_data_input, hson_data_value } from "../../data/hson-data.js";
+import { admit_data_input, hson_data_from_value, hson_data_value } from "../../data/hson-data.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
 import { is_executable_data } from "../../../internal/executable-signature.js";
 import { eventFingerprint } from "../../livemap/closed/events-core.js";
@@ -62,7 +62,7 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
         if (!lanes.has(site)) lanes.set(site, record);
       }
     },
-    invoke(site, record, data, subject) {
+    invoke(site, record, data, currentNative) {
       const lane = lanes.get(site);
       if (lane?.token !== record.token || lane.id !== record.spec.id) return;
       const value = data === undefined ? undefined : hson_data_value(data);
@@ -72,7 +72,7 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
           : value === undefined ? undefined : ordered_projected_value_at(value, [parameter.name]);
         if (field === undefined && parameter.optional) args.push(undefined);
         else if (field === undefined || !is_executable_data(parameter.type, field)) return;
-        else args.push(owner.materialize(field));
+        else args.push(parameter.exactData ? hson_data_from_value(field) : owner.materialize(field));
       }
       retire(lane);
       const attempt = {};
@@ -89,7 +89,7 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
           check();
           const result = hson_data_value(admit_data_input(value));
           if (!is_executable_data(site.signature.result, result)) throw new TypeError("Invalid one-shot Event result.");
-          owner.publish(site, result, check, lane, record, subject);
+          owner.publish(site, result, check, lane, record, currentNative);
         } catch (cause) { owner.report(cause); }
         finally { if (lane.attempt === attempt) retire(lane); }
       };

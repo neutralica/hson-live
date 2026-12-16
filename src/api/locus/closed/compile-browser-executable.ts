@@ -138,7 +138,7 @@ export function compileBrowserExecutable(
     const [, fingerprint] = JSON.parse(binding);
     const fields = JSON.parse(fingerprint);
     if (anchor === undefined || contract === undefined || fields[4] !== site.name) {
-      throw new Error("One-shot result requires a reviewed element Event binding.");
+      throw new Error("One-shot result requires a reviewed authored Event binding and authorized native placement.");
     }
     const signature = infer_executable_signature(typescript, project, entry, site.name);
     const direct = fields[6] === null ? undefined : parse_ordered_json_text(fields[6]);

@@ -117,14 +117,17 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       current(record) {
         return current()?.events.records.some(item => item.token === record.token && item.spec.id === record.spec.id);
       },
-      publish(site, value, check, lifetime, record, peer) {
+      publish(site, value, check, lifetime, record, currentNative) {
         const subject = maintained.eventSubject(record);
-        if (!publicationReady() || accepting || subject === undefined || native.at(subject.path) !== peer) {
+        if (!publicationReady() || accepting || subject === undefined || !currentNative()) {
           throw new Error("Unavailable one-shot Event publication.");
         }
         const state = current();
         accepting = true;
-        try { acceptGraph(state, maintained.prepareField(state, site, value, lifetime), check, () => graph?.refresh()); }
+        try { acceptGraph(state, maintained.prepareField(state, site, value, lifetime), () => {
+          check();
+          if (!currentNative()) throw new Error("Displaced one-shot native placement.");
+        }, () => graph?.refresh()); }
         finally { accepting = false; }
       },
     }) : undefined;
@@ -276,7 +279,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           return { state, ready: false, blocked: maintained !== undefined };
         }
       },
-      invoke(rec, payload, subject) {
+      invoke(rec, payload, subject, currentNative) {
         const {spec} = rec;
         if (!ready()) return;
         const state = current();
@@ -285,7 +288,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         if (binding === undefined) return;
         const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
         if (returns && Object.hasOwn(binding, "signature")) {
-          returns.invoke(binding, authorityRecord, args, subject);
+          returns.invoke(binding, authorityRecord, args, currentNative);
           return;
         }
         if (state && graph !== undefined && spec.key === plan.graph.edit?.name) {

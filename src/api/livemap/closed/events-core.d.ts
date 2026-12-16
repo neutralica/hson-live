@@ -13,4 +13,5 @@ export type ClosedEventSpec = Readonly<{
   eventArgs?: string;
 }>;
 
+export function eventFingerprint(spec: ClosedEventSpec): string;
 export function fromEventCarrier(value: OrderedProjectedValue): ClosedEventSpec;

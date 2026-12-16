@@ -1,3 +1,4 @@
+import { validate_native_placement } from "../../../internal/native-listener-placement.js";
 import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
 import { is_ordered_projected_object } from "../../../core/ordered-projected-value.js";
@@ -19,7 +20,9 @@ export function browserLocalBinding(spec) {
 }
 
 export function authoredOccurrenceBinding(spec) {
-  const authored = authored_event_attachment(wireId.exec(spec.id)?.[2] ?? spec.id);
+  const id = wireId.exec(spec.id)?.[2] ?? spec.id;
+  const authored = spec.subject.kind === "document" && id.startsWith(`document-event/${spec.subject.library}/`)
+    ? sha256_sync(id).slice(0, 32) : authored_event_attachment(id);
   if (authored === undefined) return;
   return JSON.stringify([...JSON.parse(browserLocalBinding(spec)), authored]);
 }
@@ -28,11 +31,14 @@ export function authoredOccurrenceBinding(spec) {
 export function browserOccurrenceBinding(binding, portable = false, extraction) {
   const [subject, normalized, authored] = JSON.parse(binding);
   const fields = JSON.parse(normalized);
-  if (!Array.isArray(subject) || typeof authored !== "string" || !/^[a-f0-9]{32}$/u.test(authored) || fields.length !== 8 || fields[1]?.[1] !== "element" || fields[3] !== "browser") return;
-  if (fields[7] !== null) {
-    let plan;
-    try { plan = read_event_argument_plan(fields[1][0], parse_ordered_json_text(fields[7]), extraction); }
-    catch { return; }
+  if (subject !== null && !Array.isArray(subject) || typeof authored !== "string" || !/^[a-f0-9]{32}$/u.test(authored) || fields.length !== 8 || fields[3] !== "browser") return;
+  let plan;
+  try {
+    const operand = fields[7] === null ? undefined : parse_ordered_json_text(fields[7]);
+    validate_native_placement(fields[1][1], fields[1][0], fields[1][2], subject === null, operand, extraction);
+    if (operand !== undefined) plan = read_event_argument_plan(fields[1][0], operand, extraction);
+  } catch { return; }
+  if (plan !== undefined) {
     const redact = row => row.length === 3 ? row.slice(0, 2)
       : row[2] === "@project" ? [row[0], row[1], row[2], row[4]] : row;
     fields[7] = plan.map(row => {
@@ -60,7 +66,7 @@ const wireId = /^one-shot\/([a-f0-9]{64})\/(.+)$/u;
 export function matchBrowserLocal(plan, spec) {
   if (plan === undefined || spec.kind !== "browser" || spec.subject.library !== plan.document
     || Object.hasOwn(spec, "eventOutcomes")) return undefined;
-  if (plan.graph?.returns?.length && spec.subject.kind !== "document") {
+  if (plan.graph?.returns?.length) {
     const wire = wireId.exec(spec.id);
     if (wire !== null) {
       const declaration = authoredOccurrenceBinding(spec);
@@ -79,9 +85,9 @@ export function matchBrowserLocal(plan, spec) {
 // and the particular admitted registration, never an input value.
 const hostedOccurrenceIds = new WeakMap();
 
-export function pinHostedOccurrences(plan, specs, restoredOrigins) {
+export function pinHostedOccurrences(plan, specs, restoredOrigins, namedDocuments) {
   const active = new Map();
-  hostedOccurrenceIds.set(plan, {active, retired: new Set()});
+  hostedOccurrenceIds.set(plan, {active, retired: new Set(), namedDocuments});
   selectHostedOccurrences(plan, specs, restoredOrigins);
   if (active.size !== plan.graph.returns.length) throw new Error("Reviewed one-shot Event occurrence is unavailable.");
 }
@@ -90,12 +96,13 @@ export function selectHostedOccurrences(plan, specs, restoredOrigins) {
   const state = hostedOccurrenceIds.get(plan);
   const selected = new Map();
   if (state === undefined) return selected;
-  const {active: table, retired} = state;
+  const {active: table, retired, namedDocuments} = state;
   const claims = new Map();
   const contracts = new Map();
   for (const spec of specs) {
     if (spec.kind !== "browser" || spec.subject.library !== plan.document || Object.hasOwn(spec, "eventOutcomes")
-      || !owns_authored_event_occurrence(spec.id, plan.document)) continue;
+      || (spec.subject.kind === "document" ? namedDocuments?.has(eventFingerprint(spec)) !== true
+        : !owns_authored_event_occurrence(spec.id, plan.document))) continue;
     const path = restoredOrigins?.get(spec.id);
     const declaration = authoredOccurrenceBinding(path === undefined ? spec : {...spec, subject: {...spec.subject, path}});
     if (declaration === undefined) continue;

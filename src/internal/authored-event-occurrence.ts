@@ -33,3 +33,14 @@ export function remember_restored_event_origins(owner: object, origins: Readonly
 export function restored_event_origins(owner: object): ReadonlyMap<string, readonly number[]> | undefined {
   return restoredOrigins.get(owner);
 }
+
+// A raw descriptor with a conventional ID does not establish authoring custody.
+const namedDocumentEvents = new WeakMap<object, ReadonlySet<string>>();
+
+export function remember_authored_document_events(owner: object, fingerprints: readonly string[]): void {
+  if (fingerprints.length > 0) namedDocumentEvents.set(owner, new Set(fingerprints));
+}
+
+export function authored_document_events(owner: object): ReadonlySet<string> | undefined {
+  return namedDocumentEvents.get(owner);
+}

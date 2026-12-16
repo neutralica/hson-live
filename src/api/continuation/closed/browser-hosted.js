@@ -54,7 +54,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
   const canInvokeLocal = () => publicationReady() && !local?.accepting;
 /* browser-local:end */  const events = eventOwner(native, mayInvoke, (name, payload) => { void action(name, payload); }, m, report/* browser-local:start */, {
     ready: canInvokeLocal,
-    invoke: (rec, payload, subject) => local?.invoke(rec, payload, subject)
+    invoke: (rec, payload, subject, currentNative) => local?.invoke(rec, payload, subject, currentNative)
   }/* browser-local:end */);
 
   function measured(key, fn) {

@@ -139,7 +139,7 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
       };
       const sendSelected = payload => {
         if (policy.once === "selected") r.consumed = true;
-/* browser-local:start */        if (spec.kind === "browser") { browserLocal?.invoke(r.rec, payload, subject); return; }
+/* browser-local:start */        if (spec.kind === "browser") { browserLocal?.invoke(r.rec, payload, subject, () => r.live && hasCurrentSubject()); return; }
 /* browser-local:end */        send(spec.key, payload);
       };
       const sendDeferred = payload => {
