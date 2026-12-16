@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { LocalHostController, launch_local_host_child } from "../src/local-host-controller.js";
 import { parse_local_host_child_message, type LocalHostChildMessage } from "../src/local-host-protocol.js";
@@ -420,3 +421,196 @@ process.on("message", message => { if (message === "trigger-failure") throw new 
 }
 
 void test("Isolated local host process", main);
+
+void test("Local App links a statically imported local Action after an ordinary TypeScript build", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hson-local-action-"));
+  const controller = new LocalHostController(root, { runnerPath });
+  try {
+    mkdirSync(join(root, "node_modules"));
+    symlinkSync(repositoryRoot, join(root, "node_modules", "hson-live"), "dir");
+    writeFileSync(join(root, "package.json"), '{"type":"module"}');
+    writeFileSync(join(root, "browser.mts"), `
+export function clicked({signal}: {signal: AbortSignal}) {
+  if (!signal.aborted) globalThis.document.documentElement.dataset.clicked = "yes";
+}
+`);
+    writeFileSync(join(root, "app.mts"), `
+import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
+import { clicked as click } from "./browser.mjs";
+const locus = hsonLiveMap.locus.create({
+  ui: { parts: { button: Hson.part\`<button hson:part id="go"
+    event:go={<hson:event on:click {local:CLICK}>} "Go"/>\` } },
+  page: {
+    document: Hson.document\`<html <head/> <body <hson-part at=ui/button/>/>/>\`,
+    access: "shared",
+  },
+}, { authorizeProjection: ({requested}) => requested });
+export const application = hsonLiveHost.create({ name: "local-click",
+  actions: { CLICK: { target: "local", handler: click } },
+  dispose: () => locus.dispose(),
+});
+application.bind(locus);
+application.GET("/", locus.doc.must("page"));
+`);
+    execFileSync(process.execPath, [
+      join(repositoryRoot, "node_modules/typescript/bin/tsc"), "app.mts", "browser.mts",
+      "--module", "NodeNext", "--target", "ES2022", "--strict", "--skipLibCheck", "--outDir", "dist",
+    ], { cwd: root, stdio: "inherit" });
+
+    const started = await controller.start(await resolved(root));
+    assert.ok(started.httpUrl);
+    const { withChrome } = await import(pathToFileURL(join(repositoryRoot, "scripts/pilot/chrome.mjs")).href);
+    await withChrome(async ({command, evaluate, until}: {
+      command(method: string, options: {url: string}): Promise<unknown>;
+      evaluate(expression: string): Promise<unknown>;
+      until(expression: string, label: string): Promise<void>;
+    }) => {
+      await command("Page.navigate", { url: started.httpUrl! });
+      await until('globalThis.__p14?.phase === "ready"', "linked Local App receiver ready");
+      assert.equal(await evaluate("document.documentElement.dataset.clicked"), undefined);
+      await evaluate('document.querySelector("#go").click()');
+      await until('document.documentElement.dataset.clicked === "yes"', "registered local Action ran");
+    });
+    await controller.stop();
+
+    const app = join(root, "dist", "app.mjs");
+    writeFileSync(app, readFileSync(app, "utf8").replace("{local:CLICK}", "{local:MISSING}"));
+    await assert.rejects(controller.start(await resolved(root)), /unresolved local Action "MISSING"/);
+  } finally {
+    await controller.dispose();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("ordinary Local App hosts independent executable Query answers in two browsers", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hson-local-query-"));
+  const controller = new LocalHostController(root, { runnerPath });
+  try {
+    mkdirSync(join(root, "node_modules"));
+    symlinkSync(repositoryRoot, join(root, "node_modules", "hson-live"), "dir");
+    writeFileSync(join(root, "package.json"), '{"type":"module"}');
+    writeFileSync(join(root, "browser.mts"), `
+const releases = new Map<string, () => void>();
+const resumed = new Set<string>();
+Object.assign(globalThis, { releaseQuery: (title: string) => releases.get(title)?.(), queryResumed: resumed });
+export async function* write(title: string) {
+  const next = new Promise<void>(resolve => releases.set(title, resolve));
+  yield title.slice(0, 1);
+  await next;
+  resumed.add(title);
+  yield title.slice(0, 2);
+}
+`);
+    writeFileSync(join(root, "app.mts"), `
+import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
+import { write } from "./browser.mjs";
+let allowed = true;
+const locus = hsonLiveMap.locus.create({
+  input: {json: {title:"Alpha", undisclosed:"secret"}, access:"shared"},
+  view: {queries: {
+    source: Hson.query\`<hson:query ?{input}>\`,
+    title: Hson.query\`<hson:query ?{local:WRITE(?{view/source «title»}) OR "Waiting"}>\`,
+    mirror: Hson.query\`<hson:query ?{view/title}>\`,
+  }},
+  ui: {parts: {
+    title: Hson.part\`<h1 hson:part "?{view/title}"/>\`,
+    mirror: Hson.part\`<p hson:part "?{view/mirror}"/>\`,
+  }},
+  page: {document: Hson.document\`<html <head/> <body <hson-part at=ui/title/> <hson-part at=ui/mirror/>/>/>\`, access:"shared"},
+}, {authorizeProjection: ({requested, standingExecutable}) => ({...requested,
+  standingExecutable: allowed && standingExecutable?.name === "view"})});
+export const application = hsonLiveHost.create({name:"local-query", actions:{WRITE:{target:"local", handler:write}},
+  dispose: () => locus.dispose()});
+application.bind(locus);
+application.GET("/", locus.doc.must("page"));
+const state = () => Response.json({rev: locus.rev, input: locus.data.must("input").snap(), html: locus.doc.must("page").render()});
+application.GET("/state", state);
+application.POST("/change", async request => {
+  const change = await request.json();
+  if (typeof change.title === "string") await locus.stage(stage => stage.data.must("input").at(["title"]).set(change.title));
+  if (typeof change.allowed === "boolean") {
+    allowed = change.allowed;
+    for (const {sessionId, state} of locus.session.debug().sessions) {
+      if (state === "attached") await locus.session.get(sessionId)?.update({libraries:["page", "input"], systemFeatures:["interactions"]});
+    }
+  }
+  return state();
+});
+`);
+    execFileSync(process.execPath, [join(repositoryRoot, "node_modules/typescript/bin/tsc"), "app.mts", "browser.mts",
+      "--module", "NodeNext", "--target", "ES2022", "--strict", "--skipLibCheck", "--outDir", "dist"],
+    {cwd: root, stdio: "inherit"});
+    const started = await controller.start(await resolved(root));
+    assert.ok(started.httpUrl);
+    const url = started.httpUrl;
+    const shell = await fetch(url);
+    assert.equal(shell.status, 200);
+    assert.doesNotMatch(await shell.text(), /undisclosed|secret/);
+    const request = async (path: string, change?: object) => {
+      const response = await fetch(new URL(path, url), change === undefined ? undefined : {
+        method: "POST", body: JSON.stringify(change), headers: {"content-type": "application/json"},
+      });
+      assert.equal(response.status, 200, await response.clone().text());
+      return response.json();
+    };
+    const { withChrome } = await import(pathToFileURL(join(repositoryRoot, "scripts/pilot/chrome.mjs")).href);
+    type Browser = {
+      command(method: string, options?: object): Promise<unknown>;
+      evaluate(expression: string): Promise<unknown>;
+      until(expression: string, label: string): Promise<void>;
+      events: Map<string, unknown[]>;
+    };
+    await withChrome((first: Browser) => withChrome(async (second: Browser) => {
+      const open = async (browser: Browser) => {
+        const traffic: unknown[] = [];
+        for (const event of ["requestWillBeSent", "webSocketFrameSent", "webSocketFrameReceived", "dataReceived"]) {
+          browser.events.set(`Network.${event}`, traffic);
+        }
+        await browser.command("Network.enable");
+        await browser.command("Page.navigate", {url});
+        return traffic;
+      };
+      const answer = (browser: Browser, text: string, rev: number) => browser.until(`
+        globalThis.__p14?.phase === "ready" && __p14.acceptedRev === ${rev} && __p14.realizedRev === ${rev}
+        && JSON.stringify(__p14.queryText) === ${JSON.stringify(JSON.stringify([text, text]))}
+        && document.querySelector("h1").textContent === ${JSON.stringify(text)}
+        && document.querySelector("p").textContent === ${JSON.stringify(text)}`, `both HSON text slots and native consumers read ${text} at ${rev}`);
+      const traffic = await Promise.all([open(first), open(second)]);
+      await Promise.all([answer(first, "A", 0), answer(second, "A", 0)]);
+      const initial = await request("/state");
+      assert.deepEqual(initial.input, {title:"Alpha", undisclosed:"secret"});
+      assert.equal(initial.rev, 0);
+      assert.match(initial.html, /<h1>Waiting<\/h1>/);
+      const quiet = traffic.map(records => records.length);
+      await first.evaluate('releaseQuery("Alpha")');
+      await Promise.all([answer(first, "Al", 0), answer(second, "A", 0)]);
+      assert.deepEqual(traffic.map(records => records.length), quiet);
+      assert.deepEqual(await request("/state"), initial);
+      const edited = await request("/change", {title:"Deck"});
+      assert.equal(edited.rev, 1);
+      await Promise.all([answer(first, "D", 1), answer(second, "D", 1)]);
+      const afterEdit = traffic.map(records => records.length);
+      await second.evaluate('releaseQuery("Alpha")');
+      await second.until('queryResumed.has("Alpha")', "superseded iterator reached its late yield");
+      await answer(second, "D", 1);
+      await second.evaluate('releaseQuery("Deck")');
+      await Promise.all([answer(first, "D", 1), answer(second, "De", 1)]);
+      assert.deepEqual(traffic.map(records => records.length), afterEdit);
+      assert.deepEqual(await request("/state"), edited);
+
+      assert.deepEqual(await request("/change", {allowed:false}), edited);
+      await Promise.all([answer(first, "Waiting", 1), answer(second, "Waiting", 1)]);
+      await first.evaluate('releaseQuery("Deck")');
+      await first.until('queryResumed.has("Deck")', "withdrawn iterator reached its late yield");
+      await answer(first, "Waiting", 1);
+      assert.deepEqual(await request("/change", {allowed:true}), edited);
+      await Promise.all([answer(first, "D", 1), answer(second, "D", 1)]);
+      await first.evaluate('releaseQuery("Deck")');
+      await answer(first, "De", 1);
+      assert.deepEqual(await request("/state"), edited);
+    }));
+  } finally {
+    await controller.dispose();
+    rmSync(root, {recursive: true, force: true});
+  }
+});

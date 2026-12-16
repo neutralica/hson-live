@@ -1,4 +1,6 @@
 import { get_node_for_dom } from "../utils/node-map-helpers.js";
+/* browser-local:start */import { STR_TAG } from "../../../core/constants.js";
+/* browser-local:end */
 import { NativeEffects, write_native_attribute } from "../../../internal/browser-realization/native-effects.js";
 // The semantic owner supplies the path correspondence. Every native write uses an
 // admitted browser plan and local peers. Only this module indexes output peers.
@@ -343,6 +345,11 @@ export function nativeOwner(dom,m) {
       check(ownsMount(),"Lost Document custody during concealment");
     },
     verify(){check(model,"uninstalled native state");qualify(model);},
+/* browser-local:start */    realizedText(path) {
+      const node = path.reduce((parent, index) => parent?.$_content?.[index], model?.state.doc.root);
+      return node?.$_tag === STR_TAG && typeof node.$_content[0] === "string" ? node.$_content[0] : undefined;
+    },
+/* browser-local:end */
     reveal(release,fence){
       if(!masked)return;
       qualify(model);fence();

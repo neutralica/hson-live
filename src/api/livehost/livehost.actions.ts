@@ -9,6 +9,7 @@ import { select_delivery_document, type DeliveryDocument, type HostedDocumentLoc
 import type { LiveHost, LiveHostActionCatalog, LiveHostActionContext } from "../../types/livehost.types.js";
 import type { Locus, LocusActionTerminalOutcome } from "../../types/locus.types.js";
 type CapturedAction = Readonly<{ target: "host"; run: (payload: HsonDataValue | undefined) => unknown }>
+  | Readonly<{ target: "local"; handler: Extract<LiveHostActionCatalog[string], { target: "local" }>["handler"] }>
   | Readonly<{ target: "locus"; prepare: (payload: HsonDataValue | undefined) => PreparedLocusAction }>;
 
 function capture_actions(entries: LiveHostActionCatalog | undefined, context: LiveHostActionContext): Map<string, CapturedAction> {
@@ -27,6 +28,10 @@ function capture_actions(entries: LiveHostActionCatalog | undefined, context: Li
     const { target, handler } = entry;
     const authorize = Object.hasOwn(entry, "authorize") ? entry.authorize : undefined;
     const args = Object.hasOwn(entry, "args") ? entry.args : undefined;
+    if (target === "local" && typeof handler === "function" && args === undefined && authorize === undefined) {
+      catalog.set(name, { target, handler });
+      continue;
+    }
     if ((target !== "locus" && target !== "host") || typeof handler !== "function"
       || (authorize !== undefined && (target !== "locus" || typeof authorize !== "function"))) {
       throw new TypeError(`Invalid Application Action definition ${JSON.stringify(name)}.`);
@@ -66,6 +71,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
   public: Pick<LiveHost<A>, "actions" | "bind" | "dispose">;
   soleLocus(): Locus | undefined;
   bindDeliveryLocus(locus: Locus): void;
+  localActions(): ReadonlyMap<string, Extract<CapturedAction, { target: "local" }>["handler"]>;
   invokeOnDocument(document: DeliveryDocument, name: string, input?: ActionArgsInput): Promise<LocusActionTerminalOutcome>;
   afterDrain(release: () => void): () => void;
 }> {
@@ -163,6 +169,8 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
     public: publicActions,
     soleLocus: () => bindings.size === 1 ? bindings.values().next().value?.locus : undefined,
     bindDeliveryLocus: bind,
+    localActions: () => new Map([...catalog].flatMap(([name, action]) =>
+      action.target === "local" ? [[name, action.handler] as const] : [])),
     async invokeOnDocument(document, name, input) {
       assertAccepting();
       const selected = select_delivery_document(document);

@@ -79,8 +79,12 @@ export type LiveHostActionAuthorizationContext = Readonly<{
 }>;
 
 type DataSchema = HsonSchema<unknown, "data">;
-type ActionTarget = "locus" | "host";
+type ActionTarget = "locus" | "host" | "local";
 type LocusActionOutput = HsonDataInput | void | Promise<HsonDataInput | void>;
+type LocalActionContext = Readonly<{ signal: AbortSignal }>;
+type LocalEventHandler = (context: LocalActionContext, args: HsonDataValue | undefined) => void | Promise<void>;
+type LocalQueryResult = string | Iterable<string> | AsyncIterable<string>;
+type LocalQueryHandler = (...inputs: string[]) => LocalQueryResult | Promise<LocalQueryResult>;
 type ExactActionArgs<Schema extends DataSchema | undefined, Required extends boolean> =
   HsonDataValue<Schema extends DataSchema ? Schema : DataSchema> | (Required extends true ? never : undefined);
 type ActionArgumentContract<Schema extends DataSchema | undefined, Required extends boolean> =
@@ -93,7 +97,7 @@ export type LiveHostActionDefinition<
   Target extends ActionTarget = "locus",
   Required extends boolean = false,
   Output = Target extends "locus" ? LocusActionOutput : unknown,
-> = Readonly<{
+> = Target extends "local" ? LocalCatalogAction : Readonly<{
   target: Target;
   handler: (context: Target extends "locus" ? LocusActionContext : LiveHostActionContext,
     args: ExactActionArgs<Schema, Required>) => Output;
@@ -103,11 +107,19 @@ export type LiveHostActionDefinition<
   ? Readonly<{ args?: ActionArgumentContract<Schema, Required> }>
   : Readonly<{ args: ActionArgumentContract<Schema, Required> }>);
 
-export type CatalogAction<Payload = never> = ActionArgsOptions & (Readonly<{
+type LocalCatalogAction = Readonly<{
+  target: "local";
+  /** A statically imported browser module export for authored Events or scalar Queries. */
+  handler: LocalEventHandler | LocalQueryHandler;
+  authorize?: never;
+  args?: never;
+}>;
+
+export type CatalogAction<Payload = never> = LocalCatalogAction | (ActionArgsOptions & (Readonly<{
   target: "locus";
   handler: (context: LocusActionContext, args: Payload) => LocusActionOutput;
   authorize?: (context: LiveHostActionAuthorizationContext, args: Payload) => boolean | Promise<boolean>;
-}> | Readonly<{ target: "host"; handler: (context: LiveHostActionContext, args: Payload) => unknown; authorize?: never }>);
+}> | Readonly<{ target: "host"; handler: (context: LiveHostActionContext, args: Payload) => unknown; authorize?: never }>));
 
 export type LiveHostActionCatalog = Readonly<Record<string, CatalogAction>>;
 

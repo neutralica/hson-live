@@ -5,3 +5,5 @@ type DocumentTermMetrics = { encodedNodeTerms?: number; decodedNodeTerms?: numbe
 
 export function packTerm(input: HsonNode | Primitive, metrics?: DocumentTermMetrics, limits?: DocumentTermLimits): unknown;
 export function unpackTerm(input: unknown, metrics?: DocumentTermMetrics, limits?: DocumentTermLimits): HsonNode | Primitive;
+export function packOperation<T extends Readonly<{ domain: string; op?: string; kind?: string }>>(input: T, metrics?: DocumentTermMetrics,
+  encodeValue?: typeof packTerm): unknown;

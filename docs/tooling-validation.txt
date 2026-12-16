@@ -10,6 +10,10 @@ The working-tree command builds the root library and editor with the
 installed toolchains. Its result applies to the current files and outputs.
 It does not write a promotion receipt.
 
+For the standalone test typecheck, build the library and generated Schema
+fixtures first with `npm run build` and `npm run build:schema-fixtures`,
+then run `npm run check:tests`.
+
 Exact-commit certification
 
 Review the candidate and commit it. Run both commands from its checkout:

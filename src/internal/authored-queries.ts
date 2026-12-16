@@ -1,5 +1,6 @@
 import { declarative_data_qualifier, type DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
-import { hson_lexical_cursor } from "../api/transform/parsers/tokenize-hson.js";
+import { hson_lexical_cursor, tokenize_part_executable_initializer } from "../api/transform/parsers/tokenize-hson.js";
+import { executable_application_reads, lower_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { _throw_transform_err } from "../core/errors.js";
 import { dispatch_hson_declaration, QUERY_DECLARATION, recognize_hson_declaration } from "./hson-declarative.js";
 import { read_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";
@@ -17,7 +18,8 @@ export type QueryResult<T> = Readonly<
   | { kind: "value"; operand: T }
   | { kind: "pick"; source: QueryLexicalReference; member?: string; index?: string; left: string; right: string }
 >;
-export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<AuthoredQueryOperand>[]; result: QueryResult<AuthoredQueryOperand> }>;
+export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<AuthoredQueryOperand>[];
+  result: QueryResult<AuthoredQueryOperand> | Readonly<{ kind: "executable"; application: ExecutableApplication }> }>;
 
 type QueryBindingOrigin = "binding" | "iterationName";
 export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "read"; start: number; end: number; binding?: QueryBindingOrigin }>;
@@ -190,7 +192,24 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     declared.add(local);
     if (!cursor.skipTrivia()) fail("Expected a separator before the next Query operand.");
   }
-  const result: QueryResult<AuthoredQueryOperand> = cursor.peek() === "<" ? pick() : { kind: "value", operand: operand() };
+  const tokens = tokenize_part_executable_initializer(source, cursor.offset());
+  let result: AuthoredQuery["result"];
+  if (tokens !== undefined) {
+    const application = lower_executable_application(tokens);
+    if (locals.length || executable_application_reads(application).some(read => read.kind !== "maintained")) {
+      fail("Executable Queries take independent maintained operands or Data literals.");
+    }
+    if (executable_application_reads(application).some(read => read.kind === "maintained" && read.reference.alternative !== undefined)) {
+      fail("Executable Query operands require a single maintained reference.");
+    }
+    if (application.fallback !== undefined && typeof application.fallback !== "string"
+      || application.fallbackReference?.alternative !== undefined) {
+      fail("Executable Query fallback requires a string or one maintained reference.");
+    }
+    advance(application.end);
+    observe?.({ role: "reference", start: application.start, end: application.end });
+    result = { kind: "executable", application };
+  } else result = cursor.peek() === "<" ? pick() : { kind: "value", operand: operand() };
   cursor.skipTrivia();
   consume(">");
   cursor.skipTrivia();

@@ -2,7 +2,10 @@ import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, relative, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
+
+const libraryRoot = fileURLToPath(new URL("../", import.meta.url));
 
 function hosted_receiver_profile(ordinary) {
   // Specialize the lexical selectors before esbuild links the modules.
@@ -209,7 +212,7 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
   const ordinary = profile === "ordinary";
   const configured = profile === "browser-local";
   const closed = configured || profile === "closed";
-  let applicationDirectory, linkedEntry, footer, extraction, observations;
+  let applicationDirectories, linkedEntry, footer, extraction, observations;
   if (configured) {
     const { browserLocalPlan, isBrowserStandingPlan } = await import(new URL("../dist/internal/browser-local-plan.js", import.meta.url).href);
     const plan = browserLocalPlan(JSON.parse(deployment.plan));
@@ -217,8 +220,6 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
     observations = plan.abi === 2 && plan.observations !== undefined;
     const maintained = plan.abi === 2 && (!observations || plan.definitions.some(definition => definition.bindings.length)
       || plan.observations.some(({source}) => Object.hasOwn(source, "query")));
-    const entry = resolve(deployment.entry);
-    applicationDirectory = dirname(entry);
     const planId = createHash("sha256").update(deployment.plan).digest("hex");
     const standing = isBrowserStandingPlan(plan);
     // The namespace is closed by the build. Explicit imports diagnose missing
@@ -226,12 +227,24 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
     const definitions = plan.definitions.map((definition, index) => ({
       ...definition, binding: "definition" + index,
     }));
-    const imports = definitions.map(({name, binding}) => JSON.stringify(name) + " as " + binding).join(", ");
+    applicationDirectories = new Set();
+    function entryImport(entry, bindings) {
+      const path = resolve(entry);
+      applicationDirectories.add(dirname(path));
+      return `import {${bindings}} from ${JSON.stringify(path)};`;
+    }
+    const imports = deployment.exports === undefined
+      ? entryImport(deployment.entry, definitions.map(({name, binding}) => JSON.stringify(name) + " as " + binding).join(", "))
+      : definitions.map(({name, binding}) => {
+        const source = deployment.exports.get(name);
+        return entryImport(source.entry, JSON.stringify(source.name) + " as " + binding);
+      }).join("\n");
     const linkedPlan = plan.abi === 2 ? {...plan, maintained: maintained ? plan.maintained.slice(0, -1) : undefined} : plan;
     const authored = plan.abi === 2 && plan.graph !== undefined;
+    const queried = plan.abi === 2 && plan.query !== undefined;
     const handlers = definitions.map(({name, binding}) => "[" + JSON.stringify(name) + "]: " + binding).join(", ");
     linkedEntry = {
-      sourcefile: "browser-local-linked.js", resolveDir: process.cwd(), loader: "js",
+      sourcefile: "browser-local-linked.js", resolveDir: libraryRoot, loader: "js",
       contents: `import {bootstrap} from "./dist/api/continuation/closed/browser-hosted.js";
 import {openCanonical} from "./dist/api/livemap/closed/canonical-receiver.js";
 import {provisionBrowserLocal} from "./dist/api/continuation/closed/browser-local.js";
@@ -239,8 +252,9 @@ ${maintained ? 'import {browserMaintained} from "./dist/api/continuation/closed/
 ${plan.abi === 2 && plan.assignment ? 'import {browserExecutableResult} from "./dist/api/continuation/closed/browser-executable-result.js";' : ''}
 ${observations ? 'import {browserObservations} from "./dist/api/continuation/closed/browser-observations.js";' : ''}
 ${authored ? 'import {browserExecutableGraph} from "./dist/api/continuation/closed/browser-executable-graph.js";' : ''}
-import {${imports}} from ${JSON.stringify(entry)};
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : standing ? ", undefined" : ""}${standing ? ", " + JSON.stringify(planId) : ""}${authored ? ", browserExecutableGraph" : ""}));`,
+${queried ? 'import {browserQueryResults} from "./dist/api/continuation/closed/browser-query-results.js";' : ''}
+${imports}
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : standing ? ", undefined" : ""}${standing ? ", " + JSON.stringify(planId) : ""}${authored ? ", browserExecutableGraph" : queried ? ", undefined, browserQueryResults" : ""}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }
@@ -259,7 +273,7 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
     if (!configured) plugins.push(stock_closed_profile());
     plugins.push(closedSchemaImageProfile());
   }
-  const asset = await build({ bundle: true, format: "esm", platform: "browser", target: "es2022",
+  const asset = await build({ absWorkingDir: libraryRoot, bundle: true, format: "esm", platform: "browser", target: "es2022",
     plugins,
     ...(extraction !== undefined && {define: {__HSON_LINKED_EVENT_EXTRACTION__: JSON.stringify(extraction.join(",")),
       __HSON_LINKED_NATIVE_PLACEMENT__: JSON.stringify(extraction.includes("native-placement")),
@@ -290,7 +304,8 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
   // This file is independently served without its npm package's notice files.
   for (const [path, input] of Object.entries(output.inputs)) {
     const library = path.startsWith("dist/") && !path.includes("/node_modules/");
-    const application = configured && (path === "browser-local-linked.js" || pathInside(applicationDirectory, resolve(path)));
+    const application = configured && (path === "browser-local-linked.js"
+      || [...applicationDirectories].some(directory => pathInside(directory, resolve(libraryRoot, path))));
     if (input.bytesInOutput > 0 && !library && !application) {
       throw new Error(`Review redistribution notices before including ${path} in the hosted browser asset.`);
     }
@@ -307,9 +322,10 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
     && /\/(?:livetree\/livetree|livetree\/lifecycle\/document-bound-edits|echo\/echo\.governed|livemap\/livemap\.collection-command)\.js$/.test(path))) {
     throw new Error("An editable public facade entered the ordinary hosted receiving asset.");
   }
-  if ((ordinary || closed) && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
-    && /\/(?:schema\/hson-schema|livemap\/livemap\.queries)\.js$/.test(path))) {
-    throw new Error("Nominal Schema or maintained Query authoring entered the ordinary hosted receiving asset.");
+  const authoring = Object.entries(output.inputs).find(([path, input]) => input.bytesInOutput > 0
+    && /\/(?:schema\/hson-schema|livemap\/livemap\.queries)\.js$/.test(path));
+  if ((ordinary || closed) && authoring !== undefined) {
+    throw new Error(`Nominal Schema or maintained Query authoring entered the ordinary hosted receiving asset: ${authoring[0]}.`);
   }
   if ((ordinary || closed) && Object.entries(output.inputs).some(([path, input]) => input.bytesInOutput > 0
     && /\/internal\/authored-event-selectors\.js$/.test(path))) {

@@ -14,7 +14,7 @@ export type HostedRouteApproval = Readonly<{
   extraction?: Readonly<{ capabilities: readonly EventExtractionCapability[]; asset: string }>;
 }>;
 export type InstalledRouteApproval = HostedRouteApproval
-  & Readonly<{ iteratorRegistrations?: IteratorRegistrationReview; extractionReceiver?: HostedReceiver; browserLocal?: Readonly<{ plan: BrowserLocalPlan; receiver: HostedReceiver }> }>;
+  & Readonly<{ development?: true; iteratorRegistrations?: IteratorRegistrationReview; extractionReceiver?: HostedReceiver; browserLocal?: Readonly<{ plan: BrowserLocalPlan; receiver: HostedReceiver }> }>;
 export const hosted_release_approval = new WeakMap<NodeApplicationHostOptions, Readonly<{
   installed: InstalledHostedGeneration;
   id: string;

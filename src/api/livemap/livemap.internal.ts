@@ -375,10 +375,13 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   establishExecutableReceiving: (definitions: readonly import("./livemap.libraries.js").OwnedLibraryDefinition[],
     authorization: import("./livemap.executable-receiving.js").ExecutableReceivingAuthorization) =>
       import("./livemap.executable-receiving.js").ExecutableReceivingControl | undefined;
+  establishExecutableQueries: (authorization: import("./livemap.executable-receiving.js").ExecutableReceivingAuthorization) =>
+    import("./livemap.executable-queries.js").ExecutableQueryControl | undefined;
   establishInitialQueries: (members: readonly AuthoredQueryMember[]) => void;
   prepareQueryChanges: (changes: readonly QueryChange[], writes?: readonly LiveMapAggregateWrite[],
     owner?: object) => PreparedLiveMapAuthorityTransition;
   queryNames: () => readonly string[];
+  queryDefinitions: () => import("./livemap.queries.js").QueryResults;
   readQuery: (name: string, path?: LivePath) => HsonDataValue | undefined;
   queryLifetime: (name: string) => object | undefined;
   withPublicBatch: <T>(callback: () => T) => T;

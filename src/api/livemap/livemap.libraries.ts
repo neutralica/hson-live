@@ -5,6 +5,7 @@ import { remember_authored_document_events, remember_restored_event_origins } fr
 import { lower_authored_data_fallback } from "./livemap.data.authoring.js";
 import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
 import { register_executable_receiving } from "./livemap.executable-receiving.js";
+import { register_executable_query_control } from "./livemap.executable-queries.js";
 import { iterator_event_documents } from "./livemap.iterator-review.js";
 import { install_facade_retirement, observe_library_retirement_internal } from "./livemap.library-retirement.js";
 export { observe_library_retirement_internal } from "./livemap.library-retirement.js";
@@ -107,7 +108,7 @@ import {
 import type { LiveMapAggregateCommit, LiveMapLibraryIdentity } from "./livemap.library.js";
 import { install_livemap_registry, type InitialSystemState } from "./livemap.core.js";
 import { classify_live_root_mode, is_data_livemap_mode, normalize_document_root } from "./livemap.document.js";
-import { realize_document, realize_captured_document } from "../../internal/document-cut.js";
+import { captured_document_presentation, realize_document, realize_captured_document } from "../../internal/document-cut.js";
 import { make_livemap_document_css } from "./livemap.css.js";
 import { document_css_subject_identities } from "../../internal/css/css-identity-translation.js";
 import { make_livemap_document_mutation_api } from "./livemap.document.mutation.js";
@@ -674,7 +675,11 @@ export function admit_public_livemap_definitions(inputs: unknown, hosted = false
     const value = inputs[name];
     if (is_record(value) && Object.hasOwn(value, "queries")) {
       if (Reflect.ownKeys(value).length !== 1) throw new TypeError("A Query collection definition accepts only queries.");
-      queries.push(...capture_query_collection(name, value.queries, QUERY_MAX_MEMBERS - queries.length));
+      const members = capture_query_collection(name, value.queries, QUERY_MAX_MEMBERS - queries.length);
+      if (members.some(member => member.declaration.result.kind === "executable") && !hosted && !authoring?.executableReceiving) {
+        throw new Error("Executable Queries require authorized editable LiveMap authoring.");
+      }
+      queries.push(...members);
       continue;
     }
     let input = must_library_input(name, value, authoring, { hosted, css, stylesheets, ownership });
@@ -746,6 +751,8 @@ export function make_livemap_from_admitted_libraries_internal(
   if (authoring?.executableReceiving !== undefined) {
     const receiving = aggregate.establishExecutableReceiving(realized, authoring.executableReceiving);
     if (receiving !== undefined) register_executable_receiving(map, receiving);
+    const executableQueries = aggregate.establishExecutableQueries(authoring.executableReceiving);
+    if (executableQueries !== undefined) register_executable_query_control(map, executableQueries);
   }
   return map;
 }
@@ -1163,7 +1170,8 @@ function make_livemap_library_receiver(
     const checkCapture = aggregate.captureAdmissionFence();
     const sourceAuthoring = capability === undefined ? authoring : read_live_map_authoring(capability);
     const captured = admit_public_livemap_definitions(inputs, false, sourceAuthoring);
-    if (captured.definitions.some(definition => definition.executableFields?.length)) {
+    if (captured.definitions.some(definition => definition.executableFields?.length)
+      || captured.queries.some(member => member.declaration.result.kind === "executable")) {
       throw new TypeError("Executable receiving declarations require initial authorization with their owning Libraries.");
     }
     const data = aggregate.previewMaintainedDefinitions(captured.definitions, captured.queries);
@@ -2240,6 +2248,11 @@ function make_document_library(
       const scoped = aggregate.documentScopes(library.identity) !== undefined;
       const captured = aggregate.captureSelectedHosted([library.name], false, scoped).libraries[0];
       if (captured?.css === undefined) throw new Error("Document render capture is unavailable.");
+      const effective = aggregate.currentLocalDocument(library.identity)?.document.root;
+      if (is_Node(effective) && effective !== root()) {
+        const {css, quads} = captured_document_presentation(captured);
+        return realize_document(effective, css, {quads});
+      }
       return realize_captured_document(captured);
     }),
     document: documentApi,

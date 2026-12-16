@@ -33,8 +33,8 @@ function context(slot, binding) {
 }
 
 /** The existing closed attachment owns the accepted position and sole native installation. */
-export function provisionBrowserLocal(plan, handlers, maintain, assign, observe, standingPlan, bindGraph) {
-  const standing = plan.assignment?.standing === true || bindGraph !== undefined;
+export function provisionBrowserLocal(plan, handlers, maintain, assign, observe, standingPlan, bindGraph, bindQueries) {
+  const standing = plan.assignment?.standing === true || bindGraph !== undefined || bindQueries !== undefined;
   if (standing && typeof standingPlan !== "string") throw new TypeError("Missing reviewed standing execution identity.");
   const catalog = [...plan.definitions].sort((a, b) => a.name < b.name ? -1 : 1);
   const definitions = new Map(catalog.map(definition => {
@@ -47,8 +47,17 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
   const qualify = spec => matchBrowserLocal(plan, spec) !== undefined || matchHostedOutcomes(plan, spec) !== undefined;
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
     let part;
+    const query = bindQueries?.(plan.query, handlers, { ready: publicationReady, report,
+      publish(pending, check, installed) {
+        if (!publicationReady() || accepting) throw new Error("Unavailable executable Query publication.");
+        const state = current();
+        accepting = true;
+        try { acceptGraph(state, maintained.preparePart(state, pending), check, installed); }
+        finally { accepting = false; }
+      },
+    });
     const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph,
-      plan.graph?.parts === undefined ? undefined : pending => part?.textResults(pending), plan.document,
+      query?.text ?? (plan.graph?.parts === undefined ? undefined : pending => part?.textResults(pending)), plan.document,
       (id, pending) => part?.visitorText(id, pending) ?? []);
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
     let accepting = false;
@@ -190,6 +199,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       }
       if (reason !== "settled" && reason !== "superseded") {
         if (reason !== "authority") {
+          query?.clear();
           maintained?.retireVisitorOutcomes();
           if (!pauseParts) part?.clear();
           result?.reset(reason);
@@ -259,17 +269,21 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           deliverReviewedOutcome(record, link.effects, handlers, args, status, result, currentOccurrence, report);
       },
       get accepting() { return accepting || result?.busy === true; },
-      schedule() { result?.schedule(); graph?.refresh(); graph?.resume(); refreshParts(); observations?.schedule(); },
+      schedule() { result?.schedule(); graph?.refresh(); graph?.resume(); query?.schedule(); refreshParts(); observations?.schedule(); },
       presented() { observations?.presented(); },
       get ownsAuthoredExecution() { return bindGraph !== undefined; },
       get retainsDerivedDisplay() { return maintained !== undefined && !observationOnly; },
+      get restoresQueryFallback() { return query !== undefined; },
       revoke,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
       advance(steps, cut, preserveVisitor) { maintained?.advance(steps, cut, preserveVisitor); part?.advance(steps, cut, preserveVisitor); },
       display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles, partExecution) {
         if (observationOnly && maintained === undefined) return {state, ready: !fallbackOnly};
-        const granted = standing ? standingExecution === standingPlan
+        const queryGranted = query === undefined || standingExecution === standingPlan;
+        const granted = query !== undefined && !queryGranted ? disclosed && state.events.records.some(record => qualify(record.spec))
+          : standing ? standingExecution === standingPlan
           : observationOnly || disclosed && (!maintained || state.events.records.some(record => qualify(record.spec)));
+        if (!queryGranted) query?.clear();
         if (!granted) {
           part?.clear();
           observations?.information();
@@ -280,6 +294,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           return { state, ready: false };
         }
         try {
+          if (queryGranted && !fallbackOnly) query?.display(state.queryInputs);
           const binding = result && (standing ? standingPlan : eventBinding(state));
           if (fallbackOnly) {
             part?.pause();
@@ -297,6 +312,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         }
         catch (cause) {
           part?.clear();
+          query?.clear();
           result?.reset("grant");
           returns?.clear();
           closeGraph();

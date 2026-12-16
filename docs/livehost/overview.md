@@ -304,7 +304,19 @@ Locus supplies a session-projected `AuthorityProjectionSnapshot` from one cohere
 
 ## Application Actions
 
-`hsonLiveHost.create` accepts an optional keyed `actions` catalog. Compose that catalog before creation. Entries name their target (`"host"` or `"locus"`), argument contract, handler and any remote operation authorization. `app.bind(locus)` selects a concrete borrowed authority for Locus-targeted Actions. See the [governed invocation contract](../locus/api-locus.md#application-actions).
+`hsonLiveHost.create` accepts an optional keyed `actions` catalog. Compose that catalog before creation. Host and Locus entries name their target, argument contract, handler and any remote operation authorization. `app.bind(locus)` selects a concrete borrowed authority for Locus-targeted Actions. See the [governed invocation contract](../locus/api-locus.md#application-actions).
+
+Local App can link an authored `{local:CLICK}` Event on a direct GET Document route to a browser export registered in the same catalog.
+
+```ts
+import { clicked } from "./browser-actions.js";
+
+const actions = { CLICK: { target: "local", handler: clicked } } as const;
+```
+
+Pass `actions` to `hsonLiveHost.create`. The project build checks the handler type and preserves the relative ESM import and named browser export in its output. Local App resolves that export and links the route after the project build. An Event handler receives an abort signal and the captured HSON Data argument, if present. The existing Document and Event projection rules govern invocation.
+
+The same registration links a scalar executable Query used by a maintained text binding on a direct Document route. Its positional string arguments come from the authored Query. Its string answers, including successive yields, remain in the receiving browser. The projection authorizer must grant the shared input Libraries and explicitly allow `standingExecutable`. See [executable Query text](../hson-declarative.md#65-executable-query-text-in-editable-livemap).
 
 Host-only Actions use the same definition model and run through `app.actions.invoke(name, args?)` as ordinary typed promises. They work in a headless Application with no listener or Locus. A host-only handler receives application context and its qualified Data argument. An ordinary route can call a host-only Action explicitly under the route’s own security contract.
 

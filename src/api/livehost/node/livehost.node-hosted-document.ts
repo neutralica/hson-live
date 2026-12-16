@@ -78,7 +78,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
     if (select !== undefined && access === undefined) throw new TypeError("Dynamic Document delivery requires an ordinary access policy.");
     const approval = access === undefined && select === undefined && page.method.toUpperCase() === "GET"
       ? approvals.find(entry => entry.path === page.path) : undefined;
-    const economical = approval === undefined || approval.evidence === null ? undefined
+    const economical = approval === undefined || approval.evidence === null && !approval.development ? undefined
       : approval.browserLocal?.receiver ?? approval.extractionReceiver ?? installed.economical;
     const assets = economical === undefined ? [installed.ordinary] : [installed.ordinary, economical];
     const deliveryDiagnostics = new Set<string>();
@@ -163,8 +163,10 @@ export function create_node_document_host(application: LiveHostApplication, auth
     }
     const reviewedPlan = approval?.browserLocal?.plan;
     const standingName = browserStandingExecutableName(reviewedPlan);
+    const query = reviewedPlan?.abi === 2 ? reviewedPlan.query : undefined;
     const standingExecutable = approval?.execution && reviewedPlan && standingName !== undefined ? Object.freeze({
       document: reviewedPlan.document, route: reviewedPlan.route, name: standingName, plan: approval.execution.plan,
+      ...(query === undefined ? {} : { queryInputs: Object.freeze([...new Set(query.inputs.flatMap(input => input.libraries))]) }),
     }) : undefined;
     mounts.set(page, { signal, applicationIdentity: admission ?? application, prepare, select,
       access, withholdEventsFor: approval?.events === "withheld" ? approval.document : undefined, standingExecutable,

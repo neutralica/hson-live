@@ -24,6 +24,7 @@ export type ClosedGrant = Readonly<{
   standingExecution?: string;
   documentRoles?: readonly (readonly number[] | null)[];
   partExecution?: readonly (import("../../../internal/browser-part-execution.js").BrowserPartOpening | null)[];
+  queryInputs?: readonly (string | null)[];
   allowed?: readonly string[];
 }>;
 export type ClosedOpening = Readonly<{ id: string; sequence: number }>;
@@ -34,6 +35,7 @@ export type ClosedPosition = Readonly<{
   scoped: boolean;
   heldBrowserLocal?: true;
   occurrenceEvents?: readonly ClosedEventSpec[];
+  queryInputs?: readonly (string | null)[];
   profile: ClosedProfile;
 }>;
 export type ClosedCut = ClosedPosition & Readonly<{ cut: string }>;

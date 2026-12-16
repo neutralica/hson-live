@@ -54,6 +54,7 @@ export type LocusEffectiveProjection = Readonly<{
 // Only this module's fully materialized immutable contracts may back reuse.
 // Object.freeze alone does not establish internal projection ownership.
 const effective_projections = new WeakSet<LocusEffectiveProjection>();
+const standingQuerySources = new WeakMap<LocusEffectiveProjection, readonly string[]>();
 
 /** @internal Recognize a contract minted by the projection owner. */
 export function is_locus_effective_projection_internal(value: LocusEffectiveProjection): boolean {
@@ -269,7 +270,7 @@ function materialize_effective_projection(
   const allowedFeatures = new Set(normalize_features(grant.systemFeatures));
   const allowedWritable = authorized_names(grant.writableDocuments);
   const requestedNames = new Set(requested.libraries);
-  const included = policy.registry.libraries
+  const granted = policy.registry.libraries
     .filter((entry) => entry.scope !== "hson-internal"
       && requestedNames.has(entry.name)
       && policy.ownership.get(entry.name) === "shared"
@@ -288,6 +289,9 @@ function materialize_effective_projection(
       });
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+  const inputs = standingExecutable?.queryInputs;
+  const sources = new Set(inputs);
+  const included = inputs === undefined ? granted : granted.filter(entry => !sources.has(entry.name));
   const local = Object.freeze([...policy.local.values()]
     .filter((entry) => requestedNames.has(entry.name) && allowed.has(entry.name))
     .sort((a, b) => a.name.localeCompare(b.name)));
@@ -295,14 +299,16 @@ function materialize_effective_projection(
   const writable = Object.freeze(included.filter((entry) => entry.mode === "document" && allowedWritable.has(entry.name)).map((entry) => entry.name));
   const standingExecution = standingExecutable !== undefined && Object.hasOwn(grant, "standingExecutable") && grant.standingExecutable === true
     && included.length === 1 && included[0].mode === "document" && included[0].name === standingExecutable.document
+    && (inputs === undefined || inputs.every(name => granted.some(entry => entry.name === name && entry.mode !== "document" && entry.validation === undefined)))
     ? standingExecutable.plan : undefined;
-  return materialize_contract(policy.authority, Object.freeze(included), local, features, writable, standingExecution);
+  return materialize_contract(policy.authority, Object.freeze(included), local, features, writable, standingExecution, inputs);
 }
 
 /** Remove only retired authority Libraries from an already authorized grant. @internal */
 export function withdraw_locus_libraries(effective: LocusEffectiveProjection, names: ReadonlySet<string>): LocusEffectiveProjection {
   const libraries = effective.libraries.filter(entry => !names.has(entry.name));
-  if (libraries.length === effective.libraries.length) return effective;
+  const queryWithdrawn = standingQuerySources.get(effective)?.some(name => names.has(name));
+  if (libraries.length === effective.libraries.length && !queryWithdrawn) return effective;
   return materialize_contract(effective.authority, Object.freeze(libraries), effective.local, effective.systemFeatures,
     Object.freeze(effective.writableDocuments.filter(name => !names.has(name))));
 }
@@ -315,7 +321,7 @@ export function hosted_delivery_projection(effective: LocusEffectiveProjection):
   return materialize_contract(effective.authority, Object.freeze(effective.libraries.filter(eligibleLibrary)),
     Object.freeze(effective.local.filter(eligibleLocal)),
     effective.systemFeatures, effective.writableDocuments,
-    effective.libraries.every(eligibleLibrary) ? effective.standingExecution : undefined);
+    effective.libraries.every(eligibleLibrary) ? effective.standingExecution : undefined, standingQuerySources.get(effective));
 }
 
 function materialize_contract(
@@ -325,6 +331,7 @@ function materialize_contract(
   features: LocusEffectiveProjection["systemFeatures"],
   writable: LocusEffectiveProjection["writableDocuments"],
   standingExecution?: string,
+  querySources?: readonly string[],
 ): LocusEffectiveProjection {
   const includedNames = new Set(included.map((entry) => entry.name));
   const localNames = new Set(local.map((entry) => entry.name));
@@ -342,6 +349,7 @@ function materialize_contract(
     hasSystemFeature: (feature: LocusProjectionSystemFeature) => features.includes(feature),
   });
   effective_projections.add(effective);
+  if (standingExecution !== undefined && querySources?.length) standingQuerySources.set(effective, querySources);
   return effective;
 }
 

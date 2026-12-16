@@ -247,9 +247,13 @@ function register_applications(
     applicationNames.set(application, name);
     const owner = application_hosting(application);
     const authored = (owner === undefined ? application.requests : owner.requests()) ?? [];
+    const approvals = release?.approvals.get(application) ?? [];
+    if (deployment.mode !== "development" && approvals.some(approval => approval.development)) {
+      throw new Error("Local App browser assets require development hosting.");
+    }
     const host = authored.some(ordinary_document_route) ? create_node_document_host(
       application, authored, installed ??= load_installed_hosted_generation(),
-      release?.approvals.get(application) ?? [], release?.id, (route, code, message) => {
+      approvals, release?.id, (route, code, message) => {
         log({ type: "hosted-document-diagnostic", code, application: name, route, message });
       }) : undefined;
     if (host !== undefined) {

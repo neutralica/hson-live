@@ -1,6 +1,9 @@
 import { Hson, hsonLiveMap, hsonLiveTree } from "hson-live";
 import { internal_livemap_aggregate_authority as authority } from "../../dist/api/livemap/livemap.internal.js";
 import { remove_interaction } from "../../dist/api/interactions/interactions.js";
+import { register_live_map_authoring } from "../../dist/api/livemap/livemap.authoring-capability.js";
+import { document_authoring } from "../../dist/api/livemap/livemap.document.authoring.js";
+import { executable_query_control } from "../../dist/api/livemap/livemap.executable-queries.js";
 import { install_libraries_snapshot } from "../../dist/api/livemap/livemap.install.js";
 import { acquire_livemap_projected_identity as acquire } from "../../dist/api/livemap/livemap.projected.identity-handle.js";
 import { get_dom_for_node, get_node_for_dom } from "../../dist/api/livetree/utils/node-map-helpers.js";
@@ -31,6 +34,66 @@ export function start(){
   const map=hsonLiveMap.create(pointer());
   const tree=install(map);
   return {map,dispose(){tree.disposeAttachment();}};
+}
+
+export async function executableQueryText() {
+  const next = Promise.withResolvers();
+  const authorization = register_live_map_authoring({ ...document_authoring, executableReceiving: {
+    resolve: name => name === "WRITE" ? {
+      signature: { parameters: [{name: "title", type: "str"}], result: "str", successive: true },
+      async *invoke(title) { yield title.slice(0, 1); await next.promise; yield title.slice(0, 2); },
+    } : undefined,
+  } });
+  const map = hsonLiveMap.create({
+    input: {json: {title: "Deck"}},
+    view: {queries: {title: Hson.query`<hson:query ?{local:WRITE(?{input «title»}) OR ?{input «title»}}>`}},
+    ui: {parts: {
+      heading: Hson.part`<h1 hson:part "?{view/title}"/>`,
+      caption: Hson.part`<p hson:part "?{view/title}"/>`,
+    }},
+    page: {document: Hson.document`<main <hson-part at=ui/heading/> <input value="initial"/>/>`},
+    copy: {document: Hson.document`<aside <hson-part at=ui/caption/>/>`},
+  }, authorization);
+  const page = map.doc.must("page"), copy = map.doc.must("copy");
+  const left = hsonLiveTree.attach(page, {mount: document.body});
+  const right = hsonLiveTree.attach(copy, {mount: document.body});
+  const mount = left.dom.must.el(), heading = mount.querySelector("h1"), caption = right.dom.must.el().querySelector("p");
+  const input = mount.querySelector("input");
+  input.value = "draft";
+  input.focus();
+  input.setSelectionRange(1, 3);
+  const originalText = heading.firstChild;
+  const sample = () => JSON.stringify(map.capture());
+  const original = sample();
+  async function until(value) {
+    for (let i = 0; i < 32 && heading.textContent !== value; i++) await Promise.resolve();
+    check(heading.textContent === value && caption.textContent === value, "both native Query consumers must continue");
+    check(left.realization.status === "active" && right.realization.status === "active", "Query realizations remain attached");
+    check(heading === mount.querySelector("h1") && caption === right.dom.must.el().querySelector("p")
+      && heading.firstChild === originalText, "Query realization retains native peers");
+    check(document.activeElement === input && input.value === "draft" && input.selectionStart === 1 && input.selectionEnd === 3,
+      "Query realization preserves unrelated native state");
+  }
+  try {
+    await until("D");
+    check(sample() === original && map.rev === 0, "derived answer changed persistent state");
+    page.document.attrs.set({kind: "path", path: [0]}, "title", "Edited");
+    check(mount.title === "Edited" && map.rev === 1, "authoritative edit did not reach the effective Document");
+    await until("D");
+    const edited = sample();
+    next.resolve();
+    await until("De");
+    check(sample() === edited && map.rev === 1, "successive answer changed persistent state after an authored edit");
+    executable_query_control(map).dispose();
+    await until("Deck");
+    check(sample() === edited && map.rev === 1, "fallback changed persistent state");
+    return "retained both native consumers, Text identity and editor focus";
+  } finally {
+    next.resolve();
+    executable_query_control(map).dispose();
+    right.disposeAttachment();
+    left.disposeAttachment();
+  }
 }
 
 const immediate=move.replace(' throttle="16"','');

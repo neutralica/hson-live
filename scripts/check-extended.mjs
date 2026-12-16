@@ -11,6 +11,7 @@ const libraryFiles = [
   "tests/hson-node-quid-ingress.full.test.mts",
   "tests/livemap-scoped-composition.test.mts",
   "tests/livemap-query-obligations.test.mts",
+  "tests/livemap-executable-queries.test.mts",
   "tests/hson-authored-queries.test.mts",
   "tests/livemap-maintained-part-text.test.mts",
   "tests/livemap-selective-composition.test.mts",

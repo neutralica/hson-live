@@ -78,7 +78,8 @@ export async function deliver_livehost_document(selected: SelectedDeliveryDocume
     const owned = await ordinary_hosted_locus(locus).create({ selected, connection, access: mount.access, issuerCurrent,
       issueCredential: issue === undefined ? undefined : () => issue(url, context.principal),
       withholdEvents, standingExecutable: mount.standingExecutable,
-      requested: { libraries: [selected.name], systemFeatures: withholdEvents || mount.access?.eventActions.length === 0 ? [] : ["interactions"] },
+      requested: { libraries: [selected.name, ...mount.standingExecutable?.queryInputs ?? []],
+        systemFeatures: withholdEvents || mount.access?.eventActions.length === 0 ? [] : ["interactions"] },
       deliveryScope: paths.deliveryScope, applicationIdentity: mount.applicationIdentity,
       credentialContext: ordinary_credential_context(url, context.principal), signal,
       onLocalActionOmitted: mount.onLocalActionOmitted, onEventOmitted: mount.onEventOmitted });

@@ -94,6 +94,8 @@ export type ReceivingConsequenceObserver = (borrow: ReceivingConsequenceBorrow) 
  * intent is available even if the Document endpoints can no longer be borrowed. */
 export type LocalDocumentConsequence = ReceivingConsequence & Readonly<{
   descriptors: readonly OrderedProjectedValue[];
+  /** The effective scalar view changed at the same authoritative revision. */
+  derived?: true;
 }>;
 export type LocalDocumentRealizationObserver = Readonly<{
   receive: (borrow: ReceivingConsequenceBorrow, accepted: LocalDocumentConsequence) => void;

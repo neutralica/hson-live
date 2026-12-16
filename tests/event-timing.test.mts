@@ -4,7 +4,7 @@ import { create_livetree } from "../src/api/livetree/creation/create-livetree.ts
 import { install_livetree_listener } from "../src/api/livetree/managers/listener-builder.ts";
 import { link_node_to_el } from "../src/api/livetree/utils/node-map-helpers.ts";
 import { eventOwner } from "../src/api/livetree/closed/browser-events.js";
-import { admitEventCut } from "../src/api/livemap/closed/events-core.js";
+import { admitEventCut, type ClosedEventSpec } from "../src/api/livemap/closed/events-core.js";
 import { decodeEvent, encodeEvent } from "../src/api/livemap/closed/event-terms.js";
 import { DOCUMENT_CLICK_LISTENER } from "../src/internal/listener-config.ts";
 import { FakeElement } from "./helpers/fake-document.mts";
@@ -190,8 +190,8 @@ test("economical Event reorder failures can restore continuing registrations and
     if (original === undefined) Reflect.deleteProperty(globalThis, "document");
     else Object.defineProperty(globalThis, "document", original);
   });
-  const listener = { ...DOCUMENT_CLICK_LISTENER, target: "document" };
-  const make = (name: string) => ({ id: name, key: name, kind: "locus", listener,
+  const listener = { ...DOCUMENT_CLICK_LISTENER, target: "document" } as const;
+  const make = (name: string): ClosedEventSpec => ({ id: name, key: name, kind: "locus", listener,
     subject: { kind: "document", library: "page" }, eventArgs: '[["@time","debounce",10]]' });
   const grant = { disclose: true, document: "page" }, generation = {};
   const initial = admitEventCut([make("A"), make("B")], grant, undefined, generation);
@@ -226,8 +226,8 @@ test("closed same-target order repairs keep an unchanged suffix's debounce, thro
     if (restore === undefined) Reflect.deleteProperty(globalThis, "document");
     else Object.defineProperty(globalThis, "document", restore);
   });
-  const common = { subject: { library: "page", kind: "document" }, kind: "locus" };
-  const listener = { ...DOCUMENT_CLICK_LISTENER, target: "document" };
+  const common = { subject: { library: "page", kind: "document" }, kind: "locus" } as const;
+  const listener = { ...DOCUMENT_CLICK_LISTENER, target: "document" } as const;
   const first = { ...common, id: "first", key: "FIRST", listener, payload: '"before"' };
   const later = { ...common, id: "later", key: "LATER", listener, eventArgs: '[["@time","debounce",40],["@effect","once"]]' };
   const rate = { ...common, id: "rate", key: "RATE",
@@ -271,7 +271,7 @@ test("closed recovery renews a listener after uncertain native detachment", t =>
     if (restore === undefined) Reflect.deleteProperty(globalThis, "document");
     else Object.defineProperty(globalThis, "document", restore);
   });
-  const spec = (id: string) => ({
+  const spec = (id: string): ClosedEventSpec => ({
     id, key: id, subject: { library: "page", kind: "document" }, kind: "locus",
     listener: { ...DOCUMENT_CLICK_LISTENER, target: "document" },
   });

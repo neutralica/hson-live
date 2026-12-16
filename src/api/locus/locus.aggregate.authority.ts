@@ -736,7 +736,8 @@ export function create_locus_hosted_aggregate_authority_internal<
       requested = snapshot_locus_requested_projection(request);
       const ordinary = sessions().ordinary_scope(sessionId);
       if (ordinary !== undefined) requested = Object.freeze({ ...requested,
-        libraries: Object.freeze(requested.libraries.filter(name => name === ordinary.document)),
+        libraries: Object.freeze(requested.libraries.filter(name => name === ordinary.document
+          || ordinary.standingExecutable?.queryInputs?.includes(name))),
         ...(ordinary.withholdEvents ? { systemFeatures: Object.freeze([]) } : {}) });
     } catch { return Promise.reject(new LocusProjectionUnavailableError()); }
     const requestedCurrent = capture_requested_bindings(requested);

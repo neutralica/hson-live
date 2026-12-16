@@ -224,7 +224,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     if (grantChanged) local.revoke("grant");
     try { present(authority, authority === realizedAuthority ? [] : undefined, generation,
       () => check(owner?.read() === authority, "Displaced authority presentation"), false,
-      grantChanged && local.retainsDerivedDisplay ? "concealed" : local.retainsDerivedDisplay ? "fallback" : true); }
+      grantChanged && local.retainsDerivedDisplay && !local.restoresQueryFallback ? "concealed" : local.retainsDerivedDisplay ? "fallback" : true); }
     catch (cause) { report(cause); }
   }
 
@@ -518,6 +518,9 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 /* browser-local:start */    if (provision) {
       provision = provision();
       check(grant.document === provision.plan.document, "Browser-local release Document mismatch");
+      if (provision.plan.query) Object.defineProperty(status, "queryText", {
+        get: () => provision.plan.query.outputs.map(({path}) => native.realizedText(path)),
+      });
       Object.assign(m, { localRevision: 0, localAttempts: 0, localInvocationMs: 0, localAcceptanceMs: 0, localPlanMs: 0, localVerifyMs: 0, nativePlanningMs: 0, nativeQualificationMs: 0 });
       const settlements = [];
       Object.defineProperty(status, "local", {get: () => settlements.slice(), enumerable: true});

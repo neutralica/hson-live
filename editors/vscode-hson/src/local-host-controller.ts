@@ -293,6 +293,7 @@ export function launch_local_host_child(project: ResolvedLocalHostProject, runne
     workspaceFolder: project.workspaceFolder,
     applicationEntry: project.entry,
     applicationExport: project.applicationExport,
+    hsonLiveRoot: project.hsonLiveRoot,
     hsonLiveNodeEntry: project.hsonLiveNodeEntry,
     hsonLiveVersion: project.hsonLiveVersion,
     port: project.port,

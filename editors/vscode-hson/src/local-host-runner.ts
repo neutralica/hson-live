@@ -1,4 +1,6 @@
 import { pathToFileURL } from "node:url";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 import { capture_local_host_error, parse_local_host_stop_request, type LocalHostChildMessage } from "./local-host-protocol.js";
 
@@ -7,6 +9,7 @@ type RunnerConfig = Readonly<{
   workspaceFolder: string;
   applicationEntry: string;
   applicationExport: string;
+  hsonLiveRoot: string;
   hsonLiveNodeEntry: string;
   hsonLiveVersion: string;
   port: number;
@@ -144,11 +147,15 @@ async function main(): Promise<void> {
   try {
     // These fixed, validated options complete host preflight. The host takes
     // responsibility for startup and rollback with its signal still live.
-    const handedOff = applications;
+    const options = { host: "127.0.0.1", port: config.port, applications, signal: startup.signal };
+    const linker = join(config.hsonLiveRoot, "scripts", "local-app-browser-actions.mjs");
+    if (existsSync(linker)) {
+      const { provision_local_app_browser_actions } = await import(pathToFileURL(linker).href);
+      await provision_local_app_browser_actions(options, config.applicationEntry, config.workspaceFolder);
+    }
+    if (stopping) return;
     applications = undefined;
-    host = await liveHostNode.start_node_application_host({
-      host: "127.0.0.1", port: config.port, applications: handedOff, signal: startup.signal,
-    });
+    host = await liveHostNode.start_node_application_host(options);
     if (stopping) return;
     send({ type: "ready", projectId: config.projectId, httpUrl: host.httpUrl, port: host.port });
   } catch (error) {
@@ -185,6 +192,7 @@ function parse_config(text: string | undefined): RunnerConfig {
     workspaceFolder: config_string(value, "workspaceFolder"),
     applicationEntry: config_string(value, "applicationEntry"),
     applicationExport: config_string(value, "applicationExport"),
+    hsonLiveRoot: config_string(value, "hsonLiveRoot"),
     hsonLiveNodeEntry: config_string(value, "hsonLiveNodeEntry"),
     hsonLiveVersion: config_string(value, "hsonLiveVersion"),
     port: Number(value.port),

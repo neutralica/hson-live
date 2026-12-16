@@ -12,6 +12,7 @@ import { admitEventCut, prepareEventDelta, relocateEvents, eventCarrier } from "
 import { ordered_projected_object, ordered_projected_array } from "../../../core/ordered-projected-value.js";
 import { projected_value_to_hson_root } from "../../../core/projected-value-graph.js";
 import { encode_closed_exact_hson_value } from "../livemap.document.view-state-codec.js";
+import { isBrowserQueryInputs } from "../../../internal/browser-query-plan.js";
 import { byteLength, check, tuple, parseFrame, position, readResources, resources,
   commitment, digest, safeOrdinal } from "./interchange.js";
 
@@ -61,7 +62,10 @@ function admitCut(text, external, opening, metrics, continuing, options) {
   const firstCharge = grant.disclose ? verifyEvents(events, true, metrics) : 0;
   const first = commitment(doc, events, grant.document, metrics, encodeRoot);
   check(first === expected, "wrong cut commitment");
-  const current = Object.freeze({doc, events, revision: rev, seal: first, generation, eventCharge: firstCharge});
+  const queryInputs = external.queryInputs;
+  check(queryInputs === undefined || grant.standingExecution !== undefined && isBrowserQueryInputs(queryInputs), "Invalid hosted Query input cut");
+  const current = Object.freeze({doc, events, revision: rev, seal: first, generation, eventCharge: firstCharge,
+    ...(queryInputs === undefined ? {} : {queryInputs: Object.freeze([...queryInputs])})});
   return { current, grant, binding, profile, decodeValue, encodeRoot, continuesPresentation: samePresentation };
 }
 
@@ -95,7 +99,15 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
       at(base);
       const { grant, binding, decodeValue, encodeRoot } = accepted;
       const { generation } = base;
-      const packet = parseFrame(text, commitLimit);
+      let packet = parseFrame(text, commitLimit);
+      let queryInputs = base.queryInputs;
+      if (packet[0] === 3) {
+        const [, revision, proof, inputs] = tuple(packet, 4);
+        check(queryInputs !== undefined && isBrowserQueryInputs(inputs) && inputs.length === queryInputs.length
+          && proof === digest([queryInputs, inputs]), "Invalid hosted Query input successor");
+        queryInputs = Object.freeze(inputs);
+        packet = revision;
+      }
       const progress = packet[0] === 2;
       const prefix = packet.length === 8;
       const [, tag, prev, seal, docs, edits, want, fold] = tuple(packet, progress ? 4 : prefix ? 8 : 7);
@@ -148,7 +160,8 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
         check(after === want, "wrong combined successor");
         if (suppressed) { check(after === seal, "suppressed operation changed state"); steps = []; }
       }
-      const successor = Object.freeze({doc, events, generation, revision: prev + 1, seal: after, eventCharge});
+      const successor = Object.freeze({doc, events, generation, revision: prev + 1, seal: after, eventCharge,
+        ...(queryInputs === undefined ? {} : {queryInputs})});
       // Proposals and receipts remain private to the browser lifecycle owner.
       let consumed = false;
       return Object.freeze({ install() {

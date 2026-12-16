@@ -163,7 +163,7 @@ type ContextualActions<O> = { [K in keyof O]: ContextualAction<PresentField<O[K]
 type ForwardedActions<O> = {
   [K in keyof O]: ContextualActions<O>[K] | (CatalogAction extends O[K] ? O[K] : never);
 };
-type InvocationEntry<D extends CatalogAction> = (D extends { target: "host" }
+type InvocationEntry<D extends CatalogAction> = D extends { target: "local" } ? D : (D extends { target: "host" }
   ? { target: "host"; handler: () => ReturnType<D["handler"]> } : { target: "locus"; handler: () => void })
   & (D extends { args: { required: true } } ? { args: { required: true } } : {});
 function create<const O extends object, const A extends ContextualActions<O>>(
@@ -203,7 +203,8 @@ function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInpu
     DELETE: http_method("DELETE", add),
   };
   register_application_admission(application, { signal: admission.signal, requests: () => requests,
-    ...(presentation === undefined ? {} : { presentation }), soleLocus: actions.soleLocus, bindDeliveryLocus: actions.bindDeliveryLocus,
+    ...(presentation === undefined ? {} : { presentation }), localActions: actions.localActions,
+    soleLocus: actions.soleLocus, bindDeliveryLocus: actions.bindDeliveryLocus,
     invokeOnDocument: actions.invokeOnDocument, afterDrain: actions.afterDrain });
   return application;
 }

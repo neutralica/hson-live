@@ -817,7 +817,7 @@ export class ReceivingDocumentAttachment {
       if (this.matchesPredecessor(accepted.before)) this.lastPosition = accepted.after;
       return;
     }
-    const predecessor = local === undefined || accepted.kind === "cut"
+    const predecessor = local === undefined || local.derived || accepted.kind === "cut"
       ? this.matchesPredecessor(accepted.before)
       : this.lastPosition?.generation === accepted.before.generation
         && this.revision >= accepted.before.mapRevision && this.revision < accepted.after.mapRevision;

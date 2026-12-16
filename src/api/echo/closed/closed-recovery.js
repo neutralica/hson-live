@@ -2,6 +2,7 @@ import { digest as fingerprint, parseFrame } from "../../livemap/closed/intercha
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
 import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "../../locus/locus.aggregate.protocol.js";
 import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../../locus/locus.aggregate.protocol.js";
+import { isBrowserQueryInputs } from "../../../internal/browser-query-plan.js";
 
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
 const binding = value => typeof value === "string" && /^[a-f0-9]{32}$/u.test(value);
@@ -20,9 +21,10 @@ function admitGrant(value) {
   const standing = Object.hasOwn(value, "standingExecution");
   const roles = Object.hasOwn(value, "documentRoles");
   const parts = Object.hasOwn(value, "partExecution");
+  const query = Object.hasOwn(value, "queryInputs");
   const path = value => Array.isArray(value) && value.length > 0 && value.length <= 64 && value.every(count);
   record(value, [...grantFields, ...(Object.hasOwn(value, "allowed") ? ["allowed"] : []),
-    ...(standing ? ["standingExecution"] : []), ...(roles ? ["documentRoles"] : []), ...(parts ? ["partExecution"] : [])]);
+    ...(standing ? ["standingExecution"] : []), ...(roles ? ["documentRoles"] : []), ...(parts ? ["partExecution"] : []), ...(query ? ["queryInputs"] : [])]);
   check(isClosedGrantText(value.logicalMapId) && isClosedGrantText(value.incarnationId) && isClosedGrantText(value.document) && count(value.revision)
     && digest(value.schemaDigest) && digest(value.registryDigest) && digest(value.projectionDigest)
     && typeof value.disclose === "boolean" && (!standing || digest(value.standingExecution))
@@ -32,6 +34,7 @@ function admitGrant(value) {
       && value.partExecution.every(row => row === null || Array.isArray(row) && row.length === 4 && binding(row[3])
         && path(row[0]) && Array.isArray(row[1]) && row[1].length <= 64 && row[1].every(leaf => leaf === null || path(leaf))
         && Array.isArray(row[2]) && row[2].length <= 128 && row[2].every(value => value === null || typeof value === "string" && value.length <= 262144)))
+    && (!query || standing && isBrowserQueryInputs(value.queryInputs))
     && (value.allowed === undefined || Array.isArray(value.allowed) && value.allowed.every(isClosedGrantText)
       && new Set(value.allowed).size === value.allowed.length), "Invalid selected grant");
 }
@@ -39,7 +42,8 @@ function admitGrant(value) {
 export function standingRecoveryFingerprint(grant, seal) {
   return grant.standingExecution === undefined ? undefined : fingerprint(["P14C/standing-recovery/1", seal, grant.standingExecution,
     ...(grant.documentRoles === undefined ? [] : [grant.documentRoles]),
-    ...(grant.partExecution === undefined ? [] : [["partExecution", grant.partExecution]])]);
+    ...(grant.partExecution === undefined ? [] : [["partExecution", grant.partExecution]]),
+    ...(grant.queryInputs === undefined ? [] : [["queryInputs", grant.queryInputs]])]);
 }
 
 export function closedIgnition(config) {

@@ -164,6 +164,7 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     if (prior !== undefined) return prior;
     const definition = members.get(name);
     if (definition === undefined) throw new Error("Unqualified browser-local Query dependency.");
+    if (definition.result.kind === "executable") throw new Error("Executable Query results require an editable LiveMap.");
     if (active.has(name)) throw new Error("Browser-local Query dependency cycle.");
     active.add(name);
     const dependencies = definition.locals.map(local => local.operand);

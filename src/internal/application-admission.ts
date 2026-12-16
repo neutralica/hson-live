@@ -1,4 +1,4 @@
-import type { LiveHostApplication, LiveHostRequestRoute } from "../types/livehost.types.js";
+import type { CatalogAction, LiveHostApplication, LiveHostRequestRoute } from "../types/livehost.types.js";
 import type { ActionArgsInput } from "./action-args.js";
 import type { DeliveryDocument } from "./delivery-document.js";
 import type { LocusActionTerminalOutcome } from "../types/locus.types.js";
@@ -10,6 +10,7 @@ type ApplicationAdmission = Readonly<{
   signal: AbortSignal;
   requests(): readonly LiveHostRequestRoute[] | undefined;
   presentation?(path: string): readonly PresentationAssociation[] | undefined;
+  localActions(): ReadonlyMap<string, Extract<CatalogAction, { target: "local" }>["handler"]>;
   soleLocus(): Locus | undefined;
   bindDeliveryLocus(locus: Locus): void;
   invokeOnDocument(document: DeliveryDocument, name: string, input?: ActionArgsInput): Promise<LocusActionTerminalOutcome>;

@@ -1,4 +1,5 @@
 import { qualifyBrowserExecutableGraph } from "./browser-executable-graph.js";
+import { qualifyBrowserQueryPlan } from "./browser-query-plan.js";
 import { is_hson_identifier } from "../core/hson-name.js";
 import { validate_event_extraction_envelope } from "./event-extraction-capability.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
@@ -52,7 +53,7 @@ export function isBrowserPresentationPlan(plan) {
 
 export function browserStandingExecutableName(plan) {
   if (plan?.abi !== 2) return undefined;
-  return plan.graph?.library ?? (plan.assignment?.standing === true ? plan.assignment.name : undefined);
+  return plan.query?.scope ?? plan.graph?.library ?? (plan.assignment?.standing === true ? plan.assignment.name : undefined);
 }
 
 export function isBrowserStandingPlan(plan) {
@@ -65,10 +66,11 @@ export function browserLocalPlan(input) {
   const observed = maintained && Object.hasOwn(input, "observations");
   const assigned = maintained && Object.hasOwn(input, "assignment");
   const graphed = maintained && Object.hasOwn(input, "graph");
+  const queried = maintained && Object.hasOwn(input, "query");
   const standing = assigned && input.assignment?.standing === true;
   const envelope = ["abi", "receiver", "application", "route", "document", "definitions",
     ...(maintained ? ["maintained"] : ["collection", "outputs"]), ...(restricted ? ["extraction"] : []),
-    ...(assigned ? ["assignment"] : []), ...(observed ? ["observations"] : []), ...(graphed ? ["graph"] : [])];
+    ...(assigned ? ["assignment"] : []), ...(observed ? ["observations"] : []), ...(graphed ? ["graph"] : []), ...(queried ? ["query"] : [])];
   if (!exact(input, envelope)
     || ![1, 2].includes(input.abi) || !digest(input.receiver) || !digest(input.application)
     || typeof input.route !== "string" || !input.route.startsWith("/") || input.route.length > 2048
@@ -84,7 +86,7 @@ export function browserLocalPlan(input) {
     && identifier(definition.name) && label(definition.version) && Array.isArray(definition.capabilities)
     && definition.capabilities.every(capability => maintained ? ["publish", "focus"].includes(capability) : capabilities.has(capability)) && unique(definition.capabilities)
     && !(definition.capabilities.includes("select") && definition.capabilities.includes("propose"))
-    && Array.isArray(definition.bindings) && (standing || observed || graphed || definition.bindings.length > 0) && definition.bindings.length <= 64
+    && Array.isArray(definition.bindings) && (standing || observed || graphed || queried || definition.bindings.length > 0) && definition.bindings.length <= 64
     && definition.bindings.every(binding => typeof binding === "string" && binding.length <= 16384)
     && unique(definition.bindings)
     && (!maintained || Array.isArray(definition.reads) && definition.reads.length <= 64
@@ -137,6 +139,16 @@ export function browserLocalPlan(input) {
     }
   }
   if (assigned) qualifyAssignment(input, extraction);
+  if (queried) {
+    if (assigned || graphed || observed || input.maintained[2].length) throw new TypeError("Incompatible hosted Query realization plan.");
+    qualifyBrowserQueryPlan(input.query);
+    const names = new Set(input.query.sites.map(site => site.name));
+    if (input.definitions.some(definition => names.has(definition.name)
+      ? definition.bindings.length || definition.capabilities.length || definition.reads.length : definition.bindings.length === 0)
+      || [...names].some(name => !input.definitions.some(definition => definition.name === name))) {
+      throw new TypeError("Unresolved or ambiguous hosted Query definition.");
+    }
+  }
   if (observed) qualifyObservations(input);
   Object.freeze(input.definitions);
   if (restricted) Object.freeze(input.extraction);

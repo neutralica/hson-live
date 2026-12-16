@@ -7,6 +7,7 @@
     "src",
     "scripts/build-hson-schema-cli.mjs",
     "scripts/hosted-bootstrap-build.mjs",
+    "scripts/local-app-browser-actions.mjs",
     "scripts/closed-schema-images.mjs",
     "scripts/hson-schema.mts",
     "tsconfig.json",
@@ -198,7 +199,6 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.1",
-    "esbuild": "0.28.2",
     "tsx": "^4.23.13",
     "typescript": "^5.8.3"
   },
@@ -206,6 +206,7 @@
     "@federicocarboni/saxe": "0.8.0",
     "@types/ws": "^8.18.1",
     "dompurify": "^3.5.0",
+    "esbuild": "0.28.2",
     "ws": "^8.23.0"
   }
 }

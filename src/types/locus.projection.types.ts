@@ -83,7 +83,7 @@ export type LocusRequestedProjection = Readonly<{
 export type LocusProjectionAuthorizationContext = Readonly<{
   requested: LocusRequestedProjection;
   /** Exact reviewed browser executable eligible for separate recipient authorization. */
-  standingExecutable?: Readonly<{ document: string; route: string; name: string; plan: string }>;
+  standingExecutable?: Readonly<{ document: string; route: string; name: string; plan: string; queryInputs?: readonly string[] }>;
   logicalMapId: string;
   incarnationId: string;
   connection?: LocusConnectionContext;

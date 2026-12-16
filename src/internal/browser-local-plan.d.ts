@@ -23,6 +23,7 @@ export type BrowserLocalPlan = Envelope & (Readonly<{
 }> | Readonly<{
   abi: 2;
   graph?: import("./browser-executable-graph.js").BrowserExecutableGraph;
+  query?: import("./browser-query-plan.js").BrowserQueryPlan;
   observations?: readonly Readonly<{
     name: string;
     initial: boolean;

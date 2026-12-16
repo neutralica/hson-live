@@ -275,6 +275,28 @@ The Application links the checked definition and grants execution to the recipie
 
 A reviewed visitor layout can select and order keyed Parts from admitted Data or a maintained Query. Its reviewed branches can contain child regions, nested Events, scoped stylesheet rules and scalar presentation. The verified native installation owns the realized peers and registration order. The authority Document retains its independent state and Actions. A process restart establishes fresh execution lifetimes and reopens moved authored holders through trusted scope evidence.
 
+### 6.5 Executable Query text in editable LiveMap
+
+An editable LiveMap with an authorized executable binding can establish a Query with a string result. The application supplies static literals or maintained operands. A `str` result contract can admit a single answer or successive answers.
+
+```hson
+<hson:query ?{local:WRITE(?{input «title»}) OR ?{input «title»}}>
+```
+
+Once established as `view/title`, the Query can supply ordinary maintained text in more than one Document.
+
+```hson
+<h1 hson:part "?{view/title}"/>
+```
+
+Admission and input changes schedule execution. Reading the Query returns its current answer without invoking the function. A superseded invocation loses publication rights. The last valid answer remains available while a successor is pending or fails. Before a valid answer and after executable disposal, the Query uses its declared string fallback, the current value of its fallback reference, or the empty string when `OR` is omitted.
+
+Query reads, Document rendering and attached native views see the derived text. Authoritative Document snapshots, Data and graph revisions keep their ordinary transaction semantics. The editable integration uses the existing authorized executable resolver.
+
+For a direct hosted Document route in Local App, register `WRITE` as a named, statically imported `target: "local"` Action. A Query handler receives its string arguments in authored order and returns a string, a promise, or a stream of strings. The route's Locus projection must grant the shared Libraries used for its operands and explicitly allow `standingExecutable`. The receiver gets the selected scalar inputs alongside the authoritative cut and later input changes. The browser owns its accepted answers and realizes each update through the Document's existing maintained text. Withdrawing the grant restores the authoritative fallback. Recovery establishes execution from the inputs in the fresh authorized cut.
+
+This realization applies to existing scalar text slots. Using an evolving answer to select Parts, create or remove occurrences, or change Event and stylesheet ownership would require derived composition and corresponding resource and identity retirement rules.
+
 ## 7. Events as occurrence-driven declarations
 
 An Event declaration names an occurrence and may include typed arguments and native listener controls. An executable Event also names an Action:

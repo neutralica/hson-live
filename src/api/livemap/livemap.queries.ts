@@ -11,6 +11,8 @@ import { hson_data_from_value, hson_data_value, type HsonDataValue } from "../da
 import { qualify_livemap_data } from "./livemap.node-admission.js";
 import { project_bounded_data_path } from "./livemap.editor.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
+import { executable_application_reads, type ExecutableApplication } from "../../internal/executable-application.js";
+import type { ExecutableRead } from "../transform/parsers/tokenize-hson.js";
 
 type QueryPath = readonly (LivePathPart | AuthoredPathPart)[];
 
@@ -31,6 +33,8 @@ type DeclaredQueryPlan = Readonly<{
 export type QueryPlan = Readonly<
   | { kind: "reference"; source: QueryReference }
   | { kind: "index"; array: QueryReference; index: QueryReference }
+  | { kind: "executable"; application: ExecutableApplication; inputs: ReadonlyMap<ExecutableRead, QueryReference>;
+      fallback: string | QueryReference }
   | DeclaredQueryPlan
 >;
 
@@ -38,7 +42,7 @@ export type QueryRetirement = Readonly<{ name: string; lifetime: object }>;
 export type QueryChange = Readonly<{ kind: "establish"; name: string; plan: QueryPlan }>
   | (QueryRetirement & Readonly<{ kind: "retire" }>);
 
-type QueryResult = Readonly<{
+export type QueryResult = Readonly<{
   lifetime: object;
   plan: QueryPlan;
   retiredSources?: ReadonlySet<string>;
@@ -84,6 +88,18 @@ export function establish_authored_queries(members: readonly AuthoredQueryMember
   resolveData: (name: string) => LiveMapLibraryIdentity | undefined): readonly QueryChange[] {
   if (members.length > QUERY_MAX_MEMBERS) throw new Error("Query admission count exceeds the limit.");
   return members.map(({ name, declaration }) => {
+    if (declaration.result.kind === "executable") {
+      const { application } = declaration.result;
+      const inputs = new Map<ExecutableRead, QueryReference>();
+      for (const operand of executable_application_reads(application)) {
+        if (operand.kind !== "maintained") throw new TypeError("Executable Query requires maintained operands.");
+        inputs.set(operand, bind_query_reference(operand.reference, resolveData));
+      }
+      const fallback = application.fallbackReference === undefined
+        ? typeof application.fallback === "string" ? application.fallback : ""
+        : bind_query_reference(application.fallbackReference, resolveData);
+      return { kind: "establish", name, plan: { kind: "executable", application, inputs, fallback } };
+    }
     const bind = (operand: AuthoredQueryOperand): QueryOperand => operand.kind === "local" ? operand
       : { kind: "source", reference: bind_query_reference(operand.reference, resolveData),
         ...(operand.reference.alternatives === undefined ? {} : {alternatives: operand.reference.alternatives
@@ -121,6 +137,8 @@ function own_plan(plan: QueryPlan): QueryPlan {
   switch (plan.kind) {
     case "reference": return Object.freeze({ kind: "reference", source: own_reference(plan.source) });
     case "index": return Object.freeze({ kind: "index", array: own_reference(plan.array), index: own_reference(plan.index) });
+    case "executable": return Object.freeze({ ...plan, inputs: new Map([...plan.inputs].map(([read, reference]) => [read, own_reference(reference)])),
+      fallback: typeof plan.fallback === "string" ? plan.fallback : own_reference(plan.fallback) });
     case "declaration": {
       const own_local = (operand: QueryLexicalReference): QueryLexicalReference =>
         Object.freeze({ kind: "local", name: operand.name, path: Object.freeze([...operand.path]) });
@@ -139,6 +157,7 @@ function own_plan(plan: QueryPlan): QueryPlan {
 export function query_sources(plan: QueryPlan): readonly QueryReference[] {
   if (plan.kind === "reference") return [plan.source];
   if (plan.kind === "index") return [plan.array, plan.index];
+  if (plan.kind === "executable") return [...plan.inputs.values(), ...(typeof plan.fallback === "string" ? [] : [plan.fallback])];
   const operands = plan.locals.map(local => local.operand);
   if (plan.result.kind === "value") operands.push(plan.result.operand);
   return operands.flatMap(operand => operand.kind === "source" ? [
@@ -205,9 +224,10 @@ export function evaluate_queries(
   changes: readonly QueryChange[] = [],
   expected?: QueryRestoreEvidence,
   withdrawal?: WithdrawalDependencies,
+  answers?: ReadonlyMap<object, string>,
 ): QueryResults {
   if (installed.size === 0 && changes.length === 0 && expected === undefined) return installed;
-  return prepare_query_evaluation(installed, dataRoot, changes, withdrawal).complete(expected);
+  return prepare_query_evaluation(installed, dataRoot, changes, withdrawal, answers).complete(expected);
 }
 
 /** Resolve pure Query results once against the candidate presented by the caller. */
@@ -216,6 +236,7 @@ export function prepare_query_evaluation(
   dataRoot: (identity: LiveMapLibraryIdentity, path: QueryPath) => HsonNode | undefined,
   changes: readonly QueryChange[],
   withdrawal?: WithdrawalDependencies,
+  answers?: ReadonlyMap<object, string>,
 ) {
   const count = changes.length;
   if (!Number.isSafeInteger(count) || count < 0 || count > QUERY_MAX_MEMBERS) {
@@ -323,6 +344,9 @@ export function prepare_query_evaluation(
           throw new Error(`Query ${name} requires a valid array index.`);
         }
         value = read(plan.array, [index]);
+      } else if (plan.kind === "executable") {
+        value = answers?.get(definition.lifetime) ?? (typeof plan.fallback === "string" ? plan.fallback : read(plan.fallback));
+        if (typeof value !== "string") throw new TypeError(`Executable Query ${name} fallback requires a string.`);
       } else value = plan.kind === "declaration" ? evaluate_declaration(plan, name, read, charge) : read(plan.source);
       if (value === undefined) throw new Error(`Query ${name} could not resolve its required source or path.`);
       if (prior?.value !== undefined && ordered_projected_value_equal(hson_data_value(prior.value), value)) {
@@ -379,7 +403,7 @@ function available_query_plan(results: QueryResults, name: string): QueryPlan | 
   return selected?.root === undefined ? undefined : selected.plan;
 }
 
-function transparent_query_reference(plan: QueryPlan | undefined) {
+export function transparent_query_reference(plan: QueryPlan | undefined) {
   if (plan?.kind === "reference") return plan.source;
   if (plan?.kind === "declaration" && plan.result.kind === "value") return lexical_query_reference(plan, plan.result.operand);
 }

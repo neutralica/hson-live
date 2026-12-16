@@ -285,7 +285,9 @@ test("a rich executable receives its independent maintained fallback before acti
   const out = map.data.must("out");
   const fallback = map.data.must("fallback");
   try {
-    assert.deepEqual(Object.keys(out.snap()), ["before", "count", "after"]);
+    const initial = out.snap();
+    assert.ok(initial !== null && typeof initial === "object");
+    assert.deepEqual(Object.keys(initial), ["before", "count", "after"]);
     assert.deepEqual(out.snap(), {before: false, count: 7, after: null});
     await tick();
     assert.deepEqual(calls, []);
