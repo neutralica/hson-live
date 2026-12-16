@@ -2083,9 +2083,9 @@ function make_livemap_registry_engine(
               && (reviewed !== undefined || dataOnlyTurn)
               && (!hasEvents || (editable || reviewed !== undefined) && eventPosition !== undefined)
               && (!hasStyles || reviewed === undefined && fixedOwnerStyle)) {
-              const slotContinuity = reviewed?.review.role === "slot";
+              const slotContinuity = reviewed !== undefined && reviewed.review.role !== "item";
               const plan = plan_complete_iterator(iteration.execution, before, after, effects, iteration.actual, iteration.expected,
-                prepared.path, region.owner, overlay, library.documentScopes!, prepared.composition, slotContinuity);
+                prepared.path, region.owner, overlay, library.documentScopes!, prepared.composition, reviewed?.review.role);
               if (plan !== undefined) {
                 const base: PreparedDocumentScopedLibrary = {
                   owner: identity, root: library.root, overlay, issued: stagedIssuedLedger, scopes: library.documentScopes!,
@@ -5286,7 +5286,7 @@ function make_livemap_registry_engine(
           }
           const installedSource = require_library(source).root;
           const plan = plan_complete_iterator(execution, installedSource, installedSource, [], actual, expected,
-            prepared.path, region.owner, overlay, library.documentScopes, prepared.composition, review.role === "slot");
+            prepared.path, region.owner, overlay, library.documentScopes, prepared.composition, review.role);
           if (plan === undefined || plan.steps.length) throw new Error("Reviewed iterator lacks qualified source and row correspondence.");
           plan.verify(overlay, library.documentScopes);
           verify_restored_region(prepared.path, prepared.composition, { name: review.document, descriptors,
@@ -5297,7 +5297,7 @@ function make_livemap_registry_engine(
           next.set(binding.identity, { review, owner: region.owner, parts: partCollection.identity, source, width });
           // Source disclosure can govern argument publication for either role.
           // It never changes which correspondence the authority prepares.
-          if (review.role === "item" || execution.site.capturesSourceMember) sources.set(review.document, review.source);
+          if (review.role !== "slot" || execution.site.capturesSourceMember) sources.set(review.document, review.source);
         }
         assertCurrent();
         iteratorReviews = next;

@@ -10,7 +10,7 @@ export type IteratorRegistrationReview = Readonly<{
   document: string;
   source: string;
   bindings: readonly Binding[];
-  role: RegistrationRole;
+  role: RegistrationRole | "mixed";
 }>;
 
 function fields(input: unknown, names: readonly string[]): Record<string, unknown> {
@@ -36,10 +36,10 @@ export function read_iterator_registration_review(document: string, input: unkno
       || role !== "slot" && role !== "item") throw new TypeError("Invalid reviewed iterator binding.");
     return Object.freeze({ path: validate_document_path(path), attachment, role });
   }));
-  const role = owned[0]!.role;
-  if (owned.some(binding => binding.role !== role)
-    || new Set(owned.map(binding => siteKey(binding.path, binding.attachment))).size !== owned.length) {
-    throw new TypeError("A reviewed iterator requires distinct sites and one continuity role for its native row.");
+  const initialRole = owned[0]!.role;
+  const role = owned.every(binding => binding.role === initialRole) ? initialRole : "mixed";
+  if (new Set(owned.map(binding => siteKey(binding.path, binding.attachment))).size !== owned.length) {
+    throw new TypeError("A reviewed iterator requires distinct attachment sites.");
   }
   return Object.freeze({ document, source, bindings: owned, role });
 }
@@ -53,16 +53,17 @@ export function qualify_iterator_registration_review(
     || composition.interactions.length !== width * review.bindings.length) {
     throw new Error("Reviewed iterator is outside its fixed presentation and registration shape.");
   }
-  const approved = new Set(review.bindings.map(binding => siteKey(binding.path, binding.attachment)));
+  const approved = new Map(review.bindings.map(binding => [siteKey(binding.path, binding.attachment), binding.role]));
   const seen = new Set<string>();
   for (const event of composition.interactions) {
     const [root, body, row, ...subject] = event.path;
     const key = siteKey(subject, event.attachment);
     const rowSite = JSON.stringify([row, key]);
+    const role = approved.get(key);
     if (event.kind !== "locus" || event.listener.target !== "element" || event.outcomes.length
       || root !== 0 || body !== 0 || row === undefined || row < execution.site.prefix || row >= execution.site.prefix + width
-      || !approved.has(key) || seen.has(rowSite)) throw new Error("Unqualified reviewed iterator Event attachment.");
-    if (review.role === "item" && event.data === undefined
+      || role === undefined || seen.has(rowSite)) throw new Error("Unqualified reviewed iterator Event attachment.");
+    if (role === "item" && event.data === undefined
       && (event.eventArgs === undefined || !event_plan_discloses_operands(encode_event_argument_plan(event.eventArgs)))) {
       throw new Error("A reviewed source-item Event requires explicit invocation arguments.");
     }

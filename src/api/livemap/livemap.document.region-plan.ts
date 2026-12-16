@@ -3,10 +3,11 @@ import { canonical_hson_graph_equal as equal_graph } from "../../core/canonical-
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { decode_public_attrs } from "../../core/public-attrs.js";
 import type { HsonNode, Primitive } from "../../core/types.js";
+import { remap_portable_document_css_identities } from "../../internal/css/css-identity-translation.js";
 import { is_part_data_qualifier, part_argument_name } from "../../internal/part-placeholder.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
-import type { CompositionSite, DocumentComposition } from "./livemap.document.composition.js";
+import type { CompositionSite, DocumentComposition, DocumentCompositionStyle } from "./livemap.document.composition.js";
 import { livemap_document_identity_quids, type LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import { stationary_subsequence, type CompositionStep } from "./livemap.document.iterator.js";
 import { document_path_is_prefix, validate_document_path } from "./livemap.document.path.js";
@@ -43,14 +44,19 @@ export function has_document_operands(sites: readonly CompositionSite[]): boolea
 
 /** An inserted branch carries its completed companions. Aliases of its nearest
  * continuing scope are incoming bindings in that same scope. */
-function incoming_branch(composition: DocumentComposition, path: LiveMapDocumentPath): DocumentComposition {
+function incoming_branch(composition: DocumentComposition, path: LiveMapDocumentPath,
+  addedStyles: DocumentCompositionStyle[]): DocumentComposition {
   const inside = (coordinate: readonly number[]) => path.length <= coordinate.length && path.every((segment, i) => coordinate[i] === segment);
   const relocate = (coordinate: readonly number[]) => validate_document_path([0, ...coordinate.slice(path.length)]);
   const bindings = (entries: DocumentComposition["scoped"]["document"]) => entries.filter(entry => inside(entry.path))
     .map(entry => ({ ...entry, path: relocate(entry.path) }));
   const exterior = composition.scoped.occurrences.filter(scope => !inside(scope.root) && document_path_is_prefix(scope.root, path));
   const parent = exterior.at(-1);
-  return { ...composition, styles: [], regions: [], textRecipes: [],
+  const styles = composition.styles.filter(style => style.css.entries.length !== 0 && style.subjects.every(subject => inside(subject.path)));
+  addedStyles.push(...styles);
+  return { ...composition, styles: styles.map(style => ({ ...style,
+    subjects: style.subjects.map(subject => ({ ...subject, path: relocate(subject.path) })),
+  })), regions: [], textRecipes: [],
     scoped: {
       document: bindings(parent?.bindings ?? composition.scoped.document),
       subjects: [],
@@ -73,12 +79,9 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
   const oldRoot = before.composition.root.$_content[0], newRoot = after.composition.root.$_content[0];
   if (!is_ordinary_element_node(oldRoot) || !is_ordinary_element_node(newRoot)
     || has_document_operands(before.sites) || has_document_operands(after.sites)) return;
-  const ownerStyle = (layout: Layout) => layout.composition.styles.every(style => style.subjects.length === 1
-    && path_key(style.subjects[0]!.path) === "[0]");
-  if (!ownerStyle(before) || !ownerStyle(after)
-    || JSON.stringify(before.composition.styles) !== JSON.stringify(after.composition.styles)) return;
   const oldSites = endpoints(before), newSites = endpoints(after);
   const steps: CompositionStep[] = [];
+  const addedStyles: DocumentCompositionStyle[] = [];
   const survivors = new Map<string, LiveMapDocumentPath>();
   const priorScopes = scopes.occurrences.flatMap(scope => {
     const path = overlay.pathForQuid(scope.rootQuid);
@@ -130,6 +133,9 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
 
   const oldOwner = oldSites.get("[0]"), newOwner = newSites.get("[0]");
   if (oldOwner?.node === undefined || newOwner?.node === undefined || !compatible(oldRoot, newRoot, oldOwner, newOwner, true)) return;
+  const nestedStyles = [before.composition, after.composition].some(composition =>
+    composition.styles.some(style => style.subjects.some(subject => subject.path.length > 1)));
+  if (nestedStyles && (oldOwner.invocation?.unqualifiedStructuredInput || newOwner.invocation?.unqualifiedStructuredInput)) return;
 
   function repeatKey(site: CompositionSite, former: boolean): string | undefined {
     if (site.repeated === undefined) return "fixed";
@@ -140,7 +146,7 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
   const replace = (parent: readonly number[], index: number, replacement: HsonNode | string | number | boolean | null) => {
     steps.push({ operation: { domain: "graph", op: "replace-content", target: target(abs(parent)), index, replacement },
       ...(is_Node(replacement) && replacement.$_tag !== STR_TAG
-        ? { incoming: incoming_branch(after.composition, validate_document_path([...parent, index])) } : {}) });
+        ? { incoming: incoming_branch(after.composition, validate_document_path([...parent, index]), addedStyles) } : {}) });
   };
 
   function continue_child(old: HsonNode | Primitive,
@@ -167,7 +173,7 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
     if (old.$_tag !== ELEM_TAG) {
       if (!oldChildren.length && newChildren.length) {
         steps.push({ operation: { domain: "graph", op: "insert-content", target: target(abs(path)), index: 0, content: newChildren[0]! },
-          incoming: incoming_branch(after.composition, validate_document_path([...path, 0])) });
+          incoming: incoming_branch(after.composition, validate_document_path([...path, 0]), addedStyles) });
       } else if (oldChildren.length && !newChildren.length) {
         steps.push({ operation: { domain: "graph", op: "remove-content", target: target(abs(path)), index: 0 } });
       } else if (oldChildren.length && newChildren.length) {
@@ -249,12 +255,38 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
       const j = retained.get(i);
       if (j === undefined) {
         steps.push({ operation: { domain: "graph", op: "insert-content", target: parent, index: i, content: node },
-          incoming: incoming_branch(after.composition, validate_document_path([...path, i])) });
+          incoming: incoming_branch(after.composition, validate_document_path([...path, i]), addedStyles) });
       } else continue_child(oldChildren[j]!, node, [...oldPath, j], [...path, i]);
     }
   }
 
   visit(oldRoot, newRoot, [0], [0]);
+  if (before.composition.styles.length || after.composition.styles.length) {
+    const labels = new Map<string, string>();
+    const label = (path: readonly number[]) => {
+      const key = path_key(path);
+      let name = labels.get(key);
+      if (name === undefined) labels.set(key, name = "p" + labels.size);
+      return name;
+    };
+    const entries = (style: DocumentCompositionStyle) => remap_portable_document_css_identities(style.css,
+      new Map(style.subjects.map(subject => [subject.name, label(subject.path)]))).entries;
+    const retained: DocumentCompositionStyle[] = [];
+    for (const style of before.composition.styles) {
+      if (style.css.entries.length === 0) continue;
+      const subjects = style.subjects.flatMap(subject => {
+        const to = survivors.get(path_key(subject.path));
+        return to === undefined ? [] : [{ ...subject, path: [0, ...to.slice(ownerPath.length)] }];
+      });
+      if (subjects.length === 0) continue;
+      if (subjects.length !== style.subjects.length) return;
+      retained.push({ ...style, subjects });
+    }
+    // Graph operations retain contribution order and append incoming styles.
+    // Qualify that exact order before staging the first graph operation.
+    const expected = after.composition.styles.flatMap(entries);
+    if (JSON.stringify([...retained, ...addedStyles].flatMap(entries)) !== JSON.stringify(expected)) return;
+  }
   return { steps, verify(nextOverlay: LiveMapDocumentIdentityOverlay, nextScopes: DocumentScopedQuads) {
     for (const { quid, relative } of subjects) {
       const destination = survivors.get(path_key(relative));

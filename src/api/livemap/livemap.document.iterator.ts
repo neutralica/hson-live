@@ -238,7 +238,7 @@ function slice_incoming(composition: DocumentComposition, from: LiveMapDocumentP
 export function plan_complete_iterator(execution: IteratorExecution, sourceBefore: HsonNode, sourceAfter: HsonNode,
   effects: readonly LiveMapProjectedDataOp[], actual: HsonNode, expected: HsonNode, ownerPath: LiveMapDocumentPath,
   ownerQuid: string, overlay: LiveMapDocumentIdentityOverlay, scopes: DocumentScopedQuads,
-  composition: DocumentComposition, slotContinuity = false): IteratorPlan | undefined {
+  composition: DocumentComposition, role: "slot" | "item" | "mixed" = "item"): IteratorPlan | undefined {
   const { site, keys } = execution, { prefix, suffix } = site;
   const oldKeys = members(sourceBefore, site), newKeys = members(sourceAfter, site);
   // Scalar/mixed collections and unsupported companion shapes are outside the guarantee.
@@ -268,9 +268,12 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
   if (actual.$_tag !== expected.$_tag || JSON.stringify(actual.$_attrs) !== JSON.stringify(expected.$_attrs)
     || JSON.stringify(actual.$_meta) !== JSON.stringify(expected.$_meta)) return;
 
-  if (slotContinuity && oldKeys.length !== keys.length) return;
-  const links = slotContinuity ? new Map(keys.map((_, ordinal) => [ordinal, ordinal]))
+  if (role !== "item" && oldKeys.length !== keys.length) return;
+  const links = role === "slot" ? new Map(keys.map((_, ordinal) => [ordinal, ordinal]))
     : correspondence(site, oldKeys, keys, effects);
+  // Both roles can continue on this row only when they agree on the same
+  // native successor. Equal row output cannot settle a conflicting move.
+  if (role === "mixed" && (links.size !== keys.length || [...links].some(([to, from]) => to !== from))) return;
   const survivors = new Set(links.values());
   const steps: CompositionStep[] = [];
   if (old.length === 0 && next.length !== 0) {
