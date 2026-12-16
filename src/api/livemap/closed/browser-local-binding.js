@@ -79,14 +79,14 @@ export function matchBrowserLocal(plan, spec) {
 // and the particular admitted registration, never an input value.
 const hostedOccurrenceIds = new WeakMap();
 
-export function pinHostedOccurrences(plan, specs) {
+export function pinHostedOccurrences(plan, specs, restoredOrigins) {
   const active = new Map();
   hostedOccurrenceIds.set(plan, {active, retired: new Set()});
-  selectHostedOccurrences(plan, specs);
+  selectHostedOccurrences(plan, specs, restoredOrigins);
   if (active.size !== plan.graph.returns.length) throw new Error("Reviewed one-shot Event occurrence is unavailable.");
 }
 
-export function selectHostedOccurrences(plan, specs) {
+export function selectHostedOccurrences(plan, specs, restoredOrigins) {
   const state = hostedOccurrenceIds.get(plan);
   const selected = new Map();
   if (state === undefined) return selected;
@@ -96,7 +96,8 @@ export function selectHostedOccurrences(plan, specs) {
   for (const spec of specs) {
     if (spec.kind !== "browser" || spec.subject.library !== plan.document || Object.hasOwn(spec, "eventOutcomes")
       || !owns_authored_event_occurrence(spec.id, plan.document)) continue;
-    const declaration = authoredOccurrenceBinding(spec);
+    const path = restoredOrigins?.get(spec.id);
+    const declaration = authoredOccurrenceBinding(path === undefined ? spec : {...spec, subject: {...spec.subject, path}});
     if (declaration === undefined) continue;
     const origin = browserOccurrenceBinding(declaration, false, plan.extraction);
     if (origin === undefined) continue;

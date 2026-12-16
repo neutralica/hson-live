@@ -57,7 +57,9 @@ export function descriptor_id(value: OrderedProjectedObject): string {
  * descriptor table. The restoring authority supplies its registration.
  */
 export function renew_restored_part_events(saved: readonly OrderedProjectedValue[],
-  authored: readonly OrderedProjectedObject[]): readonly OrderedProjectedValue[] {
+  authored: readonly Readonly<{descriptor: OrderedProjectedObject; origin?: readonly number[]}>[]): Readonly<{
+    descriptors: readonly OrderedProjectedValue[]; origins: ReadonlyMap<string, readonly number[]>;
+  }> {
   function site(descriptor: OrderedProjectedObject) {
     const id = descriptor_id(descriptor);
     const attachment = authored_event_attachment(id);
@@ -68,7 +70,9 @@ export function renew_restored_part_events(saved: readonly OrderedProjectedValue
   }
   const expected = new Map<string, NonNullable<ReturnType<typeof site>>[]>();
   const actual = new Map<string, NonNullable<ReturnType<typeof site>>[]>();
-  for (const [input, index] of [[authored, expected], [saved, actual]] as const) {
+  const originals = new Map(authored.flatMap(({descriptor, origin}) =>
+    origin === undefined ? [] : [[descriptor_id(descriptor), origin] as const]));
+  for (const [input, index] of [[authored.map(entry => entry.descriptor), expected], [saved, actual]] as const) {
     for (const descriptor of input) {
       if (!is_ordered_projected_object(descriptor)) throw new TypeError("Invalid restored Event descriptor.");
       const entry = site(descriptor);
@@ -85,13 +89,17 @@ export function renew_restored_part_events(saved: readonly OrderedProjectedValue
       || !entries.every((entry, index) => entry.key === matches[index]?.key)) continue;
     entries.forEach((entry, index) => renewed.set(entry.id, matches[index]!.id));
   }
-  return saved.map(descriptor => {
+  const origins = new Map<string, readonly number[]>();
+  const descriptors = saved.map(descriptor => {
     if (!is_ordered_projected_object(descriptor)) throw new TypeError("Invalid restored Event descriptor.");
     const id = descriptor_id(descriptor);
     if (authored_event_attachment(id) === undefined) return descriptor;
     const fresh = renewed.get(id) ?? new_interaction_id();
+    const origin = originals.get(fresh);
+    if (origin !== undefined) origins.set(fresh, origin);
     return ordered_projected_object(descriptor.entries.map(entry => entry[0] === "id" ? ["id", fresh] : entry));
   });
+  return {descriptors, origins};
 }
 
 export function interaction_addition(descriptor: InteractionDescriptor): (current: OrderedProjectedValue) => OrderedProjectedValue {

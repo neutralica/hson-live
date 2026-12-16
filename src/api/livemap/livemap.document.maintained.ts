@@ -111,24 +111,25 @@ function verified_restored_part_owner(owner: LiveMapDocumentPath, expected: Inde
 /** Qualify an Event through its innermost containing authored Part. */
 export function restored_part_event_qualifier(expected: DocumentScopedQuadRecord, saved: DocumentScopedQuadRecord) {
   const configured = index_scopes(expected), restored = index_scopes(saved);
-  const eligible = new Map<string, boolean>();
-  return (path: LiveMapDocumentPath): boolean => {
+  const qualified = new Map<string, LiveMapDocumentPath | undefined>();
+  return (path: LiveMapDocumentPath): LiveMapDocumentPath | undefined => {
     let owner: LiveMapDocumentPath | undefined;
     for (const scope of expected.occurrences) {
       if ((owner === undefined || scope.root.length > owner.length) && document_path_is_prefix(scope.root, path)) owner = scope.root;
     }
-    if (owner === undefined) return false;
+    if (owner === undefined) return;
     const key = JSON.stringify(owner);
-    const previous = eligible.get(key);
-    if (previous !== undefined) return previous;
-    let matches = false;
-    try {
-      matches = document_path_equal(owner, verified_restored_part_owner(owner, configured, restored, true, false));
-    } catch {
-      // A portable occurrence without complete scope evidence stays unauthorized.
+    if (!qualified.has(key)) {
+      let savedOwner;
+      try {
+        savedOwner = verified_restored_part_owner(owner, configured, restored, true, true);
+      } catch {
+        // A portable occurrence without complete scope evidence stays unauthorized.
+      }
+      qualified.set(key, savedOwner);
     }
-    eligible.set(key, matches);
-    return matches;
+    const savedOwner = qualified.get(key);
+    return savedOwner === undefined ? undefined : rebase_scope_path(path, owner, savedOwner);
   };
 }
 

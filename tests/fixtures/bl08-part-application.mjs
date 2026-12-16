@@ -9,8 +9,8 @@ export const pick = Hson.part`<button hson:part str:label=%{label}
   "^{label}"
 />`;
 export const panel = {document: Hson.document`<section hson:part
-  <hson-part at=ui/pick :label:str="Left"/>
-  <hson-part at=ui/pick :label:str="Right"/>
+  <hson-part @:left at=ui/pick :label:str="Left"/>
+  <hson-part @:right at=ui/pick :label:str="Right"/>
   <output id="left" "?{answers «left»}"/>
   <output id="right" "?{answers «right»}"/>
   <output id="left-x" "?{answers «leftX»}"/>
@@ -32,7 +32,7 @@ export const preview = Hson.part`<aside hson:part
   >} "Packet"/>
   <output id="packet-result" "?{answers «packet»}"/>
 />`;
-export const page = Hson.document`<html <head <title "Part results"/>/> <body <hson-part at=ui/panel/> <hson-part at=ui/preview/>/>/>`;
+export const page = Hson.document`<html <head <title "Part results"/>/> <body <hson-part @:panel at=ui/panel/> <hson-part at=ui/preview/>/>/>`;
 export const initial = {left: "Waiting", right: "Waiting", leftX: 0, rightX: 0, leftFirst: 0, leftSecond: 0, rightFirst: 0, rightSecond: 0, condition: 0, packet: "Waiting", document: '<p "Document waiting"/>'};
 const restore = await readFile(new URL("./saved-fixture-cut.json", import.meta.url), "utf8")
   .then(text => JSON.parse(text), error => { if (error.code !== "ENOENT") throw error; });

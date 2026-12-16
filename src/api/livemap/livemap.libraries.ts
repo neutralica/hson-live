@@ -1,3 +1,4 @@
+import { remember_restored_event_origins } from "../../internal/authored-event-occurrence.js";
 import { lower_authored_data_fallback } from "./livemap.data.authoring.js";
 import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
 import { register_executable_receiving } from "./livemap.executable-receiving.js";
@@ -832,19 +833,23 @@ export function make_livemap_from_locus_cut_internal(
     if (!compositionInteractions?.length || compositionScopes === undefined || library?.scopes === undefined) return [];
     const qualifies = restored_part_event_qualifier(compositionScopes, library.scopes);
     return compositionInteractions.flatMap(attachment => {
-      if (attachment.kind !== "browser" || !qualifies(attachment.path)) return [];
+      if (attachment.kind !== "browser") return [];
+      const path = qualifies(attachment.path);
+      if (path === undefined) return [];
       const expected = resolve_document_path(definition.root, "document", attachment.path);
-      const actual = resolve_document_path(library.root, "document", attachment.path);
+      const actual = resolve_document_path(library.root, "document", path);
       if (!is_Node(expected) || !is_Node(actual) || !canonical_hson_graph_equal(expected, actual)) return [];
-      return [composed_interaction_value(definition.name, attachment)];
+      return [{descriptor: composed_interaction_value(definition.name, {...attachment, path}),
+        ...(path === attachment.path ? {} : {origin: attachment.path})}];
     });
   });
   const renewed = renew_restored_part_events(savedDescriptors, restorableEvents);
   const map = make_livemap_library_receiver(established, [], undefined, initialCss, false,
-    { saved: renewed, configured: configuredDescriptors }, "owned", authoring);
+    { saved: renewed.descriptors, configured: configuredDescriptors }, "owned", authoring);
   const aggregate = internal_livemap_aggregate_authority(map);
   aggregate.establishInitialQueries(queries);
   aggregate.establishInitialComposition(authored, restored);
+  remember_restored_event_origins(map, renewed.origins);
   return map;
 }
 

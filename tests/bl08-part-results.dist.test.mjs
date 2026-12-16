@@ -96,6 +96,8 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
     });
     const saved = JSON.stringify(specimen.locus.cut());
     assert.ok(specs.every(spec => saved.includes(spec.id)));
+    await specimen.locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().move(0, 1));
+    const savedAfterMove = JSON.stringify(specimen.locus.cut());
     await specimen.application.dispose();
     assert.equal(JSON.parse(plan).graph.returns.length, 11);
     assert.ok(!plan.includes("Left") && !plan.includes("Right"));
@@ -110,6 +112,25 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       writeFile(join(directory, digest(evidence) + ".json"), evidence),
       writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset), writeFile(manifest, release),
     ]);
+    const savedCut = join(directory, "saved-fixture-cut.json");
+    await writeFile(savedCut, savedAfterMove);
+    host = await restartHostedRelease(manifest, digest(release));
+    await withChrome(async browser => {
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": "writer"}});
+      await browser.command("Page.enable");
+      await browser.command("Page.navigate", {url: host.httpUrl});
+      await browser.until('globalThis.__p14?.phase === "ready"', "authorized portable restart after authored Part movement");
+      assert.deepEqual(await browser.evaluate('[...document.querySelectorAll("section button")].map(button => button.textContent)'), ["Right", "Left"]);
+      await browser.evaluate('document.querySelector("section button").click()');
+      await browser.until('globalThis.jobs?.length === 1 && jobs[0].label === "Right"', "fresh authored registration after a portable move");
+      await browser.evaluate('jobs[0].finish("restored right")');
+      await browser.until('document.querySelector("#right").textContent === "restored right"', "restored Event keeps its reviewed destination");
+      assert.equal(await browser.evaluate('document.querySelector("#left").textContent'), "Waiting");
+    });
+    await host.dispose();
+    host = undefined;
+    await writeFile(savedCut, saved);
     host = await restartHostedRelease(manifest, digest(release));
     const url = host.httpUrl;
     const ignition = async headers => {

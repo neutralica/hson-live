@@ -22,3 +22,14 @@ export function owns_authored_event_occurrence(id: string, library: string): boo
   const match = pattern.exec(id);
   return match !== null && match[3] === sign(match[1], library, match[2]);
 }
+
+// The restoring authority supplies these coordinates from fresh trusted authoring.
+const restoredOrigins = new WeakMap<object, ReadonlyMap<string, readonly number[]>>();
+
+export function remember_restored_event_origins(owner: object, origins: ReadonlyMap<string, readonly number[]>): void {
+  if (origins.size) restoredOrigins.set(owner, origins);
+}
+
+export function restored_event_origins(owner: object): ReadonlyMap<string, readonly number[]> | undefined {
+  return restoredOrigins.get(owner);
+}
