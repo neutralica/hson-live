@@ -6,10 +6,10 @@ import type { AuthoredDataField, MaintainedDataFallback } from "./livemap.data.m
 
 export type AuthoredExecutableField = Readonly<{ key: string; application: ExecutableApplication }>;
 
-function lowerFallback(input: AuthoredDataFallback): MaintainedDataFallback {
+export function lower_authored_data_fallback(input: AuthoredDataFallback): MaintainedDataFallback {
   if ("tokens" in input) return {value: lower_executable_value(input).shape};
   const {alternative, ...reference} = input;
-  return {reference, ...(alternative === undefined ? {} : {alternative: lowerFallback(alternative)})};
+  return {reference, ...(alternative === undefined ? {} : {alternative: lower_authored_data_fallback(alternative)})};
 }
 
 /** Capture trusted Data source as canonical material and separate receiver declarations. */
@@ -18,7 +18,7 @@ export function parse_authored_data_library(source: string, profile?: "executabl
   const members: string[] = [];
   const applications: AuthoredExecutableField[] = [];
   const root = assemble_hson_source(tokenize_authored_data_library(source, (key, reference, fallback) => {
-    fields.push({key, reference, ...(fallback === undefined ? {} : {fallback: lowerFallback(fallback)})});
+    fields.push({key, reference, ...(fallback === undefined ? {} : {fallback: lower_authored_data_fallback(fallback)})});
   }, name => members.push(name), profile === "executable" ? (key, tokens) => {
     applications.push({ key, application: lower_executable_application(tokens) });
   } : undefined), raw => {

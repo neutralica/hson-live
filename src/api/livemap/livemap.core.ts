@@ -1524,7 +1524,7 @@ function make_livemap_registry_engine(
     }
 
     const requestedWithdrawal = executableRetirement
-      ? retiringGraph!.fallbackWrites(retiringSites, identity => !retiredIdentities?.has(identity)) : occurrenceWrites;
+      ? retiringGraph!.fallbackWrites(retiringSites, identity => !retiredIdentities?.has(identity), retiringQueryNames) : occurrenceWrites;
     const withdrawalWrites = withdrawingInformation
       ? new Map([...requestedWithdrawal ?? []].map(([identity, operations]) => [identity, qualifyWithdrawalWrites(identity, operations)] as const))
       : undefined;
@@ -5660,15 +5660,15 @@ function make_livemap_registry_engine(
           }));
         if (linked === undefined) return undefined;
         executableReceiving = linked;
-        const stop = subscribe(aggregatePositionObservers, { phase: "installed", listener: linked.graph.refresh });
-        linked.graph.refresh();
+        const stop = subscribe(aggregatePositionObservers, { phase: "installed", listener: linked.refresh });
+        linked.refresh();
         return Object.freeze({
           current: linked.graph.current,
           dispose() {
             if (executableReceiving !== linked) return;
             // Revoke publication rights and displace outstanding candidates
             // before planning any fallback or notifying a receiving observer.
-            linked.graph.dispose(false);
+            linked.dispose();
             transitionController.fenceWithdrawal();
             stop();
             const release = () => { if (executableReceiving === linked) executableReceiving = undefined; };

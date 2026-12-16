@@ -1,3 +1,4 @@
+import { lower_authored_data_fallback } from "./livemap.data.authoring.js";
 import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
 import { register_executable_receiving } from "./livemap.executable-receiving.js";
 import { iterator_event_documents } from "./livemap.iterator-review.js";
@@ -713,8 +714,19 @@ export function make_livemap_from_admitted_libraries_internal(
   authoring?: DocumentAuthoring,
   queries: readonly AuthoredQueryMember[] = [],
 ): LiveMap {
-  const data = realize_maintained_definitions(definitions, queries);
-  const realized = realize_authored_definitions(data.definitions, authoring, undefined, undefined, data.read);
+  // The initial receiver sees its independently evaluated fallback at the authored member position.
+  const initial = definitions.map(definition => {
+    const fields = definition.executableFields?.flatMap(field => {
+      if (field.application.fallbackReference === undefined) return [];
+      const fallback = lower_authored_data_fallback(field.application.fallbackReference);
+      return "reference" in fallback ? [{key: field.key, reference: fallback.reference, fallback: fallback.alternative}] : [];
+    });
+    return fields?.length ? {...definition, dataFields: [...definition.dataFields ?? [], ...fields]} : definition;
+  });
+  const data = realize_maintained_definitions(initial, queries);
+  const receiving = data.definitions.map((definition, index) => initial[index] === definitions[index] ? definition
+    : {...definition, dataFields: definitions[index]!.dataFields});
+  const realized = realize_authored_definitions(receiving, authoring, undefined, undefined, data.read);
   const map = make_livemap_library_receiver(realized, systems, clientSnapshot, css, false, undefined, "owned", authoring);
   const aggregate = internal_livemap_aggregate_authority(map);
   aggregate.establishInitialData(realized, queries);

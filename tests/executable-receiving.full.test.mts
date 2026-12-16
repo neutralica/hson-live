@@ -263,3 +263,44 @@ test("rich executable inputs follow ordered alternatives and retain equal-value 
     assert.deepEqual(out.snap(), {count: -0});
   } finally { control.dispose(); }
 });
+
+test("a rich executable receives its independent maintained fallback before activation and after withdrawal", async () => {
+  const { Hson, hsonLiveMap } = await import("../src/index.js");
+  const { document_authoring } = await import("../src/api/livemap/livemap.document.authoring.js");
+  const { register_live_map_authoring } = await import("../src/api/livemap/livemap.authoring-capability.js");
+  const { executable_receiving_control } = await import("../src/api/livemap/livemap.executable-receiving.js");
+  const calls: unknown[] = [];
+  const authoring = register_live_map_authoring({...document_authoring, executableReceiving: {
+    resolve: () => ({signature, invoke: value => {calls.push(value); return value;}}),
+  }});
+  const libraries = {
+    input: {json: {}},
+    fallback: {json: {value: 7}},
+    published: {queries: {backup: Hson.query`<hson:query ?{fallback}>`}},
+    out: {hson: '<before false count ?{local:COUNT(?{input «n»}) OR ?{published/backup «value» OR -0}} after null>'},
+  } as const;
+  assert.throws(() => hsonLiveMap.create(libraries), /maintained Data reference/i);
+  const map = hsonLiveMap.create(libraries, authoring);
+  const control = executable_receiving_control(map)!;
+  const out = map.data.must("out");
+  const fallback = map.data.must("fallback");
+  try {
+    assert.deepEqual(Object.keys(out.snap()), ["before", "count", "after"]);
+    assert.deepEqual(out.snap(), {before: false, count: 7, after: null});
+    await tick();
+    assert.deepEqual(calls, []);
+    fallback.at(["value"]).set(8);
+    await tick();
+    assert.deepEqual(out.snap(), {before: false, count: 8, after: null});
+    assert.deepEqual(calls, []);
+    map.data.must("input").at([]).set({n: 3});
+    await tick();
+    assert.deepEqual(out.snap(), {before: false, count: 3, after: null});
+    fallback.at(["value"]).delete();
+    assert.deepEqual(out.snap(), {before: false, count: 3, after: null});
+    control.dispose();
+    assert.deepEqual(out.snap(), {before: false, count: -0, after: null});
+    assert.deepEqual(calls, [3]);
+    assert.throws(() => hsonLiveMap.create({...libraries, out: {hson: "<count ?{local:COUNT(1) OR ?{out «count»}}>"}}, authoring), /cycle|independent/i);
+  } finally { control.dispose(); }
+});
