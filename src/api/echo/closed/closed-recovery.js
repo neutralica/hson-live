@@ -29,7 +29,7 @@ function admitGrant(value) {
     && (!roles || standing && Array.isArray(value.documentRoles) && value.documentRoles.length > 0 && value.documentRoles.length <= 128
       && value.documentRoles.every(role => role === null || path(role)))
     && (!parts || standing && Array.isArray(value.partExecution) && value.partExecution.length <= 64
-      && value.partExecution.every(row => row === null || Array.isArray(row) && row.length === 3
+      && value.partExecution.every(row => row === null || Array.isArray(row) && row.length === 4 && binding(row[3])
         && path(row[0]) && Array.isArray(row[1]) && row[1].length <= 64 && row[1].every(leaf => leaf === null || path(leaf))
         && Array.isArray(row[2]) && row[2].length <= 128 && row[2].every(value => value === null || typeof value === "string" && value.length <= 262144)))
     && (value.allowed === undefined || Array.isArray(value.allowed) && value.allowed.every(isClosedGrantText)

@@ -9,7 +9,7 @@ import { resolve_document_path } from "./livemap.document.path.js";
 import type { HsonNode } from "../../core/types.js";
 import type { LiveMapDocumentPath } from "../../types/livemap.types.js";
 import type { DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
-import type { BrowserPartOpening } from "../../internal/browser-part-execution.js";
+import type { BrowserPartPosition } from "../../internal/browser-part-execution.js";
 import type { ExecutableRead } from "../transform/parsers/tokenize-hson.js";
 
 type Reconstructed = Readonly<{
@@ -54,7 +54,7 @@ export function installed_part_execution_sites(owner: object, document: string) 
   const evidence = part_execution_evidence(rows.map(row => row.site));
   return rows.map(({site, position}, index) => {
     const {proof, captured} = evidence[index]!;
-    const opening: BrowserPartOpening | null = position === undefined ? null : [...position, captured];
+    const opening: BrowserPartPosition | null = position === undefined ? null : [...position, captured];
     return {site, proof, captured, opening};
   });
 }

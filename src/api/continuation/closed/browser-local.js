@@ -179,18 +179,21 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     }
 
     // No handler, cleanup or native call runs while acceptance changes rights.
-    function revoke(reason, compatibleCut = false) {
+    function revoke(reason, compatibleCut = false, continuingParts = false) {
+      const pauseParts = part !== undefined && (reason === "connection" || continuingParts);
+      if (pauseParts) part.pause();
       if (!["settled", "superseded", "authority"].includes(reason)) {
         observations?.reset(compatibleCut ? "compatible-cut" : reason);
       }
       if (reason !== "settled" && reason !== "superseded") {
         if (reason !== "authority") {
-          part?.clear();
+          if (!pauseParts) part?.clear();
           result?.reset(reason);
           returns?.clear();
           closeGraph();
         }
-        if ((!result && !bindGraph) || reason !== "authority") maintained?.invalidate(reason);
+        if (!(pauseParts && (reason === "connection" || compatibleCut))
+          && ((!result && !bindGraph) || reason !== "authority")) maintained?.invalidate(reason);
       }
       const previous = active;
       if (previous === undefined) return;
@@ -244,10 +247,11 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       get accepting() { return accepting || result?.busy === true; },
       schedule() { result?.schedule(); graph?.refresh(); refreshParts(); observations?.schedule(); },
       presented() { observations?.presented(); },
+      get ownsStandingParts() { return part !== undefined; },
       get retainsDerivedDisplay() { return maintained !== undefined && !observationOnly; },
       revoke,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
-      advance(steps, cut) { maintained?.advance(steps, cut); part?.advance(steps, cut); },
+      advance(steps, cut, preserveVisitor) { maintained?.advance(steps, cut, preserveVisitor); part?.advance(steps, cut, preserveVisitor); },
       display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles, partExecution) {
         if (observationOnly && maintained === undefined) return {state, ready: !fallbackOnly};
         const granted = standing ? standingExecution === standingPlan
@@ -264,7 +268,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         try {
           const binding = result && (standing ? standingPlan : eventBinding(state));
           if (fallbackOnly) {
-            part?.clear();
+            part?.pause();
             returns?.clear();
             closeGraph();
           } else {

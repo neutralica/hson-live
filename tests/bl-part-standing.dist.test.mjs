@@ -103,6 +103,7 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
     const allowed = await ignition({"x-writer": "writer"});
     assert.equal(allowed.standingExecution, execution.plan);
     assert.equal(allowed.partExecution.length, 4);
+    assert.equal(new Set(allowed.partExecution.map(opening => opening[3])).size, 4);
 
     async function mutation(path, body) {
       const response = await fetch(url + path, {method: "POST", body: JSON.stringify(body)});
@@ -145,9 +146,14 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       const moved = await mutation("/move");
       await browser.until(`__p14.realizedRev === ${moved} && document.querySelector("article") === rows[1]`, "verified native move");
       assert.equal(await browser.evaluate("partJobs.length"), 2);
+      await browser.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}))');
+      await browser.until('__p14.phase === "suspended"', "suspended standing publication");
       await browser.evaluate('partJobs[1].finish("second result")');
-      await browser.until('peers[1].textContent === "second result" && rows[1].lastElementChild.textContent === "[second result]"',
-        "accepted outward send and dependent lexical result");
+      assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
+      await browser.evaluate('dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}))');
+      await browser.until('__p14.phase === "ready" && peers[1].textContent === "second result" && rows[1].lastElementChild.textContent === "[second result]"',
+        "the pending result and its dependent publish through authenticated recovery");
+      assert.equal(await browser.evaluate("partJobs.length"), 2);
       assert.deepEqual(await browser.evaluate(output), [["second result", "[second result]"], fallback]);
 
       const revised = await mutation("/policy", "revised ");
@@ -166,8 +172,19 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       const backup = await mutation("/policy", {backup: ""});
       await browser.until(`__p14.realizedRev === ${backup} && partJobs.length === 8 && peers[1].textContent === "waiting"
         && rows[1].lastElementChild.textContent === "pending"`, "equal fallback takes fresh work after the prior branch is withdrawn");
+      await browser.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}))');
+      const away = await mutation("/move");
       await browser.evaluate('partJobs[7].finish("current result")');
-      await browser.until('rows[1].lastElementChild.textContent === "[current result]"', "new branch proof reaches the lexical consumer");
+      assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
+      await browser.evaluate('dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}))');
+      await browser.until(`__p14.phase === "ready" && __p14.realizedRev === ${away}
+        && document.querySelectorAll("article")[1].lastElementChild.textContent === "[current result]"`,
+        "qualified moved occurrence accepts the same pending result after catch-up");
+      assert.equal(await browser.evaluate("partJobs.length"), 8);
+      const returned = await mutation("/move");
+      await browser.until(`__p14.realizedRev === ${returned} && document.querySelector("article output").textContent === "current result"`,
+        "returned movement preserves the recovered lexical result");
+      await browser.evaluate('globalThis.rows = [...document.querySelectorAll("article")].reverse(); globalThis.peers = rows.map(row => row.firstElementChild)');
       const replaced = await mutation("/replace");
       await browser.until(`__p14.realizedRev === ${replaced} && !rows[0].isConnected`, "equal replacement retires original occurrence");
       await browser.evaluate('partJobs[2].finish("superseded result"); partJobs[4].finish("obsolete result"); partJobs[6].finish("displaced result")');

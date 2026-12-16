@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { BrowserLocalPlan } from "../../../internal/browser-local-plan.js";
 import type { BrowserPartOpening } from "../../../internal/browser-part-execution.js";
 import type { InternalLiveMapAggregateAuthority } from "../../livemap/livemap.internal.js";
@@ -25,7 +26,7 @@ export function trackHostedPartExecutions(plan: BrowserLocalPlan, owner: object,
     }
     bytes += captured.reduce((sum, value) => sum + (value?.length ?? 0), 0);
     if (bytes > 262144) throw new RangeError("Part execution capture exceeds its material limit.");
-    return opening;
+    return opening === null ? null : [...opening, randomBytes(16).toString("hex")];
   });
   const position: Position = {revision: aggregate.revision(), openings};
   positions.set(plan, position);
@@ -38,12 +39,12 @@ export function trackHostedPartExecutions(plan: BrowserLocalPlan, owner: object,
       const effect = document_path_effect_for_graph_operation(operation);
       position.openings = position.openings.map(opening => {
         if (opening === null) return null;
-        const [owner, text, captured] = opening;
+        const [owner, text, captured, permit] = opening;
         const next = map_document_operation_path(validate_document_path(owner), effect);
         if (next === undefined) return null;
         // A displaced consequence cannot be rebound through equal material.
         const moved = text.map(path => path === null ? null : map_document_operation_path(validate_document_path(path), effect) ?? null);
-        return [next, moved, captured];
+        return [next, moved, captured, permit];
       });
     }
     position.revision = commit.rev;

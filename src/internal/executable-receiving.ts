@@ -34,7 +34,8 @@ type Owner = Readonly<{
   report(site: ExecutableDestination, cause: unknown): void;
 }>;
 type Attempt = {
-  publish?: (value: unknown) => void;
+  publish?: (value: unknown) => void | Promise<void>;
+  held?: (resume: boolean) => void;
   finish?: (error?: Readonly<{ cause: unknown }>) => void;
   cancel?: () => void;
 };
@@ -51,6 +52,7 @@ type Lane = {
   eligible?: boolean;
   attempt?: Attempt;
   demand: boolean;
+  failure?: (resume: boolean) => void;
 };
 
 /** A private executable receiving graph. It holds proofs and demand, while the receiving owner holds values. */
@@ -87,16 +89,18 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
   }
   for (const lane of lanes.values()) visit(lane);
 
-  let active = true, scheduled = false;
+  let active = true, scheduled = false, paused = false;
   function report(lane: Lane, cause: unknown) {
     try { owner.report(lane.site, cause); } catch { /* Diagnostics do not own the receiving turn. */ }
   }
   function invalidate(lane: Lane) {
     lane.generation += 1;
     lane.demand = true;
+    lane.failure?.(false);
     const attempt = lane.attempt;
     if (attempt?.publish) {
       attempt.publish = undefined;
+      attempt.held?.(false);
       const cancel = attempt.cancel;
       if (cancel !== undefined) queueMicrotask(cancel);
     }
@@ -142,12 +146,12 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
     schedule();
   }
   function schedule() {
-    if (!active || scheduled || !order.some(lane => lane.demand && !lane.attempt && lane.eligible)) return;
+    if (!active || paused || scheduled || !order.some(lane => lane.demand && !lane.attempt && lane.eligible)) return;
     scheduled = true;
     queueMicrotask(() => {
       scheduled = false;
       for (const lane of lanes.values()) {
-        if (!active || owner.ready?.() === false) return;
+        if (!active || paused || owner.ready?.() === false) return;
         if (lane.demand && !lane.attempt && lane.eligible) start(lane);
       }
     });
@@ -172,24 +176,42 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
       if (!is_executable_data(lane.definition.signature.result, value)) {
         throw new TypeError(`Executable ${lane.site.application.key} returned an invalid value.`);
       }
-      guard();
-      owner.publish(lane.site, value, guard, () => {
+      const deliver = () => {
         guard();
-        lane.accepted = generation;
-        lane.publication += 1;
-        refresh();
+        owner.publish(lane.site, value, guard, () => {
+          guard();
+          lane.accepted = generation;
+          lane.publication += 1;
+          refresh();
+        });
+      };
+      if (!paused) { deliver(); return; }
+      return new Promise<void>((resolve, reject) => {
+        attempt.held = resume => {
+          attempt.held = undefined;
+          try {
+            if (resume && current()) deliver();
+            resolve();
+          } catch (cause) { reject(cause); }
+        };
       });
     };
     attempt.finish = error => {
-      lane.attempt = undefined;
+      if (lane.attempt === attempt) lane.attempt = undefined;
       if (active && generation === lane.generation && error !== undefined) {
-        if (owner.fail !== undefined && owner.ready?.() !== false) {
-          lane.accepted = -1;
-          try { owner.fail(lane.site); }
-          catch (cause) { report(lane, cause); }
-          refresh();
-        }
-        report(lane, error.cause);
+        const fail = (resume: boolean) => {
+          lane.failure = undefined;
+          if (!resume || !active || generation !== lane.generation) return;
+          if (owner.fail !== undefined && owner.ready?.() !== false) {
+            lane.accepted = -1;
+            try { owner.fail(lane.site); }
+            catch (cause) { report(lane, cause); }
+            refresh();
+          }
+          report(lane, error.cause);
+        };
+        if (paused) lane.failure = fail;
+        else fail(true);
       }
       schedule();
     };
@@ -204,6 +226,17 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
 
   return {
     refresh,
+    pause() { paused = true; },
+    resume() {
+      if (!active || !paused || owner.ready?.() === false) return;
+      paused = false;
+      for (const lane of order) {
+        if (!active || paused) break;
+        lane.attempt?.held?.(true);
+        lane.failure?.(true);
+      }
+      schedule();
+    },
     dependentSites(select: (site: ExecutableReceivingSite) => boolean) {
       const affected = new Set<Lane>();
       for (const lane of order) {
@@ -252,8 +285,9 @@ function invoke(definition: ExecutableReceivingDefinition, args: readonly unknow
     } else if (typeof then === "function") {
       void settle_return(result, then).then(value => attempt.publish?.(value)).then(() => finish(), cause => finish({cause}));
     } else {
-      attempt.publish?.(result);
-      finish();
+      const held = attempt.publish?.(result);
+      if (held !== undefined) void held.then(() => finish(), cause => finish({cause}));
+      else finish();
     }
   } catch (cause) { finish({cause}); }
 }
@@ -291,7 +325,8 @@ async function take_successive(input: unknown, attempt: Attempt): Promise<void> 
       if (typeof step !== "object" || step === null) throw new TypeError("Invalid executable iterator result.");
       done = Boolean(Reflect.get(step, "done"));
       if (done) break;
-      attempt.publish?.(Reflect.get(step, "value"));
+      const held = attempt.publish?.(Reflect.get(step, "value"));
+      if (held !== undefined) await held;
     }
   } finally { cancel(); }
 }

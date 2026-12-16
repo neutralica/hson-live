@@ -45,23 +45,39 @@ export function browserPartExecution(sites, handlers, owner) {
       for (const [index, lane] of lanes) if (!installed.has(key(lane.path))) retire(index);
       return;
     }
-    clear();
     if (!Array.isArray(openings) || openings.length !== sites.length) throw new Error("Missing reviewed Part occurrence material.");
-    for (const [index, opening] of openings.entries()) {
-      if (opening === null) continue;
-      const [path, text, captured] = opening;
+    const qualified = openings.map((opening, index) => {
+      if (opening === null) return;
+      const [path, text, captured, permit] = opening;
       const site = sites[index];
       if (captured.length !== site.captures || text.length !== site.text.length || !installed.has(key(path))
         || text.some(leaf => leaf !== null && (!path.every((part, at) => leaf[at] === part) || at(state.doc.root, leaf)?.$_tag !== STR_TAG))) {
         throw new Error("Unqualified Part execution opening.");
       }
-      lanes.set(index, {site, group: lanes, path, text, captured: captured.map(value => value === null ? undefined : parse_ordered_json_text(value))});
+      return {site, group: lanes, path, text, captureWire: captured, permit,
+        captured: captured.map(value => value === null ? undefined : parse_ordered_json_text(value))};
+    });
+    for (const [index, candidate] of qualified.entries()) {
+      const previous = lanes.get(index);
+      if (candidate !== undefined && previous?.permit === candidate.permit) {
+        if (candidate.captureWire.some((value, at) => value !== previous.captureWire[at])) {
+          throw new Error("Changed capture on a continuing Part execution.");
+        }
+        previous.path = candidate.path;
+        previous.text = candidate.text;
+      } else {
+        retire(index);
+        if (candidate !== undefined) lanes.set(index, candidate);
+      }
     }
     generation = state.generation;
     opened = true;
   }
-  function advance(steps, cut) {
-    if (cut) { clear(); return; }
+  function advance(steps, cut, preserveVisitor) {
+    if (cut) {
+      if (!preserveVisitor) retireVisitor();
+      return;
+    }
     for (const [index, lane] of lanes) {
       for (const step of steps ?? []) {
         const next = step.mapPath(lane.path, false, false);
@@ -118,7 +134,7 @@ export function browserPartExecution(sites, handlers, owner) {
     const receiving = {...destination, application: {key: site.name, start: 0, end: 0, keyStart: 0, keyEnd: 0, closeArguments: 0, operands}};
     lane.destination = destination;
     lane.engine = executable_receiving([receiving], () => ({signature: site.signature, invoke: handlers[site.name]}), {
-      ready: () => owner.ready() && lane.group.get(index) === lane,
+      ready: () => owner.ready() && lane.inputReady === true && lane.group.get(index) === lane,
       replacePending: true,
       resolve(read) {
         return {producers: [], sample: () => lane.samples[read.reference.path[0]]};
@@ -144,9 +160,16 @@ export function browserPartExecution(sites, handlers, owner) {
       report(_site, cause) { owner.report(cause); },
     });
   }
+  const activeLanes = () => [...lanes, ...Array.from(visitorGroups.values()).flatMap(group => [...group])];
+  function pause() {
+    for (const [, lane] of activeLanes()) lane.engine?.pause();
+  }
+  function resume() {
+    for (const [, lane] of activeLanes()) lane.engine?.resume();
+  }
   function refresh() {
     if (!owner.ready()) return;
-    for (const [index, lane] of [...lanes, ...Array.from(visitorGroups.values()).flatMap(group => [...group])]) {
+    for (const [index, lane] of activeLanes()) {
       if (lane.engine === undefined) mount(index, lane);
       lane.samples = lane.reads.map(read => {
         try { return read(lane); }
@@ -155,6 +178,9 @@ export function browserPartExecution(sites, handlers, owner) {
       const requiredInputLost = lane.samples.some((sample, index) =>
         sample?.withdrawn || !sample?.pending && (sample?.value === undefined
           ? !lane.site.optional.includes(index) : !is_executable_data(lane.site.signature.parameters[index].type, sample.value)));
+      if (requiredInputLost) {
+        lane.samples = lane.samples.map(sample => ({...sample, value: undefined}));
+      }
       if (requiredInputLost || lane.result !== undefined && owner.sourceLost(lane.result.provenance)) {
         lane.withdrawn = true;
         if (lane.result !== undefined && !lane.withdrawing) {
@@ -166,8 +192,10 @@ export function browserPartExecution(sites, handlers, owner) {
           });
         }
       }
+      lane.inputReady = !requiredInputLost;
       lane.engine.refresh();
     }
+    resume();
   }
   function visitor(entries) {
     const live = new Set();
@@ -212,6 +240,6 @@ export function browserPartExecution(sites, handlers, owner) {
     }
     return replacements;
   }
-  return {prepare, advance, clear, refresh, textResults, visitor,
+  return {prepare, advance, clear, pause, refresh, textResults, visitor,
     visitorText: (id, pending) => visitorGroups.has(id) ? textResults(pending, visitorGroups.get(id)) : []};
 }

@@ -26,8 +26,10 @@ export type BrowserPartExecution = Readonly<{
   text: readonly (readonly [MaintainedRole[0], readonly (number | string)[]])[];
 }>;
 
-export type BrowserPartOpening = readonly [owner: readonly number[], text: readonly (readonly number[] | null)[],
+export type BrowserPartPosition = readonly [owner: readonly number[], text: readonly (readonly number[] | null)[],
   captures: readonly (string | null)[]];
+
+export type BrowserPartOpening = readonly [...BrowserPartPosition, permit: string];
 
 /** Closed admission validates the shape before an attachment can allocate lanes. */
 export function qualifyBrowserPartExecutions(sites: readonly BrowserPartExecution[],

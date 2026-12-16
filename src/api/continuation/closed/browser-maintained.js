@@ -106,7 +106,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
     return measured("localCompositionMs", () => {
       // Every use is a scalar consequence at a fixed role. Only a qualified
       // effective predecessor for this very authority position is reusable.
-      const prior = !structural && authority === state ? display?.state ?? state : state;
+      const prior = !fallbackOnly && !structural && authority === state ? display?.state ?? state : state;
       const ops = [], omissions = [], replacements = [];
       for (const use of uses) {
         const [site, , reference, optional] = use;
@@ -130,7 +130,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
         else if (replacement === undefined) ops.push({domain: "graph", op: "remove-attr", target, name});
         else ops.push({domain: "graph", op: "set-attr", target, name, value: replacement});
       }
-      for (const {path, value} of partText?.(pendingPart) ?? []) {
+      for (const {path, value} of (fallbackOnly ? [] : partText?.(pendingPart) ?? [])) {
         let node = prior.doc.root;
         for (const index of path) node = is_Node(node) ? node.$_content[index] : undefined;
         if (node?.$_tag !== STR_TAG || node.$_content.length !== 1) throw new Error("Part executable text no longer owns its consequence.");
@@ -277,8 +277,8 @@ export function browserMaintained(program, metrics, selections, graph, partText,
       const candidate = measured("localDataMs", () => input === undefined ? undefined : dataCandidate(input));
       return prepareValue(state, candidate, contract);
     },
-    advance(steps, cut) {
-      visitor?.advance(steps, cut);
+    advance(steps, cut, preserveVisitor) {
+      if (!preserveVisitor) visitor?.advance(steps, cut);
       measured("localInvalidationMs", () => {
         if (cut) {
           retired.clear();
@@ -344,10 +344,12 @@ export function browserMaintained(program, metrics, selections, graph, partText,
         sample = measured("localQueryMs", () => evaluator.evaluate(operands, undefined));
       }
       const next = compose(state, sample, true, false, material, undefined, fallbackOnly);
-      authority = state;
-      projected = base;
-      if (!fallbackOnly && material !== undefined) accepted = material.accepted;
-      display = fallbackOnly ? undefined : {...next, sample, material};
+      if (!fallbackOnly) {
+        authority = state;
+        projected = base;
+        if (material !== undefined) accepted = material.accepted;
+        display = {...next, sample, material};
+      }
       return next;
     },
     invalidate(reason) {
