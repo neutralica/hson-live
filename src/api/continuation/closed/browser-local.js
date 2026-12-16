@@ -46,7 +46,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
     let part;
     const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph,
-      plan.graph?.parts === undefined ? undefined : pending => part?.textResults(pending));
+      plan.graph?.parts === undefined ? undefined : pending => part?.textResults(pending), plan.document);
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
     let accepting = false;
     const selection = () => hson_data_value(data).entries[0][1];
@@ -264,7 +264,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
             returns?.reconcile(state.events.records);
           }
           const display = maintained ? maintained.present(state, fallbackOnly,
-            result && ((sample, lifetime) => result.observe(sample, lifetime, binding))) : {state: planned(state, selection())};
+            result && ((sample, lifetime) => result.observe(sample, lifetime, binding)), disclosed) : {state: planned(state, selection())};
           if (!fallbackOnly) { sampleInformation(); refreshGraph(); }
           return {...display, ready: !fallbackOnly};
         }
@@ -283,6 +283,13 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         const {spec} = rec;
         if (!ready()) return;
         const state = current();
+        const visitor = maintained?.visitorEvent(rec);
+        if (visitor !== undefined) {
+          const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
+          maintained.invokeVisitor(visitor, args, handlers, () => ready() && current() === state
+            && maintained.visitorEvent(rec) === visitor && currentNative(), report);
+          return;
+        }
         const authorityRecord = state?.events.records.find(record => record.spec.id === spec.id);
         const binding = authorityRecord === undefined ? undefined : returns?.binding(authorityRecord) ?? matchBrowserLocal(plan, authorityRecord.spec);
         if (binding === undefined) return;

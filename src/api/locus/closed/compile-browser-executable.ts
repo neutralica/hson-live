@@ -1,3 +1,4 @@
+import { compileBrowserVisitorRegions, type AuthoredVisitorRegion } from "./compile-browser-visitor-regions.js";
 import { read_event_outcomes } from "../../../internal/event-outcome-plan.js";
 import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
 import type { PartExecutionSite } from "../../livemap/livemap.document.composition.js";
@@ -39,6 +40,7 @@ export function compileBrowserExecutable(
   authoring: Sources & Readonly<{
     typescript: typeof ts; project: ts.Program; entry: ts.SourceFile;
     edit?: BrowserExecutableGraph["edit"];
+    regions?: readonly AuthoredVisitorRegion[];
     returns?: readonly (Pick<NonNullable<BrowserExecutableGraph["returns"]>[number], "name" | "binding" | "library" | "key" | "absent"> & {ordinal?: number; document?: {result: string; input?: {name: string; id: string}}})[];
   }>,
   extraction: readonly EventExtractionCapability[] = [],
@@ -204,10 +206,16 @@ export function compileBrowserExecutable(
       ...(target === undefined ? {} : {document: {target, ...(source === undefined || document?.input === undefined ? {}
         : {input: {name: document.input.name, role: source}})}})};
   });
+  const regions = authoring.regions === undefined ? undefined
+    : compileBrowserVisitorRegions(authoring.regions, composition.root, maintained.role, partSource, name => {
+      const effect = infer_executable_signature(typescript, project, entry, name, true);
+      if (!signatures.has(name)) signatures.set(name, effect);
+      return effect;
+    });
   const graph: BrowserExecutableGraph = {
     library: options.local, libraries: libraries.map(library => ({
       ...library, members: [...library.members, ...(returns ?? []).filter(site => site.absent && site.library === library.name).map(site => site.key)],
-    })), sites, copies, ...(parts === undefined ? {} : {parts}), ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
+    })), sites, copies, ...(regions === undefined ? {} : {regions}), ...(parts === undefined ? {} : {parts}), ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
   };
   qualifyBrowserExecutableGraph(graph, maintained.program);
   return { maintained: maintained.program, graph, definitions: [...signatures.keys()]

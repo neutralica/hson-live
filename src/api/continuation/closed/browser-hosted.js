@@ -11,7 +11,8 @@ import { create_echo_endpoint_internal } from "../../echo/echo.endpoint.js";
 import { suspend_echo_transport_internal } from "../../echo/echo.transport-owner.internal.js";
 import { decode_hson_data_internal } from "../../data/hson-data.js";
 import { createClosedRecovery, closedIgnition, decodeClosedRecord } from "../../echo/closed/closed-recovery.js";
-/* browser-local:start */import { standingRecoveryFingerprint } from "../../echo/closed/closed-recovery.js";
+/* browser-local:start */import { visitorNativeSteps } from "./browser-visitor-regions.js";
+import { standingRecoveryFingerprint } from "../../echo/closed/closed-recovery.js";
 /* browser-local:end */
 
 function check(ok, reason) { if (!ok) throw new Error(reason); }
@@ -150,8 +151,10 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     disposed = true;
     status.phase = phase;
 /* browser-local:start */    const authority = local?.retainsDerivedDisplay ? owner?.read() : undefined;
+    const previousVisitor = realizedProjection.find(step => step.visitor)?.visitor;
     const inverse = authority === undefined || authority !== realizedAuthority || failedNative ? undefined
-      : realizedProjection.map(step => ({mapPath: path => step.mapPath(path, true)})).reverse();
+      : previousVisitor ? visitorNativeSteps(previousVisitor, [], [])
+        : realizedProjection.map(step => ({mapPath: path => step.mapPath(path, true)})).reverse();
     local?.release();
     local = undefined;
     localReady = sessionReady = false;
@@ -231,7 +234,11 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
           blockedLocal = display.blocked === true;
         } else if (prepared) blockedLocal = false;
         holdMask ||= blockedLocal;
-        if (steps !== undefined && (projection.length || realizedProjection.length)) {
+        const formerVisitor = realizedProjection.find(step => step.visitor)?.visitor;
+        const nextVisitor = projection.find(step => step.visitor)?.visitor;
+        if (steps !== undefined && (formerVisitor !== undefined || nextVisitor !== undefined)) {
+          steps = visitorNativeSteps(formerVisitor ?? [], nextVisitor ?? [], steps);
+        } else if (steps !== undefined && (projection.length || realizedProjection.length)) {
           // The native predecessor is effective, while wire effects start at authority.
           const retained = (left, right) => left.document !== undefined && right.document !== undefined
             && left.document.site === right.document.site && left.document.child === right.document.child

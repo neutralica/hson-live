@@ -1,0 +1,217 @@
+import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
+import { is_ordinary_element_node, is_Node } from "../../../core/node-guards.js";
+import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
+import { is_executable_data } from "../../../internal/executable-signature.js";
+import { is_part_scalar_value, part_scalar_text } from "../../../internal/part-scalar.js";
+import { document_stylesheet } from "../../../internal/css/portable-document-stylesheet.js";
+import { document_path_is_prefix } from "../../livemap/livemap.document.path.js";
+import { unpackTerm } from "../../livemap/closed/document-term.js";
+import { admitEventCut } from "../../livemap/closed/events-core.js";
+import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
+import { hson_data_from_value, hson_data_value } from "../../data/hson-data.js";
+
+const pathKey = path => JSON.stringify(path);
+const at = (root, path) => path.reduce((node, index) => is_Node(node) ? node.$_content[index] : undefined, root);
+const target = path => ({kind: "path", path});
+const noResources = () => ({created: [], added: [], styles: []});
+const graph = (op, effect = noResources()) => ({type: "scoped", op: {domain: "graph", ...op}, effect});
+
+function rowPath(holder, index) {
+  return [...holder, 0, index];
+}
+
+function addResources(effect, branch, path, enclosing) {
+  const rebase = coordinate => [...path, ...coordinate.slice(1)];
+  for (const scope of branch.scopes) {
+    effect.created.push({root: rebase(scope.root), parent: scope.parent === null ? enclosing : rebase(scope.parent),
+      bindings: scope.bindings.map(binding => ({...binding, path: rebase(binding.path)}))});
+  }
+  for (const style of branch.styles) {
+    if (style.css.entries.length) {
+      effect.styles.push({css: style.css, subjects: style.subjects.map(subject => ({...subject, path: rebase(subject.path)}))});
+    }
+  }
+}
+
+/** The effective browser Document owns these branches and registrations. The wire Document is never mutated. */
+export function browserVisitorRegions(regions, document, metrics) {
+  const positions = regions.map(region => region.holder[0]);
+  const templates = regions.map(region => new Map(region.branches.map(branch => {
+    const node = unpackTerm(branch.term, undefined, {maxNodes: 4096, maxDepth: 96});
+    if (!is_ordinary_element_node(node)) throw new TypeError("Unqualified visitor Part material.");
+    return [branch.name, {...branch, node}];
+  })));
+  let nextId = 0;
+  function advance(steps, cut) {
+    for (const [index, region] of regions.entries()) {
+      if (cut) positions[index] = region.holder[0];
+      else for (const step of steps ?? []) {
+        if (positions[index] === undefined) break;
+        positions[index] = step.mapPath(positions[index], false, false);
+      }
+    }
+  }
+
+  function rows(region, branches, value, old) {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.length > 256) throw new TypeError("Visitor composition requires a bounded Data array.");
+    const seen = new Set(), previous = new Map(old.map(entry => [entry.key, entry]));
+    return value.map(item => {
+      const key = ordered_projected_value_at(item, region.key);
+      if (!(typeof key === "string" && key.length <= 2048 || Number.isSafeInteger(key) && !Object.is(key, -0)) || seen.has(key)) {
+        throw new TypeError("Visitor composition requires distinct authored item keys.");
+      }
+      seen.add(key);
+      const variant = region.variant === undefined ? region.branches[0].name : ordered_projected_value_at(item, region.variant);
+      const branch = branches.get(variant);
+      if (branch === undefined) throw new TypeError("Unknown reviewed visitor Part.");
+      const former = previous.get(key);
+      const id = former?.branch === branch ? former.id : ++nextId;
+      const text = branch.text.map(site => {
+        const selected = ordered_projected_value_at(item, site.from);
+        const leaf = at(branch.node, site.target.slice(1));
+        if (leaf?.$_tag !== STR_TAG || leaf.$_content.length !== 1
+          || selected !== null && !["string", "number", "boolean"].includes(typeof selected)
+          || site.qualifier !== undefined && !is_part_scalar_value(site.qualifier, selected)) {
+          throw new TypeError("Visitor composition text requires its authored scalar.");
+        }
+        return part_scalar_text(selected);
+      });
+      return {key, id, branch, text};
+    });
+  }
+
+  function patch(operations, path, row, previous) {
+    for (const [index, use] of row.branch.text.entries()) {
+      const relative = use.target.slice(1);
+      const earlier = previous?.text[index] ?? at(row.branch.node, relative).$_content[0];
+      if (earlier !== row.text[index]) operations.push(graph({
+        op: "replace-content", target: target([...path, ...relative]), index: 0, replacement: row.text[index],
+      }));
+    }
+  }
+
+  function reconcile(operations, path, before, after, enclosing) {
+    const incoming = new Set(after.map(row => row.id));
+    const old = new Map(before.map(row => [row.id, row]));
+    const content = [...path, 0];
+    if (!before.some(row => incoming.has(row.id))) {
+      if (after.length === 0) {
+        if (before.length) operations.push(graph({op: "remove-content", target: target(path), index: 0}));
+        return;
+      }
+      const cluster = {$_tag: ELEM_TAG, $_content: after.map(row => row.branch.node)};
+      const mutation = before.length === 0 ? {op: "insert-content", content: cluster} : {op: "replace-content", replacement: cluster};
+      const effect = noResources();
+      after.forEach((row, index) => addResources(effect, row.branch, rowPath(path, index), enclosing));
+      operations.push(graph({...mutation, target: target(path), index: 0}, effect));
+      after.forEach((row, index) => patch(operations, rowPath(path, index), row));
+      return;
+    }
+    const current = before.map(row => row.id);
+    for (let index = current.length - 1; index >= 0; index--) {
+      if (incoming.has(current[index])) continue;
+      operations.push(graph({op: "remove-content", target: target(content), index}));
+      current.splice(index, 1);
+    }
+    after.forEach((row, index) => {
+      const from = current.indexOf(row.id);
+      if (from === -1) {
+        const effect = noResources();
+        addResources(effect, row.branch, rowPath(path, index), enclosing);
+        operations.push(graph({op: "insert-content", target: target(content), index, content: row.branch.node}, effect));
+      } else {
+        if (index !== from) operations.push(graph({op: "move-content", target: target(content), from, to: index}));
+        current.splice(from, 1);
+      }
+      current.splice(index, 0, row.id);
+      patch(operations, rowPath(path, index), row, old.get(row.id));
+    });
+  }
+
+  function orderStyles(doc, layout) {
+    const order = layout.flatMap(region => region.rows.map((_, index) => rowPath(region.path, index)));
+    if (order.length === 0 || doc.css.entries.length < 2) return doc;
+    const subjects = doc.scopes.subjects;
+    const ranks = new Map(subjects.map(({name, path}) => [name, order.findIndex(root => document_path_is_prefix(root, path))]));
+    const rank = entry => ranks.get(entry.owner?.name) ?? -1;
+    const entries = doc.css.entries.toSorted((a, b) => rank(a) - rank(b));
+    if (entries.every((entry, index) => entry === doc.css.entries[index])) return doc;
+    const css = document_stylesheet(entries);
+    const op = {domain: "css", kind: "replace", stylesheet: css};
+    const effect = {...noResources(), styles: [{css, subjects}]};
+    return prepareDecodedDocument(doc, [{type: "scoped", op, effect}], {metrics}).state;
+  }
+
+  function compose(state, doc, material, previous, sameAuthority, disclosed) {
+    const layout = [];
+    const operations = [];
+    for (const [index, region] of regions.entries()) {
+      const path = positions[index];
+      if (path === undefined) continue;
+      const holder = at(state.doc.root, path);
+      const [, tag, id] = region.holder;
+      if (holder?.$_tag !== tag || holder.$_attrs?.id !== id || holder.$_content.length !== 0) {
+        throw new TypeError("Displaced visitor-local composition holder.");
+      }
+      const prior = previous?.layout.find(row => row.index === index)?.rows ?? [];
+      const next = rows(region, templates[index], material?.select(region.from).value, prior);
+      const scopes = doc.scopes?.occurrences ?? [];
+      const enclosing = scopes.findLast(occurrence => document_path_is_prefix(occurrence.root, path))?.root ?? null;
+      reconcile(operations, path, sameAuthority ? prior : [], next, enclosing);
+      layout.push({index, path, rows: next});
+    }
+    const prepared = operations.length ? prepareDecodedDocument(doc, operations, {metrics, finalRootBudget: true}).state : doc;
+    const next = orderStyles(prepared, layout);
+    const registered = new Map();
+    const specs = [], continuing = [];
+    if (disclosed) for (const region of layout) for (const [index, row] of region.rows.entries()) {
+      for (const [ordinal, event] of row.branch.events.entries()) {
+        const id = "visitor/" + row.id + "/" + ordinal;
+        const path = [...rowPath(region.path, index), ...event.spec.subject.path.slice(1)];
+        specs.push({...event.spec, id, subject: {library: document, path}});
+        registered.set(id, event);
+        const former = previous?.events.get(id);
+        if (former !== undefined) continuing.push({...former.record, spec: {...former.record.spec, subject: {library: document, path}}});
+      }
+    }
+    const events = admitEventCut(specs, {document, disclose: disclosed, browserLocal: spec => registered.has(spec.id)},
+      next.root, state.generation, state.events.records.map(({spec}) => spec.id), continuing);
+    return {doc: next, layout, events: new Map(events.records.map(record => [record.spec.id, {record, template: registered.get(record.spec.id)}]))};
+  }
+
+  function invoke(binding, value, handlers, current, report) {
+    try {
+      const data = value === undefined ? undefined : hson_data_value(value);
+      const args = binding.template.signature.parameters.map(parameter => {
+        const field = ordered_projected_value_at(data, [parameter.name]);
+        if (field === undefined && parameter.optional) return undefined;
+        if (field === undefined || !is_executable_data(parameter.type, field)) throw new TypeError("Invalid visitor Event argument.");
+        const argument = hson_data_from_value(field);
+        return parameter.exactData ? argument : argument.materialize();
+      });
+      if (current()) void Promise.resolve(handlers[binding.template.spec.key](...args)).catch(report);
+    } catch (cause) { report(cause); }
+  }
+  return {advance, compose, invoke};
+}
+
+/** Rebase native paths through a verified visitor occurrence before considering wire movement. */
+export function visitorNativeSteps(former, successor, steps) {
+  const next = new Map(successor.flatMap(region => region.rows.map(({id}, index) => [id, rowPath(region.path, index)])));
+  return [{mapPath(path) {
+    for (const region of former) {
+      const row = path[region.path.length + 1];
+      if (row === undefined || path[region.path.length] !== 0 || !document_path_is_prefix(region.path, path)) continue;
+      const prior = region.rows[row];
+      if (prior === undefined) return undefined;
+      const destination = next.get(prior.id);
+      return destination === undefined ? undefined : [...destination, ...path.slice(region.path.length + 2)];
+    }
+    for (const step of steps) {
+      path = step.mapPath(path);
+      if (path === undefined) return;
+    }
+    return path;
+  }}];
+}

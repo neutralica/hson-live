@@ -109,6 +109,9 @@ export function browserLocalPlan(input) {
     if (assigned || observed) throw new TypeError("Authored graph owns the visitor result destination.");
     qualifyBrowserExecutableGraph(input.graph, input.maintained);
     const names = new Set([...input.graph.sites, ...(input.graph.returns ?? []), ...(input.graph.parts ?? [])].map(site => site.name));
+    for (const region of input.graph.regions ?? []) for (const branch of region.branches) {
+      for (const event of branch.events) names.add(event.spec.key);
+    }
     for (const site of input.graph.returns ?? []) for (const outcome of site.outcomes ?? []) names.add(outcome.name);
     if (names.size !== input.definitions.length || input.definitions.some(definition => !names.has(definition.name)
       || definition.bindings.length || definition.capabilities.length || definition.reads.length)) {

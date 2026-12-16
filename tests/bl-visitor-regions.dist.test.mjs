@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
+import {test} from "node:test";
+import ts from "typescript";
+import {Hson} from "hson-live";
+import {build_hosted_executable} from "../scripts/hosted-bootstrap-build.mjs";
+import {withChrome} from "../scripts/pilot/chrome.mjs";
+import {encode_hosted_release, start_node_hosted_release} from "../dist/api/livehost/node/livehost.node-hosted-release.js";
+import {load_installed_hosted_generation} from "../dist/api/livehost/node/livehost.node-hosted-generation.js";
+import {admit_projected_value} from "../dist/core/projected-value-admission.js";
+import {document_authoring} from "../dist/api/livemap/livemap.document.authoring.js";
+import {validate_part_member} from "../dist/api/livemap/livemap.parts.js";
+import {composed_interaction_value} from "../dist/api/interactions/interactions.descriptor.js";
+import {browserLocalBinding} from "../dist/api/livemap/closed/browser-local-binding.js";
+import {fromEventCarrier} from "../dist/api/livemap/closed/events-core.js";
+
+const fixture = new URL("./fixtures/bl-visitor-region-application.mjs", import.meta.url);
+const entry = fileURLToPath(new URL("./fixtures/bl-visitor-region-entry.mts", import.meta.url));
+const digest = value => createHash("sha256").update(value).digest("hex");
+
+test("Visitor Data establishes, moves and retires nested styled Parts and their native Events", {timeout: 60000}, async () => {
+  const specimen = await import(fixture.href);
+  const directory = await mkdtemp(join(process.cwd(), ".visitor-region-"));
+  let host;
+  try {
+    const readPart = (_, key) => validate_part_member(key, admit_projected_value(specimen[key]));
+    const composition = document_authoring.compose("page", document_authoring.parse(specimen.page), readPart,
+      () => specimen.initial);
+    const branch = key => document_authoring.expand("catalog",
+      () => document_authoring.parse(key === "primary" ? Hson.document`<hson-part at=ui/primary/>`
+        : Hson.document`<hson-part at=ui/secondary/>`), document_authoring.options(undefined), readPart, "content",
+      () => "Example title");
+    const edit = browserLocalBinding(fromEventCarrier(composed_interaction_value("page", composition.interactions[0], "edit")));
+    const project = ts.createProgram([entry], {strict: true, target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.NodeNext, skipLibCheck: true, types: []});
+    assert.deepEqual(ts.getPreEmitDiagnostics(project), []);
+    const applicationBytes = await readFile(fixture);
+    const {document, plan, asset} = await build_hosted_executable({
+      application: specimen.application, path: "/", applicationBytes, composition,
+      bindings: {local: "visitor", queries: {}, projectedText: {draft: {id: "seed", member: "text"}}, uses: []},
+      authoring: {
+        source: "<items ?{local:ROWS(?{draft «text»}) OR []}>",
+        typescript: ts, project, entry: project.getSourceFile(entry),
+        edit: {name: "EDIT", binding: edit, source: 0, field: "text"},
+        regions: [{id: "rows", from: "?{visitor «items»}", key: ["id"], variant: ["variant"],
+          branches: {primary: branch("primary"), secondary: branch("secondary")}}],
+      },
+    });
+    await specimen.application.dispose();
+    const application = digest(applicationBytes), receiver = load_installed_hosted_generation().id;
+    const execution = {plan: digest(plan), asset: digest(asset)};
+    const evidence = JSON.stringify({format: 1, receiver, application, path: "/", document, events: "authorized",
+      execution, ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
+    const release = encode_hosted_release(receiver, [{name: "visitor-regions", entry: "application.mjs", digest: application,
+      routes: [{path: "/", document, events: "authorized", evidence: digest(evidence), execution}]}]);
+    const manifest = join(directory, "release.json");
+    await Promise.all([
+      writeFile(join(directory, "application.mjs"), applicationBytes),
+      writeFile(join(directory, execution.plan + ".json"), plan),
+      writeFile(join(directory, digest(evidence) + ".json"), evidence),
+      writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset),
+      writeFile(manifest, release),
+    ]);
+    host = await start_node_hosted_release(manifest, digest(release), {port: 0});
+    const open = async (browser, principal) => {
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": principal}});
+      await browser.command("Page.enable");
+      await browser.command("Page.navigate", {url: host.httpUrl});
+      await browser.until('globalThis.__p14?.phase === "ready"', "reviewed route ready");
+    };
+    await withChrome(async browser => {
+      await open(browser, "writer");
+      await browser.until('document.querySelectorAll("#rows article").length === 2', "initial visitor branches");
+      await browser.evaluate(`globalThis.original = [...document.querySelectorAll("#rows article")];
+        globalThis.picks = [];
+        original[0].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 12}));`);
+      assert.deepEqual(await browser.evaluate("picks"), [12]);
+      assert.deepEqual(await browser.evaluate("original.map(row => getComputedStyle(row).color)"), ["rgb(180, 0, 0)", "rgb(0, 0, 180)"]);
+      assert.deepEqual(await browser.evaluate("original.map(row => row.querySelector('h3').textContent)"), ["First", "Second"]);
+
+      const setItems = async items => {
+        await browser.evaluate(`(() => {
+          const input = document.getElementById("editor");
+          input.value = ${JSON.stringify(JSON.stringify(items))};
+          input.dispatchEvent(new InputEvent("input"));
+        })()`);
+      };
+      const a = {id: "a", variant: "primary", title: "Renamed"}, b = {id: "b", variant: "secondary", title: "Second"};
+      await setItems([b, a, {id: "c", variant: "secondary", title: "Third"}]);
+      await browser.until('document.querySelectorAll("#rows article").length === 3 && document.querySelector("#rows article") === original[1]',
+        "new occurrence and verified move");
+      assert.ok(await browser.evaluate('document.querySelectorAll("#rows article")[1] === original[0]'));
+      assert.equal(await browser.evaluate('original[0].querySelector("h3").textContent'), "Renamed");
+      await browser.evaluate('original[0].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 31}))');
+      assert.deepEqual(await browser.evaluate("picks"), [12]);
+      assert.deepEqual(await (await fetch(host.httpUrl + "/revision")).json(), {rev: 0});
+
+      const moved = await (await fetch(host.httpUrl + "/move", {method: "POST"})).json();
+      await browser.until(`__p14.realizedRev === ${moved.rev} && document.querySelector("#rows article") === original[1]`, "authority holder move");
+      await setItems([b]);
+      await browser.until('!original[0].isConnected', "visitor occurrence retired");
+      await setItems([b, a]);
+      await browser.until('document.querySelectorAll("#rows article").length === 2', "reinserted key establishes a fresh occurrence");
+      await browser.evaluate('document.querySelectorAll("#rows article")[1].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 43}))');
+      assert.deepEqual(await browser.evaluate("picks"), [12, 43]);
+    });
+    await withChrome(async browser => {
+      await open(browser, "guest");
+      assert.equal(await browser.evaluate('document.querySelector("#rows").children.length'), 0);
+    });
+  } finally {
+    await host?.dispose();
+    await specimen.application.dispose();
+    await rm(directory, {recursive: true, force: true});
+  }
+});

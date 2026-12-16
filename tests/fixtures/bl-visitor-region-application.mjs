@@ -1,0 +1,36 @@
+import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
+
+export const initial = JSON.stringify([{id: "a", title: "First", variant: "primary"}, {id: "b", title: "Second", variant: "secondary"}]);
+export const panel = Hson.part`<main hson:part
+  <output id="seed" hidden "?{seed «text»}"/>
+  <textarea id="editor" event:edit={<hson:event on:input :value:str=^{input.target.value} {local:EDIT}>}/>
+  <section id="rows"/>
+  <aside id="neighbor" "Neighbor"/>
+/>`;
+export const headline = Hson.part`<h3 hson:part "?{item «title»}"/>`;
+export const control = Hson.part`<button hson:part event:pick={<hson:event on:click once :x:num=^{click.clientX} {local:PICK}>} "Pick"/>`;
+export const primary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/>/>`, css: {color: "rgb(180, 0, 0)"}};
+export const secondary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/>/>`, css: {color: "rgb(0, 0, 180)"}};
+export const page = Hson.document`<html <head <title "Visitor composition"/>/> <body <hson-part at=ui/panel/>/>/>`;
+
+export const locus = hsonLiveMap.locus.create({
+  page: {document: page, access: "shared"},
+  seed: {json: {text: initial}, access: "private"},
+  ui: {parts: {panel, headline, control, primary, secondary}},
+}, {authorizeProjection({requested, connection, standingExecutable}) {
+  return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
+    standingExecutable: standingExecutable?.name === "visitor" && connection?.principalId === "writer"};
+}});
+
+export const application = hsonLiveHost.create({name: "visitor-regions", dispose: () => locus.dispose()});
+application.bind(locus);
+application.GET("/", locus.doc.must("page"));
+application.POST("/move", async () => {
+  await locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().move(2, 3));
+  return Response.json({rev: locus.rev});
+});
+application.GET("/revision", () => Response.json({rev: locus.rev}));
+export const security = {
+  origin: () => ({ok: true}), authorize: () => ({ok: true}),
+  authenticate: request => ({ok: true, value: {id: request.headers.get("x-writer") ?? "guest", anonymous: false}}),
+};

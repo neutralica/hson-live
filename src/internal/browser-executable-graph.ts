@@ -1,3 +1,4 @@
+import { qualifyVisitorRegions, type BrowserVisitorRegion } from "./browser-visitor-regions.js";
 import { qualifyBrowserPartExecutions, type BrowserPartExecution, type BrowserPartOperand } from "./browser-part-execution.js";
 import { check_data_construction, construct_data } from "./data-construction.js";
 import { HSON_MAX_NESTING } from "../core/constants.js";
@@ -44,6 +45,7 @@ export type BrowserExecutableGraph = Readonly<{
   returns?: readonly BrowserOccurrenceReturn[];
   parts?: readonly BrowserPartExecution[];
   edit?: BrowserGraphEdit;
+  regions?: readonly BrowserVisitorRegion[];
 }>;
 
 function check(value: unknown): asserts value {
@@ -177,9 +179,9 @@ function link(graph: BrowserExecutableGraph, localSlot: number) {
 
 export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, program: BrowserMaintainedProgram): void {
   check(object(graph, ["library", "libraries", "sites", "copies", ...(graph?.edit === undefined ? [] : ["edit"]), ...(graph?.returns === undefined ? [] : ["returns"]),
-    ...(graph?.parts === undefined ? [] : ["parts"])])
+    ...(graph?.parts === undefined ? [] : ["parts"]), ...(graph?.regions === undefined ? [] : ["regions"])])
     && is_hson_identifier(graph.library) && boundedArray(graph.libraries, 32)
-    && boundedArray(graph.sites, 64) && (graph.sites.length > 0 || graph.returns?.length || graph.parts?.length) && boundedArray(graph.copies, 192) && program[4]);
+    && boundedArray(graph.sites, 64) && (graph.sites.length > 0 || graph.returns?.length || graph.parts?.length || graph.regions?.length) && boundedArray(graph.copies, 192) && program[4]);
   const localSlot = program[0].length;
   let material = 0;
   let members = 0;
@@ -218,6 +220,13 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
     return undefined;
   }
 
+  if (graph.regions !== undefined) {
+    qualifyVisitorRegions(graph.regions, qualifyOperand, qualifySignature);
+    check(!program[2].some(use => use[5] === "omit") && !graph.returns?.some(site => site.document !== undefined));
+    for (const {holder: [holder]} of graph.regions) {
+      check(!program[2].some(([[path], field]) => path.every((segment, index) => holder[index] === segment) && field === null));
+    }
+  }
   if (graph.parts !== undefined) qualifyBrowserPartExecutions(graph.parts, qualifySignature, qualifyOperand);
   for (const library of graph.libraries) {
     check(object(library, ["name", "members", "initial"]) && is_hson_identifier(library.name)

@@ -1,3 +1,4 @@
+import { browserVisitorRegions } from "./browser-visitor-regions.js";
 import { STR_TAG } from "../../../core/constants.js";
 import { is_Node } from "../../../core/node-guards.js";
 import { canonical_hson_graph_equal } from "../../../core/canonical-hson-equal.js";
@@ -41,10 +42,12 @@ function dataCandidate(input) {
   return value;
 }
 
-export function browserMaintained(program, metrics, selections, graph, partText) {
+export function browserMaintained(program, metrics, selections, graph, partText, document) {
   const [sources, , uses, writes, current] = program;
   const evaluator = prepareBrowserQueries(program);
   const documents = (graph?.returns ?? []).filter(site => site.document !== undefined);
+  const visitor = graph?.regions === undefined ? undefined : browserVisitorRegions(graph.regions, document, metrics);
+  let discloseVisitor = false;
   const structural = documents.length > 0 || uses.some(use => use[5] === "omit");
   const linked = graph === undefined ? undefined : prepareBrowserGraph(graph, sources.length);
   const empty = new Map();
@@ -99,7 +102,7 @@ export function browserMaintained(program, metrics, selections, graph, partText)
     return position;
   }
 
-  function compose(state, sample, authoritative = false, withdrawal = false, material, pendingPart) {
+  function compose(state, sample, authoritative = false, withdrawal = false, material, pendingPart, fallbackOnly = false) {
     return measured("localCompositionMs", () => {
       // Every use is a scalar consequence at a fixed role. Only a qualified
       // effective predecessor for this very authority position is reusable.
@@ -160,6 +163,18 @@ export function browserMaintained(program, metrics, selections, graph, partText)
       for (const path of omissions.sort((left, right) => compare_document_paths(right, left))) {
         ops.push({domain: "graph", op: "remove-content", target: {kind: "path", path: path.slice(0, -1)}, index: path.at(-1)});
       }
+      if (visitor !== undefined) {
+        const scalarChanges = prior.doc.scopes
+          ? ops.map(op => ({type: "scoped", op, effect: {added: [], created: [], styles: []}}))
+          : [{type: "flat", operations: ops}];
+        const scalar = ops.length === 0 ? prior.doc
+          : prepareDecodedDocument(prior.doc, scalarChanges, {metrics, finalRootBudget: true}).state;
+        if (fallbackOnly) return {state: scalar === state.doc ? state : {...state, doc: scalar}, projection: []};
+        const viewed = visitor.compose(state, scalar, material, display?.visitor, prior !== state, discloseVisitor);
+        const events = viewed.events.size === 0 ? state.events : {...state.events,
+          records: [...state.events.records, ...Array.from(viewed.events.values(), entry => entry.record)]};
+        return {state: {...state, doc: viewed.doc, events}, projection: [{visitor: viewed.layout}], visitor: viewed};
+      }
       if (!ops.length) return {state: prior, projection: []};
       const changes = prior.doc.scopes
         ? ops.map(op => ({type: "scoped", op, effect: {added: [], created: [], styles: []}}))
@@ -201,6 +216,11 @@ export function browserMaintained(program, metrics, selections, graph, partText)
 
   return {
     producers: linked?.producers,
+    visitorEvent(record) {
+      const binding = display?.visitor?.events.get(record.spec.id);
+      return binding?.record.token === record.token ? binding : undefined;
+    },
+    invokeVisitor: visitor?.invoke,
     documentDestination,
     documentSnapshot(state, role) {
       const position = documentPosition(state, role);
@@ -253,6 +273,7 @@ export function browserMaintained(program, metrics, selections, graph, partText)
       return prepareValue(state, candidate, contract);
     },
     advance(steps, cut) {
+      visitor?.advance(steps, cut);
       measured("localInvalidationMs", () => {
         if (cut) {
           retired.clear();
@@ -300,7 +321,8 @@ export function browserMaintained(program, metrics, selections, graph, partText)
       }
       roleGeneration = generation;
     },
-    present(state, fallbackOnly, observe) {
+    present(state, fallbackOnly, observe, disclosed) {
+      discloseVisitor = disclosed === true;
       if (draft !== undefined && state !== authority) {
         const source = sources[graph.edit.source];
         const owningValue = retired.has(source[0]) ? undefined : maintainedInput(state.doc.root, source);
@@ -316,7 +338,7 @@ export function browserMaintained(program, metrics, selections, graph, partText)
         data = display = undefined;
         sample = measured("localQueryMs", () => evaluator.evaluate(operands, undefined));
       }
-      const next = compose(state, sample, true, false, material);
+      const next = compose(state, sample, true, false, material, undefined, fallbackOnly);
       authority = state;
       projected = base;
       if (!fallbackOnly && material !== undefined) accepted = material.accepted;

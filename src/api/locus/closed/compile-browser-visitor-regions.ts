@@ -1,0 +1,82 @@
+import { validate_document_path } from "../../livemap/livemap.document.path.js";
+import type { DocumentComposition } from "../../livemap/livemap.document.composition.js";
+import { packTerm } from "../../livemap/closed/document-term.js";
+import { fromEventCarrier } from "../../livemap/closed/events-core.js";
+import { composed_interaction_value } from "../../interactions/interactions.descriptor.js";
+import { remap_portable_document_css_identities } from "../../../internal/css/css-identity-translation.js";
+import { scoped_disposable_subject_label } from "../../livemap/livemap.document.scoped-quad-codec.js";
+import { is_ordinary_element_node, is_Node } from "../../../core/node-guards.js";
+import { whole_maintained_choice, type MaintainedChoice } from "../../../internal/maintained-choice.js";
+import type { BrowserGraphOperand } from "../../../internal/browser-executable-graph.js";
+import type { MaintainedRole } from "../../../internal/browser-maintained-program.js";
+import type { ExecutableSignature } from "../../../internal/executable-signature.js";
+import type { BrowserVisitorRegion, VisitorBranch } from "../../../internal/browser-visitor-regions.js";
+
+export type AuthoredVisitorRegion = Readonly<{
+  id: string;
+  from: string;
+  key: BrowserVisitorRegion["key"];
+  variant?: BrowserVisitorRegion["variant"];
+  branches: Readonly<Record<string, DocumentComposition>>;
+}>;
+
+/** Complete Parts stay in the authoring compiler. The visitor receives a closed material catalog. */
+export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRegion[], owner: DocumentComposition["root"],
+  role: (id: string) => MaintainedRole, source: (value: MaintainedChoice) => BrowserGraphOperand,
+  effect: (key: string) => ExecutableSignature): readonly BrowserVisitorRegion[] {
+  return regions.map(region => {
+    const holder = role(region.id);
+    let node = owner;
+    for (const segment of holder[0]) {
+      const child = node.$_content[segment];
+      if (!is_Node(child)) throw new TypeError("Invalid visitor-local composition holder.");
+      node = child;
+    }
+    if (node.$_content.length !== 0) throw new TypeError("Visitor-local composition requires an empty authored holder.");
+    const from = whole_maintained_choice(region.from, true);
+    if (from === undefined) throw new TypeError("Visitor-local composition requires a maintained Data source.");
+    const branches = Object.entries(region.branches).map(([name, composition]): VisitorBranch => {
+      const child = composition.root.$_content[0];
+      if (composition.root.$_content.length !== 1 || !is_ordinary_element_node(child) || composition.scoped.document.length
+        || composition.scoped.occurrences[0]?.root.length !== 1 || composition.scoped.occurrences[0].root[0] !== 0) {
+        throw new TypeError("Visitor-local branch requires a completed authored Part without an exterior anchor.");
+      }
+      if (composition.regions.length || composition.executions?.length) {
+        throw new TypeError("Visitor-local branch has an unresolved structural or executable template.");
+      }
+      const assertPassive = (node: typeof child) => {
+        if (/^(?:script|style|iframe|object|embed|link|base|meta)$/iu.test(node.$_tag) ||
+          Object.keys(node.$_attrs ?? {}).some(name => /^on/iu.test(name) || name === "srcdoc")) {
+          throw new TypeError("Visitor-local composition requires passive Document material.");
+        }
+        for (const nested of node.$_content) if (is_Node(nested)) assertPassive(nested);
+      };
+      assertPassive(child);
+      const text = composition.textRecipes.map(recipe => {
+        const direct = recipe.render.direct;
+        if (direct?.reference.library !== "item" || direct.reference.member !== undefined
+          || direct.reference.alternatives?.length || direct.requires?.length) {
+          throw new TypeError("Visitor-local branch text requires a direct item member.");
+        }
+        return {target: recipe.path, from: direct.reference.path, ...(direct.qualifier === undefined ? {} : {qualifier: direct.qualifier})};
+      });
+      const styles = composition.styles.map(({css, subjects}) => {
+        if (css.entries.some(entry => entry.kind !== "rule" || typeof entry.selector === "string")) {
+          throw new TypeError("Visitor-local stylesheet rules require an occurrence-owned selector.");
+        }
+        const names = new Map(subjects.map(({name}, ordinal) => [name, scoped_disposable_subject_label(ordinal)]));
+        return {css: remap_portable_document_css_identities(css, names),
+          subjects: subjects.map(({name, path}) => ({name: names.get(name)!, path: validate_document_path(path), disposition: "disposable" as const}))};
+      });
+      const events = composition.interactions.map(attachment => {
+        if (attachment.kind !== "browser" || attachment.outcomes.length) {
+          throw new TypeError("Visitor-local composition requires reviewed local Event definitions.");
+        }
+        const spec = fromEventCarrier(composed_interaction_value("visitor", attachment, attachment.attachment));
+        return {spec, signature: effect(spec.key)};
+      });
+      return {name, term: packTerm(child), scopes: composition.scoped.occurrences, styles, text, events};
+    });
+    return {holder, from: source(from), key: region.key, ...(region.variant === undefined ? {} : {variant: region.variant}), branches};
+  });
+}
