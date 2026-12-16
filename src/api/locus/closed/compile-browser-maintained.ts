@@ -12,7 +12,7 @@ import { browserMaintainedProgram, type BrowserMaintainedProgram, type Maintaine
 
 type Establishment = Readonly<{
   local: string;
-  projectedText?: Readonly<Record<string, string>>;
+  projectedText?: Readonly<Record<string, string | Readonly<{ id: string; member: string }>>>;
   projectedData?: Readonly<Record<string, string>>;
   currentLocalData?: true;
   dataCopies?: Readonly<Record<string, string>>;
@@ -51,6 +51,7 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
 
   const inputs: BrowserMaintainedProgram[0][number][] = [];
   const bindings = new Map<string, number>();
+  const textMembers = new Map<string, string>();
   function addInput(library: string, id: string, exact: boolean) {
     if (!is_maintained_definition_name(library) || library === options.local || bindings.has(library)) {
       throw new Error("Conflicting browser-local Data binding.");
@@ -58,7 +59,14 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     bindings.set(library, inputs.length);
     inputs.push([role(id), exact]);
   }
-  for (const [name, id] of Object.entries(options.projectedText ?? {})) addInput(name, id, false);
+  for (const [name, text] of Object.entries(options.projectedText ?? {})) {
+    if (typeof text === "string") addInput(name, text, false);
+    else {
+      if (!is_maintained_definition_name(text.member)) throw new Error("Invalid projected text member.");
+      addInput(name, text.id, false);
+      textMembers.set(name, text.member);
+    }
+  }
   for (const [name, id] of Object.entries(options.projectedData ?? {})) addInput(name, id, true);
   if (!is_maintained_definition_name(options.local)) throw new Error("Invalid browser-local Data name.");
   bindings.set(options.local, inputs.length);
@@ -121,6 +129,11 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     }
     const slot = bindings.get(ref.library);
     if (slot === undefined) throw new Error("Unqualified browser-local Query input.");
+    const member = textMembers.get(ref.library);
+    if (member !== undefined) {
+      if (ref.path.length !== 1 || ref.path[0] !== member) throw new Error("Expected the disclosed text member.");
+      return [slot, []];
+    }
     if (slot < inputs.length && !inputs[slot]?.[1] && ref.path.length) {
       throw new Error("A projected text input cannot be qualified as a Data container.");
     }
@@ -172,7 +185,7 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
   const uses = options.uses.map(({id, from, attribute, optional}) => {
     const site = role(id);
     const read = reference(from);
-    if (read.member === undefined && !copies.has(read.library)) throw new Error("Browser-local composition requires maintained information.");
+    if (read.member === undefined && read.library !== options.local && !copies.has(read.library)) throw new Error("Browser-local composition requires maintained information.");
     const omit = attribute === undefined && optional === true;
     if (omit && composition.styles?.some(style => style.subjects.some(subject =>
       site[0].every((part, index) => part === subject.path[index])))) {
@@ -192,8 +205,8 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     }
     if (direct !== undefined) proofs.push(maintainedTextProof(direct, omit));
     let operand = source(read);
-    if (direct?.requires !== undefined) {
-      const locals = direct.requires.map(({reference, qualifier}) => [qualifier, source(reference)] as const);
+    if (direct?.requires !== undefined || operand[0] < sources) {
+      const locals = (direct?.requires ?? []).map(({reference, qualifier}) => [qualifier, source(reference)] as const);
       const slot = sources + queries.length;
       queries.push([locals, ["value", operand], null]);
       operand = [slot, []];
@@ -205,5 +218,5 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     const slot = slots.get(name);
     if (slot === undefined) throw new Error("Unestablished Query capability.");
     return slot;
-  }};
+  }, operand: source };
 }

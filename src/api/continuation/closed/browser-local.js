@@ -29,8 +29,8 @@ function context(slot, binding) {
 }
 
 /** The existing closed attachment owns the accepted position and sole native installation. */
-export function provisionBrowserLocal(plan, handlers, maintain, assign, observe, standingPlan) {
-  const standing = plan.assignment?.standing === true;
+export function provisionBrowserLocal(plan, handlers, maintain, assign, observe, standingPlan, bindGraph) {
+  const standing = plan.assignment?.standing === true || bindGraph !== undefined;
   if (standing && typeof standingPlan !== "string") throw new TypeError("Missing reviewed standing execution identity.");
   const catalog = [...plan.definitions].sort((a, b) => a.name < b.name ? -1 : 1);
   const definitions = new Map(catalog.map(definition => {
@@ -42,7 +42,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
   }));
   const qualify = spec => matchBrowserLocal(plan, spec) !== undefined;
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
-    const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs);
+    const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph);
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
     let accepting = false;
     const selection = () => hson_data_value(data).entries[0][1];
@@ -80,14 +80,52 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       },
     });
 
+    let graph;
+    function closeGraph() {
+      graph?.dispose(false);
+      graph = undefined;
+    }
+
+    function acceptGraph(state, prepared, check, installed) {
+      native.verify();
+      check();
+      if (current() !== state || !publicationReady()) throw new Error("Obsolete authored executable proposal.");
+      if (prepared !== undefined) prepared.accept();
+      installed();
+      if (prepared === undefined) return;
+      metrics.localRevision = ++localRevision;
+      if (!prepared.unchanged) publish(prepared.state, () => {
+        check();
+        if (current() !== state) throw new Error("Displaced authored executable result.");
+      }, () => {}, prepared.projection);
+    }
+
+    function refreshGraph() {
+      if (!bindGraph) return;
+      graph ??= bindGraph(plan.graph, handlers, {
+        ready: publicationReady, read: maintained.read, localSlot: maintained.localSlot, report,
+        publish(key, value, check, installed) {
+          if (!publicationReady() || accepting) throw new Error("Unavailable authored executable proposal.");
+          const state = current();
+          accepting = true;
+          try { acceptGraph(state, maintained.prepareField(state, key, value), check, installed); }
+          finally { accepting = false; }
+        },
+      });
+      graph.refresh();
+    }
+
     // No handler, cleanup or native call runs while acceptance changes rights.
     function revoke(reason, compatibleCut = false) {
       if (!["settled", "superseded", "authority"].includes(reason)) {
         observations?.reset(compatibleCut ? "compatible-cut" : reason);
       }
       if (reason !== "settled" && reason !== "superseded") {
-        if (result && reason !== "authority") result.reset(reason);
-        if (!result || reason !== "authority") maintained?.invalidate(reason);
+        if (reason !== "authority") {
+          result?.reset(reason);
+          closeGraph();
+        }
+        if ((!result && !bindGraph) || reason !== "authority") maintained?.invalidate(reason);
       }
       const previous = active;
       if (previous === undefined) return;
@@ -139,7 +177,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
 
     return {
       get accepting() { return accepting || result?.busy === true; },
-      schedule() { result?.schedule(); observations?.schedule(); },
+      schedule() { result?.schedule(); graph?.refresh(); observations?.schedule(); },
       presented() { observations?.presented(); },
       get retainsDerivedDisplay() { return maintained !== undefined && !observationOnly; },
       revoke,
@@ -152,19 +190,21 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         if (!granted) {
           observations?.information();
           result?.reset("grant");
+          closeGraph();
           maintained?.invalidate("grant");
           return { state, ready: false };
         }
         try {
           const binding = result && (standing ? standingPlan : eventBinding(state));
           const display = maintained ? maintained.present(state, fallbackOnly,
-            result && ((sample, lifetime) => result.observe(sample, lifetime, binding))) : {state: planned(state, selection())};
-          if (!fallbackOnly) sampleInformation();
+            result && ((sample, lifetime) => result.observe(sample, lifetime, binding)), graph?.withdrawInputs) : {state: planned(state, selection())};
+          if (!fallbackOnly) { sampleInformation(); refreshGraph(); }
           return {...display, ready: !fallbackOnly};
         }
         catch (cause) {
           result?.reset("grant");
-          if (result) maintained.invalidate("grant");
+          closeGraph();
+          if (result || bindGraph) maintained.invalidate("grant");
           observations?.information();
           report(cause);
           return { state, ready: false, blocked: maintained !== undefined };
@@ -177,9 +217,19 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         const authorityRecord = state?.events.records.find(record => record.spec.id === spec.id);
         const binding = authorityRecord === undefined ? undefined : matchBrowserLocal(plan, authorityRecord.spec);
         if (binding === undefined) return;
+        const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
+        if (state && graph !== undefined && spec.key === plan.graph.edit?.name) {
+          const activeGraph = graph;
+          accepting = true;
+          try { acceptGraph(state, maintained.prepareEdit(state, args?.materialize()?.value), () => {
+            if (graph !== activeGraph || native.at(spec.subject.path) !== subject) throw new Error("Obsolete draft edit.");
+          }, () => activeGraph.refresh()); }
+          catch (cause) { report(cause); }
+          finally { accepting = false; }
+          return;
+        }
         const resolved = executor.resolve(spec.key);
         if (!state || !resolved) return;
-        const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
         if (plan.assignment?.name === spec.key) {
           if (plan.assignment.mode === "return") result.start(args, authorityRecord);
           return;

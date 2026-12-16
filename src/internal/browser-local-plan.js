@@ -1,3 +1,4 @@
+import { qualifyBrowserExecutableGraph } from "./browser-executable-graph.js";
 import { is_hson_identifier } from "../core/hson-name.js";
 import { validate_event_extraction_envelope } from "./event-extraction-capability.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
@@ -44,13 +45,18 @@ const capabilities = new Set(["read", "select", "propose", "focus"]);
 
 /** Presentation links use neither Event admission nor a browser Data evaluator. */
 export function isBrowserPresentationPlan(plan) {
-  return plan?.abi === 2 && plan.assignment === undefined && plan.observations?.length > 0
+  return plan?.abi === 2 && plan.assignment === undefined && plan.graph === undefined && plan.observations?.length > 0
     && plan.definitions.every(definition => definition.bindings.length === 0)
     && plan.observations.every(({source}) => !Object.hasOwn(source, "query"));
 }
 
+export function browserStandingExecutableName(plan) {
+  if (plan?.abi !== 2) return undefined;
+  return plan.graph?.library ?? (plan.assignment?.standing === true ? plan.assignment.name : undefined);
+}
+
 export function isBrowserStandingPlan(plan) {
-  return plan?.abi === 2 && plan.assignment?.standing === true;
+  return browserStandingExecutableName(plan) !== undefined;
 }
 
 export function browserLocalPlan(input) {
@@ -58,10 +64,11 @@ export function browserLocalPlan(input) {
   const restricted = typeof input === "object" && input !== null && Object.hasOwn(input, "extraction");
   const observed = maintained && Object.hasOwn(input, "observations");
   const assigned = maintained && Object.hasOwn(input, "assignment");
-  const standing = assigned && isBrowserStandingPlan(input);
+  const graphed = maintained && Object.hasOwn(input, "graph");
+  const standing = assigned && input.assignment?.standing === true;
   const envelope = ["abi", "receiver", "application", "route", "document", "definitions",
     ...(maintained ? ["maintained"] : ["collection", "outputs"]), ...(restricted ? ["extraction"] : []),
-    ...(assigned ? ["assignment"] : []), ...(observed ? ["observations"] : [])];
+    ...(assigned ? ["assignment"] : []), ...(observed ? ["observations"] : []), ...(graphed ? ["graph"] : [])];
   if (!exact(input, envelope)
     || ![1, 2].includes(input.abi) || !digest(input.receiver) || !digest(input.application)
     || typeof input.route !== "string" || !input.route.startsWith("/") || input.route.length > 2048
@@ -77,7 +84,7 @@ export function browserLocalPlan(input) {
     && identifier(definition.name) && label(definition.version) && Array.isArray(definition.capabilities)
     && definition.capabilities.every(capability => maintained ? ["publish", "focus"].includes(capability) : capabilities.has(capability)) && unique(definition.capabilities)
     && !(definition.capabilities.includes("select") && definition.capabilities.includes("propose"))
-    && Array.isArray(definition.bindings) && (standing || observed || definition.bindings.length > 0) && definition.bindings.length <= 64
+    && Array.isArray(definition.bindings) && (standing || observed || graphed || definition.bindings.length > 0) && definition.bindings.length <= 64
     && definition.bindings.every(binding => typeof binding === "string" && binding.length <= 16384)
     && unique(definition.bindings)
     && (!maintained || Array.isArray(definition.reads) && definition.reads.length <= 64
@@ -97,6 +104,24 @@ export function browserLocalPlan(input) {
     Object.freeze(definition.bindings);
     Object.freeze(definition.capabilities);
     Object.freeze(definition);
+  }
+  if (graphed) {
+    if (assigned || observed) throw new TypeError("Authored graph owns the visitor result destination.");
+    qualifyBrowserExecutableGraph(input.graph, input.maintained);
+    const names = new Set(input.graph.sites.map(site => site.name));
+    if (names.size !== input.definitions.length || input.definitions.some(definition => !names.has(definition.name)
+      || definition.bindings.length || definition.capabilities.length || definition.reads.length)) {
+      throw new TypeError("Unexpected executable graph definition.");
+    }
+    const edit = input.graph.edit;
+    if (edit !== undefined) {
+      const [subject, normalized] = JSON.parse(edit.binding);
+      const [, listener] = JSON.parse(normalized);
+      if (subject === null || listener[0] !== "input" || listener[1] !== "element"
+        || browserLocalArgumentSignature(edit.binding, edit.name, extraction) !== '[["value","str"]]') {
+        throw new TypeError("The reviewed draft edit requires a single element input value.");
+      }
+    }
   }
   if (assigned) qualifyAssignment(input, extraction);
   if (observed) qualifyObservations(input);
@@ -151,7 +176,7 @@ function qualifyObservations({observations, definitions, maintained}) {
 function qualifyAssignment(input, extraction) {
   const {assignment, maintained, definitions} = input;
   const check = (condition, detail) => { if (!condition) throw new TypeError(detail); };
-  const standing = isBrowserStandingPlan(input);
+  const standing = assignment?.standing === true;
   check(exact(assignment, ["name", "mode", "inputs", "result", ...(standing ? ["standing"] : [])])
     && ["return", "current", "producer"].includes(assignment.mode),
   "Invalid executable result assignment.");

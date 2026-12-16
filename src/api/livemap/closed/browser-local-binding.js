@@ -1,3 +1,4 @@
+import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { maintainedTextProof } from "../../../internal/browser-maintained-proof.js";
 import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
 import { is_Node } from "../../../core/node-guards.js";
@@ -15,6 +16,8 @@ export function browserLocalBinding(spec) {
 export function matchBrowserLocal(plan, spec) {
   if (plan === undefined || spec.kind !== "browser" || spec.subject.library !== plan.document
     || Object.hasOwn(spec, "eventOutcomes") || Object.hasOwn(spec, "args")) return undefined;
+  const edit = plan.graph?.edit;
+  if (edit?.name === spec.key && edit.binding === browserLocalBinding(spec)) return edit;
   const definition = plan.definitions.find(item => item.name === spec.key);
   return definition?.bindings.includes(browserLocalBinding(spec)) ? definition : undefined;
 }
@@ -105,7 +108,8 @@ export function maintainedPresentation(root, [site, attr, ref, optional, qualifi
 export function qualifyBrowserLocalRoles(plan, root, coordinates, subjects = []) {
   if (plan.abi === 2) {
     const [inputs, , uses, , , proofs] = plan.maintained;
-    const sample = evaluateBrowserQueries(plan.maintained, inputs.map(input => maintainedInput(root, input)), undefined);
+    const initial = plan.graph === undefined ? undefined : parse_ordered_json_text(plan.graph.initial);
+    const sample = evaluateBrowserQueries(plan.maintained, inputs.map(input => maintainedInput(root, input)), initial);
     let nextProof = 0;
     for (const use of uses) {
       const [site, name, , , , omission] = use;

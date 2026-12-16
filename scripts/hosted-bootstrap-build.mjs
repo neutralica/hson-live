@@ -178,6 +178,29 @@ export async function build_hosted_presentation({ application, path, application
   return { document: material.document, plan, asset };
 }
 
+/** Link authored executable fields for a reviewed direct hosted Document route. */
+export async function build_hosted_executable({application, path, applicationBytes, composition, bindings, authoring}) {
+  const fromDist = name => import(new URL("../dist/" + name, import.meta.url));
+  const [{application_hosting}, {direct_ordinary_document, ordinary_route_access}, {load_installed_hosted_generation},
+    {compileBrowserExecutable}] = await Promise.all([
+    fromDist("internal/application-admission.js"),
+    fromDist("api/livehost/livehost.facade.js"),
+    fromDist("api/livehost/node/livehost.node-hosted-generation.js"),
+    fromDist("api/locus/closed/compile-browser-executable.js"),
+  ]);
+  const route = application_hosting(application)?.requests()?.find(candidate => candidate.method.toUpperCase() === "GET" && candidate.path === path);
+  const document = route === undefined || ordinary_route_access(route) !== undefined ? undefined : direct_ordinary_document(route);
+  if (!document?.authority?.()) throw new Error("Hosted executable linking requires a direct authoritative GET Document route.");
+  const plan = JSON.stringify({
+    abi: 2, receiver: load_installed_hosted_generation().id,
+    application: createHash("sha256").update(applicationBytes).digest("hex"),
+    route: path, document: document.name, extraction: [],
+    ...compileBrowserExecutable(composition, bindings, authoring),
+  });
+  const asset = (await build_hosted_bootstrap("browser-local", {plan, entry: authoring.entry.fileName})).outputFiles[0].contents;
+  return {document: document.name, plan, asset};
+}
+
 /** Build a self-contained matched hosted Document module. */
 export async function build_hosted_bootstrap(profile = "public", deployment) {
   const ordinary = profile === "ordinary";
@@ -202,6 +225,7 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
     }));
     const imports = definitions.map(({name, binding}) => JSON.stringify(name) + " as " + binding).join(", ");
     const linkedPlan = plan.abi === 2 ? {...plan, maintained: maintained ? plan.maintained.slice(0, -1) : undefined} : plan;
+    const authored = plan.abi === 2 && plan.graph !== undefined;
     const handlers = definitions.map(({name, binding}) => "[" + JSON.stringify(name) + "]: " + binding).join(", ");
     linkedEntry = {
       sourcefile: "browser-local-linked.js", resolveDir: process.cwd(), loader: "js",
@@ -211,8 +235,9 @@ import {provisionBrowserLocal} from "./dist/api/continuation/closed/browser-loca
 ${maintained ? 'import {browserMaintained} from "./dist/api/continuation/closed/browser-maintained.js";' : ''}
 ${plan.abi === 2 && plan.assignment ? 'import {browserExecutableResult} from "./dist/api/continuation/closed/browser-executable-result.js";' : ''}
 ${observations ? 'import {browserObservations} from "./dist/api/continuation/closed/browser-observations.js";' : ''}
+${authored ? 'import {browserExecutableGraph} from "./dist/api/continuation/closed/browser-executable-graph.js";' : ''}
 import {${imports}} from ${JSON.stringify(entry)};
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : standing ? ", undefined" : ""}${standing ? ", " + JSON.stringify(planId) : ""}));`,
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : standing ? ", undefined" : ""}${standing ? ", " + JSON.stringify(planId) : ""}${authored ? ", browserExecutableGraph" : ""}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }

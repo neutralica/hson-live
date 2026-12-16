@@ -12,6 +12,7 @@ export type ExecutableDestination = Readonly<{ library: string; key: string }>;
 type Binding = Readonly<{ read(): OrderedProjectedValue | undefined; producers: readonly ExecutableDestination[] }>;
 export type ExecutableReceivingSite = Readonly<ExecutableDestination & { application: ExecutableApplication }>;
 type Owner = Readonly<{
+  ready?(): boolean;
   resolve(read: ExecutableRead, site: ExecutableReceivingSite): Binding;
   /** An admitted owner validates the complete candidate, then calls installed before notifying observers. */
   publish(site: ExecutableReceivingSite, value: OrderedProjectedValue, assertCurrent: () => void, installed: () => void): void;
@@ -109,8 +110,8 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
     scheduled = true;
     queueMicrotask(() => {
       scheduled = false;
-      if (!active) return;
       for (const lane of lanes.values()) {
+        if (!active || owner.ready?.() === false) return;
         if (lane.demand && !lane.attempt && lane.proofs?.every(proof => proof >= 0)) start(lane);
       }
     });
@@ -173,6 +174,13 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
         if (!selection.has(lane.site)) continue;
         retire(lane);
         order.splice(index, 1);
+      }
+    },
+    withdrawProofs(sites: readonly ExecutableDestination[]) {
+      if (!active) return;
+      for (const site of sites) {
+        const lane = lanes.get(key(site));
+        if (lane !== undefined) invalidate(lane);
       }
     },
     current(site: ExecutableDestination) {

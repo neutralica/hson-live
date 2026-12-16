@@ -26,7 +26,7 @@ export function exceedsCompactDocumentProfile(error) { return error instanceof C
 
 function events(root,grant,ordinary,browserLocal,strict = false) {
   if(!grant.disclose)return [];
-  if (isBrowserStandingPlan(browserLocal)) browserLocal = undefined;
+  if (isBrowserStandingPlan(browserLocal) && browserLocal.graph?.edit === undefined) browserLocal = undefined;
   check(root,"Missing authorized Event state");
   const route = browserLocal === undefined ? ordinary : { ...ordinary, browserLocal(descriptor) {
     const spec = fromEventCarrier(descriptor);
