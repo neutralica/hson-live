@@ -24,7 +24,7 @@ async function observingBootstrap() {
     import { release_echo_transport_owner_internal, suspend_echo_transport_internal } from "./src/api/echo/echo.transport-owner.internal.ts";
     import { nativePlacementProbe, observeReceivingPlacement, standalonePlacement, counterCorrespondence, compoundStagingDisplacement, wrappedDocumentEditableOverlap } from "./tests/browser/native-placement.mjs";
     import { exerciseDirectAttachment } from "./tests/fixtures/document-direct-attachment.mjs";
-    import { exerciseReviewedReassociation } from "./tests/fixtures/rc03-reviewed-placement.mjs";
+    import { exerciseDenseTextContinuity, exerciseReviewedReassociation } from "./tests/fixtures/rc03-reviewed-placement.mjs";
     import { retainedPlacement } from "./tests/browser/retained-placement.mjs";
 
     ignite_hosted_document(import.meta.url, async (view, root, state) => {
@@ -40,7 +40,8 @@ async function observingBootstrap() {
         }
         const nativePlacementMount = await prepared.start();
         Object.assign(globalThis, { nativePlacementMount, nativePlacementProbe, observeReceivingPlacement, standalonePlacement,
-          retainedPlacement, exerciseDirectAttachment, exerciseReviewedReassociation, counterCorrespondence, compoundStagingDisplacement, wrappedDocumentEditableOverlap });
+          retainedPlacement, exerciseDirectAttachment, exerciseDenseTextContinuity, exerciseReviewedReassociation,
+          counterCorrespondence, compoundStagingDisplacement, wrappedDocumentEditableOverlap });
       } catch (cause) {
         globalThis.nativePlacementFailure = cause;
         throw cause;
@@ -707,6 +708,7 @@ await test("Direct receiving Document counter checkpoint", async () => {
       assert.deepEqual(initial, { nodes: 18, native: 10, exact: 10, identity: 1, libraries: ["page"], handleCurrent: true });
       assert.equal(await evaluate("exerciseDirectAttachment()"), true);
       assert.equal(await evaluate("exerciseReviewedReassociation()"), true);
+      assert.equal(await evaluate("exerciseDenseTextContinuity()"), true);
       assert.equal(await evaluate("nativePlacementMount.tree.currentRoot().dom.el() === document.documentElement && counterListeners === 1"), true);
       const click = async () => {
         const { x, y } = await evaluate(`(() => {

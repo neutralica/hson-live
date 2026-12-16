@@ -376,3 +376,57 @@ test("a rejected final scoped effect leaves the receiving predecessor available 
     assert.equal(replica.map.doc.must("page").hson(), doc.hson());
   } finally { off(); replica.dispose(); stop(); }
 });
+
+test("dense compound text keeps both structural regions and recovers from a rejected last effect", () => {
+  const fields = Object.fromEntries(Array.from({length: 24}, (_, index) => [`v${index}`, "before"]));
+  const text = Object.keys(fields).map(name => `<span "?{model «${name}»}"/>`).join(" ");
+  const map = hsonLiveMap.create({
+    model: {json: {...fields, rows: ["fixed"]}},
+    parts: {parts: {pane: {document: `<section hson:part data:rows=?{model «rows»}
+      <i for:item=^{rows} "^{item}"/> <input @:draft/> ${text} />`, css: {color: "navy"}}}},
+    page: {document: page},
+  });
+  const doc = map.doc.must("page");
+  const replica = make_test_receiving_replica(map);
+  const reader = internal_livemap_aggregate_authority(replica.map);
+  const target = reader.libraryBindings().find(binding => binding.name === "page")!.identity;
+  const peer = replica.map.doc.must("page");
+  const handles = [doc, peer].flatMap(page => ["one", "two"].flatMap(name => {
+    const pane = page.q(name)!;
+    return [pane, pane.q("draft")!];
+  }));
+  const css = peer.css.snapshot(), identities = reader.identityEpoch().issued().size;
+  const scopes = () => reader.documentScopes(target)!.occurrences.map(scope => scope.lifetime);
+  const originalScopes = scopes();
+  try {
+    for (const [turn, count] of [8, 9, 24, 1].entries()) {
+      const {hosted} = publish_test_stage(map, writer => {
+        const source = writer.data.must("model");
+        for (const name of Object.keys(fields).slice(0, count).reverse()) source.at([name]).set(`after${turn}`);
+      }, true);
+      const good = encode_authoritative_scoped_commit(hosted);
+      const operations = good.operations.filter(operation => operation.domain === "document");
+      assert.equal(operations.length, count * 2);
+      if (count === 24) {
+        const before = peer.hson(), root = reader.root(target), overlay = reader.documentOverlay(target);
+        const malformed = structuredClone(good);
+        const last = malformed.operations.filter(operation => operation.domain === "document").at(-1)!;
+        Object.assign(last.effect, {after: "0".repeat(64)});
+        assert.throws(() => replica.replay(malformed));
+        assert.equal(replica.map.rev, turn);
+        assert.equal(peer.hson(), before);
+        assert.equal(reader.root(target), root);
+        assert.equal(reader.documentOverlay(target), overlay);
+        assert.deepEqual(scopes(), originalScopes);
+        assert.ok(handles.every(handle => handle.active));
+      }
+      assert.equal(replica.replay(good), turn + 1);
+      assert.equal(peer.hson(), doc.hson());
+      assert.equal(peer.hson().match(new RegExp(`after${turn}`, "g"))?.length, count * 2);
+      assert.equal(peer.css.snapshot(), css);
+      assert.equal(reader.identityEpoch().issued().size, identities);
+      assert.deepEqual(scopes(), originalScopes);
+      assert.ok(handles.every(handle => handle.active));
+    }
+  } finally { replica.dispose(); }
+});
