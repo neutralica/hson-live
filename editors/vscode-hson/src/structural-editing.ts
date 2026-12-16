@@ -11,11 +11,12 @@ import { parse_hson } from "../../../src/api/transform/parsers/parse-hson.js";
 import { serialize_hson } from "../../../src/api/transform/serializers/serialize-hson.js";
 import { detach_hson_root_value } from "../../../src/api/transform/utils/node-utils/detach-hson-root-value.js";
 import { split_attrs_meta } from "../../../src/api/transform/utils/hson-utils/split-attrs-meta.js";
-import { tokenize_hson, tokenize_authored_data_library, tokenize_authored_document_library, hson_grammar_checkpoint, hson_interpolation_roles, hson_lexical_cursor, type HsonEditorMode, type HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { tokenize_hson, tokenize_authored_document_library, hson_grammar_checkpoint, hson_interpolation_roles, hson_lexical_cursor, type ExecutableApplicationTokens, type HsonEditorMode, type HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
 import type { Tokens } from "../../../src/api/transform/token.types.js";
-import { discover_hson_tagged_templates, type HsonAuthoringKind } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
+import { create_hson_source_program, discover_hson_tagged_templates, type HsonAuthoringKind } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { compile_hson_schema_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
+import { executableDataApplications, executableDataSources } from "./executable-data-source.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 import type { StandaloneAuthoringMode } from './authoring-mode.js';
 import { cachedRawRegions } from './raw-regions.js';
@@ -37,6 +38,7 @@ export type StructuralRegion = Readonly<{
   event?: Readonly<{ rootStart: number | undefined; hostIndentation: string }>;
   closedTemplate?: boolean;
   openSubstitution?: boolean;
+  executableData?: readonly ExecutableApplicationTokens[];
 }>;
 export type StructuralDocumentEvidence = Readonly<{
   fileName: string;
@@ -172,7 +174,16 @@ function discoverStructuralRegions(
       bodyStartsAtLineStart: bodyRange.start === lineStart(text, bodyRange.start),
     }));
   };
-  const discovery = discover_hson_tagged_templates(fileName, text, undefined, undefined, undefined,
+  const program = /\.(?:[cm]?ts|tsx)$/i.test(fileName) && text.includes("hsonLiveMap") && text.includes("?{") && text.includes("local:")
+    ? create_hson_source_program(fileName, text) : undefined;
+  if (program !== undefined) {
+    for (const { start, end, applications } of executableDataSources(program, fileName)) {
+      const baseIndentation = /^[ \t]*/.exec(text.slice(lineStart(text, start)))![0];
+      regions.push({ kind: "template", bodyRange: { start, end }, protectedRanges: [],
+        baseIndentation, bodyStartsAtLineStart: false, authoringKind: "data", closedTemplate: true, executableData: applications });
+    }
+  }
+  const discovery = discover_hson_tagged_templates(fileName, text, program, undefined, undefined,
     editing ? addTemplate : purpose === "formatting" && (languageId === "typescript" || languageId === "typescriptreact")
       ? (source, closed) => { if (source.authoringKind === "event" && closed) addTemplate(source, closed); }
       : undefined);
@@ -1206,40 +1217,35 @@ function schemaFormattingEdits(text: string, region: StructuralRegion, fileName:
   return declarationMeaningPreserved(body, region.bodyRange.start, edits, meaning, before) ? edits : [];
 }
 
-/** Indent complete standalone receiving Data without interpreting the enclosed program. */
-function executableIndentationEdits(source: string, requested?: StructuralRange): readonly StructuralEdit[] | undefined {
-  if (!source.includes("?{")) return undefined;
+/** Indent complete receiving Data without interpreting the enclosed program. */
+function executableIndentationEdits(text: string, baseOffset: number, applications: readonly ExecutableApplicationTokens[],
+  requested?: StructuralRange): readonly StructuralEdit[] {
   const edits = new Map<number, StructuralEdit>();
-  let applications = 0;
-  try {
-    tokenize_authored_data_library(source, () => {}, undefined, (_key, application) => {
-      applications++;
-      const openerLine = lineStart(source, application.start);
-      const base = /^[ 	]*/.exec(source.slice(openerLine))![0];
-      const indent = (content: number, depth: number) => {
-        const start = lineStart(source, content);
-        if (start <= openerLine || requested !== undefined && (start < requested.start || content >= requested.end)) return;
-        const original = source.slice(start, content);
-        if (!/^[ 	]*$/.test(original)) return;
-        const text = base + STRUCTURAL_INDENTATION.repeat(depth);
-        if (original !== text) edits.set(start, { start, end: content, text });
-      };
-      indent(application.keyStart - "local:".length, 1);
-      for (const operand of application.operands) indent(operand.start, 2);
-      indent(application.closeArguments, 1);
-      if (application.fallback !== undefined) {
-        const suffix = source.slice(application.closeArguments + 1, application.fallback.start);
-        const cursor = hson_lexical_cursor(suffix);
-        cursor.skipTrivia();
-        indent(application.closeArguments + 1 + cursor.offset(), 1);
-        indent(application.fallback.start, 2);
-      }
-      indent(application.end - 1, 0);
-    });
-  } catch {
-    return undefined;
+  for (const application of applications) {
+    const openerLine = lineStart(text, baseOffset + application.start);
+    const base = /^[ \t]*/.exec(text.slice(openerLine))![0];
+    const indent = (offset: number, depth: number) => {
+      const content = baseOffset + offset;
+      const start = lineStart(text, content);
+      if (start <= openerLine || requested !== undefined && (start < requested.start || content >= requested.end)) return;
+      const original = text.slice(start, content);
+      if (!/^[ \t]*$/.test(original)) return;
+      const replacement = base + STRUCTURAL_INDENTATION.repeat(depth);
+      if (original !== replacement) edits.set(start, { start, end: content, text: replacement });
+    };
+    indent(application.keyStart - "local:".length, 1);
+    for (const operand of application.operands) indent(operand.start, 2);
+    indent(application.closeArguments, 1);
+    if (application.fallback !== undefined) {
+      const afterArguments = application.closeArguments + 1;
+      const cursor = hson_lexical_cursor(text.slice(baseOffset + afterArguments, baseOffset + application.fallback.start));
+      cursor.skipTrivia();
+      indent(afterArguments + cursor.offset(), 1);
+      indent(application.fallback.start, 2);
+    }
+    indent(application.end - 1, 0);
   }
-  return applications ? [...edits.values()].sort((left, right) => left.start - right.start) : undefined;
+  return [...edits.values()].sort((left, right) => left.start - right.start);
 }
 
 export function structural_formatting_edits(
@@ -1253,8 +1259,8 @@ export function structural_formatting_edits(
   const edits: StructuralEdit[] = [];
   if (requestedRange !== undefined && requestedRange.start >= requestedRange.end) return [];
   if (languageId === "hson" && authoringMode !== "document") {
-    const executable = executableIndentationEdits(text, requestedRange);
-    if (executable !== undefined) return executable;
+    const applications = executableDataApplications(text);
+    if (applications.length !== 0) return executableIndentationEdits(text, 0, applications, requestedRange);
   }
   const unit = STRUCTURAL_INDENTATION;
   const regions = discoverStructuralRegions(fileName, languageId, text, authoringMode, "formatting");
@@ -1264,6 +1270,10 @@ export function structural_formatting_edits(
     const regionEnd = region.bodyRange.end + (region.event === undefined ? 0 : 1);
     if (requestedRange !== undefined && (regionEnd <= requestedRange.start || region.bodyRange.start >= requestedRange.end)) continue;
     if (eventSubstitutions.some(hole => region.bodyRange.start > hole.start && region.bodyRange.start < hole.end)) continue;
+    if (region.executableData !== undefined) {
+      edits.push(...executableIndentationEdits(text, region.bodyRange.start, region.executableData, requestedRange));
+      continue;
+    }
     if (region.event) {
       edits.push(...eventIndentationEdits(text, region, options, requestedRange));
       continue;
@@ -1441,25 +1451,21 @@ export function structural_newline_plan_from_evidence(
   const region = structural_region_at_evidence(evidence, offset);
   if (region === undefined) return undefined;
   const { text } = evidence;
-  if (evidence.languageId === "hson" && !region.authoredDocument
-    && (text.startsWith("?{", offset - 2) || text[offset - 1] === "(")) {
-    let plan: StructuralNewlinePlan | undefined;
-    try {
-      tokenize_authored_data_library(text, () => {}, undefined, (_key, application) => {
-        const afterApplicationOpen = application.start + 2 === offset;
-        const afterArgumentOpen = application.keyEnd + 1 === offset;
-        if (!afterApplicationOpen && !afterArgumentOpen) return;
-        const base = /^[ 	]*/.exec(text.slice(lineStart(text, application.start)))![0];
-        const unit = options.insertSpaces ? " ".repeat(Math.max(1, options.tabSize)) : "\t";
-        plan = {
-          beforeCursor: newline + base + unit.repeat(afterApplicationOpen ? 1 : 2),
-          afterCursor: afterArgumentOpen && application.closeArguments === offset ? newline + base + unit : "",
-        };
-      });
-    } catch {
-      // Incomplete ordinary authoring keeps the existing lexical recovery.
+  if (text.startsWith("?{", offset - 2) || text[offset - 1] === "(") {
+    const baseOffset = region.executableData === undefined ? 0 : region.bodyRange.start;
+    const applications = region.executableData
+      ?? (evidence.languageId === "hson" && !region.authoredDocument ? executableDataApplications(text) : []);
+    for (const application of applications) {
+      const afterApplicationOpen = baseOffset + application.start + 2 === offset;
+      const afterArgumentOpen = baseOffset + application.keyEnd + 1 === offset;
+      if (!afterApplicationOpen && !afterArgumentOpen) continue;
+      const base = /^[ \t]*/.exec(text.slice(lineStart(text, baseOffset + application.start)))![0];
+      const unit = options.insertSpaces ? " ".repeat(Math.max(1, options.tabSize)) : "\t";
+      return {
+        beforeCursor: newline + base + unit.repeat(afterApplicationOpen ? 1 : 2),
+        afterCursor: afterArgumentOpen && baseOffset + application.closeArguments === offset ? newline + base + unit : "",
+      };
     }
-    if (plan !== undefined) return plan;
   }
   const layout = editingLayout(text, region);
   if (!lexicalPosition(text, region, layout, offset)) return undefined;

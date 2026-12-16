@@ -1353,3 +1353,51 @@ check("Enter indents a proven receiving application and its argument list", () =
   assert.deepEqual(structural_newline_plan_from_evidence(evidence, source.indexOf("(") + 1, options, "\n"),
     { beforeCursor: "\n    ", afterCursor: "\n  " });
 });
+
+check("embedded receiving applications use host offsets and leave unrelated templates untouched", () => {
+  const options = { insertSpaces: true, tabSize: 2 };
+  for (const newline of ["\n", "\r\n"]) {
+    const body = ['<count ?{', 'local:COUNT_WORDS(', '?{ draft «text» }', ') OR 0', '}>'].join(newline);
+    const before = [
+      'import { hsonLiveMap as map } from "hson-live/livemap";',
+      '// Typed alongside an astral character 🚀',
+      'const unrelated = { hson: `' + body + '` };',
+      'const live = map.create({',
+      '  stats: { hson: `' + body + '` },',
+      '});',
+    ].join(newline);
+    const aligned = ['<count ?{', '    local:COUNT_WORDS(', '      ?{ draft «text» }', '    ) OR 0', '  }>'].join(newline);
+    const start = before.lastIndexOf(body);
+    const formatting = (text: string, range?: { start: number; end: number }) =>
+      applyEdits(text, structural_formatting_edits("/workspace/receiving.ts", "typescript", text, options, range));
+    const expected = before.slice(0, start) + aligned + before.slice(start + body.length);
+    assert.equal(formatting(before), expected);
+    assert.equal(formatting(expected), expected);
+    assert.equal(formatting(before, { start, end: start + body.length }), expected);
+    assert.equal(formatting(before, { start: 0, end: start }), before);
+  }
+});
+
+check("embedded receiving Enter requires a literal under the admitted constructor syntax", () => {
+  const options = { insertSpaces: true, tabSize: 2 };
+  const source = [
+    'import { hsonLiveMap as map } from "hson-live";',
+    'function build() {',
+    '  return map.create({stats: {hson: `<count ?{local:COUNT() OR 0}>`}});',
+    '}',
+  ].join("\n");
+  const evidence = (text: string) => structural_editing_evidence("/workspace/receiving.ts", "typescript", text);
+  assert.deepEqual(structural_newline_plan_from_evidence(evidence(source), source.indexOf("?{") + 2, options, "\n"),
+    { beforeCursor: "\n    ", afterCursor: "" });
+  assert.deepEqual(structural_newline_plan_from_evidence(evidence(source), source.indexOf("COUNT(") + 6, options, "\n"),
+    { beforeCursor: "\n      ", afterCursor: "\n    " });
+  for (const unowned of [
+    source.replace("function build()", "function build(map: unknown)"),
+    source.replace("hson-live", "other"),
+    source.replace('OR 0', 'OR ${value}'),
+    source.replace('COUNT()', 'CO\\u0055NT()'),
+    source.replace('map.create', 'map.admit'),
+  ]) {
+    assert.equal(evidence(unowned).regions.some(region => region.executableData !== undefined), false);
+  }
+});
