@@ -1263,8 +1263,11 @@ test("editable selection retires a proven displaced item even when its interior 
       assert.equal(previous.active, true);
       source.at(["noise"]).set(revision + 1);
       assert.equal(previous.active, true);
-      if (change === "move") source.at(["records"]).asArray().array.move(0, 1);
-      else source.at(["records", 0]).replace(record);
+      if (change === "move") {
+        const records = source.at(["records"]).asArray();
+        assert.ok(records);
+        records.array.move(0, 1);
+      } else source.at(["records", 0]).replace(record);
       assert.equal(page.hson(), shown);
       assert.equal(previous.active, false, "the one uncertain interior cannot inherit a displaced record");
       assert.ok(view.q("detail")?.active && fixed.active);
@@ -1329,7 +1332,9 @@ test("equal item displacement replaces its styled interior at the original casca
   const colors = () => page.css.snapshot().match(/independent sheet|color:(?:red|green|teal|purple|blue)/g);
   const markup = page.hson();
   assert.deepEqual(colors(), ["independent sheet", "color:red", "color:blue"]);
-  const rows = map.data.must("source").at(["rows"]).asArray().array;
+  const location = map.data.must("source").at(["rows"]).asArray();
+  assert.ok(location);
+  const rows = location.array;
   rows.move(0, 1);
   assert.equal(page.hson(), markup);
   assert.equal(initial.active, false);
@@ -1369,17 +1374,19 @@ test("a displaced CSS block can change width beside interleaved independent CSS"
   const detail = view.q("detail")!, readout = view.q("readout")!, markup = page.hson();
   const colors = () => page.css.snapshot().match(/color:(?:red|blue|teal|purple|black|lime)/g);
   const source = map.data.must("source");
+  const tails = source.at(["tails"]).asArray(), details = source.at(["details"]).asArray();
+  assert.ok(tails && details);
   page.css.rule("external", ".external").set.color("black");
-  source.at(["tails"]).asArray().array.move(0, 1);
+  tails.array.move(0, 1);
   const tail = view.q("tail")!;
   assert.deepEqual(colors(), ["color:red", "color:black", "color:lime"]);
-  source.at(["details"]).asArray().array.move(0, 1);
+  details.array.move(0, 1);
   assert.equal(page.hson(), markup);
   assert.equal(detail.active, false);
   assert.ok(view.active && readout.active && tail.active);
   assert.deepEqual(colors(), ["color:teal", "color:purple", "color:black", "color:lime"]);
   const successor = view.q("detail")!;
-  source.at(["details"]).asArray().array.move(0, 1);
+  details.array.move(0, 1);
   assert.equal(successor.active, false);
   assert.ok(view.active && readout.active && tail.active);
   assert.deepEqual(colors(), ["color:red", "color:black", "color:lime"]);
