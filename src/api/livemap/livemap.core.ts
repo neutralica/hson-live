@@ -2,6 +2,7 @@ import { has_document_operands, plan_maintained_region } from "./livemap.documen
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { CompositionSite } from "./livemap.document.composition.js";
 import { bind_executable_receiving } from "./livemap.executable-receiving.js";
+import type { ExecutableDestination } from "../../internal/executable-receiving.js";
 import { complete_iterator_events, iterator_event_position, plan_complete_iterator, type IteratorExecution } from "./livemap.document.iterator.js";
 import { qualify_iterator_registration_review, type IteratorRegistrationReview } from "./livemap.iterator-review.js";
 import { iteratorPublication, type IteratorPublication } from "./livemap.iterator-publication.js";
@@ -469,27 +470,44 @@ function make_livemap_registry_engine(
   let hasUnavailableQueries = false;
   const retiredInformationQueries = new Set<string>();
   const retiredInformationLibraries = new Set<string>();
-  const withheldDocumentRelationships = new WeakSet<LiveMapLibraryIdentity>();
-  const releasedExecutableMembers = new WeakMap<LiveMapLibraryIdentity, Set<string>>();
+  // A portable capture can outlive a Library identity and carry the same
+  // registry digest as its replacement. Keep the withdrawn authored
+  // coordinates for restore checks without retaining their values.
+  const withheldDocumentRelationships = new Set<string>();
+  const releasedExecutableMembers = new Map<string, Set<string>>();
 
-  function remember_executable_withdrawal(writes: ReadonlyMap<LiveMapLibraryIdentity, readonly LiveMapCoreWriteOp[]>) {
-    for (const [identity, operations] of writes) {
-      const keys = releasedExecutableMembers.get(identity) ?? new Set<string>();
-      for (const { path } of operations) keys.add(path[0] as string);
-      releasedExecutableMembers.set(identity, keys);
+  function remember_executable_withdrawal(sites: Iterable<ExecutableDestination>) {
+    for (const { library, key } of sites) {
+      const keys = releasedExecutableMembers.get(library) ?? new Set<string>();
+      keys.add(key);
+      releasedExecutableMembers.set(library, keys);
     }
   }
 
-  function assert_executable_restore(identity: LiveMapLibraryIdentity, root: HsonNode) {
-    const keys = releasedExecutableMembers.get(identity);
-    if (keys === undefined && !withheldDocumentRelationships.has(identity)) return;
-    const current = require_library(identity).root;
-    if (withheldDocumentRelationships.has(identity) && !canonical_graph_equal(current, root)) {
+  function assert_executable_restore(name: string, identity: LiveMapLibraryIdentity | undefined, root: HsonNode) {
+    const keys = releasedExecutableMembers.get(name);
+    const withheldDocument = withheldDocumentRelationships.has(name);
+    if (keys === undefined && !withheldDocument) return;
+    const current = identity === undefined ? undefined : require_library(identity).root;
+    if (withheldDocument && (current === undefined || !canonical_graph_equal(current, root))) {
       throw new Error("LiveMap restore cannot reintroduce withdrawn Document relationships.");
     }
     for (const key of keys ?? []) {
-      if (!optional_ordered_projected_value_equal(project_live_path(current, [key]), project_live_path(root, [key]))) {
+      const accepted = current === undefined ? undefined : project_live_path(current, [key]);
+      if (!optional_ordered_projected_value_equal(accepted, project_live_path(root, [key]))) {
         throw new Error("LiveMap restore cannot replace previously authorized executable Data.");
+      }
+    }
+  }
+
+  function assert_withdrawn_capture_restore(root: HsonNode) {
+    if (withheldDocumentRelationships.size === 0) return;
+    const current = interaction_descriptors_from_graph(interaction_state().root);
+    const candidate = interaction_descriptors_from_graph(root);
+    for (const name of withheldDocumentRelationships) {
+      if (!ordered_projected_value_equal(ordered_projected_array(select_document_events(current, name)),
+        ordered_projected_array(select_document_events(candidate, name)))) {
+        throw new Error("LiveMap restore cannot reintroduce withdrawn Document captures.");
       }
     }
   }
@@ -1141,8 +1159,10 @@ function make_livemap_registry_engine(
     };
     const retiredLibraries = retirement?.libraries;
     const retiredIdentities = retiredLibraries?.length ? new Set(retiredLibraries.map(binding => binding.identity)) : undefined;
-    const retiringQueryNames = executableReceiving === undefined ? undefined
-      : new Set(queryChanges?.filter(change => change.kind === "retire").map(change => change.name));
+    const retiringQueryChanges = executableReceiving === undefined
+      ? undefined : queryChanges?.filter(change => change.kind === "retire");
+    const retiringQueryNames = executableReceiving !== undefined && (retiredIdentities !== undefined || retiringQueryChanges?.length)
+      ? new Set(retiringQueryChanges?.map(change => change.name)) : undefined;
     const retiringGraph = retiringQueryNames === undefined ? undefined : executableReceiving;
     const retiringSites = retiringGraph?.retiring(retiredIdentities, retiringQueryNames!);
     const executableRetirement = retiringSites !== undefined && retiringSites.length > 0;
@@ -2959,7 +2979,7 @@ function make_livemap_registry_engine(
 
         started = true;
         if (executableRetirement) {
-          remember_executable_withdrawal(requestedWithdrawal!);
+          remember_executable_withdrawal(retiringSites);
           retiringGraph!.retire(retiringSites);
           for (const name of retiringQueryNames!) retiredInformationQueries.add(name);
           for (const binding of retiredLibraries ?? []) retiredInformationLibraries.add(binding.name);
@@ -2985,7 +3005,7 @@ function make_livemap_registry_engine(
             });
           }
         }
-        for (const identity of withheldDocuments) withheldDocumentRelationships.add(identity);
+        for (const identity of withheldDocuments) withheldDocumentRelationships.add(libraryRegistry.binding(identity)!.name);
         for (const [identity, candidate] of cssCandidates ?? []) require_library(identity).stylesheet = candidate.after;
         if (systemCandidate !== undefined) {
           systemCandidate.system.root = systemCandidate.root;
@@ -4729,7 +4749,7 @@ function make_livemap_registry_engine(
         const prepared = prepare_livemap_root(root, entry.mode === "document" ? "document" : "data");
         if (prepared.mode !== entry.mode) throw new Error("LiveMap topology snapshot root mode disagrees with registry.");
         const prior = hosted.byName.get(entry.name);
-        if (prior !== undefined && prior.scope !== "hson-internal") assert_executable_restore(prior.identity, prepared.root);
+        if (entry.scope !== "hson-internal") assert_executable_restore(entry.name, prior?.identity, prepared.root);
         if (prior?.validation === PART_COLLECTION_VALIDATION) {
           preserve_part_members(require_library(prior.identity), prepared, "topology restoration");
         }
@@ -4772,6 +4792,7 @@ function make_livemap_registry_engine(
       validate_interaction_subjects(project_live_path(systemRoot, ["descriptors"]),
         (name) => snapshot.registry.libraries.some((entry) => entry.name === name && entry.mode === "document"
           && entry.scope === undefined));
+      assert_withdrawn_capture_restore(systemRoot);
       encode_hosted_root(systemRoot);
       const bindings: HostedRegistryBinding[] = candidates.map(({ name, state, schema }) => Object.freeze({
         name, identity: state.identity, mode: state.mode, schema,
@@ -4936,7 +4957,7 @@ function make_livemap_registry_engine(
         const prepared = prepare_livemap_root(root, entry.mode === "document" ? "document" : "data");
         if (prepared.mode !== entry.mode) throw new Error("Hosted aggregate snapshot root mode disagrees with its registry.");
         if (binding.scope !== "hson-internal") {
-          assert_executable_restore(binding.identity, prepared.root);
+          assert_executable_restore(entry.name, binding.identity, prepared.root);
           preserve_part_members(require_library(binding.identity), prepared, "snapshot restoration");
         }
         if (binding.scope === "hson-internal") validate_interaction_state_internal(prepared.root);
@@ -5012,6 +5033,7 @@ function make_livemap_registry_engine(
       if (systemCandidate === undefined) {
         throw new Error("Hosted aggregate snapshot omitted configured transactional system state.");
       }
+      assert_withdrawn_capture_restore(systemCandidate.root);
       encode_hosted_root(systemCandidate.root);
       const dataRoots = new Map(candidates.filter(({ library }) => eligible_query_data(library))
         .map(({ library, root }) => [library.identity, root]));
@@ -5617,8 +5639,8 @@ function make_livemap_registry_engine(
             stop();
             const release = () => { if (executableReceiving === linked) executableReceiving = undefined; };
             transitionController.runUnmanaged(() => {
+              remember_executable_withdrawal(linked.sites());
               const writes = linked.fallbackWrites();
-              remember_executable_withdrawal(writes);
               const pending = prepare(writes, () => {}, release, true);
               transitionController.acceptAuthority(pending);
               release();

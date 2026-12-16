@@ -155,6 +155,7 @@ export function bind_executable_receiving(definitions: readonly OwnedLibraryDefi
   });
   return {
     graph, destinations, fallbackWrites,
+    sites: () => dependencies.keys(),
     retiring(data: ReadonlySet<LiveMapLibraryIdentity> | undefined, queries: ReadonlySet<string>) {
       return graph.dependentSites(site => {
         const sources = dependencies.get(site)!;

@@ -201,3 +201,34 @@ test("a fallback that fails the receiving Schema cannot preserve its last mainta
   map.data.must("rows").at(["titles", 0]).set("restored");
   assert.deepEqual(mirror.snap(), { title: "restored", count: 2 });
 });
+
+test("same-name re-admission cannot restore material from a retired executable binding", async () => {
+  const authoring = register_live_map_authoring({ ...document_authoring, executableReceiving: {
+    resolve: () => ({ signature: numberResult, invoke: () => 7 }),
+  } });
+  const map = hsonLiveMap.create({
+    independent: { json: 1 },
+    result: { hson: "<value ?{local:VALUE() OR 0}>" },
+  }, authoring);
+  const control = executable_receiving_control(map)!;
+  const authority = internal_livemap_aggregate_authority(map);
+  await tick();
+  assert.equal(map.data.must("result").snap(["value"]), 7);
+  const obsolete = structuredClone(map.capture());
+  const previous = authority.libraryBindings().find(binding => binding.name === "result")!;
+  authority.accept(authority.prepareRetirement({ libraries: [previous], queries: [] }));
+  assert.equal(control.current({ library: "result", key: "value" }), false);
+  control.dispose();
+
+  map.admit({ result: { hson: "<value 0>" } });
+  const current = authority.libraryBindings().find(binding => binding.name === "result")!;
+  assert.notEqual(current.identity, previous.identity);
+  assert.equal(map.capture().registry.digest, obsolete.registry.digest);
+  assert.throws(() => map.restore(obsolete), /previously authorized executable Data/);
+  assert.equal(map.data.must("result").snap(["value"]), 0);
+  const accepted = structuredClone(map.capture());
+  map.data.must("independent").at([]).set(2);
+  map.restore(accepted);
+  assert.equal(map.data.must("independent").snap(), 1);
+  assert.equal(control.current({ library: "result", key: "value" }), false);
+});
