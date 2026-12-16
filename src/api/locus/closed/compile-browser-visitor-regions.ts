@@ -12,7 +12,7 @@ import { whole_maintained_choice, type MaintainedChoice } from "../../../interna
 import type { BrowserGraphOperand } from "../../../internal/browser-executable-graph.js";
 import type { MaintainedRole } from "../../../internal/browser-maintained-program.js";
 import type { ExecutableSignature } from "../../../internal/executable-signature.js";
-import type { BrowserVisitorRegion, VisitorBranch } from "../../../internal/browser-visitor-regions.js";
+import type { BrowserNestedVisitorRegion, BrowserVisitorRegion, VisitorBranch } from "../../../internal/browser-visitor-regions.js";
 
 export type AuthoredVisitorRegion = Readonly<{
   id: string;
@@ -20,15 +20,34 @@ export type AuthoredVisitorRegion = Readonly<{
   key: BrowserVisitorRegion["key"];
   variant?: BrowserVisitorRegion["variant"];
   branches: Readonly<Record<string, DocumentComposition>>;
+  children?: Readonly<Record<string, readonly AuthoredVisitorRegion[]>>;
 }>;
+
+function branchHolder(root: DocumentComposition["root"], id: string): MaintainedRole {
+  let role: MaintainedRole | undefined;
+  function visit(node: DocumentComposition["root"], path: readonly number[]) {
+    if (node.$_attrs?.id === id) {
+      if (role !== undefined) throw new TypeError("Ambiguous visitor-local child holder.");
+      role = [path, node.$_tag, id];
+    }
+    node.$_content.forEach((child, index) => {
+      if (is_Node(child)) visit(child, [...path, index]);
+    });
+  }
+  visit(root, []);
+  if (role === undefined) throw new TypeError("Missing authored visitor-local child holder.");
+  return role;
+}
 
 /** Complete Parts stay in the authoring compiler. The visitor receives a closed material catalog. */
 export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRegion[], owner: DocumentComposition["root"],
   role: (id: string) => MaintainedRole, source: (value: MaintainedChoice) => BrowserGraphOperand,
   effect: (key: string) => ExecutableSignature, executable: (key: string) => ExecutableSignature): readonly BrowserVisitorRegion[] {
-  return regions.map(region => {
-    const holder = role(region.id);
-    let node = owner;
+  const branchCatalog = (region: AuthoredVisitorRegion, root: DocumentComposition["root"],
+    resolveHolder: (id: string) => MaintainedRole, depth: number) => {
+    if (depth > 12) throw new RangeError("Visitor-local composition exceeds its nested template depth.");
+    const holder = resolveHolder(region.id);
+    let node = root;
     for (const segment of holder[0]) {
       const child = node.$_content[segment];
       if (!is_Node(child)) throw new TypeError("Invalid visitor-local composition holder.");
@@ -82,8 +101,24 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
         parts: compileBrowserPartExecution(executions, executable, source, true),
         captures: part_execution_evidence(executions).map(item => item.captured),
       } : {};
-      return {name, term: packTerm(child), scopes: composition.scoped.occurrences, styles, text, events, ...parts};
+      const children = region.children?.[name];
+      const nested: BrowserNestedVisitorRegion[] | undefined = children?.map(site => {
+        const {from, ...region} = branchCatalog(site, composition.root, id => branchHolder(composition.root, id), depth + 1);
+        if (from.library !== "item" || from.member !== undefined || from.alternatives?.length) {
+          throw new TypeError("A visitor-local child region requires a maintained read from its containing item.");
+        }
+        return {...region, fromItem: from.path};
+      });
+      return {name, term: packTerm(child), scopes: composition.scoped.occurrences, styles, text, events, ...parts,
+        ...(nested === undefined ? {} : {regions: nested})};
     });
-    return {holder, from: source(from), key: region.key, ...(region.variant === undefined ? {} : {variant: region.variant}), branches};
+    if (Object.keys(region.children ?? {}).some(name => !Object.hasOwn(region.branches, name))) {
+      throw new TypeError("Unknown reviewed branch for visitor-local child region.");
+    }
+    return {holder, from, key: region.key, ...(region.variant === undefined ? {} : {variant: region.variant}), branches};
+  };
+  return regions.map(region => {
+    const {from, ...catalog} = branchCatalog(region, owner, role, 0);
+    return {...catalog, from: source(from)};
   });
 }

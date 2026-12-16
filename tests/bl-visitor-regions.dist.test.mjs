@@ -33,6 +33,9 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       () => document_authoring.parse(key === "primary" ? Hson.document`<hson-part at=ui/primary/>`
         : Hson.document`<hson-part at=ui/secondary/>`), document_authoring.options(undefined), readPart, "content",
       () => "Example title");
+    const child = document_authoring.expand("subcatalog", () => document_authoring.parse(Hson.document`<hson-part at=ui/child/>`),
+      document_authoring.options(undefined), readPart, "content", () => "Example child");
+    const childRegion = {id: "kids", from: "?{item «children»}", key: ["id"], branches: {child}};
     const edit = browserLocalBinding(fromEventCarrier(composed_interaction_value("page", composition.interactions[0], "edit")));
     const project = ts.createProgram([entry], {strict: true, target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.NodeNext, skipLibCheck: true, types: []});
@@ -47,7 +50,8 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
         typescript: ts, project, entry: project.getSourceFile(entry),
         edit: {name: "EDIT", binding: edit, source: 0, field: "text"},
         regions: [{id: "rows", from: "?{visitor «items»}", key: ["id"], variant: ["variant"],
-          branches: {primary: branch("primary"), secondary: branch("secondary")}}],
+          branches: {primary: branch("primary"), secondary: branch("secondary")},
+          children: {primary: [childRegion], secondary: [childRegion]}}],
       },
     });
     await specimen.application.dispose();
@@ -100,8 +104,11 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       assert.deepEqual(await browser.evaluate("visitorJobs.map(job => job.title)"), ["First", "Second"]);
       await browser.evaluate(`globalThis.original = [...document.querySelectorAll("#rows article")];
         globalThis.picks = [];
+        globalThis.deepPeers = [...document.querySelectorAll("#rows li")];
         original[0].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 12}));`);
       assert.deepEqual(await browser.evaluate("picks"), [12]);
+      assert.deepEqual(await browser.evaluate("deepPeers.map(peer => [peer.textContent, getComputedStyle(peer).color])"),
+        [["One", "rgb(0, 130, 0)"], ["Two", "rgb(0, 130, 0)"], ["Three", "rgb(0, 130, 0)"]]);
       assert.deepEqual(await browser.evaluate("original.map(row => getComputedStyle(row).color)"), ["rgb(180, 0, 0)", "rgb(0, 0, 180)"]);
       assert.deepEqual(await browser.evaluate("original.map(row => row.querySelector('h3').textContent)"), ["First", "Second"]);
 
@@ -112,11 +119,15 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
           input.dispatchEvent(new InputEvent("input"));
         })()`);
       };
-      const a = {id: "a", variant: "primary", title: "Renamed"}, b = {id: "b", variant: "secondary", title: "Second"};
+      const a = {id: "a", variant: "primary", title: "Renamed",
+        children: [{id: "peer", title: "Two"}, {id: "shared", title: "New title"}, {id: "new", title: "New descendant"}]};
+      const b = {id: "b", variant: "secondary", title: "Second", children: [{id: "shared", title: "Three"}]};
       await setItems([b, a, {id: "c", variant: "secondary", title: "Third"}]);
       await browser.until('document.querySelectorAll("#rows article").length === 3 && document.querySelector("#rows article") === original[1]',
         "new occurrence and verified move");
       assert.ok(await browser.evaluate('document.querySelectorAll("#rows article")[1] === original[0]'));
+      assert.deepEqual(await browser.evaluate('[...document.querySelectorAll("#rows li")].map(peer => [deepPeers.indexOf(peer), peer.textContent])'),
+        [[2, "Three"], [1, "Two"], [0, "New title"], [-1, "New descendant"]]);
       assert.equal(await browser.evaluate('original[0].querySelector("h3").textContent'), "Renamed");
       await browser.until('visitorJobs.length === 4', "fresh input and a new occurrence each establish one attempt");
       await browser.evaluate('visitorJobs[0].finish("Obsolete"); visitorJobs[1].finish("Second accepted")');
@@ -138,6 +149,9 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
         ["Second accepted", "Waiting"]);
       await browser.evaluate('document.querySelectorAll("#rows article")[1].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 43}))');
       assert.deepEqual(await browser.evaluate("picks"), [12, 43]);
+      await browser.evaluate('document.querySelectorAll("#rows li")[2].dispatchEvent(new MouseEvent("click", {clientX: 99}))');
+      assert.deepEqual(await browser.evaluate("picks"), [12, 43, 99]);
+      assert.ok(await browser.evaluate('!deepPeers[0].isConnected && document.querySelector("#rows li") === deepPeers[2]'));
     });
     await withChrome(async browser => {
       await open(browser, "guest");

@@ -4,7 +4,7 @@ import { ordered_projected_value_at } from "../../../core/ordered-projected-valu
 import { is_executable_data } from "../../../internal/executable-signature.js";
 import { is_part_scalar_value, part_scalar_text } from "../../../internal/part-scalar.js";
 import { document_stylesheet } from "../../../internal/css/portable-document-stylesheet.js";
-import { document_path_is_prefix } from "../../livemap/livemap.document.path.js";
+import { compare_document_paths, document_path_is_prefix } from "../../livemap/livemap.document.path.js";
 import { unpackTerm } from "../../livemap/closed/document-term.js";
 import { admitEventCut } from "../../livemap/closed/events-core.js";
 import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
@@ -36,11 +36,20 @@ function addResources(effect, branch, path, enclosing) {
 /** The effective browser Document owns these branches and registrations. The wire Document is never mutated. */
 export function browserVisitorRegions(regions, document, metrics, partText) {
   const positions = regions.map(region => region.holder[0]);
-  const templates = regions.map(region => new Map(region.branches.map(branch => {
-    const node = unpackTerm(branch.term, undefined, {maxNodes: 4096, maxDepth: 96});
-    if (!is_ordinary_element_node(node)) throw new TypeError("Unqualified visitor Part material.");
-    return [branch.name, {...branch, node}];
-  })));
+  const templates = new Map();
+  function prepareTemplates(plans) {
+    for (const region of plans) {
+      const branches = new Map();
+      for (const branch of region.branches) {
+        const node = unpackTerm(branch.term, undefined, {maxNodes: 4096, maxDepth: 96});
+        if (!is_ordinary_element_node(node)) throw new TypeError("Unqualified visitor Part material.");
+        branches.set(branch.name, {...branch, node});
+        if (branch.regions !== undefined) prepareTemplates(branch.regions);
+      }
+      templates.set(region, branches);
+    }
+  }
+  prepareTemplates(regions);
   let nextId = 0;
   function advance(steps, cut) {
     for (const [index, region] of regions.entries()) {
@@ -130,10 +139,11 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
   }
 
   function orderStyles(doc, layout) {
-    const order = layout.flatMap(region => region.rows.map((_, index) => rowPath(region.path, index)));
+    const order = layout.flatMap(region => region.rows.map((_, index) => rowPath(region.path, index)))
+      .sort(compare_document_paths);
     if (order.length === 0 || doc.css.entries.length < 2) return doc;
     const subjects = doc.scopes.subjects;
-    const ranks = new Map(subjects.map(({name, path}) => [name, order.findIndex(root => document_path_is_prefix(root, path))]));
+    const ranks = new Map(subjects.map(({name, path}) => [name, order.findLastIndex(root => document_path_is_prefix(root, path))]));
     const rank = entry => ranks.get(entry.owner?.name) ?? -1;
     const entries = doc.css.entries.toSorted((a, b) => rank(a) - rank(b));
     if (entries.every((entry, index) => entry === doc.css.entries[index])) return doc;
@@ -146,20 +156,37 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
   function compose(state, doc, material, previous, sameAuthority, disclosed, pendingPart) {
     const layout = [];
     const operations = [];
-    for (const [index, region] of regions.entries()) {
-      const path = positions[index];
-      if (path === undefined) continue;
-      const holder = at(state.doc.root, path);
+    const priorRegions = new Map((previous?.layout ?? []).map(region => [pathKey([region.parent, region.index]), region.rows]));
+    let budget = 2048;
+    function expand(region, index, path, holder, enclosing, value, parent = 0, continuing = sameAuthority) {
       const [, tag, id] = region.holder;
       if (holder?.$_tag !== tag || holder.$_attrs?.id !== id || holder.$_content.length !== 0) {
         throw new TypeError("Displaced visitor-local composition holder.");
       }
-      const prior = previous?.layout.find(row => row.index === index)?.rows ?? [];
-      const next = rows(region, templates[index], material?.select(region.from).value, prior);
+      const prior = priorRegions.get(pathKey([parent, index])) ?? [];
+      const next = rows(region, templates.get(region), value, prior);
+      budget -= next.length;
+      if (budget < 0) throw new RangeError("Visitor composition exceeds its total occurrence limit.");
+      reconcile(operations, path, continuing ? prior : [], next, enclosing);
+      layout.push({index, path, parent, rows: next});
+      const retained = continuing ? new Set(prior.map(row => row.id)) : undefined;
+      for (const [ordinal, row] of next.entries()) {
+        const root = rowPath(path, ordinal);
+        for (const [childIndex, child] of (row.branch.regions ?? []).entries()) {
+          const relative = child.holder[0].slice(1);
+          const scope = row.branch.scopes.findLast(entry => document_path_is_prefix(entry.root, child.holder[0]));
+          if (scope === undefined) throw new TypeError("Visitor-local child region has no enclosing Part.");
+          expand(child, childIndex, [...root, ...relative], at(row.branch.node, relative), [...root, ...scope.root.slice(1)],
+            ordered_projected_value_at(row.item, child.fromItem), row.id, retained?.has(row.id) === true);
+        }
+      }
+    }
+    for (const [index, region] of regions.entries()) {
+      const path = positions[index];
+      if (path === undefined) continue;
       const scopes = doc.scopes?.occurrences ?? [];
       const enclosing = scopes.findLast(occurrence => document_path_is_prefix(occurrence.root, path))?.root ?? null;
-      reconcile(operations, path, sameAuthority ? prior : [], next, enclosing);
-      layout.push({index, path, rows: next});
+      expand(region, index, path, at(state.doc.root, path), enclosing, material?.select(region.from).value);
     }
     const prepared = operations.length ? prepareDecodedDocument(doc, operations, {metrics, finalRootBudget: true}).state : doc;
     const changedParts = [], parts = [];
@@ -196,6 +223,7 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
         if (former !== undefined) continuing.push({...former.record, spec: {...former.record.spec, subject: {library: document, path}}});
       }
     }
+    specs.sort((left, right) => compare_document_paths(left.subject.path, right.subject.path));
     const events = admitEventCut(specs, {document, disclose: disclosed, browserLocal: spec => registered.has(spec.id)},
       next.root, state.generation, state.events.records.map(({spec}) => spec.id), continuing);
     return {doc: next, layout, parts, events: new Map(events.records.map(record => [record.spec.id, {record, template: registered.get(record.spec.id)}]))};
@@ -219,9 +247,10 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
 
 /** Rebase native paths through a verified visitor occurrence before considering wire movement. */
 export function visitorNativeSteps(former, successor, steps) {
+  const deepest = former.toSorted((left, right) => right.path.length - left.path.length);
   const next = new Map(successor.flatMap(region => region.rows.map(({id}, index) => [id, rowPath(region.path, index)])));
   return [{mapPath(path) {
-    for (const region of former) {
+    for (const region of deepest) {
       const row = path[region.path.length + 1];
       if (row === undefined || path[region.path.length] !== 0 || !document_path_is_prefix(region.path, path)) continue;
       const prior = region.rows[row];
