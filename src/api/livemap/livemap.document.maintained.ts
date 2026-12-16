@@ -298,13 +298,10 @@ export function stable_composition_inputs(operations: readonly LiveMapAggregateO
   return true;
 }
 
-// Each published operation still requires a scoped successor and replay.
-// Bound the work per owner before staging any part of a dense change.
-const MAX_REGION_TEXT_CHANGES = 8;
-
 /** The composer visits authored, non-iterated uses in output order. Qualify
  * one set against the admitted predecessor. Copy each shared ancestor at
- * most once and compare the complete proposal with the completed expansion. */
+ * most once and compare the complete proposal with the completed expansion.
+ * Each resulting operation still requires scoped verification. */
 function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
   const changes: { relative: LiveMapDocumentPath; replacement: HsonNode }[] = [];
   let previous: LiveMapDocumentPath | undefined;
@@ -332,7 +329,7 @@ function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
         || !is_Node(prior) || prior.$_tag !== STR_TAG || prior.$_content.length !== 1
         || typeof prior.$_content[0] !== "string" || !prior.$_content[0] || prior.$_content[0] === replacement.$_content[0]) return;
       const value = replacement.$_content[0];
-      if (changes.length === MAX_REGION_TEXT_CHANGES || replacement.$_tag !== STR_TAG
+      if (replacement.$_tag !== STR_TAG
         || replacement.$_content.length !== 1 || typeof value !== "string" || !value) {
         invalid = true;
         return;
