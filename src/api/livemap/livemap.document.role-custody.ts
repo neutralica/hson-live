@@ -21,7 +21,12 @@ export function remember_restored_document_roles(owner: object, authored: readon
     if (source === undefined || target === undefined) { roles.set(expected.name, () => null); continue; }
     const qualify = restored_part_event_qualifier(source, target);
     roles.set(expected.name, path => {
-      const container = source.occurrences.findLast(scope => document_path_is_prefix(scope.root, path));
+      let container: DocumentScopedQuadRecord["occurrences"][number] | undefined;
+      for (const scope of source.occurrences) {
+        if ((container === undefined || scope.root.length > container.root.length) && document_path_is_prefix(scope.root, path)) {
+          container = scope;
+        }
+      }
       const binding = container?.bindings.find(item => item.kind === "element" && document_path_equal(path, item.path));
       if (container === undefined || binding === undefined) return null;
       const root = qualify(container.root);
