@@ -139,9 +139,16 @@ export function browserMaintained(program, metrics, selections, graph) {
 
   return {
     producers: linked?.producers,
+    discard(sites) {
+      for (const site of sites) {
+        const previous = accepted.get(site);
+        if (previous?.publication !== undefined) accepted.set(site, {lifetime: previous.lifetime, provenance: [], retired: true});
+      }
+    },
     select(reference) { return display?.material?.select(reference); },
-    prepareField(state, site, value) {
-      const result = { value, provenance: display?.material?.provenance(site) ?? [] };
+    prepareField(state, site, value, lifetime) {
+      const result = { value, provenance: display?.material?.provenance(site) ?? [],
+        ...(lifetime === undefined ? {} : {publication: {}, lifetime}) };
       return prepareValue(state, undefined, undefined, draft, new Map(accepted).set(site, result), value === undefined);
     },
     prepareEdit(state, value) {

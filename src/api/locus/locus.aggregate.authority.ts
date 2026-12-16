@@ -1159,9 +1159,9 @@ export function create_locus_hosted_aggregate_authority_internal<
     const activeRecovery = Object.freeze({ id: request.id, sessionId, epoch, projection: effective, subscription });
     subscription.cutRevision = head;
     if (closedCut !== undefined) {
-      const { grant, opening, seal, scoped, profile, heldBrowserLocal } = closedCut;
+      const { grant, opening, seal, scoped, profile, heldBrowserLocal, occurrenceEvents } = closedCut;
       if (closed !== undefined) { closed.profile = profile; delete closed.promotionRequested; }
-      subscription.closedPosition = { grant, opening, seal, scoped, profile, ...(heldBrowserLocal && {heldBrowserLocal}) };
+      subscription.closedPosition = { grant, opening, seal, scoped, profile, ...(heldBrowserLocal && {heldBrowserLocal}), ...(occurrenceEvents === undefined ? {} : {occurrenceEvents}) };
     }
     subscription.recovering = true;
     (recipients ??= new Set()).add(connection);

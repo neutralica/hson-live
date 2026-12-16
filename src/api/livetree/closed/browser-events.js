@@ -169,7 +169,7 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
             consume(){ reserved=r.consumed=true; },
           });
           if (data === null) return;
-          const payload = plan === undefined ? spec.payload : data === undefined ? undefined : encode_hson_data_internal(data);
+          const payload = plan === undefined ? /* browser-local:start */spec.kind === "browser" ? spec.args : /* browser-local:end */spec.payload : data === undefined ? undefined : encode_hson_data_internal(data);
           if (!hasCurrentSubject() || !current()) return;
           if (timing !== undefined && !timing.select(occurrence, payload, sendDeferred)) return;
           sendSelected(payload);

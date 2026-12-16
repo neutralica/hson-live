@@ -1,3 +1,7 @@
+import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
+import { browserLocalArgumentSignature } from "../../../internal/browser-local-plan.js";
+import { is_ordered_projected_object } from "../../../core/ordered-projected-value.js";
+import { sha256_sync } from "../../../core/sha256-sync.js";
 import { prepareBrowserGraph } from "../../../internal/browser-executable-graph.js";
 import { maintainedTextProof } from "../../../internal/browser-maintained-proof.js";
 import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
@@ -13,13 +17,62 @@ export function browserLocalBinding(spec) {
   return JSON.stringify([spec.subject.kind === "document" ? null : spec.subject.path, eventFingerprint({...spec, id: ""})]);
 }
 
+/** Bind authored placement and contract without putting captured lexical Data in the public asset. */
+export function browserOccurrenceBinding(binding) {
+  const [subject, normalized] = JSON.parse(binding);
+  const fields = JSON.parse(normalized);
+  if (!Array.isArray(subject) || fields.length !== 8 || fields[1]?.[1] !== "element" || fields[3] !== "browser") return;
+  if (fields[7] !== null) {
+    try { browserLocalArgumentSignature(binding, fields[4], []); }
+    catch { return; }
+  }
+  if (fields[6] !== null) {
+    const value = parse_ordered_json_text(fields[6]);
+    if (!is_ordered_projected_object(value)) return;
+    fields[6] = value.entries.map(([name]) => name);
+  }
+  return sha256_sync(JSON.stringify([subject, fields]));
+}
+
 export function matchBrowserLocal(plan, spec) {
   if (plan === undefined || spec.kind !== "browser" || spec.subject.library !== plan.document
-    || Object.hasOwn(spec, "eventOutcomes") || Object.hasOwn(spec, "args")) return undefined;
+    || Object.hasOwn(spec, "eventOutcomes")) return undefined;
+  if (plan.graph?.returns?.length && spec.subject.kind !== "document") {
+    const matches = plan.graph.returns.filter(site => site.name === spec.key);
+    if (matches.length) {
+      const binding = browserOccurrenceBinding(browserLocalBinding(spec));
+      return matches.find(site => site.binding === binding);
+    }
+  }
+  if (Object.hasOwn(spec, "args")) return undefined;
   const edit = plan.graph?.edit;
   if (edit?.name === spec.key && edit.binding === browserLocalBinding(spec)) return edit;
   const definition = plan.definitions.find(item => item.name === spec.key);
   return definition?.bindings.includes(browserLocalBinding(spec)) ? definition : undefined;
+}
+
+// Authority-local IDs are pinned before delivery. They never enter the reviewed asset.
+const hostedOccurrenceIds = new WeakMap();
+
+export function pinHostedOccurrences(plan, specs) {
+  const ids = new Map();
+  for (const spec of specs) {
+    const site = matchBrowserLocal(plan, spec);
+    if (site === undefined || !Object.hasOwn(site, "signature")) continue;
+    if (ids.has(site)) throw new Error("Reviewed one-shot Event binding is ambiguous.");
+    ids.set(site, spec.id);
+  }
+  if (ids.size !== plan.graph.returns.length) throw new Error("Reviewed one-shot Event occurrence is unavailable.");
+  hostedOccurrenceIds.set(plan, ids);
+}
+
+export function ownsHostedOccurrence(plan, site, id) {
+  return hostedOccurrenceIds.get(plan)?.get(site) === id;
+}
+
+export function knowsHostedOccurrence(plan, id) {
+  const table = hostedOccurrenceIds.get(plan);
+  return table !== undefined && [...table.values()].includes(id);
 }
 
 function at(root, path) {

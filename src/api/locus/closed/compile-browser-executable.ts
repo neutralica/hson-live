@@ -1,9 +1,11 @@
 import type ts from "typescript";
-import { emit_ordered_json } from "../../../core/exact-data-codec.js";
+import { browserOccurrenceBinding } from "../../livemap/closed/browser-local-binding.js";
+import { emit_ordered_json, parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { is_ordered_projected_object, ordered_projected_object } from "../../../core/ordered-projected-value.js";
-import { qualify_executable_application } from "../../../internal/executable-signature.js";
+import { is_executable_data, qualify_executable_application } from "../../../internal/executable-signature.js";
 import { infer_executable_signature } from "../../../internal/hson-schema/executable-signature.js";
 import { qualifyBrowserExecutableGraph, type BrowserExecutableGraph } from "../../../internal/browser-executable-graph.js";
+import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
 import { is_maintained_definition_name, type AuthoredReference } from "../../../internal/maintained-reference.js";
 import { parse_authored_data_library } from "../../livemap/livemap.data.authoring.js";
 import { compileBrowserMaintained } from "./compile-browser-maintained.js";
@@ -17,6 +19,7 @@ export function compileBrowserExecutable(
   authoring: Sources & Readonly<{
     typescript: typeof ts; project: ts.Program; entry: ts.SourceFile;
     edit?: BrowserExecutableGraph["edit"];
+    returns?: readonly Omit<NonNullable<BrowserExecutableGraph["returns"]>[number], "signature">[];
   }>,
 ) {
   const { typescript, project, entry } = authoring;
@@ -77,8 +80,30 @@ export function compileBrowserExecutable(
       throw new Error("A draft edit requires its authored projected text member.");
     }
   }
+  const returns = authoring.returns?.map(({binding, ...site}) => {
+    const token = browserOccurrenceBinding(binding);
+    const [, fingerprint] = JSON.parse(binding);
+    const fields = JSON.parse(fingerprint);
+    if (token === undefined || fields[4] !== site.name) {
+      throw new Error("One-shot result requires a reviewed element Event binding.");
+    }
+    const signature = infer_executable_signature(typescript, project, entry, site.name);
+    const direct = fields[6] === null ? undefined : parse_ordered_json_text(fields[6]);
+    const authored = fields[7] === null ? [] : read_event_argument_plan(fields[1][0], parse_ordered_json_text(fields[7]));
+    const fixed = new Map(is_ordered_projected_object(direct) ? direct.entries : []);
+    const names = new Set(authored.filter(row => !row[0].startsWith("@")).map(row => row[0]));
+    for (const parameter of signature.parameters) {
+      const value = fixed.get(parameter.name);
+      if (value !== undefined ? !is_executable_data(parameter.type, value)
+        : !parameter.optional && !names.has(parameter.name)) {
+        throw new TypeError(`One-shot Event argument does not satisfy ${site.name}.${parameter.name}.`);
+      }
+    }
+    signatures.set(site.name, signature);
+    return {...site, signature, binding: token};
+  });
   const graph: BrowserExecutableGraph = {
-    library: options.local, libraries, sites, copies, ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
+    library: options.local, libraries, sites, copies, ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
   };
   qualifyBrowserExecutableGraph(graph, maintained.program);
   return { maintained: maintained.program, graph, definitions: [...signatures.keys()]

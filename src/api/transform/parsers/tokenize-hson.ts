@@ -258,12 +258,17 @@ export function completed_hson_element_ranges(source: string, slots: readonly Hs
   return ranges;
 }
 
+type InlinePartEvent = (name: string, source: string, at: Position) => void;
+
 /** Explicit authored document-Library context; ordinary scanners retain their grammar. @internal */
 export function tokenize_authored_document_library(hson: string, collector?: HsonSourceLexicalCollector,
   template?: Readonly<{ slots: readonly HsonTemplateSlot[]; substitutions: readonly unknown[] }>,
+  inlineEvent?: InlinePartEvent,
 ): Tokens[] {
-  return new HsonScanner(hson, 0, collector, template?.slots, template === undefined ? undefined : "document",
-    template?.substitutions, template === undefined ? undefined : "document", undefined, undefined, undefined, undefined, true).scan();
+  const scanner = new HsonScanner(hson, 0, collector, template?.slots, template === undefined ? undefined : "document",
+    template?.substitutions, template === undefined ? undefined : "document", undefined, undefined, undefined, undefined, true);
+  scanner.readInlinePartEvent = inlineEvent;
+  return scanner.scan();
 }
 
 type EventActionToken = Readonly<{ raw: string; start: Position }>;
@@ -413,6 +418,7 @@ class HsonScanner {
   private standardEventSelector?: (word: string) => unknown;
   private maintainedDataSlot?: AuthoredDataSlot;
   private authoredDataMember?: (name: string) => void;
+  readInlinePartEvent?: InlinePartEvent;
   private authoredApplication?: (key: string, tokens: ExecutableApplicationTokens) => void;
 
   scanAuthoredData(record: NonNullable<HsonScanner["maintainedDataSlot"]>, member?: (name: string) => void,
@@ -480,7 +486,7 @@ class HsonScanner {
     };
   }
 
-  public scanEventDeclaration(standardSelector: (word: string) => unknown, observer?: EventAuthoringObserver): Readonly<{
+  public scanEventDeclaration(standardSelector: (word: string) => unknown, observer?: EventAuthoringObserver, embedded = false): Readonly<{
     start: Position;
     flags: ReadonlyMap<string, Position>;
     custom?: Readonly<{ name: string; start: Position; value: Position }>;
@@ -800,8 +806,10 @@ class HsonScanner {
     if (outcome !== undefined) invalid(`Expected a braced local Action reference for ${outcome.name}.`);
     observer?.role("declarationClose", this.index);
     this.consumeExpected(">");
-    this.skipTrivia();
-    if (!this.atEnd()) invalid("Expected exactly one authored event declaration.");
+    if (!embedded) {
+      this.skipTrivia();
+      if (!this.atEnd()) invalid("Expected exactly one authored event declaration.");
+    }
     return { start, flags, custom, args, action, conditions, outcomes,
       ...(timing === undefined || timingPosition === undefined ? {} : { timing: { header: timingPosition, policy: timing } }) };
   }
@@ -2065,6 +2073,18 @@ class HsonScanner {
     });
   }
 
+  private inlineEventEnd(open: Position): number {
+    const event = new HsonScanner(this.source, 0);
+    event.index = open.index;
+    event.line = open.line;
+    event.col = open.col;
+    event.consumeExpected("{");
+    event.scanEventDeclaration(() => undefined, undefined, true);
+    event.skipTrivia();
+    event.consumeExpected("}");
+    return event.index;
+  }
+
   private scanAttributeValue(tag: string, name: string, start: Position): RawAttr {
     this.consumeExpected("=");
     this.skipTrivia();
@@ -2087,6 +2107,19 @@ class HsonScanner {
 
     if (this.peek() === "`") {
       this.rejectLegacyBacktick();
+    }
+
+    if (!startsWithSlot && this.readInlinePartEvent !== undefined && name.startsWith("event:") && this.peek() === "{") {
+      const open = this.position();
+      const end = this.inlineEventEnd(open);
+      const slot = this.templateSlots[this.nextSlot]?.offset;
+      if (slot !== undefined && slot < end) this.fail("Inline Part Events require literal source.", open, "HSON_EVENT_DECLARATION_INVALID");
+      while (this.index < end) this.consume();
+      this.readInlinePartEvent(name.slice("event:".length), this.source.slice(open.index + 1, end - 1), start);
+      const attr = { name, start, end: this.previousPosition() };
+      this.collector?.recordAttribute(attr, { coverage: { start: start.index, end },
+        name: { start: start.index, end: start.index + name.length }, value: { start: open.index, end } });
+      return attr;
     }
 
     if (!startsWithSlot && name === "style" && this.peek() === "<") {
@@ -2616,6 +2649,12 @@ class HsonScanner {
           while (cursor < this.source.length && this.source[cursor] !== "\n" && this.source[cursor] !== "\r") {
             cursor += 1;
           }
+          continue;
+        }
+        const eventHead = this.readInlinePartEvent !== undefined && ch === "{" ? this.nextNonTrivia(cursor + 1) : -1;
+        if (eventHead >= 0 && this.source.startsWith("<" + AUTHORED_EVENT_TAG, eventHead)) {
+          cursor = this.inlineEventEnd(this.positionAt(cursor));
+          expectAttributeValue = false;
           continue;
         }
         if (ch === "/" && (next === ">" || framing && next === "*")) {

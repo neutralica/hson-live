@@ -108,7 +108,7 @@ export function browserLocalPlan(input) {
   if (graphed) {
     if (assigned || observed) throw new TypeError("Authored graph owns the visitor result destination.");
     qualifyBrowserExecutableGraph(input.graph, input.maintained);
-    const names = new Set(input.graph.sites.map(site => site.name));
+    const names = new Set([...input.graph.sites, ...(input.graph.returns ?? [])].map(site => site.name));
     if (names.size !== input.definitions.length || input.definitions.some(definition => !names.has(definition.name)
       || definition.bindings.length || definition.capabilities.length || definition.reads.length)) {
       throw new TypeError("Unexpected executable graph definition.");

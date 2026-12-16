@@ -14,6 +14,9 @@ type Site = Destination & Readonly<{
   signature: ExecutableSignature;
   operands: readonly Operand[];
 }>;
+export type BrowserOccurrenceReturn = Readonly<{
+  name: string; binding: string; library: string; key: string; signature: ExecutableSignature;
+}>;
 type Copy = Destination & Readonly<{ from: ResidualReference }>;
 type Field = Site | Copy;
 
@@ -23,6 +26,7 @@ export type BrowserExecutableGraph = Readonly<{
   libraries: readonly Readonly<{ name: string; members: readonly string[]; initial: string }>[];
   sites: readonly Site[];
   copies: readonly Copy[];
+  returns?: readonly BrowserOccurrenceReturn[];
   edit?: BrowserGraphEdit;
 }>;
 
@@ -155,9 +159,9 @@ function link(graph: BrowserExecutableGraph, localSlot: number) {
 }
 
 export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, program: BrowserMaintainedProgram): void {
-  check(object(graph, ["library", "libraries", "sites", "copies", ...(graph?.edit === undefined ? [] : ["edit"])])
+  check(object(graph, ["library", "libraries", "sites", "copies", ...(graph?.edit === undefined ? [] : ["edit"]), ...(graph?.returns === undefined ? [] : ["returns"])])
     && is_hson_identifier(graph.library) && boundedArray(graph.libraries, 32)
-    && boundedArray(graph.sites, 64) && graph.sites.length > 0 && boundedArray(graph.copies, 192) && program[4]);
+    && boundedArray(graph.sites, 64) && (graph.sites.length > 0 || graph.returns?.length) && boundedArray(graph.copies, 192) && program[4]);
   const localSlot = program[0].length;
   let material = 0;
   let members = 0;
@@ -206,6 +210,21 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   }
   check(material <= 262144 && members <= 1024);
   const {libraries, fields} = link(graph, localSlot);
+  const destinations = new Set<string>(), bindings = new Set<string>();
+  check(graph.returns === undefined || boundedArray(graph.returns, 64));
+  for (const site of graph.returns ?? []) {
+    check(object(site, ["name", "binding", "library", "key", "signature"]) && is_hson_identifier(site.name)
+      && typeof site.binding === "string" && /^[a-f0-9]{64}$/u.test(site.binding)
+      && boundedArray(site.signature?.parameters, 64) && site.signature.successive === false
+      && !graph.sites.some(writer => writer.name === site.name) && graph.edit?.name !== site.name);
+    qualifySignature(site.signature);
+    const id = address(site.library, site.key);
+    const fallback = libraries.get(site.library)?.initial.get(site.key);
+    check(!destinations.has(id) && !bindings.has(site.binding) && !fields.has(id)
+      && fallback !== undefined && is_executable_data(site.signature.result, fallback));
+    destinations.add(id);
+    bindings.add(site.binding);
+  }
   for (const site of graph.sites) {
     const fallback = site.fallback;
     if (fallback === undefined || typeof fallback === "string" || fallback[0] !== localSlot) continue;
@@ -245,7 +264,8 @@ type Selection = Readonly<{
   provenance?: readonly object[];
   withdrawn?: boolean;
 }>;
-type Accepted = Readonly<{ value?: OrderedProjectedValue; provenance: readonly object[] }>;
+type Writer = Site | BrowserOccurrenceReturn;
+type Accepted = Readonly<{ value?: OrderedProjectedValue; provenance: readonly object[]; publication?: object; lifetime?: object; retired?: true }>;
 type Projected = OrderedProjectedValue | undefined | typeof invalidBrowserQueryValue;
 const absent: Selection = { producers: [] };
 
@@ -254,6 +274,7 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
   const { libraries, fields, order, producers, dependencies, resolvePath } = link(graph, localSlot);
   const literals = new Map<string, OrderedProjectedValue>();
   const alternatives = new Map<Copy, object>();
+  const returns = new Map((graph.returns ?? []).map(site => [address(site.library, site.key), site]));
   // The same immutable object can appear under several authored members. Each
   // occurrence counts against the expanded material limit.
   const sizes = new WeakMap<object, { work: number; depth: number }>();
@@ -285,9 +306,9 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
     producers(operand: ResidualReference) {
       return [...new Set(dependencies(operand).flatMap(field => producers.get(field)!))];
     },
-    sample(projected: readonly Projected[], accepted: ReadonlyMap<Site, Accepted>): Readonly<{
+    sample(projected: readonly Projected[], accepted: ReadonlyMap<Writer, Accepted>): Readonly<{
       data: OrderedProjectedValue;
-      accepted: ReadonlyMap<Site, Accepted>;
+      accepted: ReadonlyMap<Writer, Accepted>;
       withdrawal: boolean;
       select(operand: ResidualReference): Selection;
       provenance(site: Site): readonly object[];
@@ -295,12 +316,19 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
       const resolved = new Map<Field, Selection>();
       const retained = new Map(accepted);
       const lost = new Set<object>();
+      for (const result of accepted.values()) if (result.retired && result.lifetime !== undefined) lost.add(result.lifetime);
       const origins = new Map<Site, readonly object[]>();
       const whole = new Map<string, Selection>();
       let withdrawal = false;
       function member(name: string, key: string): Selection {
-        const field = fields.get(address(name, key));
-        return field === undefined ? { value: libraries.get(name)?.initial.get(key), producers: [] } : resolved.get(field)!;
+        const id = address(name, key);
+        const field = fields.get(id);
+        if (field !== undefined) return resolved.get(field)!;
+        const writer = returns.get(id);
+        const result = writer === undefined ? undefined : accepted.get(writer);
+        const value = result?.value;
+        return { value: value === undefined ? libraries.get(name)?.initial.get(key) : value, producers: [],
+          ...(result?.publication === undefined || result.retired ? {} : {provenance: [result.lifetime!, result.publication]}) };
       }
       function libraryValue(name: string): Selection {
         const prior = whole.get(name);

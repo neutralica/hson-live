@@ -1,3 +1,7 @@
+import { pinHostedOccurrences } from "../../livemap/closed/browser-local-binding.js";
+import { fromEventCarrier } from "../../livemap/closed/events-core.js";
+import { interaction_descriptors_from_root } from "../../../internal/interaction-partitions.js";
+import { projected_value_from_hson_node } from "../../../core/projected-value-graph.js";
 import { validate_event_extraction_envelope } from "../../../internal/event-extraction-capability.js";
 // Deployment-only entry. This module is outside the public package exports.
 import ts from "typescript";
@@ -212,6 +216,16 @@ export async function start_node_hosted_release(
         validate_authored_presentation(ownership.presentation?.(approved.path), approved.browserLocal?.plan,
           approved.events === "withheld" && approved.browserLocal !== undefined
             && !isBrowserStandingPlan(approved.browserLocal.plan));
+        const plan = approved.browserLocal?.plan;
+        if (plan?.abi === 2 && plan.graph?.returns?.length) {
+          const issuer = selected.authority?.();
+          if (issuer === undefined || issuer.session.debug().sessions.length) {
+            throw new Error("One-shot Event review requires an undelivered hosted authority.");
+          }
+          const aggregate = internal_livemap_aggregate_authority(locus_map_internal(issuer));
+          const root = projected_value_from_hson_node(aggregate.systemRoot(aggregate.interactionSystem()));
+          pinHostedOccurrences(plan, interaction_descriptors_from_root(root).map(fromEventCarrier));
+        }
         if (approved.iteratorRegistrations !== undefined) {
           const issuer = selected.authority?.();
           if (issuer === undefined || issuer.session.debug().sessions.length) {

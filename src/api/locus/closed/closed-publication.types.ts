@@ -1,3 +1,4 @@
+import type { ClosedEventSpec } from "../../livemap/closed/events-core.js";
 import type { browserLocalPlan } from "../../../internal/browser-local-plan.js";
 import type { HsonNode } from "../../../core/types.js";
 import type { OrdinaryEventProjection } from "../../../internal/ordinary-hosted-locus.js";
@@ -30,6 +31,7 @@ export type ClosedPosition = Readonly<{
   seal: string;
   scoped: boolean;
   heldBrowserLocal?: true;
+  occurrenceEvents?: readonly ClosedEventSpec[];
   profile: ClosedProfile;
 }>;
 export type ClosedCut = ClosedPosition & Readonly<{ cut: string }>;

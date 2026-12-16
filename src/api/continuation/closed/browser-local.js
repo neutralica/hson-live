@@ -1,7 +1,8 @@
 import { browserLocalArgumentSignature } from "../../../internal/browser-local-plan.js";
 import { qualify_receiving_selection } from "../../../internal/receiving-selection.js";
 import { make_local_actions } from "../../../internal/local-actions.js";
-import { admit_data_input, decode_hson_data_internal } from "../../data/hson-data.js";
+import { browserOccurrenceReturns } from "./browser-occurrence-returns.js";
+import { admit_data_input, decode_hson_data_internal, hson_data_from_value } from "../../data/hson-data.js";
 import { hson_data_value } from "../../data/hson-data-state.js";
 import { browserLocalCollection, browserLocalLabel, browserLocalOutput, matchBrowserLocal } from "../../livemap/closed/browser-local-binding.js";
 import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
@@ -41,6 +42,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     return [definition.name, { definition, handler }];
   }));
   const qualify = spec => matchBrowserLocal(plan, spec) !== undefined;
+  if (plan.graph?.returns?.length) qualify.carries = spec => plan.graph.returns.some(site => site.name === spec.key);
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
     const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph);
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
@@ -81,6 +83,22 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     });
 
     let graph;
+    const returns = plan.graph?.returns?.length ? browserOccurrenceReturns(plan, handlers, {
+      discard: maintained.discard,
+      report,
+      materialize: value => hson_data_from_value(value).materialize(),
+      current(record, subject) {
+        return current()?.events.records.some(item => item.token === record.token && item.spec.id === record.spec.id
+          && native.at(item.spec.subject.path) === subject);
+      },
+      publish(site, value, check, lifetime) {
+        if (!publicationReady() || accepting) throw new Error("Unavailable one-shot Event publication.");
+        const state = current();
+        accepting = true;
+        try { acceptGraph(state, maintained.prepareField(state, site, value, lifetime), check, () => graph?.refresh()); }
+        finally { accepting = false; }
+      },
+    }) : undefined;
     function closeGraph() {
       graph?.dispose(false);
       graph = undefined;
@@ -126,6 +144,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       if (reason !== "settled" && reason !== "superseded") {
         if (reason !== "authority") {
           result?.reset(reason);
+          returns?.clear();
           closeGraph();
         }
         if ((!result && !bindGraph) || reason !== "authority") maintained?.invalidate(reason);
@@ -193,13 +212,17 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         if (!granted) {
           observations?.information();
           result?.reset("grant");
+          returns?.clear();
           closeGraph();
           maintained?.invalidate("grant");
           return { state, ready: false };
         }
         try {
           const binding = result && (standing ? standingPlan : eventBinding(state));
-          if (fallbackOnly) closeGraph();
+          if (fallbackOnly) {
+            returns?.clear();
+            closeGraph();
+          } else returns?.reconcile(state.events.records);
           const display = maintained ? maintained.present(state, fallbackOnly,
             result && ((sample, lifetime) => result.observe(sample, lifetime, binding))) : {state: planned(state, selection())};
           if (!fallbackOnly) { sampleInformation(); refreshGraph(); }
@@ -207,6 +230,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         }
         catch (cause) {
           result?.reset("grant");
+          returns?.clear();
           closeGraph();
           if (result || bindGraph) maintained.invalidate("grant");
           observations?.information();
@@ -219,9 +243,13 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         if (!ready()) return;
         const state = current();
         const authorityRecord = state?.events.records.find(record => record.spec.id === spec.id);
-        const binding = authorityRecord === undefined ? undefined : matchBrowserLocal(plan, authorityRecord.spec);
+        const binding = authorityRecord === undefined ? undefined : returns?.binding(authorityRecord) ?? matchBrowserLocal(plan, authorityRecord.spec);
         if (binding === undefined) return;
         const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
+        if (returns && Object.hasOwn(binding, "signature")) {
+          returns.invoke(binding, authorityRecord, args, subject);
+          return;
+        }
         if (state && graph !== undefined && spec.key === plan.graph.edit?.name) {
           const activeGraph = graph;
           accepting = true;
