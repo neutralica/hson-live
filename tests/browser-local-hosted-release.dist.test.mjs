@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { build_hosted_bootstrap } from "../scripts/hosted-bootstrap-build.mjs";
+import { build_hosted_bootstrap, build_hosted_presentation } from "../scripts/hosted-bootstrap-build.mjs";
 import { withChrome } from "../scripts/pilot/chrome.mjs";
 import { load_installed_hosted_generation } from "../dist/api/livehost/node/livehost.node-hosted-generation.js";
 import { encode_hosted_release, start_node_hosted_release } from "../dist/api/livehost/node/livehost.node-hosted-release.js";
@@ -1228,5 +1229,85 @@ await test("BL04 executable returns, maintained attempts and producers use econo
     await host?.dispose();
     await specimen.application.dispose();
     await rm(directory, {recursive: true, force: true});
+  }
+});
+
+await test("one authored presentation export keeps independent native role lifetimes", { timeout: 45000 }, async () => {
+  const path = "/";
+  const receiver = load_installed_hosted_generation().id;
+  const directory = await mkdtemp(join(process.cwd(), ".browser-presentation-"));
+  const entry = join(directory, "application.mjs");
+  const executable = join(directory, "browser.mjs");
+  let host, building;
+  try {
+    const source = `
+      import { hsonLiveMap, hsonLiveHost } from "hson-live";
+      export const locus = hsonLiveMap.locus.create({
+        source: { json: { first: "First", second: "Second" } },
+        parts: { parts: { page: {
+          document: '<main hson:part <h1 part:optional id="first" "?{source «first»}"/> <p id="second" "?{source «second»}"/>/>',
+        } } },
+        page: { access: "shared", document: '<hson-part at=parts/page/>' },
+      }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries.filter(name => name === "page") }) });
+      export const application = hsonLiveHost.create({ name: "roles", dispose: () => locus.dispose(),
+        presentation: { "/": { first: "WRITE", second: "WRITE" } } });
+      application.bind(locus);
+      application.GET("/", locus.doc.must("page"));
+      export const security = { origin: () => ({ ok: true }), authorize: () => ({ ok: true }),
+        authenticate: () => ({ ok: true, value: { anonymous: true } }) };
+      globalThis[Symbol.for("bl06.native.roles")] = locus;`;
+    await Promise.all([
+      writeFile(entry, source),
+      writeFile(executable, `export function WRITE(context) {
+        const value = context.value().materialize();
+        (globalThis.roleCalls ??= []).push(value);
+        context.onCleanup(() => (globalThis.roleCleanups ??= []).push(value));
+        context.frame(value);
+        return new Promise(() => {});
+      }`),
+    ]);
+    building = (await import(pathToFileURL(entry).href)).application;
+    const linked = await build_hosted_presentation({ application: building, path, applicationBytes: source, entry: executable });
+    await building.dispose();
+    building = undefined;
+    const application = digest(source);
+    const execution = { plan: digest(linked.plan), asset: digest(linked.asset) };
+    const evidence = JSON.stringify({ format: 1, receiver, application, path, document: linked.document, events: "withheld", execution,
+      ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2 });
+    const approval = digest(evidence);
+    const release = encode_hosted_release(receiver, [{ name: "roles", entry: "application.mjs", digest: application,
+      routes: [{ path, document: linked.document, events: "withheld", evidence: approval, execution }] }]);
+    const manifest = join(directory, "release.json");
+    await Promise.all([
+      writeFile(join(directory, execution.plan + ".json"), linked.plan),
+      writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), linked.asset),
+      writeFile(join(directory, approval + ".json"), evidence),
+      writeFile(manifest, release),
+    ]);
+    host = await start_node_hosted_release(manifest, digest(release), { port: 0, host: "127.0.0.1" });
+    const locus = globalThis[Symbol.for("bl06.native.roles")];
+    await withChrome(async ({ command, evaluate, until }) => {
+      await command("Page.enable");
+      await command("Page.navigate", { url: host.httpUrl });
+      await until('globalThis.__p14?.phase === "ready" && __p14.metrics.observationActive === 2', "Both native roles active");
+      assert.deepEqual(await evaluate("roleCalls"), ["First", "Second"]);
+      await evaluate('globalThis.firstPeer = document.getElementById("first"); globalThis.secondPeer = document.getElementById("second"); true');
+      await locus.stage(writer => writer.data.must("source").at(["first"]).delete());
+      await until('!firstPeer.isConnected && globalThis.roleCleanups?.length === 1', "First native role retires alone");
+      assert.deepEqual(await evaluate("roleCleanups"), ["First"]);
+      assert.equal(await evaluate('secondPeer === document.getElementById("second") && __p14.metrics.observationActive === 1'), true);
+      await locus.stage(writer => writer.data.must("source").at(["second"]).set("Continues"));
+      await until('globalThis.roleCalls?.at(-1) === "Continues" && globalThis.roleCleanups?.length === 2', "Second role continues");
+      assert.equal(await evaluate('secondPeer === document.getElementById("second")'), true);
+      assert.equal(await evaluate("__p14.metrics.localRevision"), 0);
+    });
+  } finally {
+    try {
+      await host?.dispose();
+      await building?.dispose();
+    } finally {
+      delete globalThis[Symbol.for("bl06.native.roles")];
+      await rm(directory, { recursive: true, force: true });
+    }
   }
 });

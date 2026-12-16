@@ -36,7 +36,7 @@ test("application grammar refuses ambiguous and effectful value positions", () =
     '?{local:CALL("abc"1)}', "?{local:CALL(?{local:OTHER()})}", "?{local:CALL() OR ?{draft}}",
     "?{local:CALL() OR 0 OR 1}", "?{local:CALL(<a />)}", "?{local:CALL([^{item?}])}",
     "?{local:CALL(1)} extra", "?{local:CALL() OR}",
-  ]) assert.throws(() => read_executable_application(source), undefined, source);
+  ]) assert.throws(() => read_executable_application(source), source);
   const call = read_executable_application("?{local:CALL()}");
   assert.deepEqual(call.operands, []);
 });

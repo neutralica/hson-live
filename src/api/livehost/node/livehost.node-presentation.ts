@@ -48,7 +48,8 @@ export function hosted_presentation_plan(application: LiveHostApplication, path:
   return browserLocalPlan({
     abi: 2, receiver, application: applicationDigest, route: path, document: selected.name,
     maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []],
-    definitions: associations.map(({ action }) => ({ name: action, version: "frame", capabilities: [], bindings: [], reads: [] })),
+    definitions: [...new Set(associations.map(({ action }) => action))]
+      .map(name => ({ name, version: "frame", capabilities: [], bindings: [], reads: [] })),
     observations: eligible_roles(document.root, associations),
     extraction: [],
   });

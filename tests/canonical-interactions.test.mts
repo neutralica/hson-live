@@ -797,6 +797,7 @@ await check("failure observers receive frozen public descriptors with authentica
       descriptors.map(descriptor => [descriptor.id, descriptor.kind, descriptor.key]));
     for (const { descriptor } of failures) {
       assert.equal(descriptor.listener.preventDefault, false);
+      assert.ok(descriptor.eventArgs !== undefined);
       const plan = Hson.data.from(descriptor.eventArgs);
       assert.deepEqual(plan.items()?.slice(0, 3).map(step => step.materialize()),
         [["@effect", "stopImmediateProp"], ["@effect", "stopProp"], ["@effect", "preventDefault"]]);

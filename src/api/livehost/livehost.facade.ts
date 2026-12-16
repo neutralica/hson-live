@@ -40,8 +40,8 @@ function capture_presentation(input: LiveHostCreateInput["presentation"]) {
       throw new TypeError("Invalid Application presentation route.");
     }
     const associations = Object.entries(entries);
-    if (!associations.length || associations.length > 64 || new Set(associations.map(([, action]) => action)).size !== associations.length) {
-      throw new TypeError("Application presentation requires distinct executables for at most 64 roles.");
+    if (!associations.length || associations.length > 64) {
+      throw new TypeError("Application presentation requires between 1 and 64 roles.");
     }
     routes.set(path, Object.freeze(associations.map(([id, action]) => {
       if (!/^[A-Za-z_$][A-Za-z0-9_$-]{0,127}$/u.test(id) || !is_hson_identifier(action) || action.length > 128) {

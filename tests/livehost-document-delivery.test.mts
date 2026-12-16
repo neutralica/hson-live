@@ -9,6 +9,8 @@ import { deliver_livehost_document, ordinary_connection, ordinary_delivery_custo
 import type { LiveHostApplicationContext } from "../src/types/livehost.types.js";
 import type { LocusSession } from "../src/types/locus.types.js";
 import { ordinary_hosted_locus, register_ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.js";
+import { hosted_presentation_plan, validate_authored_presentation } from "../src/api/livehost/node/livehost.node-presentation.js";
+import { browserLocalPlan, isBrowserPresentationPlan } from "../src/internal/browser-local-plan.js";
 import { create_node_document_host } from "../src/api/livehost/node/livehost.node-hosted-document.js";
 import { load_installed_hosted_generation } from "../src/api/livehost/node/livehost.node-hosted-generation.js";
 import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.js";
@@ -312,4 +314,31 @@ await test("hosted attach reports definitive loss only within the original route
     assert.equal(locus.session.debug().fencingCount, 1);
     assert.equal(locus.activity.snapshot().connectionCount, 0);
   } finally { host.dispose(); await app.dispose(); locus.dispose(); }
+});
+
+test("ordinary route links one native executable to distinct roles in authored order", async () => {
+  const locus = hsonLiveMap.locus.create({
+    home: { access: "shared", document: '<main <h1 id="heading" "Title"/> <p id="caption" "Caption"/>/>' },
+  });
+  const app = hsonLiveHost.create({ name: "native-roles", presentation: { "/": { caption: "WRITE", heading: "WRITE" } } });
+  app.bind(locus);
+  app.GET("/", locus.doc.must("home"));
+  try {
+    const plan = hosted_presentation_plan(app, "/", "a".repeat(64), "b".repeat(64));
+    assert.ok(isBrowserPresentationPlan(plan));
+    assert.deepEqual(plan.definitions.map(({ name }) => name), ["WRITE"]);
+    assert.deepEqual(plan.observations.map(({ name, source }) => {
+      assert.ok("id" in source);
+      return [name, source.id, source.tag];
+    }), [["WRITE", "caption", "p"], ["WRITE", "heading", "h1"]]);
+    const bindings = [{ id: "caption", action: "WRITE" }, { id: "heading", action: "WRITE" }];
+    validate_authored_presentation(bindings, plan, true);
+    assert.throws(() => validate_authored_presentation(bindings.toReversed(), plan, true), /differs/i);
+    assert.throws(() => browserLocalPlan({ ...plan, observations: [plan.observations[0], plan.observations[0]] }), /role/i);
+    const otherOperation = { ...plan.observations[1], source: { ...plan.observations[1].source, operation: "opacity" } };
+    assert.throws(() => browserLocalPlan({ ...plan, observations: [plan.observations[0], otherOperation] }), /role/i);
+  } finally {
+    await app.dispose();
+    locus.dispose();
+  }
 });

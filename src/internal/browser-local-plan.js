@@ -108,6 +108,14 @@ function qualifyObservations({observations, definitions, maintained}) {
     ["scaleX", /^[a-z][a-z0-9-]{0,63}$/u],
   ]);
   const observationOnly = definitions.filter(definition => definition.bindings.length === 0);
+  const kinds = new Map();
+  function coherentUse({name, source}) {
+    const kind = Object.hasOwn(source, "query") ? "query" : source.operation;
+    const prior = kinds.get(name);
+    if (prior !== undefined) return kind !== "query" && kind === prior;
+    kinds.set(name, kind);
+    return true;
+  }
   if (observationOnly.length === definitions.length && (maintained[2].length || maintained[3].length)) {
     throw new TypeError("Observations alone cannot install maintained presentation uses.");
   }
@@ -125,7 +133,7 @@ function qualifyObservations({observations, definitions, maintained}) {
         && (source.operation !== "frame" || source.value === "text")
         && (!["frame", "selection"].includes(source.operation) || source.namespace === "html")
         && item.initial;
-    }) || !unique(observations.map(item => item.name))
+    }) || !observations.every(coherentUse)
     || !unique(observations.filter(item => !Object.hasOwn(item.source, "query")).map(item => item.source.id))
     || observationOnly.some(definition => definition.capabilities.length || definition.reads.length
       || !observations.some(item => item.name === definition.name))) {

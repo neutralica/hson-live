@@ -166,14 +166,14 @@ const ReservedRefsSchema = Hson.schema`<hson:schema:data
     'Evidence' <object <'name' <string>>>
     'ReadonlyArray' <array <string>>
     'string' <number>
-    '$SchemaRef2' <boolean>
+    'SchemaRef2' <boolean>
     'dash-name' <tuple []>
   >>
   <object <
     'a' <ref "Evidence">
     'b' <ref "ReadonlyArray">
     'c' <ref "string">
-    'd' <ref "$SchemaRef2">
+    'd' <ref "SchemaRef2">
     'e' <ref "dash-name">
   >>
 >`;

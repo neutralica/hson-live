@@ -53,7 +53,7 @@ function rows(a: Aggregate) {
   })).sort((a,b) => a.path.at(-1)!-b.path.at(-1)!);
 }
 
-async function recipients(map: ReturnType<typeof fixture>, grants = [["page","source"],["page"]]) {
+async function recipients(map: LiveMap, grants = [["page","source"],["page"]]) {
   const a = authority(map), registry = a.hostedRegistry(), fence = a.hostedPosition().authority;
   return Promise.all(grants.map(async libraries => {
     const requested = { libraries };
@@ -698,7 +698,7 @@ test("an opaque Query origin does not retire an editable row across unrelated wr
   const noise = map.data.must("unrelated").at(["noise"]).set(1);
   assert.deepEqual(noise.operations.map(operation => operation.library), ["unrelated"]);
   const visible = map.data.must("source").at(["display"]).set("After");
-  assert.equal(visible.operations.filter(operation => operation.library === "page").length, 1);
+  assert.equal(visible.operations.map(({ library }): string | undefined => library).filter(library => library === "page").length, 1);
   assert.match(map.doc.must("page").hson(), /After/);
   assert.deepEqual(rows(a), before);
   assert.equal(a.systemRoot(a.interactionSystem()), events);

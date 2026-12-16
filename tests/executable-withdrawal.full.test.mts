@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setImmediate as tick } from "node:timers/promises";
 import test from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.js";
+import type { LiveMap } from "../src/types/livemap.types.js";
 import { register_live_map_authoring } from "../src/api/livemap/livemap.authoring-capability.js";
 import { document_authoring } from "../src/api/livemap/livemap.document.authoring.js";
 import { executable_receiving_control } from "../src/api/livemap/livemap.executable-receiving.js";
@@ -220,7 +221,8 @@ test("same-name re-admission cannot restore material from a retired executable b
   assert.equal(control.current({ library: "result", key: "value" }), false);
   control.dispose();
 
-  map.admit({ result: { hson: "<value 0>" } });
+  const dynamicMap: LiveMap = map;
+  dynamicMap.admit({ result: { hson: "<value 0>" } });
   const current = authority.libraryBindings().find(binding => binding.name === "result")!;
   assert.notEqual(current.identity, previous.identity);
   assert.equal(map.capture().registry.digest, obsolete.registry.digest);
