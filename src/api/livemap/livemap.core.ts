@@ -1894,6 +1894,12 @@ function make_livemap_registry_engine(
       const canRefreshHostedCaptures = capturePublication && clientComposition === undefined && retirement === undefined
         && occurrenceWrites === undefined && !queryChanges?.length && receiving === undefined && !replayingSystem
         && partPlans.size === 0 && operations.some(entry => entry.target.domain === "application" && entry.projected !== undefined);
+      const qualifyTextSource = !canRefreshHostedCaptures ? undefined : (reference: AuthoredReference) => {
+        if (reference.path.some(segment => typeof segment === "number")) return false;
+        if (reference.member === undefined) return true;
+        const projection = transparent_query_source(nextQueries, `${reference.library}/${reference.member}`);
+        return projection !== undefined && !projection.path.some(segment => typeof segment === "number");
+      };
       const dataOnlyTurn = operations.length !== 0
         && operations.every(entry => entry.target.domain === "application" && entry.projected !== undefined);
       const reviewedDataChanges = preparedIteratorReviews === undefined ? undefined : new Set<LiveMapLibraryIdentity>();
@@ -1965,21 +1971,24 @@ function make_livemap_registry_engine(
             && canPlanIterator && reviewed === undefined && library.documentScopes !== undefined;
           const candidateSites: CompositionSite[] | undefined = !hostedReceiverBuild && (canRefreshRegionCaptures || canPlanStructure)
             && reviewed === undefined && library.documentScopes !== undefined && !newRegionOwners.has(region.owner) ? [] : undefined;
+          const documentInputs = canRefreshRegionCaptures && candidateSites !== undefined ? new WeakMap() : undefined;
           let iteration: { execution: IteratorExecution; actual: HsonNode; expected: HsonNode } | undefined;
           const prepared = prepare_maintained_region(region, current?.root ?? library.root, overlay, readRegionPart, readText,
             stableInputs && !verifyResources, canTrace ? (execution, actual, expected) => { iteration = { execution, actual, expected }; } : undefined,
-            candidateSites === undefined ? undefined : site => candidateSites.push(site));
+            candidateSites === undefined ? undefined : { site: site => candidateSites.push(site), documentInputs, qualifyTextSource });
           if (reviewed !== undefined && (iteration === undefined || reviewed.owner !== region.owner)) {
             throw new Error("Reviewed iterator lost its authored registration owner.");
           }
           const name = libraryRegistry.binding(identity)!.name;
           const eventRoot = () => systemCandidate?.root ?? interaction_state().root;
           let predecessor: { composition: DocumentComposition; sites: CompositionSite[] } | undefined;
+          let attemptedPredecessor = false;
           const qualifyPredecessor = () => {
-            if (predecessor !== undefined) return predecessor;
+            if (attemptedPredecessor) return predecessor;
+            attemptedPredecessor = true;
             const sites: CompositionSite[] = [];
             const composition = region.recipe.render(readRegionPart, candidate_maintained_reader!(queries), undefined, undefined,
-              site => sites.push(site));
+              { site: site => sites.push(site), documentInputs, qualifyTextSource });
             const companions = region_companions(composition);
             const installedPath = require_document_overlay(library.documentOverlay).pathForQuid(region.owner);
             const installed = installedPath === undefined ? undefined : resolve_document_path(library.root, "document", installedPath);
@@ -1991,16 +2000,23 @@ function make_livemap_registry_engine(
           };
           let regionOperations = prepared.operations;
           if (!hostedReceiverBuild && canRefreshRegionCaptures && candidateSites !== undefined
-            && (prepared.equalPresentation || prepared.textWithCaptureRefresh !== undefined)
-            && prepared.composition.interactions.length !== 0
-            && !has_document_operands(candidateSites)) {
-            const fixedLayout = iteration !== undefined && !region.omittedSelection && !prepared.composition.omittedSelection;
-            const predecessorSites = fixedLayout ? undefined : qualifyPredecessor()?.sites;
-            const oldSites = predecessorSites !== undefined && !has_document_operands(predecessorSites) ? predecessorSites : undefined;
+            && (prepared.equalPresentation && prepared.composition.interactions.length !== 0
+              || prepared.hostedTextOperations !== undefined)) {
+            // An unresolved typed route can supply a new item at the same
+            // authored slot. Exact text replay cannot settle its role.
+            const textOperations = prepared.hostedTextOperations;
+            const qualifiedText = textOperations !== undefined && !candidateSites.some(site =>
+              site.unqualifiedStructuredInput && textOperations.some(operation => operation.op === "replace-content"
+                && site.path.length + prepared.path.length - 1 <= operation.target.path.length
+                && site.path.every((segment, i) => i === 0 || operation.target.path[prepared.path.length + i - 1] === segment)));
+            const fixedLayout = iteration !== undefined && !region.omittedSelection && !prepared.composition.omittedSelection
+              && !has_document_operands(candidateSites);
+            const oldSites = fixedLayout ? undefined : qualifyPredecessor()?.sites;
             const sameLayout = fixedLayout || oldSites !== undefined && oldSites.length === candidateSites.length
               && oldSites.every((site, index) => {
                 const candidate = candidateSites[index]!;
                 return site.authored === candidate.authored && site.ordinal === candidate.ordinal
+                  && site.structural === candidate.structural && site.unqualifiedStructuredInput === candidate.unqualifiedStructuredInput
                   && site.path.length === candidate.path.length && site.path.every((segment, i) => segment === candidate.path[i]);
               });
             if (oldSites !== undefined && !sameLayout && regionOperations.length === 0) {
@@ -2013,11 +2029,11 @@ function make_livemap_registry_engine(
             const descriptors = interaction_descriptors_from_root(project_live_path(eventRoot(), [])!);
             const eventPosition = iterator_event_position(descriptors, name, prepared.path);
             if (eventPosition !== undefined && sameLayout
-              && (prepared.capturesOnly || prepared.textWithCaptureRefresh !== undefined)) {
+              && (prepared.capturesOnly || qualifiedText)) {
               // The qualified text edits and capture refresh are independent.
               // Keep the binding IDs at these authored sites. The native
               // fingerprint renews only a changed admitted invocation.
-              for (const operation of prepared.textWithCaptureRefresh ?? []) {
+              for (const operation of textOperations ?? []) {
                 apply_scoped_write(library, { kind: "graph",
                   target: aggregate_target(identity, document_operation_path(operation)), operation }, region);
               }

@@ -13,7 +13,7 @@ import { ELEM_TAG, STR_TAG } from "../../core/constants.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
-import type { CompositionSite, DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
+import type { CompositionObservation, DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import type { IteratorExecution } from "./livemap.document.iterator.js";
 import type { QueryResults } from "./livemap.queries.js";
 import type { LiveMapAggregateOperation } from "./livemap.library.js";
@@ -367,19 +367,23 @@ function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
 export function prepare_maintained_region(region: MaintainedDocumentRegion, root: HsonNode,
   overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue, stableInputs = false,
   observeIterator?: (execution: IteratorExecution, actual: HsonNode, expected: HsonNode) => void,
-  observeSite?: (site: CompositionSite) => void):
+  observation?: CompositionObservation):
   Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operations: readonly LiveMapGraphOp[];
     retained?: MaintainedDocumentRegion; equalPresentation?: true; capturesOnly?: true;
-    textWithCaptureRefresh?: readonly LiveMapGraphOp[] }> {
+    hostedTextOperations?: readonly LiveMapGraphOp[] }> {
   const path = overlay.pathForQuid(region.owner);
   const actual = path === undefined ? undefined : resolve_document_path(root, "document", path);
   if (path === undefined || !is_Node(actual)) throw new Error("Maintained region lost its admitted occurrence.");
   // An invocation whose selected root disappeared is absent from the
   // admitted selection sequence. Do not infer its lexical correspondence.
-  const text = stableInputs && !region.omittedSelection ? region_text_candidate(actual, path) : undefined;
+  /* browser-maintained:start */
+  const hostedProof = observation?.documentInputs !== undefined;
+  /* browser-maintained:end */
+  const text = (stableInputs /* browser-maintained:start */ || hostedProof /* browser-maintained:end */)
+    && !region.omittedSelection ? region_text_candidate(actual, path) : undefined;
   let execution: IteratorExecution | undefined;
   const composition = region.recipe.render(readPart, read, text?.observe,
-    observeIterator === undefined ? undefined : value => { execution = value; }, observeSite);
+    observeIterator === undefined ? undefined : value => { execution = value; } /* browser-maintained:start */, observation /* browser-maintained:end */);
   const replacement = region_output(composition);
   if (execution !== undefined) observeIterator?.(execution, actual, replacement);
   // Demands are derived from these same bindings, scopes and style subjects.
@@ -392,10 +396,13 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
   if (narrow && sameSites) {
     const operations = text.operations(replacement);
     if (operations !== undefined) {
+      /* browser-maintained:start */
+      if (hostedProof) {
+        // Compare the installed authored layout before applying these effects.
+        return { path, composition, operations: [replace_maintained_region(path, replacement)], hostedTextOperations: operations };
+      }
+      /* browser-maintained:end */
       if (sameCaptures) return { path, composition, operations, retained: region };
-      // Hosting can use the same qualified text effects if the existing
-      // bindings are refreshed independently of the graph mutation.
-      return { path, composition, operations: [replace_maintained_region(path, replacement)], textWithCaptureRefresh: operations };
     }
   }
   const equalPresentation = sameSites && canonical_graph_equal(actual, replacement) ? true : undefined;

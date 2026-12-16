@@ -24,6 +24,7 @@ const target = (path: readonly number[]) => ({ kind: "path" as const, path: vali
 function endpoints(layout: Layout): ReadonlyMap<string, Endpoint> {
   const result = new Map<string, Endpoint>();
   for (const site of layout.sites) {
+    if (site.structural) continue;
     const key = path_key(site.path);
     let endpoint = result.get(key);
     if (endpoint === undefined) result.set(key, endpoint = {});

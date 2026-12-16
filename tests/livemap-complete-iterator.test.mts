@@ -558,40 +558,97 @@ test("hosted placement of a visible edit is independent of the shape of filtered
   assert.deepEqual(runs[0], runs[1]);
 });
 
-test("hosted text qualification is unchanged by an accompanying filtered capture edit", async () => {
-  for (const changeCapture of [false, true]) {
+test("hosted text and progress are independent of filtered writes with fixed Document operands", async () => {
+  const cases = [
+    { document: false, event: true, text: true },
+    { document: true, event: true, text: true },
+    { document: true, event: false, text: true },
+    { document: true, event: true, text: false },
+    { document: true, event: true, text: true, optional: true },
+  ];
+  for (const example of cases) {
+    const frames = [];
+    for (const hidden of [undefined, "PRIVATE_AFTER", { nested: "PRIVATE_AFTER" }, false]) {
+      const map = hsonLiveMap.create({
+        source: { json: { secret: { hidden: "PRIVATE_BEFORE", label: "Public" }, shown: "Before", rows: [0], noise: 0, selection: 0 } },
+        unrelated: { queries: { unused: Hson.query`<hson:query data:rows=?{source «rows»} num:ix=?{source «selection»}
+          <pick for::i=^{rows} where={i IS ix}>>` } },
+        parts: { parts: {
+          view: { document: `<main hson:part data:arg=?{source «secret»} data:rows=?{source «rows»}
+            <hson-part @:target at=parts/target :arg:data=${example.optional ? "^{arg.hidden?}" : "^{arg}"}/>
+            ${example.document ? '<hson-part @:panel at=parts/panel :fragment:doc="<em/>"/>' : ""}
+            <i for:item=^{rows}/>
+          />` },
+          panel: { document: '<section hson:part doc:fragment=%{fragment} <hson-part ^{fragment}/> />' },
+          target: {
+            document: `<p hson:part ${example.optional ? "data:arg=%{arg?}" : "data:arg=%{arg} title=^{arg.label}"}
+              ${example.event ? "event:check" : ""} "?{source «shown»}"/>`,
+            ...(example.event ? { events: { check: `<hson:event on:click :check:data=${example.optional ? "^{arg?}" : "^{arg}"} once {host:CHECK}>` } } : {}),
+          },
+        } },
+        page: { document: '<hson-part @:view at=parts/view/>' },
+      });
+      const a = authority(map);
+      const events = () => descriptor_array(interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem()))));
+      const [before] = events();
+      const [reader] = await recipients(map, [["page"]]);
+      try {
+        const page = reader!.r.map!.doc.must("page"), view = page.q("view")!, handle = view.q("target")!, panel = view.q("panel");
+        const { commit, hosted } = publish_test_stage(map, writer => {
+          writer.data.must("source").at(["noise"]).set(1);
+          if (example.text) writer.data.must("source").at(["shown"]).set("After");
+          if (hidden === false) writer.data.must("source").at(["secret", "hidden"]).delete();
+          else if (hidden !== undefined) writer.data.must("source").at(["secret", "hidden"]).set(hidden);
+        }, true);
+        const operations = commit.operations.flatMap(({ operation }) => "op" in operation && operation.op === "replace-content"
+          ? [operation.replacement] : []);
+        const frame = reader!.receive(hosted);
+        assert.deepEqual(operations, example.text ? [{ $_tag: "_hson_str", $_content: ["After"] }] : []);
+        assert.equal(frame.kind, example.text ? "commit" : "progress");
+        if (frame.kind === "commit") assert.equal(frame.commit.operations.length, 1);
+        assert.doesNotMatch(JSON.stringify(frame), /PRIVATE|CHECK/);
+        assert.ok(view.active && handle.active && (!example.document || panel?.active));
+        const [after] = events();
+        if (example.event) {
+          assert.equal(descriptor_id(before!), descriptor_id(after!));
+          assert.equal(JSON.stringify(after).includes("PRIVATE_AFTER"), hidden !== undefined && hidden !== false);
+        }
+        frames.push({ operations, kind: frame.kind, output: page.hson() });
+      } finally { reader!.r.dispose(); }
+    }
+    for (const frame of frames.slice(1)) assert.deepEqual(frame, frames[0]);
+  }
+});
+
+test("exact text replay leaves a changed typed item slot unqualified", async () => {
+  for (const operand of ["?{query/active}", "?{source «slides.0»}"]) {
     const map = hsonLiveMap.create({
-      source: { json: { secret: { hidden: "PRIVATE_BEFORE" }, shown: "Before", rows: [{ text: "Unchanged" }] } },
+      source: { json: { slides: [{ title: "First", label: "Same" }, { title: "Second", label: "Same" }], index: 0 } },
+      query: { queries: { active: Hson.query`<hson:query data:slides=?{source «slides»} num:ix=?{source «index»}
+        <pick for::i=^{slides} where={i IS ix}>>` } },
       parts: { parts: {
-        view: { document: `<main hson:part data:arg=?{source «secret»} data:rows=?{source «rows»}
-          <hson-part @:target at=parts/target :arg:data=^{arg}/>
-          <i for:item=^{rows} "^{item.text}"/>
+        view: { document: `<main hson:part data:slides=?{source «slides»}
+          <hson-part @:slot at=parts/slide :slide:data=${operand}/>
+          <nav @:nav "Deck"/>
+          <i for:item=^{slides} "^{item.label}"/>
         />` },
-        target: { document: '<p hson:part data:arg=%{arg} event:check "?{source «shown»}"/>',
-          events: { check: '<hson:event on:click :check:data=^{arg} once {host:CHECK}>' } },
+        slide: { document: '<section hson:part data:slide=%{slide} <h1 "^{slide.title}"/>/>' },
       } },
       page: { document: '<hson-part @:view at=parts/view/>' },
     });
-    const a = authority(map);
-    const events = () => descriptor_array(interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem()))));
-    const [before] = events();
     const [reader] = await recipients(map, [["page"]]);
     try {
-      const page = reader!.r.map!.doc.must("page"), handle = page.q("view")!.q("target")!;
-      const { commit, hosted } = publish_test_stage(map, writer => {
-        writer.data.must("source").at(["shown"]).set("After");
-        if (changeCapture) writer.data.must("source").at(["secret", "hidden"]).set("PRIVATE_AFTER");
+      const page = reader!.r.map!.doc.must("page"), view = page.q("view")!, slot = view.q("slot")!, nav = view.q("nav")!;
+      const { hosted } = publish_test_stage(map, w => {
+        const source = w.data.must("source");
+        if (operand === "?{query/active}") source.at(["index"]).set(1);
+        else source.at(["slides"]).asArray().array.move(0, 1);
       }, true);
-      assert.deepEqual(commit.operations.flatMap(({ operation }) => "op" in operation && operation.op === "replace-content"
-        ? [operation.replacement] : []), [{ $_tag: "_hson_str", $_content: ["After"] }]);
-      const frame = reader!.receive(hosted);
-      assert.equal(frame.kind, "commit");
-      assert.equal(frame.commit.operations.length, 1);
-      assert.doesNotMatch(JSON.stringify(frame), /PRIVATE|CHECK/);
-      assert.ok(handle.active);
-      const [after] = events();
-      assert.equal(descriptor_id(before!), descriptor_id(after!));
-      assert.equal(JSON.stringify(after).includes("PRIVATE_AFTER"), changeCapture);
+      assert.equal(reader!.receive(hosted).kind, "commit");
+      assert.ok(view.active && nav.active);
+      assert.equal(slot.active, false);
+      assert.ok(view.q("slot")!.active);
+      assert.match(page.hson(), /<h1 "Second"/);
     } finally { reader!.r.dispose(); }
   }
 });

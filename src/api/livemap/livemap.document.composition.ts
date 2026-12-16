@@ -223,13 +223,21 @@ export type CompositionSite = Readonly<{
   ordinal?: number;
   repeated?: RepeatedSite;
   arguments?: ReadonlyMap<string, PartBinding>;
+  structural?: true;
+  unqualifiedStructuredInput?: true;
 }>;
-type ObserveCompositionSite = (site: CompositionSite) => void;
+type StructuredInputRoute = AuthoredReference | "fixed" | "opaque";
+type DocumentInputMemo = WeakMap<HsonNode, Map<string, Readonly<{ value: string; source: DocumentCompositionSource }>>>;
+export type CompositionObservation = Readonly<{
+  site: (site: CompositionSite) => void;
+  documentInputs?: DocumentInputMemo;
+  qualifyTextSource?: (reference: AuthoredReference) => boolean;
+}>;
 type ObserveRegionText = (path: LiveMapDocumentPath, node: HsonNode) => void;
 export type DocumentRegionRecipe = Readonly<{
   path: LiveMapDocumentPath;
   optionalLeaves?: readonly Readonly<{ path: readonly number[]; direct: DirectMaintainedText }>[];
-  render: (readPart: ReadPartSource, readMaintained: ReadMaintainedValue, observeText?: ObserveRegionText, observeIterator?: ObserveRegionIterator, observeSite?: ObserveCompositionSite) => DocumentComposition;
+  render: (readPart: ReadPartSource, readMaintained: ReadMaintainedValue, observeText?: ObserveRegionText, observeIterator?: ObserveRegionIterator, observation?: CompositionObservation) => DocumentComposition;
 }>;
 export type DocumentComposition = Readonly<{
   root: HsonNode;
@@ -267,6 +275,8 @@ type PartEnvironment = {
   readonly argumentReads: WeakMap<HsonNode, Map<string, MaintainedPartValue>>;
   readonly region: RegionDemand;
   authoredSites?: WeakMap<HsonNode, Omit<CompositionSite, "path">>;
+  inputRoutes?: ReadonlyMap<string, StructuredInputRoute>;
+  localInputRoutes?: Map<string, StructuredInputRoute>;
   omitted?: (node: HsonNode) => boolean;
   optionalConnectors?: ReadonlySet<HsonNode>;
   authoredArguments?: ReadonlyMap<HsonNode, readonly string[]>;
@@ -330,14 +340,14 @@ export function expand_document_composition(
   readMaintained?: ReadMaintainedValue,
   rootArguments?: ReadonlyMap<string, PartBinding>,
   observeText?: ObserveRegionText,
-  observeIterator?: ObserveRegionIterator /* browser-maintained:start */, observeSite?: ObserveCompositionSite /* browser-maintained:end */
+  observeIterator?: ObserveRegionIterator /* browser-maintained:start */, observation?: CompositionObservation /* browser-maintained:end */
 ): DocumentComposition {
   /* browser-maintained:start */
   const reportSite = (node: HsonNode, path: readonly number[], environment: PartEnvironment | undefined,
-    parameters?: ReadonlyMap<string, PartBinding>): void => {
-    if (observeSite === undefined) return;
+    parameters?: ReadonlyMap<string, PartBinding>, structural?: true, unqualifiedStructuredInput?: true): void => {
+    if (observation === undefined) return;
     const authored = environment?.authoredSites?.get(node) ?? { authored: node };
-    observeSite({ path, ...authored, arguments: parameters });
+    observation.site({ path, ...authored, arguments: parameters, structural, unqualifiedStructuredInput });
   };
   /* browser-maintained:end */
   const sources = new Map<string, Map<string, DocumentCompositionSource>>();
@@ -359,11 +369,29 @@ export function expand_document_composition(
     return selected;
   };
   const preparedDocuments = new WeakMap<HsonNode, Map<string, DocumentCompositionSource>>();
-  const documentInput = (node: HsonNode, name: string, value: string): DocumentCompositionSource => {
+  const documentInput = (node: HsonNode, name: string, value: string /* browser-maintained:start */, environment?: PartEnvironment /* browser-maintained:end */): DocumentCompositionSource => {
     const fields = preparedDocuments.get(node) ?? new Map<string, DocumentCompositionSource>();
     const existing = fields.get(name);
     if (existing !== undefined) return existing;
-    const admitted = admitDocument(value); fields.set(name, admitted); preparedDocuments.set(node, fields); return admitted;
+    charge(value);
+    let admitted: DocumentCompositionSource;
+    /* browser-maintained:start */
+    const memo = observation?.documentInputs;
+    if (memo !== undefined) {
+      // Share the parse of the same literal at the same authored operand
+      // during comparison. Charge each render as before.
+      const authored = environment?.authoredSites?.get(node)?.authored ?? node;
+      const operands = memo.get(authored) ?? new Map();
+      const prior = operands.get(name);
+      admitted = prior?.value === value ? prior.source : admitDocument(value);
+      operands.set(name, { value, source: admitted });
+      memo.set(authored, operands);
+    } else
+    /* browser-maintained:end */
+      admitted = admitDocument(value);
+    fields.set(name, admitted);
+    preparedDocuments.set(node, fields);
+    return admitted;
   };
   const analyses = new Map<HsonNode, PartDefinitionAnalysis>();
   const analysis = (definition: DocumentCompositionSource): PartDefinitionAnalysis => {
@@ -404,7 +432,7 @@ export function expand_document_composition(
           try { if (is_part_data_qualifier(argument.kind)) {
             const construction = read_part_data_construction(value, part_bare_operand(attrs, raw));
             if (!part_data_shape_matches(argument.kind, construction?.shape ?? admit_hson_data_source(value))) throw new TypeError(`Expected ${argument.kind} Data.`);
-          } else documentInput(node, raw, value); }
+          } else documentInput(node, raw, value /* browser-maintained:start */, environment /* browser-maintained:end */); }
           catch (cause) { throw new TypeError(`Invalid Part ${argument.kind} parameter ${JSON.stringify(argument.name)}.`, { cause }); }
         }
       } else if (raw === "style" || !parameter_scalar(value)) throw new TypeError("Part parameters require scalar values at unreserved attribute names.");
@@ -432,7 +460,6 @@ export function expand_document_composition(
     validateArguments(definition, Object.keys(attrs).filter(is_part_argument_attribute), `${lib}/${member}`);
   };
   const admitDocument = (source: string): DocumentCompositionSource => {
-    charge(source);
     const authored = parse_authored_document_library(source);
     const root = qualify_hson_document_root(authored.root);
     if (root.$_content.length !== 1 || !is_ordinary_element_node(root.$_content[0])) throw new TypeError("Part Document input requires exactly one authored element or declarative invocation.");
@@ -711,6 +738,9 @@ export function expand_document_composition(
         const suppliedRoot = supplied.root.$_content[0];
         if (!is_ordinary_element_node(suppliedRoot)) throw new TypeError("Invalid structural Document root.");
         const coordinate = [...frame.outputPath, frame.output.length];
+        /* browser-maintained:start */
+        reportSite(item, coordinate, frame.occurrence.parameters, undefined, true);
+        /* browser-maintained:end */
         const invocation = suppliedRoot.$_tag.toLowerCase() === "hson-part";
         const child = invocation ? occurrence({ root: supplied.root }) : occurrence(supplied, undefined, coordinate, frame.occurrence.evidence.root);
         const childScope = invocation ? undefined : scope(child, [], configuration);
@@ -729,6 +759,17 @@ export function expand_document_composition(
       let { library: lib, member } = coordinates;
       const rootPreset = frame.outputPath.length === 0 && frames.length === 1 ? rootArguments : undefined;
       const parameters = new Map(rootPreset ?? []);
+      /* browser-maintained:start */
+      const inputRoutes = observation?.qualifyTextSource === undefined ? undefined : new Map<string, StructuredInputRoute>();
+      if (inputRoutes !== undefined && rootPreset !== undefined) {
+        for (const [name, binding] of rootPreset) {
+          if (is_part_data_qualifier(binding.kind)) {
+            inputRoutes.set(name, binding.origin ?? binding.maintained?.direct?.reference
+              ?? (binding.maintained === undefined ? "fixed" : "opaque"));
+          }
+        }
+      }
+      /* browser-maintained:end */
       const enclosing = frame.occurrence.region;
       // An omitted forwarding argument cannot carry its dependency into the
       // receiving Part. The enclosing occurrence can retry the connector.
@@ -745,6 +786,9 @@ export function expand_document_composition(
         const inherited = frame.occurrence.parameters?.argumentReads.get(item)?.get(raw);
         if (authored !== undefined) {
           if (argument.kind === "doc") throw new TypeError("A maintained Data value cannot initialize a Document argument.");
+          /* browser-maintained:start */
+          if (is_part_data_qualifier(argument.kind)) inputRoutes?.set(argument.name, authored);
+          /* browser-maintained:end */
           const read = Object.assign((source: ReadMaintainedValue) => source(authored), { direct: { reference: authored } });
           const resolved = read(required_maintained_reader(readMaintained));
           parameters.set(argument.name, asserted_part_binding(argument.kind, resolved, read));
@@ -804,16 +848,24 @@ export function expand_document_composition(
           const reference = part_literal_sigils(attrs, raw)?.has(0) ? undefined : whole_part_reference(value);
           if (reference !== undefined) {
             const binding = resolve_part_reference(reference, part_environment_at(frame.occurrence.parameters, item), true);
+            /* browser-maintained:start */
+            if (inputRoutes !== undefined && is_part_data_qualifier(argument.kind)) {
+              inputRoutes.set(argument.name, structured_input_route(reference, frame.occurrence.parameters));
+            }
+            /* browser-maintained:end */
             if (binding.value === undefined && (reference.optional || binding.optionalAbsence)) retainOmittedDemand(binding.maintained);
             else if (is_part_data_qualifier(argument.kind) && binding.kind !== "doc") {
               parameters.set(argument.name, asserted_part_binding(argument.kind, binding.value, binding.maintained /* browser-maintained:start */, binding.origin /* browser-maintained:end */));
             } else if (binding.kind === argument.kind) parameters.set(argument.name, binding);
             else throw new TypeError("Typed Part forwarding requires the same declared representation.");
           } else if (argument.kind === "doc") {
-            parameters.set(argument.name, { kind: "doc", value, document: documentInput(item, raw, value) });
+            parameters.set(argument.name, { kind: "doc", value, document: documentInput(item, raw, value /* browser-maintained:start */, frame.occurrence.parameters /* browser-maintained:end */) });
           } else {
             try {
               const construction = read_part_data_construction(value, part_bare_operand(attrs, raw));
+              /* browser-maintained:start */
+              inputRoutes?.set(argument.name, construction === undefined ? "fixed" : "opaque");
+              /* browser-maintained:end */
               if (construction === undefined) {
                 parameters.set(argument.name, asserted_part_binding(argument.kind, admit_hson_data_source(value)));
               } else {
@@ -855,7 +907,11 @@ export function expand_document_composition(
         region: localRegion, readMaintained, textRecipes: new WeakMap(), argumentReads: new WeakMap(),
         signature, ...(definition.events === undefined ? {} : { events: definition.events }) };
       /* browser-maintained:start */
-      if (observeSite !== undefined) environment.authoredSites = new WeakMap();
+      if (observation !== undefined) environment.authoredSites = new WeakMap();
+      if (inputRoutes !== undefined) {
+        environment.inputRoutes = inputRoutes;
+        environment.localInputRoutes = new Map();
+      }
       /* browser-maintained:end */
       const iteratorSite = observeIterator !== undefined && frame.outputPath.length === 0 && rootPreset !== undefined
         ? complete_iterator_site(definition, signature) : undefined;
@@ -880,7 +936,12 @@ export function expand_document_composition(
       }
       const coordinate = [...frame.outputPath, frame.output.length];
       /* browser-maintained:start */
-      reportSite(item, coordinate, frame.occurrence.parameters, parameters);
+      if (observation !== undefined) {
+        const qualify = observation.qualifyTextSource;
+        const unqualifiedInput = qualify !== undefined && inputRoutes !== undefined && [...inputRoutes.values()].some(route =>
+          route === "opaque" || route !== "fixed" && !qualify(route));
+        reportSite(item, coordinate, frame.occurrence.parameters, parameters, undefined, unqualifiedInput ? true : undefined);
+      }
       /* browser-maintained:end */
       const childOccurrence = occurrence(selected, lib, coordinate, frame.occurrence.evidence.root, environment.names);
       const rootAliases = [...(iterationNames?.get(item) ?? []), ...(frame.rootAlias === undefined ? [] : [frame.rootAlias])];
@@ -912,7 +973,7 @@ export function expand_document_composition(
           && frame.occurrence.parameters === undefined && iterationNames === undefined;
         regions.push({
           path: validate_document_path(coordinate), demand: localRegion,
-          render: (parts, values, observe, iteration /* browser-maintained:start */, sites /* browser-maintained:end */) => {
+          render: (parts, values, observe, iteration /* browser-maintained:start */, observation /* browser-maintained:end */) => {
             if (names.length > 1) throw new Error("A maintained Part region requires one receiving name.");
             const refreshed = new Map<string, PartBinding>();
             for (const [name, binding] of parameters) {
@@ -924,7 +985,7 @@ export function expand_document_composition(
               }
             }
             return expand_document_composition("maintained Part", () => shell, rerender, parts, "content", values, refreshed,
-              observe, direct ? iteration : undefined /* browser-maintained:start */, sites /* browser-maintained:end */);
+              observe, direct ? iteration : undefined /* browser-maintained:start */, observation /* browser-maintained:end */);
           },
         });
       }
@@ -1192,6 +1253,17 @@ function part_environment_at(environment: PartEnvironment | undefined, node: Hso
   return locals === undefined ? environment : { ...environment, locals };
 }
 
+/* browser-maintained:start */
+function structured_input_route(reference: PartReference, environment: PartEnvironment | undefined): StructuredInputRoute {
+  // Read the authored route even when the ordinary binding is absent. A
+  // missing incoming operand was never supplied at this connector.
+  const source = reference.namespace === "incoming" ? environment?.inputRoutes?.get(reference.name) ?? "fixed"
+    : environment?.localInputRoutes?.get(reference.name) ?? "opaque";
+  return typeof source === "string" || reference.path.length === 0 ? source
+    : { ...source, path: [...source.path, ...reference.path] };
+}
+/* browser-maintained:end */
+
 /** Prepare bounded body instances, inspect all their presence, then substitute.
  * Names follow authored nodes into instances, rather than reusing shifted paths.
  * Separately selected Parts remain the ordinary composer's responsibility. */
@@ -1207,6 +1279,11 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
   for (const local of analysis.rootLocals) {
     if ("initialization" in local) {
       const { kind, initializer } = local.initialization;
+      /* browser-maintained:start */
+      if (environment.localInputRoutes !== undefined) {
+        environment.localInputRoutes.set(local.name, "namespace" in initializer ? structured_input_route(initializer, environment) : initializer);
+      }
+      /* browser-maintained:end */
       if ("namespace" in initializer) {
         const binding = resolve_part_reference(initializer, { ...environment, locals: rootLocals });
         if (binding.kind === "doc") throw new TypeError("A Part Data local requires Data.");
@@ -1220,6 +1297,9 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       continue;
     }
     const declaration = local.receiving;
+    /* browser-maintained:start */
+    environment.localInputRoutes?.set(local.name, structured_input_route(declaration.reference, environment));
+    /* browser-maintained:end */
     const supplied = environment.bindings.get(declaration.reference.name);
     let binding: PartBinding;
     if (supplied === undefined) {
