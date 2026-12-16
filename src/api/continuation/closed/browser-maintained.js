@@ -1,3 +1,5 @@
+import { canonical_hson_graph_equal } from "../../../core/canonical-hson-equal.js";
+import { browserDocumentResult, documentRoleChild, qualifyPresentation } from "../../livemap/closed/browser-document-operand.js";
 import { prepareBrowserGraph } from "../../../internal/browser-executable-graph.js";
 import { ordered_projected_value_at, ordered_projected_value_set } from "../../../core/ordered-projected-value-mutation.js";
 import { hson_data_from_value } from "../../data/hson-data.js";
@@ -40,14 +42,18 @@ function dataCandidate(input) {
 export function browserMaintained(program, metrics, selections, graph) {
   const [sources, , uses, writes, current] = program;
   const evaluator = prepareBrowserQueries(program);
-  const structural = uses.some(use => use[5] === "omit");
+  const documents = (graph?.returns ?? []).filter(site => site.document !== undefined);
+  const structural = documents.length > 0 || uses.some(use => use[5] === "omit");
   const linked = graph === undefined ? undefined : prepareBrowserGraph(graph, sources.length);
   const empty = new Map();
   let data, draft, display, authority, projected, accepted = empty, selectionLifetime = 0;
   const selectedRoles = selections?.length ? new Set(
     [...evaluator.projectedSources(selections.map(([, index]) => index))].map(index => sources[index][0])) : undefined;
   const retired = new Set();
-  const roles = sources.map(([site]) => site).concat(uses.map(([site]) => site));
+  const documentEpochs = new Map(documents.flatMap(site => [site.document.target, ...(site.document.input === undefined ? [] : [site.document.input.role])])
+    .map(role => [role, {}]));
+  const roles = sources.map(([site]) => site).concat(uses.map(([site]) => site),
+    documents.flatMap(site => [site.document.target, ...(site.document.input === undefined ? [] : [site.document.input.role])]));
   Object.assign(metrics, {localDataMs: 0, localQueryMs: 0, localQueryReuses: 0, localInvalidationMs: 0, localCompositionMs: 0, localPublicationMs: 0});
   const measured = (key, run) => {
     const start = performance.now();
@@ -68,12 +74,27 @@ export function browserMaintained(program, metrics, selections, graph) {
     });
   }
 
-  function compose(state, sample, authoritative = false, withdrawal = false) {
+  function documentDestination(state, site) {
+    const role = site.document.target;
+    const child = !retired.has(role) && documentRoleChild(state.doc.root, role);
+    if (!child) return;
+    try { qualifyPresentation(child); }
+    catch { return; }
+    const path = [...role[0], 0, 0];
+    const inside = other => path.every((part, index) => part === other[index]);
+    if (state.events.records.some(({spec}) => spec.subject.kind !== "document" && inside(spec.subject.path))
+      || (state.doc.scopes?.subjects ?? state.doc.subjects).some(subject => inside(subject.path))
+      || state.doc.scopes?.document.some(binding => inside(binding.path))
+      || state.doc.scopes?.occurrences.some(occurrence => inside(occurrence.root) || occurrence.bindings.some(binding => inside(binding.path)))) return;
+    return child;
+  }
+
+  function compose(state, sample, authoritative = false, withdrawal = false, material) {
     return measured("localCompositionMs", () => {
       // Every use is a scalar consequence at a fixed role. Only a qualified
       // effective predecessor for this very authority position is reusable.
       const prior = !structural && authority === state ? display?.state ?? state : state;
-      const ops = [], omissions = [];
+      const ops = [], omissions = [], replacements = [];
       for (const use of uses) {
         const [site, , reference, optional] = use;
         if (retired.has(site)) {
@@ -96,6 +117,24 @@ export function browserMaintained(program, metrics, selections, graph) {
         else if (replacement === undefined) ops.push({domain: "graph", op: "remove-attr", target, name});
         else ops.push({domain: "graph", op: "set-attr", target, name, value: replacement});
       }
+      const scalarCount = ops.length;
+      for (const site of documents) {
+        const value = material?.accepted.get(site)?.value;
+        if (value === undefined) continue;
+        const role = site.document.target;
+        const child = documentDestination(state, site);
+        const path = [...role[0], 0, 0];
+        if (!child) {
+          if (authoritative) continue;
+          throw new Error("Executable Document destination is unavailable.");
+        }
+        const replacement = browserDocumentResult(value);
+        if (!canonical_hson_graph_equal(child, replacement)) {
+          const op = {domain: "graph", op: "replace-content", target: {kind: "path", path: path.slice(0, -1)}, index: 0, replacement};
+          replacements.push({site, child, value});
+          ops.push(op);
+        }
+      }
       for (const path of omissions.sort((left, right) => compare_document_paths(right, left))) {
         ops.push({domain: "graph", op: "remove-content", target: {kind: "path", path: path.slice(0, -1)}, index: path.at(-1)});
       }
@@ -106,10 +145,11 @@ export function browserMaintained(program, metrics, selections, graph) {
       const {state: doc, steps} = prepareDecodedDocument(prior.doc, changes, {metrics, finalRootBudget: true});
       // Scalar slot changes keep the canonical paths of native element peers.
       // Only structural effects change the relationship to the wire predecessor.
-      const projection = omissions.length ? steps.slice(-omissions.length) : [];
+      const structuralCount = ops.length - scalarCount;
+      const projection = structuralCount ? steps.slice(-structuralCount) : [];
       const events = projection.length ? {...state.events,
         records: relocateEvents(state.events.records.filter(record => record.token), projection)} : state.events;
-      return {state: {...state, doc, events}, projection: projection.map(({mapPath}) => ({mapPath}))};
+      return {state: {...state, doc, events}, projection: projection.map(({mapPath}, index) => ({mapPath, document: replacements[index]}))};
     });
   }
 
@@ -125,7 +165,7 @@ export function browserMaintained(program, metrics, selections, graph) {
       || sample.invalid.some((invalid, index) => invalid && evaluator.dependsOnLocal([sources.length + 1 + index])))) {
       throw new Error("Browser-local Data proposal has an invalid dependent Query.");
     }
-    const next = compose(state, sample, failed, withdrawal);
+    const next = compose(state, sample, failed, withdrawal, material);
     if (!linked && equal) return undefined;
     const unchanged = next.state === display?.state;
     const changed = linked === undefined || !sameDraft || !optional_ordered_projected_value_equal(material.data, display?.material.data);
@@ -139,11 +179,17 @@ export function browserMaintained(program, metrics, selections, graph) {
 
   return {
     producers: linked?.producers,
+    documentInputAvailable: role => !retired.has(role),
+    documentEpoch: role => documentEpochs.get(role),
+    documentDestination,
     discard(sites) {
       for (const site of sites) {
         const previous = accepted.get(site);
         if (previous?.publication !== undefined) accepted.set(site, {lifetime: previous.lifetime, provenance: [], retired: true});
       }
+    },
+    eventSubject(record) {
+      return display?.state.events.records.find(item => item.token === record.token && item.spec.id === record.spec.id)?.spec.subject;
     },
     select(reference, type) { return display?.material?.select(reference, type); },
     prepareField(state, site, value, lifetime) {
@@ -174,7 +220,22 @@ export function browserMaintained(program, metrics, selections, graph) {
     },
     advance(steps, cut) {
       measured("localInvalidationMs", () => {
-        if (cut) { retired.clear(); return; }
+        if (cut) {
+          retired.clear();
+          for (const role of documentEpochs.keys()) documentEpochs.set(role, {});
+          return;
+        }
+        for (const role of documentEpochs.keys()) {
+          const origin = [...role[0], 0, 0];
+          let path = origin;
+          for (const step of steps ?? []) {
+            path = step.mapPath(path);
+            if (path === undefined) break;
+          }
+          if (path === undefined || path.length !== origin.length || path.some((part, index) => part !== origin[index])) {
+            documentEpochs.set(role, {});
+          }
+        }
         for (const site of roles) {
           if (retired.has(site)) continue;
           let path = site[0];
@@ -208,7 +269,7 @@ export function browserMaintained(program, metrics, selections, graph) {
         data = display = undefined;
         sample = measured("localQueryMs", () => evaluator.evaluate(operands, undefined));
       }
-      const next = compose(state, sample, true);
+      const next = compose(state, sample, true, false, material);
       authority = state;
       projected = base;
       if (!fallbackOnly && material !== undefined) accepted = material.accepted;

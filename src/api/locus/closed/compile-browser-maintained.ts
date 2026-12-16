@@ -217,7 +217,7 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     return [site, attribute ?? null, operand, optional === true, direct?.qualifier ?? null, ...(omit ? ["omit" as const] : [])] as const;
   });
   const program = browserMaintainedProgram([inputs, queries, uses, (options.requiredOnWrite ?? []).map(querySlot), options.currentLocalData === true, proofs]);
-  return {program, querySlot(name: string) {
+  return {program, role, querySlot(name: string) {
     const slot = slots.get(name);
     if (slot === undefined) throw new Error("Unestablished Query capability.");
     return slot;

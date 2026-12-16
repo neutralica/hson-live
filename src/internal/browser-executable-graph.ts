@@ -4,7 +4,7 @@ import { assert_valid_hson_data_name, is_hson_identifier } from "../core/hson-na
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
 import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
-import { invalidBrowserQueryValue, type BrowserMaintainedProgram, type ResidualReference } from "./browser-maintained-program.js";
+import { invalidBrowserQueryValue, type BrowserMaintainedProgram, type MaintainedRole, type ResidualReference } from "./browser-maintained-program.js";
 import { is_executable_data, type ExecutableDataType, type ExecutableSignature } from "./executable-signature.js";
 
 export type BrowserGraphEdit = Readonly<{ name: string; binding: string; source: number; field: string }>;
@@ -27,6 +27,8 @@ type Site = Destination & Readonly<{
 }>;
 export type BrowserOccurrenceReturn = Readonly<{
   name: string; binding: string; anchor: string; contract: string; ordinal: number; library: string; key: string; signature: ExecutableSignature;
+  absent?: true;
+  document?: Readonly<{ target: MaintainedRole; input?: Readonly<{ name: string; role: MaintainedRole }> }>;
 }>;
 type Copy = Destination & Readonly<{ from: ResidualReference }>;
 type Field = Site | Copy;
@@ -244,9 +246,15 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   check(material <= 262144 && members <= 1024);
   const {libraries, fields} = link(graph, localSlot);
   const destinations = new Set<string>(), bindings = new Set<string>();
+  const documentRoles: MaintainedRole[] = [];
+  function qualifyRole(role: MaintainedRole) {
+    check(Array.isArray(role) && role.length === 3 && Array.isArray(role[0]) && role[0].length <= 64
+      && role[0].every(index => Number.isSafeInteger(index) && index >= 0)
+      && typeof role[1] === "string" && typeof role[2] === "string");
+  }
   check(graph.returns === undefined || boundedArray(graph.returns, 64));
   for (const site of graph.returns ?? []) {
-    check(object(site, ["name", "binding", "anchor", "contract", "ordinal", "library", "key", "signature"]) && is_hson_identifier(site.name)
+    check(object(site, ["name", "binding", "anchor", "contract", "ordinal", "library", "key", "signature", ...(site?.absent === undefined ? [] : ["absent"]), ...(site?.document === undefined ? [] : ["document"])]) && is_hson_identifier(site.name)
       && [site.binding, site.anchor, site.contract].every(value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value))
       && Number.isSafeInteger(site.ordinal) && site.ordinal >= 0 && site.ordinal < 64
       && boundedArray(site.signature?.parameters, 64) && site.signature.successive === false
@@ -255,7 +263,19 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
     const id = address(site.library, site.key);
     const fallback = libraries.get(site.library)?.initial.get(site.key);
     check(!destinations.has(id) && !bindings.has(site.binding) && !bindings.has(address(site.anchor, String(site.ordinal))) && !fields.has(id)
-      && fallback !== undefined && is_executable_data(site.signature.result, fallback));
+      && libraries.get(site.library)?.members.includes(site.key)
+      && (site.absent === true ? fallback === undefined && site.document === undefined
+        : site.absent === undefined && fallback !== undefined && is_executable_data(site.signature.result, fallback)));
+    if (site.document !== undefined) {
+      const {target, input} = site.document;
+      check(object(site.document, ["target", ...(input === undefined ? [] : ["input"])]) && site.signature.result === "str");
+      qualifyRole(target);
+      documentRoles.push(target);
+      if (input !== undefined) {
+        check(object(input, ["name", "role"]) && site.signature.parameters.some(parameter => parameter.name === input.name && parameter.type === "str"));
+        qualifyRole(input.role);
+      }
+    }
     destinations.add(id);
     bindings.add(site.binding);
     bindings.add(address(site.anchor, String(site.ordinal)));
@@ -276,11 +296,17 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
     for (const key of library.initial.keys()) {
       check(library.members.includes(key) && !fields.has(address(library.name, key)));
     }
-    check(library.members.every(key => library.initial.has(key) || fields.has(address(library.name, key))));
+    check(library.members.every(key => library.initial.has(key) || fields.has(address(library.name, key)) || destinations.has(address(library.name, key))));
   }
 
   const overlaps = (left: readonly number[], right: readonly number[]) =>
     left.slice(0, Math.min(left.length, right.length)).every((part, index) => part === right[index]);
+  for (const [index, [target]] of documentRoles.entries()) {
+    check(!documentRoles.slice(0, index).some(([path]) => overlaps(target, path))
+      && !program[2].some(([[path]]) => overlaps(target, path))
+      && !program[0].some(([[path]]) => overlaps(target, path))
+      && !graph.returns?.some(site => site.document?.input !== undefined && overlaps(target, site.document.input.role[0])));
+  }
   for (const [[source]] of program[0]) {
     check(!program[2].some(([[target], attribute]) => attribute === null && overlaps(source, target)));
   }

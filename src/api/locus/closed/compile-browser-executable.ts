@@ -1,4 +1,5 @@
 import type ts from "typescript";
+import { browserDocumentSnapshot } from "../../livemap/closed/browser-document-operand.js";
 import { sha256_sync } from "../../../core/sha256-sync.js";
 import { browserOccurrenceBinding } from "../../livemap/closed/browser-local-binding.js";
 import { emit_ordered_json, parse_ordered_json_text } from "../../../core/exact-data-codec.js";
@@ -32,7 +33,7 @@ export function compileBrowserExecutable(
   authoring: Sources & Readonly<{
     typescript: typeof ts; project: ts.Program; entry: ts.SourceFile;
     edit?: BrowserExecutableGraph["edit"];
-    returns?: readonly (Pick<NonNullable<BrowserExecutableGraph["returns"]>[number], "name" | "binding" | "library" | "key"> & {ordinal?: number})[];
+    returns?: readonly (Pick<NonNullable<BrowserExecutableGraph["returns"]>[number], "name" | "binding" | "library" | "key" | "absent"> & {ordinal?: number; document?: {result: string; input?: {name: string; id: string}}})[];
   }>,
 ) {
   const { typescript, project, entry } = authoring;
@@ -106,7 +107,7 @@ export function compileBrowserExecutable(
       throw new Error("A draft edit requires its authored projected text member.");
     }
   }
-  const returns = authoring.returns?.map(({binding, ordinal = 0, ...site}) => {
+  const returns = authoring.returns?.map(({binding, ordinal = 0, document, ...site}) => {
     const anchor = browserOccurrenceBinding(binding);
     const contract = browserOccurrenceBinding(binding, true);
     const [, fingerprint] = JSON.parse(binding);
@@ -121,7 +122,25 @@ export function compileBrowserExecutable(
     const named = new Map(authored.filter(row => !row[0].startsWith("@") && row.length >= 2)
       .map(row => [row[0], row]));
 
+    const target = document === undefined ? undefined : maintained.role(document.result);
+    const source = document?.input === undefined ? undefined : maintained.role(document.input.id);
+    if (document !== undefined) {
+      const targetSnapshot = target === undefined ? undefined : browserDocumentSnapshot(composition.root, target);
+      if (targetSnapshot === undefined || source !== undefined && browserDocumentSnapshot(composition.root, source) === undefined) {
+        throw new Error("Executable Document role requires one admitted portable child.");
+      }
+      const initial = libraries.find(library => library.name === site.library)?.initial;
+      const literal = initial === undefined ? undefined : parse_ordered_json_text(initial);
+      const fallback = is_ordered_projected_object(literal) ? literal.entries.find(entry => entry[0] === site.key)?.[1] : undefined;
+      if (fallback !== targetSnapshot) throw new Error("Executable Document fallback disagrees with the reviewed composition.");
+    }
     for (const parameter of signature.parameters) {
+      if (document?.input?.name === parameter.name) {
+        if (parameter.type !== "str" || fixed.has(parameter.name) || named.has(parameter.name)) {
+          throw new TypeError("Document input requires one exclusive portable source parameter.");
+        }
+        continue;
+      }
       const argument = named.get(parameter.name);
       const value = fixed.has(parameter.name) ? fixed.get(parameter.name) : argument?.length === 3 ? argument[2] : undefined;
       const fixedPresent = fixed.has(parameter.name) || argument?.length === 3;
@@ -131,10 +150,14 @@ export function compileBrowserExecutable(
       }
     }
     signatures.set(site.name, signature);
-    return {...site, signature, anchor, contract, ordinal, binding: sha256_sync(JSON.stringify([anchor, ordinal]))};
+    return {...site, signature, anchor, contract, ordinal, binding: sha256_sync(JSON.stringify([anchor, ordinal])),
+      ...(target === undefined ? {} : {document: {target, ...(source === undefined || document?.input === undefined ? {}
+        : {input: {name: document.input.name, role: source}})}})};
   });
   const graph: BrowserExecutableGraph = {
-    library: options.local, libraries, sites, copies, ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
+    library: options.local, libraries: libraries.map(library => ({
+      ...library, members: [...library.members, ...(returns ?? []).filter(site => site.absent && site.library === library.name).map(site => site.key)],
+    })), sites, copies, ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
   };
   qualifyBrowserExecutableGraph(graph, maintained.program);
   return { maintained: maintained.program, graph, definitions: [...signatures.keys()]

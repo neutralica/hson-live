@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import ts from "typescript";
-import { Hson } from "../dist/index.js";
+import { Hson, hsonTransform } from "../dist/index.js";
+import { packTerm } from "../dist/api/livemap/closed/document-term.js";
 import { build_hosted_executable } from "../scripts/hosted-bootstrap-build.mjs";
 import { withChrome } from "../scripts/pilot/chrome.mjs";
 import { encode_hosted_release, start_node_hosted_release } from "../dist/api/livehost/node/livehost.node-hosted-release.js";
@@ -20,6 +21,7 @@ import { authoredOccurrenceBinding } from "../dist/api/livemap/closed/browser-lo
 import { document_authoring } from "../dist/api/livemap/livemap.document.authoring.js";
 import { validate_part_member } from "../dist/api/livemap/livemap.parts.js";
 
+const term = source => JSON.stringify(packTerm(hsonTransform.fromHson(source).toNode().$_content[0]));
 const digest = source => createHash("sha256").update(source).digest("hex");
 const fixture = new URL("./fixtures/bl08-part-application.mjs", import.meta.url);
 const executable = fileURLToPath(new URL("./fixtures/bl08-part-entry.mts", import.meta.url));
@@ -38,10 +40,10 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
     const engine = internal_livemap_aggregate_authority(locus_map_internal(specimen.locus));
     const interactions = projected_value_from_hson_node(engine.systemRoot(engine.interactionSystem()));
     const specs = interaction_descriptors_from_root(interactions).map(fromEventCarrier);
-    assert.deepEqual(specs.map(spec => spec.key), ["SELECT", "CAPTURE", "PING", "PING", "SELECT", "CAPTURE", "PING", "PING"]);
+    assert.deepEqual(specs.map(spec => spec.key), ["SELECT", "CAPTURE", "PING", "PING", "SELECT", "CAPTURE", "PING", "PING", "PREVIEW"]);
     const composition = document_authoring.compose("page", document_authoring.parse(specimen.page),
       (_, name) => validate_part_member(name, admit_projected_value(specimen[name])),
-      ({library, path}) => library === "progress" ? 0 : specimen.initial[path[0]]);
+      ({library, path}) => library === "progress" ? 0 : library === "draft" ? "seed" : specimen.initial[path[0]]);
     const project = ts.createProgram([executable], {strict: true, target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.NodeNext, skipLibCheck: true, types: []});
     assert.deepEqual(ts.getPreEmitDiagnostics(project), []);
@@ -54,13 +56,15 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
         {id: "left-x", from: "?{answers «leftX»}"}, {id: "right-x", from: "?{answers «rightX»}"},
         {id: "left-first", from: "?{answers «leftFirst»}"}, {id: "left-second", from: "?{answers «leftSecond»}"},
       ]},
-      authoring: {source: '<left "Waiting" right "Waiting" leftX 0 rightX 0 leftFirst 0 leftSecond 0 rightFirst 0 rightSecond 0>', typescript: ts, project, entry: project.getSourceFile(executable),
+      authoring: {source: `<left "Waiting" right "Waiting" leftX 0 rightX 0 leftFirst 0 leftSecond 0 rightFirst 0 document ${JSON.stringify(term(specimen.initial.document))}>`, typescript: ts, project, entry: project.getSourceFile(executable),
         returns: specs.map((spec, index) => ({
-          name: spec.key, binding: authoredOccurrenceBinding(spec), library: "answers", key: ["left", "leftX", "leftFirst", "leftSecond", "right", "rightX", "rightFirst", "rightSecond"][index],
+          name: spec.key, binding: authoredOccurrenceBinding(spec), library: "answers", key: ["left", "leftX", "leftFirst", "leftSecond", "right", "rightX", "rightFirst", "rightSecond", "document"][index],
+          ...(index === 7 ? {absent: true} : {}),
+          ...(spec.key === "PREVIEW" ? {document: {result: "document-result", input: {name: "snapshot", id: "document-input"}}} : {}),
         }))},
     });
     await specimen.application.dispose();
-    assert.equal(JSON.parse(plan).graph.returns.length, 8);
+    assert.equal(JSON.parse(plan).graph.returns.length, 9);
     assert.ok(!plan.includes("Left") && !plan.includes("Right"));
     const execution = {plan: digest(plan), asset: digest(asset)};
     const evidence = JSON.stringify({format: 1, receiver, application, path: "/", document, events: "authorized",
@@ -89,7 +93,7 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       await browser.command("Page.enable");
       await browser.command("Page.navigate", {url});
       await browser.until('globalThis.__p14?.phase === "ready"', "authorized Part delivery");
-      await browser.evaluate('globalThis.buttons = [...document.querySelectorAll("button")]; buttons[0].click(); buttons[1].dispatchEvent(new MouseEvent("click",{clientX:9})); buttons[0].click()');
+      await browser.evaluate('globalThis.buttons = [...document.querySelectorAll("section button")]; buttons[0].click(); buttons[1].dispatchEvent(new MouseEvent("click",{clientX:9})); buttons[0].click()');
       await browser.until('globalThis.jobs?.length === 3', "independent lexical occurrences");
       assert.deepEqual(await browser.evaluate('delivery'), ["select Left 0", "capture 0", "select Right 9", "capture 9", "select Left 0", "capture 0"]);
       assert.equal(await browser.evaluate('document.querySelector("#right-x").textContent'), "9");
@@ -111,7 +115,7 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
         await fresh.command("Page.navigate", {url});
         await fresh.until('globalThis.__p14?.phase === "ready"', "fresh cut after a movement");
         await fresh.evaluate('document.querySelector("button").click()');
-        assert.equal(await fresh.evaluate('__p14.metrics.registeredEvents'), 8);
+        assert.equal(await fresh.evaluate('__p14.metrics.registeredEvents'), 9);
         await fresh.until('globalThis.jobs?.length === 1 && jobs[0].label === "Right"', "fresh moved Event has its original binding");
         await fresh.evaluate('jobs[0].finish("fresh right")');
         await fresh.until('document.querySelector("#right").textContent === "fresh right"', "fresh result uses the original destination");
@@ -119,19 +123,73 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       });
       await browser.evaluate('jobs[2].finish("left result")');
       await browser.until('document.querySelector("#left").textContent === "left result"', "retained Part completes");
-      assert.ok(await browser.evaluate('buttons.every((button, index) => button === document.querySelectorAll("button")[1 - index])'));
+      assert.ok(await browser.evaluate('buttons.every((button, index) => button === document.querySelectorAll("section button")[1 - index])'));
       await browser.evaluate('buttons[0].click()');
       await browser.until('jobs.length === 4', "pending before replacement");
       const replaced = await fetch(url + "/replace", {method: "POST"});
       assert.equal(replaced.status, 200);
       const {rev} = await replaced.json();
       await browser.until(`__p14.realizedRev === ${rev}`, "replacement realized");
-      await browser.evaluate('jobs[3].finish("obsolete"); document.querySelectorAll("button")[1].click()');
+      await browser.evaluate('jobs[3].finish("obsolete"); document.querySelectorAll("section button")[1].click()');
       assert.equal(await browser.evaluate('jobs.length'), 4);
       assert.equal(await browser.evaluate('document.querySelector("#left").textContent'), "Waiting");
-      assert.ok(await browser.evaluate('buttons[0] !== document.querySelectorAll("button")[1] && buttons[1] === document.querySelector("button")'));
+      assert.ok(await browser.evaluate('buttons[0] !== document.querySelectorAll("section button")[1] && buttons[1] === document.querySelector("button")'));
+      const preview = () => browser.evaluate('document.querySelector("#preview").click()');
+      await preview();
+      await browser.until('globalThis.documents?.length === 1', "qualified Document operand");
+      assert.equal(await browser.evaluate('documents[0].snapshot'), term('<p "seed"/>'));
+      const draft = await fetch(url + "/draft", {method: "POST", body: "revised"});
+      assert.equal(draft.status, 200);
+      await browser.until('document.querySelector("#document-input p").textContent === "revised"', "new Document operand");
+      await preview();
+      await browser.until('documents.length === 2', "replacement Document work");
+      assert.equal(await browser.evaluate('documents[1].snapshot'), term('<p "revised"/>'));
+      await browser.evaluate(`documents[0].finish(${JSON.stringify(term('<p "obsolete"/>'))})`);
+      assert.equal(await browser.evaluate('document.querySelector("#document-result").textContent'), "Document waiting");
+      const schemaChecks = await browser.evaluate('__p14.metrics.schemaChecks');
+      await browser.evaluate(`documents[1].finish(${JSON.stringify(term('<article <strong "accepted"/>/>'))})`);
+      await browser.until('document.querySelector("#document-result article strong")?.textContent === "accepted"', "qualified Document result");
+      assert.ok(await browser.evaluate(`__p14.metrics.schemaChecks > ${schemaChecks}`));
+      await browser.evaluate('globalThis.resultPeer = document.querySelector("#document-result article")');
+      const nextDraft = await fetch(url + "/draft", {method: "POST", body: "another"});
+      assert.equal(nextDraft.status, 200);
+      await browser.until('document.querySelector("#document-input p").textContent === "another"', "independent authority update");
+      assert.ok(await browser.evaluate('resultPeer === document.querySelector("#document-result article")'));
+      await preview();
+      await browser.until('documents.length === 3', "next Document attempt");
+      await browser.evaluate(`documents[2].finish(${JSON.stringify(term('<script src="/unsafe"/>'))})`);
+      await browser.until('__p14.errors.length > 0', "inadmissible Document return rejected");
+      assert.equal(await browser.evaluate('document.querySelector("#document-result").textContent'), "accepted");
       await browser.evaluate('buttons[1].click()');
       await browser.until('jobs.length === 5', "pending before disposal");
+      assert.ok(await browser.evaluate('resultPeer === document.querySelector("#document-result article")'));
+      await preview();
+      await browser.until('documents.length === 4', "pending Document work before equal replacement");
+      const replacedDraft = await fetch(url + "/replace-draft", {method: "POST"});
+      assert.equal(replacedDraft.status, 200);
+      const draftRevision = (await replacedDraft.json()).rev;
+      await browser.until(`__p14.realizedRev === ${draftRevision}`, "equal Document input replacement");
+      await browser.evaluate(`documents[3].finish(${JSON.stringify(term('<p "obsolete equal"/>'))})`);
+      assert.equal(await browser.evaluate('document.querySelector("#document-result").textContent'), "Document waiting");
+      await preview();
+      await browser.until('documents.length === 5', "fresh authorized Document input lifetime");
+      assert.equal(await browser.evaluate('documents[4].snapshot'), term('<p "another"/>'));
+      await browser.evaluate(`documents[4].finish(${JSON.stringify(term('<p "fresh result"/>'))})`);
+      await browser.until('document.querySelector("#document-result").textContent === "fresh result"', "a new lifetime can publish");
+      const changedFallback = await fetch(url + "/document-fallback", {method: "POST"});
+      assert.equal(changedFallback.status, 200);
+      await withChrome(async fresh => {
+        await fresh.command("Network.enable");
+        await fresh.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": "writer"}});
+        await fresh.command("Page.enable");
+        await fresh.command("Page.navigate", {url});
+        await fresh.until('globalThis.__p14?.phase === "ready"', "fresh cut after Document fallback changed");
+        assert.equal(await fresh.evaluate('document.querySelector("#document-result").textContent'), "Authority fallback");
+        await fresh.evaluate('document.querySelector("section button").click(); document.querySelector("#preview").click()');
+        await fresh.until('globalThis.jobs?.length === 1 && globalThis.documents?.length === 1', "independent scalar and Document lanes on a fresh cut");
+        await fresh.evaluate(`jobs[0].finish("fresh scalar"); documents[0].finish(${JSON.stringify(term('<p "fresh Document"/>'))})`);
+        await fresh.until('document.querySelector("#right").textContent === "fresh scalar" && document.querySelector("#document-result").textContent === "fresh Document"', "fresh cut keeps both publication rights");
+      });
       await browser.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: false})); jobs[4].finish("obsolete")');
       await browser.until('__p14.phase === "disposed"', "disposed");
       assert.equal(await browser.evaluate('document.querySelector("#left")?.textContent'), "Waiting");

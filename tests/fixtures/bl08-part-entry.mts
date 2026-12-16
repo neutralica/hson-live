@@ -13,3 +13,8 @@ export function CAPTURE(x: number): number {
 
 let count = 0;
 export function PING(): number { return ++count; }
+
+export function PREVIEW(snapshot: string): Promise<string> {
+  const browser = globalThis as typeof globalThis & {documents?: {snapshot: string; finish(value: string): void}[]};
+  return new Promise(resolve => (browser.documents ??= []).push({snapshot, finish: resolve}));
+}

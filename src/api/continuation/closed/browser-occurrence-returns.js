@@ -34,11 +34,25 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
         const site = binding(record);
         if (site === undefined || !Object.hasOwn(site, "signature")) continue;
         if (next.has(site)) throw new Error("Overlapping one-shot Event bindings.");
-        next.set(site, {token: record.token, id: record.spec.id, fingerprint: eventFingerprint(record.spec)});
+        const destination = site.document === undefined ? undefined : owner.destination(site);
+        if (site.document !== undefined && destination === undefined) continue;
+        let snapshot;
+        if (site.document?.input !== undefined) {
+          try { snapshot = owner.snapshot(site); }
+          catch (cause) { owner.report(cause); }
+          if (snapshot === undefined) continue;
+        }
+        next.set(site, {token: record.token, id: record.spec.id, fingerprint: eventFingerprint(record.spec), snapshot, destination});
       }
       const removed = [];
       for (const [site, lane] of lanes) {
-        if (next.get(site)?.token === lane.token && next.get(site)?.fingerprint === lane.fingerprint) continue;
+        const retained = next.get(site);
+        if (retained?.token === lane.token && retained.fingerprint === lane.fingerprint
+          && retained.destination === lane.destination && retained.snapshot?.epoch === lane.snapshot?.epoch) {
+          if (retained.snapshot?.value !== lane.snapshot?.value) retire(lane);
+          lane.snapshot = retained.snapshot;
+          continue;
+        }
         retire(lane);
         lanes.delete(site);
         removed.push(site);
@@ -54,7 +68,8 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
       const value = data === undefined ? undefined : hson_data_value(data);
       const args = [];
       for (const parameter of site.signature.parameters) {
-        const field = value === undefined ? undefined : ordered_projected_value_at(value, [parameter.name]);
+        const field = site.document?.input?.name === parameter.name ? lane.snapshot?.value
+          : value === undefined ? undefined : ordered_projected_value_at(value, [parameter.name]);
         if (field === undefined && parameter.optional) args.push(undefined);
         else if (field === undefined || !is_executable_data(parameter.type, field)) return;
         else args.push(owner.materialize(field));
@@ -63,7 +78,7 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
       const attempt = {};
       lane.attempt = attempt;
       const check = () => {
-        if (lanes.get(site) !== lane || lane.attempt !== attempt || !owner.current(record, subject)) {
+        if (lanes.get(site) !== lane || lane.attempt !== attempt || !owner.current(record)) {
           throw new Error("Obsolete occurrence return.");
         }
       };
@@ -74,7 +89,7 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
           check();
           const result = hson_data_value(admit_data_input(value));
           if (!is_executable_data(site.signature.result, result)) throw new TypeError("Invalid one-shot Event result.");
-          owner.publish(site, result, check, lane);
+          owner.publish(site, result, check, lane, record, subject);
         } catch (cause) { owner.report(cause); }
         finally { if (lane.attempt === attempt) retire(lane); }
       };

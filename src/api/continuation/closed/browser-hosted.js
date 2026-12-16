@@ -233,8 +233,12 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
         holdMask ||= blockedLocal;
         if (steps !== undefined && (projection.length || realizedProjection.length)) {
           // The native predecessor is effective, while wire effects start at authority.
-          const undo = realizedProjection.map(step => ({mapPath: path => step.mapPath(path, true)})).reverse();
-          steps = [...undo, ...steps, ...projection];
+          const retained = (left, right) => left.document !== undefined && right.document !== undefined
+            && left.document.site === right.document.site && left.document.child === right.document.child
+            && left.document.value === right.document.value;
+          const undo = realizedProjection.filter(old => !projection.some(next => retained(old, next)))
+            .map(step => ({mapPath: path => step.mapPath(path, true)})).reverse();
+          steps = [...undo, ...steps, ...projection.filter(next => !realizedProjection.some(old => retained(old, next)))];
         }
 /* browser-local:end */        native.install(state, steps, fence, failedNative, staticReuse, () => events.reconcile(state.events, fence)/* browser-local:start */, holdMask/* browser-local:end */);
         fence();

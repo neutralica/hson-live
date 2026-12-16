@@ -18,11 +18,16 @@ export const panel = {document: Hson.document`<section hson:part
   <output id="left-second" "?{answers «leftSecond»}"/>
   <span id="progress" "?{progress}"/>
 />`};
-export const page = Hson.document`<html <head <title "Part results"/>/> <body <hson-part at=ui/panel/>/>/>`;
-export const initial = {left: "Waiting", right: "Waiting", leftX: 0, rightX: 0, leftFirst: 0, leftSecond: 0, rightFirst: 0, rightSecond: 0};
+export const preview = Hson.part`<aside hson:part
+  <button id="preview" event:preview={<hson:event on:click {local:PREVIEW}>} "Preview"/>
+  <div id="document-input" <p "seed"/>/>
+  <div id="document-result" <p "Document waiting"/>/>
+/>`;
+export const page = Hson.document`<html <head <title "Part results"/>/> <body <hson-part at=ui/panel/> <hson-part at=ui/preview/>/>/>`;
+export const initial = {left: "Waiting", right: "Waiting", leftX: 0, rightX: 0, leftFirst: 0, leftSecond: 0, rightFirst: 0, rightSecond: 0, document: '<p "Document waiting"/>'};
 export const locus = hsonLiveMap.locus.create({
   page: {document: page, access: "shared"},
-  ui: {parts: {panel, pick}},
+  ui: {parts: {panel, pick, preview}},
   answers: {json: initial},
   progress: {json: 0},
 }, {authorizeProjection({requested, connection, standingExecutable}) {
@@ -47,6 +52,24 @@ application.POST("/replace", async () => {
     doc.at([1, 0, 1]).delete();
     parent.insert(1, hsonTransform.fromHson('<button "Left"/>').toNode().$_content[0]);
   });
+  return Response.json({rev: locus.rev});
+});
+application.POST("/draft", async request => {
+  const value = await request.text();
+  await locus.stage(writer => writer.doc.must("page").at([1, 1, 1, 0, 0]).asText().replace(value));
+  return Response.json({rev: locus.rev});
+});
+application.POST("/replace-draft", async () => {
+  await locus.stage(writer => {
+    const doc = writer.doc.must("page");
+    const slot = doc.at([1, 1, 1]).asElement();
+    doc.at([1, 1, 1, 0]).delete();
+    slot.insert(0, hsonTransform.fromHson('<p "another"/>').toNode().$_content[0]);
+  });
+  return Response.json({rev: locus.rev});
+});
+application.POST("/document-fallback", async () => {
+  await locus.stage(writer => writer.doc.must("page").at([1, 1, 2, 0, 0]).asText().replace("Authority fallback"));
   return Response.json({rev: locus.rev});
 });
 export const security = {
