@@ -6,7 +6,7 @@ import { is_ordered_projected_object, type OrderedProjectedValue } from "../../c
 import { is_bare_part_selector, type HsonGrammarCheckpoint } from "../../api/transform/parsers/tokenize-hson.js";
 import { decode_hson_content_string } from "../../core/hson-content-string.js";
 import { split_attrs_meta } from "../../api/transform/utils/hson-utils/split-attrs-meta.js";
-import { PART_DECLARATION, PART_OPTIONAL, PART_QUALIFIERS, is_part_data_qualifier, is_part_scalar_qualifier, has_part_reference, is_part_iterator_attribute, is_part_parameter_name, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_placeholder_placement_issue, scan_part_reference } from "../part-placeholder.js";
+import { PART_DECLARATION, PART_OPTIONAL, PART_QUALIFIERS, is_part_data_qualifier, is_part_scalar_qualifier, has_part_reference, is_part_iterator_attribute, is_part_parameter_name, is_part_receiving_attribute, part_argument_name, inferred_part_argument_name, part_placeholder_matches, part_placeholder_placement_issue, scan_part_reference } from "../part-placeholder.js";
 import { part_serialized_argument, part_source_bindings_at, type PartSourceFacts, type PartDocumentSource, type PartLocalSource } from "../hson-schema/part-source.js";
 import { OBJECT_VALUE, project_ordered_data, schema_object_member, type SchemaDataPath } from "../hson-schema/data-projection.js";
 import type { PartDataSchemaEvidence } from "../hson-schema/part-source.js";
@@ -180,7 +180,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
     }
     if (!selectingLibrary && !selectingMember && checkpoint.kind !== "header") return [];
     if (!selectingLibrary && libraryName === undefined || checkpoint.kind === "header" && memberName === undefined) return optionalCandidate;
-    const existing = new Set(element.attributes.filter(attr => attr.start.index < checkpoint.range.start || attr.start.index >= checkpoint.range.end).map(attr => part_argument_name(attr.name)?.name ?? attr.name));
+    const existing = new Set(element.attributes.filter(attr => attr.start.index < checkpoint.range.start || attr.start.index >= checkpoint.range.end).map(attr => part_argument_name(attr.name)?.name ?? inferred_part_argument_name(attr.name) ?? attr.name));
     document.receivers.forEach((receiver, index) => {
       const batch = facts.batches.find(batch => batch.call === receiver.batch);
       if (batch === undefined || !batch.eligible) return;

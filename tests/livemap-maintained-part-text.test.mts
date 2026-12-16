@@ -219,3 +219,42 @@ test("maintained Part source cannot enter a shared Library", async () => {
     await assert.rejects(locus.admit({ maintained: { parts: maintained, access: "shared" } }), /requires a private collection/);
   } finally { locus.dispose(); }
 });
+
+test("inferred maintained sends use the selected Part interface and retain atomicity", () => {
+  const map = hsonLiveMap.create({
+    state: { json: { summary: { title: "first" }, status: false } },
+    components: { parts: {
+      host: { document: Hson.document`<main hson:part <hson-part at=heading :info=?{state «summary»} :flag=?{state «status»}/>/>` },
+      heading: { document: Hson.document`<h1 hson:part obj:details=%{info} "^{details.title} %{flag}"/>` },
+    } },
+    page: { document: Hson.document`<hson-part at=components/host/>` },
+  });
+  const page = map.doc.must("page"), state = map.data.must("state");
+  assert.match(page.hson(), /first false/);
+  map.batch(writer => {
+    writer.data.must("state").at(["summary", "title"]).set("updated");
+    writer.data.must("state").at(["status"]).set(0);
+  });
+  assert.match(page.hson(), /updated 0/);
+  assert.throws(() => state.at(["summary"]).replace("updated"), /does not satisfy obj/);
+  assert.throws(() => state.at(["status"]).replace([]), /does not satisfy scalar/);
+  assert.equal(map.rev, 1);
+  assert.match(page.hson(), /updated 0/);
+});
+
+test("inferred maintained sends refuse unknown, duplicate, Document and dynamically selected receivers", () => {
+  const create = (document: ReturnType<typeof Hson.document>) => hsonLiveMap.create({
+    state: { json: { title: "first", target: "heading" } },
+    components: { parts: {
+      heading: { document: Hson.document`<h1 hson:part str:title=%{title} "^{title}"/>` },
+      draft: { document: Hson.document`<main hson:part doc:body=%{title} <hson-part ^{body}/>/>` },
+      host: { document: Hson.document`<main hson:part str:target=?{state «target»} <hson-part at=^{target} :title=?{state «title»}/>/>` },
+    } },
+    page: { document },
+  });
+  assert.throws(() => create(Hson.document`<hson-part at=components/heading :unknown=?{state «title»}/>`), /unexpected Data input unknown/);
+  assert.throws(() => create(Hson.document`<hson-part at=components/heading :title=?{state «title»} :title:str="extra"/>`), /Conflicting Part parameter/);
+  assert.throws(() => create(Hson.document`<hson-part at=components/draft :title=?{state «title»}/>`), /cannot initialize a Document argument/);
+  assert.throws(() => create(Hson.document`<hson-part at=components/host/>`), /requires statically selected Part coordinates/);
+  assert.throws(() => create(Hson.document`<hson-part at=components/heading :title="?{state «title»}"/>`), /requires a whole maintained Data reference/);
+});

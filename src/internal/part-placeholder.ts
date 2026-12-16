@@ -82,6 +82,12 @@ export function part_argument_name(raw: string): Readonly<{ name: string; kind: 
   return kind === undefined ? undefined : { name, kind };
 }
 
+/** A receiver can supply the qualifier for a whole maintained operand. */
+export function inferred_part_argument_name(raw: string): string | undefined {
+  const name = raw.startsWith(":") ? raw.slice(1) : "";
+  return is_part_parameter_name(name) ? name : undefined;
+}
+
 export function part_argument_issue(raw: string): string {
   const direction = part_direction_issue("hson-part", raw);
   if (direction !== undefined) return direction;
@@ -314,7 +320,7 @@ export function part_reference_checkpoint(value: string, cursor: number): Readon
 }
 
 export function is_part_maintained_operand(tag: string, name: string): boolean {
-  return tag.toLowerCase() === "hson-part" && part_argument_name(name) !== undefined || is_part_receiving_attribute(tag, name);
+  return tag.toLowerCase() === "hson-part" && (part_argument_name(name) !== undefined || inferred_part_argument_name(name) !== undefined) || is_part_receiving_attribute(tag, name);
 }
 
 /** contentTags are the owners of enclosing content, excluding an attribute's own element. */

@@ -16,7 +16,7 @@ import { part_source_coordinates, part_iterator_source_origin, part_data_argumen
 import { OBJECT_VALUE, inspect_schema_data, project_ordered_data } from "./data-projection.js";
 import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
-import { is_part_argument_attribute, is_part_data_qualifier, is_part_scalar_qualifier, part_argument_name, part_argument_matches_receiver, part_argument_issue, part_direction_issue, whole_part_reference } from "../part-placeholder.js";
+import { inferred_part_argument_name, is_part_argument_attribute, is_part_data_qualifier, is_part_scalar_qualifier, part_argument_name, part_argument_matches_receiver, part_argument_issue, part_direction_issue, whole_part_reference } from "../part-placeholder.js";
 import { qualify_hson_document_root } from "../../api/document/hson-document.js";
 import { parse_authored_document_library } from "../../api/livemap/livemap.document.quad-authoring.js";
 import { is_ordinary_element_node } from "../../core/node-guards.js";
@@ -384,12 +384,21 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       const supplied = new Set<string>();
       for (const attribute of connector.attributes.filter(attribute => is_part_argument_attribute(attribute.name))) {
         const argument = part_argument_name(attribute.name);
-        if (argument === undefined) {
+        const name = argument?.name ?? inferred_part_argument_name(attribute.name);
+        if (name === undefined) {
           report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", part_argument_issue(attribute.name));
           continue;
         }
-        if (supplied.has(argument.name)) report(attribute.nameLocation, "HSON_PART_ARGUMENT_CONFLICT", `Conflicting Part argument ${JSON.stringify(argument.name)}.`);
-        supplied.add(argument.name);
+        if (supplied.has(name)) report(attribute.nameLocation, "HSON_PART_ARGUMENT_CONFLICT", `Conflicting Part argument ${JSON.stringify(name)}.`);
+        supplied.add(name);
+        if (argument === undefined) {
+          if (attribute.maintainedReference === undefined) {
+            report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", "An inferred Part send requires a whole maintained Data reference.");
+          } else if (connector.attributes.some(candidate => candidate.referencedValue !== undefined)) {
+            report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", "An inferred Part send requires statically selected Part coordinates.");
+          }
+          continue;
+        }
         if (attribute.scalarIssue !== undefined && !isDefinition) {
           report(attribute.valueLocation ?? attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", attribute.scalarIssue);
         }
@@ -440,9 +449,13 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       const memberLocation = at?.valueLocation;
       const { library: libraryName, member: memberName } = coordinates;
       const arguments_ = connector.attributes.filter(attribute => is_part_argument_attribute(attribute.name));
-      // Argument names and representation prefixes are known independently of values.
-      if (arguments_.some(attribute => part_argument_name(attribute.name) === undefined
-        || attribute.value === undefined && !attribute.dynamicValue)) continue;
+      const suppliedArguments = arguments_.flatMap(attribute => {
+        const explicit = part_argument_name(attribute.name);
+        const name = explicit?.name ?? inferred_part_argument_name(attribute.name);
+        return name === undefined || attribute.value === undefined && !attribute.dynamicValue
+          ? [] : [{ name, kind: explicit?.kind, attribute }];
+      });
+      if (suppliedArguments.length !== arguments_.length) continue;
       const libraries = batch.libraries.filter(library => library.name === libraryName);
       if (libraries.length === 0 || libraries.length === 1 && libraries[0]!.family !== "parts") {
         if (inventoryCertain) report(libraryLocation, "HSON_PART_LIBRARY_UNKNOWN", `Unknown Parts Library ${JSON.stringify(libraryName)}.`);
@@ -461,7 +474,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       const definition = member?.contractSource;
       const contract = definition?.signature;
       if (member === undefined || definition === undefined || contract === undefined) continue;
-      const supplied = new Set(arguments_.map(attribute => part_argument_name(attribute.name)!.name));
+      const supplied = new Set(suppliedArguments.map(argument => argument.name));
       const contractLocation = (name: string) => definition.bindingSources?.declarations.find(binding => binding.incoming === name)?.location
         ?? definition.bindingSources?.references.find(use => use.reference.namespace === "incoming" && use.reference.name === name)?.root
         ?? member.declaration;
@@ -469,17 +482,23 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         report(connector.location.precision === "exact" ? connector.location : at?.nameLocation ?? lib?.nameLocation,
           "HSON_PART_ARGUMENT_MISSING", `Missing Part parameter ${JSON.stringify(name)} for ${JSON.stringify(`${libraryName}/${memberName}`)}.`, contractLocation(name));
       }
-      for (const attribute of arguments_) {
-        const argument = part_argument_name(attribute.name)!;
-        const kind = contract.parameters.get(argument.name);
+      for (const { name, kind: explicit, attribute } of suppliedArguments) {
+        const kind = contract.parameters.get(name);
         if (kind === undefined) {
           // An opaque attachment can add a scalar read. Structured inputs
           // still need a receiving declaration in the known Part body.
-          if (!part_argument_matches_receiver(argument.kind, "scalar") || definition.parameterCompleteness === "complete") {
+          if ((explicit !== undefined && !part_argument_matches_receiver(explicit, "scalar")) || definition.parameterCompleteness === "complete") {
             report(attribute.nameLocation, "HSON_PART_ARGUMENT_UNKNOWN", `Unknown Part parameter ${JSON.stringify(attribute.name)} for ${JSON.stringify(`${libraryName}/${memberName}`)}.`, member.declaration);
           }
-        } else if (!part_argument_matches_receiver(argument.kind, kind)) {
-          report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", `Part parameter ${JSON.stringify(argument.name)} requires ${kind} in the receiving interface of ${JSON.stringify(`${libraryName}/${memberName}`)}; supplied ${argument.kind}.`, contractLocation(argument.name));
+        } else if (explicit !== undefined && !part_argument_matches_receiver(explicit, kind)) {
+          report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", `Part parameter ${JSON.stringify(name)} requires ${kind} in the receiving interface of ${JSON.stringify(`${libraryName}/${memberName}`)}; supplied ${explicit}.`, contractLocation(name));
+        } else if (explicit === undefined && attribute.maintainedReference !== undefined) {
+          const value = readInitial?.(attribute.maintainedReference);
+          if (kind === "doc" || value !== undefined && (is_part_scalar_qualifier(kind) && !is_part_scalar_value(kind, value)
+            || is_part_data_qualifier(kind) && !part_data_shape_matches(kind, value)
+            || kind === "scalar" && typeof value === "object" && value !== null)) {
+            report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", `Maintained Part argument ${JSON.stringify(name)} requires ${kind}.`, contractLocation(name));
+          }
         }
       }
     }

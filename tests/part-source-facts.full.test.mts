@@ -1053,4 +1053,21 @@ check('C2a advisory, unknown, mismatched and unsupported authoring never acquire
   assert.deepEqual(prototype.facts.writes, [], 'a prototype setter does not supply an own receiving argument');
 });
 
+check("inferred maintained Part sends are diagnosed against a proven receiving interface", () => {
+  const source = (operand: string) => [
+    'import { Hson, hsonLiveMap } from "hson-live";',
+    'const heading = Hson.document`<h1 hson:part str:title=%{title} "^{title}"/>`;',
+    'const page = Hson.document`<hson-part at=components/heading ' + operand + '/>`;',
+    'const map = hsonLiveMap.create({page:{document:page}, components:{parts:{heading:{document:heading}}}, draft:{json:{text:"title", count:42}}});',
+  ].join("\n");
+  for (const [index, operand, expected] of [
+    [0, ':title=?{draft «text»}', []],
+    [1, ':title=?{draft «count»}', ["HSON_PART_ARGUMENT_INVALID"]],
+    [2, ':title="?{draft «text»}"', ["HSON_PART_ARGUMENT_INVALID"]],
+  ] as const) {
+    const test = evidenceProject('inferred-maintained-' + index, { 'index.ts': source(operand) });
+    assert.deepEqual(static_part_reference_diagnostics(test.facts, ts, test.program.getTypeChecker()).map(diagnostic => diagnostic.code), expected);
+  }
+});
+
 events.terminal("pass");

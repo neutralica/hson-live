@@ -19,14 +19,14 @@ function sample(name: string, members: string, kind?: Kind, options: Options = {
 }
 
 export const part_write_target_cases: readonly WriteCase[] = [
-  ...['"1"', '1'].flatMap(key => [
+  ...['"peer-one"', 'peer_two'].flatMap(key => [
     sample('leading-' + key, key + ':' + peer + ',p:' + str, "str", { completeCollection: true }),
     sample('trailing-' + key, 'p:' + str + ',' + key + ':' + peer, "str", { completeCollection: true }),
     sample('aliased-' + key, 'a:' + peer + ',' + key + ':' + peer + ',p:' + str, "str", { alias: true, completeCollection: true }),
     ...['E', 'E as typeof E'].map(event => sample('marker-' + key + '-' + event,
       'p:' + documentRecord("str", " event:go", ',events:{go:' + event + '}') + ',' + key + ':' + peer,
       "str", { prefix: 'const E="<hson:event on:click {local:go}>";\n', completeCollection: event === "E",
-        attachedEvent: key === '"1"' && event === "E" })),
+        attachedEvent: event === "E" })),
   ]),
   sample("direct-string", 'p:' + str, "str", { completeCollection: true }),
   sample("direct-number", 'p:' + num, "num", { completeCollection: true }),
@@ -65,7 +65,7 @@ export const part_write_target_cases: readonly WriteCase[] = [
   sample("exported-coordinate", "", undefined, { prefix: 'export const parts={p:' + str + '};', libraries: '{g:{parts}}' }),
   sample("conditional-document-alias", 'p:R', "str",
     { prefix: 'const R={document:true ? \'<p hson:part str:label=%{needed} "^{label}"/>\' : opaque} as const;' }),
-  sample("duplicate-peer", '1:opaque,p:' + str + ',["1"]:opaque', "str"),
+  sample("duplicate-peer", 'peer:opaque,p:' + str + ',["peer"]:opaque', "str"),
   sample("same-observation", 'p:flag ? R : R', undefined, { prefix: 'const R=' + num + ' as const;' }),
   sample("invalid-style", 'p:true ? ' + documentRecord("str", "", ',css:5') + ' : ' + num),
   sample("invalid-style-alias", 'p:true ? ' + documentRecord("str", "", ',css:bad') + ' : ' + num,

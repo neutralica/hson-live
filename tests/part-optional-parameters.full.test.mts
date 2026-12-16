@@ -156,10 +156,11 @@ async function checkAcceptance() {
 
   check("typed scalar literals preserve exact strings and finite JSON numbers across authored transport", () => {
     const map = fixture('<p hson:part str:label=%{label} num:n=%{value} title=^{label} "^{n}"/>');
-    for (const [lexeme, display] of [['-0', '-0'], ['1.25', '1.25'], ['-4.5E+2', '-450'], ['2e-3', '0.002']]) {
-      map.admit({ [lexeme!]: { document: `<hson-part at=components/x :label:str="A &amp; B" :value:num="${lexeme}"/>` } });
-      assert.equal(map.doc.must(lexeme!).document.attrs.get({ kind: 'path', path: [0,0,1,0,0] }, 'title'), 'A &amp; B');
-      assert.match(map.doc.must(lexeme!).render(), new RegExp('>' + display + '</p>'));
+    for (const [index, [lexeme, display]] of [['-0', '-0'], ['1.25', '1.25'], ['-4.5E+2', '-450'], ['2e-3', '0.002']].entries()) {
+      const library = 'number' + index;
+      map.admit({ [library]: { document: `<hson-part at=components/x :label:str="A &amp; B" :value:num="${lexeme}"/>` } });
+      assert.equal(map.doc.must(library).document.attrs.get({ kind: 'path', path: [0,0,1,0,0] }, 'title'), 'A &amp; B');
+      assert.match(map.doc.must(library).render(), new RegExp('>' + display + '</p>'));
     }
     const write = map.parts.components.x.write;
     assert.match(write({ label: 'a', value: -0 }), /:value:num="-0"/);

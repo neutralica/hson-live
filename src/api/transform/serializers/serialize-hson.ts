@@ -1,5 +1,5 @@
 import { PART_DECLARATION, is_part_receiving_attribute } from "../../../internal/part-placeholder.js";
-import { is_part_data_qualifier, is_part_scalar_qualifier, part_argument_name } from "../../../internal/part-placeholder.js";
+import { inferred_part_argument_name, is_part_data_qualifier, is_part_scalar_qualifier, part_argument_name } from "../../../internal/part-placeholder.js";
 import { part_bare_operand, part_literal_sigils } from "../../../internal/part-scalar-source.js";
 import { event_attachment_position, is_event_attachment_attribute } from "../../../core/authored-event-names.js";
 import { serialize_hson_content_string } from "../../../core/hson-content-string.js";
@@ -179,7 +179,7 @@ function emitAttrsAndMeta(
   const local = (key: string): boolean => partRoot && is_part_receiving_attribute(node.$_tag, key);
   const declarative = ([key]: readonly [string, unknown]): boolean =>
     event_attachment_position(node, key) !== undefined || local(key)
-    || authored && connector && part_argument_name(key) !== undefined;
+    || authored && connector && (part_argument_name(key) !== undefined || inferred_part_argument_name(key) !== undefined);
   const ordinary = entries.filter(entry => !declarative(entry));
   const ordered = [
     ...ordinary.filter(entry => !isFlag(entry)).sort(compareKeys),

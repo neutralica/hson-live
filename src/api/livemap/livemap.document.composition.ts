@@ -16,7 +16,7 @@ import { fail_part_event_reference, part_event_attachment, type PartEvent, type 
 import { analyze_part_definition, transform_part_parameter_strings, type PartDefinitionAnalysis } from "../../internal/part-definition.js";
 import { part_contract_error } from "../../internal/part-contract.js";
 import { qualify_hson_document_root } from "../document/hson-document.js";
-import { PART_DECLARATION, PART_OPTIONAL, is_part_iterator_attribute, part_reference_text, part_structural_reference, type PartArgumentKind, is_part_argument_attribute, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, part_argument_name, part_argument_matches_receiver, part_argument_issue, type PartScalarQualifier, part_placeholder_matches, part_scoped_text_references, whole_part_reference, type PartReference } from "../../internal/part-placeholder.js";
+import { PART_DECLARATION, PART_OPTIONAL, is_part_iterator_attribute, part_reference_text, part_structural_reference, type PartArgumentKind, is_part_argument_attribute, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, inferred_part_argument_name, part_argument_name, part_argument_matches_receiver, part_argument_issue, type PartScalarQualifier, part_placeholder_matches, part_scoped_text_references, whole_part_reference, type PartReference } from "../../internal/part-placeholder.js";
 import { ELEM_TAG, ROOT_TAG, STR_TAG } from "../../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { decode_public_attrs, is_public_attr_name } from "../../core/public-attrs.js";
@@ -399,12 +399,20 @@ export function expand_document_composition(
     if (result === undefined) { result = analyze_part_definition(definition.root, undefined, definition.events); analyses.set(definition.root, result); }
     return result;
   };
+  const connectorArgument = (raw: string, parameters: ReadonlyMap<string, PartArgumentKind>, selected: string) => {
+    const explicit = part_argument_name(raw);
+    if (explicit !== undefined) return explicit;
+    const name = inferred_part_argument_name(raw);
+    if (name === undefined) throw new TypeError(part_argument_issue(raw));
+    const kind = parameters.get(name);
+    if (kind === undefined) throw part_contract_error(selected, parameters, "unexpected", name, "data");
+    if (kind === "doc") throw new TypeError("A maintained Data value cannot initialize a Document argument.");
+    return { name, kind };
+  };
   const validateArguments = (definition: DocumentCompositionSource, supplied: readonly string[], selected: string): void => {
     const parameters = analysis(definition).parameters;
     for (const raw of supplied) {
-      const argument = part_argument_name(raw);
-      if (argument === undefined) throw new TypeError(part_argument_issue(raw));
-      const { name, kind } = argument;
+      const { name, kind } = connectorArgument(raw, parameters, selected);
       if (!parameters.has(name)) throw part_contract_error(selected, parameters, "unexpected", name, kind);
       if (!part_argument_matches_receiver(kind, parameters.get(name)!)) throw part_contract_error(selected, parameters, "representation", name, kind);
     }
@@ -413,14 +421,21 @@ export function expand_document_composition(
     if (part_structural_reference(node) !== undefined) return;
     if (node.$_content.length) throw new TypeError("hson-part connectors must be empty; inputs are named argument attributes.");
     const attrs = node.$_attrs ?? {};
-    const supplied = new Map<string, PartArgumentKind>();
+    const supplied = new Set<string>();
     for (const [raw, value] of Object.entries(attrs)) {
       if (!is_part_argument_attribute(raw)) continue;
       const argument = part_argument_name(raw);
-      if (argument === undefined) throw new TypeError(part_argument_issue(raw));
-      if (supplied.has(argument.name)) throw new TypeError(`Conflicting Part parameter ${JSON.stringify(argument.name)}.`);
-      supplied.set(argument.name, argument.kind);
-      if (maintained_argument(attrs, raw, value) !== undefined) {
+      const name = argument?.name ?? inferred_part_argument_name(raw);
+      if (name === undefined) throw new TypeError(part_argument_issue(raw));
+      if (supplied.has(name)) throw new TypeError(`Conflicting Part parameter ${JSON.stringify(name)}.`);
+      supplied.add(name);
+      const maintained = maintained_argument(attrs, raw, value);
+      if (argument === undefined) {
+        if (maintained === undefined) throw new TypeError("An inferred Part send requires a whole maintained Data reference.");
+        require_static_inferred_selection(attrs);
+        continue;
+      }
+      if (maintained !== undefined) {
         if (argument.kind === "doc") throw new TypeError("A maintained Data value cannot initialize a Document argument.");
         continue;
       }
@@ -777,12 +792,19 @@ export function expand_document_composition(
         if (read !== undefined && enclosing !== undefined) enclosing.changedStructure = true;
       };
       const context = `${JSON.stringify(`${configuration?.use?.lib ?? lib}/${configuration?.use?.at ?? member}`)} at ${JSON.stringify([...frame.outputPath, frame.output.length])}`;
+      let inferredParameters: ReadonlyMap<string, PartArgumentKind> | undefined;
       for (const raw of parameterNames) {
-        const argument = part_argument_name(raw);
         const value: unknown = Object.getOwnPropertyDescriptor(attrs, raw)?.value;
-        if (argument === undefined) throw new TypeError(part_argument_issue(raw));
-        if (parameters.has(argument.name)) throw new TypeError(`Conflicting Part parameter ${JSON.stringify(argument.name)} in ${context}.`);
         const authored = maintained_argument(attrs, raw, value);
+        let argument = part_argument_name(raw);
+        if (argument === undefined) {
+          if (inferred_part_argument_name(raw) === undefined) throw new TypeError(part_argument_issue(raw));
+          if (authored === undefined) throw new TypeError("An inferred Part send requires a whole maintained Data reference.");
+          require_static_inferred_selection(attrs, configuration?.use !== undefined);
+          inferredParameters ??= analysis(part(lib, member)).parameters;
+          argument = connectorArgument(raw, inferredParameters, `${lib}/${member}`);
+        }
+        if (parameters.has(argument.name)) throw new TypeError(`Conflicting Part parameter ${JSON.stringify(argument.name)} in ${context}.`);
         const inherited = frame.occurrence.parameters?.argumentReads.get(item)?.get(raw);
         if (authored !== undefined) {
           if (argument.kind === "doc") throw new TypeError("A maintained Data value cannot initialize a Document argument.");
@@ -1138,6 +1160,12 @@ export function expand_document_composition(
 
 function parameter_scalar(value: unknown): value is Primitive {
   return value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value);
+}
+
+function require_static_inferred_selection(attrs: Record<string, unknown>, overridden = false): void {
+  if (overridden || [attrs.lib, attrs.at].some(value => typeof value === "string" && (part_placeholder_matches(value)?.length ?? 0) > 0)) {
+    throw new TypeError("An inferred Part send requires statically selected Part coordinates.");
+  }
 }
 
 function maintained_argument(attrs: object, name: string, value: unknown): AuthoredReference | undefined {
