@@ -133,7 +133,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     subscription?.cancel();
     subscription = undefined;
   }
-  function release(phase, retry = true/* browser-local:start */, authority, inverse/* browser-local:end */) {
+  function release(phase, retry = true/* browser-local:start */, authority, restore/* browser-local:end */) {
     let failed = false;
     const attempt = operation => {
       try { operation(); } catch (cause) { failed = true; report(cause); }
@@ -142,7 +142,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
       // Terminal disposal leaves only independently admitted authority at
       // this mount. No visitor result or Event listener participates.
       attempt(() => {
-        native.install(authority, inverse, () => check(disposed, "Obsolete disposal"), failedNative);
+        native.install(authority, restore, () => check(disposed, "Obsolete disposal"), failedNative);
         native.reveal(visibility.reveal, () => check(disposed, "Obsolete disposal"));
       });
       if (failed) phase = "withdrawn";
@@ -168,8 +168,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 /* browser-local:start */    const authority = local?.retainsDerivedDisplay ? owner?.read() : undefined;
     const previousVisitor = realizedProjection.find(step => step.visitor)?.visitor;
     const inverse = authority === undefined || authority !== realizedAuthority || failedNative ? undefined
-      : previousVisitor ? visitorNativeSteps(previousVisitor, [], [])
-        : realizedProjection.map(step => ({mapPath: path => step.mapPath(path, true)})).reverse();
+      : realizedProjection.filter(step => step.visitor === undefined).map(step => ({mapPath: path => step.mapPath(path, true)})).reverse();
+    const restore = previousVisitor && inverse ? visitorNativeSteps(previousVisitor, [], inverse) : inverse;
     local?.release();
     local = undefined;
     localReady = sessionReady = false;
@@ -182,8 +182,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     clearInterval(timer);
     cleanup(() => window.removeEventListener("pagehide", hide));
     cleanup(() => window.removeEventListener("pageshow", show));
-    if (installing) deferredRelease = () => release(phase, true/* browser-local:start */, authority, inverse/* browser-local:end */);
-    else release(phase, true/* browser-local:start */, authority, inverse/* browser-local:end */);
+    if (installing) deferredRelease = () => release(phase, true/* browser-local:start */, authority, restore/* browser-local:end */);
+    else release(phase, true/* browser-local:start */, authority, restore/* browser-local:end */);
     if (attached) {
       try { void endpoint.session.goodbye().catch(() => {}).finally(disposeTransport); }
       catch (cause) { report(cause); disposeTransport(); }
@@ -251,16 +251,21 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
         holdMask ||= blockedLocal;
         const formerVisitor = realizedProjection.find(step => step.visitor)?.visitor;
         const nextVisitor = projection.find(step => step.visitor)?.visitor;
-        if (steps !== undefined && (formerVisitor !== undefined || nextVisitor !== undefined)) {
-          steps = visitorNativeSteps(formerVisitor ?? [], nextVisitor ?? [], steps);
-        } else if (steps !== undefined && (projection.length || realizedProjection.length)) {
-          // The native predecessor is effective, while wire effects start at authority.
+        if (steps !== undefined && (projection.length || realizedProjection.length)) {
+          // Native paths in visitor rows follow their own admitted occurrence. Other
+          // paths unwind the former local Document operations and then follow the wire.
+          const formerDocument = realizedProjection.filter(step => step.visitor === undefined);
+          const nextDocument = projection.filter(step => step.visitor === undefined);
           const retained = (left, right) => left.document !== undefined && right.document !== undefined
             && left.document.site === right.document.site && left.document.child === right.document.child
             && left.document.value === right.document.value;
-          const undo = realizedProjection.filter(old => !projection.some(next => retained(old, next)))
+          const undo = formerDocument.filter(old => !nextDocument.some(next => retained(old, next)))
             .map(step => ({mapPath: path => step.mapPath(path, true)})).reverse();
-          steps = [...undo, ...steps, ...projection.filter(next => !realizedProjection.some(old => retained(old, next)))];
+          const forward = nextDocument.filter(next => !formerDocument.some(old => retained(old, next)));
+          steps = [...undo, ...steps, ...forward];
+          if (formerVisitor !== undefined || nextVisitor !== undefined) {
+            steps = visitorNativeSteps(formerVisitor ?? [], nextVisitor ?? [], steps);
+          }
         }
 /* browser-local:end */        native.install(state, steps, fence, failedNative, staticReuse, () => events.reconcile(state.events, fence)/* browser-local:start */, holdMask/* browser-local:end */);
         fence();

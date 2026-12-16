@@ -1,3 +1,4 @@
+import {packTerm} from "../dist/api/livemap/closed/document-term.js";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
@@ -5,7 +6,7 @@ import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {test} from "node:test";
 import ts from "typescript";
-import {Hson} from "hson-live";
+import {Hson, hsonTransform} from "hson-live";
 import {build_hosted_executable} from "../scripts/hosted-bootstrap-build.mjs";
 import {withChrome} from "../scripts/pilot/chrome.mjs";
 import {encode_hosted_release, start_node_hosted_release} from "../dist/api/livehost/node/livehost.node-hosted-release.js";
@@ -14,7 +15,7 @@ import {admit_projected_value} from "../dist/core/projected-value-admission.js";
 import {document_authoring} from "../dist/api/livemap/livemap.document.authoring.js";
 import {validate_part_member} from "../dist/api/livemap/livemap.parts.js";
 import {composed_interaction_value} from "../dist/api/interactions/interactions.descriptor.js";
-import {browserLocalBinding} from "../dist/api/livemap/closed/browser-local-binding.js";
+import {authoredOccurrenceBinding, browserLocalBinding} from "../dist/api/livemap/closed/browser-local-binding.js";
 import {fromEventCarrier} from "../dist/api/livemap/closed/events-core.js";
 
 const fixture = new URL("./fixtures/bl-visitor-region-application.mjs", import.meta.url);
@@ -33,9 +34,12 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       () => document_authoring.parse(key === "primary" ? Hson.document`<hson-part at=ui/primary/>`
         : Hson.document`<hson-part at=ui/secondary/>`), document_authoring.options(undefined), readPart, "content",
       () => "Example title");
-    const child = document_authoring.expand("subcatalog", () => document_authoring.parse(Hson.document`<hson-part at=ui/child/>`),
+    const child = document_authoring.expand("subcatalog", () => document_authoring.parse(Hson.document`<hson-part at=ui/child :origin:str="nested Part"/>`),
       document_authoring.options(undefined), readPart, "content", () => "Example child");
     const childRegion = {id: "kids", from: "?{item «children»}", key: ["id"], branches: {child}};
+    const preview = composition.interactions.find(site => site.key === "PREVIEW");
+    const previewBinding = authoredOccurrenceBinding(fromEventCarrier(composed_interaction_value("page", preview)));
+    const term = source => JSON.stringify(packTerm(hsonTransform.fromHson(source).toNode().$_content[0]));
     const edit = browserLocalBinding(fromEventCarrier(composed_interaction_value("page", composition.interactions[0], "edit")));
     const project = ts.createProgram([entry], {strict: true, target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.NodeNext, skipLibCheck: true, types: []});
@@ -46,7 +50,8 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       bindings: {local: "visitor", queries: {}, projectedText: {draft: {id: "seed", member: "text"}}, uses: []},
       authoring: {
         hostedOutcomes: ["SUBMIT"],
-        source: "<items ?{local:ROWS(?{draft «text»}) OR []}>",
+        source: `<items ?{local:ROWS(?{draft «text»}) OR []} preview ${JSON.stringify(term('<p "Preview waiting"/>'))}>`,
+        returns: [{name: "PREVIEW", binding: previewBinding, library: "visitor", key: "preview", document: {result: "preview"}}],
         typescript: ts, project, entry: project.getSourceFile(entry),
         edit: {name: "EDIT", binding: edit, source: 0, field: "text"},
         regions: [{id: "rows", from: "?{visitor «items»}", key: ["id"], variant: ["variant"],
@@ -109,6 +114,12 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       assert.deepEqual(await browser.evaluate("picks"), [12]);
       assert.deepEqual(await browser.evaluate("deepPeers.map(peer => [peer.textContent, getComputedStyle(peer).color])"),
         [["One", "rgb(0, 130, 0)"], ["Two", "rgb(0, 130, 0)"], ["Three", "rgb(0, 130, 0)"]]);
+      await browser.evaluate('globalThis.previewFallback = document.querySelector("#preview p"); document.querySelector("#preview-trigger").click()');
+      await browser.until('typeof globalThis.visitorPreview === "function"', "reviewed one-shot starts separately");
+      await browser.evaluate(`visitorPreview(${JSON.stringify(term('<section "Composed preview"/>'))})`);
+      await browser.until('document.querySelector("#preview section")?.textContent === "Composed preview" && !previewFallback.isConnected',
+        "one-shot Document material accepts onto its independent receiving role");
+      assert.ok(await browser.evaluate('original[0] === document.querySelector("#rows article") && deepPeers[0] === document.querySelector("#rows li")'));
       assert.deepEqual(await browser.evaluate("original.map(row => getComputedStyle(row).color)"), ["rgb(180, 0, 0)", "rgb(0, 0, 180)"]);
       assert.deepEqual(await browser.evaluate("original.map(row => row.querySelector('h3').textContent)"), ["First", "Second"]);
 
@@ -151,6 +162,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       assert.deepEqual(await browser.evaluate("picks"), [12, 43]);
       await browser.evaluate('document.querySelectorAll("#rows li")[2].dispatchEvent(new MouseEvent("click", {clientX: 99}))');
       assert.deepEqual(await browser.evaluate("picks"), [12, 43, 99]);
+      assert.deepEqual(await browser.evaluate("nestedOutcomes"), [[99, "nested Part"]]);
       assert.ok(await browser.evaluate('!deepPeers[0].isConnected && document.querySelector("#rows li") === deepPeers[2]'));
       const jobs = await browser.evaluate('visitorJobs.length');
       await browser.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true})); visitorJobs.at(-1).finish("Recovered visitor result")');

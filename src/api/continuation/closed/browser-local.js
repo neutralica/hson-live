@@ -190,6 +190,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       }
       if (reason !== "settled" && reason !== "superseded") {
         if (reason !== "authority") {
+          maintained?.retireVisitorOutcomes();
           if (!pauseParts) part?.clear();
           result?.reset(reason);
           returns?.clear();
@@ -313,8 +314,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         const visitor = maintained?.visitorEvent(rec);
         if (visitor !== undefined) {
           const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
-          maintained.invokeVisitor(visitor, args, handlers, () => ready() && current() === state
-            && maintained.visitorEvent(rec) === visitor && currentNative(), report);
+          maintained.invokeVisitor(visitor, args, handlers, () => ready()
+            && maintained.visitorEvent(rec) !== undefined && currentNative(), report);
           return;
         }
         const authorityRecord = state?.events.records.find(record => record.spec.id === spec.id);

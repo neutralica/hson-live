@@ -2,7 +2,7 @@ import { qualifyBrowserPartExecutions, type BrowserPartExecution } from "./brows
 import type { ClosedEventSpec } from "../api/livemap/closed/events-core.js";
 import type { DocumentScopedQuadRecord } from "../api/livemap/livemap.document.scoped-quad-codec.js";
 import type { DocumentCssRecord } from "../types/document-css.types.js";
-import type { BrowserGraphOperand } from "./browser-executable-graph.js";
+import type { BrowserGraphOperand, BrowserHostedOutcome } from "./browser-executable-graph.js";
 import type { MaintainedRole } from "./browser-maintained-program.js";
 import type { ExecutableSignature } from "./executable-signature.js";
 import { is_hson_identifier } from "../core/hson-name.js";
@@ -12,6 +12,7 @@ type GraphPath = readonly number[];
 export type VisitorEventTemplate = Readonly<{
   spec: ClosedEventSpec;
   signature: ExecutableSignature;
+  effects?: BrowserHostedOutcome["effects"];
 }>;
 export type VisitorBranch = Readonly<{
   name: string;
@@ -41,7 +42,8 @@ const exact = (value: unknown, keys: readonly string[]) => value !== null && typ
   && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 
 export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
-  source: (value: BrowserGraphOperand) => void, signature: (value: ExecutableSignature) => void): void {
+  source: (value: BrowserGraphOperand) => void, signature: (value: ExecutableSignature) => void,
+  effects: (value: BrowserHostedOutcome["effects"], hosted: boolean) => void): void {
   function check(value: unknown): asserts value {
     if (!value) throw new TypeError("Invalid reviewed visitor-local composition.");
   }
@@ -83,9 +85,12 @@ export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
         for (const text of branch.text) check(exact(text, ["target", "from", ...(text?.qualifier === undefined ? [] : ["qualifier"])]) && path(text.target) && path(text.from, true)
           && (text.qualifier === undefined || ["str", "num", "bool"].includes(text.qualifier)));
         for (const event of branch.events) {
-          check(exact(event, ["spec", "signature"]) && event.spec?.kind === "browser" && is_hson_identifier(event.spec.key)
+          check(exact(event, ["spec", "signature", ...(event?.effects === undefined ? [] : ["effects"])])
+            && event.spec?.kind === "browser" && is_hson_identifier(event.spec.key)
             && event.spec.subject?.kind !== "document" && path(event.spec.subject?.path));
           signature(event.signature);
+          if (event.effects !== undefined) effects(event.effects, false);
+          check((event.effects === undefined) === (event.spec.eventOutcomes === undefined));
         }
       }
     }

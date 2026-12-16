@@ -15,12 +15,16 @@ export const panel = Hson.part`<main hson:part
       unk :status:str=^{settlement.status} :x:num=^{args.x} {local:OUTCOME}
     >} "Submit"
   />
+  <button id="preview-trigger" event:preview={<hson:event on:click {local:PREVIEW}>} "Preview"/>
+  <div id="preview" <p "Preview waiting"/>/>
 />`;
 export const decoration = Hson.part`<output hson:part str:caption=?{local:FORMAT(?{item «title»}) OR "Waiting"} "^{caption}"/>`;
 export const headline = Hson.part`<h3 hson:part "?{item «title»}"/>`;
 export const control = Hson.part`<button hson:part event:pick={<hson:event on:click once :x:num=^{click.clientX} {local:PICK}>} "Pick"/>`;
-export const child = {...Hson.part`<li hson:part event:pick={<hson:event on:click once :x:num=^{click.clientX} {local:PICK}>
-  } "?{item «title»}"/>`, css: {color: "rgb(0, 130, 0)"}};
+export const child = {...Hson.part`<li hson:part str:origin=%{origin}
+  event:pick={<hson:event on:click once :x:num=^{click.clientX} :origin:str=^{origin} {local:PICK}
+    ok :x:num=^{args.x} :origin:str=^{args.origin} {local:NESTED}
+  >} "?{item «title»}"/>`, css: {color: "rgb(0, 130, 0)"}};
 export const primary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/> <hson-part at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(180, 0, 0)"}};
 export const secondary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/> <hson-part at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(0, 0, 180)"}};
 export const page = Hson.document`<html <head <title "Visitor composition"/>/> <body <hson-part at=ui/panel/>/>/>`;

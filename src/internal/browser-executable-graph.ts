@@ -1,4 +1,4 @@
-import { qualifyVisitorRegions, type BrowserVisitorRegion } from "./browser-visitor-regions.js";
+import { qualifyVisitorRegions, type BrowserVisitorRegion, type BrowserNestedVisitorRegion, type VisitorBranch } from "./browser-visitor-regions.js";
 import { qualifyBrowserPartExecutions, type BrowserPartExecution, type BrowserPartOperand } from "./browser-part-execution.js";
 import { check_data_construction, construct_data } from "./data-construction.js";
 import { HSON_MAX_NESTING } from "../core/constants.js";
@@ -226,8 +226,8 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   }
 
   if (graph.regions !== undefined) {
-    qualifyVisitorRegions(graph.regions, qualifyOperand, qualifySignature);
-    check(!program[2].some(use => use[5] === "omit") && !graph.returns?.some(site => site.document !== undefined));
+    qualifyVisitorRegions(graph.regions, qualifyOperand, qualifySignature, qualifyEffects);
+    check(!program[2].some(use => use[5] === "omit"));
     for (const {holder: [holder]} of graph.regions) {
       check(!program[2].some(([[path], field]) => path.every((segment, index) => holder[index] === segment) && field === null));
     }
@@ -266,8 +266,9 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   const {libraries, fields, dependencies: linkedDependencies} = link(graph, localSlot);
   const destinations = new Set<string>(), bindings = new Set<string>();
   const documentRoles: MaintainedRole[] = [];
-  const branches = graph.regions?.flatMap(region => region.branches) ?? [];
-  for (const site of [...graph.parts ?? [], ...branches.flatMap(branch => branch.parts ?? [])]) {
+  const branches = (regions: readonly (BrowserVisitorRegion | BrowserNestedVisitorRegion)[]): VisitorBranch[] =>
+    regions.flatMap(region => region.branches.flatMap(branch => [branch, ...branches(branch.regions ?? [])]));
+  for (const site of [...graph.parts ?? [], ...branches(graph.regions ?? []).flatMap(branch => branch.parts ?? [])]) {
     for (const operand of partSources(site.operands)) linkedDependencies(operand);
   }
   function qualifyRole(role: MaintainedRole) {
@@ -322,6 +323,10 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
     destinations.add(id);
     bindings.add(site.binding);
     bindings.add(address(site.anchor, String(site.ordinal)));
+  }
+  for (const {holder: [holder]} of graph.regions ?? []) for (const [path] of documentRoles) {
+    const shared = Math.min(path.length, holder.length);
+    check(!path.slice(0, shared).every((segment, index) => holder[index] === segment));
   }
   check(new Set(documentRoles).size + (graph.regions?.length ?? 0) <= 128);
   for (const site of graph.sites) {
@@ -422,8 +427,9 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
     if ("from" in field && field.fallback !== undefined) alternatives.set(field, {});
     for (const operand of [...("from" in field ? [] : field.operands), field.fallback]) prepare(operand);
   }
-  const branches = graph.regions?.flatMap(region => region.branches) ?? [];
-  for (const site of [...graph.parts ?? [], ...branches.flatMap(branch => branch.parts ?? [])]) {
+  const branches = (regions: readonly (BrowserVisitorRegion | BrowserNestedVisitorRegion)[]): VisitorBranch[] =>
+    regions.flatMap(region => region.branches.flatMap(branch => [branch, ...branches(branch.regions ?? [])]));
+  for (const site of [...graph.parts ?? [], ...branches(graph.regions ?? []).flatMap(branch => branch.parts ?? [])]) {
     for (const operand of partSources(site.operands)) prepare(operand);
   }
   return {

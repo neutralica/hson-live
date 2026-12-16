@@ -111,7 +111,10 @@ export function browserLocalPlan(input) {
     const names = new Set([...input.graph.sites, ...(input.graph.returns ?? []), ...(input.graph.parts ?? [])].map(site => site.name));
     function visitorNames(regions) {
       for (const region of regions ?? []) for (const branch of region.branches) {
-        for (const event of branch.events) names.add(event.spec.key);
+        for (const event of branch.events) {
+          names.add(event.spec.key);
+          for (const reaction of event.effects ?? []) names.add(reaction.name);
+        }
         for (const part of branch.parts ?? []) names.add(part.name);
         visitorNames(branch.regions);
       }

@@ -1,3 +1,4 @@
+import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
 import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
 import { is_ordinary_element_node, is_Node } from "../../../core/node-guards.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
@@ -51,6 +52,14 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
   }
   prepareTemplates(regions);
   let nextId = 0;
+  const invocations = new Set();
+  function retain(registrations) {
+    for (const invocation of invocations) {
+      if (registrations?.get(invocation.id)?.record.token === invocation.token) continue;
+      invocation.deliver = undefined;
+      invocations.delete(invocation);
+    }
+  }
   function advance(steps, cut) {
     for (const [index, region] of regions.entries()) {
       if (cut) positions[index] = region.holder[0];
@@ -239,12 +248,45 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
         const argument = hson_data_from_value(field);
         return parameter.exactData ? argument : argument.materialize();
       });
-      if (current()) void Promise.resolve(handlers[binding.template.spec.key](...args)).catch(report);
+      if (!current()) return;
+      const {spec, effects} = binding.template;
+      if (effects === undefined) {
+        void Promise.resolve(handlers[spec.key](...args)).catch(report);
+        return;
+      }
+      if (invocations.size >= 256) throw new RangeError("Too many pending visitor Event invocations.");
+      const invocation = {id: binding.record.spec.id, token: binding.record.token, deliver(status, failure) {
+        if (status !== "pend") invocations.delete(invocation);
+        if (failure !== undefined && current()) report(failure);
+        deliverReviewedOutcome(binding.record, effects, handlers, value, status, undefined, current, report);
+      }};
+      invocations.add(invocation);
+      try { settleVisitorEvent(handlers[spec.key](...args), invocation); }
+      catch (cause) {
+        settleVisitorEvent(undefined, invocation, "fail");
+        report(cause);
+      }
     } catch (cause) { report(cause); }
   }
-  return {advance, compose, invoke, admitPositions(admitted) {
+  return {advance, compose, invoke, retain, admitPositions(admitted) {
     admitted.forEach((path, index) => { positions[index] = path ?? undefined; });
   }};
+}
+
+function settleVisitorEvent(result, invocation, immediate = "ok") {
+  const settle = (status, cause) => {
+    const deliver = invocation.deliver;
+    invocation.deliver = undefined;
+    deliver?.(status, cause);
+  };
+  if (result === undefined) { settle(immediate); return; }
+  const thenable = result !== null && (typeof result === "object" || typeof result === "function") && typeof result.then === "function";
+  if (!thenable) throw new TypeError("A visitor Event effect must return no Data.");
+  invocation.deliver?.("pend");
+  void Promise.resolve(result).then(value => {
+    if (value === undefined) settle("ok");
+    else settle("fail", new TypeError("A visitor Event effect must return no Data."));
+  }, cause => settle("fail", cause));
 }
 
 /** Rebase native paths through a verified visitor occurrence before considering wire movement. */

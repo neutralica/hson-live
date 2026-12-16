@@ -1,3 +1,5 @@
+import type { EventOutcomePlan } from "../../../internal/event-outcome-plan.js";
+import type { BrowserHostedOutcome } from "../../../internal/browser-executable-graph.js";
 import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
 import { part_execution_evidence } from "../../livemap/livemap.part-execution.js";
 import { validate_document_path } from "../../livemap/livemap.document.path.js";
@@ -42,7 +44,8 @@ function branchHolder(root: DocumentComposition["root"], id: string): Maintained
 /** Complete Parts stay in the authoring compiler. The visitor receives a closed material catalog. */
 export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRegion[], owner: DocumentComposition["root"],
   role: (id: string) => MaintainedRole, source: (value: MaintainedChoice) => BrowserGraphOperand,
-  effect: (key: string) => ExecutableSignature, executable: (key: string) => ExecutableSignature): readonly BrowserVisitorRegion[] {
+  effect: (key: string) => ExecutableSignature, executable: (key: string) => ExecutableSignature,
+  reaction: (outcome: EventOutcomePlan) => BrowserHostedOutcome["effects"][number]): readonly BrowserVisitorRegion[] {
   const branchCatalog = (region: AuthoredVisitorRegion, root: DocumentComposition["root"],
     resolveHolder: (id: string) => MaintainedRole, depth: number) => {
     if (depth > 12) throw new RangeError("Visitor-local composition exceeds its nested template depth.");
@@ -90,11 +93,12 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
           subjects: subjects.map(({name, path}) => ({name: names.get(name)!, path: validate_document_path(path), disposition: "disposable" as const}))};
       });
       const events = composition.interactions.map(attachment => {
-        if (attachment.kind !== "browser" || attachment.outcomes.length) {
+        if (attachment.kind !== "browser") {
           throw new TypeError("Visitor-local composition requires reviewed local Event definitions.");
         }
         const spec = fromEventCarrier(composed_interaction_value("visitor", attachment, attachment.attachment));
-        return {spec, signature: effect(spec.key)};
+        const effects = attachment.outcomes.map(reaction);
+        return {spec, signature: effect(spec.key), ...(effects.length === 0 ? {} : {effects})};
       });
       const executions = composition.executions;
       const parts = executions?.length ? {

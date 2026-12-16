@@ -163,31 +163,30 @@ export function browserMaintained(program, metrics, selections, graph, partText,
       for (const path of omissions.sort((left, right) => compare_document_paths(right, left))) {
         ops.push({domain: "graph", op: "remove-content", target: {kind: "path", path: path.slice(0, -1)}, index: path.at(-1)});
       }
-      if (visitor !== undefined) {
-        const scalarChanges = prior.doc.scopes
-          ? ops.map(op => ({type: "scoped", op, effect: {added: [], created: [], styles: []}}))
-          : [{type: "flat", operations: ops}];
-        const scalar = ops.length === 0 ? prior.doc
-          : prepareDecodedDocument(prior.doc, scalarChanges, {metrics, finalRootBudget: true}).state;
-        if (fallbackOnly) return {state: scalar === state.doc ? state : {...state, doc: scalar}, projection: []};
-        const viewed = visitor.compose(state, scalar, material, display?.visitor, prior !== state, discloseVisitor, pendingPart);
-        const events = viewed.events.size === 0 ? state.events : {...state.events,
-          records: [...state.events.records, ...Array.from(viewed.events.values(), entry => entry.record)]};
-        return {state: {...state, doc: viewed.doc, events}, projection: [{visitor: viewed.layout}], visitor: viewed};
-      }
-      if (!ops.length) return {state: prior, projection: []};
       const changes = prior.doc.scopes
         ? ops.map(op => ({type: "scoped", op, effect: {added: [], created: [], styles: []}}))
         : [{type: "flat", operations: ops}];
-      const {state: doc, steps} = prepareDecodedDocument(prior.doc, changes, {metrics, finalRootBudget: true});
-      // Scalar slot changes keep the canonical paths of native element peers.
-      // Only structural effects change the relationship to the wire predecessor.
+      const {state: doc, steps} = ops.length ? prepareDecodedDocument(prior.doc, changes, {metrics, finalRootBudget: true})
+        : {state: prior.doc, steps: []};
+      // Scalar consequences preserve native element paths. Structural steps alter the wire predecessor.
       const structuralCount = ops.length - scalarCount;
-      const projection = structuralCount ? steps.slice(-structuralCount) : [];
-      const events = projection.length ? {...state.events,
-        records: relocateEvents(state.events.records.filter(record => record.token), projection)} : state.events;
-      return {state: {...state, doc, events}, projection: projection.map(({mapPath}, index) => ({mapPath, document: replacements[index]}))};
+      const structuralSteps = structuralCount ? steps.slice(-structuralCount) : [];
+      const projection = structuralSteps.map(({mapPath}, index) => ({mapPath, document: replacements[index]}));
+      const events = structuralSteps.length ? {...state.events,
+        records: relocateEvents(state.events.records.filter(record => record.token), structuralSteps)} : state.events;
+      if (visitor === undefined || fallbackOnly) {
+        return {state: doc === prior.doc && events === prior.events ? prior : {...state, doc, events}, projection};
+      }
+      const viewed = visitor.compose(state, doc, material, display?.visitor, prior !== state, discloseVisitor, pendingPart);
+      const displayedEvents = viewed.events.size === 0 ? events : {...events,
+        records: [...events.records, ...Array.from(viewed.events.values(), entry => entry.record)]};
+      return {state: {...state, doc: viewed.doc, events: displayedEvents}, projection: [...projection, {visitor: viewed.layout}], visitor: viewed};
     });
+  }
+
+  function acceptDisplay(next, sample, material) {
+    display = {...next, sample, material};
+    visitor?.retain(next.visitor?.events);
   }
 
   function prepareValue(state, candidate, contract, nextDraft = draft, nextResults = accepted, failed = false) {
@@ -210,7 +209,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
       data = candidate;
       draft = nextDraft;
       if (material !== undefined) accepted = material.accepted;
-      display = {...next, sample, material};
+      acceptDisplay(next, sample, material);
     }};
   }
 
@@ -221,6 +220,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
       return binding?.record.token === record.token ? binding : undefined;
     },
     invokeVisitor: visitor?.invoke,
+    retireVisitorOutcomes() { visitor?.retain(); },
     visitorParts() { return display?.visitor?.parts ?? []; },
     visitorPartPath(lane) {
       const root = display?.visitor?.parts.find(part => part.id === lane.row)?.path;
@@ -248,7 +248,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
       const {sample, material} = evaluate(state, data, draft);
       const next = compose(state, sample, false, false, material, pending);
       return {...next, changed: true, unchanged: next.state === display?.state, accept() {
-        display = {...next, sample, material};
+        acceptDisplay(next, sample, material);
       }};
     },
     prepareField(state, site, value, lifetime) {
@@ -352,11 +352,12 @@ export function browserMaintained(program, metrics, selections, graph, partText,
         authority = state;
         projected = base;
         if (material !== undefined) accepted = material.accepted;
-        display = {...next, sample, material};
+        acceptDisplay(next, sample, material);
       }
       return next;
     },
     invalidate(reason) {
+      visitor?.retain();
       if (current || ["disposed", "cut", "grant", "incompatible"].includes(reason)) {
         data = draft = undefined;
         accepted = empty;
