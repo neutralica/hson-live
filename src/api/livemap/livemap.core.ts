@@ -1,11 +1,11 @@
-import { plan_maintained_region } from "./livemap.document.region-plan.js";
+import { has_document_operands, plan_maintained_region } from "./livemap.document.region-plan.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { CompositionSite } from "./livemap.document.composition.js";
 import { complete_iterator_events, iterator_event_position, plan_complete_iterator, type IteratorExecution } from "./livemap.document.iterator.js";
 import { qualify_iterator_registration_review, type IteratorRegistrationReview } from "./livemap.iterator-review.js";
 import { iteratorPublication, type IteratorPublication } from "./livemap.iterator-publication.js";
 import {closedPublicationGraphs, needs_closed_publication_graphs, type ClosedGraphStep} from "./livemap.closed-publication.js";
-import { attach_maintained_document_regions, region_companions, prepare_maintained_region, stable_composition_inputs, track_maintained_document_regions,
+import { attach_maintained_document_regions, region_companions, prepare_maintained_region, replace_maintained_region, stable_composition_inputs, track_maintained_document_regions,
   verify_maintained_region_resources, verify_restored_region, refresh_maintained_document_region, verify_maintained_relocations, restore_maintained_recipes, MAX_MAINTAINED_REGIONS, type MaintainedDocumentRegion, attach_maintained_document_text, prepare_maintained_text_operation, track_maintained_document_text, type MaintainedDocumentText } from "./livemap.document.maintained.js";
 import type { DocumentComposition, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import { qualify_document_material, qualify_flat_document_companions, take_qualified_document_material, type FlatDocumentCompanions, type QualifiedDocument,
@@ -1881,6 +1881,10 @@ function make_livemap_registry_engine(
       const eventSystem = systemCandidate?.system;
       const editsEvents = eventSystem?.key === INTERACTION_RESERVED_LIBRARY_KEY
         && operations.some(({ target }) => target.domain === "system" && target.system === eventSystem.identity);
+      // Document effects can relocate installed descriptors before this pass.
+      // Those relocations do not submit new Event intent.
+      const submittedEventWrites = editsEvents
+        && writes.some(({ target }) => target.domain === "system" && target.system === eventSystem.identity);
       // Capture before appending derived operations. Disjoint outermost regions
       // can each explain their own result from the same completed inputs.
       const stableInputs = nextRegions.size !== 0 && retirement === undefined && occurrenceWrites === undefined
@@ -1923,9 +1927,9 @@ function make_livemap_registry_engine(
         const container = is_livemap_projected_identity_target(original);
         if (former) for (const effect of dataEffects!.get(library) ?? []) {
           const moved = transform_livemap_projected_identity_path(path, effect);
-          // A scalar can remain in an undisturbed ordinal. A permutation
-          // supplies container lineage and does not give a scalar identity.
-          if (moved === undefined || !container && moved.some((segment, i) => segment !== path[i])) return;
+          // Scalar placement follows its continuing parent when its own
+          // ordinal stays put. A move within that collection gives no identity.
+          if (moved === undefined || !container && moved.at(-1) !== path.at(-1)) return null;
           path = moved;
         }
         let ordinal = sourceOrdinals.get(library);
@@ -1947,7 +1951,7 @@ function make_livemap_registry_engine(
         const library = require_library(identity);
         const preparedCss = cssCandidates?.get(identity);
         const verifyResources = editsEvents || preparedCss !== undefined;
-        const canRefreshRegionCaptures = canRefreshHostedCaptures && !editsEvents
+        const canRefreshRegionCaptures = canRefreshHostedCaptures && !submittedEventWrites
           && (preparedCss === undefined || portable_document_stylesheet_equal(preparedCss.before, preparedCss.after));
         for (const region of regions) {
           const current = candidates.get(identity);
@@ -1985,20 +1989,29 @@ function make_livemap_registry_engine(
               return predecessor = { composition, sites };
             }
           };
+          let regionOperations = prepared.operations;
           if (!hostedReceiverBuild && canRefreshRegionCaptures && candidateSites !== undefined
-            && prepared.capturesOnly && prepared.composition.interactions.length !== 0) {
-            const descriptors = interaction_descriptors_from_root(project_live_path(eventRoot(), [])!);
-            const eventPosition = iterator_event_position(descriptors, name, prepared.path);
-            const currentSiteLayout = () => {
-              if (iteration !== undefined && !region.omittedSelection && !prepared.composition.omittedSelection) return true;
-              const oldSites = qualifyPredecessor()?.sites;
-              return oldSites !== undefined && oldSites.length === candidateSites.length && oldSites.every((site, index) => {
+            && prepared.equalPresentation && prepared.composition.interactions.length !== 0
+            && !has_document_operands(candidateSites)) {
+            const fixedLayout = iteration !== undefined && !region.omittedSelection && !prepared.composition.omittedSelection;
+            const predecessorSites = fixedLayout ? undefined : qualifyPredecessor()?.sites;
+            const oldSites = predecessorSites !== undefined && !has_document_operands(predecessorSites) ? predecessorSites : undefined;
+            const sameLayout = fixedLayout || oldSites !== undefined && oldSites.length === candidateSites.length
+              && oldSites.every((site, index) => {
                 const candidate = candidateSites[index]!;
                 return site.authored === candidate.authored && site.ordinal === candidate.ordinal
                   && site.path.length === candidate.path.length && site.path.every((segment, i) => segment === candidate.path[i]);
               });
-            };
-            if (eventPosition !== undefined && currentSiteLayout()) {
+            if (oldSites !== undefined && !sameLayout && regionOperations.length === 0) {
+              // Authored substitution has the same graph consequence whether
+              // or not any replaced registration captured an equal value.
+              const replacement = prepared.composition.root.$_content[0];
+              if (!is_Node(replacement)) throw new Error("Maintained region lost its completed root.");
+              regionOperations = [replace_maintained_region(prepared.path, replacement)];
+            }
+            const descriptors = interaction_descriptors_from_root(project_live_path(eventRoot(), [])!);
+            const eventPosition = iterator_event_position(descriptors, name, prepared.path);
+            if (prepared.capturesOnly && eventPosition !== undefined && sameLayout) {
               // The same authored placements and Document companions are still
               // installed. Capture refresh does not create a graph effect or
               // transport the source's member correspondence. Keep the binding
@@ -2090,7 +2103,7 @@ function make_livemap_registry_engine(
                   // It uses the installed predecessor and owns no staged identities.
                   // Reviewed item readers without source disclosure get one graph
                   // consequence selected solely from their completed presentation.
-                  const viewOperations: readonly LiveMapGraphOp[] = reviewed === undefined ? prepared.operations
+                  const viewOperations: readonly LiveMapGraphOp[] = reviewed === undefined ? regionOperations
                     : canonical_graph_equal(iteration.actual, iteration.expected) ? []
                     : [{ domain: "graph", op: "replace-content", index: prepared.path.at(-1)!, replacement: iteration.expected,
                       target: { kind: "path", path: validate_document_path(prepared.path.slice(0, -1)) } }];
@@ -2128,13 +2141,13 @@ function make_livemap_registry_engine(
           if (reviewed !== undefined) {
             const before = survivingQueryRoot!(reviewed.source), after = completedDataRoot(reviewed.source);
             // Equal completed presentation does not prove that the source registrations continued.
-            if (prepared.operations.length !== 0 || reviewedDataChanges?.has(reviewed.source)
+            if (regionOperations.length !== 0 || reviewedDataChanges?.has(reviewed.source)
               || before === undefined || after === undefined || before !== after && !canonical_graph_equal(before, after)) {
               throw new Error("Reviewed iterator transition lacks qualified source and row correspondence.");
             }
           }
           if (!hostedReceiverBuild && canPlanStructure && candidateSites !== undefined
-            && (prepared.operations.length !== 0 || !capturePublication)) {
+            && (capturePublication ? regionOperations.length !== 0 : prepared.retained === undefined)) {
             const base: PreparedDocumentScopedLibrary = {
               owner: identity, root: library.root, overlay, issued: stagedIssuedLedger, scopes: library.documentScopes!,
               stylesheet: stylesheet(identity), assertCurrent: assertScopedCurrent, initialStyles: [], identityEffects: [],
@@ -2171,11 +2184,11 @@ function make_livemap_registry_engine(
               continue;
             }
           }
-          if (prepared.operations.length !== 0) {
+          if (regionOperations.length !== 0) {
             if (newRegionOwners.has(region.owner)) throw new Error("New Part region must already match the completed candidate.");
             // One completed proof per region. Each scoped step consumes the
             // previous private successor, including its publication digest.
-            for (const operation of prepared.operations) {
+            for (const operation of regionOperations) {
               apply_scoped_write(library, { kind: "graph",
                 target: aggregate_target(identity, document_operation_path(operation)), operation },
               prepared.retained, prepared.retained === undefined ? prepared.composition : undefined);

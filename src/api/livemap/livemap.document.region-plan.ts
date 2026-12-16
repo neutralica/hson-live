@@ -3,6 +3,7 @@ import { canonical_hson_graph_equal as equal_graph } from "../../core/canonical-
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { decode_public_attrs } from "../../core/public-attrs.js";
 import type { HsonNode, Primitive } from "../../core/types.js";
+import { is_part_data_qualifier, part_argument_name } from "../../internal/part-placeholder.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
 import type { CompositionSite, DocumentComposition } from "./livemap.document.composition.js";
@@ -13,7 +14,9 @@ import type { DocumentScopedQuads } from "./livemap.document.scoped-quad.js";
 
 type Layout = Readonly<{ composition: DocumentComposition; sites: readonly CompositionSite[] }>;
 type Endpoint = { node?: CompositionSite; invocation?: CompositionSite };
-type IdentifySource = (reference: AuthoredReference, former: boolean) => string | undefined;
+// A retired or displaced source has no successor. An opaque origin supplies
+// no basis to infer either a move or a retirement.
+type IdentifySource = (reference: AuthoredReference, former: boolean) => string | null | undefined;
 
 const path_key = (path: readonly number[]) => JSON.stringify(path);
 const target = (path: readonly number[]) => ({ kind: "path" as const, path: validate_document_path(path) });
@@ -28,6 +31,13 @@ function endpoints(layout: Layout): ReadonlyMap<string, Endpoint> {
     else endpoint.invocation = site;
   }
   return result;
+}
+
+/** Document operands may have come from a separate parse in each render. */
+export function has_document_operands(sites: readonly CompositionSite[]): boolean {
+  return sites.some(({ authored, arguments: args }) => args !== undefined
+    && (Object.keys(authored.$_attrs ?? {}).some(name => part_argument_name(name)?.kind === "doc")
+      || [...args.values()].some(binding => binding.kind === "doc")));
 }
 
 /** An inserted branch carries its completed companions. Aliases of its nearest
@@ -60,7 +70,8 @@ function incoming_branch(composition: DocumentComposition, path: LiveMapDocument
 export function plan_maintained_region(before: Layout, after: Layout, ownerPath: LiveMapDocumentPath,
   overlay: LiveMapDocumentIdentityOverlay, scopes: DocumentScopedQuads, identify: IdentifySource | undefined) {
   const oldRoot = before.composition.root.$_content[0], newRoot = after.composition.root.$_content[0];
-  if (!is_ordinary_element_node(oldRoot) || !is_ordinary_element_node(newRoot)) return;
+  if (!is_ordinary_element_node(oldRoot) || !is_ordinary_element_node(newRoot)
+    || has_document_operands(before.sites) || has_document_operands(after.sites)) return;
   const ownerStyle = (layout: Layout) => layout.composition.styles.every(style => style.subjects.length === 1
     && path_key(style.subjects[0]!.path) === "[0]");
   if (!ownerStyle(before) || !ownerStyle(after)
@@ -85,6 +96,17 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
   function compatible(old: HsonNode, next: HsonNode, a: Endpoint, b: Endpoint, owner = false): boolean {
     if (!sameNode(old, next) || a.node?.authored !== b.node?.authored || a.invocation?.authored !== b.invocation?.authored) return false;
     if (owner) return true;
+    if (identify === undefined) {
+      // Hosting can disclose the completed presentation. Classify the
+      // argument from the authored site, independent of its presence or value.
+      const authored = a.invocation?.authored;
+      if (authored === undefined) return true;
+      for (const name of Object.keys(authored.$_attrs ?? {})) {
+        const kind = part_argument_name(name)?.kind;
+        if (kind === "doc" || is_part_data_qualifier(kind)) return equal_graph(old, next);
+      }
+      return true;
+    }
     const oldArguments = a.invocation?.arguments, newArguments = b.invocation?.arguments;
     if (oldArguments === undefined || newArguments === undefined) return oldArguments === newArguments;
     for (const parameter of new Set([...oldArguments.keys(), ...newArguments.keys()])) {
@@ -96,9 +118,9 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
       // whether a change of selected item renews its presentation slot.
       const oldRef = former?.origin ?? former?.maintained?.direct?.reference;
       const newRef = current?.origin ?? current?.maintained?.direct?.reference;
-      if (identify !== undefined && oldRef !== undefined && newRef !== undefined) {
+      if (oldRef !== undefined && newRef !== undefined) {
         const source = identify(oldRef, true);
-        if (source !== undefined && source === identify(newRef, false)) continue;
+        if (typeof source === "string" && source === identify(newRef, false)) continue;
       }
       if (!equal_graph(old, next)) return false;
     }
@@ -110,8 +132,8 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
 
   function repeatKey(site: CompositionSite, former: boolean): string | undefined {
     if (site.repeated === undefined) return "fixed";
-    if (identify === undefined) return String(site.repeated.ordinal);
-    return site.repeated.source === undefined ? undefined : identify(site.repeated.source, former);
+    const source = site.repeated.source === undefined ? undefined : identify?.(site.repeated.source, former);
+    return source === undefined ? `ordinal:${site.repeated.ordinal}` : source ?? undefined;
   }
 
   const replace = (parent: readonly number[], index: number, replacement: HsonNode | string | number | boolean | null) => {
@@ -181,7 +203,7 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
       const prior = oldChildren[j];
       const a = oldSites.get(path_key([...oldPath, j]));
       if (a === undefined || b === undefined || !is_Node(prior) || !compatible(prior, node, a, b)) continue;
-      if (identify === undefined && location.repeated !== undefined && !equal_graph(prior, node)) continue;
+      if (key?.startsWith("ordinal:") && !equal_graph(prior, node)) continue;
       group!.delete(key!);
       retained.set(i, j);
     }

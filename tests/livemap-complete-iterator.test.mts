@@ -9,8 +9,9 @@ import { local_initializers } from "./helpers/client-projection.mts";
 import { projected_registry_digest } from "../src/api/locus/locus.live-projection.ts";
 import { test } from "node:test";
 import { make_livemap_staged_writer } from "../src/api/livemap/livemap.staged.ts";
-import { hsonLiveMap } from "../src/index.ts";
+import { Hson, hsonLiveMap } from "../src/index.ts";
 import { canonical_hson_graph_equal } from "../src/core/canonical-hson-equal.ts";
+import { compare_document_paths } from "../src/api/livemap/livemap.document.path.ts";
 import { internal_livemap_aggregate_authority as authority } from "../src/api/livemap/livemap.internal.ts";
 import { iteratorPublication } from "../src/api/livemap/livemap.iterator-publication.ts";
 import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
@@ -488,31 +489,186 @@ async function filtered_capture_placement(placement: "direct" | "nested" | "opti
   }
 }
 
-test("an equal-looking optional invocation at a different site does not inherit the Event binding", () => {
+test("an optional site substitution retires its binding independently of filtered capture equality", async () => {
+  for (const capture of ["before", "after"]) {
+    const map = hsonLiveMap.create({
+      source: { json: { a: { capture: "before" }, b: {} } },
+      parts: { parts: {
+        view: { document: `<main hson:part data:a=?{source «a»} data:b=?{source «b»}
+          <hson-part at=parts/optional :present:data=^{a}/>
+          <hson-part at=parts/optional :present:data=^{b}/>
+        />` },
+        optional: { document: '<button hson:part part:optional data:present=%{present} event:show "Equal"/>',
+          events: { show: '<hson:event on:click :value:str=^{present.capture?} {host:SHOW}>' } },
+      } },
+      page: { document: '<hson-part at=parts/view/>' },
+    });
+    const a = authority(map);
+    const events = () => descriptor_array(interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem()))));
+    assert.equal(events().length, 1);
+    const [before] = events().map(descriptor_id);
+    const rendered = map.doc.must("page").hson();
+    const [reader] = await recipients(map, [["page"]]);
+    try {
+      const { commit, hosted } = publish_test_stage(map, w => {
+        w.data.must("source").at(["a", "capture"]).delete();
+        w.data.must("source").at(["b"]).replace({ capture });
+      }, true);
+      assert.equal(map.doc.must("page").hson(), rendered);
+      assert.equal(events().length, 1);
+      assert.notEqual(descriptor_id(events()[0]!), before);
+      assert.deepEqual(commit.operations.flatMap(({ operation }) => "op" in operation ? [operation.op] : []), ["replace-content"]);
+      const frame = reader!.receive(hosted);
+      assert.equal(frame.kind, "commit");
+      assert.equal(frame.commit.operations.length, 1);
+      assert.doesNotMatch(JSON.stringify(frame), /capture|SHOW/);
+    } finally { reader!.r.dispose(); }
+  }
+});
+
+test("hosted placement of a visible edit is independent of the shape of filtered Data", async () => {
+  const runs = [];
+  for (const secret of [null, { hidden: "classified" }]) {
+    const map = hsonLiveMap.create({
+      source: { json: { secret, shown: "before", rows: [0] } },
+      parts: { parts: {
+        view: { document: `<main hson:part data:secret=?{source «secret»} str:shown=?{source «shown»} data:rows=?{source «rows»}
+          <hson-part @:body at=parts/body :secret:data=^{secret} :shown:str=^{shown}/>
+          <i for:row=^{rows}/>
+        />` },
+        body: { document: '<div hson:part data:secret=%{secret} str:shown=%{shown} <p title=^{shown}/> <button event:local "Act"/>/>',
+          events: { local: '<hson:event on:click :secret:data=^{secret} {local:PRIVATE}>' } },
+      } },
+      page: { document: '<section <hson-part @:view at=parts/view/>/>' },
+    });
+    const [reader] = await recipients(map, [["page"]]);
+    try {
+      const page = reader!.r.map!.doc.must("page");
+      const handle = page.q("view")!.q("body")!;
+      const before = page.hson();
+      const { commit, hosted } = publish_test_stage(map, w => w.data.must("source").at(["shown"]).set("after"), true);
+      const frame = reader!.receive(hosted);
+      assert.equal(frame.kind, "commit");
+      const operations = commit.operations.flatMap(({ operation }) => "op" in operation ? [operation.op] : []);
+      assert.doesNotMatch(JSON.stringify(frame), /hidden|classified|PRIVATE|secret/);
+      assert.match(page.hson(), /title="after"/);
+      runs.push({ before, after: page.hson(), active: handle.active, operations });
+    } finally { reader!.r.dispose(); }
+  }
+  assert.deepEqual(runs[0], runs[1]);
+});
+
+test("a moved maintained owner carries its registration across a filtered capture change", async () => {
+  for (const editHiddenCapture of [false, true]) {
+    const map = hsonLiveMap.create({
+      source: { json: { hidden: "PRIVATE_BEFORE", rows: [0] } },
+      parts: { parts: { view: {
+        document: '<main hson:part str:hidden=?{source «hidden»} data:rows=?{source «rows»} <input @:draft/> <button for:row=^{rows} event:local "Act"/>/>',
+        events: { local: '<hson:event on:click :hidden:str=^{hidden} {local:PRIVATE}>' },
+      } } },
+      page: { document: '<section <hson-part @:view at=parts/view/> <p "Sibling"/>/>' },
+    });
+    const [reader] = await recipients(map, [["page"]]);
+    try {
+      const page = reader!.r.map!.doc.must("page");
+      const region = page.q("view")!, draft = region.q("draft")!;
+      const { commit, hosted } = publish_test_stage(map, w => {
+        if (editHiddenCapture) w.data.must("source").at(["hidden"]).set("PRIVATE_AFTER");
+        w.doc.must("page").at([1, 0]).asElement().move(0, 1);
+      }, true);
+      assert.deepEqual(commit.operations.flatMap(({ operation }) => "op" in operation ? [operation.op] : []), ["move-content"]);
+      const frame = reader!.receive(hosted);
+      assert.equal(frame.kind, "commit");
+      assert.equal(frame.commit.operations.length, 1);
+      assert.doesNotMatch(JSON.stringify(frame), /PRIVATE|hidden/);
+      assert.ok(region.active && draft.active);
+    } finally { reader!.r.dispose(); }
+  }
+});
+
+test("an opaque Query origin does not retire an editable row across unrelated writes", () => {
   const map = hsonLiveMap.create({
-    source: { json: { a: { capture: "before" }, b: {} } },
-    parts: { parts: {
-      view: { document: `<main hson:part data:a=?{source «a»} data:b=?{source «b»}
-        <hson-part at=parts/optional :present:data=^{a}/>
-        <hson-part at=parts/optional :present:data=^{b}/>
-      />` },
-      optional: { document: '<button hson:part part:optional data:present=%{present} event:show "Equal"/>',
-        events: { show: '<hson:event on:click :value:str=^{present.capture?} {host:SHOW}>' } },
-    } },
+    source: { json: { sets: [{ rows: [{ text: "Unchanged" }] }], index: 0, display: "Before" } },
+    unrelated: { json: { noise: 0 } },
+    query: { queries: { chosen: Hson.query`<hson:query data:sets=?{source «sets»} num:ix=?{source «index»}
+      <pick for::i=^{sets} where={i IS ix}>>` } },
+    parts: { parts: { view: {
+      document: '<main hson:part data:rows=?{query/chosen «rows»} <button for:item=^{rows} event:click "^{item.text}"/> <p "?{source «display»}"/>/>',
+      events: { click: '<hson:event on:click once {host:VISIT}>' },
+    } } },
+    page: { document: '<hson-part @:view at=parts/view/>' },
+  });
+  const a = authority(map), before = rows(a);
+  const events = a.systemRoot(a.interactionSystem());
+  const noise = map.data.must("unrelated").at(["noise"]).set(1);
+  assert.deepEqual(noise.operations.map(operation => operation.library), ["unrelated"]);
+  const visible = map.data.must("source").at(["display"]).set("After");
+  assert.equal(visible.operations.filter(operation => operation.library === "page").length, 1);
+  assert.match(map.doc.must("page").hson(), /After/);
+  assert.deepEqual(rows(a), before);
+  assert.equal(a.systemRoot(a.interactionSystem()), events);
+});
+
+test("an unrelated edit does not infer retirement through a Document operand", () => {
+  for (const hosted of [false, true]) {
+    const map = hsonLiveMap.create({
+      source: { json: { rows: [{ text: "Unchanged" }] } },
+      unrelated: { json: { noise: 0 } },
+      parts: { parts: {
+        view: { document: `<main hson:part data:rows=?{source «rows»}
+          <hson-part @:panel at=parts/panel :fragment:doc="<em/>"/>
+          <i for:item=^{rows} "^{item.text}"/>
+          <button event:click "Act"/>
+        />`, events: { click: '<hson:event on:click once {host:VISIT}>' } },
+        panel: { document: '<section hson:part doc:fragment=%{fragment} <hson-part ^{fragment}/> />' },
+      } },
+      page: { document: '<hson-part @:view at=parts/view/>' },
+    });
+    const a = authority(map), page = map.doc.must("page"), panel = page.q("view")!.q("panel")!;
+    const name = a.libraryBindings().find(binding => binding.name === "page")!.identity;
+    const before = a.root(name), events = a.systemRoot(a.interactionSystem());
+    if (hosted) {
+      const { hosted: turn } = publish_test_stage(map, writer => writer.data.must("unrelated").at(["noise"]).set(1), true);
+      assert.deepEqual(turn.operations.map(operation => operation.library), ["unrelated"]);
+    } else {
+      const turn = map.data.must("unrelated").at(["noise"]).set(1);
+      assert.deepEqual(turn.operations.map(operation => operation.library), ["unrelated"]);
+    }
+    assert.equal(a.root(name), before);
+    assert.equal(a.systemRoot(a.interactionSystem()), events);
+    assert.ok(panel.active);
+  }
+});
+
+test("nested scalar ordinals follow their continuing parent through an outer move", () => {
+  const map = hsonLiveMap.create({
+    source: { json: { rows: [{ children: [1, 2] }, { children: [1, 2] }] } },
+    parts: { parts: { view: {
+      document: `<main hson:part data:rows=?{source «rows»}
+        <div for:row=^{rows} <button for:child=^{row.children} event:click "Same"/>/>
+      />`,
+      events: { click: '<hson:event on:click once {host:VISIT}>' },
+    } } },
     page: { document: '<hson-part at=parts/view/>' },
   });
   const a = authority(map);
-  const events = () => descriptor_array(interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem()))));
-  assert.equal(events().length, 1);
-  const [before] = events().map(descriptor_id);
-  const rendered = map.doc.must("page").hson();
-  publish_test_stage(map, w => {
-    w.data.must("source").at(["a", "capture"]).delete();
-    w.data.must("source").at(["b"]).replace({ capture: "after" });
-  }, true);
-  assert.equal(map.doc.must("page").hson(), rendered);
-  assert.equal(events().length, 1);
-  assert.notEqual(descriptor_id(events()[0]!), before);
+  const page = a.libraryBindings().find(binding => binding.name === "page")!.identity;
+  const lifetimes = () => {
+    const overlay = a.documentOverlay(page)!;
+    return [...a.documentScopes(page)!.occurrences].sort((left, right) =>
+      compare_document_paths(overlay.pathForQuid(left.rootQuid)!, overlay.pathForQuid(right.rootQuid)!)).map(scope => scope.lifetime);
+  };
+  const eventIds = () => descriptor_array(interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem())))).map(descriptor_id);
+  const source = map.data.must("source");
+  const before = lifetimes(), beforeIds = eventIds();
+  const move = source.at(["rows"]).asArray()!.array.move(0, 1);
+  assert.deepEqual(move.operations.flatMap(({ operation }) => "op" in operation ? [operation.op] : []), ["move-content"]);
+  const moved = lifetimes();
+  assert.deepEqual(moved.map(lifetime => before.indexOf(lifetime)), [0, 4, 5, 6, 1, 2, 3]);
+  assert.deepEqual(eventIds(), [...beforeIds.slice(2), ...beforeIds.slice(0, 2)]);
+
+  source.at(["rows", 0, "children"]).asArray()!.array.move(0, 1);
+  assert.deepEqual(lifetimes().map(lifetime => moved.indexOf(lifetime)), [0, 1, -1, -1, 4, 5, 6]);
 });
 
 

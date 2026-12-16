@@ -369,7 +369,7 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
   observeIterator?: (execution: IteratorExecution, actual: HsonNode, expected: HsonNode) => void,
   observeSite?: (site: CompositionSite) => void):
   Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operations: readonly LiveMapGraphOp[];
-    retained?: MaintainedDocumentRegion; capturesOnly?: true }> {
+    retained?: MaintainedDocumentRegion; equalPresentation?: true; capturesOnly?: true }> {
   const path = overlay.pathForQuid(region.owner);
   const actual = path === undefined ? undefined : resolve_document_path(root, "document", path);
   if (path === undefined || !is_Node(actual)) throw new Error("Maintained region lost its admitted occurrence.");
@@ -392,14 +392,16 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
     const operations = text.operations(replacement);
     if (operations !== undefined) return { path, composition, operations, retained: region };
   }
-  let capturesOnly: true | undefined;
-  if (sameSites && canonical_graph_equal(actual, replacement)) {
-    if (sameCaptures) return { path, composition, operations: [] };
-    capturesOnly = true;
-  }
-  return { path, composition, operations: [{ domain: "graph", op: "replace-content",
+  const equalPresentation = sameSites && canonical_graph_equal(actual, replacement) ? true : undefined;
+  if (equalPresentation && sameCaptures) return { path, composition, operations: [], equalPresentation };
+  return { path, composition, operations: [replace_maintained_region(path, replacement)], equalPresentation,
+    capturesOnly: equalPresentation };
+}
+
+export function replace_maintained_region(path: LiveMapDocumentPath, replacement: HsonNode): LiveMapGraphOp {
+  return { domain: "graph", op: "replace-content",
     target: { kind: "path", path: validate_document_path(path.slice(0, -1)) },
-    index: path.at(-1)!, replacement }], capturesOnly };
+    index: path.at(-1)!, replacement };
 }
 
 /** Saved region coordinates already belong to the qualified snapshot. Match
