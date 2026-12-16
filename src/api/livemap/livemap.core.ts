@@ -2584,11 +2584,15 @@ function make_livemap_registry_engine(
         );
       }
     }
-    const resetsIdentityEpoch = operations.some((entry) => entry.target.domain === "application"
+    const replacesRoot = operations.some((entry) => entry.target.domain === "application"
       && "kind" in entry.operation && entry.operation.kind === "replace" && "path" in entry.operation && entry.operation.path.length === 0)
       || [...candidates.values()].some((candidate) => is_aggregate_document_candidate(candidate)
         && candidate.operations.some((operation) => operation.op === "replace-root")
         && !scopedCandidates?.has(candidate.library.identity));
+    // Hosted replay applies a qualified Library effect in the replica's own
+    // epoch. The other Libraries and the receiver's issued ledger still belong
+    // to this runtime after the displaced root's claims retire.
+    const resetsIdentityEpoch = replacesRoot && !hostedIncremental;
     if (resetsIdentityEpoch && libraryRegistry.size() !== 1) {
       throw new Error("Whole-root replacement cannot reset a map-global QUID epoch across multiple application Libraries.");
     }
@@ -3219,6 +3223,8 @@ function make_livemap_registry_engine(
     if (snapshot.authority.logicalMapId !== composition.authority.logicalMapId) {
       throw new Error("Client projection snapshot authority is incompatible.");
     }
+    const crossesHistory = snapshot.revision !== composition.revision
+      || snapshot.authority.incarnationId !== composition.authority.incarnationId;
     const hosted = require_hosted_state();
     const systemState = interaction_state();
     const localStates = libraryRegistry.all().filter((state) => !composition.projected.has(state.identity));
@@ -3323,6 +3329,7 @@ function make_livemap_registry_engine(
         }
         const graphChanged = scopedCandidate !== undefined || previous?.documentScopes !== undefined
           || previous === undefined || !canonical_graph_equal(previous.root, prepared.root)
+          || crossesHistory && (entry.mode === "document" || (previous.projectedOverlay?.size ?? 0) > 0)
           || own_document_quads(encoded) !== undefined || (previous.documentQuads?.byName.size ?? 0) > 0;
         const addressState = scopedCandidate !== undefined
           ? { documentOverlay: scopedCandidate.overlay, documentQuads: scoped_aliases(scopedCandidate), stylesheet: scopedCandidate.stylesheet }

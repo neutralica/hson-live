@@ -315,6 +315,21 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
         await b.until('__p14.phase === "ready" && __p14.metrics.registeredEvents === 5', "B recovers with reauthorized Events");
         assert.deepEqual(await b.evaluate(display), ["1", "1", "May"]);
 
+        // A filtered write should advance only authority progress. The
+        // already-started handler keeps its own authorization and must use
+        // the latest realized position when it publishes.
+        await a.evaluate(pending("hold"));
+        const progress = (await stats()).rev + 1;
+        await change({progress: true});
+        for (const visitor of [a, b]) {
+          await visitor.until(`__p14.acceptedRev === ${progress} && __p14.realizedRev === ${progress}`, "private progress");
+        }
+        assert.equal(await a.evaluate("__p14.metrics.localAttempts"), 1);
+        await a.evaluate("releaseBrowserLocalWitness(); delete globalThis.releaseBrowserLocalWitness;");
+        await a.until(`${display}[0] === "1" && __p14.metrics.localAttempts === 0`, "continuing work publishes after progress");
+        assert.equal(await a.evaluate("__p14.local.at(-1).native"), "realized");
+        assert.deepEqual(await b.evaluate(display), ["1", "1", "May"]);
+
         await a.evaluate(pending("hold"));
         const beforeDispose = await a.command("Runtime.getHeapUsage");
         await a.evaluate(lifecycle("pagehide", false));
