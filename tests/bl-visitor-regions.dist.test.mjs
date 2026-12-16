@@ -152,6 +152,15 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.evaluate('document.querySelectorAll("#rows li")[2].dispatchEvent(new MouseEvent("click", {clientX: 99}))');
       assert.deepEqual(await browser.evaluate("picks"), [12, 43, 99]);
       assert.ok(await browser.evaluate('!deepPeers[0].isConnected && document.querySelector("#rows li") === deepPeers[2]'));
+      const jobs = await browser.evaluate('visitorJobs.length');
+      await browser.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true})); visitorJobs.at(-1).finish("Recovered visitor result")');
+      assert.equal(await browser.evaluate('document.querySelector("#rows").children.length'), 0);
+      await browser.evaluate('dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}))');
+      await browser.until('__p14.phase === "ready" && document.querySelectorAll("#rows article")[1]?.querySelector("output").textContent === "Recovered visitor result"',
+        "the qualified visitor occurrence publishes its buffered result after recovery");
+      assert.equal(await browser.evaluate('visitorJobs.length'), jobs);
+      await browser.evaluate('document.querySelectorAll("#rows li")[2].dispatchEvent(new MouseEvent("click", {clientX: 101}))');
+      assert.deepEqual(await browser.evaluate("picks"), [12, 43, 99]);
     });
     await withChrome(async browser => {
       await open(browser, "guest");
@@ -159,6 +168,12 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.until('__p14.settlements.some(entry => entry.state === "succeeded")', "ordinary primary remains independently authorized");
       assert.equal(await browser.evaluate("globalThis.hostedOutcomes"), undefined);
       assert.equal(await browser.evaluate('document.querySelector("#rows").children.length'), 0);
+    });
+    await withChrome(async browser => {
+      await open(browser, "writer");
+      await browser.until('document.querySelectorAll("#rows article").length === 2 && globalThis.visitorJobs?.length === 2',
+        "fresh grant opens the moved structural role through its authority evidence");
+      assert.deepEqual(await browser.evaluate("visitorJobs.map(job => job.title)"), ["First", "Second"]);
     });
     assert.deepEqual((await (await fetch(host.httpUrl + "/calls")).json()).sort((a, b) => a - b), [17, 22, 29, 33]);
   } finally {

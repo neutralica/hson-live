@@ -323,6 +323,7 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
     bindings.add(site.binding);
     bindings.add(address(site.anchor, String(site.ordinal)));
   }
+  check(new Set(documentRoles).size + (graph.regions?.length ?? 0) <= 128);
   for (const site of graph.sites) {
     const fallback = site.fallback;
     if (fallback === undefined || typeof fallback === "string" || !residual(fallback) || fallback[0] !== localSlot) continue;

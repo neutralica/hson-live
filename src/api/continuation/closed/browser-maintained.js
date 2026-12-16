@@ -318,12 +318,16 @@ export function browserMaintained(program, metrics, selections, graph, partText,
     },
     prepareDocumentRoles(generation, admittedRoles) {
       if (roleGeneration === generation) return;
-      if (admittedRoles !== undefined && admittedRoles.length !== documentRoles.size) throw new Error("Unexpected reviewed Document role count.");
+      const holders = graph?.regions?.length ?? 0;
+      if (admittedRoles === undefined ? holders > 0 : admittedRoles.length !== documentRoles.size + holders) {
+        throw new Error("Unexpected reviewed Document role count.");
+      }
       let index = 0;
       for (const [role, live] of documentRoles) {
         live.path = admittedRoles === undefined ? role[0] : admittedRoles[index++] ?? undefined;
         live.epoch = {};
       }
+      visitor?.admitPositions(admittedRoles.slice(index));
       roleGeneration = generation;
     },
     present(state, fallbackOnly, observe, disclosed) {

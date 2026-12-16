@@ -226,7 +226,7 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
     specs.sort((left, right) => compare_document_paths(left.subject.path, right.subject.path));
     const events = admitEventCut(specs, {document, disclose: disclosed, browserLocal: spec => registered.has(spec.id)},
       next.root, state.generation, state.events.records.map(({spec}) => spec.id), continuing);
-    return {doc: next, layout, parts, events: new Map(events.records.map(record => [record.spec.id, {record, template: registered.get(record.spec.id)}]))};
+    return {doc: next, layout, parts, events: new Map(events.records.map(record => [record.spec.id, {record: {...record, visitor: true}, template: registered.get(record.spec.id)}]))};
   }
 
   function invoke(binding, value, handlers, current, report) {
@@ -242,7 +242,9 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
       if (current()) void Promise.resolve(handlers[binding.template.spec.key](...args)).catch(report);
     } catch (cause) { report(cause); }
   }
-  return {advance, compose, invoke};
+  return {advance, compose, invoke, admitPositions(admitted) {
+    admitted.forEach((path, index) => { positions[index] = path ?? undefined; });
+  }};
 }
 
 /** Rebase native paths through a verified visitor occurrence before considering wire movement. */

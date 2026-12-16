@@ -183,6 +183,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     // No handler, cleanup or native call runs while acceptance changes rights.
     function revoke(reason, compatibleCut = false, continuingParts = false) {
       const pauseParts = part !== undefined && (reason === "connection" || continuingParts);
+      const pauseGraph = part !== undefined && (reason === "connection" || continuingParts && compatibleCut);
       if (pauseParts) part.pause();
       if (!["settled", "superseded", "authority"].includes(reason)) {
         observations?.reset(compatibleCut ? "compatible-cut" : reason);
@@ -192,7 +193,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           if (!pauseParts) part?.clear();
           result?.reset(reason);
           returns?.clear();
-          closeGraph();
+          if (pauseGraph) graph?.pause();
+          else closeGraph();
         }
         if (!(pauseParts && (reason === "connection" || compatibleCut))
           && ((!result && !bindGraph) || reason !== "authority")) maintained?.invalidate(reason);
@@ -256,7 +258,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           deliverReviewedOutcome(record, link.effects, handlers, args, status, result, currentOccurrence, report);
       },
       get accepting() { return accepting || result?.busy === true; },
-      schedule() { result?.schedule(); graph?.refresh(); refreshParts(); observations?.schedule(); },
+      schedule() { result?.schedule(); graph?.refresh(); graph?.resume(); refreshParts(); observations?.schedule(); },
       presented() { observations?.presented(); },
       get ownsStandingParts() { return part !== undefined; },
       get retainsDerivedDisplay() { return maintained !== undefined && !observationOnly; },
@@ -281,7 +283,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           if (fallbackOnly) {
             part?.pause();
             returns?.clear();
-            closeGraph();
+            if (part !== undefined) graph?.pause();
+            else closeGraph();
           } else {
             maintained?.prepareDocumentRoles(state.generation, documentRoles);
             part?.prepare(state, partExecution);

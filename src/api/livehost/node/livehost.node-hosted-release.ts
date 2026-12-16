@@ -231,7 +231,13 @@ export async function start_node_hosted_release(
           const root = projected_value_from_hson_node(aggregate.systemRoot(aggregate.interactionSystem()));
           pinHostedOccurrences(plan, interaction_descriptors_from_root(root).map(fromEventCarrier), restored_event_origins(map),
             authored_document_events(map));
-          const stop = trackHostedDocumentRoles(plan, aggregate);
+        }
+        if (plan?.abi === 2 && (plan.graph?.returns?.some(site => site.document !== undefined) || plan.graph?.regions?.length)) {
+          const issuer = selected.authority?.();
+          if (issuer === undefined || issuer.session.debug().sessions.length) {
+            throw new Error("Document role review requires an undelivered hosted authority.");
+          }
+          const stop = trackHostedDocumentRoles(plan, internal_livemap_aggregate_authority(locus_map_internal(issuer)));
           if (stop !== undefined) stopRoleTracking.push(stop);
         }
         if (plan?.abi === 2 && plan.graph?.parts?.length) {

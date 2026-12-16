@@ -7,6 +7,7 @@ import { make_event_timing } from "../../../internal/event-timing.js";
 export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:start */, browserLocal/* browser-local:end */) {
   let installed=[],active=false;
 /* browser-local:start */  let localDispatch = 0;
+  const consumedVisitors = new WeakMap();
 /* browser-local:end */
   const retiring = new Set();
   function detach(r){
@@ -124,7 +125,16 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
       const policy=event_occurrence_policy(plan);
       const related=is_related_listener_target(l.target);
       const timing=policy.timing===undefined?undefined:make_event_timing(policy.timing);
-      const r={id:spec.id,listener:l,token:rec.token,subject,target,fingerprint,rec,consumed:false,live:true,bound:false,timing};
+      const consumed = false/* browser-local:start */ || consumedVisitors.get(rec.token)?.has(spec.id) === true/* browser-local:end */;
+      const r={id:spec.id,listener:l,token:rec.token,subject,target,fingerprint,rec,consumed,live:true,bound:false,timing};
+      const consume = () => {
+        r.consumed = true;
+/* browser-local:start */        if (rec.visitor === true) {
+          const used = consumedVisitors.get(rec.token) ?? new Set();
+          used.add(spec.id);
+          consumedVisitors.set(rec.token, used);
+        }
+/* browser-local:end */      };
       const mayDispatch = () => active && r.live && canInvoke()/* browser-local:start */ && (spec.kind !== "browser" || browserLocal?.ready())/* browser-local:end */;
       const hasCurrentSubject = () => {
         const current = r.rec.spec.subject;
@@ -138,7 +148,7 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
         }
       };
       const sendSelected = payload => {
-        if (policy.once === "selected") r.consumed = true;
+        if (policy.once === "selected") consume();
 /* browser-local:start */        if (spec.kind === "browser") { browserLocal?.invoke(r.rec, payload, subject, () => r.live && hasCurrentSubject()); return; }
         if (r.rec.outcomes !== undefined) {
           send(spec.key, payload, browserLocal?.hostOutcomes(r.rec, () => r.live && hasCurrentSubject()));
@@ -170,7 +180,7 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
           if (!current()) return;
           const data = plan === undefined ? undefined : extract_event_arguments(plan, event, {
             current: related ? () => hasCurrentSubject() && current() : current,
-            consume(){ reserved=r.consumed=true; },
+            consume(){ reserved=true; consume(); },
           });
           if (data === null) return;
           const payload = plan === undefined ? /* browser-local:start */spec.kind === "browser" ? spec.args : /* browser-local:end */spec.payload : data === undefined ? undefined : encode_hson_data_internal(data);
@@ -183,7 +193,7 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
 
       installed.push(r);
       item.registration=r;
-      bind(r);
+      if (!r.consumed) bind(r);
       fence();
     }
     installed=desired.map(item=>item.registration);
