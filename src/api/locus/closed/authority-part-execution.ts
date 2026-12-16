@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import type { BrowserLocalPlan } from "../../../internal/browser-local-plan.js";
 import type { BrowserPartOpening } from "../../../internal/browser-part-execution.js";
 import type { InternalLiveMapAggregateAuthority } from "../../livemap/livemap.internal.js";
@@ -26,7 +25,7 @@ export function trackHostedPartExecutions(plan: BrowserLocalPlan, owner: object,
     }
     bytes += captured.reduce((sum, value) => sum + (value?.length ?? 0), 0);
     if (bytes > 262144) throw new RangeError("Part execution capture exceeds its material limit.");
-    return opening === null ? null : [...opening, randomBytes(16).toString("hex")];
+    return opening === null ? null : [...opening, globalThis.crypto.randomUUID().replaceAll("-", "")];
   });
   const position: Position = {revision: aggregate.revision(), openings};
   positions.set(plan, position);
