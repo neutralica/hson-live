@@ -9,6 +9,7 @@ export type BrowserPartOperand =
   | readonly ["literal", string]
   | readonly ["capture", number]
   | readonly ["source", BrowserGraphOperand]
+  | readonly ["item", readonly (number | string)[]]
   | readonly ["result", number, readonly (number | string)[]]
   | readonly ["construct", string, readonly (readonly [readonly (number | string)[], BrowserPartOperand])[]];
 
@@ -30,7 +31,7 @@ export type BrowserPartOpening = readonly [owner: readonly number[], text: reado
 
 /** Closed admission validates the shape before an attachment can allocate lanes. */
 export function qualifyBrowserPartExecutions(sites: readonly BrowserPartExecution[],
-  signature: (value: ExecutableSignature) => void, source: (value: BrowserGraphOperand) => void): void {
+  signature: (value: ExecutableSignature) => void, source: (value: BrowserGraphOperand) => void, visitor = false): void {
   const check = (value: unknown) => { if (!value) throw new TypeError("Invalid browser Part executable plan."); };
   const index = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && !Object.is(n, -0);
   const path = (p: unknown, typed = false) => Array.isArray(p) && p.length <= 64
@@ -67,6 +68,7 @@ export function qualifyBrowserPartExecutions(sites: readonly BrowserPartExecutio
       if (value[0] === "literal") { check(value.length === 2); literal(value[1]); }
       else if (value[0] === "capture") check(value.length === 2 && index(value[1]) && value[1] < site.captures);
       else if (value[0] === "source") { check(value.length === 2); source(value[1]); }
+      else if (value[0] === "item") check(visitor && value.length === 2 && path(value[1], true));
       else if (value[0] === "result") check(value.length === 3 && index(value[1]) && value[1] < ordinal && path(value[2], true));
       else {
         check(value[0] === "construct" && value.length === 3 && Array.isArray(value[2]) && value[2].length <= 128);

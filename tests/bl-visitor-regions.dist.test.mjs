@@ -75,6 +75,8 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
     await withChrome(async browser => {
       await open(browser, "writer");
       await browser.until('document.querySelectorAll("#rows article").length === 2', "initial visitor branches");
+      await browser.until('globalThis.visitorJobs?.length === 2', "standing execution activates after visitor occurrences are admitted");
+      assert.deepEqual(await browser.evaluate("visitorJobs.map(job => job.title)"), ["First", "Second"]);
       await browser.evaluate(`globalThis.original = [...document.querySelectorAll("#rows article")];
         globalThis.picks = [];
         original[0].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 12}));`);
@@ -95,6 +97,10 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
         "new occurrence and verified move");
       assert.ok(await browser.evaluate('document.querySelectorAll("#rows article")[1] === original[0]'));
       assert.equal(await browser.evaluate('original[0].querySelector("h3").textContent'), "Renamed");
+      await browser.until('visitorJobs.length === 4', "fresh input and a new occurrence each establish one attempt");
+      await browser.evaluate('visitorJobs[0].finish("Obsolete"); visitorJobs[1].finish("Second accepted")');
+      await browser.until('original[1].querySelector("output").textContent === "Second accepted"', "pending result follows the same visitor occurrence");
+      assert.equal(await browser.evaluate('original[0].querySelector("output").textContent'), "Waiting");
       await browser.evaluate('original[0].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 31}))');
       assert.deepEqual(await browser.evaluate("picks"), [12]);
       assert.deepEqual(await (await fetch(host.httpUrl + "/revision")).json(), {rev: 0});
@@ -103,8 +109,12 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.until(`__p14.realizedRev === ${moved.rev} && document.querySelector("#rows article") === original[1]`, "authority holder move");
       await setItems([b]);
       await browser.until('!original[0].isConnected', "visitor occurrence retired");
+      await browser.evaluate('visitorJobs.find(job => job.title === "Renamed").finish("Retired")');
       await setItems([b, a]);
-      await browser.until('document.querySelectorAll("#rows article").length === 2', "reinserted key establishes a fresh occurrence");
+      await browser.until('document.querySelectorAll("#rows article").length === 2 && visitorJobs.filter(job => job.title === "Renamed").length === 2',
+        "reinserted key establishes a fresh occurrence");
+      assert.deepEqual(await browser.evaluate('[...document.querySelectorAll("#rows article output")].map(output => output.textContent)'),
+        ["Second accepted", "Waiting"]);
       await browser.evaluate('document.querySelectorAll("#rows article")[1].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 43}))');
       assert.deepEqual(await browser.evaluate("picks"), [12, 43]);
     });

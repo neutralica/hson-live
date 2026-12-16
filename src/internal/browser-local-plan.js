@@ -111,6 +111,7 @@ export function browserLocalPlan(input) {
     const names = new Set([...input.graph.sites, ...(input.graph.returns ?? []), ...(input.graph.parts ?? [])].map(site => site.name));
     for (const region of input.graph.regions ?? []) for (const branch of region.branches) {
       for (const event of branch.events) names.add(event.spec.key);
+      for (const part of branch.parts ?? []) names.add(part.name);
     }
     for (const site of input.graph.returns ?? []) for (const outcome of site.outcomes ?? []) names.add(outcome.name);
     if (names.size !== input.definitions.length || input.definitions.some(definition => !names.has(definition.name)

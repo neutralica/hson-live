@@ -1,3 +1,4 @@
+import { qualifyBrowserPartExecutions, type BrowserPartExecution } from "./browser-part-execution.js";
 import type { ClosedEventSpec } from "../api/livemap/closed/events-core.js";
 import type { DocumentScopedQuadRecord } from "../api/livemap/livemap.document.scoped-quad-codec.js";
 import type { DocumentCssRecord } from "../types/document-css.types.js";
@@ -19,6 +20,8 @@ export type VisitorBranch = Readonly<{
   styles: readonly Readonly<{css: DocumentCssRecord; subjects: DocumentScopedQuadRecord["subjects"]}>[];
   text: readonly Readonly<{target: GraphPath; from: DataPath; qualifier?: "str" | "num" | "bool"}>[];
   events: readonly VisitorEventTemplate[];
+  parts?: readonly BrowserPartExecution[];
+  captures?: readonly (readonly (string | null)[])[];
 }>;
 export type BrowserVisitorRegion = Readonly<{
   holder: MaintainedRole;
@@ -55,11 +58,20 @@ export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
     check(list(region.branches, 32) && region.branches.length > 0 && (region.variant !== undefined || region.branches.length === 1));
     const names = new Set();
     for (const branch of region.branches) {
-      check(exact(branch, ["name", "term", "scopes", "styles", "text", "events"])
+      check(exact(branch, ["name", "term", "scopes", "styles", "text", "events", ...(branch?.parts === undefined ? [] : ["parts", "captures"])])
         && is_hson_identifier(branch.name) && !names.has(branch.name) && Array.isArray(branch.term)
         && list(branch.scopes, 256) && branch.scopes[0]?.root.length === 1 && branch.scopes[0].root[0] === 0
         && list(branch.styles, 256) && list(branch.text, 256) && list(branch.events, 256));
       names.add(branch.name);
+      if (branch.parts !== undefined) {
+        qualifyBrowserPartExecutions(branch.parts, signature, source, true);
+        const captures = branch.captures;
+        check(list(captures, 64) && captures.length === branch.parts.length);
+        for (const [ordinal, values] of captures.entries()) {
+          check(list(values, 128) && values.length === branch.parts[ordinal].captures
+            && values.every(value => value === null || typeof value === "string"));
+        }
+      }
       for (const text of branch.text) check(exact(text, ["target", "from", ...(text?.qualifier === undefined ? [] : ["qualifier"])]) && path(text.target) && path(text.from, true)
         && (text.qualifier === undefined || ["str", "num", "bool"].includes(text.qualifier)));
       for (const event of branch.events) {

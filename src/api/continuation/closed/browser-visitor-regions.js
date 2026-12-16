@@ -34,7 +34,7 @@ function addResources(effect, branch, path, enclosing) {
 }
 
 /** The effective browser Document owns these branches and registrations. The wire Document is never mutated. */
-export function browserVisitorRegions(regions, document, metrics) {
+export function browserVisitorRegions(regions, document, metrics, partText) {
   const positions = regions.map(region => region.holder[0]);
   const templates = regions.map(region => new Map(region.branches.map(branch => {
     const node = unpackTerm(branch.term, undefined, {maxNodes: 4096, maxDepth: 96});
@@ -77,7 +77,7 @@ export function browserVisitorRegions(regions, document, metrics) {
         }
         return part_scalar_text(selected);
       });
-      return {key, id, branch, text};
+      return {key, id, branch, text, item};
     });
   }
 
@@ -143,7 +143,7 @@ export function browserVisitorRegions(regions, document, metrics) {
     return prepareDecodedDocument(doc, [{type: "scoped", op, effect}], {metrics}).state;
   }
 
-  function compose(state, doc, material, previous, sameAuthority, disclosed) {
+  function compose(state, doc, material, previous, sameAuthority, disclosed, pendingPart) {
     const layout = [];
     const operations = [];
     for (const [index, region] of regions.entries()) {
@@ -162,7 +162,28 @@ export function browserVisitorRegions(regions, document, metrics) {
       layout.push({index, path, rows: next});
     }
     const prepared = operations.length ? prepareDecodedDocument(doc, operations, {metrics, finalRootBudget: true}).state : doc;
-    const next = orderStyles(prepared, layout);
+    const changedParts = [], parts = [];
+    for (const region of layout) for (const [index, row] of region.rows.entries()) {
+      if (row.branch.parts === undefined) continue;
+      const root = rowPath(region.path, index);
+      parts.push({id: row.id, item: row.item, path: root, parts: row.branch.parts, captures: row.branch.captures});
+      for (const {path, value} of partText(row.id, pendingPart)) {
+        const coordinate = [...root, ...path];
+        const leaf = at(prepared.root, coordinate);
+        const replacement = value ?? at(row.branch.node, path)?.$_content[0];
+        if (leaf?.$_tag !== STR_TAG || typeof replacement !== "string") {
+          throw new TypeError("Visitor Part executable no longer owns its text consequence.");
+        }
+        if (leaf.$_content[0] !== replacement) {
+          changedParts.push(graph({op: "replace-content", target: target(coordinate), index: 0, replacement}));
+        }
+      }
+    }
+    if (parts.reduce((total, row) => total + row.parts.length, 0) > 256) {
+      throw new RangeError("Visitor composition exceeds the executable occurrence limit.");
+    }
+    const rendered = changedParts.length ? prepareDecodedDocument(prepared, changedParts, {metrics, finalRootBudget: true}).state : prepared;
+    const next = orderStyles(rendered, layout);
     const registered = new Map();
     const specs = [], continuing = [];
     if (disclosed) for (const region of layout) for (const [index, row] of region.rows.entries()) {
@@ -177,7 +198,7 @@ export function browserVisitorRegions(regions, document, metrics) {
     }
     const events = admitEventCut(specs, {document, disclose: disclosed, browserLocal: spec => registered.has(spec.id)},
       next.root, state.generation, state.events.records.map(({spec}) => spec.id), continuing);
-    return {doc: next, layout, events: new Map(events.records.map(record => [record.spec.id, {record, template: registered.get(record.spec.id)}]))};
+    return {doc: next, layout, parts, events: new Map(events.records.map(record => [record.spec.id, {record, template: registered.get(record.spec.id)}]))};
   }
 
   function invoke(binding, value, handlers, current, report) {

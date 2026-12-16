@@ -42,11 +42,11 @@ function dataCandidate(input) {
   return value;
 }
 
-export function browserMaintained(program, metrics, selections, graph, partText, document) {
+export function browserMaintained(program, metrics, selections, graph, partText, document, visitorText) {
   const [sources, , uses, writes, current] = program;
   const evaluator = prepareBrowserQueries(program);
   const documents = (graph?.returns ?? []).filter(site => site.document !== undefined);
-  const visitor = graph?.regions === undefined ? undefined : browserVisitorRegions(graph.regions, document, metrics);
+  const visitor = graph?.regions === undefined ? undefined : browserVisitorRegions(graph.regions, document, metrics, visitorText);
   let discloseVisitor = false;
   const structural = documents.length > 0 || uses.some(use => use[5] === "omit");
   const linked = graph === undefined ? undefined : prepareBrowserGraph(graph, sources.length);
@@ -170,7 +170,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
         const scalar = ops.length === 0 ? prior.doc
           : prepareDecodedDocument(prior.doc, scalarChanges, {metrics, finalRootBudget: true}).state;
         if (fallbackOnly) return {state: scalar === state.doc ? state : {...state, doc: scalar}, projection: []};
-        const viewed = visitor.compose(state, scalar, material, display?.visitor, prior !== state, discloseVisitor);
+        const viewed = visitor.compose(state, scalar, material, display?.visitor, prior !== state, discloseVisitor, pendingPart);
         const events = viewed.events.size === 0 ? state.events : {...state.events,
           records: [...state.events.records, ...Array.from(viewed.events.values(), entry => entry.record)]};
         return {state: {...state, doc: viewed.doc, events}, projection: [{visitor: viewed.layout}], visitor: viewed};
@@ -221,6 +221,11 @@ export function browserMaintained(program, metrics, selections, graph, partText,
       return binding?.record.token === record.token ? binding : undefined;
     },
     invokeVisitor: visitor?.invoke,
+    visitorParts() { return display?.visitor?.parts ?? []; },
+    visitorPartPath(lane) {
+      const root = display?.visitor?.parts.find(part => part.id === lane.row)?.path;
+      return root === undefined ? undefined : [...root, ...lane.site.owner.slice(1)];
+    },
     documentDestination,
     documentSnapshot(state, role) {
       const position = documentPosition(state, role);

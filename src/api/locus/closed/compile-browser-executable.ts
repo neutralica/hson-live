@@ -211,7 +211,7 @@ export function compileBrowserExecutable(
       const effect = infer_executable_signature(typescript, project, entry, name, true);
       if (!signatures.has(name)) signatures.set(name, effect);
       return effect;
-    });
+    }, infer);
   const graph: BrowserExecutableGraph = {
     library: options.local, libraries: libraries.map(library => ({
       ...library, members: [...library.members, ...(returns ?? []).filter(site => site.absent && site.library === library.name).map(site => site.key)],

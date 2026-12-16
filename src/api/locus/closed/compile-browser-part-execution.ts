@@ -9,7 +9,7 @@ import { emit_ordered_json } from "../../../core/exact-data-codec.js";
 import type { ExecutableRead } from "../../transform/parsers/tokenize-hson.js";
 
 export function compileBrowserPartExecution(sites: readonly PartExecutionSite[],
-  infer: (name: string) => ExecutableSignature, source: (value: MaintainedChoice) => BrowserGraphOperand): readonly BrowserPartExecution[] {
+  infer: (name: string) => ExecutableSignature, source: (value: MaintainedChoice) => BrowserGraphOperand, visitor = false): readonly BrowserPartExecution[] {
   const order = new Map<PartExecutionDeclaration, number>(sites.map(({declaration}, index) => [declaration, index]));
   const evidence = part_execution_evidence(sites);
   return sites.map(({owner, declaration, text}, index) => {
@@ -21,7 +21,16 @@ export function compileBrowserPartExecution(sites: readonly PartExecutionSite[],
       const binding = declaration.reads.get(operand);
       if (binding === undefined || binding.kind === "opaque") throw new TypeError("Part executable input lacks an authorized source.");
       if (binding.kind === "captured") return ["capture", captures++];
-      if (binding.kind === "maintained") return ["source", source(binding.choice)];
+      if (binding.kind === "maintained") {
+        const choice = binding.choice;
+        if (visitor && choice.library === "item") {
+          if (choice.member !== undefined || choice.alternatives?.length) {
+            throw new TypeError("A visitor Part executable item operand requires a direct item path.");
+          }
+          return ["item", choice.path];
+        }
+        return ["source", source(choice)];
+      }
       const producer = order.get(binding.result.declaration);
       if (producer === undefined || producer >= index) throw new Error("Part executable input is outside its reviewed lexical scope.");
       return ["result", producer, binding.result.path];

@@ -46,7 +46,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
     let part;
     const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph,
-      plan.graph?.parts === undefined ? undefined : pending => part?.textResults(pending), plan.document);
+      plan.graph?.parts === undefined ? undefined : pending => part?.textResults(pending), plan.document,
+      (id, pending) => part?.visitorText(id, pending) ?? []);
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
     let accepting = false;
     const selection = () => hson_data_value(data).entries[0][1];
@@ -85,7 +86,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     });
 
     let graph;
-    if (plan.graph?.parts !== undefined) part = browserPartExecution(plan.graph.parts, handlers, {
+    if (plan.graph?.parts !== undefined || plan.graph?.regions?.some(region => region.branches.some(branch => branch.parts?.length))) {
+      part = browserPartExecution(plan.graph.parts ?? [], handlers, {
       ready: publicationReady, report, sourceLost: maintained.sourceLost,
       select(operand, type) {
         const sample = maintained.select(operand, type);
@@ -95,13 +97,20 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         return {...sample, producers: []};
       },
       publish(lane, result, check, installed) {
-        if (!publicationReady() || accepting || native.at(lane.path) === undefined) throw new Error("Unavailable Part executable proposal.");
+        const path = lane.row === undefined ? lane.path : maintained.visitorPartPath(lane);
+        if (!publicationReady() || accepting || path === undefined || native.at(path) === undefined) throw new Error("Unavailable Part executable proposal.");
         const state = current();
         accepting = true;
         try { acceptGraph(state, maintained.preparePart(state, {lane, result}), check, installed); }
         finally { accepting = false; }
       },
-    });
+      });
+    }
+    function refreshParts() {
+      if (part === undefined || !publicationReady()) return;
+      part.visitor(maintained.visitorParts());
+      part.refresh();
+    }
     const returns = plan.graph?.returns?.length ? browserOccurrenceReturns(plan, handlers, {
       discard: maintained.discard,
       report,
@@ -142,7 +151,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       if (current() !== state || !publicationReady()) throw new Error("Obsolete authored executable proposal.");
       if (prepared !== undefined) prepared.accept();
       installed();
-      if (part !== undefined) queueMicrotask(part.refresh);
+      if (part !== undefined) queueMicrotask(refreshParts);
       if (prepared === undefined) return;
       if (prepared.changed) metrics.localRevision = ++localRevision;
       if (!prepared.unchanged) publish(prepared.state, () => {
@@ -233,7 +242,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
 
     return {
       get accepting() { return accepting || result?.busy === true; },
-      schedule() { result?.schedule(); graph?.refresh(); part?.refresh(); observations?.schedule(); },
+      schedule() { result?.schedule(); graph?.refresh(); refreshParts(); observations?.schedule(); },
       presented() { observations?.presented(); },
       get retainsDerivedDisplay() { return maintained !== undefined && !observationOnly; },
       revoke,

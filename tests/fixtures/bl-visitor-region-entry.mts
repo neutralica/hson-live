@@ -8,3 +8,8 @@ export function PICK(x: number): void {
   const visitor = globalThis as typeof globalThis & {picks?: number[]};
   (visitor.picks ??= []).push(x);
 }
+
+export function FORMAT(title: string): Promise<string> {
+  const visitor = globalThis as typeof globalThis & {visitorJobs?: {title: string; finish(value: string): void}[]};
+  return new Promise(resolve => (visitor.visitorJobs ??= []).push({title, finish: resolve}));
+}

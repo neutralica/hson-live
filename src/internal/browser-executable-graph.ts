@@ -261,7 +261,10 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   const {libraries, fields, dependencies: linkedDependencies} = link(graph, localSlot);
   const destinations = new Set<string>(), bindings = new Set<string>();
   const documentRoles: MaintainedRole[] = [];
-  for (const site of graph.parts ?? []) for (const operand of partSources(site.operands)) linkedDependencies(operand);
+  const branches = graph.regions?.flatMap(region => region.branches) ?? [];
+  for (const site of [...graph.parts ?? [], ...branches.flatMap(branch => branch.parts ?? [])]) {
+    for (const operand of partSources(site.operands)) linkedDependencies(operand);
+  }
   function qualifyRole(role: MaintainedRole) {
     check(Array.isArray(role) && role.length === 3 && Array.isArray(role[0]) && role[0].length <= 64
       && role[0].every(index => Number.isSafeInteger(index) && index >= 0)
@@ -402,7 +405,10 @@ export function prepareBrowserGraph(graph: BrowserExecutableGraph, localSlot: nu
     if ("from" in field && field.fallback !== undefined) alternatives.set(field, {});
     for (const operand of [...("from" in field ? [] : field.operands), field.fallback]) prepare(operand);
   }
-  for (const site of graph.parts ?? []) for (const operand of partSources(site.operands)) prepare(operand);
+  const branches = graph.regions?.flatMap(region => region.branches) ?? [];
+  for (const site of [...graph.parts ?? [], ...branches.flatMap(branch => branch.parts ?? [])]) {
+    for (const operand of partSources(site.operands)) prepare(operand);
+  }
   return {
     producers(operand: Operand) {
       return [...new Set(dependencies(operand).flatMap(field => producers.get(field)!))];

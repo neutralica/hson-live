@@ -1,3 +1,5 @@
+import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
+import { part_execution_evidence } from "../../livemap/livemap.part-execution.js";
 import { validate_document_path } from "../../livemap/livemap.document.path.js";
 import type { DocumentComposition } from "../../livemap/livemap.document.composition.js";
 import { packTerm } from "../../livemap/closed/document-term.js";
@@ -23,7 +25,7 @@ export type AuthoredVisitorRegion = Readonly<{
 /** Complete Parts stay in the authoring compiler. The visitor receives a closed material catalog. */
 export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRegion[], owner: DocumentComposition["root"],
   role: (id: string) => MaintainedRole, source: (value: MaintainedChoice) => BrowserGraphOperand,
-  effect: (key: string) => ExecutableSignature): readonly BrowserVisitorRegion[] {
+  effect: (key: string) => ExecutableSignature, executable: (key: string) => ExecutableSignature): readonly BrowserVisitorRegion[] {
   return regions.map(region => {
     const holder = role(region.id);
     let node = owner;
@@ -41,8 +43,8 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
         || composition.scoped.occurrences[0]?.root.length !== 1 || composition.scoped.occurrences[0].root[0] !== 0) {
         throw new TypeError("Visitor-local branch requires a completed authored Part without an exterior anchor.");
       }
-      if (composition.regions.length || composition.executions?.length) {
-        throw new TypeError("Visitor-local branch has an unresolved structural or executable template.");
+      if (composition.regions.length) {
+        throw new TypeError("Visitor-local branch has an unresolved structural template.");
       }
       const assertPassive = (node: typeof child) => {
         if (/^(?:script|style|iframe|object|embed|link|base|meta)$/iu.test(node.$_tag) ||
@@ -52,7 +54,7 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
         for (const nested of node.$_content) if (is_Node(nested)) assertPassive(nested);
       };
       assertPassive(child);
-      const text = composition.textRecipes.map(recipe => {
+      const text = composition.textRecipes.filter(recipe => recipe.render.partResult === undefined).map(recipe => {
         const direct = recipe.render.direct;
         if (direct?.reference.library !== "item" || direct.reference.member !== undefined
           || direct.reference.alternatives?.length || direct.requires?.length) {
@@ -75,7 +77,12 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
         const spec = fromEventCarrier(composed_interaction_value("visitor", attachment, attachment.attachment));
         return {spec, signature: effect(spec.key)};
       });
-      return {name, term: packTerm(child), scopes: composition.scoped.occurrences, styles, text, events};
+      const executions = composition.executions;
+      const parts = executions?.length ? {
+        parts: compileBrowserPartExecution(executions, executable, source, true),
+        captures: part_execution_evidence(executions).map(item => item.captured),
+      } : {};
+      return {name, term: packTerm(child), scopes: composition.scoped.occurrences, styles, text, events, ...parts};
     });
     return {holder, from: source(from), key: region.key, ...(region.variant === undefined ? {} : {variant: region.variant}), branches};
   });
