@@ -12,7 +12,7 @@ import { application_hosting } from "../../../internal/application-admission.js"
 import type { LiveHostApplication } from "../../../types/livehost.types.js";
 import { start_node_application_host, type NodeApplicationHostOptions } from "./livehost.node-application-host.js";
 import type { NodeApplicationSecurity } from "./livehost.node-policy.js";
-import { browserLocalPlan, isBrowserPresentationPlan } from "../../../internal/browser-local-plan.js";
+import { browserLocalPlan, isBrowserPresentationPlan, isBrowserStandingPlan } from "../../../internal/browser-local-plan.js";
 import { internal_livemap_aggregate_authority } from "../../livemap/livemap.internal.js";
 import { read_iterator_registration_review, type IteratorRegistrationReview } from "../../livemap/livemap.iterator-review.js";
 import { locus_map_internal } from "../../../internal/governor-maps.js";
@@ -168,8 +168,8 @@ export async function start_node_hosted_release(
       if (plan.receiver !== installed.id || plan.application !== item.digest || plan.route !== route.path || plan.document !== route.document) {
         throw new Error("Browser-local plan does not qualify the reviewed route.");
       }
-      if (route.events === "withheld" && !isBrowserPresentationPlan(plan)) {
-        throw new Error("Hosted browser execution without Event disclosure requires an independent presentation plan.");
+      if (route.events === "withheld" && !isBrowserPresentationPlan(plan) && !isBrowserStandingPlan(plan)) {
+        throw new Error("Hosted browser execution requires an independently qualified plan when Events are withheld.");
       }
       return { ...approved, browserLocal: { plan, receiver: {filename, bytes: linked} } };
     }));
@@ -210,7 +210,8 @@ export async function start_node_hosted_release(
           throw new Error("Hosted release route is absent or ineligible.");
         }
         validate_authored_presentation(ownership.presentation?.(approved.path), approved.browserLocal?.plan,
-          approved.events === "withheld" && approved.browserLocal !== undefined);
+          approved.events === "withheld" && approved.browserLocal !== undefined
+            && !isBrowserStandingPlan(approved.browserLocal.plan));
         if (approved.iteratorRegistrations !== undefined) {
           const issuer = selected.authority?.();
           if (issuer === undefined || issuer.session.debug().sessions.length) {

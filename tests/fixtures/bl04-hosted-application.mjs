@@ -39,6 +39,7 @@ export const seed = {
   withheld: "BL04_PRIVATE_AUTHORITY_MATERIAL",
 };
 let discloseEvents = true;
+const standingRecipients = new Set(["standing-b"]);
 export const locus = hsonLiveMap.locus.create({
   page: {document: documentSource, access: "shared"},
   seed: {access: "private", json: seed},
@@ -48,18 +49,28 @@ export const locus = hsonLiveMap.locus.create({
     seedOptional: Hson.query`<hson:query ?{seed «optional»}>`,
   }},
   parts: {parts},
-}, {authorizeProjection: ({requested}) => ({
+}, {authorizeProjection: ({requested, connection, standingExecutable}) => ({
   libraries: requested.libraries,
   systemFeatures: discloseEvents ? requested.systemFeatures : [],
+  standingExecutable: standingExecutable?.name === "COMPUTE" && standingExecutable.route === "/standing"
+    && standingRecipients.has(connection?.principalId),
 })});
 
 export const application = hsonLiveHost.create({name: "bl04-hosted-witness", dispose: () => locus.dispose()});
 application.bind(locus);
-for (const path of ["/return", "/current", "/producer", "/stock"]) application.GET(path, locus.doc.must("page"));
+for (const path of ["/return", "/current", "/producer", "/standing", "/stock"]) application.GET(path, locus.doc.must("page"));
 application.GET("/statistics", () => Response.json({rev: locus.rev}));
+application.GET("/standing-sessions", () => Response.json(locus.session.debug().sessions
+  .filter(session => session.state === "attached").map(session => session.sessionId)));
 application.POST("/change", async request => {
   const input = await request.json();
   if (Object.hasOwn(input, "events")) discloseEvents = input.events;
+  if (Object.hasOwn(input, "standing")) {
+    const {visitor, allow, sessionId} = input.standing;
+    if (allow) standingRecipients.add(visitor);
+    else standingRecipients.delete(visitor);
+    await locus.session.get(sessionId).update({libraries: ["page"]});
+  }
   const changed = ["operand", "footer"].filter(name => Object.hasOwn(input, name));
   if (changed.length) await locus.stage(writer => {
     for (const name of changed) writer.data.must("seed").at([name]).set(input[name]);

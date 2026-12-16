@@ -3,6 +3,7 @@ import { closed_delivery, uses_closed_delivery } from "./locus.closed-delivery.j
 import type { ClosedCut, ClosedPosition, ClosedTransition } from "./closed/closed-publication.types.js";
 import {closedPublicationGraphs} from "../livemap/livemap.closed-publication.js";
 import {exceedsCompactDocumentProfile,publishClosedCut,publishClosedTransition} from "./closed/authority-publication.js";
+import { standingRecoveryFingerprint } from "../echo/closed/closed-recovery.js";
 import { assert_shareable_authored_part_source, assert_shareable_part_collection, assert_shareable_part_definition, PART_COLLECTION_VALIDATION } from "../livemap/livemap.parts.js";
 import { materialize_projected_hson_node } from "../../core/projected-value-graph.js";
 import type { AuthoredQueryMember } from "../livemap/livemap.queries.js";
@@ -690,6 +691,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       document: ordinary.selected.name, documentBinding: ordinary.selected.binding,
       deliveryScope: ordinary.deliveryScope, applicationIdentity: ordinary.applicationIdentity, issuerCurrent: ordinary.issuerCurrent,
       credentialContext: ordinary.credentialContext, access: ordinary.access, withholdEvents: ordinary.withholdEvents,
+      standingExecutable: ordinary.standingExecutable,
       onLocalActionOmitted: ordinary.onLocalActionOmitted, onEventOmitted: ordinary.onEventOmitted,
     });
     return locus.run_exclusive(async () => {
@@ -1069,6 +1071,10 @@ export function create_locus_hosted_aggregate_authority_internal<
       reject(connection, "LOCUS_SYNC_INVALID_TARGET", "The retained Session was not delivered a closed profile.", request.id);
       return;
     }
+    // Reopening a standing lane needs a fresh cut, unless the initial cursor proves its grant.
+    if (closed !== undefined && scope?.standingExecutable !== undefined && cursor?.initialSessionBinding === undefined) {
+      reason ??= "no_usable_revision";
+    }
     let closedCut: ClosedCut | undefined;
     let closedBody: LocusOrderedSynchronizationOutput | undefined;
     let closedBytes: number | undefined;
@@ -1095,7 +1101,8 @@ export function create_locus_hosted_aggregate_authority_internal<
       }
     }
     if (closed !== undefined && (closedCut === undefined || profile !== (cursor?.closedProfile ?? "compact")
-      || (cursor?.initialSessionBinding !== undefined && cursor.initialStateFingerprint !== closedCut.seal))) {
+      || (cursor?.initialSessionBinding !== undefined
+        && cursor.initialStateFingerprint !== (standingRecoveryFingerprint(closedCut.grant, closedCut.seal) ?? closedCut.seal)))) {
       reason ??= "no_usable_revision";
     }
     let snapshot: AuthorityProjectionSnapshot | undefined;

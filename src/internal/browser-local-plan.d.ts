@@ -33,6 +33,7 @@ export type BrowserLocalPlan = Envelope & (Readonly<{
   }>[];
   assignment?: Readonly<{
     name: string;
+    standing?: true;
     mode: "return" | "current" | "producer";
     inputs: readonly (readonly [string, number])[];
     result: import("./executable-result.js").ExecutableResultContract;
@@ -53,5 +54,7 @@ export function browserLocalArgumentSignature(binding: string, name: string, ext
 type MaintainedPlan = Extract<BrowserLocalPlan, { abi: 2 }>;
 type Observation = NonNullable<MaintainedPlan["observations"]>[number];
 type PresentationObservation = Observation & Readonly<{ source: Exclude<Observation["source"], { query: number }> }>;
+export function isBrowserStandingPlan(plan: BrowserLocalPlan | undefined): plan is MaintainedPlan
+  & Readonly<{ assignment: NonNullable<MaintainedPlan["assignment"]> & Readonly<{ standing: true }> }>;
 export function isBrowserPresentationPlan(plan: BrowserLocalPlan | undefined): plan is MaintainedPlan
   & Readonly<{ observations: readonly PresentationObservation[] }>;

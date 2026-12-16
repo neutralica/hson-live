@@ -1,5 +1,5 @@
 import { type SelectedDeliveryDocument, type HostedDocumentLocus } from "../../internal/delivery-document.js";
-import { ordinary_hosted_locus, type OrdinaryAccess } from "../../internal/ordinary-hosted-locus.js";
+import { ordinary_hosted_locus, type OrdinaryAccess, type OrdinaryDocumentScope } from "../../internal/ordinary-hosted-locus.js";
 import { hosted_delivery_session } from "../../internal/hosted-delivery-session.js";
 import type { LiveHostApplicationContext, LiveHostPrincipal } from "../../types/livehost.types.js";
 import type { ordinary_route_selection } from "./livehost.document-selection.js";
@@ -11,6 +11,7 @@ export type OrdinaryDocumentMount = Readonly<{
   applicationIdentity: object;
   access?: OrdinaryAccess;
   withholdEventsFor?: string;
+  standingExecutable?: OrdinaryDocumentScope["standingExecutable"];
   onLocalActionOmitted?: (document: string, action: string) => void;
   onEventOmitted?: () => void;
   signal: AbortSignal;
@@ -76,7 +77,7 @@ export async function deliver_livehost_document(selected: SelectedDeliveryDocume
     const withholdEvents = mount.withholdEventsFor === selected.name;
     const owned = await ordinary_hosted_locus(locus).create({ selected, connection, access: mount.access, issuerCurrent,
       issueCredential: issue === undefined ? undefined : () => issue(url, context.principal),
-      withholdEvents,
+      withholdEvents, standingExecutable: mount.standingExecutable,
       requested: { libraries: [selected.name], systemFeatures: withholdEvents || mount.access?.eventActions.length === 0 ? [] : ["interactions"] },
       deliveryScope: paths.deliveryScope, applicationIdentity: mount.applicationIdentity,
       credentialContext: ordinary_credential_context(url, context.principal), signal,

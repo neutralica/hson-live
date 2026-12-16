@@ -49,11 +49,16 @@ export function isBrowserPresentationPlan(plan) {
     && plan.observations.every(({source}) => !Object.hasOwn(source, "query"));
 }
 
+export function isBrowserStandingPlan(plan) {
+  return plan?.abi === 2 && plan.assignment?.standing === true;
+}
+
 export function browserLocalPlan(input) {
   const maintained = input?.abi === 2;
   const restricted = typeof input === "object" && input !== null && Object.hasOwn(input, "extraction");
   const observed = maintained && Object.hasOwn(input, "observations");
   const assigned = maintained && Object.hasOwn(input, "assignment");
+  const standing = assigned && isBrowserStandingPlan(input);
   const envelope = ["abi", "receiver", "application", "route", "document", "definitions",
     ...(maintained ? ["maintained"] : ["collection", "outputs"]), ...(restricted ? ["extraction"] : []),
     ...(assigned ? ["assignment"] : []), ...(observed ? ["observations"] : [])];
@@ -72,7 +77,7 @@ export function browserLocalPlan(input) {
     && identifier(definition.name) && label(definition.version) && Array.isArray(definition.capabilities)
     && definition.capabilities.every(capability => maintained ? ["publish", "focus"].includes(capability) : capabilities.has(capability)) && unique(definition.capabilities)
     && !(definition.capabilities.includes("select") && definition.capabilities.includes("propose"))
-    && Array.isArray(definition.bindings) && (observed || definition.bindings.length > 0) && definition.bindings.length <= 64
+    && Array.isArray(definition.bindings) && (standing || observed || definition.bindings.length > 0) && definition.bindings.length <= 64
     && definition.bindings.every(binding => typeof binding === "string" && binding.length <= 16384)
     && unique(definition.bindings)
     && (!maintained || Array.isArray(definition.reads) && definition.reads.length <= 64
@@ -146,26 +151,31 @@ function qualifyObservations({observations, definitions, maintained}) {
 function qualifyAssignment(input, extraction) {
   const {assignment, maintained, definitions} = input;
   const check = (condition, detail) => { if (!condition) throw new TypeError(detail); };
-  check(exact(assignment, ["name", "mode", "inputs", "result"])
+  const standing = isBrowserStandingPlan(input);
+  check(exact(assignment, ["name", "mode", "inputs", "result", ...(standing ? ["standing"] : [])])
     && ["return", "current", "producer"].includes(assignment.mode),
   "Invalid executable result assignment.");
   const {name, mode, inputs, result} = assignment;
   const definition = definitions.find(definition => definition.name === name);
-  check(definition?.bindings.length === 1 && definition.reads.length === 0
+  check(definition?.bindings.length === (standing ? 0 : 1) && definition.reads.length === 0
     && !definitions.some(item => item.capabilities.includes("publish"))
     && definition.capabilities.length === 0,
-  "Executable result requires one exclusive Data writer and one binding.");
-  const [, normalized] = JSON.parse(definition.bindings[0]);
-  const [, listener] = JSON.parse(normalized);
-  // The assignment observes the governed Event occurrence. Related native
-  // receivers have a separate placement lifetime verified at dispatch.
-  check(["window", "document", "element"].includes(listener[1]),
-    "Executable result assignment requires a Document, Window or element Event target.");
+  "Executable result requires one exclusive Data writer.");
+  if (standing) {
+    check(mode !== "return" && definitions.length === 1 && input.observations === undefined,
+      "Standing execution requires a single independent producer.");
+  } else {
+    const [, normalized] = JSON.parse(definition.bindings[0]);
+    const [, listener] = JSON.parse(normalized);
+    // Related native receivers have a separate placement lifetime at dispatch.
+    check(["window", "document", "element"].includes(listener[1]),
+      "Executable result assignment requires a Document, Window or element Event target.");
+  }
   const sources = maintained[0].length + 1;
   const count = maintained[1].length;
   check(Array.isArray(inputs) && (mode === "return" ? inputs.length === 0
-    : inputs.length > 0 && inputs.length <= 32
-      && browserLocalArgumentSignature(definition.bindings[0], name, extraction) === "[]")
+    : inputs.length <= 32 && (standing
+      || inputs.length > 0 && browserLocalArgumentSignature(definition.bindings[0], name, extraction) === "[]"))
     && inputs.every(row => Array.isArray(row) && row.length === 2 && identifier(row[0])
       && Number.isSafeInteger(row[1]) && row[1] >= 0 && row[1] < count)
     && unique(inputs.map(row => row[0])),

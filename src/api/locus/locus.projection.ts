@@ -40,6 +40,8 @@ export type LocusEffectiveProjection = Readonly<{
   local: readonly LocusLocalInitializer[];
   initializerDigest: string;
   compositionDigest: string;
+  /** Reviewed plan digest for one independently authorized closed execution lane. */
+  standingExecution?: string;
   systemFeatures: readonly LocusProjectionSystemFeature[];
   writableDocuments: readonly string[];
   digest: string;
@@ -218,13 +220,16 @@ export function normalize_locus_effective_projection(
 ): LocusEffectiveProjection | Promise<LocusEffectiveProjection> {
   if (ordinary?.access !== undefined) return normalize_ordinary_projection(policy, request, connection, ordinary, ordinary.access);
   const requested = request == null ? policy.defaultProjection ?? EMPTY_REQUEST : normalize_request(request);
+  const standingExecutable = ordinary?.standingExecutable;
   const decision = policy.authorizeProjection === undefined || (requested.libraries.length === 0 && (requested.systemFeatures?.length ?? 0) === 0)
     ? EMPTY_GRANT
     : policy.authorizeProjection(Object.freeze({ requested, ...policy.authority,
       ...(connection === undefined ? {} : { connection }),
+      ...(standingExecutable === undefined ? {} : { standingExecutable }),
     }));
-  if (decision instanceof Promise) return decision.then((grant) => materialize_effective_projection(policy, requested, grant));
-  return materialize_effective_projection(policy, requested, decision);
+  const materialize = (grant: LocusProjectionAuthorization) =>
+    materialize_effective_projection(policy, requested, grant, standingExecutable);
+  return decision instanceof Promise ? decision.then(materialize) : materialize(decision);
 }
 
 export async function normalize_ordinary_projection(policy: LocusHostedProjectionPolicy, request: LocusRequestedProjection | undefined,
@@ -257,6 +262,7 @@ function materialize_effective_projection(
   policy: LocusHostedProjectionPolicy,
   requested: LocusRequestedProjection,
   grant: LocusProjectionAuthorization,
+  standingExecutable?: OrdinaryDocumentScope["standingExecutable"],
 ): LocusEffectiveProjection {
   if (typeof grant !== "object" || grant === null) throw new LocusProjectionUnavailableError();
   const allowed = authorized_names(grant.libraries);
@@ -287,7 +293,10 @@ function materialize_effective_projection(
     .sort((a, b) => a.name.localeCompare(b.name)));
   const features = Object.freeze((requested.systemFeatures ?? []).filter((feature) => allowedFeatures.has(feature)));
   const writable = Object.freeze(included.filter((entry) => entry.mode === "document" && allowedWritable.has(entry.name)).map((entry) => entry.name));
-  return materialize_contract(policy.authority, Object.freeze(included), local, features, writable);
+  const standingExecution = standingExecutable !== undefined && grant.standingExecutable === true
+    && included.length === 1 && included[0].mode === "document" && included[0].name === standingExecutable.document
+    ? standingExecutable.plan : undefined;
+  return materialize_contract(policy.authority, Object.freeze(included), local, features, writable, standingExecution);
 }
 
 /** Remove only retired authority Libraries from an already authorized grant. @internal */
@@ -305,7 +314,8 @@ export function hosted_delivery_projection(effective: LocusEffectiveProjection):
   if (effective.libraries.every(eligibleLibrary) && effective.local.every(eligibleLocal)) return effective;
   return materialize_contract(effective.authority, Object.freeze(effective.libraries.filter(eligibleLibrary)),
     Object.freeze(effective.local.filter(eligibleLocal)),
-    effective.systemFeatures, effective.writableDocuments);
+    effective.systemFeatures, effective.writableDocuments,
+    effective.libraries.every(eligibleLibrary) ? effective.standingExecution : undefined);
 }
 
 function materialize_contract(
@@ -314,14 +324,17 @@ function materialize_contract(
   local: LocusEffectiveProjection["local"],
   features: LocusEffectiveProjection["systemFeatures"],
   writable: LocusEffectiveProjection["writableDocuments"],
+  standingExecution?: string,
 ): LocusEffectiveProjection {
   const includedNames = new Set(included.map((entry) => entry.name));
   const localNames = new Set(local.map((entry) => entry.name));
   const initializerDigest = locus_local_initializer_digest(local);
   // The canonical digest input has no root, revision, policy, or excluded registry topology.
   const digest = locus_projection_contract_digest(authority, included, features, writable);
-  const compositionDigest = sha256_sync(JSON.stringify({ format: "locus-session-composition", digest, initializerDigest }));
+  const compositionDigest = sha256_sync(JSON.stringify({ format: "locus-session-composition", digest, initializerDigest,
+    ...(standingExecution === undefined ? {} : { standingExecution }) }));
   const effective: LocusEffectiveProjection = Object.freeze({ authority, libraries: included, local, initializerDigest, compositionDigest,
+    ...(standingExecution === undefined ? {} : { standingExecution }),
     systemFeatures: features, writableDocuments: writable, digest,
     includesLibrary: (name: string) => includedNames.has(name),
     includesLocal: (name: string) => localNames.has(name),

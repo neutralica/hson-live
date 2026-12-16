@@ -11,6 +11,8 @@ import { create_echo_endpoint_internal } from "../../echo/echo.endpoint.js";
 import { suspend_echo_transport_internal } from "../../echo/echo.transport-owner.internal.js";
 import { decode_hson_data_internal } from "../../data/hson-data.js";
 import { createClosedRecovery, closedIgnition, decodeClosedRecord } from "../../echo/closed/closed-recovery.js";
+/* browser-local:start */import { standingRecoveryFingerprint } from "../../echo/closed/closed-recovery.js";
+/* browser-local:end */
 
 function check(ok, reason) { if (!ok) throw new Error(reason); }
 function localPath(value) {
@@ -222,7 +224,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
       measured("nativeMs", () => {
 /* browser-local:start */        if (prepared === "concealed") blockedLocal = true;
         else if (prepared !== true && local !== undefined) {
-          const display = local.display(state, grant.disclose, prepared === "fallback");
+          const display = local.display(state, grant.disclose, prepared === "fallback", grant.standingExecution);
           state = display.state;
           projection = display.projection ?? [];
           localReady = display.ready;
@@ -339,7 +341,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
         incarnationId: grant.incarnationId, registryDigest: grant.registryDigest, projectionDigest: grant.projectionDigest,
         projectionSequence: position.sequence, lastAppliedRev: state.revision, closedProfile: owner.profile,
         ...(cutSessionBinding === undefined ? {
-          initialSessionBinding: cfg.sessionBinding, initialInitializerDigest: cfg.initializerDigest, initialStateFingerprint: state.seal,
+          initialSessionBinding: cfg.sessionBinding, initialInitializerDigest: cfg.initializerDigest,
+          initialStateFingerprint: /* browser-local:start */standingRecoveryFingerprint(grant, state.seal) ?? /* browser-local:end */state.seal,
         } : { cutSessionBinding }),
       };
       const receive = createClosedRecovery({ id, authority: cfg.grant, cursor, liveRecordLimit: cfg.liveRecordLimit, assertCurrent: () => assertCurrent(turn) });

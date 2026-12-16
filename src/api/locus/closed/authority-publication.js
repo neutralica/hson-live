@@ -1,3 +1,4 @@
+import { isBrowserStandingPlan } from "../../../internal/browser-local-plan.js";
 import { iteratorPublication } from "../../livemap/livemap.iterator-publication.js";
 // Compact publication for the retained ordinary Document profile.
 import { projected_value_from_hson_node } from "../../../core/projected-value-graph.js";
@@ -25,6 +26,7 @@ export function exceedsCompactDocumentProfile(error) { return error instanceof C
 
 function events(root,grant,ordinary,browserLocal,strict = false) {
   if(!grant.disclose)return [];
+  if (isBrowserStandingPlan(browserLocal)) browserLocal = undefined;
   check(root,"Missing authorized Event state");
   const route = browserLocal === undefined ? ordinary : { ...ordinary, browserLocal(descriptor) {
     const spec = fromEventCarrier(descriptor);
@@ -49,12 +51,12 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
   const css=source.css??encode_portable_document_stylesheet(aggregate.stylesheet(identity));
   const doc=source.scopes?{root:source.root,scopes:source.scopes,css}
     :{root:source.root,...canonical_flat_correspondence(source.root,css,source.quads)};
-  const grant=Object.freeze({...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
-    registryDigest,projectionDigest:effective.digest,disclose:disclosure});
+  const standing = isBrowserStandingPlan(browserLocal);
   const eventSource = aggregate.iteratorEventSources()?.get(entry.name);
   const registrationsVisible = eventSource === undefined || effective.includesLibrary(eventSource);
   let heldBrowserLocal;
-  if (disclosure && registrationsVisible && browserLocal && (strict || cut && browserLocal.abi === 2)) {
+  const qualifyRoles = standing ? effective.standingExecution !== undefined : disclosure && registrationsVisible;
+  if (qualifyRoles && browserLocal && (strict || cut && browserLocal.abi === 2)) {
     try {
       qualifyBrowserLocalRoles(browserLocal, doc.root, browserLocal.abi === 2 ? aggregate.maintainedCoordinates(entry.name) : undefined,
         doc.scopes?.subjects ?? doc.subjects);
@@ -64,6 +66,10 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
       heldBrowserLocal = true;
     }
   }
+  const standingExecution = standing && !heldBrowserLocal ? effective.standingExecution : undefined;
+  const grant=Object.freeze({...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
+    registryDigest,projectionDigest:effective.digest,disclose:disclosure,
+    ...(standingExecution === undefined ? {} : { standingExecution })});
   const specs=registrationsVisible ? events(system??captured.system,grant,ordinary,browserLocal,strict) : [];
   return {grant,identity,doc,specs,registrationsVisible,heldBrowserLocal,schema:()=>aggregate.librarySchema(identity)};
 }
@@ -129,7 +135,8 @@ function packedScoped(operation,effect,encodeValue) {
 export function publishClosedTransition({aggregate,effective,ordinary,browserLocal,registryDigest,id,sequence,prior,commit,beforeSystem,afterSystem,graphSteps}) {
   if (prior.heldBrowserLocal) browserLocal = undefined;
   const {grant,doc,specs,identity,registrationsVisible}=capture(aggregate,effective,ordinary,registryDigest,afterSystem,browserLocal);
-  check(prior.grant.projectionDigest===grant.projectionDigest && prior.opening.id===id
+  check(prior.grant.projectionDigest===grant.projectionDigest && prior.grant.standingExecution===grant.standingExecution
+    && prior.opening.id===id
     && prior.opening.sequence===sequence && prior.grant.revision===commit.prevRev && grant.revision===commit.rev,
     "Prepared authority position changed");
   const beforeEvents=registrationsVisible ? events(beforeSystem,grant,ordinary,browserLocal) : [];

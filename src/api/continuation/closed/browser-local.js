@@ -29,7 +29,9 @@ function context(slot, binding) {
 }
 
 /** The existing closed attachment owns the accepted position and sole native installation. */
-export function provisionBrowserLocal(plan, handlers, maintain, assign, observe) {
+export function provisionBrowserLocal(plan, handlers, maintain, assign, observe, standingPlan) {
+  const standing = plan.assignment?.standing === true;
+  if (standing && typeof standingPlan !== "string") throw new TypeError("Missing reviewed standing execution identity.");
   const catalog = [...plan.definitions].sort((a, b) => a.name < b.name ? -1 : 1);
   const definitions = new Map(catalog.map(definition => {
     const handler = handlers[definition.name];
@@ -130,6 +132,11 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe)
       try { return presentation(state, index); }
       finally { metrics.localPlanMs += now() - start; }
     }
+    function eventBinding(state) {
+      const anchors = state.events.records.filter(({spec, token}) => token && spec.key === plan.assignment.name && qualify(spec));
+      return anchors.length === 1 ? anchors[0] : undefined;
+    }
+
     return {
       get accepting() { return accepting || result?.busy === true; },
       schedule() { result?.schedule(); observations?.schedule(); },
@@ -138,25 +145,20 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe)
       revoke,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
       advance(steps, cut) { maintained?.advance(steps, cut); },
-      display(state, disclosed, fallbackOnly = false) {
+      display(state, disclosed, fallbackOnly = false, standingExecution) {
         if (observationOnly && maintained === undefined) return {state, ready: !fallbackOnly};
-        if (!disclosed && !observationOnly) {
+        const granted = standing ? standingExecution === standingPlan
+          : observationOnly || disclosed && (!maintained || state.events.records.some(record => qualify(record.spec)));
+        if (!granted) {
           observations?.information();
           result?.reset("grant");
           maintained?.invalidate("grant");
           return { state, ready: false };
         }
-        if (maintained && !observationOnly && !state.events.records.some(record => qualify(record.spec))) {
-          observations?.information();
-          result?.reset("grant");
-          maintained.invalidate("grant");
-          return {state, ready: false};
-        }
         try {
-          const anchors = result && state.events.records.filter(({spec, token}) => token
-            && spec.key === plan.assignment.name && qualify(spec));
+          const binding = result && (standing ? standingPlan : eventBinding(state));
           const display = maintained ? maintained.present(state, fallbackOnly,
-            result && ((sample, lifetime) => result.observe(sample, lifetime, anchors.length === 1 ? anchors[0] : undefined))) : {state: planned(state, selection())};
+            result && ((sample, lifetime) => result.observe(sample, lifetime, binding))) : {state: planned(state, selection())};
           if (!fallbackOnly) sampleInformation();
           return {...display, ready: !fallbackOnly};
         }

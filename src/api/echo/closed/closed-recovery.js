@@ -1,4 +1,4 @@
-import { parseFrame } from "../../livemap/closed/interchange.js";
+import { digest as fingerprint, parseFrame } from "../../livemap/closed/interchange.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
 import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "../../locus/locus.aggregate.protocol.js";
 import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../../locus/locus.aggregate.protocol.js";
@@ -17,12 +17,17 @@ function record(value, fields) {
 const grantFields = ["logicalMapId", "incarnationId", "document", "revision", "schemaDigest", "registryDigest", "projectionDigest", "disclose"];
 
 function admitGrant(value) {
-  record(value, [...grantFields, ...(Object.hasOwn(value, "allowed") ? ["allowed"] : [])]);
+  const standing = Object.hasOwn(value, "standingExecution");
+  record(value, [...grantFields, ...(Object.hasOwn(value, "allowed") ? ["allowed"] : []), ...(standing ? ["standingExecution"] : [])]);
   check(isClosedGrantText(value.logicalMapId) && isClosedGrantText(value.incarnationId) && isClosedGrantText(value.document) && count(value.revision)
     && digest(value.schemaDigest) && digest(value.registryDigest) && digest(value.projectionDigest)
-    && typeof value.disclose === "boolean"
+    && typeof value.disclose === "boolean" && (!standing || digest(value.standingExecution))
     && (value.allowed === undefined || Array.isArray(value.allowed) && value.allowed.every(isClosedGrantText)
       && new Set(value.allowed).size === value.allowed.length), "Invalid selected grant");
+}
+
+export function standingRecoveryFingerprint(grant, seal) {
+  return grant.standingExecution === undefined ? undefined : fingerprint(["P14C/standing-recovery/1", seal, grant.standingExecution]);
 }
 
 export function closedIgnition(config) {

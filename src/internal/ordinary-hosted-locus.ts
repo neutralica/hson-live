@@ -1,5 +1,6 @@
 import type { OrderedProjectedObject } from "../core/ordered-projected-value.js";
 import type { SelectedDeliveryDocument } from "./delivery-document.js";
+import type { LocusProjectionAuthorizationContext } from "../types/locus.projection.types.js";
 import type { LocusConnectionContext, LocusRequestedProjection, LocusSession } from "../types/locus.types.js";
 
 /** Keep the native cancellation type in host code without requiring it to load portable declarations. */
@@ -29,6 +30,7 @@ export type OrdinaryDocumentScope = Readonly<{
   credentialContext?: string;
   access?: OrdinaryAccess;
   withholdEvents?: boolean;
+  standingExecutable?: NonNullable<LocusProjectionAuthorizationContext["standingExecutable"]>;
   onLocalActionOmitted?: (document: string, action: string) => void;
   onEventOmitted?: () => void;
 }>;

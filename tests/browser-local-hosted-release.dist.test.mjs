@@ -871,6 +871,18 @@ await test("BL04 executable returns, maintained attempts and producers use econo
       },
     });
     assert.throws(() => browserLocalPlan(structuredClone({...plan("return"), extraction: []})), /native-placement/);
+    const standingPlan = {
+      ...plan("producer"), route: "/standing", extraction: [],
+      assignment: {...plan("producer").assignment, standing: true},
+      definitions: [{name: "COMPUTE", version: "v1", capabilities: [], bindings: [], reads: []}],
+    };
+    assert.doesNotThrow(() => browserLocalPlan(structuredClone(standingPlan)));
+    assert.doesNotThrow(() => browserLocalPlan(structuredClone({...standingPlan, assignment: {...standingPlan.assignment, inputs: []}})));
+    for (const invalid of [
+      {...standingPlan, assignment: {...standingPlan.assignment, mode: "return", inputs: []}},
+      {...standingPlan, definitions: base.definitions.filter(definition => definition.name === "COMPUTE")},
+      {...standingPlan, assignment: {...standingPlan.assignment, inputs: [["selected", slot("copy")]]}},
+    ]) assert.throws(() => browserLocalPlan(structuredClone(invalid)));
     const relatedWriter = base.definitions.map(row => row.name === "VIEW" ? {...row, reads: []} : row);
     assert.throws(() => browserLocalPlan(structuredClone({...plan("return"), definitions: relatedWriter,
       assignment: {...plan("return").assignment, name: "VIEW"}})), /Document, Window or element/);
@@ -884,22 +896,23 @@ await test("BL04 executable returns, maintained attempts and producers use econo
     await Promise.all([writeFile(join(directory, "application.mjs"), sourceBytes), writeFile(executable, executableBytes)]);
     const routes = [];
     const packaged = {};
-    async function evidence(path, execution) {
+    async function evidence(path, execution, events = "authorized") {
       const body = JSON.stringify({format: 1, receiver: generation.id, application, path, document: "page",
-        events: "authorized", ...(execution && {execution}), ordinaryCpuMsPerSecond: 2,
+        events, ...(execution && {execution}), ordinaryCpuMsPerSecond: 2,
         economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
       const id = digest(body);
       await writeFile(join(directory, id + ".json"), body);
-      routes.push({path, document: "page", events: "authorized", evidence: id, ...(execution && {execution})});
+      routes.push({path, document: "page", events, evidence: id, ...(execution && {execution})});
     }
-    for (const mode of ["return", "current", "producer"]) {
-      const input = plan(mode);
+    for (const mode of ["return", "current", "producer", "standing"]) {
+      const input = mode === "standing" ? standingPlan : plan(mode);
       const planText = JSON.stringify(input) + "\n";
       const asset = (await build_hosted_bootstrap("browser-local", {plan: planText, entry: executable})).outputFiles[0].contents;
       const execution = {plan: digest(planText), asset: digest(asset)};
       packaged[mode] = {configured: size(asset), plan: size(planText)};
       await Promise.all([writeFile(join(directory, execution.plan + ".json"), planText),
-        writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset), evidence(input.route, execution)]);
+        writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset),
+        evidence(input.route, execution, mode === "standing" ? "withheld" : "authorized")]);
     }
     const withoutAssignment = await build_hosted_bootstrap("browser-local", {
       plan: JSON.stringify({...base, route: "/producer"}) + "\n", entry: executable,
@@ -1223,6 +1236,76 @@ await test("BL04 executable returns, maintained attempts and producers use econo
       evidenceByMode.producer = {performance: publicationCost, beforeDispose, afterDispose: await a.command("Runtime.getHeapUsage"),
         authority: await (await fetch(url + "/statistics")).json(), network: producerNet(),
         disposedMetrics: await a.evaluate("__p14.metrics")};
+    });
+    await t.test("standing execution follows the recipient grant with Events withheld", async () => {
+      const revision = await change({operand: '{"selected":"Equal","optional":"Available"}'});
+      const sessions = async () => (await fetch(url + "/standing-sessions")).json();
+      const headline = 'document.getElementById("headline")';
+      const reauthorize = (allow, sessionId) => change({standing: {visitor: "standing-a", allow, sessionId}});
+      const available = '__p14.phase === "ready" && __p14.metrics.registeredEvents === 0';
+      const capture = async visitor => {
+        const response = await fetch(url + "/standing", {headers: {"x-hson-witness": visitor}});
+        assert.equal(response.status, 200);
+        return ignition(await response.text()).record;
+      };
+      const deniedCut = await capture("standing-a"), admittedCut = await capture("standing-b");
+      const denied = deniedCut.grant, admitted = admittedCut.grant;
+      const {openCanonical} = await import("../dist/api/livemap/closed/canonical-receiver.js");
+      assert.throws(() => openCanonical(deniedCut.cut, {...denied, standingExecution: admitted.standingExecution},
+        deniedCut.opening), /cut position/);
+      assert.equal(denied.disclose, false);
+      assert.equal(admitted.disclose, false);
+      assert.equal(denied.standingExecution, undefined);
+      assert.equal(admitted.standingExecution, packaged.standing.plan.digest);
+
+      await withChrome(async a => {
+        const priorSessions = await sessions();
+        await warmBL04(a, "standing", "standing-a");
+        await readyAt(a, revision);
+        const added = (await sessions()).filter(id => !priorSessions.includes(id));
+        assert.equal(added.length, 1);
+        const [sessionId] = added;
+        assert.equal(await a.evaluate(runs), 0);
+        assert.deepEqual(await a.evaluate(labels), ["Fallback", "Fallback", "Available"]);
+        await withChrome(async b => {
+          const otherNet = await warmBL04(b, "standing", "standing-b");
+          await b.until(`${available} && ${runs} === 1`, "B standing grant starts without Events");
+          const beforeB = otherNet();
+          assert.equal(await b.evaluate(invokePublisher(0, 1, '"B only"')), "returned");
+          await b.until(`${headline}.textContent === "B only"`, "B result accepted");
+          assert.deepEqual(otherNet(), beforeB);
+
+          await reauthorize(true, sessionId);
+          await a.until(`${available} && ${runs} === 1`, "A standing grant admitted on its current feed");
+          assert.equal(await a.evaluate(invokePublisher(0, 1, '"A only"')), "returned");
+          await a.until(`${headline}.textContent === "A only"`, "A result accepted");
+          assert.equal(await b.evaluate(`${headline}.textContent`), "B only");
+
+          await reauthorize(false, sessionId);
+          await a.until(`${available} && bl04Attempts[0].signal.aborted && ${headline}.textContent === "Fallback"`,
+            "A standing grant withdrew while the producer remained pending");
+          assert.match(await a.evaluate(invokePublisher(0, 2, '"Obsolete"')), /obsolete/i);
+          assert.equal(await b.evaluate(`${headline}.textContent`), "B only");
+          assert.equal(await b.evaluate("bl04Attempts[0].signal.aborted"), false);
+          assert.deepEqual(otherNet(), beforeB);
+
+          const beforeRestoration = await a.evaluate(localRevision);
+          await reauthorize(true, sessionId);
+          await a.until(`${available} && ${runs} === 2`, "A re-establishes at the same input while old work remains pending");
+          assert.equal(await a.evaluate(`${headline}.textContent`), "Fallback");
+          await a.evaluate("void bl04Attempts[0].finish()");
+          assert.equal(await a.evaluate(localRevision), beforeRestoration);
+          assert.equal(await a.evaluate(invokePublisher(1, 1, '"A only"')), "returned");
+          await a.until(`${headline}.textContent === "A only"`, "equal result requires fresh acceptance");
+          assert.equal((await (await fetch(url + "/statistics")).json()).rev, revision);
+          await a.evaluate(lifecycle("pagehide", false));
+          await a.until('__p14.phase === "disposed" && __p14.metrics.admittedPeers === 0', "A disposal retires standing work");
+          assert.match(await a.evaluate(invokePublisher(1, 2, '"Late result"')), /obsolete/i);
+          assert.equal(await b.evaluate(`${headline}.textContent`), "B only");
+          evidenceByMode.standing = {authorityRev: revision, bNetworkDelta: Object.fromEntries(Object.entries(otherNet()).map(([key, count]) => [key, count - beforeB[key]])),
+            aMetrics: await a.evaluate("__p14.metrics"), bMetrics: await b.evaluate("__p14.metrics")};
+        });
+      });
     });
     t.diagnostic(JSON.stringify({bl04: {packaged, ...evidenceByMode}}));
   } finally {

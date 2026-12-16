@@ -37,7 +37,8 @@ export function browserExecutableResult(spec, {resolve, ready, current, prepare,
     timer = anchor = selected = undefined;
     demand = false;
     metrics.resultPending = 0;
-    if (reason === "disposed" && running) {
+    // Re-establishment cannot inherit a retired standing invocation's owner.
+    if (running && (reason === "disposed" || spec.standing && (reason === "grant" || reason === "cut"))) {
       running.finish = undefined;
       running = undefined;
       metrics.resultRunning = 0;

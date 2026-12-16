@@ -185,7 +185,7 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
   const closed = configured || profile === "closed";
   let applicationDirectory, linkedEntry, footer, extraction, observations;
   if (configured) {
-    const { browserLocalPlan } = await import(new URL("../dist/internal/browser-local-plan.js", import.meta.url).href);
+    const { browserLocalPlan, isBrowserStandingPlan } = await import(new URL("../dist/internal/browser-local-plan.js", import.meta.url).href);
     const plan = browserLocalPlan(JSON.parse(deployment.plan));
     extraction = plan.extraction;
     observations = plan.abi === 2 && plan.observations !== undefined;
@@ -194,6 +194,7 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
     const entry = resolve(deployment.entry);
     applicationDirectory = dirname(entry);
     const planId = createHash("sha256").update(deployment.plan).digest("hex");
+    const standing = isBrowserStandingPlan(plan);
     // The namespace is closed by the build. Explicit imports diagnose missing
     // exports before browser startup, including re-exports through helpers.
     const definitions = plan.definitions.map((definition, index) => ({
@@ -211,7 +212,7 @@ ${maintained ? 'import {browserMaintained} from "./dist/api/continuation/closed/
 ${plan.abi === 2 && plan.assignment ? 'import {browserExecutableResult} from "./dist/api/continuation/closed/browser-executable-result.js";' : ''}
 ${observations ? 'import {browserObservations} from "./dist/api/continuation/closed/browser-observations.js";' : ''}
 import {${imports}} from ${JSON.stringify(entry)};
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : ""}));`,
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : standing ? ", undefined" : ""}${standing ? ", " + JSON.stringify(planId) : ""}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }

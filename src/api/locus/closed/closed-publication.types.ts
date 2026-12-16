@@ -20,6 +20,7 @@ export type ClosedGrant = Readonly<{
   registryDigest: string;
   projectionDigest: string;
   disclose: boolean;
+  standingExecution?: string;
   allowed?: readonly string[];
 }>;
 export type ClosedOpening = Readonly<{ id: string; sequence: number }>;

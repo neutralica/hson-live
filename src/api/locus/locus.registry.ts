@@ -46,7 +46,8 @@ import { register_locus_retirement_internal } from "./locus.retirement.internal.
 // A graph revision can advance while this capture's full disclosure is still authorized.
 function authorizes_delivery_capture(current: LocusEffectiveProjection, captured: LocusEffectiveProjection): boolean {
   if (current === captured) return true;
-  return captured.libraries.every(entry => current.libraries.some(candidate =>
+  return (captured.standingExecution === undefined || captured.standingExecution === current.standingExecution)
+    && captured.libraries.every(entry => current.libraries.some(candidate =>
     candidate.name === entry.name && candidate.mode === entry.mode && candidate.schema === entry.schema
     && candidate.schemaDigest === entry.schemaDigest && candidate.rootCodec === entry.rootCodec
     && candidate.validation === entry.validation))
