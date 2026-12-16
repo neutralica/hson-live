@@ -419,17 +419,17 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
               refuse(msg.grant.projectionDigest, msg.opening.sequence);
               return;
             }
-/* browser-local:start */            const continuingParts = local?.ownsStandingParts && grant.standingExecution !== undefined
+/* browser-local:start */            const continuingExecution = local?.ownsAuthoredExecution && grant.standingExecution !== undefined
               && grant.standingExecution === msg.grant.standingExecution
               && grant.registryDigest === msg.grant.registryDigest && grant.projectionDigest === msg.grant.projectionDigest
               && position.sequence === msg.opening.sequence;
             const continuingPresentation = receipt.continuesPresentation
               && grant.projectionDigest === msg.grant.projectionDigest && grant.registryDigest === msg.grant.registryDigest
               && position.sequence === msg.opening.sequence;
-            const continuingPartPresentation = continuingParts && continuingPresentation
+            const continuingExecutionPresentation = continuingExecution && continuingPresentation
               && state.revision === receipt.successor.revision;
-            local?.revoke("cut", continuingPresentation, continuingParts);
-            local?.advance(undefined, true, continuingPartPresentation);
+            local?.revoke("cut", continuingPresentation, continuingExecution);
+            local?.advance(undefined, true, continuingExecutionPresentation);
 /* browser-observation:start */            native.renewPresentationLineage();
 /* browser-observation:end */
 /* browser-local:end */            const first = cutSessionBinding === undefined;
@@ -441,7 +441,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
             m.cuts++;
             status.acceptedRev = receipt.successor.revision;
             present(receipt.successor, receipt.continuesPresentation && !failedNative
-/* browser-local:start */              && (!local?.retainsDerivedDisplay || first || continuingPartPresentation)/* browser-local:end */ ? [] : undefined,
+/* browser-local:start */              && (!local?.retainsDerivedDisplay || first || continuingExecutionPresentation)/* browser-local:end */ ? [] : undefined,
               turn, receipt.assertCurrent, first && sameGrant);
             return;
           }

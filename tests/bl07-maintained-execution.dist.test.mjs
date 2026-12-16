@@ -249,6 +249,20 @@ test("BL07-A qualifies cross-Library maintained execution in an ordinary Applica
         await finish(a, "disposed work", "lines", 999);
         assert.equal((await a.evaluate(outputs))[0], "Counting");
         assert.equal((await b.evaluate(outputs))[0], "Deck: 2 words / 1 lines");
+        await edit(b, "retained recovery");
+        await b.until(`${counts("retained recovery")} === 2 && streamWork.some(job => job.text === "retained recovery")`,
+          "ordinary standing Data inputs are ready before suspension");
+        await b.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}))');
+        await b.until('__p14.phase === "suspended"', "standing Data publication suspends with the feed");
+        await finish(b, "retained recovery", "count", 6);
+        await finish(b, "retained recovery", "lines", 3);
+        await step(b, "retained recovery", 42);
+        assert.deepEqual(await b.evaluate(outputs), ["Counting", "waiting", "pending", "waiting", "backup"]);
+        await b.evaluate('dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}))');
+        await b.until(`__p14.phase === "ready" && ${textAt("caption", "[Deck: 6 words / 3 lines]")}`,
+          "the original authorized standing work publishes on verified recovery");
+        assert.equal(await b.evaluate(counts("retained recovery")), 2);
+        assert.equal(await b.evaluate('streamWork.filter(job => job.text === "retained recovery" && !job.cancelled).length'), 1);
         t.diagnostic(JSON.stringify({assetBytes: asset.length, brotliBytes: brotliCompressSync(asset).length,
           planBytes: Buffer.byteLength(plan), localTraffic: [0, 0], localRevisions: await Promise.all([a, b]
             .map(browser => browser.evaluate("__p14.metrics.localRevision")))}));
