@@ -112,10 +112,10 @@ function admit(spec, grant, root, existing) {
   let outcomeValue, outcomes;
   if (Object.hasOwn(spec, "eventOutcomes")) {
     const reviewed = false /* browser-local:start */ || grant.browserLocal?.(spec) === true /* browser-local:end */;
-    requireValue(reviewed && spec.kind === "browser" && typeof spec.eventOutcomes === "string" && !grant.allowed,
+    requireValue(reviewed && (spec.kind === "browser" || grant.standingExecution !== undefined) && typeof spec.eventOutcomes === "string" && !grant.allowed,
       "unauthorized Event outcomes");
     outcomeValue = parseExact(spec.eventOutcomes);
-    outcomes = read_event_outcomes(outcomeValue, "browser");
+    outcomes = read_event_outcomes(outcomeValue, spec.kind);
   }
   const owned = Object.freeze({ ...spec, subject, listener });
   // The trial retains exact operand text plus its parsed carrier when one is present.

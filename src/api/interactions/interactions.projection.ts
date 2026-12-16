@@ -120,6 +120,7 @@ export function project_authority_interaction_state_internal(root: HsonNode, inc
       const hasOperands = descriptor.entries.some(([key, value]) => key === "payload" || key === "eventArgs"
         && event_plan_discloses_operands(value));
       if (ordinary.eventActions === undefined || !hasOperands) {
+        if (ordinary.hostedOutcomes?.(descriptor) === true) return project_outcomes(descriptor, false);
         return project_outcomes(descriptor, true, key => ordinary.onLocalActionOmitted?.(library, key));
       }
       // Preserve the existing all-or-nothing treatment of primary native effects and operands.

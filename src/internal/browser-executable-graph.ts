@@ -33,6 +33,10 @@ export type BrowserOccurrenceReturn = Readonly<{
   outcomes?: readonly Readonly<{ phase: "pend" | "ok" | "fail"; name: string; parameters: ExecutableSignature["parameters"] }>[];
   document?: Readonly<{ target: MaintainedRole; input?: Readonly<{ name: string; role: MaintainedRole }> }>;
 }>;
+export type BrowserHostedOutcome = Readonly<{
+  contract: string;
+  effects: readonly Readonly<{phase: "pend" | "ok" | "fail" | "unk"; name: string; parameters: ExecutableSignature["parameters"]}>[];
+}>;
 type Copy = Destination & Readonly<{ from: ResidualReference }>;
 type Field = Site | Copy;
 
@@ -43,6 +47,7 @@ export type BrowserExecutableGraph = Readonly<{
   sites: readonly Site[];
   copies: readonly Copy[];
   returns?: readonly BrowserOccurrenceReturn[];
+  hostedOutcomes?: readonly BrowserHostedOutcome[];
   parts?: readonly BrowserPartExecution[];
   edit?: BrowserGraphEdit;
   regions?: readonly BrowserVisitorRegion[];
@@ -179,9 +184,9 @@ function link(graph: BrowserExecutableGraph, localSlot: number) {
 
 export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, program: BrowserMaintainedProgram): void {
   check(object(graph, ["library", "libraries", "sites", "copies", ...(graph?.edit === undefined ? [] : ["edit"]), ...(graph?.returns === undefined ? [] : ["returns"]),
-    ...(graph?.parts === undefined ? [] : ["parts"]), ...(graph?.regions === undefined ? [] : ["regions"])])
+    ...(graph?.hostedOutcomes === undefined ? [] : ["hostedOutcomes"]), ...(graph?.parts === undefined ? [] : ["parts"]), ...(graph?.regions === undefined ? [] : ["regions"])])
     && is_hson_identifier(graph.library) && boundedArray(graph.libraries, 32)
-    && boundedArray(graph.sites, 64) && (graph.sites.length > 0 || graph.returns?.length || graph.parts?.length || graph.regions?.length) && boundedArray(graph.copies, 192) && program[4]);
+    && boundedArray(graph.sites, 64) && (graph.sites.length > 0 || graph.returns?.length || graph.parts?.length || graph.regions?.length || graph.hostedOutcomes?.length) && boundedArray(graph.copies, 192) && program[4]);
   const localSlot = program[0].length;
   let material = 0;
   let members = 0;
@@ -270,6 +275,25 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
       && role[0].every(index => Number.isSafeInteger(index) && index >= 0)
       && typeof role[1] === "string" && typeof role[2] === "string");
   }
+  function qualifyEffects(effects: BrowserHostedOutcome["effects"], hosted: boolean) {
+    check(boundedArray(effects, hosted ? 4 : 3) && effects.length > 0
+      && new Set(effects.map(effect => effect.phase)).size === effects.length);
+    for (const effect of effects) {
+      check(object(effect, ["phase", "name", "parameters"])
+        && (["pend", "ok", "fail"].includes(effect.phase) || hosted && effect.phase === "unk")
+        && is_hson_identifier(effect.name) && boundedArray(effect.parameters, 64));
+      qualifySignature({parameters: effect.parameters, result: "null", successive: false});
+    }
+  }
+  if (graph.hostedOutcomes !== undefined) {
+    check(boundedArray(graph.hostedOutcomes, 64) && graph.hostedOutcomes.length > 0);
+    const contracts = new Set();
+    for (const link of graph.hostedOutcomes) {
+      check(object(link, ["contract", "effects"]) && /^[a-f0-9]{64}$/u.test(link.contract) && !contracts.has(link.contract));
+      qualifyEffects(link.effects, true);
+      contracts.add(link.contract);
+    }
+  }
   check(graph.returns === undefined || boundedArray(graph.returns, 64));
   for (const site of graph.returns ?? []) {
     check(object(site, ["name", "binding", "anchor", "contract", "ordinal", "library", "key", "signature", ...(site?.absent === undefined ? [] : ["absent"]), ...(site?.document === undefined ? [] : ["document"]), ...(site?.outcomes === undefined ? [] : ["outcomes"])]) && is_hson_identifier(site.name)
@@ -278,15 +302,7 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
       && boundedArray(site.signature?.parameters, 64) && site.signature.successive === false
       && !graph.sites.some(writer => writer.name === site.name) && graph.edit?.name !== site.name);
     qualifySignature(site.signature);
-    if (site.outcomes !== undefined) {
-      check(boundedArray(site.outcomes, 3) && site.outcomes.length > 0
-        && new Set(site.outcomes.map(outcome => outcome.phase)).size === site.outcomes.length);
-      for (const outcome of site.outcomes) {
-        check(object(outcome, ["phase", "name", "parameters"]) && ["pend", "ok", "fail"].includes(outcome.phase)
-          && is_hson_identifier(outcome.name) && boundedArray(outcome.parameters, 64));
-        qualifySignature({parameters: outcome.parameters, result: "null", successive: false});
-      }
-    }
+    if (site.outcomes !== undefined) qualifyEffects(site.outcomes, false);
     const id = address(site.library, site.key);
     const fallback = libraries.get(site.library)?.initial.get(site.key);
     check(!destinations.has(id) && !bindings.has(site.binding) && !bindings.has(address(site.anchor, String(site.ordinal))) && !fields.has(id)

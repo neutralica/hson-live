@@ -91,9 +91,8 @@ export function encodeEvent(spec, library="page") {
     term.push(policy);
   }
   if (hasOutcomes) {
-    check(route===1, "outcome destination");
     const value = parse_ordered_json_text(spec.eventOutcomes);
-    read_event_outcomes(value, "browser");
+    read_event_outcomes(value, spec.kind);
     if (!hasTiming) term.push(null);
     term.push(packData(value));
   }
@@ -133,9 +132,8 @@ export function decodeEvent(term, library="page") {
   }
   check(term.length!==6 || operand!==null, "redundant operand");
   if (term.length===9) {
-    check(kind==="browser", "outcome destination");
     const outcome = unpackData(outcomeTerm,0,{visits:0});
-    read_event_outcomes(outcome, "browser");
+    read_event_outcomes(outcome, kind);
     spec.eventOutcomes = emit_ordered_json(outcome);
   }
   if(term.length===7 || (term.length>=8 && orders!==null)) {

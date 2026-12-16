@@ -1,3 +1,5 @@
+import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
+import { matchHostedOutcomes } from "../../livemap/closed/browser-local-binding.js";
 import { browserPartExecution } from "./browser-part-execution.js";
 import { browserLocalArgumentSignature } from "../../../internal/browser-local-plan.js";
 import { qualify_receiving_selection } from "../../../internal/receiving-selection.js";
@@ -42,7 +44,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     }
     return [definition.name, { definition, handler }];
   }));
-  const qualify = spec => matchBrowserLocal(plan, spec) !== undefined;
+  const qualify = spec => matchBrowserLocal(plan, spec) !== undefined || matchHostedOutcomes(plan, spec) !== undefined;
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, presentationReady, informationReady }) {
     let part;
     const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph,
@@ -244,6 +246,15 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     }
 
     return {
+      hostOutcomes(record, currentNative) {
+        const link = matchHostedOutcomes(plan, record.spec);
+        if (link === undefined || !ready()) return;
+        const currentOccurrence = () => ready() && currentNative()
+          && current()?.events.records.some(item => item.token === record.token && item.spec.id === record.spec.id
+            && matchHostedOutcomes(plan, item.spec) === link);
+        return (status, args, result) =>
+          deliverReviewedOutcome(record, link.effects, handlers, args, status, result, currentOccurrence, report);
+      },
       get accepting() { return accepting || result?.busy === true; },
       schedule() { result?.schedule(); graph?.refresh(); refreshParts(); observations?.schedule(); },
       presented() { observations?.presented(); },

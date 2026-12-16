@@ -1,4 +1,4 @@
-import { event_outcome_arguments } from "../../../internal/event-outcome-plan.js";
+import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
 import { admit_data_input, hson_data_from_value, hson_data_value } from "../../data/hson-data.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
 import { is_executable_data } from "../../../internal/executable-signature.js";
@@ -89,24 +89,7 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
       const check = () => {
         if (!current() || lane.attempt !== attempt) throw new Error("Obsolete occurrence return.");
       };
-      const effect = (status, result) => {
-        const plan = record.outcomes?.find(outcome => outcome.name === status);
-        const linked = site.outcomes?.find(outcome => outcome.phase === status && outcome.name === plan?.key);
-        if (linked === undefined || !current()) return;
-        try {
-          const payload = event_outcome_arguments(plan, {status, args: data, result});
-          const named = payload === undefined ? undefined : hson_data_value(payload);
-          const values = linked.parameters.map(parameter => {
-            const field = named === undefined ? undefined : ordered_projected_value_at(named, [parameter.name]);
-            if (field === undefined && parameter.optional) return;
-            if (field === undefined || !is_executable_data(parameter.type, field)) throw new TypeError("Invalid Event outcome argument.");
-            return parameter.exactData ? hson_data_from_value(field) : owner.materialize(field);
-          });
-          if (!current()) return;
-          const returned = handlers[linked.name](...values);
-          if (returned !== undefined) void Promise.resolve(returned).catch(owner.report);
-        } catch (cause) { owner.report(cause); }
-      };
+      const effect = (status, result) => deliverReviewedOutcome(record, site.outcomes, handlers, data, status, result, current, owner.report);
       attempt.pending = () => effect("pend");
       attempt.finish = (ok, value) => {
         try {

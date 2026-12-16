@@ -6,6 +6,14 @@ export const panel = Hson.part`<main hson:part
   <textarea id="editor" event:edit={<hson:event on:input :value:str=^{input.target.value} {local:EDIT}>}/>
   <section id="rows"/>
   <aside id="neighbor" "Neighbor"/>
+  <button id="submit"
+    event:submit={<hson:event on:click :x:num=^{click.clientX} {host:SUBMIT}
+      pend :status:str=^{settlement.status} :x:num=^{args.x} {local:OUTCOME}
+      ok :status:str=^{settlement.status} :x:num=^{args.x} :message:str=^{result.message} {local:OUTCOME}
+      fail :status:str=^{settlement.status} :x:num=^{args.x} {local:OUTCOME}
+      unk :status:str=^{settlement.status} :x:num=^{args.x} {local:OUTCOME}
+    >} "Submit"
+  />
 />`;
 export const decoration = Hson.part`<output hson:part str:caption=?{local:FORMAT(?{item «title»}) OR "Waiting"} "^{caption}"/>`;
 export const headline = Hson.part`<h3 hson:part "?{item «title»}"/>`;
@@ -23,7 +31,17 @@ export const locus = hsonLiveMap.locus.create({
     standingExecutable: standingExecutable?.name === "visitor" && connection?.principalId === "writer"};
 }});
 
-export const application = hsonLiveHost.create({name: "visitor-regions", dispose: () => locus.dispose()});
+const calls = [];
+export const application = hsonLiveHost.create({name: "visitor-regions", dispose: () => locus.dispose(),
+  actions: {SUBMIT: {target: "locus", args: {required: true, schema: Hson.schema`<hson:schema:data <object <'x' <number>>>>`},
+    authorize: () => true,
+    async handler(_context, args) {
+      const {x} = args.materialize();
+      calls.push(x);
+      if (x === 22) throw new Error("Known application failure.");
+      return {message: "Accepted " + x};
+    }}}});
+application.GET("/calls", () => Response.json(calls));
 application.bind(locus);
 application.GET("/", locus.doc.must("page"));
 application.POST("/move", async () => {

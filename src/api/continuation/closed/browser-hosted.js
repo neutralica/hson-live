@@ -21,6 +21,8 @@ function localPath(value) {
     && /^\/(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\/)*[A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/.test(value);
 }
 
+/* browser-local:start */import { echo_action_started_waiting } from "../../echo/echo.endpoint.js";
+/* browser-local:end */
 export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provision/* browser-local:end */) {
   const m = { ...createDocumentMetrics(), nativeQualifications: 0, nativePlacements: 0, nativeAllocations: 0,
     nativeAttributeWrites: 0, nativeCharacterWrites: 0, listenerAdds: 0, listenerRemoves: 0, cuts: 0, updates: 0,
@@ -53,9 +55,10 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
   const publicationReady = () => sessionReady && localReady && !failedNative
     && owner?.read() === realizedAuthority && nativeReady();
   const canInvokeLocal = () => publicationReady() && !local?.accepting;
-/* browser-local:end */  const events = eventOwner(native, mayInvoke, (name, payload) => { void action(name, payload); }, m, report/* browser-local:start */, {
+/* browser-local:end */  const events = eventOwner(native, mayInvoke, (name, payload/* browser-local:start */, outcome/* browser-local:end */) => { void action(name, payload/* browser-local:start */, outcome/* browser-local:end */); }, m, report/* browser-local:start */, {
     ready: canInvokeLocal,
-    invoke: (rec, payload, subject, currentNative) => local?.invoke(rec, payload, subject, currentNative)
+    invoke: (rec, payload, subject, currentNative) => local?.invoke(rec, payload, subject, currentNative),
+    hostOutcomes: (rec, currentNative) => local?.hostOutcomes(rec, currentNative)
   }/* browser-local:end */);
 
   function measured(key, fn) {
@@ -85,23 +88,35 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     } catch { /* Query again during the retained Session lifetime. */ }
     finally { entry.checking = false; }
   }
-  async function action(name, payload) {
+  async function action(name, payload/* browser-local:start */, outcome/* browser-local:end */) {
     if (!mayInvoke()) return;
-    const result = endpoint.action(name, ...(payload === undefined ? [] : [decode_hson_data_internal(payload)]));
+    const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
+    let result;
+    try { result = endpoint.action(name, ...(args === undefined ? [] : [args])); }
+    catch (cause) {
+      report(cause);
+/* browser-local:start */      outcome?.("fail", args);
+/* browser-local:end */      return;
+    }
     const entry = { name, id: result.request.requestId, checking: false, uncertain: false };
     settling.add(entry);
-    try {
+/* browser-local:start */    if (outcome && echo_action_started_waiting(result)) outcome("pend", args);
+/* browser-local:end */    try {
       const reply = await result;
       const state = reply.type === "ack" && reply.ok === true ? "succeeded"
         : reply.delivery === "rejected" ? "rejected" : "failed";
       record(entry, state, { via: "reply", completionRev: reply.completionRev ?? null });
-    } catch (cause) {
+/* browser-local:start */      outcome?.(state === "succeeded" ? "ok"
+        : reply.error?.code === "LOCUS_ACTION_OUTCOME_NORMALIZATION_FAILED" ? "unk" : "fail", args, reply.result);
+/* browser-local:end */    } catch (cause) {
       if (cause?.delivery === "not-submitted") {
         record(entry, "not-submitted", { via: "submission" });
-        return;
+/* browser-local:start */        outcome?.("fail", args);
+/* browser-local:end */        return;
       }
       entry.uncertain = true;
-      await lookup(entry);
+/* browser-local:start */      outcome?.("unk", args);
+/* browser-local:end */      await lookup(entry);
     }
   }
 

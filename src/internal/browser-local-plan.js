@@ -114,6 +114,7 @@ export function browserLocalPlan(input) {
       for (const part of branch.parts ?? []) names.add(part.name);
     }
     for (const site of input.graph.returns ?? []) for (const outcome of site.outcomes ?? []) names.add(outcome.name);
+    for (const link of input.graph.hostedOutcomes ?? []) for (const effect of link.effects) names.add(effect.name);
     if (names.size !== input.definitions.length || input.definitions.some(definition => !names.has(definition.name)
       || definition.bindings.length || definition.capabilities.length || definition.reads.length)) {
       throw new TypeError("Unexpected executable graph definition.");

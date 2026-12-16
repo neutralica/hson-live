@@ -37,7 +37,7 @@ export type OrdinaryDocumentScope = Readonly<{
 
 /** The selected Document supplies the host-directed Event contract in every deployment mode. */
 export type OrdinaryEventProjection = Pick<OrdinaryDocumentScope, "document" | "onLocalActionOmitted" | "onEventOmitted">
-  & Readonly<{ eventActions: readonly string[] | undefined; browserLocal?: (descriptor: OrderedProjectedObject) => boolean }>;
+  & Readonly<{ eventActions: readonly string[] | undefined; browserLocal?: (descriptor: OrderedProjectedObject) => boolean; hostedOutcomes?: (descriptor: OrderedProjectedObject) => boolean }>;
 
 export function ordinary_event_projection(scope: OrdinaryDocumentScope): OrdinaryEventProjection {
   return { document: scope.document, eventActions: scope.access?.eventActions,

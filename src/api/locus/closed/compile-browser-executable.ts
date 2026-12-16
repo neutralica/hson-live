@@ -1,12 +1,15 @@
+import { composed_interaction_value } from "../../interactions/interactions.descriptor.js";
+import { fromEventCarrier } from "../../livemap/closed/events-core.js";
+import type { DocumentCompositionInteraction } from "../../livemap/livemap.document.composition.js";
 import { compileBrowserVisitorRegions, type AuthoredVisitorRegion } from "./compile-browser-visitor-regions.js";
-import { read_event_outcomes } from "../../../internal/event-outcome-plan.js";
+import { read_event_outcomes, type EventOutcomePlan } from "../../../internal/event-outcome-plan.js";
 import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
 import type { PartExecutionSite } from "../../livemap/livemap.document.composition.js";
 import type { MaintainedChoice } from "../../../internal/maintained-choice.js";
 import type ts from "typescript";
 import { browserDocumentSnapshot } from "../../livemap/closed/browser-document-operand.js";
 import { sha256_sync } from "../../../core/sha256-sync.js";
-import { browserOccurrenceBinding } from "../../livemap/closed/browser-local-binding.js";
+import { browserOccurrenceBinding, hostedOutcomeContract } from "../../livemap/closed/browser-local-binding.js";
 import { emit_ordered_json, parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { is_ordered_projected_object, ordered_projected_object } from "../../../core/ordered-projected-value.js";
 import { is_executable_data, qualify_executable_application, type ExecutableDataType } from "../../../internal/executable-signature.js";
@@ -35,12 +38,13 @@ function coversEventQualifier(type: ExecutableDataType, qualifier: string): bool
 }
 
 export function compileBrowserExecutable(
-  composition: Parameters<typeof compileBrowserMaintained>[0] & Readonly<{executions?: readonly PartExecutionSite[]}>,
+  composition: Parameters<typeof compileBrowserMaintained>[0] & Readonly<{executions?: readonly PartExecutionSite[]; interactions?: readonly DocumentCompositionInteraction[]}>,
   options: Omit<Parameters<typeof compileBrowserMaintained>[1], "localLibraries">,
   authoring: Sources & Readonly<{
     typescript: typeof ts; project: ts.Program; entry: ts.SourceFile;
     edit?: BrowserExecutableGraph["edit"];
     regions?: readonly AuthoredVisitorRegion[];
+    hostedOutcomes?: readonly string[];
     returns?: readonly (Pick<NonNullable<BrowserExecutableGraph["returns"]>[number], "name" | "binding" | "library" | "key" | "absent"> & {ordinal?: number; document?: {result: string; input?: {name: string; id: string}}})[];
   }>,
   extraction: readonly EventExtractionCapability[] = [],
@@ -86,6 +90,33 @@ export function compileBrowserExecutable(
       signatures.set(name, signature);
     }
     return signature;
+  }
+  function linkEffect<T extends EventOutcomePlan["name"]>(outcome: EventOutcomePlan & { name: T }) {
+    const effect = infer_executable_signature(typescript, project, entry, outcome.key, true);
+    for (const parameter of effect.parameters) {
+      const field = outcome.fields.find(item => item.name === parameter.name);
+      const operand = field?.operand;
+      const fixed = operand?.source === "literal" || operand?.source === "lexical";
+      if (field === undefined ? !parameter.optional : fixed
+        ? operand.value === undefined ? !parameter.optional : !is_executable_data(parameter.type, operand.value)
+        : !coversEventQualifier(parameter.type, field.qualifier)
+          || operand?.source === "contextual" && operand.optional && !parameter.optional) {
+        throw new TypeError(`Event outcome argument does not satisfy ${outcome.key}.${parameter.name}.`);
+      }
+    }
+    signatures.set(outcome.key, effect);
+    return {phase: outcome.name, name: outcome.key, parameters: effect.parameters};
+  }
+
+  const hosted = new Map<string, NonNullable<BrowserExecutableGraph["hostedOutcomes"]>[number]>();
+  for (const action of authoring.hostedOutcomes ?? []) {
+    const authored = composition.interactions?.filter(site => site.kind === "locus" && site.key === action && site.outcomes.length > 0);
+    if (!authored?.length) throw new TypeError(`Missing authored hosted Event outcomes for ${action}.`);
+    for (const site of authored) {
+      const contract = hostedOutcomeContract(fromEventCarrier(composed_interaction_value("reviewed", site, "")));
+      if (contract === undefined) throw new TypeError("Hosted Event outcomes require independently disclosable arguments.");
+      if (!hosted.has(contract)) hosted.set(contract, {contract, effects: site.outcomes.map(linkEffect)});
+    }
   }
   function partSource(choice: MaintainedChoice): BrowserGraphOperand {
     let fallback: BrowserGraphOperand | undefined;
@@ -185,21 +216,8 @@ export function compileBrowserExecutable(
     }
     const outcomes = fields[8] === undefined ? undefined
       : read_event_outcomes(parse_ordered_json_text(fields[8]), "browser").map(outcome => {
-        const effect = infer_executable_signature(typescript, project, entry, outcome.key, true);
         if (outcome.name === "unk") throw new TypeError("A browser outcome requires a known settlement.");
-        for (const parameter of effect.parameters) {
-          const field = outcome.fields.find(item => item.name === parameter.name);
-          const operand = field?.operand;
-          const fixed = operand?.source === "literal" || operand?.source === "lexical";
-          if (field === undefined ? !parameter.optional : fixed
-            ? operand.value === undefined ? !parameter.optional : !is_executable_data(parameter.type, operand.value)
-            : !coversEventQualifier(parameter.type, field.qualifier)
-              || operand?.source === "contextual" && operand.optional && !parameter.optional) {
-            throw new TypeError(`One-shot Event outcome argument does not satisfy ${outcome.key}.${parameter.name}.`);
-          }
-        }
-        signatures.set(outcome.key, effect);
-        return {phase: outcome.name, name: outcome.key, parameters: effect.parameters};
+        return linkEffect({...outcome, name: outcome.name});
       });
     signatures.set(site.name, signature);
     return {...site, signature, anchor, contract, ordinal, ...(outcomes === undefined ? {} : {outcomes}), binding: sha256_sync(JSON.stringify([anchor, ordinal])),
@@ -215,7 +233,7 @@ export function compileBrowserExecutable(
   const graph: BrowserExecutableGraph = {
     library: options.local, libraries: libraries.map(library => ({
       ...library, members: [...library.members, ...(returns ?? []).filter(site => site.absent && site.library === library.name).map(site => site.key)],
-    })), sites, copies, ...(regions === undefined ? {} : {regions}), ...(parts === undefined ? {} : {parts}), ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
+    })), sites, copies, ...(hosted.size === 0 ? {} : {hostedOutcomes: [...hosted.values()]}), ...(regions === undefined ? {} : {regions}), ...(parts === undefined ? {} : {parts}), ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
   };
   qualifyBrowserExecutableGraph(graph, maintained.program);
   return { maintained: maintained.program, graph, definitions: [...signatures.keys()]

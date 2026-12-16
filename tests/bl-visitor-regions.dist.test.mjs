@@ -42,6 +42,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       application: specimen.application, path: "/", applicationBytes, composition,
       bindings: {local: "visitor", queries: {}, projectedText: {draft: {id: "seed", member: "text"}}, uses: []},
       authoring: {
+        hostedOutcomes: ["SUBMIT"],
         source: "<items ?{local:ROWS(?{draft «text»}) OR []}>",
         typescript: ts, project, entry: project.getSourceFile(entry),
         edit: {name: "EDIT", binding: edit, source: 0, field: "text"},
@@ -73,7 +74,27 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.until('globalThis.__p14?.phase === "ready"', "reviewed route ready");
     };
     await withChrome(async browser => {
+      await browser.command("Page.enable");
+      await browser.command("Page.addScriptToEvaluateOnNewDocument", {source: `{
+        const nativeFetch = globalThis.fetch;
+        globalThis.fetch = async (...args) => {
+          const reply = await nativeFetch(...args);
+          const request = typeof args[1]?.body === "string" ? JSON.parse(args[1].body) : undefined;
+          if (request?.name === "SUBMIT" && JSON.parse(request.payloadData).x === 29) {
+            throw new TypeError("Simulated loss of one finite Action reply.");
+          }
+          return reply;
+        };
+      }`});
       await open(browser, "writer");
+      await browser.evaluate(`for (const x of [17, 22, 29]) document.querySelector("#submit")
+        .dispatchEvent(new MouseEvent("click", {clientX: x}));`);
+      await browser.until('globalThis.hostedOutcomes?.length === 6', "original hosted attempts deliver three correlated completions");
+      assert.deepEqual((await browser.evaluate("hostedOutcomes")).sort((a, b) => a[1] - b[1]),
+        [["pend", 17, null], ["ok", 17, "Accepted 17"], ["pend", 22, null], ["fail", 22, null], ["pend", 29, null], ["unk", 29, null]]);
+      await browser.until('__p14.settlements.some(entry => entry.via === "status" && entry.state === "succeeded")',
+        "status proves the uncertain primary without repeating its outcome");
+      assert.equal(await browser.evaluate("hostedOutcomes.length"), 6);
       await browser.until('document.querySelectorAll("#rows article").length === 2', "initial visitor branches");
       await browser.until('globalThis.visitorJobs?.length === 2', "standing execution activates after visitor occurrences are admitted");
       assert.deepEqual(await browser.evaluate("visitorJobs.map(job => job.title)"), ["First", "Second"]);
@@ -120,8 +141,12 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
     });
     await withChrome(async browser => {
       await open(browser, "guest");
+      await browser.evaluate('document.querySelector("#submit").dispatchEvent(new MouseEvent("click", {clientX: 33}))');
+      await browser.until('__p14.settlements.some(entry => entry.state === "succeeded")', "ordinary primary remains independently authorized");
+      assert.equal(await browser.evaluate("globalThis.hostedOutcomes"), undefined);
       assert.equal(await browser.evaluate('document.querySelector("#rows").children.length'), 0);
     });
+    assert.deepEqual((await (await fetch(host.httpUrl + "/calls")).json()).sort((a, b) => a - b), [17, 22, 29, 33]);
   } finally {
     await host?.dispose();
     await specimen.application.dispose();

@@ -307,7 +307,7 @@ Each outcome may appear once and supplies its own explicit arguments. Use a cont
 
 Overlapping invocations settle independently. Consuming `once` allows that call's outcomes to finish. Explicit release or terminal disposal closes outstanding observations. Extraction, registration, and secondary Action errors use diagnostics distinct from primary settlement.
 
-Use local outcomes with LiveTree, with local Document and Part attachments, or with a hosted continuation that registers the secondary local Actions on its client map. Ordinary hosted delivery keeps the authorized primary and its existing native effects. Its projection omits secondary plans. Explicit hosted projection also omits reactions requiring private captured Part operands.
+Use local outcomes with LiveTree, with local Document and Part attachments, or with a hosted continuation that registers the secondary local Actions on its client map. Ordinary hosted delivery keeps the authorized primary and its existing native effects. Its projection omits secondary plans. A reviewed hosted executable release can link secondary local Actions for designated hosted primaries. The Application must independently authorize the primary Action and disclose the reviewed execution and Event registration to the recipient. The release qualifies each reaction against the linked handler's checked parameters. Reviewed hosted outcomes omit private lexical operands. Recovery through Action status can update the primary settlement record after an unknown outcome.
 
 ### 7.1 Definition and attachment
 

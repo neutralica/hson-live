@@ -1,4 +1,4 @@
-import { read_event_outcomes } from "../../../internal/event-outcome-plan.js";
+import { outcome_captures_lexical, read_event_outcomes } from "../../../internal/event-outcome-plan.js";
 import { validate_native_placement } from "../../../internal/native-listener-placement.js";
 import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
@@ -69,6 +69,22 @@ export function browserOccurrenceBinding(binding, portable = false, extraction) 
     } catch { return; }
   }
   return sha256_sync(JSON.stringify([portable ? null : subject, authored, fields]));
+}
+
+/** A reviewed secondary link does not grant or replace a host Action. */
+export function hostedOutcomeContract(spec) {
+  if (spec.kind !== "locus" || typeof spec.eventOutcomes !== "string") return;
+  const outcomes = read_event_outcomes(parse_ordered_json_text(spec.eventOutcomes), "locus");
+  if (outcomes.some(outcome => outcome.fields.some(field => outcome_captures_lexical(field.operand)))) return;
+  const listener = JSON.parse(eventFingerprint({...spec, id: ""}))[1];
+  return sha256_sync(JSON.stringify([spec.subject.kind === "document", listener, spec.listener.timing?.kind ?? null,
+    spec.listener.timing?.milliseconds ?? null, spec.key, spec.eventOutcomes]));
+}
+
+export function matchHostedOutcomes(plan, spec) {
+  if (!plan?.graph?.hostedOutcomes?.length || plan.document !== spec.subject.library) return;
+  const contract = hostedOutcomeContract(spec);
+  return plan.graph.hostedOutcomes.find(link => link.contract === contract);
 }
 
 const wireId = /^one-shot\/([a-f0-9]{64})\/(.+)$/u;

@@ -13,7 +13,7 @@ import { map_scoped_css_operation } from "../../livemap/livemap.document.scoped-
 import { remap_portable_document_css_identities } from "../../../internal/css/css-identity-translation.js";
 import { project_authority_interaction_state_internal } from "../../interactions/interactions.projection.js";
 import { interaction_descriptors_from_root } from "../../../internal/interaction-partitions.js";
-import { matchBrowserLocal, qualifyBrowserLocalRoles, selectHostedOccurrences } from "../../livemap/closed/browser-local-binding.js";
+import { matchBrowserLocal, matchHostedOutcomes, qualifyBrowserLocalRoles, selectHostedOccurrences } from "../../livemap/closed/browser-local-binding.js";
 import { admitEventCut, fromEventCarrier, relocateEvents } from "../../livemap/closed/events-core.js";
 import { encode_exact_hson_value } from "../../livemap/livemap.document.view-state-codec.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
@@ -28,13 +28,17 @@ export function exceedsCompactDocumentProfile(error) { return error instanceof C
 
 function events(root,grant,ordinary,browserLocal,strict = false) {
   if(!grant.disclose)return [];
-  if (isBrowserStandingPlan(browserLocal) && browserLocal.graph?.edit === undefined && !browserLocal.graph?.returns?.length) browserLocal = undefined;
+  if (isBrowserStandingPlan(browserLocal) && browserLocal.graph?.edit === undefined && !browserLocal.graph?.returns?.length && !browserLocal.graph?.hostedOutcomes?.length) browserLocal = undefined;
   check(root,"Missing authorized Event state");
   const returns = browserLocal?.graph?.returns;
   const occurrenceNames = new Set(returns?.map(site => site.name));
   const occurrences = !returns || grant.standingExecution === undefined ? undefined : selectHostedOccurrences(browserLocal,
     interaction_descriptors_from_root(projected_value_from_hson_node(root)).map(fromEventCarrier));
-  const route = browserLocal === undefined ? ordinary : { ...ordinary, browserLocal(descriptor) {
+  const route = browserLocal === undefined ? ordinary : { ...ordinary,
+    hostedOutcomes(descriptor) {
+      return grant.standingExecution !== undefined && matchHostedOutcomes(browserLocal, fromEventCarrier(descriptor)) !== undefined;
+    },
+    browserLocal(descriptor) {
     const spec = fromEventCarrier(descriptor);
     if (occurrenceNames.has(spec.key)) return occurrences?.has(spec.id) === true;
     const permitted = matchBrowserLocal(browserLocal, spec) !== undefined;
@@ -160,7 +164,8 @@ export function publishClosedTransition({aggregate,effective,ordinary,browserLoc
     "Prepared authority position changed");
   const beforeEvents=registrationsVisible ? prior.occurrenceEvents ?? events(beforeSystem,grant,ordinary,browserLocal) : [];
   const eventGrant = browserLocal === undefined ? grant : {...grant, browserLocal: spec =>
-    prior.occurrenceEvents?.includes(spec) === true || matchBrowserLocal(browserLocal, spec) !== undefined};
+    prior.occurrenceEvents?.includes(spec) === true || matchBrowserLocal(browserLocal, spec) !== undefined
+    || matchHostedOutcomes(browserLocal, spec) !== undefined};
   const view=iteratorPublication.get(commit)?.get(grant.document);
   const stock=view!==undefined&&!effective.includesLibrary(view.source)?view:undefined;
   const steps=stock===undefined?graphSteps?.get(identity)??[]:stock.alternative===undefined?[]:[stock.alternative];
