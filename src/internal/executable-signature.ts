@@ -1,0 +1,86 @@
+import { hson_data_from_value, type HsonDataValue } from "../api/data/hson-data.js";
+import { is_ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
+import type { Primitive } from "../core/types.js";
+import { resolve_executable_operand, type ExecutableApplication } from "./executable-application.js";
+
+export type ExecutableDataType = "data" | "str" | "num" | "bool" | "null"
+  | { readonly exact: Primitive }
+  | { readonly array: ExecutableDataType }
+  | { readonly tuple: readonly ExecutableSlot[] }
+  | { readonly object: readonly ExecutableSlot[] }
+  | { readonly union: readonly ExecutableDataType[] };
+
+export type ExecutableSlot = Readonly<{ name: string; type: ExecutableDataType; optional?: true }>;
+export type ExecutableParameter = ExecutableSlot & Readonly<{ exactData?: true }>;
+export type ExecutableSignature = Readonly<{
+  parameters: readonly ExecutableParameter[];
+  result: ExecutableDataType;
+  successive: boolean;
+}>;
+
+export function is_executable_data(type: ExecutableDataType, value: OrderedProjectedValue): boolean {
+  if (typeof type === "string") {
+    switch (type) {
+      case "data": return true;
+      case "str": return typeof value === "string";
+      case "num": return typeof value === "number" && Number.isFinite(value);
+      case "bool": return typeof value === "boolean";
+      case "null": return value === null;
+    }
+  }
+  if ("exact" in type) return Object.is(type.exact, value);
+  if ("union" in type) return type.union.some(member => is_executable_data(member, value));
+  if ("array" in type) return Array.isArray(value) && value.every(item => is_executable_data(type.array, item));
+  if ("tuple" in type) return Array.isArray(value) && value.length <= type.tuple.length && type.tuple.every((slot, index) =>
+    index >= value.length ? slot.optional === true : is_executable_data(slot.type, value[index]));
+  if (!is_ordered_projected_object(value)) return false;
+  const fields = new Map(value.entries);
+  return type.object.every(slot => {
+    const member = fields.get(slot.name);
+    return member === undefined ? slot.optional === true : is_executable_data(slot.type, member);
+  });
+}
+
+export function qualify_executable_application(application: ExecutableApplication, signature: ExecutableSignature): void {
+  if (application.operands.length > signature.parameters.length) {
+    throw new TypeError(`Extra argument for ${application.key} at offset ${application.operands[signature.parameters.length].start}.`);
+  }
+  for (const [index, parameter] of signature.parameters.entries()) {
+    const operand = application.operands[index];
+    if (operand === undefined && !parameter.optional) {
+      throw new TypeError(`Missing argument ${parameter.name} for ${application.key} at offset ${application.closeArguments}.`);
+    }
+    if (operand?.kind === "lexical" && operand.reference.optional && !parameter.optional) {
+      throw new TypeError(`Optional read requires an optional parameter at offset ${operand.start}.`);
+    }
+    if (operand?.kind === "value" && operand.value.slots.length === 0 && !is_executable_data(parameter.type, operand.value.shape)) {
+      throw new TypeError(`Invalid argument ${parameter.name} for ${application.key} at offset ${operand.start}.`);
+    }
+  }
+  if (application.fallback !== undefined && !is_executable_data(signature.result, application.fallback)) {
+    throw new TypeError(`The OR fallback does not satisfy the return type of ${application.key}.`);
+  }
+}
+
+export function executable_arguments(application: ExecutableApplication, signature: ExecutableSignature,
+  read: Parameters<typeof resolve_executable_operand>[1]): readonly unknown[] | undefined {
+  const result: Array<HsonDataValue | ReturnType<HsonDataValue["materialize"]> | undefined> = [];
+  for (const [index, operand] of application.operands.entries()) {
+    const parameter = signature.parameters[index];
+    if (parameter === undefined) throw new TypeError(`Unqualified argument for ${application.key}.`);
+    const value = resolve_executable_operand(operand, read);
+    if (value === undefined) {
+      // Missing maintained inputs block the attempt. Only a written optional
+      // lexical read can use an optional slot without a present value.
+      if (!parameter.optional || operand.kind !== "lexical" || !operand.reference.optional) return undefined;
+      result.push(undefined);
+      continue;
+    }
+    if (!is_executable_data(parameter.type, value)) {
+      throw new TypeError(`Invalid argument ${parameter.name} for ${application.key} at offset ${operand.start}.`);
+    }
+    const exact = hson_data_from_value(value);
+    result.push(parameter.exactData ? exact : exact.materialize());
+  }
+  return result;
+}

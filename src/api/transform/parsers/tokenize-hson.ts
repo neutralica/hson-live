@@ -19,6 +19,7 @@ import { _throw_transform_err } from "../utils/sys-utils/throw-transform-err.uti
 import { read_transform_error_details } from "../../../core/errors.js";
 import { is_persisted_quid } from "../../../core/hson-node-quid.js";
 import {
+  hson_identifier_end,
   is_hson_bare_name_char,
   is_hson_identifier,
   is_hson_bare_name_start,
@@ -286,6 +287,24 @@ export function tokenize_data_construction(source: string) {
   return new HsonScanner(source, 0).scanStandaloneDataConstruction();
 }
 
+export type ExecutableRead =
+  | Readonly<{ kind: "maintained"; reference: AuthoredReference }>
+  | Readonly<{ kind: "lexical"; reference: PartReference }>;
+
+type ExecutableValueTokens = Readonly<{
+  start: number;
+  end: number;
+}> & (ExecutableRead | Readonly<{
+  kind: "value";
+  tokens: Tokens[];
+  slots: readonly Readonly<{ path: readonly (string | number)[]; operand: ExecutableRead }>[];
+}>);
+
+/** A separate reader for established application sites. It never invokes a function. */
+export function tokenize_executable_application(source: string) {
+  return new HsonScanner(source, 0).scanExecutableApplication();
+}
+
 type EventArgumentToken = Readonly<{
   name: string;
   qualifier: EventArgumentQualifier;
@@ -400,6 +419,7 @@ class HsonScanner {
     private readonly authoredQuads = false,
     private readonly editorDataFact?: (fact: HsonEditorDataFact) => void,
   ) {}
+  private executableSlots: Array<{ path: readonly (string | number)[]; operand: ExecutableRead }> | undefined;
   private constructionSlots: DataConstructionSlot[] | undefined;
   private constructionBasePath = 0;
   private constructionObserver: EventAuthoringObserver | undefined;
@@ -1276,6 +1296,89 @@ class HsonScanner {
     }
   }
 
+  public scanExecutableApplication() {
+    const start = this.position();
+    const invalid = (message: string, at = this.position()): never =>
+      this.fail(message, at, "HSON_EXECUTABLE_APPLICATION_INVALID");
+    if (this.source.length > 262144) invalid("Executable application exceeds its source limit.");
+    if (!this.startsWith("?{")) invalid("Expected a tight ?{ application opener.");
+    this.consumeExpected("?");
+    this.consumeExpected("{");
+    this.skipTrivia();
+    if (!this.startsWith("local:")) invalid("Expected local: followed by an executable identifier.");
+    for (const char of "local:") this.consumeExpected(char);
+    const keyStart = this.position();
+    const keyEnd = hson_identifier_end(this.source, this.index);
+    const key = this.source.slice(this.index, keyEnd);
+    if (!is_hson_identifier(key)) invalid("Expected a governed executable identifier.", keyStart);
+    while (this.index < keyEnd) this.consume();
+    if (this.peek() !== "(") invalid("The argument list must start immediately after the executable identifier.");
+    this.consumeExpected("(");
+    this.skipTrivia();
+    const operands: ExecutableValueTokens[] = [];
+    while (this.peek() !== ")") {
+      if (operands.length >= 64) invalid("Executable application permits at most 64 arguments.");
+      operands.push(this.scanExecutableValue(true, ")"));
+      const separated = this.skipTrivia();
+      if (this.peek() !== ")" && (!separated || this.peek() === ",")) {
+        invalid("Separate executable arguments with whitespace.");
+      }
+    }
+    const closeArguments = this.index;
+    this.consumeExpected(")");
+    const separated = this.skipTrivia();
+    let fallback: ExecutableValueTokens | undefined;
+    if (this.peek() !== "}") {
+      if (!separated || !this.startsWith("OR")) invalid("Expected } or an OR fallback.");
+      this.consumeExpected("O");
+      this.consumeExpected("R");
+      if (!this.skipTrivia()) invalid("Expected whitespace and a literal Data fallback after OR.");
+      fallback = this.scanExecutableValue(false, "}");
+      this.skipTrivia();
+    }
+    this.consumeExpected("}");
+    if (!this.atEnd()) invalid("Unexpected input after executable application.");
+    return { key, keyStart: keyStart.index, keyEnd, start: start.index, end: this.index, operands, closeArguments,
+      ...(fallback === undefined ? {} : { fallback }) };
+  }
+
+  private executableRead(): ExecutableRead | undefined {
+    if (this.startsWith("?{")) {
+      const reference = scan_maintained_reference(this.source, this.index);
+      if (reference === undefined) this.fail("Expected a maintained read in executable arguments.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
+      return { kind: "maintained", reference };
+    }
+    if (this.startsWith("^{") || this.startsWith("%{")) {
+      const reference = scan_part_reference(this.source, this.index);
+      if (reference === undefined) this.fail("Expected a lexical read in executable arguments.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
+      return { kind: "lexical", reference };
+    }
+    return undefined;
+  }
+
+  private scanExecutableValue(reads: boolean, terminator: ")" | "}"): ExecutableValueTokens {
+    const start = this.index;
+    const operand = reads ? this.executableRead() : undefined;
+    if (operand !== undefined) {
+      const end = operand.reference.end;
+      while (this.index < end) this.consume();
+      return { ...operand, start, end };
+    }
+    const first = this.tokens.length;
+    const captures: NonNullable<HsonScanner["executableSlots"]> = [];
+    const previous = this.executableSlots, previousPath = this.constructionBasePath;
+    this.executableSlots = reads ? captures : undefined;
+    this.constructionBasePath = this.editorPath.length;
+    try {
+      this.scanObjectMemberValue(1, "executable operand", terminator);
+      return { kind: "value", tokens: this.tokens.slice(first), slots: captures, start, end: this.index };
+    } finally {
+      this.tokens.length = first;
+      this.executableSlots = previous;
+      this.constructionBasePath = previousPath;
+    }
+  }
+
   public scanStandaloneDataConstruction() {
     const result = this.scanBracedDataConstruction();
     if (!this.atEnd()) this.fail("Unexpected input after braced Data.");
@@ -1308,6 +1411,22 @@ class HsonScanner {
 
   /** A declarative reference occupies exactly one Data value position. */
   private scanConstructionSlot(): boolean {
+    const executable = this.executableSlots;
+    if (executable !== undefined) {
+      const operand = this.executableRead();
+      if (operand !== undefined) {
+        const start = this.position();
+        const path = this.editorPath.slice(this.constructionBasePath);
+        if (executable.length >= 256) this.fail("Executable argument exceeds its structured read limit.", start);
+        if (operand.kind === "lexical" && operand.reference.optional && typeof path.at(-1) === "number") {
+          this.fail("An optional reference requires a named object member to preserve array indices.", start);
+        }
+        while (this.index < operand.reference.end) this.consume();
+        executable.push({ path, operand });
+        this.emit(CREATE_TEXT_TOKEN("null", undefined, start));
+        return true;
+      }
+    }
     const slots = this.constructionSlots;
     if (slots === undefined || !this.startsWith("^{") && !this.startsWith("%{")) return false;
     const start = this.position();
@@ -1329,7 +1448,7 @@ class HsonScanner {
     return true;
   }
 
-  private scanObjectMemberValue(depth: number, memberName: string, terminator?: "}"): void {
+  private scanObjectMemberValue(depth: number, memberName: string, terminator?: "}" | ")"): void {
     this.assertNesting(depth);
     if (this.scanConstructionSlot()) return;
     if (this.maintainedDataSlot !== undefined && depth === 1 && terminator === undefined && this.startsWith("?{")) {
@@ -2334,7 +2453,7 @@ class HsonScanner {
     return out;
   }
 
-  private scanBareToken(terminator?: "}"): string {
+  private scanBareToken(terminator?: "}" | ")"): string {
     const start = this.position();
     let out = "";
 
@@ -2513,14 +2632,14 @@ class HsonScanner {
         }
       }
 
-      if (this.maintainedDataSlot !== undefined && ch === "?" && next === "{") {
+      if ((this.maintainedDataSlot !== undefined || this.executableSlots !== undefined) && ch === "?" && next === "{") {
         const reference = scan_maintained_reference(this.source, cursor);
         if (reference !== undefined) {
           cursor = reference.end;
           continue;
         }
       }
-      if (this.constructionSlots !== undefined && (ch === "^" || ch === "%") && next === "{") {
+      if ((this.constructionSlots !== undefined || this.executableSlots !== undefined) && (ch === "^" || ch === "%") && next === "{") {
         const reference = scan_part_reference(this.source, cursor);
         if (reference !== undefined) {
           cursor = reference.end;
