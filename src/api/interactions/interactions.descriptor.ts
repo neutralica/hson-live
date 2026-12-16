@@ -1,4 +1,5 @@
-import { authored_event_occurrence_id } from "../../internal/authored-event-occurrence.js";
+import { emit_ordered_json } from "../../core/exact-data-codec.js";
+import { authored_event_attachment, authored_event_occurrence_id } from "../../internal/authored-event-occurrence.js";
 import { validate_document_path } from "../livemap/livemap.document.path.js";
 import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedObject, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { admit_data_input, hson_data_from_value, hson_data_value, type HsonDataValue } from "../data/hson-data.js";
@@ -49,6 +50,48 @@ export function descriptor_id(value: OrderedProjectedObject): string {
   const id = value.entries.find(([key]) => key === "id")?.[1];
   if (typeof id !== "string") throw new Error("Canonical interaction descriptor ID is malformed.");
   return id;
+}
+
+/**
+ * An authored Event in a portable cut retains its position in the ordered
+ * descriptor table. The restoring authority supplies its registration.
+ */
+export function renew_restored_part_events(saved: readonly OrderedProjectedValue[],
+  authored: readonly OrderedProjectedObject[]): readonly OrderedProjectedValue[] {
+  function site(descriptor: OrderedProjectedObject) {
+    const id = descriptor_id(descriptor);
+    const attachment = authored_event_attachment(id);
+    const fields = ordered_projected_object(descriptor.entries.filter(([name]) => name !== "id"));
+    const subject = fields.entries.find(([name]) => name === "subject")?.[1];
+    if (attachment === undefined || subject === undefined) return;
+    return {id, subject: emit_ordered_json(subject), key: JSON.stringify([attachment, emit_ordered_json(fields)])};
+  }
+  const expected = new Map<string, NonNullable<ReturnType<typeof site>>[]>();
+  const actual = new Map<string, NonNullable<ReturnType<typeof site>>[]>();
+  for (const [input, index] of [[authored, expected], [saved, actual]] as const) {
+    for (const descriptor of input) {
+      if (!is_ordered_projected_object(descriptor)) throw new TypeError("Invalid restored Event descriptor.");
+      const entry = site(descriptor);
+      if (entry === undefined) continue;
+      const entries = index.get(entry.subject);
+      if (entries === undefined) index.set(entry.subject, [entry]);
+      else entries.push(entry);
+    }
+  }
+  const renewed = new Map<string, string>();
+  for (const [subject, entries] of actual) {
+    const matches = expected.get(subject);
+    if (matches === undefined || entries.length !== matches.length
+      || !entries.every((entry, index) => entry.key === matches[index]?.key)) continue;
+    entries.forEach((entry, index) => renewed.set(entry.id, matches[index]!.id));
+  }
+  return saved.map(descriptor => {
+    if (!is_ordered_projected_object(descriptor)) throw new TypeError("Invalid restored Event descriptor.");
+    const id = descriptor_id(descriptor);
+    if (authored_event_attachment(id) === undefined) return descriptor;
+    const fresh = renewed.get(id) ?? new_interaction_id();
+    return ordered_projected_object(descriptor.entries.map(entry => entry[0] === "id" ? ["id", fresh] : entry));
+  });
 }
 
 export function interaction_addition(descriptor: InteractionDescriptor): (current: OrderedProjectedValue) => OrderedProjectedValue {

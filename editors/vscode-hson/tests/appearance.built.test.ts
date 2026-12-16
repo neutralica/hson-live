@@ -183,7 +183,7 @@ async function run() {
   assert.ok(!lookalikeAppearance.some(span => span.role === "event.option" && span.range.start === capture));
   assert.ok(!lookalikeTokens.some(span => span.type === "hsonEventOption" && span.range.start === capture));
 
-  const referenceStart = partialBoolean.slice(0, partialBoolean.indexOf("broken:")) + ':entry:data=^{row';
+  const referenceStart = partialBoolean.slice(0, partialBoolean.indexOf(":broken:")) + ':entry:data=^{row';
   const longReference = referenceStart + ".b".repeat(63_966) + '}>' + "\x60;";
   const longDocument = { ...eventDocument, text: longReference, version: 8 };
   const semantic = hson_highlights(grammar, longDocument.fileName, longReference, bindings.get(longDocument))

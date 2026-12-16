@@ -68,19 +68,20 @@ async function run(): Promise<void> {
       [12, 14, "on", "hsonEventSelectorDomain"],
       [14, 15, ":", "hsonEventSeparator"],
       [15, 20, "click", "hsonEventSelectorName"],
-      [23, 27, "note", "hsonEventArgument"],
-      [27, 28, ":", "hsonEventSeparator"],
-      [28, 31, "str", "hsonEventQualifier"],
-      [31, 32, "=", "hsonEventAssignment"],
-      [32, 33, '"', "hsonEventQuote"],
-      [33, 35, "🧪", "hsonEventString"],
-      [35, 36, '"', "hsonEventQuote"],
-      [37, 38, "{", "hsonEventActionDelimiter"],
-      [38, 43, "local", "hsonEventDestinationDomain"],
-      [43, 44, ":", "hsonEventSeparator"],
-      [44, 48, "save", "hsonEventAction"],
-      [48, 49, "}", "hsonEventActionDelimiter"],
-      [49, 50, ">", "hsonEventDeclarationClose"],
+      [23, 24, ":", "hsonEventSeparator"],
+      [24, 28, "note", "hsonEventArgument"],
+      [28, 29, ":", "hsonEventSeparator"],
+      [29, 32, "str", "hsonEventQualifier"],
+      [32, 33, "=", "hsonEventAssignment"],
+      [33, 34, '"', "hsonEventQuote"],
+      [34, 36, "🧪", "hsonEventString"],
+      [36, 37, '"', "hsonEventQuote"],
+      [38, 39, "{", "hsonEventActionDelimiter"],
+      [39, 44, "local", "hsonEventDestinationDomain"],
+      [44, 45, ":", "hsonEventSeparator"],
+      [45, 49, "save", "hsonEventAction"],
+      [49, 50, "}", "hsonEventActionDelimiter"],
+      [50, 51, ">", "hsonEventDeclarationClose"],
     ];
     for (const suffix of ['`;', '', ' ${opaque({ answer: 1 })', ' ${opaque({ answer: 1 })}`;']) {
       const text = prefix + body + suffix;
@@ -165,9 +166,9 @@ async function run(): Promise<void> {
   });
 
   check("tagged element names, valued keys and flags use distinct existing theme categories", () => {
-    const text = 'import { Hson } from "hson-live/hson"; Hson.document`<button :model:data="value" data:model="value" part:optional="value" disabled/>\n<main part:optional <hson-part ^{control}/>/>`;';
+    const text = 'import { Hson } from "hson-live/hson"; Hson.document`<button data:input="value" part:optional="value" disabled <hson-part :model:data="value"/>/>\n<main part:optional <hson-part ^{control}/>/>`;';
     const emitted = tokens(text);
-    for (const [slice, type, scope] of [['button', 'hsonType', 'entity.name.type.hson'], ['data', 'hsonSending', 'entity.other.attribute-name.sending.hson'], ['model', 'hsonSending', 'entity.other.attribute-name.sending.hson'], ['disabled', 'hsonFlag', 'constant.language.flag.hson']]) {
+    for (const [slice, type, scope] of [['button', 'hsonType', 'entity.name.type.hson'], ['data', 'hsonReceiving', 'entity.other.attribute-name.receiving.hson'], ['model', 'hsonSending', 'entity.other.attribute-name.sending.hson'], ['disabled', 'hsonFlag', 'constant.language.flag.hson']]) {
       const token = emitted.find(token => text.slice(token.range.start, token.range.end) === slice);
       assert.equal(token?.type, type); assert.ok(token?.scopes.includes(scope));
     }
@@ -176,7 +177,7 @@ async function run(): Promise<void> {
   });
 
   check("tagged Hson values distinguish interpolation sigils, punctuation and following syntax", () => {
-    const body = '<p title="before ${value} %{incoming} ^{d.\\"odd}key\\"][0]} after" next="done" "tail"/>\n<b/>';
+    const body = '<p title="before ${value} %{incoming} ^{d.\\"odd}key\\".0} after" next="done" "tail"/>\n<b/>';
     const text = 'import { Hson } from "hson-live/hson"; const value="safe"; Hson.document`' + body + '`;';
     const emitted = tokens(text);
     const at = (offset: number) => emitted.find(token => token.range.start === offset);
@@ -188,7 +189,7 @@ async function run(): Promise<void> {
       assert.ok(at(start + 1)?.scopes.includes('punctuation.definition.template-expression.begin.hson'));
       assert.equal(at(start + 1)?.type, 'hsonInterpolationDelimiter');
     }
-    for (const literal of ['incoming}', '[0]}']) {
+    for (const literal of ['incoming}', '.0}']) {
       const close = text.indexOf(literal) + literal.length - 1;
       assert.ok(at(close)?.scopes.includes('punctuation.definition.template-expression.end.hson'));
     }

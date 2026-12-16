@@ -316,7 +316,8 @@
       ],
       "binding": {
         "scopes": [
-          "entity.other.attribute-name.sending.hson"
+          "entity.other.attribute-name.sending.hson",
+          "variable.parameter.outgoing.hson"
         ],
         "selector": "hsonSending"
       },
@@ -1718,7 +1719,8 @@
     "hsonSending": {
       "role": "sending",
       "scopes": [
-        "entity.other.attribute-name.sending.hson"
+        "entity.other.attribute-name.sending.hson",
+        "variable.parameter.outgoing.hson"
       ]
     },
     "hsonIteration": {

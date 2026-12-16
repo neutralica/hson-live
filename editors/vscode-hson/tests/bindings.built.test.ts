@@ -394,7 +394,7 @@ check('unsupported and quoted host slots are decided within their own Part', () 
   }
 });
 check('bare/quoted operands, optional references, escaped roots, quoted keys and CRLF offsets', () => {
-  for (const value of ['^{item.kind?}', '"^{item.kind?}"', '^{item."odd}key"[0]?}', String.raw`"^{item.\"odd}key\"[0]?}"`, String.raw`"^{\u0069tem.kind}"`]) {
+  for (const value of ['^{item.kind?}', '"^{item.kind?}"', '^{item."odd}key".0?}', String.raw`"^{item.\"odd}key\".0?}"`, String.raw`"^{\u0069tem.kind}"`]) {
     const text = '<main hson:part data:item="%{input}"\r\n <p title=' + value + '/>/>';
     const result = snapshot(text), use = result.sources[0]!.references.find(r => r.reference.namespace === 'local')!;
     assert.ok(use, value); assert.equal(use.resolution, 'resolved');

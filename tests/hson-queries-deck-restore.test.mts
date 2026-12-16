@@ -21,6 +21,44 @@ const page = (value: ReturnType<typeof hsonLiveMap.create>) => value.doc.must("p
 const selected = (map: ReturnType<typeof hsonLiveMap.create>) => map.queries.read("presentation/activeSlide")?.materialize();
 const snapshotState = (locus: ReturnType<typeof hsonLiveMap.locus.create>) => locus.cut({ data: ["deckState"], documents: ["page"] });
 
+test("portable Part Event restoration reauthorizes exact ordered sites with new runtime registrations", () => {
+  const part = Hson.part`<button hson:part
+    event:one={<hson:event on:click {local:RUN}>}
+    event:two={<hson:event on:click {local:RUN}>}
+  />`;
+  const definitions = {
+    page: {access: "shared", document: Hson.document`<main <hson-part at=ui/button/>/>`},
+    ui: {parts: {button: part}},
+  } as const;
+  const source = hsonLiveMap.locus.create(definitions);
+  const restore: ReturnType<typeof source.cut> = JSON.parse(JSON.stringify(source.cut()));
+  const original = JSON.stringify(restore);
+  const previous = original.match(/event-[a-f0-9]{32}\/part\/[a-f0-9]{32}\/[a-f0-9]{64}/g) ?? [];
+  assert.equal(previous.length, 2);
+  const restored = hsonLiveMap.locus.create(definitions, {restore});
+  try {
+    const renewed = JSON.stringify(restored.cut()).match(/event-[a-f0-9]{32}\/part\/[a-f0-9]{32}\/[a-f0-9]{64}/g) ?? [];
+    assert.equal(renewed.length, 2);
+    assert.notEqual(renewed[0], previous[0]);
+    assert.notEqual(renewed[1], previous[1]);
+    assert.deepEqual(renewed.map(id => id.split("/")[2]), previous.map(id => id.split("/")[2]));
+  } finally {
+    restored.dispose();
+    source.dispose();
+  }
+  const system = restore.libs.libraries.at(-1)!;
+  const data = materialize_projected_value(projected_value_from_hson_node(decode_hosted_root(system.root)));
+  assert.ok(data && typeof data === "object" && "descriptors" in data && Array.isArray(data.descriptors));
+  const wrongOrder = encode_hosted_root(projected_value_to_hson_root(admit_projected_value({descriptors: [...data.descriptors].reverse()})));
+  const changed = {...restore, libs: {...restore.libs, libraries: [
+    ...restore.libs.libraries.slice(0, -1), {...system, root: wrongOrder},
+  ]}};
+  const unqualified = hsonLiveMap.locus.create(definitions, {restore: changed});
+  try {
+    assert.doesNotMatch(JSON.stringify(unqualified.cut()), /event-[a-f0-9]{32}\/part\//);
+  } finally { unqualified.dispose(); }
+});
+
 test("a compatible local restore rebinds maintained regions and rejects inconsistent candidates", () => {
   const map = hsonLiveMap.create(localDeck);
   const state = map.data.must("deckState");

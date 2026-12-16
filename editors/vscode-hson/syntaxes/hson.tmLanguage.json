@@ -316,9 +316,9 @@
           "name": "entity.other.attribute-name.sending.hson",
           "match": "(?<![A-Za-z0-9:._-])(:)([A-Za-z_][A-Za-z0-9._-]*)(:)(data|obj|arr|doc|str|num|bool)(?![A-Za-z0-9:._-])",
           "captures": {
-            "1": { "name": "punctuation.separator.colon.hson" },
+            "1": { "name": "punctuation.separator.attribute.hson" },
             "2": { "name": "variable.parameter.outgoing.hson" },
-            "3": { "name": "punctuation.separator.colon.hson" },
+            "3": { "name": "punctuation.separator.attribute.hson" },
             "4": { "name": "meta.attribute.qualifier.hson" }
           }
         },

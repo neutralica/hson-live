@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -9,7 +11,7 @@ import { Hson, hsonTransform } from "../dist/index.js";
 import { packTerm } from "../dist/api/livemap/closed/document-term.js";
 import { build_hosted_executable } from "../scripts/hosted-bootstrap-build.mjs";
 import { withChrome } from "../scripts/pilot/chrome.mjs";
-import { encode_hosted_release, start_node_hosted_release } from "../dist/api/livehost/node/livehost.node-hosted-release.js";
+import { encode_hosted_release } from "../dist/api/livehost/node/livehost.node-hosted-release.js";
 import { load_installed_hosted_generation } from "../dist/api/livehost/node/livehost.node-hosted-generation.js";
 import { internal_livemap_aggregate_authority } from "../dist/api/livemap/livemap.internal.js";
 import { locus_map_internal } from "../dist/internal/governor-maps.js";
@@ -25,6 +27,34 @@ const term = source => JSON.stringify(packTerm(hsonTransform.fromHson(source).to
 const digest = source => createHash("sha256").update(source).digest("hex");
 const fixture = new URL("./fixtures/bl08-part-application.mjs", import.meta.url);
 const executable = fileURLToPath(new URL("./fixtures/bl08-part-entry.mts", import.meta.url));
+
+async function restartHostedRelease(manifest, reviewed) {
+  const module = new URL("../dist/api/livehost/node/livehost.node-hosted-release.js", import.meta.url);
+  const child = spawn(process.execPath, ["--input-type=module", "--eval", `
+    import { start_node_hosted_release } from ${JSON.stringify(module.href)};
+    const host = await start_node_hosted_release(process.argv[1], process.argv[2], {port: 0});
+    process.on("message", async message => {
+      if (message !== "dispose") return;
+      await host.dispose();
+      process.disconnect();
+    });
+    process.send({url: host.httpUrl});
+  `, manifest, reviewed], {stdio: ["ignore", "inherit", "inherit", "ipc"]});
+  const exited = once(child, "exit");
+  const signal = AbortSignal.timeout(10_000);
+  const message = once(child, "message", {signal});
+  try {
+    const [ready] = await Promise.race([message, exited.then(([code]) => { throw new Error("Restarted release exited: " + code); })]);
+    return {httpUrl: ready.url, async dispose() {
+      if (child.connected) child.send("dispose");
+      assert.deepEqual(await exited, [0, null]);
+    }};
+  } catch (error) {
+    child.kill();
+    await exited;
+    throw error;
+  }
+}
 
 test("Complete Parts lower inline Events into separate one-shot hosted destinations", {timeout: 45_000}, async () => {
   assert.throws(() => Hson.part`<section hson:part
@@ -64,6 +94,8 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
           ...(spec.key === "PREVIEW" ? {document: {result: "document-result", input: {name: "snapshot", id: "document-input"}}} : {}),
         }))},
     });
+    const saved = JSON.stringify(specimen.locus.cut());
+    assert.ok(specs.every(spec => saved.includes(spec.id)));
     await specimen.application.dispose();
     assert.equal(JSON.parse(plan).graph.returns.length, 10);
     assert.ok(!plan.includes("Left") && !plan.includes("Right"));
@@ -74,11 +106,11 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       routes: [{path: "/", document, events: "authorized", evidence: digest(evidence), execution}]}]);
     const manifest = join(directory, "release.json");
     await Promise.all([
-      writeFile(join(directory, "application.mjs"), applicationBytes), writeFile(join(directory, execution.plan + ".json"), plan),
+      writeFile(join(directory, "application.mjs"), applicationBytes), writeFile(join(directory, "saved-fixture-cut.json"), saved), writeFile(join(directory, execution.plan + ".json"), plan),
       writeFile(join(directory, digest(evidence) + ".json"), evidence),
       writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset), writeFile(manifest, release),
     ]);
-    host = await start_node_hosted_release(manifest, digest(release), {port: 0});
+    host = await restartHostedRelease(manifest, digest(release));
     const url = host.httpUrl;
     const ignition = async headers => {
       const response = await fetch(url, {headers});

@@ -201,7 +201,8 @@
     },
     {
       "scope": [
-        "entity.other.attribute-name.sending.hson"
+        "entity.other.attribute-name.sending.hson",
+        "variable.parameter.outgoing.hson"
       ],
       "settings": {
         "foreground": "#b579ac"

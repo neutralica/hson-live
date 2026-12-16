@@ -955,7 +955,8 @@
             "entity.other.attribute-name.receiving.hson"
           ],
           "hsonSending": [
-            "entity.other.attribute-name.sending.hson"
+            "entity.other.attribute-name.sending.hson",
+            "variable.parameter.outgoing.hson"
           ],
           "hsonIteration": [
             "keyword.control.iteration.hson"
@@ -1262,7 +1263,8 @@
           ],
           "hsonSending.hsonQualifier": [
             "entity.other.attribute-name.sending.hson meta.attribute.qualifier.hson",
-            "entity.other.attribute-name.sending.hson"
+            "entity.other.attribute-name.sending.hson",
+            "variable.parameter.outgoing.hson"
           ],
           "hsonIteration.hsonQualifier": [
             "keyword.control.iteration.hson meta.attribute.qualifier.hson",
@@ -1290,7 +1292,8 @@
           ],
           "hsonSending.hsonLocalName": [
             "entity.other.attribute-name.sending.hson meta.attribute.local-name.hson",
-            "entity.other.attribute-name.sending.hson"
+            "entity.other.attribute-name.sending.hson",
+            "variable.parameter.outgoing.hson"
           ],
           "hsonIteration.hsonLocalName": [
             "keyword.control.iteration.hson meta.attribute.local-name.hson",
@@ -1398,7 +1401,8 @@
             "entity.other.attribute-name.receiving.hson"
           ],
           "hsonSending": [
-            "entity.other.attribute-name.sending.hson"
+            "entity.other.attribute-name.sending.hson",
+            "variable.parameter.outgoing.hson"
           ],
           "hsonIteration": [
             "keyword.control.iteration.hson"
@@ -1705,7 +1709,8 @@
           ],
           "hsonSending.hsonQualifier": [
             "entity.other.attribute-name.sending.hson meta.attribute.qualifier.hson",
-            "entity.other.attribute-name.sending.hson"
+            "entity.other.attribute-name.sending.hson",
+            "variable.parameter.outgoing.hson"
           ],
           "hsonIteration.hsonQualifier": [
             "keyword.control.iteration.hson meta.attribute.qualifier.hson",
@@ -1733,7 +1738,8 @@
           ],
           "hsonSending.hsonLocalName": [
             "entity.other.attribute-name.sending.hson meta.attribute.local-name.hson",
-            "entity.other.attribute-name.sending.hson"
+            "entity.other.attribute-name.sending.hson",
+            "variable.parameter.outgoing.hson"
           ],
           "hsonIteration.hsonLocalName": [
             "keyword.control.iteration.hson meta.attribute.local-name.hson",
@@ -1841,7 +1847,8 @@
             "entity.other.attribute-name.receiving.hson"
           ],
           "hsonSending": [
-            "entity.other.attribute-name.sending.hson"
+            "entity.other.attribute-name.sending.hson",
+            "variable.parameter.outgoing.hson"
           ],
           "hsonIteration": [
             "keyword.control.iteration.hson"
@@ -2148,7 +2155,8 @@
           ],
           "hsonSending.hsonQualifier": [
             "entity.other.attribute-name.sending.hson meta.attribute.qualifier.hson",
-            "entity.other.attribute-name.sending.hson"
+            "entity.other.attribute-name.sending.hson",
+            "variable.parameter.outgoing.hson"
           ],
           "hsonIteration.hsonQualifier": [
             "keyword.control.iteration.hson meta.attribute.qualifier.hson",
@@ -2176,7 +2184,8 @@
           ],
           "hsonSending.hsonLocalName": [
             "entity.other.attribute-name.sending.hson meta.attribute.local-name.hson",
-            "entity.other.attribute-name.sending.hson"
+            "entity.other.attribute-name.sending.hson",
+            "variable.parameter.outgoing.hson"
           ],
           "hsonIteration.hsonLocalName": [
             "keyword.control.iteration.hson meta.attribute.local-name.hson",

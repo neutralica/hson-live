@@ -11,6 +11,7 @@ const sources = [
   '<catalog <title "Book" colors «1,2» enabled true nothing null>>',
   '<hson:event on:click :qty:num="42" {local:save}>',
   '<hson:event on:pointer:down once :x:num=^{pointer.clientX} :y:str=%{label} :z:data={<label null>} {local:deck-move}>',
+  '<hson:event on:click :arg:str=^{row.0?} {host:go}>',
   '<hson:event on:formdata :field:str=^{formdata:get("email")} {host:save}>',
   `<hson:schema:data <defs <'Age' <number int min="0"> 'User' <object <'age' <ref "Age">>>>> <ref "User">>`,
   '<hson:schema:document any>',

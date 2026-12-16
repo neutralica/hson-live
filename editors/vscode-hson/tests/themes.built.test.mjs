@@ -86,7 +86,7 @@ await test("Editor themes", async () => {
       loadGrammar: async scope => scope === 'source.hson' ? grammar : null,
     });
     const hson = await registry.loadGrammar('source.hson');
-    const source = '<section data:blocks="x" :block:data="x" for:item="x" part:optional class="x"/>';
+    const source = '<section data:blocks="x" for:item="x" part:optional class="x" <hson-part :block:data="x"/>/>';
     const encoded = hson.tokenizeLine2(source, INITIAL).tokens;
     const foreground = offset => {
       for (let i = 0; i < encoded.length; i += 2) {
@@ -95,7 +95,7 @@ await test("Editor themes", async () => {
       }
     };
     for (const [name, qualifier, local] of [['data:blocks', semantic['hsonReceiving.hsonQualifier'], semantic.hsonReceiving],
-      ['block:data', semantic.hsonSending, semantic['*.hsonQualifier']],
+      ['block:data', semantic.hsonSending, semantic['hsonSending.hsonQualifier']],
       ['for:item', semantic['*.hsonQualifier'], semantic.hsonIteration],
       ['part:optional', semantic['*.hsonQualifier'], semantic.hsonDirective]]) {
       const start = source.indexOf(name), colon = start + name.indexOf(':');

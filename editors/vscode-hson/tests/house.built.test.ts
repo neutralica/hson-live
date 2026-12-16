@@ -16,20 +16,24 @@ async function run() {
     const wrap = (body: string) => 'import { Hson } from "hson-live";\r\nexport const parts = { card: Hson.document`' + body + '` };';
     for (const [name, type] of [
       ['hson:part', 'hsonDeclaration'], ['part:optional', 'hsonDirective'], ['for:block', 'hsonIteration'],
-      ['data:block', 'hsonReceiving'], ['data:blocks', 'hsonReceiving'], ['block:data', 'hsonSending'],
+      ['data:block', 'hsonReceiving'], ['data:blocks', 'hsonReceiving'], [':block:data', 'hsonSending'],
       ['metadata:row', 'hsonProperty'], ['foo:part:optional', 'hsonProperty'],
     ]) {
       const flag = name === 'hson:part' || name === 'part:optional';
-      const body = '<section ' + name + (flag ? '' : '="%{blocks}"') + ' <hson-part at="^{block.kind}"/>/>';
+      const body = name === ':block:data' ? '<hson-part at=cards/example :block:data="x"/>'
+        : '<section ' + name + (flag ? '' : '="%{blocks}"') + ' <hson-part at="^{block.kind}"/>/>';
       const text = wrap(body), start = text.indexOf(name!);
       const tokens = hson_highlights(grammar, `/workspace/taxonomy.${extension}`, text);
       const pieces = tokens.filter(token => token.range.start >= start && token.range.end <= start + name!.length);
       let offset = start;
-      const expected = name!.split(/(:)/).map((value, index) => {
+      const expected = name!.split(/(:)/).filter(Boolean).map((value, index) => {
         const result = { range: { start: offset, end: offset + value.length }, type: value === ':' ? name === 'hson:part' ? 'hsonPartDeclarationColon' : 'hsonColon' : type,
-          modifiers: value === ':' ? [] : [index === 0 ? 'hsonQualifier' : 'hsonLocalName'] };
+          modifiers: value === ':' ? [] : [name === ':block:data' ? index === 1 ? 'hsonLocalName' : 'hsonQualifier' : index === 0 ? 'hsonQualifier' : 'hsonLocalName'] };
         offset += value.length; return result;
       });
+      if (name === ':block:data') {
+        expected[1]!.modifiers = [];
+      }
       assert.deepEqual(pieces.map(({ range, type, modifiers }) => ({ range, type, modifiers })), expected, name);
       for (const token of pieces) {
         for (const modifier of token.modifiers) observedModifiers.add(modifier);
@@ -39,13 +43,13 @@ async function run() {
     }
     const body = '<section title="😀" data:blocks="%{blocks}" <hson-part at="^{block.kind.0}"/> <list [1,2]> />';
     const text = wrap(body), tokens = hson_highlights(grammar, `/workspace/delimiters.${extension}`, text);
-    const expect = (needle: string, offset: number, value: string, type: string, modifier: string) => {
+    const expect = (needle: string, offset: number, value: string, type: string, modifier?: string) => {
       const start = text.indexOf(needle) + offset;
       const actual = tokens.find(token => token.range.start === start);
       assert.deepEqual(actual && { range: actual.range, type: actual.type, modifiers: actual.modifiers },
-        { range: { start, end: start + value.length }, type, modifiers: [modifier] }, needle);
+        { range: { start, end: start + value.length }, type, modifiers: modifier === undefined ? [] : [modifier] }, needle);
       assert.equal(text.slice(start, actual!.range.end), value);
-      observedModifiers.add(modifier);
+      if (modifier !== undefined) observedModifiers.add(modifier);
     };
     expect('<section', 0, '<', 'hsonDelimiter', 'hsonTagOpen');
     expect('/>', 0, '/', 'hsonDelimiter', 'hsonSelfClosing');
@@ -55,11 +59,11 @@ async function run() {
     expect('[1,2]', 2, ',', 'hsonDelimiter', 'hsonSequenceSeparator');
     expect('at=', 2, '=', 'hsonOperator', 'hsonAssignment');
     expect('^{block.kind.0}', 1, '{', 'hsonInterpolationDelimiter', 'hsonInterpolationOpen');
-    expect('^{block.kind.0}', 15, '}', 'hsonInterpolationDelimiter', 'hsonInterpolationClose');
+    expect('^{block.kind.0}', 14, '}', 'hsonInterpolationDelimiter', 'hsonInterpolationClose');
     expect('block.kind', 5, '.', 'hsonReference', 'hsonReferenceSeparator');
     expect('block.kind', 6, 'kind', 'hsonReference', 'hsonMember');
-    expect('[0]', 0, '[', 'hsonReference', 'hsonSelectorOpen');
-    expect('[0]', 2, ']', 'hsonReference', 'hsonSelectorClose');
+    expect('.0}', 0, '.', 'hsonReference', 'hsonReferenceSeparator');
+    expect('.0}', 1, '0', 'hsonNumber');
     assert.ok(tokens.every((token, index) => token.range.start < token.range.end
       && (!index || tokens[index - 1]!.range.end <= token.range.start)
       && !/[\r\n]/.test(text.slice(token.range.start, token.range.end))));
@@ -160,7 +164,8 @@ async function run() {
   const dollar = hson_highlights(grammar, '/workspace/static.ts', staticText).find(token => token.range.start === staticText.indexOf('$'));
   assert.deepEqual(dollar?.modifiers, ['hsonInterpolationSigil']);
   observedModifiers.add('hsonInterpolationSigil');
-  assert.deepEqual([...observedModifiers].sort(), Object.keys(hsonTokenModifierDefinitions).sort(), 'exercise the complete Hson modifier legend');
+  const activeModifiers = Object.keys(hsonTokenModifierDefinitions).filter(name => name !== "hsonSelectorOpen" && name !== "hsonSelectorClose");
+  assert.deepEqual([...observedModifiers].sort(), activeModifiers.sort(), 'exercise the active Hson modifier legend');
   const body = '<section hson:part data:slide="%{slide}" data:data="x" part:optional for:row="^{rows}" per:entry="%{entries}" title="Readable text" @:deck>\n<hson-part :data:data="^{local}" :body:doc="%{body}"/>\n<value 42 true null>\n// comment\n<\'quoted name\'/>\n</section>';
   for (const extension of ['ts', 'tsx']) {
     const text = 'import { Hson } from "hson-live/hson";\nconst document = Hson.document`' + body + '`;';
@@ -212,9 +217,10 @@ async function run() {
       for (const token of tokens) assert.equal(token.type, text.slice(token.range.start, token.range.end) === ':' ? 'hsonColon' : 'hsonProperty', name);
     }
     const names: readonly [string, HsonTokenType][] = [['part:optional', 'hsonDirective'], ['for:block', 'hsonIteration'],
-      ['per:key:value', 'hsonIteration'], ['data:blocks', 'hsonReceiving'], ['block:data', 'hsonSending']];
+      ['per:key:value', 'hsonIteration'], ['data:blocks', 'hsonReceiving'], [':block:data', 'hsonSending']];
     for (const [name, type] of names) {
-      const text = 'import { Hson } from "hson-live";Hson.document`<p ' + name + '="x"/>`;';
+      const tag = name.startsWith(':') ? 'hson-part' : 'p';
+      const text = 'import { Hson } from "hson-live";Hson.document`<' + tag + ' ' + name + '="x"/>`;';
       const start = text.indexOf(name), end = start + name.length;
       const tokens = hson_highlights(grammar, `/workspace/roles.${extension}`, text)
         .filter(token => token.range.start >= start && token.range.end <= end);
@@ -266,7 +272,7 @@ async function run() {
   for (const extension of ['ts', 'tsx']) for (const [name, type] of [
     ['for:data', 'hsonIteration'], ['for:doc', 'hsonIteration'], ['for:item:doc', 'hsonIteration'],
     ['per:doc', 'hsonIteration'], ['per:key:doc', 'hsonIteration'],
-    ['one:data', 'hsonSending'], ['only:data', 'hsonSending'], ['onload:doc', 'hsonSending'],
+    [':one:data', 'hsonSending'], [':only:data', 'hsonSending'], [':onload:doc', 'hsonSending'],
   ]) {
     const text = 'import {Hson} from "hson-live/hson"; const p=Hson.document`<hson-part at=leaf ' + name + '=^{local}/>`;';
     const start = text.indexOf(name!), end = start + name!.length;

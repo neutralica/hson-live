@@ -1,3 +1,4 @@
+import { canonical_hson_graph_equal } from "../../core/canonical-hson-equal.js";
 import { register_executable_receiving } from "./livemap.executable-receiving.js";
 import { iterator_event_documents } from "./livemap.iterator-review.js";
 import { install_facade_retirement, observe_library_retirement_internal } from "./livemap.library-retirement.js";
@@ -12,7 +13,7 @@ import type { NormalizedCssMap } from "../../core/css-map.js";
 import type { DocumentAuthoring } from "./livemap.document.authoring.js";
 import { read_live_map_authoring, type LiveMapAuthoring } from "./livemap.authoring-capability.js";
 import { has_part_connector } from "./livemap.document.construction-markers.js";
-import { restore_maintained_recipes } from "./livemap.document.maintained.js";
+import { restore_maintained_recipes, restored_part_event_qualifier } from "./livemap.document.maintained.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { css_subject } from "../../internal/css/relative-selector.js";
 import { assert_part_public_path } from "../../core/part-css-access.js";
@@ -30,7 +31,7 @@ import {
 } from "./livemap.data-refinement.js";
 import { collection_commands, normalize_part_collection_command } from "./livemap.collection-command.js";
 import { interaction_schema_internal, project_interaction_state_internal, validate_interaction_state_internal } from "../interactions/interactions.projection.js";
-import { composed_interaction_value, descriptor_to_value, interaction_addition } from "../interactions/interactions.descriptor.js";
+import { composed_interaction_value, descriptor_to_value, interaction_addition, renew_restored_part_events } from "../interactions/interactions.descriptor.js";
 import type { InteractionDescriptor } from "../../types/interaction.descriptor.types.js";
 import { interaction_descriptors_from_root, merge_interaction_descriptors } from "../../internal/interaction-partitions.js";
 import { validate_interaction_subjects } from "../../internal/interaction-path-maintenance.js";
@@ -813,8 +814,22 @@ export function make_livemap_from_locus_cut_internal(
       throw new Error("Trusted definitions do not establish every maintained Part in the supplied Locus cut.");
     }
   }
+  const restorableEvents = authored.flatMap(definition => {
+    const library = restored.get(definition.name);
+    const {compositionInteractions, compositionScopes} = definition;
+    if (!compositionInteractions?.length || compositionScopes === undefined || library?.scopes === undefined) return [];
+    const qualifies = restored_part_event_qualifier(compositionScopes, library.scopes);
+    return compositionInteractions.flatMap(attachment => {
+      if (attachment.kind !== "browser" || !qualifies(attachment.path)) return [];
+      const expected = resolve_document_path(definition.root, "document", attachment.path);
+      const actual = resolve_document_path(library.root, "document", attachment.path);
+      if (!is_Node(expected) || !is_Node(actual) || !canonical_hson_graph_equal(expected, actual)) return [];
+      return [composed_interaction_value(definition.name, attachment)];
+    });
+  });
+  const renewed = renew_restored_part_events(savedDescriptors, restorableEvents);
   const map = make_livemap_library_receiver(established, [], undefined, initialCss, false,
-    { saved: savedDescriptors, configured: configuredDescriptors }, "owned", authoring);
+    { saved: renewed, configured: configuredDescriptors }, "owned", authoring);
   const aggregate = internal_livemap_aggregate_authority(map);
   aggregate.establishInitialQueries(queries);
   aggregate.establishInitialComposition(authored, restored);

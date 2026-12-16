@@ -96,9 +96,11 @@ function documentOwnership(tokens: readonly HsonHighlight[], source: string): re
     if (colon < 0) return;
     const split = start + colon;
     if (connector && part_argument_name(name)) {
-      assign(start, split, "argument.name");
-      assign(split, split + 1, "punctuation.qualifier");
-      assign(split + 1, start + name.length, "binding.kind");
+      const qualifier = start + name.indexOf(":", 1);
+      assign(start, start + 1, "punctuation.qualifier");
+      assign(start + 1, qualifier, "argument.name");
+      assign(qualifier, qualifier + 1, "punctuation.qualifier");
+      assign(qualifier + 1, start + name.length, "binding.kind");
     } else if (definition && is_part_receiving_attribute("", name) && is_part_parameter_name(name.slice(colon + 1))) {
       assign(start, split, "binding.kind");
       assign(split, split + 1, "punctuation.qualifier");

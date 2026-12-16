@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
 
 export const pick = Hson.part`<button hson:part str:label=%{label}
@@ -29,12 +30,14 @@ export const preview = Hson.part`<aside hson:part
 />`;
 export const page = Hson.document`<html <head <title "Part results"/>/> <body <hson-part at=ui/panel/> <hson-part at=ui/preview/>/>/>`;
 export const initial = {left: "Waiting", right: "Waiting", leftX: 0, rightX: 0, leftFirst: 0, leftSecond: 0, rightFirst: 0, rightSecond: 0, condition: 0, document: '<p "Document waiting"/>'};
+const restore = await readFile(new URL("./saved-fixture-cut.json", import.meta.url), "utf8")
+  .then(text => JSON.parse(text), error => { if (error.code !== "ENOENT") throw error; });
 export const locus = hsonLiveMap.locus.create({
   page: {document: page, access: "shared"},
   ui: {parts: {panel, pick, preview}},
   answers: {json: initial},
   progress: {json: 0},
-}, {authorizeProjection({requested, connection, standingExecutable}) {
+}, {restore, authorizeProjection({requested, connection, standingExecutable}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
     standingExecutable: standingExecutable?.name === "answers" && connection?.principalId === "writer"};
 }});

@@ -67,7 +67,7 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
   has("hson-part", "part.invocation", "document");
   has("cards", "part.selector.library", "document");
   has("slide", "part.selector.member", "document", text.indexOf("cards/"));
-  has("id", "argument.name", "document", text.indexOf(" id:num"));
+  has("id", "argument.name", "document", text.indexOf(":id:num"));
   has("Intro", "value.attributeString", "document");
   has("disabled", "flag.name", "document");
   has("catalog", "data.member", "data");
@@ -155,8 +155,9 @@ test("Query reads map to visible declaration colors without taking over referenc
     check(input, '^{rows.items.0}', 1, 1, 'reference.braces');
     check(input, '.items', 0, 1, 'reference.separator');
     check(input, '.items', 1, 5, 'reference.member');
-    check(input, '[0]}', 0, 1, 'reference.selector');
-    check(input, '[0]}', 3, 1, 'reference.braces');
+    check(input, '.0}', 0, 1, 'reference.separator');
+    check(input, '.0}', 1, 1, 'reference.member');
+    check(input, '.0}', 2, 1, 'reference.braces');
     assert.equal(input.legacy.find(span => span.range.start === explicitRoot.start)?.role, 'part.receivingArgument');
     assert.equal(input.legacy.find(span => span.range.start === bareRoot.start)?.role, 'iteration.name');
   }

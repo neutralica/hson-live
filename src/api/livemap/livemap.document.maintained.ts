@@ -108,6 +108,27 @@ function verified_restored_part_owner(owner: LiveMapDocumentPath, expected: Inde
   return restored.root;
 }
 
+/** Qualify an Event through its innermost containing authored Part. */
+export function restored_part_event_qualifier(expected: DocumentScopedQuadRecord, saved: DocumentScopedQuadRecord) {
+  const configured = index_scopes(expected), restored = index_scopes(saved);
+  const eligible = new Map<string, boolean>();
+  return (path: LiveMapDocumentPath): boolean => {
+    const owner = expected.occurrences.findLast(scope => document_path_is_prefix(scope.root, path));
+    if (owner === undefined) return false;
+    const key = JSON.stringify(owner.root);
+    const previous = eligible.get(key);
+    if (previous !== undefined) return previous;
+    let matches = false;
+    try {
+      matches = document_path_equal(owner.root, verified_restored_part_owner(owner.root, configured, restored, true, false));
+    } catch {
+      // A portable occurrence without complete scope evidence stays unauthorized.
+    }
+    eligible.set(key, matches);
+    return matches;
+  };
+}
+
 /** Rebind maintained recipes only through qualified scope evidence. */
 export function restore_maintained_recipes(text: readonly DocumentTextRecipe[], regions: readonly DocumentRegionRecipe[],
   expected: DocumentScopedQuadRecord, saved: DocumentScopedQuadRecord, canMove: boolean) {
