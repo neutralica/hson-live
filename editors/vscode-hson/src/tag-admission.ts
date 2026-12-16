@@ -1,8 +1,9 @@
+import { parse_authored_event } from "../../../src/internal/authored-events.js";
 import * as messages from "./diagnostic-messages.js";
 import { admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
 import { HSON_TAGGED_TEMPLATE_REQUIRED } from "../../../src/api/transform/hson-admission.js";
-import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments, inline_part_event_regions } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { reject_portable_quid_tokens } from "../../../src/api/transform/parsers/parse-hson-source.js";
 import { parse_authored_document_library, register_document_quad_declaration } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
 import { read_transform_error_details } from "../../../src/core/errors.js";
@@ -78,6 +79,24 @@ export function diagnose_hson_tag(source: HsonTaggedTemplateSource): readonly Do
     }
     return [failure];
   }
+}
+
+export function diagnose_recovered_part_events(source: HsonTaggedTemplateSource): readonly DocumentDiagnosticSpec[] {
+  const literal = hson_tagged_literal(source);
+  const results: DocumentDiagnosticSpec[] = [];
+  for (const {start, end, complete} of inline_part_event_regions(literal.raw)) {
+    const raw = literal.raw.slice(start, end);
+    try { parse_authored_event(raw, "Hson.part inline Event"); }
+    catch (cause) {
+      const details = read_transform_error_details(cause);
+      const valueEnd = details?.related?.find(item => item.role === "value-end")?.source.index;
+      // Only a framed declaration or an independently completed operand can certify an error.
+      if (details?.source === undefined || !complete && (valueEnd === undefined || valueEnd >= raw.length)) continue;
+      const boundaries = literal.boundaries.slice(start, end + 1);
+      results.push(diagnostic(cause, {...literal, raw, boundaries}, source.bodyRange, "event"));
+    }
+  }
+  return results;
 }
 
 // Only irrevocable lexer failures in the prefix, before any unknown value.

@@ -101,7 +101,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
   const report = (where: PartSourceLocation | undefined, code: string, message: string,
     declaration?: PartSourceLocation, attachment?: PartSourceLocation, declarationMessage = "Relevant Part declaration.", attachmentMessage = "Part event attachment."): void => {
     if (where?.precision !== "exact") return;
-    const key = JSON.stringify([where.file, where.start, where.end, code, message, attachment]);
+    const key = JSON.stringify([where.file, where.start, where.end, code, message, attachment, declaration]);
     if (reported.has(key)) return;
     reported.add(key);
     const related: StaticSchemaDiagnosticLocation[] = [];
@@ -112,15 +112,15 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
     output.push({ file: where.file, start: where.start, end: where.end, code, message, ...(related.length === 0 ? {} : { related }) });
   };
   for (const issue of facts.eventIssues) report(issue.location, issue.code, issue.message, issue.declaration, issue.attachment, "First declaration.", "Document Event metadata.");
-  for (const [literal, owners] of facts.eventOwners) {
+  for (const [literal, owners] of facts.eventOwners) for (const owner of owners) {
     const source = facts.parsedEvents.get(literal);
-    if (source === undefined || owners.size !== 1) continue;
+    if (source === undefined) continue;
     const { event, location, map } = source;
     const domain = event.kind === "locus" ? "host" : "local";
-    const matches = facts.actionDeclarations.filter(action => owners.has(action.owner) && action.domain === domain && action.name === event.key);
+    const matches = facts.actionDeclarations.filter(action => action.owner === owner && action.domain === domain && action.name === event.key);
     if (matches.length !== 1) continue;
     const action = matches[0]!;
-    const attachments = facts.eventAttachments.get(literal) ?? [];
+    const attachments = (facts.eventAttachments.get(literal) ?? []).filter(attachment => attachment.owner === owner);
     const label = JSON.stringify(event.key);
     if (event.args.length === 0) {
       if (action.required) for (const { location: attachment } of attachments) report(location, "HSON_EVENT_INPUT_REQUIRED",
@@ -216,7 +216,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       evaluate(states, attachment);
       if (part === undefined || !event.args.some(argument => states.get(argument.name) === "conditional")) continue;
       for (const invocation of certain_part_invocations(facts, part)) {
-        if (!owners.has(invocation.batch.call) || invocation.connector === undefined) continue;
+        if (invocation.batch.call !== owner || invocation.connector === undefined) continue;
         const occurrence = new Map(states);
         for (const argument of event.args) {
           if (states.get(argument.name) !== "conditional") continue;

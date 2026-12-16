@@ -590,6 +590,16 @@ check("a complete Part delegates inline native Event completion to the Event rea
   assert.equal(text.slice(edit.range.start, edit.range.end), "click.clientX}");
   assert.equal(applyEventEdit(text, edit), text.replace("click.clientX}", "click.clientX}|"));
 });
+check("unfinished Part and Event retain scanner-framed native completion", () => {
+  const cache = new HsonEditorCompletionCache();
+  const prefix = 'import { Hson as A } from "hson-live";\r\nconst part = A.part`<button hson:part // 🧭\r\n';
+  const body = prefix + 'event:choose={<hson:event on:click :x:num=^{click.cli';
+  const edit = cache.complete(eventFile, body, 1, body.length).find(item => item.candidate.label === "click.clientX");
+  assert.ok(edit);
+  assert.equal(body.slice(edit.range.start, edit.range.end), "click.cli");
+  const quoted = prefix + 'title="event:choose={<hson:event on:click :x:num=^{click.cli"';
+  assert.equal(cache.complete(eventFile, quoted, 2, quoted.length - 1).some(item => item.candidate.label === "click.clientX"), false);
+});
 check("Event native lookup edits filter families, paths and carriers and preserve operation punctuation", () => {
   expectEventEdit('<hson:event on:pointer:down :x:num=^{pointer.cl|x?} {local:go}>', 'pointer.clientX',
     '<hson:event on:pointer:down :x:num=^{pointer.clientX?}| {local:go}>', true);
@@ -926,19 +936,20 @@ const ordinary = "Age";`;
 
 check("local ref completion and rename use compiler facts without executing workspace code", () => {
   const text = `import { Hson, type HsonSchema } from "hson-live";
-const TreeSchema: HsonSchema = Hson.schema\`<hson:schema:data <defs <'Tree' <object <'children' <array <ref "Tree">>>> 'display name' <string>>> <ref "Tree">>\`;
+const TreeSchema: HsonSchema = Hson.schema\`<hson:schema:data <defs <'Tree' <object <'children' <array <ref "Tree">>>> 'DisplayName' <string>>> <ref "Tree">>\`;
 const ordinary = "Tree";`;
   const cursor = text.indexOf('"Tree"') + 2;
-  assert.deepEqual(local_hson_schema_completion("/workspace/tree.ts", text, cursor).map(symbol => symbol.name), ["Tree", "display name"]);
+  assert.deepEqual(local_hson_schema_completion("/workspace/tree.ts", text, cursor).map(symbol => symbol.name), ["Tree", "DisplayName"]);
   const symbols = local_hson_schema_symbols("/workspace/tree.ts", text);
   const tree = symbols.definitions.find(symbol => symbol.name === "Tree");
   assert.ok(tree);
-  const renamed = rename_hson_schema_definition(symbols, tree.range.start, 'display "years"');
+  const renamed = rename_hson_schema_definition(symbols, tree.range.start, "DisplayYears");
   assert.ok(renamed);
   const next = renamed.edits.reduceRight((current, edit) => current.slice(0, edit.start) + edit.text + current.slice(edit.end), text);
-  assert.match(next, /'display "years"'/);
-  assert.match(next, /<ref "display \\"years\\"">/);
+  assert.match(next, /'DisplayYears'/);
+  assert.match(next, /<ref "DisplayYears">/);
   assert.match(next, /const ordinary = "Tree"/);
+  assert.equal(rename_hson_schema_definition(symbols, tree.range.start, "DisplayName"), undefined);
   assert.equal(rename_hson_schema_definition(symbols, tree.range.start, "display name"), undefined);
   assert.equal(rename_hson_schema_definition(symbols, tree.range.start, "_hson_private"), undefined);
 });
@@ -1793,7 +1804,7 @@ check("unfinished interpolation retains only scanner-observed literal duplicate 
   ]) {
     const text = prefix + body;
     // Recovery does not broaden authoritative discovery, even for parseable literals.
-    assert.deepEqual(discover_hson_tagged_templates("/workspace/quad.ts", text), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [] });
+    assert.deepEqual(discover_hson_tagged_templates("/workspace/quad.ts", text), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
     const issues = diagnose(text, "typescript", "/workspace/quad.ts");
     assert.equal(issues.length, 1, body);
     assert.equal(issues[0]?.code, "HSON_LIBRARY_QUAD_DUPLICATE", body);

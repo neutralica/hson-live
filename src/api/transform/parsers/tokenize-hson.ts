@@ -278,6 +278,18 @@ export function completed_hson_element_ranges(source: string, slots: readonly Hs
   return ranges;
 }
 
+/** Source tooling can retain a framed Event while the enclosing Part is incomplete. */
+export function inline_part_event_regions(source: string): readonly Readonly<{start: number; end: number; complete: boolean}>[] {
+  if (!source.includes("event:")) return [];
+  const regions = new Map<number, {start: number; end: number; complete: boolean}>();
+  const scanner = new HsonScanner(source, 0);
+  scanner.readInlinePartEvent = () => {};
+  scanner.observeInlinePartEvent = (start, end, complete) => regions.set(start, {start, end, complete});
+  try { scanner.scan(); }
+  catch { /* Only the scanner-observed source prefix participates. */ }
+  return [...regions.values()];
+}
+
 type InlinePartEvent = (name: string, source: string, at: Position, open: Position) => void;
 
 /** Explicit authored document-Library context; ordinary scanners retain their grammar. @internal */
@@ -462,6 +474,7 @@ class HsonScanner {
   private maintainedDataSlot?: AuthoredDataSlot;
   private authoredDataMember?: (name: string) => void;
   readInlinePartEvent?: InlinePartEvent;
+  observeInlinePartEvent?: (start: number, end: number, complete: boolean) => void;
   private authoredApplication?: (key: string, tokens: ExecutableApplicationTokens) => void;
 
   scanAuthoredData(record: NonNullable<HsonScanner["maintainedDataSlot"]>, member?: (name: string) => void,
@@ -2658,6 +2671,7 @@ class HsonScanner {
     let quoteAttribute = false;
     let quoteMultiline = false;
     let expectAttributeValue = false;
+    let eventEquals: number | undefined;
     let invalidReference: Readonly<{ start: number; operand: AttributeOperand & { kind: "invalid" } }> | undefined;
 
     while (cursor < this.source.length) {
@@ -2730,8 +2744,16 @@ class HsonScanner {
         }
         const eventHead = this.readInlinePartEvent !== undefined && ch === "{" ? this.nextNonTrivia(cursor + 1) : -1;
         if (eventHead >= 0 && this.source.startsWith("<" + AUTHORED_EVENT_TAG, eventHead)) {
-          cursor = this.inlineEventEnd(this.positionAt(cursor));
+          const valueStart = cursor + 1;
+          const observe = eventEquals !== undefined ? this.observeInlinePartEvent : undefined;
+          try { cursor = this.inlineEventEnd(this.positionAt(cursor)); }
+          catch (cause) {
+            observe?.(valueStart, this.source.length, false);
+            throw cause;
+          }
+          observe?.(valueStart, cursor - 1, true);
           expectAttributeValue = false;
+          eventEquals = undefined;
           continue;
         }
         if (ch === "/" && (next === ">" || framing && next === "*")) {
@@ -2814,7 +2836,13 @@ class HsonScanner {
           continue;
         }
       }
+      if (this.observeInlinePartEvent !== undefined && stack.at(-1) === "<" && this.source.startsWith("event:", cursor)
+        && isHsonTrivia(this.source[cursor - 1])) {
+        const name = /^[a-z_][a-z0-9_-]*/iu.exec(this.source.slice(cursor + "event:".length));
+        if (name !== null) eventEquals = this.nextNonTrivia(cursor + "event:".length + name[0].length);
+      }
       if (ch === "=") {
+        if (eventEquals !== cursor) eventEquals = undefined;
         expectAttributeValue = true;
         cursor += 1;
         continue;

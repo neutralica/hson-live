@@ -1,7 +1,7 @@
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import type { HsonSchemaSymbolTable, HsonSchemaDefinitionSymbol } from "../../../src/internal/hson-schema/compiler.js";
-import { is_valid_hson_data_name, quote_hson_name } from "../../../src/core/hson-name.js";
+import { is_hson_identifier, quote_hson_name } from "../../../src/core/hson-name.js";
 import { local_hson_schema_declarations, type LocalHsonSchemaDeclaration } from "./hson-schema-local.js";
 
 export type SchemaDefinitionSymbol = Readonly<{
@@ -98,7 +98,7 @@ export function schema_target_at(symbols: LocalHsonSchemaSymbols, offset: number
 
 export function rename_hson_schema_definition(symbols: LocalHsonSchemaSymbols, offset: number, nextName: string): Readonly<{ edits: readonly Readonly<{ start: number; end: number; text: string }>[] }> | undefined {
   const target = schema_target_at(symbols, offset);
-  if (target === undefined || !nextName || !is_valid_hson_data_name(nextName)) return undefined;
+  if (target === undefined || !nextName || !is_hson_identifier(nextName)) return undefined;
   const sameScope = symbols.definitions.filter(candidate => candidate.schemaId === target.schemaId);
   if (sameScope.some(candidate => candidate.id !== target.id && candidate.name === nextName)) return undefined;
   const edits = [

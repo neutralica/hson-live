@@ -239,8 +239,7 @@ export class EventAuthoringObserver {
       if (editable && operand.bounded && operand.start <= cursor && cursor <= operand.end
         && !(operand.form === "data" && slot?.kind === "operand" && slot.operand.nested)
         && !(cursor === operand.end && (operand.closed
-          || slot?.kind === "header" && slot.item === undefined && (reference?.part?.checkpoint?.complete || reference?.operation?.complete
-            || slot.missingClose && reference?.part?.parsed !== undefined)))) {
+          || slot?.kind === "header" && slot.item === undefined && (reference?.part?.checkpoint?.complete || reference?.operation?.complete)))) {
         slot = { kind: "operand", range: operand, operand, reference };
       }
     }

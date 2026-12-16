@@ -1,4 +1,4 @@
-import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
+import { inline_part_event_regions } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import ts from "typescript";
 import { create_hson_source_program, discover_hson_tagged_templates, hson_source_syntactic_eligibility, type HsonTaggedTemplateDiscoveryResult } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
@@ -53,7 +53,7 @@ export class HsonEditorCompletionCache {
         if (oldest !== undefined) this.documents.delete(oldest);
       }
     }
-    const site = [...cached.discovery.interpolated, ...cached.discovery.sources, ...cached.discovery.incompleteEvents, ...cached.discovery.incompleteSchemas, ...cached.discovery.incompleteQueries]
+    const site = [...cached.discovery.interpolated, ...cached.discovery.sources, ...cached.discovery.incompleteEvents, ...cached.discovery.incompleteSchemas, ...cached.discovery.incompleteQueries, ...cached.discovery.incompleteParts]
       .filter(source => offset >= source.bodyRange.start && offset <= source.bodyRange.end)
       .sort((a, b) => a.bodyRange.end - a.bodyRange.start - (b.bodyRange.end - b.bodyRange.start))[0];
     if (site === undefined || site.authoringKind === "event" || site.authoringKind === "document" || site.authoringKind === "part") {
@@ -82,11 +82,7 @@ export class HsonEditorCompletionCache {
     if (site.authoringKind === "part" && !("substitutionRanges" in site)) {
       const literal = raw_hson_template_literal(text, site.bodyRange);
       const cursor = literal.boundaries.indexOf(offset);
-      const regions = (() => {
-        try { return tokenize_authored_part(literal.raw).eventRanges; }
-        catch { return undefined; }
-      })();
-      const event = [...regions?.values() ?? []].find(({start, end}) => cursor >= start && cursor <= end);
+      const event = inline_part_event_regions(literal.raw).find(({start, end}) => cursor >= start && cursor <= end);
       if (event !== undefined) {
         return map_event_completions(complete_authored_event(literal.raw.slice(event.start, event.end), cursor - event.start), range => {
           const start = literal.boundaries[event.start + range.start], end = literal.boundaries[event.start + range.end];

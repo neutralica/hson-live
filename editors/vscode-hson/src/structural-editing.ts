@@ -3,7 +3,7 @@ import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
 import { decode_hson_content_string } from "../../../src/core/hson-content-string.js";
 import { is_hson_bare_name_char } from "../../../src/core/hson-name.js";
 import { maintained_path_start, maintained_reference_address, scan_maintained_reference, scan_maintained_reference_head } from "../../../src/internal/maintained-reference.js";
-import { tokenize_maintained_choice, type AuthoredFallbackReference } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { inline_part_event_regions, tokenize_maintained_choice, type AuthoredFallbackReference } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { observe_authored_query, parse_authored_query } from "../../../src/internal/authored-queries.js";
 import { parse_authored_event } from "../../../src/internal/authored-events.js";
 import { QUERY_DECLARATION, recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
@@ -179,6 +179,16 @@ function discoverStructuralRegions(
         : editing ? baseIndentation : leadingWhitespaceAt(text, bodyRange.end),
       bodyStartsAtLineStart: bodyRange.start === lineStart(text, bodyRange.start),
     }));
+    if (editing && source.authoringKind === "part" && !source.substitutionRanges?.length) {
+      for (const event of inline_part_event_regions(text.slice(bodyRange.start, bodyRange.end))) {
+        const range = {start: bodyRange.start + event.start, end: bodyRange.start + event.end};
+        const rootStart = eventRootStart(text, range);
+        const indentation = rootStart === undefined ? hostIndentation : leadingWhitespaceAt(text, rootStart);
+        regions.push(Object.freeze({kind: "template", bodyRange: range, protectedRanges: Object.freeze([]),
+          event: Object.freeze({rootStart, hostIndentation: indentation}),
+          baseIndentation: indentation, bodyStartsAtLineStart: range.start === lineStart(text, range.start)}));
+      }
+    }
   };
   const program = /\.(?:[cm]?ts|tsx)$/i.test(fileName) && text.includes("hsonLiveMap") && text.includes("?{") && text.includes("local:")
     ? create_hson_source_program(fileName, text) : undefined;

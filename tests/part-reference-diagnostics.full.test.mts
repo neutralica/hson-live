@@ -1281,6 +1281,21 @@ check("host Action checking requires a unique static Application binding to the 
     'declare const hsonLiveHost: typeof import("hson-live/livehost").hsonLiveHost;')).codes, []);
 });
 
+check("a shared Event is checked against each established Application owner", () => {
+  const text = imports + 'import {hsonLiveHost} from "hson-live/livehost";'
+    + 'const StringArgs=Hson.schema`<hson:schema:data <object <\'a\' <string>>>>`;'
+    + 'const NumberArgs=Hson.schema`<hson:schema:data <object <\'a\' <number>>>>`;'
+    + 'const shared=Hson.event`<hson:event on:click :a:num="12" {host:run}>`;'
+    + 'const left=maps.locus.create({parts:{parts:{card:{document:Hson.document`<button hson:part event:left/>`,events:{left:shared}}}}});'
+    + 'const right=maps.locus.create({parts:{parts:{card:{document:Hson.document`<button hson:part event:right/>`,events:{right:shared}}}}});'
+    + 'const A=hsonLiveHost.create({name:"left",actions:{run:{target:"locus",args:{required:true,schema:StringArgs},handler(){}}}});A.bind(left);'
+    + 'const B=hsonLiveHost.create({name:"right",actions:{run:{target:"locus",args:{required:true,schema:NumberArgs},handler(){}}}});B.bind(right);';
+  const observed = inspect(text);
+  assert.deepEqual(observed.codes, ["HSON_EVENT_ARGUMENT_INVALID"]);
+  assert.deepEqual(observed.slices, [':a:num="12"']);
+  assert.deepEqual(observed.diagnostics[0]?.related?.map(({start, end}) => text.slice(start, end)), ["StringArgs", "event:left"]);
+});
+
 check("typed named Application Actions retain exact contracts across direct imports", () => {
   const attached = attachedAction("host", 'click DEST :a:num="12"');
   const text = attached.slice(0, attached.indexOf('const app = '))

@@ -110,7 +110,7 @@ check("unrelated and relative imports never establish official provenance", () =
     'import { Hson as internal } from "../src/hson.js";',
     "wrong`a`; internal`b`;",
   ].join("\n");
-  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [] });
+  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
 });
 
 check("namespace, default, type-only, re-export, CommonJS, alias, and wrapper forms are excluded", () => {
@@ -124,7 +124,7 @@ check("namespace, default, type-only, re-export, CommonJS, alias, and wrapper fo
     "const wrapper = (value: unknown) => value;",
     "api`a`; namespace.Hson.canonical`b`; typed`c`; required.Hson.canonical`d`; assigned`e`; wrapper`f`;",
   ].join("\n");
-  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [] });
+  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
 });
 
 check("facade, element, parenthesized, non-null, optional, and generic tag forms are excluded", () => {
@@ -137,7 +137,7 @@ check("facade, element, parenthesized, non-null, optional, and generic tag forms
     "Hson?.`optional`;",
     "Hson<string>`generic`;",
   ].join("\n");
-  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [] });
+  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
 });
 
 check("empty, one-line, multiline, indented, escaped, and terminal templates preserve exact bodies", () => {
@@ -163,8 +163,8 @@ check("TSX with adjacent JSX is supported while non-TS extensions fail closed", 
     "const view = <main>{Hson.canonical`inside`}</main>;",
   ].join("\n");
   assert.deepEqual(bodySlices(discover(hostText, "/workspace/view.tsx")), ["inside"]);
-  assert.deepEqual(discover(hostText, "/workspace/view.js"), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [] });
-  assert.deepEqual(discover(hostText, "/workspace/view.mts"), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [] });
+  assert.deepEqual(discover(hostText, "/workspace/view.js"), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
+  assert.deepEqual(discover(hostText, "/workspace/view.mts"), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
 });
 
 check("compiler-host filename identity supports editor-shaped TS and TSX paths", () => {
@@ -230,8 +230,8 @@ check("an unrelated recoverable parser error does not suppress a valid later tem
 check("parser damage overlapping imports or tagged templates is omitted", () => {
   const damagedImport = 'import { Hson as } from "hson-live";\nHson.canonical`x`;';
   const damagedTemplate = 'import { Hson } from "hson-live";\nHson.canonical`unterminated';
-  assert.deepEqual(discover(damagedImport), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [] });
-  assert.deepEqual(discover(damagedTemplate), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [] });
+  assert.deepEqual(discover(damagedImport), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
+  assert.deepEqual(discover(damagedTemplate), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
 });
 
 check("substituted discoveries remain segregated from authoritative Hson parsing", () => {

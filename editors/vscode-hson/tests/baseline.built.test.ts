@@ -44,6 +44,14 @@ async function run(): Promise<void> {
     assert.deepEqual(issues(invalid.replace('"hson-live"', '"other"')), []);
     assert.match(issues(prefix + '<button/>\`;')[0]?.message ?? "", /definition root/i);
   });
+  check("a framed inline Event keeps exact diagnostics while its Part is unfinished", () => {
+    const prefix = 'import { Hson } from "hson-live";\r\nconst component = Hson.part`<button hson:part // 🧪\r\n';
+    const invalid = prefix + 'event:go={<hson:event on:click :x:num=^{click.noSuchField} {local:GO}>}';
+    const issues = (text: string) => produce_document_diagnostics({fileName: "/workspace/editing.ts", text, languageId: "typescript"});
+    assert.deepEqual(issues(invalid).map(issue => [issue.code, invalid.slice(issue.range.start, issue.range.end)]),
+      [["HSON_EVENT_REFERENCE_INVALID", "^{click.noSuchField}"]]);
+    assert.deepEqual(issues(prefix + 'event:go={<hson:event on:click :x:num=^{click.cli'), []);
+  });
   check("owned receiving Data reports executable syntax while quoted Data stays inert", () => {
     const prefix = 'import { hsonLiveMap } from "hson-live";\nconst map = hsonLiveMap.create({ stats: { hson: `';
     const suffix = '` }});';

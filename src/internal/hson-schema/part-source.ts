@@ -60,7 +60,7 @@ type SourceRangeMap = (range: HsonSourceRange) => PartSourceLocation | undefined
 type EventIssueSource = PartReferenceIssueSource & Readonly<{ code: string }>;
 export type EventLiteral = ts.StringLiteral | ts.NoSubstitutionTemplateLiteral;
 export type EventLiteralUse = "part" | "document";
-type EventAttachmentSource = Readonly<{ location: PartSourceLocation; part?: PartDocumentSource }>;
+type EventAttachmentSource = Readonly<{ owner: ts.CallExpression; location: PartSourceLocation; part?: PartDocumentSource }>;
 export type ActionDeclarationSource = Readonly<{
   owner: ts.CallExpression;
   domain: "host" | "local";
@@ -455,12 +455,12 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
   const owners = new Map<ts.CallExpression, ActionDeclarationSource["domain"]>();
   const parsedEvents = new Map<EventLiteral, EventSource>();
   const eventAttachments = new Map<EventLiteral, EventAttachmentSource[]>();
-  const associate = (literal: EventLiteral, owner: ts.CallExpression, attachment: EventAttachmentSource) => {
+  const associate = (literal: EventLiteral, owner: ts.CallExpression, attachment: Omit<EventAttachmentSource, "owner">) => {
     const found = eventOwners.get(literal) ?? new Set<ts.CallExpression>();
     found.add(owner);
     eventOwners.set(literal, found);
     const attachments = eventAttachments.get(literal) ?? [];
-    attachments.push(attachment);
+    attachments.push({...attachment, owner});
     eventAttachments.set(literal, attachments);
   };
   const eventIssues: EventIssueSource[] = [];
