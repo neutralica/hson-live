@@ -223,13 +223,13 @@ export type PartExecutionDeclaration = Readonly<{
 export type PartExecutionSite = Readonly<{
   owner: LiveMapDocumentPath;
   declaration: PartExecutionDeclaration;
-  text: readonly Readonly<{ path: LiveMapDocumentPath; result: PartResult }>[];
+  text: readonly Readonly<{ path: LiveMapDocumentPath; result: PartResult; literals?: readonly string[] }>[];
 }>;
 type MaintainedPartValue = ((read: ReadMaintainedValue) => OrderedProjectedValue | undefined)
   & Readonly<{ direct?: DirectMaintainedText; partResult?: PartResult }>;
 type ScalarFragment = string | DirectMaintainedText;
 type RenderMaintainedText = ((read: ReadMaintainedValue) => string)
-  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult; fragments?: readonly ScalarFragment[] }>;
+  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult; resultLiterals?: readonly string[]; fragments?: readonly ScalarFragment[] }>;
 export type DocumentTextRecipe = Readonly<{
   path: LiveMapDocumentPath;
   owner: LiveMapDocumentPath;
@@ -1175,7 +1175,7 @@ export function expand_document_composition(
     if (result === undefined) continue;
     const list = executionText.get(result.declaration) ?? [];
     if (!executionText.has(result.declaration)) executionText.set(result.declaration, list);
-    list.push({path: finalize(path), result});
+    list.push({path: finalize(path), result, ...(render.resultLiterals === undefined ? {} : {literals: render.resultLiterals})});
   }
   const executions = executableDeclarations.map(({owner, declaration}): PartExecutionSite => ({
     owner: finalize(owner), declaration, text: executionText.get(declaration) ?? [],
@@ -1700,9 +1700,23 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         const optionalLeaf = direct !== undefined && optionalLeafHeaders.has(owner) && !withinOptional;
         if (optionalLeaf) Object.assign(render, { optionalLeaf: true as const });
         /* browser-maintained:end */
-        const partResult = whole ? selected[0]!.read?.partResult : undefined;
+        const result = selected[0]!.read?.partResult;
+        const partResult = result !== undefined && selected.every(use => use.read?.partResult?.declaration === result.declaration
+          && use.read.partResult.path.length === result.path.length && use.read.partResult.path.every((part, index) => result.path[index] === part))
+          ? result : undefined;
+        let resultLiterals: readonly string[] | undefined;
+        if (partResult !== undefined && !whole) {
+          let end = 0;
+          const literals = selected.map(use => {
+            const literal = value.slice(end, use.reference.start);
+            end = use.reference.end;
+            return literal;
+          });
+          literals.push(value.slice(end));
+          resultLiterals = Object.freeze(literals);
+        }
         environment.textRecipes.set(node, Object.assign(render, direct === undefined ? {} : {direct},
-          partResult === undefined ? {} : {partResult}));
+          partResult === undefined ? {} : {partResult}, resultLiterals === undefined ? {} : {resultLiterals}));
       }
       else if (attribute !== undefined && node.$_tag.toLowerCase() !== "hson-part") {
         if (fragments.length === 0) environment.region.changedStructure = true;

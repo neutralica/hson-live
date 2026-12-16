@@ -6,6 +6,7 @@ export const row = Hson.part`<article hson:part str:label=%{label}
   str:derived=?{local:FINISH(^{result}) OR "pending"}
   <hson-part at=ui/output :value:str=^{result}/>
   <span "^{derived}"/>
+  <small "Status: ^{derived}! Again ^{derived}."/>
 />`;
 export const output = Hson.part`<output hson:part str:value=%{value} "^{value}"/>`;
 export const policy = Hson.part`<output hson:part id="policy" hidden "?{seed «policy»}"/>`;
@@ -54,7 +55,7 @@ application.POST("/replace", async () => {
     const document = writer.doc.must("page");
     document.at([1, 0, 1]).delete();
     document.at([1, 0]).asElement().insert(1,
-      hsonTransform.fromHson('<article <output "waiting"/> <span "pending"/>/>').toNode().$_content[0]);
+      hsonTransform.fromHson('<article <output "waiting"/> <span "pending"/> <small "Status: pending! Again pending."/>/>').toNode().$_content[0]);
   });
   return Response.json({rev: locus.rev});
 });

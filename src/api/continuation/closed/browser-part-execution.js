@@ -230,12 +230,13 @@ export function browserPartExecution(sites, handlers, owner) {
           replacements.push({path, value: undefined});
           continue;
         }
-        const selection = lane.site.text[index][1];
+        const [, selection, literals] = lane.site.text[index];
         const value = selection.length === 0 ? result.value : ordered_projected_value_at(result.value, selection);
         if (value !== null && typeof value !== "string" && typeof value !== "boolean" && typeof value !== "number") {
           throw new TypeError("Part executable text requires a present scalar.");
         }
-        replacements.push({path, value: Object.is(value, -0) ? "-0" : String(value)});
+        const scalar = Object.is(value, -0) ? "-0" : String(value);
+        replacements.push({path, value: literals === undefined ? scalar : literals.join(scalar)});
       }
     }
     return replacements;

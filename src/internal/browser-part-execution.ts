@@ -23,7 +23,8 @@ export type BrowserPartExecution = Readonly<{
   operands: readonly BrowserPartOperand[];
   captures: number;
   optional: readonly number[];
-  text: readonly (readonly [MaintainedRole[0], readonly (number | string)[]])[];
+  text: readonly (readonly [MaintainedRole[0], readonly (number | string)[]]
+    | readonly [MaintainedRole[0], readonly (number | string)[], readonly string[]])[];
 }>;
 
 export type BrowserPartPosition = readonly [owner: readonly number[], text: readonly (readonly number[] | null)[],
@@ -59,8 +60,13 @@ export function qualifyBrowserPartExecutions(sites: readonly BrowserPartExecutio
         index(at) && at < site.operands.length && site.signature.parameters[at]?.optional === true)
       && Array.isArray(site.text) && site.text.length <= 64);
     for (const leaf of site.text) {
-      check(Array.isArray(leaf) && leaf.length === 2 && path(leaf[0]) && leaf[0].length > site.owner.length
+      check(Array.isArray(leaf) && [2, 3].includes(leaf.length) && path(leaf[0]) && leaf[0].length > site.owner.length
         && site.owner.every((part, at) => leaf[0][at] === part) && path(leaf[1], true));
+      if (leaf.length === 3) {
+        check(Array.isArray(leaf[2]) && leaf[2].length >= 2 && leaf[2].length <= 64
+          && leaf[2].every(literal => typeof literal === "string")
+          && leaf[2].reduce((total, literal) => total + literal.length, 0) <= 32768);
+      }
       const target = JSON.stringify(leaf[0]);
       check(!targets.has(target));
       targets.add(target);

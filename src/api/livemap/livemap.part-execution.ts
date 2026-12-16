@@ -87,7 +87,7 @@ export function part_execution_evidence(sites: readonly PartExecutionSite[]) {
       ? application.fallback === undefined ? null : emit_ordered_json(application.fallback)
       : maintained_choice_address(lower_maintained_choice(application.fallbackReference));
     const proof = sha256_sync(JSON.stringify([declaration.part, declaration.local, declaration.qualifier,
-      application.key, normalized, fallback, text.map(({path, result}) => [path.slice(owner.length), result.path])]));
+      application.key, normalized, fallback, text.map(({path, result, literals}) => [path.slice(owner.length), result.path, ...(literals === undefined ? [] : [literals])])]));
     return {proof, captured};
   });
 }

@@ -149,12 +149,14 @@ function emit_declarations(projectPath: string, current: Current, authored: ts.P
     const decoded = decode_mappings(map.mappings);
     const next: number[][][] = [];
     for (let line = 0; line < decoded.length; line++) for (const segment of decoded[line]!) {
-      const generatedPosition = relocation.to_transformed(beforeDeclaration.getPositionOfLineAndCharacter(line, segment[0]!));
+      const beforePosition = source_map_position(beforeDeclaration, line, segment[0]!);
+      if (beforePosition === undefined) continue;
+      const generatedPosition = relocation.to_transformed(beforePosition);
       const position = afterDeclaration.getLineAndCharacterOfPosition(generatedPosition);
       const target = next[position.line] ?? (next[position.line] = []);
       if (segment.length < 4) { target.push([position.character]); continue; }
-      const namedPosition = namedSource.getPositionOfLineAndCharacter(segment[2]!, segment[3]!);
-      const inGenerated = naming.to_authored({ start: namedPosition, length: 0 });
+      const namedPosition = segment[1] === 0 ? source_map_position(namedSource, segment[2]!, segment[3]!) : undefined;
+      const inGenerated = namedPosition === undefined ? undefined : naming.to_authored({ start: namedPosition, length: 0 });
       const inAuthored = inGenerated === undefined ? undefined : association.to_authored(inGenerated);
       if (inAuthored === undefined) { target.push([position.character]); continue; }
       const original = authoredSource.getLineAndCharacterOfPosition(inAuthored.start);
@@ -166,6 +168,16 @@ function emit_declarations(projectPath: string, current: Current, authored: ts.P
     add(destination, text);
   }
 }
+/** Synthetic declaration segments can have no valid source coordinate. */
+function source_map_position(source: ts.SourceFile, line: number, column: number): number | undefined {
+  const lines = source.getLineStarts();
+  const start = lines[line];
+  if (start === undefined || column < 0) return undefined;
+  const next = lines[line + 1];
+  const position = start + column;
+  return (next === undefined ? position <= source.text.length : position < next) ? position : undefined;
+}
+
 function diagnostics(entries: readonly ts.Diagnostic[]): void {
   if (entries.length) throw new Error(ts.formatDiagnosticsWithColorAndContext(entries, { getCurrentDirectory: ts.sys.getCurrentDirectory, getCanonicalFileName: path => path, getNewLine: () => "\n" }));
 }

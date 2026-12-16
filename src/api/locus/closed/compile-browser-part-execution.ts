@@ -44,6 +44,6 @@ export function compileBrowserPartExecution(sites: readonly PartExecutionSite[],
     const optional = application.operands.flatMap((operand, ordinal) =>
       operand.kind === "lexical" && operand.reference.optional ? [ordinal] : []);
     return {owner, local, name: application.key, signature, qualifier, operands, captures, optional, proof: evidence[index]!.proof,
-      text: text.map(({path, result}) => [path, result.path])};
+      text: text.map(({path, result, literals}) => literals === undefined ? [path, result.path] : [path, result.path, literals])};
   });
 }

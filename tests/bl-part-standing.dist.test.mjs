@@ -18,7 +18,7 @@ import { validate_part_member } from "../dist/api/livemap/livemap.parts.js";
 const fixture = new URL("./fixtures/bl-part-standing-application.mjs", import.meta.url);
 const entry = fileURLToPath(new URL("./fixtures/bl-part-standing-entry.mts", import.meta.url));
 const digest = source => createHash("sha256").update(source).digest("hex");
-const output = '[...document.querySelectorAll("article")].map(row => [...row.children].map(leaf => leaf.textContent))';
+const output = '[...document.querySelectorAll("article")].map(row => [...row.children].slice(0, 2).map(leaf => leaf.textContent))';
 const fallback = ["waiting", "pending"];
 
 async function restartedRelease(manifest, proof) {
@@ -54,7 +54,7 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
     const composition = document_authoring.compose("page", document_authoring.parse(specimen.page),
       (_, name) => validate_part_member(name, admit_projected_value(specimen[name])), ({library}) => library === "seed" ? specimen.policySeed : undefined);
     assert.equal(composition.executions.length, 4);
-    assert.deepEqual(composition.executions.map(({text}) => text.length), [1, 1, 1, 1]);
+    assert.deepEqual(composition.executions.map(({text}) => text.length), [1, 2, 1, 2]);
     assert.equal(globalThis.partJobs, undefined);
     const project = ts.createProgram([entry], {strict: true, target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.NodeNext, skipLibCheck: true, types: []});
@@ -151,9 +151,10 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       await browser.evaluate('partJobs[1].finish("second result")');
       assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
       await browser.evaluate('dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}))');
-      await browser.until('__p14.phase === "ready" && peers[1].textContent === "second result" && rows[1].lastElementChild.textContent === "[second result]"',
+      await browser.until('__p14.phase === "ready" && peers[1].textContent === "second result" && rows[1].querySelector("span").textContent === "[second result]"',
         "the pending result and its dependent publish through authenticated recovery");
       assert.equal(await browser.evaluate("partJobs.length"), 2);
+      assert.equal(await browser.evaluate('rows[1].querySelector("small").textContent'), "Status: [second result]! Again [second result].");
       assert.deepEqual(await browser.evaluate(output), [["second result", "[second result]"], fallback]);
 
       const revised = await mutation("/policy", "revised ");
@@ -161,7 +162,7 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       assert.deepEqual(await browser.evaluate("partJobs.slice(2).map(job => job.input)"), ["revised private first", "revised private second"]);
       assert.deepEqual(await browser.evaluate(output), [["second result", "[second result]"], fallback]);
       await browser.evaluate('partJobs[0].finish("superseded result"); partJobs[3].fail()');
-      await browser.until('peers[1].textContent === "waiting" && rows[1].lastElementChild.textContent === "pending"',
+      await browser.until('peers[1].textContent === "waiting" && rows[1].querySelector("span").textContent === "pending"',
         "failed replacement withdraws both result and dependent consequence");
       assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
       await mutation("/policy", 17);
@@ -171,14 +172,14 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       await browser.until('peers[1].textContent === "current result"', "qualified recovery through same native peer");
       const backup = await mutation("/policy", {backup: ""});
       await browser.until(`__p14.realizedRev === ${backup} && partJobs.length === 8 && peers[1].textContent === "waiting"
-        && rows[1].lastElementChild.textContent === "pending"`, "equal fallback takes fresh work after the prior branch is withdrawn");
+        && rows[1].querySelector("span").textContent === "pending"`, "equal fallback takes fresh work after the prior branch is withdrawn");
       await browser.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: true}))');
       const away = await mutation("/move");
       await browser.evaluate('partJobs[7].finish("current result")');
       assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
       await browser.evaluate('dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true}))');
       await browser.until(`__p14.phase === "ready" && __p14.realizedRev === ${away}
-        && document.querySelectorAll("article")[1].lastElementChild.textContent === "[current result]"`,
+        && document.querySelectorAll("article")[1].querySelector("span").textContent === "[current result]"`,
         "qualified moved occurrence accepts the same pending result after catch-up");
       assert.equal(await browser.evaluate("partJobs.length"), 8);
       const returned = await mutation("/move");
