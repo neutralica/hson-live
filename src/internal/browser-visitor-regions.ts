@@ -3,7 +3,7 @@ import type { ClosedEventSpec } from "../api/livemap/closed/events-core.js";
 import type { DocumentScopedQuadRecord } from "../api/livemap/livemap.document.scoped-quad-codec.js";
 import type { DocumentCssRecord } from "../types/document-css.types.js";
 import type { BrowserGraphOperand, BrowserHostedOutcome } from "./browser-executable-graph.js";
-import type { MaintainedRole } from "./browser-maintained-program.js";
+import type { MaintainedRole, ResidualReference } from "./browser-maintained-program.js";
 import type { ExecutableSignature } from "./executable-signature.js";
 import { is_hson_identifier } from "../core/hson-name.js";
 
@@ -14,7 +14,8 @@ export type VisitorEventTemplate = Readonly<{
   signature: ExecutableSignature;
   effects?: BrowserHostedOutcome["effects"];
 }>;
-type VisitorScalarSelection = readonly ["item", DataPath] | readonly ["source", BrowserGraphOperand] | readonly ["literal", string];
+type VisitorScalarSelection = readonly ["item", DataPath] | readonly ["source", BrowserGraphOperand]
+  | readonly ["query", ResidualReference] | readonly ["literal", string];
 export type VisitorScalar = Readonly<{target: GraphPath; attribute?: string; fragments: readonly (
   string | Readonly<{choose: readonly VisitorScalarSelection[]; qualifier?: "str" | "num" | "bool"}>
 )[]}>;
@@ -35,7 +36,7 @@ type VisitorRegion = Readonly<{
   variant?: DataPath;
   branches: readonly VisitorBranch[];
 }>;
-export type BrowserVisitorRegion = VisitorRegion & Readonly<{from: BrowserGraphOperand}>;
+export type BrowserVisitorRegion = VisitorRegion & Readonly<{from: BrowserGraphOperand} | {query: ResidualReference}>;
 export type BrowserNestedVisitorRegion = VisitorRegion & Readonly<{fromItem: DataPath}>;
 
 const list = (value: unknown, limit: number): value is readonly unknown[] => Array.isArray(value) && value.length <= limit;
@@ -52,7 +53,8 @@ export function visitorScalarAttribute(name: string): boolean {
 
 export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
   source: (value: BrowserGraphOperand) => void, signature: (value: ExecutableSignature) => void,
-  effects: (value: BrowserHostedOutcome["effects"], hosted: boolean) => void): void {
+  effects: (value: BrowserHostedOutcome["effects"], hosted: boolean) => void,
+  query: (value: ResidualReference) => void): void {
   function check(value: unknown): asserts value {
     if (!value) throw new TypeError("Invalid reviewed visitor-local composition.");
   }
@@ -62,7 +64,7 @@ export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
     check(depth <= 12 && list(current, 16) && current.length > 0);
     const holders: GraphPath[] = [];
     for (const region of current) {
-      check(--catalog >= 0 && exact(region, ["holder", depth === 0 ? "from" : "fromItem", "key", "branches", ...(region?.variant === undefined ? [] : ["variant"])]));
+      check(--catalog >= 0 && exact(region, ["holder", depth === 0 ? ("query" in region ? "query" : "from") : "fromItem", "key", "branches", ...(region?.variant === undefined ? [] : ["variant"])]));
       check(list(region.holder, 3) && region.holder.length === 3 && path(region.holder[0])
         && typeof region.holder[1] === "string" && typeof region.holder[2] === "string" && path(region.key, true));
       const coordinate = region.holder[0];
@@ -70,7 +72,8 @@ export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
         other.slice(0, Math.min(other.length, coordinate.length)).every((segment, index) => segment === coordinate[index])));
       holders.push(coordinate);
       check(region.variant === undefined || path(region.variant, true));
-      if (depth === 0 && "from" in region) source(region.from);
+      if (depth === 0 && "query" in region) query(region.query);
+      else if (depth === 0 && "from" in region) source(region.from);
       else check("fromItem" in region && path(region.fromItem, true));
       check(list(region.branches, 32) && region.branches.length > 0 && (region.variant !== undefined || region.branches.length === 1));
       const names = new Set();
@@ -104,6 +107,7 @@ export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
               check(Array.isArray(term) && term.length === 2);
               if (term[0] === "item") check(path(term[1], true));
               else if (term[0] === "literal") check(typeof term[1] === "string");
+              else if (term[0] === "query") query(term[1]);
               else { check(term[0] === "source"); source(term[1]); }
             }
           }

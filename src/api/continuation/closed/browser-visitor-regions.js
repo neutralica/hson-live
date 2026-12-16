@@ -71,7 +71,7 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
     }
   }
 
-  function rows(region, branches, value, old, material) {
+  function rows(region, branches, value, old, material, query) {
     if (value === undefined) return [];
     if (!Array.isArray(value) || value.length > 256) throw new TypeError("Visitor composition requires a bounded Data array.");
     const seen = new Set(), previous = new Map(old.map(entry => [entry.key, entry]));
@@ -92,6 +92,7 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
         for (const [kind, operand] of fragment.choose) {
           if (kind === "item") selected = ordered_projected_value_at(item, operand);
           else if (kind === "source") selected = material?.select(operand).value;
+          else if (kind === "query") selected = query(operand);
           else selected = parse_ordered_json_text(operand);
           if (selected !== undefined) break;
         }
@@ -179,18 +180,23 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
     return prepareDecodedDocument(doc, [{type: "scoped", op, effect}], {metrics}).state;
   }
 
-  function compose(state, doc, material, previous, sameAuthority, disclosed, pendingPart) {
+  function compose(state, doc, material, previous, sameAuthority, disclosed, pendingPart, presentation) {
     const layout = [];
     const operations = [];
     const priorRegions = new Map((previous?.layout ?? []).map(region => [pathKey([region.parent, region.index]), region.rows]));
     let budget = 2048;
+    function query(reference) {
+      const selected = presentation(reference);
+      if (selected.invalid) throw new TypeError("Invalid maintained Query in visitor composition.");
+      return selected.value;
+    }
     function expand(region, index, path, holder, enclosing, value, parent = 0, continuing = sameAuthority) {
       const [, tag, id] = region.holder;
       if (holder?.$_tag !== tag || holder.$_attrs?.id !== id || holder.$_content.length !== 0) {
         throw new TypeError("Displaced visitor-local composition holder.");
       }
       const prior = priorRegions.get(pathKey([parent, index])) ?? [];
-      const next = rows(region, templates.get(region), value, prior, material);
+      const next = rows(region, templates.get(region), value, prior, material, query);
       budget -= next.length;
       if (budget < 0) throw new RangeError("Visitor composition exceeds its total occurrence limit.");
       reconcile(operations, path, continuing ? prior : [], next, enclosing);
@@ -212,7 +218,8 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
       if (path === undefined) continue;
       const scopes = doc.scopes?.occurrences ?? [];
       const enclosing = scopes.findLast(occurrence => document_path_is_prefix(occurrence.root, path))?.root ?? null;
-      expand(region, index, path, at(state.doc.root, path), enclosing, material?.select(region.from).value);
+      const value = region.query === undefined ? material?.select(region.from).value : query(region.query);
+      expand(region, index, path, at(state.doc.root, path), enclosing, value);
     }
     const prepared = operations.length ? prepareDecodedDocument(doc, operations, {metrics, finalRootBudget: true}).state : doc;
     const changedParts = [], parts = [];

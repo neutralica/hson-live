@@ -47,14 +47,14 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
     const applicationBytes = await readFile(fixture);
     const {document, plan, asset} = await build_hosted_executable({
       application: specimen.application, path: "/", applicationBytes, composition,
-      bindings: {local: "visitor", queries: {}, projectedText: {draft: {id: "seed", member: "text"}}, uses: []},
+      bindings: {local: "visitor", queries: {presentation: {rows: Hson.query`<hson:query ?{visitor «items»}>`}}, projectedText: {draft: {id: "seed", member: "text"}}, uses: []},
       authoring: {
         hostedOutcomes: ["SUBMIT"],
         source: `<items ?{local:ROWS(?{draft «text»}) OR []} preview ${JSON.stringify(term('<p "Preview waiting"/>'))}>`,
         returns: [{name: "PREVIEW", binding: previewBinding, library: "visitor", key: "preview", document: {result: "preview"}}],
         typescript: ts, project, entry: project.getSourceFile(entry),
         edit: {name: "EDIT", binding: edit, source: 0, field: "text"},
-        regions: [{id: "rows", from: "?{visitor «items»}", key: ["id"], variant: ["variant"],
+        regions: [{id: "rows", from: "?{presentation/rows}", key: ["id"], variant: ["variant"],
           branches: {primary: branch("primary"), secondary: branch("secondary")},
           children: {primary: [childRegion], secondary: [childRegion]}}],
       },

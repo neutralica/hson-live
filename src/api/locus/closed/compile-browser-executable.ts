@@ -160,7 +160,7 @@ export function compileBrowserExecutable(
       ordered_projected_object(data.value.entries.filter(([key]) => !produced.has(key))),
     ) };
   });
-  if (authoring.edit !== undefined && maintained.program[0][authoring.edit.source]?.[1] === false) {
+  if (authoring.edit !== undefined && maintained.projectedInput(authoring.edit.source)?.[1] === false) {
     const draft = Object.values(options.projectedText ?? {})[authoring.edit.source];
     if (draft === undefined || typeof draft === "string" || draft.member !== authoring.edit.field) {
       throw new Error("A draft edit requires its authored projected text member.");
@@ -229,13 +229,14 @@ export function compileBrowserExecutable(
       const effect = infer_executable_signature(typescript, project, entry, name, true);
       if (!signatures.has(name)) signatures.set(name, effect);
       return effect;
-    }, infer, linkEffect);
+    }, infer, linkEffect, maintained.presentation);
   const graph: BrowserExecutableGraph = {
     library: options.local, libraries: libraries.map(library => ({
       ...library, members: [...library.members, ...(returns ?? []).filter(site => site.absent && site.library === library.name).map(site => site.key)],
     })), sites, copies, ...(hosted.size === 0 ? {} : {hostedOutcomes: [...hosted.values()]}), ...(regions === undefined ? {} : {regions}), ...(parts === undefined ? {} : {parts}), ...(returns === undefined ? {} : {returns}), ...(authoring.edit === undefined ? {} : { edit: authoring.edit }),
   };
-  qualifyBrowserExecutableGraph(graph, maintained.program);
-  return { maintained: maintained.program, graph, definitions: [...signatures.keys()]
+  const program = maintained.program;
+  qualifyBrowserExecutableGraph(graph, program);
+  return { maintained: program, graph, definitions: [...signatures.keys()]
     .map(name => ({ name, version: "authored", capabilities: [], bindings: [], reads: [] })) };
 }

@@ -177,7 +177,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
       if (visitor === undefined || fallbackOnly) {
         return {state: doc === prior.doc && events === prior.events ? prior : {...state, doc, events}, projection};
       }
-      const viewed = visitor.compose(state, doc, material, display?.visitor, prior !== state, discloseVisitor, pendingPart);
+      const viewed = visitor.compose(state, doc, material, display?.visitor, prior !== state, discloseVisitor, pendingPart, sample.presentation);
       const displayedEvents = viewed.events.size === 0 ? events : {...events,
         records: [...events.records, ...Array.from(viewed.events.values(), entry => entry.record)]};
       return {state: {...state, doc: viewed.doc, events: displayedEvents}, projection: [...projection, {visitor: viewed.layout}], visitor: viewed};

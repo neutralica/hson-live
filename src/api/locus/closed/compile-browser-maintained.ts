@@ -233,8 +233,10 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     }
     return [site, attribute ?? null, operand, optional === true, direct?.qualifier ?? null, ...(omit ? ["omit" as const] : [])] as const;
   });
-  const program = browserMaintainedProgram([inputs, queries, uses, (options.requiredOnWrite ?? []).map(querySlot), options.currentLocalData === true, proofs]);
-  return {program, role, querySlot(name: string) {
+  const writes = (options.requiredOnWrite ?? []).map(querySlot);
+  return {get program() {
+    return browserMaintainedProgram([inputs, queries, uses, writes, options.currentLocalData === true, proofs]);
+  }, role, projectedInput: (index: number) => inputs[index], presentation: select, querySlot(name: string) {
     const slot = slots.get(name);
     if (slot === undefined) throw new Error("Unestablished Query capability.");
     return slot;

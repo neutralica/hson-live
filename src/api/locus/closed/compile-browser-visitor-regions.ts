@@ -15,7 +15,7 @@ import { scoped_disposable_subject_label } from "../../livemap/livemap.document.
 import { is_ordinary_element_node, is_Node } from "../../../core/node-guards.js";
 import { whole_maintained_choice, type MaintainedChoice } from "../../../internal/maintained-choice.js";
 import type { BrowserGraphOperand } from "../../../internal/browser-executable-graph.js";
-import type { MaintainedRole } from "../../../internal/browser-maintained-program.js";
+import type { MaintainedRole, ResidualReference } from "../../../internal/browser-maintained-program.js";
 import type { ExecutableSignature } from "../../../internal/executable-signature.js";
 import type { BrowserNestedVisitorRegion, BrowserVisitorRegion, VisitorBranch } from "../../../internal/browser-visitor-regions.js";
 
@@ -48,7 +48,8 @@ function branchHolder(root: DocumentComposition["root"], id: string): Maintained
 export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRegion[], owner: DocumentComposition["root"],
   role: (id: string) => MaintainedRole, source: (value: MaintainedChoice) => BrowserGraphOperand,
   effect: (key: string) => ExecutableSignature, executable: (key: string) => ExecutableSignature,
-  reaction: (outcome: EventOutcomePlan) => BrowserHostedOutcome["effects"][number]): readonly BrowserVisitorRegion[] {
+  reaction: (outcome: EventOutcomePlan) => BrowserHostedOutcome["effects"][number],
+  presentation: (choice: MaintainedChoice) => ResidualReference): readonly BrowserVisitorRegion[] {
   const branchCatalog = (region: AuthoredVisitorRegion, root: DocumentComposition["root"],
     resolveHolder: (id: string) => MaintainedRole, depth: number) => {
     if (depth > 12) throw new RangeError("Visitor-local composition exceeds its nested template depth.");
@@ -79,9 +80,9 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
         for (const nested of node.$_content) if (is_Node(nested)) assertPassive(nested);
       };
       assertPassive(child);
-      function scalarSource(reference: AuthoredReference): readonly ["item", AuthoredReference["path"]] | readonly ["source", BrowserGraphOperand] {
-        return reference.library === "item" && reference.member === undefined
-          ? ["item", reference.path] : ["source", source(reference)];
+      function scalarSource(reference: AuthoredReference) {
+        if (reference.library === "item" && reference.member === undefined) return ["item", reference.path] as const;
+        return reference.member === undefined ? ["source", source(reference)] as const : ["query", presentation(reference)] as const;
       }
       const scalars = composition.visitorPresentation.map(({path, attribute, render}): VisitorScalar => {
         if (render.fragments === undefined || render.optionalLeaf || attribute !== undefined && !visitorScalarAttribute(attribute)) {
@@ -136,6 +137,7 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
   };
   return regions.map(region => {
     const {from, ...catalog} = branchCatalog(region, owner, role, 0);
-    return {...catalog, from: source(from)};
+    return from.member !== undefined || from.alternatives?.some(alternative => "member" in alternative && alternative.member !== undefined)
+      ? {...catalog, query: presentation(from)} : {...catalog, from: source(from)};
   });
 }

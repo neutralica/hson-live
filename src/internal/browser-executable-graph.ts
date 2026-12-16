@@ -226,7 +226,12 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   }
 
   if (graph.regions !== undefined) {
-    qualifyVisitorRegions(graph.regions, qualifyOperand, qualifySignature, qualifyEffects);
+    qualifyVisitorRegions(graph.regions, qualifyOperand, qualifySignature, qualifyEffects, reference => {
+      check(Array.isArray(reference) && reference.length === 2 && Number.isSafeInteger(reference[0])
+        && reference[0] > localSlot && reference[0] <= localSlot + program[1].length && Array.isArray(reference[1])
+        && reference[1].length <= 64 && reference[1].every(part => typeof part === "string" ? part.length <= 2048
+          : Number.isSafeInteger(part) && part >= 0 && !Object.is(part, -0)));
+    });
     check(!program[2].some(use => use[5] === "omit"));
     for (const {holder: [holder]} of graph.regions) {
       check(!program[2].some(([[path], field]) => path.every((segment, index) => holder[index] === segment) && field === null));
