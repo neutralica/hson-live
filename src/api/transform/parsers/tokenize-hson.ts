@@ -1,4 +1,4 @@
-import { scan_maintained_reference, type AuthoredReference } from "../../../internal/maintained-reference.js";
+import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
 import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references, escape_open_part_reference } from "../../../internal/part-scalar-source.js";
@@ -241,7 +241,7 @@ export function tokenize_hson(
 }
 
 /** Trusted receiving Data source only. @internal */
-export function tokenize_authored_data_library(source: string, record: (key: string, reference: AuthoredReference) => void,
+export function tokenize_authored_data_library(source: string, record: AuthoredDataSlot,
   member?: (name: string) => void, application?: (key: string, tokens: ExecutableApplicationTokens) => void): Tokens[] {
   return new HsonScanner(source, 0).scanAuthoredData(record, member, application);
 }
@@ -300,6 +300,10 @@ type ExecutableValueTokens = Readonly<{
   slots: readonly Readonly<{ path: readonly (string | number)[]; operand: ExecutableRead }>[];
 }>);
 
+type LiteralFallback = Extract<ExecutableValueTokens, { kind: "value" }>;
+export type AuthoredDataFallback = LiteralFallback | AuthoredReference;
+type AuthoredDataSlot = (key: string, reference: AuthoredReference, fallback?: AuthoredDataFallback) => void;
+
 export type ExecutableApplicationTokens = Readonly<{
   key: string;
   keyStart: number;
@@ -308,7 +312,8 @@ export type ExecutableApplicationTokens = Readonly<{
   end: number;
   closeArguments: number;
   operands: readonly ExecutableValueTokens[];
-  fallback?: Extract<ExecutableValueTokens, { kind: "value" }>;
+  fallback?: LiteralFallback;
+  fallbackReference?: AuthoredReference;
 }>;
 
 /** A separate reader for established application sites. It never invokes a function. */
@@ -406,7 +411,7 @@ class HsonScanner {
   private nextSlot = 0;
   private eventObserver: EventAuthoringObserver | undefined;
   private standardEventSelector?: (word: string) => unknown;
-  private maintainedDataSlot?: (key: string, reference: AuthoredReference) => void;
+  private maintainedDataSlot?: AuthoredDataSlot;
   private authoredDataMember?: (name: string) => void;
   private authoredApplication?: (key: string, tokens: ExecutableApplicationTokens) => void;
 
@@ -1270,6 +1275,14 @@ class HsonScanner {
           this.tokens.push(...application.fallback.tokens);
           this.emit(CREATE_END_TOKEN(CLOSE_KIND.obj, this.previousPosition()));
         }
+      } else if (depth === 0 && this.authoredApplication !== undefined && this.startsWith("?{")) {
+        const head = scan_maintained_reference_head(this.source, this.index);
+        if (head === undefined) this.fail("Invalid maintained Data reference.", this.position());
+        while (this.index < head.end) this.consume();
+        const separated = this.skipTrivia() || isHsonTrivia(this.source[head.end - 1] ?? "");
+        const fallback = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated);
+        this.consumeExpected("}");
+        this.maintainedDataSlot!(name, reference ?? { ...head, end: this.index }, fallback);
       } else if (reference?.member !== undefined) {
         // A named source is recorded in the receiving declaration. Its member
         // emits no canonical tokens before an occurrence is accepted.
@@ -1350,22 +1363,34 @@ class HsonScanner {
     const closeArguments = this.index;
     this.consumeExpected(")");
     const separated = this.skipTrivia();
-    let fallback: ExecutableApplicationTokens["fallback"];
-    if (this.peek() !== "}") {
-      if (!separated || !this.startsWith("OR")) invalid("Expected } or an OR fallback.");
-      this.consumeExpected("O");
-      this.consumeExpected("R");
-      if (!this.skipTrivia()) invalid("Expected whitespace and a literal Data fallback after OR.");
-      const value = this.scanExecutableValue(false, "}");
-      if (value.kind !== "value") return invalid("Expected a literal Data fallback.");
-      fallback = value;
-      this.skipTrivia();
-    }
+    const fallback = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, !standalone);
     this.consumeExpected("}");
     if (this.index - start.index > 262144) invalid("Executable application exceeds its source limit.", start);
     if (standalone && !this.atEnd()) invalid("Unexpected input after executable application.");
     return { key, keyStart: keyStart.index, keyEnd, start: start.index, end: this.index, operands, closeArguments,
-      ...(fallback === undefined ? {} : { fallback }) };
+      ...(fallback === undefined ? {} : "tokens" in fallback ? { fallback } : { fallbackReference: fallback }) };
+  }
+
+  private scanExecutableFallback(separated: boolean, references = true): AuthoredDataFallback {
+    const invalid = (message: string): never =>
+      this.fail(message, this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
+    if (!separated || !this.startsWith("OR")) invalid("Expected } or an OR fallback.");
+    this.consumeExpected("O");
+    this.consumeExpected("R");
+    if (!this.skipTrivia()) invalid("Expected whitespace and a Data fallback after OR.");
+    let fallback: AuthoredDataFallback;
+    if (references && this.startsWith("?{")) {
+      const read = scan_maintained_reference(this.source, this.index);
+      if (read === undefined) return invalid("Expected an exact maintained reference after OR.");
+      while (this.index < read.end) this.consume();
+      fallback = read;
+    } else {
+      const value = this.scanExecutableValue(false, "}");
+      if (value.kind !== "value") return invalid("Expected a literal Data fallback.");
+      fallback = value;
+    }
+    this.skipTrivia();
+    return fallback;
   }
 
   private executableRead(): ExecutableRead | undefined {

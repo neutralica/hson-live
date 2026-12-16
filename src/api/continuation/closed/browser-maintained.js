@@ -1,4 +1,4 @@
-import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
+import { prepareBrowserGraph } from "../../../internal/browser-executable-graph.js";
 import { ordered_projected_value_at, ordered_projected_value_set } from "../../../core/ordered-projected-value-mutation.js";
 import { hson_data_from_value } from "../../data/hson-data.js";
 import { is_hson_data_value, hson_data_value } from "../../data/hson-data-state.js";
@@ -41,8 +41,9 @@ export function browserMaintained(program, metrics, selections, graph) {
   const [sources, , uses, writes, current] = program;
   const evaluator = prepareBrowserQueries(program);
   const structural = uses.some(use => use[5] === "omit");
-  const initial = graph === undefined ? undefined : parse_ordered_json_text(graph.initial);
-  let data, draft, display, authority, projected, selectionLifetime = 0;
+  const linked = graph === undefined ? undefined : prepareBrowserGraph(graph, sources.length);
+  const empty = new Map();
+  let data, draft, display, authority, projected, accepted = empty, selectionLifetime = 0;
   const selectedRoles = selections?.length ? new Set(
     [...evaluator.projectedSources(selections.map(([, index]) => index))].map(index => sources[index][0])) : undefined;
   const retired = new Set();
@@ -53,18 +54,21 @@ export function browserMaintained(program, metrics, selections, graph) {
     try { return run(); } finally { metrics[key] += performance.now() - start; }
   };
 
-  function evaluate(state, candidate, override) {
+  function evaluate(state, candidate, override, results = accepted) {
     const continuing = authority === state;
     const base = continuing ? projected : sources.map(input => retired.has(input[0]) ? undefined : maintainedInput(state.doc.root, input));
     const operands = override !== undefined && !retired.has(sources[graph.edit.source][0])
       ? base.with(graph.edit.source, override) : base;
     const reusable = continuing && optional_ordered_projected_value_equal(override, draft) ? display?.sample : undefined;
-    const sample = measured("localQueryMs", () => evaluator.evaluate(operands, candidate, reusable));
-    metrics.localQueryReuses += sample.reused;
-    return {base, operands, sample};
+    return measured("localQueryMs", () => {
+      const material = linked?.sample(operands, results);
+      const sample = evaluator.evaluate(operands, material?.data ?? candidate, reusable);
+      metrics.localQueryReuses += sample.reused;
+      return {base, operands, sample, material};
+    });
   }
 
-  function compose(state, sample, authoritative = false) {
+  function compose(state, sample, authoritative = false, withdrawal = false) {
     return measured("localCompositionMs", () => {
       // Every use is a scalar consequence at a fixed role. Only a qualified
       // effective predecessor for this very authority position is reusable.
@@ -77,7 +81,8 @@ export function browserMaintained(program, metrics, selections, graph) {
           throw new Error("Required browser-local Part occurrence retired.");
         }
         const {previous, replacement, name, unavailable, invalid} = maintainedPresentation(prior.doc.root, use, sample.presentation);
-        if (!authoritative && (invalid || unavailable) && evaluator.dependsOnLocal(reference)) {
+        const required = unavailable && !withdrawal && (!linked || display?.sample.presentation(reference).value !== undefined);
+        if (!authoritative && (invalid || required) && evaluator.dependsOnLocal(reference)) {
           throw new Error("Browser-local proposal violates a presentation obligation.");
         }
         if (use[5] === "omit" && replacement === undefined && previous !== undefined) {
@@ -108,27 +113,36 @@ export function browserMaintained(program, metrics, selections, graph) {
     });
   }
 
-  function prepareValue(state, candidate, contract, nextDraft = draft) {
+  function prepareValue(state, candidate, contract, nextDraft = draft, nextResults = accepted, failed = false) {
     if (contract !== undefined) qualifyExecutableResult(contract, candidate);
-    const equal = optional_ordered_projected_value_equal(candidate, data)
-      && optional_ordered_projected_value_equal(nextDraft, draft);
-    if (equal && contract === undefined) return undefined;
-    const {sample} = evaluate(state, candidate, nextDraft);
-    if (candidate !== undefined && (writes.some(index => sample.failed[index])
+    const sameDraft = optional_ordered_projected_value_equal(nextDraft, draft);
+    const equal = optional_ordered_projected_value_equal(candidate, data) && sameDraft;
+    if (!linked && equal && contract === undefined) return undefined;
+    const {sample, material} = evaluate(state, candidate, nextDraft, nextResults);
+    const withdrawal = material?.withdrawal === true;
+    if (!failed && (material?.data ?? candidate) !== undefined
+      && (writes.some(index => sample.failed[index] && !withdrawal && (!linked || !display?.sample.failed[index]))
       || sample.invalid.some((invalid, index) => invalid && evaluator.dependsOnLocal([sources.length + 1 + index])))) {
       throw new Error("Browser-local Data proposal has an invalid dependent Query.");
     }
-    const next = compose(state, sample);
-    if (equal) return undefined;
+    const next = compose(state, sample, failed, withdrawal);
+    if (!linked && equal) return undefined;
     const unchanged = next.state === display?.state;
-    return {...next, unchanged, accept() { data = candidate; draft = nextDraft; display = {...next, sample}; }};
+    const changed = linked === undefined || !sameDraft || !optional_ordered_projected_value_equal(material.data, display?.material.data);
+    return {...next, unchanged, changed, accept() {
+      data = candidate;
+      draft = nextDraft;
+      if (material !== undefined) accepted = material.accepted;
+      display = {...next, sample, material};
+    }};
   }
 
   return {
-    localSlot: sources.length,
-    read(reference) { return display?.sample.read(reference); },
-    prepareField(state, key, value) {
-      return prepareValue(state, ordered_projected_value_set(data ?? initial, [key], value));
+    producers: linked?.producers,
+    select(reference) { return display?.material?.select(reference); },
+    prepareField(state, site, value) {
+      const result = { value, provenance: display?.material?.provenance(site) ?? [] };
+      return prepareValue(state, undefined, undefined, draft, new Map(accepted).set(site, result), value === undefined);
     },
     prepareEdit(state, value) {
       const source = sources[graph.edit.source];
@@ -136,11 +150,11 @@ export function browserMaintained(program, metrics, selections, graph) {
         throw new Error("Unavailable browser-local draft edit.");
       }
       const base = draft ?? maintainedInput(state.doc.root, source);
-      if (!source[1] && typeof base === "string") return prepareValue(state, data ?? initial, undefined, value);
+      if (!source[1] && typeof base === "string") return prepareValue(state, undefined, undefined, value);
       if (!is_ordered_projected_object(base) || typeof ordered_projected_value_at(base, [graph.edit.field]) !== "string") {
         throw new Error("Unavailable browser-local draft source.");
       }
-      return prepareValue(state, data ?? initial, undefined, ordered_projected_value_set(base, [graph.edit.field], value));
+      return prepareValue(state, undefined, undefined, ordered_projected_value_set(base, [graph.edit.field], value));
     },
     observed(index) { return display?.sample.results[index]; },
     query(index) {
@@ -171,7 +185,7 @@ export function browserMaintained(program, metrics, selections, graph) {
         }
       });
     },
-    present(state, fallbackOnly, observe, withdraw) {
+    present(state, fallbackOnly, observe) {
       if (draft !== undefined && state !== authority) {
         const source = sources[graph.edit.source];
         const owningValue = retired.has(source[0]) ? undefined : maintainedInput(state.doc.root, source);
@@ -179,15 +193,8 @@ export function browserMaintained(program, metrics, selections, graph) {
           draft = undefined;
         }
       }
-      let {sample, operands, base} = evaluate(state, fallbackOnly ? initial : data ?? initial, fallbackOnly ? undefined : draft);
-      const withdrawn = fallbackOnly ? undefined : withdraw?.(sample.read);
-      if (withdrawn?.length) {
-        display = undefined;
-        if (data !== undefined) {
-          for (const key of withdrawn) data = ordered_projected_value_set(data, [key], ordered_projected_value_at(initial, [key]));
-          sample = measured("localQueryMs", () => evaluator.evaluate(operands, data));
-        }
-      }
+      let {sample, operands, base, material} = evaluate(state, fallbackOnly ? undefined : data,
+        fallbackOnly ? undefined : draft, fallbackOnly ? empty : accepted);
       if (!fallbackOnly && observe?.(sample, selectionLifetime) && data !== undefined) {
         // Drop the accepted local sample before computing a replacement. The
         // predecessor may contain both unavailable values and reusable proofs.
@@ -197,11 +204,15 @@ export function browserMaintained(program, metrics, selections, graph) {
       const next = compose(state, sample, true);
       authority = state;
       projected = base;
-      display = fallbackOnly ? undefined : {...next, sample};
+      if (!fallbackOnly && material !== undefined) accepted = material.accepted;
+      display = fallbackOnly ? undefined : {...next, sample, material};
       return next;
     },
     invalidate(reason) {
-      if (current || ["disposed", "cut", "grant", "incompatible"].includes(reason)) data = draft = undefined;
+      if (current || ["disposed", "cut", "grant", "incompatible"].includes(reason)) {
+        data = draft = undefined;
+        accepted = empty;
+      }
       display = undefined;
       authority = undefined;
       projected = undefined;

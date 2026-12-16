@@ -9,10 +9,23 @@ export type ExecutableReceivingDefinition = Readonly<{
   invoke: (...args: readonly unknown[]) => unknown;
 }>;
 export type ExecutableDestination = Readonly<{ library: string; key: string }>;
-type Binding = Readonly<{ read(): OrderedProjectedValue | undefined; producers: readonly ExecutableDestination[] }>;
+type BindingSample = Readonly<{
+  value?: OrderedProjectedValue;
+  producers: readonly ExecutableDestination[];
+  provenance?: readonly object[];
+}>;
+type Binding = Readonly<{ producers: readonly ExecutableDestination[] }> & (
+  Readonly<{ read(): OrderedProjectedValue | undefined }> | Readonly<{ sample(): BindingSample | undefined }>
+);
+type ReadProof = Readonly<{
+  producers: readonly (readonly [Lane, number])[];
+  provenance: readonly object[];
+}>;
 export type ExecutableReceivingSite = Readonly<ExecutableDestination & { application: ExecutableApplication }>;
 type Owner = Readonly<{
   ready?(): boolean;
+  replacePending?: true;
+  fail?(site: ExecutableReceivingSite): void;
   resolve(read: ExecutableRead, site: ExecutableReceivingSite): Binding;
   /** An admitted owner validates the complete candidate, then calls installed before notifying observers. */
   publish(site: ExecutableReceivingSite, value: OrderedProjectedValue, assertCurrent: () => void, installed: () => void): void;
@@ -32,8 +45,10 @@ type Lane = {
   prerequisites: Set<Lane>;
   generation: number;
   accepted: number;
+  publication: number;
   inputs?: readonly (OrderedProjectedValue | undefined)[];
-  proofs?: readonly number[];
+  proofs?: readonly ReadProof[];
+  eligible?: boolean;
   attempt?: Attempt;
   demand: boolean;
 };
@@ -50,7 +65,7 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
     if (definition === undefined) throw new TypeError(`Unlinked executable ${site.application.key}.`);
     qualify_executable_application(site.application, definition.signature);
     const reads = new Map(executable_application_reads(site.application).map(read => [read, owner.resolve(read, site)]));
-    lanes.set(address, {site, definition, reads, prerequisites: new Set(), generation: 0, accepted: -1, demand: false});
+    lanes.set(address, {site, definition, reads, prerequisites: new Set(), generation: 0, accepted: -1, publication: 0, demand: false});
   }
   for (const lane of lanes.values()) for (const {producers} of lane.reads.values()) {
     for (const site of producers) {
@@ -85,34 +100,55 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
       const cancel = attempt.cancel;
       if (cancel !== undefined) queueMicrotask(cancel);
     }
+    if (owner.replacePending && attempt !== undefined) {
+      attempt.finish = attempt.cancel = undefined;
+      lane.attempt = undefined;
+    }
   }
   function refresh() {
     if (!active) return;
     for (const lane of order) {
-      const inputs = [...lane.reads.values()].map(binding => {
-        try { return binding.read(); }
-        catch (cause) {
+      const sampled: (BindingSample | undefined)[] = [...lane.reads.values()].map(binding => {
+        try {
+          return "sample" in binding ? binding.sample() : { value: binding.read(), producers: binding.producers };
+        } catch (cause) {
           queueMicrotask(() => { if (active) report(lane, cause); });
           return undefined;
         }
       });
-      const proofs = [...lane.prerequisites].map(prerequisite =>
-        prerequisite.generation === prerequisite.accepted ? prerequisite.accepted : -1);
+      const inputs = sampled.map(sample => sample?.value);
+      const proofs: ReadProof[] = sampled.map(sample => {
+        const producers: (readonly [Lane, number])[] = [];
+        for (const producer of sample?.producers ?? []) {
+          const source = lanes.get(key(producer));
+          if (source !== undefined && lane.prerequisites.has(source)) {
+            producers.push([source, source.generation === source.accepted ? source.publication : -1]);
+          }
+        }
+        return { producers, provenance: sample?.provenance ?? [] };
+      });
       if (lane.inputs === undefined || inputs.some((value, index) => !optional_ordered_projected_value_equal(value, lane.inputs?.[index]))
-        || proofs.some((proof, index) => proof !== lane.proofs?.[index])) invalidate(lane);
+        || proofs.some(({producers, provenance}, index) => {
+          const previous = lane.proofs?.[index];
+          return previous === undefined || provenance.length !== previous.provenance.length
+            || provenance.some((token, at) => token !== previous.provenance[at])
+            || producers.length !== previous.producers.length
+            || producers.some(([source, proof], at) => source !== previous.producers[at]?.[0] || proof !== previous.producers[at]?.[1]);
+        })) invalidate(lane);
       lane.inputs = inputs;
       lane.proofs = proofs;
+      lane.eligible = proofs.every(proof => proof.producers.every(([, stamp]) => stamp >= 0));
     }
     schedule();
   }
   function schedule() {
-    if (!active || scheduled || !order.some(lane => lane.demand && !lane.attempt && lane.proofs?.every(proof => proof >= 0))) return;
+    if (!active || scheduled || !order.some(lane => lane.demand && !lane.attempt && lane.eligible)) return;
     scheduled = true;
     queueMicrotask(() => {
       scheduled = false;
       for (const lane of lanes.values()) {
         if (!active || owner.ready?.() === false) return;
-        if (lane.demand && !lane.attempt && lane.proofs?.every(proof => proof >= 0)) start(lane);
+        if (lane.demand && !lane.attempt && lane.eligible) start(lane);
       }
     });
   }
@@ -140,12 +176,21 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
       owner.publish(lane.site, value, guard, () => {
         guard();
         lane.accepted = generation;
+        lane.publication += 1;
         refresh();
       });
     };
     attempt.finish = error => {
       lane.attempt = undefined;
-      if (active && generation === lane.generation && error !== undefined) report(lane, error.cause);
+      if (active && generation === lane.generation && error !== undefined) {
+        if (owner.fail !== undefined && owner.ready?.() !== false) {
+          lane.accepted = -1;
+          try { owner.fail(lane.site); }
+          catch (cause) { report(lane, cause); }
+          refresh();
+        }
+        report(lane, error.cause);
+      }
       schedule();
     };
     invoke(lane.definition, args, attempt);
@@ -174,13 +219,6 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
         if (!selection.has(lane.site)) continue;
         retire(lane);
         order.splice(index, 1);
-      }
-    },
-    withdrawProofs(sites: readonly ExecutableDestination[]) {
-      if (!active) return;
-      for (const site of sites) {
-        const lane = lanes.get(key(site));
-        if (lane !== undefined) invalidate(lane);
       }
     },
     current(site: ExecutableDestination) {

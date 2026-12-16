@@ -93,7 +93,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       if (prepared !== undefined) prepared.accept();
       installed();
       if (prepared === undefined) return;
-      metrics.localRevision = ++localRevision;
+      if (prepared.changed) metrics.localRevision = ++localRevision;
       if (!prepared.unchanged) publish(prepared.state, () => {
         check();
         if (current() !== state) throw new Error("Displaced authored executable result.");
@@ -103,13 +103,16 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     function refreshGraph() {
       if (!bindGraph) return;
       graph ??= bindGraph(plan.graph, handlers, {
-        ready: publicationReady, read: maintained.read, localSlot: maintained.localSlot, report,
-        publish(key, value, check, installed) {
+        ready: publicationReady, select: maintained.select, producers: maintained.producers, report,
+        publish(site, value, check, installed) {
           if (!publicationReady() || accepting) throw new Error("Unavailable authored executable proposal.");
           const state = current();
           accepting = true;
-          try { acceptGraph(state, maintained.prepareField(state, key, value), check, installed); }
+          try { acceptGraph(state, maintained.prepareField(state, site, value), check, installed); }
           finally { accepting = false; }
+        },
+        fail(site) {
+          this.publish(site, undefined, () => {}, () => graph.refresh());
         },
       });
       graph.refresh();
@@ -196,8 +199,9 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         }
         try {
           const binding = result && (standing ? standingPlan : eventBinding(state));
+          if (fallbackOnly) closeGraph();
           const display = maintained ? maintained.present(state, fallbackOnly,
-            result && ((sample, lifetime) => result.observe(sample, lifetime, binding)), graph?.withdrawInputs) : {state: planned(state, selection())};
+            result && ((sample, lifetime) => result.observe(sample, lifetime, binding))) : {state: planned(state, selection())};
           if (!fallbackOnly) { sampleInformation(); refreshGraph(); }
           return {...display, ready: !fallbackOnly};
         }

@@ -1,4 +1,4 @@
-import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
+import { prepareBrowserGraph } from "../../../internal/browser-executable-graph.js";
 import { maintainedTextProof } from "../../../internal/browser-maintained-proof.js";
 import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
 import { is_Node } from "../../../core/node-guards.js";
@@ -108,8 +108,9 @@ export function maintainedPresentation(root, [site, attr, ref, optional, qualifi
 export function qualifyBrowserLocalRoles(plan, root, coordinates, subjects = []) {
   if (plan.abi === 2) {
     const [inputs, , uses, , , proofs] = plan.maintained;
-    const initial = plan.graph === undefined ? undefined : parse_ordered_json_text(plan.graph.initial);
-    const sample = evaluateBrowserQueries(plan.maintained, inputs.map(input => maintainedInput(root, input)), initial);
+    const projected = inputs.map(input => maintainedInput(root, input));
+    const initial = plan.graph === undefined ? undefined : prepareBrowserGraph(plan.graph, inputs.length).sample(projected, new Map()).data;
+    const sample = evaluateBrowserQueries(plan.maintained, projected, initial);
     let nextProof = 0;
     for (const use of uses) {
       const [site, name, , , , omission] = use;
@@ -126,7 +127,11 @@ export function qualifyBrowserLocalRoles(plan, root, coordinates, subjects = [])
         }
       }
       const {previous, replacement, unavailable} = maintainedPresentation(root, use, sample.presentation);
-      if (unavailable || previous !== replacement) throw new Error("Browser-local initial presentation differs from the authoritative Document.");
+      // The text recipe proves ownership while the authorized alternative can
+      // change before a fresh cut.
+      if ((plan.graph === undefined || name !== null) && (unavailable || previous !== replacement)) {
+        throw new Error("Browser-local initial presentation differs from the authoritative Document.");
+      }
     }
     return;
   }

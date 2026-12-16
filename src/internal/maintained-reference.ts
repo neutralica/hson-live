@@ -48,7 +48,7 @@ export function maintained_path_start(source: string, addressEnd: number, limit:
 }
 
 /** Read a governed operand at its authored position. The caller owns placement and literal boundaries. */
-export function scan_maintained_reference(source: string, start: number, limit = Math.min(source.length, start + 8192)): AuthoredReference | undefined {
+export function scan_maintained_reference_head(source: string, start: number, limit = Math.min(source.length, start + 8192)): AuthoredReference | undefined {
   const address = maintained_reference_address(source, start, limit);
   if (address === undefined) return undefined;
   const { library, member } = address;
@@ -88,6 +88,12 @@ export function scan_maintained_reference(source: string, start: number, limit =
   } else {
     at = pathStart;
   }
-  if (at >= limit || source[at] !== "}") return undefined;
-  return { library, ...(member === undefined ? {} : { member }), path, start, end: at + 1 };
+  if (at >= limit) return undefined;
+  return { library, ...(member === undefined ? {} : { member }), path, start, end: at };
+}
+
+export function scan_maintained_reference(source: string, start: number, limit?: number): AuthoredReference | undefined {
+  const head = scan_maintained_reference_head(source, start, limit);
+  if (head === undefined || source[head.end] !== "}") return undefined;
+  return { ...head, end: head.end + 1 };
 }

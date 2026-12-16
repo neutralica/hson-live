@@ -12,6 +12,7 @@ import { browserMaintainedProgram, type BrowserMaintainedProgram, type Maintaine
 
 type Establishment = Readonly<{
   local: string;
+  localLibraries?: readonly string[];
   projectedText?: Readonly<Record<string, string | Readonly<{ id: string; member: string }>>>;
   projectedData?: Readonly<Record<string, string>>;
   currentLocalData?: true;
@@ -49,11 +50,12 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     return selected;
   }
 
+  const localLibraries = options.localLibraries === undefined ? undefined : new Set(options.localLibraries);
   const inputs: BrowserMaintainedProgram[0][number][] = [];
   const bindings = new Map<string, number>();
   const textMembers = new Map<string, string>();
   function addInput(library: string, id: string, exact: boolean) {
-    if (!is_maintained_definition_name(library) || library === options.local || bindings.has(library)) {
+    if (!is_maintained_definition_name(library) || library === options.local || localLibraries?.has(library) || bindings.has(library)) {
       throw new Error("Conflicting browser-local Data binding.");
     }
     bindings.set(library, inputs.length);
@@ -69,8 +71,9 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
   }
   for (const [name, id] of Object.entries(options.projectedData ?? {})) addInput(name, id, true);
   if (!is_maintained_definition_name(options.local)) throw new Error("Invalid browser-local Data name.");
-  bindings.set(options.local, inputs.length);
-  const sources = bindings.size;
+  if (localLibraries === undefined) bindings.set(options.local, inputs.length);
+  else for (const name of localLibraries) bindings.set(name, inputs.length);
+  const sources = inputs.length + 1;
   const copies = new Map(Object.entries(options.dataCopies ?? {}).map(([name, text]) => {
     if (!is_maintained_definition_name(name) || bindings.has(name) || typeof text !== "string" || text.length > 262144) {
       throw new Error("Invalid browser-local maintained Data source.");
@@ -137,7 +140,7 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
     if (slot < inputs.length && !inputs[slot]?.[1] && ref.path.length) {
       throw new Error("A projected text input cannot be qualified as a Data container.");
     }
-    return [slot, ref.path];
+    return [slot, localLibraries?.has(ref.library) ? [ref.library, ...ref.path] : ref.path];
   }
 
   function querySlot(name: string): number {
@@ -185,7 +188,7 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
   const uses = options.uses.map(({id, from, attribute, optional}) => {
     const site = role(id);
     const read = reference(from);
-    if (read.member === undefined && read.library !== options.local && !copies.has(read.library)) throw new Error("Browser-local composition requires maintained information.");
+    if (read.member === undefined && read.library !== options.local && !localLibraries?.has(read.library) && !copies.has(read.library)) throw new Error("Browser-local composition requires maintained information.");
     const omit = attribute === undefined && optional === true;
     if (omit && composition.styles?.some(style => style.subjects.some(subject =>
       site[0].every((part, index) => part === subject.path[index])))) {
