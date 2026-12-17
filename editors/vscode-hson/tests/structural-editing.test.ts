@@ -704,14 +704,15 @@ check("Event formatting only indents frame-owned lines and uses editor settings"
 check("Event formatting distinguishes an empty range from mixed and document scope", () => {
   const options = { insertSpaces: true, tabSize: 2 };
   const prefix = '// opening\nimport { Hson } from "hson-live";\nconst value = 1;\n';
-  const block = "Hson.event`\n<hson:event\non:pointer:down\n{host:ANYTHING()}\n>\n`;\n";
+  const application = "{host:ANYTHING()}";
+  const block = `Hson.event\`\n<hson:event\non:pointer:down\n${application}\n>\n\`;\n`;
   const source = prefix + block + block;
   const edits = (start: number, end: number) =>
     structural_formatting_edits("/workspace/source.ts", "typescript", source, options, { start, end });
   assert.deepEqual(edits(3, 3), []);
   const header = source.indexOf('on:pointer:down');
   assert.deepEqual(edits(header, header), []);
-  const mixed = edits(prefix.indexOf('const value'), source.indexOf('{host:ANYTHING}'));
+  const mixed = edits(prefix.indexOf('const value'), source.indexOf(application));
   assert.equal(applyEdits(source, mixed), prefix + block.replace('on:pointer:down', '  on:pointer:down') + block);
   assert.equal(format(source), prefix + block.replace(/^(on:|\{host:)/gm, '  $1').repeat(2));
 });

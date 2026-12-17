@@ -70,6 +70,11 @@ export async function exerciseDenseTextContinuity() {
 
 export async function exerciseReviewedReassociation() {
   const check = (value, label) => { if (!value) throw new Error(label); };
+  const checkCalls = (actual, expected, label) => {
+    const recorded = JSON.stringify(actual);
+    check(recorded === JSON.stringify(expected), `${label}. Recorded calls ${recorded}`);
+  };
+
   const map = hsonLiveMap.create({
     source: {json: {rows: [{id: "a"}, {id: "b"}]}},
     parts: {parts: {view: {
@@ -125,12 +130,12 @@ export async function exerciseReviewedReassociation() {
     check(root.querySelector("input") === draftB && root.querySelector("#draft-a") === draftA
       && draftA.value === "draft A" && draftB.value === "draft B", "Native drafts did not follow their item");
     await new Promise(resolve => setTimeout(resolve, 450));
-    check(JSON.stringify(calls) === JSON.stringify([["SLOT", {slot: 0}], ["ITEM", {id: "a"}]]),
+    checkCalls(calls, [["SLOT", [[{slot: 0}]]], ["ITEM", [[{id: "a"}]]]],
       "Only the continuing item can complete work from the old native arrangement");
     buttonB.click();
     buttonB.click();
     await new Promise(resolve => setTimeout(resolve, 450));
-    check(JSON.stringify(calls.slice(2)) === JSON.stringify([["SLOT", {slot: 0}], ["ITEM", {id: "b"}]]),
+    checkCalls(calls.slice(2), [["SLOT", [[{slot: 0}]]], ["ITEM", [[{id: "b"}]]]],
       "The current slot binding must invoke once on its newly qualified physical target");
     return true;
   } finally { tree.disposeAttachment(); peer.dispose(); mount.remove(); }
