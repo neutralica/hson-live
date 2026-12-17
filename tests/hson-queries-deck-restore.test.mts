@@ -23,8 +23,8 @@ const snapshotState = (locus: ReturnType<typeof hsonLiveMap.locus.create>) => lo
 
 test("portable Part Event restoration reauthorizes exact ordered sites with new runtime registrations", () => {
   const part = Hson.part`<button hson:part
-    event:one={<hson:event on:click {local:RUN}>}
-    event:two={<hson:event on:click {local:RUN}>}
+    event:one={<hson:event on:click {local:RUN()}>}
+    event:two={<hson:event on:click {local:RUN()}>}
   />`;
   const definitions = {
     page: {access: "shared", document: Hson.document`<main <hson-part at=ui/button/>/>`},
@@ -261,7 +261,7 @@ function resourceDefinitions(kind: "static" | "text" | "structural", styled = tr
   return {
     model: { json: { count: 1, memo: "initial" } },
     parts: { parts: { button: { document,
-      events: { act: kind === "structural" ? '<hson:event on:click :value:num=^{n} {host:ACT}>' : '<hson:event on:click {host:ACT}>' },
+      events: { act: kind === "structural" ? "<hson:event on:click num:argument_value=^{n} {host:ACT(<'value' ^{argument_value}>)}>" : "<hson:event on:click {host:ACT()}>" },
       ...(styled ? { css: { color: "green" } } : {}),
     } } },
     page: { document: '<main <hson-part at=parts/button @:control/> <p @:outside "Unaffected"/>/>' },
@@ -290,7 +290,7 @@ test("incompatible resource writes leave the accepted Document and its publicati
       writer.data.must("model").at(["memo"]).set("attempted");
       writer.doc.must("page").css.clearAll();
     }), cssError);
-    await assert.rejects(async () => original.listen.event(Hson.event`<hson:event on:input {host:SUPPLEMENT}>`),
+    await assert.rejects(async () => original.listen.event(Hson.event`<hson:event on:input {host:SUPPLEMENT()}>`),
       /Document "page" maintained Part at .*Events disagree/);
     assert.equal(source.rev, 0);
     assert.equal(original.active, true);
@@ -301,7 +301,7 @@ test("incompatible resource writes leave the accepted Document and its publicati
     await document.css.sel("main").set.color("red");
     const outside = document.q("outside");
     assert.ok(outside);
-    await outside.listen.event(Hson.event`<hson:event on:input {host:OUTSIDE}>`);
+    await outside.listen.event(Hson.event`<hson:event on:input {host:OUTSIDE()}>`);
     assert.equal(publications, 2);
     assert.equal(realizations, 2);
     assert.equal(original.active, true);
@@ -367,7 +367,7 @@ test("whole-sheet takeover and extra Events remain available outside protected o
       await document.css.stylesheet(sheet);
       const target = document.q(kind === "structural" ? "outside" : "control");
       assert.ok(target);
-      await target.listen.event(Hson.event`<hson:event on:input {host:SUPPLEMENT}>`);
+      await target.listen.event(Hson.event`<hson:event on:input {host:SUPPLEMENT()}>`);
       const reopened = hsonLiveMap.locus.create(definitions, { restore: JSON.parse(JSON.stringify(source.cut())) });
       try {
         assert.equal(reopened.doc.must("page").css.snapshot(), sheet);

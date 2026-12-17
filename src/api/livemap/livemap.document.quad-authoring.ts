@@ -2,9 +2,11 @@ import type { HsonNode } from "../../core/types.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import { _throw_transform_err } from "../../core/errors.js";
 import type { AuthoredQuadDeclaration } from "../transform/token.types.js";
-import { parse_hson_source } from "../transform/parsers/parse-hson-source.js";
+import { assemble_hson_source } from "../transform/parsers/parse-hson-source.js";
 import { split_attrs_meta } from "../transform/utils/hson-utils/split-attrs-meta.js";
 import { HsonSourceProvenanceBuilder } from "../../internal/hson-source-provenance/hson-source-provenance.js";
+import { tokenize_authored_part } from "../../internal/authored-part-source.js";
+import type { PartEvents } from "../../internal/part-events.js";
 import { normalize_document_root } from "./livemap.document.js";
 import { validate_document_path } from "./livemap.document.path.js";
 import type { DocumentQuadAdmission } from "./livemap.document.quad.js";
@@ -29,10 +31,11 @@ export function register_document_quad_declaration(names: Map<string, AuthoredQu
 export function parse_authored_document_library(
   source: string,
   provenance = new HsonSourceProvenanceBuilder(),
-): Readonly<{ root: HsonNode; declarations: readonly DocumentQuadAdmission[] }> {
+): Readonly<{ root: HsonNode; declarations: readonly DocumentQuadAdmission[]; events?: PartEvents }> {
   const names = new Map<string, AuthoredQuadDeclaration>();
   const subjects = new WeakMap<HsonNode, string>();
-  const root = normalize_document_root(parse_hson_source(source, split_attrs_meta,
+  const { tokens, parsed } = tokenize_authored_part(source, provenance, undefined, "LiveMap.authored-document");
+  const root = normalize_document_root(assemble_hson_source(tokens, split_attrs_meta,
     { allowTopLevelDocumentText: true }, provenance, false, (node, declaration) => {
       if (!is_ordinary_element_node(node)) fail_quad_declaration("QUAD subject must be an ordinary document element", declaration, "HSON_LIBRARY_QUAD_INELIGIBLE");
       register_document_quad_declaration(names, declaration);
@@ -50,5 +53,5 @@ export function parse_authored_document_library(
     }
   }
   if (declarations.length !== names.size) throw new Error("Authored QUAD occurrence was lost during document admission.");
-  return Object.freeze({ root, declarations: Object.freeze(declarations) });
+  return Object.freeze({ root, declarations: Object.freeze(declarations), ...(parsed.size === 0 ? {} : { events: parsed }) });
 }

@@ -1,10 +1,11 @@
 import { admit_data_input, type HsonDataInput, type HsonDataValue } from "../api/data/hson-data.js";
 import { is_hson_identifier } from "../core/hson-name.js";
 import type { LocalActionRegistry, LocalActionResult } from "../types/local-action.types.js";
-import { capture_action_args, action_args_error } from "./action-args.js";
+import { capture_action_args, action_args_error, action_event_arguments, capture_action_signature } from "./action-args.js";
 
 type EventInvocation<Source> = Source & Readonly<{
   onFailure: (cause: unknown) => void;
+  positional?: true;
   onInvoke?: (args: HsonDataValue | undefined) => void;
   onPending?: () => void;
 }>;
@@ -25,6 +26,7 @@ export function make_local_actions<Context extends object, Source>(
       if (!is_hson_identifier(name)) throw new TypeError("Local action name must be a governed Hson identifier.");
       if (typeof handler !== "function") throw new TypeError(`Local action ${JSON.stringify(name)} requires an executable handler.`);
       const contract = capture_action_args(options, "Local action", "local action");
+      const signature = capture_action_signature(options?.signature);
       // Options can call application getters that reenter registration or retire the owner.
       assertOwnerActive?.();
       if (definitions.has(name)) throw new TypeError(`Local action ${JSON.stringify(name)} is already defined.`);
@@ -36,12 +38,13 @@ export function make_local_actions<Context extends object, Source>(
         if (error !== undefined) throw new TypeError(error);
       };
       const execute = async (getArgs: () => HsonDataValue | undefined, source?: EventInvocation<Source>,
-        qualified = false): Promise<LocalActionResult> => {
+        qualified?: Readonly<{ data: HsonDataValue | undefined }>): Promise<LocalActionResult> => {
         const onFailure = source?.onFailure;
         try {
-          const data = getArgs();
+          const selected = getArgs();
+          const data = qualified !== undefined ? qualified.data : action_event_arguments(selected, signature, source?.positional === true);
           assertOwnerActive?.();
-          source?.onInvoke?.(data);
+          source?.onInvoke?.(selected);
           if (!qualified) qualifyArgs(data);
           const context = Object.freeze(makeContext(source));
           const returned = handler(context, data);
@@ -65,9 +68,10 @@ export function make_local_actions<Context extends object, Source>(
         invoke: (args, source) => execute(() => captureArgs(args), source),
         bindArgs(args) {
           // Authored listeners validate once, before touching a native target.
-          const data = captureArgs(args);
+          const selected = captureArgs(args);
+          const data = action_event_arguments(selected, signature);
           qualifyArgs(data);
-          return source => execute(() => data, source, true);
+          return source => execute(() => selected, source, { data });
         },
       });
     },

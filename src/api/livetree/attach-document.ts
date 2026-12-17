@@ -31,6 +31,7 @@ type DocumentSelection = LiveMapDocumentBindingSource | Omit<LocusDocumentLibrar
 type DocumentInteractions = Readonly<{
   dispatch?: InteractionActionDispatcher;
   onFailure?: (failure: InteractionFailure) => void;
+  eventInformation?: boolean;
 }>;
 
 export type LiveTreeAttachOptions = Readonly<{

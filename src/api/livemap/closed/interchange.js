@@ -21,7 +21,10 @@ export function position(grant,opening,profile="compact"){
     ...(grant.standingExecution === undefined ? [] : [grant.standingExecution]),
     ...(grant.documentRoles === undefined ? [] : [grant.documentRoles]),
     ...(grant.partExecution === undefined ? [] : [["partExecution", grant.partExecution]]),
-    ...(grant.queryInputs === undefined ? [] : [["queryInputs", grant.queryInputs]])]);
+    ...(grant.queryInputs === undefined ? [] : [["queryInputs", grant.queryInputs]]),
+    ...(grant.eventPlacements === undefined ? [] : [["eventPlacements", grant.eventPlacements]]),
+    ...(grant.eventInformation === false ? [["eventInformation", false]] : []),
+    ...(grant.eventContinuity === true ? [["eventContinuity", true]] : [])]);
 }
 export function parseFrame(text,maxBytes){
   check(typeof text==="string" && text.length<=maxBytes && byteLength(text)<=maxBytes,"transport byte budget");

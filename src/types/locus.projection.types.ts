@@ -84,6 +84,8 @@ export type LocusProjectionAuthorizationContext = Readonly<{
   requested: LocusRequestedProjection;
   /** Reviewed local Actions offered for this Document route and their shared input Libraries. */
   localActions?: Readonly<{ document: string; route: string; names: readonly string[]; inputs: readonly string[] }>;
+  /** The offered route can disclose continuing authored Event-to-text placements. */
+  eventContinuity?: Readonly<{ document: string; route: string }>;
   logicalMapId: string;
   incarnationId: string;
   connection?: LocusConnectionContext;
@@ -96,6 +98,10 @@ export type LocusProjectionAuthorization = Readonly<{
   writableDocuments?: readonly string[];
   /** Allow the offered local Actions to execute for this recipient. Omission denies. */
   localActions?: boolean;
+  /** Withhold hosted Event information independently of the local Action grant. Defaults to the interaction disclosure grant. */
+  eventInformation?: boolean;
+  /** Disclose the offered source-item continuity relationship. Omission denies. */
+  eventContinuity?: boolean;
 }>;
 
 export type LocusProjectionAuthorizer = (

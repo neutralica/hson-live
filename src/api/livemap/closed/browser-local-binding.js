@@ -13,7 +13,7 @@ import { decode_hson_data_internal } from "../../data/hson-data.js";
 import { hson_data_value } from "../../data/hson-data-state.js";
 import { is_declarative_data_value } from "../../../internal/declarative-data-qualifier.js";
 import { evaluateBrowserQueries, invalidBrowserQueryValue } from "../../../internal/browser-maintained-program.js";
-import { eventFingerprint, isBrowserInformationEvent } from "./events-core.js";
+import { eventFingerprint } from "./events-core.js";
 
 // Occurrence IDs are allocated by the authority. They are never definition IDs.
 export function browserLocalBinding(spec) {
@@ -89,13 +89,53 @@ export function matchHostedOutcomes(plan, spec) {
 
 const wireId = /^one-shot\/([a-f0-9]{64})\/(.+)$/u;
 
-export function matchBrowserInformation(plan, spec) {
-  if (!plan?.query?.events.length || spec.subject.library !== plan.document || !isBrowserInformationEvent(spec)) return;
+export function matchBrowserInformation(plan, spec, placements) {
+  if (!plan?.query?.events.length || spec.subject.library !== plan.document) return;
+  if (plan.query.events[0].subject !== undefined) {
+    const placement = placements?.find(([, id]) => id === spec.id);
+    if (placement === undefined) return;
+    const [recipe, , subject, text, spans] = placement;
+    const event = plan.query.events[recipe];
+    const output = plan.query.outputs[recipe];
+    if (event?.subject === undefined || !output || !samePlacementPath(subject, spec.subject.path)
+      || subject[event.row] !== text[event.row] || !samePlacementOffset(subject, event.subject, event.row)
+      || !samePlacementOffset(text, output.path, event.row)
+      || (spans?.length ?? 0) !== output.fragments.filter(fragment => fragment === null).length) return;
+    const attachment = authored_event_attachment(spec.id);
+    if (attachment !== undefined && event.proof === sha256_sync(eventFingerprint({...spec, id: attachment}))) return spec.id;
+    return;
+  }
   const index = plan.query.events.findIndex(event => event.id === spec.id);
   if (index >= 0 && plan.query.events[index].proof === sha256_sync(eventFingerprint(spec))) return index;
 }
 
-export function matchBrowserLocal(plan, spec) {
+export function iteratorBrowserBinding(query, spec, placements) {
+  const placement = placements?.find(([, id]) => id === spec.id);
+  const subject = placement === undefined ? undefined : query.events[placement[0]]?.subject;
+  return subject === undefined ? undefined : browserLocalBinding({...spec, subject: {...spec.subject, path: subject}});
+}
+
+export function samePlacementPath(a, b) {
+  return a === b || a !== undefined && b !== undefined && a.length === b.length && a.every((part, i) => part === b[i]);
+}
+
+function samePlacementOffset(actual, reviewed, row) {
+  return actual.length === reviewed.length && actual.every((part, index) => index === row || part === reviewed[index]);
+}
+
+export function relocateEventPlacements(placements, steps) {
+  return placements?.flatMap(([recipe, id, oldSubject, oldText, ...lexicalSpans]) => {
+    let subject = oldSubject, text = oldText;
+    for (const step of steps) {
+      subject = step.mapPath(subject);
+      text = step.mapPath(text);
+      if (subject === undefined || text === undefined) return [];
+    }
+    return [[recipe, id, subject, text, ...lexicalSpans]];
+  });
+}
+
+export function matchBrowserLocal(plan, spec, placements) {
   if (plan === undefined || spec.kind !== "browser" || spec.subject.library !== plan.document) return undefined;
   if (plan.graph?.returns?.length) {
     const wire = wireId.exec(spec.id);
@@ -108,8 +148,11 @@ export function matchBrowserLocal(plan, spec) {
   if (Object.hasOwn(spec, "args") || Object.hasOwn(spec, "eventOutcomes")) return undefined;
   const edit = plan.graph?.edit;
   if (edit?.name === spec.key && edit.binding === browserLocalBinding(spec)) return edit;
+  const reviewed = plan.query?.events[0]?.subject !== undefined;
+  if (reviewed && matchBrowserInformation(plan, spec, placements) === undefined) return;
   const definition = plan.definitions.find(item => item.name === spec.key);
-  return definition?.bindings.includes(browserLocalBinding(spec)) ? definition : undefined;
+  const binding = reviewed ? iteratorBrowserBinding(plan.query, spec, placements) : browserLocalBinding(spec);
+  return definition?.bindings.includes(binding) ? definition : undefined;
 }
 
 // The route owns these runtime IDs. Wire IDs carry the reviewed site identity

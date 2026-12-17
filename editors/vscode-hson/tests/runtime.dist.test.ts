@@ -138,15 +138,15 @@ function expectEventEdit(marked: string, label: string, expected: string, admit 
 check("Contextual Action references use the shared Event completion and source boundaries", () => {
   expectEventEdit("<hson:event on:click |>", "local:", "<hson:event on:click {local:|}>");
   expectEventEdit("<hson:event on:click {lo|>", "local:", "<hson:event on:click {local:|}>");
-  expectEventEdit("<hson:event on:click {local:go}|", ">", "<hson:event on:click {local:go}>|", true);
+  expectEventEdit("<hson:event on:click {local:go}|", ">", "<hson:event on:click {local:go()}>|", true);
   expectEventEdit("<hson:event on:click {local:go} |>", "ok", "<hson:event on:click {local:go} ok|>");
   assert.ok(!eventEdits("<hson:event on:click {local:go} |>").edits.some(edit => edit.candidate.label === "unk"));
   expectEventEdit("<hson:event on:click {host:go} u|>", "unk", "<hson:event on:click {host:go} unk|>");
   expectEventEdit("<hson:event on:click {local:go} 'f|'>", "fail", "<hson:event on:click {local:go} 'fail'|>");
   assert.deepEqual(eventEdits("<hson:event on:pointer:down {local:go} ok :x:num=^{p|}>").edits, []);
   assert.deepEqual(eventEdits("<hson:event on:click {local:go} ok {ho|}>").edits, []);
-  expectEventEdit('<hson:event on:click {local:go} ok :ready:bool="t|" {local:next}>',
-    "true", '<hson:event on:click {local:go} ok :ready:bool="true|" {local:next}>', true);
+  expectEventEdit("<hson:event on:click {local:go()} ok :ready:bool=\"t|\" {local:next}>",
+    "true", "<hson:event on:click {local:go()} ok :ready:bool=\"true|\" {local:next}>", true);
 });
 
 check("Obsolete bare destinations keep their diagnostic without Action roles or obstructing later edits", () => {
@@ -175,8 +175,8 @@ check("Event head, qualified selector and the declaration closer have bounded ed
     "<hson:event on:pointer:down| {local:deck-move}>", true);
   expectEventEdit("<hson:event on:pointer:| {local:deck-move}>", "on:pointer:cancel",
     "<hson:event on:pointer:cancel| {local:deck-move}>", true);
-  expectEventEdit("<hson:event on:click {local:go}|", ">", "<hson:event on:click {local:go}>|", true);
-  expectEventEdit("<hson:event on:click {local:go} |", ">", "<hson:event on:click {local:go} >|", true);
+  expectEventEdit("<hson:event on:click {local:go}|", ">", "<hson:event on:click {local:go()}>|", true);
+  expectEventEdit("<hson:event on:click {local:go} |", ">", "<hson:event on:click {local:go()} >|", true);
   for (const operand of [':x:str="text <>>"', ':x:num=^{value}', ':x:data={<nested <>>}']) {
     const source = '<hson:event on:click ' + operand + ' {local:go}';
     expectEventEdit(source + '|', ">", source + '>|', true);
@@ -220,9 +220,9 @@ check("Event selectors complete one colon segment at a time", () => {
     "fonts.fontfaces.0.family", '<hson:event on:fonts:loading:done fonts :family:str=^{fonts.fontfaces.0.family}| {local:RUN}>', true);
   expectEventEdit('<hson:event on:click :x:num=^{click.cli|entX} {local:RUN}>',
     "click.clientX", '<hson:event on:click :x:num=^{click.clientX}| {local:RUN}>', true);
-  expectEventEdit('<hson:event on| {local:RUN}>', 'on="..."', '<hson:event on="|" {local:RUN}>');
+  expectEventEdit('<hson:event on| {local:RUN}>', 'on="..."', "<hson:event on=\"|\" {local:RUN()}>");
   assert.ok(labels('<hson:event on="deck:ready" | {local:RUN}>').every(name => !name.startsWith("on:") && name !== "on=\"...\""));
-  assert.deepEqual(labels('<hson:event on="deck:|ready" {local:RUN}>'), []);
+  assert.deepEqual(labels("<hson:event on=\"deck:|ready\" {local:RUN()}>"), []);
 });
 
 check("Event header observations exclude occupied tokens on both sides and distinguish valued domains", () => {
@@ -240,7 +240,7 @@ check("Event header observations exclude occupied tokens on both sides and disti
   expectEventEdit('<hson:event on:click :host:str="x" |>', 'host:', '<hson:event on:click :host:str="x" {host:|}>');
   assert.ok(!labels('<hson:event on:click :age:| :age:num="0" {local:go}>').includes(":age:num"));
   assert.ok(!labels('<hson:event on:click once| once {local:go}>').includes("once"));
-  assert.deepEqual(labels('<hson:event on:click {local:go} // cap|ture\r\n>'), []);
+  assert.deepEqual(labels("<hson:event on:click {local:go()} // cap|ture\r\n>"), []);
   expectEventEdit('<hson:event on:click lo|>', 'local:', '<hson:event on:click {local:|}>');
   expectEventEdit('<hson:event on:click :host:n|um = "1" {local:go}>', ':host:num', '<hson:event on:click :host:num| = "1" {local:go}>', true);
   expectEventEdit('<hson:event on:click :arbitrary:b| {local:go}>', ':arbitrary:bool', '<hson:event on:click :arbitrary:bool=| {local:go}>');
@@ -259,8 +259,8 @@ check("Event typed operand edits use only supported literal and reference forms"
     '<hson:event on:click :x:bool={true|} {local:go}>', true);
   expectEventEdit('<hson:event on:click :x:arr={|} {local:go}>', "[]",
     '<hson:event on:click :x:arr={[|]} {local:go}>', true);
-  expectEventEdit('<hson:event on:click :x:bool="tr|ue" {local:go}>', "true",
-    '<hson:event on:click :x:bool="true|" {local:go}>', true);
+  expectEventEdit("<hson:event on:click bool:argument_x=\"tr|ue\" {local:go(<'x' ^{argument_x}>)}>", "true",
+    "<hson:event on:click bool:argument_x=\"true|\" {local:go(<'x' ^{argument_x}>)}>", true);
   expectEventEdit('<hson:event on:click :x:num="-0|', '"',
     '<hson:event on:click :x:num="-0"|');
   expectEventEdit('<hson:event on:click :x:str="literal } braces|', '"', '<hson:event on:click :x:str="literal } braces"|');
@@ -613,11 +613,11 @@ check("Event native lookup edits filter families, paths and carriers and preserv
   expectEventEdit('<hson:event :x:data=^{input.target.va|lue} on:input {local:go}>', 'input.target.value',
     '<hson:event :x:data=^{input.target.value}| on:input {local:go}>', true);
   expectEventEdit('<hson:event on:formdata :x:str=^{formdata:ge|} {host:save}>', 'formdata:get',
-    '<hson:event on:formdata :x:str=^{formdata:get("|")} {host:save}>', true);
+    "<hson:event on:formdata str:argument_x=^{formdata:get(\"|\")} {host:save(<'x' ^{argument_x}>)}>", true);
   expectEventEdit('<hson:event on:formdata :x:arr=^{formdat|} {host:save}>', 'formdata:getAll',
-    '<hson:event on:formdata :x:arr=^{formdata:getAll("|")} {host:save}>', true);
-  expectEventEdit(String.raw`<hson:event on:formdata :x:bool="^{formdata:h|}" {host:save}>`, 'formdata:has',
-    String.raw`<hson:event on:formdata :x:bool="^{formdata:has(\"|\")}" {host:save}>`, true);
+    "<hson:event on:formdata arr:argument_x=^{formdata:getAll(\"|\")} {host:save(<'x' ^{argument_x}>)}>", true);
+  expectEventEdit(String.raw`<hson:event on:formdata bool:argument_x="^{formdata:h|}" {host:save(<'x' ^{argument_x}>)}>`, 'formdata:has',
+    String.raw`<hson:event on:formdata bool:argument_x="^{formdata:has(\"|\")}" {host:save(<'x' ^{argument_x}>)}>`, true);
   for (const marked of [
     '<hson:event on:click :x:num=^{pointer.cli|} {local:go}>',
     '<hson:event on:pointer:down :x:str=^{pointer.cli|} {local:go}>',
@@ -629,7 +629,7 @@ check("Event native lookup edits filter families, paths and carriers and preserv
 });
 
 check("Event scanner roles stay exact in partial and complete UTF-16 source", () => {
-  const source = String.raw`<hson:event on:pointer:down once :host:str="é🧪 { \" }" :x:num=^{pointer.clientX} :d:data={<flag true empty null>} :label:str="x%{from.\"key}\"?}" {host:deck-next}>`;
+  const source = String.raw`<hson:event on:pointer:down once str:argument_host="é🧪 { \" }" num:argument_x=^{pointer.clientX} data:argument_d={<flag true empty null>} str:argument_label="x%{from.\"key}\"?}" {host:deck-next(<'host' ^{argument_host} 'x' ^{argument_x} 'd' ^{argument_d} 'label' ^{argument_label}>)}>`;
   const spans = authored_event_completion_checkpoint(source)?.spans ?? [];
   assert.ok(spans.every((range, index) => range.start < range.end && (!index || spans[index - 1]!.end <= range.start)));
   const text = (role: string) => spans.filter(span => span.role === role).map(span => source.slice(span.start, span.end));
@@ -732,27 +732,27 @@ check("short Event escapes select the authored sequence at quotes, line endings 
 
 check("unattached Event tags use the authoritative Event contract", () => {
   for (const body of [
-    '<hson:event on:key:down :key:str=^{key.code} {host:save}>',
-    '<hson:event on:formdata once capture :a:str=^{formdata:get("email")} :b:arr=^{formdata:getAll("tag")} :c:bool=^{formdata:has("file")} {local:save}>',
-    '<hson:event on:click :a:str=^{partLocal} :b:data=%{incoming} {local:save}>',
-    '<hson:event on:click :note:str="\\u0061" {local:save}>',
+    "<hson:event on:key:down str:argument_key=^{key.code} {host:save(<'key' ^{argument_key}>)}>",
+    "<hson:event on:formdata once capture str:argument_a=^{formdata:get(\"email\")} arr:argument_b=^{formdata:getAll(\"tag\")} bool:argument_c=^{formdata:has(\"file\")} {local:save(<'a' ^{argument_a} 'b' ^{argument_b} 'c' ^{argument_c}>)}>",
+    "<hson:event on:click str:argument_a=^{partLocal} data:argument_b=%{incoming} {local:save(<'a' ^{argument_a} 'b' ^{argument_b}>)}>",
+    "<hson:event on:click str:argument_note=\"\\u0061\" {local:save(<'note' ^{argument_note}>)}>",
   ]) assert.deepEqual(diagnoseEvent(eventPrefix + body + '`;'), [], body);
 
   for (const [body, code, message] of [
     ['<main/>', 'HSON_DECLARATIVE_ROOT_REQUIRED', /Expected a literal <hson:event/],
     ['<hson:schema:data>', 'HSON_DECLARATIVE_DOMAIN_MISMATCH', /found <hson:schema/],
     ['<hson:ev', 'HSON_DECLARATIVE_NAME_INCOMPLETE', /Finish the hson:event/],
-    ['<hson:event on:unknown {local:save}>', 'HSON_EVENT_DECLARATION_INVALID', /Unsupported Event selector/],
+    ["<hson:event on:unknown {local:save()}>", 'HSON_EVENT_DECLARATION_INVALID', /Unsupported Event selector/],
     ['<hson:event on:click {local:}>', 'HSON_EVENT_DECLARATION_INVALID', /followed by a governed Action identifier inside/],
     ['<hson:event on:click host:save>', 'HSON_EVENT_DECLARATION_INVALID', /Bare Event Action destinations are obsolete/],
     ['<hson:event on:click {local:save} {host:save}>', 'HSON_EVENT_DECLARATION_INVALID', /Event outcome/],
-    ['<hson:event on:click document window {local:save}>', 'HSON_EVENT_DECLARATION_INVALID', /mutually exclusive/],
+    ["<hson:event on:click document window {local:save()}>", 'HSON_EVENT_DECLARATION_INVALID', /mutually exclusive/],
     ['<hson:event on:click :x:doc="oops" {local:save}>', 'HSON_EVENT_DECLARATION_INVALID', /Invalid Event argument/],
-    ['<hson:event on:click :x:num="no" {local:save}>', 'HSON_EVENT_DECLARATION_INVALID', /finite JSON number/],
+    ["<hson:event on:click num:argument_x=\"no\" {local:save(<'x' ^{argument_x}>)}>", 'HSON_EVENT_DECLARATION_INVALID', /finite JSON number/],
     ['<hson:event on:formdata :x:str=^{formdata:get(key)} {local:save}>', 'HSON_EVENT_DECLARATION_INVALID', /Invalid FormData Event operation/],
     ['<hson:event on:click {local:save} <value 1>>', 'HSON_EVENT_DECLARATION_INVALID', /outcome bodies are unsupported/],
     ['<hson:event on:click {local:save} <>>', 'HSON_EVENT_DECLARATION_INVALID', /outcome bodies are unsupported/],
-    ['<hson:event on:click {local:save}>z', 'HSON_EVENT_DECLARATION_INVALID', /exactly one authored event declaration/],
+    ["<hson:event on:click {local:save()}>z", 'HSON_EVENT_DECLARATION_INVALID', /exactly one authored event declaration/],
     ['<hson:event on:click :note:str="\\uQ" {local:save}>', 'HSON_TAGGED_TEMPLATE_REQUIRED', /invalid Hson tagged template/],
   ] as const) {
     const diagnostics = diagnoseEvent(eventPrefix + body + '`;');
@@ -1809,7 +1809,7 @@ check("unfinished interpolation retains only scanner-observed literal duplicate 
   ]) {
     const text = prefix + body;
     // Recovery does not broaden authoritative discovery, even for parseable literals.
-    assert.deepEqual(discover_hson_tagged_templates("/workspace/quad.ts", text), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
+    assert.deepEqual(discover_hson_tagged_templates("/workspace/quad.ts", text), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteContainers: [] });
     const issues = diagnose(text, "typescript", "/workspace/quad.ts");
     assert.equal(issues.length, 1, body);
     assert.equal(issues[0]?.code, "HSON_LIBRARY_QUAD_DUPLICATE", body);

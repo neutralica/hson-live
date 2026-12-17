@@ -59,11 +59,11 @@ async function restartHostedRelease(manifest, reviewed) {
 
 test("Complete Parts lower inline Events into separate one-shot hosted destinations", {timeout: 45_000}, async () => {
   assert.throws(() => Hson.part`<section hson:part
-    <button event:pick={<hson:event on:click {local:SELECT}>}/>
-    <button event:pick={<hson:event on:click {local:SELECT}>}/>
+    <button event:pick={<hson:event on:click {local:SELECT()}>}/>
+    <button event:pick={<hson:event on:click {local:SELECT()}>}/>
   />`, /duplicate inline/i);
-  assert.throws(() => Hson.part`<button event:go={<hson:event on:click {local:SELECT}>}/>`, /definition root/i);
-  assert.throws(() => Hson.part`<button hson:part event:go={<hson:event on:click :label:str=^{missing} {local:SELECT}>}/>`, /missing|binding/i);
+  assert.throws(() => Hson.part`<button event:go={<hson:event on:click {local:SELECT()}>}/>`, /definition root/i);
+  assert.throws(() => Hson.part`<button hson:part event:go={<hson:event on:click str:argument_label=^{missing} {local:SELECT(<'label' ^{argument_label}>)}>}/>`, /missing|binding/i);
   const specimen = await import(fixture);
   const directory = await mkdtemp(join(process.cwd(), ".bl08-parts-"));
   let host;

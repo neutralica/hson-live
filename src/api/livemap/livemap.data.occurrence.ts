@@ -100,10 +100,8 @@ export function bind_data_occurrences(definitions: readonly OccurrenceDefinition
     }
     fields.push({ name: definition.name, key, path: reference.path, members: definition.dataMembers, receiver, cohort });
   }
-  for (const [id, bound] of authored) if (!additions.has(id)) {
-    throw new Error(`Informational Event ${bound.source.address} requires a receiving Data declaration.`);
-  }
-  if (additions.size === 0) return installed;
+  // An occurrence may declare information with no receiving relationship yet.
+  if (additions.size === 0 && authored.size === 0) return installed;
   for (const [id, added] of additions) {
     const bound = sources.get(id)!;
     sources.set(id, { ...bound, fields: [...bound.fields, ...added] });
@@ -117,10 +115,8 @@ export function surviving_data_occurrences(plan: DataOccurrencePlan | undefined,
   const sources = new Map<string, BoundDataOccurrence>();
   for (const [id, bound] of plan.sources) {
     const fields = bound.fields.filter(field => includes(field.receiver));
-    if (fields.length) {
-      if (!includes(bound.owner)) throw new Error(`Informational Event ${bound.source.address} is required by a surviving receiver.`);
-      sources.set(id, fields.length === bound.fields.length ? bound : { ...bound, fields });
-    }
+    if (includes(bound.owner)) sources.set(id, fields.length === bound.fields.length ? bound : { ...bound, fields });
+    else if (fields.length) throw new Error(`Informational Event ${bound.source.address} is required by a surviving receiver.`);
   }
   return index(sources);
 }

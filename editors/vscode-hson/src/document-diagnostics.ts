@@ -24,7 +24,7 @@ import {
   type HostSourceRange,
 } from "../../../src/internal/embedded-hson/embedded-hson-source.js";
 import type { EventBodyCache, ReuseEventBody } from "./event-body-cache.js";
-import { diagnose_hson_tag, diagnose_hson_prefix, diagnose_recovered_part_events } from "./tag-admission.js";
+import { diagnose_hson_tag, diagnose_hson_prefix, diagnose_recovered_inline_events } from "./tag-admission.js";
 import { static_interpolation_diagnostics } from "./static-interpolation-diagnostics.js";
 import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
 import { apply_hson_diagnostic_expectations, HSON_EXPECT_ERROR_MARKER, type ExpectationRegion } from "./diagnostic-expectations.js";
@@ -197,8 +197,8 @@ function validateEmbedded(input: DocumentDiagnosticInput, ignoreDiagnostics: boo
       if (source.authoringKind !== "event" || reuseEvent === undefined) {
         const ordinary = diagnose_hson_tag(source);
         diagnostics.push(...ordinary);
-        if (source.authoringKind === "part" && ordinary.length > 0) {
-          diagnostics.push(...diagnose_recovered_part_events(source).filter(issue => !ordinary.some(known =>
+        if ((source.authoringKind === "part" || source.authoringKind === "document") && ordinary.length > 0) {
+          diagnostics.push(...diagnose_recovered_inline_events(source).filter(issue => !ordinary.some(known =>
             known.code === issue.code && known.range.start === issue.range.start && known.range.end === issue.range.end)));
         }
         continue;
@@ -209,7 +209,7 @@ function validateEmbedded(input: DocumentDiagnosticInput, ignoreDiagnostics: boo
       diagnostics.push(...relative.map(spec => move_diagnostic(spec, start)));
     }
     for (const source of discovery.interpolated.filter(withIntent)) diagnostics.push(...diagnose_hson_prefix(source));
-    for (const source of discovery.incompleteParts) diagnostics.push(...diagnose_recovered_part_events(source));
+    for (const source of discovery.incompleteContainers) diagnostics.push(...diagnose_recovered_inline_events(source));
     for (const source of discovery.incompleteEvents.filter(withIntent)) {
       // An unfinished body can change meaning. A JavaScript hole already violates the tag contract.
       if ("substitutionRanges" in source && source.substitutionRanges.length > 0) diagnostics.push(...diagnose_hson_prefix(source));

@@ -426,9 +426,9 @@ check("existing Schema fixtures use the same evidence and transformation without
 check("Part reference editor errors do not change compiler Project or CLI exit policy", () => {
   const directory = prepare("part-reference-policy");
   const consumer = join(directory, "part-references.ts");
-  const localEvent = '"<hson:event on:click {local:run}>"';
-  const hostEvent = '"<hson:event on:click {host:run}>"';
-  const optionalEvent = '"<hson:event on:click :selection:str=%{label} {local:go}>"';
+  const localEvent = "\"<hson:event on:click {local:run()}>\"";
+  const hostEvent = "\"<hson:event on:click {host:run()}>\"";
+  const optionalEvent = "\"<hson:event on:click str:argument_selection=%{label} {local:go(<'selection' ^{argument_selection}>)}>\"";
   const definitions = '{ components: { parts: { button: { document: "<button hson:part event:run/>", events: { run: ' + hostEvent
     + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } }';
   const source = 'import { Hson, hsonLiveMap } from "hson-live";\n'
@@ -503,8 +503,8 @@ check("packaged compiler evaluates event-bearing Parts as graph-only Schema cand
     'const Page = Hson.schema`<hson:schema:document any>`;',
     'hsonLiveMap.create({',
     '  bits: { parts: {',
-    '    typed: { document: Hson.document`<button hson:part data:args=%{args} event:go/>`, events: { go: "<hson:event on:pointer:down :selection:data=^{args} :x:num=^{pointer.clientX} {local:deck-go}>" } },',
-    '    scalar: { document: Hson.document`<button hson:part event:go/>`, events: { go: "<hson:event on:key:up :selection:data=%{text} :key:str=^{key.key} :ctrl:data=^{key.ctrlKey} {local:deck-go}>" } },',
+    "    typed: { document: Hson.document`<button hson:part data:args=%{args} event:go/>`, events: { go: \"<hson:event on:pointer:down data:argument_selection=^{args} num:argument_x=^{pointer.clientX} {local:deck-go(<'selection' ^{argument_selection} 'x' ^{argument_x}>)}>\" } },",
+    "    scalar: { document: Hson.document`<button hson:part event:go/>`, events: { go: \"<hson:event on:key:up data:argument_selection=%{text} str:argument_key=^{key.key} data:argument_ctrl=^{key.ctrlKey} {local:deck-go(<'selection' ^{argument_selection} 'key' ^{argument_key} 'ctrl' ^{argument_ctrl}>)}>\" } },",
     '  } },',
     '  page: { document: Hson.document`<html <head/> <body <hson-part lib="bits" at="typed" :args:data="<>"/> <hson-part lib="bits" at="scalar" :text:str="hi"/>/>/>`, schema: Page },',
     '});',
@@ -512,10 +512,10 @@ check("packaged compiler evaluates event-bearing Parts as graph-only Schema cand
   writeFileSync(consumer, source);
   succeed(generate(directory));
   succeed(stock_check(join(directory, ".hson/compiler-input/tsconfig.json/tsconfig.json")));
-  const events = ', events: { go: "<hson:event on:pointer:down :selection:data=^{args} :x:num=^{pointer.clientX} {local:deck-go}>" }';
+  const events = ", events: { go: \"<hson:event on:pointer:down data:argument_selection=^{args} num:argument_x=^{pointer.clientX} {local:deck-go(<'selection' ^{argument_selection} 'x' ^{argument_x}>)}>\" }";
   // None of these inventories proves a composed Schema candidate. Part
   // reference and unused-binding diagnostics belong to the editor projection.
-  for (const replacement of ["", ", events: {}", ', events: { go: "<hson:event on:click :selection:data=^{missing} {local:deck-go}>", other: unresolved }', ", events: opaque"]) {
+  for (const replacement of ["", ", events: {}", ", events: { go: \"<hson:event on:click data:argument_selection=^{missing} {local:deck-go(<'selection' ^{argument_selection}>)}>\", other: unresolved }", ", events: opaque"]) {
     writeFileSync(consumer, 'declare const opaque: Record<string, string>, unresolved: string;\n' + source.replace(events, replacement));
     const result = generate(directory);
     succeed(result);

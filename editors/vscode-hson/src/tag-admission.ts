@@ -81,12 +81,12 @@ export function diagnose_hson_tag(source: HsonTaggedTemplateSource): readonly Do
   }
 }
 
-export function diagnose_recovered_part_events(source: HsonTaggedTemplateSource): readonly DocumentDiagnosticSpec[] {
+export function diagnose_recovered_inline_events(source: HsonTaggedTemplateSource): readonly DocumentDiagnosticSpec[] {
   const literal = hson_tagged_literal(source);
   const results: DocumentDiagnosticSpec[] = [];
   for (const {start, end, complete} of inline_part_event_regions(literal.raw)) {
     const raw = literal.raw.slice(start, end);
-    try { parse_authored_event(raw, "Hson.part inline Event"); }
+    try { parse_authored_event(raw, `Hson.${source.authoringKind} inline Event`); }
     catch (cause) {
       const details = read_transform_error_details(cause);
       const valueEnd = details?.related?.find(item => item.role === "value-end")?.source.index;

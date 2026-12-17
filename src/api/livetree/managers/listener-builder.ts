@@ -61,8 +61,8 @@ export type ObserveListenerRetirement = (onRetire: () => void) => Readonly<{
   canDeliver: () => boolean;
   finish: () => boolean;
 }> | undefined;
-type InvokeCaptured<T> = (capture: T, event: Event | undefined, observeRetirement: ObserveListenerRetirement) => void;
-export type DispatchCapturedEvent = <T>(capture: T, invoke: InvokeCaptured<T>) => void;
+type InvokeCaptured<T> = (capture: T, event: Event | undefined, observeRetirement: ObserveListenerRetirement, access: EventOccurrenceAccess) => void;
+export type DispatchCapturedEvent = <T>(capture: T, invoke: InvokeCaptured<T>, suffix?: true) => void;
 type ListenerInvocation = (event: Event, consumeOnce: () => void, observeRetirement: ObserveListenerRetirement,
   dispatchCaptured: DispatchCapturedEvent, access: EventOccurrenceAccess) => void;
 
@@ -303,7 +303,7 @@ function addWithOff(
   };
   // Scheduled work owns the immutable capture and a registration callback.
   // Neither comes from a closure that can see the Event.
-  const invokeDeferred = <T>({ capture, invoke }: Readonly<{ capture: T; invoke: InvokeCaptured<T> }>) => {
+  const invokeDeferred = <T>({ capture, invoke, suffix }: Readonly<{ capture: T; invoke: InvokeCaptured<T>; suffix?: true }>) => {
     dispatches++;
     try {
       const reserved = ordered?.once === "prefix";
@@ -311,8 +311,15 @@ function addWithOff(
         || !reserved && nativeRelease.detached || isCurrent?.() === false
         || canInvokeDeferred?.() === false || canInvoke?.() === false || nativeRelease.retired) return;
       dispatching = once;
-      consumeOnce();
-      invoke(capture, undefined, observeRetirement);
+      if (!suffix) consumeOnce();
+      let ownsSelection = reserved;
+      const current = () => !aborted() && (!consumed || ownsSelection) && !nativeRelease.retired && !removing
+        && isCurrent?.() !== false && canInvokeDeferred?.() !== false && canInvoke?.() !== false;
+      invoke(capture, undefined, observeRetirement, { current, consume() {
+        if (!current()) return;
+        ownsSelection = true;
+        consumeOnce();
+      } });
     } catch (cause) { report_livetree_runtime_failure("Deferred Event dispatch failed.", cause); }
     finally {
       try { finishDispatch(false); }
@@ -342,15 +349,15 @@ function addWithOff(
       const occurrence = arrived ?? timing?.begin();
       const dispatchCaptured: DispatchCapturedEvent | undefined = timing !== undefined && occurrence === undefined
         ? undefined
-        : (capture, invoke) => {
+        : (capture, invoke, suffix) => {
           if (ordered === undefined ? nativeRelease.retired : !current()) return;
           if (timing !== undefined && occurrence !== undefined) {
             if (removing || nativeRelease.detached || isCurrent?.() === false || canInvoke?.() === false
               || nativeRelease.retired || ordered !== undefined && !current()) return;
-            if (!timing.select(occurrence, { capture, invoke }, invokeDeferred)) return;
+            if (!timing.select(occurrence, { capture, invoke, suffix }, invokeDeferred)) return;
           }
-          if (ordered === undefined || ordered.once === "selected") consumeOnce();
-          invoke(capture, ordered?.timing === undefined ? event : undefined, observeRetirement);
+          if (!suffix && (ordered === undefined || ordered.once === "selected")) consumeOnce();
+          invoke(capture, suffix || ordered?.timing === undefined ? event : undefined, observeRetirement, { current, consume: reserve });
         };
       handler(event, consumeOnce, observeRetirement, dispatchCaptured, { current, consume: reserve });
     } finally { finishDispatch(installing); }

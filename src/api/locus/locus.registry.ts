@@ -47,6 +47,8 @@ import { register_locus_retirement_internal } from "./locus.retirement.internal.
 function authorizes_delivery_capture(current: LocusEffectiveProjection, captured: LocusEffectiveProjection): boolean {
   if (current === captured) return true;
   return (captured.standingExecution === undefined || captured.standingExecution === current.standingExecution)
+    && (!captured.eventContinuity || current.eventContinuity === true)
+    && (captured.eventInformation === false || current.eventInformation !== false || captured.informationLibraries === undefined)
     && (captured.informationLibraries === undefined || current.informationLibraries !== undefined
       && captured.informationLibraries.every(name => current.informationLibraries?.includes(name)))
     && captured.libraries.every(entry => current.libraries.some(candidate =>

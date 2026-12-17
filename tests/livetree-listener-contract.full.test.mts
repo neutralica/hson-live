@@ -598,9 +598,9 @@ await check("local outcomes follow individual settlements and isolate diagnostic
       throw new Error("secondary error");
     });
     tree.actions.define("failed", () => { calls.push("failure"); });
-    const source = Hson.event`<hson:event on:click {local:begin}
-      fail {local:failed}
-      ok :note:str="success" {local:succeed}>`;
+    const source = Hson.event`<hson:event on:click {local:begin()}
+      fail {local:failed()}
+      ok {local:succeed(<'note' "success">)}>`;
     const sub = tree.listen.event(source);
     element.dispatch("click", new Event("click"));
     assert.equal(held.length, 2);
@@ -616,8 +616,8 @@ await check("local outcomes follow individual settlements and isolate diagnostic
     assert.match(diagnostics[1]!.message, /ok Action.*succeed/);
     sub.off();
 
-    assert.throws(() => tree.listen.event('<hson:event on:click {local:begin} ok {local:unregistered}>'), /Unknown local action/);
-    const extract = tree.listen.event('<hson:event on:input :x:str=^{input.target.value} {local:begin} fail {local:failed}>');
+    assert.throws(() => tree.listen.event("<hson:event on:click {local:begin()} ok {local:unregistered()}>"), /Unknown local action/);
+    const extract = tree.listen.event("<hson:event on:input str:argument_x=^{input.target.value} {local:begin(<'x' ^{argument_x}>)} fail {local:failed()}>");
     element.dispatch("input", new Event("input"));
     await nextTurn();
     assert.match(diagnostics.at(-1)!.message, /could not extract/);
@@ -659,9 +659,9 @@ await check("contextual Event outcomes distinguish waiting from synchronous sett
       assert.equal(context.event, undefined);
       seen.push(args?.materialize());
     });
-    const sub = tree.listen.event(Hson.event`<hson:event on:pointer:down :value:num=^{pointer.clientX} {local:begin}
-      pend :id:num=^{args.value} :state:str=^{settlement.status} {local:capture}
-      ok :id:num=^{args.value} :text:str=^{result.message} :missing:data=^{result.missing?} {local:capture}>`);
+    const sub = tree.listen.event(Hson.event`<hson:event on:pointer:down num:argument_value=^{pointer.clientX} {local:begin(<'value' ^{argument_value}>)}
+      pend {local:capture(<'id' ^{args.0.value} 'state' ^{settlement.status}>)}
+      ok {local:capture(<'id' ^{args.0.value} 'text' ^{result.message} 'missing' ^{result.missing?}>)}>`);
     fire(1);
     assert.deepEqual(seen, [{ id: 2, state: "pend" }, { id: 1, state: "pend" }]);
     await turn();
@@ -682,13 +682,13 @@ await check("contextual Event outcomes distinguish waiting from synchronous sett
 });
 
 await check("an outcome result is scoped to success and raw settlement details are unavailable", () => {
-  assert.throws(() => Hson.event`<hson:event on:click {local:A} fail :x:str=^{result.secret} {local:B}>`,
+  assert.throws(() => Hson.event`<hson:event on:click {local:A()} fail {local:B(<'x' ^{result.secret}>)}>`,
     /result binding is available only in an ok outcome/);
-  assert.throws(() => Hson.event`<hson:event on:click {local:A} fail :x:str=^{settlement.error} {local:B}>`,
+  assert.throws(() => Hson.event`<hson:event on:click {local:A()} fail {local:B(<'x' ^{settlement.error}>)}>`,
     /settlement binding exposes only status/);
-  assert.throws(() => Hson.event`<hson:event on:click {local:A} ok :x:str="prefix ^{result.message}" {local:B}>`,
-    /contextual outcome reference requires a whole value position/);
-  assert.throws(() => Hson.event`<hson:event on:click {local:A} unk {local:B}>`,
+  assert.throws(() => Hson.event`<hson:event on:click {local:A()} ok :x:str="prefix ^{result.message}" {local:B()}>`,
+    /Write outcome arguments inside its executable application/);
+  assert.throws(() => Hson.event`<hson:event on:click {local:A()} unk {local:B()}>`,
     /unk Event outcome requires a hosted primary Action/);
 });
 
@@ -702,7 +702,7 @@ await check("a primary Action can revoke its attachment before pending delivery"
   });
   tree.actions.define("observe", () => { deliveries++; });
   const parsed = parse_livetree_authored_event(
-    "<hson:event on:click {local:begin} pend {local:observe} ok {local:observe}>");
+    "<hson:event on:click {local:begin()} pend {local:observe()} ok {local:observe()}>");
   const { actionOwner, handler } = parsed.bind(tree);
   const sub = install_livetree_listener(tree, parsed.listener, handler, { actionOwner, canInvoke: () => allowed });
   try {
@@ -720,7 +720,7 @@ await check("consumed once allows its settlement while off and disposal invalida
   let calls = 0;
   tree.actions.define("begin", () => new Promise<void>(resolve => pending.push(resolve)));
   tree.actions.define("succeed", () => { calls++; });
-  const source = '<hson:event on:click once {local:begin} ok {local:succeed}>';
+  const source = "<hson:event on:click once {local:begin()} ok {local:succeed()}>";
   const fire = () => element.dispatch("click", new Event("click"));
   try {
     tree.listen.event(source);
@@ -752,8 +752,8 @@ await check("authored click binds exact Data, native options and the receiving s
   const [subject, sibling] = subjects;
   const [element, otherElement] = elements;
   const calls: Array<{ context: LiveTreeActionContext; input: HsonDataValue | undefined }> = [];
-  const source = `<hson:event once stopProp on:click :offset:num="-0" :note:data={null} {local:record}>`;
-  const repeat = `<hson:event on:click :note:data={null} {local:record}>`;
+  const source = `<hson:event once stopProp on:click num:argument_offset="-0" data:argument_note={null} {local:record(<'offset' ^{argument_offset} 'note' ^{argument_note}>)}>`;
+  const repeat = `<hson:event on:click data:argument_note={null} {local:record(<'note' ^{argument_note}>)}>`;
   function record(context: LiveTreeActionContext, input: HsonDataValue | undefined) {
     assert.equal(arguments.length, 2);
     calls.push({ context, input });
@@ -832,7 +832,7 @@ await check("attached and detached aliases resolve through current graph ownersh
 
 await check("invalid standalone declarations and missing actions fail before native attachment", () => {
   const { tree, element } = fixture();
-  const valid = "<hson:event on:click :open:data={true} {local:run}>";
+  const valid = "<hson:event on:click data:argument_open={true} {local:run(<'open' ^{argument_open}>)}>";
   const schema = Hson.schema`<hson:schema:data <object <'open' <boolean>>>>`;
   try {
     let calls = 0;
@@ -846,11 +846,11 @@ await check("invalid standalone declarations and missing actions fail before nat
       [valid.slice(0, -1), /Expected > to close/],
       [valid.replace(/>$/, " <value 1>>"), /outcome bodies are unsupported/],
       [valid.replace(/>$/, " <>>"), /outcome bodies are unsupported/],
-      [valid.replace(" :open:data={true}", ""), /Local action requires arguments/],
-      [valid.replace(":open:data=", "open:data:name="), /Invalid Event argument/],
+      ['<hson:event on:click {local:run()}>', /Local action requires arguments/],
+      [valid.replace("data:argument_open=", "open:data:name="), /Invalid Event argument/],
       [valid.replace("local:run", "host:run"), /cannot dispatch host: actions/],
-      [valid.replace("{local:run}", "local:run"), /Bare Event Action destinations are obsolete/],
-      [valid.replace("{local:run}", "{local:run} {local:other}"), /Event outcome member/],
+      ['<hson:event on:click local:run>', /explicit.*Event application/],
+      ['<hson:event on:click {local:run()} {local:other()}>', /one primary executable application/],
       [valid.replace("on:click", "on:pointerdown"), /Unsupported Event selector.*on:pointer:down/],
       [valid.replace("on:click", "on:click unknownOption"), /Unsupported authored event header item/],
       [valid.replace("{true}", "^{value}"), /cannot resolve Part references/],
@@ -872,8 +872,8 @@ await check("invalid standalone declarations and missing actions fail before nat
 
 await check("standalone optional action arguments distinguish omission from a null field before native attachment", () => {
   const { tree, element } = fixture();
-  const optional = "<hson:event on:click {local:optional}>";
-  const nullInput = optional.replace("{local:optional}", ":value:data={null} {local:optional}");
+  const optional = "<hson:event on:click {local:optional()}>";
+  const nullInput = optional.replace("optional()", "optional(<'value' null>)");
   const numbers = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
   const nulls = Hson.schema`<hson:schema:data <object <'value' <null>>>>`;
   const seen: unknown[] = [];
@@ -888,7 +888,7 @@ await check("standalone optional action arguments distinguish omission from a nu
     assert.equal(element.registrations.length, 0);
     const absent = tree.listen.event(optional);
     const present = tree.listen.event(nullInput.replace("local:optional", "local:nullable"));
-    const number = tree.listen.event(nullInput.replace("{null}", "{-0}"));
+    const number = tree.listen.event(nullInput.replace(" null>", " -0>"));
     element.dispatch("click", new Event("click"));
     assert.deepEqual(seen, [undefined, null, -0]);
     for (const sub of [absent, present, number]) sub.off();
@@ -899,7 +899,7 @@ await check("standalone optional action arguments distinguish omission from a nu
 await check("a selection validates every action before adding any native listeners", () => {
   const first = fixture(), second = fixture();
   const selection = new TreeSelector([first.tree, second.tree]);
-  const source = "<hson:event on:click :note:data={null} {local:record}>";
+  const source = "<hson:event on:click data:argument_note={null} {local:record(<'note' ^{argument_note}>)}>";
   let calls = 0;
   try {
     first.tree.actions.define("record", () => { calls++; });
@@ -922,7 +922,7 @@ await check("partial authored selection failure releases subject and action owne
   const { tree, selection, subjects, elements, listenerCounts } = selectionFixture();
   const [, second] = elements;
   const ownerCount = () => lifecycle_resource_counts_for_subject(retained_subject(tree), runtime_for_tree(tree)).listener;
-  const declaration = "<hson:event on:click stopProp :value:data={null} {local:run}>";
+  const declaration = "<hson:event on:click stopProp data:argument_value={null} {local:run(<'value' ^{argument_value}>)}>";
   const failure = new Error("native attachment failed after adding the listener");
   const add = second.addEventListener;
   let calls = 0;
@@ -958,7 +958,7 @@ await check("authored off retries native removal through the subscription or eit
     let calls = 0, attempts = 0;
     try {
       tree.actions.define("run", () => { calls++; });
-      const sub = subject.listen.event("<hson:event on:click stopProp :value:data={null} {local:run}>");
+      const sub = subject.listen.event("<hson:event on:click stopProp data:argument_value={null} {local:run(<'value' ^{argument_value}>)}>");
       element.removeEventListener = () => { attempts++; throw failure; };
       assert.throws(() => sub.off(), cause => cause === failure);
       assert.equal(ownerCount(), 1);
@@ -985,7 +985,7 @@ await check("authored off retries native removal through the subscription or eit
 await check("failed authored selection rollback retains cleanup and retries before adding wrappers", () => {
   const { tree, selection, elements: [first, second], listenerCounts } = selectionFixture();
   const ownerCount = () => lifecycle_resource_counts_for_subject(retained_subject(tree), runtime_for_tree(tree)).listener;
-  const declaration = "<hson:event on:click stopProp :value:data={null} {local:run}>";
+  const declaration = "<hson:event on:click stopProp data:argument_value={null} {local:run(<'value' ^{argument_value}>)}>";
   const add = second.addEventListener;
   const remove = first.removeEventListener;
   const installFailure = new Error("native add failed after taking effect");
@@ -1029,7 +1029,7 @@ await check("failed authored selection rollback retains cleanup and retries befo
 await check("reentrant native add cannot publish stale authored once ownership", () => {
   const { tree, element } = fixture();
   const ownerCount = () => lifecycle_resource_counts_for_subject(retained_subject(tree), runtime_for_tree(tree)).listener;
-  const declaration = "<hson:event on:click once stopProp :value:data={null} {local:run}>";
+  const declaration = "<hson:event on:click once stopProp data:argument_value={null} {local:run(<'value' ^{argument_value}>)}>";
   const add = element.addEventListener;
   let calls = 0;
   try {
@@ -1072,7 +1072,7 @@ await check("authored listeners use ordinary missing targets and report both fai
   const tree = create_staged_livetree_in_runtime({ $_tag: "button", $_content: [] }, runtime);
   const before = tree.node;
   const element = new TestElement(new TestDocument(new TestTarget()));
-  const source = (name: string) => `<hson:event on:click :value:data={null} {local:${name}}>`;
+  const source = (name: string) => `<hson:event on:click {local:${name}()}>`;
   const reports: unknown[] = [];
   const original = Object.getOwnPropertyDescriptor(globalThis, "reportError");
   Object.defineProperty(globalThis, "reportError", { configurable: true, value: (error: unknown) => reports.push(error) });

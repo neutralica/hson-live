@@ -2,7 +2,7 @@ import { qualifyExecutableSignature, type ExecutableSignature } from "../../inte
 import { admit_data_input, type HsonDataValue } from "../data/hson-data.js";
 import { is_hson_identifier } from "../../core/hson-name.js";
 import { is_locus_document_action_name } from "../locus/locus.document-actions.js";
-import { action_args_error, capture_action_args, type ActionArgsInput } from "../../internal/action-args.js";
+import { action_args_error, action_event_arguments, capture_action_args, capture_action_signature, type ActionArgsInput } from "../../internal/action-args.js";
 import { locus_application_port, type LocusApplicationBinding, type LocusApplicationPort,
   type PreparedLocusAction } from "../../internal/application-actions.js";
 import { select_delivery_document, type DeliveryDocument, type HostedDocumentLocus,
@@ -42,17 +42,20 @@ function capture_actions(entries: LiveHostActionCatalog | undefined, context: Li
     }
     const label = `Application Action ${JSON.stringify(name)}`;
     const contract = capture_action_args(args === undefined ? undefined : { args }, label, "Application Action");
+    const signature = capture_action_signature(entry.signature);
     function validate(payload: HsonDataValue | undefined): void {
       const error = action_args_error(contract, payload, label);
       if (error !== undefined) throw new TypeError(error);
     }
     if (authority === undefined) {
       catalog.set(name, { kind: "host", run(payload) {
+        payload = action_event_arguments(payload, signature, signature !== undefined);
         validate(payload);
         return Reflect.apply(handler, undefined, [context, payload]);
       } });
     } else {
       catalog.set(name, { kind: "locus", prepare(payload) {
+        payload = action_event_arguments(payload, signature);
         validate(payload);
         // The captured handler and policy share the one exact, qualified argument value.
         return {

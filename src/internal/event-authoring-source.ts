@@ -53,6 +53,8 @@ export type EventAuthoringObservation = Readonly<{
   arguments: readonly Header[];
   locals: readonly Header[];
   timing: readonly Header[];
+  applicationEnd?: number;
+  outcomes: readonly AuthoredEventOutcomeName[];
   conditions: readonly Header[];
   family?: NativeEventFamily;
   primaryActionDomain?: "host" | "local";
@@ -74,6 +76,7 @@ export class EventAuthoringObserver {
   private headRange: EventRange | undefined;
   private headHasOpener = false;
   private readonly actions: Array<EventRange & { closed: boolean; localOnly: boolean }> = [];
+  private applicationEnd: number | undefined;
   private primaryActionDomain: EventAuthoringObservation["primaryActionDomain"];
   private inOutcome = false;
   private outcomePhase: AuthoredEventOutcomeName | undefined;
@@ -169,6 +172,15 @@ export class EventAuthoringObserver {
     this.role("outcomeName", start, end);
   }
 
+  public completedApplication(end: number, outcome: boolean): void {
+    if (!outcome) this.applicationEnd = end;
+  }
+
+  public endOutcome(): void {
+    this.inOutcome = false;
+    this.outcomePhase = undefined;
+  }
+
   public outcomeGap(start: number, end: number): void {
     this.outcomeGaps.push({ start, end });
   }
@@ -223,13 +235,13 @@ export class EventAuthoringObserver {
       const action = this.actions.find(range => range.start <= cursor && cursor <= range.end);
       const member = this.outcomeNames.find(name => name.start <= cursor && cursor <= name.end);
       const memberGap = this.outcomeGaps.find(gap => gap.start <= cursor && cursor <= gap.end);
-      if (member !== undefined || memberGap !== undefined) {
+      if (member !== undefined || memberGap !== undefined && slot === undefined) {
         slot = { kind: "outcome", range: member ?? { start: cursor, end: cursor },
           names: this.outcomeNames.flatMap(other => other !== member && other.name !== undefined ? [other.name] : []),
           missingClose: memberGap !== undefined && cursor === this.missingCloseAt };
       }
       if (action !== undefined) slot = { kind: "action", range: action, closed: action.closed, localOnly: action.localOnly };
-      if (cursor === this.missingCloseAt && this.actions.length === 0) {
+      if (cursor === this.missingCloseAt) {
         if (slot?.kind === "header") slot = { ...slot, missingClose: true };
         else if (slot === undefined) slot = { kind: "header", range: { start: cursor, end: cursor }, missingClose: true };
       }
@@ -247,6 +259,7 @@ export class EventAuthoringObserver {
     const conditions = this.headers.filter(header => !header.outcome && header.raw === "when");
     const timing = this.headers.filter(header => !header.outcome && header.valued && (header.raw === "debounce" || header.raw === "throttle"));
     return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, locals: this.headers.filter(header => header.local), timing, conditions, family, slot,
+      applicationEnd: this.applicationEnd, outcomes: this.outcomeNames.flatMap(({ name }) => name === undefined ? [] : [name]),
       ...(this.primaryActionDomain !== undefined ? { primaryActionDomain: this.primaryActionDomain } : {}),
       dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }

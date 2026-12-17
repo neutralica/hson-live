@@ -1,9 +1,10 @@
+import { authored_event_occurrence_id } from "./authored-event-occurrence.js";
 import { admit_data_input, hson_data_from_value, hson_data_value } from "../api/data/hson-data.js";
 import { descriptor_to_value, interaction_descriptor } from "../api/interactions/interactions.descriptor.js";
 import { is_ordered_projected_object, type OrderedProjectedObject } from "../core/ordered-projected-value.js";
 import { is_part_parameter_name } from "./part-placeholder.js";
-import { authored_event_args, fail_event_reference, parse_authored_event, parse_named_document_event,
-  standalone_event_reference_issue, type AuthoredEvent, type AuthoredEventArguments, type InformationalDocumentEvent } from "./authored-events.js";
+import { authored_event_args, fail_event_reference, parse_named_document_event,
+  standalone_event_reference_issue, type AuthoredEventArguments, type InformationalDocumentEvent, type AuthoredEvent } from "./authored-events.js";
 import { prepare_event_outcomes } from "./authored-event-outcomes.js";
 import { encode_event_outcomes } from "./event-outcome-plan.js";
 import { encode_event_argument_plan } from "./event-argument-plan.js";
@@ -13,7 +14,9 @@ import { DOCUMENT_OCCURRENCE_KEY, record_informational_document_event, type Docu
 /** Standalone declarations share the Part parser but have no Part lexical scope. */
 export function authored_interaction_descriptor(source: string, subject: InteractionSubject, id: string) {
   const operation = "Document listen.event";
-  return lower_document_event(parse_authored_event(source, operation), subject, id, operation).descriptor;
+  const event = parse_named_document_event(source, operation);
+  const occurrence = event.kind === "informational" ? authored_event_occurrence_id(id, subject.library, "document-listen") : id;
+  return lower_document_event(event, subject, occurrence, operation).descriptor;
 }
 
 function lower_document_event(event: AuthoredEvent | InformationalDocumentEvent, subject: InteractionSubject, id: string, operation: string) {
@@ -35,7 +38,7 @@ function lower_document_event(event: AuthoredEvent | InformationalDocumentEvent,
   return { descriptor, prepared };
 }
 
-function informational_fields(event: InformationalDocumentEvent, prepared: AuthoredEventArguments): readonly DocumentOccurrenceField[] {
+function informational_fields(event: Pick<AuthoredEvent, "args">, prepared: AuthoredEventArguments): readonly DocumentOccurrenceField[] {
   return event.args.map(field => {
     if (field.operand.kind !== "binding" && field.operand.kind !== "projection") return field;
     const plan = prepared.eventArgs?.find(row => row[0] === field.name);
@@ -52,20 +55,20 @@ function informational_fields(event: InformationalDocumentEvent, prepared: Autho
 }
 
 /** Construction input is lowered once into the sole canonical interaction root. */
-export function document_event_contributions(library: string, input: unknown, allowInformational = false): readonly OrderedProjectedObject[] {
+export function document_event_contributions(library: string, input: unknown, _allowInformational = false, attached?: ReadonlySet<string>): readonly OrderedProjectedObject[] {
   const value = hson_data_value(admit_data_input(input));
   if (!is_ordered_projected_object(value)) throw new TypeError("Document events requires a record of authored declaration strings.");
-  return Object.freeze(value.entries.map(([name, source]) => {
+  return Object.freeze(value.entries.filter(([name]) => !attached?.has(name)).map(([name, source]) => {
     if (!is_part_parameter_name(name) || typeof source !== "string") {
       throw new TypeError("Document events requires identifier keys and authored declaration strings.");
     }
     const address = `${library}/${name}`;
     const id = `document-event/${address}`;
     const operation = "Document Event declaration";
-    const event = allowInformational ? parse_named_document_event(source, operation) : parse_authored_event(source, operation);
+    const event = parse_named_document_event(source, operation);
     const lowered = lower_document_event(event, { library, kind: "document" }, id, operation);
     const descriptor = descriptor_to_value(lowered.descriptor);
-    if (event.kind === "informational") {
+    if (event.args.length !== 0 && (event.kind === "informational" || event.steps.some(({ step }) => step[0] === "@apply"))) {
       record_informational_document_event({ address, id, fields: informational_fields(event, lowered.prepared), descriptor });
     }
     return descriptor;

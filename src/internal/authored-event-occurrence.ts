@@ -10,7 +10,10 @@ function sign(id: string, library: string, attachment: string): string {
 
 /** Registration evidence is scoped to this process and its authored composition. */
 export function authored_event_occurrence_id(id: string, library: string, name: string): string {
-  const attachment = sha256_sync(name).slice(0, 32);
+  return sign_authored_event_occurrence(id, library, sha256_sync(name).slice(0, 32));
+}
+
+export function sign_authored_event_occurrence(id: string, library: string, attachment: string): string {
   return id + "/part/" + attachment + "/" + sign(id, library, attachment);
 }
 

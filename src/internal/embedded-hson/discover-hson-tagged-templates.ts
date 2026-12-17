@@ -90,7 +90,7 @@ export function selected_hson_value_declaration(typescript: typeof ts, checker: 
 }
 
 type OfficialHsonPackageBinding = "Hson" | "HsonDataValue" | "HsonData" | "HsonDocument" | "HsonAuthored"
-  | "HsonFromSchema" | "JsonFromSchema" | "LiveHostActionDefinition";
+  | "HsonFromSchema" | "JsonFromSchema" | "LiveHostActionDefinition" | "LiveHostGovernedActionDefinition";
 
 /** Require the lexical import binding, rather than a matching symbol name or filename. */
 export function is_official_hson_package_binding(
@@ -111,7 +111,7 @@ export function is_official_hson_package_binding(
   const imported = clause.parent;
   const officialImport = typescript.isImportDeclaration(imported)
     && typescript.isStringLiteral(imported.moduleSpecifier)
-    && (expected === "LiveHostActionDefinition"
+    && (expected === "LiveHostActionDefinition" || expected === "LiveHostGovernedActionDefinition"
       ? ["hson-live", "hson-live/livehost"].includes(imported.moduleSpecifier.text)
       : supportedPackageSpecifiers.has(imported.moduleSpecifier.text))
     && (declaration.propertyName?.text ?? declaration.name.text) === expected
@@ -157,7 +157,7 @@ export function hson_package_declaration_path(fileName: string): string | undefi
 
 function official_declaration_origin(fileName: string, expected: OfficialHsonPackageBinding): boolean {
   const path = hson_package_declaration_path(fileName);
-  if (expected === "LiveHostActionDefinition") return path === "src/types/livehost.types.ts" || path === "dist/types/livehost.types.d.ts";
+  if (expected === "LiveHostActionDefinition" || expected === "LiveHostGovernedActionDefinition") return path === "src/types/livehost.types.ts" || path === "dist/types/livehost.types.d.ts";
   return path !== undefined && (expected === "Hson"
     ? ["src/index.ts", "src/hson-authoring.ts", "dist/index.d.ts", "dist/hson-authoring.d.ts"].includes(path)
     : ["src/index.ts", "src/hson-authoring.ts", "src/api/transform/transform.types.ts", "src/api/data/hson-data.ts",
@@ -210,7 +210,7 @@ export type HsonTaggedTemplateDiscoveryResult = Readonly<{
   incompleteEvents: readonly (HsonTaggedTemplateSource | InterpolatedEmbeddedHsonTemplate)[];
   incompleteSchemas: readonly HsonTaggedTemplateSource[];
   incompleteQueries: readonly HsonTaggedTemplateSource[];
-  incompleteParts: readonly HsonTaggedTemplateSource[];
+  incompleteContainers: readonly HsonTaggedTemplateSource[];
 }>;
 
 export function create_hson_source_program(
@@ -883,7 +883,7 @@ export function discover_hson_tagged_templates(
     incompleteEvents: Object.freeze([]),
     incompleteSchemas: Object.freeze([]),
     incompleteQueries: Object.freeze([]),
-    incompleteParts: Object.freeze([]),
+    incompleteContainers: Object.freeze([]),
   });
   if (typeof fileName !== "string"
     || typeof hostText !== "string"
@@ -905,7 +905,7 @@ export function discover_hson_tagged_templates(
   const incompleteEvents: (HsonTaggedTemplateSource | InterpolatedEmbeddedHsonTemplate)[] = [];
   const incompleteSchemas: HsonTaggedTemplateSource[] = [];
   const incompleteQueries: HsonTaggedTemplateSource[] = [];
-  const incompleteParts: HsonTaggedTemplateSource[] = [];
+  const incompleteContainers: HsonTaggedTemplateSource[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isTaggedTemplateExpression(node)) {
       const tag = hson_authoring_tag(ts, node);
@@ -982,9 +982,9 @@ export function discover_hson_tagged_templates(
               bodyRange: { start: bodyRange.start, end: templateRange.end } });
           }
         }
-        if (!discovered && (tag.kind === "schema" || tag.kind === "query" || tag.kind === "part") && ts.isNoSubstitutionTemplateLiteral(node.template)
+        if (!discovered && (tag.kind === "schema" || tag.kind === "query" || tag.kind === "part" || tag.kind === "document") && ts.isNoSubstitutionTemplateLiteral(node.template)
           && node.template.isUnterminated && hostText[templateRange.start] === "`") {
-          const incomplete = tag.kind === "part" ? incompleteParts : tag.kind === "query" ? incompleteQueries : incompleteSchemas;
+          const incomplete = tag.kind === "part" || tag.kind === "document" ? incompleteContainers : tag.kind === "query" ? incompleteQueries : incompleteSchemas;
           incomplete.push({ authoringKind: tag.kind, fileName, hostText, tagRange, templateRange,
             bodyRange: { start: bodyRange.start, end: templateRange.end } });
         }
@@ -999,6 +999,6 @@ export function discover_hson_tagged_templates(
     incompleteEvents: Object.freeze(incompleteEvents),
     incompleteSchemas: Object.freeze(incompleteSchemas),
     incompleteQueries: Object.freeze(incompleteQueries),
-    incompleteParts: Object.freeze(incompleteParts),
+    incompleteContainers: Object.freeze(incompleteContainers),
   });
 }

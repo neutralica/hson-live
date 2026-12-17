@@ -49,11 +49,11 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
     && (use.binding?.node !== site || use.reference.optional))) return;
   const prefix = cluster.$_content.indexOf(site);
   const rowNames = new Set([iterator.value, iterator.index, iterator.key]);
-  const allowedReferences = (value: unknown, sigils: ReadonlySet<number> | undefined, literal: boolean): boolean => {
+  const allowedReferences = (value: unknown, sigils: ReadonlySet<number> | undefined, literal: boolean, text = false): boolean => {
     if (typeof value !== "string") return true;
-    return part_scoped_text_references(value, sigils).every(reference =>
-      !literal && "namespace" in reference && reference.namespace === "local"
-      && !reference.optional && rowNames.has(reference.name));
+    return part_scoped_text_references(value, sigils).every(reference => "namespace" in reference
+      ? !literal && reference.namespace === "local" && !reference.optional && rowNames.has(reference.name)
+      : text && reference.member === undefined && source.events?.has(reference.library) === true);
   };
   const attrs = (node: HsonNode, literal: boolean, definitionRoot = false): boolean =>
     Object.entries(node.$_attrs ?? {}).every(([key, value]) =>
@@ -61,7 +61,7 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
       || (node === site && is_part_iterator_attribute(key))
       || allowedReferences(value, part_literal_sigils(node.$_attrs, key), literal));
   const fixedTree = (node: HsonNode, literal: boolean): boolean => attrs(node, literal) && node.$_content.every(value =>
-    is_Node(value) ? fixedTree(value, literal) : allowedReferences(value, part_literal_sigils(node, ""), literal));
+    is_Node(value) ? fixedTree(value, literal) : allowedReferences(value, part_literal_sigils(node, ""), literal, node.$_tag === STR_TAG));
   if (!attrs(owner, true, true) || cluster.$_content.some(node => !fixedTree(node, node !== site))) return;
   if (prefix === -1 || iterator.source.namespace !== "local" || iterator.source.optional) return;
   const local = analysis.rootLocals.find(binding => binding.name === iterator.source.name);
@@ -77,6 +77,7 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
 
 export type CompositionStep = Readonly<{ operation: LiveMapGraphOp; incoming?: DocumentComposition }>;
 export type IteratorPlan = Readonly<{
+  continuing: readonly LiveMapDocumentPath[];
   steps: readonly CompositionStep[];
   changesOccupants: boolean;
   verify: (overlay: LiveMapDocumentIdentityOverlay, scopes: DocumentScopedQuads) => void;
@@ -259,7 +260,7 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
   const oldKeys = members(sourceBefore, site), newKeys = members(sourceAfter, site);
   // Scalar/mixed collections and unsupported companion shapes are outside the guarantee.
   if (oldKeys === undefined || newKeys === undefined || newKeys.length !== keys.length || newKeys.some((key, i) => key !== keys[i])
-    || composition.omittedSelection || composition.regions.length !== 1 || composition.textRecipes.length
+    || composition.omittedSelection || composition.regions.length !== 1 || composition.textRecipes.some(recipe => recipe.region === undefined)
     || composition.selections.length !== 1) return;
   const old = body(actual, prefix + oldKeys.length + suffix), next = body(expected, prefix + keys.length + suffix);
   if (old === undefined || next === undefined) return;
@@ -324,7 +325,8 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
       else update_fixed_body(old[prefix + from]!, next[index]!, [...cx, index], steps);
     }
   }
-  return { steps, changesOccupants, verify(overlay, scopes) {
+  const continuing = [...links.values()].map(from => validate_document_path([...cx, prefix + from]));
+  return { steps, changesOccupants, continuing, verify(overlay, scopes) {
     const byLifetime = new Map(scopes.occurrences.map(row => [row.lifetime, row]));
     const finalOwner = overlay.pathForQuid(ownerQuid);
     if (byLifetime.get(owner.lifetime)?.rootQuid !== ownerQuid

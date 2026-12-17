@@ -631,7 +631,7 @@ check("Schema formatting preserves its compiled definition and structural litera
 });
 check("Event templates stay outside canonical formatting and canonical typing helpers", () => {
   const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
-  const plain = authored('<hson:event  on:click {local:go}>', "event");
+  const plain = authored("<hson:event  on:click {local:go()}>", "event");
   const forbiddenHole = authored('<hson:event  on:click ${expr} {local:go}>', "event");
   for (const text of [plain, forbiddenHole, plain.slice(0, -2)]) {
     assert.deepEqual(structural_regions(file, "typescript", text), []);
@@ -704,7 +704,7 @@ check("Event formatting only indents frame-owned lines and uses editor settings"
 check("Event formatting distinguishes an empty range from mixed and document scope", () => {
   const options = { insertSpaces: true, tabSize: 2 };
   const prefix = '// opening\nimport { Hson } from "hson-live";\nconst value = 1;\n';
-  const block = 'Hson.event`\n<hson:event\non:pointer:down\n{host:ANYTHING}\n>\n`;\n';
+  const block = "Hson.event`\n<hson:event\non:pointer:down\n{host:ANYTHING()}\n>\n`;\n";
   const source = prefix + block + block;
   const edits = (start: number, end: number) =>
     structural_formatting_edits("/workspace/source.ts", "typescript", source, options, { start, end });
@@ -743,8 +743,8 @@ check("Event formatting recovers a bounded partial or invalid declaration", () =
   for (const unrelated of ['<hson:eventual\nplain\n>`;', '<hson:event\nunterminated']) {
     assert.equal(format(host + unrelated), host + unrelated);
   }
-  const invalidTail = '<hson:event\non:click {local:go}\n>\nodd  trailing text\n          `;';
-  assert.equal(format(host + invalidTail), host + '<hson:event\n  on:click {local:go}\n>\nodd  trailing text\n          `;');
+  const invalidTail = "<hson:event\non:click {local:go()}\n>\nodd  trailing text\n          `;";
+  assert.equal(format(host + invalidTail), host + "<hson:event\n  on:click {local:go()}\n>\nodd  trailing text\n          `;");
 });
 check("an awaited host formatter cannot redirect the Hson phase to a newly focused editor", () => {
   const originalDocument = { isClosed: false };

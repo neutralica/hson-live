@@ -10,7 +10,7 @@ import { receiving_graph_step, type ReceivingGraphStep } from "./livemap.receivi
 import { query_sources, type QueryPlan, type QueryReference, type QueryResults } from "./livemap.queries.js";
 import type { LiveMapLibraryIdentity } from "./livemap.library.js";
 import type { LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
-import type { ReadMaintainedValue } from "./livemap.document.composition.js";
+import type { ReadMaintainedValue, ReadPartEvent } from "./livemap.document.composition.js";
 import type { ExecutableReceivingAuthorization } from "./livemap.executable-receiving.js";
 
 export type ExecutableQueryControl = Readonly<{ dispose(): void }>;
@@ -117,12 +117,13 @@ export function bind_executable_queries(initial: QueryResults, authorization: Ex
 /** Reuse the maintained text recipes and Document operation planner for the
  * effective root. The authoritative identity overlay is read-only here. */
 export function prepare_query_document_text(root: HsonNode, authority: HsonNode, overlay: LiveMapDocumentIdentityOverlay,
-  text: readonly MaintainedDocumentText[], read: ReadMaintainedValue): Readonly<{root: HsonNode; graph: readonly ReceivingGraphStep[]}> {
+  text: readonly MaintainedDocumentText[], read: ReadMaintainedValue,
+  occurrence?: (recipe: MaintainedDocumentText) => ReadPartEvent | undefined): Readonly<{root: HsonNode; graph: readonly ReceivingGraphStep[]}> {
   let current = root;
   let differs = false;
   const graph: ReceivingGraphStep[] = [];
   for (const recipe of text) {
-    const value = recipe.render(read);
+    const value = recipe.render(read, occurrence?.(recipe));
     const operation = prepare_maintained_text_operation(recipe, current, read, value);
     differs ||= root === authority ? operation !== undefined : prepare_maintained_text_operation(recipe, authority, read, value) !== undefined;
     if (operation === undefined) continue;

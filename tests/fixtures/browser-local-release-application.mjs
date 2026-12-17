@@ -16,13 +16,13 @@ export const locus = hsonLiveMap.locus.create({
   page: {
     document: '<html <head <title "Local selection"/>/> <body <hson-part at=parts/panel/>/>/>',
     access: "shared",
-    events: { host: '<hson:event on="HostConfirm" {host:CONFIRM}>' },
+    events: { host: "<hson:event on=\"HostConfirm\" {host:CONFIRM()}>" },
   },
   parts: { parts: { panel: { document: panel, events: {
-    pick: '<hson:event on:click :index:num=^{click.clientX} {local:PICK}>',
-    result: '<hson:event on="Deck:Result" obj:selection={<index ^{event.detail.rows.0.index}>} :index:num=^{selection.index} {local:RESULT}>',
-    later: '<hson:event on:key:down :index:str=^{key.key} {local:LATER}>',
-    focus: '<hson:event on:pointer:down :kind:str=^{pointer.pointerType} {local:FOCUS}>',
+    pick: "<hson:event on:click num:argument_index=^{click.clientX} {local:PICK(<'index' ^{argument_index}>)}>",
+    result: "<hson:event on=\"Deck:Result\" obj:selection={<index ^{event.detail.rows.0.index}>} num:argument_index=^{selection.index} {local:RESULT(<'index' ^{argument_index}>)}>",
+    later: "<hson:event on:key:down str:argument_index=^{key.key} {local:LATER(<'index' ^{argument_index}>)}>",
+    focus: "<hson:event on:pointer:down str:argument_kind=^{pointer.pointerType} {local:FOCUS(<'kind' ^{argument_kind}>)}>",
   } } } },
   model: { access: "private", json: {
     rows: [{label: "Amber"}, {label: "Blue"}, {label: "Coral"}], privateMarker: "authority-only-marker",
@@ -45,7 +45,7 @@ application.POST("/change", async request => {
   if (command.events !== undefined) eventDisclosure = command.events;
   if (command.page !== undefined) pageDisclosure = command.page;
   if (command.addTransfer) {
-    await locus.doc.must("page").listen.event('<hson:event on:clipboard:paste :text:str=^{clipboard:getData("text/plain")} {host:CONFIRM}>');
+    await locus.doc.must("page").listen.event("<hson:event on:clipboard:paste str:argument_text=^{clipboard:getData(\"text/plain\")} {host:CONFIRM(<'text' ^{argument_text}>)}>");
   }
   if (command.progress) {
     await locus.stage(stage => stage.data.must("model").at(["privateMarker"]).set("authority-only-marker-advanced"));

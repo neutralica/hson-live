@@ -162,7 +162,11 @@ function interpret_part_source(key: string, fields: ReadonlyMap<string, OrderedP
   if (fields.has("css")) records.push(structured_part_stylesheet(materialize_projected_value(fields.get("css")!), names));
   const css = records.length ? encode_portable_document_stylesheet(merge_part_stylesheets(records)) : undefined;
   const rawEvents = fields.get("events");
-  const events = rawEvents === undefined ? undefined : read_part_events(rawEvents, parseEvent);
+  const separate = rawEvents === undefined ? undefined : read_part_events(rawEvents, parseEvent);
+  const events = separate === undefined ? authored.events : new Map([...separate, ...authored.events ?? []]);
+  if (separate !== undefined && authored.events !== undefined && events?.size !== separate.size + authored.events.size) {
+    throw new TypeError("A Part Event cannot be defined both inline and in the events collection.");
+  }
   if (css !== undefined) for (const name of document_css_subject_identities(css, "inbound", true)) {
     if (!names.has(name)) throw new TypeError(`Part stylesheet references missing local QUAD ${name}.`);
   }

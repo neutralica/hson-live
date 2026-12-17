@@ -37,9 +37,7 @@ const tagContext: EventCompletionContext = { destinations: actionDestinations, p
 function event_completion_context(facts: PartSourceFacts, literal: EventLiteral): EventCompletionContext {
   const uses = facts.eventLiterals.get(literal);
   const owners = facts.eventOwners.get(literal);
-  if (facts.informationalEventLiterals.has(literal) && owners?.size === 1 && uses?.size === 1 && uses.has("document")) {
-    return { destinations: [], partReferences: false };
-  }
+  const onlyDocument = facts.informationalEventLiterals.has(literal) && owners?.size === 1 && uses?.size === 1 && uses.has("document");
   const actionNames = new Set<string>();
   // A reusable producer can have several owners. Only an unambiguous owner
   // supplies declaration-specific suggestions for a braced destination.
@@ -48,7 +46,7 @@ function event_completion_context(facts: PartSourceFacts, literal: EventLiteral)
     if (owners.has(action.owner) && is_valid_hson_attribute_name(name)) actionNames.add(name);
   }
   return { destinations: actionDestinations, actionNames: [...actionNames],
-    partReferences: !uses?.has("document") || uses.has("part") || !facts.inlineEventLiterals.has(literal) };
+    partReferences: !onlyDocument && (!uses?.has("document") || uses.has("part") || !facts.inlineEventLiterals.has(literal)) };
 }
 
 export function tagged_event_completion_context(facts: PartSourceFacts, file: string, start: number): EventCompletionContext {
@@ -116,7 +114,7 @@ export function complete_authored_event(source: string, cursor: number, context 
         if (domain.startsWith(prefix)) add(domain, domain + (slot.closed ? "" : "}"), "Enter the Action key", domain.length);
       }
       for (const name of context.actionNames ?? []) {
-        if ((!slot.localOnly || name.startsWith("local:")) && name.startsWith(prefix)) add(name, name + (slot.closed ? "" : "}"), "Authored Action declaration");
+        if ((!slot.localOnly || name.startsWith("local:")) && name.startsWith(prefix)) add(name, name + (source[slot.range.end] === "(" ? "" : "()") + (slot.closed ? "" : "}"), "Apply a registered Action");
       }
       break;
     }
@@ -150,19 +148,21 @@ export function complete_authored_event(source: string, cursor: number, context 
       const selector = selected.length !== 0;
       const standard = selected.length === 1 ? authored_event_selector(selected[0]!.raw) : undefined;
       const hasFlag = (name: string) => others.some(flag => flag.raw === name);
-      const afterTiming = observation.timing.some(timing => timing.start < slot.range.start);
-      const beforeCapture = [...observation.arguments, ...observation.locals, ...observation.conditions,
-        ...others.filter(({ raw }) => raw !== "once" && EVENT_OCCURRENCE_EFFECTS.some(effect => effect === raw))]
-        .some(step => step !== item && step.start >= slot.range.end);
+      const afterDebounce = observation.timing.some(timing => timing.raw === "debounce" && timing.start < slot.range.start);
       const before = item === undefined && cursor > 0 && !/[ \t\r\n]/.test(source[cursor - 1]!) ? " " : "";
       const after = item === undefined && (source[cursor] === "{" || is_hson_bare_name_char(source[cursor] ?? "")) ? " " : "";
       const header = (label: string, text: string, detail: string, caret?: number) =>
         add(label, before + text + after, detail, caret === undefined ? undefined : before.length + caret);
+      const afterApplication = observation.applicationEnd !== undefined && observation.applicationEnd <= slot.range.start;
+      if (!slot.outcome && afterApplication && !item?.valued) for (const name of AUTHORED_EVENT_OUTCOMES) {
+        if (name.startsWith(prefix) && !observation.outcomes.includes(name)
+          && (name !== "unk" || observation.primaryActionDomain === "host")) header(name, name, "Local Event outcome");
+      }
       const actionValue = /^\s*(?:>|$)/.test(source.slice(slot.range.end));
       const obsoleteDomain = item !== undefined && !item.valued ? event_destination_domain(item.raw) : undefined;
       if (item !== undefined && obsoleteDomain !== undefined && !item.raw.endsWith(":")) {
         if (actionValue && (!slot.outcome || obsoleteDomain === "local")) {
-          const reference = `{${item.raw}}`;
+          const reference = `{${item.raw}()}`;
           add(reference, reference, "Enclose the Action reference in braces");
         }
         break;
@@ -171,9 +171,9 @@ export function complete_authored_event(source: string, cursor: number, context 
         if (actionValue && "local:".startsWith(prefix)) {
           header("local:", "{local:}", "Enter the local outcome Action key", "{local:".length);
         }
-        if (item === undefined) header(":name:type=value", ":", "Enter a typed outcome argument", 0);
       }
       if (!slot.outcome && !item?.valued) {
+        if (slot.missingClose && item === undefined && selector) add(">", ">", "Close the Event declaration");
         if (!selector) {
           const colon = prefix.lastIndexOf(":");
           const stem = colon === -1 ? "" : prefix.slice(0, colon + 1);
@@ -189,16 +189,16 @@ export function complete_authored_event(source: string, cursor: number, context 
           }
           if ("on".startsWith(prefix)) header('on="..."', 'on=""', "Custom Event selector", 'on="'.length);
         }
-        if (actionValue) {
+        if (actionValue && !afterApplication) {
           for (const domain of context.destinations) {
             if (domain.startsWith(prefix)) header(domain, `{${domain}}`, "Enter the Action key", domain.length + 1);
           }
           for (const name of context.actionNames ?? []) {
-            if (name.startsWith(prefix)) header(name, `{${name}}`, "Authored Action declaration");
+            if (name.startsWith(prefix)) header(name, `{${name}()}`, "Apply a registered Action", name.length + 2);
           }
         }
         for (const [name, detail] of AUTHORED_EVENT_FLAGS) {
-          if (afterTiming && name !== "once" && EVENT_OCCURRENCE_EFFECTS.some(effect => effect === name)) continue;
+          if (afterDebounce && name !== "once" && EVENT_OCCURRENCE_EFFECTS.some(effect => effect === name)) continue;
           if (is_native_listener_target(name)) {
             if (others.some(flag => is_native_listener_target(flag.raw))) continue;
             if (standard !== undefined || selected.length === 1 && selected[0]!.valued) {
@@ -212,18 +212,21 @@ export function complete_authored_event(source: string, cursor: number, context 
           if (name === "active" && hasFlag("passive") || name === "passive" && hasFlag("active")) continue;
           if (name.startsWith(prefix) && !hasFlag(name)) header(name, name, detail);
         }
-        if (!beforeCapture && !observation.timing.some(existing => existing !== item)) {
+        if (!observation.timing.some(existing => existing !== item)) {
           if ("debounce".startsWith(prefix)) header("debounce", 'debounce="250"', "Trailing debounce in milliseconds", 10);
           if ("throttle".startsWith(prefix)) header("throttle", 'throttle="16"', "Leading throttle in milliseconds", 10);
         }
-        if (!afterTiming && "when".startsWith(prefix)) header("when", "when={^{} IS true}", "Require an exact scalar match", "when={^{".length);
-        if (!afterTiming && item === undefined) header(":name:type=value", ":", "Enter a named Event argument, then choose its qualifier", 0);
-        if (!afterTiming && observation.family !== undefined && "native:".startsWith(prefix)
+        if ("when".startsWith(prefix)) header("when", "when={^{} IS true}", "Require an exact scalar match", "when={^{".length);
+        if (item === undefined) header(":name:type=value", ":", "Declare outgoing information", 1);
+        for (const type of EVENT_ARGUMENT_QUALIFIERS) if (`${type}:`.startsWith(prefix) && !item?.raw.includes(":")) {
+          header(`${type}:name=value`, `${type}:`, "Declare Event-local information", type.length + 1);
+        }
+        if (!afterDebounce && observation.family !== undefined && "native:".startsWith(prefix)
           && native_relationship_paths(observation.family).length > 0) {
           header("native:name=value", "native:", "Declare a qualified occurrence-local native relationship", 7);
         }
       }
-      if ((!afterTiming || slot.outcome) && !item?.local && item?.argument !== undefined && item.raw.includes(":") && !observation.arguments.some(other => other !== item && other.argument === item.argument)) {
+      if (!item?.local && item?.argument !== undefined && item.raw.includes(":") && !observation.arguments.some(other => other !== item && other.argument === item.argument)) {
         const name = item.argument;
         const colon = item.raw.indexOf(":", Number(item.raw.startsWith(":")));
         const domain = !item.valued && item.raw.startsWith("on:");
@@ -241,7 +244,8 @@ export function complete_authored_event(source: string, cursor: number, context 
     }
     case "operand": {
       const { operand, reference } = slot;
-      const family = operand.outcome ? undefined : observation.family;
+      const afterDebounce = observation.timing.some(timing => timing.raw === "debounce" && timing.start < operand.start);
+      const family = operand.outcome || afterDebounce ? undefined : observation.family;
       const root = family === undefined ? undefined : native_event_root(family);
       const qualifier = operand.qualifier;
       const outcomeRoots = EVENT_OUTCOME_ROOTS.filter(root => root !== "result" || operand.outcomePhase === "ok");

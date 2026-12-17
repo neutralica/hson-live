@@ -8,12 +8,24 @@ const locus = hsonLiveMap.locus.create({
   page: { document: '<html <head/> <body <h1 "Useful SSR"/> <input id="draft" value="default"/> <hson-part at="controls/count"/>/>/>',
     access: "shared" },
   controls: { parts: { count: { document: '<button hson:part id="count" event:count "Count"/>',
-    events: { count: '<hson:event on:click {host:COUNT}>' } } }, access: "private" },
+    events: { count: `<hson:event on:click
+      num:x=^{click.clientX}
+      {host:COUNT(^{x} false)}
+      :x:num=^{x}
+    >` } } }, access: "private" },
 }, { authorizeProjection: ({ requested }) => requested });
 let calls = 0;
 const app = hsonLiveHost.create({ name: "pilot-web", actions: {
-  COUNT: { target: "host", authority: "locus", authorize: () => true,
-    handler({ stage }) { stage.doc.must("page").at([]).asElement().attrs.set("data-count", String(++calls)); } },
+  COUNT: { target: "host", authority: "locus",
+    signature: { parameters: [{ name: "horizontal", type: "num" }, { name: "flag", type: "bool" }], result: "data", successive: false },
+    authorize(_context, args) {
+      const value = args.materialize();
+      return typeof value.horizontal === "number" && value.flag === false && Object.keys(value).length === 2;
+    },
+    handler({ stage }, args) {
+      assert.equal(args.materialize().flag, false);
+      stage.doc.must("page").at([]).asElement().attrs.set("data-count", String(++calls));
+    } },
 } });
 app.bind(locus);
 app.GET("/page", locus.doc.must("page"));

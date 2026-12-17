@@ -57,7 +57,7 @@ export const deck = {
     title: { document: Hson.document`<h1 @:title hson:part "%{title}"/>` },
     subtitle: { document: Hson.document`<h2 @:sub hson:part "%{subtitle}"/>` },
     heading: { document: Hson.document`<h1 @:heading hson:part data:block=%{block} event:click "^{block.content}"/>`,
-      css: { color: "navy" }, events: { click: Hson.event`<hson:event on:click {host:READ_BLOCK}>` } },
+      css: { color: "navy" }, events: { click: Hson.event`<hson:event on:click {host:READ_BLOCK()}>` } },
     paragraph: { document: Hson.document`<p @:paragraph hson:part data:block=%{block} "^{block.content}"/>` },
     code: { document: Hson.document`<pre @:code hson:part data:block=%{block} <code language=^{block.language} "^{block.content}"/>/>` },
     footer: { document: Hson.document`<footer @:footer hson:part "%{footer}"/>` },
@@ -66,9 +66,9 @@ export const deck = {
       <button id="invalid" event:click-invalid "Invalid"/>
       <button id="denied" event:click-denied "Denied"/>
     />`, css: { margin: "7px" }, events: {
-      click: Hson.event`<hson:event on:click {host:NEXT_SLIDE}>`,
-      "click-invalid": Hson.event`<hson:event on:click {host:INVALID_SLIDE}>`,
-      "click-denied": Hson.event`<hson:event on:click {host:DENIED_SLIDE}>`,
+      click: Hson.event`<hson:event on:click {host:NEXT_SLIDE()}>`,
+      "click-invalid": Hson.event`<hson:event on:click {host:INVALID_SLIDE()}>`,
+      "click-denied": Hson.event`<hson:event on:click {host:DENIED_SLIDE()}>`,
     } },
   } },
   presentation: { queries: { activeSlide } },

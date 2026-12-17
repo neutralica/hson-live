@@ -31,9 +31,9 @@ export const parts = {
     />`,
     css: {color: "var(--tone, navy)"},
     events: {
-      write: Hson.event`<hson:event on="Deck:Local" :frame:data=^{event.detail.frame} {local:WRITE}>`,
-      point: Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX} {local:POINT}>`,
-      read: Hson.event`<hson:event on:click {local:READ}>`,
+      write: Hson.event`<hson:event on="Deck:Local" data:argument_frame=^{event.detail.frame} {local:WRITE(<'frame' ^{argument_frame}>)}>`,
+      point: Hson.event`<hson:event on:pointer:move num:argument_x=^{pointer.clientX} {local:POINT(<'x' ^{argument_x}>)}>`,
+      read: Hson.event`<hson:event on:click {local:READ()}>`,
     },
   },
 };

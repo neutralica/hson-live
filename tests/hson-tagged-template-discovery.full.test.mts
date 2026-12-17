@@ -110,7 +110,7 @@ check("unrelated and relative imports never establish official provenance", () =
     'import { Hson as internal } from "../src/hson.js";',
     "wrong`a`; internal`b`;",
   ].join("\n");
-  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
+  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteContainers: [] });
 });
 
 check("namespace, default, type-only, re-export, CommonJS, alias, and wrapper forms are excluded", () => {
@@ -124,7 +124,7 @@ check("namespace, default, type-only, re-export, CommonJS, alias, and wrapper fo
     "const wrapper = (value: unknown) => value;",
     "api`a`; namespace.Hson.canonical`b`; typed`c`; required.Hson.canonical`d`; assigned`e`; wrapper`f`;",
   ].join("\n");
-  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
+  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteContainers: [] });
 });
 
 check("facade, element, parenthesized, non-null, optional, and generic tag forms are excluded", () => {
@@ -137,7 +137,7 @@ check("facade, element, parenthesized, non-null, optional, and generic tag forms
     "Hson?.`optional`;",
     "Hson<string>`generic`;",
   ].join("\n");
-  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
+  assert.deepEqual(discover(hostText), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteContainers: [] });
 });
 
 check("empty, one-line, multiline, indented, escaped, and terminal templates preserve exact bodies", () => {
@@ -163,8 +163,8 @@ check("TSX with adjacent JSX is supported while non-TS extensions fail closed", 
     "const view = <main>{Hson.canonical`inside`}</main>;",
   ].join("\n");
   assert.deepEqual(bodySlices(discover(hostText, "/workspace/view.tsx")), ["inside"]);
-  assert.deepEqual(discover(hostText, "/workspace/view.js"), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
-  assert.deepEqual(discover(hostText, "/workspace/view.mts"), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
+  assert.deepEqual(discover(hostText, "/workspace/view.js"), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteContainers: [] });
+  assert.deepEqual(discover(hostText, "/workspace/view.mts"), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteContainers: [] });
 });
 
 check("compiler-host filename identity supports editor-shaped TS and TSX paths", () => {
@@ -230,8 +230,8 @@ check("an unrelated recoverable parser error does not suppress a valid later tem
 check("parser damage overlapping imports or tagged templates is omitted", () => {
   const damagedImport = 'import { Hson as } from "hson-live";\nHson.canonical`x`;';
   const damagedTemplate = 'import { Hson } from "hson-live";\nHson.canonical`unterminated';
-  assert.deepEqual(discover(damagedImport), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
-  assert.deepEqual(discover(damagedTemplate), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteParts: [] });
+  assert.deepEqual(discover(damagedImport), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteContainers: [] });
+  assert.deepEqual(discover(damagedTemplate), { sources: [], interpolated: [], incompleteEvents: [], incompleteSchemas: [], incompleteQueries: [], incompleteContainers: [] });
 });
 
 check("substituted discoveries remain segregated from authoritative Hson parsing", () => {
@@ -246,7 +246,7 @@ check("substituted discoveries remain segregated from authoritative Hson parsing
 });
 
 check("official Event tags preserve raw ranges for complete, substituted, and unfinished templates", () => {
-  const body = '\r\n<hson:event on:click :text:str="🧪\\u0061" {local:save}>\r\n';
+  const body = "\r\n<hson:event on:click str:argument_text=\"🧪\\u0061\" {local:save(<'text' ^{argument_text}>)}>\r\n";
   const text = [
     'import { Hson } from "hson-live";',
     'import { Hson as authored } from "hson-live/hson";',
@@ -254,14 +254,14 @@ check("official Event tags preserve raw ranges for complete, substituted, and un
     'function shadow(authored: unknown) { authored.event`ignored`; }',
     'const object = { event: String.raw }; object.event`ignored`; other.event`ignored`;',
     'Hson.event`' + body + '`;',
-    'authored.event`<hson:event on:click {host:save}>`;',
+    "authored.event`<hson:event on:click {host:save()}>`;",
     'authored.event`<hson:event on:click ${value} {local:save}>`;',
     'authored.event`<hson:event on:',
   ].join("\r\n");
   const file = join(hson_event_host_fixture(resolve(import.meta.dirname, "..")), "event-discovery.mts");
   const result = discover(text, file);
   assert.deepEqual(result.sources.map(source => source.authoringKind), ["event", "event"]);
-  assert.deepEqual(bodySlices(result), [body, '<hson:event on:click {host:save}>']);
+  assert.deepEqual(bodySlices(result), [body, "<hson:event on:click {host:save()}>"]);
   const first = result.sources[0]!;
   assert.equal(text.slice(first.tagRange.start, first.tagRange.end), "Hson.event");
   assert.equal(text.slice(first.templateRange.start, first.templateRange.end), "`" + body + "`");

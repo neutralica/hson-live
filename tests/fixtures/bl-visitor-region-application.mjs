@@ -7,26 +7,26 @@ export const note = "Authority note";
 export const notePart = Hson.part`<aside hson:part <span part:optional id="note" "?{visitor «caption»}"/>/>`;
 export const panel = Hson.part`<main hson:part
   <output id="seed" hidden "?{seed «text»}"/>
-  <textarea id="editor" event:edit={<hson:event on:input :value:str=^{input.target.value} {local:EDIT}>}/>
+  <textarea id="editor" event:edit={<hson:event on:input str:argument_value=^{input.target.value} {local:EDIT(^{argument_value})}>}/>
   <section @:rows id="rows"/>
   <aside id="neighbor" "Neighbor"/>
   <button id="submit"
-    event:submit={<hson:event on:click :x:num=^{click.clientX} {host:SUBMIT}
-      pend :status:str=^{settlement.status} :x:num=^{args.x} {local:OUTCOME}
-      ok :status:str=^{settlement.status} :x:num=^{args.x} :message:str=^{result.message} {local:OUTCOME}
-      fail :status:str=^{settlement.status} :x:num=^{args.x} {local:OUTCOME}
-      unk :status:str=^{settlement.status} :x:num=^{args.x} {local:OUTCOME}
+    event:submit={<hson:event on:click num:argument_x=^{click.clientX} {host:SUBMIT(<'x' ^{argument_x}>)}
+      pend {local:OUTCOME(^{settlement.status} ^{args.0.x})}
+      ok {local:OUTCOME(^{settlement.status} ^{args.0.x} ^{result.message})}
+      fail {local:OUTCOME(^{settlement.status} ^{args.0.x})}
+      unk {local:OUTCOME(^{settlement.status} ^{args.0.x})}
     >} "Submit"
   />
-  <button id="preview-trigger" event:preview={<hson:event on:click {local:PREVIEW}>} "Preview"/>
+  <button id="preview-trigger" event:preview={<hson:event on:click {local:PREVIEW()}>} "Preview"/>
   <div id="preview" <p "Preview waiting"/>/>
 />`;
 export const decoration = Hson.part`<output hson:part str:caption=?{local:FORMAT(?{item «title»}) OR "Waiting"} "^{caption}"/>`;
 export const headline = Hson.part`<h3 hson:part title="?{item «title»}" "?{item «title»} · ?{item «score» OR 0}"/>`;
-export const control = Hson.part`<button hson:part event:pick={<hson:event on:click once :x:num=^{click.clientX} {local:PICK}>} "Pick"/>`;
+export const control = Hson.part`<button hson:part event:pick={<hson:event on:click once num:argument_x=^{click.clientX} {local:PICK(^{argument_x})}>} "Pick"/>`;
 export const child = {...Hson.part`<li hson:part str:origin=%{origin}
-  event:pick={<hson:event on:click once :x:num=^{click.clientX} :origin:str=^{origin} {local:PICK}
-    ok :x:num=^{args.x} :origin:str=^{args.origin} {local:NESTED}
+  event:pick={<hson:event on:click once num:argument_x=^{click.clientX} str:argument_origin=^{origin} {local:PICK(^{argument_x} ^{argument_origin})}
+    ok {local:NESTED(^{args.0} ^{args.1})}
   >} "?{item «title»}"/>`, css: {color: "rgb(0, 130, 0)"}};
 export const primary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/> <hson-part at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(180, 0, 0)"}};
 export const secondary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/> <hson-part at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(0, 0, 180)"}};
@@ -36,8 +36,8 @@ const restore = await readFile(new URL("./saved-visitor-cut.json", import.meta.u
   .then(text => JSON.parse(text), error => { if (error.code !== "ENOENT") throw error; });
 export const locus = hsonLiveMap.locus.create({
   page: {document: page, access: "shared", events: {
-    namedSubmit: Hson.event`<hson:event on:key:up :x:num="77" {host:SUBMIT}
-      ok :status:str=^{settlement.status} :x:num=^{args.x} :message:str=^{result.message} {local:OUTCOME}
+    namedSubmit: Hson.event`<hson:event on:key:up num:argument_x="77" {host:SUBMIT(<'x' ^{argument_x}>)}
+      ok {local:OUTCOME(^{settlement.status} ^{args.0.x} ^{result.message})}
     >`,
   }},
   seed: {json: {text: initial}, access: "private"},

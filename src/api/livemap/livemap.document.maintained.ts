@@ -30,6 +30,8 @@ export type MaintainedDocumentText = Readonly<{
   path: LiveMapDocumentPath;
   owner: string;
   render: DocumentTextRecipe["render"];
+  region?: Readonly<{ owner: string; baseline: string }>;
+  eventSources?: readonly Readonly<{ site: NonNullable<DocumentTextRecipe["eventSources"]>[number]["site"]; receiver: string }>[];
 }>;
 
 function index_scopes(scopes: DocumentScopedQuadRecord) {
@@ -133,6 +135,26 @@ export function restored_part_event_qualifier(expected: DocumentScopedQuadRecord
   };
 }
 
+function indexed_restored_source(configured: IndexedScopes, restored: IndexedScopes, canMove: boolean) {
+  return (path: LiveMapDocumentPath): LiveMapDocumentPath => {
+    let owner: LiveMapDocumentPath | undefined;
+    for (const scope of configured.occurrences.values()) {
+      if ((owner === undefined || scope.root.length > owner.length) && document_path_is_prefix(scope.root, path)) owner = scope.root;
+    }
+    if (owner === undefined) throw new Error("Maintained Event source lost its configured scope.");
+    return rebase_scope_path(path, owner, verified_restored_part_owner(owner, configured, restored, true, canMove));
+  };
+}
+
+/** Rebase text and all its owners together when a qualified composition is inserted or refreshed. */
+export function relocate_maintained_text(recipe: DocumentTextRecipe,
+  relocate: (path: LiveMapDocumentPath) => LiveMapDocumentPath): DocumentTextRecipe {
+  return { ...recipe, owner: relocate(recipe.owner), path: relocate(recipe.path),
+    ...(recipe.region === undefined ? {} : { region: relocate(recipe.region) }),
+    ...(recipe.eventSources === undefined ? {} : { eventSources: recipe.eventSources.map(({ site, path }) => ({ site, path: relocate(path) })) }),
+  };
+}
+
 /** Rebind maintained recipes only through qualified scope evidence. */
 export function restore_maintained_recipes(text: readonly DocumentTextRecipe[], regions: readonly DocumentRegionRecipe[],
   expected: DocumentScopedQuadRecord, saved: DocumentScopedQuadRecord, canMove: boolean) {
@@ -140,8 +162,11 @@ export function restore_maintained_recipes(text: readonly DocumentTextRecipe[], 
   return {
     text: text.map(recipe => {
       const owner = verified_restored_part_owner(recipe.owner, configured, restored, true, canMove);
-      return document_path_equal(owner, recipe.owner) ? recipe
-        : { ...recipe, owner, path: validate_document_path([...owner, ...recipe.path.slice(recipe.owner.length)]) };
+      const source = indexed_restored_source(configured, restored, canMove);
+      return { ...recipe, owner, path: rebase_scope_path(recipe.path, recipe.owner, owner),
+        ...(recipe.region === undefined ? {} : { region: verified_restored_part_owner(recipe.region, configured, restored, false, canMove) }),
+        ...(recipe.eventSources === undefined ? {} : { eventSources: recipe.eventSources.map(({ site, path }) => ({ site, path: source(path) })) }),
+      };
     }),
     regions: regions.map(recipe => {
       const path = verified_restored_part_owner(recipe.path, configured, restored, false, canMove);
@@ -171,18 +196,31 @@ export function verify_maintained_relocations(
 }
 
 export function attach_maintained_document_text(recipes: readonly DocumentTextRecipe[], root: HsonNode,
-  overlay: LiveMapDocumentIdentityOverlay, read: ReadMaintainedValue): readonly MaintainedDocumentText[] {
+  overlay: LiveMapDocumentIdentityOverlay, read: ReadMaintainedValue, continuingRegion?: string): readonly MaintainedDocumentText[] {
   return recipes.map(recipe => {
     const owner = overlay.quidAtPath(recipe.owner);
     if (owner === undefined) throw new Error("Maintained text requires an admitted Part occurrence.");
     const current = document_text_value(root, recipe.path);
-    if (recipe.render(read) !== current) throw new Error("Maintained text disagrees with its completed Document.");
-    return Object.freeze({ path: recipe.path, owner, render: recipe.render });
+    const baseline = recipe.render(read);
+    const regionOwner = recipe.region === undefined ? undefined : overlay.quidAtPath(recipe.region);
+    if (recipe.region !== undefined && (regionOwner === undefined || !document_path_is_prefix(recipe.region, recipe.path))) {
+      throw new Error("Maintained Event text requires its admitted structural owner.");
+    }
+    if (baseline !== current && (continuingRegion === undefined || continuingRegion !== regionOwner)) {
+      throw new Error("Maintained text disagrees with its completed Document.");
+    }
+    const region = regionOwner === undefined ? undefined : { owner: regionOwner, baseline };
+    const eventSources = recipe.eventSources?.map(({ site, path }) => {
+      const receiver = overlay.quidAtPath(path);
+      if (receiver === undefined) throw new Error("Maintained Event source requires an admitted attachment.");
+      return { site, receiver };
+    });
+    return Object.freeze({ path: recipe.path, owner, render: recipe.render, region, eventSources });
   });
 }
 
 export function track_maintained_document_text(recipes: readonly MaintainedDocumentText[],
-  operation: LiveMapGraphOp, overlay: LiveMapDocumentIdentityOverlay, derived?: MaintainedDocumentText): readonly MaintainedDocumentText[] {
+  operation: LiveMapGraphOp, overlay: LiveMapDocumentIdentityOverlay, derived?: MaintainedDocumentText, derivedRegion?: string): readonly MaintainedDocumentText[] {
   const effect = document_path_effect_for_graph_operation(operation);
   if (effect === undefined || recipes.length === 0) return recipes;
   const next: MaintainedDocumentText[] = [];
@@ -192,7 +230,11 @@ export function track_maintained_document_text(recipes: readonly MaintainedDocum
     const path = transform_document_path(recipe.path, effect);
     if (path.kind === "invalid") throw new Error(`Invalid maintained text coordinate: ${path.reason}.`);
     if (path.kind === "retired" && derived !== recipe) {
-      throw new Error("An independent write cannot replace required maintained text inside a surviving Part.");
+      if (derivedRegion === undefined || recipe.region?.owner !== derivedRegion) {
+        throw new Error("An independent write cannot replace required maintained text inside a surviving Part.");
+      }
+      changed = true;
+      continue;
     }
     if (path.kind === "moved") {
       changed = true;
@@ -203,8 +245,8 @@ export function track_maintained_document_text(recipes: readonly MaintainedDocum
 }
 
 export function prepare_maintained_text_operation(recipe: MaintainedDocumentText, root: HsonNode,
-  read: ReadMaintainedValue, replacement?: string): LiveMapGraphOp | undefined {
-  const value = replacement ?? recipe.render(read);
+  read: ReadMaintainedValue, replacement?: string, occurrence?: import("./livemap.document.composition.js").ReadPartEvent): LiveMapGraphOp | undefined {
+  const value = replacement ?? recipe.render(read, occurrence);
   if (value === document_text_value(root, recipe.path)) return undefined;
   return { domain: "graph", op: "replace-content",
     target: { kind: "path", path: validate_document_path(recipe.path.slice(0, -1)) },
@@ -217,6 +259,34 @@ function document_text_value(root: HsonNode, path: LiveMapDocumentPath): string 
     throw new Error("Maintained text lost its admitted Document slot.");
   }
   return node.$_content[0];
+}
+
+/** Compare the structural render with the authored baselines at its qualified Event text slots. */
+export function region_text_baseline(root: HsonNode, path: LiveMapDocumentPath,
+  recipes: readonly MaintainedDocumentText[]): HsonNode {
+  let baseline = root;
+  for (const recipe of recipes) {
+    if (recipe.region === undefined) continue;
+    if (!document_path_is_prefix(path, recipe.path)) throw new Error("Maintained Event text left its structural owner.");
+    const relative = recipe.path.slice(path.length);
+    const value = recipe.region.baseline;
+    function replace(node: HsonNode, depth: number): HsonNode {
+      if (depth === relative.length) {
+        if (node.$_tag !== STR_TAG || typeof node.$_content[0] !== "string") throw new Error("Maintained Event text lost its authored slot.");
+        return node.$_content[0] === value ? node : { ...node, $_content: [value] };
+      }
+      const index = relative[depth]!;
+      const child = node.$_content[index];
+      if (!is_Node(child)) throw new Error("Maintained Event text lost its authored path.");
+      const next = replace(child, depth + 1);
+      if (next === child) return node;
+      const content = node.$_content.slice();
+      content[index] = next;
+      return { ...node, $_content: content };
+    }
+    baseline = replace(baseline, 0);
+  }
+  return baseline;
 }
 
 type ReadPartSource = (collection: string, member: string) => DocumentCompositionSource;
@@ -389,13 +459,14 @@ function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
 export function prepare_maintained_region(region: MaintainedDocumentRegion, root: HsonNode,
   overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue, stableInputs = false,
   observeIterator?: (execution: IteratorExecution, actual: HsonNode, expected: HsonNode) => void,
-  observation?: CompositionObservation):
+  observation?: CompositionObservation, eventText: readonly MaintainedDocumentText[] = []):
   Readonly<{ path: LiveMapDocumentPath; composition: DocumentComposition; operations: readonly LiveMapGraphOp[];
     retained?: MaintainedDocumentRegion; equalPresentation?: true; capturesOnly?: true;
     hostedTextOperations?: readonly LiveMapGraphOp[] }> {
   const path = overlay.pathForQuid(region.owner);
-  const actual = path === undefined ? undefined : resolve_document_path(root, "document", path);
-  if (path === undefined || !is_Node(actual)) throw new Error("Maintained region lost its admitted occurrence.");
+  const installed = path === undefined ? undefined : resolve_document_path(root, "document", path);
+  if (path === undefined || !is_Node(installed)) throw new Error("Maintained region lost its admitted occurrence.");
+  const actual = region_text_baseline(installed, path, eventText);
   // An invocation whose selected root disappeared is absent from the
   // admitted selection sequence. Do not infer its lexical correspondence.
   /* browser-maintained:start */

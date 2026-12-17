@@ -33,7 +33,7 @@ const completion = 'import { Hson, type HsonFromSchema } from "hson-live"; '
 const lookalike = 'const Hson = { data: (parts: TemplateStringsArray) => parts };'
   + completion.slice(completion.indexOf("const value:")).replace("value: HsonFromSchema<typeof S>", "value");
 const eventCompletion = 'import { Hson } from "hson-live";\r\n'
-  + 'const value = Hson.event`<hson:event on:transition: {local:RUN}>`;';
+  + "const value = Hson.event`<hson:event on:transition: {local:RUN()}>`;";
 for (const [name, source] of [["event-complete.ts", eventCompletion], ["proof.ts", proof], ["complete.ts", completion], ["lookalike.ts", lookalike]]) {
   writeFileSync(file(name), source);
 }

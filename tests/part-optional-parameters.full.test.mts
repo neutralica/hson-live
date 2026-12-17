@@ -1,6 +1,6 @@
 import { capture_semantic_state } from "./helpers/semantic-state.mts";
-import { action_args_error, capture_action_args } from "../src/internal/action-args.js";
-import { hson_data_from_value } from "../src/api/data/hson-data.js";
+import { action_args_error, action_event_arguments, capture_action_args } from "../src/internal/action-args.js";
+import { fixed_event_application } from "../src/internal/event-argument-plan.js";
 import { complete_html } from "./helpers/document-library.mts";
 import assert from "node:assert/strict";
 import { isMainThread, parentPort } from "node:worker_threads";
@@ -116,7 +116,9 @@ async function checkAcceptance() {
       ['', '', ''],
     ];
     for (const [operand, receiver, supplied] of cases) {
-      const event = parse_part_event(`<hson:event on:click ${operand} {local:CHECK}>`);
+      const local = operand.replace(":selection:str=", "str:selection=");
+      const selected = operand === "" ? "" : "<'selection' ^{selection?}>";
+      const event = parse_part_event(`<hson:event on:click ${local} {local:CHECK(${selected})}>`);
       const composed = expand_document_composition('page',
         () => parse_authored_document_library(`<hson-part at=components/card ${supplied}/>`),
         document_composition_options(undefined), () => ({
@@ -125,7 +127,7 @@ async function checkAcceptance() {
         }));
       const [interaction] = composed.interactions;
       assert.ok(interaction);
-      const input = interaction.data === undefined ? undefined : hson_data_from_value(interaction.data);
+      const input = action_event_arguments(fixed_event_application(interaction.eventArgs ?? [])?.data);
       assert.deepEqual(input?.materialize(), operand === '' ? undefined : {});
       for (const [schema, error] of [
         [Hson.schema`<hson:schema:data <object <'selection' <string>>>>`, 'MISSING_REQUIRED at ["selection"]'],
@@ -195,7 +197,7 @@ async function checkAcceptance() {
       ]) {}
       for (const document of ['<button hson:part event:' + name + '/>',
         '<main hson:part <button event:' + name + '/>/>']) {
-        const event = '<hson:event on:click {local:CHECK}>';
+        const event = "<hson:event on:click {local:CHECK()}>";
         const map = hsonLiveMap.create({ components: { parts: { x: { ...part(document), events: { [name]: event } } } } });
         const invocation = map.parts.components.x.write();
         map.admit({ page: { document: invocation } });
@@ -241,7 +243,7 @@ async function checkAcceptance() {
     const parts = {
       x: part('<main hson:part str:label=%{caption?} num:n=%{step} data:rows=%{rows} <hson-part at=leaf :label:str=%{caption} :value:num=^{n}/> <hson-part for:row:i=^{rows} at=leaf :label:str="row ^{i}: ^{row.title} (%{step})" :value:num=^{row.value}/>/>'),
       leaf: { ...part('<button hson:part str:title=%{label?} num:number=%{value} title=^{title} event:inspect "^{number}"/>'),
-        events: { inspect: '<hson:event on:click :value:num=^{number} {local:CHECK}>' } },
+        events: { inspect: "<hson:event on:click num:argument_value=^{number} {local:CHECK(<'value' ^{argument_value}>)}>" } },
     };
     const map = hsonLiveMap.create({ components: { parts } });
     map.admit({ page: { document: map.parts.components.x.write({ caption: 'Title', step: -0, rows: [{ title: true, value: 1.25 }, { title: null, value: -2 }] }) } });
@@ -257,7 +259,8 @@ async function checkAcceptance() {
         ...parse_authored_document_library(parts[name === 'leaf' ? 'leaf' : 'x'].document),
         ...(name === 'leaf' ? { events: new Map([["inspect", parse_part_event(parts.leaf.events.inspect)]]) } : {}),
       }));
-    assert.deepEqual(composed.interactions.map(interaction => interaction.data && hson_data_from_value(interaction.data).materialize()), [{ value: -0 }, { value: -0 }]);
+    assert.deepEqual(composed.interactions.map(interaction =>
+      action_event_arguments(fixed_event_application(interaction.eventArgs ?? [])?.data)?.materialize()), [{ value: -0 }, { value: -0 }]);
     const ordinal = hsonLiveMap.create({ components: { parts: { leaf: parts.leaf,
       x: part('<main hson:part data:rows=%{rows} <hson-part for::i=^{rows} at=leaf :value:num=^{i}/>/>') } } });
     ordinal.admit({ page: { document: ordinal.parts.components.x.write({ rows: [null, null] }) } });

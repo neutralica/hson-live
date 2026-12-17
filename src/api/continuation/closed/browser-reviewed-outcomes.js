@@ -1,3 +1,4 @@
+import { action_event_arguments } from "../../../internal/action-args.js";
 import { event_outcome_arguments } from "../../../internal/event-outcome-plan.js";
 import { hson_data_from_value, hson_data_value } from "../../data/hson-data.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
@@ -9,7 +10,7 @@ export function deliverReviewedOutcome(record, effects, handlers, args, status, 
   const effect = effects?.find(item => item.phase === status && item.name === outcome?.key);
   if (effect === undefined || !current()) return;
   try {
-    const payload = event_outcome_arguments(outcome, {status, args, result});
+    const payload = action_event_arguments(event_outcome_arguments(outcome, {status, args, result}), effect);
     const named = payload === undefined ? undefined : hson_data_value(payload);
     const values = effect.parameters.map(parameter => {
       const field = named === undefined ? undefined : ordered_projected_value_at(named, [parameter.name]);

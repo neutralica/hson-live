@@ -13,3 +13,4 @@ export { checkStandardEventCoverage } from "./native-event-coverage.mjs";
 export { ev03NativeListeners } from "./ev03-native-listeners.mjs";
 export { checkOrderedOccurrences } from "./ev03-ordered-occurrences.mjs";
 export { checkEventCompletion } from "./ev03-completion.mjs";
+export { checkProgrammeBEvents } from "./programme-b-events.mjs";

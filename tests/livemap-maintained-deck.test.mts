@@ -22,10 +22,21 @@ import { parse_authored_document_library } from "../src/api/livemap/livemap.docu
 import { is_Node } from "../src/core/node-guards.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { echo_map_internal, locus_map_internal } from "../src/internal/governor-maps.ts";
+import { action_event_arguments } from "../src/internal/action-args.ts";
+import { fixed_event_application, read_event_argument_plan } from "../src/internal/event-argument-plan.ts";
+import type { OrderedProjectedValue } from "../src/core/ordered-projected-value.ts";
 import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.ts";
 import { ordered_projected_value_at } from "../src/core/ordered-projected-value-mutation.ts";
 import { projected_value_from_hson_node } from "../src/core/projected-value-graph.ts";
 import { deck } from "./fixtures/hson-queries-deck.mts";
+function selectedValue(descriptor: OrderedProjectedValue | undefined) {
+  assert.ok(descriptor);
+  const plan = ordered_projected_value_at(descriptor, ["eventArgs"]);
+  assert.ok(plan);
+  return action_event_arguments(fixed_event_application(read_event_argument_plan("click", plan))?.data)
+    ?.entries()?.find(([name]) => name === "value")?.[1].scalar();
+}
+
 async function receiver(locus: Locus, libraries = ["page"], withInteractions = false) {
   const session = await locus.session.create({
     libraries, ...(withInteractions ? { systemFeatures: ["interactions"] as const } : {}),
@@ -353,7 +364,7 @@ test("the elementary counter consequence accounts for its unquidded Text replace
     tally: { access: "private", json: 0 },
     controls: { access: "private", parts: { counter: {
       document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
-      events: { increment: Hson.event`<hson:event on:click {host:INCREMENT}>` },
+      events: { increment: Hson.event`<hson:event on:click {host:INCREMENT()}>` },
     } } },
     page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part at=controls/counter/>/>/>` },
   }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures }) });
@@ -529,7 +540,7 @@ test("anchored optional Part presence tracks Event-only demand through Data, Que
         shell: { document: '<main hson:part <header @:banner "Stable"/> <hson-part @:layout at=views/layout/>/>' },
         layout: { document: `<section hson:part data:info=${source} <hson-part @:toolbar at=views/toolbar ${argument}/>/>` },
         toolbar: { document: `<aside hson:part part:optional ${receiving} <button @:save event:save "Save"/>/>`,
-          events: { save: `<hson:event on:click :value:num=${eventValue} {host:SAVE}>` }, css: { color: "green" } },
+          events: { save: `<hson:event on:click num:value=${eventValue} {host:SAVE(<'value' ^{value?}>)}>` }, css: { color: "green" } },
       } },
       page: { document: '<hson-part @:shell at=views/shell/>' },
     });
@@ -575,7 +586,7 @@ test("anchored optional Part presence tracks Event-only demand through Data, Que
     const events = descriptors();
     assert.equal(events.length, 1);
     assert.equal(ordered_projected_value_at(events[0], ["key"]), "SAVE");
-    assert.equal(ordered_projected_value_at(events[0], ["payload", "value"]), 0);
+    assert.equal(selectedValue(events[0]), 0);
     retainProducer();
 
     const button = shell.q("layout")?.q("toolbar")?.q("save");
@@ -612,7 +623,7 @@ test("an unchanged region graph still maintains exact signed-zero Event argument
     input: { json: { number: -0 } },
     parts: { parts: {
       button: { document: Hson.document`<button hson:part num:n=?{input «number»} event:inspect "Stable label"/>`,
-        events: { inspect: Hson.event`<hson:event on:click :value:num=^{n} {local:INSPECT}>` } },
+        events: { inspect: Hson.event`<hson:event on:click num:argument_value=^{n} {local:INSPECT(<'value' ^{argument_value}>)}>` } },
     } },
     page: { document: Hson.document`<hson-part at=parts/button/>` },
   });
@@ -621,7 +632,7 @@ test("an unchanged region graph still maintains exact signed-zero Event argument
     const root = authority.systemRoot(authority.interactionSystem());
     const args = interaction_descriptors_from_root(projected_value_from_hson_node(root!));
     assert.equal(args.length, 1);
-    return ordered_projected_value_at(args[0], ["args", "value"]);
+    return selectedValue(args[0]);
   };
   assert.equal(read(), -0);
   map.data.must("input").at(["number"]).set(0);

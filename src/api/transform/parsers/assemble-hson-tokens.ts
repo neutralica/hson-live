@@ -215,8 +215,8 @@ export function assemble_hson_tokens(
                 if (offsets?.size) record_part_literal_sigils(attrs, attr.name, offsets);
             }
             const eventFlags = open.rawAttrs.filter(attr => attr.value === undefined && is_event_attachment_attribute(attr.name));
-            if (eventFlags.length) record_event_attachments(attrs, new Map(eventFlags.map(({ name, start }) =>
-                [name, { index: start.index, line: start.line, column: start.col }])));
+            if (eventFlags.length) record_event_attachments(attrs, new Map(eventFlags.map(({ name, start, inlineEvent }) =>
+                [name, { index: start.index, line: start.line, column: start.col, inlineEvent }])));
         }
 
         let sawClose: TokenClose | null = null;

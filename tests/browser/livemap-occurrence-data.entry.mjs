@@ -19,8 +19,9 @@ function refused(fn,re) {
 const point=`<x ?{page/move «x»}
  y ?{page/move «y»}>`;
 const move=`<hson:event on:pointer:move window passive
-  :x:num=^{pointer.clientX}
-  :y:num=^{pointer.clientY} throttle="16">`;
+  num:x=^{pointer.clientX}
+  num:y=^{pointer.clientY} throttle="16"
+  :x:num=^{x} :y:num=^{y}>`;
 const readout='<output hson:part <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>';
 const pointer=()=>({
   pos:{hson:point},
@@ -120,7 +121,7 @@ function display(mode) {
       other:{document:'<aside hson:part <span part:optional "?{stable «text»}"/>/>'},
     }},
     page:{document:`<main <hson-part at=ui/xy/> <input value="initial"/> <p "other"/> ${extra}/>`,
-      events:{move:immediate.slice(0,-1)+" {local:TRACK}>"}}
+      events:{move:`<hson:event on:pointer:move window num:x=^{pointer.clientX} num:y=^{pointer.clientY} {local:TRACK(<'x' ^{x} 'y' ^{y}>)}>`}}
   });
   map.actions.define("TRACK",(_,args)=>{map.data.pos.at([]).set(args);});
   const tree=install(map), main=document.querySelector("main");
@@ -346,7 +347,7 @@ export function lifetime(){
     const joint=retire("page","pos").commit;
     emit(7,8);check(joint.rev===3 && map.rev===3 && !map.data("pos") && !map.doc("page"),"joint retirement");
   }finally{next.disposeAttachment();}
-  const copy=immediate.slice(0,-1)+" {local:ORDINARY}>";
+  const copy="<hson:event on:pointer:move window {local:ORDINARY()}>";
   map.admit({pos:{hson:"<>"},page:{document:"<main/>",events:{move:copy}}});
   let count=0;
   map.actions.define("ORDINARY",()=>{count++;});
@@ -360,10 +361,11 @@ export function lifetime(){
 
 export function ambiguity(){
   const map=hsonLiveMap.create(flat());
+  const priorNames = map.queries.names();
   const query={page:{queries:{move:Hson.query`<hson:query ?{pos}>`}}};
   refused(()=>map.admit(query),/Ambiguous maintained source/);
   refused(()=>map.admit({...query,extra:{hson:"<>"}}),/Ambiguous maintained source/);
-  check(!map.data("extra") && !map.queries.names().length && map.rev===0,"partial conflicting admission");
+  check(!map.data("extra") && JSON.stringify(map.queries.names()) === JSON.stringify(priorNames) && map.rev===0,"partial conflicting admission");
   map.admit({page:{queries:{summary:Hson.query`<hson:query ?{pos}>`}}});
   const tree=install(map);
   try{
@@ -594,19 +596,19 @@ export async function resourceBearingIterator() {
       view: {
         document: '<main hson:part data:rows=?{source «rows»} <article for:item:i=^{rows} event:order <input/> <div class="scroller" <div class="long"/>/> <button class="once" event:once/> <button class="item" event:item/> <button class="later" event:later/> <button class="index" event:index/> <button class="throttle" event:throttle/> <button class="pending" event:pending/> <span "^{item.label}"/>/>/>',
         events: {
-          order: '<hson:event on:click window :name:str=^{item.label} {local:ORDER}>',
-          once: '<hson:event on:click once {local:ONCE}>',
-          item: '<hson:event on:click :row:data=^{item} {local:ITEM}>',
-          index: '<hson:event on:click :index:num=^{i} {local:INDEX}>',
-          later: '<hson:event on:click :name:str=^{item.label} :detail:num=^{click.detail} debounce="40" {local:LATER}>',
-          throttle: '<hson:event on:click :name:str=^{item.label} throttle="5000" {local:THROTTLE}>',
-          pending: '<hson:event on:click {local:PENDING} ok {local:SETTLED}>',
+          order: "<hson:event on:click window str:argument_name=^{item.label} {local:ORDER(<'name' ^{argument_name}>)}>",
+          once: "<hson:event on:click once {local:ONCE()}>",
+          item: "<hson:event on:click data:argument_row=^{item} {local:ITEM(<'row' ^{argument_row}>)}>",
+          index: "<hson:event on:click num:argument_index=^{i} {local:INDEX(<'index' ^{argument_index}>)}>",
+          later: "<hson:event on:click str:argument_name=^{item.label} num:argument_detail=^{click.detail} debounce=\"40\" {local:LATER(<'name' ^{argument_name} 'detail' ^{argument_detail}>)}>",
+          throttle: "<hson:event on:click str:argument_name=^{item.label} throttle=\"5000\" {local:THROTTLE(<'name' ^{argument_name}>)}>",
+          pending: "<hson:event on:click {local:PENDING()} ok {local:SETTLED()}>",
         },
         css: { '& .scroller': { height: '20px', overflowY: 'scroll' }, '& .long': { height: '140px' } },
       },
       footer: {
         document: '<footer hson:part event:after/>',
-        events: { after: '<hson:event on:click window {local:AFTER}>' },
+        events: { after: "<hson:event on:click window {local:AFTER()}>" },
       },
     } },
     page: { document: '<section <hson-part at=parts/view/> <hson-part at=parts/footer/>/>' },

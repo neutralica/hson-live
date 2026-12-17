@@ -116,7 +116,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
         globalThis.fetch = async (...args) => {
           const reply = await nativeFetch(...args);
           const request = typeof args[1]?.body === "string" ? JSON.parse(args[1].body) : undefined;
-          if (request?.name === "SUBMIT" && JSON.parse(request.payloadData).x === 29) {
+          if (request?.name === "SUBMIT" && JSON.parse(request.payloadData)?.[0]?.[0]?.x === 29) {
             throw new TypeError("Simulated loss of one finite Action reply.");
           }
           return reply;

@@ -157,12 +157,11 @@ function data_parse(input: string | TemplateStringsArray, ...substitutions: read
 function document_tag(strings: TemplateStringsArray, ...substitutions: readonly DocumentSubstitution[]): HsonAuthored {
   const template = reconstruct_hson_interpolated_template(strings, substitutions);
   const quads = new Map<HsonNode, string>();
-  if (template.slots.length === 0) return serialize_authored_document(qualify_authored_document_source(template.source, quads), quads);
-  const tokens = tokenize_authored_document_library(template.source, undefined, { slots: template.slots, substitutions });
+  const { tokens } = tokenize_authored_part(template.source, undefined, { slots: template.slots, substitutions }, "Hson.document");
   const values = interpolation_values(template.source, tokens, substitutions, "document", quads);
   try {
     const root = assemble_authored_document(tokens, values, quads);
-    return serialize_authored_document(root, quads);
+    return serialize_authored_document(root, quads, true);
   } catch (cause) {
     if (is_transform_error(cause)) throw cause;
     _throw_transform_err("composed Hson.document value failed admission", "Hson.document", undefined, cause,

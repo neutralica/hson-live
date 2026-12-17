@@ -5,7 +5,7 @@ import { ordered_projected_object as object, ordered_projected_array as array,
 import { parse_ordered_json_text as parseExact, emit_ordered_json as emitExact } from "../../../core/exact-data-codec.js";
 import { read_event_outcomes } from "../../../internal/event-outcome-plan.js";
 import { validate_native_placement } from "../../../internal/native-listener-placement.js";
-import { event_plan_discloses_operands, read_event_argument_plan, reject_unordered_event_controls } from "../../../internal/event-argument-plan.js";
+import { event_plan_discloses_operands, read_event_argument_plan, reject_unordered_event_controls, validate_event_application } from "../../../internal/event-argument-plan.js";
 import { resolve_document_path, validate_document_path } from "../livemap.document.path.js";
 import { is_hson_identifier } from "../../../core/hson-name.js";
 import { is_Node } from "../../../core/node-guards.js";
@@ -71,18 +71,20 @@ function freshToken(existing, subject, root) {
   return shared?.token ?? Object.freeze({});
 }
 /* browser-local:start */
+import { authored_event_attachment } from "../../../internal/authored-event-occurrence.js";
 export function isBrowserInformationEvent(spec) {
-  return spec.kind === "browser" && spec.key === "" && spec.subject?.kind === "document"
-    && typeof spec.id === "string" && spec.id.startsWith(`document-event/${spec.subject.library}/`)
+  if (spec.kind !== "browser" || spec.key !== "" || typeof spec.id !== "string"
+    || !(Object.hasOwn(spec, "eventArgs") || Object.hasOwn(spec, "args")) || Object.hasOwn(spec, "eventOutcomes")) return false;
+  return spec.subject?.kind === "document" ? spec.id.startsWith(`document-event/${spec.subject.library}/`)
     && is_hson_identifier(spec.id.slice(`document-event/${spec.subject.library}/`.length))
-    && Object.hasOwn(spec, "eventArgs") && !Object.hasOwn(spec, "eventOutcomes");
+    : authored_event_attachment(spec.id) !== undefined;
 }
 /* browser-local:end */
 
 function admit(spec, grant, root, existing) {
   requireValue(grant.disclose && spec.subject?.library === grant.document, "unauthorized subject or partition");
   requireValue(typeof spec.id === "string" && is_hson_identifier(grant.document) && (is_hson_identifier(spec.key)
-    /* browser-local:start */ || isBrowserInformationEvent(spec) && grant.browserLocal?.(spec) === true /* browser-local:end */), "invalid id or Action");
+    /* browser-local:start */ || grant.eventInformation !== false && isBrowserInformationEvent(spec) && grant.browserLocal?.(spec) === true /* browser-local:end */), "invalid id or Action");
   const operandField = spec.kind === "locus" ? "payload" : "args";
   requireValue(spec.kind === "locus" || (grant.mixed && spec.kind === "browser")/* browser-local:start */ || (spec.kind === "browser" && grant.browserLocal?.(spec) === true)/* browser-local:end */, "unauthorized destination");
   if (grant.allowed) requireValue(grant.allowed.includes(spec.key) && !Object.hasOwn(spec, operandField), "Action or operands outside route disclosure");
@@ -113,10 +115,10 @@ function admit(spec, grant, root, existing) {
     requireValue(typeof spec[field] === "string", "invalid exact data encoding");
     operand = parseExact(spec[field]);
     if (field === "eventArgs") {
-      read_event_argument_plan(listener.event, operand);
       requireValue(!grant.allowed || !event_plan_discloses_operands(operand), "Event operands outside route disclosure");
     }
   }
+  validate_event_application(field === "eventArgs" ? read_event_argument_plan(listener.event, operand) : undefined, spec.key === "", spec.id);
   validate_native_placement(listener.target, listener.event, listener.missingTarget, subject.kind === "document",
     field === "eventArgs" ? operand : undefined);
   let outcomeValue, outcomes;

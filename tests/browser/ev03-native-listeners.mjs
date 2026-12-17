@@ -31,7 +31,8 @@ export async function ev03NativeListeners() {
   ];
   for (const [subject, target, type, selector, argument, field, expected] of specimens) {
     const count = seen.length;
-    const sub = subject.listen.event(`<hson:event ${selector} :${argument} {local:RUN}>`);
+    const read = argument.slice(argument.indexOf("=") + 1);
+    const sub = subject.listen.event(`<hson:event ${selector} {local:RUN(<'${field}' ${read}>)}>`);
     if (target !== view) dispatch(view, type, view);
     if (target !== host) dispatch(host, type, view);
     dispatch(target, type, view);
@@ -47,7 +48,7 @@ export async function ev03NativeListeners() {
   Object.defineProperty(doc, "defaultView", { value: window, configurable: true });
   const exactViewport = view.visualViewport;
   try {
-    const sub = tree.listen.event("<hson:event on:viewport:resize viewport :width:num=^{viewport.currentTarget.width} {local:RUN}>");
+    const sub = tree.listen.event("<hson:event on:viewport:resize viewport num:argument_width=^{viewport.currentTarget.width} {local:RUN(<'width' ^{argument_width}>)}>");
     const count = seen.length;
     dispatch(window.visualViewport, "resize");
     dispatch(exactViewport, "resize", view);
@@ -62,7 +63,7 @@ export async function ev03NativeListeners() {
     ["on:click passive active", /mutually exclusive/],
   ]) {
     let diagnosed = false;
-    try { tree.listen.event(`<hson:event ${selector} {local:RUN}>`).off(); }
+    try { tree.listen.event(`<hson:event ${selector} {local:RUN()}>`).off(); }
     catch (cause) { diagnosed = pattern.test(String(cause)); }
     check(diagnosed, "Expected diagnostic for " + selector);
   }
@@ -75,7 +76,7 @@ export async function ev03NativeListeners() {
   };
   const passive = {};
   for (const flags of ["", "active", "passive"]) {
-    const sub = tree.listen.event(`<hson:event on:wheel document ${flags} preventDefault :n:num=^{wheel.deltaX} {local:RUN}>`);
+    const sub = tree.listen.event(`<hson:event on:wheel document ${flags} preventDefault {local:RUN(<'n' ^{wheel.deltaX}>)}>`);
     passive[flags || "default"] = wheel(doc, true);
     check(wheel(doc, false).every(value => !value), "Noncancelable wheel became canceled.");
     sub.off();
@@ -101,7 +102,7 @@ export async function ev03NativeListeners() {
       });
     }, { signal, occurrence: event_occurrence_policy(eventArgs) });
   };
-  const delayed = '<hson:event on:click once debounce="15" {local:RUN}>';
+  const delayed = "<hson:event on:click once debounce=\"15\" {local:RUN()}>";
   observe(delayed, aborted.signal);
   dispatch(host, "click", view);
   const queued = new view.AbortController();
@@ -112,7 +113,7 @@ export async function ev03NativeListeners() {
   await wait(40);
   check(delivered === 0, "Aborted listener dispatched a consumed registration’s queued work.");
   const pending = new view.AbortController();
-  observe("<hson:event on:click once {local:RUN}>", pending.signal);
+  observe("<hson:event on:click once {local:RUN()}>", pending.signal);
   dispatch(host, "click", view);
   check(delivered === 1 && observation.canDeliver(), "Once did not retain the current observation.");
   pending.abort();
@@ -122,9 +123,9 @@ export async function ev03NativeListeners() {
   // preparations. Keep a native target reference to dispatch on withdrawn edges.
   let subject = document.createElement("video"), sends = 0;
   const token = {}, metrics = { listenerAdds: 0, listenerRemoves: 0 };
-  const trackListener = parse_authored_event("<hson:event on:text:track:change textTracks once {host:RUN}>").listener;
+  const trackListener = parse_authored_event("<hson:event on:text:track:change textTracks once {host:RUN()}>").listener;
   const spec = { id: "tracks", subject: { library: "page", path: [0] }, listener: trackListener, kind: "locus", key: "RUN",
-    eventArgs: emit_ordered_json(parse_ordered_json_text('[["text-tracks"],["@effect","once"]]')) };
+    eventArgs: emit_ordered_json(parse_ordered_json_text('[["text-tracks"],["@effect","once"],["@apply",[]]]')) };
   const legacyFingerprint = eventFingerprint({ ...spec, listener: {
     event: "change", target: "window", missingTarget: "throw", capture: true, once: false, passive: false,
     preventDefault: false, stopPropagation: true, stopImmediatePropagation: false,
@@ -155,21 +156,21 @@ export async function ev03NativeListeners() {
 
   const trackArrival = new Promise(resolve => {
     tree.actions.define("TRACK", (_, data) => resolve(data.materialize()));
-    const sub = video.listen.event("<hson:event on:text:track:add textTracks once :trusted:bool=^{textTracks.isTrusted} {local:TRACK}>");
+    const sub = video.listen.event("<hson:event on:text:track:add textTracks once bool:argument_trusted=^{textTracks.isTrusted} {local:TRACK(<'trusted' ^{argument_trusted}>)}>");
     media.addTextTrack("captions", "EV03 witness", "en");
     setTimeout(() => { sub.off(); resolve(undefined); }, 1000);
   });
   check((await trackArrival)?.trusted === true, "The browser's native track addition did not reach the related target.");
 
   const boundCount = seen.length;
-  const oldViewport = tree.listen.event('<hson:event on:viewport:resize viewport :width:num=^{viewport.currentTarget.width} debounce="15" {local:RUN}>');
+  const oldViewport = tree.listen.event("<hson:event on:viewport:resize viewport num:argument_width=^{viewport.currentTarget.width} debounce=\"15\" {local:RUN(<'width' ^{argument_width}>)}>");
   dispatch(exactViewport, "resize", view);
   document.body.appendChild(host);
   dispatch(exactViewport, "resize", view);
   await wait(40);
   check(seen.length === boundCount, "The old native viewport dispatched after cross-realm adoption.");
   oldViewport.off();
-  const newViewport = tree.listen.event("<hson:event on:viewport:resize viewport :width:num=^{viewport.currentTarget.width} {local:RUN}>");
+  const newViewport = tree.listen.event("<hson:event on:viewport:resize viewport num:argument_width=^{viewport.currentTarget.width} {local:RUN(<'width' ^{argument_width}>)}>");
   dispatch(exactViewport, "resize", view);
   dispatch(window.visualViewport, "resize");
   check(seen.length === boundCount + 1, "Explicit reattachment did not use the new viewport.");

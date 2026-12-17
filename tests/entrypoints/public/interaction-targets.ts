@@ -59,7 +59,7 @@ remove_interaction(replica, "id");
 // Retain specialized inventories, not just broad declared capabilities.
 const concrete = hsonLiveMap.create({ page: { document: "<main/>" }, state: { json: { count: 0 } } });
 // @ts-expect-error Direct Events belong to Document Libraries.
-hsonLiveMap.create({ state: { json: {}, events: { click: "<hson:event on:click {local:run}>" } } });
+hsonLiveMap.create({ state: { json: {}, events: { click: "<hson:event on:click {local:run()}>" } } });
 // @ts-expect-error Named Document Event definitions are authored strings.
 hsonLiveMap.create({ page: { document: "<main/>", events: { click: 3 } } });
 const governed = hsonLiveMap.locus.create({ page: { document: "<main/>" } });
@@ -150,7 +150,7 @@ preciseLocus.asText()!.present()!.listen;
 // @ts-expect-error A presence check preserves the text refinement.
 preciseLocal.asText()!.present()!.listen;
 
-const eventSource = '<hson:event on:key:down :pressed:str=^{key.key} {local:KEY}>';
+const eventSource = "<hson:event on:key:down str:argument_pressed=^{key.key} {local:KEY(<'pressed' ^{argument_pressed}>)}>";
 concrete.doc.must("page").listen.event(eventSource) satisfies string;
 pathElement.listen.event(eventSource) satisfies string;
 governed.doc.must("page").listen.event(eventSource) satisfies Promise<string>;

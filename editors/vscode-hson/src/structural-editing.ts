@@ -179,7 +179,7 @@ function discoverStructuralRegions(
         : editing ? baseIndentation : leadingWhitespaceAt(text, bodyRange.end),
       bodyStartsAtLineStart: bodyRange.start === lineStart(text, bodyRange.start),
     }));
-    if (editing && source.authoringKind === "part" && !source.substitutionRanges?.length) {
+    if (editing && (source.authoringKind === "part" || source.authoringKind === "document") && !source.substitutionRanges?.length) {
       for (const event of inline_part_event_regions(text.slice(bodyRange.start, bodyRange.end))) {
         const range = {start: bodyRange.start + event.start, end: bodyRange.start + event.end};
         const rootStart = eventRootStart(text, range);

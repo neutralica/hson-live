@@ -1,3 +1,4 @@
+import { qualify_executable_application } from "../executable-signature.js";
 import type ts from "typescript";
 import { discover_hson_schema_declarations } from "./schema-discovery.js";
 import { compile_hson_schema_declaration } from "./authored/compile-source.js";
@@ -122,15 +123,63 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
     const action = matches[0]!;
     const attachments = (facts.eventAttachments.get(literal) ?? []).filter(attachment => attachment.owner === owner);
     const label = JSON.stringify(event.key);
-    if (event.args.length === 0) {
+    if (event.kind === "informational") continue;
+    const application = event.application;
+    const rejectApplication = (attachment: PartSourceLocation, message: string, start = application.start, end = application.end) =>
+      report(map({ start, end }) ?? location, "HSON_EVENT_ARGUMENT_INVALID", message,
+        action.location, attachment, "Action declaration.", "Event attachment.");
+    if (action.signature !== undefined) {
+      try { qualify_executable_application(application, action.signature); }
+      catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        const offset = Number(/ at offset (\d+)\./u.exec(message)?.[1]);
+        const operand = application.operands.find(operand => operand.start === offset);
+        for (const { location: attachment } of attachments) rejectApplication(attachment, message, operand?.start, operand?.end);
+      }
+      continue;
+    }
+    if (application.operands.length === 0) {
       if (action.required) for (const { location: attachment } of attachments) report(location, "HSON_EVENT_INPUT_REQUIRED",
-        `Action ${label} requires arguments. Supply named typed arguments in this event declaration.`,
-        action.requiredLocation, attachment, "This Action declares required arguments.", "Event attachment.");
+        `Action ${label} requires an explicit argument.`, action.requiredLocation, attachment,
+        "This Action declares required arguments.", "Event attachment.");
+      continue;
+    }
+    if (application.operands.length > 1) {
+      for (const { location: attachment } of attachments) rejectApplication(attachment,
+        `Action ${label} needs a positional signature for multiple arguments.`);
+      continue;
+    }
+    const selected = event.steps.find(({ step }) => step[0] === "@apply")?.step;
+    const byBinding = new Map(event.bindings.map(binding => [binding.name, binding]));
+    function sourceFor(binding: AuthoredEventArgument): AuthoredEventArgument {
+      const operand = binding.operand;
+      const earlier = operand.kind === "binding" && operand.lookup[2].length === 0 ? byBinding.get(operand.lookup[1]) : undefined;
+      return earlier === undefined ? binding : sourceFor(earlier);
+    }
+    const argument = selected?.[0] === "@apply" ? byBinding.get(selected[1][0] ?? "") : undefined;
+    if (argument === undefined) continue;
+    const object = sourceFor(argument);
+    const value = object.operand;
+    const shape = value.kind === "literal" ? value.value : value.kind === "projection" ? value.construction.shape : undefined;
+    if (shape === undefined) continue;
+    if (!is_ordered_projected_object(shape)) {
+      for (const { location: attachment } of attachments) rejectApplication(attachment,
+        `Action ${label} requires a named Data object.`, argument.start.index, argument.end.index);
       continue;
     }
     if (action.schema === undefined) continue;
     const schema = action.schema;
-    const argumentsByName = new Map(event.args.map(argument => [argument.name, argument]));
+    const selectedFields = shape.entries.map(([name, child]): AuthoredEventArgument => {
+      const slots = value.kind === "projection" ? value.construction.slots.filter(({ path }) => path[0] === name) : [];
+      const slot = slots.find(({ path }) => path.length === 1);
+      if (slot !== undefined) {
+        const member = sourceFor({ ...object, header: slot.operand.site.start, end: slot.operand.site.end, operand: slot.operand });
+        return { ...member, name };
+      }
+      return { ...object, name, operand: slots.length === 0 ? { kind: "literal", value: child }
+        : { kind: "projection", construction: { shape: child, slots: slots.map(({ path, operand }) => ({ path: path.slice(1), operand })) } } };
+    });
+    const argumentsByName = new Map(selectedFields.map(argument => [argument.name, argument]));
     const argumentLocation = (name: string | undefined) => {
       const argument = name === undefined ? undefined : argumentsByName.get(name);
       return argument === undefined ? location : map({ start: argument.header.index, end: argument.end.index });
@@ -174,7 +223,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       }
       // Native lookup types are part of the Event grammar. Their actual values
       // remain unknown, so refinements and exact values cannot be checked here.
-      for (const { name, operand, qualifier } of event.args) {
+      for (const { name, operand, qualifier } of selectedFields) {
         if (states.get(name) !== "present" || operand.kind !== "native" && operand.kind !== "alias-member" && operand.kind !== "interpolation" && operand.kind !== "projection") continue;
         const kind = operand.kind === "interpolation" ? "string" : operand.kind === "projection" || operand.valueKind === "data"
           ? { str: "string", num: "number", bool: "boolean", arr: "array", obj: "object", data: "data" }[qualifier] : operand.valueKind;
@@ -192,7 +241,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
     };
     for (const { location: attachment, part } of attachments) {
       const bindings = new Map<string, readonly (PartBindingReference | undefined)[]>();
-      for (const argument of event.args) {
+      for (const argument of selectedFields) {
         if (argument.operand.kind === "literal" || argument.operand.kind === "native") continue;
         bindings.set(argument.name, event_argument_references(argument).map(site => {
           const where = map({ start: site.start.index, end: site.end.index });
@@ -212,18 +261,18 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         if (states.includes("absent")) return "absent";
         return states.includes("conditional") ? "conditional" : "present";
       };
-      const states = new Map(event.args.map(argument => [argument.name, evidence(argument)]));
+      const states = new Map(selectedFields.map(argument => [argument.name, evidence(argument)]));
       evaluate(states, attachment);
-      if (part === undefined || !event.args.some(argument => states.get(argument.name) === "conditional")) continue;
+      if (part === undefined || !selectedFields.some(argument => states.get(argument.name) === "conditional")) continue;
       for (const invocation of certain_part_invocations(facts, part)) {
         if (invocation.batch.call !== owner || invocation.connector === undefined) continue;
         const occurrence = new Map(states);
-        for (const argument of event.args) {
+        for (const argument of selectedFields) {
           if (states.get(argument.name) !== "conditional") continue;
           const refined = evidence(argument, invocation.connector);
           if (refined !== "opaque" && refined !== "conditional") occurrence.set(argument.name, refined);
         }
-        if (event.args.some(({ name }) => occurrence.get(name) !== states.get(name))) evaluate(occurrence, attachment);
+        if (selectedFields.some(({ name }) => occurrence.get(name) !== states.get(name))) evaluate(occurrence, attachment);
       }
     }
   }

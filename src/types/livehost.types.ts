@@ -117,13 +117,14 @@ type LocalCatalogAction = Readonly<{
   args?: never;
 }> & (Readonly<{ signature?: never; handler: LocalEventHandler | LocalQueryHandler }>
   | Readonly<{
-    /** Checked Data contract for a statically imported executable Query handler. */
+    /** Checked Data contract for a statically imported executable handler. */
     signature: ExecutableSignature;
     handler: (...inputs: never[]) => TypedQueryResult | Promise<TypedQueryResult>;
   }>);
 
 type ApplicationAction<Payload, Output = unknown> = Readonly<{
   target: "host";
+  signature?: ExecutableSignature;
   authority?: never;
   handler: (context: LiveHostActionContext, args: Payload) => Output;
   authorize?: never;
@@ -131,6 +132,7 @@ type ApplicationAction<Payload, Output = unknown> = Readonly<{
 
 type GovernedAction<Payload> = Readonly<{
   target: "host";
+  signature?: ExecutableSignature;
   authority: "locus";
   handler: (context: LocusActionContext, args: Payload) => LocusActionOutput;
   authorize?: (context: LiveHostActionAuthorizationContext, args: Payload) => boolean | Promise<boolean>;

@@ -12,6 +12,9 @@ export type ClosedRulePin = Readonly<{ document: string; definition: string; rul
 export type ClosedProfile = "compact" | "exact";
 export type BrowserLocalPlan = ReturnType<typeof browserLocalPlan>;
 
+export type EventPlacement = readonly [recipe: number, registration: string, subject: readonly number[], text: readonly number[],
+  lexicalSpans?: readonly (readonly [start: number, end: number])[]];
+export type EventPlacements = readonly EventPlacement[];
 export type ClosedGrant = Readonly<{
   logicalMapId: string;
   incarnationId: string;
@@ -22,6 +25,9 @@ export type ClosedGrant = Readonly<{
   projectionDigest: string;
   disclose: boolean;
   standingExecution?: string;
+  eventInformation?: false;
+  eventContinuity?: true;
+  eventPlacements?: EventPlacements;
   documentRoles?: readonly (readonly number[] | null)[];
   partExecution?: readonly (import("../../../internal/browser-part-execution.js").BrowserPartOpening | null)[];
   queryInputs?: readonly (string | null)[];
@@ -34,7 +40,10 @@ export type ClosedPosition = Readonly<{
   seal: string;
   scoped: boolean;
   heldBrowserLocal?: true;
+  eventPlacements?: EventPlacements;
   occurrenceEvents?: readonly ClosedEventSpec[];
+  /** Authority-only correspondence for this selected registration table. */
+  eventOrigins?: ReadonlyMap<string, string>;
   queryInputs?: readonly (string | null)[];
   profile: ClosedProfile;
 }>;

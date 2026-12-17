@@ -4,6 +4,7 @@ import type { Position } from "../api/transform/token.types.js";
 import { AUTHORED_EVENT_FLAGS, EVENT_OCCURRENCE_EFFECTS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import { _throw_transform_err } from "../core/errors.js";
 import { ordered_projected_object, type OrderedProjectedObject, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
+import { lower_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { tokenize_authored_event } from "../api/transform/parsers/tokenize-hson.js";
 import type { InteractionListener } from "../types/interaction.descriptor.types.js";
 import { DOCUMENT_CLICK_LISTENER } from "./listener-config.js";
@@ -49,6 +50,7 @@ type AuthoredInvocation = Readonly<{
   kind: "locus" | "browser";
   key: string;
   actionStart: Position;
+  application: ExecutableApplication;
   args: readonly AuthoredEventArgument[];
 }>;
 type AuthoredEventOutcome = AuthoredInvocation & Readonly<{
@@ -64,6 +66,8 @@ export type AuthoredEvent = AuthoredInvocation & Readonly<{
 }>;
 export type InformationalDocumentEvent = Readonly<{
   kind: "informational";
+  key: "";
+  outcomes: readonly [];
   bindings: readonly AuthoredEventArgument[];
   steps: readonly AuthoredOccurrenceStep[];
   listener: InteractionListener;
@@ -71,7 +75,7 @@ export type InformationalDocumentEvent = Readonly<{
   args: readonly AuthoredEventArgument[];
 }>;
 
-function action_destination(raw: string, actionStart: Position): Omit<AuthoredInvocation, "args"> {
+function action_destination(raw: string, actionStart: Position): Omit<AuthoredInvocation, "args" | "application"> {
   return { kind: raw.startsWith("host:") ? "locus" : "browser",
     key: raw.slice(raw.indexOf(":") + 1), actionStart };
 }
@@ -141,7 +145,7 @@ function read_event(source: string, operation: string, allowInformational: boole
     family = "custom";
   }
   if (event === undefined || action === undefined && !allowInformational) {
-    return fail("An authored event requires an Event selector and one braced {host:KEY} or {local:KEY} Action reference.", args[0]?.header ?? start);
+    return fail("An authored Event requires a selector and a meaningful operation.", args[0]?.header ?? start);
   }
   if (family === "viewport" && target === "viewport") family = "visual-viewport";
   target ??= (family === undefined ? undefined : native_default_target(family)) ?? "element";
@@ -156,13 +160,6 @@ function read_event(source: string, operation: string, allowInformational: boole
     if (header !== undefined) steps.push({ header, step: ["@effect", effect] });
   }
   if (timing !== undefined) {
-    const misplaced = [...args, ...conditions, ...steps.filter(({ step }) => step[1] !== "once")]
-      .filter(({ header }) => header.index > timing.header.index)
-      .sort((left, right) => left.header.index - right.header.index)[0];
-    if (misplaced !== undefined) {
-      return fail("Only once and the Action may follow Event timing. Move conditions, controls and argument capture before timing.",
-        misplaced.header, timing.header);
-    }
     steps.push({ header: timing.header, step: ["@time", timing.policy.kind, timing.policy.milliseconds] });
   }
   const environment = family === undefined ? {} : { family };
@@ -192,10 +189,52 @@ function read_event(source: string, operation: string, allowInformational: boole
     }
     return { ...leaf, operand: { kind: "binding", site, lookup: event_local_lookup(site.reference.name, site.reference.path, site.reference.optional) } };
   };
-  const reads = [...args, ...conditions].sort((a, b) => a.header.index - b.header.index);
-  for (const token of reads) {
-    if ("literal" in token) {
-      const { header, start, end, reference, literal } = token;
+  const lowerApplication = (token: NonNullable<typeof action>) => token.application === undefined
+    ? fail("Apply the Event Action with an explicit parenthesized argument list.", token.start)
+    : lower_executable_application(token.application);
+  const application = action === undefined ? undefined : lowerApplication(action);
+  const sourcePosition = (index: number): Position => {
+    const lines = source.slice(0, index).split("\n");
+    return { index, line: lines.length, col: lines.at(-1)!.length + 1 };
+  };
+  const applicationRead = (read: import("../api/transform/parsers/tokenize-hson.js").ExecutableRead): EventReferenceOperand => {
+    const { reference } = read;
+    const start = sourcePosition(reference.start), end = sourcePosition(reference.end);
+    if (read.kind === "maintained") {
+      return fail("An Event executable requires its occurrence values or explicit lexical Part bindings.", start);
+    }
+    return { kind: "reference", site: { reference: read.reference, start, end,
+      root: { start: start.index + 2, end: start.index + 2 + read.reference.name.length } } };
+  };
+  const positional = (application: ReturnType<typeof lower_executable_application>, names: readonly string[],
+    header: Position): AuthoredEventArgument[] =>
+    application.operands.map((input, index) => {
+      const start = sourcePosition(input.start), end = sourcePosition(input.end);
+      const operand: EventOperand = input.kind === "value"
+        ? input.value.slots.length === 0 ? { kind: "literal", value: input.value.shape }
+          : { kind: "projection", construction: { shape: input.value.shape,
+            slots: input.value.slots.map(({ path, operand }) => ({ path, operand: applicationRead(operand) })) } }
+        : applicationRead(input);
+      return { name: names[index]!, qualifier: "data", header, start, end, operand };
+    });
+  const applicationNames: string[] = [];
+  if (application !== undefined && action !== undefined) {
+    let next = 0;
+    while (applicationNames.length < application.operands.length) {
+      let name: string;
+      do { name = "arg_" + next++; } while (declared.has(name));
+      applicationNames.push(name);
+    }
+    steps.push({ header: sourcePosition(application.end), step: ["@apply", applicationNames] });
+  }
+  const inputs = application === undefined || action === undefined ? []
+    : positional(application, applicationNames, action.start).map(arg => ({ ...arg, local: true as const }));
+  const reads = [...args.map(token => ({ header: token.header, token })),
+    ...conditions.map(condition => ({ header: condition.header, condition })), ...inputs.map(input => ({ header: input.header, input }))]
+    .sort((a, b) => a.header.index - b.header.index);
+  for (const entry of reads) {
+    if ("condition" in entry) {
+      const { header, start, end, reference, literal } = entry.condition;
       const site = { reference, start, end, root: { start: start.index + 2, end: start.index + 2 + reference.name.length } };
       const bound = bind({ name: "when", qualifier: "data", header, start, end, operand: { kind: "reference", site } }).operand;
       if (bound.kind === "binding") {
@@ -209,11 +248,11 @@ function read_event(source: string, operation: string, allowInformational: boole
       steps.push({ header, step: ["@when", literal, ...bound.lookup] });
       continue;
     }
-    let arg = read_event_argument(token, operation);
+    let arg = "input" in entry ? entry.input : read_event_argument(entry.token, operation);
     if (arg.local && arg.name === nativeRoot) {
       return fail(`An Event-local declaration cannot shadow the native ${nativeRoot} binding.`, arg.header);
     }
-    if (token.alias) {
+    if ("token" in entry && entry.token.alias) {
       if (arg.operand.kind !== "reference") return fail("A native alias requires one bare native relationship reference.", arg.start);
       const { site } = arg.operand;
       const { reference } = site;
@@ -238,21 +277,32 @@ function read_event(source: string, operation: string, allowInformational: boole
     if (arg.local) { bindings.push(arg); visible.set(arg.name, arg.qualifier); }
     else outgoing.push(arg);
   }
-  if (action === undefined) {
-    if (outgoing.length === 0) return fail("An informational Document Event requires captured Data.", start);
-    return { kind: "informational", listener, ...environment, args: outgoing, bindings, steps };
+  if (timing?.policy.kind === "debounce") {
+    const after = ({ header }: { header: Position }) => header.index > timing.header.index;
+    const native = (operand: EventOperand): boolean => operand.kind === "native" || operand.kind === "alias-member"
+      || operand.kind === "alias-declaration" || operand.kind === "projection" && operand.construction.slots.some(slot => native(slot.operand));
+    const unsafe = [...bindings, ...outgoing].filter(after).find(({ operand }) => native(operand))
+      ?? steps.filter(after).find(({ step }) =>
+        step[0] === "@effect" && step[1] !== "once" || step[0] === "@when" && step.length > 2 && step[2] !== "@local");
+    if (unsafe !== undefined) return fail("Native Event access and controls must precede debounce. Capture immutable Data before scheduling.",
+      unsafe.header, timing.header);
+  }
+  if (action === undefined || application === undefined) {
+    if (outgoing.length === 0 && !steps.some(({ step }) => step[0] === "@effect" && step[1] !== "once")) {
+      return fail("An Actionless Event requires outgoing information or a native control.", start);
+    }
+    return { kind: "informational", listener, ...environment, args: outgoing, bindings, steps, key: "", outcomes: [] };
   }
   const destination = action_destination(action.raw, action.start);
   const uncertainty = outcomes.find(outcome => outcome.name === "unk");
   if (destination.kind === "browser" && uncertainty !== undefined) {
     return fail("The unk Event outcome requires a hosted primary Action.", uncertainty.start);
   }
-  return { ...destination, listener, ...environment,
-    args: outgoing, bindings, steps,
-    outcomes: outcomes.map(outcome => ({
-      ...action_destination(outcome.action.raw, outcome.action.start), name: outcome.name,
-      args: outcome.args.map(argument => {
-        const arg = read_event_argument(argument, operation);
+  return { ...destination, application, listener, ...environment, args: outgoing, bindings, steps,
+    outcomes: outcomes.map(outcome => {
+      if (outcome.args.length !== 0) return fail("Write outcome arguments inside its executable application.", outcome.start);
+      const application = lowerApplication(outcome.action);
+      const args = positional(application, application.operands.map((_, index) => "arg_" + index), outcome.action.start).map(arg => {
         if (arg.operand.kind === "native") {
           return fail_event_reference("An Event outcome has no active native Event operands.", arg.operand.site, operation);
         }
@@ -266,7 +316,12 @@ function read_event(source: string, operation: string, allowInformational: boole
             return fail_event_reference("Event-local bindings are available only during the primary occurrence. Forward through args for an outcome.", site, operation);
           }
           const root = event_outcome_root(site.reference);
-          if (root === undefined) continue;
+          if (root === undefined) {
+            if (missing_native_event_binding(site.reference) !== undefined) {
+              return fail_event_reference("An Event outcome has no active native Event operands.", site, operation);
+            }
+            continue;
+          }
           if (arg.operand.kind !== "reference" && arg.operand.kind !== "projection") {
             return fail_event_reference("A contextual outcome reference requires a whole value position.", site, operation);
           }
@@ -279,8 +334,9 @@ function read_event(source: string, operation: string, allowInformational: boole
           }
         }
         return arg;
-      }),
-    })),
+      });
+      return { ...action_destination(outcome.action.raw, outcome.action.start), name: outcome.name, application, args };
+    }),
   };
 }
 
@@ -446,6 +502,7 @@ export function authored_event_args(args: readonly AuthoredEventArgument[],
   // Fold immutable lexical values without publishing unused Part Data. A
   // statically known failed read remains a failure at its occurrence step.
   const staticBindings = new Map<string, OrderedProjectedValue | undefined>();
+  const applicationBindings = new Set(steps.flatMap(({ step }) => step[0] === "@apply" ? step[1] : []));
   const invalidRead = Symbol();
   const readStatic = ([, binding, path, optional]: EventLocalLookup, qualifier: EventArgumentQualifier) => {
     try { return read_event_local_value(staticBindings.get(binding), path, optional, qualifier); }
@@ -521,7 +578,8 @@ export function authored_event_args(args: readonly AuthoredEventArgument[],
         return value;
       }, bound);
     }
-    if (local) staticBindings.set(name, value);
+    if (local && !applicationBindings.has(name)) staticBindings.set(name, value);
+    else if (operand.kind === "literal" && value !== undefined && applicationBindings.has(name)) append([name, qualifier, "@literal", value]);
     else append(value === undefined ? [name, qualifier] : [name, qualifier, value]);
   }
   return deferred ? { data: undefined, eventArgs: fields }

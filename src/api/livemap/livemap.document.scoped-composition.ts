@@ -1,4 +1,5 @@
 import type { HsonNode } from "../../core/types.js";
+import { relocate_maintained_text } from "./livemap.document.maintained.js";
 import type { MaintainedDisplayChange } from "./livemap.document.maintained-change.js";
 import type { DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
 import { changes_equal_document_subjects, type DocumentGraphOp } from "./livemap.document.lineage.js";
@@ -141,10 +142,11 @@ export function prepare_document_scoped_composition(context: DocumentScopedQuadC
  * Transport labels exclude sender payloads from allocation but never become bindings. @internal
  */
 export function prepare_document_scoped_reconstruction(context: DocumentScopedQuadContext,
-  input: DocumentScopedQuadRecord, authority: DocumentScopedIdentityAuthority, foreignPayloads: ReadonlySet<string> = new Set()): PreparedDocumentScopedComposition {
+  input: DocumentScopedQuadRecord, authority: DocumentScopedIdentityAuthority, foreignPayloads: ReadonlySet<string> = new Set(),
+  eventReceivers: readonly LiveMapDocumentPath[] = []): PreparedDocumentScopedComposition {
   authority.assertCurrent();
   const record = decode_document_scoped_quads(input, context.root);
-  return prepare_initial(context, record, record.subjects.map(subject => subject.path), [], authority,
+  return prepare_initial(context, record, [...record.subjects.map(subject => subject.path), ...eventReceivers], [], authority,
     new Set([...foreignPayloads, ...record.subjects.map(subject => subject.name.slice(1))]));
 }
 
@@ -253,9 +255,7 @@ export function prepare_document_scoped_operations(before: DocumentScopedQuadCon
       nextScopes = merged.scopes; effects.push(...merged.effects);
       styles = composition.styles.map(style => ({ ...style, subjects: style.subjects.map(subject => ({ ...subject, path: relocate(subject.path) })) }));
       if (composition.interactions.length) interactions = composition.interactions.map(item => ({ ...item, path: relocate(item.path) }));
-      if (composition.textRecipes.length) textRecipes = composition.textRecipes.map(recipe => ({
-        ...recipe, path: relocate(recipe.path), owner: relocate(recipe.owner),
-      }));
+      if (composition.textRecipes.length) textRecipes = composition.textRecipes.map(recipe => relocate_maintained_text(recipe, relocate));
       if (composition.regions.length) regions = composition.regions.map(region => ({ ...region, path: relocate(region.path) }));
     }
     changed ||= !canonical_graph_equal(context.root, next.root) || changes_equal_document_subjects(context.root, planned.operation)

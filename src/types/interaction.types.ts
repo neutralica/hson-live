@@ -34,4 +34,6 @@ export type InteractionActivationOptions = Readonly<{
   document?: string;
   dispatch?: InteractionActionDispatcher;
   onFailure?: (failure: InteractionFailure) => void;
+  /** Allow this attachment to publish outgoing Event information. Defaults to true. */
+  eventInformation?: boolean;
 }>;

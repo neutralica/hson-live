@@ -19,7 +19,7 @@ const custom = Hson.schema.fromHson('<schema "hson:schema" type "document" tag "
 const visible = marker => ({document: '<main' + marker + ' "Visible"/>', access: "shared"});
 const auth = ({requested}) => requested;
 const part = Hson.document\`<main hson:part data-p14-ignition="authored" <button type="button" event:captured "Visible"/>/>\`;
-const event = Hson.event\`<hson:event on:click :value:str="TEST_CAPTURE_SENTINEL" {host:TEST_PRIVATE_ACTION}>\`;
+const event = Hson.event\`<hson:event on:click str:argument_value="TEST_CAPTURE_SENTINEL" {host:TEST_PRIVATE_ACTION(<'value' ^{argument_value}>)}>\`;
 const defaultLoc = hsonLiveMap.locus.create({
   page: { document: '<hson-part at="ui/main"/>', access: "shared" },
   ui: { parts: { main: { document: part, events: {captured:event} } } },
@@ -121,11 +121,11 @@ await test("matched hosted receivers deliver native focus, storage, CSS, click a
   const entrySource = securitySource + `import { hsonLiveHost, hsonLiveMap } from "hson-live";
 const locus = hsonLiveMap.locus.create({
   page: { document: '<main <button id="point" "Point"/>/>', access: "shared", events: {
-    css: '<hson:event on:animation:end :label:str=^{animation.name} {host:NOTE}>',
-    focus: '<hson:event on:focus:gain capture :id:str=^{focus.target.id} :trusted:bool=^{focus.isTrusted} {host:NOTE}>',
-    storage: '<hson:event on:storage :value:data=^{storage.newValue} {host:NOTE}>',
-    click: '<hson:event on:click :x:num=^{click.clientX} :node:str=^{click.composedPath.0.id} {host:NOTE}>',
-    custom: '<hson:event on="Deck:Ready" once obj:row=^{event.detail.rows.0} :id:str=^{row.id} {host:NOTE}>',
+    css: '<hson:event on:animation:end str:argument_label=^{animation.name} {host:NOTE(<'label' ^{argument_label}>)}>',
+    focus: '<hson:event on:focus:gain capture str:argument_id=^{focus.target.id} bool:argument_trusted=^{focus.isTrusted} {host:NOTE(<'id' ^{argument_id} 'trusted' ^{argument_trusted}>)}>',
+    storage: '<hson:event on:storage data:argument_value=^{storage.newValue} {host:NOTE(<'value' ^{argument_value}>)}>',
+    click: '<hson:event on:click num:argument_x=^{click.clientX} str:argument_node=^{click.composedPath.0.id} {host:NOTE(<'x' ^{argument_x} 'node' ^{argument_node}>)}>',
+    custom: '<hson:event on="Deck:Ready" once obj:row=^{event.detail.rows.0} str:argument_id=^{row.id} {host:NOTE(<'id' ^{argument_id}>)}>',
   } },
 }, { authorizeProjection: ({ requested }) => requested });
 const samples = [];

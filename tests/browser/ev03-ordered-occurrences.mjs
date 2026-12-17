@@ -27,8 +27,8 @@ function checkNativeScalarBrowserDifferences() {
   window.addEventListener("error", onError);
   tree.actions.define("TAKE", (_, args) => calls.push(args.materialize()));
   try {
-    const pointer = tree.listen.event('<hson:event on:pointer:move :x:num=^{pointer.pageX} :y:num=^{pointer.pageY} {local:TAKE}>');
-    const click = tree.listen.event('<hson:event on:click :x:num=^{click.pageX} :y:num=^{click.pageY} {local:TAKE}>');
+    const pointer = tree.listen.event("<hson:event on:pointer:move num:argument_x=^{pointer.pageX} num:argument_y=^{pointer.pageY} {local:TAKE(<'x' ^{argument_x} 'y' ^{argument_y}>)}>");
+    const click = tree.listen.event("<hson:event on:click num:argument_x=^{click.pageX} num:argument_y=^{click.pageY} {local:TAKE(<'x' ^{argument_x} 'y' ^{argument_y}>)}>");
     const foreign = frame.contentWindow;
     for (const occurrence of [
       new MouseEvent("click", { clientX: 46, clientY: 22 }),
@@ -58,7 +58,7 @@ function checkNativeScalarBrowserDifferences() {
     check(input?.type === "input", "The input convenience did not forward a native checkbox occurrence.");
     observed.off();
 
-    const motion = tree.listen.event('<hson:event on:device:motion :x:data=^{device.acceleration.x} :beta:data=^{device.rotationRate.beta} {local:TAKE}>');
+    const motion = tree.listen.event("<hson:event on:device:motion data:argument_x=^{device.acceleration.x} data:argument_beta=^{device.rotationRate.beta} {local:TAKE(<'x' ^{argument_x} 'beta' ^{argument_beta}>)}>");
     for (const realm of [window, foreign]) {
       let occurrence;
       try {
@@ -111,7 +111,10 @@ export async function checkOrderedOccurrences() {
     element.dispatchEvent(new KeyboardEvent("keydown", { code, shiftKey, cancelable: true }));
   const sample = (detail, type = "sample") =>
     element.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));
-  const bind = (header, action = "{local:NOTE}") => tree.listen.event(`<hson:event ${header} ${action}>`);
+  const bind = header => {
+    const args = header.includes("num:value=") ? "<'value' ^{value}>" : "";
+    return tree.listen.event(`<hson:event ${header} {local:NOTE(${args})}>`);
+  };
   try {
     const gates = 'when={^{key.shiftKey} IS true} when={^{key.code} IS "KeyK"}';
     let sub = bind(`on:key:down preventDefault ${gates} once`);
@@ -123,7 +126,7 @@ export async function checkOrderedOccurrences() {
     check(key(false) && key(true) && calls.length === 1, "An early once did not consume at the first arrival.");
     sub.off();
 
-    sub = bind('on="sample" num:value=^{event.detail.value} when={^{value} IS -0} :value:num=^{value} preventDefault');
+    sub = bind('on="sample" num:value=^{event.detail.value} when={^{value} IS -0} preventDefault');
     check(sample({ value: 0 }) && !sample({ value: -0 }) && Object.is(calls.at(-1)[1].value, -0), "The condition lost signed zero or local capture.");
     sub.off();
 
@@ -138,7 +141,7 @@ export async function checkOrderedOccurrences() {
     check(!sample({}) && sample({ required: 1 }) && failures.length === 2, "An earlier effect or once reservation was lost on capture failure.");
     sub.off();
 
-    sub = bind('on="sample" preventDefault once :value:num=^{event.detail.value}');
+    sub = bind('on="sample" preventDefault once num:value=^{event.detail.value}');
     const reentrant = new CustomEvent("sample", { cancelable: true, detail: { value: 1 } });
     reentrant.preventDefault = () => { sample({ value: 2 }); };
     // Only the nested arrival reaches once first. The outer occurrence stops
@@ -147,7 +150,7 @@ export async function checkOrderedOccurrences() {
     check(calls.at(-1)[1].value === 2 && calls.length === 3, "Reentry reused a once reservation.");
     sub.off();
 
-    sub = bind('on="sample" once :value:num=^{event.detail.value} debounce="18"');
+    sub = bind('on="sample" once num:value=^{event.detail.value} debounce="18"');
     sample({ value: 3 });
     sample({ value: 4 });
     await wait(45);
@@ -155,7 +158,7 @@ export async function checkOrderedOccurrences() {
       "A prefix once lost its queued capture or let another arrival replace it.");
     sub.off();
 
-    sub = bind('on="sample" when={^{event.detail.pass?} IS true} :value:num=^{event.detail.value} debounce="18" once');
+    sub = bind('on="sample" when={^{event.detail.pass?} IS true} num:value=^{event.detail.value} debounce="18" once');
     sample({ pass: true, value: 5 });
     sample({ pass: true, value: 6 });
     sample({ pass: false, value: 7 });
@@ -165,7 +168,7 @@ export async function checkOrderedOccurrences() {
       "An invalid or unmatched arrival displaced a valid trailing capture.");
     sub.off();
 
-    sub = bind('on="sample" once :value:num=^{event.detail.value} debounce="18"');
+    sub = bind('on="sample" once num:value=^{event.detail.value} debounce="18"');
     sample({ value: 8 });
     sub.off();
     await wait(45);
@@ -193,14 +196,20 @@ export async function checkOrderedOccurrences() {
   const listener = { event: "ordered-proof", target: "document", capture: false, once: false, passive: false,
     missingTarget: "throw", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false };
   const primary = { id: "primary", subject: { kind: "document", library: "page" }, kind: "locus", key: "PRIMARY", listener,
-    eventArgs: '[["@effect","once"],["@effect","preventDefault"],["@time","debounce",18]]' };
-  const sibling = { ...primary, id: "sibling", key: "SIBLING", eventArgs: '[["@time","debounce",18]]' };
+    eventArgs: '[["@effect","once"],["@effect","preventDefault"],["@time","debounce",18],["@apply",[]]]' };
+  const sibling = { ...primary, id: "sibling", key: "SIBLING", eventArgs: '[["@time","debounce",18],["@apply",[]]]' };
   const grant = { disclose: true, document: "page", allowed: ["PRIMARY", "SIBLING"] };
   const generation = {}, sent = [];
   const owner = eventOwner({ verify() {} }, () => true, name => sent.push(name),
     { listenerAdds: 0, listenerRemoves: 0 }, cause => { throw cause; });
   try {
     const portable = decodeEvent(encodeEvent(primary));
+    let implicit;
+    try {
+      admitEventCut([{...primary, eventArgs: '[["@effect","once"],["value","num",1]]'}],
+        {disclose: true, document: "page"}, undefined, generation);
+    } catch (cause) { implicit = cause; }
+    check(implicit?.message.includes("requires an explicit application"), "The economical receiver admitted implicit application.");
     const cut = admitEventCut([sibling, portable], grant, undefined, generation);
     owner.reconcile(cut, () => {});
     check(!document.dispatchEvent(new Event(listener.event, { cancelable: true })), "The economical receiver missed eager cancellation.");

@@ -39,6 +39,10 @@ export type MaintainedDocumentCoordinates = Readonly<{
     path: readonly number[];
     direct: import("./livemap.document.composition.js").DocumentTextRecipe["render"]["direct"];
     fragments?: readonly import("../../internal/browser-maintained-proof.js").MaintainedTextFragment[];
+    lexicalText?: DocumentTextRecipe["render"]["lexicalText"];
+    owner?: string;
+    region?: string;
+    eventSources?: ReadonlyMap<string, Readonly<{ id: string; proof: string; templateProof: string; subject: readonly number[]; receiver: string }>>;
     inspectReferences?: (visit: (reference: import("../../internal/maintained-reference.js").AuthoredReference) => void) => void;
     optionalLeaf?: true;
   }>[];
@@ -153,7 +157,7 @@ export type LiveMapAggregateRestore = Readonly<{
 export type InternalLiveMapAggregateAuthority = Readonly<{
   bindReceivingSelection?: import("./livemap.receiving-data.js").BindReceivingSelection;
   requalify?: ReturnType<typeof import("./livemap.receiving-data.js").make_receiving_data_control>["requalify"];
-  resolveDocumentOccurrence: (owner: LiveMapLibraryIdentity, id: string) =>
+  resolveDocumentOccurrence: (owner: LiveMapLibraryIdentity, id: string, path?: readonly number[]) =>
     ((packet: import("../data/hson-data.js").HsonDataValue | undefined) => void) | undefined;
   /** Insertion-ordered opaque identities; this is an in-package test seam, not a selector API. */
   libraries: () => readonly LiveMapLibraryIdentity[];
@@ -365,6 +369,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   maintainedCoordinates: (name: string) => MaintainedDocumentCoordinates | undefined;
   /** Provision authored registration reviews before hosted delivery. @internal */
   provisionIteratorRegistrations: (reviews: readonly import("./livemap.iterator-review.js").IteratorRegistrationReview[]) => void;
+  reviewIteratorInformation: (document: string) => Readonly<{row: number; owner: string; current: () => boolean}> | undefined;
   iteratorEventSources: () => ReadonlyMap<string, string> | undefined;
   establishInitialComposition: (documents: readonly Readonly<{ name: string; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[];
     compositionScopes?: import("./livemap.document.scoped-quad-codec.js").DocumentScopedQuadRecord }>[], saved?: ReadonlyMap<string, SelectedLibraryState>) => void;

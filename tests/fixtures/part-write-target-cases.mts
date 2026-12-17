@@ -25,7 +25,7 @@ export const part_write_target_cases: readonly WriteCase[] = [
     sample('aliased-' + key, 'a:' + peer + ',' + key + ':' + peer + ',p:' + str, "str", { alias: true, completeCollection: true }),
     ...['E', 'E as typeof E'].map(event => sample('marker-' + key + '-' + event,
       'p:' + documentRecord("str", " event:go", ',events:{go:' + event + '}') + ',' + key + ':' + peer,
-      "str", { prefix: 'const E="<hson:event on:click {local:go}>";\n', completeCollection: event === "E",
+      "str", { prefix: "const E=\"<hson:event on:click {local:go()}>\";\n", completeCollection: event === "E",
         attachedEvent: event === "E" })),
   ]),
   sample("direct-string", 'p:' + str, "str", { completeCollection: true }),

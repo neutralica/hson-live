@@ -58,6 +58,9 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 /* browser-local:end */  const events = eventOwner(native, mayInvoke, (name, payload/* browser-local:start */, outcome/* browser-local:end */) => { void action(name, payload/* browser-local:start */, outcome/* browser-local:end */); }, m, report/* browser-local:start */, {
     ready: canInvokeLocal,
     invoke: (rec, payload, subject, currentNative) => local?.invoke(rec, payload, subject, currentNative),
+    publish: (rec, payload, currentNative) => local?.publish(rec, payload, currentNative),
+    mayPublish: rec => local?.mayPublish(rec) === true,
+    mayApply: rec => rec.spec.kind === "locus" ? !grant.allowed || grant.allowed.includes(rec.spec.key) : local?.mayApply(rec) === true,
     hostOutcomes: (rec, currentNative) => local?.hostOutcomes(rec, currentNative)
   }/* browser-local:end */);
 
@@ -242,7 +245,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
       measured("nativeMs", () => {
 /* browser-local:start */        if (prepared === "concealed") blockedLocal = true;
         else if (prepared !== true && local !== undefined) {
-          const display = local.display(state, grant.disclose, prepared === "fallback", grant.standingExecution, grant.documentRoles, grant.partExecution);
+          const display = local.display(state, grant.disclose, prepared === "fallback", grant.standingExecution, grant.documentRoles, grant.partExecution, grant.eventInformation !== false);
           state = display.state;
           projection = display.projection ?? [];
           localReady = display.ready;
@@ -464,9 +467,9 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
             throw cause;
           }
 /* browser-local:start */          if (local && !receipt.progress) {
-            local.revoke("authority");
+            const continues = local.continueAuthority(receipt);
             local.advance(receipt.steps, false);
-            events.fenceLocal();
+            events.fenceLocal(continues);
           }
 /* browser-local:end */          status.acceptedRev = receipt.successor.revision;
           m.updates++;
@@ -516,7 +519,9 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
       provision = provision();
       check(grant.document === provision.plan.document, "Browser-local release Document mismatch");
       if (provision.plan.query) Object.defineProperty(status, "queryText", {
-        get: () => provision.plan.query.outputs.map(({path}) => native.realizedText(path)),
+        get: () => (provision.plan.query.events[0]?.subject === undefined
+          ? provision.plan.query.outputs.map(({path}) => path)
+          : owner?.read()?.eventPlacements?.map(([, , , path]) => path) ?? []).map(path => native.realizedText(path)),
       });
       Object.assign(m, { localRevision: 0, localAttempts: 0, localInvocationMs: 0, localAcceptanceMs: 0, localPlanMs: 0, localVerifyMs: 0, nativePlanningMs: 0, nativeQualificationMs: 0 });
       const settlements = [];

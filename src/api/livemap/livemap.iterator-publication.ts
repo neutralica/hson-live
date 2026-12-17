@@ -4,6 +4,7 @@ import type { HostedAggregateCommit } from "./livemap.hosted.js";
 
 export type IteratorPublication = Readonly<{
   source: string;
+  eventRows?: readonly (readonly number[])[];
   alternative: (ClosedGraphStep & Readonly<{ effect: DocumentScopedEffect }>) | undefined;
 }>;
 

@@ -71,14 +71,14 @@ actions.define("three", (_context: unknown, _args: unknown, _message: unknown) =
 actions.define("legacy", () => {}, { input: { required: true } });
 const result: Promise<LocalActionResult> = actions.trigger("PANEL_TOGGLE", { open: true });
 void result;
-const authored: ListenerSub = tree.listen.event("<hson:event on:click :open:data={true} {local:PANEL_TOGGLE}>");
+const authored: ListenerSub = tree.listen.event("<hson:event on:click data:argument_open={true} {local:PANEL_TOGGLE(<'open' ^{argument_open}>)}>");
 authored.off() satisfies void;
 actions.define("POINTER", (ctx, args) => {
   if (ctx.event instanceof PointerEvent) ctx.event.movementX satisfies number;
   return args;
 }, { args: { required: true } });
-tree.listen.event("<hson:event on:pointer:move :x:num=^{pointer.clientX} {local:POINTER}>").off() satisfies void;
-tree.listen.event("<hson:event on:pointer:cancel :id:num=^{pointer.pointerId} :held:num=^{pointer.buttons} {local:POINTER}>").off() satisfies void;
+tree.listen.event("<hson:event on:pointer:move num:argument_x=^{pointer.clientX} {local:POINTER(<'x' ^{argument_x}>)}>").off() satisfies void;
+tree.listen.event("<hson:event on:pointer:cancel num:argument_id=^{pointer.pointerId} num:argument_held=^{pointer.buttons} {local:POINTER(<'id' ^{argument_id} 'held' ^{argument_held}>)}>").off() satisfies void;
 actions.define("SHORTCUT", (ctx, args) => {
   if (ctx.event instanceof KeyboardEvent) {
     ctx.event.code satisfies string;
@@ -86,7 +86,7 @@ actions.define("SHORTCUT", (ctx, args) => {
   }
   return args;
 }, { args: { required: true } });
-tree.listen.event("<hson:event on:key:down :key:str=^{key.key} :repeat:data=^{key.repeat} {local:SHORTCUT}>").off() satisfies void;
+tree.listen.event("<hson:event on:key:down str:argument_key=^{key.key} data:argument_repeat=^{key.repeat} {local:SHORTCUT(<'key' ^{argument_key} 'repeat' ^{argument_repeat}>)}>").off() satisfies void;
 // @ts-expect-error A declaration requires Hson source text.
 tree.listen.event(() => {});
 // @ts-expect-error A registered Action takes named fields.
@@ -106,7 +106,7 @@ const querySub: ListenerSub = tree.listen.until(nativeLifetime.signal).borrow("M
 querySub.off();
 selection.listen.borrow("MessagePort", channel.port1).until(nativeLifetime.signal)
   .on("message", event => { event satisfies MessageEvent; }).off();
-tree.listen.until(nativeLifetime.signal).event("<hson:event on:click {local:PANEL_TOGGLE}>").off();
+tree.listen.until(nativeLifetime.signal).event("<hson:event on:click {local:PANEL_TOGGLE()}>").off();
 // @ts-expect-error An interface name must match the exact native target type.
 tree.listen.borrow("MediaQueryList", channel.port1);
 // @ts-expect-error Borrowed callbacks expose only the interface's admitted event names.

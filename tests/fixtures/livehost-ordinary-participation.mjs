@@ -22,7 +22,7 @@ export async function runParticipationFixture({ authorizeIncrement, beforeIncrem
         <output id="count" "^{n}"/>
         <button type="button" id="inc" event:increment "Increment"/>
       />`,
-      events: { increment: Hson.event`<hson:event on:click {host:INCREMENT}>` },
+      events: { increment: Hson.event`<hson:event on:click {host:INCREMENT()}>` },
     } } },
     counterLeft: { access: "shared", document: counter("stateLeft") },
     counterRight: { access: "shared", document: counter("stateRight") },

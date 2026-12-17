@@ -48,6 +48,7 @@ type HsonSerializeOptions = Readonly<{
 type SerializeContext = Readonly<{
   options: HsonSerializeOptions;
   guard: ReturnType<typeof cycleGuard>;
+  inlineEvents?: boolean;
   authoredQuad?: (node: HsonNode) => string | undefined;
 }>;
 
@@ -170,6 +171,7 @@ function compareKeys([left]: readonly [string, unknown], [right]: readonly [stri
 function emitAttrsAndMeta(
   node: HsonNode,
   authored: boolean,
+  inlineEvents = false,
 ): string {
   const entries = Object.entries(node.$_attrs ?? {});
   const connector = node.$_tag.toLowerCase() === "hson-part";
@@ -188,7 +190,10 @@ function emitAttrsAndMeta(
   ];
   const terms = ordered.map(entry => {
     const [key, value] = entry;
-    if (isFlag(entry)) return key;
+    if (isFlag(entry)) {
+      const source = inlineEvents ? event_attachment_position(node, key)?.inlineEvent : undefined;
+      return source === undefined ? key : `${key}={${source}}`;
+    }
     return authored && part_bare_operand(node.$_attrs, key)
       && typeof value === "string" && (value.startsWith("?{")
         || local(key) && value.startsWith("^{")
@@ -499,7 +504,7 @@ function emitStandardNode(
     _throw_transform_err(`serialize-hson: invalid quid`, "serialize_hson");
   }
   const quad = ctx.authoredQuad?.(node);
-  const header = `<${tag}${quad === undefined ? "" : ` @:${quad}`}${quid === undefined ? "" : ` @${quid}`}${emitAttrsAndMeta(node, ctx.authoredQuad !== undefined)}`;
+  const header = `<${tag}${quad === undefined ? "" : ` @:${quad}`}${quid === undefined ? "" : ` @${quid}`}${emitAttrsAndMeta(node, ctx.authoredQuad !== undefined, ctx.inlineEvents)}`;
   const { children, closer, cluster } = standardContent(node);
 
   if (children.length === 0) return `${pad}${header}${closer}`;
@@ -566,6 +571,7 @@ function serialize_hson_with_ownership(
   ownedDocumentText = false,
   exactRuntimeIdentity = false,
   authoredQuad?: (node: HsonNode) => string | undefined,
+  inlineEvents = false,
 ): string {
   if (Object.hasOwn(inputOptions, "noQuid")) {
     _throw_transform_err("noQuid is retired; ordinary portable Hson always omits generated QUIDs", "serialize_hson");
@@ -613,7 +619,7 @@ function serialize_hson_with_ownership(
       exactRuntimeIdentity,
     },
     guard: cycleGuard(),
-    authoredQuad,
+    authoredQuad, inlineEvents,
   };
   return emitNode(root, 0, undefined, ctx).trim();
 }
@@ -647,7 +653,7 @@ export function serialize_hson_owned_document_content(
 }
 
 /** @internal Same document serializer with operation-local authored associations. */
-export function serialize_hson_authored_document_content(root: HsonNode, quads: ReadonlyMap<HsonNode, string>): string {
+export function serialize_hson_authored_document_content(root: HsonNode, quads: ReadonlyMap<HsonNode, string>, inlineEvents = false): string {
   const emitted = new Set<HsonNode>();
   const source = serialize_document_content(root, {}, node => {
     const name = quads.get(node);
@@ -656,13 +662,14 @@ export function serialize_hson_authored_document_content(root: HsonNode, quads: 
       emitted.add(node);
     }
     return name;
-  });
+  }, inlineEvents);
   if (emitted.size !== quads.size) throw new Error("Authored QUAD occurrence was lost during serialization.");
   return source;
 }
 
 function serialize_document_content(root: HsonNode, inputOptions: HsonSerializeInputOptions,
   authoredQuad?: (node: HsonNode) => string | undefined,
+  inlineEvents = false,
 ): string {
   if (root.$_tag === ROOT_TAG) {
     assert_invariants(root, "serialize_hson_owned_document_content");
@@ -679,10 +686,10 @@ function serialize_document_content(root: HsonNode, inputOptions: HsonSerializeI
           "serialize_hson_owned_document_content",
         );
       }
-      return serialize_hson_with_ownership(item, inputOptions, true, false, authoredQuad);
+      return serialize_hson_with_ownership(item, inputOptions, true, false, authoredQuad, inlineEvents);
     }).join(separator);
   }
-  return serialize_hson_with_ownership(root, inputOptions, true, false, authoredQuad);
+  return serialize_hson_with_ownership(root, inputOptions, true, false, authoredQuad, inlineEvents);
 }
 
 /** @internal Temporary exact-runtime Hson codec for hosted recovery. */

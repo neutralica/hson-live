@@ -33,7 +33,7 @@ test("an application-selected cut restores exact Data and independent scoped Doc
     omitted: { json: { value: "deployed" } },
     parts: { parts: {
       button: { document: '<button hson:part @:root event:click "Read"/>',
-        css: { padding: "3px" }, events: { click: "<hson:event on:click {host:SAVED_EVENT}>" } },
+        css: { padding: "3px" }, events: { click: "<hson:event on:click {host:SAVED_EVENT()}>" } },
     } },
     page: { document: '<html <head/> <body <hson-part @:first lib="parts" at="button"/>/>/>' },
   } as const;

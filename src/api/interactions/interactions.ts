@@ -1,3 +1,5 @@
+import { eventFingerprint, fromEventCarrier } from "../livemap/closed/events-core.js";
+import { authored_document_events, owns_authored_event_occurrence } from "../../internal/authored-event-occurrence.js";
 import { livemap_document_listener_binding } from "../livemap/livemap.document.registration.js";
 import type { DocumentListenerBinding } from "../livetree/managers/lifecycle-registry.js";
 import type { LiveMapDocumentLibrary } from "../../types/livemap.types.js";
@@ -23,7 +25,7 @@ import {
   type HsonDataValue,
 } from "../data/hson-data.js";
 import { emit_ordered_json } from "../../core/exact-data-codec.js";
-import { event_argument_origin, event_occurrence_policy, extract_event_arguments, read_event_argument_plan, type EventOccurrenceAccess } from "../../internal/event-argument-plan.js";
+import { event_argument_origin, event_occurrence_policy, run_event_occurrence, read_event_argument_plan, type EventOccurrenceAccess } from "../../internal/event-argument-plan.js";
 import { is_native_listener_target, is_related_listener_target } from "../../internal/native-listener-placement.js";
 import { DOCUMENT_OCCURRENCE_KEY } from "../../internal/document-occurrences.js";
 import { observe_event_invocation, type EventOutcomeScope } from "../../internal/event-outcomes.js";
@@ -95,6 +97,7 @@ type ActivationSnapshot = Readonly<{
   document: string;
   documentHandle: object;
   localAction?: (key: string) => ReturnType<typeof resolve_livemap_action_internal>;
+  authoredDocumentEvents?: ReadonlySet<string>;
   documentOccurrence?: InternalLiveMapAggregateAuthority["resolveDocumentOccurrence"];
   documentActionSubject?: LiveMapDocumentLibrary;
   documentBinding: DocumentListenerBinding | undefined;
@@ -208,9 +211,12 @@ function activate_event_bindings(
   const isCurrent = () => !disposed && aggregate.libraryBinding(library.identity) !== undefined;
   const system = require_interaction_system_internal(aggregate);
   const isInformational = (descriptor: RuntimeDescriptor) =>
-    descriptor.kind === "browser" && descriptor.key === DOCUMENT_OCCURRENCE_KEY && descriptor.subject.kind === "document"
-    && descriptor.id.startsWith(`document-event/${descriptor.subject.library}/`);
-  const occurrence = (descriptor: RuntimeDescriptor) => activation.documentOccurrence?.(library.identity, descriptor.id);
+    descriptor.kind === "browser" && descriptor.key === DOCUMENT_OCCURRENCE_KEY;
+  const authoredInformation = (descriptor: RuntimeDescriptor) =>
+    owns_authored_event_occurrence(descriptor.id, descriptor.subject.library)
+    || descriptor.subject.kind === "document" && activation.authoredDocumentEvents?.has(
+      eventFingerprint(fromEventCarrier(descriptor_to_value(descriptor)))) === true;
+  const occurrence = (descriptor: RuntimeDescriptor) => activation.documentOccurrence?.(library.identity, descriptor.id, "path" in descriptor.subject ? descriptor.subject.path : undefined);
   const records = new Map<string, RuntimeRecord>();
   const owningListeners = new Set<() => void>();
   // An isolated installation refusal during activation is inert for the
@@ -290,7 +296,7 @@ function activate_event_bindings(
           const bindingChanged = subject !== undefined && is_document_listener_binding(subject)
             && subject !== record.documentBinding;
           if (record.state.retired || descriptor === undefined || subject === undefined
-            || isInformational(descriptor) && occurrence(descriptor) === undefined
+            || isInformational(descriptor) && occurrence(descriptor) === undefined && !authoredInformation(descriptor)
             || registration_owner(subject) !== record.owner
             || (bindingChanged && !record.state.consumed)
             || ((consequenceDriven || is_document_listener_binding(subject) || is_related_listener_target(descriptor.listener.target)) && target !== record.target) || fingerprint !== record.fingerprint) {
@@ -306,7 +312,7 @@ function activate_event_bindings(
         const nextUnresolved = new Map<string, UnresolvedBehavior>();
         const installable = desired.filter((descriptor) => {
           if (descriptor.subject.library !== activation.document) return false;
-          if (isInformational(descriptor) && occurrence(descriptor) === undefined) return false;
+          if (isInformational(descriptor) && occurrence(descriptor) === undefined && !authoredInformation(descriptor)) return false;
           if (records.has(descriptor.id)) return true;
           let subject: NativeListenerSubject | undefined;
           let node: object | undefined;
@@ -314,7 +320,7 @@ function activate_event_bindings(
             subject = activation.resolveSubject(descriptor);
             if (subject !== undefined) node = native_subject_identity(subject);
           } catch { subject = undefined; }
-          if (descriptor.kind === "browser" && !isInformational(descriptor)) {
+          if (descriptor.kind === "browser" && !isInformational(descriptor) && occurrence(descriptor) === undefined && !authoredInformation(descriptor)) {
             const previous = unresolvedBehaviors.get(descriptor.id);
             const defined = activation.localAction?.(descriptor.key) !== undefined;
             if (previous !== undefined || !defined) {
@@ -329,7 +335,7 @@ function activate_event_bindings(
             }
           }
           try {
-            if (subject === undefined || (descriptor.kind === "locus" && activation.dispatch === undefined)) return false;
+            if (subject === undefined || (descriptor.kind === "locus" && activation.dispatch === undefined && occurrence(descriptor) === undefined)) return false;
             const target = resolve_livetree_listener_targets_internal(subject, descriptor.listener.target)[0];
             return target !== undefined && !previouslyRefused(descriptor, subject, target);
           } catch { return false; }
@@ -380,7 +386,7 @@ function activate_event_bindings(
           }
           if (descriptor.subject.library !== activation.document || records.has(descriptor.id)) continue;
           const informational = isInformational(descriptor);
-          if (informational && occurrence(descriptor) === undefined) continue;
+          if (informational && occurrence(descriptor) === undefined && !authoredInformation(descriptor)) continue;
           let subject: NativeListenerSubject | undefined;
           try { subject = activation.resolveSubject(descriptor); } catch (cause) {
             report(descriptor, "subject-resolution", cause);
@@ -392,13 +398,13 @@ function activate_event_bindings(
           }
           const invoke = descriptor.kind === "browser" && !informational && !unresolvedBehaviors.has(descriptor.id)
             ? activation.localAction?.(descriptor.key) : undefined;
-          if (descriptor.kind === "browser" && !informational && invoke === undefined) {
+          if (descriptor.kind === "browser" && !informational && invoke === undefined && occurrence(descriptor) === undefined) {
             report(descriptor, "browser-capability-resolution", new Error(
               `Unknown local interaction action ${JSON.stringify(descriptor.key)} at resolution. Define it on map.actions before activating this descriptor.`,
             ));
             continue;
           }
-          if (descriptor.kind === "locus" && activation.dispatch === undefined) {
+          if (descriptor.kind === "locus" && activation.dispatch === undefined && occurrence(descriptor) === undefined) {
             report(descriptor, "locus-capability-resolution", new Error("No authoritative interaction dispatcher is configured."));
             continue;
           }
@@ -421,7 +427,7 @@ function activate_event_bindings(
             const ownsObservation = () => isCurrent() && !state.retired
               && (canInvoke === undefined || records.get(descriptor.id)?.state === state);
             const mayInvoke = () => ownsObservation() && canInvoke?.() !== false
-              && (!informational || occurrence(descriptor) !== undefined);
+              && (!informational || occurrence(descriptor) !== undefined || authoredInformation(descriptor));
             const hasCurrentSubject = (): boolean => {
               if (recheckIntent) {
                 // Resolve canonical intent, including maintained paths after movement.
@@ -473,22 +479,23 @@ function activate_event_bindings(
               const failure = (cause: unknown) => report(descriptor, "browser-invocation", cause);
               try {
                 const data = event_outcome_arguments(reaction.plan, scope);
-                void reaction.action(data, { ...source, onFailure: failure }).catch(failure);
+                void reaction.action(data, { ...source, onFailure: failure, positional: true }).catch(failure);
               } catch (cause) { failure(cause); }
             };
             const primaryFailure = (cause: unknown) => report(descriptor, descriptor.kind === "browser" ? "browser-invocation" : "locus-invocation", cause);
+            const publish = (data: HsonDataValue | undefined): void => {
+              if (!mayInvoke() || !hasCurrentSubject()) return;
+              try { occurrence(descriptor)?.(data); } catch (cause) { primaryFailure(cause); }
+            };
             const invokeCaptured = (data: HsonDataValue | undefined, event: Event | undefined,
               observeRetirement: ObserveListenerRetirement): void => {
-              if (informational) {
-                if (!mayInvoke() || !hasCurrentSubject()) return;
-                try { occurrence(descriptor)?.(data); } catch (cause) { primaryFailure(cause); }
-                return;
-              }
+              if (informational || !mayInvoke() || !hasCurrentSubject()) return;
               const observation = reactions.size === 0 ? undefined : observe_event_invocation(observeRetirement, deliver, primaryFailure);
               if (invoke !== undefined) {
                 const source = sourceFor(event);
                 if (source === undefined) { observation?.cancel(); return; }
                 const result = invoke(data, { ...source, onFailure: primaryFailure,
+                  ...(plan?.some(row => row[0] === "@apply") ? {positional: true as const} : {}),
                   onInvoke: observation?.onInvoke, onPending: observation?.onPending });
                 if (observation !== undefined) observation.follow(result);
                 else void result.catch(primaryFailure);
@@ -509,20 +516,24 @@ function activate_event_bindings(
                 return;
               }
               const dispatch = activation.dispatch;
-              if (dispatch === undefined) return;
+              if (descriptor.kind !== "locus" || dispatch === undefined) return;
               try { void Promise.resolve(dispatch(descriptor.key, data)).catch(primaryFailure); }
               catch (cause) { primaryFailure(cause); }
             };
-            const handler = (event: Event, _consumeOnce: () => void, _observeRetirement: ObserveListenerRetirement,
+            const handler = (event: Event, _consumeOnce: () => void, observeRetirement: ObserveListenerRetirement,
               dispatchCaptured: DispatchCapturedEvent, access: EventOccurrenceAccess): void => {
               if (!mayInvoke() || !hasCurrentSubject()) return;
-              let data;
-              try { data = plan === undefined ? captured : extract_event_arguments(plan, event, access); }
-              catch (cause) {
+              try {
+                if (plan === undefined) dispatchCaptured(captured, informational ? publish : invokeCaptured);
+                else run_event_occurrence(plan, event, access,
+                  (capture, resume) => dispatchCaptured(capture, (selected, native, _observe, guard) => resume(selected, native, guard), true),
+                  { apply: (data, native) => invokeCaptured(data, native, observeRetirement), publish,
+                    mayApply: () => descriptor.kind === "browser" ? invoke !== undefined : activation.dispatch !== undefined,
+                    mayPublish: () => occurrence(descriptor) !== undefined,
+                  });
+              } catch (cause) {
                 report(descriptor, descriptor.kind === "browser" ? "browser-invocation" : "locus-invocation", cause, true);
-                return;
               }
-              if (data !== null && mayInvoke() && hasCurrentSubject()) dispatchCaptured(data, invokeCaptured);
             };
             // Hosted reporting handles this warning without exposing the native tree.
             const listener = reportDefault !== undefined && descriptor.listener.missingTarget === "warn"
@@ -691,6 +702,10 @@ function snapshot_activation(options: InteractionActivationOptions, currentTree?
   }
   const dispatch = options.dispatch;
   const onFailure = options.onFailure;
+  const eventInformation = options.eventInformation;
+  if (eventInformation !== undefined && typeof eventInformation !== "boolean") {
+    throw new TypeError("Event information permission must be a boolean.");
+  }
   if (dispatch !== undefined && typeof dispatch !== "function") {
     throw new TypeError("Canonical interaction dispatcher must be a function.");
   }
@@ -729,9 +744,10 @@ function snapshot_activation(options: InteractionActivationOptions, currentTree?
   return Object.freeze({
     aggregate, document, documentHandle, documentActionSubject: documentHandle, fixedReceiving,
     get documentBinding() { return documentBinding(); }, dispatch, dispatchHosted, onFailure,
+    authoredDocumentEvents: authored_document_events(map),
     localAction: (key: string) => resolve_livemap_action_internal(map, key),
     // Only the owned Document activation can associate a portable descriptor with a local transfer.
-    ...(currentTree === undefined || dispatchHosted !== undefined
+    ...(currentTree === undefined || dispatchHosted !== undefined || eventInformation === false
       ? {} : { documentOccurrence: aggregate.resolveDocumentOccurrence }),
     observeRealizations: (reconcile: () => void) => observe_livetree_realizations_internal(getTree(), reconcile),
     resolveSubject(descriptor: InteractionDescriptor): NativeListenerSubject | undefined {

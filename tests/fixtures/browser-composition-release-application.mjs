@@ -25,11 +25,11 @@ export const parts = {
     />`,
     css: {color: "navy"},
     events: {
-      optional: Hson.event`<hson:event on:click once {local:OPTIONAL}>`,
-      once: Hson.event`<hson:event on:click once {local:ONCE}>`,
-      read: Hson.event`<hson:event on:click {local:READ}>`,
-      write: Hson.event`<hson:event on="Sample:Local" :value:obj=^{event.detail} {local:WRITE}>`,
-      hold: Hson.event`<hson:event on:click {local:HOLD}>`,
+      optional: Hson.event`<hson:event on:click once {local:OPTIONAL()}>`,
+      once: Hson.event`<hson:event on:click once {local:ONCE()}>`,
+      read: Hson.event`<hson:event on:click {local:READ()}>`,
+      write: Hson.event`<hson:event on="Sample:Local" obj:argument_value=^{event.detail} {local:WRITE(<'value' ^{argument_value}>)}>`,
+      hold: Hson.event`<hson:event on:click {local:HOLD()}>`,
     },
   },
 };

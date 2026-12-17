@@ -367,7 +367,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
         const local = locals.get(root);
         if (local === undefined) continue;
         reportedFamilies.add(root);
-        const operand = candidate.args.find(argument => argument.operand.kind === "native")?.operand;
+        const operand = [...candidate.bindings, ...candidate.args].find(argument => argument.operand.kind === "native")?.operand;
         const site = operand?.kind === "native" ? operand.site : undefined;
         issue(node, `Part local ${JSON.stringify(local.name)} conflicts with the native ${root} binding at this Event attachment. Rename the Part local or its iterator alias.`,
           attribute, undefined, site, local);

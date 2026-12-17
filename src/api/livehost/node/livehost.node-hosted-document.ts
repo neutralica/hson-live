@@ -170,6 +170,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
         inputs: Object.freeze([...new Set(query?.inputs.flatMap(input => input.libraries))]),
       }),
       plan: approval.execution.plan,
+      ...(query?.events.some(event => event.subject !== undefined) ? {eventContinuity: true as const} : {}),
       ...(query?.events.length ? {
         informationLibraries: Object.freeze([...new Set([...browserInformationInputs(query)].flatMap(index => query.inputs[index]!.libraries))]),
       } : {}),

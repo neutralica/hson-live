@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import { hsonLiveMap } from "../src/index.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
-import { authored_event_args, parse_authored_event } from "../src/internal/authored-events.ts";
+import { authored_event_args, parse_named_document_event as parse_authored_event } from "../src/internal/authored-events.ts";
 import { authored_interaction_descriptor } from "../src/internal/document-events.ts";
 import { admit_data_input, hson_data_value } from "../src/api/data/hson-data.ts";
 import { native_event_operation, extract_event_arguments, read_event_argument_plan } from "../src/internal/event-argument-plan.ts";
@@ -44,35 +44,35 @@ test("obj and arr select admitted value shapes without reparsing custom text", (
     ['data', '{null}', null],
   ] as const;
   for (const [kind, text, value] of spellings) {
-    assert.deepEqual(capture(`<hson:event on:click :value:${kind}=${text} {local:SHOW}>`, new Event("click")), { value });
+    assert.deepEqual(capture(`<hson:event on:click :value:${kind}=${text}>`, new Event("click")), { value });
   }
-  assert.throws(() => parse_authored_event('<hson:event on:click :x:obj={«1»} {local:SHOW}>'), /Expected a obj value/);
-  assert.throws(() => parse_authored_event('<hson:event on:click :x:arr={<name "a">} {local:SHOW}>'), /Expected a arr value/);
+  assert.throws(() => parse_authored_event('<hson:event on:click :x:obj={«1»}>'), /Expected a obj value/);
+  assert.throws(() => parse_authored_event('<hson:event on:click :x:arr={<name "a">}>'), /Expected a arr value/);
 });
 
 test("custom data honors exact event names, payload shape, bounds and native branding", () => {
   const payload = { id: "slide", items: [{ label: "first" }], zero: -0, empty: "", nil: null, "0": true };
   const event = new CustomEvent("deck:selection", { detail: payload });
-  assert.deepEqual(capture('<hson:event on="deck:selection" :id:str=^{event.detail.id} :label:str=^{event.detail.items.0.label} :numeric:bool=^{event.detail."0"} :extra:data=^{event.detail.absent?} {local:SHOW}>',
+  assert.deepEqual(capture('<hson:event on="deck:selection" :id:str=^{event.detail.id} :label:str=^{event.detail.items.0.label} :numeric:bool=^{event.detail."0"} :extra:data=^{event.detail.absent?}>',
     event), { id: "slide", label: "first", numeric: true });
-  const whole = '<hson:event on="deck:selection" :object:obj=^{event.detail} {local:SHOW}>';
+  const whole = '<hson:event on="deck:selection" :object:obj=^{event.detail}>';
   assert.deepEqual(capture(whole, event), { object: payload });
   const admitted = new CustomEvent("deck:selection", { detail: admit_data_input(payload) });
   assert.deepEqual(capture(whole, admitted), { object: payload });
-  assert.deepEqual(capture('<hson:event on="deck:selection" :label:str=^{event.detail.items.0.label} {local:SHOW}>',
+  assert.deepEqual(capture('<hson:event on="deck:selection" :label:str=^{event.detail.items.0.label}>',
     admitted), { label: "first" });
-  assert.deepEqual(capture('<hson:event on="deck-selection" :text:data=^{event.detail} {host:SHOW}>',
+  assert.deepEqual(capture('<hson:event on="deck-selection" :text:data=^{event.detail}>',
     new CustomEvent("deck-selection", { detail: '{"still":"a string"}' })), { text: '{"still":"a string"}' });
   assert.throws(() => capture(whole, new Event("deck:selection")), /native CustomEvent/);
   const moreThanAnIndex: unknown[] = [];
   Object.defineProperty(moreThanAnIndex, "4294967296", { value: "not an index", enumerable: true });
-  assert.deepEqual(capture('<hson:event on="deck:selection" :x:str=^{event.detail.4294967296?} {local:SHOW}>',
+  assert.deepEqual(capture('<hson:event on="deck:selection" :x:str=^{event.detail.4294967296?}>',
     new CustomEvent("deck:selection", { detail: moreThanAnIndex })), {});
-  assert.throws(() => parse_authored_event('<hson:event on:click :x:num=^{click."clientX"} {local:SHOW}>'), /bare names/);
-  assert.throws(() => parse_authored_event('<hson:event on="click" :x:data=^{event.detail} {local:SHOW}>'), /reserved for the platform/);
+  assert.throws(() => parse_authored_event('<hson:event on:click :x:num=^{click."clientX"}>'), /bare names/);
+  assert.throws(() => parse_authored_event('<hson:event on="click" :x:data=^{event.detail}>'), /reserved for the platform/);
   assert.throws(() => capture(whole, new CustomEvent("deck:selection", { detail: runInNewContext("({a: 1})") })), /prototype/);
   assert.throws(() => capture(whole, new CustomEvent("deck:selection", { detail: { big: "x".repeat(70_000) } })), /work limit/);
-  assert.throws(() => capture('<hson:event on="deck:selection" :x:str=^{event.detail} :y:str=^{event.detail} {local:SHOW}>',
+  assert.throws(() => capture('<hson:event on="deck:selection" :x:str=^{event.detail} :y:str=^{event.detail}>',
     new CustomEvent("deck:selection", { detail: "x".repeat(6_000) })), /work limit/);
   let getterCalls = 0;
   const accessor = { get id() { getterCalls++; return 1; } };
@@ -81,9 +81,9 @@ test("custom data honors exact event names, payload shape, bounds and native bra
   const cycle: { self?: unknown } = {};
   cycle.self = cycle;
   assert.throws(() => capture(whole, new CustomEvent("deck:selection", { detail: cycle })), /cycle/);
-  assert.throws(() => capture('<hson:event on="deck:selection" :x:num=^{event.detail.0?} {local:SHOW}>', event), /incompatible container/);
-  assert.throws(() => capture('<hson:event on="deck:selection" :x:str=^{event.detail.nil?} {local:SHOW}>', event), /requires str/);
-  assert.deepEqual(capture('<hson:event on="deck:selection" :x:data=^{event.detail.nil?} {local:SHOW}>', event), { x: null });
+  assert.throws(() => capture('<hson:event on="deck:selection" :x:num=^{event.detail.0?}>', event), /incompatible container/);
+  assert.throws(() => capture('<hson:event on="deck:selection" :x:str=^{event.detail.nil?}>', event), /requires str/);
+  assert.deepEqual(capture('<hson:event on="deck:selection" :x:data=^{event.detail.nil?}>', event), { x: null });
 });
 
 test("qualified optional Focus relationships preserve strict legacy rows and native interface errors", t => {
@@ -104,7 +104,7 @@ test("qualified optional Focus relationships preserve strict legacy rows and nat
       else Object.defineProperty(globalThis, name, previous);
     });
   }
-  const optional = '<hson:event on:focus:in :id:str=^{focus.relatedTarget.id?} {local:RUN}>';
+  const optional = '<hson:event on:focus:in :id:str=^{focus.relatedTarget.id?}>';
   assert.deepEqual(capture(optional, new FocusWitness(null)), {});
   assert.deepEqual(capture(optional, new FocusWitness(new ElementWitness())), { id: "actual" });
   assert.throws(() => capture(optional, new FocusWitness({ id: "fake" })), /native Element/);
@@ -117,13 +117,13 @@ test("qualified optional Focus relationships preserve strict legacy rows and nat
 });
 
 test("bounded operations lower without granting arbitrary methods", () => {
-  assert.equal(parse_authored_event('<hson:event on:key:down :caps:bool=^{key:getModifierState("CapsLock")} {local:RUN}>').args[0]?.operand.kind, "native");
-  assert.equal(parse_authored_event('<hson:event on:clipboard:paste :text:str=^{clipboard:getData("text/plain")} {local:RUN}>').args[0]?.operand.kind, "native");
+  assert.equal(parse_authored_event('<hson:event on:key:down :caps:bool=^{key:getModifierState("CapsLock")}>').args[0]?.operand.kind, "native");
+  assert.equal(parse_authored_event('<hson:event on:clipboard:paste :text:str=^{clipboard:getData("text/plain")}>').args[0]?.operand.kind, "native");
   assert.equal(native_event_operation("key", "initKeyboardEvent", ""), undefined);
   assert.equal(native_event_operation("clipboard", "getData", "TEXT/PLAIN"), undefined);
-  assert.throws(() => parse_authored_event('<hson:event on:clipboard:copy :text:str=^{clipboard:getData("text/plain")} {local:RUN}>'), /readable Event phase/);
+  assert.throws(() => parse_authored_event('<hson:event on:clipboard:copy :text:str=^{clipboard:getData("text/plain")}>'), /readable Event phase/);
   assert.throws(() => read_event_argument_plan("dragover", [["text", "str", "drag", "call", "getData", "text/plain"]]), /Invalid canonical/);
-  assert.throws(() => parse_authored_event('<hson:event on:key:down :value:str=^{key:toString("")} {local:RUN}>'), /admitted operation/);
+  assert.throws(() => parse_authored_event('<hson:event on:key:down :value:str=^{key:toString("")}>'), /admitted operation/);
 });
 
 test("immutable Event locals evaluate in authored order and only outgoing arguments leave the occurrence", () => {
@@ -134,7 +134,7 @@ test("immutable Event locals evaluate in authored order and only outgoing argume
     :title:str=^{title}
     :missing:data=^{slides.1?}
     :empty:str=^{selection.empty}
-    {local:SHOW}
+
   >`;
   const event = new CustomEvent("deck:selection", { detail: { slides: [{ title: "first" }], empty: "" } });
   assert.deepEqual(capture(source, event), { title: "first", empty: "" });
@@ -157,7 +157,7 @@ test("immutable Event locals evaluate in authored order and only outgoing argume
 
 test("composition-only lexical locals lower only the values explicitly forwarded", () => {
   const source = `<hson:event on:click data:packet=^{privateRow}
-    :visible:str=^{packet.public} :coordinate:num=^{click.clientX} {host:RUN}>`;
+    :visible:str=^{packet.public} :coordinate:num=^{click.clientX}>`;
   const declaration = parse_authored_event(source);
   const admitted = hson_data_value(admit_data_input({ public: "included", secret: "private-row-sentinel" }));
   const lowered = authored_event_args(declaration.args, () => admitted, message => { throw new Error(message); },
@@ -173,7 +173,7 @@ test("a typed argument can supply an existing implicit scalar Part receiver", ()
     .doc.must("page").render(), /Hello/);
   assert.throws(() => hsonLiveMap.create({ ui: parts, page: { document: '<hson-part at=ui/card :caption:data="<title 1>"/>' } }), /Expected: caption: scalar/);
   assert.throws(() => hsonLiveMap.create({ ui: parts, page: { document: '<hson-part at=ui/card caption="Hello"/>' } }), /:name:type/);
-  assert.throws(() => parse_authored_event('<hson:event on:click caption:str="Hello" {local:SHOW}>'), /:name:type/);
+  assert.throws(() => parse_authored_event('<hson:event on:click caption:str="Hello">'), /:name:type/);
   assert.equal(scan_part_reference('^{slide.items[0]}', 0), undefined);
 });
 
@@ -215,34 +215,44 @@ test("informational restore verifies optional and folded local fields", () => {
 test("Event completion follows contextual paths, earlier locals and bounded native phases", () => {
   const labels = (draft: string) => complete_authored_event(draft.replace("|", ""), draft.indexOf("|"))
     .map(({ candidate }) => candidate.label);
-  assert.ok(labels('<hson:event on:touch:start :x:num=^{touch.changedTouches.1.cli|} {local:RUN}>')
+  assert.ok(labels('<hson:event on:touch:start :x:num=^{touch.changedTouches.1.cli|}>')
     .some(label => label.endsWith(".clientX")));
-  assert.ok(labels('<hson:event on="deck:selection" obj:sample=^{event.detail} :value:obj=^{sam|} {local:RUN}>').includes("sample"));
-  assert.ok(labels('<hson:event on:clipboard:paste :value:str=^{clipboard:getD|} {local:RUN}>').includes("clipboard:getData"));
-  assert.ok(!labels('<hson:event on:clipboard:copy :value:str=| {local:RUN}>').includes("clipboard:getData"));
+  assert.ok(labels('<hson:event on="deck:selection" obj:sample=^{event.detail} :value:obj=^{sam|}>').includes("sample"));
+  assert.ok(labels('<hson:event on:clipboard:paste :value:str=^{clipboard:getD|}>').includes("clipboard:getData"));
+  assert.ok(!labels('<hson:event on:clipboard:copy :value:str=|>').includes("clipboard:getData"));
 });
 
 test("ordered Event conditions validate their source and canonical boundaries", () => {
-  const source = '<hson:event on:click data:row={<present "value">} :value:str=^{row.required} preventDefault {local:RUN}>';
+  const source = '<hson:event on:click data:row={<present "value">} :value:str=^{row.required} preventDefault>';
   const descriptor = authored_interaction_descriptor(source, subject, "test");
   const plan = read_event_argument_plan("click", hson_data_value(descriptor.eventArgs!));
   const event = new Event("click", { cancelable: true });
   assert.throws(() => extract_event_arguments(plan, event), /required qualified value/);
   assert.equal(event.defaultPrevented, false);
 
-  assert.throws(() => parse_authored_event('<hson:event on:click when={^{x} IS 0} num:x="0" {local:RUN}>'), /earlier declaration/);
-  assert.throws(() => parse_authored_event('<hson:event on:click when={%{x} IS 0} {local:RUN}>'), /explicit/);
-  assert.throws(() => parse_authored_event('<hson:event on:click when={^{click.clientX} IS 1+1} {local:RUN}>'), /scalar|finite number/);
-  assert.throws(() => parse_authored_event('<hson:event on:click debounce="5" :value:num=^{click.clientX} {local:RUN}>'), /before timing/);
+  assert.throws(() => parse_authored_event('<hson:event on:click when={^{x} IS 0} num:x="0">'), /earlier declaration/);
+  assert.throws(() => parse_authored_event('<hson:event on:click when={%{x} IS 0}>'), /explicit/);
+  assert.throws(() => parse_authored_event('<hson:event on:click when={^{click.clientX} IS 1+1}>'), /scalar|finite number/);
+  assert.throws(() => parse_authored_event('<hson:event on:click debounce="5" :value:num=^{click.clientX}>'), /must precede debounce/);
   const conditional = read_event_argument_plan("keydown", [["@when", true, "key", "shiftKey"], ["@time", "debounce", 10], ["@effect", "once"]]);
   assert.equal(conditional.length, 3);
   assert.throws(() => read_event_argument_plan("keydown", [["@when", true, "key", "shiftKey"]], []), /predicate/);
-  assert.throws(() => read_event_argument_plan("keydown", [["@time", "debounce", 10], ["@when", true, "key", "shiftKey"]]), /follow canonical Event timing/);
+  assert.throws(() => read_event_argument_plan("keydown", [["@time", "debounce", 10], ["@when", true, "key", "shiftKey"]]), /must precede debounce/);
 
-  const completion = '<hson:event on:key:down when={^{key.sh} IS true} {local:GO}>';
+  const completion = '<hson:event on:key:down when={^{key.sh} IS true} {local:GO()}>';
   assert.ok(complete_authored_event(completion, completion.indexOf("sh}") + 2).some(edit => edit.candidate.label === "key.shiftKey"));
-  const afterTiming = '<hson:event on:key:down debounce="10"  {local:GO}>';
+  const afterTiming = '<hson:event on:key:down debounce="10"  {local:GO()}>';
   const edits = complete_authored_event(afterTiming, afterTiming.indexOf("  ") + 1);
   assert.ok(edits.some(edit => edit.candidate.label === "once"));
-  assert.ok(edits.every(edit => !["when", "preventDefault", ":name:type=value"].includes(edit.candidate.label)));
+  assert.ok(edits.every(edit => !["preventDefault"].includes(edit.candidate.label)));
+});
+
+test("the editor and runtime admit outgoing information after an explicit application", () => {
+  const source = "<hson:event on:pointer:move num:x=^{pointer.clientX} {local:TRACK(^{x})} :x:num=^{x}>";
+  assert.equal(parse_authored_event(source).args[0]?.name, "x");
+  const draft = source.replace(":x:num=^{x}", "");
+  const edits = complete_authored_event(draft, draft.lastIndexOf(">"));
+  assert.ok(edits.some(({ candidate }) => candidate.label === ":name:type=value"));
+  const cursor = source.indexOf("^{x}") + 3;
+  assert.ok(complete_authored_event(source, cursor).some(({ candidate }) => candidate.label === "x"));
 });

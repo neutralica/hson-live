@@ -31,8 +31,7 @@ export function interaction_descriptor(id: string, subject: InteractionSubject, 
 export function composed_interaction_value(library: string, attachment: DocumentCompositionInteraction,
   id?: string): OrderedProjectedObject {
   const { path, listener, kind, key, data, eventArgs, outcomes } = attachment;
-  const occurrence = id ?? (kind === "browser"
-    ? authored_event_occurrence_id(new_interaction_id(), library, JSON.stringify([attachment.authoredPart, attachment.attachment])) : new_interaction_id());
+  const occurrence = id ?? authored_event_occurrence_id(new_interaction_id(), library, JSON.stringify([attachment.authoredPart, attachment.attachment]));
   return descriptor_to_value(interaction_descriptor(occurrence, { library, path }, listener, kind, key,
     data === undefined ? undefined : hson_data_from_value(data),
     eventArgs === undefined ? undefined : hson_data_from_value(encode_event_argument_plan(eventArgs)),
@@ -146,6 +145,7 @@ export function migrate_unordered_interaction(descriptor: OrderedProjectedObject
     plan.push(ordered_projected_array(["@time", kind, milliseconds]));
     if (once) plan.push(ordered_projected_array(["@effect", "once"]));
   }
+  plan.push(ordered_projected_array(["@dispatch", true]));
   const install = ordered_projected_object(listener.entries.filter(([name]) => name !== "timing")
     .map(([name, value]) => [name, controls.has(name) ? false : value]));
   return ordered_projected_object([

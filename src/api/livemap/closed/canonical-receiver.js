@@ -16,6 +16,26 @@ import { isBrowserQueryInputs } from "../../../internal/browser-query-plan.js";
 import { byteLength, check, tuple, parseFrame, position, readResources, resources,
   commitment, digest, safeOrdinal } from "./interchange.js";
 
+/* browser-local:start */
+import { relocateEventPlacements, samePlacementPath } from "./browser-local-binding.js";
+import { isEventPlacements } from "../../echo/closed/closed-recovery.js";
+import { STR_TAG } from "../../../core/constants.js";
+import { resolve_document_path } from "../livemap.document.path.js";
+
+function checkPlacementLeaves(placements, root, qualify) {
+  const leaves = new Set();
+  for (const placement of placements ?? []) {
+    const [, , , path, spans] = placement;
+    const leaf = resolve_document_path(root, "document", path);
+    const key = JSON.stringify(path);
+    check(leaf?.$_tag === STR_TAG && typeof leaf.$_content[0] === "string" && !leaves.has(key)
+      && (spans === undefined || spans.at(-1)[1] <= leaf.$_content[0].length), "Unqualified hosted Event text placement");
+    if (qualify !== undefined) check(qualify(placement, leaf.$_content[0]), "Unbound hosted Event placement");
+    leaves.add(key);
+  }
+}
+/* browser-local:end */
+
 const cutLimit = 64 * 1024 * 1024;
 const commitLimit = 4 * 1024 * 1024;
 function verifyEvents(events, cut, work) {
@@ -58,13 +78,27 @@ function admitCut(text, external, opening, metrics, continuing, options) {
   const sameGraph = samePresentation && !continuing.doc.scopes && !doc.scopes
     && !continuing.doc.subjects.length && !doc.subjects.length;
   const eligible = continuing?.revision === rev ? continuing.events.records.filter(record => /* browser-local:start */(!options.browserLocal || record.spec.kind !== "browser") && (/* browser-local:end */sameGraph || record.spec.subject.kind === "document"/* browser-local:start */)/* browser-local:end */) : undefined;
-  const events = admitEventCut(specs, /* browser-local:start */options.browserLocal ? {...grant, browserLocal: options.browserLocal} : /* browser-local:end */grant, doc.root, generation, undefined, eligible);
+/* browser-local:start */  const placements = grant.eventPlacements;
+  if (placements !== undefined) {
+    check(options.browserLocal && grant.disclose && isEventPlacements(placements), "Unqualified hosted Event continuity cut");
+    checkPlacementLeaves(placements, doc.root);
+  }
+/* browser-local:end */  const events = admitEventCut(specs, /* browser-local:start */options.browserLocal ? {...grant,
+    browserLocal: spec => options.browserLocal(spec, placements, grant)} : /* browser-local:end */grant, doc.root, generation, undefined, eligible);
   const firstCharge = grant.disclose ? verifyEvents(events, true, metrics) : 0;
   const first = commitment(doc, events, grant.document, metrics, encodeRoot);
   check(first === expected, "wrong cut commitment");
   const queryInputs = external.queryInputs;
   check(queryInputs === undefined || (grant.standingExecution !== undefined || grant.disclose) && isBrowserQueryInputs(queryInputs), "Invalid hosted Query input cut");
-  const current = Object.freeze({doc, events, revision: rev, seal: first, generation, eventCharge: firstCharge,
+/* browser-local:start */  if (placements !== undefined) {
+    for (const placement of placements) {
+      const fallback = placement[4] === undefined ? undefined : resolve_document_path(doc.root, "document", placement[3]).$_content[0];
+      check(events.records.some(record => record.token && record.spec.id === placement[1]
+        && options.browserLocal(record.spec, placements, grant, [placement, fallback])), "Unbound hosted Event cut placement");
+    }
+  }
+/* browser-local:end */  const current = Object.freeze({doc, events, revision: rev, seal: first, generation, eventCharge: firstCharge,
+    /* browser-local:start */...(placements === undefined ? {} : {eventPlacements: placements}),/* browser-local:end */
     ...(queryInputs === undefined ? {} : {queryInputs: Object.freeze([...queryInputs])})});
   return { current, grant, binding, profile, decodeValue, encodeRoot, continuesPresentation: samePresentation };
 }
@@ -101,7 +135,16 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
       const { generation } = base;
       let packet = parseFrame(text, commitLimit);
       let queryInputs = base.queryInputs;
-      if (packet[0] === 3) {
+/* browser-local:start */      let offeredPlacements;
+      if (packet[0] === 3 && packet.length === 5) {
+        const [, revision, proof, inputs, placements] = packet;
+        check(browserLocal && base.eventPlacements !== undefined && isEventPlacements(placements)
+          && (inputs === null ? queryInputs === undefined : isBrowserQueryInputs(inputs) && inputs.length === queryInputs?.length)
+          && proof === digest([queryInputs, inputs, base.eventPlacements, placements]), "Invalid hosted Event placement successor");
+        offeredPlacements = placements;
+        queryInputs = inputs === null ? undefined : Object.freeze(inputs);
+        packet = revision;
+      } else /* browser-local:end */if (packet[0] === 3) {
         const [, revision, proof, inputs] = tuple(packet, 4);
         check(queryInputs !== undefined && isBrowserQueryInputs(inputs) && inputs.length === queryInputs.length
           && proof === digest([queryInputs, inputs]), "Invalid hosted Query input successor");
@@ -113,7 +156,17 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
       const [, tag, prev, seal, docs, edits, want, fold] = tuple(packet, progress ? 4 : prefix ? 8 : 7);
       check((progress || packet[0] === 1) && binding === tag && base.revision === prev &&
         safeOrdinal(prev + 1) && seal === base.seal, "wrong predecessor, generation or grant");
-      let doc = base.doc, events = base.events, eventCharge = base.eventCharge, after = seal, steps = [], suppressed = false;
+/* browser-local:start */      let placements = offeredPlacements ?? base.eventPlacements;
+      if (progress && offeredPlacements !== undefined) {
+        // This successor can update slice boundaries on the exact installed relationships.
+        check(offeredPlacements.length === base.eventPlacements.length
+          && offeredPlacements.every(([recipe, id, subject, text], index) => {
+            const previous = base.eventPlacements[index];
+            return previous[0] === recipe && previous[1] === id
+              && samePlacementPath(previous[2], subject) && samePlacementPath(previous[3], text);
+          }), "Unqualified hosted Event placement lifetime");
+      }
+/* browser-local:end */      let doc = base.doc, events = base.events, eventCharge = base.eventCharge, after = seal, steps = [], suppressed = false;
       if (!progress) {
         check(Array.isArray(docs) && Array.isArray(edits) && docs.length + edits.length > 0 &&
           docs.length + edits.length <= 100000 && (grant.disclose || !edits.length), "operation count or disclosure");
@@ -141,9 +194,25 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
             digest(["P14D/scoped-prefixes/1", ...foldedStates], work) === fold, "wrong ordered scoped agreement");
         }
         const relocated = relocateEvents(base.events.records, steps, work);
-        events = prepareEventDelta({generation, records: relocated}, [], eventEdits,
-          {generation, grant/* browser-local:start */: browserLocal ? {...grant, browserLocal} : grant/* browser-local:end */, root: doc.root}, work);
-/* browser-local:start */        if (browserLocal) check(events.records.every(r => r.spec.kind !== "browser" || browserLocal(r.spec)), "Unqualified local Event successor.");/* browser-local:end */
+/* browser-local:start */        const inherited = relocateEventPlacements(base.eventPlacements, steps);
+        placements = offeredPlacements ?? inherited;
+        if (offeredPlacements !== undefined) {
+          const previous = new Set(base.eventPlacements.map(([,id]) => id));
+          const additions = new Set(eventEdits.filter(edit => edit[0] === "add").map(edit => edit[2].id));
+          check(offeredPlacements.every(([recipe,id,subject,text]) => previous.has(id)
+            ? inherited.some(pair => pair[0] === recipe && pair[1] === id
+              && samePlacementPath(pair[2],subject) && samePlacementPath(pair[3],text))
+            : additions.has(id)), "Unqualified hosted Event placement lifetime");
+        }
+        const qualify = browserLocal && (spec => browserLocal(spec, placements, grant));
+/* browser-local:end */        events = prepareEventDelta({generation, records: relocated}, [], eventEdits,
+          {generation, grant/* browser-local:start */: qualify ? {...grant, browserLocal: qualify} : grant/* browser-local:end */, root: doc.root}, work);
+/* browser-local:start */        if (placements !== undefined && offeredPlacements === undefined) {
+          placements = placements.filter(placement => events.records.some(record =>
+            record.token && record.spec.id === placement[1] && browserLocal(record.spec, placements, grant, [placement])));
+        }
+        if (qualify) check(events.records.every(r => r.spec.kind !== "browser" || qualify(r.spec)), "Unqualified local Event successor.");
+/* browser-local:end */
         if (edits.length) {
           const canonical = encodeEventEdits(relocated, events.records.map(r => r.spec), grant.document);
           check(JSON.stringify(edits) === JSON.stringify(canonical), "noncanonical Event edits");
@@ -160,7 +229,12 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
         check(after === want, "wrong combined successor");
         if (suppressed) { check(after === seal, "suppressed operation changed state"); steps = []; }
       }
-      const successor = Object.freeze({doc, events, generation, revision: prev + 1, seal: after, eventCharge,
+/* browser-local:start */      if (placements !== undefined && (!progress || offeredPlacements !== undefined)) {
+        checkPlacementLeaves(placements, doc.root, (placement, fallback) => events.records.some(record =>
+          record.token && record.spec.id === placement[1] && browserLocal(record.spec, placements, grant, [placement, fallback])));
+      }
+/* browser-local:end */      const successor = Object.freeze({doc, events, generation, revision: prev + 1, seal: after, eventCharge,
+        /* browser-local:start */...(placements === undefined ? {} : {eventPlacements: placements}),/* browser-local:end */
         ...(queryInputs === undefined ? {} : {queryInputs})});
       // Proposals and receipts remain private to the browser lifecycle owner.
       let consumed = false;

@@ -131,7 +131,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
         else if (replacement === undefined) ops.push({domain: "graph", op: "remove-attr", target, name});
         else ops.push({domain: "graph", op: "set-attr", target, name, value: replacement});
       }
-      for (const {path, value} of (fallbackOnly ? [] : partText?.(pendingPart) ?? [])) {
+      for (const {path, value} of (fallbackOnly ? [] : partText?.(pendingPart, state.doc.root) ?? [])) {
         let node = prior.doc.root;
         for (const index of path) node = is_Node(node) ? node.$_content[index] : undefined;
         if (node?.$_tag !== STR_TAG || node.$_content.length !== 1) throw new Error("Part executable text no longer owns its consequence.");

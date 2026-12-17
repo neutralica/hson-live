@@ -49,7 +49,7 @@ export async function document_listener_cases(): Promise<void> {
   {
     const map = hsonLiveMap.create({ page: { document: source } });
     const page = map.doc.must("page"), element = page.at(first).asElement()!;
-    const event = '<hson:event on:key:down :pressed:str=^{key.key} {local:KEY}>';
+    const event = "<hson:event on:key:down str:argument_pressed=^{key.key} {local:KEY(<'pressed' ^{argument_pressed}>)}>";
     const one = page.listen.event(event), two = page.listen.event(event);
     const three = element.listen.event(event);
     assert.equal(new Set([one, two, three]).size, 3);
@@ -63,7 +63,7 @@ export async function document_listener_cases(): Promise<void> {
     assert.throws(() => page.listen.onKeyDown(() => {}), /active browser realization/);
     const locus = hsonLiveMap.locus.create({ page: { document: source } });
     try {
-      const pending = locus.doc.must("page").listen.event('<hson:event on:click {host:GO}>');
+      const pending = locus.doc.must("page").listen.event("<hson:event on:click {host:GO()}>");
       assert.ok(pending instanceof Promise);
       assert.equal(typeof await pending, "string");
       assert.equal(typeof await locus.doc.must("page").at(first).asElement()!.listen.event(event), "string");

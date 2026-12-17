@@ -1,3 +1,4 @@
+import type { OrderedProjectedValue } from "../../../core/ordered-projected-value.js";
 import { projected_value_from_hson_node } from "../../../core/projected-value-graph.js";
 import { interaction_descriptors_from_root } from "../../../internal/interaction-partitions.js";
 import { authored_document_events } from "../../../internal/authored-event-occurrence.js";
@@ -21,7 +22,7 @@ import { is_executable_data, qualify_executable_application, type ExecutableData
 import { infer_executable_signature } from "../../../internal/hson-schema/executable-signature.js";
 import { qualifyBrowserExecutableGraph, type BrowserExecutableGraph, type BrowserGraphOperand } from "../../../internal/browser-executable-graph.js";
 import type { EventExtractionCapability } from "../../../internal/event-extraction-capability.js";
-import { read_event_argument_plan } from "../../../internal/event-argument-plan.js";
+import { read_event_argument_plan, is_event_binding_row, type EventArgumentField, type EventOccurrenceStep } from "../../../internal/event-argument-plan.js";
 import { lower_executable_value } from "../../../internal/executable-application.js";
 import type { AuthoredFallbackReference } from "../../transform/parsers/tokenize-hson.js";
 import { is_maintained_definition_name, type AuthoredReference } from "../../../internal/maintained-reference.js";
@@ -99,14 +100,16 @@ export function compileBrowserExecutable(
   }
   function linkEffect<T extends EventOutcomePlan["name"]>(outcome: EventOutcomePlan & { name: T }) {
     const effect = infer_executable_signature(typescript, project, entry, outcome.key, true);
-    for (const parameter of effect.parameters) {
-      const field = outcome.fields.find(item => item.name === parameter.name);
+    if (outcome.fields.length > effect.parameters.length) {
+      throw new TypeError(`Extra Event outcome argument for ${outcome.key}.`);
+    }
+    for (const [index, parameter] of effect.parameters.entries()) {
+      const field = outcome.fields[index];
       const operand = field?.operand;
       const fixed = operand?.source === "literal" || operand?.source === "lexical";
       if (field === undefined ? !parameter.optional : fixed
         ? operand.value === undefined ? !parameter.optional : !is_executable_data(parameter.type, operand.value)
-        : !coversEventQualifier(parameter.type, field.qualifier)
-          || operand?.source === "contextual" && operand.optional && !parameter.optional) {
+        : operand?.source === "contextual" && operand.optional && !parameter.optional) {
         throw new TypeError(`Event outcome argument does not satisfy ${outcome.key}.${parameter.name}.`);
       }
     }
@@ -199,17 +202,7 @@ export function compileBrowserExecutable(
       throw new Error("One-shot result requires a reviewed authored Event binding and authorized native placement.");
     }
     const signature = infer_executable_signature(typescript, project, entry, site.name);
-    const direct = fields[6] === null ? undefined : parse_ordered_json_text(fields[6]);
     const authored = fields[7] === null ? [] : read_event_argument_plan(fields[1][0], parse_ordered_json_text(fields[7]), extraction);
-    const capture = authored.find(row => row[0] === "@data");
-    const captured = capture === undefined ? direct : capture[1];
-    if (captured !== undefined && !is_ordered_projected_object(captured)) {
-      throw new TypeError("One-shot Event arguments require named Data members.");
-    }
-    const fixed = new Map(captured?.entries ?? []);
-    const named = new Map(authored.filter(row => !row[0].startsWith("@") && row.length >= 2)
-      .map(row => [row[0], row]));
-
     const target = document === undefined ? undefined : maintained.role(document.result);
     const source = document?.input === undefined ? undefined : maintained.role(document.input.id);
     if (document !== undefined) {
@@ -222,22 +215,31 @@ export function compileBrowserExecutable(
       const fallback = is_ordered_projected_object(literal) ? literal.entries.find(entry => entry[0] === site.key)?.[1] : undefined;
       if (fallback !== targetSnapshot) throw new Error("Executable Document fallback disagrees with the reviewed composition.");
     }
+    const applies = authored.find((row): row is Extract<EventOccurrenceStep, readonly ["@apply", unknown]> =>
+      row[0] === "@apply" && Array.isArray(row[1]));
+    if (applies === undefined) throw new TypeError("One-shot Event requires an explicit executable application.");
+    const eventBindings = new Map(authored.filter(is_event_binding_row).map(([, field]) => [field[0], field] as const));
+    function evidence(field: EventArgumentField | undefined): readonly [string, OrderedProjectedValue | undefined] {
+      if (field === undefined || field.length === 2) return ["data", undefined];
+      if (field.length === 3) return [field[1], field[2]];
+      if (field.length === 4 && field[2] === "@literal") return [field[1], field[3]];
+      if (field[2] === "@local" && field[4].length === 0) return evidence(eventBindings.get(field[3]));
+      return [field[1], undefined];
+    }
+    let selectedIndex = 0;
     for (const parameter of signature.parameters) {
       if (document?.input?.name === parameter.name) {
-        if (parameter.type !== "str" || fixed.has(parameter.name) || named.has(parameter.name)) {
-          throw new TypeError("Document input requires one exclusive portable source parameter.");
-        }
+        if (parameter.type !== "str") throw new TypeError("Document input requires one exclusive portable source parameter.");
         continue;
       }
-      const argument = named.get(parameter.name);
-      const value = fixed.has(parameter.name) ? fixed.get(parameter.name) : argument?.length === 3 ? argument[2] : undefined;
-      const fixedPresent = fixed.has(parameter.name) || argument?.length === 3;
-      if (fixedPresent ? value === undefined || !is_executable_data(parameter.type, value)
-        : argument === undefined || argument.length === 2
-          ? !parameter.optional : !coversEventQualifier(parameter.type, String(argument[1]))) {
+      const argument = eventBindings.get(applies[1][selectedIndex++]!);
+      const [qualifier, value] = evidence(argument);
+      if (argument === undefined || argument.length === 2 ? !parameter.optional : value !== undefined
+        ? !is_executable_data(parameter.type, value) : qualifier !== "data" && !coversEventQualifier(parameter.type, qualifier)) {
         throw new TypeError(`One-shot Event argument does not satisfy ${site.name}.${parameter.name}.`);
       }
     }
+    if (applies[1].length > selectedIndex) throw new TypeError(`Extra one-shot Event argument for ${site.name}.`);
     const outcomes = fields[8] === undefined ? undefined
       : read_event_outcomes(parse_ordered_json_text(fields[8]), "browser").map(outcome => {
         if (outcome.name === "unk") throw new TypeError("A browser outcome requires a known settlement.");

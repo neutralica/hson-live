@@ -9,7 +9,7 @@ export function run() {
     ui: { parts: { xy: { document: '<output hson:part "?{view «x»},?{view «y»}"/>' } } },
     page: {
       document: "<hson-part at=ui/xy/>",
-      events: { move: '<hson:event on:pointer:move window passive :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} {local:TRACK}>' },
+      events: { move: "<hson:event on:pointer:move window passive num:argument_x=^{pointer.clientX} num:argument_y=^{pointer.clientY} {local:TRACK(<'x' ^{argument_x} 'y' ^{argument_y}>)}>" },
     },
   }, documentAuthoring);
   let calls = 0;

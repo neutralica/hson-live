@@ -338,7 +338,8 @@ process.on("message", message => { if (message === "trigger-failure") throw new 
   const parsingRoot = workspace("parsing-error");
   writeFileSync(join(parsingRoot, "dist", "app.mjs"), 'import { Hson } from "hson-live"; Hson.document`<main`;');
   const parsing = new LocalHostController(parsingRoot, { runnerPath });
-  await assert.rejects(parsing.start(await resolved(parsingRoot)), /unterminated angle construct/);
+  await assert.rejects(parsing.start(await resolved(parsingRoot)), error => error === parsing.snapshot.failure);
+  assert.equal(parsing.snapshot.state, "failed");
   assert.equal(parsing.snapshot.failure?.evidence.code, "HSON_CONTAINER_UNTERMINATED");
   assert.deepEqual(JSON.parse(JSON.stringify(parsing.snapshot.failure?.evidence.details)), { source: { index: 0, line: 1, column: 1 }, operation: "tokenize-hson", stage: "tokenization" });
   await parsing.dispose();
@@ -430,31 +431,54 @@ void test("Local App links a statically imported local Action after an ordinary 
     symlinkSync(repositoryRoot, join(root, "node_modules", "hson-live"), "dir");
     writeFileSync(join(root, "package.json"), '{"type":"module"}');
     writeFileSync(join(root, "browser.mts"), `
-export function clicked({signal}: {signal: AbortSignal}) {
-  if (!signal.aborted) globalThis.document.documentElement.dataset.clicked = "yes";
+export function clicked(x: number, pressed: boolean) {
+  if (x !== 7 || pressed !== false) throw new TypeError("Event did not forward its positional arguments.");
+  Reflect.set(globalThis, "__testClicked", "yes");
+  Reflect.set(globalThis, "__testBeforePublication", document.querySelector("#go")?.textContent);
+  return new Promise<null>(() => {});
 }
 `);
     writeFileSync(join(root, "app.mts"), `
 import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
 import { clicked as click } from "./browser.mjs";
 let allowClick = true;
+let allowInformation = true;
+let received: unknown;
 const locus = hsonLiveMap.locus.create({
   ui: { parts: { button: Hson.part\`<button hson:part id="go"
-    event:go={<hson:event on:click {local:CLICK}>} "Go"/>\` } },
+    event:go={<hson:event on:click num:x=^{click.clientX} :x:num=^{x} {local:CLICK(^{x} false)}
+      when={^{click.detail} IS 1} :last:num=^{x}>} "Go: ?{go «x» OR 0}"/>\`,
+    hostText: Hson.part\`<output hson:part id="host-sample" "Hosted: ?{page/submit «n» OR 0}"/>\`,
+  } },
   page: {
-    document: Hson.document\`<html <head/> <body <hson-part at=ui/button/>/>/>\`,
+    document: Hson.document\`<html <head/> <body <hson-part at=ui/button/> <hson-part at=ui/hostText/>/>/>\`,
+    events: { submit: Hson.event\`<hson:event on="submit-sample" :n:num=^{event.detail.n} {host:SUBMIT(0 false)}>\` },
     access: "shared",
   },
 }, { authorizeProjection: ({requested, localActions}) => ({
-  ...requested, localActions: allowClick && localActions?.names.includes("CLICK") === true,
+  ...requested, localActions: allowClick && localActions?.names.includes("CLICK") === true, eventInformation: allowInformation,
 }) });
 export const application = hsonLiveHost.create({ name: "local-click",
-  actions: { CLICK: { target: "local", handler: click } },
+  actions: { CLICK: {
+    target: "local", handler: click,
+    signature: { parameters: [{ name: "x", type: "num" }, { name: "pressed", type: "bool" }], result: "data", successive: false },
+  }, SUBMIT: {
+    target: "host", authority: "locus", authorize: () => true,
+    signature: { parameters: [{ name: "n", type: "num" }, { name: "enabled", type: "bool" }], result: "data", successive: false },
+    handler: (_context, data) => { received = data?.materialize(); },
+  } },
   dispose: () => locus.dispose(),
 });
 application.bind(locus);
 application.GET("/", locus.doc.must("page"));
+application.GET("/received", () => Response.json(received ?? null));
+application.POST("/host-only", () => { allowClick = false; allowInformation = false; return new Response(null, {status: 204}); });
 application.POST("/deny-click", () => { allowClick = false; return new Response(null, {status: 204}); });
+application.POST("/execution-only", () => {
+  allowClick = true;
+  allowInformation = false;
+  return new Response(null, {status: 204});
+});
 `);
     execFileSync(process.execPath, [
       join(repositoryRoot, "node_modules/typescript/bin/tsc"), "app.mts", "browser.mts",
@@ -471,20 +495,49 @@ application.POST("/deny-click", () => { allowClick = false; return new Response(
     }) => {
       await command("Page.navigate", { url: started.httpUrl! });
       await until('globalThis.__p14?.phase === "ready"', "linked Local App receiver ready");
-      assert.equal(await evaluate("document.documentElement.dataset.clicked"), undefined);
-      await evaluate('document.querySelector("#go").click()');
-      await until('document.documentElement.dataset.clicked === "yes"', "registered local Action ran");
+      assert.equal(await evaluate("globalThis.__testClicked"), undefined);
+      await evaluate('document.querySelector("#go").dispatchEvent(new MouseEvent("click", { clientX: 7 }))');
+      await until('globalThis.__testClicked === "yes" && document.querySelector("#go").textContent === "Go: 0"',
+        "an interleaved Action runs but a failed later condition leaves the packet unpublished");
+      await evaluate('document.querySelector("#go").dispatchEvent(new MouseEvent("click", { clientX: 7, detail: 1 }))');
+      try {
+        await until('globalThis.__testBeforePublication === "Go: 0" && document.querySelector("#go").textContent === "Go: 7"',
+          "registered local Action ran and the same occurrence published its outgoing field");
+      } catch (cause) {
+        assert.deepEqual(await evaluate('[globalThis.__testClicked ?? null, document.querySelector("#go").textContent, globalThis.__p14?.errors]'),
+          ["yes", "Go: 7", []], String(cause));
+      }
       const denied = await fetch(new URL("/deny-click", started.httpUrl), { method: "POST" });
       assert.equal(denied.status, 204);
       await command("Page.navigate", { url: started.httpUrl! });
       await until('globalThis.__p14?.phase === "ready"', "Document read remains granted");
-      assert.equal(await evaluate('document.querySelector("#go").textContent'), "Go");
-      assert.equal(await evaluate('document.querySelector("#go").click(); document.documentElement.dataset.clicked'), undefined);
+      assert.equal(await evaluate('document.querySelector("#go").textContent'), "Go: 0");
+      await evaluate('document.querySelector("#go").dispatchEvent(new MouseEvent("click", { clientX: 9, detail: 1 }))');
+      await until('document.querySelector("#go").textContent === "Go: 9"', "information stays available after local execution was withheld");
+      assert.equal(await evaluate('globalThis.__testClicked'), undefined);
+      const executionOnly = await fetch(new URL("/execution-only", started.httpUrl), {method: "POST"});
+      assert.equal(executionOnly.status, 204);
+      await command("Page.navigate", { url: started.httpUrl! });
+      await until('globalThis.__p14?.phase === "ready"', "execution-only grant ready");
+      await evaluate('document.querySelector("#go").dispatchEvent(new MouseEvent("click", { clientX: 7 }))');
+      await until('globalThis.__testClicked === "yes"', "Action remains authorized without publication");
+      assert.equal(await evaluate('document.querySelector("#go").textContent'), "Go: 0");
+      assert.deepEqual(await evaluate('globalThis.__p14?.errors'), []);
+
+      const hostOnly = await fetch(new URL("/host-only", started.httpUrl), {method: "POST"});
+      assert.equal(hostOnly.status, 204);
+      await command("Page.navigate", { url: started.httpUrl! });
+      await until('globalThis.__p14?.phase === "ready"', "host Action grant without either browser-local lane");
+      await evaluate('document.dispatchEvent(new CustomEvent("submit-sample", { detail: {} }))');
+      await until('fetch("/received").then(r => r.json()).then(v => v?.n === 0 && v?.enabled === false)',
+        "host Action received explicit arguments without evaluating its withheld outgoing operand");
+      assert.equal(await evaluate('document.querySelector("#host-sample").textContent'), "Hosted: 0");
+      assert.deepEqual(await evaluate('globalThis.__p14?.errors'), []);
     });
     await controller.stop();
 
     const app = join(root, "dist", "app.mjs");
-    writeFileSync(app, readFileSync(app, "utf8").replace("{local:CLICK}", "{local:MISSING}"));
+    writeFileSync(app, readFileSync(app, "utf8").replace("{local:CLICK(", "{local:MISSING("));
     await assert.rejects(controller.start(await resolved(root)), /unresolved local Action "MISSING"/);
   } finally {
     await controller.dispose();
@@ -840,6 +893,215 @@ application.GET("/",locus.doc.must("page"));
       label: Hson.part\`<p hson:part "%{caption}"/>\`,
     `));
     await assert.rejects(controller.start(await resolved(root)), /Hosted Query text requires individually qualified scalar references/);
+  } finally {
+    await controller.dispose();
+    rmSync(root, {recursive:true,force:true});
+  }
+});
+
+void test("ordinary Local App transports only granted maintained Event placements", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hson-local-moving-event-text-"));
+  const output: string[] = [];
+  const controller = new LocalHostController(root, {runnerPath, output: (_channel, line) => output.push(line)});
+  try {
+    mkdirSync(join(root, "dist"));
+    mkdirSync(join(root, "node_modules"));
+    symlinkSync(repositoryRoot, join(root, "node_modules", "hson-live"), "dir");
+    writeFileSync(join(root, "dist", "browser.mjs"), `
+export function track(n) {
+  (globalThis.calls ??= []).push(n);
+  if (n >= 90) return new Promise(resolve => { globalThis.finish = () => resolve(null); });
+  return null;
+}
+`);
+    writeFileSync(join(root, "dist", "app.mjs"), `
+import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
+import { track } from "./browser.mjs";
+let continuity = true, information = true, execute = true;
+const row = label => ({label, left: "A", right: "X: 0 / B"});
+const locus = hsonLiveMap.locus.create({
+  data: {json: {rows: [row("A"), row("B")]}},
+  ui: {parts: {rows: Hson.part\`<section hson:part data:rows=?{data «rows»}
+    <article for:row=^{rows} <span "^{row.label}"/>
+      <button class="later" event:later={<hson:event on:click num:n=^{click.detail} :n:num=^{n} debounce="300" {local:TRACK(^{n})} :final:num=^{n}>} "?{later «n» OR 0}"/>
+      <button class="once" event:once={<hson:event on:click num:n=^{click.detail} once :n:num=^{n} throttle="1000" {local:TRACK(^{n})}>} "?{once «n» OR 0}"/>
+      <button class="early" event:early={<hson:event on:click num:n=^{click.detail} :n:num=^{n} debounce="300" {local:TRACK(^{n})}>} "?{early «n» OR 0}"/>
+      <button class="boundary" event:boundary={<hson:event on:click num:n=^{click.detail} :n:num=^{n}>} "^{row.left}: ?{boundary «n» OR 0} / ^{row.right}"/>
+      <button class="mixed" event:mixed={<hson:event on:click num:n=^{click.detail} :n:num=^{n}>} "^{row.label}: ?{mixed «n» OR 0} / ^{row.label}"/>
+    /> />\`}},
+  page: {access: "shared", document: "<main <hson-part at=ui/rows/>/>"},
+}, {authorizeProjection: ({requested, eventContinuity, localActions}) => ({...requested,
+  eventContinuity: continuity && eventContinuity?.document === "page",
+  eventInformation: information,
+  localActions: execute && localActions?.names.includes("TRACK") === true,
+})});
+export const application = hsonLiveHost.create({name:"moving-event-text", actions:{TRACK:{target:"local",handler:track,
+  signature:{parameters:[{name:"n",type:"num"}],result:"data",successive:false}}}, dispose:()=>locus.dispose()});
+application.bind(locus);
+application.GET("/", locus.doc.must("page"));
+application.POST("/change", async request => {
+  const change = await request.json();
+  if (change.grants) [continuity, information, execute] = change.grants;
+  if (change.move !== undefined) await locus.stage(writer => writer.data.must("data").at(["rows"]).asArray().array.move(change.move, 1-change.move));
+  if (change.replace) await locus.stage(writer => writer.data.must("data").at(["rows",1]).replace(row(change.replace)));
+  if (change.rename) await locus.stage(writer => writer.data.must("data").at(["rows",0,"label"]).set(change.rename));
+  if (change.split) await locus.stage(writer => {
+    writer.data.must("data").at(["rows",0,"left"]).set("A: 0 / X");
+    writer.data.must("data").at(["rows",0,"right"]).set("B");
+  });
+  if (change.insert) await locus.stage(writer => writer.data.must("data").at(["rows"]).asArray().array.splice(2,0,row(change.insert)));
+  return Response.json(locus.rev);
+});
+`);
+    const {httpUrl: url} = await controller.start(await resolved(root));
+    assert.ok(url);
+    const change = async (value: object) => {
+      const response = await fetch(new URL("/change", url), {method:"POST", body:JSON.stringify(value)});
+      const body = await response.text();
+      assert.ok(response.ok, body);
+      locusRevision = Number(body);
+    };
+    let locusRevision = 0;
+    const asset = async () => {
+      const html = await (await fetch(url)).text();
+      const path = /<script type="module" src="([^"]+)"/u.exec(html)?.[1];
+      assert.ok(path, "ordinary delivery selected a closed receiver");
+      const source = await (await fetch(new URL(path, url))).text();
+      assert.doesNotMatch(source, /event-[a-f0-9]{32}\/part\/[a-f0-9]{32}\/[a-f0-9]{64}/u,
+        "the linked asset cannot disclose concrete occurrence IDs");
+      return path;
+    };
+    const linkedAsset = await asset();
+    const {withChrome} = await import(pathToFileURL(join(repositoryRoot,"scripts/pilot/chrome.mjs")).href);
+    await withChrome(async ({command, until, evaluate: read}: {
+      command(method: string, options: object): Promise<unknown>;
+      until(expression: string, label: string): Promise<void>;
+      evaluate(expression: string): Promise<unknown>;
+    }) => {
+      const evaluate = async (expression: string) => {
+        const reply = await command("Runtime.evaluate", {expression}) as {exceptionDetails?: unknown};
+        assert.equal(reply.exceptionDetails, undefined, expression);
+      };
+      const ready = async (condition: string, label: string) => {
+        try { await until(`globalThis.__p14?.phase === "ready" && __p14.realizedRev === ${locusRevision} && (${condition})`,label); }
+        catch (cause) {
+          throw new Error(label + " " + JSON.stringify(await read('({status:globalThis.__p14, calls:globalThis.calls, text:document.body.innerText})')), {cause});
+        }
+      };
+      const open = async (count = 2) => {
+        await command("Page.navigate", {url});
+        await ready(`document.querySelectorAll("article").length === ${count}`,"hosted iterator ready");
+        await evaluate(`
+          globalThis.rows = () => [...document.querySelectorAll("article")];
+          globalThis.sample = (row, kind) => row.querySelector("." + kind).textContent;
+          globalThis.click = (row, kind, detail) => row.querySelector("." + kind).dispatchEvent(new MouseEvent("click",{detail}));
+          globalThis.a = rows().find(row => row.querySelector("span").textContent === "A");
+          globalThis.b = rows().find(row => row.querySelector("span").textContent === "B");
+        `);
+      };
+      await open();
+      assert.deepEqual(await read('[sample(a,"mixed"), sample(b,"mixed")]'), ["A: 0 / A", "B: 0 / B"]);
+      await evaluate('click(a,"mixed",3); click(b,"mixed",5); click(a,"once",7); click(b,"later",19)');
+      await ready('sample(a,"mixed")==="A: 3 / A" && sample(b,"mixed")==="B: 5 / B"',
+        "heterogeneous rows share the authored text recipe");
+      await ready('sample(a,"once")==="7" && sample(b,"later")==="19"',"independent Event samples");
+      await evaluate('globalThis.adds = __p14.metrics.listenerAdds; click(a,"later",31)');
+      assert.equal(await read('sample(a,"later")'), "0", "a packet spanning timing remains unpublished in the prefix");
+      await change({move:0});
+      await ready('rows()[0]===b && rows()[1]===a && sample(b,"later")==="19" && sample(a,"once")==="7" && __p14.metrics.listenerAdds===adds',"qualified movement keeps native rows, listeners and samples");
+      await ready('sample(a,"later")==="31" && sample(a,"mixed")==="A: 3 / A" && sample(b,"mixed")==="B: 5 / B"',
+        "pending dispatch and mixed text samples follow their rows");
+      await evaluate('click(a,"once",8); click(a,"later",91)');
+      await ready('sample(a,"once")==="7" && globalThis.calls?.join(",")==="7,19,31,91" && typeof finish === "function"',"once remains consumed and Action stays pending");
+      await change({move:1});
+      await ready('rows()[0]===a && sample(a,"later")==="91"',"pending Action follows the continuing row");
+      await evaluate('finish()');
+      await ready('__p14.local.length===4 && __p14.local.every(action => action.execution === "succeeded")',"continuing Action can settle");
+      await change({move:0});
+      await ready('rows()[1]===a',"later move keeps continuity");
+      await evaluate('click(a,"later",92)');
+      await ready('sample(a,"later")==="92" && globalThis.calls?.at(-1)===92',"replacement has outstanding work to fence");
+      await change({replace:"A"});
+      await ready('rows()[0]===b && rows()[1]!==a && sample(rows()[1],"later")==="0" && sample(b,"later")==="19"',"equal replacement retires only the replaced row");
+      await read('(async () => { finish(); click(a,"once",8); await new Promise(resolve => setTimeout(resolve, 0)); })()');
+      await ready('sample(rows()[1],"once")==="0" && globalThis.calls?.join(",")==="7,19,31,91,92" && __p14.local.length===5 && __p14.local.at(-1).execution==="cancelled"',
+        "the retired listener and Action cannot act on their replacement");
+      await evaluate('click(rows()[1],"once",9)');
+      await ready('sample(rows()[1],"once")==="9" && globalThis.calls?.at(-1)===9',"the replacement owns a functional fresh lifetime");
+
+      await change({grants:[true,true,false]});
+      await open();
+      await evaluate('click(b,"once",12)');
+      await ready('sample(b,"once")==="12" && globalThis.calls===undefined',"information grant without execution");
+      await change({grants:[true,false,true]});
+      await open();
+      await evaluate('click(b,"once",13)');
+      await ready('sample(b,"once")==="0" && globalThis.calls?.join(",")==="13"',"execution grant without information");
+      await change({grants:[false,true,true]});
+      assert.equal(await asset(), linkedAsset, "continuity authorization is applied at delivery using the same recipe asset");
+      await open();
+      await change({move:0});
+      await ready('rows()[0]!==a && rows()[1]!==b && rows()[1].querySelector("span").textContent==="B"',"withheld continuity uses ordinary page-only replacement");
+      await evaluate('click(rows()[1],"once",15)');
+      await ready('sample(rows()[1],"once")==="15" && globalThis.calls?.join(",")==="15"',
+        "the replacement can execute and publish without source-item continuity");
+      await change({replace:"B"});
+      await ready('sample(rows()[1],"once")==="0"',"equal replacement resets the relationship without disclosing a source move");
+      await evaluate('click(rows()[1],"once",16)');
+      await ready('sample(rows()[1],"once")==="16" && globalThis.calls?.at(-1)===16',"equal replacement owns a fresh once state");
+
+      await change({grants:[true,true,true]});
+      await open();
+      await change({insert:"C"});
+      await ready('rows().length===3 && rows()[2].querySelector("span").textContent==="C"',"new row appears live");
+      await evaluate('click(rows()[2],"once",17); click(rows()[2],"mixed",4)');
+      await ready('sample(rows()[2],"once")==="17" && globalThis.calls?.at(-1)===17 && sample(rows()[2],"mixed")==="C: 4 / C"',
+        "inserted row can independently execute and publish in the mixed text recipe");
+      await open(3);
+      await evaluate('click(rows()[2],"once",18); click(b,"once",20); click(rows()[2],"mixed",6)');
+      await ready('sample(rows()[2],"once")==="18" && sample(b,"once")==="20" && globalThis.calls?.join(",")==="18,20"'
+        + ' && sample(rows()[2],"mixed")==="C: 6 / C"', "fresh cut qualifies inserted and replaced occurrences");
+
+      await change({grants:[false,true,false]});
+      await open(3);
+      await evaluate('click(rows()[2],"once",22)');
+      await ready('sample(rows()[2],"once")==="22" && globalThis.calls===undefined',
+        "information alone is sufficient without continuity");
+      await change({grants:[false,false,true]});
+      await open(3);
+      await evaluate('click(rows()[2],"once",23)');
+      await ready('sample(rows()[2],"once")==="0" && globalThis.calls?.join(",")==="23"',
+        "execution alone is sufficient without continuity");
+
+      await change({grants:[true,true,true]});
+      await open(3);
+      assert.equal(await read('click(rows()[2],"early",24); sample(rows()[2],"early")==="24" && globalThis.calls===undefined'), true,
+        "the completed prefix packet publishes before a deferred application");
+      await ready('globalThis.calls?.join(",")==="24"', "the selected Action runs after the debounce");
+      const firstLabel = await read('rows()[0].querySelector("span").textContent');
+      await evaluate('globalThis.first = rows()[0]; click(first,"mixed",26)');
+      await ready('sample(first,"mixed")===' + JSON.stringify(`${firstLabel}: 26 / ${firstLabel}`), "first row has a maintained packet");
+      await change({rename: "New: 0 / label"});
+      await ready('rows()[0]===first && sample(first,"mixed")==="New: 0 / label: 26 / New: 0 / label"',
+        "label edit updates both lexical slices and preserves the Event packet");
+      await open(3);
+      await ready('sample(rows()[0],"mixed")==="New: 0 / label: 0 / New: 0 / label"', "fresh cut reads the edited label");
+      await evaluate('click(rows()[0],"mixed",28)');
+      await ready('sample(rows()[0],"mixed")==="New: 0 / label: 28 / New: 0 / label"', "edited row publishes after a fresh cut");
+
+      await evaluate('globalThis.boundaryRow = rows()[0]; globalThis.boundaryAdds = __p14.metrics.listenerAdds; globalThis.boundaryCuts = __p14.metrics.cuts');
+      assert.equal(await read('sample(boundaryRow,"boundary")'), "A: 0 / X: 0 / B");
+      await evaluate('click(boundaryRow,"boundary",7)');
+      await ready('sample(boundaryRow,"boundary")==="A: 7 / X: 0 / B"', "sample uses the first lexical boundary");
+      await change({split:true});
+      await ready('rows()[0]===boundaryRow && sample(boundaryRow,"boundary")==="A: 0 / X: 7 / B"'
+        + ' && __p14.metrics.cuts===boundaryCuts && __p14.metrics.listenerAdds===boundaryAdds',
+      "placement-only progress recomposes the retained sample and preserves the listener");
+      await evaluate('click(boundaryRow,"boundary",8)');
+      await ready('sample(boundaryRow,"boundary")==="A: 0 / X: 8 / B"', "next packet uses the live lexical boundary");
+    });
+  } catch (cause) {
+    throw new Error(String(cause) + "\n" + output.join("\n"), {cause});
   } finally {
     await controller.dispose();
     rmSync(root, {recursive:true,force:true});

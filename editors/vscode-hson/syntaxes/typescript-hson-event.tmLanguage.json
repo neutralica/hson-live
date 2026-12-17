@@ -53,14 +53,24 @@
           }
         },
         {
-          "match": "(?<![%^?\\$])(\\{)[ \\t]*(host|local)(:)([A-Za-z0-9:._-]+)[ \\t]*(\\})",
-          "captures": {
+          "begin": "(?<![%^?\\$])(\\{)[ \\t]*(host|local)(:)([A-Za-z0-9$._-]+)(\\()",
+          "beginCaptures": {
             "1": { "name": "punctuation.definition.action-reference.hson" },
             "2": { "name": "meta.attribute.qualifier.hson" },
             "3": { "name": "punctuation.separator.attribute.hson" },
             "4": { "name": "meta.part.selector.member.hson" },
-            "5": { "name": "punctuation.definition.action-reference.hson" }
-          }
+            "5": { "name": "punctuation.definition.parameters.begin.hson" }
+          },
+          "end": "(\\))[ \\t]*(\\})|(?=`)",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.parameters.end.hson" },
+            "2": { "name": "punctuation.definition.action-reference.hson" }
+          },
+          "patterns": [
+            { "include": "source.ts#template-substitution-element" },
+            { "include": "source.ts#string-character-escape" },
+            { "match": "[%?^]\\{[^}]*\\}", "name": "meta.part.placeholder.hson" }
+          ]
         }
       ]
     }

@@ -1001,7 +1001,7 @@
       "label": "Event declaration",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "hson"
         }
       ],
@@ -1019,7 +1019,7 @@
       "label": "Event declaration colon",
       "examples": [
         {
-          "code": "<hson:event on:click {local:go}>",
+          "code": "<hson:event on:click {local:go()}>",
           "highlight": ":",
           "occurrence": 1
         }
@@ -1038,7 +1038,7 @@
       "label": "Event envelope punctuation",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "<",
           "occurrence": 1
         }
@@ -1057,7 +1057,7 @@
       "label": "Event selector domain",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "on",
           "occurrence": 2
         }
@@ -1076,7 +1076,7 @@
       "label": "Event selector name",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "down"
         }
       ],
@@ -1094,12 +1094,12 @@
       "label": "Action reference braces",
       "examples": [
         {
-          "code": "<hson:event on:click {host:save} ok {local:show}>",
+          "code": "<hson:event on:click {host:save()} ok {local:show()}>",
           "highlight": "{",
           "occurrence": 1
         },
         {
-          "code": "<hson:event on:click {host:save} ok {local:show}>",
+          "code": "<hson:event on:click {host:save()} ok {local:show()}>",
           "highlight": "}",
           "occurrence": 2
         }
@@ -1116,7 +1116,7 @@
       "label": "Event destination domain",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "local"
         }
       ],
@@ -1134,7 +1134,7 @@
       "label": "Event Action key",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "deck-move"
         }
       ],
@@ -1152,7 +1152,7 @@
       "label": "Event listener option",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "once"
         }
       ],
@@ -1170,7 +1170,7 @@
       "label": "Event argument name",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "x"
         }
       ],
@@ -1188,7 +1188,7 @@
       "label": "Event argument qualifier",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "num"
         }
       ],
@@ -1206,7 +1206,7 @@
       "label": "Event assignment",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "="
         }
       ],
@@ -1224,7 +1224,7 @@
       "label": "Event header separator",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": ":",
           "occurrence": 2
         }
@@ -1243,7 +1243,7 @@
       "label": "Native Event lookup root",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "pointer",
           "occurrence": 2
         }
@@ -1262,7 +1262,7 @@
       "label": "Native Event lookup property",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": "clientX"
         }
       ],
@@ -1280,7 +1280,7 @@
       "label": "Native FormData operation",
       "examples": [
         {
-          "code": "<hson:event on:formdata :field:str=^{formdata:get(\"email\")} {host:save}>",
+          "code": "<hson:event on:formdata :field:str=^{formdata:get(\"email\")} {host:save()}>",
           "highlight": "get"
         }
       ],
@@ -1298,7 +1298,7 @@
       "label": "Native FormData field literal",
       "examples": [
         {
-          "code": "<hson:event on:formdata :field:str=^{formdata:get(\"email\")} {host:save}>",
+          "code": "<hson:event on:formdata :field:str=^{formdata:get(\"email\")} {host:save()}>",
           "highlight": "email"
         }
       ],
@@ -1316,7 +1316,7 @@
       "label": "Event local reference sigil",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data=^{row.name} :y:str=%{label} {local:go}>",
+          "code": "<hson:event on:click :x:data=^{row.name} :y:str=%{label} {local:go()}>",
           "highlight": "^"
         }
       ],
@@ -1334,7 +1334,7 @@
       "label": "Event incoming reference sigil",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data=^{row.name} :y:str=%{label} {local:go}>",
+          "code": "<hson:event on:click :x:data=^{row.name} :y:str=%{label} {local:go()}>",
           "highlight": "%"
         }
       ],
@@ -1352,7 +1352,7 @@
       "label": "Event Part reference name",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data=^{row.name} :y:str=%{label} {local:go}>",
+          "code": "<hson:event on:click :x:data=^{row.name} :y:str=%{label} {local:go()}>",
           "highlight": "row"
         }
       ],
@@ -1370,7 +1370,7 @@
       "label": "Event Part reference path",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data=^{row.name} :y:str=%{label} {local:go}>",
+          "code": "<hson:event on:click :x:data=^{row.name} :y:str=%{label} {local:go()}>",
           "highlight": "name"
         }
       ],
@@ -1388,7 +1388,7 @@
       "label": "Event reference punctuation",
       "examples": [
         {
-          "code": "<hson:event on:click :arg:str=^{row.\"thing\"?} {host:go}>",
+          "code": "<hson:event on:click :arg:str=^{row.\"thing\"?} {host:go()}>",
           "highlight": "{",
           "occurrence": 1
         }
@@ -1407,7 +1407,7 @@
       "label": "Event Data operand punctuation",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
           "highlight": "{",
           "occurrence": 1
         }
@@ -1426,7 +1426,7 @@
       "label": "Event string content",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
           "highlight": "Hello"
         }
       ],
@@ -1444,7 +1444,7 @@
       "label": "Event string quote",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
           "highlight": "\"",
           "occurrence": 1
         }
@@ -1463,7 +1463,7 @@
       "label": "Event string escape",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
           "highlight": "\\n"
         }
       ],
@@ -1481,7 +1481,7 @@
       "label": "Event numeric content",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
           "highlight": "-0"
         }
       ],
@@ -1499,7 +1499,7 @@
       "label": "Event boolean content",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
           "highlight": "true"
         }
       ],
@@ -1517,7 +1517,7 @@
       "label": "Event comment",
       "examples": [
         {
-          "code": "<hson:event // note\n on:click {host:go}>",
+          "code": "<hson:event // note\n on:click {host:go()}>",
           "highlight": "// note"
         }
       ],
@@ -1535,7 +1535,7 @@
       "label": "Event Data member name",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={<label null>} {local:go}>",
+          "code": "<hson:event on:click :x:data={<label null>} {local:go()}>",
           "highlight": "label"
         }
       ],
@@ -1553,7 +1553,7 @@
       "label": "Event Data null",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={<label null>} {local:go}>",
+          "code": "<hson:event on:click :x:data={<label null>} {local:go()}>",
           "highlight": "null"
         }
       ],
@@ -1571,7 +1571,7 @@
       "label": "Event declaration closer",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": ">",
           "occurrence": 1
         }
@@ -1590,7 +1590,7 @@
       "label": "Event reference separator",
       "examples": [
         {
-          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move}>",
+          "code": "<hson:event on:pointer:down once :x:num=^{pointer.clientX} {local:deck-move()}>",
           "highlight": ".",
           "occurrence": 1
         }
@@ -1609,7 +1609,7 @@
       "label": "Event reference index",
       "examples": [
         {
-          "code": "<hson:event on:click :arg:str=^{row.0?} {host:go}>",
+          "code": "<hson:event on:click :arg:str=^{row.0?} {host:go()}>",
           "highlight": "0"
         }
       ],
@@ -1627,7 +1627,7 @@
       "label": "Event optional reference marker",
       "examples": [
         {
-          "code": "<hson:event on:click :arg:str=^{row.\"thing\"?} {host:go}>",
+          "code": "<hson:event on:click :arg:str=^{row.\"thing\"?} {host:go()}>",
           "highlight": "?"
         }
       ],

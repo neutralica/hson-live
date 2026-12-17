@@ -7,11 +7,98 @@ import { construct_data } from "../../../internal/data-construction.js";
 import { is_declarative_data_value } from "../../../internal/declarative-data-qualifier.js";
 import { is_executable_data } from "../../../internal/executable-signature.js";
 import { part_scalar_text } from "../../../internal/part-scalar.js";
+import { resolve_document_path } from "../../livemap/livemap.document.path.js";
 import { query_index, query_path_value, query_pick } from "../../../internal/query-evaluation.js";
+
+function readQueryOperand(operand, resolve, literal, charge, dependencies, provenance) {
+  charge(1);
+  const get = child => readQueryOperand(child, resolve, literal, charge, dependencies, provenance);
+  if (typeof operand === "string") return literal(operand);
+  if (Array.isArray(operand)) return resolve(operand[0], operand[1], dependencies, provenance);
+  if ("at" in operand) return query_path_value(get(operand.at), operand.path, charge);
+  if ("or" in operand) {
+    for (const branch of operand.or) {
+      const chosen = new Set(), tokens = new Set();
+      const value = readQueryOperand(branch, resolve, literal, charge, chosen, tokens);
+      if (value === undefined) continue;
+      for (const site of chosen) dependencies?.add(site);
+      for (const token of tokens) provenance?.add(token);
+      return value;
+    }
+    return;
+  }
+  if ("requires" in operand) {
+    for (const {operand: source, qualifier} of operand.requires) {
+      const value = get(source);
+      if (value === undefined || !is_declarative_data_value(qualifier, value)) return;
+    }
+    return get(operand.value);
+  }
+  if ("index" in operand) {
+    const index = get(operand.index);
+    return query_index(index) ? query_path_value(get(operand.array), [index], charge) : undefined;
+  }
+  if ("pick" in operand) {
+    const array = get(operand.pick);
+    if (!Array.isArray(array)) return;
+    const compare = predicate => predicate === "member" ? item => item
+      : predicate === "index" ? (_item, index) => index : () => get(predicate.operand);
+    return query_pick(array, compare(operand.left), compare(operand.right), charge, () => {
+      throw new TypeError("Hosted Query predicate requires scalar Data.");
+    });
+  }
+  const slots = [];
+  for (const {path, operand: source} of operand.slots) {
+    const value = get(source);
+    if (value === undefined) return;
+    slots.push({path, operand: value});
+  }
+  return construct_data({shape: literal(operand.shape), slots}, value => value);
+}
+
+function boundedQueryRead(operand, resolve, literal, dependencies, provenance) {
+  let work = 4_000_000;
+  return readQueryOperand(operand, resolve, literal, amount => {
+    if ((work -= amount) < 0) throw new RangeError("Hosted Query evaluation exceeds its Data budget.");
+  }, dependencies, provenance);
+}
+
+function renderQueryText(fragments, read, lexical) {
+  let text = "", slot = 0;
+  for (const fragment of fragments) {
+    if (typeof fragment === "string") {
+      text += fragment;
+      continue;
+    }
+    if (fragment === null) {
+      const slice = lexical(slot++, text.length);
+      if (slice === undefined) return;
+      text += slice;
+      continue;
+    }
+    const {source, qualifier} = fragment;
+    const value = read(source);
+    if (value === undefined) return;
+    if (!is_projected_scalar(value) || qualifier !== undefined && !is_declarative_data_value(qualifier, value)) {
+      throw new TypeError("Hosted Query text requires qualified scalar Data.");
+    }
+    text += part_scalar_text(value);
+  }
+  return text;
+}
+
+/** A reviewed iterator recipe has only occurrence operands and authored fallbacks. */
+export function matchesBrowserQueryFallback(output, baseline, spans) {
+  const read = operand => boundedQueryRead(operand, () => undefined, parse_ordered_json_text);
+  return renderQueryText(output.fragments, read, (slot, offset) => {
+    const [start, end] = spans[slot];
+    return start === offset ? baseline.slice(start, end) : undefined;
+  }) === baseline;
+}
 
 /** The attachment owns samples and accepted answers. The shared scheduler owns attempts. */
 export function browserQueryResults(plan, handlers, owner) {
-  let answers = new Map(), packets = new Map(), inputs, graph, canExecute = false;
+  let answers = new Map(), packets = new Map(), inputs, placements, graph, canExecute = false;
   const literals = new Map(), indexes = new Map();
 
   const sites = plan.sites.map((site, index) => {
@@ -31,12 +118,9 @@ export function browserQueryResults(plan, handlers, owner) {
     if (!literals.has(text)) literals.set(text, parse_ordered_json_text(text));
     return literals.get(text);
   }
-  function read(operand, accepted, captured, dependencies, provenance, charge, renderFallback) {
-    charge(1);
-    const get = child => read(child, accepted, captured, dependencies, provenance, charge, renderFallback);
-    if (typeof operand === "string") return literal(operand);
-    if (Array.isArray(operand)) {
-      const [kind, slot] = operand;
+  function reading(operand, accepted = answers, captured = packets, renderFallback = false, occurrence) {
+    const producers = new Set(), provenance = new Set();
+    const value = boundedQueryRead(operand, (kind, slot, dependencies, tokens) => {
       if (kind === "input") return inputs?.[slot];
       if (kind === "answer") {
         const site = sites[slot];
@@ -46,57 +130,10 @@ export function browserQueryResults(plan, handlers, owner) {
         if (site.fallbackInput !== undefined) return inputs?.[site.fallbackInput];
         return site.fallback === undefined ? undefined : literal(site.fallback);
       }
-      const sample = captured.get(slot);
-      if (sample !== undefined) provenance.add(sample.token);
+      const sample = captured.get(occurrence ?? slot);
+      if (sample !== undefined) tokens.add(sample.token);
       return sample?.value;
-    }
-    if ("at" in operand) return query_path_value(get(operand.at), operand.path, charge);
-    if ("or" in operand) {
-      for (const branch of operand.or) {
-        const chosen = new Set(), tokens = new Set();
-        const value = read(branch, accepted, captured, chosen, tokens, charge, renderFallback);
-        if (value === undefined) continue;
-        for (const site of chosen) dependencies.add(site);
-        for (const token of tokens) provenance.add(token);
-        return value;
-      }
-      return;
-    }
-    if ("requires" in operand) {
-      for (const {operand: source, qualifier} of operand.requires) {
-        const value = get(source);
-        if (value === undefined || !is_declarative_data_value(qualifier, value)) return;
-      }
-      return get(operand.value);
-    }
-    if ("index" in operand) {
-      const index = get(operand.index);
-      return query_index(index) ? query_path_value(get(operand.array), [index], charge) : undefined;
-    }
-    if ("pick" in operand) {
-      const array = get(operand.pick);
-      if (!Array.isArray(array)) return;
-      const compare = predicate => predicate === "member" ? item => item
-        : predicate === "index" ? (_item, index) => index : () => get(predicate.operand);
-      return query_pick(array, compare(operand.left), compare(operand.right), charge, () => {
-        throw new TypeError("Hosted Query predicate requires scalar Data.");
-      });
-    }
-    const slots = [];
-    for (const {path, operand: source} of operand.slots) {
-      const value = get(source);
-      if (value === undefined) return;
-      slots.push({path, operand: value});
-    }
-    return construct_data({shape: literal(operand.shape), slots}, value => value);
-  }
-
-  function reading(operand, accepted = answers, captured = packets, renderFallback = false) {
-    const producers = new Set(), provenance = new Set();
-    let work = 4_000_000;
-    const value = read(operand, accepted, captured, producers, provenance, amount => {
-      if ((work -= amount) < 0) throw new RangeError("Hosted Query evaluation exceeds its Data budget.");
-    }, renderFallback);
+    }, literal, producers, provenance);
     return {value, producers: [...producers], provenance: [...provenance]};
   }
   const possibleProducers = new Map();
@@ -130,7 +167,8 @@ export function browserQueryResults(plan, handlers, owner) {
   }
 
   return {
-    display(current, records, executionGranted) {
+    display(current, records, executionGranted, eventPlacements) {
+      placements = eventPlacements;
       if (current?.length !== plan.inputs.length) throw new Error("Missing granted hosted Query inputs.");
       inputs = current.map(value => value === null ? undefined : parse_ordered_json_text(value));
       canExecute = executionGranted;
@@ -140,7 +178,7 @@ export function browserQueryResults(plan, handlers, owner) {
         answers.clear();
       }
       for (const [index, sample] of packets) {
-        if (!records.some(record => record.token === sample.token && record.spec.id === plan.events[index].id)) packets.delete(index);
+        if (!records.some(record => record.token === sample.token && record.spec.id === (typeof index === "string" ? index : plan.events[index].id))) packets.delete(index);
       }
       available(answers, packets);
     },
@@ -166,29 +204,27 @@ export function browserQueryResults(plan, handlers, owner) {
       });
       graph.refresh();
     },
-    text(pending) {
-      return plan.outputs.map(({path, fragments}) => {
-        let text = "";
-        for (const fragment of fragments) {
-          if (typeof fragment === "string") {
-            text += fragment;
-            continue;
-          }
-          const {source, qualifier} = fragment;
-          // Rendering can use each answer's fallback while its invocation is pending.
-          const {value} = reading(source, pending?.answers ?? answers, pending?.packets ?? packets, true);
-          if (value === undefined) return {path};
-          if (!is_projected_scalar(value) || qualifier !== undefined && !is_declarative_data_value(qualifier, value)) {
-            throw new TypeError("Hosted Query text requires qualified scalar Data.");
-          }
-          text += part_scalar_text(value);
-        }
-        return {path, value: text};
-      });
+    text(pending, root) {
+      const results = [];
+      const outputs = plan.events[0]?.subject === undefined
+        ? plan.outputs.map(output => ({output,path:output.path}))
+        : (placements ?? []).map(([recipe,occurrence,,path,spans]) => ({output:plan.outputs[recipe],path,occurrence,spans}));
+      for (const {output, path, occurrence, spans} of outputs) {
+        const baseline = spans === undefined ? undefined : resolve_document_path(root, "document", path).$_content[0];
+        // Rendering can use each answer's fallback while its invocation is pending.
+        const text = renderQueryText(output.fragments,
+          source => reading(source, pending?.answers ?? answers, pending?.packets ?? packets, true, occurrence).value,
+          slot => {
+            const [start, end] = spans[slot];
+            return baseline.slice(start, end);
+          });
+        results.push({path, value: text});
+      }
+      return results;
     },
     clear() {
       graph?.dispose(false);
-      graph = inputs = undefined;
+      graph = inputs = placements = undefined;
       canExecute = false;
       answers.clear();
       packets.clear();

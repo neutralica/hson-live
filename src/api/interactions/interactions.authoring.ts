@@ -73,5 +73,5 @@ export function capture_document_event(owner: object, library: string, select: (
   const id = new_interaction_id();
   const captured = authored_interaction_descriptor(source,
     path === undefined ? { library, kind: "document" } : { library, path: path() }, id);
-  return { id, descriptor: () => path === undefined ? captured : { ...captured, subject: { library, path: path() } } };
+  return { id: captured.id, descriptor: () => path === undefined ? captured : { ...captured, subject: { library, path: path() } } };
 }

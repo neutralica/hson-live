@@ -435,7 +435,7 @@ appendFileSync("builds.txt", "finish " + revision + "\\n");`);
     writeFileSync(app, 'import { Hson } from "hson-live"; Hson.document`<main`;');
     assert.equal(await manager.start(folder.uri), false);
     assert.equal(notifications.length, parseBefore + 1);
-    assert.match(notifications.at(-1) ?? "", /unterminated angle construct/);
+    assert.match(notifications.at(-1) ?? "", /unterminated .+ at 1:1 \(index 0\)/);
     assert.doesNotMatch(notifications.at(-1) ?? "", /\[ERR:/);
     assert.match(output.slice(parseOutput).join("\n"), /HSON_CONTAINER_UNTERMINATED/);
     await manager.stop(folder.uri);

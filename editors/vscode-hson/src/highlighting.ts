@@ -371,7 +371,7 @@ function scan_highlights(grammar: IGrammar, fileName: string, text: string,
     ...interpolated,
     ...tags.incompleteSchemas.map(source => ({ source, holes: noHoles })),
     ...tags.incompleteQueries.map(source => ({ source, holes: noHoles })),
-    ...tags.incompleteParts.map(source => ({ source, holes: noHoles })),
+    ...tags.incompleteContainers.map(source => ({ source, holes: noHoles })),
     ...tags.incompleteEvents.map(source => ({ source, incomplete: true, holes: "substitutionRanges" in source ? source.substitutionRanges : noHoles })),
     ...calls.interpolated.map(source => ({ source, holes: source.substitutionRanges }))];
   for (const island of islands) {
@@ -405,7 +405,7 @@ function scan_highlights(grammar: IGrammar, fileName: string, text: string,
       ]), body]), () => event_highlights(grammar, body, prefixLength));
     if (kind === "query") tokens = overlay_binding_highlights(tokens, query_highlights(body, prefixLength));
     if (kind === "document") tokens = documentOwnership(tokens, body);
-    if ("authoringKind" in source && source.authoringKind === "part" && holes.length === 0) {
+    if ("authoringKind" in source && (source.authoringKind === "part" || source.authoringKind === "document") && holes.length === 0) {
       for (const region of inline_part_event_regions(body)) {
         const event = event_highlights(grammar, body.slice(region.start, region.end), region.end - region.start)
           .map(token => ({...token, range: {start: region.start + token.range.start, end: region.start + token.range.end}}));

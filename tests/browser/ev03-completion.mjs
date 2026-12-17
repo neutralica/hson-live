@@ -28,17 +28,18 @@ export async function checkEventCompletion() {
     const specimens = [
       [subject, view.cookieStore, "change", "on:cookie:change cookieStore"],
       [subject, view.navigator.mediaDevices, "devicechange", "on:media:device:change mediaDevices"],
-      [subject, view.performance, "resourcetimingbufferfull", "on:performance:resource:timing:full performance :value:num=^{performance.currentTarget.timeOrigin}", view.performance.timeOrigin],
-      [subject, view.navigator.serviceWorker, "message", "on:service:worker:message serviceWorker :value:str=^{serviceWorker.data.status}", "active"],
-      [subject, view.speechSynthesis, "voiceschanged", "on:speech:voices:change speechSynthesis :value:bool=^{speech.currentTarget.speaking}", view.speechSynthesis?.speaking],
-      [video, media.remote, "connecting", "on:media:remote:connecting remotePlayback :value:str=^{media.currentTarget.state}", media.remote?.state],
-      [video, media.audioTracks, "change", "on:audio:track:change audioTracks :value:num=^{audioTracks.currentTarget.length}", media.audioTracks?.length],
-      [video, media.videoTracks, "change", "on:video:track:change videoTracks :value:num=^{videoTracks.currentTarget.length}", media.videoTracks?.length],
-      [subject, view.navigation, "currententrychange", "on:navigation:entry:change navigation :value:bool=^{navigation.currentTarget.canGoBack}", view.navigation?.canGoBack],
-      [subject, slot, "slotchange", "on:shadow:slot:change shadowRoot :value:str=^{slot.currentTarget.mode}", "open"],
+      [subject, view.performance, "resourcetimingbufferfull", "on:performance:resource:timing:full performance num:argument_value=^{performance.currentTarget.timeOrigin}", view.performance.timeOrigin],
+      [subject, view.navigator.serviceWorker, "message", "on:service:worker:message serviceWorker str:argument_value=^{serviceWorker.data.status}", "active"],
+      [subject, view.speechSynthesis, "voiceschanged", "on:speech:voices:change speechSynthesis bool:argument_value=^{speech.currentTarget.speaking}", view.speechSynthesis?.speaking],
+      [video, media.remote, "connecting", "on:media:remote:connecting remotePlayback str:argument_value=^{media.currentTarget.state}", media.remote?.state],
+      [video, media.audioTracks, "change", "on:audio:track:change audioTracks num:argument_value=^{audioTracks.currentTarget.length}", media.audioTracks?.length],
+      [video, media.videoTracks, "change", "on:video:track:change videoTracks num:argument_value=^{videoTracks.currentTarget.length}", media.videoTracks?.length],
+      [subject, view.navigation, "currententrychange", "on:navigation:entry:change navigation bool:argument_value=^{navigation.currentTarget.canGoBack}", view.navigation?.canGoBack],
+      [subject, slot, "slotchange", "on:shadow:slot:change shadowRoot str:argument_value=^{slot.currentTarget.mode}", "open"],
     ];
     for (const [owner, target, type, head, expected] of specimens) {
-      const source = "<hson:event " + head + " {local:RECORD}>";
+      const argument = head.includes(":argument_value=") ? "<'value' ^{argument_value}>" : "";
+      const source = "<hson:event " + head + " {local:RECORD(" + argument + ")}>";
       const placement = head.split(" ")[1];
       placements[placement] = target ? "delivered" : "unavailable";
       if (!target) {
@@ -58,7 +59,7 @@ export async function checkEventCompletion() {
       check(deliveries.length === count + 1, "Released placement delivered " + placement);
     }
 
-    const fonts = subject.listen.event('<hson:event on:fonts:loading:done fonts :family:str=^{fonts.fontfaces.0.family} {local:RECORD}>');
+    const fonts = subject.listen.event("<hson:event on:fonts:loading:done fonts str:argument_family=^{fonts.fontfaces.0.family} {local:RECORD(<'family' ^{argument_family}>)}>");
     const beforeFont = deliveries.length;
     if (typeof view.FontFaceSetLoadEvent === "function") {
       const face = new view.FontFace("EV test font", 'local("Arial")');
@@ -67,7 +68,7 @@ export async function checkEventCompletion() {
     }
     fonts.off();
     const beforeTrack = deliveries.length;
-    const tracks = video.listen.event('<hson:event on:text:track:add textTracks native:t=^{textTracks.track} :label:str=^{t.label} {local:RECORD}>');
+    const tracks = video.listen.event("<hson:event on:text:track:add textTracks native:t=^{textTracks.track} str:argument_label=^{t.label} {local:RECORD(<'label' ^{argument_label}>)}>");
     media.addTextTrack("captions", "EV test track", "en");
     await nextTask();
     check(deliveries.length === beforeTrack + 1 && deliveries.at(-1)[1].label === "EV test track", "Native TrackEvent did not project.");
@@ -109,7 +110,7 @@ export async function checkEventCompletion() {
     life.signal.addEventListener("abort", event => event.stopImmediatePropagation());
     const prior = deliveries.length;
     const builder = subject.listen;
-    builder.until(life.signal).event('<hson:event on:click once debounce="15" {local:RECORD}>');
+    builder.until(life.signal).event("<hson:event on:click once debounce=\"15\" {local:RECORD()}>");
     dispatch(host, "click", view);
     life.abort();
     await nextTask();
@@ -251,7 +252,7 @@ export function watchPageSwap(report) {
     };
     if (activation?.entry) Object.defineProperty(activation.entry, "url", { value: "shadowed", configurable: true });
   });
-  tree.listen.event('<hson:event on:page:swap native:entry=^{page.activation.entry?} :type:str=^{page.activation.navigationType?} :to:data=^{entry.url?} :from:data=^{page.activation.from.url?} {local:SWAP}>');
+  tree.listen.event("<hson:event on:page:swap native:entry=^{page.activation.entry?} str:argument_type=^{page.activation.navigationType?} data:argument_to=^{entry.url?} data:argument_from=^{page.activation.from.url?} {local:SWAP(<'type' ^{argument_type?} 'to' ^{argument_to?} 'from' ^{argument_from?}>)}>");
   window.addEventListener("pageswap", () => report(result));
   return result;
 }

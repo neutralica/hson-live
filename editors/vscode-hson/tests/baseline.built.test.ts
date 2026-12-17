@@ -30,19 +30,19 @@ async function run(): Promise<void> {
   const tokens = (text: string, fileName = "/workspace/baseline.ts") => hson_highlights(grammar, fileName, text);
   check("complete Part diagnostics use the runtime inline Event grammar and host ranges", () => {
     const prefix = 'import { Hson as Alias } from "hson-live";\r\nconst component = Alias.part`';
-    const part = '<button hson:part str:label=%{label}\r\n event:go={<hson:event on:click :label:str=^{label} :x:num=^{click.clientX} {local:GO}>} "^{label}"/>';
+    const part = "<button hson:part str:label=%{label}\r\n event:go={<hson:event on:click str:argument_label=^{label} num:argument_x=^{click.clientX} {local:GO(<'label' ^{argument_label} 'x' ^{argument_x}>)}>} \"^{label}\"/>";
     const issues = (text: string) => produce_document_diagnostics({ fileName: "/workspace/complete.ts", languageId: "typescript", text });
     assert.deepEqual(issues(prefix + part + "`;"), []);
     const invalid = prefix + part.replace("click.clientX", "click.noSuchField") + "`;";
     const [diagnostic] = issues(invalid);
     assert.equal(diagnostic?.code, "HSON_EVENT_REFERENCE_INVALID");
     assert.equal(invalid.slice(diagnostic?.range.start, diagnostic?.range.end), "^{click.noSuchField}");
-    const duplicate = prefix + '<main hson:part <button event:go={<hson:event on:click {local:GO}>}/><button event:go={<hson:event on:click {local:GO}>}/>/>\`;';
+    const duplicate = prefix + "<main hson:part <button event:go={<hson:event on:click {local:GO()}>}/><button event:go={<hson:event on:click {local:GO()}>}/>/>`;";
     const [repeated] = issues(duplicate);
     assert.equal(repeated?.code, "HSON_EVENT_DECLARATION_INVALID");
     assert.equal(repeated?.range.start, duplicate.lastIndexOf("event:go"));
     assert.equal(repeated?.related[0]?.range.start, duplicate.indexOf("event:go"));
-    const reused = prefix + '<main hson:part title="${"hello"}" <b event:go={<hson:event on:click {local:GO}>}/><i event:go/>/>\`;';
+    const reused = prefix + "<main hson:part title=\"${\"hello\"}\" <b event:go={<hson:event on:click {local:GO()}>}/><i event:go/>/>`;";
     assert.deepEqual(issues(reused), []);
     const repeatedFlag = reused.replace("<i event:go/>", "<i event:go event:go/>");
     const [flag] = issues(repeatedFlag);
@@ -54,7 +54,7 @@ async function run(): Promise<void> {
   });
   check("a framed inline Event keeps exact diagnostics while its Part is unfinished", () => {
     const prefix = 'import { Hson } from "hson-live";\r\nconst component = Hson.part`<button hson:part // 🧪\r\n';
-    const invalid = prefix + 'event:go={<hson:event on:click :x:num=^{click.noSuchField} {local:GO}>}';
+    const invalid = prefix + "event:go={<hson:event on:click num:argument_x=^{click.noSuchField} {local:GO(<'x' ^{argument_x}>)}>}";
     const issues = (text: string) => produce_document_diagnostics({fileName: "/workspace/editing.ts", text, languageId: "typescript"});
     assert.deepEqual(issues(invalid).map(issue => [issue.code, invalid.slice(issue.range.start, issue.range.end)]),
       [["HSON_EVENT_REFERENCE_INVALID", "^{click.noSuchField}"]]);
@@ -93,7 +93,7 @@ async function run(): Promise<void> {
   check("genuine embedded Events use scanner roles and leave host substitutions to TypeScript", () => {
     const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
     const prefix = 'import { Hson as E } from "hson-live/hson";\r\nconst source=E.event`';
-    const body = '<hson:event on:click\r\n :note:str="🧪" {local:save}>';
+    const body = "<hson:event on:click\r\n str:argument_note=\"🧪\" {local:save(<'note' ^{argument_note}>)}>";
     const expected = [
       [0, 1, "<", "hsonEventStructural"],
       [1, 5, "hson", "hsonEventHead"],

@@ -68,10 +68,10 @@ test("composed Part outcomes detach lexical values and correlate overlapping loc
     else Object.defineProperty(globalThis, "PointerEvent", previous);
   });
   const map = composed(`<hson:event on:pointer:move
-    :x:num=^{pointer.clientX} {local:PRIMARY}
-    pend :notice:obj={<arg ^{args.x} phase ^{settlement.status}>} {local:OBSERVE}
-    ok :notice:obj={<arg ^{args.x} result «^{result.message},<label ^{privateLabel} missing ^{result.missing?} present null>»>} {local:OBSERVE}
-    fail :arg:num=^{args.x} {local:OBSERVE}>`);
+    num:argument_x=^{pointer.clientX} {local:PRIMARY(<'x' ^{argument_x}>)}
+    pend {local:OBSERVE(<'notice' <arg ^{args.0.x} phase ^{settlement.status}>>)}
+    ok {local:OBSERVE(<'notice' <arg ^{args.0.x} result «^{result.message},<label ^{privateLabel} missing ^{result.missing?} present null>»>>)}
+    fail {local:OBSERVE(<'arg' ^{args.0.x}>)}>`);
   const { tree, button } = attach(map);
   t.after(() => tree.disposeAttachment());
   const running = new Map<number, ReturnType<typeof later<{ message: string }>>>();
@@ -108,9 +108,9 @@ test("composed Part outcomes detach lexical values and correlate overlapping loc
 });
 
 test("authority projection omits lexical outcomes and ordinary projection emits only granted primary intent", () => {
-  const map = composed(`<hson:event on:click {host:PRIMARY}
-    pend :notice:obj={<value ^{privateLabel} phase ^{settlement.status}>} {local:PRIVATE_REACTION}
-    ok :notice:obj={<value "public-literal" phase ^{settlement.status}>} {local:PUBLIC_REACTION}>`);
+  const map = composed(`<hson:event on:click {host:PRIMARY()}
+    pend {local:PRIVATE_REACTION(<'notice' <value ^{privateLabel} phase ^{settlement.status}>>)}
+    ok {local:PUBLIC_REACTION(<'notice' <value "public-literal" phase ^{settlement.status}>>)}>`);
   const root = current_interactions(map);
   const documents = new Set(["page"]);
   const source = (value: typeof root) => JSON.stringify(projected_value_from_hson_node(value));
@@ -129,10 +129,10 @@ test("authority projection omits lexical outcomes and ordinary projection emits 
 
 test("an explicit ordinary Action allowlist preserves origin-only registrations", () => {
   const map = hsonLiveMap.create({ page: { document: "<main/>", events: {
-    connectivity: '<hson:event on:network:online {host:CONNECTIVITY}>',
-    literal: '<hson:event on:network:online :label:str="private-value" {host:LITERAL}>',
-    native: '<hson:event on:network:online :kind:str=^{network.type} {host:NATIVE}>',
-    unlisted: '<hson:event on:network:online {host:UNLISTED}>',
+    connectivity: "<hson:event on:network:online {host:CONNECTIVITY()}>",
+    literal: "<hson:event on:network:online str:argument_label=\"private-value\" {host:LITERAL(<'label' ^{argument_label}>)}>",
+    native: "<hson:event on:network:online str:argument_kind=^{network.type} {host:NATIVE(<'kind' ^{argument_kind}>)}>",
+    unlisted: "<hson:event on:network:online {host:UNLISTED()}>",
   } } });
   let omissions = 0;
   const result = project_authority_interaction_state_internal(current_interactions(map), new Set(["page"]), {
@@ -146,7 +146,7 @@ test("an explicit ordinary Action allowlist preserves origin-only registrations"
 
 test("automatic delivery keeps outcomes outside ignition, recovery, and live updates", async t => {
   const scope = { libraries: ["page"], systemFeatures: ["interactions"] } as const;
-  const event = (key: string) => `<hson:event on:click {host:${key}} ok :secret:str="outcome-operand" {local:REACTION}>`;
+  const event = (key: string) => `<hson:event on:click {host:${key}()} ok {local:REACTION(<'secret' "outcome-operand">)}>`;
   const locus = hsonLiveMap.locus.create({ page: { document: '<html <head/> <body/>/>', access: "shared",
     events: { original: event("ORIGINAL") } } }, { authorizeProjection: ({ requested }) => requested });
   t.after(() => locus.dispose());
@@ -183,29 +183,41 @@ test("automatic delivery keeps outcomes outside ignition, recovery, and live upd
 });
 
 test("structured outcome references retain phase, array density and required-path checks", () => {
-  for (const text of [
-    'fail :packet:obj={<value ^{result.value}>}',
-    'ok :packet:obj={<value ^{settlement.extra}>}',
-    'ok :packet:arr={«^{result.value?}»}',
-    'ok :packet:obj={<value ^{formdata:get("item").name}>}',
-  ]) {
-    assert.throws(() => composed(`<hson:event on:click {local:PRIMARY} ${text} {local:OBSERVE}>`));
-  }
+  for (const application of [
+    'fail {local:OBSERVE(<value ^{result.value}>)}',
+    'ok {local:OBSERVE(<value ^{settlement.extra}>)}',
+    'ok {local:OBSERVE(«^{result.value?}»)}',
+    'ok {local:OBSERVE(<value ^{formdata:get("item").name}>)}',
+  ]) assert.throws(() => composed(`<hson:event on:click {local:PRIMARY()} ${application}>`));
+});
+
+test("canonical admission refuses implicit applications in primary and outcome plans", () => {
+  const map = hsonLiveMap.create({ page: { document: "<button/>" } });
+  const descriptor = {
+    id: "implicit", subject: { kind: "document" as const, library: "page" },
+    listener: { ...DOCUMENT_CLICK_LISTENER, target: "document" as const }, kind: "browser" as const, key: "RUN",
+  };
+  assert.throws(() => add_interaction(map, {...descriptor,
+    eventArgs: Hson.data.from([["@effect", "once"], ["value", "num", 1]])}), /requires an explicit application/);
+  assert.throws(() => add_interaction(map, {...descriptor,
+    eventArgs: Hson.data.from([["@apply", []]]),
+    eventOutcomes: Hson.data.from([["ok", "OBSERVE", [["value", "num", 1]]]])}), /requires an explicit application/);
+  assert.equal(map.rev, 0);
 });
 
 test("canonical admission rejects outcomes that a local primary cannot observe", () => {
   const map = hsonLiveMap.create({ page: { document: '<button/>' } });
   assert.throws(() => add_interaction(map, { id: "unobservable", kind: "browser", key: "PRIMARY",
     subject: { library: "page", kind: "document" }, listener: { ...DOCUMENT_CLICK_LISTENER, target: "document" },
-    eventOutcomes: Hson.data.from([["unk", "OBSERVE", []]]) }), /unk Event outcome requires a host Action/);
+    eventOutcomes: Hson.data.from([["unk", "OBSERVE", [], true]]) }), /unk Event outcome requires a host Action/);
 });
 
 test("canonical hosted outcomes distinguish waiting, acknowledgement, rejection, and uncertainty", async t => {
-  const map = composed(`<hson:event on:click :source:str="captured" {host:PRIMARY}
-    pend :phase:str=^{settlement.status} {local:OBSERVE}
-    ok :phase:str=^{settlement.status} :message:str=^{result.message} :source:str=^{args.source} {local:OBSERVE}
-    fail :phase:str=^{settlement.status} {local:OBSERVE}
-    unk :phase:str=^{settlement.status} {local:OBSERVE}>`);
+  const map = composed(`<hson:event on:click str:argument_source="captured" {host:PRIMARY(<'source' ^{argument_source}>)}
+    pend {local:OBSERVE(<'phase' ^{settlement.status}>)}
+    ok {local:OBSERVE(<'phase' ^{settlement.status} 'message' ^{result.message} 'source' ^{args.0.source}>)}
+    fail {local:OBSERVE(<'phase' ^{settlement.status}>)}
+    unk {local:OBSERVE(<'phase' ^{settlement.status}>)}>`);
   const { tree, button } = attach(map);
   t.after(() => tree.disposeAttachment());
   const calls: ReturnType<typeof later<LocusClientActionResult>>[] = [];
@@ -217,7 +229,7 @@ test("canonical hosted outcomes distinguish waiting, acknowledgement, rejection,
   });
   const submit: DispatchHostedEvent = (key, data) => {
     assert.equal(key, "PRIMARY");
-    assert.deepEqual(data?.materialize(), { source: "captured" });
+    assert.deepEqual(data?.materialize(), [[{ source: "captured" }]]);
     const attempt = later<LocusClientActionResult>();
     calls.push(attempt);
     return { waiting: calls.length !== 3, reply: attempt.promise };
@@ -265,14 +277,14 @@ test("the EV01 canonical interaction schema is lifted only for detached local ca
       entry.name === INTERACTION_RESERVED_LIBRARY_KEY ? { ...entry, schema, schemaDigest } : entry) };
   }
   const map = hsonLiveMap.create({ page: { document: '<button/>' } });
-  map.doc.must("page").listen.event('<hson:event on:click active {host:PAST}>');
+  map.doc.must("page").listen.event("<hson:event on:click active {host:PAST()}>");
   const snapshot = map.capture();
   const prior = withPriorRegistry(snapshot);
   assert.throws(() => assert_full_hosted_registry(prior.registry.libraries), /required canonical interaction binding/);
   assert.deepEqual(install_libraries_snapshot(prior).map.capture(), snapshot);
   map.restore(prior);
   assert.equal(map.capture().registryDigest, snapshot.registryDigest);
-  map.doc.must("page").listen.event('<hson:event on:click active debounce="16" {host:PAST}>');
+  map.doc.must("page").listen.event("<hson:event on:click active debounce=\"16\" {host:PAST()}>");
   assert.throws(() => install_libraries_snapshot(withPriorRegistry(map.capture())), /Schema validation failed/);
 
   const definitions = { page: { document: '<button/>', access: "shared" } } as const;
@@ -285,7 +297,7 @@ test("the EV01 canonical interaction schema is lifted only for detached local ca
 });
 
 test("the pre-EV03 Boolean passive policies survive detached Library and Locus restoration", t => {
-  // A real cut produced by 4b867e25 from two authored Document wheel listeners.
+  // A real cut produced by 4b867e25 from two detached Document wheel listeners with imperative controls.
   const prior: LiveMapCut = JSON.parse(readFileSync(new URL("./fixtures/ev03-prior-locus-cut.json", import.meta.url), "utf8"));
   assert.equal(prior.libs.registry.libraries.at(-1)?.schemaDigest, "743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d");
   assert.throws(() => assert_full_hosted_registry(prior.libs.registry.libraries), /required canonical interaction binding/);
@@ -299,7 +311,7 @@ test("the pre-EV03 Boolean passive policies survive detached Library and Locus r
     return [fields.get("key")!.scalar(), listener.get("passive")!.scalar(), listener.get("preventDefault")!.scalar(),
       fields.get("eventArgs")?.materialize()];
   }), [
-    ["ACTIVE", false, false, [["@effect", "preventDefault"]]],
+    ["ACTIVE", false, false, [["@effect", "preventDefault"], ["@dispatch", true]]],
     ["PASSIVE", true, false, undefined],
   ]);
   assert_full_hosted_registry(installed.registry.libraries);
@@ -309,13 +321,10 @@ test("the pre-EV03 Boolean passive policies survive detached Library and Locus r
   assert.equal(locus.cut().libs.registryDigest, installed.registryDigest);
 });
 
-test("a detached EV03-III capture lifts its ordered witness without reordering or relowering", () => {
+test("a detached EV03-III capture cannot authorize implicit Event application", () => {
   // capture() from the integrated RC02-G2 and EV03-III baseline.
   const prior: LiveMapSnapshot = JSON.parse(readFileSync(new URL("./fixtures/ev03-iii-ordered-capture.json", import.meta.url), "utf8"));
   assert.equal(prior.registry.libraries.at(-1)?.schemaDigest, "a2495c85138e47f7500e63e3bb35cb4893362011ceae2134c85f7e694ad2b5f9");
   assert.throws(() => assert_full_hosted_registry(prior.registry.libraries), /required canonical interaction binding/);
-  const installed = install_libraries_snapshot(prior).map.capture();
-  assert.notEqual(installed.registryDigest, prior.registryDigest);
-  assert.deepEqual(installed.libraries.at(-1)?.root, prior.libraries.at(-1)?.root);
-  assert_full_hosted_registry(installed.registry.libraries);
+  assert.throws(() => install_libraries_snapshot(prior), /requires an explicit application/);
 });

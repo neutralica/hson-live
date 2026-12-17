@@ -51,6 +51,7 @@ export function encode_event_outcomes(plan: readonly EventOutcomePlan[]): Ordere
       return ordered_projected_array([field, qualifier, "projection", shape,
         ordered_projected_array(slots.map(slot => ordered_projected_array([ordered_projected_array(slot.path), ...encode_slot(slot.operand)])))]);
     })),
+    true,
   ])));
 }
 
@@ -79,7 +80,9 @@ export function read_event_outcomes(value: OrderedProjectedValue, primary?: "bro
   }
   const names = new Set<AuthoredEventOutcomeName>();
   return value.map((entry): EventOutcomePlan => {
-    if (!Array.isArray(entry) || entry.length !== 3) throw new TypeError("Invalid canonical Event outcome.");
+    if (!Array.isArray(entry) || entry.length !== 4 || entry[3] !== true) {
+      throw new TypeError("A canonical Event outcome requires an explicit application.");
+    }
     const [phase, key, fields]: readonly OrderedProjectedValue[] = entry;
     const name = AUTHORED_EVENT_OUTCOMES.find(outcome => phase === outcome);
     if (name === undefined || names.has(name) || !is_part_parameter_name(key) || !Array.isArray(fields)) {
@@ -140,13 +143,14 @@ function resolve_slot(scope: EventOutcomeScope, operand: OutcomeSlot): OrderedPr
 /** Prepare an explicit secondary payload from an admitted plan and one correlated result. */
 export function event_outcome_arguments(plan: EventOutcomePlan, scope: EventOutcomeScope): HsonDataValue | undefined {
   if (plan.fields.length === 0) return undefined;
-  const entries: Array<readonly [string, OrderedProjectedValue]> = [];
+  const slots: OrderedProjectedValue[] = [];
   for (const { name, qualifier, operand } of plan.fields) {
     const value = operand.source === "literal" ? operand.value : operand.source === "projection"
       ? construct_data(operand.construction, slot => resolve_slot(scope, slot)) : resolve_slot(scope, operand);
-    if (value === undefined) continue;
-    if (!is_event_argument_value(qualifier, value)) throw new TypeError(`Event outcome argument ${JSON.stringify(name)} requires ${qualifier}.`);
-    entries.push([name, value]);
+    if (value !== undefined && !is_event_argument_value(qualifier, value)) {
+      throw new TypeError(`Event outcome argument ${JSON.stringify(name)} requires ${qualifier}.`);
+    }
+    slots.push(ordered_projected_array(value === undefined ? [] : [value]));
   }
-  return hson_data_from_value(ordered_projected_object(entries));
+  return hson_data_from_value(ordered_projected_array(slots));
 }

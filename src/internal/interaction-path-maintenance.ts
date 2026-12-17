@@ -1,3 +1,4 @@
+import { authored_event_attachment } from "./authored-event-occurrence.js";
 import type { DocumentGraphOp } from "../api/livemap/livemap.document.lineage.js";
 import { is_hson_identifier } from "../core/hson-name.js";
 import { is_Node } from "../core/node-guards.js";
@@ -56,7 +57,10 @@ export function validate_interaction_subjects(
     }
     const kind = field(subject, "kind");
     const action = field(entry, "key");
-    if (!(action === "" && kind === "document" && field(entry, "kind") === "browser") && !is_hson_identifier(action)) {
+    const id = field(entry, "id");
+    const authoredInformation = action === "" && field(entry, "kind") === "browser" && typeof id === "string"
+      && (kind === "document" || authored_event_attachment(id) !== undefined);
+    if (!authoredInformation && !is_hson_identifier(action)) {
       throw new TypeError("Canonical interaction requires a governed Action identifier.");
     }
     const expected = kind === "document" ? ["library", "kind"] : ["library", "path"];

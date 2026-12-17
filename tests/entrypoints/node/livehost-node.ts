@@ -23,8 +23,8 @@ void misplaced_locus_socket;
 
 const pointerLocus = hsonLiveMap.locus.create({
   controls: { parts: { handle: { document: Hson.document`<button hson:part event:move event:key/>`,
-    events: { move: "<hson:event on:pointer:move :dx:num=^{pointer.movementX} {host:MOVE}>",
-      key: "<hson:event on:key:down :key:str=^{key.key} :ctrl:data=^{key.ctrlKey} {host:MOVE}>" } } } },
+    events: { move: "<hson:event on:pointer:move num:argument_dx=^{pointer.movementX} {host:MOVE(<'dx' ^{argument_dx}>)}>",
+      key: "<hson:event on:key:down str:argument_key=^{key.key} data:argument_ctrl=^{key.ctrlKey} {host:MOVE(<'key' ^{argument_key} 'ctrl' ^{argument_ctrl}>)}>" } } } },
   page: { document: Hson.document`<hson-part at=controls/handle/>` },
 });
 const move: LiveHostGovernedActionDefinition = {

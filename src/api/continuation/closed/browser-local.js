@@ -1,5 +1,7 @@
+import { action_event_arguments } from "../../../internal/action-args.js";
 import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
 import { matchHostedOutcomes } from "../../livemap/closed/browser-local-binding.js";
+import { matchesBrowserQueryFallback } from "./browser-query-results.js";
 import { browserPartExecution } from "./browser-part-execution.js";
 import { browserLocalArgumentSignature } from "../../../internal/browser-local-plan.js";
 import { qualify_receiving_selection } from "../../../internal/receiving-selection.js";
@@ -44,7 +46,22 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     }
     return [definition.name, { definition, handler }];
   }));
-  const qualify = spec => matchBrowserInformation(plan, spec) !== undefined || matchBrowserLocal(plan, spec) !== undefined || matchHostedOutcomes(plan, spec) !== undefined;
+  const informationAt = (spec, state) => matchBrowserInformation(plan, spec, state?.eventPlacements);
+  const qualify = (spec, placements, grant, placement) => {
+    const information = matchBrowserInformation(plan, spec, placements);
+    if (placement !== undefined) {
+      const [[recipe, id, , , spans], fallback] = placement;
+      if (information !== id) return false;
+      if (fallback !== undefined && spans !== undefined && !matchesBrowserQueryFallback(plan.query.outputs[recipe], fallback, spans)) {
+        throw new TypeError("Unqualified hosted Event fallback text");
+      }
+      return true;
+    }
+    return (grant?.eventInformation !== false && information !== undefined
+        && (grant === undefined || grant.queryInputs !== undefined))
+      || (grant === undefined || !standing || grant.standingExecution === standingPlan)
+        && (matchBrowserLocal(plan, spec, placements) !== undefined || matchHostedOutcomes(plan, spec) !== undefined);
+  };
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, informationReady }) {
     let part;
     const query = bindQueries?.(plan.query, handlers, { ready: publicationReady, report,
@@ -60,13 +77,20 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       query?.text ?? (plan.graph?.parts === undefined ? undefined : pending => part?.textResults(pending)), plan.document,
       (id, pending) => part?.visitorText(id, pending) ?? []);
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
-    let accepting = false, queryExecutionGranted = false;
+    let accepting = false, queryExecutionGranted = false, queryInformationGranted = false;
     const selection = () => hson_data_value(data).entries[0][1];
     const executor = make_local_actions(source => source.context);
     for (const [name, { definition, handler }] of definitions) {
       const requiresArgs = definition.bindings.length === 0 || plan.assignment?.name === name && plan.assignment.mode !== "return"
-        || browserLocalArgumentSignature(definition.bindings[0], name, plan.extraction) !== "[]";
-      executor.registry.define(name, handler, { args: { required: requiresArgs } });
+        || browserLocalArgumentSignature(definition.bindings[0], name, plan.extraction, definition.signature) !== "[]";
+      if (definition.signature === undefined) executor.registry.define(name, handler, { args: { required: requiresArgs } });
+      else executor.registry.define(name, (_context, data) => {
+        const args = definition.signature.parameters.map(parameter => {
+          const value = data?.entries()?.find(([key]) => key === parameter.name)?.[1];
+          return parameter.exactData ? value : value?.materialize();
+        });
+        return Reflect.apply(handler, undefined, args);
+      }, { signature: definition.signature });
     }
 
     const observationOnly = observe !== undefined && catalog.every(definition => definition.bindings.length === 0);
@@ -190,7 +214,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     }
 
     // No handler, cleanup or native call runs while acceptance changes rights.
-    function revoke(reason, compatibleCut = false, continuingExecution = false) {
+    function revoke(reason, compatibleCut = false, continuingExecution = false, continues) {
       const pauseParts = part !== undefined && (reason === "connection" || continuingExecution);
       const pauseGraph = bindGraph !== undefined && (reason === "connection" || continuingExecution && compatibleCut);
       if (pauseParts) part.pause();
@@ -211,7 +235,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           && ((!result && !bindGraph) || reason !== "authority")) maintained?.invalidate(reason);
       }
       const previous = active;
-      if (previous === undefined) return;
+      if (previous === undefined || previous.occurrence && continues?.(previous.occurrence)) return;
       active = undefined;
       previous.slot.active = undefined;
       previous.slot.finish = undefined;
@@ -274,15 +298,27 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       get retainsDerivedDisplay() { return maintained !== undefined && !observationOnly; },
       get restoresQueryFallback() { return query !== undefined; },
       revoke,
+      continueAuthority({base, successor}) {
+        const continues = record => {
+          if (base.eventPlacements === undefined || successor.eventPlacements === undefined) return false;
+          const predecessor = base.events.records.find(item => item.token === record.token && item.spec.id === record.spec.id);
+          const index = predecessor && informationAt(predecessor.spec, base);
+          return index !== undefined && successor.events.records.some(item => item.token === record.token
+            && informationAt(item.spec, successor) === index);
+        };
+        revoke("authority", false, false, continues);
+        return continues;
+      },
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
       advance(steps, cut, preserveVisitor) { maintained?.advance(steps, cut, preserveVisitor); part?.advance(steps, cut, preserveVisitor); },
-      display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles, partExecution) {
-        const eventReady = disclosed && (!maintained || state.events.records.some(record => qualify(record.spec)));
+      display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles, partExecution, eventInformation = true) {
+        const eventReady = disclosed && (!maintained || state.events.records.some(record => qualify(record.spec, state.eventPlacements)));
         const ownershipGranted = standingExecution === standingPlan;
-        const informationGranted = query !== undefined && disclosed
-          && state.events.records.some(record => matchBrowserInformation(plan, record.spec) !== undefined);
+        const informationGranted = eventInformation && query !== undefined && disclosed && state.queryInputs !== undefined
+          && state.events.records.some(record => informationAt(record.spec, state) !== undefined);
         const granted = informationGranted || (standing || observe !== undefined ? ownershipGranted && (standing || observationOnly || eventReady) : eventReady);
         queryExecutionGranted = ownershipGranted && !fallbackOnly;
+        queryInformationGranted = informationGranted && !fallbackOnly;
         if (!granted) {
           query?.clear();
           part?.clear();
@@ -294,7 +330,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           return { state, ready: false };
         }
         try {
-          if (!fallbackOnly) query?.display(state.queryInputs, state.events.records, queryExecutionGranted);
+          if (!fallbackOnly) query?.display(state.queryInputs, queryInformationGranted ? state.events.records : [], queryExecutionGranted, state.eventPlacements);
           const binding = result && (standing ? standingPlan : eventBinding(state));
           if (fallbackOnly) {
             part?.pause();
@@ -322,6 +358,28 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           return { state, ready: false, blocked: maintained !== undefined };
         }
       },
+      mayApply(rec) {
+        if (!ready() || query !== undefined && !queryExecutionGranted) return false;
+        if (maintained?.visitorEvent(rec) !== undefined) return true;
+        const state = current();
+        const record = state?.events.records.find(candidate => candidate.spec.id === rec.spec.id && candidate.token === rec.token);
+        return record !== undefined && (returns?.binding(record) ?? matchBrowserLocal(plan, record.spec, state.eventPlacements)) !== undefined;
+      },
+      mayPublish(rec) {
+        return queryInformationGranted && informationAt(rec.spec, current()) !== undefined;
+      },
+      publish(rec, payload, currentNative) {
+        if (!ready() || query === undefined || !queryInformationGranted) return;
+        const {spec} = rec;
+        const state = current();
+        const authorityRecord = state?.events.records.find(record => record.spec.id === spec.id);
+        const information = informationAt(spec, state);
+        if (information !== undefined && payload !== undefined && authorityRecord?.token === rec.token && currentNative()) {
+          query.capture(information, rec.token, hson_data_value(decode_hson_data_internal(payload)), () => {
+            if (current() !== state || !currentNative()) throw new Error("Obsolete informational Event.");
+          });
+        }
+      },
       invoke(rec, payload, subject, currentNative) {
         const {spec} = rec;
         if (!ready()) return;
@@ -334,15 +392,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           return;
         }
         const authorityRecord = state?.events.records.find(record => record.spec.id === spec.id);
-        const information = matchBrowserInformation(plan, spec);
-        if (information !== undefined && payload !== undefined && authorityRecord?.token === rec.token && currentNative()) {
-          query.capture(information, rec.token, hson_data_value(decode_hson_data_internal(payload)), () => {
-            if (current() !== state || !currentNative()) throw new Error("Obsolete informational Event.");
-          });
-          return;
-        }
         if (query !== undefined && !queryExecutionGranted) return;
-        const binding = authorityRecord === undefined ? undefined : returns?.binding(authorityRecord) ?? matchBrowserLocal(plan, authorityRecord.spec);
+        const binding = authorityRecord === undefined ? undefined : returns?.binding(authorityRecord) ?? matchBrowserLocal(plan, authorityRecord.spec, state.eventPlacements);
         if (binding === undefined) return;
         const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
         if (returns && Object.hasOwn(binding, "signature")) {
@@ -352,7 +403,9 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         if (state && graph !== undefined && spec.key === plan.graph.edit?.name) {
           const activeGraph = graph;
           accepting = true;
-          try { acceptGraph(state, maintained.prepareEdit(state, args?.materialize()?.value), () => {
+          try {
+            const selected = action_event_arguments(args, { parameters: [{ name: "value", type: "str" }] });
+            acceptGraph(state, maintained.prepareEdit(state, selected?.materialize()?.value), () => {
             if (graph !== activeGraph || native.at(spec.subject.path) !== subject) throw new Error("Obsolete draft edit.");
           }, () => activeGraph.refresh()); }
           catch (cause) { report(cause); }
@@ -367,7 +420,9 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         }
         revoke("superseded");
         const abort = new AbortController(), slot = { signal: abort.signal, report };
-        const attempt = { abort, slot, name: spec.key, proposal: "none", native: "none" };
+        const authored = state.eventPlacements !== undefined && informationAt(authorityRecord.spec, state) !== undefined;
+        const attempt = { abort, slot, name: spec.key, proposal: "none", native: "none",
+          ...(authored && binding.capabilities.length === 0 ? {occurrence: authorityRecord} : {}) };
         active = attempt;
         metrics.localAttempts = 1;
         // A verified progress frame keeps the exact admitted Document and
@@ -459,6 +514,11 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           } finally { accepting = false; }
         };
         slot.finish = outcome => {
+          if (attempt.occurrence && (!ready() || !currentNative() || !current()?.events.records.some(item =>
+            item.token === authorityRecord.token && matchBrowserLocal(plan, item.spec, current().eventPlacements) === binding))) {
+            revoke("authority");
+            return;
+          }
           record(spec.key, { execution: outcome.ok ? "succeeded" : "failed", proposal: attempt.proposal, native: attempt.native });
           revoke("settled");
         };
@@ -466,6 +526,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         try {
           let pending = false;
           const result = resolved.invoke(args, { context: context(slot, binding), onFailure: invocationDiagnostic(slot),
+            positional: Array.isArray(authorityRecord.operand) && authorityRecord.operand.some(row => row[0] === "@apply"),
             onPending() { pending = true; } });
           if (!pending) slot.active = undefined;
           settleInvocation(result, slot);

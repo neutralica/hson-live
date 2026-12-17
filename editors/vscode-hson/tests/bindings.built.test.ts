@@ -54,7 +54,7 @@ check("complete Part inline Event captures navigate to their lexical declaration
   const source = [
     'import { Hson } from "hson-live";',
     'const p = Hson.part`<button hson:part str:title=%{name} // 🧪',
-    '  event:pick={<hson:event on:click :label:str=^{title} :x:num=^{click.clientX} {local:PICK}>}',
+    "  event:pick={<hson:event on:click str:argument_label=^{title} num:argument_x=^{click.clientX} {local:PICK(<'label' ^{argument_label} 'x' ^{argument_x}>)}>}",
     '/>`;',
   ].join("\r\n");
   const bound = snapshot(source, "typescript", 1, "untitled:inline-part-binding");
@@ -65,7 +65,7 @@ check("complete Part inline Event captures navigate to their lexical declaration
   assert.equal(binding_definition_at(bound, source.indexOf("^{click") + 2), undefined);
 });
 check("Part Event literals receive exact cooked-to-host roles only at project-proven occurrences", () => {
-  const event = "<hson:event on:pointer:down {local:go}>";
+  const event = "<hson:event on:pointer:down {local:go()}>";
   const quoted = JSON.stringify(event).replace("hson:", "hson\\u003a");
   const backtick = "`" + event.replace(" on:", "\r\n  on:") + "`";
   const source = 'import { hsonLiveMap } from "hson-live";\r\n'

@@ -12,7 +12,7 @@ export const parts = {
     <hson-part at=ui/heading :title=?{view/title}/>
     <hson-part at=ui/status/>
     <hson-part at=ui/badge/>
-  />`, events: {edit: Hson.event`<hson:event on:input :value:str=^{input.target.value} {local:EDIT_DRAFT}>`}},
+  />`, events: {edit: Hson.event`<hson:event on:input str:argument_value=^{input.target.value} {local:EDIT_DRAFT(<'value' ^{argument_value}>)}>`}},
   heading: {document: Hson.document`<h1 id="title" hson:part str:t=%{title} "^{t}"/>`},
   status: {document: Hson.document`<output hson:part "Words " <span id="words" "?{stats «count»}"/>/>`},
   badge: {document: Hson.document`<small hson:part "Total " <span id="total" "?{stats «count»}"/>/>`},

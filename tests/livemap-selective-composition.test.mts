@@ -20,7 +20,7 @@ const parts = {
     <ul <li for:item=^{rows} "^{item.label}"/>/>
     <button @:control event:activate "Keep"/>
   />`, css: { color: "navy" },
-  events: { activate: Hson.event`<hson:event on:click once {local:ACTIVATE}>` } },
+  events: { activate: Hson.event`<hson:event on:click once {local:ACTIVATE()}>` } },
   caption: { document: Hson.document`<h2 hson:part "%{label}"/>` },
 };
 const model = { v: "first", rows: [{ label: "A" }, { label: "A" }] };
@@ -129,7 +129,7 @@ test("a changed Event capture renews its registration while the subject continue
     model: { json: { count: 1 } },
     parts: { parts: { pane: {
       document: Hson.document`<section hson:part num:n=?{model «count»} <p "^{n}"/> <button event:send "Send"/>/>`,
-      events: { send: Hson.event`<hson:event on:click :n:num=^{n} {local:SEND}>` },
+      events: { send: Hson.event`<hson:event on:click num:argument_n=^{n} {local:SEND(<'n' ^{argument_n}>)}>` },
     } } },
     page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
   });
@@ -212,7 +212,7 @@ function compound() {
           <hson-part @:right at=parts/card :a:str=?{model «last»} :b:str=?{model «first»}/>
           <ul <li for:item=^{rows} "^{item}"/>/> <button event:send "Send"/>/>`,
         css: { color: "navy" },
-        events: { send: Hson.event`<hson:event on:click once {local:SEND}>` },
+        events: { send: Hson.event`<hson:event on:click once {local:SEND()}>` },
       },
       card: { document: Hson.document`<article hson:part <i "%{a}"/> <b "%{b}"/>/>` },
     } },
@@ -312,7 +312,7 @@ test("changed capture and two display edits retain the enclosing occurrence", ()
     parts: { parts: { pane: {
       document: Hson.document`<section hson:part num:n=?{model «count»} <p "^{n}"/>
         <output "?{model «v»}"/> <button event:send "Send"/>/>`,
-      events: { send: Hson.event`<hson:event on:click :n:num=^{n} {local:SEND}>` },
+      events: { send: Hson.event`<hson:event on:click num:argument_n=^{n} {local:SEND(<'n' ^{argument_n}>)}>` },
     } } },
     page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
   });

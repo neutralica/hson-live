@@ -1,7 +1,8 @@
+import { authored_event_attachment, sign_authored_event_occurrence } from "../../../internal/authored-event-occurrence.js";
 import { hostedPartExecutionOpenings } from "./authority-part-execution.js";
 import { hostedDocumentRolePaths } from "./authority-document-roles.js";
 import { emitBrowserQueryData } from "../../../internal/browser-query-plan.js";
-import { captureBrowserQueryInputs, compileBrowserQueries } from "./compile-browser-queries.js";
+import { captureBrowserQueryInputs, compileBrowserQueries, iteratorQueryPlacements } from "./compile-browser-queries.js";
 import { isBrowserStandingPlan } from "../../../internal/browser-local-plan.js";
 import { iteratorPublication } from "../../livemap/livemap.iterator-publication.js";
 // Compact publication for the retained ordinary Document profile.
@@ -15,7 +16,7 @@ import { map_scoped_css_operation } from "../../livemap/livemap.document.scoped-
 import { remap_portable_document_css_identities } from "../../../internal/css/css-identity-translation.js";
 import { project_authority_interaction_state_internal } from "../../interactions/interactions.projection.js";
 import { interaction_descriptors_from_root } from "../../../internal/interaction-partitions.js";
-import { matchBrowserInformation, matchBrowserLocal, matchHostedOutcomes, qualifyBrowserLocalRoles, selectHostedOccurrences } from "../../livemap/closed/browser-local-binding.js";
+import { matchBrowserInformation, matchBrowserLocal, matchHostedOutcomes, qualifyBrowserLocalRoles, selectHostedOccurrences, relocateEventPlacements, samePlacementPath } from "../../livemap/closed/browser-local-binding.js";
 import { admitEventCut, fromEventCarrier, isBrowserInformationEvent, relocateEvents } from "../../livemap/closed/events-core.js";
 import { encode_exact_hson_value } from "../../livemap/livemap.document.view-state-codec.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
@@ -28,7 +29,7 @@ import { COMPILER_REVISION } from "../../livemap/closed/canonical-profile.js";
 
 export function exceedsCompactDocumentProfile(error) { return error instanceof CompactDocumentLimit; }
 
-function events(root,grant,ordinary,browserLocal,execute,strict = false) {
+function events(root,grant,ordinary,browserLocal,execute,placements,strict = false) {
   if(!grant.disclose)return [];
   if (isBrowserStandingPlan(browserLocal) && browserLocal.query === undefined && browserLocal.graph?.edit === undefined && !browserLocal.graph?.returns?.length && !browserLocal.graph?.hostedOutcomes?.length) browserLocal = undefined;
   check(root,"Missing authorized Event state");
@@ -42,11 +43,12 @@ function events(root,grant,ordinary,browserLocal,execute,strict = false) {
     },
     browserLocal(descriptor) {
     const spec = fromEventCarrier(descriptor);
-    if (isBrowserInformationEvent(spec)) return matchBrowserInformation(browserLocal, spec) !== undefined;
+    if (grant.eventInformation !== false && matchBrowserInformation(browserLocal, spec, placements) !== undefined) return true;
+    if (isBrowserInformationEvent(spec)) return false;
     if (!execute) return false;
     if (occurrenceNames.has(spec.key)) return occurrences?.has(spec.id) === true;
-    const permitted = matchBrowserLocal(browserLocal, spec) !== undefined;
-    if (!permitted && strict) throw new Error("Unresolved or incompatible browser-local Event for " + spec.key);
+    const permitted = matchBrowserLocal(browserLocal, spec, placements) !== undefined;
+    if (!permitted && strict && placements === undefined) throw new Error("Unresolved or incompatible browser-local Event for " + spec.key);
     return permitted;
   }};
   const selected=project_authority_interaction_state_internal(root,new Set([grant.document]),route);
@@ -72,41 +74,85 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
     :{root:source.root,...canonical_flat_correspondence(source.root,css,source.quads)};
   const execute = effective.standingExecution !== undefined;
   const information = disclosure ? effective.informationLibraries : undefined;
-  if (!execute && information === undefined) browserLocal = undefined;
+  const reviewedIterator = browserLocal?.query?.events.some(event => event.subject !== undefined);
+  if (!execute && information === undefined || reviewedIterator && !disclosure) browserLocal = undefined;
   const ownedExecution = isBrowserStandingPlan(browserLocal) || browserLocal?.observations !== undefined;
   const eventSource = aggregate.iteratorEventSources()?.get(entry.name);
   const registrationsVisible = eventSource === undefined || effective.includesLibrary(eventSource);
   let heldBrowserLocal;
-  let queryInputs;
+  let queryInputs, placements;
   const qualifyRoles = ownedExecution || disclosure && registrationsVisible;
   if (qualifyRoles && browserLocal && (strict || cut && browserLocal.abi === 2 || browserLocal.query !== undefined)) {
     try {
-      qualifyBrowserLocalRoles(browserLocal, doc.root, browserLocal.abi === 2 ? aggregate.maintainedCoordinates(entry.name) : undefined,
+      qualifyBrowserLocalRoles(browserLocal, doc.root, browserLocal.abi === 2 && !reviewedIterator ? aggregate.maintainedCoordinates(entry.name) : undefined,
         doc.scopes?.subjects ?? doc.subjects);
       if (browserLocal.query !== undefined) {
         const signatures = new Map(browserLocal.query.sites.map(site => [site.name, site.signature]));
-        const current = compileBrowserQueries(aggregate, entry.name, name => signatures.get(name));
-        check(current !== undefined && emitBrowserQueryData(current) === emitBrowserQueryData(browserLocal.query),
-          "Displaced hosted Query relationship");
+        if (reviewedIterator) placements = iteratorQueryPlacements(aggregate, entry.name, browserLocal.query, cut);
+        else {
+          const current = compileBrowserQueries(aggregate, entry.name, name => signatures.get(name));
+          check(current !== undefined && emitBrowserQueryData(current) === emitBrowserQueryData(browserLocal.query),
+            "Displaced hosted Query relationship");
+        }
         queryInputs = captureBrowserQueryInputs(aggregate, browserLocal.query, execute ? undefined : information);
       }
     } catch (cause) {
       if (strict) throw cause;
       browserLocal = undefined;
       heldBrowserLocal = true;
+      placements = undefined;
     }
   }
   const standingExecution = ownedExecution && !heldBrowserLocal ? effective.standingExecution : undefined;
   const documentRoles = cut && standingExecution !== undefined ? hostedDocumentRolePaths(browserLocal, captured.revision) : undefined;
   const partExecution = cut && standingExecution !== undefined ? hostedPartExecutionOpenings(browserLocal, captured.revision) : undefined;
-  const grant=Object.freeze({...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
+  const grantFields = {...effective.authority,document:entry.name,revision:captured.revision,schemaDigest:entry.schemaDigest,
     registryDigest,projectionDigest:effective.digest,disclose:disclosure,
     ...(standingExecution === undefined ? {} : { standingExecution }),
+    ...(effective.eventInformation === false ? {eventInformation: false} : {}),
+    ...(effective.eventContinuity && placements !== undefined ? {eventContinuity: true} : {}),
     ...(documentRoles === undefined ? {} : { documentRoles }),
     ...(partExecution === undefined ? {} : {partExecution}),
-    ...(!cut || queryInputs === undefined ? {} : {queryInputs})});
-  const specs=registrationsVisible ? events(system??captured.system,grant,ordinary,browserLocal,execute,strict) : [];
-  return {grant,identity,doc,specs,registrationsVisible,heldBrowserLocal,queryInputs,schema:()=>aggregate.librarySchema(identity)};
+    ...(!cut || queryInputs === undefined ? {} : {queryInputs})};
+  const specs=registrationsVisible ? events(system??captured.system,grantFields,ordinary,browserLocal,execute,placements,strict) : [];
+  if (placements !== undefined) placements = placements.filter(([, id]) => specs.some(spec => spec.id === id));
+  return {grant:grantFields,identity,doc,specs,registrationsVisible,heldBrowserLocal,queryInputs,placements,schema:()=>aggregate.librarySchema(identity)};
+}
+
+function samePlacement(a,b) {
+  return a[0] === b[0] && samePlacementPath(a[2],b[2]) && samePlacementPath(a[3],b[3]);
+}
+
+function publishPlacements(grant,specs,placements,relocated,prior) {
+  if (placements === undefined) return {specs};
+  const sourceFor = new Map(), wireFor = new Map();
+  const selected = placements.map(placement => {
+    const [recipe, source, subject, text, ...lexicalSpans] = placement;
+    const continuing = relocated?.find(candidate => prior.eventOrigins?.get(candidate[1]) === source && samePlacement(placement,candidate));
+    const id = continuing?.[1] ?? sign_authored_event_occurrence(
+      "event-" + digest([grant.incarnationId,grant.document,grant.revision,recipe,subject,text]).slice(0,32),
+      grant.document, authored_event_attachment(source));
+    sourceFor.set(id, source);
+    wireFor.set(source, id);
+    return [recipe,id,subject,text,...lexicalSpans];
+  }).sort((a,b) => a[1] < b[1] ? -1 : 1);
+  return {specs:specs.map(spec => wireFor.has(spec.id) ? {...spec,id:wireFor.get(spec.id)} : spec),
+    eventPlacements:selected,eventOrigins:sourceFor};
+}
+
+function documentPathSteps(steps) {
+  return steps.map(step => {
+    const effect = document_path_effect_for_graph_operation(step.operation);
+    return {operation:step.operation,root:step.after,mapPath:path=>map_document_operation_path(path,effect,step.operation.lineage)};
+  });
+}
+
+function permitsItemMovement(view, prior, next, steps) {
+  if (prior.grant.eventContinuity !== true || !view.eventRows.length || !next?.length) return false;
+  const successor = relocateEventPlacements(prior.eventPlacements, steps);
+  return view.eventRows.every(row => prior.eventPlacements?.some(([, id, subject]) =>
+    row.every((part,index) => part === subject[index]) && successor?.some(candidate =>
+      candidate[1] === id && next.some(pair => prior.eventOrigins?.get(id) === pair[1] && samePlacement(pair,candidate)))));
 }
 
 /**
@@ -122,7 +168,10 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
  * @returns {import("./closed-publication.types.js").ClosedCut}
  */
 export function publishClosedCut(aggregate,effective,ordinary,registryDigest,id,sequence,pin,profile="compact",browserLocal,strictBrowserLocal = false) {
-  const {grant,doc,specs,schema,heldBrowserLocal}=capture(aggregate,effective,ordinary,registryDigest,undefined,browserLocal,strictBrowserLocal,true);
+  const captured=capture(aggregate,effective,ordinary,registryDigest,undefined,browserLocal,strictBrowserLocal,true);
+  const {doc,schema,heldBrowserLocal}=captured;
+  const {specs,eventPlacements,eventOrigins}=publishPlacements(captured.grant,captured.specs,captured.placements);
+  const grant=Object.freeze({...captured.grant,...(eventPlacements === undefined ? {} : {eventPlacements})});
   const opening={id,sequence}, offer=schemaOffer(schema());
   check(offer.pin.definition===grant.schemaDigest,"Unqualified rule association");
   check(pin === undefined || pin.document === grant.document, "Unqualified rule Library binding");
@@ -130,7 +179,8 @@ export function publishClosedCut(aggregate,effective,ordinary,registryDigest,id,
   const packed = packState(doc, specs, grant.document, undefined, encoder(profile, true));
   const seal = packedStateSeal(packed);
   return {grant,opening,seal,scoped:!!doc.scopes,profile,...(heldBrowserLocal && {heldBrowserLocal}),
-    ...(browserLocal?.graph?.returns?.length ? {occurrenceEvents: specs} : {}),cut:JSON.stringify([0,position(grant,opening,profile),grant.revision,
+    ...(browserLocal?.graph?.returns?.length || grant.eventPlacements !== undefined ? {occurrenceEvents: specs} : {}),
+    ...(eventPlacements === undefined ? {} : {eventPlacements,eventOrigins}),cut:JSON.stringify([0,position(grant,opening,profile),grant.revision,
     [COMPILER_REVISION,offer.wire],...packed,seal])};
 }
 
@@ -171,27 +221,33 @@ function packedScoped(operation,effect,encodeValue) {
 export function publishClosedTransition({aggregate,effective,ordinary,browserLocal,registryDigest,id,sequence,prior,commit,beforeSystem,afterSystem,graphSteps}) {
   const execute = effective.standingExecution !== undefined;
   if (prior.heldBrowserLocal || !execute && effective.informationLibraries === undefined) browserLocal = undefined;
-  const {grant: nextGrant,doc,specs,identity,registrationsVisible,queryInputs}=capture(aggregate,effective,ordinary,registryDigest,afterSystem,browserLocal);
+  const {grant: nextGrant,doc,specs: authored,identity,registrationsVisible,queryInputs,placements}=capture(aggregate,effective,ordinary,registryDigest,afterSystem,browserLocal);
   const grant = {...nextGrant,
     ...(prior.grant.documentRoles === undefined ? {} : {documentRoles: prior.grant.documentRoles}),
     ...(prior.grant.partExecution === undefined ? {} : {partExecution: prior.grant.partExecution}),
-    ...(prior.grant.queryInputs === undefined ? {} : {queryInputs: prior.grant.queryInputs})};
+    ...(prior.grant.queryInputs === undefined ? {} : {queryInputs: prior.grant.queryInputs}),
+    ...(prior.grant.eventPlacements === undefined ? {} : {eventPlacements: prior.grant.eventPlacements})};
   check(prior.grant.projectionDigest===grant.projectionDigest && prior.grant.standingExecution===grant.standingExecution
+    && prior.grant.eventInformation === grant.eventInformation && prior.grant.eventContinuity === grant.eventContinuity
     && prior.opening.id===id
     && prior.opening.sequence===sequence && prior.grant.revision===commit.prevRev && grant.revision===commit.rev,
     "Prepared authority position changed");
   const beforeEvents=registrationsVisible ? prior.occurrenceEvents ?? events(beforeSystem,grant,ordinary,browserLocal,execute) : [];
   const eventGrant = browserLocal === undefined ? grant : {...grant, browserLocal: spec =>
-    prior.occurrenceEvents?.includes(spec) === true || matchBrowserInformation(browserLocal, spec) !== undefined
+    prior.occurrenceEvents?.includes(spec) === true || grant.eventInformation !== false && matchBrowserInformation(browserLocal, spec) !== undefined
     || execute && (matchBrowserLocal(browserLocal, spec) !== undefined || matchHostedOutcomes(browserLocal, spec) !== undefined)};
   const view=iteratorPublication.get(commit)?.get(grant.document);
-  const stock=view!==undefined&&!effective.includesLibrary(view.source)?view:undefined;
-  const steps=stock===undefined?graphSteps?.get(identity)??[]:stock.alternative===undefined?[]:[stock.alternative];
+  const structural=graphSteps?.get(identity)??[];
+  const structuralPaths=documentPathSteps(structural);
+  const stock=view!==undefined && (view.eventRows === undefined ? !effective.includesLibrary(view.source)
+    : !permitsItemMovement(view,prior,placements,structuralPaths)) ? view : undefined;
+  const steps=stock===undefined?structural:stock.alternative===undefined?[]:[stock.alternative];
   const oldRoot=steps[0]?.before??doc.root;
-  const automatic=relocateEvents(admitEventCut(beforeEvents,eventGrant,oldRoot,{}).records,steps.map(step=>{
-    const effect=document_path_effect_for_graph_operation(step.operation);
-    return {operation:step.operation,root:step.after,mapPath:path=>map_document_operation_path(path,effect,step.operation.lineage)};
-  }));
+  const pathSteps=stock===undefined?structuralPaths:documentPathSteps(steps);
+  const mapped=relocateEventPlacements(prior.eventPlacements,pathSteps);
+  const {specs,eventPlacements,eventOrigins}=publishPlacements(grant,authored,placements,
+    stock?.eventRows === undefined ? mapped : undefined,prior);
+  const automatic=relocateEvents(admitEventCut(beforeEvents,eventGrant,oldRoot,{}).records,pathSteps);
   const encodeValue = encoder(prior.profile);
   const edits=encodeEventEdits(automatic,specs,grant.document), scoped=[], operations=[];
   const evidence=stock===undefined?commit.operations.flatMap((entry,index)=>entry.library!==grant.document
@@ -218,9 +274,14 @@ export function publishClosedTransition({aggregate,effective,ordinary,browserLoc
     if(prefixes.length)body.push(digest(["P14D/scoped-prefixes/1",...prefixes]));
   }
   const previousInputs = prior.queryInputs ?? prior.grant.queryInputs;
-  if (queryInputs !== undefined && queryInputs.some((value, index) => value !== previousInputs?.[index])) {
-    body = [3, body, digest([previousInputs, queryInputs]), queryInputs];
+  const changedInputs = queryInputs !== undefined && queryInputs.some((value,index) => value !== previousInputs?.[index]);
+  const inherited = mapped?.filter(([,id]) => specs.some(spec => spec.id === id));
+  if (eventPlacements !== undefined && JSON.stringify(inherited) !== JSON.stringify(eventPlacements)) {
+    const inputs = queryInputs ?? null;
+    body = [3,body,digest([previousInputs,inputs,prior.eventPlacements,eventPlacements]),inputs,eventPlacements];
+  } else if (changedInputs) {
+    body = [3,body,digest([previousInputs,queryInputs]),queryInputs];
   }
   return {frame:JSON.stringify(body), next:{grant,opening,seal,scoped:!!doc.scopes,profile:prior.profile,...(prior.occurrenceEvents === undefined ? {} : {occurrenceEvents: specs}),...(prior.heldBrowserLocal && {heldBrowserLocal:true}),
-    ...(queryInputs === undefined ? {} : {queryInputs})}};
+    ...(queryInputs === undefined ? {} : {queryInputs}), ...(eventPlacements === undefined ? {} : {eventPlacements,eventOrigins})}};
 }

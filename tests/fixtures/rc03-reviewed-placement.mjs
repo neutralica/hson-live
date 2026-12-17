@@ -17,7 +17,7 @@ export async function exerciseDenseTextContinuity() {
     parts: {parts: {
       view: {document: `<article hson:part data:rows=?{source «rows»}
         <i for:item=^{rows} "^{item}"/> <input/> <button event:act "Act"/> ${text}/>`,
-        css: {color: "navy"}, events: {act: '<hson:event on:click once {host:ACT}>'}},
+        css: {color: "navy"}, events: {act: "<hson:event on:click once {host:ACT()}>"}},
       separate: {document: '<aside hson:part <b part:optional "?{source «caption»}"/>/>'},
     }},
     page: {document: '<main <hson-part at=parts/view/> <hson-part at=parts/separate/>/>'},
@@ -79,9 +79,9 @@ export async function exerciseReviewedReassociation() {
           <input id="draft-^{item.id}"/>
         />/>`,
       events: {
-        slot: '<hson:event on:click :slot:num=^{slot} once {host:SLOT}>',
-        item: '<hson:event on:click :id:str=^{item.id} debounce="400" {host:ITEM}>',
-        pending: '<hson:event on="Pending" :slot:num=^{slot} debounce="400" {host:PENDING}>',
+        slot: "<hson:event on:click num:argument_slot=^{slot} once {host:SLOT(<'slot' ^{argument_slot}>)}>",
+        item: "<hson:event on:click str:argument_id=^{item.id} debounce=\"400\" {host:ITEM(<'id' ^{argument_id}>)}>",
+        pending: "<hson:event on=\"Pending\" num:argument_slot=^{slot} debounce=\"400\" {host:PENDING(<'slot' ^{argument_slot}>)}>",
       },
     }}},
     page: {document: '<hson-part at=parts/view/>'},

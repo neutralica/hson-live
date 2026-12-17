@@ -1,3 +1,5 @@
+import { event_attachment_position } from "../../core/authored-event-names.js";
+import type { PartEvents } from "../../internal/part-events.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import { informational_document_event } from "../../internal/document-occurrences.js";
 import { remember_restored_document_roles } from "./livemap.document.role-custody.js";
@@ -188,6 +190,7 @@ export type CanonicalLibraryDefinition = Readonly<{
 /** Owned source candidates produced here, never decoded from external fields. @internal */
 export type OwnedLibraryDefinition = CanonicalLibraryDefinition & Readonly<{ part?: PartLibraryCandidate;
   compositionInteractions?: ReturnType<typeof expand_document_composition>["interactions"];
+  events?: PartEvents;
   documentInteractions?: readonly import("../../core/ordered-projected-value.js").OrderedProjectedObject[];
   dataFields?: readonly AuthoredDataField[];
   dataMembers?: readonly string[];
@@ -217,12 +220,30 @@ function capture_library_source(name: string, input: ReturnType<typeof must_libr
   const root = authored === undefined
     ? (publicInput ? admit_public_livemap_root : admit_owned_livemap_root)(source, family, operation)
     : admit_authored_livemap_document(authored.root, operation);
+  const named = "events" in input && input.events !== undefined ? input.events : undefined;
+  const attachedNames = new Set<string>();
+  if (family === "document") {
+    const pending = [root];
+    while (pending.length !== 0) {
+      const node = pending.pop()!;
+      for (const attribute of Object.keys(node.$_attrs ?? {})) {
+        if (event_attachment_position(node, attribute) !== undefined) attachedNames.add(attribute.slice("event:".length));
+      }
+      for (const child of node.$_content) if (is_Node(child)) pending.push(child);
+    }
+  }
+  const events = new Map(authored?.events);
+  if (named !== undefined) for (const [key, declaration] of read_part_events(hson_data_value(admit_data_input(named)))) {
+    if (!attachedNames.has(key)) continue;
+    if (events.has(key)) throw new TypeError(`Duplicate inline and separate Document Event ${key}.`);
+    events.set(key, declaration);
+  }
   return Object.freeze({ name, root, schema: input.schema, family,
     ...("data" in input && input.dataFields?.length ? { dataFields: input.dataFields, dataMembers: input.dataMembers } : {}),
     ...("data" in input && input.executableFields?.length
       ? { executableFields: input.executableFields, dataMembers: input.dataMembers } : {}),
-    ...("events" in input && input.events !== undefined
-      ? { documentInteractions: require_source_authoring(authoring).events(name, input.events, allowInformational) } : {}),
+    ...(named === undefined ? {} : { documentInteractions: require_source_authoring(authoring).events(name, named, allowInformational, attachedNames) }),
+    ...(events.size === 0 ? {} : { events }),
     ...(authored?.declarations.length ? { quads: [...authored.declarations].sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0) } : {}),
     ...(input.validation === undefined ? {} : { validation: input.validation }) });
 }
@@ -292,7 +313,7 @@ function realize_authored_definitions(definitions: readonly OwnedLibraryDefiniti
     if (definition.family !== "document" || skipDocument?.(definition)) return definition;
     const { quads, ...ordinary } = { ...definition, quads: own_document_quads(definition) };
     return { ...ordinary,
-      ...require_source_authoring(authoring).realize(definition.name, { root: definition.root, quads }, readPart, readMaintained) };
+      ...require_source_authoring(authoring).realize(definition.name, { root: definition.root, quads, events: definition.events }, readPart, readMaintained) };
   });
 }
 
@@ -694,13 +715,14 @@ export function admit_public_livemap_definitions(inputs: unknown, hosted = false
   // admit Parts) before interpreting authored Document strings. Retain only
   // owned candidates across the receiving/queued continuation.
   const definitions = sources.map(([name, input]) => capture_library_source(name, input, authoring, true, true));
-  if (hosted) for (const definition of definitions) for (const descriptor of definition.documentInteractions ?? []) {
+  for (const definition of definitions) for (const descriptor of definition.documentInteractions ?? []) {
     const source = informational_document_event(descriptor);
     if (source === undefined) continue;
     if (queries.some(member => member.name === source.address)) {
       throw new Error(`Ambiguous maintained source ${source.address} is both an informational Event and a Query.`);
     }
-    queries.push({name: source.address, information: {id: source.id, proof: sha256_sync(eventFingerprint(fromEventCarrier(descriptor)))}});
+    queries.push({ name: source.address, information: { id: source.id, proof: sha256_sync(eventFingerprint(fromEventCarrier(descriptor))),
+      ...(hosted ? {} : { owned: true as const }) } });
   }
   // The caller map is already captured. Qualify Document targets only after
   // canonical source admission, using the established authored QUAD namespace.
@@ -846,7 +868,7 @@ export function make_livemap_from_locus_cut_internal(
     return { ...definition, compositionText: recipes.text, compositionRegions: recipes.regions };
   });
   const established = authored.map((definition, index) =>
-    selectedDocuments.has(definition.name) ? initialDefinitions[index]! : definition);
+    selectedDocuments.has(definition.name) ? { ...initialDefinitions[index]!, compositionText: definition.compositionText } : definition);
   for (const [name, evidence] of saved.maintained ?? []) {
     const configured = authored.find(document => document.name === name);
     const paths = (values: readonly (readonly number[])[]) => values.map(value => JSON.stringify(value)).sort();

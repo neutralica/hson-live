@@ -41,7 +41,7 @@ export const panel = {document: Hson.document`<section hson:part
   <output id="order" "?{caption «order»}"/>
   <output id="count-only" "?{caption «countOnly»}"/>
   <output id="origin" "?{caption «origin»}"/>
-/>`, events: {edit: Hson.event`<hson:event on:input :value:str=^{input.target.value} {local:EDIT_DRAFT}>`}};
+/>`, events: {edit: Hson.event`<hson:event on:input str:argument_value=^{input.target.value} {local:EDIT_DRAFT(^{argument_value})}>`}};
 export const page = Hson.document`<html <head <title "Maintained writing"/>/> <body <hson-part at=ui/panel/>/>/>`;
 
 const allowed = new Set(["visitor-a", "visitor-b"]);

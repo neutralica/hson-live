@@ -2,13 +2,14 @@ import { tokenize_authored_document_library } from "../api/transform/parsers/tok
 import type { HsonEventSource } from "../api/transform/transform.types.js";
 import { _throw_transform_err, TransformError, is_transform_error, type TransformErrorSource } from "../core/errors.js";
 import { assert_hson_identifier_name } from "../core/hson-name.js";
-import { parse_authored_event } from "./authored-events.js";
+import { parse_named_document_event } from "./authored-events.js";
 import type { PartEvent } from "./part-events.js";
 
 /** Scan the same complete-Part grammar for runtime admission and source diagnostics. */
 export function tokenize_authored_part(source: string,
   collector?: Parameters<typeof tokenize_authored_document_library>[1],
   template?: Parameters<typeof tokenize_authored_document_library>[2],
+  context = "Hson.part",
 ) {
   const events = new Map<string, HsonEventSource>();
   const parsed = new Map<string, PartEvent>();
@@ -24,7 +25,7 @@ export function tokenize_authored_part(source: string,
     }
     assert_hson_identifier_name(name, "Part");
     try {
-      parsed.set(name, parse_authored_event(declaration, "Hson.part inline Event"));
+      parsed.set(name, parse_named_document_event(declaration, context + " inline Event"));
     } catch (error) {
       if (!is_transform_error(error)) throw error;
       const position = ({index, line, column}: TransformErrorSource): TransformErrorSource => ({

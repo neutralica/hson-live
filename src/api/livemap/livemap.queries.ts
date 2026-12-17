@@ -41,7 +41,8 @@ export type QueryPlan = Readonly<
 
 export type QueryRetirement = Readonly<{ name: string; lifetime: object }>;
 export type QueryChange = Readonly<{ kind: "establish"; name: string; plan: QueryPlan }>
-  | (QueryRetirement & Readonly<{ kind: "retire" }>);
+  | (QueryRetirement & Readonly<{ kind: "retire" }>)
+  | (QueryRetirement & Readonly<{ kind: "sample"; id: string; value: HsonDataValue }>);
 
 export type QueryResult = Readonly<{
   lifetime: object;
@@ -61,7 +62,7 @@ export type WithdrawalDependencies = Readonly<{
 
 export type QueryRestoreEvidence = ReadonlyMap<string, HsonDataValue>;
 export type AuthoredQueryMember = Readonly<{ name: string; declaration: AuthoredQuery }>
-  | Readonly<{ name: string; information: Readonly<{id: string; proof: string}> }>;
+  | Readonly<{ name: string; information: Readonly<{id: string; proof: string; owned?: true}> }>;
 
 export function capture_query_collection(collection: string, input: unknown, remaining: number): readonly Extract<AuthoredQueryMember, {declaration: AuthoredQuery}>[] {
   if (!is_maintained_definition_name(collection) || input === null || typeof input !== "object" || Array.isArray(input)) {
@@ -91,7 +92,7 @@ export function establish_authored_queries(members: readonly AuthoredQueryMember
   resolveData: (name: string) => LiveMapLibraryIdentity | undefined): readonly QueryChange[] {
   if (members.length > QUERY_MAX_MEMBERS) throw new Error("Query admission count exceeds the limit.");
   return members.map(member => {
-    if ("information" in member) return { kind: "establish", name: member.name, plan: { kind: "information", ...member.information } };
+    if ("information" in member) return { kind: "establish", name: member.name, plan: { kind: "information", id: member.information.id, proof: member.information.proof } };
     const {name, declaration} = member;
     if (declaration.result.kind === "executable") {
       const { application } = declaration.result;
@@ -276,8 +277,12 @@ export function prepare_query_evaluation(
       }
       pending.set(name, Object.freeze({ lifetime: Object.freeze({}), plan: own_plan(change.plan) }));
     } else {
-      if (prior === undefined || prior.lifetime !== change.lifetime) throw new Error(`Query ${name} retirement has a stale lifetime.`);
-      pending.delete(name);
+      if (prior === undefined || prior.lifetime !== change.lifetime) throw new Error(`Query ${name} has a stale lifetime.`);
+      if (change.kind === "retire") pending.delete(name);
+      else {
+        if (prior.plan.kind !== "information" || prior.plan.id !== change.id) throw new Error("Obsolete Event information source.");
+        pending.set(name, { lifetime: prior.lifetime, plan: prior.plan, value: change.value });
+      }
     }
   }
   if (pending.size > QUERY_MAX_MEMBERS) throw new Error("Established Query count exceeds the limit.");
@@ -360,8 +365,10 @@ export function prepare_query_evaluation(
     try {
       const plan = definition.plan;
       let value: OrderedProjectedValue | undefined;
-      if (plan.kind === "information") throw new PendingQueryValue();
-      if (plan.kind === "index") {
+      if (plan.kind === "information") {
+        if (definition.value === undefined) throw new PendingQueryValue();
+        value = hson_data_value(definition.value);
+      } else if (plan.kind === "index") {
         const index = read(plan.index);
         if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || Object.is(index, -0)) {
           throw new Error(`Query ${name} requires a valid array index.`);
@@ -481,7 +488,7 @@ export function indexed_query_source(results: QueryResults, name: string,
 export function maintained_value_reader(results: QueryResults, data: (name: string) => HsonNode | undefined,
   withheld?: (reference: AuthoredReference) => boolean) {
   let remaining = MAX_QUERY_MATERIAL;
-  return (reference: AuthoredReference): OrderedProjectedValue | undefined => {
+  const read = (reference: AuthoredReference): OrderedProjectedValue | undefined => {
     const query = reference.member === undefined ? undefined : results.get(`${reference.library}/${reference.member}`);
     if (query !== undefined && query.root === undefined) return undefined;
     const root = reference.member === undefined ? data(reference.library) : query?.root;
@@ -495,6 +502,7 @@ export function maintained_value_reader(results: QueryResults, data: (name: stri
       if (remaining < 0) throw new Error("Maintained Part input material limit exceeded.");
     });
   };
+  return Object.assign(read, { hasLibrary: (name: string) => data(name) !== undefined });
 }
 
 /** Detached construction uses the same Query evaluator before any Library can be observed. */

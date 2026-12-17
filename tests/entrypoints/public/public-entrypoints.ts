@@ -640,8 +640,8 @@ type Equal<Left, Right> =
     : false;
 type Expect<Value extends true> = Value;
 
-const authoredEvent = Hson.event`<hson:event on:click {local:RUN}>`;
-const narrowEvent = HsonSubpath.event`<hson:event on:click {local:RUN}>`;
+const authoredEvent = Hson.event`<hson:event on:click {local:RUN()}>`;
+const narrowEvent = HsonSubpath.event`<hson:event on:click {local:RUN()}>`;
 type EventSourceIdentity = [Expect<Equal<HsonEventSource, AuthoringEventSource>>,
   Expect<Equal<typeof authoredEvent, HsonEventSource>>, Expect<Equal<typeof narrowEvent, HsonEventSource>>];
 const eventText: string = authoredEvent;

@@ -27,7 +27,7 @@ function compose(name: string, source: DocumentCompositionSource, readPart: Read
 /** Realize a complete authored definition while its source associations still exist. */
 function realize(name: string, source: DocumentCompositionSource, readPart: ReadDocumentPart, readMaintained?: ReadMaintainedValue) {
   const normalized = { ...source, root: normalize_document_root(source.root) };
-  if (!has_part_connector(normalized.root)) return complete_document_source(normalized);
+  if (normalized.events === undefined && !has_part_connector(normalized.root)) return complete_document_source(normalized);
   const { root, quads, scoped, styles, interactions, textRecipes, regions, executions } = compose(name, normalized, readPart, readMaintained);
   return { root, ...(quads === undefined ? {} : { quads }),
     compositionScopes: scoped, compositionStyles: styles, compositionInteractions: interactions, compositionText: textRecipes, compositionRegions: regions,

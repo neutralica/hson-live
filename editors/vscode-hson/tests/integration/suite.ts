@@ -789,7 +789,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await write(fallback, substitute);
   await write(bridge, genuine);
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\r\nimport { Hson as E } from "hson-live/hson";\r\n'
-    + 'export const go = E.event`<hson:event on:pointer:d \n  :note:str="é🧪" :x:num=^{pointer.clientXx} :selection:data=^{row.label} {local:deck-move}>`;\r\n';
+    + "export const go = E.event`<hson:event on:pointer:d \n  str:argument_note=\"é🧪\" num:argument_x=^{pointer.clientXx} data:argument_selection=^{row.label} {local:deck-move(<'note' ^{argument_note} 'x' ^{argument_x} 'selection' ^{argument_selection}>)}>`;\r\n";
   const attachment = 'hsonLiveMap.create({ bits: { parts: { card: { document: '
     + 'Hson.document`<button hson:part data:row=%{rows} event:go/>`, events: {go} } } } });';
   await write(uri, prefix + attachment);
@@ -1003,7 +1003,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
       document.positionAt(document.getText().length)), text)), true);
   };
   if (rendered) {
-    const body = "<hson:event on:click {local:go}>";
+    const body = "<hson:event on:click {local:go()}>";
     const quoted = JSON.stringify(body).replace("hson:", "hson\\u003a");
     const contextual = 'import { hsonLiveMap } from "hson-live";\r\nconst ordinary=' + quoted + ';\r\n'
       + 'hsonLiveMap.create({bits:{parts:{card:{document:"<p hson:part event:a/>",events:{\r\n'
@@ -1284,8 +1284,8 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
 
   for (const [body, code, eventHead] of [
     ["<hson:ev", "HSON_DECLARATIVE_NAME_INCOMPLETE", true],
-    ["<hson:event on:click {local:go}>", undefined, true],
-    ["<hson:event on:click {local:go} ok :message:str=\"Saved\" {local:show}>", undefined, true],
+    ["<hson:event on:click {local:go()}>", undefined, true],
+    ["<hson:event on:click {local:go()} ok {local:show(<'message' \"Saved\">)}>", undefined, true],
     ["<hson:event on:click {local:go} fail {host:show}>", "HSON_EVENT_DECLARATION_INVALID", true],
     ['<h title="ok"/>', "HSON_DECLARATIVE_ROOT_REQUIRED", false],
     ['<h title="ok" "nested"> // trailing', "HSON_DECLARATIVE_ROOT_REQUIRED", false],
@@ -1361,7 +1361,7 @@ async function runPartDiagnosticPublication(workspace: string, stem: string): Pr
   const scopeText = (names: string[]) => 'export const doc="<button hson:part '
     + names.map(name => 'data:' + name + '=%{entries}').join(" ") + ' event:go/>";';
   await write(path("scope.ts"), scopeText(["entry", "row"]));
-  await write(path(stem + ".ts"), 'export const ev="<hson:event on:click :a:data=^{entry.title} :b:data=^{row.title} {local:go}>";');
+  await write(path(stem + ".ts"), "export const ev=\"<hson:event on:click data:argument_a=^{entry.title} data:argument_b=^{row.title} {local:go(<'a' ^{argument_a} 'b' ^{argument_b}>)}>\";");
   await write(path("app.ts"), 'import {hsonLiveMap as maps} from "hson-live"; import {ev} from "./' + stem + '.js"; import {doc} from "./scope.js";'
     + 'maps.create({assets:{parts:{panel:{document:doc,events:{go:ev}}}}});');
   const scope = await vscode.workspace.openTextDocument(path("scope.ts"));
@@ -1504,10 +1504,11 @@ async function runLocalHostLifecycle(workspace: string, folder: vscode.Workspace
   const alerts = () => ui<string[]>(workspace, { action: "workbench-alerts" });
   await vscode.commands.executeCommand("notifications.clearAll");
   await vscode.commands.executeCommand("hson.runAll");
-  await waitFor(async () => (await alerts()).some(message => message.includes("unterminated angle construct")),
+  const parseFailure = /unterminated .+ at 1:1 \(index 0\)/;
+  await waitFor(async () => (await alerts()).some(message => parseFailure.test(message)),
     "Run All must show the actionable Local App failure");
   const messages = await alerts();
-  assert.equal(messages.filter(message => message.includes("unterminated angle construct")).length, 1);
+  assert.equal(messages.filter(message => parseFailure.test(message)).length, 1);
   assert.ok(messages.every(message => !message.includes("Run All could not start Local App")));
   await vscode.commands.executeCommand("hson.stopAll");
   await vscode.workspace.fs.writeFile(vscode.Uri.file(join(workspace, "dist", "local-app.mjs")), Buffer.from(`

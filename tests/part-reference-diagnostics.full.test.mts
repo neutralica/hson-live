@@ -992,9 +992,9 @@ check("on-prefixed structured forwarding retains typed source facts and represen
       .some(issue => issue.message.includes('same declared representation')));
   }
 });
-const eventDeclaration = (reference: string) => JSON.stringify(`<hson:event on:click :selection:data=${reference} {local:go}>`);
+const eventDeclaration = (reference: string) => JSON.stringify(`<hson:event on:click :selection:data=${reference} {local:go()}>`);
 check("Event links follow eight immutable declarations and one direct relative named import", () => {
-  const exported = 'import {Hson as E} from "hson-live/hson";\nexport const ev=E.event`<hson:event on:click :item:data=^{row.field} {local:go}>`;';
+  const exported = "import {Hson as E} from \"hson-live/hson\";\nexport const ev=E.event`<hson:event on:click data:argument_item=^{row.field} {local:go(<'item' ^{argument_item}>)}>`;";
   const producer = file("event-source.ts"), at = exported.indexOf("row.field");
   const member = (value: string, body = '"<button hson:part data:row=%{rows} event:go/>"') =>
     '{document:' + body + ',events:{go:' + value + '}}';
@@ -1037,7 +1037,7 @@ check("Event links follow eight immutable declarations and one direct relative n
 
 check("Document and imperative uses preserve each exact Part target", () => {
   for (const tagged of [true, false]) {
-    const body = '<hson:event on:click :a:data=^{row.title} {local:go}>';
+    const body = "<hson:event on:click data:argument_a=^{row.title} {local:go(<'a' ^{argument_a}>)}>";
     const declaration = imports + 'import {hsonLiveTree} from "hson-live"; const go='
       + (tagged ? 'Hson.event`' + body + '`' : JSON.stringify(body)) + ';';
     const part = '{document:"<button hson:part data:row=%{rows} event:go/>",events:{go}}';
@@ -1108,9 +1108,20 @@ check("Action declarations retain their own contracts across duplicate keys and 
 });
 
 const actionContract = (members: string) => 'const Args=Hson.schema`<hson:schema:data <object <' + members + '>>>`;';
+// The contract fixtures build the explicit Data argument from independently declared local values.
+const namedEventApplication = (body: string, destination: string, aliases: Readonly<Record<string, string>> = {}) => {
+  const fields: string[] = [];
+  const locals = body.trimEnd().replace(/(^|\s):([A-Za-z_][\w-]*):(str|num|bool|data|arr|obj)=/gu,
+    (_, space: string, name: string, type: string) => {
+      const binding = aliases[name] ?? name;
+      fields.push(`'${name}' ^{${binding}}`);
+      return space + `${type}:${binding}=`;
+    });
+  return locals + ` {${destination}(${fields.length ? `<${fields.join(" ")}>` : ""})}`;
+};
 const attachedAction = (domain: "host" | "local", body: string, required = true, key = "run") =>
   application('<main/>', '{card:{document:Hson.document`<button hson:part event:go/>`,events:{go:Hson.event`'
-    + '<hson:event on:' + body.replace(' DEST ', ' ').trimEnd() + ' {' + domain + ':' + key + '}>`}}}',
+    + '<hson:event on:' + namedEventApplication(body.replace(' DEST ', ' '), domain + ':' + key) + '>`}}}',
     domain === "host" ? "maps.locus.create" : "maps.create")
   + (domain === "local" ? '\nloc.actions.define("run", () => {}, {args:{required:' + required + ',schema:Args}});'
     : '\nimport { hsonLiveHost } from "hson-live/livehost";\nconst app = hsonLiveHost.create({name:"app",actions:{'
@@ -1120,7 +1131,7 @@ check("tagged outcomes preserve contextual, lexical, and attachment source bound
   for (const member of ["ok", "'ok'"]) {
     const escapes = String.raw`\u0041`.repeat(12);
     const source = imports + 'const tagged = Hson.event`<hson:event on:click :x:str="' + escapes
-      + '" {local:RUN} ' + member + ' :message:str=^{result.message?} {local:DONE}>`;';
+      + '" {local:RUN()} ' + member + ' {local:DONE(^{result.message?})}>`;';
     const documentTail = 'maps.create({ page: { document: "<main/>", events: { open: tagged } } });';
     const partTail = 'maps.create({ parts: { parts: { open: { document: "<button hson:part event:open/>", events: { open: tagged } } } } });';
     assert.deepEqual(inspect(source + documentTail).codes, []);
@@ -1140,7 +1151,7 @@ check("attached host and local Action contracts validate exact payloads and auth
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :a:str=""')).codes, []);
     const bad = inspect((schema + attachedAction(domain, 'click DEST \n  :note:str="🧪" :a:num="12"')).replaceAll('\n', '\r\n'));
     assert.deepEqual(bad.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-    assert.deepEqual(bad.slices, [':a:num="12"']);
+    assert.deepEqual(bad.slices, ['num:a="12"']);
     assert.deepEqual(bad.diagnostics[0]?.related?.map(({ start, end }) => bad.text.slice(start, end)), ['Args', 'event:go']);
     const omitted = inspect(schema + attachedAction(domain, 'click DEST '));
     assert.deepEqual(omitted.codes, ['HSON_EVENT_INPUT_REQUIRED']);
@@ -1148,13 +1159,13 @@ check("attached host and local Action contracts validate exact payloads and auth
     assert.deepEqual(omitted.diagnostics[0]?.related?.map(({ start, end }) => omitted.text.slice(start, end)), ['true', 'event:go']);
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST ', false)).codes, []);
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :note:str="ok"')).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
-    assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :a:str="ok" :extra:bool="false"')).slices, [':extra:bool="false"']);
+    assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :a:str="ok" :extra:bool="false"')).slices, ['bool:extra="false"']);
     const nullable = actionContract("'a' <union [<string>, <null>]> 'note' optional <string>");
     assert.deepEqual(inspect(nullable + attachedAction(domain, 'click DEST :a:data={null}')).codes, []);
     assert.deepEqual(inspect(nullable + attachedAction(domain, 'click DEST :a:data={null} :note:data={null}')).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
     const exact = actionContract("'a' <exact \"ready\"> 'note' optional <string minlen=\"1\">");
-    assert.deepEqual(inspect(exact + attachedAction(domain, 'click DEST :a:str="ready" :note:str=""')).slices, [':note:str=""']);
-    assert.deepEqual(inspect(exact + attachedAction(domain, 'click DEST :a:str="other"')).slices, [':a:str="other"']);
+    assert.deepEqual(inspect(exact + attachedAction(domain, 'click DEST :a:str="ready" :note:str=""')).slices, ['str:note=""']);
+    assert.deepEqual(inspect(exact + attachedAction(domain, 'click DEST :a:str="other"')).slices, ['str:a="other"']);
   }
 });
 
@@ -1162,10 +1173,10 @@ check("unknown Event values preserve proven failures and nullable native alterna
   const schema = actionContract("'x' <number min=\"1\"> 'a' <string>");
   const event = 'pointer:move DEST :x:num=^{pointer.clientX}';
   assert.deepEqual(inspect(schema + attachedAction("local", event + ' :a:str="ok"')).codes, []);
-  assert.deepEqual(inspect(schema + attachedAction("local", event + ' :a:num="12"')).slices, [':a:num="12"']);
+  assert.deepEqual(inspect(schema + attachedAction("local", event + ' :a:num="12"')).slices, ['num:a="12"']);
   assert.deepEqual(inspect(schema + attachedAction("local", event)).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
-  assert.deepEqual(inspect(actionContract("'a' <string>") + attachedAction("local", event + ' :a:str="ok"')).slices, [':x:num=^{pointer.clientX}']);
-  assert.deepEqual(inspect(actionContract("'x' <string> 'a' <string>") + attachedAction("local", event + ' :a:str="ok"')).slices, [':x:num=^{pointer.clientX}']);
+  assert.deepEqual(inspect(actionContract("'a' <string>") + attachedAction("local", event + ' :a:str="ok"')).slices, ['num:x=^{pointer.clientX}']);
+  assert.deepEqual(inspect(actionContract("'x' <string> 'a' <string>") + attachedAction("local", event + ' :a:str="ok"')).slices, ['num:x=^{pointer.clientX}']);
   const form = 'formdata DEST :a:data=^{formdata:get("field")}';
   assert.deepEqual(inspect(actionContract("'a' <null>") + attachedAction("local", form)).codes, []);
   assert.deepEqual(inspect(actionContract("'a' <number>") + attachedAction("local", form)).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
@@ -1192,14 +1203,14 @@ check("Part Event fields follow receiving absence at the definition and at concr
       for (const supplied of [' :label:str="Ready"', ' :label:str=""']) {
         const bad = check(members, supplied);
         assert.deepEqual(bad.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-        assert.deepEqual(bad.slices, [interpolation]);
+        assert.deepEqual(bad.slices, [interpolation.replace(":extra:str=", "str:extra=")]);
         assert.deepEqual(bad.diagnostics[0]?.related?.map(({ start, end }) => bad.text.slice(start, end)), ['Args', 'event:go']);
         assert.deepEqual(check(closed + " 'extra' <string>", supplied).codes, []);
       }
     }
     assert.deepEqual(check(closed, ' :label:str=${dynamic}').codes, [], "an unavailable input supplies no static value proof");
-    assert.deepEqual(inspect(fixture(domain, closed, ':a:str="ok" ' + interpolation, undefined, 'str:label=%{label}')).slices, [interpolation]);
-    assert.deepEqual(check(closed, '', ':a:num="12"').slices, [':a:num="12"']);
+    assert.deepEqual(inspect(fixture(domain, closed, ':a:str="ok" ' + interpolation, undefined, 'str:label=%{label}')).slices, [interpolation.replace(":extra:str=", "str:extra=")]);
+    assert.deepEqual(check(closed, '', ':a:num="12"').slices, ['num:a="12"']);
     const missing = check(closed + " 'extra' <string>", '');
     assert.deepEqual(missing.codes, ['HSON_EVENT_ARGUMENT_MISSING']);
     assert.match(missing.slices[0]!, /^Hson\.event\x60/);
@@ -1217,18 +1228,18 @@ check("Part Event fields follow receiving absence at the definition and at concr
   const optional = ':extra:data=^{model.label?}';
   assert.deepEqual(data(closed + " 'extra' <null>", optional, ' :model:data="<>"').codes, ['HSON_EVENT_ARGUMENT_MISSING']);
   assert.deepEqual(data(closed + " 'extra' <null>", optional, ' :model:data="<label null>"').codes, []);
-  assert.deepEqual(data(closed, optional, ' :model:data="<label null>"').slices, [optional]);
+  assert.deepEqual(data(closed, optional, ' :model:data="<label null>"').slices, [optional.replace(":extra:data=", "data:extra=")]);
   const nil = data(withOptionalNumber, optional, ' :model:data="<label null>"');
   assert.deepEqual(nil.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-  assert.deepEqual(nil.slices, [optional]);
+  assert.deepEqual(nil.slices, [optional.replace(":extra:data=", "data:extra=")]);
   assert.match(nil.diagnostics[0]?.message ?? "", /expected number; received null/);
   assert.deepEqual(data(withOptionalNumber, optional, ' :model:data="<>"').codes, []);
   assert.deepEqual(data(withOptionalNumber, optional, ' :model:data="<label 7>"').codes, []);
   assert.deepEqual(data(closed + " 'extra' optional <union [<number>, <null>]>", optional, ' :model:data="<label null>"').codes, []);
-  assert.deepEqual(data(closed + " 'extra' optional <exact 8>", optional, ' :model:data="<label 7>"').slices, [optional]);
+  assert.deepEqual(data(closed + " 'extra' optional <exact 8>", optional, ' :model:data="<label 7>"').slices, [optional.replace(":extra:data=", "data:extra=")]);
   assert.deepEqual(data(withOptionalNumber, optional, ' :model:data="${dynamic}"').codes, []);
   assert.deepEqual(inspect(fixture("local", withOptionalNumber, ':a:num="12" ' + optional,
-    ' :model:data="${dynamic}"', 'data:model=%{model?}')).slices, [':a:num="12"']);
+    ' :model:data="${dynamic}"', 'data:model=%{model?}')).slices, ['num:a="12"']);
 });
 
 check("a reused Event reports every invalid Part attachment once regardless of declaration order", () => {
@@ -1236,7 +1247,7 @@ check("a reused Event reports every invalid Part attachment once regardless of d
   const member = (name: string) => name + ':{document:Hson.document`<button hson:part str:label=%{caption?} event:'
     + name + '/>`,events:{' + name + ':shared}}';
   const invoke = (name: string, caption = "") => '<hson-part at=components/' + name + caption + '/>';
-  const schema = actionContract("'a' <string>") + 'const shared=Hson.event`<hson:event on:click :a:str="ok" ' + operand + ' {local:run}>`;';
+  const schema = actionContract("'a' <string>") + 'const shared=Hson.event`<hson:event on:click ' + namedEventApplication(':a:str="ok" ' + operand, "local:run") + '>`;';
   const run = (order: readonly string[], body: string) => inspect(schema + application('<main ' + body + '/>', '{'
     + order.map(member).join(",") + '}') + 'loc.actions.define("run", () => {}, {args:{schema:Args}});');
   const related = (result: ReturnType<typeof inspect>) => result.diagnostics.map(diagnostic =>
@@ -1245,11 +1256,11 @@ check("a reused Event reports every invalid Part attachment once regardless of d
   for (const order of [["left", "right"], ["right", "left"]]) {
     const mixed = run(order, invoke("left") + invoke("right", supplied).repeat(2));
     assert.deepEqual(mixed.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-    assert.deepEqual(mixed.slices, [operand]);
+    assert.deepEqual(mixed.slices, [operand.replace(":extra:str=", "str:extra=")]);
     assert.deepEqual(related(mixed), ['event:right']);
     const both = run(order, invoke("left", supplied) + invoke("right", supplied));
     assert.deepEqual(both.codes, ['HSON_EVENT_ARGUMENT_INVALID', 'HSON_EVENT_ARGUMENT_INVALID']);
-    assert.deepEqual(both.slices, [operand, operand]);
+    assert.deepEqual(both.slices, [operand, operand].map(value => value.replace(":extra:str=", "str:extra=")));
     assert.deepEqual(related(both), ['event:left', 'event:right']);
     const unknown = run(order, invoke("left", ' :caption:str="${dynamic}"') + invoke("right", supplied));
     assert.deepEqual(related(unknown), ['event:right']);
@@ -1285,14 +1296,14 @@ check("a shared Event is checked against each established Application owner", ()
   const text = imports + 'import {hsonLiveHost} from "hson-live/livehost";'
     + 'const StringArgs=Hson.schema`<hson:schema:data <object <\'a\' <string>>>>`;'
     + 'const NumberArgs=Hson.schema`<hson:schema:data <object <\'a\' <number>>>>`;'
-    + 'const shared=Hson.event`<hson:event on:click :a:num="12" {host:run}>`;'
+    + "const shared=Hson.event`<hson:event on:click num:a=\"12\" {host:run(<'a' ^{a}>)}>`;"
     + 'const left=maps.locus.create({parts:{parts:{card:{document:Hson.document`<button hson:part event:left/>`,events:{left:shared}}}}});'
     + 'const right=maps.locus.create({parts:{parts:{card:{document:Hson.document`<button hson:part event:right/>`,events:{right:shared}}}}});'
     + 'const A=hsonLiveHost.create({name:"left",actions:{run:{target:"host", authority:"locus",args:{required:true,schema:StringArgs},handler(){}}}});A.bind(left);'
     + 'const B=hsonLiveHost.create({name:"right",actions:{run:{target:"host", authority:"locus",args:{required:true,schema:NumberArgs},handler(){}}}});B.bind(right);';
   const observed = inspect(text);
   assert.deepEqual(observed.codes, ["HSON_EVENT_ARGUMENT_INVALID"]);
-  assert.deepEqual(observed.slices, [':a:num="12"']);
+  assert.deepEqual(observed.slices, ['num:a="12"']);
   assert.deepEqual(observed.diagnostics[0]?.related?.map(({start, end}) => text.slice(start, end)), ["StringArgs", "event:left"]);
 });
 
@@ -1306,7 +1317,7 @@ check("typed named Application Actions retain exact contracts across direct impo
   const schema = actionContract("'a' <string>");
   const local = inspect(typeImport + schema + action + text);
   assert.deepEqual(local.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-  assert.deepEqual(local.slices, [':a:num="12"']);
+  assert.deepEqual(local.slices, ['num:a="12"']);
   assert.deepEqual(inspect(schema + action.replace(/: LiveHostGovernedActionDefinition[^=]+/, ' ') + text).codes, []);
   assert.deepEqual(inspect(typeImport.replace('import type { LiveHostGovernedActionDefinition } from "hson-live/livehost";',
     'type LiveHostGovernedActionDefinition<A,B> = any;') + schema + action + text).codes, []);
@@ -1314,7 +1325,7 @@ check("typed named Application Actions retain exact contracts across direct impo
   try {
     const imported = inspect('import { run } from "./action.js";' + text);
     assert.deepEqual(imported.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-    assert.deepEqual(imported.slices, [':a:num="12"']);
+    assert.deepEqual(imported.slices, ['num:a="12"']);
     const related = imported.diagnostics[0]?.related?.[0];
     assert.equal(related?.file, file('action.ts'));
     const source = files.get(file('action.ts'))!;
@@ -1333,15 +1344,15 @@ check("Action Schema edits update diagnostics while reusing the attached Event b
   const upstream = (members: string) => edit('action-schema.ts', imports + 'export ' + actionContract(members));
   try {
     upstream("'a' <number>");
-    assert.deepEqual(diagnostics().map(d => event.slice(d.start!, d.start! + d.length!)), [':a:str="🧪"']);
+    assert.deepEqual(diagnostics().map(d => event.slice(d.start!, d.start! + d.length!)), ['str:a="🧪"']);
     const before = collect_part_source_facts(ts, editor.authoredService.getProgram()!);
-    const body = [...before.parsedEvents.values()][0]!.event.args[0]!.operand;
+    const body = [...before.parsedEvents.values()][0]!.event.bindings[0]!.operand;
     assert.deepEqual([...editor.changed_diagnostic_files()], [file('app.ts')]);
     upstream("'a' <string>");
     assert.deepEqual([...editor.changed_diagnostic_files()], [file('app.ts')]);
     assert.deepEqual(diagnostics(), []);
     const after = collect_part_source_facts(ts, editor.authoredService.getProgram()!);
-    assert.equal([...after.parsedEvents.values()][0]!.event.args[0]!.operand, body);
+    assert.equal([...after.parsedEvents.values()][0]!.event.bindings[0]!.operand, body);
     upstream("'a' <number> 'next' <string>");
     assert.equal(diagnostics().length, 2);
     upstream("'a' <string>");
@@ -1378,7 +1389,7 @@ check("general Part alternatives preserve lexical and write diagnostics independ
   for (const expression of ["A", "A as string", "A satisfies string", "true ? A : A"]) {
     for (const metadata of ["", ",events:{go}", ",events:dynamic"]) {
       const source = (body: string, argument: string) => imports
-        + 'const go="<hson:event on:click :x:data=^{row.title} {local:go}>"; const A=' + JSON.stringify(body) + ';'
+        + "const go=\"<hson:event on:click data:argument_x=^{row.title} {local:go(<'x' ^{argument_x}>)}>\"; const A=" + JSON.stringify(body) + ';'
         + 'const m=maps.create({group:{parts:{p:{document:' + expression + metadata + '}}}});'
         + 'm.parts.group.p.write({needed:' + argument + '});';
       const body = '<p hson:part str:key=%{needed} "^{key}"/>';
@@ -1459,7 +1470,7 @@ check("qualified Part writes retain known types across Document and Event eligib
   for (const marker of ["", " event:go"]) for (const expression of ["D", "D as string", "D satisfies string", "true ? D : dynamic"]) {
     const text = imports + 'const D=\'<p hson:part str:k=%{needed}' + marker + ' "^{k}"/>\';'
       + 'const o=maps.create({g:{parts:{p:{document:' + expression
-      + ',events:{go:"<hson:event on:click {local:go}>"}},sibling:{document:"<i hson:part/>"}}}});'
+      + ",events:{go:\"<hson:event on:click {local:go()}>\"}},sibling:{document:\"<i hson:part/>\"}}}});"
       + 'o.parts.g.p.write({needed:42});o.parts.g.p.write({needed:"ok"});';
     const { facts, program } = inspect(text);
     const diagnostics = static_part_reference_diagnostics(facts, ts, program.getTypeChecker());
@@ -1471,7 +1482,7 @@ check("qualified Part writes retain known types across Document and Event eligib
 
 check("Schema collection admission reads a genuine forwarded Event value independently of attachment eligibility", () => {
   edit("shim.ts", 'export {Hson} from "hson-live";');
-  edit("producer.ts", 'import {Hson} from "hson-live/hson";export const e=Hson.event`<hson:event on:click {local:go}>`;');
+  edit("producer.ts", "import {Hson} from \"hson-live/hson\";export const e=Hson.event`<hson:event on:click {local:go()}>`;");
   const remapped = ts.createLanguageService({ ...host, getCompilationSettings: () => ({
     ...options, paths: { ...options.paths, "hson-live/hson": [file("shim.ts")] },
   }) });
@@ -1488,7 +1499,7 @@ check("Schema collection admission reads a genuine forwarded Event value indepen
       const diagnostics = static_schema_candidate_diagnostics(ts, program);
       assert.deepEqual(diagnostics, []);
     }
-    edit("producer.ts", 'import {Hson} from "hson-live/hson";export const e=Hson.event`<hson:event on:click :x:data=^{row.id} {local:go}>`;');
+    edit("producer.ts", "import {Hson} from \"hson-live/hson\";export const e=Hson.event`<hson:event on:click data:argument_x=^{row.id} {local:go(<'x' ^{argument_x}>)}>`;");
     edit("app.ts", imports + 'import {e} from "./producer.js";maps.create({g:{parts:{p:{'
       + 'document:"<i hson:part data:row=%{rows} event:go/>",events:{go:e}}}}});');
     const forwarded = collect_part_source_facts(ts, remapped.getProgram()!);
@@ -1506,7 +1517,7 @@ check("scalar receiving kinds survive opaque, invalid and unused Event operands 
     ['invalid=', 'E', false, false],
   ] as const) {
     for (const textRead of [false, true]) {
-      const text = imports + 'const E="<hson:event on:click ' + event + ' {local:go}>";const go=' + alias + ';'
+      const text = imports + 'const E="<hson:event on:click ' + event + ' {local:go()}>";const go=' + alias + ';'
         + 'const m=maps.create({g:{parts:{p:{document:\'<p hson:part str:label=%{needed} event:go'
         + (textRead ? ' "^{label}"' : '') + '/>\',events:{go}}}}});'
         + 'm.parts.g.p.write({needed:42});m.parts.g.p.write({needed:"ok"});';
@@ -1572,7 +1583,7 @@ check("Part writes check independently known keys through Library aliases and pa
     'needed:45, ...dynamic', '...dynamic, needed:46', 'needed:47, [key]:0', 'unknown:1'];
   try {
     for (const marker of ["", "event:go"]) for (const alias of ["E", "E as typeof E"]) for (const route of ["inline", "local", "import"]) {
-      const declarations = 'const E="<hson:event on:click {local:go}>";const go=' + alias + ';';
+      const declarations = "const E=\"<hson:event on:click {local:go()}>\";const go=" + alias + ';';
       const libraries = table.replace("MARK", marker);
       const named = 'const libraries=' + libraries + ' as const;';
       edit("libraries.ts", declarations + 'export ' + named);
@@ -1596,7 +1607,7 @@ check("Part writes check independently known keys through Library aliases and pa
 
 check("a direct imported owner follows its selected value through legal type-space merges", () => {
   const text = imports + 'import {o} from "./owner.js";'
-    + 'const go="<hson:event on:click :x:data=^{row.id} :y:data=^{absent.id} {local:go}>";'
+    + "const go=\"<hson:event on:click data:argument_x=^{row.id} data:argument_y=^{absent.id} {local:go(<'x' ^{argument_x} 'y' ^{argument_y}>)}>\";"
     + 'o.admit({g:{parts:{p:{document:"<p hson:part data:row=%{rows} event:go/>",events:{go}}}}});'
     + 'o.actions.define("owned",()=>{});const peer=maps.create();peer.actions.define("peer",()=>{});';
   try {
@@ -1622,7 +1633,7 @@ check("a direct imported owner follows its selected value through legal type-spa
 check("general Schema composition retains qualified Parts with unused wrapped Event aliases", () => {
   for (const alias of ["event", "event as typeof event", "event satisfies typeof event"]) for (const tag of ["p", "h1"]) {
     const text = imports + 'const S=Hson.schema`<hson:schema:document any>`;'
-      + 'const event=Hson.event`<hson:event on:click {local:go}>`;const selected=' + alias + ';'
+      + "const event=Hson.event`<hson:event on:click {local:go()}>`;const selected=" + alias + ';'
       + 'maps.create({page:{document:Hson.document`<main <hson-part lib="bits" at="title"/>/>`,schema:S},'
       + 'bits:{parts:{title:{document:"<' + tag + ' hson:part/>",events:{go:selected}}}}});';
     const { facts, program } = inspect(text);
@@ -1633,7 +1644,7 @@ check("general Schema composition retains qualified Parts with unused wrapped Ev
 });
 
 check("Event owner sites require the selected ordinary const and preserve valid neighbors", () => {
-  const base = imports + 'const go="<hson:event on:click :x:data=^{row.id} {local:run}>";';
+  const base = imports + "const go=\"<hson:event on:click data:argument_x=^{row.id} {local:run(<'x' ^{argument_x}>)}>\";";
   const call = 'maps.create({g:{parts:{p:{document:"<p hson:part data:row=%{rows} event:go/>",events:{go}}}}});';
   for (const [before, after, valid] of [
     ["const m=", "", true], ["type m=string; const m=", "", true], ["const unrelated:number=false;const m=", "", true],
@@ -1685,7 +1696,7 @@ check("Action Schema references preserve the authored value binding and referenc
 
 check("Repeated procedural listener calls require no binder-list iteration or warm reconstruction", () => {
   const source = 'import {Hson,hsonLiveTree} from "hson-live";\nconst tree=hsonLiveTree.create.button();'
-    + 'const go=Hson.event`<hson:event on:click {local:go}>`;\n'
+    + "const go=Hson.event`<hson:event on:click {local:go()}>`;\n"
     + Array.from({length: 32}, (_, i) => 'let name' + i + ';let name' + i + ';').join('\n')
     + 'tree.listen.event(go as string);\n'.repeat(40);
   edit("app.ts", source);
@@ -1706,20 +1717,21 @@ check("Repeated procedural listener calls require no binder-list iteration or wa
 });
 
 check('pointer Event diagnostics retain lexical and source-range evidence', () => {
-  const event = (arguments_: string, family = 'pointer:move') => JSON.stringify(`<hson:event on:${family} ${arguments_} {local:go}>`);
+  const event = (arguments_: string, family = 'pointer:move') =>
+    JSON.stringify(`<hson:event on:${family} ${namedEventApplication(arguments_, "local:go")}>`);
   const make = (args: string, body = '<button hson:part event:go/>', family?: string) => application('<main/>',
     '{card:{document:Hson.document`' + body + '`, events:{go:' + event(args, family) + '}}}')
     .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <object <\'x\' <number> \'title\' <string>>>>`;\nconst page =')
     + '\nloc.actions.define("go", () => {}, {args:{required:true, schema:Args}});';
   assert.deepEqual(inspect(make(':x:num=^{pointer.clientX} :title:str="Ready"')).codes, []);
-  for (const [args, span, issue, family] of [
-    [':x:num=^{pointer.pressureUnknown} :title:str="Ready"', '^{pointer.pressureUnknown}', /Unsupported pointer Event lookup/, undefined],
-    [':x:num=^{pointer.clientX.} :title:str="Ready"', '^{pointer.clientX.}', /one whole Part reference/, undefined],
-    [':x:num=^{pointer.clientX} :title:str=^{pointer.clientY}', '^{pointer.clientY}', /requires a whole :num or :data argument/, undefined],
-    [':x:num=^{pointer.clientX} :title:str="Ready"', '^{pointer.clientX}', /native pointer binding requires/, 'click'],
+  for (const [args, span, issue, family, code] of [
+    [':x:num=^{pointer.pressureUnknown} :title:str="Ready"', '^{pointer.pressureUnknown}', /Unsupported pointer Event lookup/, undefined, "HSON_EVENT_REFERENCE_INVALID"],
+    [':x:num=^{pointer.clientX.} :title:str="Ready"', '^{pointer.clientX.}', /one whole Part reference/, undefined, "HSON_EVENT_DECLARATION_INVALID"],
+    [':x:num=^{pointer.clientX} :title:str=^{pointer.clientY}', '^{pointer.clientY}', /requires a whole :num or :data argument/, undefined, "HSON_EVENT_REFERENCE_INVALID"],
+    [':x:num=^{pointer.clientX} :title:str="Ready"', '^{pointer.clientX}', /native pointer binding requires/, 'click', 'HSON_PART_REFERENCE_INVALID'],
   ] as const) {
     const bad = inspect(make(args, undefined, family));
-    assert.deepEqual(bad.codes, ['HSON_PART_REFERENCE_INVALID']);
+    assert.deepEqual(bad.codes, [code]);
     assert.deepEqual(bad.slices, [span]);
     assert.match(bad.diagnostics[0]!.message, issue);
     assert.equal(bad.diagnostics[0]?.related?.some(({ start, end }) => bad.text.slice(start, end) === 'event:go'), true);
@@ -1742,7 +1754,7 @@ check("Procedural listeners leave native compiler identity and conflict diagnost
     + ' listen: { event: (_: unknown) => {} } }) };';
   const listen = (facade: string) => 'const tree = ' + facade + '.fromHson("<button/>");\n'
     + 'tree.actions.define("other", () => {});\n'
-    + 'tree.listen.event("<hson:event on:click :item:data=^{row.field} {local:go}>");';
+    + "tree.listen.event(\"<hson:event on:click data:argument_item=^{row.field} {local:go(<'item' ^{argument_item}>)}>\");";
   const renamed = 'import {hsonLiveTree as trees} from "hson-live";';
   const relayed = 'import {selected as trees} from "./selected-tree-relay.mjs";';
   const verify = (program: ts.Program, codes: readonly number[]) => {
@@ -1793,7 +1805,7 @@ check("Procedural listeners leave native compiler identity and conflict diagnost
 });
 
 check("Wrapped constructor diagnostics preserve independent tagged and cooked Part targets", () => {
-  const ref = '<hson:event on:click :item:data=^{row.field} {local:go}>';
+  const ref = "<hson:event on:click data:argument_item=^{row.field} {local:go(<'item' ^{argument_item}>)}>";
   const draft = '<hson:event on:click >';
   const source = 'import {Hson,hsonLiveMap,hsonLiveTree as trees} from "hson-live";\n';
   const part = 'hsonLiveMap.create({bits:{parts:{card:{'
@@ -1833,7 +1845,7 @@ check('native Event completion uses the selector, qualifier, and authored replac
   };
   const documentEvent = (source: string) => imports + 'maps.create({page:{document:"<main/>",events:{go:'
     + JSON.stringify(source) + '}}});';
-  const call = (operand: string, family = 'pointer:down') => documentEvent(`<hson:event on:${family} ${operand} {local:go}>`);
+  const call = (operand: string, family = 'pointer:down') => documentEvent(`<hson:event on:${family} ${operand} {local:go()}>`);
   assert.deepEqual(complete(call(':x:num=^{pointer.cli|entY}')),
     [['pointer.clientX', 'pointer.clientX}', 'pointer.clientY}'], ['pointer.clientY', 'pointer.clientY}', 'pointer.clientY}']]);
   assert.deepEqual(complete(call(':x:data=^{pointer.move|')), [
@@ -1841,14 +1853,14 @@ check('native Event completion uses the selector, qualifier, and authored replac
   ]);
   assert.deepEqual(complete(call(':x:num="^{pointer.clientX|?}"')),
     [['pointer.clientX', 'pointer.clientX?}', 'pointer.clientX?}']]);
-  assert.deepEqual(complete(documentEvent('<hson:event :x:num=^{pointer.cli|entY} on:pointer:down {local:go}>')),
+  assert.deepEqual(complete(documentEvent('<hson:event :x:num=^{pointer.cli|entY} on:pointer:down {local:go()}>')),
     [['pointer.clientX', 'pointer.clientX}', 'pointer.clientY}'], ['pointer.clientY', 'pointer.clientY}', 'pointer.clientY}']]);
   assert.deepEqual(complete(call(':x:num=^{pointer.cli|', 'click')), []);
   assert.deepEqual(complete(call(':x:str=^{pointer.cli|')), []);
   assert.deepEqual(complete(call(':x:data={"^{pointer.cli|}"}')), []);
   assert.deepEqual(complete(call(':x:num=^{pointer.cli|').replace('maps.create', 'opaque.create')), []);
   const part = application('<main/>', '{card:{document:Hson.document`<button hson:part event:go/>`,events:{go:'
-    + JSON.stringify('<hson:event on:pointer:move :x:num=^{pointer.|} {local:go}>') + '}}}');
+    + JSON.stringify('<hson:event on:pointer:move :x:num=^{pointer.|} {local:go()}>') + '}}}');
   const numeric = complete(part).map(item => item[0]);
   for (const path of ['pointer.clientX', 'pointer.clientY', 'pointer.movementX', 'pointer.movementY',
     'pointer.pointerId', 'pointer.button', 'pointer.buttons', 'pointer.coalescedEvents.0.clientX']) assert.ok(numeric.includes(path), path);
@@ -1892,7 +1904,7 @@ check('native Event completion uses the selector, qualifier, and authored replac
   assert.ok(operationEdit);
   const edited = formdata.replace('formdata:g|}', operationEdit[1]!);
   assert.equal(JSON.parse(edited.slice(edited.lastIndexOf('events:{go:') + 'events:{go:'.length, -5)),
-    '<hson:event on:formdata :x:str=^{formdata:get("")} {local:go}>');
+    '<hson:event on:formdata :x:str=^{formdata:get("")} {local:go()}>');
   assert.deepEqual(inspect(edited).codes, []);
   assert.deepEqual(complete(call(':x:arr=^{formdata:g|}', 'formdata')).map(item => item[0]), ['formdata:getAll']);
   assert.deepEqual(complete(call(':x:bool=^{formdata:h|}', 'formdata')).map(item => item[0]), ['formdata:has']);
@@ -1923,15 +1935,15 @@ check('native Event completion uses the selector, qualifier, and authored replac
   ]);
   assert.deepEqual(complete(call('', 'pointer:u|')), [['on:pointer:up', 'on:pointer:up', 'on:pointer:u']]);
   assert.deepEqual(complete(call('', 'click on:key:|')), []);
-  assert.deepEqual(complete(call('', 'key:down o|')), [['once', 'once', 'o']]);
-  assert.deepEqual(complete(call('', 'key:down').replace('on:key:down', 'o| on:key:down')), [['once', 'once', 'o']]);
+  assert.deepEqual(complete(call('', 'key:down o|')), [['once', 'once', 'o'], ['obj:name=value', 'obj:', 'o']]);
+  assert.deepEqual(complete(call('', 'key:down').replace('on:key:down', 'o| on:key:down')), [['once', 'once', 'o'], ['obj:name=value', 'obj:', 'o']]);
   const header = (source: string) => documentEvent(`<hson:event ${source}>`);
   assert.deepEqual(complete(header('on:k| :count:num=bad on:key:down {local:go}')), []);
   assert.deepEqual(complete(header(':count:num=bad on:k| on:key:down {local:go}')), []);
   assert.deepEqual(complete(header('on:key:down :count:num=bad on:k| {local:go}')), []);
   assert.deepEqual(complete(header('on:k| :count:num= on:key:down {local:go}')), []);
   assert.deepEqual(complete(header(':count:data={} on:k| on:key:down {local:go}')), []);
-  assert.deepEqual(complete(header(String.raw`on:k| :count:num="\q" on:key:down {local:go}`)), []);
+  assert.deepEqual(complete(header(String.raw`on:k| :count:num="\q" on:key:down {local:go()}`)), []);
   assert.deepEqual(complete(header('on:k| :x:data=^{root."unterminated on:key:down')), [
     ['on:key:', 'on:key:', 'on:k'],
   ]);
@@ -1945,7 +1957,7 @@ check('native Event completion uses the selector, qualifier, and authored replac
   assert.deepEqual(complete(header(':count:num=bad on:key:down :value:str="^{key.cod|e}" {local:go}')),
     [['key.code', 'key.code}', 'key.code}']]);
   for (const source of [
-    '<hson:event :count:num=bad on:key:down {local:go}>',
+    '<hson:event :count:num=bad on:key:down {local:go()}>',
     '<hson:event on:key:down :x:data=^{root."unterminated on:key:down>',
   ]) {
     assert.throws(() => hsonLiveMap.create({ parts: { parts: { button: {
@@ -1963,7 +1975,7 @@ check('native Event completion uses the selector, qualifier, and authored replac
 
 check('submission Event diagnostics retain native result categories and bounded operation grammar', () => {
   const call = (operand: string) => imports + 'maps.create({page:{document:"<form/>",events:{go:'
-    + JSON.stringify(`<hson:event on:formdata ${operand} {local:go}>`) + '}}});';
+    + JSON.stringify(`<hson:event on:formdata ${operand} {local:go()}>`) + '}}});';
   for (const operand of [':value:str=^{formdata:get("email")}', ':value:arr=^{formdata:getAll("tag")}',
     ':value:bool=^{formdata:has("upload")}', ':value:arr={[false,null]}', ':value:bool="false"']) {
     assert.deepEqual(inspect(call(operand)).codes, []);
@@ -1981,7 +1993,7 @@ check('submission Event diagnostics retain native result categories and bounded 
 check('Event listener options complete as bare flags and diagnose structural errors at authored ranges', () => {
   const cache = new HsonEditorCompletionCache(ts);
   const call = (header: string) => imports + 'maps.create({page:{document:"<main/>",events:{go:'
-    + JSON.stringify(`<hson:event on:click ${header} {local:go}>`) + '}}});';
+    + JSON.stringify(`<hson:event on:click ${header} {local:go()}>`) + '}}});';
   const clickFlags = ['once', 'capture', 'passive', 'active', 'preventDefault', 'stopProp', 'stopImmediateProp', 'document', 'window'];
   const flags = [...clickFlags, 'viewport', 'fonts', 'orientation', 'textTracks'];
   const edits = (text: string) => {
@@ -2024,7 +2036,7 @@ check('Event listener options complete as bare flags and diagnose structural err
   assert.deepEqual(complete(call('// options\n cap|')), [['capture', 'cap']]);
   assert.deepEqual(complete(call('cap|').replace('cap|', String.raw`\u0063ap|`)), [['capture', String.raw`\u0063ap`]]);
   const part = (header: string) => application('<main/>', '{card:{document:Hson.document`<button hson:part event:go/>`,events:{go:'
-    + JSON.stringify(`<hson:event on:click ${header} {local:go}>`) + '}}}') + '\nloc.actions.define("go", () => {});';
+    + JSON.stringify(`<hson:event on:click ${header} {local:go()}>`) + '}}}') + '\nloc.actions.define("go", () => {});';
   assert.deepEqual(complete(part('win|')), [['window', 'win']]);
   for (const build of [call, part]) {
     assert.deepEqual(inspect(build('document capture once passive preventDefault stopProp stopImmediateProp')).codes, []);
@@ -2037,7 +2049,7 @@ check('Event listener options complete as bare flags and diagnose structural err
       ['element', 'element', /Unsupported authored event header/], ['capture:true', 'capture:true', /Unsupported authored event header/],
     ] as const) {
       const result = inspect(build(header));
-      assert.deepEqual(result.codes, [build === part ? 'HSON_PART_REFERENCE_INVALID' : 'HSON_EVENT_DECLARATION_INVALID']);
+      assert.deepEqual(result.codes, ['HSON_EVENT_DECLARATION_INVALID']);
       assert.deepEqual(result.slices, [range]);
       assert.match(result.diagnostics[0]!.message, message);
       if (header === 'document window' || header === 'window document' || header === 'capture capture') {
@@ -2051,7 +2063,7 @@ check('Event listener options complete as bare flags and diagnose structural err
 });
 
 check('proven standalone Event attachment diagnoses only the absent local root', () => {
-  const event = 'const go = Hson.event`<hson:event on:pointer:down :x:num=^{pointer.clientX} :itemId:str=^{item.id} {host:BEGIN_DRAG}>`;';
+  const event = "const go = Hson.event`<hson:event on:pointer:down num:argument_x=^{pointer.clientX} str:argument_itemId=^{item.id} {host:BEGIN_DRAG(<'x' ^{argument_x} 'itemId' ^{argument_itemId}>)}>`;";
   const body = '{page:{document:"<main/>",events:{go}}}';
   const source = imports + event;
   const result = inspect(source + 'hson.liveMap.locus.create(' + body + ');');
@@ -2065,22 +2077,22 @@ check('proven standalone Event attachment diagnoses only the absent local root',
 check('keyboard Event diagnostics retain lexical evidence across qualifiers', () => {
   const source = (args: string, body = '<button hson:part event:go/>', selector = 'on:key:up', schema = "<'key' <string> 'flag' <boolean> 'location' <number>>") => application('<main/>',
     '{card:{document:Hson.document`' + body + '`, events:{go:'
-    + JSON.stringify(`<hson:event ${selector} ${args} {local:go}>`) + '}}}')
+    + JSON.stringify(`<hson:event ${selector} ${namedEventApplication(args, "local:go", {key: "pressedKey"})}>`) + '}}}')
     .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <object ' + schema + '>>`;\nconst page =')
     + '\nloc.actions.define("go", () => {}, {args:{required:true, schema:Args}});';
   const valid = ':key:data=^{key.key} :flag:data=^{key.isComposing?} :location:data=^{key.location}';
   assert.deepEqual(inspect(source(valid)).codes, []);
-  for (const [args, range, message, selector] of [
-    [':key:str=^{key.keyCode}', '^{key.keyCode}', /Unsupported key Event lookup/, undefined],
-    [':pressed:str=^{key.pressed}', '^{key.pressed}', /Unsupported key Event lookup/, undefined],
-    [':pressed:str=^{keyboard.key}', 'keyboard', /Unknown local reference "keyboard"/, undefined],
-    [':key:str=^{key.repeat}', '^{key.repeat}', /requires a whole :bool or :data argument/, undefined],
-    [':key:num=^{key.code}', '^{key.code}', /requires a whole :str or :data argument/, undefined],
-    [':key:str=^{key.key}', '^{key.key}', /native key binding requires on:key:down or on:key:up/, 'on:pointer:up'],
-    [':location:num=^{pointer.pointerId}', '^{pointer.pointerId}', /native pointer binding requires/, undefined],
+  for (const [args, range, message, selector, code] of [
+    [':key:str=^{key.keyCode}', '^{key.keyCode}', /Unsupported key Event lookup/, undefined, "HSON_EVENT_REFERENCE_INVALID"],
+    [':pressed:str=^{key.pressed}', '^{key.pressed}', /Unsupported key Event lookup/, undefined, "HSON_EVENT_REFERENCE_INVALID"],
+    [':pressed:str=^{keyboard.key}', 'keyboard', /Unknown local reference "keyboard"/, undefined, "HSON_PART_REFERENCE_INVALID"],
+    [':key:str=^{key.repeat}', '^{key.repeat}', /requires a whole :bool or :data argument/, undefined, "HSON_EVENT_REFERENCE_INVALID"],
+    [':key:num=^{key.code}', '^{key.code}', /requires a whole :str or :data argument/, undefined, "HSON_EVENT_REFERENCE_INVALID"],
+    [':key:str=^{key.key}', '^{key.key}', /native key binding requires on:key:down or on:key:up/, 'on:pointer:up', "HSON_PART_REFERENCE_INVALID"],
+    [':location:num=^{pointer.pointerId}', '^{pointer.pointerId}', /native pointer binding requires/, undefined, "HSON_PART_REFERENCE_INVALID"],
   ] as const) {
     const bad = inspect(source(args, undefined, selector).replace('schema:Args', 'schema:undefined'));
-    assert.deepEqual(bad.codes, ['HSON_PART_REFERENCE_INVALID']);
+    assert.deepEqual(bad.codes, [code]);
     assert.deepEqual(bad.slices, [range]);
     assert.match(bad.diagnostics[0]!.message, message);
     assert.deepEqual(bad.diagnostics[0]?.related?.map(({ start, end }) => bad.text.slice(start, end)), ['event:go']);
@@ -2097,19 +2109,19 @@ check('keyboard Event diagnostics retain lexical evidence across qualifiers', ()
 check('input and change Event diagnostics preserve target paths and native argument types', () => {
   const source = (selector: string, args: string, schema = "<'value' <string> 'checked' <boolean>>", local = '') =>
     application('<main/>', '{card:{document:Hson.document`<input hson:part ' + local + ' event:go/>`,events:{go:'
-      + JSON.stringify(`<hson:event on:${selector} ${args} {local:go}>`) + '}}}')
+      + JSON.stringify(`<hson:event on:${selector} ${namedEventApplication(args, "local:go")}>`) + '}}}')
       .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <object ' + schema + '>>`;\nconst page =')
       + '\nloc.actions.define("go", () => {}, {args:{required:true, schema:Args}});';
   const args = ':value:data=^{change.target.value} :checked:data=^{change.target.checked}';
   assert.deepEqual(inspect(source('change', args)).codes, []);
-  for (const [selector, ref, message] of [
-    ['input', 'change.target.value', /native change binding requires on:change/],
-    ['change', 'change.value', /Unsupported change Event lookup/],
-    ['change', 'change.target.checked', /requires a whole :bool or :data/],
-    ['input', 'input.target.value.length', /Unsupported input Event lookup/],
+  for (const [selector, ref, message, code] of [
+    ['input', 'change.target.value', /native change binding requires on:change/, "HSON_PART_REFERENCE_INVALID"],
+    ['change', 'change.value', /Unsupported change Event lookup/, "HSON_EVENT_REFERENCE_INVALID"],
+    ['change', 'change.target.checked', /requires a whole :bool or :data/, "HSON_EVENT_REFERENCE_INVALID"],
+    ['input', 'input.target.value.length', /Unsupported input Event lookup/, "HSON_EVENT_REFERENCE_INVALID"],
   ] as const) {
     const result = inspect(source(selector, `:value:str=^{${ref}} :checked:bool="true"`));
-    assert.deepEqual(result.codes, ['HSON_PART_REFERENCE_INVALID']);
+    assert.deepEqual(result.codes, [code]);
     assert.deepEqual(result.slices, [`^{${ref}}`]);
     assert.match(result.diagnostics[0]!.message, message);
   }
@@ -2187,7 +2199,7 @@ check('adjacent event opacity only withdraws facts that need the unavailable val
 });
 
 check('inline and immutable aliased Event tags retain Part scopes and navigation', () => {
-  const event = 'E.event`<hson:event on:click\r\n :note:str="🧪\\u0061" :row:data=^{row.id} :caption:str=^{label} :extra:str=%{extra} {local:go}>`';
+  const event = "E.event`<hson:event on:click\r\n str:argument_note=\"🧪\\u0061\" data:argument_row=^{row.id} str:argument_caption=^{label} str:argument_extra=%{extra} {local:go(<'note' ^{argument_note} 'row' ^{argument_row} 'caption' ^{argument_caption} 'extra' ^{argument_extra}>)}>`";
   const eventImport = 'import { Hson as E } from "hson-live/hson";\r\n';
   const external = eventImport + 'export const authored = ' + event + ';';
   edit('tagged-events.ts', external);
@@ -2235,13 +2247,13 @@ check('tagged Events keep missing attachment diagnostics without duplicating sou
   const ordinary = ({ text, program }: ReturnType<typeof inspect>) => produce_document_diagnostics({
     languageId: 'typescript', fileName: file('app.ts'), text, sourceProgram: program,
   });
-  const valid = '<hson:event on:click :value:num="5" {local:go}>';
+  const valid = "<hson:event on:click num:argument_value=\"5\" {local:go(<'value' ^{argument_value}>)}>";
   const action = inspect(makeSource(valid));
   assert.deepEqual(ordinary(action), []);
   assert.deepEqual(action.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
   for (const [invalid, code, message] of [
     [valid.replace('on:click', 'on:unknown'), 'HSON_EVENT_DECLARATION_INVALID', /Unsupported Event selector/],
-    [valid.replace(':value:num="5"', ':value:num="5" :value:num="6"'), 'HSON_EVENT_DECLARATION_INVALID', /Duplicate Event argument/],
+    [valid.replace('num:argument_value="5"', 'num:argument_value="5" num:argument_value="6"'), 'HSON_EVENT_DECLARATION_INVALID', /Duplicate Event (binding|local)/],
     [valid.replace('"5"', '${dynamic}'), 'HSON_TAGGED_TEMPLATE_REQUIRED', /substitution-free/],
   ] as const) {
     const source = inspect(makeSource(invalid));
@@ -2257,8 +2269,8 @@ check('tagged Events keep missing attachment diagnostics without duplicating sou
 });
 
 check('only supported Event producer files supply contextual tagged Event evidence', () => {
-  const valid = '<hson:event on:click :a:str=^{partLocal} {local:save}>';
-  const invalid = '<hson:event on:key:down :a:str=^{key.nope} {local:save}>';
+  const valid = "<hson:event on:click str:argument_a=^{partLocal} {local:save(<'a' ^{argument_a}>)}>";
+  const invalid = "<hson:event on:key:down str:argument_a=^{key.nope} {local:save(<'a' ^{argument_a}>)}>";
   const producer = (event: string, tag: boolean) => 'import { Hson as A } from "hson-live/hson";\nexport const go = '
     + (tag ? 'A.event`' + event + '`' : JSON.stringify(event)) + ';';
   const consumer = (module: string) => application('<main/>',
@@ -2275,7 +2287,8 @@ check('only supported Event producer files supply contextual tagged Event eviden
         const syntax = produce_document_diagnostics({ languageId, fileName: file(name), text, sourceProgram: programSource.program });
         assert.deepEqual(syntax.map(issue => issue.code), languageId === 'typescript' && body === invalid ? ['HSON_EVENT_REFERENCE_INVALID'] : []);
         edit(name, producer(body, false));
-        assert.deepEqual(inspect(consumer('producer')).codes, ['HSON_PART_REFERENCE_INVALID']);
+        assert.deepEqual(inspect(consumer('producer')).codes,
+          [body === valid ? 'HSON_PART_REFERENCE_INVALID' : 'HSON_EVENT_REFERENCE_INVALID']);
       }
       remove(name);
     }
@@ -2300,7 +2313,7 @@ check('a remapped Event keeps grammar diagnostics without inventing a contextual
     edit('shim.ts', 'export const Hson = { event: String.raw };');
     const text = 'import { Hson as A } from "hson-live/hson"; A.event`<div/>`;'
       + application('<main/>', '{card:{document:Hson.document`<button hson:part event:go/>`,events:{go:'
-        + 'A.event`<hson:event on:click :a:str=^{partLocal} {local:save}>`}}}');
+        + "A.event`<hson:event on:click str:argument_a=^{partLocal} {local:save(<'a' ^{argument_a}>)}>`}}}");
     edit('app.ts', text);
     const program = remapped.getProgram()!;
     assert.ok(program.getSourceFile(file('shim.ts')));

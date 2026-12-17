@@ -10,10 +10,10 @@ import { internal_livemap_aggregate_authority } from "../dist/api/livemap/livema
 import { projected_value_from_hson_node } from "../dist/core/projected-value-graph.js";
 import { interaction_descriptors_from_root } from "../dist/internal/interaction-partitions.js";
 import { fromEventCarrier, isBrowserInformationEvent } from "../dist/api/livemap/closed/events-core.js";
-import { browserLocalBinding, matchBrowserLocal } from "../dist/api/livemap/closed/browser-local-binding.js";
+import { browserLocalBinding, iteratorBrowserBinding, matchBrowserLocal } from "../dist/api/livemap/closed/browser-local-binding.js";
 import { browserLocalPlan } from "../dist/internal/browser-local-plan.js";
 import { emitBrowserQueryData } from "../dist/internal/browser-query-plan.js";
-import { compileBrowserQueries, captureBrowserQueryInputs } from "../dist/api/locus/closed/compile-browser-queries.js";
+import { compileBrowserQueries, captureBrowserQueryInputs, reviewIteratorQuery, iteratorQueryPlacements } from "../dist/api/locus/closed/compile-browser-queries.js";
 
 export async function provision_local_app_browser_actions(options, applicationEntry, workspace) {
   if (options.host !== "127.0.0.1" || options.deployment?.mode === "production" || hosted_release_approval.has(options)) {
@@ -36,7 +36,7 @@ export async function provision_local_app_browser_actions(options, applicationEn
         .filter(event => event.kind === "browser" && event.subject.library === document.name && !isBrowserInformationEvent(event));
       const query = compileBrowserQueries(aggregate, document.name, owner.localQuerySignature);
       if (query !== undefined) captureBrowserQueryInputs(aggregate, query);
-      if (query !== undefined || handlers.size && events.length) routes.push({ application, route, document, handlers, events, query });
+      if (query !== undefined || handlers.size && events.length) routes.push({ application, route, document, aggregate, handlers, events, query });
     }
   }
   if (!routes.length) return;
@@ -55,8 +55,13 @@ export async function provision_local_app_browser_actions(options, applicationEn
   const exports = await imported_handlers(origin, await realpath(workspace), needed, options.signal);
   const { build_hosted_bootstrap } = await import("./hosted-bootstrap-build.mjs");
   const approvals = new Map();
-  for (const {application, route, document, handlers, events, query} of routes) {
+  for (const {application, route, document, aggregate, handlers, events, query: compiled} of routes) {
     options.signal?.throwIfAborted();
+    // Automatic continuity review belongs to a single ordinary route.
+    const singleRoute = !routes.some(candidate => candidate.route !== route && candidate.aggregate === aggregate
+      && candidate.document.name === document.name);
+    const query = compiled !== undefined && singleRoute ? reviewIteratorQuery(aggregate, document.name, compiled, events) : compiled;
+    const initial = query?.events[0]?.subject === undefined ? undefined : iteratorQueryPlacements(aggregate, document.name, query);
     const definitions = new Map();
     const modules = new Map();
     function definition(name) {
@@ -70,21 +75,22 @@ export async function provision_local_app_browser_actions(options, applicationEn
       return bindings;
     }
     for (const event of events) {
-      if (application_hosting(application).localQuerySignature(event.key) !== undefined) {
-        throw new Error(`Local Query Action "${event.key}" cannot receive a native Event.`);
-      }
-      definition(event.key).add(browserLocalBinding(event));
+      const binding = initial === undefined ? browserLocalBinding(event) : iteratorBrowserBinding(query, event, initial);
+      if (binding === undefined) throw new Error("Missing authored browser Event recipe for " + event.key);
+      definition(event.key).add(binding);
     }
     for (const site of query?.sites ?? []) definition(site.name);
     const plan = browserLocalPlan({
       abi: 2, receiver: installed.id, application: id, route: route.path, document: document.name,
       maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []],
       ...(query === undefined ? {} : {query}),
-      definitions: [...definitions].map(([name, bindings]) => ({
-        name, version: "v1", capabilities: [], reads: [], bindings: [...bindings],
-      })),
+      definitions: [...definitions].map(([name, bindings]) => {
+        const signature = bindings.size === 0 ? undefined : application_hosting(application).localQuerySignature(name);
+        return { name, version: "v1", capabilities: [], reads: [], bindings: [...bindings],
+          ...(signature === undefined ? {} : { signature }) };
+      }),
     });
-    const unsupported = events.find(event => !matchBrowserLocal(plan, event));
+    const unsupported = events.find(event => !matchBrowserLocal(plan, event, initial));
     if (unsupported) throw new Error(`${application.name} GET ${route.path}: unsupported local Event for "${unsupported.key}".`);
     const body = query === undefined ? JSON.stringify(plan) : emitBrowserQueryData(plan);
     const {outputFiles: [{contents}]} = await build_hosted_bootstrap("browser-local", {plan: body, exports: modules});

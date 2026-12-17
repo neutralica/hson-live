@@ -16,10 +16,10 @@ export const parts = {
       <span id="viewport" event:viewport/>
     />`,
     events: {
-      compute: Hson.event`<hson:event on:click {local:COMPUTE}>`,
-      assign: Hson.event`<hson:event on:click :code:num=^{click.clientX} {local:ASSIGN}>`,
-      read: Hson.event`<hson:event on:click {local:READ}>`,
-      viewport: Hson.event`<hson:event on:viewport:resize viewport :width:num=^{viewport.currentTarget.width} {local:VIEW}>`,
+      compute: Hson.event`<hson:event on:click {local:COMPUTE()}>`,
+      assign: Hson.event`<hson:event on:click num:argument_code=^{click.clientX} {local:ASSIGN(<'code' ^{argument_code}>)}>`,
+      read: Hson.event`<hson:event on:click {local:READ()}>`,
+      viewport: Hson.event`<hson:event on:viewport:resize viewport num:argument_width=^{viewport.currentTarget.width} {local:VIEW(<'width' ^{argument_width}>)}>`,
     },
   },
 };

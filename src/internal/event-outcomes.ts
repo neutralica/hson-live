@@ -1,6 +1,6 @@
 import { hson_data_value, type HsonDataValue } from "../api/data/hson-data.js";
 import type { ObserveListenerRetirement } from "../api/livetree/managers/listener-builder.js";
-import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
+import { is_ordered_projected_object, ordered_projected_array, ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { ordered_projected_value_at, type OrderedProjectedPath } from "../core/ordered-projected-value-mutation.js";
 import type { AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import type { LocalActionResult } from "../types/local-action.types.js";
@@ -24,6 +24,17 @@ export function event_outcome_lookup(scope: EventOutcomeScope, root: EventOutcom
   }
   const source = root === "args" ? scope.args : scope.status === "ok" ? scope.result : undefined;
   let value = source === undefined ? undefined : hson_data_value(source);
+  if (root === "args" && Array.isArray(value)) {
+    const [index, ...remaining] = path;
+    if (index === undefined) {
+      if (!value.every(slot => Array.isArray(slot) && slot.length === 1)) return undefined;
+      return ordered_projected_array(value.map(slot => slot[0]));
+    }
+    if (typeof index !== "number") throw new TypeError("Positional Event arguments use numeric member selection.");
+    const slot = value[index];
+    value = Array.isArray(slot) ? slot[0] : undefined;
+    path = remaining;
+  }
   for (const key of path) {
     if (value === undefined) break;
     if (typeof key === "number" ? !Array.isArray(value) : !is_ordered_projected_object(value)) {

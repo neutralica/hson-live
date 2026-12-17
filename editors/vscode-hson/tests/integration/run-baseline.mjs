@@ -43,7 +43,7 @@ await test("VS Code trusted and Restricted baseline", () => withEditorRun(async 
   await writeFile(join(workspace, "events/consumer.ts"), 'import { go } from "./bridge.js"; export { go };');
   await writeFile(join(workspace, "events/bridge.js"), 'export { go } from "./producer.js";');
   const producer = 'import { Hson } from "hson-live";\r\n'
-    + 'export const go = Hson.event`<hson:event on:key:down :note:str="é🧪" :a:str=^{key.nope} {local:go}>`;';
+    + "export const go = Hson.event`<hson:event on:key:down str:argument_note=\"é🧪\" str:argument_a=^{key.nope} {local:go(<'note' ^{argument_note} 'a' ^{argument_a}>)}>`;";
   await writeFile(join(workspace, "baseline.ts"), 'import { hson, hson as library, Hson, Hson as authored } from "hson-live";\nhson; hson.fromJson(""); library.liveMap;\nHson; Hson.schema.fromHson(undefined, "");\nconst source = Hson.canonical`<thing "readable" >`;\nconst alias = authored.canonical`<alias 1>`;\nfunction local(Hson, hson) { Hson; hson; }\n');
   await writeFile(join(workspace, "provider.mjs"), 'import { writeFileSync } from "node:fs"; writeFileSync(new URL("./provider-executed",import.meta.url),"unexpected");');
   await mkdir(join(workspace, ".vscode"));

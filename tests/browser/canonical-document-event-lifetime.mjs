@@ -57,7 +57,7 @@ export function checkDocumentEventLifetimes() {
   add_interaction(map, descriptor("a", "page", "a"));
   add_interaction(map, descriptor("late", "page", "late", true, "late"));
   add_interaction(map, descriptor("b", "page", "b"));
-  page.at([1, 0, 0]).asElement().listen.event("<hson:event on:click {local:element}>");
+  page.at([1, 0, 0]).asElement().listen.event("<hson:event on:click {local:element()}>");
 
   const doc = new DOMParser().parseFromString(page.render(), "text/html");
   const root = doc.documentElement, button = doc.querySelector("#subject");

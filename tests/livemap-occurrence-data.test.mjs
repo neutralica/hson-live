@@ -19,15 +19,16 @@ test("trusted admission reserves unavailable fields while preserving current Que
   assert.deepEqual(map.data.pos.snap(), {name:"Pointer",visible:{flag:true}});
   assert.equal(map.data.pos.at(["x"]).kind(), "missing");
   assert.throws(() => map.data.pos.at([]).asObject().object.deleteKey("x"), /maintained Data/);
-  assert.throws(() => hsonLiveMap.create({page}), /receiving Data declaration/);
-  assert.throws(() => hsonLiveMap.create({pos, page:{...page,events:{move:event.slice(0,-1)+" {local:TRACK}>"}}}), /informational Document Event/);
+  assert.equal(hsonLiveMap.create({page}).queries.read("page/move"), undefined);
+  const combined = { ...page, events: { move: event.slice(0, -1) + " {local:TRACK()}>" } };
+  assert.ok(hsonLiveMap.create({ pos, page: combined }).data.pos);
   assert.throws(() => hsonTransform.fromHson(pos.hson).toNode());
   assert.throws(() => map.admit({src,page:query}), /Ambiguous maintained source/);
   const priorQuery = hsonLiveMap.create({src,page:query});
   assert.throws(() => priorQuery.admit({pos,page}), /Ambiguous maintained source/);
   assert.equal(priorQuery.queries.read("page/move",["x"]).scalar(),7);
   assert.equal(priorQuery.doc("page"),undefined);
-  const executable = {...page,events:{move:event.slice(0,-1)+" {local:TRACK}>"}};
+  const executable = {...page,events:{move:"<hson:event on:pointer:move window {local:TRACK()}>"}};
   const compatible = hsonLiveMap.create({src,page:query});
   compatible.admit({page:executable});
   assert.equal(compatible.queries.read("page/move",["x"]).scalar(),7);
@@ -40,9 +41,9 @@ test("a tagged informational Event is admitted by the same named receivers", () 
   const local = hsonLiveMap.create({ pos, page: tagged });
   transfer(local)(Hson.data.fromSource("<x 3 y 4>"));
   assert.equal(local.data.pos.snap().x, 3);
-  assert.throws(() => hsonLiveMap.create({page: tagged}), /receiving Data declaration/);
-  assert.throws(() => hsonLiveMap.create({ui:{parts:{card:{document:"<button hson:part event:move/>", events:{move}}}}}), /braced.*Action reference/s);
-  assert.throws(() => Hson.event`<hson:event on:pointer:move>`, /requires captured Data/);
+  assert.equal(hsonLiveMap.create({page: tagged}).queries.read("page/move"), undefined);
+  assert.ok(hsonLiveMap.create({ui:{parts:{card:{document:"<button hson:part event:move/>", events:{move}}}}}));
+  assert.throws(() => Hson.event`<hson:event on:pointer:move>`, /requires outgoing information/);
 });
 
 test("ordered accepted child effects replay exactly into ordinary material", () => {
@@ -65,13 +66,17 @@ test("ordered accepted child effects replay exactly into ordinary material", () 
   assert.equal(map.rev,1);
 });
 
-test("last receiver retirement closes authority and permits an unrelated Query", () => {
+test("receiver retirement fences stale transfers and source retirement releases the maintained name", () => {
   const map = hsonLiveMap.create({pos, page, src});
   const engine = authority(map);
   const stale = transfer(map);
   const retired = engine.libraryBindings().find(binding => binding.name === "pos");
   engine.accept(engine.prepareRetirement({libraries:[retired],queries:[]}));
-  assert.equal(transfer(map),undefined);
+  assert.notEqual(transfer(map), stale);
+  assert.throws(() => map.admit({page:query}), /Ambiguous maintained source/);
+  const source = engine.libraryBindings().find(binding => binding.name === "page");
+  engine.accept(engine.prepareRetirement({ libraries: [source], queries: [] }));
+  assert.equal(engine.resolveDocumentOccurrence(source.identity, "document-event/page/move"), undefined);
   map.admit({page:query});
   const revision = map.rev;
   stale(Hson.data.fromSource("<x 1 y 2>"));

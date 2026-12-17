@@ -4,7 +4,7 @@ export function ROWS(text: string): Item[] {
   return JSON.parse(text);
 }
 
-export function PICK(x: number): void {
+export function PICK(x: number, _origin?: string): void {
   const visitor = globalThis as typeof globalThis & {picks?: number[]};
   (visitor.picks ??= []).push(x);
 }

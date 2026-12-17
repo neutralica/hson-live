@@ -41,7 +41,7 @@ async function run() {
   assert.equal(operandToken?.type, 'hsonString');
   assert.deepEqual(operandToken.modifiers, [], 'semantic highlighting uses the same shared string role');
   console.log('ok - Schema operand uses the shared value.string control');
-  const declarationText = 'import { Hson } from "hson-live"; Hson.schema`<hson:schema:data <string>>`; Hson.schema`<hson:schema:document any>`; Hson.event`<hson:event on:click {local:go}>`; Hson.document`<button hson:part/>`;';
+  const declarationText = "import { Hson } from \"hson-live\"; Hson.schema`<hson:schema:data <string>>`; Hson.schema`<hson:schema:document any>`; Hson.event`<hson:event on:click {local:go()}>`; Hson.document`<button hson:part/>`;";
   const declarationSpans = appearance.get(grammar, { ...eventDocument, text: declarationText, version: 40 });
   for (const [head, marker, colon] of [
     ['hson:schema:data', 'schema.declaration', 'schema.declarationColon'],
@@ -196,7 +196,7 @@ async function run() {
   console.log("ok - Event Semantic Tokens and Appearance retain every near-limit reference segment");
 
   for (const [body, head] of [
-    ["<hson:ev", "hson:ev"], ["<hson:event on:click {local:go}>", "hson:event"],
+    ["<hson:ev", "hson:ev"], ["<hson:event on:click {local:go()}>", "hson:event"],
     ['<h title="ok"/>', undefined], ['<h title="ok" "nested"> // trailing', undefined],
     ["<'hson:event'/>", undefined], ["<hson:schema>", undefined], ["<hson:unknown>", undefined],
     ["<hson:event=oops>", undefined],

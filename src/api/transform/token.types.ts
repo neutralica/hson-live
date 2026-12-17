@@ -28,6 +28,7 @@ export type AuthoredQuadDeclaration = Readonly<{ value: string; start: Position;
  * No semantic normalization occurs at this stage.
  *******/
 export type RawAttr = {
+  inlineEvent?: string;
   name: string;
   value?: { text: string; quoted: boolean; direct?: boolean; rawInterpolated?: true; literalSigils?: ReadonlySet<number>; styleObject?: true };
   start: Position;

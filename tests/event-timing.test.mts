@@ -4,7 +4,12 @@ import { create_livetree } from "../src/api/livetree/creation/create-livetree.ts
 import { install_livetree_listener } from "../src/api/livetree/managers/listener-builder.ts";
 import { link_node_to_el } from "../src/api/livetree/utils/node-map-helpers.ts";
 import { eventOwner } from "../src/api/livetree/closed/browser-events.js";
-import { admitEventCut, type ClosedEventSpec } from "../src/api/livemap/closed/events-core.js";
+import { hsonLiveMap } from "../src/index.ts";
+import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
+import { projected_value_from_hson_node } from "../src/core/projected-value-graph.ts";
+import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.ts";
+import { decode_hson_data_internal } from "../src/api/data/hson-data.ts";
+import { admitEventCut, fromEventCarrier, type ClosedEventSpec } from "../src/api/livemap/closed/events-core.js";
 import { decodeEvent, encodeEvent } from "../src/api/livemap/closed/event-terms.js";
 import { DOCUMENT_CLICK_LISTENER } from "../src/internal/listener-config.ts";
 import { FakeElement } from "./helpers/fake-document.mts";
@@ -160,7 +165,7 @@ test("closed timed descriptors retain their portable option order and deferred d
   const grant = { disclose: true, document: "page" };
   assert.throws(() => admitEventCut([restored], grant, undefined, {}), /Obsolete canonical Event controls/);
   const ordered = { ...spec, listener: { ...baseListener, target: "document" },
-    eventArgs: '[["@effect","preventDefault"],["@time","debounce",10]]' };
+    eventArgs: '[["@effect","preventDefault"],["@time","debounce",10],["@apply",[]]]' };
   const cut = admitEventCut([decodeEvent(encodeEvent(ordered))], grant, undefined, {});
   const calls: string[] = [];
   const owner = eventOwner({ verify() {} }, () => true, (name: string) => calls.push(name),
@@ -192,7 +197,7 @@ test("economical Event reorder failures can restore continuing registrations and
   });
   const listener = { ...DOCUMENT_CLICK_LISTENER, target: "document" } as const;
   const make = (name: string): ClosedEventSpec => ({ id: name, key: name, kind: "locus", listener,
-    subject: { kind: "document", library: "page" }, eventArgs: '[["@time","debounce",10]]' });
+    subject: { kind: "document", library: "page" }, eventArgs: '[["@time","debounce",10],["@apply",[]]]' });
   const grant = { disclose: true, document: "page" }, generation = {};
   const initial = admitEventCut([make("A"), make("B")], grant, undefined, generation);
   const next = admitEventCut([make("B"), make("A")], grant, undefined, generation, [], initial.records);
@@ -229,9 +234,9 @@ test("closed same-target order repairs keep an unchanged suffix's debounce, thro
   const common = { subject: { library: "page", kind: "document" }, kind: "locus" } as const;
   const listener = { ...DOCUMENT_CLICK_LISTENER, target: "document" } as const;
   const first = { ...common, id: "first", key: "FIRST", listener, payload: '"before"' };
-  const later = { ...common, id: "later", key: "LATER", listener, eventArgs: '[["@time","debounce",40],["@effect","once"]]' };
+  const later = { ...common, id: "later", key: "LATER", listener, eventArgs: '[["@time","debounce",40],["@effect","once"],["@apply",[]]]' };
   const rate = { ...common, id: "rate", key: "RATE",
-    listener, eventArgs: '[["@time","throttle",100]]' };
+    listener, eventArgs: '[["@time","throttle",100],["@apply",[]]]' };
   const last = { ...common, id: "last", key: "LAST", listener };
   const grant = { disclose: true, document: "page" }, generation = {};
   const initial = admitEventCut([first, later, rate, last], grant, undefined, generation);
@@ -277,7 +282,7 @@ test("closed recovery renews a listener after uncertain native detachment", t =>
   });
   const grant = { disclose: true, document: "page" }, generation = {};
   const [a, b] = [spec("A"), spec("B")];
-  const once = { ...spec("ONCE"), eventArgs: '[["@effect","once"]]' };
+  const once = { ...spec("ONCE"), eventArgs: '[["@effect","once"],["@apply",[]]]' };
   const initial = admitEventCut([a, b, once], grant, undefined, generation);
   const reversed = admitEventCut([b, a, once], grant, undefined, generation, undefined, initial.records);
   const calls: string[] = [];
@@ -302,4 +307,47 @@ test("closed recovery renews a listener after uncertain native detachment", t =>
   owner.reconcile(initial, fence);
   target.dispatchEvent(new Event("click"));
   assert.deepEqual(calls, ["A", "B"]);
+});
+
+test("closed Events keep shared local information when executable application is withheld", t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const target = new EventTarget();
+  Object.defineProperty(globalThis, "document", { configurable: true, value: target });
+  t.after(() => {
+    if (original === undefined) Reflect.deleteProperty(globalThis, "document");
+    else Object.defineProperty(globalThis, "document", original);
+  });
+  const map = hsonLiveMap.create({
+    page: { document: "<main/>", events: {
+      sample: '<hson:event on="sample" num:n=^{event.detail.n} {local:TRACK(^{n})} when={^{n} IS 7} :n:num=^{n}>',
+    } },
+  });
+  const aggregate = internal_livemap_aggregate_authority(map);
+  const [authored] = interaction_descriptors_from_root(projected_value_from_hson_node(
+    aggregate.systemRoot(aggregate.interactionSystem()))).map(fromEventCarrier);
+  const canonical = { ...authored, eventArgs: JSON.stringify([
+    ["@bind", ["n", "num", "@literal", 7]], ["@apply", ["n"]],
+    ["@when", 7, "@local", "n", [], false], ["n", "num", "@local", "n", [], false],
+  ]) };
+  const reported: unknown[] = [], delivered: unknown[] = [];
+  let execute = true;
+  const owner = eventOwner({ verify() {} }, () => true, () => {},
+    { listenerAdds: 0, listenerRemoves: 0 }, (cause: unknown) => reported.push(cause), {
+      ready: () => true, mayApply: () => execute, mayPublish: () => true,
+      invoke: (_record: unknown, payload: string) => delivered.push(["apply", decode_hson_data_internal(payload).materialize()]),
+      publish: (_record: unknown, payload: string) => delivered.push(["publish", decode_hson_data_internal(payload).materialize()]),
+    });
+  t.after(() => owner.release());
+  for (const spec of [canonical, authored]) {
+    const cut = admitEventCut([spec], { document: "page", disclose: true, browserLocal: () => true }, undefined, {});
+    owner.reconcile(cut, () => {});
+    for (const allowed of [true, false]) {
+      execute = allowed;
+      delivered.length = 0;
+      target.dispatchEvent(new CustomEvent("sample", { detail: { n: 7 } }));
+      assert.deepEqual(reported, []);
+      assert.deepEqual(delivered, allowed ? [["apply", [[7]]], ["publish", { n: 7 }]] : [["publish", { n: 7 }]]);
+    }
+    owner.release();
+  }
 });

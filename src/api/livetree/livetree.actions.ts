@@ -3,11 +3,11 @@ import type { HsonNode } from "../../core/types.js";
 import type { LiveTreeActionContext, LiveTreeActions } from "../../types/livetree-action.types.js";
 import type { InteractionListener } from "../../types/interaction.descriptor.types.js";
 import { is_ordinary_element_node } from "../../core/node-guards.js";
-import { authored_event_args, fail_event_reference, parse_authored_event, standalone_event_reference_issue, type AuthoredEventReference } from "../../internal/authored-events.js";
+import { authored_event_args, fail_event_reference, parse_named_document_event, standalone_event_reference_issue, type AuthoredEventReference } from "../../internal/authored-events.js";
 import { prepare_event_outcomes } from "../../internal/authored-event-outcomes.js";
 import { event_outcome_arguments, outcome_needs_scope } from "../../internal/event-outcome-plan.js";
 import { observe_event_invocation, type EventOutcomeScope } from "../../internal/event-outcomes.js";
-import { event_argument_origin, event_occurrence_policy, extract_event_arguments, type DeferredEventArgument, type EventOccurrenceAccess, type EventOccurrencePolicy } from "../../internal/event-argument-plan.js";
+import { encode_event_argument_plan, event_argument_origin, event_occurrence_policy, read_event_argument_plan, fixed_event_application, run_event_occurrence, type DeferredEventArgument, type EventOccurrenceAccess, type EventOccurrencePolicy } from "../../internal/event-argument-plan.js";
 import { make_local_actions } from "../../internal/local-actions.js";
 import { hson_data_from_value, type HsonDataValue } from "../data/hson-data.js";
 import { create_staged_livetree_in_runtime } from "./creation/create-livetree.js";
@@ -108,15 +108,16 @@ export function parse_livetree_authored_event(source: string): Readonly<{
   }>;
 }> {
   const operation = "LiveTree.listen.event";
-  const { kind, key, listener, args, family, bindings, steps, outcomes } = parse_authored_event(source, operation);
-  if (kind !== "browser") {
+  const { kind, key, listener, args, family, bindings, steps, outcomes } = parse_named_document_event(source, operation);
+  if (kind === "locus") {
     throw new TypeError("LiveTree.listen.event requires a local: action. A standalone LiveTree cannot dispatch host: actions.");
   }
   const invalid = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, operation);
   const read = (site: AuthoredEventReference) => invalid(standalone_event_reference_issue(site), site);
   const { data, eventArgs } = authored_event_args(args, read, invalid, () => {}, undefined, bindings, steps);
   const origin = family !== undefined && native_origin_rule(family) ? family : undefined;
-  const plan: readonly DeferredEventArgument[] | undefined = origin === undefined ? eventArgs : [[origin], ...(eventArgs ?? [])];
+  const authoredPlan: readonly DeferredEventArgument[] | undefined = origin === undefined ? eventArgs : [[origin], ...(eventArgs ?? [])];
+  const plan = authoredPlan === undefined ? undefined : read_event_argument_plan(listener.event, encode_event_argument_plan(authoredPlan));
   const captured = data === undefined ? undefined : hson_data_from_value(data);
   const reactions = prepare_event_outcomes(outcomes, read, invalid, () => {});
   const onFailure = (cause: unknown) =>
@@ -135,8 +136,9 @@ export function parse_livetree_authored_event(source: string): Readonly<{
         return action;
       };
       // Prebind literal arguments before native setup, including secondary arguments.
-      const action = resolve(key);
-      const bound = eventArgs === undefined ? action.bindArgs(captured) : undefined;
+      const action = kind === "informational" ? undefined : resolve(key);
+      const fixed = plan === undefined ? { data: captured } : fixed_event_application(plan);
+      const bound = fixed === undefined ? undefined : action?.bindArgs(fixed.data);
       const terminal = new Map(reactions.map(plan => {
         const outcome = resolve(plan.key);
         const boundOutcome = plan.fields.some(field => outcome_needs_scope(field.operand)) ? undefined
@@ -144,7 +146,7 @@ export function parse_livetree_authored_event(source: string): Readonly<{
         const onFailure = (cause: unknown) =>
           report_livetree_runtime_failure(`LiveTree Event ${plan.name} Action ${JSON.stringify(plan.key)} failed.`, cause);
         return [plan.name, (scope: EventOutcomeScope) => {
-          const subject = { subject: tree, onFailure };
+          const subject = { subject: tree, onFailure, positional: true as const };
           try {
             const settlement = boundOutcome === undefined
               ? outcome.invoke(event_outcome_arguments(plan, scope), subject) : boundOutcome(subject);
@@ -153,7 +155,8 @@ export function parse_livetree_authored_event(source: string): Readonly<{
         }] as const;
       }));
       const invokeCaptured = (data: HsonDataValue | undefined, event: Event | undefined, observeRetirement: ObserveListenerRetirement) => {
-        const invocation = { subject: tree, event, onFailure };
+        if (action === undefined) return;
+        const invocation = { subject: tree, event, onFailure, positional: true as const };
         if (terminal.size === 0) {
           void (bound === undefined ? action.invoke(data, invocation) : bound(invocation));
           return;
@@ -165,15 +168,15 @@ export function parse_livetree_authored_event(source: string): Readonly<{
         const observed = { ...invocation, onInvoke: observation.onInvoke, onPending: observation.onPending };
         observation.follow(bound === undefined ? action.invoke(data, observed) : bound(observed));
       };
-      return { actionOwner, handler: (event, _consumeOnce, _observeRetirement, dispatch, access) => {
-        let data: HsonDataValue | undefined | null;
+      return { actionOwner, handler: (event, _consumeOnce, observeRetirement, dispatch, access) => {
         try {
-          data = plan === undefined ? captured : extract_event_arguments(plan, event, access);
+          if (plan === undefined) dispatch(captured, invokeCaptured);
+          else run_event_occurrence(plan, event, access,
+            (capture, resume) => dispatch(capture, (selected, native, _observe, guard) => resume(selected, native, guard), true),
+            { apply: (data, native) => invokeCaptured(data, native, observeRetirement), publish() {} });
         } catch (cause) {
           report_livetree_runtime_failure(`LiveTree action ${JSON.stringify(key)} could not extract Event arguments.`, cause);
-          return;
         }
-        if (data !== null) dispatch(eventArgs === undefined ? captured : data, invokeCaptured);
       } };
     },
   };

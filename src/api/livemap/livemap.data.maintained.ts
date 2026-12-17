@@ -233,7 +233,7 @@ export function realize_maintained_definitions<T extends OccurrenceDefinition & 
     .map(entry => [entry.name, entry]));
   const roots = new Map<LiveMapLibraryIdentity, HsonNode>([...pending.values()].map(entry => [entry, entry.root]));
   const resolve = (name: string) => pending.get(name) ?? installedSource(name);
-  const queryNames = new Set([...installed.keys(), ...members.filter(member => !("information" in member)).map(member => member.name)]);
+  const queryNames = new Set([...installed].filter(([, query]) => query.plan.kind !== "information").map(([name]) => name).concat(members.filter(member => !("information" in member)).map(member => member.name)));
   for (const definition of definitions) for (const descriptor of definition.documentInteractions ?? []) {
     const source = informational_document_event(descriptor);
     if (source !== undefined && queryNames.has(source.address)) {

@@ -194,7 +194,7 @@ type ConfigurationScope = Map<HsonNode, ConfiguredTarget>;
 /** Detached shell or validated Part coordinates; never a source identity overlay. @internal */
 export type DocumentCompositionSource = Readonly<{ root: HsonNode; quads?: PortableDocumentQuads; css?: DocumentCssRecord; events?: PartEvents }>;
 /** An operation-local contribution addressed in the composition output. */
-export type DocumentCompositionInteraction = Readonly<Pick<PartEvent, "kind" | "key" | "listener"> & {
+export type DocumentCompositionInteraction = Readonly<Pick<PartEvent, "key" | "listener"> & Readonly<{ kind: "locus" | "browser" }> & {
   path: LiveMapDocumentPath;
   /** Authored attachment name, consumed by server-side registration review. */
   attachment: string;
@@ -206,7 +206,8 @@ export type DocumentCompositionStyle = Readonly<{
   css: DocumentCssRecord;
   subjects: readonly Readonly<{ name: string; path: readonly number[] }>[];
 }>;
-export type ReadMaintainedValue = (reference: AuthoredReference) => OrderedProjectedValue | undefined;
+export type ReadMaintainedValue = ((reference: AuthoredReference) => OrderedProjectedValue | undefined)
+  & Readonly<{ hasLibrary?: (name: string) => boolean }>;
 type DirectMaintainedText = MaintainedTextOperand;
 type PartResult = Readonly<{ declaration: PartExecutionDeclaration; path: AuthoredReference["path"] }>;
 export type PartExecutionInput = Readonly<{ kind: "captured"; value: OrderedProjectedValue | undefined }
@@ -225,14 +226,20 @@ export type PartExecutionSite = Readonly<{
   declaration: PartExecutionDeclaration;
   text: readonly Readonly<{ path: LiveMapDocumentPath; result: PartResult; literals?: readonly string[] }>[];
 }>;
-type MaintainedPartValue = ((read: ReadMaintainedValue) => OrderedProjectedValue | undefined)
+type PartEventSite = { attachment: string; authoredPart: string; fields: readonly string[]; path?: LiveMapDocumentPath };
+export type ReadPartEvent = (site: PartEventSite, path: AuthoredReference["path"]) => OrderedProjectedValue | undefined;
+type MaintainedPartValue = ((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => OrderedProjectedValue | undefined)
   & Readonly<{ direct?: DirectMaintainedText; partResult?: PartResult }>;
-type RenderMaintainedText = ((read: ReadMaintainedValue) => string)
-  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult; resultLiterals?: readonly string[]; fragments?: readonly MaintainedTextFragment[] }>;
+type LexicalTextSlot = Readonly<{ fragment: number; reference: string; span: readonly [start: number, end: number] }>;
+type RenderMaintainedText = ((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => string)
+  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult; resultLiterals?: readonly string[];
+    fragments?: readonly MaintainedTextFragment[]; eventSites?: readonly PartEventSite[]; lexicalText?: readonly LexicalTextSlot[] }>;
 export type DocumentTextRecipe = Readonly<{
   path: LiveMapDocumentPath;
   owner: LiveMapDocumentPath;
   render: RenderMaintainedText;
+  eventSources?: readonly Readonly<{ site: PartEventSite; path: LiveMapDocumentPath }>[];
+  region?: LiveMapDocumentPath;
 }>;
 type ReadPartSource = (collection: string, member: string) => DocumentCompositionSource;
 // Only the structural owner may inspect covered text during its full expansion.
@@ -296,6 +303,8 @@ type PartEnvironment = {
   readonly readMaintained?: ReadMaintainedValue;
   readonly textRecipes: WeakMap<HsonNode, DocumentTextRecipe["render"]>;
   readonly attributeRecipes: WeakMap<HsonNode, Map<string, RenderMaintainedText>>;
+  eventSites?: WeakMap<HsonNode, Map<string, PartEventSite>>;
+  eventReceivers?: Map<string, Array<Readonly<{ node: HsonNode; site: PartEventSite }>>>;
   readonly argumentReads: WeakMap<HsonNode, Map<string, MaintainedPartValue>>;
   executions?: PartExecutionDeclaration[];
   readonly region: RegionDemand;
@@ -317,6 +326,7 @@ type Occurrence = Readonly<{
   region?: RegionDemand;
   scopes: readonly ConfigurationScope[];
   style?: { css: DocumentCssRecord; demanded: ReadonlyMap<HsonNode, string>; subjects: Map<string, readonly number[]>; absent: Set<string> };
+  events?: PartEvents;
 }>;
 type Selection = Readonly<{ collection: string; member: string }>;
 type RootCustomization = Readonly<{ attrs: readonly (readonly [string, string])[]; text?: string }>;
@@ -625,7 +635,7 @@ export function expand_document_composition(
       style = { css, demanded, subjects: new Map(), absent: new Set() };
       styles.push(style);
     }
-    return { evidence, localNames, landmarks, shellNames, ...(collection === undefined ? {} : { collection }), scopes: [], ...(style === undefined ? {} : { style }) };
+    return { evidence, localNames, landmarks, shellNames, events: source.events, ...(collection === undefined ? {} : { collection }), scopes: [], ...(style === undefined ? {} : { style }) };
   };
   const bind = (occurrence: Occurrence, name: string, kind: "element" | "part", coordinate: readonly number[]): void => {
     const path = validate_document_path(coordinate);
@@ -747,7 +757,7 @@ export function expand_document_composition(
     if (++nodes > limits.maxNodes) throw new Error("Document composition node limit exceeded.");
     if (item.$_tag.toLowerCase() === AUTHORED_EVENT_TAG) throw new TypeError("hson:event is reserved for Part event declarations.");
     const attached = Object.keys(item.$_attrs ?? {}).filter(name => event_attachment_position(item, name) !== undefined)
-      .map(attribute => ({ attribute, declaration: part_event_attachment(item, attribute, environment?.events) }));
+      .map(attribute => ({ attribute, declaration: part_event_attachment(item, attribute, environment?.events ?? frame.occurrence.events) }));
     if (Object.keys(item.$_attrs ?? {}).some(is_part_iterator_attribute)) throw new TypeError("Part iteration is only allowed within a governed Part definition.");
     if (Object.hasOwn(item.$_attrs ?? {}, PART_DECLARATION)) throw new TypeError("hson:part is only allowed on a governed Part definition root.");
     if (Object.hasOwn(item.$_attrs ?? {}, PART_OPTIONAL)) throw new TypeError("part:optional is only allowed within a governed Part definition.");
@@ -1115,7 +1125,10 @@ export function expand_document_composition(
       const input = prepared.eventArgs ?? prepared.data;
       if (input !== undefined) charge(JSON.stringify(input));
       if (outcomes.length > 0) charge(JSON.stringify(encode_event_outcomes(outcomes)));
-      interactions.push({ kind, key, listener, path: scopedPath(outputPath), attachment: attribute.slice("event:".length), ...(environment?.selected === undefined ? {} : {authoredPart: environment.selected}), ...prepared, outcomes });
+      const attachment = attribute.slice("event:".length);
+      const site = environment?.eventSites?.get(item)?.get(attachment);
+      if (site !== undefined) site.path = scopedPath(outputPath);
+      interactions.push({ kind: kind === "informational" ? "browser" : kind, key, listener, path: scopedPath(outputPath), attachment, ...(environment?.selected === undefined ? {} : {authoredPart: environment.selected}), ...prepared, outcomes });
     }
     frame.output.push(copy);
     const localNames = frame.occurrence.localNames.get(item) ?? [];
@@ -1161,6 +1174,11 @@ export function expand_document_composition(
     [occurrence.root, ...occurrence.bindings.map(binding => binding.path)]), ...finalStyles.flatMap(style => style.subjects.map(subject => subject.path))]) {
     demands.set(JSON.stringify(path), path);
   }
+  for (const recipe of textRecipes) for (const site of recipe.render.eventSites ?? []) {
+    if (site.path === undefined) throw new TypeError("A maintained Part Event source has no realized attachment.");
+    const path = finalize(site.path);
+    demands.set(JSON.stringify(path), path);
+  }
   const maintainedRegions = regions.filter(({ demand }) => {
     if (!demand.changedStructure && !demand.changedAttributes) return false;
     for (let parent = demand.parent; parent !== undefined; parent = parent.parent) {
@@ -1188,9 +1206,17 @@ export function expand_document_composition(
       visitorPresentation: Object.freeze([...textRecipes.filter(({render}) => render.partResult === undefined), ...attributeRecipes]
         .map(({path, render, ...placement}) => Object.freeze({...placement, path: finalize(path), render}))),
     }),
-    textRecipes: Object.freeze(textRecipes
-      .filter(recipe => !maintainedRegions.some(region => document_path_is_prefix(region.path, recipe.path)))
-      .map(recipe => Object.freeze({ ...recipe, path: finalize(recipe.path), owner: finalize(recipe.owner) }))),
+    textRecipes: Object.freeze(textRecipes.flatMap(recipe => {
+      const region = maintainedRegions.find(region => document_path_is_prefix(region.path, recipe.path));
+      if (region !== undefined && recipe.render.eventSites === undefined) return [];
+      return [Object.freeze({ ...recipe, path: finalize(recipe.path), owner: finalize(recipe.owner),
+        ...(region === undefined ? {} : { region: finalize(region.path) }),
+        ...(recipe.render.eventSites === undefined ? {} : { eventSources: recipe.render.eventSites.map(site => {
+          if (site.path === undefined) throw new TypeError("A maintained Part Event source has no realized attachment.");
+          return { site, path: finalize(site.path) };
+        }) }),
+      })];
+    })),
     regions: Object.freeze(maintainedRegions.map(({ path, render }) => {
       /* browser-maintained:start */
       const base = finalize(path);
@@ -1535,7 +1561,9 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
   };
   const observeMaintained = (reference: MaintainedChoice, node: HsonNode): void => {
     observeOptional(node);
-    if (choose_maintained_value(reference, required_maintained_reader(environment.readMaintained)) !== undefined) present.add(node);
+    const read = required_maintained_reader(environment.readMaintained);
+    if (choose_maintained_value(reference, operand => operand.member === undefined && environment.events?.has(operand.library)
+      ? undefined : read(operand)) !== undefined) present.add(node);
   };
   transform_part_parameter_strings(copy, (value, node, _owner, attribute) => {
     const authored = attribute === undefined ? undefined : maintained_argument(node.$_attrs ?? {}, attribute, value);
@@ -1562,6 +1590,18 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     },
     event(node, attribute) {
       const event = part_event_attachment(node, attribute, source.events);
+      const attachment = attribute.slice("event:".length);
+      if (event.args.length > 0) {
+        const sites = environment.eventSites ??= new WeakMap();
+        let atNode = sites.get(node);
+        if (atNode === undefined) sites.set(node, atNode = new Map());
+        const site = { attachment, authoredPart: environment.selected, fields: event.args.map(arg => arg.name) };
+        atNode.set(attachment, site);
+        const receivers = environment.eventReceivers ??= new Map();
+        const list = receivers.get(attachment) ?? [];
+        if (list.length === 0) receivers.set(attachment, list);
+        list.push({ node, site });
+      }
       const observeArgument = (argument: typeof event.args[number], outcome = false): void => {
         if (argument.operand.kind === "native") return;
         for (const site of event_argument_references(argument)) {
@@ -1640,6 +1680,37 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     const found = matches(value, node, attribute);
     if (found.length === 0) return value;
     const whole = found.length === 1 && found[0]!.start === 0 && found[0]!.end === value.length;
+    const used = new Set<PartEventSite>();
+    const occurrenceSource = (reference: AuthoredReference): PartEventSite | undefined => {
+      if (reference.member !== undefined) return undefined;
+      const providers = environment.eventReceivers?.get(reference.library);
+      if (providers === undefined) {
+        if (environment.events?.has(reference.library)) {
+          throw new TypeError(`Part Event ${reference.library} has no attached outgoing information.`);
+        }
+        return;
+      }
+      const ancestors = new Set<HsonNode>();
+      for (let current: HsonNode | undefined = owner; current !== undefined; current = parents.get(current)) ancestors.add(current);
+      const scoped = (node: HsonNode): HsonNode | undefined => {
+        for (let current: HsonNode | undefined = node; current !== undefined; current = parents.get(current)) {
+          if (environment.iterations?.has(current)) return current;
+        }
+      };
+      const direct = providers.find(provider => provider.node === owner);
+      const compatible = providers.filter(provider => !absent.has(provider.node));
+      const enclosing = compatible.filter(provider => ancestors.has(provider.node));
+      const local = enclosing.length > 0 ? enclosing : compatible.filter(provider => scoped(provider.node) === scoped(owner));
+      const site = direct?.site ?? (local.length === 1 ? local[0]!.site : undefined);
+      if (site === undefined) throw new TypeError(`Maintained Part Event ${reference.library} has no unambiguous attachment in this occurrence.`);
+      if (reference.path.length > 0 && !site.fields.includes(String(reference.path[0]))) {
+        throw new TypeError(`Part Event ${reference.library} has no outgoing field ${String(reference.path[0])}.`);
+      }
+      if (environment.readMaintained?.hasLibrary?.(reference.library)) {
+        throw new TypeError(`Ambiguous maintained source ${reference.library} is both a Part Event and a Library.`);
+      }
+      return site;
+    };
     const selected = found.map(reference => {
       if ("namespace" in reference) {
         const binding = resolve_part_reference(reference, part_environment_at(environment, node), whole && optional.has(owner));
@@ -1647,8 +1718,20 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
           text: is_part_data_qualifier(binding.kind) || (reference.namespace === "local" || is_part_scalar_qualifier(binding.kind))
             && node.$_tag.toLowerCase() !== "hson-part" };
       }
-      const read: MaintainedPartValue = Object.assign((source: ReadMaintainedValue) => {
-        const value = choose_maintained_value(reference, source);
+      const sites = new Map([reference, ...(reference.alternatives ?? []).filter(
+        (choice): choice is AuthoredReference => !("value" in choice))].flatMap(candidate => {
+          const target = occurrenceSource(candidate);
+          return target === undefined ? [] : [[candidate, target] as const];
+      }));
+      for (const site of sites.values()) used.add(site);
+      if (sites.size > 0 && (attribute !== undefined || node.$_tag !== STR_TAG || optional.has(owner))) {
+        throw new TypeError("Occurrence-local Event information requires a maintained text receiver.");
+      }
+      const read: MaintainedPartValue = Object.assign((source: ReadMaintainedValue, occurrence?: ReadPartEvent) => {
+        const value = choose_maintained_value(reference, candidate => {
+          const site = sites.get(candidate);
+          return site === undefined ? source(candidate) : occurrence?.(site, candidate.path);
+        });
         if (value === undefined && !(whole && optional.has(owner))) {
           throw new TypeError(`Required maintained Part path is missing in ${environment.context}.`);
         }
@@ -1664,10 +1747,10 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       if (!parameter_scalar(candidate)) throw new TypeError(`Part interpolation requires a primitive value in ${environment.context}.`);
       return candidate;
     };
-    const render = (source?: ReadMaintainedValue): string => {
+    const render = (source?: ReadMaintainedValue, occurrence?: ReadPartEvent): string => {
       let at = 0, result = "";
       for (const use of selected) {
-        const replacement = part_scalar_text(scalar(source === undefined || use.read === undefined ? use.value : use.read(source)));
+        const replacement = part_scalar_text(scalar(source === undefined || use.read === undefined ? use.value : use.read(source, occurrence)));
         bounded(result.length + use.reference.start - at + replacement.length);
         result += value.slice(at, use.reference.start) + replacement;
         at = use.reference.end;
@@ -1678,14 +1761,24 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     if (selected.some(use => use.read !== undefined)) {
       const fragments: MaintainedTextFragment[] = [];
       if (selected.every(use => use.read === undefined || use.read.direct !== undefined)) {
-        let at = 0;
+        let at = 0, offset = 0;
+        const lexicalText: LexicalTextSlot[] = [];
         for (const use of selected) {
-          fragments.push(value.slice(at, use.reference.start),
-            use.read?.direct ?? part_scalar_text(scalar(use.value)));
+          const literal = value.slice(at, use.reference.start);
+          const fragment = use.read?.direct ?? part_scalar_text(scalar(use.value));
+          if (used.size !== 0) {
+            const start = offset + literal.length;
+            offset = start + (typeof fragment === "string" ? fragment : part_scalar_text(scalar(use.value))).length;
+            if (use.read === undefined && "namespace" in use.reference) {
+              lexicalText.push({fragment: fragments.length + 1, reference: use.reference.reference, span: [start, offset]});
+            }
+          }
+          fragments.push(literal, fragment);
           at = use.reference.end;
         }
         fragments.push(value.slice(at));
-        Object.assign(render, {fragments: Object.freeze(fragments)});
+        Object.assign(render, {fragments: Object.freeze(fragments),
+          ...(lexicalText.length ? {lexicalText: Object.freeze(lexicalText)} : {})});
       }
       if (node.$_tag === STR_TAG) {
         const direct = whole ? selected[0]!.read?.direct : undefined;
@@ -1714,7 +1807,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
           literals.push(value.slice(end));
           resultLiterals = Object.freeze(literals);
         }
-        environment.textRecipes.set(node, Object.assign(render, direct === undefined ? {} : {direct},
+        environment.textRecipes.set(node, Object.assign(render, used.size === 0 ? {} : {eventSites: [...used]}, direct === undefined ? {} : {direct},
           partResult === undefined ? {} : {partResult}, resultLiterals === undefined ? {} : {resultLiterals}));
       }
       else if (attribute !== undefined && node.$_tag.toLowerCase() !== "hson-part") {

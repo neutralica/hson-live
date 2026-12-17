@@ -8,8 +8,8 @@ import { decode_portable_document_stylesheet, encode_portable_document_styleshee
   render_portable_document_stylesheet_carriers, type PortableDocumentStylesheet, type PortableDocumentStylesheetRecord } from "../../internal/css/portable-document-stylesheet.js";
 import { compiled_hson_schema_of } from "../../internal/hson-schema/compiled-handle.js";
 import { validate_hson_schema_graph } from "../../internal/schema-hson-validation/validate-canonical-hson.js";
-import type { PortableDocumentQuads } from "../../types/livemap.types.js";
-import type { DocumentCompositionStyle } from "./livemap.document.composition.js";
+import type { LiveMapDocumentPath, PortableDocumentQuads } from "../../types/livemap.types.js";
+import type { DocumentCompositionStyle, DocumentTextRecipe } from "./livemap.document.composition.js";
 import { build_livemap_document_identity_overlay, type LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import { resolve_document_path, validate_document_path } from "./livemap.document.path.js";
 import { assert_document_css_subjects, decode_document_quads, own_document_quads } from "./livemap.document.quad.js";
@@ -27,6 +27,7 @@ export type FlatDocumentCompanions = Readonly<{
 export type QualifiedDocument = Readonly<{
   graph: Readonly<{ root: HsonNode; mode: "document"; documentOverlay: LiveMapDocumentIdentityOverlay }>;
   schema: QualifiedHsonSchema | undefined;
+  eventReceivers: readonly LiveMapDocumentPath[];
   companions:
     | Readonly<{ kind: "flat"; flat: FlatDocumentCompanions }>
     | Readonly<{ kind: "authored-scoped"; flat: FlatDocumentCompanions; scopes: DocumentScopedQuadRecord; styles: readonly DocumentCompositionStyle[] }>
@@ -44,6 +45,7 @@ type DocumentMaterialInput = Readonly<{
   scopes?: DocumentScopedQuadRecord;
   compositionScopes?: DocumentScopedQuadRecord;
   compositionStyles?: readonly DocumentCompositionStyle[];
+  compositionText?: readonly DocumentTextRecipe[];
   css?: unknown;
 }>;
 
@@ -106,6 +108,13 @@ export function qualify_document_material(input: DocumentMaterialInput, operatio
       companions = { kind: "authored-scoped", flat, scopes: scoped, styles };
     }
   }
+  const eventReceivers = (input.compositionText ?? []).flatMap(recipe => (recipe.eventSources ?? []).map(({ path }) => {
+    const coordinate = validate_document_path(path);
+    if (companions.kind === "flat" || !is_ordinary_element_node(resolve_document_path(graph.root, "document", coordinate))) {
+      throw new Error("Maintained Event receivers require exact scoped Document correspondence.");
+    }
+    return coordinate;
+  }));
   const material = Object.freeze({}) as QualifiedDocumentMaterial;
   // Association validation must see source sharing before a fresh owner
   // splits occurrences. Splitting cannot qualify an ambiguous subject.
@@ -118,7 +127,7 @@ export function qualify_document_material(input: DocumentMaterialInput, operatio
   // A captured ROOT has the same exact roles in source and retained form.
   // Do not transfer that evidence through normalization or occurrence splitting.
   if (installed.root === root) record_complete_livemap_document(root);
-  pending.set(material, { graph: installed, schema, companions });
+  pending.set(material, { graph: installed, schema, eventReceivers, companions });
   return material;
 }
 

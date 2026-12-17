@@ -2,14 +2,14 @@ import { readFile } from "node:fs/promises";
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
 
 export const pick = Hson.part`<button hson:part str:label=%{label}
-  event:select={ <hson:event on:click :label:str=^{label} :x:num=^{click.clientX} {local:SELECT}
-    pend :label:str=^{label} :phase:str=^{settlement.status} {local:OBSERVE}
-    ok :label:str=^{args.label} :phase:str=^{settlement.status} :result:str=^{result} {local:OBSERVE}
-    fail :label:str=^{label} :phase:str=^{settlement.status} {local:OBSERVE}
+  event:select={ <hson:event on:click str:argument_label=^{label} num:argument_x=^{click.clientX} {local:SELECT(^{argument_label} ^{argument_x})}
+    pend {local:OBSERVE(^{label} ^{settlement.status})}
+    ok {local:OBSERVE(^{args.0} ^{settlement.status} ^{result})}
+    fail {local:OBSERVE(^{label} ^{settlement.status})}
     > }
-  event:capture={<hson:event on:click :x:num=^{click.clientX} {local:CAPTURE}>}
-  event:first={<hson:event on:click {local:PING}>}
-  event:second={<hson:event on:click {local:PING}>}
+  event:capture={<hson:event on:click num:argument_x=^{click.clientX} {local:CAPTURE(^{argument_x})}>}
+  event:first={<hson:event on:click {local:PING()}>}
+  event:second={<hson:event on:click {local:PING()}>}
   "^{label}"
 />`;
 export const panel = {document: Hson.document`<section hson:part
@@ -24,19 +24,19 @@ export const panel = {document: Hson.document`<section hson:part
   <span id="progress" "?{progress}"/>
 />`};
 export const preview = Hson.part`<aside hson:part
-  <button id="preview" event:preview={<hson:event on:click {local:PREVIEW}>} "Preview"/>
+  <button id="preview" event:preview={<hson:event on:click {local:PREVIEW()}>} "Preview"/>
   <div id="document-input" <p "seed"/>/>
   <div id="document-result" <p "Document waiting"/>/>
   <button id="predicate" event:condition={<hson:event on:click
-    num:x=^{click.clientX} when={^{x} IS 7} :x:num=^{x} {local:CONDITION}
+    num:x=^{click.clientX} when={^{x} IS 7} num:argument_x=^{x} {local:CONDITION(^{argument_x})}
   >} "Condition"/>
   <output id="condition-result" "?{answers «condition»}"/>
   <button id="packet" event:packet={<hson:event on:click
-    :packet:obj={<title "Reviewed packet" empty null count -0>} {local:PACKET}
+    obj:argument_packet={<title "Reviewed packet" empty null count -0>} {local:PACKET(^{argument_packet})}
   >} "Packet"/>
   <output id="packet-result" "?{answers «packet»}"/>
-  <span event:window={<hson:event on:key:down window :key:str=^{key.key} {local:WINDOW_KEY}>}
-    event:viewport={<hson:event on:viewport:resize viewport :width:num=^{viewport.currentTarget.width} {local:VIEWPORT}>}/>
+  <span event:window={<hson:event on:key:down window str:argument_key=^{key.key} {local:WINDOW_KEY(^{argument_key})}>}
+    event:viewport={<hson:event on:viewport:resize viewport num:argument_width=^{viewport.currentTarget.width} {local:VIEWPORT(^{argument_width})}>}/>
   <output id="standalone-result" "?{answers «standalone»}"/>
   <output id="window-result" "?{answers «windowKey»}"/>
   <output id="viewport-result" "?{answers «viewport»}"/>
@@ -47,7 +47,7 @@ const restore = await readFile(new URL("./saved-fixture-cut.json", import.meta.u
   .then(text => JSON.parse(text), error => { if (error.code !== "ENOENT") throw error; });
 export const locus = hsonLiveMap.locus.create({
   page: {document: page, access: "shared", events: {
-    standalone: Hson.event`<hson:event on:key:up :key:str=^{key.key} {local:STANDALONE}>`,
+    standalone: Hson.event`<hson:event on:key:up str:argument_key=^{key.key} {local:STANDALONE(^{argument_key})}>`,
   }},
   ui: {parts: {panel, pick, preview}},
   answers: {json: initial},

@@ -1,3 +1,4 @@
+import { qualifyExecutableSignature, type ExecutableSignature } from "../executable-signature.js";
 import { read_part_data_construction } from "../data-construction-source.js";
 import { action_args_keys_valid, action_args_schema_is_data } from "../action-args.js";
 import { ANY_DATA, compiled_hson_schema_of } from "../../api/schema/hson-schema.js";
@@ -68,6 +69,7 @@ export type ActionDeclarationSource = Readonly<{
   name: string;
   location: PartSourceLocation;
   required?: boolean;
+  signature?: ExecutableSignature;
   requiredLocation?: PartSourceLocation;
   schema?: Readonly<{ value: CompiledHsonSchema; location: PartSourceLocation }>;
 }>;
@@ -515,6 +517,25 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const record = directRecord(input);
     return record && library_source_fields(record, typescript);
   };
+  const actionSignature = (input: ts.Expression | undefined): ExecutableSignature | undefined => {
+    if (input === undefined) return;
+    const unknown = Symbol();
+    function literal(expression: ts.Expression, depth: number): unknown {
+      if (depth > 32) return unknown;
+      if (typescript.isStringLiteralLike(expression)) return expression.text;
+      if (typescript.isNumericLiteral(expression)) return Number(expression.text);
+      if (expression.kind === typescript.SyntaxKind.TrueKeyword) return true;
+      if (expression.kind === typescript.SyntaxKind.FalseKeyword) return false;
+      if (expression.kind === typescript.SyntaxKind.NullKeyword) return null;
+      if (typescript.isArrayLiteralExpression(expression)) return expression.elements.map(element => literal(element, depth + 1));
+      const fields = directFields(expression);
+      if (fields === undefined) return unknown;
+      return Object.fromEntries([...fields].map(([key, value]) => [key, literal(value, depth + 1)]));
+    }
+    const signature = literal(sources.unwrap(input), 0) as ExecutableSignature;
+    try { qualifyExecutableSignature(signature); return signature; }
+    catch { return undefined; }
+  };
   const actionContract = (input: ts.Expression | undefined) => {
     const args = directFields(input);
     if (!args || !action_args_keys_valid([...args.keys()], "args")) return {};
@@ -532,8 +553,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     if (inline !== undefined || input === undefined) return inline;
     let named = false;
     const source = sources.declarationSource(input, undefined, undefined, 0, annotation => {
-      if (named || !typescript.isTypeReferenceNode(annotation) || !typescript.isIdentifier(annotation.typeName)) return false;
-      named = is_official_hson_package_binding(annotation.typeName, "LiveHostActionDefinition", checker, true, typescript, sources.eligible);
+      if (named || !typescript.isTypeReferenceNode(annotation)) return false;
+      const { typeName } = annotation;
+      if (!typescript.isIdentifier(typeName)) return false;
+      named = (["LiveHostActionDefinition", "LiveHostGovernedActionDefinition"] as const).some(name =>
+        is_official_hson_package_binding(typeName, name, checker, true, typescript, sources.eligible));
       return named;
     });
     return named ? directRecord(source) : undefined;
@@ -550,12 +574,15 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       const record = hostActionRecord(value);
       if (record === undefined) continue;
       const fields = library_source_field_candidates(record, typescript, { methods: true });
-      if (!fields.complete || fields.fields.some(field => !["target", "handler", "args", "authorize"].includes(field.name ?? ""))) continue;
+      if (!fields.complete || fields.fields.some(field => !["target", "handler", "args", "authorize", "authority", "signature"].includes(field.name ?? ""))) continue;
       const target = fields.fields.find(field => field.name === "target")?.value;
-      if (target === undefined || !typescript.isStringLiteralLike(target) || target.text !== "locus") continue;
+      if (target === undefined || !typescript.isStringLiteralLike(target) || target.text !== "host" && target.text !== "local") continue;
+      const authority = fields.fields.find(field => field.name === "authority")?.value;
+      if (target.text === "host" && (authority === undefined || !typescript.isStringLiteralLike(authority) || authority.text !== "locus")) continue;
       const entry = fields.fields.find(field => field.name === "handler");
       if (entry === undefined || !checker.getTypeAtLocation(entry.value ?? entry.declaration).getCallSignatures().length) continue;
-      actionDeclarations.push({ owner, domain: "host", name, location: location(declaration.name ?? declaration),
+      actionDeclarations.push({ owner, domain: target.text === "local" ? "local" : "host", name, location: location(declaration.name ?? declaration),
+        signature: actionSignature(fields.fields.find(field => field.name === "signature")?.value),
         ...actionContract(fields.fields.find(field => field.name === "args")?.value) });
     }
   };
@@ -640,15 +667,14 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       noteEventLiteral(literal);
       let admittedTag = false;
       try {
-        let body = producer.parse(informational || producer.tagged);
+        const body = producer.parse(true);
         admittedTag = producer.tagged;
-        if (!informational && body.kind === "informational") body = producer.parse(false);
         if (body.kind === "informational") {
           informationalEventLiterals.add(literal);
-          const fail = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, "Document Event declaration");
-          authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {}, body.family, body.bindings, body.steps);
-          // The receiver qualifies this declaration. There is no Action contract to inspect.
-          return "opaque";
+          if (informational) {
+            const fail = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, "Document Event declaration");
+            authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {}, body.family, body.bindings, body.steps);
+          }
         }
         // Source facts index reference objects by occurrence within this table.
         const occurrence = (argument: AuthoredEventArgument): AuthoredEventArgument => {
@@ -662,8 +688,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           } } };
           return argument;
         };
-        const event: PartEvent = { ...body, args: body.args.map(occurrence), bindings: body.bindings.map(occurrence),
-          outcomes: body.outcomes.map(outcome => ({ ...outcome, args: outcome.args.map(occurrence) })) };
+        const args = body.args.map(occurrence), bindings = body.bindings.map(occurrence);
+        const event: PartEvent = body.kind === "informational" ? { ...body, args, bindings }
+          : { ...body, args, bindings, outcomes: body.outcomes.map(outcome => ({ ...outcome, args: outcome.args.map(occurrence) })) };
         parsed.set(node, event);
         for (const argument of [...event.bindings, ...event.args, ...event.outcomes.flatMap(outcome => outcome.args)]) {
           if (argument.operand.kind === "native") continue;
@@ -787,7 +814,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const tags: string[] = [];
     let scanned = true, hasEventAttachments = false;
     try {
-      (completePart === undefined ? tokenize_authored_document_library : tokenize_authored_part)(text, {
+      tokenize_authored_part(text, {
         recordToken(token, evidence) {
           if (token.kind === "OPEN") tags.push(token.tag.toLowerCase());
           if (token.kind === "CLOSE") tags.pop();
@@ -1237,14 +1264,17 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const node = sources.declarationSource(input);
     const producer = node === undefined ? undefined : event_producer(typescript, sources, node);
     if (producer === undefined) return;
-    try {
-      if (producer.parse(true).kind !== "informational") return;
-    } catch {
+    let body;
+    try { body = producer.parse(true); }
+    catch {
       // This check concerns receiver admission. Tagged syntax has its own diagnostic.
       return;
     }
-    try { producer.parse(false); }
-    catch (cause) {
+    if (body.kind !== "informational") return;
+    try {
+      const fail = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, "LiveTree.listen.event");
+      authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {}, body.family, body.bindings, body.steps);
+    } catch (cause) {
       const issue = event_declaration_issue(producer.literal, producer.map, cause);
       eventIssues.push({ ...issue, code: issue.code ?? "HSON_EVENT_DECLARATION_INVALID", attachment: location(input) });
     }
@@ -1321,7 +1351,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               for (const literal of direct.literals) { noteEventLiteral(literal, "document"); associate(literal, owner, { location: location(directEvents) }); }
               eventIssues.push(...direct.issues.map(issue => ({ ...issue, code: issue.code ?? "HSON_EVENT_DECLARATION_INVALID" })));
               for (const source of direct.declarations.values()) {
-                for (const argument of source.event.args) {
+                for (const argument of [...source.event.bindings, ...source.event.args]) {
                   if (argument.operand.kind === "native") continue;
                   for (const site of event_argument_references(argument)) {
                     const unknownLocal = site.reference.namespace === "local" && missing_native_event_binding(site.reference) === undefined;
@@ -1562,6 +1592,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       || !checker.getTypeAtLocation(call.arguments[1]!).getCallSignatures().length) continue;
     const options = directFields(call.arguments[2]);
     actionDeclarations.push({ owner, domain: "local", name: name.text, location: location(call.arguments[0]!),
+      signature: actionSignature(options?.get("signature")),
       ...actionContract(options && action_args_keys_valid([...options.keys()], "options") ? options.get("args") : undefined) });
   }
   const facts: PartSourceFacts = { batches, documents: observedDocuments, writes, actionDeclarations, eventOwners, partEventLiterals,

@@ -38,7 +38,7 @@ export function is_event_attachment_attribute(name: string): boolean {
   return name.toLowerCase().startsWith("event:");
 }
 
-type AttachmentPosition = Readonly<{ index: number; line: number; column: number }>;
+type AttachmentPosition = Readonly<{ index: number; line: number; column: number; inlineEvent?: string }>;
 const attachments = new WeakMap<object, ReadonlyMap<string, AttachmentPosition>>();
 
 /** Scanner evidence belongs to privately owned source, outside canonical graph storage. */

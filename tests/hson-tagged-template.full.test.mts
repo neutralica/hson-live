@@ -172,7 +172,7 @@ const frozenTemplate = (cooked: unknown[], raw: unknown[]) =>
 const templateError = { code: "HSON_TAGGED_TEMPLATE_REQUIRED", stage: "template-admission" };
 
 check("all authoring tags require frozen arrays with own string segments at every index", () => {
-  const source = "<hson:event on:click {local:GO}>";
+  const source = "<hson:event on:click {local:GO()}>";
   const inherited = () => Object.setPrototypeOf(Array(1), [source]);
   const accessor = () => Object.defineProperty(Array(1), 0, { get() { assert.fail("read segment getter"); } });
   const revoked = Proxy.revocable([], {});
@@ -200,7 +200,7 @@ check("all authoring tags require frozen arrays with own string segments at ever
 });
 
 check("template admission ignores caller-supplied array methods", () => {
-  const source = "<hson:event on:click {local:GO}>";
+  const source = "<hson:event on:click {local:GO()}>";
   for (const every of [null, () => assert.fail("called shadowed every"), () => true]) {
     const override = (segments: unknown[]) => Object.assign(segments, { every });
     const complete = frozenTemplate(override([source]), override([source]));
@@ -230,30 +230,30 @@ check("interpolated templates require complete segments on both sides of each su
 });
 
 check("Event templates use JavaScript's normalized raw source and reject undefined cooked escapes", () => {
-  const event = "<hson:event on:click {local:GO}>";
+  const event = "<hson:event on:click {local:GO()}>";
   const source = "// \\u0041\r\n" + event;
   assert.equal(runInNewContext("tag`" + source + "`", { tag: Hson.event }), "// \\u0041\n" + event);
   assert.throws(() => Hson.event`// \xZZ
-<hson:event on:click {local:GO}>`, templateError);
+<hson:event on:click {local:GO()}>`, templateError);
 });
 
 check("Hson.event returns primitive authored source and preserves comments and raw escapes", () => {
   const source = Hson.event`// Event example
 <hson:event on:click once :title:str="C:\\new\u0020file" // inline comment
-  :settings:data={<ready true>} {local:RUN}>`;
+  :settings:data={<ready true>} {local:RUN()}>`;
   assert.equal(typeof source, "string");
   assert.equal(source, String.raw`// Event example
 <hson:event on:click once :title:str="C:\\new\u0020file" // inline comment
-  :settings:data={<ready true>} {local:RUN}>`);
+  :settings:data={<ready true>} {local:RUN()}>`);
   assert.deepEqual(parse_authored_event(source).args[0]?.operand, { kind: "literal", value: "C:\\new file" });
 });
 
 check("Hson.event admits native lookups, FormData operations and unresolved Part references", () => {
   const input = Hson.event`<hson:event on:input :checked:data=^{input.target.checked}
-  :row:data=^{row} :title:str=%{title} {host:SAVE}>`;
+  :row:data=^{row} :title:str=%{title} {host:SAVE()}>`;
   assert.deepEqual(parse_authored_event(input).args.map(argument => argument.operand.kind), ["native", "reference", "reference"]);
   const form = Hson.event`<hson:event on:formdata :email:str=^{formdata:get("email")}
-  :tags:arr=^{formdata:getAll("tag")} :upload:bool=^{formdata:has("upload")} {local:SAVE}>`;
+  :tags:arr=^{formdata:getAll("tag")} :upload:bool=^{formdata:has("upload")} {local:SAVE()}>`;
   assert.deepEqual(parse_authored_event(form).args.map(({ operand }) => operand.kind === "native" && operand.lookup), [
     ["formdata", "formData", "get", "email", "entry-or-null"],
     ["formdata", "formData", "getAll", "tag", "entries"],
@@ -266,25 +266,25 @@ check("Hson.event rejects incorrect roots and preserves the Event parser's body 
   assert.throws(() => Hson.event`<hson:schema:data>`, { operation: "HsonDeclarative", code: "HSON_DECLARATIVE_DOMAIN_MISMATCH" });
   assert.throws(() => Hson.event`<hson:query>`, { operation: "HsonDeclarative", code: "HSON_DECLARATIVE_DOMAIN_MISMATCH" });
   for (const [run, message] of [
-    [() => Hson.event`<hson:event on:click>`, /requires captured Data/],
-    [() => Hson.event`<hson:event {local:RUN}>`, /requires an Event selector/],
-    [() => Hson.event`<hson:event on:click on:input {local:RUN}>`, /exactly one on: selector/],
-    [() => Hson.event`<hson:event on:click {local:RUN} {host:RUN}>`, /Event outcome member/],
-    [() => Hson.event`<hson:event on:click local:RUN>`, /Bare Event Action destinations are obsolete.*Move \{local:RUN\}/],
-    [() => Hson.event`<hson:event on:unknown {local:RUN}>`, /Unsupported Event selector/],
+    [() => Hson.event`<hson:event on:click>`, /requires outgoing information/],
+    [() => Hson.event`<hson:event {local:RUN()}>`, /requires a selector/],
+    [() => Hson.event`<hson:event on:click on:input {local:RUN()}>`, /exactly one on: selector/],
+    [() => Hson.event`<hson:event on:click {local:RUN()} {host:RUN()}>`, /one primary executable application/],
+    [() => Hson.event`<hson:event on:click local:RUN>`, /explicit.*Event application/],
+    [() => Hson.event`<hson:event on:unknown {local:RUN()}>`, /Unsupported Event selector/],
     [() => Hson.event`<hson:event on:click {local:}>`, /governed Action identifier/],
-    [() => Hson.event`<hson:event on:click once once {local:RUN}>`, /Duplicate authored event header/],
-    [() => Hson.event`<hson:event on:click document window {local:RUN}>`, /mutually exclusive/],
-    [() => Hson.event`<hson:event on:click {local:RUN}`, /Expected > to close/],
-    [() => Hson.event`<hson:event on:click {local:RUN} <>>`, /outcome bodies are unsupported/],
-    [() => Hson.event`<hson:event on:click {local:RUN}/>`, /closes with >/],
-    [() => Hson.event`<hson:event on:click {local:RUN} <ok true> >`, /outcome bodies are unsupported/],
-    [() => Hson.event`<hson:event on:click {local:RUN}> <hson:event on:click {local:RUN}>`, /exactly one authored event declaration/],
-    [() => Hson.event`<hson:event on:click :title:doc="bad" {local:RUN}>`, /Invalid Event argument/],
-    [() => Hson.event`<hson:event on:click :x:str="a" :x:num="1" {local:RUN}>`, /Duplicate Event argument/],
-    [() => Hson.event`<hson:event on:click :items:arr={true} {local:RUN}>`, /Expected an? arr value/],
-    [() => Hson.event`<hson:event on:input :value:data=^{input.target.unknown} {local:RUN}>`, /Unsupported input Event lookup/],
-    [() => Hson.event`<hson:event on:formdata :value:str=^{formdata:has("x")} {local:RUN}>`, /whole :bool or :data/],
+    [() => Hson.event`<hson:event on:click once once {local:RUN()}>`, /Duplicate authored event header/],
+    [() => Hson.event`<hson:event on:click document window {local:RUN()}>`, /mutually exclusive/],
+    [() => Hson.event`<hson:event on:click {local:RUN()}`, /Expected > to close/],
+    [() => Hson.event`<hson:event on:click {local:RUN()} <>>`, /outcome bodies are unsupported/],
+    [() => Hson.event`<hson:event on:click {local:RUN()}/>`, /closes with >/],
+    [() => Hson.event`<hson:event on:click {local:RUN()} <ok true> >`, /outcome bodies are unsupported/],
+    [() => Hson.event`<hson:event on:click {local:RUN()}> <hson:event on:click {local:RUN()}>`, /exactly one authored event declaration/],
+    [() => Hson.event`<hson:event on:click :title:doc="bad" {local:RUN()}>`, /Invalid Event argument/],
+    [() => Hson.event`<hson:event on:click :x:str="a" :x:num="1" {local:RUN()}>`, /Duplicate Event argument/],
+    [() => Hson.event`<hson:event on:click arr:argument_items={true} {local:RUN(<'items' ^{argument_items}>)}>`, /Expected an? arr value/],
+    [() => Hson.event`<hson:event on:input data:argument_value=^{input.target.unknown} {local:RUN(<'value' ^{argument_value}>)}>`, /Unsupported input Event lookup/],
+    [() => Hson.event`<hson:event on:formdata str:argument_value=^{formdata:has("x")} {local:RUN(<'value' ^{argument_value}>)}>`, /whole :bool or :data/],
   ] as const) {
     const error = captureTransformError(run);
     assert.match(error.message, message);
@@ -294,8 +294,8 @@ check("Hson.event rejects incorrect roots and preserves the Event parser's body 
 
 check("Hson.event rejects template slots and invalid direct calls", () => {
   const raw = (strings: TemplateStringsArray, ..._values: unknown[]) => strings;
-  const valid = raw`<hson:event on:click {local:RUN}>`;
-  const withSlot = raw`<hson:event on:click :title:str="${"example"}" {local:RUN}>`;
+  const valid = raw`<hson:event on:click {local:RUN()}>`;
+  const withSlot = raw`<hson:event on:click :title:str="${"example"}" {local:RUN()}>`;
   for (const args of [[], [valid.raw[0]], [[valid.raw[0]]], [withSlot], [withSlot, "example"], [valid, undefined]]) {
     assert.throws(() => Reflect.apply(Hson.event, Hson, args), { code: "HSON_TAGGED_TEMPLATE_REQUIRED" });
   }
@@ -315,7 +315,7 @@ check("adjacent invalid trivia retains the Event scanner's code and source posit
 });
 
 check("Hson.event preserves CRLF in raw segments and reports original UTF-16 positions", () => {
-  const source = '// 😀 leading comment\r\n  <hson:event on:click\r\n\:tvalue:num="1" {local:RUN}\r\n>';
+  const source = "// 😀 leading comment\r\n  <hson:event on:click\r\nnum:argument_tvalue=\"1\" {local:RUN(<'tvalue' ^{argument_tvalue}>)}\r\n>";
   const rawTemplate = (text: string): TemplateStringsArray => Object.freeze(Object.assign([text], { raw: Object.freeze([text]) }));
   assert.equal(Hson.event(rawTemplate(source)), source);
   const invalid = source.replace('"1"', '"Q"');
@@ -323,7 +323,7 @@ check("Hson.event preserves CRLF in raw segments and reports original UTF-16 pos
   const ordinaryError = captureTransformError(() => parse_authored_event(invalid));
   assert.equal(error.code, ordinaryError.code);
   assert.deepEqual(error.source, ordinaryError.source);
-  assert.deepEqual(error.source, { index: invalid.indexOf('"Q"'), line: 3, column: 13 });
+  assert.deepEqual(error.source, { index: invalid.indexOf('"Q"'), line: 3, column: 21 });
 });
 
 check("declaration recognition leaves existing Data and Document authoring behavior intact", () => {

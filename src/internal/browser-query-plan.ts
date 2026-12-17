@@ -1,3 +1,4 @@
+import { authored_event_attachment } from "./authored-event-occurrence.js";
 import { admit_data_input, hson_data_value } from "../api/data/hson-data.js";
 import { emit_ordered_json, parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { check_data_construction } from "./data-construction.js";
@@ -19,10 +20,10 @@ export type BrowserQueryOperand = string
 
 export type BrowserQueryPredicate = "member" | "index" | Readonly<{operand: BrowserQueryOperand}>;
 export type BrowserQueryRequirement = Readonly<{operand: BrowserQueryOperand; qualifier: DeclarativeDataQualifier}>;
-export type BrowserQueryTextFragment = string | Readonly<{source: BrowserQueryOperand; qualifier?: "str" | "num" | "bool"}>;
+export type BrowserQueryTextFragment = string | null | Readonly<{source: BrowserQueryOperand; qualifier?: "str" | "num" | "bool"}>;
 export type BrowserQueryPlan = Readonly<{
   inputs: readonly BrowserQueryInput[];
-  events: readonly Readonly<{id: string; proof: string}>[];
+  events: readonly Readonly<{id?: string; proof: string; subject?: readonly number[]; row?: number}>[];
   sites: readonly Readonly<{
     library: string; key: string; name: string; operands: readonly BrowserQueryOperand[];
     signature?: ExecutableSignature; fallback?: string; fallbackInput?: number;
@@ -67,7 +68,7 @@ export function visitBrowserQuerySources(operand: BrowserQueryOperand, visit: (s
 export function browserInformationInputs(plan: BrowserQueryPlan): ReadonlySet<number> {
   const inputs = new Set<number>();
   for (const output of plan.outputs) for (const fragment of output.fragments) {
-    if (typeof fragment === "string") continue;
+    if (fragment === null || typeof fragment === "string") continue;
     visitBrowserQuerySources(fragment.source, ([kind, index]) => {
       if (kind === "input") inputs.add(index);
       if (kind === "answer") {
@@ -104,10 +105,20 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
     Object.freeze(input);
   }
   const eventIds = new Set<string>();
+  const iterator = plan.events[0]?.subject !== undefined;
+  check(!iterator || plan.events.length === plan.outputs.length && !plan.inputs.length && !plan.sites.length);
   for (const event of plan.events) {
-    check(exact(event, ["id", "proof"]) && event.id.startsWith("document-event/")
-      && qualified(event.id.slice("document-event/".length)) && hash(event.proof) && !eventIds.has(event.id));
-    eventIds.add(event.id);
+    const recipe = event.subject !== undefined;
+    const key = recipe ? JSON.stringify([event.subject, event.proof]) : event.id;
+    check(recipe === iterator && exact(event, recipe ? ["proof", "subject", "row"] : ["id", "proof"])
+      && (recipe ? Array.isArray(event.subject) && event.subject.length > 0 && event.subject.length <= 64
+        && event.subject.every(count) && event.row !== undefined && count(event.row)
+        && event.row < event.subject.length && event.subject[event.row] === 0
+      : typeof event.id === "string" && (event.id.startsWith("document-event/") && qualified(event.id.slice("document-event/".length))
+        || authored_event_attachment(event.id) !== undefined))
+      && hash(event.proof) && key !== undefined && !eventIds.has(key));
+    if (event.subject !== undefined) Object.freeze(event.subject);
+    eventIds.add(key!);
     Object.freeze(event);
   }
   let remaining = 4096;
@@ -189,9 +200,13 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
     check(exact(output, ["path", "fragments", "proof"])
       && Array.isArray(output.path) && output.path.length > 0 && output.path.length <= 64 && output.path.every(count)
       && !paths.has(key) && hash(output.proof)
-      && Array.isArray(output.fragments) && output.fragments.length > 0 && output.fragments.some(fragment => typeof fragment !== "string"));
+      && Array.isArray(output.fragments) && output.fragments.length > 0 && output.fragments.some(fragment => fragment !== null && typeof fragment !== "string"));
     for (const fragment of output.fragments) {
       check(--remaining >= 0);
+      if (fragment === null) {
+        check(iterator);
+        continue;
+      }
       if (typeof fragment === "string") {
         check(fragment.length <= 65536);
         continue;

@@ -53,7 +53,7 @@ export class HsonEditorCompletionCache {
         if (oldest !== undefined) this.documents.delete(oldest);
       }
     }
-    const site = [...cached.discovery.interpolated, ...cached.discovery.sources, ...cached.discovery.incompleteEvents, ...cached.discovery.incompleteSchemas, ...cached.discovery.incompleteQueries, ...cached.discovery.incompleteParts]
+    const site = [...cached.discovery.interpolated, ...cached.discovery.sources, ...cached.discovery.incompleteEvents, ...cached.discovery.incompleteSchemas, ...cached.discovery.incompleteQueries, ...cached.discovery.incompleteContainers]
       .filter(source => offset >= source.bodyRange.start && offset <= source.bodyRange.end)
       .sort((a, b) => a.bodyRange.end - a.bodyRange.start - (b.bodyRange.end - b.bodyRange.start))[0];
     if (site === undefined || site.authoringKind === "event" || site.authoringKind === "document" || site.authoringKind === "part") {
@@ -79,7 +79,7 @@ export class HsonEditorCompletionCache {
             certainty: "possible", sortText: String(index).padStart(4, "0") } };
       });
     }
-    if (site.authoringKind === "part" && !("substitutionRanges" in site)) {
+    if ((site.authoringKind === "part" || site.authoringKind === "document") && !("substitutionRanges" in site)) {
       const literal = raw_hson_template_literal(text, site.bodyRange);
       const cursor = literal.boundaries.indexOf(offset);
       const event = inline_part_event_regions(literal.raw).find(({start, end}) => cursor >= start && cursor <= end);

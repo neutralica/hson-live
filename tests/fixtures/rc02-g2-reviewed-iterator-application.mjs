@@ -7,17 +7,17 @@ const locus = hsonLiveMap.locus.create({
   parts: { parts: {
     slots: {
       document: '<main hson:part data:rows=?{source «rows»} <article for:item:slot=^{rows} <button event:open "Slot ^{slot}"/> <span "^{item.label}"/>/>/>',
-      events: { open: '<hson:event on:click :slot:num=^{slot} debounce="750" once {host:OPEN}>' },
+      events: { open: "<hson:event on:click num:argument_slot=^{slot} debounce=\"750\" once {host:OPEN(<'slot' ^{argument_slot}>)}>" },
     },
     items: {
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Open"/> <span "^{item.label}"/>/>/>',
-      events: { open: '<hson:event on:click :itemId:str=^{item.id} {host:OPEN}>' },
+      events: { open: "<hson:event on:click str:argument_itemId=^{item.id} {host:OPEN(<'itemId' ^{argument_itemId}>)}>" },
     },
     mixed: {
       document: '<main hson:part data:rows=?{source «rows»} <article for:item:slot=^{rows} <button event:bySlot event:byItem "Open"/> <span "^{item.label}"/>/>/>',
       events: {
-        bySlot: '<hson:event on:click :slot:num=^{slot} once {host:OPEN}>',
-        byItem: '<hson:event on:click :itemId:str=^{item.id} debounce="750" {host:OPEN}>',
+        bySlot: "<hson:event on:click num:argument_slot=^{slot} once {host:OPEN(<'slot' ^{argument_slot}>)}>",
+        byItem: "<hson:event on:click str:argument_itemId=^{item.id} debounce=\"750\" {host:OPEN(<'itemId' ^{argument_itemId}>)}>",
       },
     },
     shell: {
@@ -31,8 +31,8 @@ const locus = hsonLiveMap.locus.create({
       document: '<section id="fixed" hson:part <button id="pin" event:pin "Pin"/> <button id="use" event:use "Use"/>/>',
       css: {color: "maroon"},
       events: {
-        pin: '<hson:event on="Pin" once {host:PIN}>',
-        use: '<hson:event on:click :slot:num="0" debounce="750" {host:OPEN}>',
+        pin: "<hson:event on=\"Pin\" once {host:PIN()}>",
+        use: "<hson:event on:click num:argument_slot=\"0\" debounce=\"750\" {host:OPEN(<'slot' ^{argument_slot}>)}>",
       },
     },
     detail: {

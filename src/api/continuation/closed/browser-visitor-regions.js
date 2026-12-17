@@ -1,3 +1,4 @@
+import { action_event_arguments } from "../../../internal/action-args.js";
 import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
 import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
@@ -269,7 +270,8 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
 
   function invoke(binding, value, handlers, current, report) {
     try {
-      const data = value === undefined ? undefined : hson_data_value(value);
+      const qualified = action_event_arguments(value, binding.template.signature);
+      const data = qualified === undefined ? undefined : hson_data_value(qualified);
       const args = binding.template.signature.parameters.map(parameter => {
         const field = ordered_projected_value_at(data, [parameter.name]);
         if (field === undefined && parameter.optional) return undefined;

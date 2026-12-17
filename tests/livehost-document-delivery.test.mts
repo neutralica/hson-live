@@ -25,11 +25,11 @@ await test("ordinary Event projection preserves each host registration and omits
   let interactions = true;
   const locus = hsonLiveMap.locus.create({
     home: { document: '<main <hson-part at="pieces/control"/>/>', access: "shared",
-      events: { keep: "<hson:event on:click {host:PAGE_HOST}>", omit: "<hson:event on:click {local:PAGE_LOCAL}>" } },
-    hidden: { document: "<aside/>", access: "shared", events: { hidden: "<hson:event on:click {local:HIDDEN_LOCAL}>" } },
+      events: { keep: "<hson:event on:click {host:PAGE_HOST()}>", omit: "<hson:event on:click {local:PAGE_LOCAL()}>" } },
+    hidden: { document: "<aside/>", access: "shared", events: { hidden: "<hson:event on:click {local:HIDDEN_LOCAL()}>" } },
     pieces: { parts: { control: { document: "<button hson:part event:localClick event:hostClick/>",
-      events: { localClick: "<hson:event on:click preventDefault stopImmediateProp {local:PART_LOCAL}>",
-        hostClick: "<hson:event on:click {host:PART_HOST}>" } } } },
+      events: { localClick: "<hson:event on:click preventDefault stopImmediateProp {local:PART_LOCAL()}>",
+        hostClick: "<hson:event on:click {host:PART_HOST()}>" } } } },
   }, { authorizeProjection: () => ({ libraries: ["home", "hidden"], systemFeatures: interactions ? ["interactions"] : [] }) });
   function keys(session: LocusSession) {
     const encoded = session.now().libs.system?.interactions;
@@ -60,7 +60,7 @@ await test("ordinary Event projection preserves each host registration and omits
     const explicit = await locus.session.create(requested);
     assert.deepEqual(keys(explicit), ["PAGE_HOST", "PAGE_LOCAL", "PART_HOST", "PART_LOCAL"]);
     assert.throws(() => hsonLiveMap.create({ invalid: { document: "<button/>",
-      events: { ambiguous: "<hson:event on:click {local:FIRST} {host:SECOND}>" } } }), /Event outcome member/);
+      events: { ambiguous: "<hson:event on:click {local:FIRST()} {host:SECOND()}>" } } }), /Event outcome member/);
   } finally { locus.dispose(); }
 });
 

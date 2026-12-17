@@ -1,3 +1,4 @@
+import type { DataValueInput } from "../src/core/data-value.types.ts";
 import { deferred } from "./helpers/deferred.mts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -100,6 +101,30 @@ await test("Application Action destinations reject the retired target and incons
       { name: "invalid", actions: { run: definition } },
     ]), /Invalid Application Action definition "run"/);
   }
+});
+
+await test("host Actions qualify explicit positional packets, including absence, zero and false", async () => {
+  const expected = { zero: 0, flag: false, shape: { items: [0, false] } };
+  const app = hsonLiveHost.create({
+    name: "positional",
+    actions: {
+      TRACK: {
+        target: "host",
+        signature: { parameters: [
+          { name: "zero", type: "num" }, { name: "label", type: "str", optional: true },
+          { name: "flag", type: "bool" }, { name: "shape", type: { object: [{ name: "items", type: { array: "data" } }] } },
+        ], result: "data", successive: false },
+        handler(_context, args) { return (args as HsonDataValue).materialize(); },
+      },
+    },
+  });
+  try {
+    const invoke = (slots: DataValueInput) => app.actions.invoke("TRACK", Hson.data.from(slots));
+    assert.deepEqual(await invoke([[0], [], [false], [{ items: [0, false] }]]), expected);
+    await assert.rejects(invoke([[false], [], [false], [{ items: [0, false] }]]), /Invalid Action argument zero/);
+    await assert.rejects(invoke([[0], [], [false]]), /Missing Action argument shape/);
+    await assert.rejects(invoke([[0], [], [false], [{ items: [] }], [0]]), /Extra Action argument/);
+  } finally { await app.dispose(); }
 });
 
 await test("Application initialization captures modular host-only Actions and drains their real promises", async () => {

@@ -1,3 +1,8 @@
+import { browserLocalPlan } from "../src/internal/browser-local-plan.js";
+import type { EventPlacements } from "../src/api/locus/closed/closed-publication.types.js";
+import { compileBrowserQueries, reviewIteratorQuery } from "../src/api/locus/closed/compile-browser-queries.js";
+import { provisionBrowserLocal } from "../src/api/continuation/closed/browser-local.js";
+import { digest as closedDigest, position as closedBinding } from "../src/api/livemap/closed/interchange.js";
 import assert from "node:assert/strict";
 import type { JsonValue } from "../src/core/types.ts";
 import { openCanonical } from "../src/api/livemap/closed/canonical-receiver.js";
@@ -263,7 +268,7 @@ test("a resource-bearing object row renews only its changed capture after rename
     source: { json: { rows: { a: row, b: row } } },
     parts: { parts: { view: {
       document: '<main hson:part data:rows=?{source «rows»} <article per:key:item=^{rows} <button event:item event:key/>/>/>',
-      events: { item: '<hson:event on:click once {local:TAKE}>', key: '<hson:event on:click :key:str=^{key} {local:TAKE}>' },
+      events: { item: "<hson:event on:click once {local:TAKE()}>", key: "<hson:event on:click str:argument_key=^{key} {local:TAKE(<'key' ^{argument_key}>)}>" },
       css: { color: "navy" },
     } } },
     page: { document: '<hson-part @:view at=parts/view/>' },
@@ -298,7 +303,7 @@ test("page and interactions without source see no row registration change on a p
     source: { json: { rows: [row, row, row] } },
     parts: { parts: { view: {
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:take/> <span "^{item.label}"/>/>/>',
-      events: { take: '<hson:event on:click once {host:TAKE}>' },
+      events: { take: "<hson:event on:click once {host:TAKE()}>" },
     } } },
     page: { document: '<hson-part at=parts/view/>' },
   });
@@ -350,9 +355,9 @@ async function filtered_capture_placement(placement: "direct" | "nested" | "opti
     ? '<aside part:optional "?{source «omitted»}"/> ' + nested
     : '<hson-part @:body at=^{kind} :rows:data=^{rows}/>';
   const events = {
-    take: '<hson:event on:click once {host:TAKE} ok :secret:str=^{item.hidden} {local:REACT}>',
-    shown: '<hson:event on:click :shown:str=^{item.shown} debounce="40" {host:SHOW}>',
-    hidden: '<hson:event on:click :secret:str=^{item.hidden} {local:HIDDEN}>',
+    take: "<hson:event on:click once {host:TAKE()} ok {local:REACT(<'secret' ^{item.hidden}>)}>",
+    shown: "<hson:event on:click str:argument_shown=^{item.shown} debounce=\"40\" {host:SHOW(<'shown' ^{argument_shown}>)}>",
+    hidden: "<hson:event on:click str:argument_secret=^{item.hidden} {local:HIDDEN(<'secret' ^{argument_secret}>)}>",
   };
   const map = hsonLiveMap.create({
     source: { json: { rows: [member("PRIVATE_A"), member("PRIVATE_B"), member("PRIVATE_C")], noise: 0, footer: "static", kind: "rows" } },
@@ -501,7 +506,7 @@ test("an optional site substitution retires its binding independently of filtere
           <hson-part at=parts/optional :present:data=^{b}/>
         />` },
         optional: { document: '<button hson:part part:optional data:present=%{present} event:show "Equal"/>',
-          events: { show: '<hson:event on:click :value:str=^{present.capture?} {host:SHOW}>' } },
+          events: { show: "<hson:event on:click str:argument_value=^{present.capture?} {host:SHOW(<'value' ^{argument_value?}>)}>" } },
       } },
       page: { document: '<hson-part at=parts/view/>' },
     });
@@ -539,7 +544,7 @@ test("hosted placement of a visible edit is independent of the shape of filtered
           <i for:row=^{rows}/>
         />` },
         body: { document: '<div hson:part data:secret=%{secret} str:shown=%{shown} <p title=^{shown}/> <button event:local "Act"/>/>',
-          events: { local: '<hson:event on:click :secret:data=^{secret} {local:PRIVATE}>' } },
+          events: { local: "<hson:event on:click data:argument_secret=^{secret} {local:PRIVATE(<'secret' ^{argument_secret}>)}>" } },
       } },
       page: { document: '<section <hson-part @:view at=parts/view/>/>' },
     });
@@ -585,7 +590,7 @@ test("hosted text and progress are independent of filtered writes with fixed Doc
           target: {
             document: `<p hson:part ${example.optional ? "data:arg=%{arg?}" : "data:arg=%{arg} title=^{arg.label}"}
               ${example.event ? "event:check" : ""} "?{source «shown»}"/>`,
-            ...(example.event ? { events: { check: `<hson:event on:click :check:data=${example.optional ? "^{arg?}" : "^{arg}"} once {host:CHECK}>` } } : {}),
+            ...(example.event ? { events: { check: `<hson:event on:click once {host:CHECK(<'check' ${example.optional ? "^{arg?}" : "^{arg}"}>)}>` } } : {}),
           },
         } },
         page: { document: '<hson-part @:view at=parts/view/>' },
@@ -666,7 +671,7 @@ test("a moved maintained owner carries its registration across a filtered captur
       source: { json: { hidden: "PRIVATE_BEFORE", rows: [0] } },
       parts: { parts: { view: {
         document: '<main hson:part str:hidden=?{source «hidden»} data:rows=?{source «rows»} <input @:draft/> <button for:row=^{rows} event:local "Act"/>/>',
-        events: { local: '<hson:event on:click :hidden:str=^{hidden} {local:PRIVATE}>' },
+        events: { local: "<hson:event on:click str:argument_hidden=^{hidden} {local:PRIVATE(<'hidden' ^{argument_hidden}>)}>" },
       } } },
       page: { document: '<section <hson-part @:view at=parts/view/> <p "Sibling"/>/>' },
     });
@@ -696,7 +701,7 @@ test("an opaque Query origin does not retire an editable row across unrelated wr
       <pick for::i=^{sets} where={i IS ix}>>` } },
     parts: { parts: { view: {
       document: '<main hson:part data:rows=?{query/chosen «rows»} <button for:item=^{rows} event:click "^{item.text}"/> <p "?{source «display»}"/>/>',
-      events: { click: '<hson:event on:click once {host:VISIT}>' },
+      events: { click: "<hson:event on:click once {host:VISIT()}>" },
     } } },
     page: { document: '<hson-part @:view at=parts/view/>' },
   });
@@ -721,7 +726,7 @@ test("an unrelated edit does not infer retirement through a Document operand", (
           <hson-part @:panel at=parts/panel :fragment:doc="<em/>"/>
           <i for:item=^{rows} "^{item.text}"/>
           <button event:click "Act"/>
-        />`, events: { click: '<hson:event on:click once {host:VISIT}>' } },
+        />`, events: { click: "<hson:event on:click once {host:VISIT()}>" } },
         panel: { document: '<section hson:part doc:fragment=%{fragment} <hson-part ^{fragment}/> />' },
       } },
       page: { document: '<hson-part @:view at=parts/view/>' },
@@ -749,7 +754,7 @@ test("nested scalar ordinals follow their continuing parent through an outer mov
       document: `<main hson:part data:rows=?{source «rows»}
         <div for:row=^{rows} <button for:child=^{row.children} event:click "Same"/>/>
       />`,
-      events: { click: '<hson:event on:click once {host:VISIT}>' },
+      events: { click: "<hson:event on:click once {host:VISIT()}>" },
     } } },
     page: { document: '<hson-part at=parts/view/>' },
   });
@@ -933,8 +938,8 @@ test("reviewed managed slots and source items retain their distinct ownership an
       source: { json: { rows: [{ id: "PRIVATE_A", label: "Same" }, { id: "PRIVATE_B", label: "Same" }], noise: 0 } },
       parts: { parts: { view: {
         document: '<main hson:part data:rows=?{source «rows»} <article for:item:ordinal=^{rows} <button event:open/> <span "^{item.label}"/>/>/>',
-        events: { open: scenario === "slot" ? '<hson:event on:click :slot:num=^{ordinal} {host:OPEN}>'
-          : '<hson:event on:click :itemId:str=^{item.id} {host:OPEN}>' },
+        events: { open: scenario === "slot" ? "<hson:event on:click num:argument_slot=^{ordinal} {host:OPEN(<'slot' ^{argument_slot}>)}>"
+          : "<hson:event on:click str:argument_itemId=^{item.id} {host:OPEN(<'itemId' ^{argument_itemId}>)}>" },
       } } },
       page: { document: '<hson-part at=parts/view/>' },
     });
@@ -1066,7 +1071,7 @@ test("reviewed item registrations reject missing lineage even when rendering and
     unrelated: { json: {} },
     parts: { parts: { view: {
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Same"/>/>/>',
-      events: { open: '<hson:event on:click :value:str="common" debounce="100" once {host:OPEN}>' },
+      events: { open: "<hson:event on:click str:argument_value=\"common\" debounce=\"100\" once {host:OPEN(<'value' ^{argument_value}>)}>" },
     } } },
     page: { document: '<hson-part at=parts/view/>' },
   });
@@ -1116,9 +1121,9 @@ test("mixed reviewed Events reassociate by slot while the native row follows its
             ${separate ? '<button event:item "Item"/>' : ""} <span "^{item.label}"/>/>
         />`,
         events: {
-          slot: '<hson:event on:click :slot:num=^{slot} once {host:SLOT}>',
-          item: '<hson:event on:click :key:str=^{item.key} debounce="250" {host:ITEM}>',
-          deferred: '<hson:event on="Deferred" :slot:num=^{slot} debounce="250" {host:DEFERRED}>',
+          slot: "<hson:event on:click num:argument_slot=^{slot} once {host:SLOT(<'slot' ^{argument_slot}>)}>",
+          item: "<hson:event on:click str:argument_key=^{item.key} debounce=\"250\" {host:ITEM(<'key' ^{argument_key}>)}>",
+          deferred: "<hson:event on=\"Deferred\" num:argument_slot=^{slot} debounce=\"250\" {host:DEFERRED(<'slot' ^{argument_slot}>)}>",
         },
       }}},
       page: {document: '<hson-part at=parts/view/>'},
@@ -1204,7 +1209,7 @@ test("mixed reviewed Events reassociate by slot while the native row follows its
       original[0]!.dispatchEvent(new Event("click"));
       original[0]!.dispatchEvent(new Event("Deferred"));
       if (separate) original[1]!.dispatchEvent(new Event("click"));
-      assert.deepEqual(calls, [["SLOT", {slot: 0}]]);
+      assert.deepEqual(calls, [["SLOT", [[{slot: 0}]]]]);
 
       advance(stage => stage.data.must("source").at(["rows"]).asArray().array.move(0, 1));
       const moved = descriptors();
@@ -1214,13 +1219,13 @@ test("mixed reviewed Events reassociate by slot while the native row follows its
       assert.deepEqual(ids(moved, "ITEM"), ids(before, "ITEM").toReversed());
       assert.deepEqual(buttons(), [...original.slice(stride), ...original.slice(0, stride)]);
       await delay(320);
-      assert.deepEqual(calls, [["SLOT", {slot: 0}], ["ITEM", {key: "PRIVATE_CHANGED"}]],
+      assert.deepEqual(calls, [["SLOT", [[{slot: 0}]]], ["ITEM", [[{key: "PRIVATE_CHANGED"}]]]],
         "only the continuing item keeps its pending native work");
 
       original[stride]!.dispatchEvent(new Event("click"));
       original[stride]!.dispatchEvent(new Event("click"));
       await delay(320);
-      assert.deepEqual(calls.slice(2), separate ? [["SLOT", {slot: 0}]] : [["SLOT", {slot: 0}], ["ITEM", {key: "PRIVATE_B"}]]);
+      assert.deepEqual(calls.slice(2), separate ? [["SLOT", [[{slot: 0}]]]] : [["SLOT", [[{slot: 0}]]], ["ITEM", [[{key: "PRIVATE_B"}]]]]);
 
       const beforeEqual = hidden.map!.rev;
       advance(stage => stage.data.must("source").at(["rows", 0]).replace({label: "Same", key: "PRIVATE_B"}));
@@ -1400,8 +1405,8 @@ test("a source-hidden mixed iterator has the same visible effect with or without
       parts: {parts: {view: {
         document: '<main hson:part data:rows=?{source «rows»} <button for:item:slot=^{rows} event:slot event:item "^{item.label}"/>/>',
         events: {
-          slot: '<hson:event on:click :slot:num=^{slot} {host:SLOT}>',
-          item: '<hson:event on:click :id:str=^{item.id} {host:ITEM}>',
+          slot: "<hson:event on:click num:argument_slot=^{slot} {host:SLOT(<'slot' ^{argument_slot}>)}>",
+          item: "<hson:event on:click str:argument_id=^{item.id} {host:ITEM(<'id' ^{argument_id}>)}>",
         },
       }}},
       page: {document: '<hson-part at=parts/view/>'},
@@ -1431,4 +1436,160 @@ test("a source-hidden mixed iterator has the same visible effect with or without
     transfers.push(result.commit.operations);
   }
   assert.deepEqual(transfers[0], transfers[1]);
+});
+
+test("reviewed Event cut rejects displaced, obsolete and invalid placements", async () => {
+  const map = hsonLiveMap.create({
+    source: {json: {rows: [row,row]}},
+    parts: {parts: {view: {
+      document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:sample "?{sample «n» OR 0}"/> <span "other"/>/>/>',
+      events: {sample: '<hson:event on:click num:n=^{click.detail} :n:num=^{n}>'},
+    }}},
+    page: {document: '<section <hson-part at=parts/view/>/>'},
+  });
+  const aggregate = authority(map);
+  const compiled = compileBrowserQueries(aggregate, "page")!;
+  const query = reviewIteratorQuery(aggregate, "page", compiled, []);
+  assert.notEqual(query, compiled);
+  const plan = browserLocalPlan({abi: 2, receiver: "b".repeat(64), application: "c".repeat(64),
+    route: "/", document: "page", maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []], query, definitions: []});
+  const requested = {libraries: ["page"], systemFeatures: ["interactions" as const]};
+  const policy = make_locus_hosted_projection_policy(aggregate.hostedRegistry(), aggregate.hostedPosition().authority,
+    [{name:"page",ownership:"shared"}, {name:"parts",ownership:"private"}, {name:"source",ownership:"private"}],
+    requested, ({eventContinuity}) => ({...requested, eventContinuity: eventContinuity?.document === "page"}));
+  const grant = await normalize_locus_effective_projection(policy, requested, undefined, {
+    document: "page", documentBinding: {}, deliveryScope: {}, applicationIdentity: {},
+    localExecution: {plan: "a".repeat(64), offer: {document:"page", route:"/", names: [], inputs: []},
+      eventContinuity: true, informationLibraries: []},
+  });
+  const ordinary = {document:"page", eventActions:undefined, onLocalActionOmitted:undefined, onEventOmitted:undefined};
+  const cut = () => publishClosedCut(aggregate,grant,ordinary,projected_registry_digest(grant),"reviewed",0,undefined,"compact",plan);
+  const local = provisionBrowserLocal(plan, {}, undefined, undefined, undefined, "a".repeat(64), undefined, undefined);
+  const initial = cut();
+  assert.doesNotMatch(initial.cut, /WITHHELD|source/);
+  assert.equal(query.events.length, 1, "the shared plan has one authored recipe for both occurrences");
+  assert.equal(query.events[0]?.id, undefined, "the recipe carries no runtime registration");
+  const first = initial.grant.eventPlacements!;
+  assert.equal(first.length, 2);
+  const receiver = openCanonical(initial.cut, initial.grant, initial.opening, undefined, undefined, {browserLocal: local.qualify});
+  const page = aggregate.libraryBindings().find(binding => binding.name === "page")!.identity;
+  const beforeSystem = aggregate.systemRoot(aggregate.interactionSystem()), before = aggregate.root(page);
+  const {hosted} = publish_test_stage(map,w=>w.data.must("source").at(["rows"]).asArray().array.move(0,1),true);
+  const steps = hosted.operations.flatMap(({library,operation}) => library === "page" && "op" in operation && operation.op === "move-content"
+    ? [{operation,before,after:aggregate.root(page)}] : []);
+  assert.equal(steps.length, 1);
+  const live = publishClosedTransition({aggregate,effective:grant,ordinary,browserLocal:plan,
+    registryDigest:projected_registry_digest(grant),id:initial.opening.id,sequence:initial.opening.sequence,
+    prior:initial,commit:hosted,beforeSystem,afterSystem:aggregate.systemRoot(aggregate.interactionSystem()),graphSteps:new Map([[page,steps]])});
+  const receipt = receiver.prepare(live.frame).install();
+  const continuing: EventPlacements = receipt.successor.eventPlacements;
+  assert.deepEqual(continuing.map(([, id]) => id), first.map(([, id]) => id));
+  assert.deepEqual(continuing.map(([, , subject]) => subject), [first[1]![2],first[0]![2]]);
+  assert.throws(() => receiver.prepare(live.frame), /predecessor/);
+  receiver.withdraw();
+
+  const moved = cut();
+  const next = moved.grant.eventPlacements!;
+  assert.equal(next.length, 2);
+  const admit = (eventPlacements: unknown, rebind: boolean) => {
+    const envelope = {...moved.grant, eventPlacements};
+    const frame = JSON.parse(moved.cut);
+    if (rebind) frame[1] = closedBinding(envelope,moved.opening);
+    return openCanonical(JSON.stringify(frame),envelope,moved.opening,undefined,undefined,{browserLocal: local.qualify});
+  };
+  assert.throws(() => admit(first, false), /cut position/);
+  assert.throws(() => admit(first, true), /invalid id or Action/);
+  const [recipe, id, subject, text] = next[0]!;
+  assert.throws(() => admit([[recipe,id,subject,next[1]![3]],next[1]], true), /placement|invalid id or Action/);
+  assert.throws(() => admit([[recipe,id,subject,[999]],next[1]], true), /Invalid canonical LiveMap document path/);
+  const otherLeaf = [...text];
+  otherLeaf[query.events[0]!.row! + 2] = 1;
+  assert.throws(() => admit([[recipe,id,subject,otherLeaf],next[1]], true), /invalid id or Action/);
+
+  publish_test_stage(map,w=>w.data.must("source").at(["rows",1]).replace(row),true);
+  const replaced = cut();
+  assert.equal(replaced.grant.eventPlacements?.length, 2);
+  assert.ok(replaced.grant.eventPlacements?.every(([, id]) => !next.some(pair => pair[1] === id)));
+  openCanonical(replaced.cut,replaced.grant,replaced.opening,undefined,undefined,{browserLocal: local.qualify}).withdraw();
+
+  publish_test_stage(map,w => {
+    w.doc.must("page").at([0]).asElement().attrs.set("title","mixed edit");
+    w.data.must("source").at(["rows",0]).replace(row);
+  },true);
+  const mixed = cut();
+  assert.equal(mixed.grant.eventPlacements?.length, 2);
+  assert.ok(mixed.grant.eventPlacements?.every(([, id]) => !replaced.grant.eventPlacements?.some(pair => pair[1] === id)));
+  openCanonical(mixed.cut,mixed.grant,mixed.opening,undefined,undefined,{browserLocal: local.qualify}).withdraw();
+});
+
+test("reviewed lexical slice changes publish as qualified placement-only progress", async () => {
+  const baseline = "A: 0 / X: 0 / B";
+  const map = hsonLiveMap.create({
+    source: {json: {rows: [{left: "A", right: "X: 0 / B"}, {left: "C", right: "D"}]}},
+    parts: {parts: {view: {
+      document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:sample "^{item.left}: ?{sample «n» OR 0} / ^{item.right}"/>/>/>',
+      events: {sample: '<hson:event on:click num:n=^{click.detail} :n:num=^{n}>'},
+    }}},
+    page: {document: '<section <hson-part at=parts/view/>/>'},
+  });
+  const aggregate = authority(map);
+  const query = reviewIteratorQuery(aggregate, "page", compileBrowserQueries(aggregate, "page")!, []);
+  assert.equal(query.events.length, 1, "heterogeneous rows use one authored recipe");
+  const plan = browserLocalPlan({abi: 2, receiver: "b".repeat(64), application: "c".repeat(64), route: "/", document: "page",
+    maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []], query, definitions: []});
+  const requested = {libraries: ["page"], systemFeatures: ["interactions" as const]};
+  const policy = make_locus_hosted_projection_policy(aggregate.hostedRegistry(), aggregate.hostedPosition().authority,
+    [{name: "page", ownership: "shared"}, {name: "parts", ownership: "private"}, {name: "source", ownership: "private"}],
+    requested, () => ({...requested, eventContinuity: true}));
+  const grant = await normalize_locus_effective_projection(policy, requested, undefined, {
+    document: "page", documentBinding: {}, deliveryScope: {}, applicationIdentity: {},
+    localExecution: {plan: "a".repeat(64), offer: {document: "page", route: "/", names: [], inputs: []},
+      eventContinuity: true, informationLibraries: []},
+  });
+  const ordinary = {document: "page", eventActions: undefined, onLocalActionOmitted: undefined, onEventOmitted: undefined};
+  const registryDigest = projected_registry_digest(grant);
+  const initial = publishClosedCut(aggregate, grant, ordinary, registryDigest, "reviewed-slices", 0, undefined, "compact", plan);
+  const local = provisionBrowserLocal(plan, {}, undefined, undefined, undefined, "a".repeat(64), undefined, undefined);
+  const options = {browserLocal: local.qualify};
+  const receiver = openCanonical(initial.cut, initial.grant, initial.opening, undefined, undefined, options);
+  const previous = receiver.read();
+  const placements = initial.grant.eventPlacements!;
+  const first = placements.findIndex(([, , , , spans]) => spans?.at(-1)?.[1] === baseline.length);
+  assert.notEqual(first, -1);
+  assert.deepEqual(placements[first]![4], [[0, 1], [7, 15]]);
+  const malformed = (rows: EventPlacements): EventPlacements => rows.map((placement, index) =>
+    index === first ? [placement[0], placement[1], placement[2], placement[3], [[0, 0], [0, 0]]] : placement);
+  const invalidGrant = {...initial.grant, eventPlacements: malformed(placements)};
+  const cutFrame = JSON.parse(initial.cut);
+  cutFrame[1] = closedBinding(invalidGrant, initial.opening);
+  assert.throws(() => openCanonical(JSON.stringify(cutFrame), invalidGrant, initial.opening, undefined, undefined, options),
+    /Unqualified hosted Event fallback text/);
+
+  const beforeSystem = aggregate.systemRoot(aggregate.interactionSystem());
+  const {hosted} = publish_test_stage(map, stage => {
+    stage.data.must("source").at(["rows", 0, "left"]).set("A: 0 / X");
+    stage.data.must("source").at(["rows", 0, "right"]).set("B");
+  }, true);
+  assert.deepEqual(hosted.operations.map(operation => operation.library), ["source", "source"]);
+  assert.equal(aggregate.systemRoot(aggregate.interactionSystem()), beforeSystem);
+  const live = publishClosedTransition({aggregate, effective: grant, ordinary, browserLocal: plan, registryDigest,
+    id: initial.opening.id, sequence: initial.opening.sequence, prior: initial, commit: hosted,
+    beforeSystem, afterSystem: beforeSystem, graphSteps: new Map()});
+  const [kind, body, , inputs, offered] = JSON.parse(live.frame);
+  assert.equal(kind, 3, "reuse the placement envelope");
+  assert.equal(body[0], 2, "the underlying revision has no Document operations or Event registration edits");
+  assert.deepEqual(offered[first][4], [[0, 8], [14, 15]]);
+  const frameWith = (rows: EventPlacements) =>
+    JSON.stringify([kind, body, closedDigest([previous.queryInputs, inputs, placements, rows]), inputs, rows]);
+  assert.throws(() => receiver.prepare(frameWith(malformed(offered))), /Unqualified hosted Event fallback text/);
+  assert.throws(() => receiver.prepare(frameWith(offered.slice(1))), /Unqualified hosted Event placement lifetime/);
+  assert.equal(receiver.read(), previous, "rejected successors do not install");
+
+  const receipt = receiver.prepare(live.frame).install();
+  assert.equal(receipt.progress, true);
+  assert.equal(receipt.successor.doc, previous.doc);
+  assert.equal(receipt.successor.events, previous.events);
+  assert.deepEqual(receipt.successor.eventPlacements, offered);
+  assert.throws(() => receiver.prepare(live.frame), /predecessor|placement successor/);
+  receiver.withdraw();
 });

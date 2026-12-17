@@ -1,3 +1,4 @@
+import { action_event_arguments } from "../../../internal/action-args.js";
 import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
 import { admit_data_input, hson_data_from_value, hson_data_value } from "../../data/hson-data.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
@@ -71,7 +72,11 @@ export function browserOccurrenceReturns(plan, handlers, owner) {
     invoke(site, record, data, currentNative) {
       const lane = lanes.get(site);
       if (lane?.token !== record.token || lane.id !== record.spec.id) return;
-      const value = data === undefined ? undefined : hson_data_value(data);
+      const supplied = site.signature.parameters.filter(parameter => parameter.name !== site.document?.input?.name);
+      let qualified;
+      try { qualified = action_event_arguments(data, { parameters: supplied }); }
+      catch (cause) { owner.report(cause); return; }
+      const value = qualified === undefined ? undefined : hson_data_value(qualified);
       const args = [];
       for (const parameter of site.signature.parameters) {
         const field = site.document?.input?.name === parameter.name ? lane.snapshot?.value

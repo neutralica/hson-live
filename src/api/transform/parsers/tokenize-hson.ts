@@ -303,7 +303,7 @@ export function tokenize_authored_document_library(hson: string, collector?: Hso
   return scanner.scan();
 }
 
-type EventActionToken = Readonly<{ raw: string; start: Position }>;
+type EventActionToken = Readonly<{ raw: string; start: Position; application?: ExecutableApplicationTokens }>;
 
 type EventOutcomeToken = Readonly<{
   name: AuthoredEventOutcomeName;
@@ -420,7 +420,7 @@ export function authored_event_operand_ends_at(source: string, end: number, quot
 }
 
 function obsolete_event_destination(raw: string): string {
-  return `Bare Event Action destinations are obsolete. Move {${raw}} after the Event headers.`;
+  return `Use an explicit {${raw}()} Event application.`;
 }
 
 function event_argument_header(raw: string) {
@@ -578,6 +578,7 @@ class HsonScanner {
     const outcomes: EventOutcomeToken[] = [];
     let outcome: Omit<EventOutcomeToken, "action"> & { args: EventArgumentToken[] } | undefined;
     const names = new Map<string, Position>(), localNames = new Map<string, Position>();
+    const outcomeNames = new Map<string, Position>();
     const completing = observer !== undefined;
     const headerTrivia = (): boolean => {
       const start = this.index;
@@ -596,32 +597,38 @@ class HsonScanner {
       if (!separated) invalid("Expected trivia between authored event header items.");
       if (action !== undefined && outcome === undefined) {
         const member = this.position();
-        const memberName = this.peek() === "'" ? this.scanQuotedName()
-          : is_hson_bare_name_start(this.peek()) ? this.scanBareName("Event outcome") : "";
-        const name = AUTHORED_EVENT_OUTCOMES.find(candidate => candidate === memberName);
-        observer?.outcomeName(member.index, this.index, name);
-        if (name === undefined) {
-          if (event_destination_domain(memberName) !== undefined) invalid(obsolete_event_destination(memberName), member);
-          return invalid("Expected > or an Event outcome member (pend, ok, fail, unk) after the Event Action reference.", member);
+        const quoted = this.peek() === "'" ? this.scanQuotedName() : undefined;
+        const name = AUTHORED_EVENT_OUTCOMES.find(candidate => quoted !== undefined ? quoted === candidate
+          : this.startsWith(candidate) && !is_hson_bare_name_char(this.source[this.index + candidate.length] ?? ""));
+        if (name !== undefined) {
+          if (quoted === undefined) for (const char of name) this.consumeExpected(char);
+          observer?.outcomeName(member.index, this.index, name);
+          const first = outcomes.find(existing => existing.name === name);
+          if (first !== undefined) this.fail(`Duplicate Event outcome ${name}.`, member, code,
+            [{ role: "first-declaration", pos: first.start }]);
+          outcome = { name, start: member, args: [] };
+          outcomeNames.clear();
+          separated = headerTrivia();
+          continue;
         }
-        const first = outcomes.find(existing => existing.name === name);
-        if (first !== undefined) this.fail(`Duplicate Event outcome ${name}.`, member, code,
-          [{ role: "first-declaration", pos: first.start }]);
-        outcome = { name, start: member, args: [] };
-        names.clear();
-        separated = headerTrivia();
-        continue;
+        if (quoted !== undefined) {
+          observer?.outcomeName(member.index, this.index, undefined);
+          return invalid("Expected an Event outcome name.", member);
+        }
       }
       if (this.peek() === "{") {
         if (outcome !== undefined) {
           const reference = this.scanEventAction(observer, true);
           outcomes.push({ ...outcome, action: reference });
           outcome = undefined;
+          observer?.endOutcome();
         } else {
+          if (action !== undefined) return invalid("An Event accepts one primary executable application.");
           action = this.scanEventAction(observer);
         }
         const afterAction = this.index;
         separated = this.skipTrivia();
+        observer?.gap(afterAction, this.index);
         observer?.outcomeGap(afterAction, this.index);
         continue;
       }
@@ -712,7 +719,7 @@ class HsonScanner {
       }
       if (namedArgument) {
         if (local && outcome !== undefined && !completing) invalid("Event-local bindings belong to the primary occurrence.", at);
-        const scope = local ? localNames : names;
+        const scope = outcome !== undefined ? outcomeNames : local ? localNames : names;
         const first = scope.get(argument);
         if (first !== undefined && !completing) this.fail(`Duplicate Event ${local ? "local binding" : "argument"} ${JSON.stringify(argument)}.`, at, code,
           [{ role: "first-declaration", pos: first }]);
@@ -938,19 +945,31 @@ class HsonScanner {
     this.skipTrivia();
     const start = this.position();
     const raw = is_hson_bare_name_start(this.peek()) ? this.scanBareName("Action reference") : "";
-    this.skipTrivia();
+    const key = raw.slice(raw.indexOf(":") + 1);
+    const domain = event_destination_domain(raw);
+    const opensArguments = this.peek() === "(";
+    if (!opensArguments) this.skipTrivia();
     const closed = this.peek() === "}";
-    observer?.actionValue(start.index, raw, closed, localOnly);
-    if (event_destination_domain(raw) === undefined || !is_hson_identifier(raw.slice(raw.indexOf(":") + 1))) {
+    observer?.actionValue(start.index, raw, opensArguments || closed, localOnly);
+    if (domain === undefined || !is_hson_identifier(key)) {
       this.fail("Expected host: or local: followed by a governed Action identifier inside { }.", start, "HSON_EVENT_DECLARATION_INVALID");
     }
-    if (localOnly && event_destination_domain(raw) !== "local") {
+    if (localOnly && domain !== "local") {
       this.fail("An Event outcome requires a local: Action.", start, "HSON_EVENT_DECLARATION_INVALID");
     }
-    if (!closed) this.fail("Expected } to close the Action reference.", this.position(), "HSON_EVENT_DECLARATION_INVALID");
+    if (!opensArguments && observer === undefined) {
+      this.fail("Apply the Event Action with an explicit parenthesized argument list.", start, "HSON_EVENT_DECLARATION_INVALID");
+    }
+    const args = opensArguments ? this.scanExecutableOperands(observer) : undefined;
+    this.skipTrivia();
     observer?.role("actionDelimiter", this.index);
     this.consumeExpected("}");
-    return { raw, start };
+    observer?.completedApplication(this.index, localOnly);
+    return { raw, start, ...(args === undefined ? {} : {
+      application: { key, keyStart: start.index + domain.length + 1, keyEnd: start.index + raw.length,
+        start: opening, end: this.index, ...args },
+    }) };
+
   }
 
 
@@ -1146,7 +1165,7 @@ class HsonScanner {
     const closeKind = this.editorMode === undefined ? this.classifyAngleCloser(openPos) : this.editorAngleCloser(openPos);
     if (this.editorMode === "data") {
       if (closeKind !== CLOSE_KIND.obj) this.fail("element syntax is not a data value", openPos, "HSON_STRUCTURAL_MODE_CROSSING");
-    } else if (this.editorMode === "document" && closeKind !== CLOSE_KIND.elem) {
+    } else if (this.editorMode === "document" && this.constructionSlots === undefined && closeKind !== CLOSE_KIND.elem) {
       this.fail("object syntax is not document content", openPos, "HSON_STRUCTURAL_MODE_CROSSING");
     }
     this.consumeExpected("<");
@@ -1425,27 +1444,42 @@ class HsonScanner {
     const key = this.source.slice(this.index, keyEnd);
     if (!is_hson_identifier(key)) invalid("Expected a governed executable identifier.", keyStart);
     while (this.index < keyEnd) this.consume();
+    const args = this.scanExecutableOperands();
+    const separated = this.skipTrivia();
+    const fallback = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, !standalone || this.partExecutable);
+    this.consumeExpected("}");
+    if (this.index - start.index > 262144) invalid("Executable application exceeds its source limit.", start);
+    if (standalone && !this.atEnd()) invalid("Unexpected input after executable application.");
+    return { key, keyStart: keyStart.index, keyEnd, start: start.index, end: this.index, ...args,
+      ...(fallback === undefined ? {} : "tokens" in fallback ? { fallback } : { fallbackReference: fallback }) };
+  }
+
+  private scanExecutableOperands(observer?: EventAuthoringObserver) {
+    const invalid = (message: string): never => this.fail(message, this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
     if (this.peek() !== "(") invalid("The argument list must start immediately after the executable identifier.");
+    observer?.role("dataPunctuation", this.index);
     this.consumeExpected("(");
     this.skipTrivia();
     const operands: ExecutableValueTokens[] = [];
     while (this.peek() !== ")") {
       if (operands.length >= 64) invalid("Executable application permits at most 64 arguments.");
-      operands.push(this.scanExecutableValue(true, ")"));
+      const start = this.index;
+      if (observer !== undefined && (this.startsWith("^{") || this.startsWith("%{"))) {
+        const reference = scan_part_reference(this.source, start, true);
+        if (reference !== undefined) observer.operand("data", "bare", start, reference.end, true);
+      } else if (observer !== undefined && this.atEnd()) observer.operand("data", "missing", start, start, true);
+      const operand = this.scanExecutableValue(true, ")");
+      operands.push(operand);
+
       const separated = this.skipTrivia();
       if (this.peek() !== ")" && (!separated || this.peek() === ",")) {
         invalid("Separate executable arguments with whitespace.");
       }
     }
     const closeArguments = this.index;
+    observer?.role("dataPunctuation", this.index);
     this.consumeExpected(")");
-    const separated = this.skipTrivia();
-    const fallback = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, !standalone || this.partExecutable);
-    this.consumeExpected("}");
-    if (this.index - start.index > 262144) invalid("Executable application exceeds its source limit.", start);
-    if (standalone && !this.atEnd()) invalid("Unexpected input after executable application.");
-    return { key, keyStart: keyStart.index, keyEnd, start: start.index, end: this.index, operands, closeArguments,
-      ...(fallback === undefined ? {} : "tokens" in fallback ? { fallback } : { fallbackReference: fallback }) };
+    return { operands, closeArguments };
   }
 
   private scanExecutableFallback(separated: boolean, references = true, depth = 0): AuthoredDataFallback {
@@ -2204,8 +2238,9 @@ class HsonScanner {
       const slot = this.templateSlots[this.nextSlot]?.offset;
       if (slot !== undefined && slot < end) this.fail("Inline Part Events require literal source.", open, "HSON_EVENT_DECLARATION_INVALID");
       while (this.index < end) this.consume();
-      this.readInlinePartEvent(name.slice("event:".length), this.source.slice(open.index + 1, end - 1), start, open);
-      const attr = { name, start, end: this.previousPosition() };
+      const inlineEvent = this.source.slice(open.index + 1, end - 1);
+      this.readInlinePartEvent(name.slice("event:".length), inlineEvent, start, open);
+      const attr = { name, start, end: this.previousPosition(), inlineEvent };
       this.collector?.recordAttribute(attr, { coverage: { start: start.index, end },
         name: { start: start.index, end: start.index + name.length }, value: { start: open.index, end } });
       return attr;
