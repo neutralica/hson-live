@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { Hson, hsonLiveHost, hsonLiveMap } from "../src/index.ts";
+import { action_event_arguments } from "../src/internal/action-args.ts";
+import { fixed_event_application, read_event_argument_plan } from "../src/internal/event-argument-plan.ts";
+import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.ts";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { locus_map_internal } from "../src/internal/governor-maps.ts";
 import { decode_hosted_root, encode_hosted_root } from "../src/api/livemap/livemap.hosted.ts";
@@ -10,6 +13,7 @@ import { parse_authored_document_library } from "../src/api/livemap/livemap.docu
 import { is_Node } from "../src/core/node-guards.ts";
 import { admit_projected_value } from "../src/core/projected-value-admission.ts";
 import { materialize_projected_value } from "../src/core/projected-value-materialization.ts";
+import { ordered_projected_value_at } from "../src/core/ordered-projected-value-mutation.ts";
 import { projected_value_from_hson_node, projected_value_to_hson_root } from "../src/core/projected-value-graph.ts";
 import { deck } from "./fixtures/hson-queries-deck.mts";
 
@@ -543,11 +547,14 @@ test("a moved authored anchor keeps its maintenance across exact and portable Lo
         assert.match(page.hson(), /Number 2/);
         assert.match(page.css.snapshot(), /color:green/);
         const system = reopened.cut().libs.libraries.at(-1)!;
-        const contents = materialize_projected_value(projected_value_from_hson_node(decode_hosted_root(system.root)));
-        assert.deepEqual(contents && typeof contents === "object" && "descriptors" in contents
-          && Array.isArray(contents.descriptors) ? contents.descriptors.map(descriptor =>
-            descriptor && typeof descriptor === "object" && "payload" in descriptor ? descriptor.payload : undefined) : [],
-        [{ value: 2 }]);
+        const descriptors = interaction_descriptors_from_root(projected_value_from_hson_node(decode_hosted_root(system.root)));
+        assert.equal(descriptors.length, 1);
+        const descriptor = descriptors[0]!;
+        assert.equal(ordered_projected_value_at(descriptor, ["key"]), "ACT");
+        const plan = ordered_projected_value_at(descriptor, ["eventArgs"]);
+        assert.ok(plan);
+        const application = fixed_event_application(read_event_argument_plan("click", plan));
+        assert.deepEqual(action_event_arguments(application?.data)?.materialize(), { value: 2 });
       } finally { await app.dispose(); reopened.dispose(); }
     }
 
@@ -648,12 +655,13 @@ test("restore rejects missing or additional authored Events inside a maintained 
   assert.ok(original && typeof original === "object" && "descriptors" in original && Array.isArray(original.descriptors));
   const heading = original.descriptors.find(descriptor => descriptor && typeof descriptor === "object" && "key" in descriptor && descriptor.key === "READ_BLOCK");
   assert.ok(heading && typeof heading === "object" && !Array.isArray(heading));
-  for (const descriptors of [
-    original.descriptors.filter(descriptor => descriptor !== heading),
-    [...original.descriptors, { ...heading, id: "extra", key: "STALE_ACTION", payload: { marker: "PRIVATE_STALE_EVENT" } }],
-  ]) {
+  for (const [change, descriptors] of [
+    ["missing", original.descriptors.filter(descriptor => descriptor !== heading)],
+    ["additional", [...original.descriptors, { ...heading, id: "extra", key: "STALE_ACTION" }]],
+  ] as const) {
     const root = encode_hosted_root(projected_value_to_hson_root(admit_projected_value({ descriptors })));
-    assert.throws(() => map.restore({ ...saved, libraries: [...saved.libraries.slice(0, -1), { ...system, root }] }), /Part Events disagree/i);
+    assert.throws(() => map.restore({ ...saved, libraries: [...saved.libraries.slice(0, -1), { ...system, root }] }),
+      /Part Events disagree/i, change);
     assert.equal(map.rev, 0);
   }
 });

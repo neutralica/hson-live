@@ -15,6 +15,7 @@ import { decode_hosted_root } from "../src/api/livemap/livemap.hosted.js";
 import { projected_value_from_hson_node } from "../src/core/projected-value-graph.js";
 import { interaction_descriptors_from_root } from "../src/internal/interaction-partitions.js";
 import { is_ordered_projected_object } from "../src/core/ordered-projected-value.js";
+import { TransformError } from "../src/core/errors.js";
 
 const context: LiveHostApplicationContext = { applicationName: "site", correlationId: "request",
   principal: { id: "alice", anonymous: false, value: () => "request-local principal" } };
@@ -59,9 +60,20 @@ await test("ordinary Event projection preserves each host registration and omits
     assert.deepEqual(keys(observed.session), ["PAGE_HOST", "PART_HOST"]);
     const explicit = await locus.session.create(requested);
     assert.deepEqual(keys(explicit), ["PAGE_HOST", "PAGE_LOCAL", "PART_HOST", "PART_LOCAL"]);
-    assert.throws(() => hsonLiveMap.create({ invalid: { document: "<button/>",
-      events: { ambiguous: "<hson:event on:click {local:FIRST()} {host:SECOND()}>" } } }), /Event outcome member/);
   } finally { locus.dispose(); }
+});
+
+await test("Event admission rejects a second primary application at its source location", () => {
+  const source = "<hson:event on:click {local:FIRST()} {host:SECOND()}>";
+  assert.throws(() => hsonLiveMap.create({ invalid: { document: "<button/>", events: { ambiguous: source } } }),
+    (error: unknown) => {
+      assert.ok(error instanceof TypeError);
+      assert.ok(error.cause instanceof TransformError);
+      assert.equal(error.cause.code, "HSON_EVENT_DECLARATION_INVALID");
+      assert.equal(error.cause.stage, "tokenization");
+      assert.equal(error.cause.source?.index, source.indexOf("{host:SECOND()}"));
+      return true;
+    });
 });
 
 await test("ordinary HTTP identity carries the application and stable principal into Locus policy", () => {
