@@ -329,7 +329,7 @@ authorizeProjection({ requested, localActions }) {
 
 The offer lists the reviewed Action names for the route as well as the Document and input Libraries. An affirmative `localActions` grant enables the offered set for that recipient. Omission denies execution.
 
-The same registration links a scalar executable Query used by a maintained text binding on a direct Document route. Its positional string arguments come from the authored Query. Its string answers, including successive yields, remain in the receiving browser. The projection authorizer must grant the shared input Libraries and return `localActions: true` for the offer. See [executable Query text](../hson-declarative.md#65-executable-query-text-in-editable-livemap).
+The same registration links an executable Query used by a maintained text binding on a direct Document route. Its checked signature governs positional arguments, Data answers, and successive yields. The original string contract applies to entries without an explicit signature. The projection authorizer grants the shared input Libraries and returns `localActions: true` for executable behavior. Disclosure of the route's Events grants capture for a named actionless Event. See [Executable Queries](../hson-declarative.md#65-executable-queries) and [Informational Document Events](../hson-declarative.md#76-informational-document-events).
 
 Host-only Actions use the same definition model and run through `app.actions.invoke(name, args?)` as ordinary typed promises. They work in a headless Application with no listener or Locus. A host-only handler receives application context and its qualified Data argument. An ordinary route can call a host-only Action explicitly under the route’s own security contract.
 

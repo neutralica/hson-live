@@ -13,7 +13,7 @@ import { decode_hson_data_internal } from "../../data/hson-data.js";
 import { hson_data_value } from "../../data/hson-data-state.js";
 import { is_declarative_data_value } from "../../../internal/declarative-data-qualifier.js";
 import { evaluateBrowserQueries, invalidBrowserQueryValue } from "../../../internal/browser-maintained-program.js";
-import { eventFingerprint } from "./events-core.js";
+import { eventFingerprint, isBrowserInformationEvent } from "./events-core.js";
 
 // Occurrence IDs are allocated by the authority. They are never definition IDs.
 export function browserLocalBinding(spec) {
@@ -88,6 +88,12 @@ export function matchHostedOutcomes(plan, spec) {
 }
 
 const wireId = /^one-shot\/([a-f0-9]{64})\/(.+)$/u;
+
+export function matchBrowserInformation(plan, spec) {
+  if (!plan?.query?.events.length || spec.subject.library !== plan.document || !isBrowserInformationEvent(spec)) return;
+  const index = plan.query.events.findIndex(event => event.id === spec.id);
+  if (index >= 0 && plan.query.events[index].proof === sha256_sync(eventFingerprint(spec))) return index;
+}
 
 export function matchBrowserLocal(plan, spec) {
   if (plan === undefined || spec.kind !== "browser" || spec.subject.library !== plan.document) return undefined;

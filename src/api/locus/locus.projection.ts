@@ -42,6 +42,7 @@ export type LocusEffectiveProjection = Readonly<{
   compositionDigest: string;
   /** Reviewed plan digest for one independently authorized closed execution lane. */
   standingExecution?: string;
+  informationLibraries?: readonly string[];
   systemFeatures: readonly LocusProjectionSystemFeature[];
   writableDocuments: readonly string[];
   digest: string;
@@ -226,7 +227,7 @@ export function normalize_locus_effective_projection(
     ? EMPTY_GRANT
     : policy.authorizeProjection(Object.freeze({ requested, ...policy.authority,
       ...(connection === undefined ? {} : { connection }),
-      ...(localExecution === undefined ? {} : { localActions: localExecution.offer }),
+      ...(localExecution?.offer.names.length ? { localActions: localExecution.offer } : {}),
     }));
   const materialize = (grant: LocusProjectionAuthorization) =>
     materialize_effective_projection(policy, requested, grant, localExecution);
@@ -297,20 +298,27 @@ function materialize_effective_projection(
     .sort((a, b) => a.name.localeCompare(b.name)));
   const features = Object.freeze((requested.systemFeatures ?? []).filter((feature) => allowedFeatures.has(feature)));
   const writable = Object.freeze(included.filter((entry) => entry.mode === "document" && allowedWritable.has(entry.name)).map((entry) => entry.name));
-  const standingExecution = localExecution !== undefined && Object.hasOwn(grant, "localActions") && grant.localActions === true
-    && included.length === 1 && included[0].mode === "document" && included[0].name === localExecution.offer.document
-    && (inputs === undefined || inputs.every(name => granted.some(entry => entry.name === name && entry.mode !== "document" && entry.validation === undefined)))
+  const hasOrdinaryDocument = included.length === 1 && included[0].mode === "document"
+    && included[0].name === localExecution?.offer.document;
+  const hasInput = (name: string) => granted.some(entry => entry.name === name && entry.mode !== "document" && entry.validation === undefined);
+  const standingExecution = localExecution?.offer.names.length && hasOrdinaryDocument
+    && Object.hasOwn(grant, "localActions") && grant.localActions === true && inputs?.every(hasInput)
     ? localExecution.plan : undefined;
-  return materialize_contract(policy.authority, Object.freeze(included), local, features, writable, standingExecution, inputs);
+  const informationLibraries = hasOrdinaryDocument && features.includes("interactions")
+    ? localExecution?.informationLibraries?.filter(hasInput).sort() : undefined;
+  return materialize_contract(policy.authority, Object.freeze(included), local, features, writable, standingExecution, inputs, informationLibraries);
 }
 
 /** Remove only retired authority Libraries from an already authorized grant. @internal */
 export function withdraw_locus_libraries(effective: LocusEffectiveProjection, names: ReadonlySet<string>): LocusEffectiveProjection {
   const libraries = effective.libraries.filter(entry => !names.has(entry.name));
   const queryWithdrawn = standingQuerySources.get(effective)?.some(name => names.has(name));
-  if (libraries.length === effective.libraries.length && !queryWithdrawn) return effective;
+  const informationLibraries = libraries.length === effective.libraries.length
+    ? effective.informationLibraries?.filter(name => !names.has(name)) : undefined;
+  if (libraries.length === effective.libraries.length && !queryWithdrawn
+    && informationLibraries?.length === effective.informationLibraries?.length) return effective;
   return materialize_contract(effective.authority, Object.freeze(libraries), effective.local, effective.systemFeatures,
-    Object.freeze(effective.writableDocuments.filter(name => !names.has(name))));
+    Object.freeze(effective.writableDocuments.filter(name => !names.has(name))), undefined, undefined, informationLibraries);
 }
 
 /** Intersect authorized scope with the ordinary hosted receiver's registered capabilities. */
@@ -321,7 +329,8 @@ export function hosted_delivery_projection(effective: LocusEffectiveProjection):
   return materialize_contract(effective.authority, Object.freeze(effective.libraries.filter(eligibleLibrary)),
     Object.freeze(effective.local.filter(eligibleLocal)),
     effective.systemFeatures, effective.writableDocuments,
-    effective.libraries.every(eligibleLibrary) ? effective.standingExecution : undefined, standingQuerySources.get(effective));
+    effective.libraries.every(eligibleLibrary) ? effective.standingExecution : undefined, standingQuerySources.get(effective),
+    effective.libraries.every(eligibleLibrary) ? effective.informationLibraries : undefined);
 }
 
 function materialize_contract(
@@ -332,16 +341,18 @@ function materialize_contract(
   writable: LocusEffectiveProjection["writableDocuments"],
   standingExecution?: string,
   querySources?: readonly string[],
+  informationLibraries?: readonly string[],
 ): LocusEffectiveProjection {
   const includedNames = new Set(included.map((entry) => entry.name));
   const localNames = new Set(local.map((entry) => entry.name));
   const initializerDigest = locus_local_initializer_digest(local);
   // The canonical digest input has no root, revision, policy, or excluded registry topology.
   const digest = locus_projection_contract_digest(authority, included, features, writable);
+  const information = informationLibraries === undefined ? {} : {informationLibraries: Object.freeze(informationLibraries)};
   const compositionDigest = sha256_sync(JSON.stringify({ format: "locus-session-composition", digest, initializerDigest,
-    ...(standingExecution === undefined ? {} : { standingExecution }) }));
+    ...(standingExecution === undefined ? {} : { standingExecution }), ...information }));
   const effective: LocusEffectiveProjection = Object.freeze({ authority, libraries: included, local, initializerDigest, compositionDigest,
-    ...(standingExecution === undefined ? {} : { standingExecution }),
+    ...(standingExecution === undefined ? {} : { standingExecution }), ...information,
     systemFeatures: features, writableDocuments: writable, digest,
     includesLibrary: (name: string) => includedNames.has(name),
     includesLocal: (name: string) => localNames.has(name),

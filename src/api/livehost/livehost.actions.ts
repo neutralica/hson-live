@@ -1,3 +1,4 @@
+import { qualifyExecutableSignature, type ExecutableSignature } from "../../internal/executable-signature.js";
 import { admit_data_input, type HsonDataValue } from "../data/hson-data.js";
 import { is_hson_identifier } from "../../core/hson-name.js";
 import { is_locus_document_action_name } from "../locus/locus.document-actions.js";
@@ -9,7 +10,7 @@ import { select_delivery_document, type DeliveryDocument, type HostedDocumentLoc
 import type { LiveHost, LiveHostActionCatalog, LiveHostActionContext } from "../../types/livehost.types.js";
 import type { Locus, LocusActionTerminalOutcome } from "../../types/locus.types.js";
 type CapturedAction = Readonly<{ kind: "host"; run: (payload: HsonDataValue | undefined) => unknown }>
-  | Readonly<{ kind: "local"; handler: Extract<LiveHostActionCatalog[string], { target: "local" }>["handler"] }>
+  | Readonly<{ kind: "local"; handler: Extract<LiveHostActionCatalog[string], { target: "local" }>["handler"]; signature?: ExecutableSignature }>
   | Readonly<{ kind: "locus"; prepare: (payload: HsonDataValue | undefined) => PreparedLocusAction }>;
 
 function capture_actions(entries: LiveHostActionCatalog | undefined, context: LiveHostActionContext): Map<string, CapturedAction> {
@@ -30,7 +31,9 @@ function capture_actions(entries: LiveHostActionCatalog | undefined, context: Li
     const authorize = Object.hasOwn(entry, "authorize") ? entry.authorize : undefined;
     const args = Object.hasOwn(entry, "args") ? entry.args : undefined;
     if (target === "local" && typeof handler === "function" && args === undefined && authorize === undefined && authority === undefined) {
-      catalog.set(name, { kind: "local", handler });
+      const signature = entry.signature === undefined ? undefined : structuredClone(entry.signature);
+      if (signature !== undefined) qualifyExecutableSignature(signature);
+      catalog.set(name, { kind: "local", handler, signature });
       continue;
     }
     if (target !== "host" || typeof handler !== "function" || (authority !== undefined && authority !== "locus")
@@ -72,6 +75,7 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
   public: Pick<LiveHost<A>, "actions" | "bind" | "dispose">;
   soleLocus(): Locus | undefined;
   bindDeliveryLocus(locus: Locus): void;
+  localQuerySignature(name: string): ExecutableSignature | undefined;
   localActions(): ReadonlyMap<string, Extract<CapturedAction, { kind: "local" }>["handler"]>;
   invokeOnDocument(document: DeliveryDocument, name: string, input?: ActionArgsInput): Promise<LocusActionTerminalOutcome>;
   afterDrain(release: () => void): () => void;
@@ -170,6 +174,10 @@ export function create_application_actions<A extends LiveHostActionCatalog>(
     public: publicActions,
     soleLocus: () => bindings.size === 1 ? bindings.values().next().value?.locus : undefined,
     bindDeliveryLocus: bind,
+    localQuerySignature(name) {
+      const action = catalog.get(name);
+      return action?.kind === "local" && action.signature !== undefined ? structuredClone(action.signature) : undefined;
+    },
     localActions: () => new Map([...catalog].flatMap(([name, action]) =>
       action.kind === "local" ? [[name, action.handler] as const] : [])),
     async invokeOnDocument(document, name, input) {

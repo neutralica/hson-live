@@ -63,7 +63,7 @@ function admitCut(text, external, opening, metrics, continuing, options) {
   const first = commitment(doc, events, grant.document, metrics, encodeRoot);
   check(first === expected, "wrong cut commitment");
   const queryInputs = external.queryInputs;
-  check(queryInputs === undefined || grant.standingExecution !== undefined && isBrowserQueryInputs(queryInputs), "Invalid hosted Query input cut");
+  check(queryInputs === undefined || (grant.standingExecution !== undefined || grant.disclose) && isBrowserQueryInputs(queryInputs), "Invalid hosted Query input cut");
   const current = Object.freeze({doc, events, revision: rev, seal: first, generation, eventCharge: firstCharge,
     ...(queryInputs === undefined ? {} : {queryInputs: Object.freeze([...queryInputs])})});
   return { current, grant, binding, profile, decodeValue, encodeRoot, continuesPresentation: samePresentation };

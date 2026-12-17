@@ -8,6 +8,7 @@ import type { Locus } from "../types/locus.types.js";
 type ApplicationAdmission = Readonly<{
   signal: AbortSignal;
   requests(): readonly LiveHostRequestRoute[] | undefined;
+  localQuerySignature(name: string): import("./executable-signature.js").ExecutableSignature | undefined;
   localActions(): ReadonlyMap<string, Extract<CatalogAction, { target: "local" }>["handler"]>;
   soleLocus(): Locus | undefined;
   bindDeliveryLocus(locus: Locus): void;

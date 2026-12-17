@@ -1,67 +1,226 @@
+import { admit_data_input, hson_data_value } from "../api/data/hson-data.js";
+import { emit_ordered_json, parse_ordered_json_text } from "../core/exact-data-codec.js";
+import { check_data_construction } from "./data-construction.js";
+import { declarative_data_qualifier, type DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
+import { qualifyExecutableSignature, type ExecutableSignature } from "./executable-signature.js";
 import type { AuthoredPathPart } from "./maintained-reference.js";
 import { is_maintained_definition_name } from "./maintained-reference.js";
 
-export type BrowserQueryInput = Readonly<{ kind: "data" | "query"; name: string;
-  path: readonly AuthoredPathPart[]; libraries: readonly string[] }>;
-type Operand = string | readonly [number] | readonly [number, "answer"];
+type Path = readonly AuthoredPathPart[];
+export type BrowserQueryInput = Readonly<{ kind: "data" | "query"; name: string; path: Path; libraries: readonly string[] }>;
+export type BrowserQueryOperand = string
+  | readonly ["input" | "answer" | "event", number]
+  | Readonly<{ at: BrowserQueryOperand; path: Path }>
+  | Readonly<{ or: readonly BrowserQueryOperand[] }>
+  | Readonly<{ value: BrowserQueryOperand; requires: readonly BrowserQueryRequirement[] }>
+  | Readonly<{ index: BrowserQueryOperand; array: BrowserQueryOperand }>
+  | Readonly<{ pick: BrowserQueryOperand; left: BrowserQueryPredicate; right: BrowserQueryPredicate }>
+  | Readonly<{ shape: string; slots: readonly Readonly<{path: Path; operand: BrowserQueryOperand}>[] }>;
+
+export type BrowserQueryPredicate = "member" | "index" | Readonly<{operand: BrowserQueryOperand}>;
+export type BrowserQueryRequirement = Readonly<{operand: BrowserQueryOperand; qualifier: DeclarativeDataQualifier}>;
+export type BrowserQueryTextFragment = string | Readonly<{source: BrowserQueryOperand; qualifier?: "str" | "num" | "bool"}>;
 export type BrowserQueryPlan = Readonly<{
   inputs: readonly BrowserQueryInput[];
-  sites: readonly Readonly<{library: string; key: string; name: string; operands: readonly Operand[]}>[];
-  outputs: readonly Readonly<{path: readonly number[]; source: number; proof: string}>[];
+  events: readonly Readonly<{id: string; proof: string}>[];
+  sites: readonly Readonly<{
+    library: string; key: string; name: string; operands: readonly BrowserQueryOperand[];
+    signature?: ExecutableSignature; fallback?: string; fallbackInput?: number;
+  }>[];
+  outputs: readonly Readonly<{
+    path: readonly number[]; fragments: readonly BrowserQueryTextFragment[]; proof: string;
+  }>[];
 }>;
 
+/** Preserve exact literals in checked signatures when embedding a Query plan. */
+export function emitBrowserQueryData(value: unknown): string {
+  return emit_ordered_json(hson_data_value(admit_data_input(value)));
+}
+
+export function legacyBrowserQuerySignature(length: number): ExecutableSignature {
+  return {parameters: Array.from({length}, (_, index) => ({name: `arg${index}`, type: "str"})), result: "str", successive: true};
+}
+
+type SourceOperand = Extract<BrowserQueryOperand, readonly unknown[]>;
+const isSource = (value: BrowserQueryOperand): value is SourceOperand => Array.isArray(value);
+
+/** Visit the source leaves of one checked expression without following executable arguments. */
+export function visitBrowserQuerySources(operand: BrowserQueryOperand, visit: (source: SourceOperand) => void): void {
+  const child = (value: BrowserQueryOperand) => visitBrowserQuerySources(value, visit);
+  if (typeof operand === "string") return;
+  if (isSource(operand)) visit(operand);
+  else if ("at" in operand) child(operand.at);
+  else if ("or" in operand) operand.or.forEach(child);
+  else if ("requires" in operand) {
+    child(operand.value);
+    for (const requirement of operand.requires) child(requirement.operand);
+  } else if ("index" in operand) {
+    child(operand.array);
+    child(operand.index);
+  } else if ("pick" in operand) {
+    child(operand.pick);
+    for (const predicate of [operand.left, operand.right]) if (typeof predicate !== "string") child(predicate.operand);
+  } else for (const slot of operand.slots) child(slot.operand);
+}
+
+/** A disclosure-only receiver can read text operands and authoritative fallbacks. */
+export function browserInformationInputs(plan: BrowserQueryPlan): ReadonlySet<number> {
+  const inputs = new Set<number>();
+  for (const output of plan.outputs) for (const fragment of output.fragments) {
+    if (typeof fragment === "string") continue;
+    visitBrowserQuerySources(fragment.source, ([kind, index]) => {
+      if (kind === "input") inputs.add(index);
+      if (kind === "answer") {
+        const {fallbackInput} = plan.sites[index]!;
+        if (fallbackInput !== undefined) inputs.add(fallbackInput);
+      }
+    });
+  }
+  return inputs;
+}
+
+const count = (value: number) => Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
+const name = (value: string) => typeof value === "string" && is_maintained_definition_name(value);
+const qualified = (value: string) => typeof value === "string" && value.split("/").length === 2 && value.split("/").every(name);
+const path = (value: Path) => Array.isArray(value) && value.length <= 64 &&
+  value.every(part => typeof part === "string" ? part.length <= 2048 : count(part));
+const hash = (value: string) => typeof value === "string" && /^[a-f\d]{64}$/u.test(value);
+
 export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
-  const check = (ok: unknown) => { if (!ok) throw new TypeError("Invalid hosted scalar Query plan."); };
+  const check = (ok: unknown) => { if (!ok) throw new TypeError("Invalid hosted Query plan."); };
   const exact = (value: object, keys: readonly string[]) => value !== null && typeof value === "object"
-    && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
-  const count = (n: number) => Number.isSafeInteger(n) && n >= 0 && !Object.is(n, -0);
-  const name = (value: string) => typeof value === "string" && is_maintained_definition_name(value);
-  const qualified = (value: string) => typeof value === "string" && value.split("/").length === 2 && value.split("/").every(name);
-  check(exact(plan, ["inputs", "sites", "outputs"])
+    && !Array.isArray(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+  check(exact(plan, ["inputs", "events", "sites", "outputs"])
     && Array.isArray(plan.inputs) && plan.inputs.length <= 32
-    && Array.isArray(plan.sites) && plan.sites.length > 0 && plan.sites.length <= 32
+    && Array.isArray(plan.events) && plan.events.length <= 32
+    && Array.isArray(plan.sites) && plan.sites.length <= 32
     && Array.isArray(plan.outputs) && plan.outputs.length > 0 && plan.outputs.length <= 256);
   for (const input of plan.inputs) {
     check(exact(input, ["kind", "name", "path", "libraries"])
       && (input.kind === "data" ? name(input.name) : input.kind === "query" && qualified(input.name))
-      && Array.isArray(input.path) && input.path.length <= 64 && input.path.every(part =>
-        typeof part === "string" ? part.length <= 2048 : count(part))
-      && Array.isArray(input.libraries) && input.libraries.length <= 32 && input.libraries.every(name));
+      && path(input.path) && Array.isArray(input.libraries) && input.libraries.length <= 32 && input.libraries.every(name));
     Object.freeze(input.libraries);
     Object.freeze(input.path);
     Object.freeze(input);
   }
+  const eventIds = new Set<string>();
+  for (const event of plan.events) {
+    check(exact(event, ["id", "proof"]) && event.id.startsWith("document-event/")
+      && qualified(event.id.slice("document-event/".length)) && hash(event.proof) && !eventIds.has(event.id));
+    eventIds.add(event.id);
+    Object.freeze(event);
+  }
+  let remaining = 4096;
+  function operand(value: BrowserQueryOperand, before: number, depth = 0): void {
+    check(--remaining >= 0 && depth <= 32);
+    const visit = (child: BrowserQueryOperand) => operand(child, before, depth + 1);
+    if (typeof value === "string") {
+      check(value.length <= 65536 && emit_ordered_json(parse_ordered_json_text(value)) === value);
+      return;
+    }
+    if (isSource(value)) {
+      const [kind, index] = value;
+      check(value.length === 2 && count(index) && (kind === "input" ? index < plan.inputs.length
+        : kind === "answer" ? index < before : kind === "event" && index < plan.events.length));
+    } else if ("at" in value) {
+      check(exact(value, ["at", "path"]) && path(value.path));
+      Object.freeze(value.path);
+      visit(value.at);
+    } else if ("or" in value) {
+      check(exact(value, ["or"]) && Array.isArray(value.or) && value.or.length >= 2 && value.or.length <= 32);
+      value.or.forEach(visit);
+      Object.freeze(value.or);
+    } else if ("requires" in value) {
+      check(exact(value, ["value", "requires"]) && Array.isArray(value.requires) && value.requires.length <= 64);
+      for (const requirement of value.requires) {
+        check(exact(requirement, ["operand", "qualifier"]) && declarative_data_qualifier(requirement.qualifier) !== undefined);
+        visit(requirement.operand);
+        Object.freeze(requirement);
+      }
+      Object.freeze(value.requires);
+      visit(value.value);
+    } else if ("index" in value) {
+      check(exact(value, ["index", "array"]));
+      visit(value.index);
+      visit(value.array);
+    } else if ("pick" in value) {
+      check(exact(value, ["pick", "left", "right"]));
+      visit(value.pick);
+      for (const predicate of [value.left, value.right]) {
+        if (predicate === "index" || predicate === "member") continue;
+        check(exact(predicate, ["operand"]));
+        visit(predicate.operand);
+        Object.freeze(predicate);
+      }
+    } else if ("shape" in value) {
+      check(exact(value, ["shape", "slots"]) && typeof value.shape === "string" && value.shape.length <= 65536
+        && Array.isArray(value.slots) && value.slots.length <= 128);
+      for (const slot of value.slots) {
+        check(exact(slot, ["path", "operand"]) && path(slot.path));
+        visit(slot.operand);
+        Object.freeze(slot.path);
+        Object.freeze(slot);
+      }
+      check_data_construction({shape: parse_ordered_json_text(value.shape), slots: value.slots});
+      Object.freeze(value.slots);
+    } else throw new TypeError("Invalid hosted Query operand.");
+    Object.freeze(value);
+  }
   const sites = new Set<string>(), paths = new Set<string>();
   for (const [index, site] of plan.sites.entries()) {
     const address = `${site.library}/${site.key}`;
-    check(exact(site, ["library", "key", "name", "operands"]) && qualified(address) && name(site.name) && !sites.has(address)
-      && Array.isArray(site.operands) && site.operands.length <= 16);
-    for (const operand of site.operands) {
-      check(typeof operand === "string" ? operand.length <= 65536 : Array.isArray(operand) && count(operand[0])
-        && (operand.length === 1 ? operand[0] < plan.inputs.length : operand.length === 2 && operand[1] === "answer" && operand[0] < index));
-      if (Array.isArray(operand)) Object.freeze(operand);
+    check(exact(site, ["library", "key", "name", "operands", ...(site.signature === undefined ? [] : ["signature"]),
+      ...(site.fallback === undefined ? [] : ["fallback"]), ...(site.fallbackInput === undefined ? [] : ["fallbackInput"])]) && qualified(address) && name(site.name) && !sites.has(address)
+      && Array.isArray(site.operands) && site.operands.length <= 64);
+    if (site.signature !== undefined) qualifyExecutableSignature(site.signature);
+    if (site.fallbackInput !== undefined) {
+      check(count(site.fallbackInput) && site.fallbackInput < plan.inputs.length && site.fallback === undefined);
+    } else if (site.fallback !== undefined) {
+      check(typeof site.fallback === "string");
+      operand(site.fallback, index);
     }
+    site.operands.forEach(value => operand(value, index));
     sites.add(address);
     Object.freeze(site.operands);
     Object.freeze(site);
   }
   for (const output of plan.outputs) {
-    const path = JSON.stringify(output.path);
-    check(exact(output, ["path", "source", "proof"]) && Array.isArray(output.path) && output.path.length > 0
-      && output.path.length <= 64 && output.path.every(count) && !paths.has(path)
-      && count(output.source) && output.source < plan.sites.length && /^[a-f\d]{64}$/u.test(output.proof));
-    paths.add(path);
+    const key = JSON.stringify(output.path);
+    check(exact(output, ["path", "fragments", "proof"])
+      && Array.isArray(output.path) && output.path.length > 0 && output.path.length <= 64 && output.path.every(count)
+      && !paths.has(key) && hash(output.proof)
+      && Array.isArray(output.fragments) && output.fragments.length > 0 && output.fragments.some(fragment => typeof fragment !== "string"));
+    for (const fragment of output.fragments) {
+      check(--remaining >= 0);
+      if (typeof fragment === "string") {
+        check(fragment.length <= 65536);
+        continue;
+      }
+      check(exact(fragment, ["source", ...(fragment.qualifier === undefined ? [] : ["qualifier"])])
+        && (fragment.qualifier === undefined || ["str", "num", "bool"].includes(fragment.qualifier)));
+      operand(fragment.source, plan.sites.length);
+      Object.freeze(fragment);
+    }
+    Object.freeze(output.fragments);
+    paths.add(key);
     Object.freeze(output.path);
     Object.freeze(output);
   }
   Object.freeze(plan.inputs);
+  Object.freeze(plan.events);
   Object.freeze(plan.sites);
   Object.freeze(plan.outputs);
   Object.freeze(plan);
 }
 
+/** Exact JSON text carries present Data. A bare null indicates an unavailable input. */
 export function isBrowserQueryInputs(input: unknown): input is readonly (string | null)[] {
   if (!Array.isArray(input) || input.length > 32) return false;
   let total = 0;
-  return input.every(value => value === null || typeof value === "string" && value.length <= 65536 && (total += value.length) <= 262144);
+  try {
+    return input.every(value => value === null || typeof value === "string" && value.length <= 65536
+      && (total += value.length) <= 262144 && emit_ordered_json(parse_ordered_json_text(value)) === value);
+  } catch {
+    return false;
+  }
 }

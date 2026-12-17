@@ -1,3 +1,4 @@
+import { browserInformationInputs } from "../../../internal/browser-query-plan.js";
 import { locus_publication_byte_limit_internal } from "../../locus/locus.transport.internal.js";
 import { hosted_digest, type InstalledHostedGeneration } from "./livehost.node-hosted-generation.js";
 import type { InstalledRouteApproval } from "./livehost.node-hosted-approval.js";
@@ -169,6 +170,9 @@ export function create_node_document_host(application: LiveHostApplication, auth
         inputs: Object.freeze([...new Set(query?.inputs.flatMap(input => input.libraries))]),
       }),
       plan: approval.execution.plan,
+      ...(query?.events.length ? {
+        informationLibraries: Object.freeze([...new Set([...browserInformationInputs(query)].flatMap(index => query.inputs[index]!.libraries))]),
+      } : {}),
     }) : undefined;
     mounts.set(page, { signal, applicationIdentity: admission ?? application, prepare, select,
       access, withholdEventsFor: approval?.events === "withheld" ? approval.document : undefined, localExecution,

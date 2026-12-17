@@ -1,3 +1,5 @@
+import { sha256_sync } from "../../core/sha256-sync.js";
+import { informational_document_event } from "../../internal/document-occurrences.js";
 import { remember_restored_document_roles } from "./livemap.document.role-custody.js";
 import { remember_part_execution_sites } from "./livemap.part-execution.js";
 import { eventFingerprint, fromEventCarrier } from "./closed/events-core.js";
@@ -676,7 +678,7 @@ export function admit_public_livemap_definitions(inputs: unknown, hosted = false
     if (is_record(value) && Object.hasOwn(value, "queries")) {
       if (Reflect.ownKeys(value).length !== 1) throw new TypeError("A Query collection definition accepts only queries.");
       const members = capture_query_collection(name, value.queries, QUERY_MAX_MEMBERS - queries.length);
-      if (members.some(member => member.declaration.result.kind === "executable") && !hosted && !authoring?.executableReceiving) {
+      if (members.some(member => "declaration" in member && member.declaration.result.kind === "executable") && !hosted && !authoring?.executableReceiving) {
         throw new Error("Executable Queries require authorized editable LiveMap authoring.");
       }
       queries.push(...members);
@@ -691,7 +693,15 @@ export function admit_public_livemap_definitions(inputs: unknown, hosted = false
   // Keep the established admission precedence: capture every envelope (and
   // admit Parts) before interpreting authored Document strings. Retain only
   // owned candidates across the receiving/queued continuation.
-  const definitions = sources.map(([name, input]) => capture_library_source(name, input, authoring, true, !hosted));
+  const definitions = sources.map(([name, input]) => capture_library_source(name, input, authoring, true, true));
+  if (hosted) for (const definition of definitions) for (const descriptor of definition.documentInteractions ?? []) {
+    const source = informational_document_event(descriptor);
+    if (source === undefined) continue;
+    if (queries.some(member => member.name === source.address)) {
+      throw new Error(`Ambiguous maintained source ${source.address} is both an informational Event and a Query.`);
+    }
+    queries.push({name: source.address, information: {id: source.id, proof: sha256_sync(eventFingerprint(fromEventCarrier(descriptor)))}});
+  }
   // The caller map is already captured. Qualify Document targets only after
   // canonical source admission, using the established authored QUAD namespace.
   for (const definition of definitions) {
@@ -1171,7 +1181,7 @@ function make_livemap_library_receiver(
     const sourceAuthoring = capability === undefined ? authoring : read_live_map_authoring(capability);
     const captured = admit_public_livemap_definitions(inputs, false, sourceAuthoring);
     if (captured.definitions.some(definition => definition.executableFields?.length)
-      || captured.queries.some(member => member.declaration.result.kind === "executable")) {
+      || captured.queries.some(member => "declaration" in member && member.declaration.result.kind === "executable")) {
       throw new TypeError("Executable receiving declarations require initial authorization with their owning Libraries.");
     }
     const data = aggregate.previewMaintainedDefinitions(captured.definitions, captured.queries);

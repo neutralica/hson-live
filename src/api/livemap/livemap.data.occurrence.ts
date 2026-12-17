@@ -52,14 +52,14 @@ function index(sources: ReadonlyMap<string, BoundDataOccurrence>): DataOccurrenc
 export function bind_data_occurrences(definitions: readonly OccurrenceDefinition[],
   resolve: (name: string) => LiveMapLibraryIdentity | undefined,
   queryNames: ReadonlySet<string>,
-  installed?: DataOccurrencePlan): DataOccurrencePlan | undefined {
+  installed?: DataOccurrencePlan, hosted?: ReadonlySet<string>): DataOccurrencePlan | undefined {
   const sources = new Map(installed?.sources);
   const authored = new Map<string, BoundDataOccurrence>();
   let count = 0;
   for (const bound of sources.values()) count += bound.fields.length;
   for (const definition of definitions) for (const descriptor of definition.documentInteractions ?? []) {
     const source = informational_document_event(descriptor);
-    if (source === undefined) continue;
+    if (source === undefined || hosted?.has(source.id)) continue;
     const owner = resolve(definition.name);
     if (owner === undefined) throw new Error("Informational Event requires its original Document Library.");
     const bound = { source, owner, fields: [] };

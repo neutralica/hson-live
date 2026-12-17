@@ -624,3 +624,224 @@ application.POST("/change", async request => {
     rmSync(root, {recursive: true, force: true});
   }
 });
+
+void test("ordinary Local App hosts informational pointer packets and typed dependent Queries", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hson-local-pointer-"));
+  const controller = new LocalHostController(root, { runnerPath });
+  try {
+    mkdirSync(join(root, "node_modules"));
+    symlinkSync(repositoryRoot, join(root, "node_modules", "hson-live"), "dir");
+    writeFileSync(join(root, "package.json"), '{"type":"module"}');
+    writeFileSync(join(root, "browser.mts"), `
+const trace = { distances: 0, resumed: false, release: () => {} };
+Object.assign(globalThis, { pointerProbe: trace });
+export function vector(point: { x: number; y: number }) {
+  return { coordinates: [point.x, point.y] };
+}
+export async function* distance(coordinates: readonly number[], _calibration: string) {
+  trace.distances++;
+  if (coordinates[0] === 12) {
+    await new Promise<void>(resolve => { trace.release = resolve; });
+    trace.resumed = true;
+  }
+  yield Math.hypot(...coordinates);
+}
+export function pair(coordinates: readonly number[]) {
+  return [...coordinates];
+}
+`);
+    writeFileSync(join(root, "app.mts"), `
+import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
+import { distance, pair, vector } from "./browser.mjs";
+let allowed = true, disclose = true;
+const locus = hsonLiveMap.locus.create({
+  caption: {json:{label:"X:"},access:"shared"},
+  calibration: {json:{label:"executable input only"},access:"shared"},
+  view: {queries: {
+    vector: Hson.query\`<hson:query ?{local:VECTOR(?{page/move}) OR <coordinates «0,0»>}>\`,
+    distance: Hson.query\`<hson:query ?{local:DISTANCE(?{view/vector «coordinates»} ?{calibration «label»})}>\`,
+    pair: Hson.query\`<hson:query ?{local:PAIR(?{view/vector «coordinates»}) OR «0,0»}>\`,
+    packet: Hson.query\`<hson:query ?{page/move}>\`,
+    y: Hson.query\`<hson:query ?{view/packet «y» OR 0}>\`,
+  }},
+  ui: {parts: { tracker: Hson.part\`<main hson:part num:distance=?{view/distance OR 0}
+    <p id="tracker" "?{caption «label»} ?{page/move «x» OR 0}, Y: ?{page/move «y» OR 0}. Pair: ?{view/pair «1»}. Distance: ^{distance}."/>
+    <p id="y" "?{view/y}"/>
+  />\` }},
+  page: {access:"shared", document:Hson.document\`<html <head/> <body <hson-part at=ui/tracker/>/>/>\`,
+    events:{move:"<hson:event on:pointer:move window passive :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} throttle=\\"16\\">"}},
+}, { authorizeProjection: ({requested, localActions}) => ({
+  ...requested, systemFeatures: disclose ? requested.systemFeatures : [],
+  localActions: allowed && localActions?.names.includes("DISTANCE") === true,
+}) });
+const array = {array:"num"} as const;
+const coordinates = [{name:"coordinates",type:array}] as const;
+export const application = hsonLiveHost.create({name:"pointer-tracker",actions:{
+  VECTOR:{target:"local",handler:vector,signature:{parameters:[{name:"point",type:{object:[{name:"x",type:"num"},{name:"y",type:"num"}]}}],
+    result:{object:coordinates},successive:false}},
+  DISTANCE:{target:"local",handler:distance,signature:{parameters:[...coordinates,{name:"calibration",type:"str"}],result:"num",successive:true}},
+  PAIR:{target:"local",handler:pair,signature:{parameters:coordinates,result:array,successive:false}},
+},dispose:()=>locus.dispose()});
+application.bind(locus);
+application.GET("/",locus.doc.must("page"));
+application.GET("/state",()=>Response.json({revision:locus.rev, html:locus.doc.must("page").render()}));
+application.POST("/grant",async request=>{
+  ({allowed,disclose} = await request.json());
+  for (const {sessionId,state} of locus.session.debug().sessions) {
+    if (state === "attached") await locus.session.get(sessionId)?.update({libraries:["page","caption","calibration"],systemFeatures:["interactions"]});
+  }
+  return new Response(null,{status:204});
+});
+`);
+    execFileSync(process.execPath, [join(repositoryRoot, "node_modules/typescript/bin/tsc"), "app.mts", "browser.mts",
+      "--module", "NodeNext", "--target", "ES2022", "--strict", "--skipLibCheck", "--outDir", "dist"],
+    {cwd: root, stdio: "inherit"});
+    const {httpUrl: url} = await controller.start(await resolved(root));
+    assert.ok(url);
+    const state = async () => (await fetch(new URL("/state", url))).json();
+    const grant = async (allowed: boolean, disclose = true) => assert.equal((await fetch(new URL("/grant", url), {
+      method: "POST", headers: {"content-type":"application/json"}, body:JSON.stringify({allowed,disclose}),
+    })).status, 204);
+    const initial = await state();
+    assert.equal(initial.revision, 0);
+    const readout = ([x, y, pair, distance]: readonly number[]) => `X: ${x}, Y: ${y}. Pair: ${pair}. Distance: ${distance}.`;
+    const absent = [0,0,0,0];
+    assert.ok(initial.html.includes(`<p id="tracker">${readout(absent)}</p>`));
+
+    const { withChrome } = await import(pathToFileURL(join(repositoryRoot, "scripts/pilot/chrome.mjs")).href);
+    type Browser = {
+      command(method: string, options?: object): Promise<unknown>;
+      evaluate(expression: string): Promise<unknown>;
+      until(expression: string, label: string): Promise<void>;
+      events: Map<string, unknown[]>;
+    };
+    await withChrome((a: Browser) => withChrome(async (b: Browser) => {
+      const select = 'document.getElementById("tracker")';
+      const values = (browser: Browser, expected: number[], phase = "ready") => browser.until(
+        `globalThis.__p14?.phase === "${phase}" && __p14.acceptedRev === 0 && __p14.realizedRev === 0
+          && ${select}.textContent === ${JSON.stringify(readout(expected))}
+          && ${select}.childNodes.length === 1 && ${select}.firstChild.nodeType === Node.TEXT_NODE
+          && document.getElementById("y").textContent === ${JSON.stringify(String(expected[1]))}`,
+        `${phase} pointer tracker displays ${expected}`);
+      const open = async (browser: Browser) => {
+        const traffic: unknown[] = [];
+        for (const event of ["requestWillBeSent", "webSocketFrameSent", "webSocketFrameReceived", "dataReceived"]) {
+          browser.events.set(`Network.${event}`, traffic);
+        }
+        await browser.command("Network.enable");
+        await browser.command("Page.navigate", {url});
+        return traffic;
+      };
+      const move = (browser: Browser, x: number, y: number) => browser.command("Input.dispatchMouseEvent", {type:"mouseMoved",x,y});
+      const traffic = await Promise.all([open(a), open(b)]);
+      await Promise.all([values(a, absent), values(b, absent)]);
+      assert.deepEqual(await Promise.all([a.evaluate("pointerProbe.distances"),b.evaluate("pointerProbe.distances")]), [0,0]);
+      const quiet = traffic.map(entries => entries.length);
+      await move(a, 3, 4);
+      await Promise.all([values(a,[3,4,4,5]), values(b,absent)]);
+      await move(b, 6, 8);
+      await Promise.all([values(a,[3,4,4,5]), values(b,[6,8,8,10])]);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await move(b, 0, 9);
+      await values(b,[0,9,9,9]);
+      assert.deepEqual(traffic.map(entries => entries.length), quiet);
+      assert.deepEqual(await state(), initial);
+
+      await grant(false);
+      await Promise.all([values(a,absent), values(b,absent)]);
+      await move(a, 9, 12);
+      await values(a,[9,12,0,0]);
+      assert.equal(await a.evaluate("pointerProbe.distances"), 1);
+      const html = await (await fetch(url)).text();
+      const carrier = html.match(/data-hson-ignition="([^"]+)"/);
+      assert.ok(carrier);
+      const passive = JSON.parse(Buffer.from(carrier[1], "base64url").toString()).grant;
+      assert.equal(passive.standingExecution, undefined);
+      assert.ok(passive.queryInputs.includes(JSON.stringify("X:")));
+      assert.ok(!passive.queryInputs.includes(JSON.stringify("executable input only")));
+
+      await grant(true, false);
+      await Promise.all([values(a,absent), values(b,absent)]);
+      await move(a, 10, 11);
+      assert.equal(await a.evaluate("pointerProbe.distances"), 1);
+      await values(a,absent);
+      await grant(true);
+      await Promise.all([values(a,absent), values(b,absent)]);
+      await move(a, 12, 5);
+      await a.until('pointerProbe.distances === 2', "new packet started the distance Query");
+      await values(a,[12,5,5,0]);
+      await a.evaluate('window.dispatchEvent(new PageTransitionEvent("pagehide", {persisted:false}))');
+      await values(a,absent,"disposed");
+      await a.evaluate("pointerProbe.release()");
+      await a.until("pointerProbe.resumed", "disposed attempt resumed");
+      await move(a, 15, 20);
+      assert.equal(await a.evaluate("pointerProbe.distances"), 2);
+      await values(a,absent,"disposed");
+      await move(b, 9, 12);
+      await values(b,[9,12,12,15]);
+      assert.deepEqual(await state(), initial);
+    }));
+  } finally {
+    await controller.dispose();
+    rmSync(root, {recursive:true,force:true});
+  }
+});
+
+void test("ordinary Local App links interpolated Event text without an Action", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hson-local-event-text-"));
+  const output: string[] = [];
+  const controller = new LocalHostController(root, {runnerPath, output: (_channel, line) => output.push(line)});
+  try {
+    mkdirSync(join(root, "node_modules"));
+    mkdirSync(join(root, "dist"));
+    symlinkSync(repositoryRoot, join(root, "node_modules", "hson-live"), "dir");
+    const entry = join(root, "dist", "app.mjs");
+    const text = "X: ?{page/move «x» OR 0}, Y: ?{page/move «y» OR 0}";
+    const source = (parts: string) => `
+import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
+const locus = hsonLiveMap.locus.create({
+  page: {
+    access: "shared",
+    document: "<hson-part at=ui/coordinates/>",
+    events: {move: "<hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>"},
+  },
+  ui: {parts: {${parts}}},
+}, {authorizeProjection: ({requested,localActions}) => {
+  if (localActions !== undefined) throw new Error("Capture-only routes must have no Action offer.");
+  return requested;
+}});
+export const application = hsonLiveHost.create({name:"coordinates",dispose:()=>locus.dispose()});
+application.GET("/",locus.doc.must("page"));
+`;
+    writeFileSync(entry, source(`coordinates: Hson.part\`<p hson:part "${text}"/>\``));
+    const {httpUrl: url} = await controller.start(await resolved(root));
+    assert.ok(url);
+    const { withChrome } = await import(pathToFileURL(join(repositoryRoot, "scripts/pilot/chrome.mjs")).href);
+    await withChrome(async ({command, until}: {
+      command(method: string, options: object): Promise<unknown>;
+      until(expression: string, label: string): Promise<void>;
+    }) => {
+      await command("Page.navigate", {url});
+      const rendered = (expected: string) => until(`
+        globalThis.__p14?.phase === "ready" && __p14.acceptedRev === 0
+        && document.querySelector("p").childNodes.length === 1
+        && document.querySelector("p").firstChild.nodeValue === ${JSON.stringify(expected)}`, expected);
+      await rendered("X: 0, Y: 0");
+      await command("Input.dispatchMouseEvent", {type:"mouseMoved",x:3,y:4});
+      await rendered("X: 3, Y: 4");
+      await command("Input.dispatchMouseEvent", {type:"mouseMoved",x:8,y:6});
+      await rendered("X: 8, Y: 6");
+    });
+
+    await controller.stop();
+    assert.doesNotMatch(output.join("\n"), /omitted local Action ""/);
+    writeFileSync(entry, source(`
+      coordinates: Hson.part\`<section hson:part <hson-part at=ui/label :caption:str="${text}"/>/>\`,
+      label: Hson.part\`<p hson:part "%{caption}"/>\`,
+    `));
+    await assert.rejects(controller.start(await resolved(root)), /Hosted Query text requires individually qualified scalar references/);
+  } finally {
+    await controller.dispose();
+    rmSync(root, {recursive:true,force:true});
+  }
+});

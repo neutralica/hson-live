@@ -38,6 +38,8 @@ export type MaintainedDocumentCoordinates = Readonly<{
   textProofs?: readonly Readonly<{
     path: readonly number[];
     direct: import("./livemap.document.composition.js").DocumentTextRecipe["render"]["direct"];
+    fragments?: readonly import("../../internal/browser-maintained-proof.js").MaintainedTextFragment[];
+    inspectReferences?: (visit: (reference: import("../../internal/maintained-reference.js").AuthoredReference) => void) => void;
     optionalLeaf?: true;
   }>[];
 }>;

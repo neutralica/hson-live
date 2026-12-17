@@ -7,7 +7,7 @@ import { make_local_actions } from "../../../internal/local-actions.js";
 import { browserOccurrenceReturns } from "./browser-occurrence-returns.js";
 import { admit_data_input, decode_hson_data_internal, hson_data_from_value } from "../../data/hson-data.js";
 import { hson_data_value } from "../../data/hson-data-state.js";
-import { browserLocalCollection, browserLocalLabel, browserLocalOutput, matchBrowserLocal } from "../../livemap/closed/browser-local-binding.js";
+import { browserLocalCollection, browserLocalLabel, browserLocalOutput, matchBrowserInformation, matchBrowserLocal } from "../../livemap/closed/browser-local-binding.js";
 import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
 
 import { cancelInvocation, invocationDiagnostic, settleInvocation } from "./browser-invocation.js";
@@ -44,7 +44,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     }
     return [definition.name, { definition, handler }];
   }));
-  const qualify = spec => matchBrowserLocal(plan, spec) !== undefined || matchHostedOutcomes(plan, spec) !== undefined;
+  const qualify = spec => matchBrowserInformation(plan, spec) !== undefined || matchBrowserLocal(plan, spec) !== undefined || matchHostedOutcomes(plan, spec) !== undefined;
   return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record, informationReady }) {
     let part;
     const query = bindQueries?.(plan.query, handlers, { ready: publicationReady, report,
@@ -60,7 +60,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       query?.text ?? (plan.graph?.parts === undefined ? undefined : pending => part?.textResults(pending)), plan.document,
       (id, pending) => part?.visitorText(id, pending) ?? []);
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
-    let accepting = false;
+    let accepting = false, queryExecutionGranted = false;
     const selection = () => hson_data_value(data).entries[0][1];
     const executor = make_local_actions(source => source.context);
     for (const [name, { definition, handler }] of definitions) {
@@ -279,7 +279,10 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles, partExecution) {
         const eventReady = disclosed && (!maintained || state.events.records.some(record => qualify(record.spec)));
         const ownershipGranted = standingExecution === standingPlan;
-        const granted = standing || observe !== undefined ? ownershipGranted && (standing || observationOnly || eventReady) : eventReady;
+        const informationGranted = query !== undefined && disclosed
+          && state.events.records.some(record => matchBrowserInformation(plan, record.spec) !== undefined);
+        const granted = informationGranted || (standing || observe !== undefined ? ownershipGranted && (standing || observationOnly || eventReady) : eventReady);
+        queryExecutionGranted = ownershipGranted && !fallbackOnly;
         if (!granted) {
           query?.clear();
           part?.clear();
@@ -291,7 +294,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           return { state, ready: false };
         }
         try {
-          if (!fallbackOnly) query?.display(state.queryInputs);
+          if (!fallbackOnly) query?.display(state.queryInputs, state.events.records, queryExecutionGranted);
           const binding = result && (standing ? standingPlan : eventBinding(state));
           if (fallbackOnly) {
             part?.pause();
@@ -331,6 +334,14 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           return;
         }
         const authorityRecord = state?.events.records.find(record => record.spec.id === spec.id);
+        const information = matchBrowserInformation(plan, spec);
+        if (information !== undefined && payload !== undefined && authorityRecord?.token === rec.token && currentNative()) {
+          query.capture(information, rec.token, hson_data_value(decode_hson_data_internal(payload)), () => {
+            if (current() !== state || !currentNative()) throw new Error("Obsolete informational Event.");
+          });
+          return;
+        }
+        if (query !== undefined && !queryExecutionGranted) return;
         const binding = authorityRecord === undefined ? undefined : returns?.binding(authorityRecord) ?? matchBrowserLocal(plan, authorityRecord.spec);
         if (binding === undefined) return;
         const args = payload === undefined ? undefined : decode_hson_data_internal(payload);

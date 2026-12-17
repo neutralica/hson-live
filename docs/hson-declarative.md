@@ -275,9 +275,9 @@ The Application links the checked definition and grants execution to the recipie
 
 A reviewed visitor layout can select and order keyed Parts from admitted Data or a maintained Query. Its reviewed branches can contain child regions, nested Events, scoped stylesheet rules and scalar presentation. The verified native installation owns the realized peers and registration order. The authority Document retains its independent state and Actions. A process restart establishes fresh execution lifetimes and reopens moved authored holders through trusted scope evidence.
 
-### 6.5 Executable Query text in editable LiveMap
+### 6.5 Executable Queries
 
-An editable LiveMap with an authorized executable binding can establish a Query with a string result. The application supplies static literals or maintained operands. A `str` result contract can admit a single answer or successive answers.
+An editable LiveMap with an authorized executable binding can establish a Query whose arguments and answers are admitted HSON Data. The executable signature governs the argument types, answer type, and whether the handler publishes one answer or a sequence.
 
 ```hson
 <hson:query ?{local:WRITE(?{input «title»}) OR ?{input «title»}}>
@@ -289,11 +289,27 @@ Once established as `view/title`, the Query can supply ordinary maintained text 
 <h1 hson:part "?{view/title}"/>
 ```
 
-Admission and input changes schedule execution. Reading the Query returns its current answer without invoking the function. A superseded invocation loses publication rights. The last valid answer remains available while a successor is pending or fails. Before a valid answer and after executable disposal, the Query uses its declared string fallback, the current value of its fallback reference, or the empty string when `OR` is omitted.
+Admission and input changes schedule execution. Reading the Query returns its current answer without invoking the function. A superseded invocation loses publication rights. The last valid answer remains available while a successor is pending or fails. Before a valid answer and after executable disposal, the Query uses its declared Data fallback or the current value of its fallback reference. A Query without `OR` is absent during those periods. A consuming reference can select its own fallback, such as `?{view/distance OR 0}`. Literal and reference fallbacks must satisfy the linked answer contract.
 
 Query reads, Document rendering and attached native views see the derived text. Authoritative Document snapshots, Data and graph revisions keep their ordinary transaction semantics. The editable integration uses the existing authorized executable resolver.
 
-For a direct hosted Document route in Local App, register `WRITE` as a named, statically imported `target: "local"` Action. A Query handler receives its string arguments in authored order and returns a string, a promise, or a stream of strings. The route's Locus projection must grant the shared Libraries used for its operands and explicitly grant `localActions: true` for the offered route and Action names. A Document read grant is independent of this execution decision. The receiver gets the selected scalar inputs alongside the authoritative cut and later input changes. The browser owns its accepted answers and realizes each update through the Document's existing maintained text. Withdrawing the grant restores the authoritative fallback. Recovery establishes execution from the inputs in the fresh authorized cut.
+For a direct hosted Document route in Local App, register a named, statically imported `target: "local"` Action. Declare its `signature` to link typed inputs and answers. For example, this contract admits a handler that takes two numbers and returns a number or a promise of a number.
+
+```ts
+DISTANCE: {
+  target: "local",
+  handler: distance,
+  signature: {
+    parameters: [{ name: "x", type: "num" }, { name: "y", type: "num" }],
+    result: "num",
+    successive: false,
+  },
+}
+```
+
+A handler with `successive: false` can return a single array answer. Use `successive: true` to publish each yield of an iterator as an answer. An entry without an explicit signature uses the original string argument and answer contract. Query operands can select members of an admitted object or array answer. A scalar text slot formats the selected scalar.
+
+The route's Locus projection must grant the shared Data Libraries used for its operands and grant `localActions: true` for the offered route. The receiver gets the selected authority inputs alongside the cut and later input changes. Each browser attachment owns its accepted answers and realizes updates through the Document's existing maintained text. Withdrawing execution restores the authoritative fallback.
 
 This realization applies to existing scalar text slots. Using an evolving answer to select Parts, create or remove occurrences, or change Event and stylesheet ownership would require derived composition and corresponding resource and identity retirement rules.
 
@@ -563,6 +579,30 @@ continue to require their explicit Action. Binding outcomes have no role in
 an informational Event. Other readers can use the receiving Data through the
 Query operator. A Query collection cannot claim the same qualified address
 as a bound informational Event.
+
+In ordinary Local App, the same named actionless declaration can supply
+maintained references and Queries directly. Event disclosure authorizes the
+attachment to capture and retain the latest selected packet. An executable
+Query that uses the packet requires the route's separate `localActions` grant.
+A new attachment starts with an absent packet. For example,
+`?{page/move «x» OR 0}` reads the current coordinate in a maintained text slot,
+and this Query computes a distance once the coordinates are available.
+
+```hson
+<hson:query ?{local:DISTANCE(?{page/move «x»} ?{page/move «y»}) OR 0}>
+```
+
+A Part can include several maintained references in one quoted text value.
+Each reference supplies its scalar value and the surrounding text remains
+part of the same text slot.
+
+```hson
+<p hson:part "X: ?{page/move «x» OR 0}, Y: ?{page/move «y» OR 0}"/>
+```
+
+The capture and its dependent answers stay in the browser. Event withdrawal,
+attachment disposal, and replacement end the packet's lifetime. Choose
+initial fallbacks for text that should display before the first capture.
 
 ## 8. Bounded operations without a general expression language
 

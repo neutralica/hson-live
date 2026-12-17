@@ -202,9 +202,8 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     if (executable_application_reads(application).some(read => read.kind === "maintained" && read.reference.alternative !== undefined)) {
       fail("Executable Query operands require a single maintained reference.");
     }
-    if (application.fallback !== undefined && typeof application.fallback !== "string"
-      || application.fallbackReference?.alternative !== undefined) {
-      fail("Executable Query fallback requires a string or one maintained reference.");
+    if (application.fallbackReference?.alternative !== undefined) {
+      fail("Executable Query fallback requires a Data literal or one maintained reference.");
     }
     advance(application.end);
     observe?.({ role: "reference", start: application.start, end: application.end });

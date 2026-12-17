@@ -1,4 +1,7 @@
 import { executable_receiving, type ExecutableReceivingSite } from "../../internal/executable-receiving.js";
+import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { is_executable_data, type ExecutableDataType } from "../../internal/executable-signature.js";
+import { hson_data_value } from "../data/hson-data.js";
 import type { HsonNode } from "../../core/types.js";
 import { prepare_document_graph_operation } from "./livemap.document.mutation.js";
 import { prepare_maintained_text_operation, type MaintainedDocumentText } from "./livemap.document.maintained.js";
@@ -22,10 +25,10 @@ export function executable_query_control(map: object): ExecutableQueryControl | 
   return controls.get(map);
 }
 
-/** The scheduler owns attempts. The Query inventory owns accepted strings. */
+/** The scheduler owns attempts. The Query inventory owns accepted Data. */
 export function bind_executable_queries(initial: QueryResults, authorization: ExecutableReceivingAuthorization,
   installed: () => QueryResults, root: (identity: LiveMapLibraryIdentity) => HsonNode | undefined,
-  publish: (lifetime: object, value: string, assertCurrent: () => void, installed: () => void) => void) {
+  publish: (lifetime: object, value: OrderedProjectedValue, assertCurrent: () => void, installed: () => void) => void) {
   const sites: ExecutableReceivingSite[] = [];
   const plans = new Map<ExecutableReceivingSite, Readonly<{
     name: string;
@@ -51,10 +54,20 @@ export function bind_executable_queries(initial: QueryResults, authorization: Ex
     return plan === undefined ? [] : query_sources(plan).flatMap(source => dependencies(source, seen));
   }
 
+  const referenceFallbacks = new Map<string, Readonly<{lifetime: object; type: ExecutableDataType}>>();
+  function validateFallbacks(results: QueryResults) {
+    for (const [name, {lifetime, type}] of referenceFallbacks) {
+      const entry = results.get(name);
+      if (entry?.lifetime === lifetime && entry.value !== undefined && !is_executable_data(type, hson_data_value(entry.value))) {
+        throw new TypeError(`Executable Query ${name} fallback does not satisfy its result contract.`);
+      }
+    }
+  }
   const graph = executable_receiving(sites, (name, site) => {
     const definition = authorization.resolve(name, site);
-    if (definition !== undefined && definition.signature.result !== "str") {
-      throw new TypeError(`Executable Query ${site.library}/${site.key} requires a string result contract.`);
+    if (definition !== undefined && site.application.fallbackReference !== undefined) {
+      const {name, lifetime} = plans.get(site)!;
+      referenceFallbacks.set(name, {lifetime, type: definition.signature.result});
     }
     return definition;
   }, {
@@ -79,14 +92,16 @@ export function bind_executable_queries(initial: QueryResults, authorization: Ex
     },
     publish(site, value, assertCurrent, accepted) {
       const {name, lifetime} = plans.get(site)!;
-      if (installed().get(name)?.lifetime !== lifetime || typeof value !== "string") {
-        throw new Error("Executable Query result has no current string destination.");
+      if (installed().get(name)?.lifetime !== lifetime) {
+        throw new Error("Executable Query result has no current destination.");
       }
       publish(lifetime, value, assertCurrent, accepted);
     },
     report(site, cause) { authorization.report?.(site, cause); },
   });
+  validateFallbacks(initial);
   return {
+    validateFallbacks,
     refresh() {
       const current = installed();
       graph.retire(graph.dependentSites(site => {

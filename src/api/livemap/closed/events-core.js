@@ -70,9 +70,19 @@ function freshToken(existing, subject, root) {
     && samePath(record.spec.subject.path, subject.path));
   return shared?.token ?? Object.freeze({});
 }
+/* browser-local:start */
+export function isBrowserInformationEvent(spec) {
+  return spec.kind === "browser" && spec.key === "" && spec.subject?.kind === "document"
+    && typeof spec.id === "string" && spec.id.startsWith(`document-event/${spec.subject.library}/`)
+    && is_hson_identifier(spec.id.slice(`document-event/${spec.subject.library}/`.length))
+    && Object.hasOwn(spec, "eventArgs") && !Object.hasOwn(spec, "eventOutcomes");
+}
+/* browser-local:end */
+
 function admit(spec, grant, root, existing) {
   requireValue(grant.disclose && spec.subject?.library === grant.document, "unauthorized subject or partition");
-  requireValue(typeof spec.id === "string" && is_hson_identifier(spec.key) && is_hson_identifier(grant.document), "invalid id or Action");
+  requireValue(typeof spec.id === "string" && is_hson_identifier(grant.document) && (is_hson_identifier(spec.key)
+    /* browser-local:start */ || isBrowserInformationEvent(spec) && grant.browserLocal?.(spec) === true /* browser-local:end */), "invalid id or Action");
   const operandField = spec.kind === "locus" ? "payload" : "args";
   requireValue(spec.kind === "locus" || (grant.mixed && spec.kind === "browser")/* browser-local:start */ || (spec.kind === "browser" && grant.browserLocal?.(spec) === true)/* browser-local:end */, "unauthorized destination");
   if (grant.allowed) requireValue(grant.allowed.includes(spec.key) && !Object.hasOwn(spec, operandField), "Action or operands outside route disclosure");

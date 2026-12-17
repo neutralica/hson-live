@@ -9,10 +9,11 @@ import { locus_map_internal } from "../dist/internal/governor-maps.js";
 import { internal_livemap_aggregate_authority } from "../dist/api/livemap/livemap.internal.js";
 import { projected_value_from_hson_node } from "../dist/core/projected-value-graph.js";
 import { interaction_descriptors_from_root } from "../dist/internal/interaction-partitions.js";
-import { fromEventCarrier } from "../dist/api/livemap/closed/events-core.js";
+import { fromEventCarrier, isBrowserInformationEvent } from "../dist/api/livemap/closed/events-core.js";
 import { browserLocalBinding, matchBrowserLocal } from "../dist/api/livemap/closed/browser-local-binding.js";
 import { browserLocalPlan } from "../dist/internal/browser-local-plan.js";
-import { compileBrowserQueries } from "../dist/api/locus/closed/compile-browser-queries.js";
+import { emitBrowserQueryData } from "../dist/internal/browser-query-plan.js";
+import { compileBrowserQueries, captureBrowserQueryInputs } from "../dist/api/locus/closed/compile-browser-queries.js";
 
 export async function provision_local_app_browser_actions(options, applicationEntry, workspace) {
   if (options.host !== "127.0.0.1" || options.deployment?.mode === "production" || hosted_release_approval.has(options)) {
@@ -32,8 +33,9 @@ export async function provision_local_app_browser_actions(options, applicationEn
       const aggregate = internal_livemap_aggregate_authority(locus_map_internal(locus));
       const system = projected_value_from_hson_node(aggregate.systemRoot(aggregate.interactionSystem()));
       const events = interaction_descriptors_from_root(system).map(fromEventCarrier)
-        .filter(event => event.kind === "browser" && event.subject.library === document.name);
-      const query = compileBrowserQueries(aggregate, document.name);
+        .filter(event => event.kind === "browser" && event.subject.library === document.name && !isBrowserInformationEvent(event));
+      const query = compileBrowserQueries(aggregate, document.name, owner.localQuerySignature);
+      if (query !== undefined) captureBrowserQueryInputs(aggregate, query);
       if (query !== undefined || handlers.size && events.length) routes.push({ application, route, document, handlers, events, query });
     }
   }
@@ -67,7 +69,12 @@ export async function provision_local_app_browser_actions(options, applicationEn
       modules.set(name, source);
       return bindings;
     }
-    for (const event of events) definition(event.key).add(browserLocalBinding(event));
+    for (const event of events) {
+      if (application_hosting(application).localQuerySignature(event.key) !== undefined) {
+        throw new Error(`Local Query Action "${event.key}" cannot receive a native Event.`);
+      }
+      definition(event.key).add(browserLocalBinding(event));
+    }
     for (const site of query?.sites ?? []) definition(site.name);
     const plan = browserLocalPlan({
       abi: 2, receiver: installed.id, application: id, route: route.path, document: document.name,
@@ -79,7 +86,7 @@ export async function provision_local_app_browser_actions(options, applicationEn
     });
     const unsupported = events.find(event => !matchBrowserLocal(plan, event));
     if (unsupported) throw new Error(`${application.name} GET ${route.path}: unsupported local Event for "${unsupported.key}".`);
-    const body = JSON.stringify(plan);
+    const body = query === undefined ? JSON.stringify(plan) : emitBrowserQueryData(plan);
     const {outputFiles: [{contents}]} = await build_hosted_bootstrap("browser-local", {plan: body, exports: modules});
     const asset = hosted_digest(contents);
     const approval = { path: route.path, document: document.name, events: "authorized", evidence: null,

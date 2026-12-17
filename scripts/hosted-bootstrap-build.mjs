@@ -229,6 +229,9 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
     const linkedPlan = plan.abi === 2 ? {...plan, maintained: maintained ? plan.maintained.slice(0, -1) : undefined} : plan;
     const authored = plan.abi === 2 && plan.graph !== undefined;
     const queried = plan.abi === 2 && plan.query !== undefined;
+    const planSource = queried
+      ? (await import(new URL("../dist/internal/browser-query-plan.js", import.meta.url).href)).emitBrowserQueryData(linkedPlan)
+      : JSON.stringify(linkedPlan);
     const handlers = definitions.map(({name, binding}) => "[" + JSON.stringify(name) + "]: " + binding).join(", ");
     linkedEntry = {
       sourcefile: "browser-local-linked.js", resolveDir: libraryRoot, loader: "js",
@@ -241,7 +244,7 @@ ${observations ? 'import {browserObservations} from "./dist/api/continuation/clo
 ${authored ? 'import {browserExecutableGraph} from "./dist/api/continuation/closed/browser-executable-graph.js";' : ''}
 ${queried ? 'import {browserQueryResults} from "./dist/api/continuation/closed/browser-query-results.js";' : ''}
 ${imports}
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${JSON.stringify(linkedPlan)}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : ", undefined"}, ${JSON.stringify(planId)}${authored ? ", browserExecutableGraph" : queried ? ", undefined, browserQueryResults" : ""}));`,
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${planSource}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : ", undefined"}, ${JSON.stringify(planId)}${authored ? ", browserExecutableGraph" : queried ? ", undefined, browserQueryResults" : ""}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }

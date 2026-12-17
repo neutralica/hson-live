@@ -18,6 +18,51 @@ export type ExecutableSignature = Readonly<{
   successive: boolean;
 }>;
 
+export function qualifyExecutableSignature(signature: ExecutableSignature): void {
+  const check = (valid: unknown) => { if (!valid) throw new TypeError("Invalid executable signature."); };
+  const object = (value: unknown, keys: readonly string[]) => typeof value === "object" && value !== null && !Array.isArray(value)
+    && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+  const boundedArray = (value: unknown, limit: number) => Array.isArray(value) && value.length <= limit;
+  let remaining = 1024;
+  const visit = (type: ExecutableDataType, depth: number) => {
+    check(--remaining >= 0 && depth <= 32);
+    if (typeof type === "string") {
+      check(["data", "str", "num", "bool", "null"].includes(type));
+      return;
+    }
+    check(type !== null && typeof type === "object");
+    if ("exact" in type) {
+      check(object(type, ["exact"]) && (type.exact === null || typeof type.exact === "string"
+        || typeof type.exact === "boolean" || typeof type.exact === "number" && Number.isFinite(type.exact)));
+    } else if ("array" in type) {
+      check(object(type, ["array"]));
+      visit(type.array, depth + 1);
+    } else if ("union" in type) {
+      check(object(type, ["union"]) && boundedArray(type.union, 64) && type.union.length > 0);
+      for (const member of type.union) visit(member, depth + 1);
+    } else {
+      const key = "object" in type ? "object" : "tuple";
+      const slots = "object" in type ? type.object : type.tuple;
+      check(object(type, [key]) && boundedArray(slots, 256));
+      const names = new Set<string>();
+      for (const slot of slots) {
+        check(object(slot, ["name", "type", ...(slot?.optional === true ? ["optional"] : [])])
+          && typeof slot.name === "string" && !names.has(slot.name));
+        names.add(slot.name);
+        visit(slot.type, depth + 1);
+      }
+    }
+  };
+  check(object(signature, ["parameters", "result", "successive"]));
+  check(boundedArray(signature.parameters, 64) && typeof signature.successive === "boolean");
+  for (const parameter of signature.parameters) {
+    check(object(parameter, ["name", "type", ...(parameter?.optional === true ? ["optional"] : []),
+      ...(parameter?.exactData === true ? ["exactData"] : [])]) && typeof parameter.name === "string");
+    visit(parameter.type, 0);
+  }
+  visit(signature.result, 0);
+}
+
 export function is_executable_data(type: ExecutableDataType, value: OrderedProjectedValue): boolean {
   if (typeof type === "string") {
     switch (type) {

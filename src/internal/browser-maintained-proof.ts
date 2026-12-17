@@ -14,3 +14,11 @@ export function maintainedTextProof(proof: MaintainedTextOperand, optional = fal
   return sha256_sync(JSON.stringify([...maintained_choice_address(proof.reference), proof.qualifier, ...(optional ? [true] : []),
     ...(proof.requires === undefined ? [] : [proof.requires.map(({ reference, qualifier }) => [...maintained_choice_address(reference), qualifier])])]));
 }
+
+export type MaintainedTextFragment = string | MaintainedTextOperand;
+
+/** Fence the entire scalar slot, including literal text and operand order. */
+export function maintainedTextFragmentsProof(fragments: readonly MaintainedTextFragment[]): string {
+  return sha256_sync(JSON.stringify(fragments.map(fragment => typeof fragment === "string"
+    ? ["literal", fragment] : ["operand", maintainedTextProof(fragment)])));
+}

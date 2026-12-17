@@ -34,13 +34,14 @@ function admitGrant(value) {
       && value.partExecution.every(row => row === null || Array.isArray(row) && row.length === 4 && binding(row[3])
         && path(row[0]) && Array.isArray(row[1]) && row[1].length <= 64 && row[1].every(leaf => leaf === null || path(leaf))
         && Array.isArray(row[2]) && row[2].length <= 128 && row[2].every(value => value === null || typeof value === "string" && value.length <= 262144)))
-    && (!query || standing && isBrowserQueryInputs(value.queryInputs))
+    && (!query || (standing || value.disclose) && isBrowserQueryInputs(value.queryInputs))
     && (value.allowed === undefined || Array.isArray(value.allowed) && value.allowed.every(isClosedGrantText)
       && new Set(value.allowed).size === value.allowed.length), "Invalid selected grant");
 }
 
 export function standingRecoveryFingerprint(grant, seal) {
-  return grant.standingExecution === undefined ? undefined : fingerprint(["P14C/standing-recovery/1", seal, grant.standingExecution,
+  if (grant.standingExecution === undefined && grant.queryInputs === undefined) return;
+  return fingerprint(["P14C/standing-recovery/1", seal, grant.standingExecution ?? null,
     ...(grant.documentRoles === undefined ? [] : [grant.documentRoles]),
     ...(grant.partExecution === undefined ? [] : [["partExecution", grant.partExecution]]),
     ...(grant.queryInputs === undefined ? [] : [["queryInputs", grant.queryInputs]])]);

@@ -1,3 +1,4 @@
+import { qualifyExecutableSignature } from "./executable-signature.js";
 import { qualifyVisitorRegions, type BrowserVisitorRegion, type BrowserNestedVisitorRegion, type VisitorBranch } from "./browser-visitor-regions.js";
 import { qualifyBrowserPartExecutions, type BrowserPartExecution, type BrowserPartOperand } from "./browser-part-execution.js";
 import { check_data_construction, construct_data } from "./data-construction.js";
@@ -66,45 +67,6 @@ function boundedArray(value: unknown, limit: number): boolean {
   return Array.isArray(value) && value.length <= limit;
 }
 
-function qualifySignature(signature: ExecutableSignature): void {
-  let remaining = 1024;
-  const visit = (type: ExecutableDataType, depth: number) => {
-    check(--remaining >= 0 && depth <= 32);
-    if (typeof type === "string") {
-      check(["data", "str", "num", "bool", "null"].includes(type));
-      return;
-    }
-    check(type !== null && typeof type === "object");
-    if ("exact" in type) {
-      check(object(type, ["exact"]) && (type.exact === null || typeof type.exact === "string"
-        || typeof type.exact === "boolean" || typeof type.exact === "number" && Number.isFinite(type.exact)));
-    } else if ("array" in type) {
-      check(object(type, ["array"]));
-      visit(type.array, depth + 1);
-    } else if ("union" in type) {
-      check(object(type, ["union"]) && boundedArray(type.union, 64) && type.union.length > 0);
-      for (const member of type.union) visit(member, depth + 1);
-    } else {
-      const key = "object" in type ? "object" : "tuple";
-      const slots = "object" in type ? type.object : type.tuple;
-      check(object(type, [key]) && boundedArray(slots, 256));
-      const names = new Set<string>();
-      for (const slot of slots) {
-        check(object(slot, ["name", "type", ...(slot?.optional === true ? ["optional"] : [])])
-          && typeof slot.name === "string" && !names.has(slot.name));
-        names.add(slot.name);
-        visit(slot.type, depth + 1);
-      }
-    }
-  };
-  check(object(signature, ["parameters", "result", "successive"]));
-  for (const parameter of signature.parameters) {
-    check(object(parameter, ["name", "type", ...(parameter?.optional === true ? ["optional"] : []),
-      ...(parameter?.exactData === true ? ["exactData"] : [])]) && typeof parameter.name === "string");
-    visit(parameter.type, 0);
-  }
-  visit(signature.result, 0);
-}
 
 function address(library: string, key: string): string {
   return JSON.stringify([library, key]);
@@ -226,7 +188,7 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
   }
 
   if (graph.regions !== undefined) {
-    qualifyVisitorRegions(graph.regions, qualifyOperand, qualifySignature, qualifyEffects, reference => {
+    qualifyVisitorRegions(graph.regions, qualifyOperand, qualifyExecutableSignature, qualifyEffects, reference => {
       check(Array.isArray(reference) && reference.length === 2 && Number.isSafeInteger(reference[0])
         && reference[0] > localSlot && reference[0] <= localSlot + program[1].length && Array.isArray(reference[1])
         && reference[1].length <= 64 && reference[1].every(part => typeof part === "string" ? part.length <= 2048
@@ -238,7 +200,7 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
           || omission === "omit" && holder.every((segment, index) => path[index] === segment))));
     }
   }
-  if (graph.parts !== undefined) qualifyBrowserPartExecutions(graph.parts, qualifySignature, qualifyOperand);
+  if (graph.parts !== undefined) qualifyBrowserPartExecutions(graph.parts, qualifyExecutableSignature, qualifyOperand);
   for (const library of graph.libraries) {
     check(object(library, ["name", "members", "initial"]) && is_hson_identifier(library.name)
       && typeof library.initial === "string" && library.initial.length <= 262144
@@ -252,7 +214,7 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
     check(object(site, ["library", "key", "name", "signature", "operands", ...(site?.fallback === undefined ? [] : ["fallback"])])
       && typeof site.key === "string" && is_hson_identifier(site.name) && boundedArray(site.operands, 64)
       && boundedArray(site.signature?.parameters, 64) && typeof site.signature.successive === "boolean");
-    qualifySignature(site.signature);
+    qualifyExecutableSignature(site.signature);
     check(site.operands.length <= site.signature.parameters.length
       && site.signature.parameters.slice(site.operands.length).every(parameter => parameter.optional === true));
     for (const [index, operand] of site.operands.entries()) {
@@ -289,7 +251,7 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
       check(object(effect, ["phase", "name", "parameters"])
         && (["pend", "ok", "fail"].includes(effect.phase) || hosted && effect.phase === "unk")
         && is_hson_identifier(effect.name) && boundedArray(effect.parameters, 64));
-      qualifySignature({parameters: effect.parameters, result: "null", successive: false});
+      qualifyExecutableSignature({parameters: effect.parameters, result: "null", successive: false});
     }
   }
   if (graph.hostedOutcomes !== undefined) {
@@ -308,7 +270,7 @@ export function qualifyBrowserExecutableGraph(graph: BrowserExecutableGraph, pro
       && Number.isSafeInteger(site.ordinal) && site.ordinal >= 0 && site.ordinal < 64
       && boundedArray(site.signature?.parameters, 64) && site.signature.successive === false
       && !graph.sites.some(writer => writer.name === site.name) && graph.edit?.name !== site.name);
-    qualifySignature(site.signature);
+    qualifyExecutableSignature(site.signature);
     if (site.outcomes !== undefined) qualifyEffects(site.outcomes, false);
     const id = address(site.library, site.key);
     const fallback = libraries.get(site.library)?.initial.get(site.key);

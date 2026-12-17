@@ -67,7 +67,7 @@ export function browserLocalPlan(input) {
   }
   if (maintained) browserMaintainedProgram(input.maintained);
   else qualifySelection(input);
-  if (!Array.isArray(input.definitions) || input.definitions.length === 0 || input.definitions.length > 64) {
+  if (!Array.isArray(input.definitions) || (input.definitions.length === 0 && !input.query?.events?.length) || input.definitions.length > 64) {
     throw new TypeError("Browser-local plan requires named definitions.");
   }
   if (!input.definitions.every(definition => exact(definition, ["name", "version", "capabilities", "bindings", ...(maintained ? ["reads"] : [])])

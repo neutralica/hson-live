@@ -1,6 +1,6 @@
 import { executable_application_reads, type ExecutableApplication } from "../../internal/executable-application.js";
 import type { ExecutableRead } from "../transform/parsers/tokenize-hson.js";
-import type { MaintainedTextOperand } from "../../internal/browser-maintained-proof.js";
+import type { MaintainedTextFragment, MaintainedTextOperand } from "../../internal/browser-maintained-proof.js";
 import { construct_data } from "../../internal/data-construction.js";
 import { read_part_data_construction } from "../../internal/data-construction-source.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
@@ -227,9 +227,8 @@ export type PartExecutionSite = Readonly<{
 }>;
 type MaintainedPartValue = ((read: ReadMaintainedValue) => OrderedProjectedValue | undefined)
   & Readonly<{ direct?: DirectMaintainedText; partResult?: PartResult }>;
-type ScalarFragment = string | DirectMaintainedText;
 type RenderMaintainedText = ((read: ReadMaintainedValue) => string)
-  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult; resultLiterals?: readonly string[]; fragments?: readonly ScalarFragment[] }>;
+  & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult; resultLiterals?: readonly string[]; fragments?: readonly MaintainedTextFragment[] }>;
 export type DocumentTextRecipe = Readonly<{
   path: LiveMapDocumentPath;
   owner: LiveMapDocumentPath;
@@ -1677,7 +1676,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       return result + value.slice(at);
     };
     if (selected.some(use => use.read !== undefined)) {
-      const fragments: ScalarFragment[] = [];
+      const fragments: MaintainedTextFragment[] = [];
       if (selected.every(use => use.read === undefined || use.read.direct !== undefined)) {
         let at = 0;
         for (const use of selected) {

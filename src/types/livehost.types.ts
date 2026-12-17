@@ -1,3 +1,4 @@
+import type { ExecutableSignature } from "../internal/executable-signature.js";
 import type { HsonDataInput, HsonDataValue } from "../api/data/hson-data.js";
 import type { HsonSchema } from "../api/schema/hson-schema.js";
 import type { ActionArgsInput, ActionArgsOptions } from "../internal/action-args.js";
@@ -84,6 +85,7 @@ type LocusActionOutput = HsonDataInput | void | Promise<HsonDataInput | void>;
 type LocalActionContext = Readonly<{ signal: AbortSignal }>;
 type LocalEventHandler = (context: LocalActionContext, args: HsonDataValue | undefined) => void | Promise<void>;
 type LocalQueryResult = string | Iterable<string> | AsyncIterable<string>;
+type TypedQueryResult = HsonDataInput | Iterable<HsonDataInput> | AsyncIterable<HsonDataInput>;
 type LocalQueryHandler = (...inputs: string[]) => LocalQueryResult | Promise<LocalQueryResult>;
 type ExactActionArgs<Schema extends DataSchema | undefined, Required extends boolean> =
   HsonDataValue<Schema extends DataSchema ? Schema : DataSchema> | (Required extends true ? never : undefined);
@@ -110,12 +112,15 @@ type NamedActionArgs<Schema extends DataSchema | undefined, Required extends boo
 
 type LocalCatalogAction = Readonly<{
   target: "local";
-  /** A statically imported browser module export for authored Events or scalar Queries. */
-  handler: LocalEventHandler | LocalQueryHandler;
   authority?: never;
   authorize?: never;
   args?: never;
-}>;
+}> & (Readonly<{ signature?: never; handler: LocalEventHandler | LocalQueryHandler }>
+  | Readonly<{
+    /** Checked Data contract for a statically imported executable Query handler. */
+    signature: ExecutableSignature;
+    handler: (...inputs: never[]) => TypedQueryResult | Promise<TypedQueryResult>;
+  }>);
 
 type ApplicationAction<Payload, Output = unknown> = Readonly<{
   target: "host";

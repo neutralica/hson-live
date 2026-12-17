@@ -169,7 +169,7 @@ test("a dependent executable Query uses accepted answers and loses publication r
       transparent: Hson.query`<hson:query ?{view/title}>`,
       label: Hson.query`<hson:query ?{local:LABEL(?{view/transparent})}>`,
     }},
-    ui: {parts: {heading: Hson.part`<h1 hson:part "?{view/label}"/>`}},
+    ui: {parts: {heading: Hson.part`<h1 hson:part "?{view/label OR 0}"/>`}},
     page: {document: Hson.document`<hson-part at=ui/heading/>`},
   } as const;
   const map = hsonLiveMap.create(libraries, authority);
@@ -177,7 +177,7 @@ test("a dependent executable Query uses accepted answers and loses publication r
   const label = () => map.queries.read("view/label")?.scalar();
   const capture = map.capture();
   try {
-    assert.equal(label(), "");
+    assert.equal(label(), undefined);
     assert.deepEqual(starts, []);
     await until(() => label() === "[D]");
     assert.match(map.doc.must("page").render(), /\[D\]/);
@@ -187,11 +187,11 @@ test("a dependent executable Query uses accepted answers and loses publication r
     assert.equal(label(), "[D]");
     control.dispose();
     assert.equal(map.queries.read("view/transparent")?.scalar(), "Waiting");
-    assert.equal(label(), "");
+    assert.equal(label(), undefined);
     finish.resolve();
     await late.promise;
     await tick();
-    assert.equal(label(), "");
+    assert.equal(label(), undefined);
     assert.equal(map.rev, 0);
     assert.deepEqual(map.capture(), capture);
   } finally {
@@ -201,4 +201,58 @@ test("a dependent executable Query uses accepted answers and loses publication r
   }
   const missing = register_live_map_authoring({ ...document_authoring, executableReceiving: {resolve: () => undefined} });
   assert.throws(() => hsonLiveMap.create(libraries, missing), /Unlinked executable WRITE/);
+});
+
+test("editable executable Queries retain exact Data answers and project their members", async () => {
+  const authority = register_live_map_authoring({
+    ...document_authoring,
+    executableReceiving: {
+      resolve: key => key === "PACKET" ? {
+        signature: {
+          parameters: [{name: "x", type: "num"}],
+          result: {object: [{name: "x", type: "num"}, {name: "values", type: {array: "num"}}]},
+          successive: false,
+        },
+        invoke: x => ({x, values: [x, 0]}),
+      } : key === "RESET" ? {
+        signature: {parameters: [{name: "x", type: "num"}], result: {union: ["num", "null"]}, successive: false},
+        invoke: () => null,
+      } : key === "FLAG" ? {
+        signature: {parameters: [], result: "bool", successive: false},
+        invoke: () => false,
+      } : key === "PAIR" ? {
+        signature: {parameters: [], result: {array: "num"}, successive: false},
+        invoke: () => [0, 1],
+      } : undefined,
+    },
+  });
+  const map = hsonLiveMap.create({
+    view: {queries: {
+      packet: Hson.query`<hson:query ?{local:PACKET(-0)}>`,
+      member: Hson.query`<hson:query ?{view/packet «values.0»}>`,
+      reset: Hson.query`<hson:query ?{local:RESET(?{view/member})}>`,
+      flag: Hson.query`<hson:query ?{local:FLAG()}>`,
+      pair: Hson.query`<hson:query ?{local:PAIR()}>`,
+    }},
+    ui: {parts: {readout: Hson.part`<output hson:part "?{view/member OR 0} / ?{view/reset OR 0}"/>`}},
+    page: {document: Hson.document`<main <hson-part at=ui/readout/>/>`},
+  }, authority);
+  const control = executable_query_control(map)!;
+  try {
+    const initial = map.capture();
+    for (const key of ["packet", "member", "reset", "flag", "pair"]) {
+      assert.equal(map.queries.read(`view/${key}`), undefined);
+    }
+    await until(() => map.queries.read("view/reset")?.scalar() === null);
+    assert.deepEqual(map.queries.read("view/packet")?.materialize(), {x: -0, values: [-0, 0]});
+    assert.equal(map.queries.read("view/flag")?.scalar(), false);
+    assert.deepEqual(map.queries.read("view/pair")?.materialize(), [0, 1]);
+    assert.match(map.doc.must("page").render(), /<output>-0 \/ null<\/output>/);
+    assert.deepEqual(map.capture(), initial);
+    assert.equal(map.rev, 0);
+    control.dispose();
+    assert.match(map.doc.must("page").render(), /<output>0 \/ 0<\/output>/);
+  } finally {
+    control.dispose();
+  }
 });

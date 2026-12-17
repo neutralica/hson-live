@@ -533,7 +533,7 @@ function make_livemap_registry_engine(
   let executableQueries: ReturnType<typeof bind_executable_queries>;
   type DerivedTextRoot = Readonly<{ base: HsonNode; root: HsonNode }>;
   let queryRealization: Readonly<{
-    answers: ReadonlyMap<object, string>;
+    answers: ReadonlyMap<object, OrderedProjectedValue>;
     results: QueryResults;
     documents: ReadonlyMap<LiveMapLibraryIdentity, DerivedTextRoot>;
   }> | undefined;
@@ -650,7 +650,7 @@ function make_livemap_registry_engine(
     return derived?.base === document.root ? { ...document, root: derived.root } : document;
   }
 
-  const prepare_query_realization = hostedReceiverBuild ? undefined : function (answers: ReadonlyMap<object, string>, baseline = queries,
+  const prepare_query_realization = hostedReceiverBuild ? undefined : function (answers: ReadonlyMap<object, OrderedProjectedValue>, baseline = queries,
     text = documentText, dataRoot = query_data_root,
     library: (identity: LiveMapLibraryIdentity) => LiveMapLibraryState | undefined = identity => libraryRegistry.get(identity)) {
     const results = answers.size ? evaluate_queries(baseline, dataRoot, [], undefined, undefined, answers) : baseline;
@@ -675,7 +675,7 @@ function make_livemap_registry_engine(
     return { realization: answers.size ? { answers, results, documents } : undefined, steps };
   };
 
-  const publish_query_realization = hostedReceiverBuild ? undefined : function (answers: ReadonlyMap<object, string>,
+  const publish_query_realization = hostedReceiverBuild ? undefined : function (answers: ReadonlyMap<object, OrderedProjectedValue>,
     assertCurrent: () => void, installed: () => void) {
     transitionController.runUnmanaged(() => {
       transitionController.assertPublicMutationAllowed();
@@ -2094,6 +2094,7 @@ function make_livemap_registry_engine(
         const operation = qualifyWithheldCopy === undefined ? write : qualifyWithheldCopy(identity, candidate.root, write);
         if (operation !== undefined) apply_data_writes(candidate, [operation]);
       }, queryChanges, undefined, withdrawal);
+      executableQueries?.validateFallbacks(nextQueries);
       const readText = candidate_maintained_reader!(nextQueries, completedDataRoot);
       function preparePresentation<T>(prepare: (read: ReadMaintainedValue) => T, withhold: () => T): T {
         if (withdrawal === undefined) return prepare(readText);
@@ -4439,6 +4440,7 @@ function make_livemap_registry_engine(
         const roots = new Map([...pendingStates.values()].filter(eligible_query_data).map(state => [state.identity, state.root]));
         nextQueries = verify_maintained_values(nextMaintainedData, queries, identity => roots.get(identity) ?? query_data_root(identity),
           prepare_query_members(queryMembers, pendingStates));
+        executableQueries?.validateFallbacks(nextQueries);
       }
       let nextText: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentText[]> | undefined;
       let nextRegions: Map<LiveMapLibraryIdentity, readonly MaintainedDocumentRegion[]> | undefined;
@@ -5570,7 +5572,15 @@ function make_livemap_registry_engine(
           text: Object.freeze(text?.map(recipe => recipe.path) ?? []),
           /* browser-maintained-proof:start */
           textProofs: Object.freeze([
-            ...(text?.map(recipe => Object.freeze({ path: recipe.path, direct: recipe.render.direct })) ?? []),
+            ...(text?.map(({path, render}) => Object.freeze({
+              path, direct: render.direct, fragments: render.fragments,
+              ...(render.direct === undefined && render.fragments === undefined ? {
+                inspectReferences(visit: (reference: AuthoredReference) => void) {
+                  const read = candidate_maintained_reader!(queries);
+                  render(reference => { visit(reference); return read(reference); });
+                },
+              } : {}),
+            })) ?? []),
             ...(regions?.flatMap(region => {
               const base = overlay.pathForQuid(region.owner);
               if (base === undefined) throw new Error("Maintained Part owner is unavailable during cut.");
@@ -5687,9 +5697,10 @@ function make_livemap_registry_engine(
       },
       establishInitialData: (definitions, members) => {
         assert_uncomposed_mutation_allowed();
-        const queryNames = new Set(members.map(member => member.name));
+        const queryNames = new Set(members.filter(member => !("information" in member)).map(member => member.name));
         const next = bind_maintained_data(definitions, query_data_identity, queryNames);
-        const occurrences = bind_data_occurrences(definitions, name => libraryRegistry.namedBinding(name)?.identity, queryNames);
+        const hosted = new Set(members.flatMap(member => "information" in member ? [member.information.id] : []));
+        const occurrences = bind_data_occurrences(definitions, name => libraryRegistry.namedBinding(name)?.identity, queryNames, undefined, hosted);
         assert_occurrence_query_names(occurrences, queryNames);
         verify_occurrence_sources(occurrences, systemState?.root);
         verify_occurrence_data(occurrences, next?.destinations, query_data_root);

@@ -31,10 +31,11 @@ type DeclaredQueryPlan = Readonly<{
 }>;
 
 export type QueryPlan = Readonly<
+  | { kind: "information"; id: string; proof: string }
   | { kind: "reference"; source: QueryReference }
   | { kind: "index"; array: QueryReference; index: QueryReference }
   | { kind: "executable"; application: ExecutableApplication; inputs: ReadonlyMap<ExecutableRead, QueryReference>;
-      fallback: string | QueryReference }
+      fallback?: QueryAlternative }
   | DeclaredQueryPlan
 >;
 
@@ -46,6 +47,7 @@ export type QueryResult = Readonly<{
   lifetime: object;
   plan: QueryPlan;
   retiredSources?: ReadonlySet<string>;
+  pendingValue?: true;
   root?: HsonNode;
   value?: HsonDataValue;
 }>;
@@ -58,9 +60,10 @@ export type WithdrawalDependencies = Readonly<{
 }>;
 
 export type QueryRestoreEvidence = ReadonlyMap<string, HsonDataValue>;
-export type AuthoredQueryMember = Readonly<{ name: string; declaration: AuthoredQuery }>;
+export type AuthoredQueryMember = Readonly<{ name: string; declaration: AuthoredQuery }>
+  | Readonly<{ name: string; information: Readonly<{id: string; proof: string}> }>;
 
-export function capture_query_collection(collection: string, input: unknown, remaining: number): readonly AuthoredQueryMember[] {
+export function capture_query_collection(collection: string, input: unknown, remaining: number): readonly Extract<AuthoredQueryMember, {declaration: AuthoredQuery}>[] {
   if (!is_maintained_definition_name(collection) || input === null || typeof input !== "object" || Array.isArray(input)) {
     throw new TypeError("Query collections require one valid name and a keyed definition object.");
   }
@@ -87,7 +90,9 @@ export function bind_query_reference(reference: AuthoredReference,
 export function establish_authored_queries(members: readonly AuthoredQueryMember[],
   resolveData: (name: string) => LiveMapLibraryIdentity | undefined): readonly QueryChange[] {
   if (members.length > QUERY_MAX_MEMBERS) throw new Error("Query admission count exceeds the limit.");
-  return members.map(({ name, declaration }) => {
+  return members.map(member => {
+    if ("information" in member) return { kind: "establish", name: member.name, plan: { kind: "information", ...member.information } };
+    const {name, declaration} = member;
     if (declaration.result.kind === "executable") {
       const { application } = declaration.result;
       const inputs = new Map<ExecutableRead, QueryReference>();
@@ -95,10 +100,11 @@ export function establish_authored_queries(members: readonly AuthoredQueryMember
         if (operand.kind !== "maintained") throw new TypeError("Executable Query requires maintained operands.");
         inputs.set(operand, bind_query_reference(operand.reference, resolveData));
       }
-      const fallback = application.fallbackReference === undefined
-        ? typeof application.fallback === "string" ? application.fallback : ""
-        : bind_query_reference(application.fallbackReference, resolveData);
-      return { kind: "establish", name, plan: { kind: "executable", application, inputs, fallback } };
+      const {fallback, fallbackReference} = application;
+      return { kind: "establish", name, plan: { kind: "executable", application, inputs,
+        ...(fallbackReference !== undefined ? {fallback: bind_query_reference(fallbackReference, resolveData)}
+          : fallback === undefined ? {} : {fallback: {value: fallback}}),
+      } };
     }
     const bind = (operand: AuthoredQueryOperand): QueryOperand => operand.kind === "local" ? operand
       : { kind: "source", reference: bind_query_reference(operand.reference, resolveData),
@@ -135,10 +141,14 @@ function own_reference(reference: QueryReference): QueryReference {
 
 function own_plan(plan: QueryPlan): QueryPlan {
   switch (plan.kind) {
+    case "information": return Object.freeze({ ...plan });
     case "reference": return Object.freeze({ kind: "reference", source: own_reference(plan.source) });
     case "index": return Object.freeze({ kind: "index", array: own_reference(plan.array), index: own_reference(plan.index) });
     case "executable": return Object.freeze({ ...plan, inputs: new Map([...plan.inputs].map(([read, reference]) => [read, own_reference(reference)])),
-      fallback: typeof plan.fallback === "string" ? plan.fallback : own_reference(plan.fallback) });
+      ...(plan.fallback === undefined ? {} : {
+        fallback: "value" in plan.fallback ? Object.freeze({...plan.fallback}) : own_reference(plan.fallback),
+      }),
+    });
     case "declaration": {
       const own_local = (operand: QueryLexicalReference): QueryLexicalReference =>
         Object.freeze({ kind: "local", name: operand.name, path: Object.freeze([...operand.path]) });
@@ -155,9 +165,10 @@ function own_plan(plan: QueryPlan): QueryPlan {
 }
 
 export function query_sources(plan: QueryPlan): readonly QueryReference[] {
+  if (plan.kind === "information") return [];
   if (plan.kind === "reference") return [plan.source];
   if (plan.kind === "index") return [plan.array, plan.index];
-  if (plan.kind === "executable") return [...plan.inputs.values(), ...(typeof plan.fallback === "string" ? [] : [plan.fallback])];
+  if (plan.kind === "executable") return [...plan.inputs.values(), ...(plan.fallback === undefined || "value" in plan.fallback ? [] : [plan.fallback])];
   const operands = plan.locals.map(local => local.operand);
   if (plan.result.kind === "value") operands.push(plan.result.operand);
   return operands.flatMap(operand => operand.kind === "source" ? [
@@ -165,8 +176,10 @@ export function query_sources(plan: QueryPlan): readonly QueryReference[] {
   ] : []);
 }
 
+class PendingQueryValue extends Error {}
+
 function evaluate_declaration(plan: DeclaredQueryPlan, name: string,
-  read: (reference: QueryReference, suffix?: LivePath, allowMissing?: boolean) => OrderedProjectedValue | undefined, charge: (amount: number) => void): OrderedProjectedValue {
+  read: (reference: QueryReference, suffix?: LivePath, allowMissing?: boolean) => OrderedProjectedValue | undefined, charge: (amount: number) => void, missing: () => Error): OrderedProjectedValue {
   const locals = new Map<string, OrderedProjectedValue>();
   const lexical = ({ name: local, path }: QueryLexicalReference): OrderedProjectedValue => {
     let value = locals.get(local);
@@ -186,7 +199,7 @@ function evaluate_declaration(plan: DeclaredQueryPlan, name: string,
       if (value !== undefined) break;
       value = "value" in alternative ? alternative.value : read(alternative, undefined, true);
     }
-    if (value === undefined) throw new Error(`Query ${name} could not resolve its required source or path.`);
+    if (value === undefined) throw missing();
     return value;
   };
   for (const local of plan.locals) {
@@ -224,7 +237,7 @@ export function evaluate_queries(
   changes: readonly QueryChange[] = [],
   expected?: QueryRestoreEvidence,
   withdrawal?: WithdrawalDependencies,
-  answers?: ReadonlyMap<object, string>,
+  answers?: ReadonlyMap<object, OrderedProjectedValue>,
 ): QueryResults {
   if (installed.size === 0 && changes.length === 0 && expected === undefined) return installed;
   return prepare_query_evaluation(installed, dataRoot, changes, withdrawal, answers).complete(expected);
@@ -236,7 +249,7 @@ export function prepare_query_evaluation(
   dataRoot: (identity: LiveMapLibraryIdentity, path: QueryPath) => HsonNode | undefined,
   changes: readonly QueryChange[],
   withdrawal?: WithdrawalDependencies,
-  answers?: ReadonlyMap<object, string>,
+  answers?: ReadonlyMap<object, OrderedProjectedValue>,
 ) {
   const count = changes.length;
   if (!Number.isSafeInteger(count) || count < 0 || count > QUERY_MAX_MEMBERS) {
@@ -255,7 +268,12 @@ export function prepare_query_evaluation(
     touched.add(name);
     const prior = pending.get(name);
     if (change.kind === "establish") {
-      if (prior !== undefined) throw new Error(`Query ${name} is already established.`);
+      if (prior !== undefined) {
+        if ((prior.plan.kind === "information") !== (change.plan.kind === "information")) {
+          throw new Error(`Ambiguous maintained source ${name} is both an informational Event and a Query.`);
+        }
+        throw new Error(`Query ${name} is already established.`);
+      }
       pending.set(name, Object.freeze({ lifetime: Object.freeze({}), plan: own_plan(change.plan) }));
     } else {
       if (prior === undefined || prior.lifetime !== change.lifetime) throw new Error(`Query ${name} retirement has a stale lifetime.`);
@@ -306,7 +324,9 @@ export function prepare_query_evaluation(
     visiting.add(name);
     const prior = installed.get(name);
     const wasUnavailable = prior !== undefined && prior.root === undefined;
-    let affected = false;
+    let affected = false, waitingForValue = false;
+    const missing = () => waitingForValue ? new PendingQueryValue()
+      : new Error(`Query ${name} could not resolve its required source or path.`);
     let lost = definition.retiredSources;
     if (!touched.has(name) && withdrawal?.retiringQueries !== undefined) {
       for (const reference of query_sources(definition.plan)) {
@@ -322,7 +342,9 @@ export function prepare_query_evaluation(
         if (allowMissing) return undefined;
         throw new Error(`Query ${name} source ${reference.name} retired.`);
       }
-      const root = reference.kind === "data" ? dataRoot(reference.library, path) : result(reference.name)?.root;
+      const input = reference.kind === "query" ? result(reference.name) : undefined;
+      const root = reference.kind === "data" ? dataRoot(reference.library, path) : input?.root;
+      waitingForValue ||= input?.pendingValue === true;
       affected ||= reference.kind === "data" ? withdrawal?.data(reference.library, path) === true
         : withdrawal?.queries.has(reference.name) === true || pending.has(reference.name) && root === undefined;
       let value: OrderedProjectedValue | undefined;
@@ -332,12 +354,13 @@ export function prepare_query_evaluation(
         if (!(cause instanceof TypeError)) throw cause;
         throw new TypeError(`Query ${name} could not resolve its required source or path: ${cause.message}`, { cause });
       }
-      if (value === undefined && !allowMissing) throw new Error(`Query ${name} could not resolve its required source or path.`);
+      if (value === undefined && !allowMissing) throw missing();
       return value;
     };
     try {
       const plan = definition.plan;
       let value: OrderedProjectedValue | undefined;
+      if (plan.kind === "information") throw new PendingQueryValue();
       if (plan.kind === "index") {
         const index = read(plan.index);
         if (typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || Object.is(index, -0)) {
@@ -345,9 +368,12 @@ export function prepare_query_evaluation(
         }
         value = read(plan.array, [index]);
       } else if (plan.kind === "executable") {
-        value = answers?.get(definition.lifetime) ?? (typeof plan.fallback === "string" ? plan.fallback : read(plan.fallback));
-        if (typeof value !== "string") throw new TypeError(`Executable Query ${name} fallback requires a string.`);
-      } else value = plan.kind === "declaration" ? evaluate_declaration(plan, name, read, charge) : read(plan.source);
+        value = answers?.get(definition.lifetime);
+        if (value === undefined) {
+          if (plan.fallback === undefined) throw new PendingQueryValue();
+          value = "value" in plan.fallback ? plan.fallback.value : read(plan.fallback);
+        }
+      } else value = plan.kind === "declaration" ? evaluate_declaration(plan, name, read, charge, missing) : read(plan.source);
       if (value === undefined) throw new Error(`Query ${name} could not resolve its required source or path.`);
       if (prior?.value !== undefined && ordered_projected_value_equal(hson_data_value(prior.value), value)) {
         evaluated.set(name, prior);
@@ -357,10 +383,11 @@ export function prepare_query_evaluation(
         evaluated.set(name, Object.freeze({ lifetime: definition.lifetime, plan, root, value: hson_data_from_value(value) }));
       }
     } catch (cause) {
-      if (touched.has(name) || !wasUnavailable && !affected) throw cause;
+      const pendingValue = cause instanceof PendingQueryValue;
+      if (!pendingValue && (touched.has(name) || !wasUnavailable && !affected)) throw cause;
       affected = true;
-      evaluated.set(name, wasUnavailable && lost === prior.retiredSources ? prior : Object.freeze({
-        lifetime: definition.lifetime, plan: definition.plan, ...(lost === undefined ? {} : { retiredSources: lost }),
+      evaluated.set(name, wasUnavailable && lost === prior.retiredSources && pendingValue === (prior.pendingValue === true) ? prior : Object.freeze({
+        lifetime: definition.lifetime, plan: definition.plan, ...(pendingValue ? {pendingValue: true as const} : {}), ...(lost === undefined ? {} : { retiredSources: lost }),
       }));
     } finally {
       visiting.delete(name);

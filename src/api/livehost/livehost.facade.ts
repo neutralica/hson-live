@@ -175,7 +175,7 @@ function create<const A extends LiveHostActionCatalog>(input: LiveHostCreateInpu
     DELETE: http_method("DELETE", add),
   };
   register_application_admission(application, { signal: admission.signal, requests: () => requests,
-    localActions: actions.localActions,
+    localActions: actions.localActions, localQuerySignature: actions.localQuerySignature,
     soleLocus: actions.soleLocus, bindDeliveryLocus: actions.bindDeliveryLocus,
     invokeOnDocument: actions.invokeOnDocument, afterDrain: actions.afterDrain });
   return application;
