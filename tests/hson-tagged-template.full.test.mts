@@ -266,13 +266,13 @@ check("Hson.event rejects incorrect roots and preserves the Event parser's body 
   assert.throws(() => Hson.event`<hson:schema:data>`, { operation: "HsonDeclarative", code: "HSON_DECLARATIVE_DOMAIN_MISMATCH" });
   assert.throws(() => Hson.event`<hson:query>`, { operation: "HsonDeclarative", code: "HSON_DECLARATIVE_DOMAIN_MISMATCH" });
   for (const [run, message] of [
-    [() => Hson.event`<hson:event on:click>`, /requires one of/],
-    [() => Hson.event`<hson:event {local:RUN}>`, /requires one of/],
+    [() => Hson.event`<hson:event on:click>`, /requires captured Data/],
+    [() => Hson.event`<hson:event {local:RUN}>`, /requires an Event selector/],
     [() => Hson.event`<hson:event on:click on:input {local:RUN}>`, /exactly one on: selector/],
     [() => Hson.event`<hson:event on:click {local:RUN} {host:RUN}>`, /Event outcome member/],
     [() => Hson.event`<hson:event on:click local:RUN>`, /Bare Event Action destinations are obsolete.*Move \{local:RUN\}/],
     [() => Hson.event`<hson:event on:unknown {local:RUN}>`, /Unsupported Event selector/],
-    [() => Hson.event`<hson:event on:click {local:}>`, /Action key/],
+    [() => Hson.event`<hson:event on:click {local:}>`, /governed Action identifier/],
     [() => Hson.event`<hson:event on:click once once {local:RUN}>`, /Duplicate authored event header/],
     [() => Hson.event`<hson:event on:click document window {local:RUN}>`, /mutually exclusive/],
     [() => Hson.event`<hson:event on:click {local:RUN}`, /Expected > to close/],
@@ -323,7 +323,7 @@ check("Hson.event preserves CRLF in raw segments and reports original UTF-16 pos
   const ordinaryError = captureTransformError(() => parse_authored_event(invalid));
   assert.equal(error.code, ordinaryError.code);
   assert.deepEqual(error.source, ordinaryError.source);
-  assert.deepEqual(error.source, { index: invalid.indexOf('"Q"'), line: 3, column: 12 });
+  assert.deepEqual(error.source, { index: invalid.indexOf('"Q"'), line: 3, column: 13 });
 });
 
 check("declaration recognition leaves existing Data and Document authoring behavior intact", () => {

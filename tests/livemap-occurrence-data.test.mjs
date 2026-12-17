@@ -33,6 +33,18 @@ test("trusted admission reserves unavailable fields while preserving current Que
   assert.equal(compatible.queries.read("page/move",["x"]).scalar(),7);
 });
 
+test("a tagged informational Event is admitted by the same named receivers", () => {
+  const move = Hson.event`<hson:event on:pointer:move window :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>`;
+  assert.equal(move, event);
+  const tagged = { ...page, events: { move } };
+  const local = hsonLiveMap.create({ pos, page: tagged });
+  transfer(local)(Hson.data.fromSource("<x 3 y 4>"));
+  assert.equal(local.data.pos.snap().x, 3);
+  assert.throws(() => hsonLiveMap.create({page: tagged}), /receiving Data declaration/);
+  assert.throws(() => hsonLiveMap.create({ui:{parts:{card:{document:"<button hson:part event:move/>", events:{move}}}}}), /braced.*Action reference/s);
+  assert.throws(() => Hson.event`<hson:event on:pointer:move>`, /requires captured Data/);
+});
+
 test("ordered accepted child effects replay exactly into ordinary material", () => {
   const map = hsonLiveMap.create({pos, page});
   const imported = install_libraries_snapshot(map.capture()).map;

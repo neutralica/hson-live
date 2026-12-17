@@ -5,7 +5,7 @@ import { admit_canonical_hson_data_value } from "../../api/data/hson-data-hson.j
 import { qualify_authored_document_source } from "../../api/document/hson-authored.js";
 import { AUTHORED_EVENT_TAG } from "../../core/authored-event-names.js";
 import { parse_authored_query } from "../authored-queries.js";
-import { parse_authored_event } from "../authored-events.js";
+import { parse_authored_event, parse_named_document_event } from "../authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "../hson-declarative.js";
 import { compile_hson_schema_declaration } from "../hson-schema/authored/compile-source.js";
 import { interpolation_site } from "../trusted-schema-diagnostics/interpolation-source.js";
@@ -29,6 +29,14 @@ export function hson_tagged_source(typescript: typeof ts, tagged: ts.TaggedTempl
   return substitutionRanges === undefined ? undefined : { ...source, substitutionRanges,
     expressionRanges: template.templateSpans.map(span => ({ start: span.expression.getStart(file), end: span.expression.getEnd() })),
   };
+}
+
+function is_interpolated(source: HsonTaggedTemplateSource | InterpolatedEmbeddedHsonTemplate): source is InterpolatedEmbeddedHsonTemplate {
+  return "substitutionRanges" in source;
+}
+
+export function hson_tagged_interpolation_site(source: HsonTaggedTemplateSource | InterpolatedEmbeddedHsonTemplate) {
+  return interpolation_site(is_interpolated(source) ? source : { ...source, substitutionRanges: [], expressionRanges: [] }, source.fileName);
 }
 
 export function hson_tagged_literal(source: HsonTaggedTemplateSource) {
@@ -73,11 +81,11 @@ function tagged_template_strings(raw: string, invalidEscape: boolean) {
 
 /** Parsed positions and errors are body-relative; consumers map their own site. */
 export function parse_hson_event_tagged_source(source: HsonTaggedTemplateSource, raw: string,
-  escapeRanges = hson_tagged_escape_ranges(source),
+  escapeRanges = hson_tagged_escape_ranges(source), allowInformational = true,
 ) {
   const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined, [tagged_template_strings(raw, escapeRanges.length !== 0), []]);
   return dispatch_hson_declaration(recognize_hson_declaration(template.source), {
-    [AUTHORED_EVENT_TAG]: text => parse_authored_event(text, "Hson.event"),
+    [AUTHORED_EVENT_TAG]: text => (allowInformational ? parse_named_document_event : parse_authored_event)(text, "Hson.event"),
   }, AUTHORED_EVENT_TAG);
 }
 

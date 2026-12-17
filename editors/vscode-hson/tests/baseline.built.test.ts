@@ -41,6 +41,14 @@ async function run(): Promise<void> {
     const [repeated] = issues(duplicate);
     assert.equal(repeated?.code, "HSON_EVENT_DECLARATION_INVALID");
     assert.equal(repeated?.range.start, duplicate.lastIndexOf("event:go"));
+    assert.equal(repeated?.related[0]?.range.start, duplicate.indexOf("event:go"));
+    const reused = prefix + '<main hson:part title="${"hello"}" <b event:go={<hson:event on:click {local:GO}>}/><i event:go/>/>\`;';
+    assert.deepEqual(issues(reused), []);
+    const repeatedFlag = reused.replace("<i event:go/>", "<i event:go event:go/>");
+    const [flag] = issues(repeatedFlag);
+    assert.equal(flag?.code, "HSON_ELEMENT_DUPLICATE_ATTRIBUTE");
+    assert.equal(flag?.range.start, repeatedFlag.lastIndexOf("event:go"));
+    assert.equal(flag?.related[0]?.range.start, repeatedFlag.indexOf("event:go event:go"));
     assert.deepEqual(issues(invalid.replace('"hson-live"', '"other"')), []);
     assert.match(issues(prefix + '<button/>\`;')[0]?.message ?? "", /definition root/i);
   });
@@ -51,6 +59,14 @@ async function run(): Promise<void> {
     assert.deepEqual(issues(invalid).map(issue => [issue.code, invalid.slice(issue.range.start, issue.range.end)]),
       [["HSON_EVENT_REFERENCE_INVALID", "^{click.noSuchField}"]]);
     assert.deepEqual(issues(prefix + 'event:go={<hson:event on:click :x:num=^{click.cli'), []);
+  });
+  check("standalone Query syntax admits typed Data fallbacks and diagnoses missing operands", () => {
+    const prefix = 'import { Hson } from "hson-live";\nconst q = Hson.query`<hson:query ?{local:READ() OR';
+    const issues = (suffix: string) => produce_document_diagnostics({
+      fileName: "/workspace/query.ts", text: prefix + suffix, languageId: "typescript",
+    });
+    for (const fallback of ["0", "<x 2>", "«3,4»"]) assert.deepEqual(issues(" " + fallback + "}>`;"), []);
+    assert.equal(issues("}>`;")[0]?.code, "HSON_EXECUTABLE_APPLICATION_INVALID");
   });
   check("owned receiving Data reports executable syntax while quoted Data stays inert", () => {
     const prefix = 'import { hsonLiveMap } from "hson-live";\nconst map = hsonLiveMap.create({ stats: { hson: `';

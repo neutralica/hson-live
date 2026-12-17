@@ -106,7 +106,7 @@ const prefixFailures = new Set(["HSON_NUMBER_LEADING_PLUS", "HSON_NUMBER_LEADING
   "HSON_STRING_CONTROL_UNESCAPED", "HSON_NAME_CONTROL_UNESCAPED", "HSON_NAME_LEGACY_BACKTICK", "HSON_UNSUPPORTED_WHITESPACE"]);
 // These declarations are wholly owned by literal source, even around unknown
 // content slots. They must not disappear through the conservative prefix filter.
-const declarationFailures = new Set(["HSON_EVENT_DECLARATION_INVALID", "HSON_EVENT_REFERENCE_INVALID", "HSON_LIBRARY_QUAD_INVALID", "HSON_LIBRARY_QUAD_DUPLICATE",
+const declarationFailures = new Set(["HSON_EVENT_DECLARATION_INVALID", "HSON_EVENT_REFERENCE_INVALID", "HSON_ELEMENT_DUPLICATE_ATTRIBUTE", "HSON_LIBRARY_QUAD_INVALID", "HSON_LIBRARY_QUAD_DUPLICATE",
   "HSON_LIBRARY_QUAD_INELIGIBLE", "HSON_ELEMENT_QUID_INVALID", "HSON_ELEMENT_HEADER_AFTER_CONTENT",
   "PORTABLE_RUNTIME_QUID_FORBIDDEN", "HSON_PART_DECLARATION_INVALID", "HSON_EXECUTABLE_APPLICATION_INVALID"]);
 
@@ -166,7 +166,9 @@ export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, l
       const details = read_transform_error_details(error);
       // A malformed literal escape remains certain across opaque scalar slots.
       if (details !== undefined && (declarationFailures.has(details.code) || details.code === "invalid-json-escape") && details.source !== undefined
-        && mapPreview(details.source.index) !== undefined) {
+        && mapPreview(details.source.index) !== undefined
+        && (details.code !== "HSON_ELEMENT_DUPLICATE_ATTRIBUTE"
+          || details.related?.some(item => item.role === "first-declaration" && mapPreview(item.source.index) !== undefined))) {
         return [...quadDiagnostics, diagnostic(error, literal, source.bodyRange, source.authoringKind, mapPreview)];
       }
       // Authored object/element mode crossings are knowable without evaluating

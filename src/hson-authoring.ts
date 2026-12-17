@@ -22,7 +22,7 @@ import { admit_authored_hson_schema, HsonSchema } from "./api/schema/hson-schema
 import { parse_authored_query } from "./internal/authored-queries.js";
 import { analyze_part_definition, validate_part_definition_flags } from "./internal/part-definition.js";
 import { tokenize_authored_part } from "./internal/authored-part-source.js";
-import { parse_authored_event } from "./internal/authored-events.js";
+import { parse_named_document_event } from "./internal/authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "./internal/hson-declarative.js";
 export { ANY_DATA, ANY_DOCUMENT } from "./api/schema/hson-schema.js";
 import type { HsonAuthored, HsonCanonical, HsonData, HsonDocument, HsonEventSource, HsonQuerySource, HsonSchemaData } from "./api/transform/transform.types.js";
@@ -194,7 +194,7 @@ function event_tag(strings: TemplateStringsArray): HsonEventSource {
   }
   const { source } = reconstruct_hson_interpolated_template(strings, []);
   dispatch_hson_declaration(recognize_hson_declaration(source), {
-    "hson:event": text => parse_authored_event(text, "Hson.event"),
+    "hson:event": text => parse_named_document_event(text, "Hson.event"),
   }, "hson:event");
   return source as HsonEventSource;
 }

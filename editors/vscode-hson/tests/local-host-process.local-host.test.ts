@@ -669,7 +669,7 @@ const locus = hsonLiveMap.locus.create({
     <p id="y" "?{view/y}"/>
   />\` }},
   page: {access:"shared", document:Hson.document\`<html <head/> <body <hson-part at=ui/tracker/>/>/>\`,
-    events:{move:"<hson:event on:pointer:move window passive :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} throttle=\\"16\\">"}},
+    events:{move:Hson.event\`<hson:event on:pointer:move window passive :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} throttle="16">\`}},
 }, { authorizeProjection: ({requested, localActions}) => ({
   ...requested, systemFeatures: disclose ? requested.systemFeatures : [],
   localActions: allowed && localActions?.names.includes("DISTANCE") === true,

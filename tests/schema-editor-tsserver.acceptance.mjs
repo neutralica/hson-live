@@ -33,6 +33,11 @@ const schema = 'import { Hson, type JsonFromSchema } from "hson-live";\nconst be
 const consumer = 'import { hsonLiveMap, type JsonFromSchema, type HsonData, type HsonDocument } from "hson-live";\nimport { Thing, Slide, Twin, Page } from "./schema.js";\nimport { imported } from "./second.js";\ndeclare const value: JsonFromSchema<typeof Thing>;\nconst wrong: number = value.name;\ndeclare const doc: HsonDocument<typeof Slide>;\nconst wrongIdentity: HsonDocument<typeof Twin> = doc;\nconst sameIdentity: HsonDocument<typeof Slide> = imported;\ntype WrongMode = HsonData<typeof Slide>;\nconst map = hsonLiveMap.create({ home: { document: `<main "hello"/>` } });\nmap.doc.must("home").schema.use(Page);\nconst exactPage: typeof Page = map.doc.must("home").schema.get();\nconst pageText: string | undefined = map.doc.must("home").at([0]).snap();\n';
 const file = name => join(directory, name);
 writeFileSync(file("package.json"), '{"type":"module"}');
+writeFileSync(file("part-producer.ts"), [
+  'import { Hson } from "hson-live";',
+  'const cls = "card";',
+  'export const card = Hson.part`<button hson:part class="${cls}" str:t=%{title} event:pick={<hson:event on:click :title:str=^{t} {local:PICK}>}/>`;',
+].join("\n"));
 writeFileSync(file("schema.ts"), schema);
 writeFileSync(file("consumer.ts"), consumer);
 writeFileSync(file("second.ts"), 'import { type HsonDocument } from "hson-live"; import { Slide } from "./schema.js"; export declare const imported: HsonDocument<typeof Slide>;\n');
@@ -199,6 +204,61 @@ try {
     assert.match(malformed[0].text, /Invalid serialized data for "slide"/);
     await editConsumer(valid);
     assert.deepEqual((await diagnostics("consumer.ts")).filter(issue => issue.code === 95002), []);
+    await editConsumer(consumer);
+  });
+  await check("named hosted Events admit the same tagged and untagged capture", async () => {
+    const event = '<hson:event on:pointer:move window :x:num=^{pointer.clientX} throttle="16">';
+    const source = [
+      'import { Hson, hsonLiveMap } from "hson-live";',
+      'const move = EVENT;',
+      'const loc = hsonLiveMap.locus.create({ page: { access: "shared",',
+      '  document: Hson.document`<output "?{page/move «x» OR 0}"/>`, events: { move } } });',
+    ].join("\n");
+    const errors = async text => {
+      await editConsumer(text);
+      return (await diagnostics("consumer.ts")).filter(issue => issue.code === 95002);
+    };
+    assert.deepEqual(await errors(source.replace("EVENT", JSON.stringify(event))), []);
+    assert.deepEqual(await errors(source.replace("EVENT", 'Hson.event`' + event + '`')), []);
+    const bad = source.replace("EVENT", JSON.stringify(event.replace("clientX", "clientXx")));
+    const [lookup] = await errors(bad);
+    assert.match(lookup.text, /Unsupported pointer Event lookup/);
+    assert.deepEqual(lookup.start, location(bad, bad.indexOf("^{pointer")));
+    const part = source.replace(/const loc = [\s\S]+/, 'hsonLiveMap.create({ ui: { parts: { card: { document: "<button hson:part event:move/>", events: { move } } } } });');
+    assert.ok((await errors(part.replace("EVENT", 'Hson.event`' + event + '`'))).some(issue => /braced.*Action reference/.test(issue.text)));
+    const standalone = source.replace(/const loc = [\s\S]+/, 'declare const tree: import("hson-live").LiveTree; tree.listen.event(move);');
+    assert.ok((await errors(standalone.replace("EVENT", 'Hson.event`' + event + '`'))).some(issue => /braced.*Action reference/.test(issue.text)));
+    await editConsumer(consumer);
+  });
+  await check("public Part tags restore mixed Library evidence in a hosted receiving Document", async () => {
+    const valid = [
+      'import { Hson, hsonLiveMap } from "hson-live";',
+      'import { card as imported } from "./part-producer.js";',
+      'const alias = imported;',
+      'const parts = { card: alias, fresh: Hson.part`<p hson:part "ok"/>`, old: { document: Hson.document`<p hson:part "ok"/>` } };',
+      'const loc = hsonLiveMap.locus.create({ ui: { parts }, page: { access: "shared", document: Hson.document`<hson-part at=ui/card :title:str="ok"/>` } });',
+    ].join("\n");
+    const errors = async text => {
+      await editConsumer(text);
+      return (await diagnostics("consumer.ts")).filter(issue => issue.code === 95002);
+    };
+    assert.deepEqual(await errors(valid), []);
+    const result = await request("completionInfo", { file: file("consumer.ts"), ...location(valid, valid.lastIndexOf("/card") + 3) });
+    assert.ok(result.entries.some(entry => entry.name === "card"));
+    const args = await request("completionInfo", { file: file("consumer.ts"), ...location(valid, valid.lastIndexOf(":title") + 4) });
+    assert.ok(args.entries.some(entry => entry.name === ":title:str"));
+    const defs = await request("definition", { file: file("consumer.ts"), ...location(valid, valid.lastIndexOf("/card") + 2) });
+    assert.ok(defs.some(def => def.file === file("consumer.ts") && def.start.line === 4));
+    const wrong = await errors(valid.replace(":title:str", ":typo:str"));
+    assert.deepEqual(wrong.map(issue => issue.text).sort(), [
+      'Missing Part parameter "title" for "ui/card".',
+      'Unknown Part parameter ":typo:str" for "ui/card".',
+    ]);
+    const uncertain = valid.replace('const alias = imported;', 'declare const flag: boolean; const alias = flag ? imported : Hson.part`<b hson:part/>`;');
+    assert.deepEqual(await errors(uncertain), []);
+    const duplicate = valid.replace('old: { document: Hson.document`<p hson:part "ok"/>` }', 'old: { document: "<p hson:part event:go event:go/>", events: { go: "<hson:event on:click {local:GO}>" } }');
+    const repeat = (await errors(duplicate)).find(issue => /duplicate Hson attribute "event:go"/.test(issue.text));
+    assert.equal(repeat?.relatedInformation?.length, 1);
     await editConsumer(consumer);
   });
   await check("packaged contextual completion covers collections, tuples, unions and literals in all TS extensions", async () => {

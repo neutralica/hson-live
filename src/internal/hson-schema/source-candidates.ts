@@ -8,7 +8,7 @@ import { selected_hson_value_declaration, hson_authoring_tag, hson_source_syntac
 import type { StaticSchemaCandidate } from "./candidate-evaluation.js";
 import { is_object_literal_prototype_setter, library_source_field_candidates, library_source_fields } from "./library-source.js";
 import { immutable_source_declaration, is_source_undefined, source_expression_operand, source_value_symbol } from "./schema-identity.js";
-import { admit_hson_tagged_source, admit_hson_tagged_template, hson_tagged_source } from "../embedded-hson/hson-tagged-source-admission.js";
+import { admit_hson_tagged_source, admit_hson_tagged_template, hson_tagged_escape_ranges, hson_tagged_interpolation_site, hson_tagged_source } from "../embedded-hson/hson-tagged-source-admission.js";
 import { static_event_parser } from "./static-event-parser.js";
 import { raw_hson_template_literal } from "../trusted-schema-diagnostics/interpolation-source.js";
 
@@ -424,6 +424,42 @@ export function static_source_candidates(typescript: typeof ts, checker: ts.Type
     const source = hson_tagged_source(typescript, node, "event");
     return source === undefined || "substitutionRanges" in source ? undefined : source;
   };
+  const partSource = (node: ts.Expression, work?: PartOwnershipWork) => {
+    if (!typescript.isTaggedTemplateExpression(node) || !eligibility(work)(node)) return undefined;
+    const tag = hson_authoring_tag(typescript, node);
+    if (tag?.kind !== "part" || !is_official_hson_package_binding(tag.receiver, "Hson", checker, true, typescript, eligibility(work))) return undefined;
+    return hson_tagged_source(typescript, node, "part");
+  };
+  const partValues = new WeakMap<ts.Expression, ReturnType<typeof Hson.part> | undefined>();
+  const partValue = (node: ts.Expression, work?: PartOwnershipWork, depth = 0) => {
+    const source = partSource(node, work);
+    if (source === undefined || !typescript.isTaggedTemplateExpression(node)) return undefined;
+    if (work?.charge(1, depth) === false) return undefined;
+    if (partValues.has(node)) return partValues.get(node);
+    const substitutions: (string | number | boolean | null | undefined)[] = [];
+    if (typescript.isTemplateExpression(node.template)) for (const { expression } of node.template.templateSpans) {
+      const resolved = alternatives(expression, "document", { work, depth: depth + 1 });
+      if (resolved.complete && resolved.nodes.length === 1 && is_source_undefined(typescript, checker, resolved.nodes[0]!)) {
+        substitutions.push(undefined);
+        continue;
+      }
+      const known = candidates(expression, "json", work, depth + 1);
+      const value = known?.length === 1 && "json" in known[0]! ? known[0].json : undefined;
+      if (value !== null && typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") return undefined;
+      substitutions.push(value);
+    }
+    try {
+      if (hson_tagged_escape_ranges(source).length) return undefined;
+      const site = hson_tagged_interpolation_site(source);
+      const raw = Object.freeze(site.literals.map(literal => literal.raw));
+      const value = Hson.part(Object.freeze(Object.assign([...raw], { raw })), ...substitutions);
+      partValues.set(node, value);
+      return value;
+    } catch {
+      partValues.set(node, undefined);
+      return undefined;
+    }
+  };
   const partStyleLiteral = (input: ts.Expression, work: PartOwnershipWork, depth = 0, styleDepth = 0,
     authored?: (node: ts.Expression, depth: number) => string | undefined): Literal => {
     if (styleDepth > 64) return { known: false };
@@ -482,14 +518,17 @@ export function static_source_candidates(typescript: typeof ts, checker: ts.Type
     const fields = ownFields(node, work, depth);
     return fields === undefined ? { completeness: "partial" } as const : { completeness: "complete", fields, work, depth } as const;
   };
-  return { declaration, declarationSource, unwrap, eligible, eligibility, inspectExpression, alternatives, candidates, eventSource, parseEvent, partStyleLiteral,
+  return { declaration, declarationSource, unwrap, eligible, eligibility, inspectExpression, alternatives, candidates, eventSource, partSource, partValue, parseEvent, partStyleLiteral,
     libraryFields, libraryInventory, locusMayRestore,
     projectablePrototype: (node: ts.ObjectLiteralExpression, work?: PartOwnershipWork, depth = 0) =>
       projectable_prototype(node, typescript, eligibility(work), work, depth),
-    jsonLiteral: (node: ts.Expression, authored?: (node: ts.Expression, depth: number) => string | undefined, work?: PartOwnershipWork, depth = 0, partCollection = false) =>
+    jsonLiteral: (node: ts.Expression, authored?: (node: ts.Expression, depth: number) => unknown, work?: PartOwnershipWork, depth = 0, partCollection = false) =>
       json_literal(node, typescript, eligibility(work), authored, undefined, work, depth,
         partCollection && work !== undefined ? (level, key, input, next) => level === 1 && key === "css"
-          ? partStyleLiteral(input, work, next, 0, authored) : undefined : undefined) };
+          ? partStyleLiteral(input, work, next, 0, (node, depth) => {
+            const value = authored?.(node, depth);
+            return typeof value === "string" ? value : undefined;
+          }) : undefined : undefined) };
 }
 
 type Literal = Readonly<{ known: true; value: unknown }> | Readonly<{ known: false }>;
@@ -508,7 +547,7 @@ function projectable_prototype(node: ts.ObjectLiteralExpression, typescript: typ
 }
 /** JSON syntax only: no property reads, spreads, functions or application execution. */
 function json_literal(node: ts.Expression, typescript: typeof ts, eligible: (node: ts.Node) => boolean,
-  authored?: (node: ts.Expression, depth: number) => string | undefined,
+  authored?: (node: ts.Expression, depth: number) => unknown,
   child?: (node: ts.Expression, depth: number) => Literal, work?: PartOwnershipWork, depth = 0,
   property?: (level: number, key: string, input: ts.Expression, depth: number) => Literal | undefined,
   level = 0): Literal {

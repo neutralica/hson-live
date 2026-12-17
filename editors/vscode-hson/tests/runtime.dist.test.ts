@@ -102,11 +102,16 @@ check("A named Document Event can omit its Action when a local Data declaration 
     return static_part_reference_diagnostics(collect_part_source_facts(ts, program));
   };
   assert.deepEqual(inspect(source), []);
+  const tagged = source.replace("{ hsonLiveMap }", "{ Hson, hsonLiveMap }")
+    .replace(/move: "([^"]+)"/, "move: Hson.event`$1`");
+  assert.deepEqual(inspect(tagged), []);
+  const taggedUnbound = inspect(tagged.replace("?{page/move «x»}", "0"));
+  assert.equal(taggedUnbound[0]?.code, "HSON_EVENT_DECLARATION_INVALID");
   const unbound = inspect(source.replace("?{page/move «x»}", "0"));
   assert.equal(unbound[0]?.code, "HSON_EVENT_DECLARATION_INVALID");
   assert.match(unbound[0]?.message ?? "", /braced.*Action reference/);
   const lexical = inspect(source.replace("pointer.clientX", "localData"));
-  assert.equal(lexical[0]?.code, "HSON_EVENT_DECLARATION_INVALID");
+  assert.equal(lexical[0]?.code, "HSON_EVENT_REFERENCE_INVALID");
   assert.match(lexical[0]?.message ?? "", /cannot resolve Part references/);
 });
 

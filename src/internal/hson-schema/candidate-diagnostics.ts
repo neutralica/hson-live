@@ -268,7 +268,8 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       if (isDefinition && iterator.issue !== undefined || ordinaryReceiver) report(iterator.location, "HSON_PART_REFERENCE_INVALID",
         iterator.issue ?? "Part iteration is only allowed within a governed Part definition.");
     }
-    if (isDefinition) for (const issue of document.referenceIssues) report(issue.location, "HSON_PART_REFERENCE_INVALID", issue.message, issue.declaration, issue.attachment);
+    if (isDefinition) for (const issue of document.referenceIssues) report(issue.location, issue.code ?? "HSON_PART_REFERENCE_INVALID", issue.message, issue.declaration, issue.attachment,
+      issue.code === "HSON_ELEMENT_DUPLICATE_ATTRIBUTE" ? "First declaration." : undefined);
     if (isDefinition) for (const use of document.bindingSources?.references ?? []) {
       const binding = use.declaration;
       // Initial proof boundary: exact, unconditional reads of a directly
