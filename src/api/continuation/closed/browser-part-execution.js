@@ -21,11 +21,13 @@ function at(root, path) {
 /** An attachment owns the qualified lifetime and accepted lexical result of each Part declaration. */
 export function browserPartExecution(sites, handlers, owner) {
   const lanes = new Map(), visitorGroups = new Map();
-  let generation;
+  let generation, lastOpenings;
   let opened = false;
 
   function retire(index, group = lanes) {
-    group.get(index)?.engine?.dispose(false);
+    const lane = group.get(index);
+    lane?.engine?.dispose(false);
+    if (lane?.index !== undefined) lane.group.delete(lane.index);
     group.delete(index);
   }
   function retireVisitor() {
@@ -36,9 +38,46 @@ export function browserPartExecution(sites, handlers, owner) {
     for (const index of lanes.keys()) retire(index);
     retireVisitor();
     opened = false;
-    generation = undefined;
+    generation = lastOpenings = undefined;
   }
-  function prepare(state, openings) {
+  function prepare(state, openings, currentSites) {
+    if (currentSites !== undefined) {
+      for (const lane of lanes.values()) if (lane.result !== undefined && owner.sourceLost(lane.result.provenance)) {
+        lane.result = undefined;
+        lane.withdrawn = true;
+      }
+      if (opened && generation === state.generation && openings === lastOpenings) return;
+      const owners = new Set(state.doc.scopes?.occurrences.map(occurrence => key(occurrence.root)));
+      const previous = new Map([...lanes.values()].map(lane => [lane.permit, lane]));
+      const group = new Map();
+      for (const [index, site] of currentSites.entries()) {
+        const [path, text, captureWire, permit] = openings[index];
+        if (!owners.has(key(path)) || text.some(leaf => at(state.doc.root, leaf)?.$_tag !== STR_TAG)) {
+          throw new Error("Unqualified ordinary Part execution opening.");
+        }
+        const installed = previous.get(permit);
+        const lane = installed ?? {permit, captureWire, captured: captureWire.map(value =>
+          value === null ? undefined : parse_ordered_json_text(value))};
+        if (installed && (site.name !== lane.site.name || site.local !== lane.site.local
+          || site.qualifier !== lane.site.qualifier || captureWire.some((value, at) => value !== lane.captureWire[at]))) {
+          throw new Error("Changed declaration on a continuing Part execution.");
+        }
+        if (installed) previous.delete(permit);
+        Object.assign(lane, {site, group, index, path, text});
+        if (lane.engine !== undefined) lane.reads = stageInputs(site);
+        group.set(index, lane);
+      }
+      for (const lane of previous.values()) {
+        lane.group.delete(lane.index);
+        lane.engine?.dispose(false);
+      }
+      lanes.clear();
+      for (const [index, lane] of group) lanes.set(index, lane);
+      generation = state.generation;
+      opened = true;
+      lastOpenings = openings;
+      return;
+    }
     if (sites.length === 0) return;
     const installed = new Set(state.doc.scopes?.occurrences.map(occurrence => key(occurrence.root)));
     if (opened && generation === state.generation) {
@@ -79,6 +118,7 @@ export function browserPartExecution(sites, handlers, owner) {
       return;
     }
     for (const [index, lane] of lanes) {
+      if (lane.index !== undefined) continue;
       for (const step of steps ?? []) {
         const next = step.mapPath(lane.path, false, false);
         if (next === undefined) { retire(index); break; }
@@ -103,7 +143,7 @@ export function browserPartExecution(sites, handlers, owner) {
           return {producers: [], pending: true};
         }
         const value = operand[2].length === 0 ? source.result.value : ordered_projected_value_at(source.result.value, operand[2]);
-        return {value, producers: [], provenance: [source.result]};
+        return {value, producers: [], provenance: lane.index === undefined ? [source.result] : [source.result, ...source.result.provenance]};
       };
       case "construct": {
         const shape = parse_ordered_json_text(operand[1]);
@@ -118,14 +158,16 @@ export function browserPartExecution(sites, handlers, owner) {
       }
     }
   }
+  const activeLane = (index, lane) => lane.group.get(lane.index ?? index) === lane;
+  const stageInputs = site => site.operands.map((operand, at) => stage(operand, site.signature.parameters[at].type));
   function withdraw(index, lane) {
     const check = () => {
-      if (lane.group.get(index) !== lane || !lane.withdrawn) throw new Error("Obsolete Part withdrawal.");
+      if (!activeLane(index, lane) || !lane.withdrawn) throw new Error("Obsolete Part withdrawal.");
     };
     owner.publish(lane, undefined, check, () => { lane.result = undefined; });
   }
   function mount(index, lane) {
-    const site = lane.site, initializers = site.operands.map((operand, at) => stage(operand, site.signature.parameters[at].type));
+    const site = lane.site, initializers = stageInputs(site);
     const operands = initializers.map((_, id) => site.optional.includes(id)
       ? {kind: "lexical", start: 0, end: 0, reference: {namespace: "local", name: String(id), path: [id], optional: true}}
       : {kind: "maintained", start: 0, end: 0, reference: {library: "", path: [id]}});
@@ -134,7 +176,7 @@ export function browserPartExecution(sites, handlers, owner) {
     const receiving = {...destination, application: {key: site.name, start: 0, end: 0, keyStart: 0, keyEnd: 0, closeArguments: 0, operands}};
     lane.destination = destination;
     lane.engine = executable_receiving([receiving], () => ({signature: site.signature, invoke: handlers[site.name]}), {
-      ready: () => owner.ready() && lane.inputReady === true && lane.group.get(index) === lane,
+      ready: () => owner.ready() && lane.inputReady === true && activeLane(index, lane),
       replacePending: true,
       resolve(read) {
         return {producers: [], sample: () => lane.samples[read.reference.path[0]]};
@@ -144,7 +186,7 @@ export function browserPartExecution(sites, handlers, owner) {
         const result = {value, provenance: lane.samples.flatMap(sample => sample?.provenance ?? [])};
         const guard = () => {
           check();
-          if (lane.group.get(index) !== lane) throw new Error("Obsolete Part executable occurrence.");
+          if (!activeLane(index, lane)) throw new Error("Obsolete Part executable occurrence.");
         };
         owner.publish(lane, result, guard, () => {
           lane.result = result;
@@ -187,7 +229,7 @@ export function browserPartExecution(sites, handlers, owner) {
           lane.withdrawing = true;
           queueMicrotask(() => {
             lane.withdrawing = false;
-            if (!owner.ready() || lane.group.get(index) !== lane || !lane.withdrawn || lane.result === undefined) return;
+            if (!owner.ready() || !activeLane(index, lane) || !lane.withdrawn || lane.result === undefined) return;
             try { withdraw(index, lane); } catch (cause) { owner.report(cause); }
           });
         }

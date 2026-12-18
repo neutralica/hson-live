@@ -59,3 +59,10 @@ export function part_event_attachment<T>(node: HsonNode, attribute: string, even
   if (event === undefined) return fail(`Missing Part event declaration ${JSON.stringify(key)}.`);
   return event;
 }
+
+/** Only the first component is part of the Event's declared packet interface. */
+export function part_event_information_field_issue(name: string, fields: readonly string[], path: readonly (string | number)[]) {
+  if (path.length > 0 && !fields.includes(String(path[0]))) {
+    return `Part Event ${name} has no outgoing field ${String(path[0])}.`;
+  }
+}

@@ -43,6 +43,15 @@ export type MaintainedDocumentCoordinates = Readonly<{
     owner?: string;
     region?: string;
     eventSources?: ReadonlyMap<string, Readonly<{ id: string; proof: string; templateProof: string; subject: readonly number[]; receiver: string }>>;
+    missingEventSources?: ReadonlySet<string>;
+    partResult?: DocumentTextRecipe["render"]["partResult"];
+    resultLiterals?: DocumentTextRecipe["render"]["resultLiterals"];
+    executionOwners?: readonly Readonly<{
+      declaration: import("./livemap.document.composition.js").PartExecutionDeclaration;
+      owner: string;
+      path: LiveMapDocumentPath;
+    }>[];
+    executionEvents?: ReadonlyMap<import("./livemap.document.composition.js").PartEventSite, Readonly<{id: string; proof: string}>>;
     inspectReferences?: (visit: (reference: import("../../internal/maintained-reference.js").AuthoredReference) => void) => void;
     optionalLeaf?: true;
   }>[];

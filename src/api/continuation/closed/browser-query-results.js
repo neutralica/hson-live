@@ -1,4 +1,4 @@
-import { legacyBrowserQuerySignature, visitBrowserQuerySources } from "../../../internal/browser-query-plan.js";
+import { emitBrowserQueryData, legacyBrowserQuerySignature, visitBrowserQuerySources } from "../../../internal/browser-query-plan.js";
 import { browserExecutableGraph } from "./browser-executable-graph.js";
 import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { optional_ordered_projected_value_equal } from "../../../core/ordered-projected-value.js";
@@ -97,22 +97,61 @@ export function matchesBrowserQueryFallback(output, baseline, spans) {
 }
 
 /** The attachment owns samples and accepted answers. The shared scheduler owns attempts. */
-export function browserQueryResults(plan, handlers, owner) {
+export function browserQueryResults(initialPlan, handlers, owner) {
+  let plan;
   let answers = new Map(), packets = new Map(), inputs, placements, graph, canExecute = false;
-  const literals = new Map(), indexes = new Map();
+  const literals = new Map(), lostPackets = new WeakSet(), linked = Object.create(null);
+  const address = ({library, key}) => `${library}/${key}`;
+  let sites = [], bindings = new Map(), wireOperands = new Map();
 
-  const sites = plan.sites.map((site, index) => {
-    const lowered = {...site,
-      signature: site.signature ?? legacyBrowserQuerySignature(site.operands.length),
-    };
-    indexes.set(lowered, index);
-    return lowered;
-  });
-  const linked = Object.fromEntries(plan.sites.map(({name, signature}) => [name, signature ? handlers[name] : async function* (...args) {
-    const result = await handlers[name](...args);
-    if (typeof result === "string") yield result;
-    else yield* result;
-  }]));
+  function bindSites(layout) {
+    if (plan === layout) return;
+    const next = [], active = new Map(), operands = new Map(), continuing = new Set();
+    for (const recipe of layout.sites) {
+      const {fallback, fallbackInput, fallbackSource, name, signature} = recipe;
+      const reads = new Map(), dependencies = new Set();
+      function inspect(operand) {
+        visitBrowserQuerySources(operand, source => {
+          const [kind, index] = source;
+          if (kind === "answer") {
+            const producer = next[index];
+            dependencies.add(producer);
+            reads.set(source, [kind, address(producer)]);
+          } else reads.set(source, [kind, kind === "input" ? layout.inputs[index] : layout.events[index]]);
+        });
+      }
+      recipe.operands.forEach(inspect);
+      if (fallbackSource !== undefined) inspect(fallbackSource);
+      // The wire slots open authored relationships. They can move independently of those relationships.
+      const proof = JSON.stringify([
+        recipe.owner, name, signature === undefined ? null : emitBrowserQueryData(signature), recipe.operands,
+        fallback, fallbackInput === undefined ? null : layout.inputs[fallbackInput], fallbackSource,
+      ], (_key, value) => reads.get(value) ?? value);
+      const key = address(recipe), prior = bindings.get(key);
+      const site = prior?.proof === proof && [...dependencies].every(source => continuing.has(source))
+        ? prior.site : {library: recipe.library, key: recipe.key, name, signature: signature ?? legacyBrowserQuerySignature(recipe.operands.length),
+          // The scheduler retains these read handles while the attachment updates their wire operands.
+          operands: recipe.operands.map(operand => typeof operand === "string" ? operand : Object.freeze({}))};
+      if (site === prior?.site) continuing.add(site);
+      else linked[name] = signature ? handlers[name] : async function* (...args) {
+        const result = await handlers[name](...args);
+        if (typeof result === "string") yield result;
+        else yield* result;
+      };
+      site.operands.forEach((read, at) => {
+        if (typeof read !== "string") operands.set(read, recipe.operands[at]);
+      });
+      active.set(key, {site, proof});
+      next.push(site);
+    }
+    for (const site of answers.keys()) if (!continuing.has(site)) answers.delete(site);
+    plan = layout;
+    bindings = active;
+    wireOperands = operands;
+    const changed = sites.length !== next.length || next.some((site, index) => site !== sites[index]);
+    sites = next;
+    if (changed) graph?.reconcile(sites);
+  }
 
   function literal(text) {
     if (!literals.has(text)) literals.set(text, parse_ordered_json_text(text));
@@ -125,36 +164,41 @@ export function browserQueryResults(plan, handlers, owner) {
       if (kind === "answer") {
         const site = sites[slot];
         dependencies.add(site);
-        const answer = accepted.get(slot);
+        const answer = accepted.get(site);
         if (answer !== undefined || !renderFallback) return answer;
-        if (site.fallbackInput !== undefined) return inputs?.[site.fallbackInput];
-        return site.fallback === undefined ? undefined : literal(site.fallback);
+        const {fallbackSource, fallbackInput, fallback: fallbackLiteral} = plan.sites[slot];
+        if (fallbackSource !== undefined) {
+          const fallback = reading(fallbackSource, accepted, captured, true, occurrence).value;
+          if (fallback !== undefined && !is_executable_data(site.signature.result, fallback)) {
+            throw new TypeError("Executable Query fallback does not satisfy its result contract.");
+          }
+          return fallback;
+        }
+        if (fallbackInput !== undefined) return inputs?.[fallbackInput];
+        return fallbackLiteral === undefined ? undefined : literal(fallbackLiteral);
       }
-      const sample = captured.get(occurrence ?? slot);
-      if (sample !== undefined) tokens.add(sample.token);
+      const sample = captured.get(occurrence ?? (plan.parts === undefined ? slot : plan.events[slot].id));
+      if (sample !== undefined) tokens.add(sample.provenance);
       return sample?.value;
     }, literal, producers, provenance);
     return {value, producers: [...producers], provenance: [...provenance]};
   }
-  const possibleProducers = new Map();
+  bindSites(initialPlan);
   function producers(operand) {
-    if (!possibleProducers.has(operand)) {
-      const result = new Set();
-      visitBrowserQuerySources(operand, ([kind, index]) => {
-        if (kind === "answer") result.add(sites[index]);
-      });
-      possibleProducers.set(operand, [...result]);
-    }
-    return possibleProducers.get(operand);
+    const result = new Set();
+    visitBrowserQuerySources(wireOperands.get(operand), ([kind, index]) => {
+      if (kind === "answer") result.add(sites[index]);
+    });
+    return [...result];
   }
 
   function available(accepted, captured) {
     for (const [index, site] of sites.entries()) {
-      if (!accepted.has(index)) continue;
-      if (site.operands.some((operand, position) => {
+      if (!accepted.has(site)) continue;
+      if (plan.sites[index].operands.some((operand, position) => {
         const {value} = reading(operand, accepted, captured);
         return value === undefined || !is_executable_data(site.signature.parameters[position].type, value);
-      })) accepted.delete(index);
+      })) accepted.delete(site);
     }
     return accepted;
   }
@@ -167,7 +211,13 @@ export function browserQueryResults(plan, handlers, owner) {
   }
 
   return {
-    display(current, records, executionGranted, eventPlacements) {
+    producersReady(producers) { return producers.every(source => graph?.current(source) === true); },
+    select(operand) { return reading(operand); },
+    sourceLost(provenance) {
+      return provenance.some(token => lostPackets.has(token));
+    },
+    display(current, records, executionGranted, eventPlacements, layout = initialPlan) {
+      bindSites(layout);
       placements = eventPlacements;
       if (current?.length !== plan.inputs.length) throw new Error("Missing granted hosted Query inputs.");
       inputs = current.map(value => value === null ? undefined : parse_ordered_json_text(value));
@@ -177,15 +227,22 @@ export function browserQueryResults(plan, handlers, owner) {
         graph = undefined;
         answers.clear();
       }
+      const registered = plan.parts === undefined ? undefined : new Set(plan.events.map(event => event.id));
       for (const [index, sample] of packets) {
-        if (!records.some(record => record.token === sample.token && record.spec.id === (typeof index === "string" ? index : plan.events[index].id))) packets.delete(index);
+        if (registered !== undefined && !registered.has(index) || !records.some(record => record.token === sample.token && record.spec.id === (typeof index === "string" ? index : plan.events[index]?.id))) {
+          lostPackets.add(sample.provenance);
+          packets.delete(index);
+        }
       }
       available(answers, packets);
+      graph?.refresh();
     },
     capture(index, token, value, check) {
       const previous = packets.get(index);
       if (previous?.token === token && optional_ordered_projected_value_equal(previous.value, value)) return;
-      const captured = new Map(packets).set(index, {token, value});
+      if (previous !== undefined && previous.token !== token) lostPackets.add(previous.provenance);
+      const provenance = previous?.token === token ? previous.provenance : Object.freeze({});
+      const captured = new Map(packets).set(index, {token, provenance, value});
       const accepted = available(new Map(answers), captured);
       install({answers: accepted, packets: captured}, check, () => graph?.refresh());
     },
@@ -193,11 +250,10 @@ export function browserQueryResults(plan, handlers, owner) {
       if (!canExecute || inputs === undefined) return;
       graph ??= browserExecutableGraph({sites}, linked, {
         ready: owner.ready, report: owner.report, producers,
-        select: operand => reading(operand),
+        select: operand => reading(wireOperands.get(operand)),
         publish(site, value, check, installed) {
-          const index = indexes.get(site);
-          if (optional_ordered_projected_value_equal(answers.get(index), value)) { check(); installed(); return; }
-          const accepted = available(new Map(answers).set(index, value), packets);
+          if (optional_ordered_projected_value_equal(answers.get(site), value)) { check(); installed(); return; }
+          const accepted = available(new Map(answers).set(site, value), packets);
           install({answers: accepted, packets}, check, installed);
         },
         fail() { /* The owner retains the last accepted answer. */ },
@@ -227,6 +283,7 @@ export function browserQueryResults(plan, handlers, owner) {
       graph = inputs = placements = undefined;
       canExecute = false;
       answers.clear();
+      for (const sample of packets.values()) lostPackets.add(sample.provenance);
       packets.clear();
     },
   };

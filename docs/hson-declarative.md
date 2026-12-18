@@ -260,9 +260,11 @@ Part arguments and lookups are resolved for a composition occurrence. Accepted o
 
 An ordinary Data argument is captured at composition. A maintained reference introduces provenance that lexical lookups, typed initializers and forwarded Part arguments carry.
 
-### 6.4 Reviewed hosted Part execution
+<a id="64-reviewed-hosted-part-execution"></a>
 
-A reviewed hosted release may use a maintained executable initializer for a typed Part local.
+### 6.4 Maintained executable Part locals
+
+A maintained executable initializer establishes a computation for each realized Part occurrence. A reviewed hosted release can link the initializer to its qualified inputs.
 
 ```hson
 <article hson:part str:title=%{title}
@@ -274,6 +276,24 @@ A reviewed hosted release may use a maintained executable initializer for a type
 The Application links the checked definition and grants execution to the recipient. Each qualified Part occurrence owns its executable binding. Admission and input readiness activate the binding. Reading a lexical result, rendering a Part, or planning a composition performs no invocation. The accepted result can be read with ordinary lexical references and passed explicitly to another Part. Pending work follows proven occurrence continuity. Replacement, omission, withdrawal, and disposal retire its publication rights.
 
 A reviewed visitor layout can select and order keyed Parts from admitted Data or a maintained Query. Its reviewed branches can contain child regions, nested Events, scoped stylesheet rules and scalar presentation. The verified native installation owns the realized peers and registration order. The authority Document retains its independent state and Actions. A process restart establishes fresh execution lifetimes and reopens moved authored holders through trusted scope evidence.
+
+Ordinary Local App also links typed local executables for fixed scalar text. The Part can consume outgoing information from its own attached Event.
+
+```hson
+<output hson:part
+  event:move={
+    <hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>
+  }
+  num:distance=?{local:DISTANCE(?{move «x»} ?{move «y»}) OR 0}
+  "Distance: ^{distance}"
+/>
+```
+
+Register `DISTANCE` as a statically imported `target: "local"` Action with a numeric signature. The route must authorize execution and disclose the Event information before the handler can receive coordinates. A Part inserted after startup can use a typed Action already linked to that route. Two invocations of this Part each use their own packet and accepted answer. The native Event attachment owns capture. It does not create an authority Data write.
+
+The same Part can use a named `event:move` attachment and an adjacent `events.move` definition. A bare maintained Event operand resolves within the declaring occurrence. A Library and an attached Event with the same unqualified name are ambiguous. Read the local with `^{distance}` in fixed scalar text or forward it explicitly to a child Part with a matching receiving type. Plain typed Part initializers, direct connector inputs and Part executable fallbacks currently require composition-time Data or established bindings for these positions. Use a literal fallback before a local Event has supplied a packet.
+
+The declared alternative supplies the display before the first accepted result. While new work is pending, the last accepted value can remain visible. A failed Part computation withdraws its answer. Withdrawal of a required source or of execution authority restores the alternative. Event information and executable permission are granted independently.
 
 ### 6.5 Executable Queries
 
@@ -574,11 +594,12 @@ Its maintained members reject independent edits, and detaching the Document
 preserves the accepted Data.
 
 Use the named Document Event string above in the trusted local definition.
-Existing executable Events, standalone Event admission and Part Events
-continue to require their explicit Action. Binding outcomes have no role in
-an informational Event. Other readers can use the receiving Data through the
-Query operator. A Query collection cannot claim the same qualified address
-as a bound informational Event.
+This form receives information from a named Document Event into local Data.
+[Maintained executable Part locals](#64-maintained-executable-part-locals) describes
+occurrence-local Event information in ordinary Local App. Binding outcomes
+have no role in an informational Event. Other readers can use the receiving
+Data through the Query operator. A Query collection cannot claim the same
+qualified address as a bound informational Event.
 
 In ordinary Local App, the same named actionless declaration can supply
 maintained references and Queries directly. Event disclosure authorizes the

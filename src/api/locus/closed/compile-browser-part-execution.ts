@@ -3,13 +3,12 @@ import { part_execution_evidence } from "../../livemap/livemap.part-execution.js
 import type { ExecutableSignature } from "../../../internal/executable-signature.js";
 import { qualify_executable_application } from "../../../internal/executable-signature.js";
 import type { BrowserPartExecution, BrowserPartOperand } from "../../../internal/browser-part-execution.js";
-import type { BrowserGraphOperand } from "../../../internal/browser-executable-graph.js";
 import type { MaintainedChoice } from "../../../internal/maintained-choice.js";
 import { emit_ordered_json } from "../../../core/exact-data-codec.js";
 import type { ExecutableRead } from "../../transform/parsers/tokenize-hson.js";
 
-export function compileBrowserPartExecution(sites: readonly PartExecutionSite[],
-  infer: (name: string) => ExecutableSignature, source: (value: MaintainedChoice) => BrowserGraphOperand, visitor = false): readonly BrowserPartExecution[] {
+export function compileBrowserPartExecution<Source>(sites: readonly PartExecutionSite[],
+  infer: (name: string) => ExecutableSignature, source: (value: MaintainedChoice, events: Extract<import("../../livemap/livemap.document.composition.js").PartExecutionInput, {kind: "maintained"}>["events"]) => Source, visitor = false): readonly BrowserPartExecution<Source>[] {
   const order = new Map<PartExecutionDeclaration, number>(sites.map(({declaration}, index) => [declaration, index]));
   const evidence = part_execution_evidence(sites);
   return sites.map(({owner, declaration, text}, index) => {
@@ -17,25 +16,25 @@ export function compileBrowserPartExecution(sites: readonly PartExecutionSite[],
     const signature = infer(application.key);
     qualify_executable_application(application, signature);
     let captures = 0;
-    function read(operand: ExecutableRead): BrowserPartOperand {
+    function read(operand: ExecutableRead): BrowserPartOperand<Source> {
       const binding = declaration.reads.get(operand);
       if (binding === undefined || binding.kind === "opaque") throw new TypeError("Part executable input lacks an authorized source.");
       if (binding.kind === "captured") return ["capture", captures++];
       if (binding.kind === "maintained") {
         const choice = binding.choice;
-        if (visitor && choice.library === "item") {
+        if (visitor && binding.events === undefined && choice.library === "item") {
           if (choice.member !== undefined || choice.alternatives?.length) {
             throw new TypeError("A visitor Part executable item operand requires a direct item path.");
           }
           return ["item", choice.path];
         }
-        return ["source", source(choice)];
+        return ["source", source(choice, binding.events)];
       }
       const producer = order.get(binding.result.declaration);
       if (producer === undefined || producer >= index) throw new Error("Part executable input is outside its reviewed lexical scope.");
       return ["result", producer, binding.result.path];
     }
-    const operands = application.operands.map((operand): BrowserPartOperand => {
+    const operands = application.operands.map((operand): BrowserPartOperand<Source> => {
       if (operand.kind !== "value") return read(operand);
       const shape = emit_ordered_json(operand.value.shape);
       return operand.value.slots.length ? ["construct", shape, operand.value.slots.map(({path, operand}) => [path, read(operand)] as const)]

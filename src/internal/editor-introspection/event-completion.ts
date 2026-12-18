@@ -12,7 +12,7 @@ import {
 } from "../event-argument-plan.js";
 import { authored_event_selector, authored_event_selectors } from "../authored-event-selectors.js";
 import { scan_native_event_operation } from "../event-operation-source.js";
-import type { EventLiteral, PartSourceFacts } from "../hson-schema/part-source.js";
+import { part_source_bindings_at, type EventLiteral, type PartLocalSource, type PartSourceFacts } from "../hson-schema/part-source.js";
 import { part_scalar_operand } from "../part-scalar.js";
 import { scan_part_reference } from "../part-placeholder.js";
 import type { HsonEditorCandidate } from "./query.js";
@@ -29,10 +29,15 @@ type EventCompletionContext = Readonly<{
   destinations: readonly typeof actionDestinations[number][];
   partReferences: boolean;
   actionNames?: readonly string[];
+  partBindings?: readonly PartLocalSource[];
 }>;
 // The public tag admits both destinations and Part reference syntax. It
 // establishes no binding or destination key at a future attachment.
 const tagContext: EventCompletionContext = { destinations: actionDestinations, partReferences: true };
+
+export function part_event_completion_context(bindings: readonly PartLocalSource[] | undefined): EventCompletionContext {
+  return {...tagContext, partBindings: bindings};
+}
 
 function event_completion_context(facts: PartSourceFacts, literal: EventLiteral): EventCompletionContext {
   const uses = facts.eventLiterals.get(literal);
@@ -45,7 +50,12 @@ function event_completion_context(facts: PartSourceFacts, literal: EventLiteral)
     const name = action.domain + ":" + action.name;
     if (owners.has(action.owner) && is_valid_hson_attribute_name(name)) actionNames.add(name);
   }
-  return { destinations: actionDestinations, actionNames: [...actionNames],
+  const attachments = facts.eventAttachments.get(literal) ?? [];
+  const scopes = attachments.map(({part, location}) => part === undefined ? undefined
+    : part_source_bindings_at(part.lexicalScopes, location.start));
+  const partBindings = scopes[0]?.filter(binding => scopes.every(scope => scope?.some(candidate =>
+    candidate.name === binding.name && candidate.kind === binding.kind && candidate.incoming === binding.incoming)));
+  return { destinations: actionDestinations, actionNames: [...actionNames], partBindings,
     partReferences: !onlyDocument && (!uses?.has("document") || uses.has("part") || !facts.inlineEventLiterals.has(literal)) };
 }
 
@@ -472,6 +482,15 @@ export function complete_authored_event(source: string, cursor: number, context 
       if (checkpoint?.start === 2 && parsed.namespace === "local") {
         for (const { argument, raw } of locals) if (!raw.startsWith("native:") && argument?.startsWith(checkpoint.prefix)) {
           referenceEdit(argument, `^{${argument}${parsed.optional ? "?" : ""}}`, "Earlier Event-local declaration", whole);
+        }
+      }
+      if (context.partReferences && checkpoint?.start === 2 && !checkpoint.prefix.includes(".")) {
+        for (const binding of context.partBindings ?? []) {
+          const name = parsed.namespace === "local" ? binding.name : binding.incoming;
+          if (name === undefined || !name.startsWith(checkpoint.prefix) || binding.kind === "doc"
+            || parsed.namespace === "local" && (name === root || locals.some(local => local.argument === name))) continue;
+          const sigil = parsed.namespace === "local" ? "^" : "%";
+          referenceEdit(name, `${sigil}{${name}${parsed.optional ? "?" : ""}}`, "Part binding at this Event attachment", whole);
         }
       }
       if (context.partReferences && checkpoint && checkpoint.start === 2 && (parsed.namespace !== "local" || parsed.name !== root)) {

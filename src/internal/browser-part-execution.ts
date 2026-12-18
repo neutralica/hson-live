@@ -5,22 +5,22 @@ import type { DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { is_hson_identifier } from "../core/hson-name.js";
 
-export type BrowserPartOperand =
+export type BrowserPartOperand<Source = BrowserGraphOperand> =
   | readonly ["literal", string]
   | readonly ["capture", number]
-  | readonly ["source", BrowserGraphOperand]
+  | readonly ["source", Source]
   | readonly ["item", readonly (number | string)[]]
   | readonly ["result", number, readonly (number | string)[]]
-  | readonly ["construct", string, readonly (readonly [readonly (number | string)[], BrowserPartOperand])[]];
+  | readonly ["construct", string, readonly (readonly [readonly (number | string)[], BrowserPartOperand<Source>])[]];
 
-export type BrowserPartExecution = Readonly<{
+export type BrowserPartExecution<Source = BrowserGraphOperand> = Readonly<{
   owner: MaintainedRole[0];
   local: string;
   name: string;
   proof: string;
   qualifier: DeclarativeDataQualifier;
   signature: ExecutableSignature;
-  operands: readonly BrowserPartOperand[];
+  operands: readonly BrowserPartOperand<Source>[];
   captures: number;
   optional: readonly number[];
   text: readonly (readonly [MaintainedRole[0], readonly (number | string)[]]
@@ -33,8 +33,8 @@ export type BrowserPartPosition = readonly [owner: readonly number[], text: read
 export type BrowserPartOpening = readonly [...BrowserPartPosition, permit: string];
 
 /** Closed admission validates the shape before an attachment can allocate lanes. */
-export function qualifyBrowserPartExecutions(sites: readonly BrowserPartExecution[],
-  signature: (value: ExecutableSignature) => void, source: (value: BrowserGraphOperand) => void, visitor = false): void {
+export function qualifyBrowserPartExecutions<Source>(sites: readonly BrowserPartExecution<Source>[],
+  signature: (value: ExecutableSignature) => void, source: (value: Source) => void, visitor = false): void {
   const check = (value: unknown) => { if (!value) throw new TypeError("Invalid browser Part executable plan."); };
   const index = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && !Object.is(n, -0);
   const path = (p: unknown, typed = false) => Array.isArray(p) && p.length <= 64
@@ -71,7 +71,7 @@ export function qualifyBrowserPartExecutions(sites: readonly BrowserPartExecutio
       check(!targets.has(target));
       targets.add(target);
     }
-    function operand(value: BrowserPartOperand, depth = 0) {
+    function operand(value: BrowserPartOperand<Source>, depth = 0) {
       check(--remaining >= 0 && Array.isArray(value) && depth < 64);
       if (value[0] === "literal") { check(value.length === 2); literal(value[1]); }
       else if (value[0] === "capture") check(value.length === 2 && index(value[1]) && value[1] < site.captures);

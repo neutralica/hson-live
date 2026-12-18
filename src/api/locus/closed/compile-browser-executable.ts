@@ -145,7 +145,8 @@ export function compileBrowserExecutable(
       }
     }
   }
-  function partSource(choice: MaintainedChoice): BrowserGraphOperand {
+  function partSource(choice: MaintainedChoice, events?: ReadonlyMap<unknown, unknown>): BrowserGraphOperand {
+    if (events?.size) throw new TypeError("Reviewed Part execution requires a qualified Data source.");
     let fallback: BrowserGraphOperand | undefined;
     for (const alternative of [...choice.alternatives ?? []].reverse()) {
       const branch = "value" in alternative ? emit_ordered_json(alternative.value) : read(alternative);

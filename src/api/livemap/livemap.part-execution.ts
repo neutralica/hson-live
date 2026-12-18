@@ -59,7 +59,7 @@ export function installed_part_execution_sites(owner: object, document: string) 
   });
 }
 
-export function part_execution_evidence(sites: readonly PartExecutionSite[]) {
+export function part_execution_evidence(sites: readonly PartExecutionSite[], occurrenceOwned = false) {
   const order = new Map<PartExecutionDeclaration, number>(sites.map(({declaration}, index) => [declaration, index]));
   return sites.map(({owner, declaration, text}) => {
     const captured: (string | null)[] = [];
@@ -72,8 +72,11 @@ export function part_execution_evidence(sites: readonly PartExecutionSite[]) {
           captured.push(selected.value === undefined ? null : emit_ordered_json(selected.value));
           return ["capture", index];
         }
-        case "maintained": return ["maintained", maintained_choice_address(selected.choice)];
-        case "result": return ["result", order.get(selected.result.declaration), selected.result.path];
+        case "maintained": return ["maintained", maintained_choice_address(selected.choice), ...(selected.events === undefined ? []
+          : [[...selected.events].map(([reference, site]) => [reference.start, site.authoredPart, site.attachment])])];
+        case "result": return ["result", occurrenceOwned
+          ? [selected.result.declaration.part, selected.result.declaration.local]
+          : order.get(selected.result.declaration), selected.result.path];
         case "opaque": return ["opaque"];
       }
     };

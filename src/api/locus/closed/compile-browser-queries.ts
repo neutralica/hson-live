@@ -1,3 +1,7 @@
+import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
+import { part_execution_evidence } from "../../livemap/livemap.part-execution.js";
+import type { PartExecutionDeclaration, PartExecutionSite } from "../../livemap/livemap.document.composition.js";
+import type { BrowserPartOpening } from "../../../internal/browser-part-execution.js";
 import { sha256_sync } from "../../../core/sha256-sync.js";
 import { hson_data_value } from "../../data/hson-data.js";
 import type { InternalLiveMapAggregateAuthority } from "../../livemap/livemap.internal.js";
@@ -11,13 +15,28 @@ import type { ExecutableRead } from "../../transform/parsers/tokenize-hson.js";
 import type { AuthoredReference } from "../../../internal/maintained-reference.js";
 import type { MaintainedChoice } from "../../../internal/maintained-choice.js";
 
+const queryOwners = new WeakMap<object, string>();
+let nextQueryOwner = 0;
+
+/** A closed layout can compare admitted owners within the lifetime of this authority. */
+function queryOwner(owner: object): string {
+  let proof = queryOwners.get(owner);
+  if (proof === undefined) {
+    proof = sha256_sync(`P14/Query-owner/1/${++nextQueryOwner}`);
+    queryOwners.set(owner, proof);
+  }
+  return proof;
+}
+
 /** Link checked definitions and existing, fixed scalar text recipes for one direct route. */
 export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthority, document: string,
   signatureFor: (name: string) => ExecutableSignature | undefined = () => undefined,
-  coordinates = aggregate.maintainedCoordinates(document)?.textProofs): BrowserQueryPlan | undefined {
+  coordinates = aggregate.maintainedCoordinates(document)?.textProofs,
+  partsOptions?: Readonly<{captureOwners?: true; execute?: boolean; discloseEvents?: boolean}>): BrowserQueryPlan | undefined {
   const queries = aggregate.queryDefinitions();
-  if (!coordinates?.some(recipe => recipe.eventSources?.size)
+  if (partsOptions === undefined && !coordinates?.some(recipe => recipe.eventSources?.size)
     && ![...queries.values()].some(({plan}) => plan.kind === "executable" || plan.kind === "information")) return;
+  const {captureOwners, execute = true, discloseEvents = true} = partsOptions ?? {};
   const sites: BrowserQueryPlan["sites"][number][] = [], events: BrowserQueryPlan["events"][number][] = [];
   const inputs: BrowserQueryInput[] = [];
   const active = new Set<string>(), indexes = new Map<string, number>(), linked = new Map<string, BrowserQueryOperand>();
@@ -57,12 +76,17 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     const libraries = new Set<string>();
     dataDependencies(reference, libraries, fallback);
     const source: BrowserQueryInput = {kind: reference.kind, name: reference.kind === "query" ? reference.name : nameOf(reference.library),
-      path: reference.path, libraries: [...libraries].sort()};
+      path: reference.path, libraries: [...libraries].sort(),
+      ...(captureOwners && {owner: queryOwner(reference.kind === "query" ? queries.get(reference.name)!.lifetime : reference.library)})};
     const existing = inputs.findIndex(candidate => JSON.stringify(candidate) === JSON.stringify(source));
     return existing >= 0 ? existing : inputs.push(source) - 1;
   }
   function at(value: BrowserQueryOperand, path: QueryReference["path"]): BrowserQueryOperand {
     return path.length ? {at: value, path} : value;
+  }
+  function eventOperand({id, proof}: {id: string; proof: string}): BrowserQueryOperand {
+    const prior = events.findIndex(event => event.id === id);
+    return ["event", prior < 0 ? events.push({id, proof}) - 1 : prior];
   }
   function choice<T>(reference: BrowserQueryOperand, alternatives: readonly T[] | undefined,
     lower: (value: T) => BrowserQueryOperand): BrowserQueryOperand {
@@ -79,7 +103,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     let value: BrowserQueryOperand;
     if (plan.kind === "information") {
       if (!plan.id.startsWith(`document-event/${document}/`)) throw new Error("Hosted informational Events must belong to the offered Document.");
-      value = ["event", events.push({id: plan.id, proof: plan.proof}) - 1];
+      value = discloseEvents ? ["event", events.push({id: plan.id, proof: plan.proof}) - 1] : {at: "null", path: [0]};
     } else if (plan.kind === "executable") value = ["answer", link(name, plan)];
     else if (plan.kind === "reference") value = read(plan.source);
     else if (plan.kind === "index") value = {array: read(plan.array), index: read(plan.index)};
@@ -119,8 +143,9 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
         : {shape: emit_ordered_json(operand.value.shape), slots: operand.value.slots.map(({path, operand}) => ({path, operand: resolve(operand)}))});
     const [library, key] = name.split("/") as [string, string];
     const fallback = plan.fallback === undefined ? {} : "value" in plan.fallback ? {fallback: emit_ordered_json(plan.fallback.value)}
-      : {fallbackInput: input({kind: "query", name, path: []}, true)};
+      : local(plan.fallback) ? {fallbackSource: read(plan.fallback)} : {fallbackInput: input({kind: "query", name, path: []}, true)};
     const slot = sites.push({library, key, name: plan.application.key, operands, ...fallback,
+      ...(captureOwners && {owner: queryOwner(queries.get(name)!.lifetime)}),
       ...(signature === undefined ? {} : {signature})}) - 1;
     indexes.set(name, slot);
     return slot;
@@ -137,10 +162,10 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
   const outputs = (coordinates ?? []).flatMap(recipe => {
     const localEvent = (source: AuthoredReference): BrowserQueryOperand | undefined => {
       const occurrence = source.member === undefined ? recipe.eventSources?.get(source.library) : undefined;
-      if (occurrence === undefined) return;
-      const earlier = events.findIndex(event => event.id === occurrence.id);
-      const {id, proof} = occurrence;
-      return at(["event", earlier < 0 ? events.push({id, proof}) - 1 : earlier], source.path);
+      if (occurrence === undefined) return source.member === undefined && recipe.missingEventSources?.has(source.library)
+        ? {at: "null", path: [0]} : undefined;
+      if (!discloseEvents) return {at: "null", path: [0]};
+      return at(eventOperand(occurrence), source.path);
     };
     const {path, direct, optionalLeaf} = recipe;
     const fragments = recipe.fragments ?? (direct === undefined ? undefined : [direct]);
@@ -162,8 +187,48 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     });
     return [{path, fragments: lowered, proof: maintainedTextFragmentsProof(fragments)}];
   });
-  if (!outputs.length) return;
-  const plan = {sites, events, inputs, outputs};
+  let parts: BrowserQueryPlan["parts"];
+  if (partsOptions !== undefined) {
+    const declarations = new Map<PartExecutionDeclaration, {owner: string; site: PartExecutionSite; text: PartExecutionSite["text"][number][]}>();
+    const eventEvidence = new Map(coordinates?.flatMap(recipe => [...recipe.executionEvents ?? []]));
+    // The authorized informational registrations exist independently of a grant to execute.
+    if (discloseEvents) for (const evidence of eventEvidence.values()) eventOperand(evidence);
+    function add(declaration: PartExecutionDeclaration, owners: NonNullable<NonNullable<typeof coordinates>[number]["executionOwners"]>) {
+      if (declarations.has(declaration)) return true;
+      const owner = owners.find(row => row.declaration === declaration);
+      if (owner === undefined) return false;
+      for (const input of declaration.reads.values()) if (input.kind === "result" && !add(input.result.declaration, owners)) return false;
+      const text: PartExecutionSite["text"][number][] = [];
+      declarations.set(declaration, { owner: owner.owner, site: { owner: owner.path, declaration, text }, text });
+      return true;
+    }
+    if (execute) for (const recipe of coordinates ?? []) {
+      const result = recipe.partResult;
+      if (result === undefined || !add(result.declaration, recipe.executionOwners ?? [])) continue;
+      declarations.get(result.declaration)!.text.push({path: recipe.path as PartExecutionSite["owner"], result,
+        ...(recipe.resultLiterals === undefined ? {} : {literals: recipe.resultLiterals})});
+    }
+    const concrete = [...declarations.values()];
+    const inventory = concrete.map(({site}) => site);
+    const linked = compileBrowserPartExecution(inventory, name => {
+      const signature = signatureFor(name);
+      if (signature === undefined) throw new TypeError(`Part executable ${name} requires a linked typed local Action.`);
+      return signature;
+    }, (reference, local) => resolveChoice(reference, source => {
+      const site = local?.get(source);
+      if (site === undefined) return;
+      const evidence = eventEvidence.get(site);
+      if (evidence === undefined || !discloseEvents) return {at: "null", path: [0]};
+      return at(eventOperand(evidence), source.path);
+    }));
+    const openings = part_execution_evidence(inventory.map(site => ({...site, text: []})), true).map(({proof, captured}, index): BrowserPartOpening => {
+      const {owner, site} = concrete[index]!;
+      return [site.owner, site.text.map(leaf => leaf.path), captured, sha256_sync(JSON.stringify([owner, proof, captured]))];
+    });
+    parts = [linked, openings];
+  }
+  if (!outputs.length && parts === undefined) return;
+  const plan = {sites, events, inputs, outputs, ...(parts === undefined ? {} : {parts})};
   qualifyBrowserQueryPlan(plan);
   return plan;
 }
@@ -244,7 +309,7 @@ function iteratorOutput(plan: BrowserQueryPlan, output: Output, coordinates: rea
 /** Link authored row recipes once. Concrete registrations and paths belong to the selected cut. */
 export function reviewIteratorQuery(aggregate: InternalLiveMapAggregateAuthority, document: string, plan: BrowserQueryPlan,
   browserEvents: readonly Readonly<{id: string}>[]): BrowserQueryPlan {
-  if (plan.sites.length || plan.inputs.length || plan.events.length !== plan.outputs.length
+  if (plan.parts !== undefined || plan.sites.length || plan.inputs.length || plan.events.length !== plan.outputs.length
     || plan.outputs.some((output, index) => outputEvent(output) !== index)
     || browserEvents.some(event => !plan.events.some(source => source.id === event.id))) return plan;
   const coordinates = aggregate.maintainedCoordinates(document)?.textProofs;

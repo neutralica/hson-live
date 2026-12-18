@@ -57,39 +57,59 @@ type Lane = {
 
 /** A private executable receiving graph. It holds proofs and demand, while the receiving owner holds values. */
 export function executable_receiving(sites: readonly ExecutableReceivingSite[], resolve: (name: string, site: ExecutableReceivingSite) => ExecutableReceivingDefinition | undefined, owner: Owner) {
-  if (sites.length > 256) throw new TypeError("Too many executable receiving fields.");
   const key = ({library, key}: ExecutableDestination) => JSON.stringify([library, key]);
-  const lanes = new Map<string, Lane>();
-  for (const site of sites) {
-    const address = key(site);
-    if (lanes.has(address)) throw new TypeError(`Duplicate executable destination ${address}.`);
+  let lanes = new Map<string, Lane>();
+  let order: Lane[] = [];
+  let active = true, scheduled = false, paused = false;
+
+  function admit(site: ExecutableReceivingSite): Lane {
     const definition = resolve(site.application.key, site);
     if (definition === undefined) throw new TypeError(`Unlinked executable ${site.application.key}.`);
     qualify_executable_application(site.application, definition.signature);
     const reads = new Map(executable_application_reads(site.application).map(read => [read, owner.resolve(read, site)]));
-    lanes.set(address, {site, definition, reads, prerequisites: new Set(), generation: 0, accepted: -1, publication: 0, demand: false});
+    return {site, definition, reads, prerequisites: new Set(), generation: 0, accepted: -1, publication: 0, demand: false};
   }
-  for (const lane of lanes.values()) for (const {producers} of lane.reads.values()) {
-    for (const site of producers) {
-      const prerequisite = lanes.get(key(site));
-      if (prerequisite === undefined) throw new TypeError("Unknown executable dependency.");
-      lane.prerequisites.add(prerequisite);
-    }
-  }
-  const order: Lane[] = [];
-  const visiting = new Set<Lane>(), visited = new Set<Lane>();
-  function visit(lane: Lane) {
-    if (visited.has(lane)) return;
-    if (visiting.has(lane)) throw new TypeError(`Executable dependency cycle at ${key(lane.site)}.`);
-    visiting.add(lane);
-    for (const prerequisite of lane.prerequisites) visit(prerequisite);
-    visiting.delete(lane);
-    visited.add(lane);
-    order.push(lane);
-  }
-  for (const lane of lanes.values()) visit(lane);
 
-  let active = true, scheduled = false, paused = false;
+  function reconcile(successor: readonly ExecutableReceivingSite[]) {
+    if (!active) return;
+    if (successor.length > 256) throw new TypeError("Too many executable receiving fields.");
+    const next = new Map<string, Lane>();
+    for (const site of successor) {
+      const address = key(site);
+      if (next.has(address)) throw new TypeError(`Duplicate executable destination ${address}.`);
+      const previous = lanes.get(address);
+      next.set(address, previous?.site === site ? previous : admit(site));
+    }
+    const prerequisites = new Map<Lane, Set<Lane>>();
+    for (const lane of next.values()) {
+      const sources = new Set<Lane>();
+      for (const {producers} of lane.reads.values()) for (const site of producers) {
+        const prerequisite = next.get(key(site));
+        if (prerequisite === undefined) throw new TypeError("Unknown executable dependency.");
+        sources.add(prerequisite);
+      }
+      prerequisites.set(lane, sources);
+    }
+    const nextOrder: Lane[] = [];
+    const visiting = new Set<Lane>(), visited = new Set<Lane>();
+    function visit(lane: Lane) {
+      if (visited.has(lane)) return;
+      if (visiting.has(lane)) throw new TypeError(`Executable dependency cycle at ${key(lane.site)}.`);
+      visiting.add(lane);
+      for (const prerequisite of prerequisites.get(lane)!) visit(prerequisite);
+      visiting.delete(lane);
+      visited.add(lane);
+      nextOrder.push(lane);
+    }
+    for (const lane of next.values()) visit(lane);
+    for (const lane of order) if (next.get(key(lane.site)) !== lane) retire(lane);
+    for (const [lane, sources] of prerequisites) lane.prerequisites = sources;
+    lanes = next;
+    order = nextOrder;
+    sites = successor;
+  }
+  reconcile(sites);
+
   function report(lane: Lane, cause: unknown) {
     try { owner.report(lane.site, cause); } catch { /* Diagnostics do not own the receiving turn. */ }
   }
@@ -225,6 +245,7 @@ export function executable_receiving(sites: readonly ExecutableReceivingSite[], 
   }
 
   return {
+    reconcile,
     refresh,
     pause() { paused = true; },
     resume() {

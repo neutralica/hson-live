@@ -31,6 +31,7 @@ export type ClosedGrant = Readonly<{
   documentRoles?: readonly (readonly number[] | null)[];
   partExecution?: readonly (import("../../../internal/browser-part-execution.js").BrowserPartOpening | null)[];
   queryInputs?: readonly (string | null)[];
+  queryLayout?: string;
   allowed?: readonly string[];
 }>;
 export type ClosedOpening = Readonly<{ id: string; sequence: number }>;
@@ -45,6 +46,7 @@ export type ClosedPosition = Readonly<{
   /** Authority-only correspondence for this selected registration table. */
   eventOrigins?: ReadonlyMap<string, string>;
   queryInputs?: readonly (string | null)[];
+  queryLayout?: string;
   profile: ClosedProfile;
 }>;
 export type ClosedCut = ClosedPosition & Readonly<{ cut: string }>;

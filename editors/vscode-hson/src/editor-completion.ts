@@ -4,15 +4,15 @@ import ts from "typescript";
 import { create_hson_source_program, discover_hson_tagged_templates, hson_source_syntactic_eligibility, type HsonTaggedTemplateDiscoveryResult } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import type { CompiledHsonSchema } from "../../../src/internal/hson-schema/compiler.js";
-import { query_hson_editor_context, type HsonEditorCandidate } from "../../../src/internal/editor-introspection/query.js";
-import { complete_authored_event, map_event_completions, query_hson_event_completion, tagged_event_completion_context } from "../../../src/internal/editor-introspection/event-completion.js";
+import { query_hson_editor_context, query_hson_part_source, type HsonEditorCandidate } from "../../../src/internal/editor-introspection/query.js";
+import { complete_authored_event, map_event_completions, query_hson_event_completion, tagged_event_completion_context, part_event_completion_context } from "../../../src/internal/editor-introspection/event-completion.js";
 import { interpolation_site, raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import { annotated_data_schema_source, resolve_hson_schema_annotation } from "../../../src/internal/hson-schema/schema-annotation.js";
 import type { DiscoveredHsonSchemaDeclaration } from "../../../src/internal/hson-schema/schema-discovery.js";
 import { schema_reference_completion } from "./hson-schema-symbols.js";
 import { query_header_checkpoint } from "./structural-editing.js";
 import type { HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
-import { collect_part_source_facts, part_write_context, type PartSourceFacts } from "../../../src/internal/hson-schema/part-source.js";
+import { collect_part_source_facts, part_source_bindings_at, part_write_context, type PartSourceFacts } from "../../../src/internal/hson-schema/part-source.js";
 
 export type HostCompletion = Readonly<{ candidate: HsonEditorCandidate; range: Readonly<{ start: number; end: number }>; isSnippet?: true; cursorInInsert?: number }>;
 type CachedDocument = Readonly<{
@@ -84,7 +84,10 @@ export class HsonEditorCompletionCache {
       const cursor = literal.boundaries.indexOf(offset);
       const event = inline_part_event_regions(literal.raw).find(({start, end}) => cursor >= start && cursor <= end);
       if (event !== undefined) {
-        return map_event_completions(complete_authored_event(literal.raw.slice(event.start, event.end), cursor - event.start), range => {
+        const source = this.partFacts === undefined ? undefined : query_hson_part_source(this.partFacts.facts, fileName, offset);
+        const bindings = source === undefined ? undefined : part_source_bindings_at(source.document.lexicalScopes, offset);
+        return map_event_completions(complete_authored_event(literal.raw.slice(event.start, event.end), cursor - event.start,
+          part_event_completion_context(bindings)), range => {
           const start = literal.boundaries[event.start + range.start], end = literal.boundaries[event.start + range.end];
           return start === undefined || end === undefined ? undefined : {start, end};
         }, source => source.replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{"));

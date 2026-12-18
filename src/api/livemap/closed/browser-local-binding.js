@@ -106,7 +106,7 @@ export function matchBrowserInformation(plan, spec, placements) {
     return;
   }
   const index = plan.query.events.findIndex(event => event.id === spec.id);
-  if (index >= 0 && plan.query.events[index].proof === sha256_sync(eventFingerprint(spec))) return index;
+  if (index >= 0 && plan.query.events[index].proof === sha256_sync(eventFingerprint(spec))) return plan.query.parts === undefined ? index : spec.id;
 }
 
 export function iteratorBrowserBinding(query, spec, placements) {

@@ -1,3 +1,4 @@
+import { emitBrowserQueryData, readBrowserQueryLayout } from "../../../internal/browser-query-plan.js";
 import { action_event_arguments } from "../../../internal/action-args.js";
 import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
 import { matchHostedOutcomes } from "../../livemap/closed/browser-local-binding.js";
@@ -46,9 +47,28 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     }
     return [definition.name, { definition, handler }];
   }));
-  const informationAt = (spec, state) => matchBrowserInformation(plan, spec, state?.eventPlacements);
-  const qualify = (spec, placements, grant, placement) => {
-    const information = matchBrowserInformation(plan, spec, placements);
+  const ordinaryParts = plan.query?.parts !== undefined;
+  const layouts = new Map();
+  function layoutAt(text) {
+    if (!ordinaryParts || text === undefined) return plan.query;
+    const remembered = layouts.get(text);
+    if (remembered !== undefined) return remembered;
+    const layout = readBrowserQueryLayout(text);
+    if (layout.sites.some(site => !definitions.has(site.name))
+      || layout.parts[0].some(site => {
+        const signature = definitions.get(site.name)?.definition.signature;
+        return signature === undefined || emitBrowserQueryData(signature) !== emitBrowserQueryData(site.signature);
+      })) {
+      throw new TypeError("Unlinked ordinary Part execution layout.");
+    }
+    if (layouts.size >= 2) layouts.delete(layouts.keys().next().value);
+    layouts.set(text, layout);
+    return layout;
+  }
+  const informationAt = (spec, state) => matchBrowserInformation(
+    ordinaryParts ? {...plan, query: layoutAt(state?.queryLayout)} : plan, spec, state?.eventPlacements);
+  const qualify = (spec, placements, grant, placement, queryLayout) => {
+    const information = matchBrowserInformation(ordinaryParts ? {...plan, query: layoutAt(queryLayout)} : plan, spec, placements);
     if (placement !== undefined) {
       const [[recipe, id, , , spans], fallback] = placement;
       if (information !== id) return false;
@@ -74,7 +94,9 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       },
     });
     const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph,
-      query?.text ?? (plan.graph?.parts === undefined ? undefined : pending => part?.textResults(pending)), plan.document,
+      query !== undefined || plan.graph?.parts !== undefined
+        ? (pending, root) => [...query?.text(pending?.lane === undefined ? pending : undefined, root) ?? [],
+          ...part?.textResults(pending) ?? []] : undefined, plan.document,
       (id, pending) => part?.visitorText(id, pending) ?? []);
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;
     let accepting = false, queryExecutionGranted = false, queryInformationGranted = false;
@@ -121,10 +143,16 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     });
 
     let graph;
-    if (plan.graph?.parts !== undefined || plan.graph?.regions?.some(region => region.branches.some(branch => branch.parts?.length))) {
-      part = browserPartExecution(plan.graph.parts ?? [], handlers, {
-      ready: publicationReady, report, sourceLost: maintained.sourceLost,
+    if (ordinaryParts || plan.graph?.parts !== undefined || plan.graph?.regions?.some(region => region.branches.some(branch => branch.parts?.length))) {
+      part = browserPartExecution(plan.graph?.parts ?? [], handlers, {
+      ready: () => publicationReady() && (!ordinaryParts || queryExecutionGranted), report,
+      sourceLost: ordinaryParts ? query.sourceLost : maintained.sourceLost,
       select(operand, type) {
+        if (ordinaryParts) {
+          const sample = query.select(operand);
+          return sample.producers.length && !query.producersReady(sample.producers) ? {producers: [], pending: true}
+            : {...sample, producers: []};
+        }
         const sample = maintained.select(operand, type);
         // Standalone Part code cannot receive provisional results from the Data graph.
         if (sample === undefined) return;
@@ -143,7 +171,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     }
     function refreshParts() {
       if (part === undefined || !publicationReady()) return;
-      part.visitor(maintained.visitorParts());
+      if (!ordinaryParts) part.visitor(maintained.visitorParts());
       part.refresh();
     }
     const returns = plan.graph?.returns?.length ? browserOccurrenceReturns(plan, handlers, {
@@ -294,13 +322,13 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       },
       get accepting() { return accepting || result?.busy === true; },
       schedule() { result?.schedule(); graph?.refresh(); graph?.resume(); query?.schedule(); refreshParts(); observations?.schedule(); },
-      get ownsAuthoredExecution() { return bindGraph !== undefined; },
+      get ownsAuthoredExecution() { return bindGraph !== undefined || ordinaryParts; },
       get retainsDerivedDisplay() { return maintained !== undefined && !observationOnly; },
       get restoresQueryFallback() { return query !== undefined; },
       revoke,
       continueAuthority({base, successor}) {
         const continues = record => {
-          if (base.eventPlacements === undefined || successor.eventPlacements === undefined) return false;
+          if (!ordinaryParts && (base.eventPlacements === undefined || successor.eventPlacements === undefined)) return false;
           const predecessor = base.events.records.find(item => item.token === record.token && item.spec.id === record.spec.id);
           const index = predecessor && informationAt(predecessor.spec, base);
           return index !== undefined && successor.events.records.some(item => item.token === record.token
@@ -312,7 +340,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
       release() { revoke("disposed"); data = undefined; localRevision = 0; },
       advance(steps, cut, preserveVisitor) { maintained?.advance(steps, cut, preserveVisitor); part?.advance(steps, cut, preserveVisitor); },
       display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles, partExecution, eventInformation = true) {
-        const eventReady = disclosed && (!maintained || state.events.records.some(record => qualify(record.spec, state.eventPlacements)));
+        const eventReady = disclosed && (!maintained || state.events.records.some(record => qualify(record.spec, state.eventPlacements, undefined, undefined, state.queryLayout)));
         const ownershipGranted = standingExecution === standingPlan;
         const informationGranted = eventInformation && query !== undefined && disclosed && state.queryInputs !== undefined
           && state.events.records.some(record => informationAt(record.spec, state) !== undefined);
@@ -330,7 +358,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           return { state, ready: false };
         }
         try {
-          if (!fallbackOnly) query?.display(state.queryInputs, queryInformationGranted ? state.events.records : [], queryExecutionGranted, state.eventPlacements);
+          const layout = layoutAt(state.queryLayout);
+          if (!fallbackOnly) query?.display(state.queryInputs, queryInformationGranted ? state.events.records : [], queryExecutionGranted, state.eventPlacements, layout);
           const binding = result && (standing ? standingPlan : eventBinding(state));
           if (fallbackOnly) {
             part?.pause();
@@ -338,7 +367,11 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
             graph?.pause();
           } else {
             maintained?.prepareDocumentRoles(state.generation, documentRoles);
-            part?.prepare(state, partExecution);
+            if (ordinaryParts && state.queryLayout !== undefined) {
+              if (queryExecutionGranted) part.prepare(state, layout.parts[1], layout.parts[0]);
+              else part.clear();
+            }
+            else part?.prepare(state, partExecution);
             returns?.reconcile(state.events.records);
           }
           const display = maintained ? maintained.present(state, fallbackOnly,
@@ -378,6 +411,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
           query.capture(information, rec.token, hson_data_value(decode_hson_data_internal(payload)), () => {
             if (current() !== state || !currentNative()) throw new Error("Obsolete informational Event.");
           });
+          if (ordinaryParts) refreshParts();
         }
       },
       invoke(rec, payload, subject, currentNative) {

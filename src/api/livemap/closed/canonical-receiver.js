@@ -12,7 +12,7 @@ import { admitEventCut, prepareEventDelta, relocateEvents, eventCarrier } from "
 import { ordered_projected_object, ordered_projected_array } from "../../../core/ordered-projected-value.js";
 import { projected_value_to_hson_root } from "../../../core/projected-value-graph.js";
 import { encode_closed_exact_hson_value } from "../livemap.document.view-state-codec.js";
-import { isBrowserQueryInputs } from "../../../internal/browser-query-plan.js";
+import { isBrowserQueryInputs, isBrowserQueryLayout } from "../../../internal/browser-query-plan.js";
 import { byteLength, check, tuple, parseFrame, position, readResources, resources,
   commitment, digest, safeOrdinal } from "./interchange.js";
 
@@ -84,7 +84,7 @@ function admitCut(text, external, opening, metrics, continuing, options) {
     checkPlacementLeaves(placements, doc.root);
   }
 /* browser-local:end */  const events = admitEventCut(specs, /* browser-local:start */options.browserLocal ? {...grant,
-    browserLocal: spec => options.browserLocal(spec, placements, grant)} : /* browser-local:end */grant, doc.root, generation, undefined, eligible);
+    browserLocal: spec => options.browserLocal(spec, placements, grant, undefined, grant.queryLayout)} : /* browser-local:end */grant, doc.root, generation, undefined, eligible);
   const firstCharge = grant.disclose ? verifyEvents(events, true, metrics) : 0;
   const first = commitment(doc, events, grant.document, metrics, encodeRoot);
   check(first === expected, "wrong cut commitment");
@@ -99,7 +99,8 @@ function admitCut(text, external, opening, metrics, continuing, options) {
   }
 /* browser-local:end */  const current = Object.freeze({doc, events, revision: rev, seal: first, generation, eventCharge: firstCharge,
     /* browser-local:start */...(placements === undefined ? {} : {eventPlacements: placements}),/* browser-local:end */
-    ...(queryInputs === undefined ? {} : {queryInputs: Object.freeze([...queryInputs])})});
+    ...(queryInputs === undefined ? {} : {queryInputs: Object.freeze([...queryInputs])}),
+    /* browser-local:start */...(grant.queryLayout === undefined ? {} : {queryLayout: grant.queryLayout})/* browser-local:end */});
   return { current, grant, binding, profile, decodeValue, encodeRoot, continuesPresentation: samePresentation };
 }
 
@@ -135,8 +136,16 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
       const { generation } = base;
       let packet = parseFrame(text, commitLimit);
       let queryInputs = base.queryInputs;
-/* browser-local:start */      let offeredPlacements;
-      if (packet[0] === 3 && packet.length === 5) {
+/* browser-local:start */      let offeredPlacements, queryLayout = base.queryLayout;
+      if (packet[0] === 3 && packet.length === 6) {
+        const [, revision, proof, inputs, placements, layout] = packet;
+        check(browserLocal && queryLayout !== undefined && placements === null && isBrowserQueryLayout(layout)
+          && isBrowserQueryInputs(inputs)
+          && proof === digest([queryInputs, inputs, queryLayout, layout]), "Invalid hosted Query layout successor");
+        queryLayout = layout;
+        queryInputs = Object.freeze(inputs);
+        packet = revision;
+      } else if (packet[0] === 3 && packet.length === 5) {
         const [, revision, proof, inputs, placements] = packet;
         check(browserLocal && base.eventPlacements !== undefined && isEventPlacements(placements)
           && (inputs === null ? queryInputs === undefined : isBrowserQueryInputs(inputs) && inputs.length === queryInputs?.length)
@@ -204,7 +213,7 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
               && samePlacementPath(pair[2],subject) && samePlacementPath(pair[3],text))
             : additions.has(id)), "Unqualified hosted Event placement lifetime");
         }
-        const qualify = browserLocal && (spec => browserLocal(spec, placements, grant));
+        const qualify = browserLocal && (spec => browserLocal(spec, placements, grant, undefined, queryLayout));
 /* browser-local:end */        events = prepareEventDelta({generation, records: relocated}, [], eventEdits,
           {generation, grant/* browser-local:start */: qualify ? {...grant, browserLocal: qualify} : grant/* browser-local:end */, root: doc.root}, work);
 /* browser-local:start */        if (placements !== undefined && offeredPlacements === undefined) {
@@ -235,7 +244,7 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
       }
 /* browser-local:end */      const successor = Object.freeze({doc, events, generation, revision: prev + 1, seal: after, eventCharge,
         /* browser-local:start */...(placements === undefined ? {} : {eventPlacements: placements}),/* browser-local:end */
-        ...(queryInputs === undefined ? {} : {queryInputs})});
+        ...(queryInputs === undefined ? {} : {queryInputs}), /* browser-local:start */...(queryLayout === undefined ? {} : {queryLayout})/* browser-local:end */});
       // Proposals and receipts remain private to the browser lifecycle owner.
       let consumed = false;
       return Object.freeze({ install() {

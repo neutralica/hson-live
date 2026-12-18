@@ -226,7 +226,9 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
         const source = deployment.exports.get(name);
         return entryImport(source.entry, JSON.stringify(source.name) + " as " + binding);
       }).join("\n");
-    const linkedPlan = plan.abi === 2 ? {...plan, maintained: maintained ? plan.maintained.slice(0, -1) : undefined} : plan;
+    const linkedPlan = plan.abi === 2 ? {...plan, maintained: maintained ? plan.maintained.slice(0, -1) : undefined,
+      ...(plan.query?.parts === undefined ? {} : {query: {inputs: [], events: [], sites: [], outputs: [], parts: [[], []]}}),
+    } : plan;
     const authored = plan.abi === 2 && plan.graph !== undefined;
     const queried = plan.abi === 2 && plan.query !== undefined;
     const planSource = queried

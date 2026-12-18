@@ -1,3 +1,4 @@
+import { part_event_information_field_issue } from "../../internal/part-events.js";
 import { executable_application_reads, type ExecutableApplication } from "../../internal/executable-application.js";
 import type { ExecutableRead } from "../transform/parsers/tokenize-hson.js";
 import type { MaintainedTextFragment, MaintainedTextOperand } from "../../internal/browser-maintained-proof.js";
@@ -211,7 +212,7 @@ export type ReadMaintainedValue = ((reference: AuthoredReference) => OrderedProj
 type DirectMaintainedText = MaintainedTextOperand;
 type PartResult = Readonly<{ declaration: PartExecutionDeclaration; path: AuthoredReference["path"] }>;
 export type PartExecutionInput = Readonly<{ kind: "captured"; value: OrderedProjectedValue | undefined }
-  | { kind: "maintained"; choice: MaintainedChoice }
+  | { kind: "maintained"; choice: MaintainedChoice; events?: ReadonlyMap<AuthoredReference, PartEventSite> }
   | { kind: "result"; result: PartResult }
   | { kind: "opaque" }>;
 export type PartExecutionDeclaration = Readonly<{
@@ -219,14 +220,14 @@ export type PartExecutionDeclaration = Readonly<{
   local: string;
   qualifier: Exclude<PartArgumentKind, "doc" | "scalar">;
   application: ExecutableApplication;
-  reads: ReadonlyMap<ExecutableRead, PartExecutionInput>;
+  reads: Map<ExecutableRead, PartExecutionInput>;
 }>;
 export type PartExecutionSite = Readonly<{
   owner: LiveMapDocumentPath;
   declaration: PartExecutionDeclaration;
   text: readonly Readonly<{ path: LiveMapDocumentPath; result: PartResult; literals?: readonly string[] }>[];
 }>;
-type PartEventSite = { attachment: string; authoredPart: string; fields: readonly string[]; path?: LiveMapDocumentPath };
+export type PartEventSite = { attachment: string; authoredPart: string; fields: readonly string[]; path?: LiveMapDocumentPath };
 export type ReadPartEvent = (site: PartEventSite, path: AuthoredReference["path"]) => OrderedProjectedValue | undefined;
 type MaintainedPartValue = ((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => OrderedProjectedValue | undefined)
   & Readonly<{ direct?: DirectMaintainedText; partResult?: PartResult }>;
@@ -239,6 +240,7 @@ export type DocumentTextRecipe = Readonly<{
   owner: LiveMapDocumentPath;
   render: RenderMaintainedText;
   eventSources?: readonly Readonly<{ site: PartEventSite; path: LiveMapDocumentPath }>[];
+  executionOwners?: readonly Readonly<{ declaration: PartExecutionDeclaration; path: LiveMapDocumentPath }>[];
   region?: LiveMapDocumentPath;
 }>;
 type ReadPartSource = (collection: string, member: string) => DocumentCompositionSource;
@@ -1174,10 +1176,37 @@ export function expand_document_composition(
     [occurrence.root, ...occurrence.bindings.map(binding => binding.path)]), ...finalStyles.flatMap(style => style.subjects.map(subject => subject.path))]) {
     demands.set(JSON.stringify(path), path);
   }
-  for (const recipe of textRecipes) for (const site of recipe.render.eventSites ?? []) {
-    if (site.path === undefined) throw new TypeError("A maintained Part Event source has no realized attachment.");
-    const path = finalize(site.path);
-    demands.set(JSON.stringify(path), path);
+  const executionOwners = new Map(executableDeclarations.map(({owner, declaration}) => [declaration, owner]));
+  const relationships = new Map<RenderMaintainedText, {
+    owners: NonNullable<DocumentTextRecipe["executionOwners"]>;
+    sources: NonNullable<DocumentTextRecipe["eventSources"]>;
+  }>();
+  for (const {render} of textRecipes) {
+    const declarations = new Set<PartExecutionDeclaration>();
+    const events = new Set(render.eventSites);
+    function collect(declaration: PartExecutionDeclaration) {
+      if (declarations.has(declaration)) return;
+      declarations.add(declaration);
+      for (const input of declaration.reads.values()) {
+        if (input.kind === "result") collect(input.result.declaration);
+        else if (input.kind === "maintained") for (const site of input.events?.values() ?? []) events.add(site);
+      }
+    }
+    if (render.partResult !== undefined) collect(render.partResult.declaration);
+    const owners = [...declarations].map(declaration => {
+      const coordinate = executionOwners.get(declaration);
+      if (coordinate === undefined) throw new TypeError("A Part executable result has no realized owner.");
+      const path = finalize(coordinate);
+      demands.set(JSON.stringify(path), path);
+      return {declaration, path};
+    });
+    const sources = [...events].map(site => {
+      if (site.path === undefined) throw new TypeError("A maintained Part Event source has no realized attachment.");
+      const path = finalize(site.path);
+      demands.set(JSON.stringify(path), path);
+      return {site, path};
+    });
+    relationships.set(render, {owners, sources});
   }
   const maintainedRegions = regions.filter(({ demand }) => {
     if (!demand.changedStructure && !demand.changedAttributes) return false;
@@ -1208,13 +1237,12 @@ export function expand_document_composition(
     }),
     textRecipes: Object.freeze(textRecipes.flatMap(recipe => {
       const region = maintainedRegions.find(region => document_path_is_prefix(region.path, recipe.path));
-      if (region !== undefined && recipe.render.eventSites === undefined) return [];
+      const {owners, sources} = relationships.get(recipe.render)!;
+      if (region !== undefined && sources.length === 0 && owners.length === 0) return [];
       return [Object.freeze({ ...recipe, path: finalize(recipe.path), owner: finalize(recipe.owner),
         ...(region === undefined ? {} : { region: finalize(region.path) }),
-        ...(recipe.render.eventSites === undefined ? {} : { eventSources: recipe.render.eventSites.map(site => {
-          if (site.path === undefined) throw new TypeError("A maintained Part Event source has no realized attachment.");
-          return { site, path: finalize(site.path) };
-        }) }),
+        ...(sources.length ? {eventSources: sources} : {}),
+        ...(owners.length ? {executionOwners: owners} : {}),
       })];
     })),
     regions: Object.freeze(maintainedRegions.map(({ path, render }) => {
@@ -1379,6 +1407,15 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
   validateConnector: (node: HsonNode, inspectInterface: PartConnectorInspection, local: PartEnvironment) => void,
   iteratorSite?: IteratorSite, observeIterator?: ObserveRegionIterator): HsonNode {
   const rootLocals = new Map<string, PartBinding>();
+  function requireCompositionSource(choice: MaintainedChoice, position: string) {
+    for (const input of [choice, ...choice.alternatives ?? []]) {
+      if ("value" in input || input.member !== undefined || !environment.events?.has(input.library)) continue;
+      if (environment.readMaintained?.hasLibrary?.(input.library)) {
+        throw new TypeError(`Ambiguous maintained source ${input.library} is both a Part Event and a Library.`);
+      }
+      throw new TypeError(`Occurrence-local Event information in ${position} requires an executable operand or a qualified text receiver.`);
+    }
+  }
   for (const [name, requiredness] of analysis.requiredness) if (requiredness === "required" && !environment.bindings.has(name)) {
     throw part_contract_error(environment.selected, analysis.parameters, "missing", name, analysis.parameters.get(name)!);
   }
@@ -1403,6 +1440,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         const declaration: PartExecutionDeclaration = {part: environment.selected, local: local.name, qualifier: kind, application: initializer, reads};
         (environment.executions ??= []).push(declaration);
         const fallback = initializer.fallbackReference === undefined ? undefined : lower_maintained_choice(initializer.fallbackReference);
+        if (fallback !== undefined) requireCompositionSource(fallback, "a Part executable fallback");
         const maintained = Object.assign((read: ReadMaintainedValue) =>
           fallback === undefined ? initializer.fallback : choose_maintained_value(fallback, read), {partResult: {declaration, path: []}});
         const value = fallback === undefined ? initializer.fallback : maintained(required_maintained_reader(environment.readMaintained));
@@ -1424,6 +1462,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         if (binding.kind === "doc") throw new TypeError("A Part Data local requires Data.");
         rootLocals.set(local.name, asserted_part_binding(kind, binding.value, binding.maintained /* browser-maintained:start */, binding.origin /* browser-maintained:end */));
       } else {
+        requireCompositionSource(initializer, "a typed Part local");
         const read: MaintainedPartValue = /* browser-maintained:start */ Object.assign(
           /* browser-maintained:end */ (source: ReadMaintainedValue) => choose_maintained_value(initializer, source)
           /* browser-maintained:start */, { direct: { reference: initializer } }) /* browser-maintained:end */;
@@ -1675,42 +1714,66 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       throw part_contract_error(environment.selected, analysis.parameters, "missing", local.receiving.reference.name, local.kind);
     }
   }
+  const occurrenceSource = (reference: AuthoredReference, owner: HsonNode): PartEventSite | undefined => {
+    if (reference.member !== undefined) return undefined;
+    const providers = environment.eventReceivers?.get(reference.library);
+    if (providers === undefined) {
+      if (environment.events?.has(reference.library)) {
+        throw new TypeError(`Part Event ${reference.library} has no attached outgoing information.`);
+      }
+      return;
+    }
+    const ancestors = new Set<HsonNode>();
+    for (let current: HsonNode | undefined = owner; current !== undefined; current = parents.get(current)) ancestors.add(current);
+    const scoped = (node: HsonNode): HsonNode | undefined => {
+      for (let current: HsonNode | undefined = node; current !== undefined; current = parents.get(current)) {
+        if (environment.iterations?.has(current)) return current;
+      }
+    };
+    const direct = providers.find(provider => provider.node === owner);
+    const compatible = providers.filter(provider => !absent.has(provider.node));
+    const enclosing = compatible.filter(provider => ancestors.has(provider.node));
+    const local = enclosing.length > 0 ? enclosing : compatible.filter(provider => scoped(provider.node) === scoped(owner));
+    const site = direct?.site ?? (local.length === 1 ? local[0]!.site : undefined);
+    if (site === undefined) throw new TypeError(`Maintained Part Event ${reference.library} has no unambiguous attachment in this occurrence.`);
+    const issue = part_event_information_field_issue(reference.library, site.fields, reference.path);
+    if (issue !== undefined) throw new TypeError(issue);
+    if (environment.readMaintained?.hasLibrary?.(reference.library)) {
+      throw new TypeError(`Ambiguous maintained source ${reference.library} is both a Part Event and a Library.`);
+    }
+    return site;
+  };
+  function eventSources(reference: MaintainedChoice, owner: HsonNode) {
+    return new Map([reference, ...(reference.alternatives ?? []).filter(
+      (choice): choice is AuthoredReference => !("value" in choice))].flatMap(candidate => {
+        const target = occurrenceSource(candidate, owner);
+        return target === undefined ? [] : [[candidate, target] as const];
+      }));
+  }
+  for (const connector of connectors) {
+    for (const [attribute, value] of Object.entries(connector.$_attrs ?? {})) {
+      if (!is_part_argument_attribute(attribute)) continue;
+      const argument = maintained_argument(connector.$_attrs!, attribute, value);
+      if (argument !== undefined && eventSources(argument, connector).size) {
+        throw new TypeError("A Part connector requires a captured value or an explicitly forwarded executable result for occurrence-local Event information.");
+      }
+    }
+  }
+  const root = copy.$_content[0];
+  if (is_Node(root) && !omitted(root)) for (const declaration of environment.executions ?? []) {
+    const {reads} = declaration;
+    for (const [read, binding] of reads) {
+      if (binding.kind !== "maintained" || read.kind !== "maintained") continue;
+      const events = eventSources(binding.choice, root);
+      if (events.size) reads.set(read, { ...binding, events });
+    }
+  }
   transform_part_parameter_strings(copy, (value, node, owner, attribute) => {
     if (attribute !== undefined && maintained_argument(node.$_attrs ?? {}, attribute, value) !== undefined) return value;
     const found = matches(value, node, attribute);
     if (found.length === 0) return value;
     const whole = found.length === 1 && found[0]!.start === 0 && found[0]!.end === value.length;
     const used = new Set<PartEventSite>();
-    const occurrenceSource = (reference: AuthoredReference): PartEventSite | undefined => {
-      if (reference.member !== undefined) return undefined;
-      const providers = environment.eventReceivers?.get(reference.library);
-      if (providers === undefined) {
-        if (environment.events?.has(reference.library)) {
-          throw new TypeError(`Part Event ${reference.library} has no attached outgoing information.`);
-        }
-        return;
-      }
-      const ancestors = new Set<HsonNode>();
-      for (let current: HsonNode | undefined = owner; current !== undefined; current = parents.get(current)) ancestors.add(current);
-      const scoped = (node: HsonNode): HsonNode | undefined => {
-        for (let current: HsonNode | undefined = node; current !== undefined; current = parents.get(current)) {
-          if (environment.iterations?.has(current)) return current;
-        }
-      };
-      const direct = providers.find(provider => provider.node === owner);
-      const compatible = providers.filter(provider => !absent.has(provider.node));
-      const enclosing = compatible.filter(provider => ancestors.has(provider.node));
-      const local = enclosing.length > 0 ? enclosing : compatible.filter(provider => scoped(provider.node) === scoped(owner));
-      const site = direct?.site ?? (local.length === 1 ? local[0]!.site : undefined);
-      if (site === undefined) throw new TypeError(`Maintained Part Event ${reference.library} has no unambiguous attachment in this occurrence.`);
-      if (reference.path.length > 0 && !site.fields.includes(String(reference.path[0]))) {
-        throw new TypeError(`Part Event ${reference.library} has no outgoing field ${String(reference.path[0])}.`);
-      }
-      if (environment.readMaintained?.hasLibrary?.(reference.library)) {
-        throw new TypeError(`Ambiguous maintained source ${reference.library} is both a Part Event and a Library.`);
-      }
-      return site;
-    };
     const selected = found.map(reference => {
       if ("namespace" in reference) {
         const binding = resolve_part_reference(reference, part_environment_at(environment, node), whole && optional.has(owner));
@@ -1718,11 +1781,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
           text: is_part_data_qualifier(binding.kind) || (reference.namespace === "local" || is_part_scalar_qualifier(binding.kind))
             && node.$_tag.toLowerCase() !== "hson-part" };
       }
-      const sites = new Map([reference, ...(reference.alternatives ?? []).filter(
-        (choice): choice is AuthoredReference => !("value" in choice))].flatMap(candidate => {
-          const target = occurrenceSource(candidate);
-          return target === undefined ? [] : [[candidate, target] as const];
-      }));
+      const sites = eventSources(reference, owner);
       for (const site of sites.values()) used.add(site);
       if (sites.size > 0 && (attribute !== undefined || node.$_tag !== STR_TAG || optional.has(owner))) {
         throw new TypeError("Occurrence-local Event information requires a maintained text receiver.");

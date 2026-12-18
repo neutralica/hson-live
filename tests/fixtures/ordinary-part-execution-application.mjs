@@ -1,0 +1,108 @@
+import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
+import { DISTANCE } from "./ordinary-part-execution-handler.mjs";
+
+const inline = Hson.part`<output hson:part
+  event:move={
+    <hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>
+  }
+  num:distance=?{local:DISTANCE(
+    ?{move «x»}
+    ?{move «y»}
+  ) OR 0}
+  <span "Distance: ^{distance}"/>
+  <hson-part @:copy at=ui/readout :value:num=^{distance}/>
+  <small "?{move «x» OR 0}"/>
+/>`;
+const separate = {
+  document: `<output hson:part event:move
+    num:distance=?{local:DISTANCE(?{move «x»} ?{move «y»}) OR 0}
+    <span "Distance: ^{distance}"/>
+    <hson-part @:copy at=ui/readout :value:num=^{distance}/>
+  />`,
+  events: { move: Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>` },
+};
+const literal = Hson.part`<output hson:part num:distance=?{local:DISTANCE(3 4) OR 0} "^{distance}"/>`;
+const fallback = Hson.part`<output hson:part "?{view/distance OR 0}"/>`;
+const mixed = Hson.part`<output hson:part
+  <strong "?{view/mixedDistance OR 0}"/>
+  <em "?{view/mixedDependent OR 0}"/>
+/>`;
+const leading = Hson.part`<section hson:part
+  <hson-part @:meter at=ui/inline/>
+  <small "?{view/mixedOther OR 0}"/>
+/>`;
+const late = Hson.part`<output hson:part <strong "?{view/lateDistance OR 0}"/>/>`;
+const readout = Hson.part`<b hson:part num:value=%{value} "^{value}"/>`;
+const windowMove = Hson.event`<hson:event on:pointer:move window :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>`;
+const page = part => ({
+  access: "shared",
+  document: `<html <head/> <body <main <hson-part @:left at=ui/${part}/> <hson-part @:right at=ui/${part}/>/>/>/>`,
+});
+
+export async function create() {
+  let execution = true, information = true;
+  const locus = hsonLiveMap.locus.create({
+    ui: { parts: { inline, separate, literal, readout, fallback, mixed, leading, late } },
+    view: {queries: {
+      distance: Hson.query`<hson:query ?{local:DISTANCE(?{fallbackPage/move «x»} ?{fallbackPage/move «y»}) OR ?{fallbackPage/backup «x»}}>`,
+      mixedDistance: Hson.query`<hson:query ?{local:DISTANCE(?{mixedPage/move «x»} ?{mixedPage/move «y»}) OR 0}>`,
+      mixedDependent: Hson.query`<hson:query ?{local:DISTANCE(?{view/mixedDistance} 0) OR 0}>`,
+      mixedOther: Hson.query`<hson:query ?{local:DISTANCE(?{mixedPage/other «x»} 0) OR 0}>`,
+      lateDistance: Hson.query`<hson:query ?{local:DISTANCE(?{latePage/move «x»} ?{latePage/move «y»}) OR 0}>`,
+    }},
+    fallbackPage: {
+      ...page("fallback"),
+      events: {
+        move: windowMove,
+        backup: Hson.event`<hson:event on:pointer:down window :x:num=^{pointer.clientX}>`,
+      },
+    },
+    inlinePage: page("inline"),
+    literalPage: page("literal"),
+    mixedPage: {
+      access: "shared",
+      document: "<html <head/> <body <main <hson-part @:first at=ui/leading/> <hson-part @:second at=ui/inline/> <hson-part @:named at=ui/mixed/>/>/>/>",
+      events: {move: windowMove, other: Hson.event`<hson:event on:pointer:down window :x:num=^{pointer.clientX}>`},
+    },
+    latePage: {
+      access: "shared",
+      document: "<html <head/> <body <main <hson-part @:named at=ui/late/>/>/>/>",
+      events: {move: windowMove},
+    },
+  }, { authorizeProjection: ({requested, localActions}) => ({
+    libraries: requested.libraries, systemFeatures: requested.systemFeatures,
+    localActions: execution && localActions !== undefined, eventInformation: information,
+  }) });
+  await locus.admit({ separatePage: page("separate") });
+  const application = hsonLiveHost.create({ name: "ordinary-part-computation", dispose: () => locus.dispose(),
+    actions: { DISTANCE: { target: "local", handler: DISTANCE, signature: {
+      parameters: [{name: "x", type: "num"}, {name: "y", type: "num"}], result: "num", successive: false,
+    } } },
+  });
+  application.bind(locus);
+  application.GET("/inline", locus.doc.must("inlinePage"));
+  application.GET("/separate", locus.doc.must("separatePage"));
+  application.GET("/literal", locus.doc.must("literalPage"));
+  application.GET("/fallback", locus.doc.must("fallbackPage"));
+  application.GET("/mixed", locus.doc.must("mixedPage"));
+  application.GET("/late", locus.doc.must("latePage"));
+  return {application, locus, async edit(kind) {
+    await locus.stage(writer => {
+      const main = writer.doc.must("inlinePage").at([1, 0]).asElement();
+      if (kind === "remove" || kind === "replace") writer.doc.must("inlinePage").at([1, 0, 0]).delete();
+      if (kind === "replace") main.insert(0, hsonTransform.fromHson("<hson-part at=ui/inline/>").toNode().$_content[0]);
+    });
+  }, async removeMixedPart() {
+    await locus.stage(writer => writer.doc.must("mixedPage").at([1, 0, 0]).delete());
+  }, async admitLatePart() {
+    const connector = hsonTransform.fromHson("<hson-part at=ui/separate/>").toNode().$_content[0];
+    await locus.stage(writer => writer.doc.must("latePage").at([1, 0]).asElement().insert(1, connector));
+  }, async grant(next, document = "inlinePage") {
+    execution = next.execution ?? execution;
+    information = next.information ?? information;
+    for (const session of locus.session.debug().sessions) {
+      if (session.state !== "attached") continue;
+      await locus.session.get(session.sessionId).update({libraries: [document], systemFeatures: ["interactions"]});
+    }
+  }};
+}

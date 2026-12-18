@@ -4821,7 +4821,8 @@ function make_livemap_registry_engine(
           return path;
         };
         recipes.set(identity, {
-          text: text.map(({ eventSources, region, ...recipe }) => ({ ...recipe, owner: ownerPath(recipe.owner),
+          text: text.map(({ eventSources, executionOwners, region, ...recipe }) => ({ ...recipe, owner: ownerPath(recipe.owner),
+            ...(executionOwners === undefined ? {} : { executionOwners: executionOwners.map(({declaration, owner}) => ({declaration, path: ownerPath(owner)})) }),
             ...(region === undefined ? {} : { region: ownerPath(region.owner) }),
             ...(eventSources === undefined ? {} : { eventSources: eventSources.map(({site, receiver}) => ({site, path: ownerPath(receiver)})) }),
           })),
@@ -5682,7 +5683,7 @@ function make_livemap_registry_engine(
           text: Object.freeze(text?.map(recipe => recipe.path) ?? []),
           /* browser-maintained-proof:start */
           textProofs: Object.freeze([
-            ...(text?.map(({path, owner, region, render, eventSources}) => {
+            ...(text?.map(({path, owner, region, render, eventSources, executionOwners}) => {
               const occurrences = eventSources === undefined ? undefined : new Map(eventSources.map(({site, receiver}) => {
                 const subject = overlay.pathForQuid(receiver);
                 const registration = subject === undefined ? undefined : descriptor_array(project_live_path(interaction_state().root, ["descriptors"])!)
@@ -5690,14 +5691,27 @@ function make_livemap_registry_engine(
                     && document_path_equal(subject, validate_document_path(spec.subject.path))
                     && owns_authored_event_occurrence(spec.id, name)
                     && authored_event_attachment(spec.id) === event_site_attachment(site));
-                if (registration === undefined) throw new Error("A maintained Part Event has no current authored registration.");
-                return [site.attachment, { id: registration.id, proof: sha256_sync(eventFingerprint(registration)),
+                if (registration === undefined) return undefined;
+                return [site, { id: registration.id, proof: sha256_sync(eventFingerprint(registration)),
                   templateProof: sha256_sync(eventFingerprint({ ...registration, id: event_site_attachment(site) })),
                   subject: subject!, receiver }] as const;
-              }));
+              }).filter(entry => entry !== undefined));
               return Object.freeze({
                 path, owner, region: region?.owner, direct: render.direct, fragments: render.fragments, lexicalText: render.lexicalText,
-                eventSources: occurrences,
+                eventSources: render.eventSites === undefined ? undefined : new Map(render.eventSites.flatMap(site => {
+                  const evidence = occurrences?.get(site);
+                  return evidence === undefined ? [] : [[site.attachment, evidence] as const];
+                })),
+                ...(render.eventSites === undefined ? {} : { missingEventSources: new Set(render.eventSites
+                  .filter(site => !occurrences?.has(site)).map(site => site.attachment)) }),
+                ...(executionOwners === undefined ? {} : {
+                  partResult: render.partResult, resultLiterals: render.resultLiterals,
+                  executionEvents: occurrences,
+                  executionOwners: executionOwners.flatMap(({declaration, owner}) => {
+                    const path = overlay.pathForQuid(owner);
+                    return path === undefined ? [] : [{declaration, owner, path}];
+                  }),
+                }),
                 ...(render.direct === undefined && render.fragments === undefined ? {
                   inspectReferences(visit: (reference: AuthoredReference) => void) {
                     const read = candidate_maintained_reader!(queries);

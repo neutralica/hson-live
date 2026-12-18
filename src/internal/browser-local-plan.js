@@ -158,7 +158,7 @@ export function browserLocalPlan(input) {
     qualifyBrowserQueryPlan(input.query);
     const names = new Set(input.query.sites.map(site => site.name));
     if (input.definitions.some(definition => names.has(definition.name)
-      ? definition.bindings.length && definition.signature === undefined || definition.capabilities.length || definition.reads.length : definition.bindings.length === 0)
+      ? definition.bindings.length && definition.signature === undefined || definition.capabilities.length || definition.reads.length : (definition.bindings.length === 0 && !(input.query.parts !== undefined && definition.signature !== undefined)))
       || [...names].some(name => !input.definitions.some(definition => definition.name === name))) {
       throw new TypeError("Unresolved or ambiguous hosted Query definition.");
     }

@@ -34,7 +34,9 @@ export async function provision_local_app_browser_actions(options, applicationEn
       const system = projected_value_from_hson_node(aggregate.systemRoot(aggregate.interactionSystem()));
       const events = interaction_descriptors_from_root(system).map(fromEventCarrier)
         .filter(event => event.kind === "browser" && event.subject.library === document.name && !isBrowserInformationEvent(event));
-      const query = compileBrowserQueries(aggregate, document.name, owner.localQuerySignature);
+      const coordinates = aggregate.maintainedCoordinates(document.name)?.textProofs;
+      const partExecution = coordinates?.some(recipe => recipe.partResult !== undefined) === true;
+      const query = compileBrowserQueries(aggregate, document.name, owner.localQuerySignature, coordinates, partExecution ? {} : undefined);
       if (query !== undefined) captureBrowserQueryInputs(aggregate, query);
       if (query !== undefined || handlers.size && events.length) routes.push({ application, route, document, aggregate, handlers, events, query });
     }
@@ -47,7 +49,7 @@ export async function provision_local_app_browser_actions(options, applicationEn
   const installed = load_installed_hosted_generation();
   const needed = new Set();
   for (const {application, route, handlers, events, query} of routes) {
-    for (const key of [...events.map(event => event.key), ...query?.sites.map(site => site.name) ?? []]) {
+    for (const key of [...events.map(event => event.key), ...query?.sites.map(site => site.name) ?? [], ...query?.parts?.[0].map(site => site.name) ?? []]) {
       if (!handlers.has(key)) throw new Error(`${application.name} GET ${route.path}: unresolved local Action "${key}".`);
       needed.add(handlers.get(key));
     }
@@ -80,19 +82,28 @@ export async function provision_local_app_browser_actions(options, applicationEn
       definition(event.key).add(binding);
     }
     for (const site of query?.sites ?? []) definition(site.name);
+    for (const site of query?.parts?.[0] ?? []) definition(site.name);
+    const {localQuerySignature} = application_hosting(application);
+    const signatures = new Map([...definitions.keys()].map(name => [name, localQuerySignature(name)]));
+    // A linked typed Action can serve a Part admitted after startup on this fixed scalar route.
+    const partExecution = query?.parts !== undefined || (initial === undefined
+      && [...signatures.values()].some(signature => signature !== undefined));
+    const linkedQuery = partExecution
+      ? {...(query ?? {inputs: [], events: [], sites: [], outputs: []}), parts: [[], []]}
+      : query;
     const plan = browserLocalPlan({
       abi: 2, receiver: installed.id, application: id, route: route.path, document: document.name,
       maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []],
-      ...(query === undefined ? {} : {query}),
+      ...(linkedQuery === undefined ? {} : {query: linkedQuery}),
       definitions: [...definitions].map(([name, bindings]) => {
-        const signature = bindings.size === 0 ? undefined : application_hosting(application).localQuerySignature(name);
+        const signature = bindings.size || partExecution ? signatures.get(name) : undefined;
         return { name, version: "v1", capabilities: [], reads: [], bindings: [...bindings],
           ...(signature === undefined ? {} : { signature }) };
       }),
     });
     const unsupported = events.find(event => !matchBrowserLocal(plan, event, initial));
     if (unsupported) throw new Error(`${application.name} GET ${route.path}: unsupported local Event for "${unsupported.key}".`);
-    const body = query === undefined ? JSON.stringify(plan) : emitBrowserQueryData(plan);
+    const body = linkedQuery === undefined ? JSON.stringify(plan) : emitBrowserQueryData(plan);
     const {outputFiles: [{contents}]} = await build_hosted_bootstrap("browser-local", {plan: body, exports: modules});
     const asset = hosted_digest(contents);
     const approval = { path: route.path, document: document.name, events: "authorized", evidence: null,

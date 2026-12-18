@@ -31,6 +31,7 @@ export type MaintainedDocumentText = Readonly<{
   owner: string;
   render: DocumentTextRecipe["render"];
   region?: Readonly<{ owner: string; baseline: string }>;
+  executionOwners?: readonly Readonly<{ declaration: import("./livemap.document.composition.js").PartExecutionDeclaration; owner: string }>[];
   eventSources?: readonly Readonly<{ site: NonNullable<DocumentTextRecipe["eventSources"]>[number]["site"]; receiver: string }>[];
 }>;
 
@@ -151,6 +152,7 @@ export function relocate_maintained_text(recipe: DocumentTextRecipe,
   relocate: (path: LiveMapDocumentPath) => LiveMapDocumentPath): DocumentTextRecipe {
   return { ...recipe, owner: relocate(recipe.owner), path: relocate(recipe.path),
     ...(recipe.region === undefined ? {} : { region: relocate(recipe.region) }),
+    ...(recipe.executionOwners === undefined ? {} : { executionOwners: recipe.executionOwners.map(({declaration, path}) => ({declaration, path: relocate(path)})) }),
     ...(recipe.eventSources === undefined ? {} : { eventSources: recipe.eventSources.map(({ site, path }) => ({ site, path: relocate(path) })) }),
   };
 }
@@ -165,6 +167,7 @@ export function restore_maintained_recipes(text: readonly DocumentTextRecipe[], 
       const source = indexed_restored_source(configured, restored, canMove);
       return { ...recipe, owner, path: rebase_scope_path(recipe.path, recipe.owner, owner),
         ...(recipe.region === undefined ? {} : { region: verified_restored_part_owner(recipe.region, configured, restored, false, canMove) }),
+        ...(recipe.executionOwners === undefined ? {} : { executionOwners: recipe.executionOwners.map(({declaration, path}) => ({declaration, path: source(path)})) }),
         ...(recipe.eventSources === undefined ? {} : { eventSources: recipe.eventSources.map(({ site, path }) => ({ site, path: source(path) })) }),
       };
     }),
@@ -215,7 +218,12 @@ export function attach_maintained_document_text(recipes: readonly DocumentTextRe
       if (receiver === undefined) throw new Error("Maintained Event source requires an admitted attachment.");
       return { site, receiver };
     });
-    return Object.freeze({ path: recipe.path, owner, render: recipe.render, region, eventSources });
+    const executionOwners = recipe.executionOwners?.map(({declaration, path}) => {
+      const owner = overlay.quidAtPath(path);
+      if (owner === undefined) throw new Error("Part executable requires an admitted occurrence.");
+      return {declaration, owner};
+    });
+    return Object.freeze({ path: recipe.path, owner, render: recipe.render, region, eventSources, executionOwners });
   });
 }
 

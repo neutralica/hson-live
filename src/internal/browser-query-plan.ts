@@ -1,3 +1,4 @@
+import { qualifyBrowserPartExecutions, type BrowserPartExecution, type BrowserPartOpening } from "./browser-part-execution.js";
 import { authored_event_attachment } from "./authored-event-occurrence.js";
 import { admit_data_input, hson_data_value } from "../api/data/hson-data.js";
 import { emit_ordered_json, parse_ordered_json_text } from "../core/exact-data-codec.js";
@@ -8,7 +9,7 @@ import type { AuthoredPathPart } from "./maintained-reference.js";
 import { is_maintained_definition_name } from "./maintained-reference.js";
 
 type Path = readonly AuthoredPathPart[];
-export type BrowserQueryInput = Readonly<{ kind: "data" | "query"; name: string; path: Path; libraries: readonly string[] }>;
+export type BrowserQueryInput = Readonly<{ kind: "data" | "query"; name: string; path: Path; libraries: readonly string[]; owner?: string }>;
 export type BrowserQueryOperand = string
   | readonly ["input" | "answer" | "event", number]
   | Readonly<{ at: BrowserQueryOperand; path: Path }>
@@ -26,8 +27,9 @@ export type BrowserQueryPlan = Readonly<{
   events: readonly Readonly<{id?: string; proof: string; subject?: readonly number[]; row?: number}>[];
   sites: readonly Readonly<{
     library: string; key: string; name: string; operands: readonly BrowserQueryOperand[];
-    signature?: ExecutableSignature; fallback?: string; fallbackInput?: number;
+    owner?: string; signature?: ExecutableSignature; fallback?: string; fallbackInput?: number; fallbackSource?: BrowserQueryOperand;
   }>[];
+  parts?: readonly [sites: readonly BrowserPartExecution<BrowserQueryOperand>[], openings: readonly BrowserPartOpening[]];
   outputs: readonly Readonly<{
     path: readonly number[]; fragments: readonly BrowserQueryTextFragment[]; proof: string;
   }>[];
@@ -72,8 +74,11 @@ export function browserInformationInputs(plan: BrowserQueryPlan): ReadonlySet<nu
     visitBrowserQuerySources(fragment.source, ([kind, index]) => {
       if (kind === "input") inputs.add(index);
       if (kind === "answer") {
-        const {fallbackInput} = plan.sites[index]!;
+        const {fallbackInput, fallbackSource} = plan.sites[index]!;
         if (fallbackInput !== undefined) inputs.add(fallbackInput);
+        if (fallbackSource !== undefined) visitBrowserQuerySources(fallbackSource, ([kind, index]) => {
+          if (kind === "input") inputs.add(index);
+        });
       }
     });
   }
@@ -91,13 +96,14 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
   const check = (ok: unknown) => { if (!ok) throw new TypeError("Invalid hosted Query plan."); };
   const exact = (value: object, keys: readonly string[]) => value !== null && typeof value === "object"
     && !Array.isArray(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
-  check(exact(plan, ["inputs", "events", "sites", "outputs"])
+  check(exact(plan, ["inputs", "events", "sites", "outputs", ...(plan.parts === undefined ? [] : ["parts"])])
     && Array.isArray(plan.inputs) && plan.inputs.length <= 32
     && Array.isArray(plan.events) && plan.events.length <= 32
     && Array.isArray(plan.sites) && plan.sites.length <= 32
-    && Array.isArray(plan.outputs) && plan.outputs.length > 0 && plan.outputs.length <= 256);
+    && Array.isArray(plan.outputs) && (plan.outputs.length > 0 || plan.parts !== undefined) && plan.outputs.length <= 256);
   for (const input of plan.inputs) {
-    check(exact(input, ["kind", "name", "path", "libraries"])
+    check(exact(input, ["kind", "name", "path", "libraries", ...(input.owner === undefined ? [] : ["owner"])])
+      && (input.owner === undefined || plan.parts !== undefined && hash(input.owner))
       && (input.kind === "data" ? name(input.name) : input.kind === "query" && qualified(input.name))
       && path(input.path) && Array.isArray(input.libraries) && input.libraries.length <= 32 && input.libraries.every(name));
     Object.freeze(input.libraries);
@@ -106,7 +112,7 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
   }
   const eventIds = new Set<string>();
   const iterator = plan.events[0]?.subject !== undefined;
-  check(!iterator || plan.events.length === plan.outputs.length && !plan.inputs.length && !plan.sites.length);
+  check(!iterator || plan.events.length === plan.outputs.length && !plan.inputs.length && !plan.sites.length && plan.parts === undefined);
   for (const event of plan.events) {
     const recipe = event.subject !== undefined;
     const key = recipe ? JSON.stringify([event.subject, event.proof]) : event.id;
@@ -181,7 +187,9 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
   for (const [index, site] of plan.sites.entries()) {
     const address = `${site.library}/${site.key}`;
     check(exact(site, ["library", "key", "name", "operands", ...(site.signature === undefined ? [] : ["signature"]),
-      ...(site.fallback === undefined ? [] : ["fallback"]), ...(site.fallbackInput === undefined ? [] : ["fallbackInput"])]) && qualified(address) && name(site.name) && !sites.has(address)
+      ...(site.owner === undefined ? [] : ["owner"]),
+      ...(site.fallback === undefined ? [] : ["fallback"]), ...(site.fallbackInput === undefined ? [] : ["fallbackInput"]), ...(site.fallbackSource === undefined ? [] : ["fallbackSource"])]) && qualified(address) && name(site.name) && !sites.has(address)
+      && (site.owner === undefined || plan.parts !== undefined && hash(site.owner))
       && Array.isArray(site.operands) && site.operands.length <= 64);
     if (site.signature !== undefined) qualifyExecutableSignature(site.signature);
     if (site.fallbackInput !== undefined) {
@@ -190,10 +198,33 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
       check(typeof site.fallback === "string");
       operand(site.fallback, index);
     }
+    if (site.fallbackSource !== undefined) {
+      check(site.fallback === undefined && site.fallbackInput === undefined);
+      operand(site.fallbackSource, index);
+    }
     site.operands.forEach(value => operand(value, index));
     sites.add(address);
     Object.freeze(site.operands);
     Object.freeze(site);
+  }
+  if (plan.parts !== undefined) {
+    const [recipes, openings] = plan.parts;
+    check(Array.isArray(plan.parts) && plan.parts.length === 2 && Array.isArray(recipes)
+      && Array.isArray(openings) && openings.length === recipes.length);
+    if (recipes.length) qualifyBrowserPartExecutions(recipes, qualifyExecutableSignature, source => operand(source, plan.sites.length));
+    const permits = new Set<string>();
+    let bytes = 0;
+    for (const [i, opening] of openings.entries()) {
+      const site = recipes[i]!;
+      check(Array.isArray(opening) && opening.length === 4 && JSON.stringify(opening[0]) === JSON.stringify(site.owner)
+        && JSON.stringify(opening[1]) === JSON.stringify(site.text.map(([path]) => path))
+        && Array.isArray(opening[2]) && opening[2].length === site.captures && opening[2].every(value =>
+          value === null || typeof value === "string" && (bytes += value.length) <= 262144 && emit_ordered_json(parse_ordered_json_text(value)) === value)
+        && hash(opening[3]) && !permits.has(opening[3]));
+      permits.add(opening[3]);
+      Object.freeze(opening[2]); Object.freeze(opening[1]); Object.freeze(opening);
+    }
+    Object.freeze(recipes); Object.freeze(openings); Object.freeze(plan.parts);
   }
   for (const output of plan.outputs) {
     const key = JSON.stringify(output.path);
@@ -238,4 +269,18 @@ export function isBrowserQueryInputs(input: unknown): input is readonly (string 
   } catch {
     return false;
   }
+}
+
+export function isBrowserQueryLayout(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 524288 && value.length > 0;
+}
+
+export function readBrowserQueryLayout(text: string): BrowserQueryPlan {
+  if (!isBrowserQueryLayout(text)) throw new TypeError("Invalid hosted Query layout.");
+  const plan: BrowserQueryPlan = JSON.parse(text);
+  qualifyBrowserQueryPlan(plan);
+  if (plan.parts === undefined || plan.sites.some(site => site.owner === undefined) || plan.inputs.some(input => input.owner === undefined)) {
+    throw new TypeError("Missing ordinary Part execution ownership.");
+  }
+  return plan;
 }

@@ -3,9 +3,12 @@ import { executable_receiving } from "../../../internal/executable-receiving.js"
 
 /** Each attachment owns its scheduled work and publication proofs. */
 export function browserExecutableGraph(plan, handlers, owner) {
-  const reads = new Map();
-  const originals = new Map();
-  const sites = plan.sites.map(site => {
+  const reads = new WeakMap();
+  const originals = new WeakMap();
+  const receiving = new WeakMap();
+  function lower(site) {
+    const previous = receiving.get(site);
+    if (previous !== undefined) return previous;
     const receivingSite = {
       library: site.library, key: site.key,
       application: {
@@ -21,9 +24,10 @@ export function browserExecutableGraph(plan, handlers, owner) {
       },
     };
     originals.set(receivingSite, site);
+    receiving.set(site, receivingSite);
     return receivingSite;
-  });
-  return executable_receiving(sites, (name, site) => ({signature: originals.get(site).signature, invoke: handlers[name]}), {
+  }
+  const graph = executable_receiving(plan.sites.map(lower), (name, site) => ({signature: originals.get(site).signature, invoke: handlers[name]}), {
     ready: owner.ready,
     replacePending: true,
     resolve(read) {
@@ -37,4 +41,5 @@ export function browserExecutableGraph(plan, handlers, owner) {
     fail(site) { owner.fail(originals.get(site)); },
     report(_site, cause) { owner.report(cause); },
   });
+  return {...graph, reconcile(sites) { graph.reconcile(sites.map(lower)); }};
 }
