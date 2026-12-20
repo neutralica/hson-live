@@ -211,7 +211,8 @@ export type DocumentCompositionStyle = Readonly<{
   subjects: readonly Readonly<{ name: string; path: readonly number[] }>[];
 }>;
 export type ReadMaintainedValue = ((reference: AuthoredReference) => OrderedProjectedValue | undefined)
-  & Readonly<{ hasLibrary?: (name: string) => boolean; qualify?: (reference: AuthoredReference) => void }>;
+  & Readonly<{ hasLibrary?: (name: string) => boolean; qualify?: (reference: AuthoredReference) => void;
+    eventBacked?: (reference: AuthoredReference) => boolean }>;
 type DirectMaintainedText = MaintainedTextOperand;
 type PartResult = Readonly<{ declaration: PartExecutionDeclaration; path: AuthoredReference["path"]; qualifier?: PartScalarQualifier }>;
 export type PartExecutionInput = Readonly<{ kind: "captured"; value: OrderedProjectedValue | undefined }
@@ -1911,8 +1912,13 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       if (!parameter_scalar(candidate)) throw new TypeError(`Part interpolation requires a primitive value in ${environment.context}.`);
       return candidate;
     };
-    if (used.size && !nativeAttribute && (attribute === "at" || attribute === "lib")) {
-      throw new TypeError("Occurrence-local Event information requires a fixed Part connector selection.");
+    if (!nativeAttribute && (attribute === "at" || attribute === "lib")) {
+      let eventBacked = used.size !== 0;
+      for (const {read} of selected) {
+        if (eventBacked || read?.bound === undefined) continue;
+        visit_part_operand_sources(read.bound, source => { eventBacked ||= environment.readMaintained?.eventBacked?.(source) === true; });
+      }
+      if (eventBacked) throw new TypeError("Maintained Event information requires a fixed Part connector selection.");
     }
     if (used.size && !nativeAttribute && selected.some(use => use.value === undefined)) {
       throw new TypeError("Occurrence-local presentation requires a present fixed text slot at establishment.");

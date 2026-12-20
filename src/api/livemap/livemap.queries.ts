@@ -522,7 +522,19 @@ export function maintained_value_reader(results: QueryResults, data: (name: stri
       if (remaining < 0) throw new Error("Maintained Part input material limit exceeded.");
     });
   };
-  return Object.assign(read, { qualify, hasLibrary: (name: string) => data(name) !== undefined });
+  const eventBacked = (reference: AuthoredReference): boolean => {
+    if (reference.member === undefined) return false;
+    const seen = new Set<string>();
+    function derivesFromEvent(name: string): boolean {
+      if (seen.has(name)) return false;
+      seen.add(name);
+      const definition = results.get(name);
+      return definition !== undefined && (definition.plan.kind === "information" || query_sources(definition.plan)
+        .some(source => source.kind === "query" && derivesFromEvent(source.name)));
+    }
+    return derivesFromEvent(`${reference.library}/${reference.member}`);
+  };
+  return Object.assign(read, { qualify, eventBacked, hasLibrary: (name: string) => data(name) !== undefined });
 }
 
 /** Detached construction uses the same Query evaluator before any Library can be observed. */
