@@ -76,12 +76,12 @@ export function direct_data_part_cases(): void {
   const numericSource = parts.entries.write({ incoming: numericKeys });
   const numericConnector = parse_authored_document_library(numericSource).root.$_content[0];
   assert.ok(typeof numericConnector === "object" && numericConnector !== null);
-  assert.equal(numericConnector.$_attrs![":incoming:data"], (Hson.data.parse`<'2' 42 '10' -0>`).toHson());
+  assert.equal(numericConnector.$_attrs![":incoming:data"], "{" + (Hson.data.parse`<'2' 42 '10' -0>`).toHson() + "}");
   const exactSource = Hson.data.parse`<'10' -0 '2' "42" tail false>`;
   const exactInvocation = parts.entries.write({ incoming: exactSource });
   const exactConnector = parse_authored_document_library(exactInvocation).root.$_content[0];
   assert.ok(typeof exactConnector === "object" && exactConnector !== null);
-  assert.equal(exactConnector.$_attrs![":incoming:data"], exactSource.toHson());
+  assert.equal(exactConnector.$_attrs![":incoming:data"], "{" + exactSource.toHson() + "}");
   map.admit({ exact: { document: exactInvocation } });
   assert.match(map.doc.must("exact").render(), /<li>-0<\/li><li>42<\/li><li>false<\/li>/);
   // A declaration chooses transport even when the caller uses identical keys.
@@ -96,7 +96,7 @@ export function direct_data_part_cases(): void {
     const source = parts.value.write({ incoming });
     const connector = parse_authored_document_library(source).root.$_content[0];
     assert.ok(typeof connector === "object" && connector !== null);
-    assert.equal(connector.$_attrs?.[":incoming:data"], Hson.data.from(incoming).toHson());
+    assert.equal(connector.$_attrs?.[":incoming:data"], "{" + Hson.data.from(incoming).toHson() + "}");
     assert.throws(() => parts.value.write({ incoming: Hson.data.fromSource(incoming) }));
   }
   // A supported value can still fail its receiving use; that remains a composition failure.
@@ -141,7 +141,7 @@ export function direct_data_schema_cases(): void {
   const ordered = ANY_DATA.certify(ordinary);
   assert.deepEqual((ordered).entries()?.map(([name]) => name), ["z", "a", "__proto__"]);
   assert.ok(Object.is(((ordered).entries()![0]![1]).materialize(), -0));
-  assert.equal((ANY_DATA.certify(Object.fromEntries([["10", -0], ["2", 42]]))).toHson(), (Hson.data.parse`<'2' 42 '10' -0>`).toHson());
+  assert.equal((ANY_DATA.certify(Object.fromEntries([["10", -0], ["2", 42]]))).toHson(), "{" + (Hson.data.parse`<'2' 42 '10' -0>`).toHson() + "}");
   const authored = Hson.data.parse`<'10' -0 '2' "42" tail false>`;
   assert.equal((ANY_DATA.certify(authored)).toHson(), (authored).toHson());
   // D4c makes ordinary strings literal, and source admission explicit.

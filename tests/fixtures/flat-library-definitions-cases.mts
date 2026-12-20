@@ -37,7 +37,8 @@ export async function flat_library_definition_cases() {
   for (const name of ["a/b", "/a", "a/", "a//b", "a:b", "a.b", "a\\b", "a%2Fb", "", "a b", "1", "$x", "é", "_hson_x", "valid\n"]) {
     for (const definition of [{ json: 1 }, { document: "<main/>" }, { parts: components }]) {
       assert.throws(() => hsonLiveMap.create({ [name]: definition }), /Library name .*governed Hson identifier/);
-      assert.throws(() => hsonLiveMap.locus.create({ [name]: definition }), /^TypeError: Invalid Library name\.$/);
+      const locusNameIssue = name === "" ? /^TypeError: Invalid Library name\.$/ : /Library name .*governed Hson identifier/;
+      assert.throws(() => hsonLiveMap.locus.create({ [name]: definition }), locusNameIssue);
     }
     const map = hsonLiveMap.create({ valid: { json: 1 } });
     const before = map.capture();
