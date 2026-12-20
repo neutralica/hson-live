@@ -232,7 +232,16 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       cursor.skipTrivia();
       let operand: SchemaHeader["operand"];
       let operandRange: HsonSourceRange;
-      if (cursor.peek() === '"') {
+      if (is_schema_numeric_constraint(word)) {
+        const start = cursor.offset();
+        let number;
+        try { number = cursor.bareScalar(); }
+        catch { return invalid(`${word} requires a bare finite number.`, start); }
+        if (typeof number !== "number") return invalid(`${word} requires a bare finite number.`, start);
+        operand = number;
+        operandRange = Object.freeze({ start, end: cursor.offset() });
+        observe?.span("operand", operandRange);
+      } else if (cursor.peek() === '"') {
         const start = cursor.offset();
         operand = cursor.headerText(word);
         operandRange = Object.freeze({ start, end: cursor.offset() });
@@ -245,15 +254,6 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
         cursor.skipTrivia();
         if (cursor.peek() !== "}") invalid("Expected } after one HSON Data operand.");
         cursor.consume("}");
-      } else if (is_schema_numeric_constraint(word)) {
-        const start = cursor.offset();
-        let number;
-        try { number = cursor.bareScalar(); }
-        catch { return invalid(`${word} requires a bare finite number.`, start); }
-        if (typeof number !== "number") return invalid(`${word} requires a bare finite number.`, start);
-        operand = number;
-        operandRange = Object.freeze({ start, end: cursor.offset() });
-        observe?.span("operand", operandRange);
       } else {
         invalid("Expected a double-quoted header value or {HSON Data}.");
       }

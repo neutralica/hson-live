@@ -13,7 +13,9 @@ type PartScalarOperand<InterpolationReference = PartReference> =
 /** Classify authored text only. A resolved value never re-enters this grammar. */
 export function part_scalar_operand(kind: PartScalarQualifier, text: unknown, literalSigils?: ReadonlySet<number>, quoted = false): PartScalarOperand {
   if (typeof text !== "string") throw new TypeError(`Part :${kind} requires a literal or a Part reference.`);
-  if (kind !== "str" && quoted) throw new TypeError(`Part :${kind} requires a bare literal or a whole typed reference.`);
+  if (kind !== "str" && quoted) {
+    throw new TypeError(`Part :${kind} requires a bare ${kind === "num" ? "finite number" : "Boolean"} or a whole typed reference.`);
+  }
   let issue: string | undefined;
   const references = part_placeholder_matches(text, message => { issue = message; }, literalSigils);
   if (references === undefined) throw new TypeError(issue);

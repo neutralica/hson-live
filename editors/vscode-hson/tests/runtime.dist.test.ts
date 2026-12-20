@@ -269,11 +269,11 @@ check("Event typed operand edits use only supported literal and reference forms"
 
 check("Event Boolean completion edits only a bare word", () => {
   const prefix = '<hson:event on:click \r\n :note:str="🧪\\\"ok" :x:bool=';
-  for (const tail of [' once {local:go}>', ' :n:num=7 {local:go}>', ' window capture {local:go}>', ' {local:go}>', '//keep\r\n{local:go}>']) {
+  for (const tail of [' once {local:go()}>', ' :n:num=7 {local:go()}>', ' window capture {local:go()}>', ' {local:go()}>', '//keep\r\n{local:go()}>']) {
     expectEventEdit(prefix + "tr|ue" + tail, "true", prefix + "true|" + tail, true);
     assert.deepEqual(eventEdits(prefix + '"tr|ue"' + tail).edits, [], tail);
   }
-  assert.deepEqual(eventEdits(prefix + 'tr|ue :n:num=7 {local:go}>').edits.find(edit => edit.candidate.label === "true")?.range,
+  assert.deepEqual(eventEdits(prefix + 'tr|ue :n:num=7 {local:go()}>').edits.find(edit => edit.candidate.label === "true")?.range,
     { start: prefix.length, end: prefix.length + 4 });
 });
 

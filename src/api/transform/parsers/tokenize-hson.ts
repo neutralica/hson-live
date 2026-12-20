@@ -221,7 +221,7 @@ function classifyAttributeOperand(source: string, start: number,
       continue;
     }
     if (isHsonTrivia(ch) || isUnsupportedWhitespace(ch) || /[<>"'`«»\[\]]/.test(ch)
-      || source.startsWith("/>", end) || (framing || references > 0 || typedScalar) && source.startsWith("//", end)) break;
+      || source.startsWith("/>", end) || (framing || tag === undefined && !eventHeader || references > 0 || typedScalar) && source.startsWith("//", end)) break;
     end++;
   }
   const text = source.slice(start, end);
@@ -251,6 +251,11 @@ function classifyAttributeOperand(source: string, start: number,
   }
   return { kind: "invalid", end, code: text.includes("=") ? "HSON_ELEMENT_ATTRIBUTE_VALUE_INVALID" : "HSON_ATTRIBUTE_QUOTES_REQUIRED",
     message: text.includes("=") ? "Malformed unquoted attribute value." : "Literal attribute values require double quotes." };
+}
+
+function isEventTimingOperand(source: string, start: number, operand: AttributeOperand): operand is AttributeOperand & { kind: "scalar"; value: number } {
+  return operand.kind === "scalar" && typeof operand.value === "number" && operand.value <= MAX_EVENT_TIMING_MS
+    && /^[1-9][0-9]*$/.test(source.slice(start, operand.end));
 }
 
 function scalarOperandMessage(qualifier: "num" | "bool"): string {
@@ -906,7 +911,7 @@ class HsonScanner {
         separated = headerTrivia();
         const valueStart = this.position();
         if (this.peek() === '"') {
-          const text = this.scanAttributeString(raw);
+          this.scanAttributeString(raw);
           observer?.quotedString(valueStart.index, this.index, true);
           incompleteHeader = true;
           if (!completing) invalid(`Expected a bare duration in whole milliseconds for ${raw}.`, valueStart);
@@ -917,9 +922,7 @@ class HsonScanner {
         } else {
           const duration = classifyAttributeOperand(this.source, this.index, { eventHeader: true, scalar: "num" });
           while (this.index < duration.end) this.consume();
-          const text = this.source.slice(valueStart.index, this.index);
-          if (duration.kind !== "scalar" || typeof duration.value !== "number"
-            || !/^[1-9][0-9]*$/.test(text) || duration.value > MAX_EVENT_TIMING_MS) {
+          if (!isEventTimingOperand(this.source, valueStart.index, duration)) {
             incompleteHeader = true;
             if (!completing || this.index === valueStart.index) {
               invalid(`Expected whole milliseconds from 1 to ${MAX_EVENT_TIMING_MS} for ${raw}.`, valueStart);
@@ -1090,6 +1093,7 @@ class HsonScanner {
           while (framed !== undefined && this.index < framed.end) this.consume();
           throw failure;
         }
+        if (namedArgument && qualifier !== "str") incompleteHeader = true;
         operand = { kind: "quoted", raw: value, embedded };
       } else if (starts_native_event_operation(this.source, this.index)) {
         let operation;
@@ -3887,7 +3891,7 @@ class HsonScanner {
   }
 
   /** Confirm a header name and its boundary before giving it authority over an operand. */
-  private eventHeaderAhead(start: number, includeUnknown = false): { end: number; next: number; qualifier?: EventArgumentQualifier; custom?: true; unknown?: true } | undefined {
+  private eventHeaderAhead(start: number, includeUnknown = false): { end: number; next: number; qualifier?: EventArgumentQualifier; custom?: true; timing?: true; unknown?: true } | undefined {
     if (this.source[start] === "{") {
       const nameStart = this.nextNonTrivia(start + 1);
       let nameEnd = nameStart;
@@ -3906,7 +3910,8 @@ class HsonScanner {
     const next = this.nextNonTrivia(end);
     if (this.source[next] === "=") {
       if (raw === "on") return { end, next, custom: true };
-      if (raw === "when" || raw === "throttle" || raw === "debounce") return { end, next };
+      if (raw === "when") return { end, next };
+      if (raw === "throttle" || raw === "debounce") return { end, next, timing: true };
       const { argument, qualifier } = event_argument_header(raw);
       return argument !== undefined && qualifier !== undefined ? { end, next, qualifier }
         : includeUnknown ? { end, next, unknown: true } : undefined;
@@ -3965,7 +3970,7 @@ class HsonScanner {
         const end = probe.eventRecoveryOperandEnd(possibleQuote);
         return end !== undefined && this.eventOperandBoundary(end);
       }
-      if (header.qualifier === undefined && !header.custom) {
+      if (header.qualifier === undefined && !header.custom && !header.timing) {
         if (newline !== undefined && next > newline) establishedItem = true;
         next = suffixTrivia(header.end, header.next);
       } else {
@@ -3976,8 +3981,8 @@ class HsonScanner {
           continue;
         }
         operandOwnsQuote = false;
-        const end = header.custom && this.source[start] !== '"' ? undefined : probe.eventRecoveryOperandEnd(start, ownsQuote ? undefined : observeQuote,
-          header.qualifier === "str" ? "event" : header.qualifier === undefined ? undefined : "event-whole");
+        const end = header.custom && this.source[start] !== '"' ? undefined : probe.eventRecoveryOperandEnd(start,
+          ownsQuote ? undefined : observeQuote, header.qualifier, header.timing);
         if (end === undefined || !this.eventOperandBoundary(end)) {
           // An independently bounded header item preserves the prefix when a
           // later argument has its own error. A line break can also separate
@@ -4005,11 +4010,16 @@ class HsonScanner {
     return next === this.source.length;
   }
 
-  private eventRecoveryOperandEnd(start: number, observeQuote?: (at: number) => void, presentation?: Presentation): number | undefined {
+  private eventRecoveryOperandEnd(start: number, observeQuote?: (at: number) => void, qualifier?: EventArgumentQualifier, timing = false): number | undefined {
     this.index = start;
     try {
+      if (timing && !this.startsWith('"')) {
+        const operand = classifyAttributeOperand(this.source, start, { eventHeader: true, scalar: "num" });
+        return isEventTimingOperand(this.source, start, operand) ? operand.end : undefined;
+      }
       if (this.peek() === '"') {
-        this.scanAttributeString("Event argument", undefined, presentation);
+        this.scanAttributeString("Event argument", undefined,
+          qualifier === "str" ? "event" : qualifier === undefined ? undefined : "event-whole");
         observeQuote?.(start);
         return this.index;
       }
@@ -4024,10 +4034,11 @@ class HsonScanner {
       }
       if (starts_native_event_operation(this.source, this.index)) return scan_native_event_operation(this.source, start,
         observeQuote === undefined ? undefined : (segment, at) => { if (segment === "field") observeQuote(at); })?.reference.end;
-      const operand = classifyAttributeOperand(this.source, start, { eventHeader: true });
-      if (observeQuote !== undefined) scan_part_reference(this.source, start, false,
+      const operand = classifyAttributeOperand(this.source, start, { eventHeader: true,
+        scalar: qualifier === "num" || qualifier === "bool" ? qualifier : undefined });
+      if (observeQuote !== undefined && operand.kind !== "scalar") scan_part_reference(this.source, start, false,
         (segment, at) => { if (segment === "key" && this.source[at] === '"') observeQuote(at); });
-      return operand.kind === "reference" ? operand.end : undefined;
+      return operand.kind === "reference" || operand.kind === "scalar" ? operand.end : undefined;
     } catch (error) {
       if (observeQuote !== undefined) {
         const details = read_transform_error_details(error);

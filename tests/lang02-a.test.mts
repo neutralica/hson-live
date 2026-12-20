@@ -23,8 +23,10 @@ test("Schema numeric constraints use exact bare scalar tokens and retain portabl
   for (const operand of ["-1", "2.5"]) {
     assert.throws(() => literal(Hson.schema, `<hson:schema:data <string minlen=${operand}>>`));
   }
-  const incomplete = '<hson:schema:data <number min=1e ..>>';
-  assert.ok(!observe_hson_schema_source(incomplete).spans.some(span => span.role === "operand" || span.role === "terminator"));
+  for (const operand of ["1e", '"0"']) {
+    const incomplete = `<hson:schema:data <number min=${operand} ..>>`;
+    assert.ok(!observe_hson_schema_source(incomplete).spans.some(span => span.role === "operand" || span.role === "terminator"));
+  }
 });
 
 test("Event scalar operands preserve type and regulate timing independently", () => {
@@ -37,13 +39,26 @@ test("Event scalar operands preserve type and regulate timing independently", ()
   const observation = observe_authored_event(source);
   assert.deepEqual(observation.spans.filter(span => span.role === "number" || span.role === "boolean")
     .map(span => source.slice(span.start, span.end)), ["16", "-0", "1e2", "false"]);
+  assert.doesNotThrow(() => parse_named_document_event("<hson:event on:click debounce=2147483647 :flag:bool=true>"));
   for (const invalid of [':a:num="0"', ':a:bool="false"', ":a:bool={false}", ":a:bool=False", "num:x=1e999",
-    "throttle=0", "throttle=01", "throttle=1e2", "throttle=2.5", 'throttle="16"', "debounce=-0"]) {
+    "throttle=0", "throttle=2147483648", "throttle=01", "throttle=1e2", "throttle=2.5", 'throttle="16"', "debounce=-0"]) {
     assert.throws(() => parse_named_document_event(`<hson:event on:click ${invalid} :flag:bool=true>`));
   }
-  for (const body of ["throttle=", "throttle=1e", ":a:num=", ":a:bool=fa"]) {
+  for (const body of ["throttle=", "throttle=1e", ":a:num=", ":a:bool=fa", ':a:num="1"', ':a:bool="false"']) {
     const incomplete = observe_authored_event(`<hson:event on:click ${body} ..>`);
     assert.ok(!incomplete.spans.some(span => span.role === "terminator"), body);
+  }
+});
+
+test("Event recovery retains bounded bare scalar suffixes after a damaged quote", () => {
+  for (const gap of [" ", "\r\n "]) {
+    const source = '<hson:event on:key:up :bad:bool="tr' + gap
+      + ':n:num=7 :flag:bool=false :native:bool=^{key.repeat} throttle=16 once>';
+    const { spans, close } = observe_authored_event(source);
+    assert.equal(close, source.length - 1);
+    assert.deepEqual(spans.filter(span => ["number", "boolean", "nativeProperty", "option"].includes(span.role))
+      .map(span => source.slice(span.start, span.end)), ["7", "false", "repeat", "throttle", "16", "once"]);
+    assert.throws(() => parse_named_document_event(source));
   }
 });
 
@@ -90,6 +105,29 @@ test("Part.write preserves signed zero, false, literal sigils and structured Dat
     assert.throws(() => literal(Hson.document, `<hson-part at=ui/p ${send}/>`));
   }
   assert.throws(() => Hson.part`<p hson:part num:n=0 "^{n}"/>`);
+});
+
+test("comment trivia keeps delimiter-looking text outside a Part scalar operand", () => {
+  for (const comment of ['note "/>', "note >", 'note <bad "']) {
+    const plain = literal(Hson.document, '<hson-part at=ui/p :n:num=1/>');
+    const source = '<hson-part at=ui/p :n:num=1//' + comment + '\n/>';
+    assert.equal(literal(Hson.document, source), plain);
+    assert.equal(Hson.canonical`<hson-part at=ui/p :n:num=1// comment >
+/>`, Hson.canonical`<hson-part at=ui/p :n:num=1/>`);
+  }
+});
+
+test("authored serialization and re-admission preserve bare structured forwarding", () => {
+  for (const kind of ["data", "obj", "arr", "doc"]) {
+    const parent = literal(Hson.part, `<section hson:part ${kind}:x=%{x} <hson-part at=leaf :x:${kind}=^{x}/>/>`);
+    assert.ok(parent.document.includes(`:x:${kind}=^{x}`), parent.document);
+    assert.equal(literal(Hson.part, parent.document).document, parent.document);
+  }
+  const parent = Hson.part`<section hson:part obj:x=%{x} <hson-part at=leaf :x:obj=^{x}/>/>`;
+  const leaf = Hson.part`<b hson:part obj:x=%{x} "^{x.value}"/>`;
+  const map = hsonLiveMap.create({ ui: { parts: { parent, leaf } } });
+  map.admit({ page: { document: map.parts.ui.parent.write({x:{ value: -0 }}) } });
+  assert.match(map.doc.must("page").render(), /<section><b>-0<\/b><\/section>/);
 });
 
 test("existing Query operands and native markup keep their receiving contracts", () => {

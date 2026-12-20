@@ -143,7 +143,7 @@ export async function checkProgrammeBEvents() {
       };
       try { move(button, 1); move(button, 2); } finally { Reflect.apply = reflect; subscription.off(); }
       check(reads === expectedReads, `Wrong native extraction count (${reads}) for ${header}.`);
-      check(received.length - before === (header.endsWith('"1000"') ? 2 : 1), "Throttle crossed the application boundary.");
+      check(received.length - before === (header.endsWith('throttle=1000') ? 2 : 1), "Throttle crossed the application boundary.");
     }
     const sub = tree.listen.event('<hson:event on:pointer:move num:x=^{pointer.clientX} debounce=10 once {local:TRACK(^{x})}>');
     move(button, 3);

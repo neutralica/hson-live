@@ -156,7 +156,7 @@ check("syntax and semantic issues map to authored source and withdraw evidence",
   const valid = "<hson:schema:data <object <'name' <string> 'score' <number>>>>";
   for (const [body, spelling, code] of [
     ["<hson:schema:data <object <name <string>>>>", "name", "SCHEMA_SOURCE_SYNTAX"],
-    ['<hson:schema:data <number min="oops">>', "min=", "SCHEMA_LOWERING"],
+    ['<hson:schema:data <number min="oops">>', '"oops"', "SCHEMA_SOURCE_SYNTAX"],
   ] as const) {
     const changed = original.replace(valid, body);
     assert.notEqual(changed, original);
