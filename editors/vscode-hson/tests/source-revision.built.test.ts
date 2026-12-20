@@ -600,3 +600,84 @@ test("Event Data typing consults occupied sites and exact physical brace owners"
     }
   }
 });
+
+test("protected literal recovery keeps physical owners separate from grammar", () => {
+  const opaque = '${({text: ">}/>"}).text}';
+  const part = '<main hson:part ';
+  const event = part + 'event:move={<hson:event on:click ';
+  const cases = [
+    [event + ':packet:data= ' + opaque + ' >}/>',['<main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
+    [event + ':packet:data= ' + opaque + ' {[1,2]}>}/>', ['<main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
+    [event + ':packet:data= {' + opaque + '} >}', ['<main','={<hson:event','<hson:event',':data= {'], [undefined,'>}', ' >}', '} >}']],
+    [event + ':packet:data= ' + opaque + ' }/>', ['<main','={<hson:event','<hson:event'], ['/>',undefined,undefined]],
+    [event + '{local:RUN(' + opaque + ')}>}/>', ['<main','={<hson:event','<hson:event','{local:', 'RUN('], ['/>','}/>','>}/>','}>}/>',')}>}/>']],
+    [part + 'num:d=?{local:SELECT(' + opaque + ') OR 0}/>', ['<main','?{local:','SELECT('], ['/>','}/>',') OR 0}']],
+    [part + 'num:d=?{local:SELECT(' + opaque + ' }/>', ['<main','?{local:','SELECT('], ['/>',undefined,undefined]],
+  ] as const;
+  for (const [body, opens, closes] of cases) {
+    const doc = input(body, true);
+    const revision = source_revision(doc);
+    const [layout] = structures(revision);
+    assert.ok(layout);
+    const origin = doc.text.indexOf(body);
+    const start = origin + body.indexOf(opaque);
+    const end = start + opaque.length;
+    assert.ok(layout.protectedRanges.some(range => range.start === start && range.end === end));
+    assertPairs(revision);
+    for (const [index, marker] of opens.entries()) {
+      const openerDelta = marker === '={<hson:event' || marker === '?{local:' ? 1 : marker.endsWith('(') ? marker.length - 1
+        : marker === ':data= {' ? marker.length - 1 : 0;
+      const at = origin + body.indexOf(marker) + openerDelta;
+      const pair = layout.pairs.find(candidate => candidate.open?.start === at);
+      assert.ok(pair, marker + ' in ' + body);
+      const closer = closes[index];
+      const closeDelta = closer === '>}' || closer === ' >}' ? 1 : 0;
+      assert.equal(pair.close?.start, closer === undefined ? undefined : origin + body.lastIndexOf(closer) + closeDelta, body);
+      if (marker !== '<main') assert.equal(pair.evidence, closer === undefined ? "unknown" : "physical", body);
+    }
+    assert.ok(layout.events.every(child => child.range.end <= start && !child.complete), body);
+    assert.ok(layout.applications.every(({origin,source}) => source.close === undefined && origin + source.end! <= start), body);
+  }
+});
+
+test("nested executable endpoints upgrade after repair while provisional guides remain visible", async () => {
+  const grammar = await load_hson_grammar(resolve(__dirname, ".."));
+  for (const tagged of [false, true]) for (const key of ["01", "1", ""]) {
+    const body = '<main hson:part num:d=?{local:SELECT(4) OR ?{settings «' + key + (key === "" ? "" : '»}}/>');
+    const doc = input(body, tagged);
+    const revision = source_revision(doc);
+    const [layout] = structures(revision);
+    assert.ok(layout);
+    const pair = layout.pairs.find(item => item.role === "path");
+    const reference = layout.pairs.find(item => item.role === "reference");
+    assert.ok(pair?.open && reference?.open);
+    assert.equal(pair.evidence, key === "1" ? "reader" : key === "" ? "expected" : "provisional");
+    assert.equal(reference.evidence, pair.evidence);
+    assert.equal(reference.close?.start, key === "" ? undefined : doc.text.lastIndexOf("}}"));
+    const tokens = tagged ? hson_highlights(grammar, doc.fileName, doc.text) : regionalTokens(grammar, doc.text, "all");
+    assert.ok(tokens.some(token => token.construct === "reference.pathDelimiters" && token.range.start === pair.open!.start));
+    const evidence = structural_editing_evidence(doc.fileName, doc.languageId, doc.text, tagged ? undefined : "mixed", revision);
+    assert.ok(hson_delimiter_depths(grammar, evidence).every(item => item.range.start !== pair.open!.start));
+    if (key === "") continue;
+    for (const [at, typed] of [[pair.close!.start, "»"], [reference.close!.start, "}"]] as const) {
+      const plan = structural_input_plan(evidence, at, typed, {insertSpaces: true, tabSize: 2});
+      assert.equal(plan?.end, key === "1" ? at + 1 : undefined);
+    }
+  }
+});
+
+test("Event Data occupancy at opaque literal cutoffs is unknown for editing", () => {
+  for (const attached of [false, true]) for (const suffix of ["", " {[1,2]}"]) {
+    const parent = attached ? '<main hson:part event:receive={' : "";
+    const head = parent + '<hson:event on:click :packet:data=';
+    const doc = input(head + ' ${123}' + suffix + ' >' + (attached ? '}/>' : ''), true, attached ? "part" : "event");
+    const at = doc.text.indexOf(head) + head.length;
+    const revision = source_revision(doc);
+    const [layout] = structures(revision);
+    assert.equal(layout?.eventDataSites[0]?.occupancy, "unknown");
+    const evidence = structural_editing_evidence(doc.fileName, doc.languageId, doc.text, undefined, revision);
+    for (const caret of [at, at + 1, at + 3, at + ' ${123}'.length]) {
+      assert.equal(structural_input_plan(evidence, caret, "{", {insertSpaces: true, tabSize: 2}), undefined);
+    }
+  }
+});

@@ -649,6 +649,8 @@ function openingPlan(evidence: StructuralDocumentEvidence, region: StructuralReg
   const right = suffix.slice(0, 2);
   const path = typed === "[" || typed === "«" ? layout.references.find(reference =>
     reference.addressEnd > reference.addressStart && reference.pathStart === offset) : undefined;
+  if (path?.pathEvidence === "provisional") return undefined;
+  if (frames.some(frame => frame.interrupted || frame.recoveredOpen)) return undefined;
   if (path !== undefined && !/^[«\[]/.test(right) && /^(?:[ \t\r\n>}"»\]]|\/?>|$)/.test(right)) {
     return openingInput(offset, "«", right.startsWith("»") ? "" : "»");
   }
@@ -1282,7 +1284,7 @@ export function structural_newline_plan_from_evidence(
   const inner = frames.length === 0 && region.event !== undefined
     ? region.event.hostIndentation : editingIndentation(region, options, frames.length);
   const paired = frames.at(-1);
-  const split = paired?.end === offset && paired.closer !== undefined
+  const split = paired?.end === offset && paired.closer !== undefined && !paired.interrupted && !paired.recoveredOpen
     && lineStart(text, paired.start) === lineStart(text, offset);
   return {
     beforeCursor: newline + inner,
@@ -1297,7 +1299,7 @@ export function structural_generated_pair_at(evidence: StructuralDocumentEvidenc
   const layout = editingLayout(evidence.text, region);
   return layout.frames.some(frame => frame.start === offset - opener.length && frame.end === offset && frame.closer === closer)
     || opener === "«" && closer === "»" && layout.references.some(reference => reference.pathStart === offset - 1 && reference.pathClose === offset)
-    || opener === "{" && closer === "}" && layout.references.some(reference => reference.start === offset - 2 && reference.end === offset + 1);
+    || opener === "{" && closer === "}" && layout.references.some(reference => reference.start === offset - 2 && reference.closingStart === offset);
 }
 
 function editingIndentation(region: StructuralRegion, options: StructuralIndentation, depth: number): string {
@@ -1343,13 +1345,17 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   if (typed === "<" || typed === "[" || typed === "«") return openingPlan(evidence, region, offset, typed);
   if (typed !== "{" && typed !== "/" && typed !== ">" && typed !== "]" && typed !== "»" && typed !== "}") return undefined;
   const layout = editingLayout(text, region);
-  if ((typed === "]" || typed === "»") && text[offset] === "»"
-    && layout.references.some(reference => reference.pathClose === offset)) return inputPlan(offset, "»", "", offset + 1);
+  if ((typed === "]" || typed === "»") && text[offset] === "»") {
+    const reference = layout.references.find(candidate => candidate.pathClose === offset);
+    if (reference !== undefined) return reference.pathEvidence === "provisional" ? undefined : inputPlan(offset, "»", "", offset + 1);
+  }
   if (typed === "{" && layout.maintainedSigils.has(offset - 1) && text[offset] !== "{") {
     return openingInput(offset, "{", text[offset] === "}" ? "" : "}");
   }
-  if (typed === "}" && text[offset] === "}"
-    && layout.references.some(reference => reference.end === offset + 1)) return inputPlan(offset, "}", "", offset + 1);
+  if (typed === "}" && text[offset] === "}") {
+    const reference = layout.references.find(candidate => candidate.closingStart === offset);
+    if (reference !== undefined) return reference.closeEvidence === "provisional" ? undefined : inputPlan(offset, "}", "", offset + 1);
+  }
   if ((offset >= region.bodyRange.end && typed === "/") || !lexicalPosition(text, region, layout, offset)) return undefined;
   if (typed === "{") {
     const queryPredicate = region.authoringKind === "query" && /\bwhere[ \t\r\n]*=[ \t\r\n]*$/
@@ -1366,7 +1372,7 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   }
   const closerStart = typed === ">" && text[offset - 1] === "/" ? offset - 1 : offset;
   const existing = text[offset] === typed && offset < region.bodyRange.end
-    ? layout.frames.find(frame => frame.end === closerStart
+    ? layout.frames.find(frame => !frame.interrupted && !frame.recoveredOpen && frame.end === closerStart
       && (frame.closer === typed || frame.closer === "/>" && (typed === "/" || closerStart < offset)))
     : undefined;
   const end = existing ? offset + 1 : offset;
@@ -1375,6 +1381,7 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   const start = lineStart(text, closerStart);
   if (start < region.bodyRange.start || !/^[ \t]*$/.test(text.slice(start, closerStart))) return overtype;
   const frames = openFrames(layout, closerStart);
+  if (frames.some(frame => frame.interrupted || frame.recoveredOpen)) return overtype;
   const opener = typed === "]" ? "[" : typed === "»" ? "«" : typed === "}" ? "{" : "<";
   let depth = existing ? frames.indexOf(existing) : frames.length - 1;
   while (depth >= 0 && frames[depth].opener !== opener) depth--;

@@ -17,20 +17,25 @@ export type SourceRegionInput = Readonly<{
   event?: object;
 }>;
 
+/** Evidence for the association between a physical opener and its endpoint. */
+export type DelimiterEvidence = "reader" | "physical" | "provisional" | "expected" | "unknown";
 export type EditingCloser = ">" | "/>" | "]" | "»" | "}" | ")";
 export type EditingFrame = { start: number; opener: "<" | "[" | "«" | "{" | "("; end?: number; closer?: EditingCloser;
   attributeSyntax?: true; tag?: string; partDefinition?: true;
   role?: "attachment" | "application" | "arguments" | "action" | "eventData";
   owner?: number; parent?: number; depth?: number;
-  nameRange?: StructuralRange; alternativeStart?: number; observedEnd?: number };
+  nameRange?: StructuralRange; alternativeStart?: number; observedEnd?: number;
+  interrupted?: true; recoveredOpen?: true; closeEvidence?: DelimiterEvidence };
 export type EditingReference = Readonly<{
   start: number; end: number; addressStart: number; addressEnd: number; pathStart: number;
   openEnd?: number; pathOpenEnd?: number; pathClose?: number; pathCloseEnd?: number; closingStart?: number; alternativeStart?: number;
+  pathEvidence?: DelimiterEvidence; closeEvidence?: DelimiterEvidence;
 }>;
 export type SourcePair = Readonly<{
   open?: StructuralRange; close?: StructuralRange;
   role: "angle" | "array" | "brace" | "attachment" | "application" | "arguments" | "action" | "eventData" | "path" | "reference";
   owner: number; depth: number;
+  evidence: DelimiterEvidence;
 }>;
 export type SourceEvent = Readonly<{
   range: StructuralRange; attachment?: number; scope: number;
@@ -49,7 +54,7 @@ export type EditingLayout = Readonly<{ frames: readonly Readonly<EditingFrame>[]
   references: readonly EditingReference[]; maintainedSigils: ReadonlySet<number>;
   localReferences: readonly LocalReference[]; events: readonly SourceEvent[]; pairs: readonly SourcePair[];
   eventDataSites: readonly Readonly<{start: number; end: number; qualifier: string;
-    occupancy: "empty" | "occupied"; open?: number; uncertainClose?: number}>[];
+    occupancy: "empty" | "occupied" | "unknown"; open?: number; uncertainClose?: number}>[];
   headers: readonly DocumentHeaderName[];
   elementHeaders: ReadonlyMap<number, Header>;
   applications: readonly Readonly<{origin: number; source: ExecutableSource}>[];
@@ -70,8 +75,8 @@ function editingReference(text: string, start: number, limit: number): EditingRe
     let pathCloseEnd = reference.end - 1;
     while (pathCloseEnd > pathStart && /[ \t\r\n]/.test(text[pathCloseEnd - 1]!)) pathCloseEnd--;
     return { start, end: reference.end, addressStart, addressEnd, pathStart,
-      ...(text[pathStart] === "«" ? { pathOpenEnd: pathStart + 1, pathClose: pathCloseEnd - 1, pathCloseEnd } : {}),
-      closingStart: reference.end - 1 };
+      ...(text[pathStart] === "«" ? { pathOpenEnd: pathStart + 1, pathClose: pathCloseEnd - 1, pathCloseEnd, pathEvidence: "reader" as const } : {}),
+      closingStart: reference.end - 1, closeEvidence: "reader" };
   }
   const opener = text[pathStart];
   let end = addressEnd, pathClose: number | undefined;
@@ -90,10 +95,10 @@ function editingReference(text: string, start: number, limit: number): EditingRe
   }
   const closingStart = text[end] === "}" && end < limit ? end++ : undefined;
   return { start, end, addressStart: start + 2, addressEnd, pathStart,
-    ...(closingStart === undefined ? {} : { closingStart }),
+    ...(closingStart === undefined ? {} : { closingStart, closeEvidence: "provisional" as const }),
     ...(opener !== "«" ? {} : { pathOpenEnd: pathStart + 1 }),
     ...(pathClose === undefined ? {} : { pathClose }),
-    ...(opener !== "«" || pathClose === undefined ? {} : { pathCloseEnd: pathClose + 1 }) };
+    ...(opener !== "«" || pathClose === undefined ? {} : { pathCloseEnd: pathClose + 1, pathEvidence: pathClose === pathStart + 1 ? "physical" as const : "provisional" as const }) };
 }
 
 /** Project each branch as it is recognized, even if a later operand fails. */
@@ -110,8 +115,8 @@ function editingReferences(text: string, start: number, limit: number): readonly
       }
       const reference = branches.get(branch)!;
       branches.set(branch, role === "operator"
-        ? {...reference, end: Math.max(reference.end, at + 2), alternativeStart: at}
-        : {...reference, end: at + 1, closingStart: at});
+        ? {...reference, end: Math.max(reference.end, at + 2), alternativeStart: at, pathEvidence: "reader"}
+        : {...reference, end: at + 1, closingStart: at, pathEvidence: "reader", closeEvidence: "reader"});
     });
   } catch { /* Branches observed before failure still belong to this operand. */ }
   return [...branches.values()];
@@ -181,10 +186,10 @@ function quotedEditingReferences(text: string, from: number, to: number, referen
       sigils.add(start);
       references.push({ start, end: boundaries[reference.end]!, openEnd: boundaries[reference.start + 2]!, addressStart: boundaries[reference.addressStart]!,
         addressEnd: boundaries[reference.addressEnd]!, pathStart: boundaries[reference.pathStart]!,
-        ...(reference.pathClose === undefined ? {} : { pathClose: boundaries[reference.pathClose]! }),
+        ...(reference.pathClose === undefined ? {} : { pathClose: boundaries[reference.pathClose]!, pathEvidence: reference.pathEvidence }),
         ...(reference.pathOpenEnd === undefined ? {} : { pathOpenEnd: boundaries[reference.pathOpenEnd]! }),
         ...(reference.pathCloseEnd === undefined ? {} : { pathCloseEnd: boundaries[reference.pathCloseEnd]! }),
-        ...(reference.closingStart === undefined ? {} : { closingStart: boundaries[reference.closingStart]! }),
+        ...(reference.closingStart === undefined ? {} : { closingStart: boundaries[reference.closingStart]!, closeEvidence: reference.closeEvidence }),
         ...(reference.alternativeStart === undefined ? {} : { alternativeStart: boundaries[reference.alternativeStart]! }) });
     }
     at = Math.max(...decodedReferences.map(reference => reference.end)) - 1;
@@ -224,13 +229,17 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   const eventHeads = new Map<number, {observation: SourceEvent["observation"]; attachment?: number; scope: number}>();
   const claimedCloses = new Map<number, number>();
   const registered = new Set<number>();
+  const confirmed = new Set<number>();
   const projectDelimiters = (delimiters: readonly ObservedDelimiter[], origin: number, limit: number) => {
     for (const pair of delimiters) {
       const open = origin + pair.open;
       if (open >= limit) break;
       registered.add(open);
       const close = pair.close === undefined ? undefined : origin + pair.close;
-      if (close !== undefined && close < limit) claimedCloses.set(close, open);
+      if (close !== undefined && close < limit) {
+        claimedCloses.set(close, open);
+        confirmed.add(open);
+      }
       if (text[open] === "{") structuralBraces.add(open);
     }
   };
@@ -239,7 +248,10 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     const site: NonNullable<ReturnType<typeof openSites.get>> = {role, close};
     openSites.set(open, site);
     registered.add(open);
-    if (close !== undefined) claimedCloses.set(close, open);
+    if (close !== undefined) {
+      claimedCloses.set(close, open);
+      confirmed.add(open);
+    }
     return site;
   };
   const recordReference = (reference: EditingReference) => {
@@ -270,27 +282,35 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     }
     for (const {role, branch, offset} of site.choices) {
       const start = origin + branch;
-      if (role === "open") executableReferences.set(start, editingReference(text, start, limit));
+      if (role === "open") {
+        executableReferences.set(start, {...editingReference(text, start, limit),
+          pathEvidence: "provisional", closeEvidence: "provisional"});
+      }
       else {
         const reference = executableReferences.get(start)!;
         const at = origin + offset;
         executableReferences.set(start, role === "operator"
-          ? {...reference, alternativeStart: at, end: Math.max(reference.end, at + 2)}
-          : {...reference, closingStart: at, end: at + 1});
+          ? {...reference, alternativeStart: at, end: Math.max(reference.end, at + 2), pathEvidence: "reader"}
+          : {...reference, closingStart: at, end: at + 1, pathEvidence: "reader", closeEvidence: "reader"});
       }
     }
   };
   const projectEvent = (start: number, scope: number, observation: SourceEvent["observation"], attachment?: number) => {
     eventHeads.set(start, {observation, attachment, scope});
     if (observation.close !== undefined || attachment !== undefined) registered.add(start);
-    if (observation.close !== undefined) claimedCloses.set(start + observation.close, start);
-    const limit = region.protectedRanges.find(range => range.start >= start)?.start ?? region.bodyRange.end;
+    if (observation.close !== undefined) {
+      claimedCloses.set(start + observation.close, start);
+      confirmed.add(start);
+    }
+    const cutoff = region.protectedRanges.find(range => range.start >= start);
+    const limit = cutoff?.start ?? region.bodyRange.end;
     for (const site of observation.dataOperandSites) {
       const open = site.open === undefined ? undefined : start + site.open;
       const close = site.close === undefined ? undefined : start + site.close;
       const uncertainClose = site.uncertainClose === undefined ? undefined : start + site.uncertainClose;
       eventDataSites.push({start: start + site.gapStart, end: start + site.offset, qualifier: site.qualifier,
-        occupancy: site.occupancy, open, uncertainClose});
+        occupancy: cutoff !== undefined && site.occupancy === "empty" && start + site.offset === cutoff.start
+          ? "unknown" : site.occupancy, open, uncertainClose});
       if (open !== undefined) registerPair(open, "eventData", close);
       projectDelimiters(site.delimiters, start, limit);
     }
@@ -319,11 +339,23 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     pieces.push(text.slice(from, end));
     return pieces.join("");
   })();
+  // Recovery after a hole works from literal punctuation and the existing
+  // stack. A reader's unfinished frame forms a barrier to ancestor matching.
+  let interruptedFrames = 0;
+  const interruptOpenFrames = () => {
+    for (const frame of stack) {
+      if (registered.has(frame.start) && !confirmed.has(frame.start) && !frame.interrupted) {
+        frame.interrupted = true;
+        interruptedFrames++;
+      }
+    }
+  };
   let holeIndex = 0;
   for (let offset = region.bodyRange.start; offset < end;) {
     const hole = region.protectedRanges[holeIndex];
     if (hole?.start === offset) {
       protectedRanges.push(hole);
+      interruptOpenFrames();
       holeIndex++;
       offset = hole.end;
       continue;
@@ -366,6 +398,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         if (substitution?.start === offset) {
           recordFragment(offset);
           recordQuoteOrComment(offset);
+          interruptOpenFrames();
           holeIndex++;
           offset = fragment = fragmentToken = substitution.end;
           continue;
@@ -410,13 +443,16 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         continue;
       }
     }
-    if (char === "<" || char === "[" || char === "«" || site !== undefined
+    const recoveredBrace = interruptedFrames > 0 && (char === "{" || char === "(");
+    if (char === "<" || char === "[" || char === "«" || site !== undefined || recoveredBrace
       || char === "{" && (structuralBraces.has(offset) || region.authoringKind === "query")) {
       const role = site?.role;
       const structural = char === "<" || char === "[" || char === "«";
       const frame: EditingFrame = {start: offset, opener: char as EditingFrame["opener"], role,
         owner: role === "eventData" ? offset : scope(), parent: parent?.start,
-        depth: structural ? ++structuralDepth : structuralDepth, nameRange: site?.nameRange,
+        depth: structural ? ++structuralDepth : structuralDepth,
+        recoveredOpen: interruptedFrames > 0 && !registered.has(offset) ? true : undefined,
+        nameRange: site?.nameRange,
         alternativeStart: site?.alternativeStart, observedEnd: site?.observedEnd};
       if (char === "<") {
         const outerHeader = parent === undefined ? undefined : headers.get(parent.start);
@@ -431,7 +467,10 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
           if (header.nameRange !== undefined) {
             frame.nameRange = {start: offset + header.nameRange.start, end: offset + header.nameRange.end};
           }
-          if (header.close !== undefined) claimedCloses.set(offset + header.close, offset);
+          if (header.close !== undefined) {
+            claimedCloses.set(offset + header.close, offset);
+            confirmed.add(offset);
+          }
           frame.partDefinition = header.partDefinition;
           const connector = header.connector === true;
           const governed = frame.partDefinition === true || stack[0]?.partDefinition === true;
@@ -478,28 +517,42 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       : char === ">" || char === "]" || char === "»" || char === "}" || char === ")" ? char : undefined;
     if (closer !== undefined) {
       const matches = (frame: EditingFrame) => closer === ">" || closer === "/>"
-        ? frame.opener === "<" && (closer === ">" || !eventHeads.has(frame.start))
+        ? frame.opener === "<" && (eventHeads.has(frame.start) ? closer === ">"
+          : closer === "/>" || !frame.partDefinition && !(interruptedFrames > 0 && headers.has(frame.start)))
         : closer === "}" ? frame.opener === "{" : closer === ")" ? frame.opener === "("
         : closer === "]" ? frame.opener === "[" : frame.opener === "«";
       const claim = claimedCloses.get(offset);
       let owner = stack.length - 1;
       while (owner >= 0) {
         const frame = stack[owner]!;
-        if (claim === undefined ? !registered.has(frame.start) && matches(frame) : frame.start === claim) break;
+        if (claim === undefined && closer === "/>" && frame.recoveredOpen) {
+          owner--;
+          continue;
+        }
+        if (claim !== undefined ? frame.start === claim : matches(frame) &&
+          (!registered.has(frame.start) || frame.interrupted && owner === stack.length - 1)) break;
+        if (claim === undefined && (frame.interrupted || frame.recoveredOpen) && closer !== "/>") {
+          owner = -1;
+          break;
+        }
         owner--;
       }
       const crossedArray = owner >= 0 && closer.endsWith(">") && stack.slice(owner + 1)
-        .some(frame => frame.opener === "[" || frame.opener === "«");
+        .some(frame => (frame.opener === "[" || frame.opener === "«") && !(closer === "/>" && interruptedFrames > 0));
       if (owner >= 0 && !crossedArray) {
         const ended = stack.splice(owner);
-        ended[0]!.closer = closer;
+        const matched = ended[0]!;
+        matched.closer = closer;
+        matched.closeEvidence = claim !== undefined ? "reader"
+          : matched.recoveredOpen ? "provisional" : "physical";
         for (const frame of ended) {
           frame.end = offset;
+          if (frame.interrupted) interruptedFrames--;
           if (frame.opener === "<" || frame.opener === "[" || frame.opener === "«") structuralDepth--;
         }
       } else if (closer !== "}" && closer !== ")") unmatched.push({
         close: {start: offset, end: offset + closer.length}, role: closer.endsWith(">") ? "angle" : "array",
-        depth: structuralDepth, owner: scope(),
+        depth: structuralDepth, owner: scope(), evidence: "physical",
       });
       token(offset, offset + closer.length, "punctuation");
       offset += closer.length;
@@ -530,17 +583,20 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   for (const frame of frames) {
     pairs.push({ open: pairRange(frame.start), close: frame.closer === undefined ? undefined : pairRange(frame.end!, frame.closer.length),
       owner: frame.owner!, depth: frame.depth ?? 0,
+      evidence: frame.closeEvidence ?? (frame.interrupted || frame.recoveredOpen ? "unknown" : "expected"),
       role: frame.role ?? (frame.opener === "<" ? "angle" : frame.opener === "{" ? "brace" : "array") });
     if (frame.closer === undefined) checkpoints.push({offset: frame.observedEnd ?? frame.end ?? end, expected: "closer", owner: frame.start});
   }
   for (const reference of references) {
     pairs.push({open: {start: reference.start + 1, end: reference.openEnd ?? reference.start + 2},
       close: reference.closingStart === undefined ? undefined : {start: reference.closingStart, end: reference.end},
-      role: "reference", owner: reference.start, depth: 0});
+      role: "reference", owner: reference.start, depth: 0,
+      evidence: reference.closingStart === undefined ? "expected" : reference.closeEvidence ?? "provisional"});
     if (reference.pathOpenEnd !== undefined) pairs.push({
       open: {start: reference.pathStart, end: reference.pathOpenEnd},
       close: reference.pathCloseEnd === undefined ? undefined : {start: reference.pathClose!, end: reference.pathCloseEnd},
       role: "path", owner: reference.start, depth: 0,
+      evidence: reference.pathCloseEnd === undefined ? "expected" : reference.pathEvidence ?? "provisional",
     });
   }
   localReferences.sort((a, b) => a.start - b.start);
@@ -548,7 +604,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     const open = reference.segments[1], close = reference.segments.at(-1);
     if (open === undefined || open.role !== "punctuation") continue;
     pairs.push({open: {start: open.start, end: open.end}, close: close?.role === "close" ? {start: close.start, end: close.end} : undefined,
-      role: "reference", owner: reference.start, depth: 0});
+      role: "reference", owner: reference.start, depth: 0, evidence: close?.role === "close" ? "reader" : "expected"});
   }
   return Object.freeze({ frames: Object.freeze(frames.map(frame => Object.freeze({...frame, nameRange: frame.nameRange && Object.freeze(frame.nameRange)}))),
     protectedRanges: Object.freeze(protectedRanges.map(range => Object.freeze(range))),
