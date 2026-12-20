@@ -887,6 +887,52 @@ stylesheet text are outside these positions. A static stylesheet can consume
 maintained presentation attributes through native selectors, or use typed
 `attr()` in browsers that support it in property values.
 
+### 12.2 Element header shorthand and CSS custom properties
+
+A header can declare one literal `#id` and any number of literal `.class`
+terms. Separate the terms with Hson trivia. Each name uses the bare Hson
+identifier spelling, including its original case. Class terms join in authored
+order, with one space between terms. The result is an ordinary `id` or `class`
+attribute. A second ID or an explicit attribute of the same kind conflicts with
+the shorthand. Explicit attributes still accept their existing quoted values.
+Individual class terms are literal.
+
+A header name starting with `--` introduces a CSS custom property association.
+Write the literal CSS name with its exact case and assign a double-quoted value,
+one bare Part reference, or a maintained choice. Quoted values use the same
+composition and escapes as maintained attributes. A bare numeric or Boolean
+result supplies CSS text, including `false`. A bare null or a missing optional
+result withdraws that declaration. The browser then resolves the value from
+the cascade, inheritance, registration or a consumer's `var()` fallback.
+
+```hson
+<section hson:part #meter .panel .interactive
+  num:intensity=?{track «x» OR 0}
+  event:track={<hson:event on:pointer:move :x:num=^{pointer.offsetX} :y:num=^{pointer.offsetY}>}
+  --intensity=^{intensity}
+  --distance="?{track «y» OR 0}px"
+  <div .marker/>
+/>
+```
+
+```css
+.panel .marker {
+  pointer-events: none;
+  opacity: calc(0.1 + var(--intensity, 0) / 200);
+  transform: translateY(var(--distance, 0px));
+}
+```
+
+Property associations contribute declarations to the element's inline style.
+They can share that attribute with distinct inline declarations. Hson rejects
+a duplicate property name, including a matching CSS escape in explicit inline
+style. Opaque inline CSS must have a closed declaration boundary when combined
+with property associations. The association value also passes the existing CSS
+declaration containment check. `CssMap` rules and stylesheet declarations
+participate in the native cascade. Each maintained declaration keeps its slot
+for the life of its Part occurrence, including while its value is absent.
+
+
 ## 13. Implications for HsonExp
 
 **Status: proposed separate capability.**

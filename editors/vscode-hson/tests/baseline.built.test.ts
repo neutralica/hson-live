@@ -52,6 +52,20 @@ async function run(): Promise<void> {
     assert.deepEqual(issues(invalid.replace('"hson-live"', '"other"')), []);
     assert.match(issues(prefix + '<button/>\`;')[0]?.message ?? "", /definition root/i);
   });
+  check("GFX02 tagged diagnostics and highlighting share header admission", () => {
+    const prefix = 'import { Hson } from "hson-live";\nconst part = Hson.part`';
+    const header = '<div hson:part #meter .panel .interactive num:value=%{value} --distance=^{value}/>';
+    const input = prefix + header + "`;";
+    const issues = (text: string) => produce_document_diagnostics({fileName: "/workspace/gfx02.ts", languageId: "typescript", text});
+    assert.deepEqual(issues(input), []);
+    assert.equal(issues(input.replace(".interactive", 'class="interactive"'))[0]?.code, "HSON_ELEMENT_SHORTHAND_CONFLICT");
+    assert.equal(issues(input.replace("^{value}", '"1; color: red"'))[0]?.code, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
+    assert.equal(issues(input.replace("--distance=^{value}", 'style="--distance: 1" --distance=^{value}'))[0]?.code,
+      "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
+    for (const literal of ["meter", "panel", "interactive", "--distance"]) {
+      assert.ok(tokens(input).some(token => token.type === "hsonProperty" && input.slice(token.range.start, token.range.end) === literal), literal);
+    }
+  });
   check("a framed inline Event keeps exact diagnostics while its Part is unfinished", () => {
     const prefix = 'import { Hson } from "hson-live";\r\nconst component = Hson.part`<button hson:part // 🧪\r\n';
     const invalid = prefix + "event:go={<hson:event on:click num:argument_x=^{click.noSuchField} {local:GO(<'x' ^{argument_x}>)}>}";

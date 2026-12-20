@@ -325,3 +325,77 @@ test("text-only authority updates retain local scalar sources and pending occurr
       "replacement once registration dispatched");
     assert.equal(specimen.checks(), 3);
   }));
+
+test("GFX02 pointer-driven CSS inherits, rolls back and retires without replacing continuing native elements", {timeout: 60_000}, () =>
+  withGraphics(async (specimen, host, {command, evaluate, until}) => {
+    const url = new URL("/pointer", host.httpUrl).href;
+    await command("Page.enable");
+    const read = () => evaluate(`[...document.querySelectorAll(".pointer-meter")].map(element => {
+      const child = element.firstElementChild, css = getComputedStyle(child);
+      return [element.className, css.opacity, css.transform, css.getPropertyValue("--track-color").trim(),
+        css.getPropertyValue("--distance").trim(), element.style.background];
+    })`);
+    const move = async (index, offsetX, offsetY) => {
+      const [left, top] = await evaluate(`(() => {
+        const box = document.querySelectorAll(".pointer-meter")[${index}].getBoundingClientRect();
+        return [box.left, box.top];
+      })()`);
+      await command("Input.dispatchMouseEvent", {type: "mouseMoved", x: left + offsetX, y: top + offsetY});
+    };
+    await specimen.update({lang: "red"});
+    await command("Emulation.setScriptExecutionDisabled", {value: true});
+    await command("Page.navigate", {url});
+    await until('document.querySelectorAll("#meters .interactive").length === 2', "static shorthand subjects");
+    const initial = ["pointer-meter interactive", "0.1", "matrix(1, 0, 0, 1, 0, 0)", "red", "0", "white"];
+    assert.deepEqual(await read(), [initial, initial]);
+    await command("Emulation.setScriptExecutionDisabled", {value: false});
+    await command("Page.navigate", {url});
+    await until('globalThis.__p14?.phase === "ready"', "pointer route connected");
+    await evaluate(`globalThis.meters = [...document.querySelectorAll(".pointer-meter")];
+      globalThis.markers = meters.map(node => node.firstElementChild);
+      globalThis.sheet = document.querySelector("style");
+      globalThis.gfxStart = [__p14.metrics.nativePlacements, __p14.metrics.nativeAllocations];`);
+    await move(0, 60, 25);
+    await until('getComputedStyle(markers[0]).opacity === "0.4"', "executable intensity and direct distance settled");
+    await move(1, 20, 40);
+    await until('getComputedStyle(markers[1]).opacity === "0.2"', "second occurrence settled separately");
+    assert.deepEqual(await read(), [
+      [initial[0], "0.4", "matrix(1, 0, 0, 1, 0, 25)", "red", "25", "white"],
+      [initial[0], "0.2", "matrix(1, 0, 0, 1, 0, 40)", "red", "40", "white"],
+    ]);
+
+    await specimen.update({lang: undefined, shift: 4});
+    await until(`__p14.realizedRev === ${specimen.locus.rev}`, "authority removes a property and changes one composed value");
+    assert.deepEqual(await read(), [
+      [initial[0], "0.4", "matrix(1, 0, 0, 1, 0, 29)", "gray", "25", "white"],
+      [initial[0], "0.2", "matrix(1, 0, 0, 1, 0, 44)", "gray", "40", "white"],
+    ]);
+    assert.equal(await evaluate(`meters.every((node, index) =>
+      node === document.querySelectorAll(".pointer-meter")[index] && markers[index] === node.firstElementChild)
+      && sheet === document.querySelector("style")
+      && gfxStart.join() === [__p14.metrics.nativePlacements, __p14.metrics.nativeAllocations].join()`), true);
+
+    await specimen.replacePointerLeft();
+    await until(`__p14.realizedRev === ${specimen.locus.rev} && !meters[0].isConnected`, "only the replaced occurrence retires");
+    assert.equal(await evaluate('meters[1] === document.querySelectorAll(".pointer-meter")[1]'), true);
+    assert.deepEqual((await read()).map(row => row.slice(1, 5)), [
+      ["0.1", "matrix(1, 0, 0, 1, 0, 4)", "gray", "0"],
+      ["0.2", "matrix(1, 0, 0, 1, 0, 44)", "gray", "40"],
+    ]);
+
+    const errors = await evaluate("__p14.errors.length");
+    await evaluate(`{
+      const set = meters[1].setAttribute, previous = meters[1].getAttribute("style");
+      meters[1].setAttribute = function(name, value) {
+        set.call(this, name, value);
+        if (name === "style" && value !== previous) {
+          delete this.setAttribute;
+          queueMicrotask(() => globalThis.gfxRollback = [this.getAttribute("style"), previous]);
+          throw new Error("GFX02 style write witness");
+        }
+      };
+    }`);
+    await move(1, 48, 17);
+    await until(`__p14.errors.length > ${errors} && globalThis.gfxRollback !== undefined`, "failed style write compensated");
+    assert.equal(await evaluate("gfxRollback[0] === gfxRollback[1]"), true);
+  }));

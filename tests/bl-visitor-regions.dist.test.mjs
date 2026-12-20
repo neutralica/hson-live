@@ -173,6 +173,9 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
         [[2, "Three"], [1, "Two"], [0, "New title"], [-1, "New descendant"]]);
       assert.deepEqual(await browser.evaluate('(() => { const title = original[0].querySelector("h3"); return [title.textContent, title.title]; })()'),
         ["Renamed · 17", "Renamed"]);
+      assert.deepEqual(await browser.evaluate(`[...document.querySelectorAll("#rows .headline")].map(row => [
+        getComputedStyle(row).opacity, row.style.getPropertyValue("--marker").trim()
+      ])`), [["0.2", "score-0"], ["0.37", "score-17"], ["0.2", "score-0"]]);
       await browser.until('visitorJobs.length === 4', "fresh input and a new occurrence each establish one attempt");
       await browser.evaluate('visitorJobs[0].finish("Obsolete"); visitorJobs[1].finish("Second accepted")');
       await browser.until('original[1].querySelector("output").textContent === "Second accepted"', "pending result follows the same visitor occurrence");

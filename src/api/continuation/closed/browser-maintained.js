@@ -1,3 +1,5 @@
+import { is_css_custom_property } from "../../../core/css-custom-property.js";
+import { custom_property_at, custom_property_operation } from "../../../internal/css/inline-custom-property.js";
 import { ELEM_TAG } from "../../../core/constants.js";
 import { browserVisitorRegions } from "./browser-visitor-regions.js";
 import { STR_TAG } from "../../../core/constants.js";
@@ -131,11 +133,23 @@ export function browserMaintained(program, metrics, selections, graph, partText,
         else if (replacement === undefined) ops.push({domain: "graph", op: "remove-attr", target, name});
         else ops.push({domain: "graph", op: "set-attr", target, name, value: replacement});
       }
+      const propertyStyles = new Map();
       for (const {path, value, attribute, remove} of (fallbackOnly ? [] : partText?.(pendingPart, state.doc.root) ?? [])) {
         let node = prior.doc.root;
         for (const index of path) node = is_Node(node) ? node.$_content[index] : undefined;
         if (attribute !== undefined) {
           if (!is_ordinary_element_node(node)) throw new Error("Hosted attribute no longer owns its element.");
+          if (is_css_custom_property(attribute)) {
+            const style = propertyStyles.has(node) ? propertyStyles.get(node) : node.$_attrs?.style;
+            const replacement = value === undefined && !remove
+              ? custom_property_at(path.reduce((node, index) => node.$_content[index], state.doc.root), attribute) : value;
+            const operation = custom_property_operation(path, style, attribute, replacement);
+            if (operation !== undefined) {
+              propertyStyles.set(node, operation.value);
+              ops.push(operation);
+            }
+            continue;
+          }
           const owned = ({$_attrs}) => $_attrs !== undefined && Object.hasOwn($_attrs, attribute) ? $_attrs[attribute] : undefined;
           const replacement = value === undefined && !remove
             ? owned(path.reduce((node, index) => node.$_content[index], state.doc.root)) : value;

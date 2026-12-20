@@ -1,3 +1,4 @@
+import { is_css_custom_property } from "../../core/css-custom-property.js";
 import { part_event_information_field_issue } from "../../internal/part-events.js";
 import { executable_application_reads, type ExecutableApplication } from "../../internal/executable-application.js";
 import type { ExecutableRead } from "../transform/parsers/tokenize-hson.js";
@@ -11,7 +12,7 @@ import { encode_event_outcomes, type EventOutcomePlan } from "../../internal/eve
 import { event_outcome_root } from "../../internal/event-outcomes.js";
 import { authored_event_args, event_argument_references, type AuthoredEventArguments } from "../../internal/authored-events.js";
 import { interpolate_part_string, is_part_scalar_value, part_data_shape_matches, part_scalar_argument_operand, part_scalar_text, maintained_attribute_text } from "../../internal/part-scalar.js";
-import { copy_part_literal_sigils, part_bare_operand, part_literal_sigils } from "../../internal/part-scalar-source.js";
+import { copy_part_literal_sigils, part_bare_operand, part_css_associations, part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { complete_document, completed_document_paths, single_document_element } from "../../internal/complete-document.js";
 import { part_coordinates } from "../../internal/part-coordinates.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
@@ -1084,6 +1085,9 @@ export function expand_document_composition(
         let attrs = decode_public_attrs(copy.$_attrs ?? {});
         if (attrs === undefined) throw new TypeError("Selected root attributes are not canonical.");
         for (const [name, value] of customization.attrs) {
+          if (name.toLowerCase() === "style" && [...environment?.attributeRecipes.get(item)?.keys() ?? []].some(is_css_custom_property)) {
+            throw new TypeError("A Part style override cannot replace maintained custom properties.");
+          }
           if (!Object.hasOwn(attrs, name) || typeof attrs[name] !== "string") {
             throw new TypeError(`hson-part override ${JSON.stringify(name)} requires an existing string-valued root attribute.`);
           }
@@ -1607,7 +1611,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
   const matches = (value: string, node: HsonNode, attribute?: string) => {
     bounded(value.length);
     const literal = node.$_tag === STR_TAG ? part_literal_sigils(node, "")
-      : attribute === undefined ? undefined : part_literal_sigils(node.$_attrs, attribute);
+      : attribute === undefined ? undefined : part_css_associations(node)?.get(attribute)?.literalSigils ?? part_literal_sigils(node.$_attrs, attribute);
     return part_scoped_text_references(value, literal);
   };
   const observeOptional = (node: HsonNode): void => {
@@ -1685,6 +1689,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         optional.add(node);
         /* browser-maintained:start */
         if (is_ordinary_element_node(node) && node.$_tag !== "hson-part" && sole_immediate_string(node) !== undefined
+          && part_css_associations(node) === undefined
           && Object.entries(node.$_attrs ?? {}).every(([name, value]) => {
             if (typeof value === "string" && matches(value, node, name).length !== 0) return false;
             if (event_attachment_position(node, name) === undefined) return true;
@@ -1841,7 +1846,8 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       throw new TypeError("Maintained scalar receiver has ambiguous Part Event attachments.");
     }
     if (used.size && optional.has(owner)) throw new TypeError("Occurrence-local Event information requires a fixed maintained scalar receiver.");
-    const attributeScalar = nativeAttribute && whole && part_bare_operand(node.$_attrs, attribute);
+    const property = nativeAttribute ? part_css_associations(node)?.get(attribute) : undefined;
+    const attributeScalar = nativeAttribute && whole && (property?.bare ?? part_bare_operand(node.$_attrs, attribute));
     const sample = (use: typeof selected[number], source?: ReadMaintainedValue, occurrence?: ReadPartEvent) =>
       source === undefined || use.read === undefined ? use.value : use.read(source, occurrence);
     const render = (source?: ReadMaintainedValue, occurrence?: ReadPartEvent): string | undefined => {
@@ -1956,11 +1962,11 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       return undefined;
     }
     if (whole && !selected[0]!.text && node.$_tag !== STR_TAG && selected[0]!.value !== undefined
-      && (!nativeAttribute || selected[0]!.read === undefined)) return scalar(selected[0]!.value);
+      && property === undefined && (!nativeAttribute || selected[0]!.read === undefined)) return scalar(selected[0]!.value);
     const text = render();
     if (text !== undefined) budget.text(text.length);
     return text;
-  }, undefined, undefined, { enter: node => !omitted(node) });
+  }, undefined, undefined, { enter: node => !omitted(node), renderCustomProperties: true });
   return copy;
 }
 

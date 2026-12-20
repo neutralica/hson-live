@@ -1,3 +1,4 @@
+import { is_css_custom_property } from "../core/css-custom-property.js";
 import { is_public_attr_name } from "../core/public-attrs.js";
 import { qualifyBrowserPartExecutions, type BrowserPartExecution, type BrowserPartOpening } from "./browser-part-execution.js";
 import { authored_event_attachment } from "./authored-event-occurrence.js";
@@ -236,7 +237,7 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
     check(exact(output, ["path", "fragments", "proof", ...(attribute === undefined ? [] : ["attribute"]),
       ...(scalar === undefined ? [] : ["scalar"]), ...(optional === undefined ? [] : ["optional"])])
       && (attribute === undefined ? scalar === undefined && optional === undefined
-        : plan.parts !== undefined && is_public_attr_name(attribute) && !/^(?:on|style$)/i.test(attribute)
+        : plan.parts !== undefined && (is_css_custom_property(attribute) || is_public_attr_name(attribute) && !/^(?:on|style$)/i.test(attribute))
           && (scalar === undefined || scalar === true && output.fragments.length === 1)
           && (optional === undefined || optional === true))
       && Array.isArray(output.path) && output.path.length > 0 && output.path.length <= 64 && output.path.every(count)

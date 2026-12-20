@@ -1,5 +1,6 @@
+import { decode_header_value } from "../utils/hson-utils/split-attrs-meta.js";
 import { part_argument_name } from "../../../internal/part-placeholder.js";
-import { decode_part_string_sigils, record_part_bare_operands, record_part_literal_sigils } from "../../../internal/part-scalar-source.js";
+import { decode_part_string_sigils, record_part_bare_operands, record_part_css_associations, record_part_literal_sigils } from "../../../internal/part-scalar-source.js";
 import { is_event_attachment_attribute, record_event_attachments } from "../../../core/authored-event-names.js";
 // Shared Hson token assembly; receiving-context attribute decoding is supplied by the caller.
 
@@ -187,6 +188,10 @@ export function assemble_hson_tokens(
 
         const { attrs, meta } = decodeAttributes(open.rawAttrs);
         const node = CREATE_NODE({ $_tag: open.tag, $_meta: meta });
+        const properties = new Map(open.rawAttrs.filter(attr => attr.partCss).map(({name, value}) =>
+            [name, {value: decode_header_value(value!), bare: !value!.quoted,
+                literalSigils: value!.literalSigils ?? decode_part_string_sigils(value!.text)}] as const));
+        record_part_css_associations(node, properties);
         if (Object.hasOwn(open, "quad") && open.quad !== undefined) {
             if (onQuad === undefined) _throw_transform_err("QUAD declarations require authored document-Library admission", "parse_tokens",
                 undefined, undefined, sourceDetails(open.quad.start, "HSON_LIBRARY_QUAD_CONTEXT_REQUIRED", "source-admission"));

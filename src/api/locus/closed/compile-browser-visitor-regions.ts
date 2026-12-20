@@ -1,3 +1,4 @@
+import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import type { EventOutcomePlan } from "../../../internal/event-outcome-plan.js";
 import type { BrowserHostedOutcome } from "../../../internal/browser-executable-graph.js";
 import { emit_ordered_json } from "../../../core/exact-data-codec.js";
@@ -85,8 +86,9 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
         return reference.member === undefined ? ["source", source(reference)] as const : ["query", presentation(reference)] as const;
       }
       const scalars = composition.visitorPresentation.map(({path, attribute, render}): VisitorScalar => {
-        if (render.fragments === undefined || render.optionalLeaf
-          || attribute !== undefined && (render.attributeScalar || render.optionalAttribute || !visitorScalarAttribute(attribute))) {
+        const property = attribute !== undefined && is_css_custom_property(attribute);
+        if (render.fragments === undefined || render.optionalLeaf || attribute !== undefined
+          && (!visitorScalarAttribute(attribute) || !property && (render.attributeScalar || render.optionalAttribute))) {
           throw new TypeError("Visitor-local branch requires qualified scalar presentation.");
         }
         const fragments = render.fragments.map(fragment => {
@@ -97,7 +99,8 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
             ? ["literal", emit_ordered_json(alternative.value)] as const : scalarSource(alternative))],
             ...(fragment.qualifier === undefined ? {} : {qualifier: fragment.qualifier})};
         });
-        return {target: path, fragments, ...(attribute === undefined ? {} : {attribute})};
+        return {target: path, fragments, ...(attribute === undefined ? {} : {attribute}),
+          ...(render.attributeScalar ? {scalar: true} : {}), ...(render.optionalAttribute ? {optional: true} : {})};
       });
       const styles = composition.styles.map(({css, subjects}) => {
         if (css.entries.some(entry => entry.kind !== "rule" || typeof entry.selector === "string")) {

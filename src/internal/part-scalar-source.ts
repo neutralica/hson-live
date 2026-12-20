@@ -24,7 +24,20 @@ export function record_part_literal_sigils(attrs: object, name: string, offsets:
   literals.set(attrs, fields);
 }
 
+type AuthoredCustomProperty = Readonly<{ value: string; bare: boolean; literalSigils: ReadonlySet<number> }>;
+const cssAssociations = new WeakMap<object, ReadonlyMap<string, AuthoredCustomProperty>>();
+
+export function part_css_associations(node: object): ReadonlyMap<string, AuthoredCustomProperty> | undefined {
+  return cssAssociations.get(node);
+}
+
+export function record_part_css_associations(node: object, properties: ReadonlyMap<string, AuthoredCustomProperty>): void {
+  if (properties.size) cssAssociations.set(node, properties);
+}
+
 export function copy_part_literal_sigils(source: object, target: object): void {
+  const properties = cssAssociations.get(source);
+  if (properties !== undefined) cssAssociations.set(target, properties);
   const fields = literals.get(source);
   if (fields !== undefined) literals.set(target, fields);
   const bare = bareOperands.get(source);

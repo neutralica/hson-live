@@ -1,5 +1,9 @@
+import { is_css_custom_property } from "../../../core/css-custom-property.js";
+import { assert_unclaimed_custom_property } from "../../../internal/css/inline-custom-property.js";
+import { assert_css_declaration_syntax } from "../../../internal/css/declaration-syntax.js";
+import { decode_header_value, decode_inline_style } from "../utils/hson-utils/split-attrs-meta.js";
 import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
-import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references, escape_open_part_reference } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
@@ -1741,6 +1745,7 @@ class HsonScanner {
     const enclosingPart = this.governedPart;
     if (this.editorCheckpoint !== undefined) this.editorElement = { tag, start: openPos.index, attributes: attrs, contentTags: [...previousElement?.contentTags ?? [], tag] };
     const attrDeclarations = new Map<string, Position>();
+    const shorthandDeclarations = new Map<string, RawAttr>();
     let quid: { value: string; start: Position; end: Position } | undefined;
     let openEmitted = false;
     let quad: AuthoredQuadDeclaration | undefined;
@@ -1761,6 +1766,7 @@ class HsonScanner {
       observeHeader(true);
       const declaresPart = attrs.some(attr => attr.name === PART_DECLARATION);
       this.governedPart = enclosingPart || declaresPart;
+      this.qualifyCustomProperties(attrs, this.governedPart);
       if (tag.toLowerCase() !== "hson-part" && !this.governedPart) {
         const reference = attrs.find(attr => attr.value?.quoted === false && attr.value.text.startsWith("?{"));
         if (reference !== undefined) this.fail("Maintained attribute operands require a governed Part position.",
@@ -1848,7 +1854,7 @@ class HsonScanner {
         while (this.index < reference.end) this.consume();
         const name = this.source.slice(start.index, this.index);
         const attr: RawAttr = { name, start, end: this.previousPosition() };
-        this.assertUniqueAttribute(attrDeclarations, attr);
+        this.assertUniqueAttribute(attrDeclarations, attr, shorthandDeclarations);
         this.collector?.recordAttribute(attr, { coverage: { start: start.index, end: this.index },
           name: { start: start.index, end: this.index }, value: { start: start.index, end: this.index } });
         attrs.push(attr); observeHeader(); separatedBeforeSlot = false;
@@ -1904,9 +1910,45 @@ class HsonScanner {
         continue;
       }
 
-      if (is_hson_bare_name_start(ch)) {
+      if (ch === "#" || ch === ".") {
+        const start = this.position();
+        const name = ch === "#" ? "id" : "class";
+        if (contentStarted) this.fail("Attribute shorthand must precede element content.", start, "HSON_ELEMENT_HEADER_AFTER_CONTENT");
+        const end = hson_identifier_end(this.source, start.index + 1);
+        const next = this.source[end] ?? "";
+        if (!separatedBeforeSlot || end === start.index + 1
+          || next !== "" && !isHsonTrivia(next) && !this.source.startsWith("/>", end) && !this.source.startsWith("//", end)) {
+          this.fail("Attribute shorthand requires a separate literal Hson identifier.", start, "HSON_ELEMENT_SHORTHAND_INVALID");
+        }
+        if (this.templateSlots[this.nextSlot]?.offset !== undefined && this.templateSlots[this.nextSlot]!.offset <= end) {
+          this.fail("Attribute shorthand requires literal source.", start, "HSON_ELEMENT_SHORTHAND_INVALID");
+        }
+        while (this.index < end) this.consume();
+        const attr: RawAttr = {name, start, end: this.previousPosition(), shorthand: true,
+          value: {text: this.source.slice(start.index + 1, end), quoted: false}};
+        this.assertUniqueAttribute(attrDeclarations, attr, shorthandDeclarations);
+        this.collector?.recordAttribute(attr, {coverage: {start: start.index, end},
+          name: {start: start.index, end: start.index + 1}, value: {start: start.index + 1, end}});
+        attrs.push(attr);
+        observeHeader();
+        separatedBeforeSlot = false;
+        continue;
+      }
+
+      const customProperty = this.startsWith("--");
+      if (customProperty || is_hson_bare_name_start(ch)) {
         const namePos = this.position();
-        const name = this.scanBareName("attribute or flag");
+        let name: string;
+        if (customProperty) {
+          while (/^[\w\u0080-\uffff-]$/.test(this.peek())) {
+            if (this.slotHere() !== undefined) this.rejectSlot("a CSS custom property name");
+            this.consume();
+          }
+          name = this.source.slice(namePos.index, this.index);
+          if (!separatedBeforeSlot || !is_css_custom_property(name) || tag.toLowerCase() === "hson-part") {
+            this.fail("Expected a separate CSS custom property name on an element.", namePos, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
+          }
+        } else name = this.scanBareName("attribute or flag");
         if (!contentStarted) this.completionSlot("header", namePos.index);
         const nameEnd = this.previousPosition();
         assert_authored_hson_source_name(name, namePos);
@@ -1934,19 +1976,20 @@ class HsonScanner {
           this.editorAttribute = name;
           const attr = this.scanAttributeValue(tag, name, namePos);
           this.editorAttribute = undefined;
-          this.assertUniqueAttribute(attrDeclarations, attr);
+          this.assertUniqueAttribute(attrDeclarations, attr, shorthandDeclarations);
           attrs.push(attr);
           observeHeader();
           separatedBeforeSlot = false;
           continue;
         }
 
+        if (customProperty) this.fail("A CSS custom property association requires a value.", namePos, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
         const attr = { name, start: namePos, end: nameEnd };
         this.collector?.recordAttribute(attr, {
           coverage: { start: namePos.index, end: nameEnd.index + 1 },
           name: { start: namePos.index, end: nameEnd.index + 1 },
         });
-        this.assertUniqueAttribute(attrDeclarations, attr);
+        this.assertUniqueAttribute(attrDeclarations, attr, shorthandDeclarations);
         attrs.push(attr);
         observeHeader();
         continue;
@@ -2637,10 +2680,50 @@ class HsonScanner {
     );
   }
 
+  private qualifyCustomProperties(attrs: RawAttr[], governed: boolean): void {
+    const properties = attrs.filter(attr => is_css_custom_property(attr.name));
+    if (!properties.length) return;
+    const style = attrs.find(attr => attr.name.toLowerCase() === "style");
+    if (style !== undefined && style.name !== "style") {
+      this.fail("CSS custom properties require the canonical spelling of an inline style attribute.",
+        style.start, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
+    }
+    let inlineStyle: ReturnType<typeof decode_inline_style> | undefined;
+    for (const attr of properties) {
+      try {
+        const value = attr.value!;
+        const text = decode_header_value(value);
+        const literal = value.literalSigils ?? decode_part_string_sigils(value.text);
+        if (style !== undefined) {
+          inlineStyle ??= decode_inline_style(style.value);
+          assert_unclaimed_custom_property(inlineStyle, attr.name);
+        }
+        if (has_authored_part_opener(text, literal)) {
+          if (!governed || !this.authoredQuads && this.editorMode === undefined) throw new TypeError("Maintained CSS custom properties require authored Part source.");
+          part_scoped_text_references(text, literal);
+        } else assert_css_declaration_syntax(attr.name, text);
+        if (governed && (this.authoredQuads || this.editorMode !== undefined)) attr.partCss = true;
+      } catch (cause) {
+        this.fail(cause instanceof Error ? cause.message : String(cause), attr.start, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
+      }
+    }
+  }
+
   private assertUniqueAttribute(
     declarations: Map<string, Position>,
     attr: RawAttr,
+    shorthand: Map<string, RawAttr>,
   ): void {
+    const key = attr.name.toLowerCase();
+    if (key === "id" || key === "class") {
+      const previous = shorthand.get(key);
+      if (previous === undefined) shorthand.set(key, attr);
+      else if ((previous.shorthand || attr.shorthand) && !(key === "class" && previous.shorthand && attr.shorthand)) {
+        this.fail("Conflicting " + key + " attribute shorthand.", attr.start,
+          "HSON_ELEMENT_SHORTHAND_CONFLICT", [{role: "first-declaration", pos: previous.start}]);
+      }
+      if (attr.shorthand) return;
+    }
     const first = declarations.get(attr.name);
     if (first !== undefined) {
       this.fail(

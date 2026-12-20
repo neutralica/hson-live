@@ -1,6 +1,7 @@
+import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import { PART_DECLARATION, is_part_receiving_attribute } from "../../../internal/part-placeholder.js";
 import { inferred_part_argument_name, is_part_data_qualifier, is_part_maintained_attribute, is_part_scalar_qualifier, part_argument_name } from "../../../internal/part-placeholder.js";
-import { part_bare_operand, part_literal_sigils } from "../../../internal/part-scalar-source.js";
+import { part_bare_operand, part_css_associations, part_literal_sigils } from "../../../internal/part-scalar-source.js";
 import { event_attachment_position, is_event_attachment_attribute } from "../../../core/authored-event-names.js";
 import { serialize_hson_content_string } from "../../../core/hson-content-string.js";
 import {
@@ -122,7 +123,7 @@ function effectiveMeta(
 }
 
 function serializeAttribute(name: string, value: unknown, literalSigils?: ReadonlySet<number>): string {
-  if (!is_valid_hson_attribute_name(name)) {
+  if (!is_valid_hson_attribute_name(name) && !is_css_custom_property(name)) {
     _throw_transform_err(
       `serialize-hson: invalid attribute name "${name}"`,
       "serialize_hson.serializeAttribute",
@@ -176,7 +177,8 @@ function emitAttrsAndMeta(
   const entries = Object.entries(node.$_attrs ?? {});
   const connector = node.$_tag.toLowerCase() === "hson-part";
   const isFlag = ([key, value]: readonly [string, unknown]): boolean =>
-    is_event_attachment_attribute(key) ? event_attachment_position(node, key) !== undefined : key !== "style" && value === key && !(connector && is_part_scalar_qualifier(part_argument_name(key)?.kind));
+    is_event_attachment_attribute(key) ? event_attachment_position(node, key) !== undefined : key !== "style" && key !== "id" && key !== "class"
+      && value === key && !(connector && is_part_scalar_qualifier(part_argument_name(key)?.kind));
   const partRoot = authored && Object.hasOwn(node.$_attrs ?? {}, PART_DECLARATION);
   const local = (key: string): boolean => partRoot && is_part_receiving_attribute(node.$_tag, key);
   const declarative = ([key]: readonly [string, unknown]): boolean =>
@@ -203,6 +205,9 @@ function emitAttrsAndMeta(
           && (value.startsWith("^{") || value.startsWith("%{")))
       ? `${key}=${value}` : serializeAttribute(key, value, part_literal_sigils(node.$_attrs, key));
   });
+  if (authored) for (const [name, {value, bare, literalSigils}] of part_css_associations(node) ?? []) {
+    terms.push(bare ? `${name}=${value}` : serializeAttribute(name, value, literalSigils));
+  }
   return terms.length === 0 ? "" : ` ${terms.join(" ")}`;
 }
 

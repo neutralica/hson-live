@@ -1,3 +1,5 @@
+import { is_css_custom_property } from "../../../core/css-custom-property.js";
+import { custom_property_at, with_inline_custom_property } from "../../../internal/css/inline-custom-property.js";
 import { action_event_arguments } from "../../../internal/action-args.js";
 import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
 import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
@@ -5,7 +7,7 @@ import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
 import { is_ordinary_element_node, is_Node } from "../../../core/node-guards.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
 import { is_executable_data } from "../../../internal/executable-signature.js";
-import { is_part_scalar_value, part_scalar_text } from "../../../internal/part-scalar.js";
+import { is_part_scalar_value, maintained_attribute_text, part_scalar_text } from "../../../internal/part-scalar.js";
 import { document_stylesheet } from "../../../internal/css/portable-document-stylesheet.js";
 import { compare_document_paths, document_path_is_prefix } from "../../livemap/livemap.document.path.js";
 import { unpackTerm } from "../../livemap/closed/document-term.js";
@@ -87,27 +89,32 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
       if (branch === undefined) throw new TypeError("Unknown reviewed visitor Part.");
       const former = previous.get(key);
       const id = former?.branch === branch ? former.id : ++nextId;
-      const scalars = branch.scalars.map(site => site.fragments.map(fragment => {
-        if (typeof fragment === "string") return fragment;
-        let selected;
-        for (const [kind, operand] of fragment.choose) {
-          if (kind === "item") selected = ordered_projected_value_at(item, operand);
-          else if (kind === "source") selected = material?.select(operand).value;
-          else if (kind === "query") selected = query(operand);
-          else selected = parse_ordered_json_text(operand);
-          if (selected !== undefined) break;
-        }
-        if (selected !== null && !["string", "number", "boolean"].includes(typeof selected)
-          || fragment.qualifier !== undefined && !is_part_scalar_value(fragment.qualifier, selected)) {
-          throw new TypeError("Visitor composition requires its authored scalar.");
-        }
-        return part_scalar_text(selected);
-      }).join(""));
+      const scalars = branch.scalars.map(site => {
+        const pieces = site.fragments.map(fragment => {
+          if (typeof fragment === "string") return fragment;
+          let selected;
+          for (const [kind, operand] of fragment.choose) {
+            if (kind === "item") selected = ordered_projected_value_at(item, operand);
+            else if (kind === "source") selected = material?.select(operand).value;
+            else if (kind === "query") selected = query(operand);
+            else selected = parse_ordered_json_text(operand);
+            if (selected !== undefined) break;
+          }
+          if (selected === undefined && site.optional) return;
+          if (selected !== null && !["string", "number", "boolean"].includes(typeof selected)
+            || fragment.qualifier !== undefined && !is_part_scalar_value(fragment.qualifier, selected)) {
+            throw new TypeError("Visitor composition requires its authored scalar.");
+          }
+          return site.scalar ? maintained_attribute_text(site.attribute, selected) : part_scalar_text(selected);
+        });
+        return pieces.includes(undefined) ? undefined : pieces.join("");
+      });
       return {key, id, branch, scalars, item};
     });
   }
 
   function patch(operations, path, row, previous) {
+    const styles = new Map();
     for (const [index, use] of row.branch.scalars.entries()) {
       const relative = use.target.slice(1);
       const node = at(row.branch.node, relative);
@@ -116,6 +123,14 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
       const {attribute} = use;
       if (attribute !== undefined) {
         if (!is_ordinary_element_node(node)) throw new TypeError("Visitor attribute requires its authored element.");
+        if (is_css_custom_property(attribute)) {
+          const entry = styles.get(node) ?? {position, style: node.$_attrs?.style, changed: false};
+          const prior = previous === undefined ? custom_property_at(node, attribute) : previous.scalars[index];
+          entry.changed ||= prior !== replacement;
+          entry.style = with_inline_custom_property(entry.style, attribute, replacement);
+          styles.set(node, entry);
+          continue;
+        }
         if ((previous?.scalars[index] ?? node.$_attrs?.[attribute]) !== replacement) {
           operations.push(graph({op: "set-attr", target: position, name: attribute, value: replacement}));
         }
@@ -125,6 +140,10 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
           operations.push(graph({op: "replace-content", target: position, index: 0, replacement}));
         }
       }
+    }
+    for (const {position, style, changed} of styles.values()) if (changed) {
+      operations.push(graph(style === undefined ? {op: "remove-attr", target: position, name: "style"}
+        : {op: "set-attr", target: position, name: "style", value: style}));
     }
   }
 

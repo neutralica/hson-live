@@ -1,3 +1,4 @@
+import { with_inline_custom_property } from "./css/inline-custom-property.js";
 import { executable_application_reads } from "./executable-application.js";
 import type { DataConstructionSlot } from "../api/transform/parsers/tokenize-hson.js";
 import { read_part_data_construction } from "./data-construction-source.js";
@@ -6,7 +7,7 @@ import { event_outcome_root } from "./event-outcomes.js";
 import { event_argument_references, missing_native_event_binding, type AuthoredEventArgument } from "./authored-events.js";
 import { lower_maintained_choice, whole_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";
 import { part_scalar_argument_operand, part_scalar_source_possible } from "./part-scalar.js";
-import { copy_part_literal_sigils, part_bare_operand, part_literal_sigils } from "./part-scalar-source.js";
+import { copy_part_literal_sigils, part_bare_operand, part_css_associations, part_literal_sigils } from "./part-scalar-source.js";
 import type { HsonNode, Primitive } from "../core/types.js";
 import { ROOT_TAG, STR_TAG } from "../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../core/node-guards.js";
@@ -67,6 +68,7 @@ export function transform_part_parameter_strings(root: HsonNode,
     enter?: (node: HsonNode, parent: HsonNode | undefined) => boolean | void;
     leave?: (node: HsonNode, parent: HsonNode | undefined) => void;
     inspect?: boolean;
+    renderCustomProperties?: true;
     structure?: (reference: PartReference, node: HsonNode) => void;
     iterator?: (declaration: PartIteratorDeclaration, node: HsonNode) => void;
     event?: (node: HsonNode, attribute: string) => void;
@@ -152,6 +154,14 @@ export function transform_part_parameter_strings(root: HsonNode,
       if (!traversal?.inspect) {
         copy_event_attachments(node.$_attrs, attrs);
         copy_part_literal_sigils(node.$_attrs, attrs);
+        node.$_attrs = attrs;
+      }
+    }
+    for (const [name, {value}] of part_css_associations(node) ?? []) {
+      const replacement = substitute(value, node, owner, name);
+      if (traversal?.renderCustomProperties && replacement !== undefined) {
+        const attrs = node.$_attrs ?? {};
+        attrs.style = with_inline_custom_property(attrs.style, name, String(replacement));
         node.$_attrs = attrs;
       }
     }
@@ -294,7 +304,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
   transform_part_parameter_strings(root, (value, node, _owner, attribute) => {
     try {
       for (const reference of part_scoped_text_references(value, node.$_tag === STR_TAG ? part_literal_sigils(node, "")
-        : attribute === undefined ? undefined : part_literal_sigils(node.$_attrs, attribute))) {
+        : attribute === undefined ? undefined : part_css_associations(node)?.get(attribute)?.literalSigils ?? part_literal_sigils(node.$_attrs, attribute))) {
         if ("namespace" in reference) observe(reference, node, "value", undefined, attribute);
         else if (report !== undefined) maintainedReads.push({choice: reference, node, attribute});
       }

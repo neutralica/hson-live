@@ -62,16 +62,42 @@ const readout = Hson.part`<section class="continuity" hson:part data:arg=%{arg}
   <span class="local" "^{n}/^{answer}"/>
 />`;
 
+// The pointer supplies two native CSS variables through the Part. The inherited
+// declarations handle the actual opacity and translation of the moving child.
+const pointerMeter = Hson.part`<section hson:part .pointer-meter .interactive
+  num:intensity=?{local:ROUND(?{track «x»}) OR 0}
+  obj:settings=?{settings}
+  event:track={<hson:event on:pointer:move :x:num=^{pointer.offsetX} :y:num=^{pointer.offsetY}>}
+  --intensity=^{intensity}
+  --distance=?{track «y» OR 0}
+  --offset="calc(^{settings.shift} * 1px)"
+  --track-color=^{settings.lang?}
+  style="height: 100px; background: white"
+  <div .pointer-marker/>
+/>`;
+const pointerCss = `#meters { --track-color: gray; }
+.pointer-marker {
+  width: 40px; height: 40px; pointer-events: none;
+  color: var(--track-color);
+  background: currentColor;
+  opacity: calc(.1 + var(--intensity) / 200);
+  transform: translateY(calc(var(--distance) * 1px + var(--offset)));
+}`;
+
 export async function create() {
   let checks = 0;
   const locus = hsonLiveMap.locus.create({
     settings: {access: "shared", json: {start: 10, radius: 5, fill: "red", shift: 0, caption: "first", lang: "en",
       link: "#legacy", fixed: {label: "Public"}, rows: [0], shown: "Before"}},
     fallbackValues: {json: {text: "q".repeat(540000)}},
-    ui: {parts: {panel, label, scalar, fixed, target, fallback, dynamic, readout}},
+    ui: {parts: {panel, label, scalar, fixed, target, fallback, dynamic, readout, pointerMeter}},
     page: {access: "shared", document: Hson.document`<html
       <head <style "${css}"/>/>
       <body <main <hson-part @:left at=ui/panel/> <hson-part @:right at=ui/panel/>/>/>
+    />`},
+    pointer: {access: "shared", document: Hson.document`<html
+      <head <style "${pointerCss}"/>/>
+      <body <main #meters <hson-part @:left at=ui/pointerMeter/> <hson-part @:right at=ui/pointerMeter/>/>/>
     />`},
     budget: {access: "shared", document: Hson.document`<div <hson-part at=ui/scalar/> <hson-part @:fixed at=ui/fixed/>/>`},
     continuity: {access: "shared", document: Hson.document`<div <hson-part @:left at=ui/dynamic/> <hson-part @:right at=ui/dynamic/>/>`},
@@ -100,18 +126,21 @@ export async function create() {
   });
   application.bind(locus);
   application.GET("/", locus.doc.must("page"));
+  application.GET("/pointer", locus.doc.must("pointer"));
   application.GET("/budget", locus.doc.must("budget"));
   application.GET("/fallback", locus.doc.must("fallback"));
   application.GET("/continuity", locus.doc.must("continuity"));
-  return {application, locus, async replaceContinuityLeft() {
-    const path = locus.doc.must("continuity").q("left").path();
+  async function replaceLeft(name, part) {
+    const path = locus.doc.must(name).q("left").path();
     await locus.stage(writer => {
-      const page = writer.doc.must("continuity");
+      const page = writer.doc.must(name);
       page.at(path).delete();
-      const replacement = hsonTransform.fromHson("<hson-part at=ui/dynamic/>").toNode().$_content[0];
+      const replacement = hsonTransform.fromHson(`<hson-part at=ui/${part}/>`).toNode().$_content[0];
       page.at(path.slice(0, -1)).asElement().insert(path.at(-1), replacement);
     });
-  }, checks: () => checks, async update(patch) {
+  }
+  return {application, locus, replaceContinuityLeft: () => replaceLeft("continuity", "dynamic"),
+    replacePointerLeft: () => replaceLeft("pointer", "pointerMeter"), checks: () => checks, async update(patch) {
     await locus.stage(writer => {
       const settings = writer.data.must("settings");
       for (const [name, value] of Object.entries(patch)) {

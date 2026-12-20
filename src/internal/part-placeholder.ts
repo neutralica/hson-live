@@ -1,3 +1,4 @@
+import { is_css_custom_property } from "../core/css-custom-property.js";
 import { starts_executable_application } from "../api/transform/parsers/tokenize-hson.js";
 import { read_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { DECLARATIVE_DATA_QUALIFIERS } from "./declarative-data-qualifier.js";
@@ -333,7 +334,7 @@ export function is_part_maintained_operand(tag: string, name: string): boolean {
 export function is_part_maintained_attribute(tag: string, name: string): boolean {
   return tag.toLowerCase() !== "hson-part" && !is_part_receiving_attribute(tag, name)
     && !is_part_iterator_attribute(name) && !is_event_attachment_attribute(name)
-    && is_public_attr_name(name) && part_placeholder_placement_issue([], {name, value: ""}, tag) === undefined;
+    && (is_public_attr_name(name) || is_css_custom_property(name)) && part_placeholder_placement_issue([], {name, value: ""}, tag) === undefined;
 }
 
 /** contentTags are the owners of enclosing content, excluding an attribute's own element. */

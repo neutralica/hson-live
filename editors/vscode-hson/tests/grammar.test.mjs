@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import textmate from "vscode-textmate";
 import oniguruma from "vscode-oniguruma";
 
-await test("Editor grammar", async () => {
+async function grammarHarness() {
   const { Registry, INITIAL, parseRawGrammar } = textmate;
   const { loadWASM, OnigScanner, OnigString } = oniguruma;
 
@@ -98,6 +98,26 @@ await test("Editor grammar", async () => {
     return tokens.some((token) => token.scopes.includes(scope));
   }
 
+  return { tokenize, has, hasScope };
+}
+
+const { tokenize, has, hasScope } = await grammarHarness();
+
+await test("GFX02 element header highlighting", async () => {
+  const graphics = await tokenize("source.hson", '<div hson:part #meter .panel .interactive\n  --intensity=^{intensity} --distance="?{track «distance» OR 0}"/>');
+  for (const value of ["meter", "panel", "interactive"]) {
+    assert.ok(has(graphics, value, "entity.other.attribute-name.shorthand.hson"));
+    assert.ok(!has(graphics, value, "constant.language.flag.hson"));
+  }
+  for (const name of ["--intensity", "--distance"]) {
+    assert.ok(has(graphics, name, "entity.other.attribute-name.custom-property.hson"));
+  }
+  assert.ok(has(graphics, "^", "keyword.operator.interpolation.caret.hson"));
+  assert.ok(!hasScope(await tokenize("source.hson", '<div ".panel #meter --intensity"/>'),
+    "entity.other.attribute-name.shorthand.hson"));
+});
+
+await test("Editor grammar", async () => {
   const quads = await tokenize("source.hson", '<nav @:navigation <a @:next/> <hson-part @:content lib="parts" at="content"/>/>');
   for (const declaration of ['@:navigation', '@:next', '@:content']) {
     assert.ok(has(quads, declaration, 'constant.other.quad.hson'));

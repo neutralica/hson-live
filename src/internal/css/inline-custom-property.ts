@@ -1,0 +1,106 @@
+import { is_css_custom_property } from "../../core/css-custom-property.js";
+import { css_property_identity } from "../../core/css-property-name.js";
+import { render_css_declaration_value } from "../../core/inline-style.js";
+import type { HsonAttrs, HsonNode } from "../../core/types.js";
+import { assert_css_declaration_syntax } from "./declaration-syntax.js";
+import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
+
+type InlineStyle = HsonAttrs["style"];
+
+/** Locate top-level inline declarations without interpreting their values. CSS
+ * escapes are decoded for property identity. Opaque text stays byte-for-byte
+ * intact outside the owned declaration. */
+function inline_property(style: string, name: string) {
+  const tokens = /\/\*[\s\S]*?\*\/|"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n\f])*"|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n\f])*'|\\(?:[\da-fA-F]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])|[()[\]{}:;"']|\/\*|\\/g;
+  const closes: string[] = [];
+  let start = 0, colon = -1, before: number | undefined;
+  let result: { start: number; colon: number; end: number } | undefined;
+  const endDeclaration = (end: number) => {
+    if (colon !== -1) {
+      const prefix = style.slice(start, colon).replace(/^(?:[ \t\r\n\f]|\/\*[\s\S]*?\*\/)+|(?:[ \t\r\n\f]|\/\*[\s\S]*?\*\/)+$/g, "");
+      const property = css_property_identity(prefix.replace(/[\u0000\uD800-\uDFFF]/gu, "\ufffd"));
+      if (property === name) {
+        if (result !== undefined) throw new TypeError("Competing inline custom property " + name + ".");
+        result = { start, colon, end };
+      } else if (before === undefined && is_css_custom_property(property) && property > name) before = start;
+    }
+    start = end + 1;
+    colon = -1;
+  };
+  for (const {0: token, index} of style.matchAll(tokens)) {
+    if (token === "(" || token === "[" || token === "{") closes.push(token === "(" ? ")" : token === "[" ? "]" : "}");
+    else if (token === ")" || token === "]" || token === "}") {
+      if (closes.pop() !== token) throw new TypeError("Inline CSS must end at a declaration boundary.");
+    } else if (token === '"' || token === "'" || token === "/*" || token === "\\") {
+      throw new TypeError("Inline CSS must end at a declaration boundary.");
+    } else if (closes.length === 0) {
+      if (token === ";") endDeclaration(index);
+      else if (token === ":" && colon === -1) colon = index;
+    }
+  }
+  if (closes.length) throw new TypeError("Inline CSS must end at a declaration boundary.");
+  endDeclaration(style.length);
+  return {slot: result, before};
+}
+
+function structured_key(style: Exclude<InlineStyle, string | undefined>, name: string): string | undefined {
+  const matches = Object.keys(style).filter(key => key.startsWith("--") && css_property_identity(key) === name);
+  if (matches.length > 1) throw new TypeError("Competing inline custom property " + name + ".");
+  return matches[0];
+}
+
+export function assert_unclaimed_custom_property(style: InlineStyle, name: string): void {
+  if (typeof style === "string" ? inline_property(style, name).slot !== undefined
+    : style !== undefined && structured_key(style, name) !== undefined) {
+    throw new TypeError("Competing inline custom property " + name + ".");
+  }
+}
+
+export function inline_custom_property(style: InlineStyle, name: string): string | undefined {
+  if (style === undefined) return undefined;
+  if (typeof style === "string") {
+    const {slot} = inline_property(style, name);
+    return slot === undefined ? undefined : style.slice(slot.colon + 1, slot.end);
+  }
+  const key = structured_key(style, name);
+  const value = key === undefined ? undefined : style[key];
+  return typeof value === "string" ? value : render_css_declaration_value(value) ?? undefined;
+}
+
+export function with_inline_custom_property(style: InlineStyle, name: string, value: string | undefined): InlineStyle {
+  if (value !== undefined) assert_css_declaration_syntax(name, value);
+  if (typeof style === "string") {
+    const {slot, before} = inline_property(style, name);
+    if (slot === undefined) {
+      if (value === undefined) return style;
+      // Insertion order must agree after an absent property returns.
+      const declaration = name + ":" + value;
+      return before === undefined ? style + (style ? ";" : "") + declaration
+        : style.slice(0, before) + declaration + ";" + style.slice(before);
+    }
+    if (value !== undefined) return style.slice(0, slot.colon + 1) + value + style.slice(slot.end);
+    if (slot.end < style.length) return style.slice(0, slot.start) + style.slice(slot.end + 1);
+    return style.slice(0, Math.max(0, slot.start - 1));
+  }
+  if (value === undefined && style === undefined) return undefined;
+  const next = { ...style };
+  const key = structured_key(next, name);
+  if (key !== undefined) delete next[key];
+  if (value !== undefined) next[name] = value;
+  return Object.keys(next).length ? next : undefined;
+}
+
+/** Reuse the ordinary style graph operation with a single owned declaration
+ * changed in the candidate's current style. */
+export function custom_property_operation(path: LiveMapDocumentPath, style: InlineStyle,
+  name: string, value: string | undefined): LiveMapGraphOp | undefined {
+  if (inline_custom_property(style, name) === value) return undefined;
+  const next = with_inline_custom_property(style, name, value);
+  const target = {kind: "path" as const, path};
+  return next === undefined ? {domain: "graph", op: "remove-attr", target, name: "style"}
+    : {domain: "graph", op: "set-attr", target, name: "style", value: next};
+}
+
+export function custom_property_at(node: HsonNode, name: string): string | undefined {
+  return inline_custom_property(node.$_attrs?.style, name);
+}

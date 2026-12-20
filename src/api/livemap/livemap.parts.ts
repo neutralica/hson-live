@@ -1,5 +1,5 @@
 import { STR_TAG } from "../../core/constants.js";
-import { part_bare_operand, part_literal_sigils } from "../../internal/part-scalar-source.js";
+import { part_bare_operand, part_css_associations, part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { is_part_data_qualifier, is_part_receiving_attribute, part_argument_name, part_scoped_text_references } from "../../internal/part-placeholder.js";
 import type { QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
@@ -231,6 +231,7 @@ export function assert_shareable_authored_part_source(source: unknown): void {
       }
       check(value, part_literal_sigils(node.$_attrs, name));
     }
+    for (const {value, literalSigils} of part_css_associations(node)?.values() ?? []) check(value, literalSigils);
     if (node.$_tag === STR_TAG) check(node.$_content[0], part_literal_sigils(node, ""));
     else for (const child of node.$_content) if (is_Node(child)) pending.push(child);
   }

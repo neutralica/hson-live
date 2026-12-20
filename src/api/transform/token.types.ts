@@ -29,6 +29,8 @@ export type AuthoredQuadDeclaration = Readonly<{ value: string; start: Position;
  *******/
 export type RawAttr = {
   inlineEvent?: string;
+  shorthand?: true;
+  partCss?: true;
   name: string;
   value?: { text: string; quoted: boolean; direct?: boolean; rawInterpolated?: true; literalSigils?: ReadonlySet<number>; styleObject?: true };
   start: Position;

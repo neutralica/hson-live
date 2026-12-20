@@ -11,7 +11,7 @@ export function serialize_style(style: object): string {
     if (value === undefined) throw new TypeError("Invalid inline declaration value.");
     if (typeof leaf === "string") assert_css_declaration_syntax(property, leaf);
     else if (is_typed_css_value(leaf) && typeof leaf.value === "string") assert_css_declaration_syntax(property, leaf.value);
-    if (!value) continue;
+    if (value === null || value === "" && !property.startsWith("--")) continue;
     assert_css_declaration_syntax(property, value);
     declarations.push({ key, property, value });
   }

@@ -1,3 +1,5 @@
+import { is_css_custom_property } from "../../../core/css-custom-property.js";
+import { custom_property_at } from "../../../internal/css/inline-custom-property.js";
 import { emitBrowserQueryData, legacyBrowserQuerySignature, visitBrowserQuerySources } from "../../../internal/browser-query-plan.js";
 import { browserExecutableGraph } from "./browser-executable-graph.js";
 import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
@@ -302,6 +304,7 @@ export function browserQueryResults(initialPlan, handlers, owner) {
               // The cut already carries the exact fallback at this destination.
               const node = resolve_document_path(root, "document", path);
               const baseline = output.attribute === undefined ? node?.$_content[0]
+                : is_css_custom_property(output.attribute) ? custom_property_at(node, output.attribute)
                 : Object.hasOwn(node.$_attrs ?? {}, output.attribute) ? node.$_attrs[output.attribute] : undefined;
               const [start, end] = fallback;
               if (typeof baseline !== "string" || end > baseline.length) throw new Error("Unavailable Part presentation fallback.");

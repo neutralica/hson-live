@@ -1,3 +1,4 @@
+import { is_css_custom_property } from "../core/css-custom-property.js";
 import { qualifyBrowserPartExecutions, type BrowserPartExecution } from "./browser-part-execution.js";
 import type { ClosedEventSpec } from "../api/livemap/closed/events-core.js";
 import type { DocumentScopedQuadRecord } from "../api/livemap/livemap.document.scoped-quad-codec.js";
@@ -16,7 +17,7 @@ export type VisitorEventTemplate = Readonly<{
 }>;
 type VisitorScalarSelection = readonly ["item", DataPath] | readonly ["source", BrowserGraphOperand]
   | readonly ["query", ResidualReference] | readonly ["literal", string];
-export type VisitorScalar = Readonly<{target: GraphPath; attribute?: string; fragments: readonly (
+export type VisitorScalar = Readonly<{target: GraphPath; attribute?: string; scalar?: true; optional?: true; fragments: readonly (
   string | Readonly<{choose: readonly VisitorScalarSelection[]; qualifier?: "str" | "num" | "bool"}>
 )[]}>;
 export type VisitorBranch = Readonly<{
@@ -48,7 +49,7 @@ const exact = (value: unknown, keys: readonly string[]) => value !== null && typ
 
 /** Restrict visitor writes to inert presentation attributes. */
 export function visitorScalarAttribute(name: string): boolean {
-  return /^(?:title|class|alt|placeholder|role|aria-[a-z][a-z0-9-]*|data-(?!hson(?:-|$))[a-z][a-z0-9-]*)$/u.test(name);
+  return is_css_custom_property(name) || /^(?:title|class|alt|placeholder|role|aria-[a-z][a-z0-9-]*|data-(?!hson(?:-|$))[a-z][a-z0-9-]*)$/u.test(name);
 }
 
 export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
@@ -94,10 +95,17 @@ export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
               && values.every(value => value === null || typeof value === "string"));
           }
         }
+        const destinations = new Set<string>();
         for (const use of branch.scalars) {
-          check(exact(use, ["target", "fragments", ...(use?.attribute === undefined ? [] : ["attribute"])])
+          const slot = JSON.stringify([use.target, use.attribute]);
+          const property = typeof use.attribute === "string" && is_css_custom_property(use.attribute);
+          check(exact(use, ["target", "fragments", ...(use.attribute === undefined ? [] : ["attribute"]),
+            ...(use.scalar === undefined ? [] : ["scalar"]), ...(use.optional === undefined ? [] : ["optional"])])
             && path(use.target) && (use.attribute === undefined || typeof use.attribute === "string" && visitorScalarAttribute(use.attribute))
-            && list(use.fragments, 256) && use.fragments.length > 0);
+            && list(use.fragments, 256) && use.fragments.length > 0 && !destinations.has(slot)
+            && (use.scalar === undefined || property && use.scalar === true && use.fragments.length === 1)
+            && (use.optional === undefined || property && use.optional === true));
+          destinations.add(slot);
           for (const fragment of use.fragments) {
             if (typeof fragment === "string") continue;
             check(exact(fragment, ["choose", ...(fragment?.qualifier === undefined ? [] : ["qualifier"])])

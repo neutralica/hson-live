@@ -1,5 +1,7 @@
 // split-attrs-meta.ts
 
+import { is_css_custom_property } from "../../../../core/css-custom-property.js";
+import { with_inline_custom_property } from "../../../../internal/css/inline-custom-property.js";
 import { HsonAttrs, HsonMeta } from "../../../../core/types.js";
 import { define_materialized_property, materialize_projected_value } from "../../../../core/projected-value-materialization.js";
 import type { RawAttr } from "../../token.types.js";
@@ -26,6 +28,21 @@ import { PART_DECLARATION, part_declaration_issue } from "../../../../internal/p
 function decode_hson_value(text: string, quoted: boolean | undefined): string {
   // single, explicit decision point
   return quoted ? unescape_hson_string(text) : text.trim();
+}
+
+export function decode_header_value(value: NonNullable<RawAttr["value"]>): string {
+  return value.direct && !value.rawInterpolated ? value.text : decode_hson_value(value.text, value.quoted);
+}
+
+export function decode_inline_style(value: RawAttr["value"]): NonNullable<HsonAttrs["style"]> {
+  if (value?.styleObject) {
+    const style = canonical_inline_style(materialize_projected_value(parse_canonical_hson_data(value.text)));
+    if (style === undefined) throw new TypeError("Expected a HSON object of inline style declarations.");
+    return style;
+  }
+  if (value === undefined) return {};
+  if (!value.quoted) throw new TypeError("Inline CSS text requires a quoted HSON string.");
+  return decode_header_value(value);
 }
 
 /*******
@@ -69,16 +86,13 @@ export function split_attrs_meta(raw: RawAttr[]): { attrs: HsonAttrs; meta: Hson
       throw new TypeError(part_declaration_issue(undefined, true));
     }
 
+    if (is_css_custom_property(k)) continue;
     if (k === "style") {
-      const value = ra.value;
-      if (value?.styleObject) {
-        const style = canonical_inline_style(materialize_projected_value(parse_canonical_hson_data(value.text)));
-        if (style === undefined) throw new TypeError("Expected a HSON object of inline style declarations.");
-        attrs.style = style;
-      } else {
-        if (value !== undefined && !value.quoted) throw new TypeError("Inline CSS text requires a quoted HSON string.");
-        attrs.style = value === undefined ? {} : value.direct ? value.text : decode_hson_value(value.text, value.quoted);
-      }
+      attrs.style = decode_inline_style(ra.value);
+      continue;
+    }
+    if (ra.shorthand && k === "class") {
+      attrs.class = typeof attrs.class === "string" ? attrs.class + " " + ra.value!.text : ra.value!.text;
       continue;
     }
 
@@ -89,11 +103,18 @@ export function split_attrs_meta(raw: RawAttr[]): { attrs: HsonAttrs; meta: Hson
     }
 
     // decode quoted Hson once
-    const val: string = ra.value.direct && !ra.value.rawInterpolated ? ra.value.text : decode_hson_value(ra.value.text, ra.value.quoted);
+    const val: string = decode_header_value(ra.value);
 
     define_materialized_property(attrs, k, val);
   }
 
+  const properties = raw.filter(({name}) => is_css_custom_property(name));
+  if (properties.length && typeof attrs.style === "object" && Object.keys(attrs.style).length === 0) attrs.style = "";
+  for (const { name, value, partCss } of properties) {
+    if (!partCss) {
+      attrs.style = with_inline_custom_property(attrs.style, name, decode_header_value(value!))!;
+    }
+  }
 
   return { attrs, meta };
 }

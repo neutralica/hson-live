@@ -1,3 +1,4 @@
+import { is_css_custom_property } from "../core/css-custom-property.js";
 import { is_ordered_projected_object } from "../core/ordered-projected-value.js";
 import type { Primitive } from "../core/types.js";
 import type { MaintainedChoice } from "./maintained-choice.js";
@@ -53,7 +54,9 @@ export function part_scalar_text(value: Primitive): string {
 
 /** A whole bare operand supplies attribute intent. Quoted operands supply text. */
 export function maintained_attribute_text(name: string, value: Primitive | undefined): string | undefined {
-  if (value === undefined || value === null || value === false) return undefined;
+  if (value === undefined || value === null) return undefined;
+  if (is_css_custom_property(name)) return part_scalar_text(value);
+  if (value === false) return undefined;
   return value === true ? name : part_scalar_text(value);
 }
 

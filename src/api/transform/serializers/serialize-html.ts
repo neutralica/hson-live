@@ -248,7 +248,7 @@ function serialize_xml_node(node: HsonNode | Primitive | undefined, member = fal
   const childSvg = svg && tag.toLowerCase() !== "foreignobject";
   for (const k of Object.keys(attrs).sort()) {
     const value = attrs[k];
-    if (!svg && k === k.toLowerCase() && k !== "style" && value === k) {
+    if (!svg && k === k.toLowerCase() && k !== "style" && k !== "id" && k !== "class" && value === k) {
       openAttrs += ` ${k}`;
       continue;
     }

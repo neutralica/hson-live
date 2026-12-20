@@ -1,3 +1,5 @@
+import { is_css_custom_property } from "../../core/css-custom-property.js";
+import { assert_unclaimed_custom_property, custom_property_at, custom_property_operation, inline_custom_property, with_inline_custom_property } from "../../internal/css/inline-custom-property.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { emit_ordered_json } from "../../core/exact-data-codec.js";
 import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
@@ -210,7 +212,7 @@ export function attach_maintained_document_text(recipes: readonly DocumentTextRe
     if (owner === undefined) throw new Error("Maintained text requires an admitted Part occurrence.");
     if (recipe.attribute !== undefined) {
       const {node, namespace} = maintained_attribute_subject(root, recipe.path);
-      const name = browser_attribute_name(recipe.attribute, namespace);
+      const name = is_css_custom_property(recipe.attribute) ? recipe.attribute : browser_attribute_name(recipe.attribute, namespace);
       const slots = attributeSlots.get(node) ?? new Set<string>();
       if (slots.has(name) || has_attribute_alias(node.$_attrs, recipe.attribute, name, namespace)) {
         throw new Error("Maintained Part attributes require distinct native destinations.");
@@ -253,6 +255,20 @@ export function track_maintained_document_text(recipes: readonly MaintainedDocum
           || operation.target.kind !== "path" || !document_path_equal(recipe.path, operation.target.path)) continue;
         const {node, namespace} = maintained_attribute_subject(root, recipe.path);
         const attribute = recipe.attribute;
+        if (is_css_custom_property(attribute)) {
+          const replace = operation.op === "replace-attrs";
+          if (!replace && browser_attribute_name(operation.name, namespace) !== "style") continue;
+          const attrs = replace ? operation.attrs : operation.op === "set-attr" ? {[operation.name]: operation.value} : {};
+          const {style} = attrs;
+          const previous = custom_property_at(node, attribute);
+          if (has_attribute_alias(attrs, "style", "style", namespace)
+            || style === null || typeof style === "boolean" || typeof style === "number"
+            || inline_custom_property(style, attribute) !== previous) {
+            throw new Error("An independent write cannot replace a maintained CSS custom property.");
+          }
+          if (previous === undefined) assert_unclaimed_custom_property(style, attribute);
+          continue;
+        }
         const name = browser_attribute_name(attribute, namespace);
         if (operation.op === "replace-attrs"
           ? own_attribute_value(operation.attrs, attribute) !== own_attribute_value(node.$_attrs, attribute)
@@ -291,6 +307,11 @@ export function prepare_maintained_text_operation(recipe: MaintainedDocumentText
   const {attribute, path} = recipe;
   if (value === document_scalar_value(root, path, attribute)) return undefined;
   if (attribute !== undefined) {
+    if (is_css_custom_property(attribute)) {
+      const node = resolve_document_path(root, "document", path);
+      if (!is_ordinary_element_node(node)) throw new Error("Maintained custom property lost its admitted element.");
+      return custom_property_operation(path, node.$_attrs?.style, attribute, value);
+    }
     const target = {kind: "path" as const, path};
     return value === undefined ? {domain: "graph", op: "remove-attr", target, name: attribute}
       : {domain: "graph", op: "set-attr", target, name: attribute, value};
@@ -326,7 +347,7 @@ function document_scalar_value(root: HsonNode, path: LiveMapDocumentPath, attrib
   const node = resolve_document_path(root, "document", path);
   if (attribute !== undefined) {
     if (!is_ordinary_element_node(node)) throw new Error("Maintained attribute lost its admitted element.");
-    const value = own_attribute_value(node.$_attrs, attribute);
+    const value = is_css_custom_property(attribute) ? custom_property_at(node, attribute) : own_attribute_value(node.$_attrs, attribute);
     if (value !== undefined && typeof value !== "string") throw new Error("Maintained attribute requires canonical text.");
     return value;
   }
@@ -350,9 +371,14 @@ export function region_text_baseline(root: HsonNode, path: LiveMapDocumentPath,
         const name = recipe.attribute;
         if (name !== undefined) {
           if (!is_ordinary_element_node(node)) throw new Error("Maintained attribute lost its admitted element.");
-          if (own_attribute_value(node.$_attrs, name) === value) return node;
+          const customProperty = is_css_custom_property(name);
+          if ((customProperty ? custom_property_at(node, name) : own_attribute_value(node.$_attrs, name)) === value) return node;
           const attrs = {...node.$_attrs};
-          if (value === undefined) delete attrs[name];
+          if (customProperty) {
+            const style = with_inline_custom_property(attrs.style, name, value);
+            if (style === undefined) delete attrs.style;
+            else attrs.style = style;
+          } else if (value === undefined) delete attrs[name];
           else Object.defineProperty(attrs, name, {value, configurable: true, enumerable: true, writable: true});
           const next = {...node};
           if (Object.keys(attrs).length) next.$_attrs = attrs;
