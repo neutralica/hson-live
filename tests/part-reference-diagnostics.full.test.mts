@@ -110,9 +110,9 @@ check("typed Part scalar facts distinguish literals from references and report e
   const ordinary = inspect(application('<main/>', collection('<p hson:part hx:label=%{label} hx:num=%{label} "ok"/>')));
   assert.deepEqual(ordinary.diagnostics, []);
   assert.deepEqual([...ordinary.facts.documents.find(document => document.signature)?.signature?.parameters ?? []], [['label', 'scalar']]);
-  const malformed = inspect(application('<main/>', collection('<p hson:part num:n=5 "ok"/>')));
+  const malformed = inspect(application('<main/>', collection('<p hson:part num:n="5" "ok"/>')));
   assert.ok(malformed.diagnostics.some((diagnostic, i) => /requires one whole incoming/.test(diagnostic.message) && malformed.slices[i] === '"5"'));
-  const body = '<p hson:part str:s=%{text} <hson-part at=leaf :value:num="^{s}"/>/>';
+  const body = '<p hson:part str:s=%{text} <hson-part at=leaf :value:num=^{s}/>/>';
   const mismatch = inspect(application('<main/>', collection(body)));
   const i = mismatch.diagnostics.findIndex(diagnostic => /local s is declared str/.test(diagnostic.message));
   assert.ok(i >= 0);
@@ -578,7 +578,7 @@ check('quoted interpolation retains provable lexical errors and exact offending-
   assert.deepEqual(sibling.slices, ['"^{item}"']);
   const forwarded = inspect(application('<main/>', definition(prefix + '<hson-part for::items="^{items}" at="leaf" :arg:doc=^{items}/>/>')));
   assert.deepEqual(forwarded.codes, ['HSON_PART_REFERENCE_INVALID']);
-  assert.equal(forwarded.diagnostics[0]!.start, forwarded.text.indexOf(':arg:doc="^{items}"') + ':arg:doc='.length);
+  assert.equal(forwarded.diagnostics[0]!.start, forwarded.text.indexOf(':arg:doc=^{items}') + ':arg:doc='.length);
   const fragmented = inspect(application('<main/>', definition(prefix + '<li for:item="^{items}" title="^{unk${dynamic}nown}" "${dynamic}"/>/>')));
   assert.deepEqual(fragmented.codes, [], 'a dynamic value cannot manufacture a provable reference');
   const opaque = inspect(application('<main/>', definition('<ul hson:part ${dynamic} <li for:item="^{items}" "^{unknown}"/>/>')));

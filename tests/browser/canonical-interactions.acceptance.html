@@ -659,7 +659,7 @@
         const subscriptions = cases.map(({ name, source }) => {
           standalone.actions.define(name, (context, args) => { local.push({ name, context, args }); return args; });
           composed.actions.define(name, (context, args) => { canonical.push({ name, context, args }); });
-          return localSubject.listen.event(source('"-0"'));
+          return localSubject.listen.event(source('-0'));
         });
         let rejected;
         try { localSubject.listen.event("<hson:event on:key:down str:argument_pressed=^{keyboard.key} {local:keydown(<'pressed' ^{argument_pressed}>)}>"); }
