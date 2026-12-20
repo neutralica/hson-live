@@ -1,10 +1,10 @@
 import { is_css_custom_property } from "../core/css-custom-property.js";
 import { qualifyBrowserPartExecutions, type BrowserPartExecution } from "./browser-part-execution.js";
-import type { ClosedEventSpec } from "../api/livemap/closed/events-core.js";
+import type { ClosedEventSpec } from "../api/livemap/closed/events-core.types.js";
 import type { DocumentScopedQuadRecord } from "../api/livemap/livemap.document.scoped-quad-codec.js";
 import type { DocumentCssRecord } from "../types/document-css.types.js";
 import type { BrowserGraphOperand, BrowserHostedOutcome } from "./browser-executable-graph.js";
-import type { MaintainedRole, ResidualReference } from "./browser-maintained-program.js";
+import type { MaintainedRole, ResidualReference } from "./browser-maintained-program.types.js";
 import type { ExecutableSignature } from "./executable-signature.js";
 import { is_hson_identifier } from "../core/hson-name.js";
 

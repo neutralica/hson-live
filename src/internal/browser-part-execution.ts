@@ -1,6 +1,6 @@
 import type { ExecutableSignature } from "./executable-signature.js";
 import type { BrowserGraphOperand } from "./browser-executable-graph.js";
-import type { MaintainedRole } from "./browser-maintained-program.js";
+import type { MaintainedRole } from "./browser-maintained-program.types.js";
 import type { DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { is_hson_identifier } from "../core/hson-name.js";

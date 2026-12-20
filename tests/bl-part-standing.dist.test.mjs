@@ -62,7 +62,7 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
     const applicationBytes = await readFile(fixture);
     const {document, plan, asset} = await build_hosted_executable({
       application: specimen.application, path: "/", applicationBytes, composition,
-      bindings: {local: "results", queries: {}, projectedData: {policy: "policy"}, uses: []},
+      bindings: {local: "results", queries: {}, projectedData: {seed: "policy"}, uses: []},
       authoring: {source: '<untouched "visitor Data">', typescript: ts, project, entry: project.getSourceFile(entry)},
     });
     assert.equal(plan.includes("private first"), false);
@@ -107,7 +107,7 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
 
     async function mutation(path, body) {
       const response = await fetch(url + path, {method: "POST", body: JSON.stringify(body)});
-      assert.equal(response.status, 200);
+      assert.equal(response.status, 200, response.ok ? undefined : await response.text());
       return (await response.json()).rev;
     }
     const sessions = async () => (await fetch(url + "/sessions")).json();

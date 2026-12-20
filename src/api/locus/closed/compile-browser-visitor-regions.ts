@@ -16,7 +16,7 @@ import { scoped_disposable_subject_label } from "../../livemap/livemap.document.
 import { is_ordinary_element_node, is_Node } from "../../../core/node-guards.js";
 import { whole_maintained_choice, type MaintainedChoice } from "../../../internal/maintained-choice.js";
 import type { BrowserGraphOperand } from "../../../internal/browser-executable-graph.js";
-import type { MaintainedRole, ResidualReference } from "../../../internal/browser-maintained-program.js";
+import type { MaintainedRole, ResidualReference } from "../../../internal/browser-maintained-program.types.js";
 import type { ExecutableSignature } from "../../../internal/executable-signature.js";
 import type { BrowserNestedVisitorRegion, BrowserVisitorRegion, VisitorBranch } from "../../../internal/browser-visitor-regions.js";
 

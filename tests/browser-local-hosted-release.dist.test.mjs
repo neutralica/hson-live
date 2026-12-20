@@ -804,6 +804,57 @@ await test("maintained Data and optional Part consequences share the economical 
   }
 });
 
+await test("BL04 return lane preserves the executor's positional and named argument contracts", {timeout: 10_000}, async () => {
+  const { Hson } = await import("../dist/index.js");
+  const { make_local_actions } = await import("../dist/internal/local-actions.js");
+  const { browserExecutableResult } = await import("../dist/api/continuation/closed/browser-executable-result.js");
+  const executor = make_local_actions(source => source.context);
+  const calls = [];
+  executor.registry.define("UNTYPED", (_context, args) => { calls.push(args.materialize()); return 1; }, {args: {required: true}});
+  executor.registry.define("TYPED", (_context, args) => { calls.push(args.materialize()); return 1; }, {
+    signature: {parameters: [{name: "value", type: "num"}, {name: "note", type: "str", optional: true}],
+      result: "num", successive: false},
+  });
+  async function invoke(name, args, positional) {
+    const errors = [];
+    const outcomes = [];
+    const metrics = {};
+    const authorityRecord = {};
+    const settled = Promise.withResolvers();
+    const lane = browserExecutableResult({name, mode: "return"}, {
+      resolve: executor.resolve(name), ready: () => true, current: () => authorityRecord,
+      verify() {}, prepare() {}, install() { assert.fail("an unchanged result has no install"); },
+      report(error) { errors.push(error.message); },
+      record(_name, outcome) {
+        outcomes.push(outcome.execution);
+        if (outcome.execution !== "refused") settled.resolve();
+      },
+      metrics,
+    });
+    lane.observe(undefined, undefined, authorityRecord);
+    const data = args === undefined ? undefined : Hson.data.from(args);
+    lane.start(data, {}, positional);
+    lane.start(data, authorityRecord, positional);
+    lane.start(data, authorityRecord, positional);
+    await settled.promise;
+    return {errors, outcomes, publications: metrics.resultPublications};
+  }
+  const accepted = {errors: [], outcomes: ["refused", "refused", "succeeded"], publications: 1};
+  assert.deepEqual(await invoke("UNTYPED", [[{value: -0}]], true), accepted);
+  assert.deepEqual(await invoke("UNTYPED", {value: -0}, false), accepted);
+  assert.deepEqual(await invoke("TYPED", [[-0], []], true), accepted);
+  assert.deepEqual(await invoke("TYPED", {value: -0, note: "named"}, false), accepted);
+  assert.deepEqual(calls, [{value: -0}, {value: -0}, {value: -0}, {value: -0, note: "named"}]);
+  assert.deepEqual(await invoke("TYPED", [[], []], true), {
+    errors: ["Missing Action argument value."], outcomes: ["refused", "refused", "failed"], publications: 0,
+  });
+  assert.deepEqual(await invoke("UNTYPED", [[{value: -0}]], false), {
+    errors: ["Local action arguments must be a Data object with named fields."],
+    outcomes: ["refused", "refused", "failed"], publications: 0,
+  });
+  assert.equal(calls.length, 4);
+});
+
 await test("BL04 executable returns, maintained attempts and producers use economical hosted delivery", {timeout: 90000}, async t => {
   const {compileBrowserMaintained} = await import("../dist/api/locus/closed/compile-browser-maintained.js");
   const {document_authoring} = await import("../dist/api/livemap/livemap.document.authoring.js");

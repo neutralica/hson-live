@@ -81,7 +81,7 @@ export function browserExecutableResult(spec, {resolve, ready, current, prepare,
     schedule();
   }
 
-  function start(args, binding = anchor) {
+  function start(args, binding = anchor, positional = false) {
     if (anchor === undefined || binding !== anchor || !ready() || busy || running) {
       if (!standing) record(spec.name, {execution: "refused", proposal: "none", native: "none"});
       return;
@@ -137,18 +137,18 @@ export function browserExecutableResult(spec, {resolve, ready, current, prepare,
       }
       finishLane();
     };
-    invoke(resolve, spec, args, abort.signal, slot, metrics);
+    invoke(resolve, spec, args, positional, abort.signal, slot, metrics);
   }
 
   return {observe, start, reset, schedule, get busy() { return busy; }};
 }
 
 // The executor's Promise and any escaped handler context retain only the slot.
-function invoke(resolve, spec, args, signal, slot, metrics) {
+function invoke(resolve, spec, args, positional, signal, slot, metrics) {
   const started = now();
   let pending = false;
   const context = publicationContext(signal, slot, spec.mode === "producer");
-  const result = resolve.invoke(args, {context, onPending() { pending = true; }, onFailure: invocationDiagnostic(slot)});
+  const result = resolve.invoke(args, {context, positional, onPending() { pending = true; }, onFailure: invocationDiagnostic(slot)});
   if (!pending) slot.publish = undefined;
   metrics.localInvocationMs += now() - started;
   settleInvocation(result, slot);

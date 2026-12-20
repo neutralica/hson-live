@@ -5,7 +5,8 @@ import { authored_document_events } from "../../../internal/authored-event-occur
 import { internal_livemap_aggregate_authority } from "../../livemap/livemap.internal.js";
 import { locus_map_internal } from "../../../internal/governor-maps.js";
 import { composed_interaction_value } from "../../interactions/interactions.descriptor.js";
-import { fromEventCarrier, eventFingerprint, type ClosedEventSpec } from "../../livemap/closed/events-core.js";
+import { fromEventCarrier, eventFingerprint } from "../../livemap/closed/events-core.js";
+import type { ClosedEventSpec } from "../../livemap/closed/events-core.types.js";
 import type { DocumentCompositionInteraction } from "../../livemap/livemap.document.composition.js";
 import { compileBrowserVisitorRegions, type AuthoredVisitorRegion } from "./compile-browser-visitor-regions.js";
 import { read_event_outcomes, type EventOutcomePlan } from "../../../internal/event-outcome-plan.js";

@@ -7,7 +7,8 @@ import { assert_valid_hson_data_name, is_hson_identifier } from "../core/hson-na
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
 import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
-import { invalidBrowserQueryValue, type BrowserMaintainedProgram, type MaintainedRole, type ResidualReference } from "./browser-maintained-program.js";
+import { invalidBrowserQueryValue } from "./browser-maintained-program.js";
+import type { BrowserMaintainedProgram, MaintainedRole, ResidualReference } from "./browser-maintained-program.types.js";
 import { is_executable_data, type ExecutableDataType, type ExecutableSignature } from "./executable-signature.js";
 
 export type BrowserGraphEdit = Readonly<{ name: string; binding: string; source: number; field: string }>;

@@ -2,7 +2,7 @@ import { ELEM_TAG, STR_TAG } from "../../../core/constants.js";
 import { is_Node } from "../../../core/node-guards.js";
 import type { HsonNode } from "../../../core/types.js";
 import { packTerm, unpackTerm } from "./document-term.js";
-import type { MaintainedRole } from "../../../internal/browser-maintained-program.js";
+import type { MaintainedRole } from "../../../internal/browser-maintained-program.types.js";
 
 const limits = {maxDepth: 64, maxNodes: 1024};
 const tags = new Set(["article", "aside", "div", "em", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ol",

@@ -449,8 +449,9 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         }
         const resolved = executor.resolve(spec.key);
         if (!state || !resolved) return;
+        const positional = Array.isArray(authorityRecord.operand) && authorityRecord.operand.some(row => row[0] === "@apply");
         if (plan.assignment?.name === spec.key) {
-          if (plan.assignment.mode === "return") result.start(args, authorityRecord);
+          if (plan.assignment.mode === "return") result.start(args, authorityRecord, positional);
           return;
         }
         revoke("superseded");
@@ -561,7 +562,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
         try {
           let pending = false;
           const result = resolved.invoke(args, { context: context(slot, binding), onFailure: invocationDiagnostic(slot),
-            positional: Array.isArray(authorityRecord.operand) && authorityRecord.operand.some(row => row[0] === "@apply"),
+            positional,
             onPending() { pending = true; } });
           if (!pending) slot.active = undefined;
           settleInvocation(result, slot);

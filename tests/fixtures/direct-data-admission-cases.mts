@@ -46,7 +46,8 @@ export function direct_data_part_cases(): void {
     const connector = parse_authored_document_library(source).root.$_content[0];
     assert.ok(typeof connector === "object" && connector !== null);
     assert.deepEqual(Object.keys(connector.$_attrs!).sort(), [":incoming:data", "at", "lib"]);
-    assert.equal(connector.$_attrs![":incoming:data"], (Reflect.apply(Hson.data.from, Hson.data, [values[index]])).toHson());
+    const expected = Reflect.apply(Hson.data.from, Hson.data, [values[index]]).toHson();
+    assert.equal(connector.$_attrs![":incoming:data"], "{" + expected + "}");
     assert.equal(source, parts.value.write({ incoming: Reflect.apply(Hson.data.from, Hson.data, [values[index]]) }));
   }
   assert.notEqual(parts.value.write({ incoming: "42" }), parts.value.write({ incoming: 42 }));

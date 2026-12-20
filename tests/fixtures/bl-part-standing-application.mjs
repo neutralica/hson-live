@@ -2,14 +2,14 @@ import { readFile } from "node:fs/promises";
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
 
 export const row = Hson.part`<article hson:part str:label=%{label}
-  str:result=?{local:FORMAT(^{label} ?{policy «prefix» OR ?{policy «backup»}}) OR "waiting"}
+  str:result=?{local:FORMAT(^{label} ?{seed «policy.prefix» OR ?{seed «policy.backup»}}) OR "waiting"}
   str:derived=?{local:FINISH(^{result}) OR "pending"}
   <hson-part at=ui/output :value:str=^{result}/>
   <span "^{derived}"/>
   <small "Status: ^{derived}! Again ^{derived}."/>
 />`;
 export const output = Hson.part`<output hson:part str:value=%{value} "^{value}"/>`;
-export const policy = Hson.part`<output hson:part id="policy" hidden "?{seed «policy»}"/>`;
+export const policy = Hson.part`<output hson:part id="policy" hidden "?{seed «serialized»}"/>`;
 export const page = Hson.document`<html <head <title "Standing Parts"/>/>
   <body <main <hson-part @:first at=ui/row :label:str="private first"/>
     <hson-part @:second at=ui/row :label:str="private second"/>
@@ -18,12 +18,12 @@ export const page = Hson.document`<html <head <title "Standing Parts"/>/>
 
 const restore = await readFile(new URL("./saved-cut.json", import.meta.url), "utf8")
   .then(text => JSON.parse(text), cause => { if (cause.code !== "ENOENT") throw cause; });
-export const policySeed = JSON.stringify({prefix: ""}, null, 2);
+export const policySeed = JSON.stringify({policy: {prefix: ""}}, null, 2);
 const approved = new Set(["writer"]);
 export const locus = hsonLiveMap.locus.create({
   page: {document: page, access: "shared"},
   ui: {parts: {row, output, policy}},
-  seed: {json: {policy: policySeed}, access: "private"},
+  seed: {json: {policy: {prefix: ""}, serialized: policySeed}, access: "private"},
 }, {restore, authorizeProjection({requested, connection, localActions}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
     localActions: localActions?.names.includes("FORMAT") === true && approved.has(connection?.principalId)};
@@ -43,7 +43,11 @@ application.POST("/rights", async request => {
 application.POST("/policy", async request => {
   const input = await request.json();
   const policy = typeof input === "object" ? input : {prefix: input};
-  await locus.stage(writer => writer.data.must("seed").at(["policy"]).set(JSON.stringify(policy, null, 2)));
+  await locus.stage(writer => {
+    const seed = writer.data.must("seed");
+    seed.at(["policy"]).replace(policy);
+    seed.at(["serialized"]).set(JSON.stringify({policy}, null, 2));
+  });
   return Response.json({rev: locus.rev});
 });
 application.POST("/move", async () => {

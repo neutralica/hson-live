@@ -9,8 +9,8 @@ import type { DocumentComposition } from "../../livemap/livemap.document.composi
 import { maintained_choice_address, whole_maintained_choice, type MaintainedChoice } from "../../../internal/maintained-choice.js";
 import { query_iterator_slot, type AuthoredQueryOperand } from "../../../internal/authored-queries.js";
 import { is_maintained_definition_name, type AuthoredReference } from "../../../internal/maintained-reference.js";
-import { browserMaintainedProgram, type BrowserMaintainedProgram, type MaintainedRole,
-  type ResidualReference, type ResidualPredicate } from "../../../internal/browser-maintained-program.js";
+import { browserMaintainedProgram } from "../../../internal/browser-maintained-program.js";
+import type { BrowserMaintainedProgram, MaintainedRole, ResidualReference, ResidualPredicate } from "../../../internal/browser-maintained-program.types.js";
 
 type Establishment = Readonly<{
   local: string;
