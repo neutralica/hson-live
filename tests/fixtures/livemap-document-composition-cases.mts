@@ -450,6 +450,27 @@ export function document_composition_cases(check: (name: string, run: () => void
     assert.deepEqual(peer.path(), peerPath);
   });
 
+  check("optional Parts: an initially present maintained input can become absent at an optional declaration", () => {
+    for (const sourceOptional of ['', '?']) for (const initiallyPresent of [false, true]) {
+      const current = { member: { label: 'present' } };
+      const map = hsonLiveMap.create({ source: { json: { current: initiallyPresent ? current : {} } }, parts: { parts: {
+        outer: part(`<section hson:part obj:d=?{source «current»} <hson-part at=leaf :payload:obj=^{d.member${sourceOptional}}/>/>`),
+        leaf: part('<p hson:part obj:d=%{payload?} title=^{d.label} "^{d.label}"/>'),
+      } }, page: { document: '<main <hson-part at=parts/outer/> <i @:peer "stable"/>/>' } });
+      const page = doc(map), peer = page.q('peer')!;
+      const turn = (value: { member?: { label: string } | null }) => map.data.must('source').at(['current']).replace(value);
+      assert.deepEqual(leaves(page.root()), initiallyPresent ? ['present', 'stable'] : ['stable']);
+      turn(current);
+      assert.match(page.render(), /<p title="present">present<\/p>/);
+      atomic(map, () => turn({ member: null }), /does not satisfy obj/);
+      turn({});
+      assert.match(page.render(), /<p><\/p><\/section><i>stable<\/i>/);
+      turn(current);
+      assert.match(page.render(), /<p title="present">present<\/p>/);
+      assert.equal(peer.active, true);
+    }
+  });
+
   check("optional Parts: malformed, unknown and incompatible references cannot disappear", () => {
     const map = hsonLiveMap.create({ page: { document: '<main/>' } });
     const invalid = [

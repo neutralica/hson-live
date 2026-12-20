@@ -846,6 +846,7 @@ export function expand_document_composition(
       };
       const context = `${JSON.stringify(`${configuration?.use?.lib ?? lib}/${configuration?.use?.at ?? member}`)} at ${JSON.stringify([...frame.outputPath, frame.output.length])}`;
       let inferredParameters: ReadonlyMap<string, PartArgumentKind> | undefined;
+      let maintainedProjections: Map<string, MaintainedPartValue> | undefined;
       for (const raw of parameterNames) {
         const value: unknown = Object.getOwnPropertyDescriptor(attrs, raw)?.value;
         const authored = maintained_argument(attrs, raw, value);
@@ -942,9 +943,15 @@ export function expand_document_composition(
               if (binding.value === undefined) {
                 // A supplied projection can be absent when the receiving root is
                 // conditional. The receiver still validates any included root.
+                if (binding.maintained !== undefined && part_projection_requires_fixed_receiver(binding.maintained, readMaintained)) {
+                  throw new TypeError("Occurrence-local information requires a fixed maintained receiver.");
+                }
                 retainOmittedDemand(binding.maintained);
                 parameters.set(argument.name, { kind: argument.kind, value: undefined });
               } else {
+                if (reference.path.length !== 0 && binding.maintained !== undefined) {
+                  (maintainedProjections ??= new Map()).set(argument.name, binding.maintained);
+                }
                 parameters.set(argument.name, asserted_part_binding(argument.kind, binding.value, binding.maintained /* browser-maintained:start */, binding.origin /* browser-maintained:end */));
               }
             } else if (binding.kind === argument.kind) parameters.set(argument.name, binding);
@@ -999,6 +1006,16 @@ export function expand_document_composition(
       if (rootPreset === undefined) validateArguments(definition, authoredArguments ?? parameterNames, `${lib}/${member}`);
       const localRegion: RegionDemand = { changedStructure: false, parent: enclosing };
       const signature = analysis(definition);
+      // An optional receiving declaration can lose a previously present input.
+      // Revisit the send in its enclosing occurrence so the receiving check can
+      // omit it. Fixed packet/result operands keep their existing layout rules.
+      if (maintainedProjections !== undefined && enclosing !== undefined) {
+        for (const [name, read] of maintainedProjections) {
+          if (signature.requiredness.get(name) === "optional" && !part_projection_requires_fixed_receiver(read, readMaintained)) {
+            retainOmittedDemand(read);
+          }
+        }
+      }
       for (const [name, binding] of parameters) {
         if (signature.parameters.get(name) !== "scalar" || binding.kind === "scalar") continue;
         if (binding.kind === "doc" || !parameter_scalar(binding.value)) {
@@ -1353,6 +1370,15 @@ function part_choice_operand(choice: MaintainedChoice, events?: ReadonlyMap<Auth
 
 function bound_part_value(value: OrderedProjectedValue | undefined, read?: MaintainedPartValue): PartOperand | undefined {
   return read === undefined ? value === undefined ? undefined : {kind: "literal", value} : read.bound;
+}
+
+function part_projection_requires_fixed_receiver(operand: MaintainedPartValue, read: ReadMaintainedValue | undefined): boolean {
+  if (operand.partResult !== undefined || operand.events?.size) return true;
+  let fixed = false;
+  if (operand.bound !== undefined) visit_part_operand_sources(operand.bound, (source, site) => {
+    fixed ||= site !== undefined || read?.eventBacked?.(source) === true;
+  });
+  return fixed;
 }
 
 function asserted_part_binding(kind: Exclude<PartArgumentKind, "doc">, value: OrderedProjectedValue | undefined,
