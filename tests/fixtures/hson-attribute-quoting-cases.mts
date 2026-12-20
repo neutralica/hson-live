@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { Hson } from "../../src/hson-authoring.ts";
 import { hsonLiveMap } from "../../src/api/livemap/livemap.public.ts";
 import { hsonTransform } from "../../src/api/transform/transform.facade.ts";
-import { tokenize_hson } from "../../src/api/transform/parsers/tokenize-hson.ts";
+import { tokenize_authored_document_library, tokenize_hson } from "../../src/api/transform/parsers/tokenize-hson.ts";
 import { parse_hson } from "../../src/api/transform/parsers/parse-hson.ts";
 import { read_transform_error_details } from "../../src/core/errors.ts";
 import { parse_hson_with_provenance } from "../../src/internal/hson-source-provenance/parse-hson-with-provenance.ts";
@@ -140,7 +140,7 @@ export function run_attribute_quoting_cases(): number {
     const map = hsonLiveMap.create({ components: { parts: {
       outer: part(`<section hson:part data:rows=${operand('%{items}')} doc:content=${operand('%{body}')} title=${operand('%{title}')}
         <b for:item:index=${operand('^{rows}')} data-index=${operand('^{index}')} "^{item.label}"/>
-        <hson-part at=${operand('leaf')} :title:str=${operand('^{rows.0.label}')} :info:data=${operand('^{rows.0}')}/>
+        <hson-part at=${operand('leaf')} :title:str=${operand('^{rows.0.label}')} :info:data=^{rows.0}/>
         <hson-part ^{content}/>
         <i part:optional title=${operand('%{absent?}')}/>
         <aside lib="unresolvable/a/b" at="anything/a/b"/>/>`),
@@ -152,6 +152,22 @@ export function run_attribute_quoting_cases(): number {
       page: { document: `<hson-part at=${operand('components/leaf')} :bar:str="whole"/>` } });
     assert.equal(qualified.doc.must('page').render(), '<!doctype html><html><head></head><body><p title="whole"></p></body></html>');
     checks += 2;
+  }
+  const prefix = '<main\r\n <p "😀"/> // independent element\r\n <hson-part at=components/leaf ';
+  for (const kind of ["data", "obj", "arr", "doc"]) {
+    const name = `:payload:${kind}`;
+    const operand = '^{rows.0}';
+    const quoted = JSON.stringify(operand);
+    reject(`${prefix}${name}=${quoted}/>/>`, "HSON_PART_ARGUMENT_INVALID", quoted, tokenize_authored_document_library);
+    const source = `${prefix}${name}=${operand}/>/>`;
+    const token = tokenize_authored_document_library(source).find(token => token.kind === "OPEN" && token.tag === "hson-part");
+    if (token?.kind !== "OPEN") throw new Error("Missing Part connector token");
+    const attr = token.rawAttrs.find(attr => attr.name === name);
+    assert.ok(attr);
+    assert.deepEqual(attr.value, { text: operand, quoted: false });
+    assert.equal(attr.start.index, prefix.length);
+    assert.equal(attr.end.index + 1, source.indexOf(operand) + operand.length);
+    checks++;
   }
   const library = 'part-Snow', member = 'name_quoted';
   assert.throws(() => hsonLiveMap.create({ ["part 雪"]: { parts: { [member]: part('<p hson:part/>') } } }));

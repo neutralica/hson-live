@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { Hson, hsonLiveMap } from "../src/index.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 import { encode_exact_hson_value } from "../src/api/livemap/livemap.document.view-state-codec.ts";
+import { acquire_projected_identity } from "./helpers/livemap-identity-internal.mts";
 import type { JsonValue } from "../src/core/types.ts";
 
 
@@ -74,13 +75,21 @@ check("array objects survive a portable registry round trip", () => {
   assert.deepEqual(target.data.must("state").snap(["value"]), [{ a: 1 }, { b: -0 }]);
 });
 
-check("equal exact values do not advance revision or publish", () => {
-  const map = registry({ a: 1 });
+check("equal assignment preserves a Data subject while explicit equal replacement retires it", () => {
+  const map = registry({ a: -0 });
+  const state = map.data.must("state");
+  const subject = acquire_projected_identity(state, ["value"]);
   let publications = 0;
   map.commits.observe(() => { publications += 1; });
-  map.data.must("state").at(["value"]).replace({ a: 1 });
+  state.at(["value"]).set({ a: -0 });
   assert.equal(map.rev, 0);
   assert.equal(publications, 0);
+  assert.equal(subject.active, true);
+  state.at(["value"]).replace({ a: -0 });
+  assert.equal(map.rev, 1);
+  assert.equal(publications, 1);
+  assert.equal(subject.active, false);
+  assert.equal(Object.is(state.snap(["value", "a"]), -0), true);
 });
 
 check("accepted changes publish one named global operation", () => {

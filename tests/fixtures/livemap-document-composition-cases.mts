@@ -399,6 +399,57 @@ export function document_composition_cases(check: (name: string, run: () => void
     assert.equal(owner(map).documentScopes(owner(map).libraries()[1]!)?.occurrences.length, 1);
   });
 
+  check("optional Parts: forwarded Data absence reaches the selected receiving boundary", () => {
+    const definitions = (optionalSender: boolean, optionalReceiver: boolean, optionalInput = false, path = 'd.member') => ({
+      outer: part(`<section hson:part obj:d=%{payload} <strong "sibling"/> <hson-part at=leaf ${optionalSender ? 'part:optional' : ''} :payload:obj=^{${path}}/>/>`),
+      leaf: part(`<p hson:part ${optionalReceiver ? 'part:optional' : ''} obj:d=%{payload${optionalInput ? '?' : ''}} title=^{d.label}/>`),
+    });
+    const invocation = (payload: string) => ({ document: `<hson-part at=parts/outer :payload:obj=${JSON.stringify(payload)}/>` });
+    for (const [sender, receiver, input] of [[true, false, false], [false, true, false], [true, true, false], [false, false, true]] as const) {
+      const map = hsonLiveMap.create({ parts: { parts: definitions(sender, receiver, input) },
+        page: invocation('<>'), present: invocation('<member <label "kept">>') });
+      assert.match(doc(map).render(), input ? /<strong>sibling<\/strong><p><\/p>/ : /<strong>sibling<\/strong><\/section>/);
+      assert.match(doc(map, 'present').render(), /<strong>sibling<\/strong><p title="kept"><\/p>/);
+      assert.equal(owner(map).documentScopes(owner(map).libraries()[1]!)?.occurrences.length, input ? 2 : 1);
+    }
+    const map = hsonLiveMap.create({ stable: { document: '<main @:stable/>' } });
+    atomic(map, () => map.admit({ parts: { parts: definitions(false, false) }, page: invocation('<>') }), /missing.*input/i);
+    atomic(map, () => map.admit({ parts: { parts: definitions(false, true) }, page: invocation('<member null>') }), /does not satisfy obj/);
+    atomic(map, () => map.admit({ parts: { parts: definitions(false, true, false, 'd.member.label') }, page: invocation('<member []>') }), /Invalid Part path/);
+    atomic(map, () => map.admit({ parts: { parts: definitions(false, true, false, 'unknown.member') }, page: invocation('<>') }), /unknown|missing/i);
+  });
+
+  check("optional Parts: maintained receiver-only forwarding publishes and retires atomically", () => {
+    const map = hsonLiveMap.create({ source: { json: { current: {}, sibling: 'stable' } }, parts: { parts: {
+      outer: part('<section hson:part obj:d=?{source «current»} <hson-part at=leaf :payload:obj=^{d.member}/>/>'),
+      leaf: part('<p hson:part part:optional @:leaf obj:d=%{payload} "^{d.label}"/>'),
+      peer: part('<i hson:part "?{source «sibling»}"/>'),
+    } }, page: { document: '<main <hson-part at=parts/outer/> <hson-part @:peer at=parts/peer/>/>' } });
+    const aggregate = owner(map), page = doc(map), id = aggregate.libraries()[2]!;
+    const scene = () => aggregate.documentScopes(id)!.occurrences;
+    const peer = page.q('peer')!;
+    const peerPath = peer.path();
+    const turn = (current: { member?: { label: string } | null }, sibling: string) => map.batch(draft => {
+      draft.data.must('source').at(['sibling']).set(sibling);
+      draft.data.must('source').at(['current']).replace(current);
+    });
+    assert.deepEqual(leaves(page.root()), ['stable']);
+    assert.equal(scene().length, 2);
+    assert.equal(turn({ member: { label: 'present' } }, 'advanced').rev, 1);
+    const first = scene()[1]!.lifetime;
+    assert.deepEqual(leaves(page.root()), ['present', 'advanced']);
+    atomic(map, () => turn({ member: null }, 'unpublished'), /does not satisfy obj/);
+    assert.equal(scene()[1]!.lifetime, first);
+    assert.equal(turn({}, 'retired').rev, 2);
+    assert.equal(scene().length, 2);
+    assert.deepEqual(leaves(page.root()), ['retired']);
+    assert.equal(turn({ member: { label: 'present' } }, 'readmitted').rev, 3);
+    assert.notEqual(scene()[1]!.lifetime, first);
+    assert.deepEqual(leaves(page.root()), ['present', 'readmitted']);
+    assert.equal(peer.active, true);
+    assert.deepEqual(peer.path(), peerPath);
+  });
+
   check("optional Parts: malformed, unknown and incompatible references cannot disappear", () => {
     const map = hsonLiveMap.create({ page: { document: '<main/>' } });
     const invalid = [

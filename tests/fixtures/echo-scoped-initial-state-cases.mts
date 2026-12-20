@@ -43,7 +43,7 @@ async function fixture(flat = false, structural = false) {
     panel: { document: structural ? '<section hson:part doc:control="%{control}" @:root <hson-part @:child ^{control}/>/>': '<section hson:part @:root <hson-part @:child at="leaf"/>/>', stylesheet: '@media screen{:scope{padding:3px}}' },
     secret: { document: '<strong hson:part "PRIVATE_PART_SENTINEL"/>' },
   }), page: { document: flat ? '<main @:page <footer @:footer/>/>' : '<main @:page ' + invocation.replace('<hson-part ', '<hson-part @:left ') + ' ' + invocation + ' <footer @:footer/>/>' },
-  data: { json: { n: 0 } }, zpage: { document: flat ? '<aside/>' : '<aside <hson-part lib="parts" at="leaf"/>/>' },
+  data: { json: { n: -0 } }, zpage: { document: flat ? '<aside/>' : '<aside <hson-part lib="parts" at="leaf"/>/>' },
   hidden: { document: '<p "PRIVATE_LIBRARY_SENTINEL"/>' } }, [], undefined,
   { page: structured_css_fixture(ruleFixture("main", { margin: "7px" }), ...(flat ? [] : [ruleFixture(cssSubject("footer", "portable"), { border: "0" })])) });
   const a = authority(map);
@@ -114,7 +114,7 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
         assert.match(r.map.doc.must("page").css.snapshot(), /margin:7px/); assert.match(r.map.doc.must("page").css.snapshot(), /border:0/);
         assert.equal(r.a.clientProjection()!.revision, snapshot.revision);
         assert.match(JSON.stringify(r.a.systemRoot(r.a.systemState("@hson/canonical-interactions")!)), /shared-footer/);
-        const data = r.map.data.must("data"); if (String(data.mode) === "document") throw Error(); assert.equal(data.snap(["n"]), 0);
+        const data = r.map.data.must("data"); if (String(data.mode) === "document") throw Error(); assert.equal(data.snap(["n"]), -0);
       }
       // Exercise the same recursive read wrapper used by projected Echo over
       // the authenticated, receiver-local handles at this receiving seam.
@@ -134,7 +134,7 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
       }
       const priorGraph = f.a.root(f.pageId);
       const two = await f.stage(w => page(w).content.replace({ kind: "path", path: path([0,0,1,0,0, 0]) }, 0, node('<hson-part lib="parts" at="panel"/>')));
-      assert.deepEqual(f.a.root(f.pageId), priorGraph);
+      assert.deepEqual(encode_hosted_root(f.a.root(f.pageId)), encode_hosted_root(priorGraph));
       for (const [i, cap] of [first, second].entries()) {
         const r = view(cap); receive_test_scoped_successor(cap, two); assert.ok(equal(f.a.scopedDocumentState(f.pageId), r.state()));
         assert.equal(selections[i]!.label.active, false); assert.equal(selections[i]!.child.active, false);

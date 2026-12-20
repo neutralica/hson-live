@@ -939,7 +939,14 @@ export function expand_document_composition(
             /* browser-maintained:end */
             if (binding.value === undefined && (reference.optional || binding.optionalAbsence)) retainOmittedDemand(binding.maintained);
             else if (is_part_data_qualifier(argument.kind) && binding.kind !== "doc") {
-              parameters.set(argument.name, asserted_part_binding(argument.kind, binding.value, binding.maintained /* browser-maintained:start */, binding.origin /* browser-maintained:end */));
+              if (binding.value === undefined) {
+                // A supplied projection can be absent when the receiving root is
+                // conditional. The receiver still validates any included root.
+                retainOmittedDemand(binding.maintained);
+                parameters.set(argument.name, { kind: argument.kind, value: undefined });
+              } else {
+                parameters.set(argument.name, asserted_part_binding(argument.kind, binding.value, binding.maintained /* browser-maintained:start */, binding.origin /* browser-maintained:end */));
+              }
             } else if (binding.kind === argument.kind) parameters.set(argument.name, binding);
             else throw new TypeError("Typed Part forwarding requires the same declared representation.");
           } else if (argument.kind === "doc") {
@@ -1581,6 +1588,8 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       // Supplied values retain ordinary strict property/path validation.
       if (declaration.reference.optional) binding = { kind: declaration.kind, value: undefined, optionalAbsence: true };
       else binding = { kind: declaration.kind, value: undefined, missingInput: declaration.reference.name };
+    } else if (supplied.value === undefined && declaration.reference.optional) {
+      binding = { ...supplied, optionalAbsence: true };
     } else binding = supplied;
     if (binding.kind !== declaration.kind) throw new TypeError(`Part declaration ${JSON.stringify(declaration.name)} requires a ${declaration.kind} input.`);
     rootLocals.set(declaration.name, binding);

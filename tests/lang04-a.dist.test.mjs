@@ -1,4 +1,4 @@
-import { Hson, hsonLiveMap } from "../dist/index.js";
+import { Hson, hsonLiveHost, hsonLiveMap } from "../dist/index.js";
 import { internal_livemap_aggregate_authority as authority } from "../dist/api/livemap/livemap.internal.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -9,6 +9,71 @@ import { start_node_application_host } from "../dist/api/livehost/node/livehost.
 import { create, createRows, createSamples } from "./fixtures/lang04-a-application.mjs";
 
 const entry = fileURLToPath(new URL("./fixtures/lang04-a-application.mjs", import.meta.url));
+
+test("Hosted optional receiving roots admit, retire and readmit a forwarded Data occurrence", {timeout: 60000}, async () => {
+  const locus = hsonLiveMap.locus.create({
+    source: {json: {current: {}, label: "unselected"}},
+    ui: {parts: {
+      outer: {document: '<section hson:part obj:d=?{source «current»} <hson-part at=leaf :payload:obj=^{d.member}/>/>'},
+      leaf: {document: '<p hson:part part:optional @:leaf obj:d=%{payload} "^{d.label}"/>'},
+      peer: {
+        events: {track: Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX}>`},
+        document: '<i hson:part event:track num:x=?{track «x» OR 0} data-x=^{x} "?{source «label»}"/>',
+      },
+    }},
+    page: {access: "shared", document: '<html <head/> <body <main <hson-part at=ui/outer/> <hson-part at=ui/peer/>/>/>/>'},
+  }, {authorizeProjection: ({requested, localActions}) => ({libraries: requested.libraries, systemFeatures: requested.systemFeatures,
+    localActions: localActions !== undefined, eventInformation: true})});
+  const application = hsonLiveHost.create({name: "optional-forwarding", dispose: () => locus.dispose()});
+  application.bind(locus);
+  application.GET("/", locus.doc.must("page"));
+  const options = {host: "127.0.0.1", port: 0, applications: [application]};
+  let host;
+  try {
+    await provision_local_app_browser_actions(options, entry, process.cwd());
+    host = await start_node_application_host(options);
+    await withChrome(async ({command, evaluate, until}) => {
+      await command("Page.navigate", {url: host.httpUrl});
+      const ready = async () => {
+        try {
+          await until(`globalThis.__p14?.phase === "ready" && __p14.realizedRev === ${locus.rev}`, "forwarding revision realized");
+        } catch (cause) {
+          const state = await evaluate('JSON.stringify([location.href, document.body.textContent.slice(0, 300), globalThis.__p14?.phase, globalThis.__p14?.errors])');
+          throw new Error(`Hosted forwarding did not realize revision ${locus.rev}: ${state}`, {cause});
+        }
+      };
+      const read = () => evaluate('[document.querySelector("section p")?.textContent ?? null, document.querySelector("main i").textContent]');
+      const turn = (current, label) => locus.stage(writer => {
+        writer.data.must("source").at(["label"]).set(label);
+        writer.data.must("source").at(["current"]).replace(current);
+      });
+      await ready();
+      await evaluate('globalThis.peer = document.querySelector("main i"); peer.dispatchEvent(new PointerEvent("pointermove", {clientX: 23}))');
+      assert.deepEqual(await read(), [null, "unselected"]);
+      await turn({member: {label: "present"}}, "advanced");
+      await ready();
+      await evaluate('globalThis.first = document.querySelector("section p")');
+      assert.deepEqual(await read(), ["present", "advanced"]);
+      const revision = locus.rev;
+      await assert.rejects(turn({member: null}, "invalid"), /does not satisfy obj/);
+      assert.equal(locus.rev, revision);
+      assert.deepEqual(await read(), ["present", "advanced"]);
+      assert.equal(await evaluate('first === document.querySelector("section p")'), true);
+      await turn({}, "retired");
+      await ready();
+      assert.deepEqual(await read(), [null, "retired"]);
+      assert.equal(await evaluate('first.isConnected'), false);
+      await turn({member: {label: "present"}}, "readmitted");
+      await ready();
+      assert.deepEqual(await read(), ["present", "readmitted"]);
+      assert.equal(await evaluate('first !== document.querySelector("section p") && peer === document.querySelector("main i")'), true);
+      assert.equal(await evaluate('peer.dataset.x'), '23');
+    });
+  } finally {
+    if (host === undefined) await application.dispose();
+    else await host.dispose();
+  }
+});
 
 test("Fixed Part interfaces forward qualified pointer information in ordinary Local App", {timeout: 60000}, async () => {
   const {application, locus} = create();
