@@ -1,5 +1,5 @@
 import type { PartExecutionSite, PartExecutionDeclaration } from "../../livemap/livemap.document.composition.js";
-import { part_execution_evidence } from "../../livemap/livemap.part-execution.js";
+import { part_execution_evidence } from "../../livemap/livemap.part-execution-evidence.js";
 import type { ExecutableSignature } from "../../../internal/executable-signature.js";
 import { qualify_executable_application } from "../../../internal/executable-signature.js";
 import type { BrowserPartExecution, BrowserPartOperand } from "../../../internal/browser-part-execution.js";

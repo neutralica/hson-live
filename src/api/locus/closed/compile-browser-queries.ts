@@ -1,5 +1,5 @@
 import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
-import { part_execution_evidence } from "../../livemap/livemap.part-execution.js";
+import { part_execution_evidence } from "../../livemap/livemap.part-execution-evidence.js";
 import type { PartExecutionDeclaration, PartExecutionSite } from "../../livemap/livemap.document.composition.js";
 import type { BrowserPartOpening } from "../../../internal/browser-part-execution.js";
 import { sha256_sync } from "../../../core/sha256-sync.js";

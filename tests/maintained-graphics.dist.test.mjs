@@ -4,6 +4,11 @@ import { fileURLToPath } from "node:url";
 import { provision_local_app_browser_actions } from "../scripts/local-app-browser-actions.mjs";
 import { withChrome } from "../scripts/pilot/chrome.mjs";
 import { start_node_application_host } from "../dist/api/livehost/node/livehost.node-application-host.js";
+import { locus_map_internal } from "../dist/internal/governor-maps.js";
+import { internal_livemap_aggregate_authority } from "../dist/api/livemap/livemap.internal.js";
+import { projected_value_from_hson_node } from "../dist/core/projected-value-graph.js";
+import { interaction_descriptors_from_root } from "../dist/internal/interaction-partitions.js";
+import { fromEventCarrier } from "../dist/api/livemap/closed/events-core.js";
 import { create } from "./fixtures/maintained-graphics-application.mjs";
 
 const entry = fileURLToPath(new URL("./fixtures/maintained-graphics-application.mjs", import.meta.url));
@@ -236,4 +241,87 @@ test("ordinary scalar destinations share the Document budget and reject oversize
     await evaluate('document.querySelector("#fallback").dispatchEvent(new MouseEvent("click", {detail:3}))');
     await until('document.querySelector("#fallback").textContent === "x".repeat(65537)', "local result replaces the large fallback");
     assert.equal(await evaluate(consistent), true);
+  }));
+
+test("text-only authority updates retain local scalar sources and pending occurrence work", {timeout: 60_000}, () =>
+  withGraphics(async (specimen, host, {command, evaluate, until}) => {
+    await command("Page.navigate", {url: new URL("/continuity", host.httpUrl).href});
+    await until('globalThis.__p14?.phase === "ready"', "continuity receiver ready");
+    const page = specimen.locus.doc.must("continuity");
+    const left = page.q("left").q("target"), right = page.q("right").q("target");
+    const authority = internal_livemap_aggregate_authority(locus_map_internal(specimen.locus));
+    const registrations = () => interaction_descriptors_from_root(
+      projected_value_from_hson_node(authority.systemRoot(authority.interactionSystem())))
+      .map(fromEventCarrier).filter(event => event.subject.library === "continuity").map(event => event.id);
+    const continuing = registrations();
+    assert.equal(continuing.length, 4);
+    await evaluate(`globalThis.panels = [...document.querySelectorAll(".continuity")];
+      globalThis.leaves = panels.map(panel => [...panel.querySelectorAll("span")].map(span => span.firstChild));
+      globalThis.mutations = [];
+      panels.forEach((panel,index) => new MutationObserver(records => mutations.push(...records.map(record =>
+        [index, record.type, leaves[index].indexOf(record.target)])))
+        .observe(panel.parentNode, {subtree:true,childList:true,attributes:true,characterData:true}));
+      panels[0].click(); panels[1].click();`);
+    await until('__p14.settlements.filter(entry => entry.name === "CHECK" && entry.state === "succeeded").length === 2',
+      "both once registrations consumed");
+    const revision = () => until(`__p14.phase === "ready" && __p14.realizedRev === ${specimen.locus.rev}`, "authority revision realized");
+    const values = () => evaluate(`[...document.querySelectorAll(".continuity")].map(panel =>
+      [panel.title,panel.getAttribute("data-absent"),panel.dataset.sample,panel.dataset.answer,panel.querySelector(".local").textContent])`);
+    const metrics = () => evaluate(`["nativeCharacterWrites","nativeAttributeWrites","nativePlacements","nativeAllocations",
+      "listenerAdds","listenerRemoves"].map(name => __p14.metrics[name])`);
+    const textOnly = async shown => {
+      await evaluate("mutations.length = 0");
+      const before = await metrics(), previous = await values();
+      await specimen.update({shown});
+      await revision();
+      assert.equal(await evaluate(`panels.every((panel,index) => panel === document.querySelectorAll(".continuity")[index]
+        && [...panel.querySelectorAll("span")].every((span,slot) => span.firstChild === leaves[index][slot]))`), true);
+      assert.deepEqual(await evaluate('[...document.querySelectorAll(".authority")].map(node => node.textContent)'), [shown,shown]);
+      assert.deepEqual(await evaluate("mutations.sort((a,b) => a[0]-b[0])"), [[0,"characterData",0],[1,"characterData",0]]);
+      assert.deepEqual((await metrics()).map((value,index) => value-before[index]), [2,0,0,0,0,0]);
+      assert.deepEqual(await values(), previous);
+      assert.ok(left.active && right.active);
+      assert.deepEqual(registrations(), continuing);
+    };
+    const sample = (index, value) => evaluate(`(() => {
+      const panel = panels[${index}];
+      return panel.dispatchEvent(new PointerEvent("pointermove", {bubbles:true,
+        clientX:panel.getBoundingClientRect().left+${value}}));
+    })()`);
+    const pending = value => until(`globalThis.graphicsPending?.has(${value})`, "sample launched the executable");
+    const release = value => evaluate(`graphicsPending.get(${value})(); graphicsPending.delete(${value});`);
+    const settled = (index, value) => until(`document.querySelectorAll(".continuity")[${index}].dataset.answer === "answer-${value}"`,
+      "the continuing executable published");
+    await textOnly("Before samples");
+    await sample(0,15);
+    await sample(1,25);
+    await pending(15);
+    await pending(25);
+    await release(25);
+    await settled(1,25);
+    assert.deepEqual(await values(), [
+      ["Public",null,"15","waiting","15/waiting"], ["Public",null,"25","answer-25","25/answer-25"],
+    ]);
+    await textOnly("With pending work");
+    assert.deepEqual(await evaluate("graphicsStarts"), [15,25]);
+    await release(15);
+    await settled(0,15);
+    await textOnly("After settlement");
+    await sample(0,35);
+    await pending(35);
+    await specimen.replaceContinuityLeft();
+    await revision();
+    assert.equal(left.active, false);
+    assert.equal(right.active, true);
+    assert.equal(registrations().filter(id => continuing.includes(id)).length, 2);
+    assert.equal(await evaluate('!panels[0].isConnected && panels[1] === document.querySelectorAll(".continuity")[1]'), true);
+    await release(35);
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    assert.deepEqual(await values(), [
+      ["Public",null,"0","waiting","0/waiting"], ["Public",null,"25","answer-25","25/answer-25"],
+    ]);
+    await evaluate('document.querySelectorAll(".continuity")[1].click(); document.querySelector(".continuity").click();');
+    await until('__p14.settlements.filter(entry => entry.name === "CHECK" && entry.state === "succeeded").length === 3',
+      "replacement once registration dispatched");
+    assert.equal(specimen.checks(), 3);
   }));

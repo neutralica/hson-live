@@ -1,5 +1,5 @@
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
-import { ROUND, DETAIL, SIZED } from "./maintained-graphics-handler.mjs";
+import { ROUND, DETAIL, SIZED, DEFERRED } from "./maintained-graphics-handler.mjs";
 
 const label = Hson.part`<output hson:part num:x=%{x} data-x=^{x} "Nested X: ^{x}"/>`;
 const panel = Hson.part`<section hson:part class="panel"
@@ -49,18 +49,32 @@ const target = Hson.part`<p id="continuing" hson:part data:arg=%{arg} title=^{ar
   "?{settings «shown»}"
 />`;
 
+const dynamic = Hson.part`<main hson:part data:arg=?{settings «fixed»} data:rows=?{settings «rows»}
+  <hson-part @:target at=ui/readout :arg:data=^{arg}/> <i for:item=^{rows}/>
+/>`;
+const readout = Hson.part`<section class="continuity" hson:part data:arg=%{arg}
+  event:sample={<hson:event on:pointer:move :n:num=^{pointer.offsetX}>}
+  event:check={<hson:event on:click once {host:CHECK(<'check' ^{arg}>)}>}
+  num:n=?{sample «n» OR 0}
+  str:answer=?{local:DEFERRED(?{sample «n»}) OR "waiting"}
+  title=^{arg.label} data-absent=^{arg.absent?} data-sample=^{n} data-answer=^{answer}
+  <span class="authority" "?{settings «shown»}"/>
+  <span class="local" "^{n}/^{answer}"/>
+/>`;
+
 export async function create() {
   let checks = 0;
   const locus = hsonLiveMap.locus.create({
     settings: {access: "shared", json: {start: 10, radius: 5, fill: "red", shift: 0, caption: "first", lang: "en",
       link: "#legacy", fixed: {label: "Public"}, rows: [0], shown: "Before"}},
     fallbackValues: {json: {text: "q".repeat(540000)}},
-    ui: {parts: {panel, label, scalar, fixed, target, fallback}},
+    ui: {parts: {panel, label, scalar, fixed, target, fallback, dynamic, readout}},
     page: {access: "shared", document: Hson.document`<html
       <head <style "${css}"/>/>
       <body <main <hson-part @:left at=ui/panel/> <hson-part @:right at=ui/panel/>/>/>
     />`},
     budget: {access: "shared", document: Hson.document`<div <hson-part at=ui/scalar/> <hson-part @:fixed at=ui/fixed/>/>`},
+    continuity: {access: "shared", document: Hson.document`<div <hson-part @:left at=ui/dynamic/> <hson-part @:right at=ui/dynamic/>/>`},
     fallback: {access: "shared", document: Hson.document`<main <hson-part at=ui/fallback/>/>`},
   }, {authorizeProjection: ({requested, localActions}) => ({
     libraries: requested.libraries, systemFeatures: requested.systemFeatures,
@@ -78,6 +92,9 @@ export async function create() {
       SIZED: {target: "local", handler: SIZED, signature: {
         parameters: [{name: "sample", type: "num"}], result: "str", successive: false,
       }},
+      DEFERRED: {target: "local", handler: DEFERRED, signature: {
+        parameters: [{name: "n", type: "num"}], result: "str", successive: false,
+      }},
       CHECK: {target: "host", authority: "locus", authorize: () => true, handler() { checks++; }},
     },
   });
@@ -85,7 +102,16 @@ export async function create() {
   application.GET("/", locus.doc.must("page"));
   application.GET("/budget", locus.doc.must("budget"));
   application.GET("/fallback", locus.doc.must("fallback"));
-  return {application, locus, checks: () => checks, async update(patch) {
+  application.GET("/continuity", locus.doc.must("continuity"));
+  return {application, locus, async replaceContinuityLeft() {
+    const path = locus.doc.must("continuity").q("left").path();
+    await locus.stage(writer => {
+      const page = writer.doc.must("continuity");
+      page.at(path).delete();
+      const replacement = hsonTransform.fromHson("<hson-part at=ui/dynamic/>").toNode().$_content[0];
+      page.at(path.slice(0, -1)).asElement().insert(path.at(-1), replacement);
+    });
+  }, checks: () => checks, async update(patch) {
     await locus.stage(writer => {
       const settings = writer.data.must("settings");
       for (const [name, value] of Object.entries(patch)) {

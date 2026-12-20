@@ -12,3 +12,12 @@ export function SIZED(sample) {
   if (sample === 5) return '😀"\\'.repeat(180000);
   return "x".repeat(1000000);
 }
+
+export function DEFERRED(n) {
+  return new Promise(resolve => {
+    globalThis.graphicsPending ??= new Map();
+    globalThis.graphicsStarts ??= [];
+    globalThis.graphicsStarts.push(n);
+    globalThis.graphicsPending.set(n, () => resolve(`answer-${n}`));
+  });
+}

@@ -8,13 +8,15 @@ import { browser_attribute_name, browser_element_namespace, type BrowserNamespac
 import { composed_interaction_value } from "../interactions/interactions.descriptor.js";
 import type { DocumentScopedQuadRecord, ScopedQuadBindingRecord, ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
 import type { PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
+import { maintainedTextProof } from "../../internal/browser-maintained-proof.js";
+import { part_execution_evidence } from "./livemap.part-execution-evidence.js";
 import { encode_event_argument_plan } from "../../internal/event-argument-plan.js";
 import { encode_event_outcomes } from "../../internal/event-outcome-plan.js";
 import { ELEM_TAG, STR_TAG } from "../../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
-import type { CompositionObservation, DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
+import type { CompositionObservation, DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, PartExecutionDeclaration, ReadMaintainedValue } from "./livemap.document.composition.js";
 import type { IteratorExecution } from "./livemap.document.iterator.js";
 import type { QueryResults } from "./livemap.queries.js";
 import type { LiveMapAggregateOperation } from "./livemap.library.js";
@@ -33,7 +35,7 @@ export type MaintainedDocumentText = Readonly<{
   attribute?: string;
   render: DocumentTextRecipe["render"];
   region?: Readonly<{ owner: string; baseline: string | undefined }>;
-  executionOwners?: readonly Readonly<{ declaration: import("./livemap.document.composition.js").PartExecutionDeclaration; owner: string }>[];
+  executionOwners?: readonly Readonly<{ declaration: PartExecutionDeclaration; owner: string }>[];
   eventSources?: readonly Readonly<{ site: NonNullable<DocumentTextRecipe["eventSources"]>[number]["site"]; receiver: string }>[];
 }>;
 
@@ -543,27 +545,57 @@ function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
   };
 }
 
-/** Fixed authority attributes may accompany narrow text replay. Match the entire
- * installed inventory, including absent slots, at the same occurrence and leaf. */
-function unchanged_region_attributes(completed: DocumentComposition, installed: readonly MaintainedDocumentText[],
+function presentation_sources(render: DocumentTextRecipe["render"],
+  declarations: readonly PartExecutionDeclaration[]) {
+  const fragments = render.presentation ?? render.fragments;
+  if (fragments === undefined) return;
+  return JSON.stringify([render.attributeScalar, render.optionalAttribute, render.lexicalText, fragments.map(fragment => {
+    if (typeof fragment === "string") return fragment;
+    if ("result" in fragment) {
+      const { declaration, path, qualifier } = fragment.result;
+      return ["result", declarations.indexOf(declaration), path, qualifier, fragment.optional];
+    }
+    return ["operand", maintainedTextProof(fragment)];
+  })]);
+}
+
+/** Match fixed destinations, including absent attributes, and their occurrence-owned
+ * sources. The full graph comparison still qualifies the proposed text operations. */
+function continuing_region_presentation(completed: DocumentComposition, installed: readonly MaintainedDocumentText[],
   root: HsonNode, regionPath: LiveMapDocumentPath, overlay: LiveMapDocumentIdentityOverlay): boolean {
-  const slots = new Map<string, MaintainedDocumentText>();
-  const key = (path: readonly number[], attribute: string) => JSON.stringify([path, attribute]);
-  for (const recipe of installed) {
-    if (recipe.attribute === undefined || recipe.eventSources?.length || recipe.executionOwners?.length) return false;
-    slots.set(key(recipe.path.slice(regionPath.length), recipe.attribute), recipe);
-  }
+  const key = (path: readonly number[], attribute?: string) => JSON.stringify([path, attribute]);
+  const slots = new Map(installed.map(recipe => [key(recipe.path.slice(regionPath.length), recipe.attribute), recipe]));
   if (slots.size !== installed.length || slots.size !== completed.textRecipes.length) return false;
+  const relocate = (path: LiveMapDocumentPath) => validate_document_path([...regionPath, ...path.slice(1)]);
   for (const recipe of completed.textRecipes) {
     const {attribute} = recipe;
-    if (attribute === undefined || recipe.eventSources?.length || recipe.executionOwners?.length) return false;
     const slot = key(recipe.path.slice(1), attribute);
     const previous = slots.get(slot);
-    const owner = validate_document_path([...regionPath, ...recipe.owner.slice(1)]);
-    const value = document_scalar_value(completed.root, recipe.path, attribute);
-    if (previous === undefined || previous.owner !== overlay.quidAtPath(owner) || previous.region?.baseline !== value
-      || document_scalar_value(root, previous.path, attribute) !== value) return false;
+    if (previous === undefined || previous.owner !== overlay.quidAtPath(relocate(recipe.owner))) return false;
     slots.delete(slot);
+    const events = recipe.eventSources ?? [], priorEvents = previous.eventSources ?? [];
+    const executions = recipe.executionOwners ?? [], priorExecutions = previous.executionOwners ?? [];
+    if (events.length !== priorEvents.length || executions.length !== priorExecutions.length) return false;
+    if (events.some(({site, path}, index) => {
+      const prior = priorEvents[index]!;
+      return prior.receiver !== overlay.quidAtPath(relocate(path)) || prior.site.authoredPart !== site.authoredPart
+        || prior.site.attachment !== site.attachment || JSON.stringify(prior.site.fields) !== JSON.stringify(site.fields);
+    })) return false;
+
+    const value = document_scalar_value(completed.root, recipe.path, attribute);
+    if (attribute !== undefined && previous.region?.baseline !== value) return false;
+    if (!events.length && !executions.length) {
+      if (attribute === undefined || document_scalar_value(root, previous.path, attribute) !== value) return false;
+      continue;
+    }
+    if (executions.some(({path}, index) => priorExecutions[index]!.owner !== overlay.quidAtPath(relocate(path)))) return false;
+    const before = priorExecutions.map(({declaration}) => declaration);
+    const after = executions.map(({declaration}) => declaration);
+    const source = presentation_sources(recipe.render, after);
+    if (source === undefined || source !== presentation_sources(previous.render, before)) return false;
+    const evidence = (declarations: typeof before) => JSON.stringify(part_execution_evidence(
+      declarations.map(declaration => ({declaration, owner: regionPath, text: []}))));
+    if (executions.length && evidence(before) !== evidence(after)) return false;
   }
   return true;
 }
@@ -595,7 +627,7 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
   const owner = composition.regions[0]?.path;
   const narrow = text !== undefined && !composition.omittedSelection && composition.regions.length === 1
     && owner?.length === 1 && owner[0] === 0
-    && unchanged_region_attributes(composition, eventText, root, path, overlay);
+    && continuing_region_presentation(composition, eventText, root, path, overlay);
   const companions = region_companions(composition);
   const sameSites = companions.sites === region.companions.sites;
   const sameCaptures = companions.captures === region.companions.captures;

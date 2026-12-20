@@ -4,7 +4,7 @@ import { emit_ordered_json } from "../../../core/exact-data-codec.js";
 import { visitorScalarAttribute, type VisitorScalar } from "../../../internal/browser-visitor-regions.js";
 import type { AuthoredReference } from "../../../internal/maintained-reference.js";
 import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
-import { part_execution_evidence } from "../../livemap/livemap.part-execution.js";
+import { part_execution_evidence } from "../../livemap/livemap.part-execution-evidence.js";
 import { validate_document_path } from "../../livemap/livemap.document.path.js";
 import type { DocumentComposition } from "../../livemap/livemap.document.composition.js";
 import { packTerm } from "../../livemap/closed/document-term.js";
