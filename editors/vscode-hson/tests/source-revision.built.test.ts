@@ -882,8 +882,8 @@ test("nested alternatives around a host cutoff never become authoritative indepe
 });
 
 test("a late Part flag does not turn a malformed choice into a header flag", () => {
-  const body = '<div title="?{r BAD "abc"}" hson:part <x/>/>';
-  for (const tagged of [false, true]) {
+  for (const operator of ["BAD", "BAD:OP"]) for (const suffix of ["", " tail"]) for (const tagged of [false, true]) {
+    const body = '<div title="?{r ' + operator + ' "abc"}' + suffix + '" hson:part <x/>/>';
     const doc = input(body, tagged);
     assert.ok(structures(source_revision(doc)).every(layout => layout.headers.every(header => header.name !== "abc")));
     assert.ok(produce_document_diagnostics(doc).length > 0);

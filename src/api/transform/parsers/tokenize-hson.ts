@@ -486,6 +486,12 @@ export function tokenize_maintained_choice(source: string, start: number, observ
   return new HsonScanner(source, 0).readMaintainedChoice(start, observe);
 }
 
+/** Reuse the source cursor for ordered choices in one decoded presentation. */
+export function tokenize_maintained_choices(source: string) {
+  const scanner = new HsonScanner(source, 0);
+  return (start: number) => scanner.readMaintainedChoice(start);
+}
+
 /** Independent bounded probes share physical comment boundaries. Offsets are relative to the probe start. */
 export function maintained_choice_probe(source: string) {
   const scanner = new HsonScanner(source, 0);
@@ -947,6 +953,7 @@ class HsonScanner {
       }
       let operand: EventArgumentToken["operand"];
       if (this.peek() === "{" && (bracedData || completing)) {
+        if (!bracedData) incompleteHeader = true;
         const firstToken = this.tokens.length;
         const slots: DataConstructionSlot[] = [];
         let closed = false, empty = false;
@@ -974,6 +981,7 @@ class HsonScanner {
           catch (error) {
             const opener = this.source[contentStart.index];
             if (dataSite === undefined || opener !== "<" && opener !== "[" && opener !== "«") throw error;
+            incompleteHeader = true;
             const delimiters: ObservedDelimiter[] = [];
             const boundary = this.structuralBoundary(contentStart, opener, delimiters);
             const after = this.nextNonTrivia(boundary.end);
@@ -1014,6 +1022,7 @@ class HsonScanner {
           embedded = scanned.embedded;
         } catch (cause) {
           if (observer === undefined) throw cause;
+          incompleteHeader = true;
           failure = cause;
         }
         const framed = observer === undefined || value !== undefined ? undefined : this.quotedSource(valueStart.index, presentation, this.source.length);
@@ -1029,6 +1038,7 @@ class HsonScanner {
           const physicalBreak = wordEnd === undefined ? -1 : this.source.slice(wordEnd, close ?? this.index).search(/[\r\n]/);
           const newline = wordEnd === undefined || physicalBreak < 0 ? undefined : wordEnd + physicalBreak;
           if (wordEnd !== undefined && this.confirmEventBooleanBoundary(wordEnd, close === undefined ? undefined : close - 1, newline)) {
+            incompleteHeader = true;
             observer.operand("bool", "quoted", valueStart.index, wordEnd, true, false);
             this.index = wordEnd;
             this.line = valueStart.line;
@@ -1059,6 +1069,7 @@ class HsonScanner {
           operation = scan_native_event_operation(this.source, this.index, observer === undefined ? undefined : (_segment, _start, to) => { end = to; });
         } catch (cause) {
           if (!completing) return invalid(cause instanceof Error ? cause.message : String(cause), valueStart);
+          incompleteHeader = true;
           if (this.source[end] === "}") end++;
           const bounded = authored_event_operand_ends_at(this.source, end, false);
           if (namedArgument) observer.operand(qualifier, "bare", valueStart.index, end, bounded);
@@ -1798,10 +1809,14 @@ class HsonScanner {
   }
 
   readMaintainedChoice(start: number, observe?: MaintainedChoiceObserver): AuthoredFallbackReference {
-    const position = this.positionAt(start);
-    this.index = start;
-    this.line = position.line;
-    this.col = position.col;
+    if (start < this.index) {
+      const position = this.positionAt(start);
+      this.index = start;
+      this.line = position.line;
+      this.col = position.col;
+    } else {
+      while (this.index < start) this.consume();
+    }
     return this.scanMaintainedChoice(0, observe);
   }
 
@@ -3624,7 +3639,8 @@ class HsonScanner {
   }
 
   /** Recover a quoted fallback after a malformed operator or scalar. The
-   * explicit brace and following outer quote bound the provisional island. */
+   * explicit brace bounds the provisional island. The enclosing string
+   * reader still owns the suffix and its closing quote. */
   private malformedChoiceQuoteEnd(start: number, limit: number): number | undefined {
     let at = start;
     while (at < limit && (is_hson_bare_name_char(this.source[at]!) || isHsonTrivia(this.source[at]!))) at++;
@@ -3633,7 +3649,7 @@ class HsonScanner {
     if (!inner.closed) return undefined;
     let close = inner.end;
     while (close < limit && isHsonTrivia(this.source[close]!)) close++;
-    if (close + 1 < limit && this.source[close] === "}" && this.source[close + 1] === '"') return close + 1;
+    if (close < limit && this.source[close] === "}") return close + 1;
     return undefined;
   }
 

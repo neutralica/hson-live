@@ -1,5 +1,5 @@
 import { is_css_custom_property } from "../core/css-custom-property.js";
-import { starts_executable_application } from "../api/transform/parsers/tokenize-hson.js";
+import { starts_executable_application, tokenize_maintained_choices } from "../api/transform/parsers/tokenize-hson.js";
 import { read_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { DECLARATIVE_DATA_QUALIFIERS } from "./declarative-data-qualifier.js";
 import { read_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";
@@ -213,13 +213,15 @@ export function has_authored_part_opener(value: string, literal?: ReadonlySet<nu
 
 export function part_scoped_text_references(value: string, literal?: ReadonlySet<number>): readonly (PartReference | MaintainedChoice)[] {
   const matches: (PartReference | MaintainedChoice)[] = [];
+  let readTokens: ReturnType<typeof tokenize_maintained_choices> | undefined;
+  const readChoice = (start: number) => (readTokens ??= tokenize_maintained_choices(value))(start);
   const opener = /[%^#?]\{/g;
   while (true) {
     const found = opener.exec(value);
     if (found === null) return matches;
     if (literal?.has(found.index)) continue;
     const start = found.index;
-    const match = found[0] === "?{" ? read_maintained_choice(value, start) : scan_part_reference(value, start);
+    const match = found[0] === "?{" ? read_maintained_choice(value, start, readChoice) : scan_part_reference(value, start);
     if (match === undefined) throw new TypeError(found[0] === "#{" ? PART_LOCAL_REFERENCE_MIGRATION : "Invalid Part placeholder.");
     if ("alternatives" in match && match.alternatives?.some(alternative => !("value" in alternative) && literal?.has(alternative.start))) {
       throw new TypeError("A maintained Part alternative requires an authored reference opener.");

@@ -8,10 +8,10 @@ type MaintainedAlternative = AuthoredReference | Readonly<{value: OrderedProject
 
 export type MaintainedChoice = AuthoredReference & Readonly<{ alternatives?: readonly MaintainedAlternative[] }>;
 
-export function read_maintained_choice(source: string, start: number): MaintainedChoice | undefined {
+export function read_maintained_choice(source: string, start: number, readTokens?: (start: number) => AuthoredFallbackReference): MaintainedChoice | undefined {
   const direct = scan_maintained_reference(source, start);
   if (direct !== undefined || scan_maintained_reference_head(source, start) === undefined) return direct;
-  return lower_maintained_choice(tokenize_maintained_choice(source, start));
+  return lower_maintained_choice(readTokens === undefined ? tokenize_maintained_choice(source, start) : readTokens(start));
 }
 
 export function lower_maintained_choice({alternative, ...reference}: AuthoredFallbackReference): MaintainedChoice {

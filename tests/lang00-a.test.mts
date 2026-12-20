@@ -322,7 +322,7 @@ test("a nested choice remains within its interrupted outer expression", () => {
 });
 
 test("reader observations retain only grammatical terminators and bounded quotes", () => {
-  for (const item of ["throttle=", "debounce", "when", "on=", ":x:data={}", ":x:str=garbage"]) {
+  for (const item of ["throttle=", "debounce", "when", "on=", ":x:data={}", ":x:str=garbage", "num:x={2}", 'str:x="abc\\q"']) {
     const source = "<hson:event on:click " + item + " ";
     assert.ok(!observe_authored_event(source + "..>").spans.some(span => span.role === "terminator"), item);
   }
