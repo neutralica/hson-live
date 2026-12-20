@@ -1,3 +1,4 @@
+import type { PredicateOperand } from "../../../internal/authored-predicate.js";
 import { emit_ordered_json } from "../../../core/exact-data-codec.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
 import { parse_authored_data_library } from "../../livemap/livemap.data.authoring.js";
@@ -9,7 +10,7 @@ import { maintained_choice_address, whole_maintained_choice, type MaintainedChoi
 import { query_iterator_slot, type AuthoredQueryOperand } from "../../../internal/authored-queries.js";
 import { is_maintained_definition_name, type AuthoredReference } from "../../../internal/maintained-reference.js";
 import { browserMaintainedProgram, type BrowserMaintainedProgram, type MaintainedRole,
-  type ResidualReference } from "../../../internal/browser-maintained-program.js";
+  type ResidualReference, type ResidualPredicate } from "../../../internal/browser-maintained-program.js";
 
 type Establishment = Readonly<{
   local: string;
@@ -187,12 +188,14 @@ export function compileBrowserMaintained(composition: Pick<DocumentComposition, 
       return [local.type, value] as const;
     });
     const result = definition.result;
-    const predicate = (binding: string) => {
+    const predicate = (operand: PredicateOperand): ResidualPredicate => {
       if (result.kind !== "pick") throw new Error("Expected a Query predicate.");
-      const slot = query_iterator_slot(binding, result.member, result.index);
-      const index = slot === "index" ? -2 : slot === "member" ? -1 : locals.get(binding);
+      if (operand.kind === "scalar") return emit_ordered_json(operand.value);
+      const { name, path } = operand.reference;
+      const slot = query_iterator_slot(name, result.member, result.index);
+      const index = slot === "index" ? -2 : slot === "member" ? -1 : locals.get(name);
       if (index === undefined) throw new Error("Unresolved browser-local Query predicate.");
-      return index;
+      return path.length === 0 ? index : [index, path];
     };
     queries.push([initializers, result.kind === "value" ? ["value", operand(result.operand)]
       : ["pick", operand(result.source), predicate(result.left), predicate(result.right)], alternative]);

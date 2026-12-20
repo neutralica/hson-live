@@ -1,3 +1,4 @@
+import { complete_query_predicate } from "../../../src/internal/editor-introspection/predicate.js";
 import { complete_authored_event, map_event_completions } from "../../../src/internal/editor-introspection/event-completion.js";
 import { query_hson_editor_context, type HsonEditorCandidate } from "../../../src/internal/editor-introspection/query.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
@@ -40,6 +41,8 @@ export function scratchpadCompletions(text: string, offset: number,
       offer(name, item.range, "Hson Schema definition", index, JSON.stringify(name).slice(1, -1), "reference")) ?? [];
   }
   if (region.kind === "query") {
+    const predicate = complete_query_predicate(source, cursor);
+    if (predicate.length) return predicate.map(item => ({ ...item, range: move(item.range) }));
     const item = query_header_checkpoint(source, cursor);
     return item ? [offer(item.name, item.range, "Hson Query")] : [];
   }

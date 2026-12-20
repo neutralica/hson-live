@@ -31,6 +31,7 @@ import {
 } from "../../../core/hson-name.js";
 import { assert_authored_hson_source_name } from "../utils/hson-utils/hson-source-name.js";
 import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG, type AuthoredEventOutcomeName } from "../../../core/authored-event-names.js";
+import type { PredicateOperand, PredicateRange, PredicateReferenceSegment, PredicateRole, PredicateSource } from "../../../internal/authored-predicate.js";
 import type { Primitive } from "../../../core/types.js";
 import { MAX_EVENT_TIMING_MS } from "../../../internal/event-timing.js";
 import type { InteractionTiming } from "../../../types/interaction.descriptor.types.js";
@@ -535,10 +536,8 @@ type EventArgumentToken = Readonly<{
 
 type EventConditionToken = Readonly<{
   header: Position;
-  start: Position;
-  end: Position;
-  reference: PartReference;
-  literal: Primitive;
+  left: PredicateOperand;
+  right: PredicateOperand;
 }>;
 
 /** Dedicated authored event envelope. Only the inline Data operand emits Hson tokens. @internal */
@@ -669,6 +668,7 @@ class HsonScanner {
     return {
       offset: () => this.index,
       position: () => this.position(),
+      positionAt: (offset: number) => this.positionAt(offset),
       peek: () => this.peek(),
       consume: (delimiter: string) => this.consumeExpected(delimiter),
       triviaAhead: () => isHsonTrivia(this.peek()) || this.startsWith("//"),
@@ -676,6 +676,8 @@ class HsonScanner {
       bareName: () => this.scanBareName("name"),
       quotedName: () => this.scanQuotedName(),
       quotedSource: (presentation?: Presentation) => this.quotedSource(this.index, presentation, this.source.length),
+      predicate: (owner: PredicateRange, invalid: (message: string, at: Position) => never,
+        observe?: (fact: PredicateSource) => void) => this.scanPredicate(owner, invalid, observe),
       bareScalar: () => read_bare_hson_scalar(this.scanBareToken("}")),
       headerText: (name: string): string => JSON.parse('"' + this.scanAttributeString(name).text + '"'),
       contentlessEnd: (separated: boolean) => this.scanContentlessEnd(separated),
@@ -886,15 +888,16 @@ class HsonScanner {
       if (outcome === undefined && raw === "when") {
         if (!hasValue) {
           incompleteHeader = true;
-          if (!completing) invalid("Expected when={^{reference} IS scalar}.", at);
+          if (!completing) invalid("Expected when={operand IS operand}.", at);
           continue;
         }
         observer?.role("assignment", this.index);
         this.consumeExpected("=");
         this.skipTrivia();
-        const condition = this.scanEventCondition(at, observer);
-        if (condition !== undefined) conditions.push(condition);
-        else incompleteHeader = true;
+        const predicate = this.scanPredicate({ start: at.index, end: at.index + raw.length },
+          (message, position) => this.fail(message, position, "HSON_EVENT_DECLARATION_INVALID"),
+          observer === undefined ? undefined : fact => observer.observePredicate(fact));
+        conditions.push({ header: at, ...predicate });
         separated = headerTrivia();
         continue;
       }
@@ -1170,59 +1173,94 @@ class HsonScanner {
       ...(timing === undefined || timingPosition === undefined ? {} : { timing: { header: timingPosition, policy: timing } }) };
   }
 
-  private scanEventCondition(header: Position, observer?: EventAuthoringObserver): EventConditionToken | undefined {
-    const invalid = (message: string, at = this.position()): never => this.fail(message, at, "HSON_EVENT_DECLARATION_INVALID");
-    const punctuation = (char: string) => {
-      observer?.role("dataPunctuation", this.index);
-      this.consumeExpected(char);
+  private scanPredicate(owner: PredicateRange, invalid: (message: string, at: Position) => never,
+    observe?: (fact: PredicateSource) => void): { left: PredicateOperand; right: PredicateOperand } {
+    const take = (char: string, role: "open" | "close") => {
+      const start = this.index;
+      if (this.peek() !== char || this.slotHere() !== undefined) {
+        return invalid(`Expected ${char} to ${role} the predicate.`, this.position());
+      }
+      this.consume();
+      observe?.({ owner, role, start, end: this.index });
     };
-    if (this.peek() !== "{") return invalid("Expected a braced Event condition: when={^{reference} IS scalar}.");
-    punctuation("{");
-    this.skipTrivia();
-    const start = this.position();
-    const reference = scan_part_reference(this.source, this.index, observer !== undefined);
-    if (reference?.namespace !== "local") {
-      const partial = observer !== undefined && this.peek() === "^"
-        ? /^\^\{?[A-Za-z0-9_.?-]*\}?/.exec(this.source.slice(this.index))?.[0] : undefined;
-      observer?.operand("data", partial === undefined ? "missing" : "bare", start.index,
-        start.index + (partial?.length ?? 0), true, undefined, undefined, true);
-      return invalid("An Event condition requires one explicit ^{native.member} or ^{local} reference.");
-    }
-    while (this.index < reference.end) this.consume();
-    const end = this.position();
-    observer?.operand("data", "bare", start.index, end.index, true, undefined, undefined, true);
-    if (!this.skipTrivia()) return invalid("Expected IS between the Event reference and scalar.");
-    const operator = this.index;
-    if (!this.startsWith("IS")) {
-      observer?.predicate("operator", operator, operator + Number(this.peek() === "I"));
-      return invalid("Expected IS between the Event reference and scalar.");
-    }
-    this.consumeExpected("I");
-    this.consumeExpected("S");
-    observer?.role("predicateOperator", operator, this.index);
-    if (!this.skipTrivia()) return invalid("Expected a scalar literal after IS.");
-    const literalStart = this.position();
-    if (this.atEnd() || this.peek() === "}" || this.peek() === ">") {
-      observer?.predicate("literal", literalStart.index, literalStart.index);
-      return invalid("Expected a scalar literal after IS.", literalStart);
-    }
-    let literal: Primitive;
-    if (this.peek() === '"') {
-      const { text } = this.scanAttributeString("when");
-      literal = JSON.parse('"' + text + '"');
-      observer?.quotedString(literalStart.index, this.index, true);
-    } else {
+    const operand = (role: PredicateRole): PredicateOperand => {
+      const position = this.position(), start = position.index;
+      const report = (end: number, result?: PredicateOperand, segments?: PredicateReferenceSegment[]) =>
+        observe?.({ owner, role, start, end, confirmed: result !== undefined,
+          occupancy: start === end ? "empty" : "occupied", operand: result, segments });
+      if (this.slotHere() !== undefined) return this.rejectSlot("a predicate operand");
+      const ch = this.peek();
+      if (ch === "^") {
+        const segments: PredicateReferenceSegment[] | undefined = observe === undefined ? undefined : [];
+        const segment = segments === undefined ? undefined
+          : (kind: PredicateReferenceSegment["kind"], start: number, end: number, closed?: boolean) =>
+            segments.push({ kind, start, end, closed });
+        const reference = scan_part_reference(this.source, start, false, segment);
+        const slot = this.templateSlots[this.nextSlot];
+        if (slot !== undefined && reference !== undefined && slot.offset < reference.end) {
+          return this.fail("Interpolation cannot appear in a predicate reference.", this.positionAt(slot.offset), "HSON_INTERPOLATION_POSITION_INVALID");
+        }
+        if (reference === undefined) {
+          if (segments !== undefined) {
+            segments.length = 0;
+            scan_part_reference(this.source, start, true, segment);
+            report(Math.min(slot?.offset ?? this.source.length, segments.at(-1)?.end ?? start + 1), undefined,
+              segments.filter(segment => slot === undefined || segment.end <= slot.offset));
+          }
+          return invalid("Expected a whole explicit lexical reference in the predicate.", position);
+        }
+        while (this.index < reference.end) this.consume();
+        const result: PredicateOperand = { kind: "reference", reference };
+        report(this.index, result, segments);
+        return result;
+      }
+      if (ch === '"') {
+        const slot = this.templateSlots[this.nextSlot];
+        try {
+          const quoted = this.scanAttributeString("predicate", undefined, undefined, undefined, undefined, true);
+          const result: PredicateOperand = { kind: "scalar", value: JSON.parse('"' + quoted.text + '"') };
+          report(this.index, result);
+          return result;
+        } catch (error) {
+          report(Math.min(this.index, slot?.offset ?? this.index));
+          throw error;
+        }
+      }
+      if (ch === "" || ch === "}" || ch === ">") {
+        report(start);
+        return invalid(`Expected the ${role} predicate operand.`, position);
+      }
       const value = read_bare_hson_scalar(this.scanBareToken("}"));
-      observer?.predicate("literal", literalStart.index, this.index);
-      if (value === undefined) return invalid("Expected a finite number, double-quoted string, Boolean or null in the Event condition.", literalStart);
-      literal = value;
-      observer?.role(value === null ? "dataValue" : typeof value === "boolean" ? "boolean" : "number",
-        literalStart.index, this.index);
-    }
+      if (value === undefined) {
+        report(this.index);
+        return invalid("Expected an explicit reference, finite number, string, Boolean or null in the predicate.", position);
+      }
+      const result: PredicateOperand = { kind: "scalar", value };
+      report(this.index, result);
+      return result;
+    };
+    take("{", "open");
     this.skipTrivia();
-    if (this.peek() !== "}") return invalid("Expected } after the Event condition scalar.");
-    punctuation("}");
-    return { header, start, end, reference, literal };
+    const left = operand("left");
+    const separated = this.skipTrivia();
+    const start = this.index;
+    if (this.slotHere() !== undefined) return this.rejectSlot("a predicate operator");
+    const operator = this.startsWith("IS");
+    if (operator && separated) {
+      this.consume();
+      if (this.slotHere() !== undefined) return this.rejectSlot("a predicate operator");
+      this.consume();
+      if (this.skipTrivia()) {
+        observe?.({ owner, role: "operator", start, end: start + 2, confirmed: true });
+        const right = operand("right");
+        this.skipTrivia();
+        take("}", "close");
+        return { left, right };
+      }
+    }
+    observe?.({ owner, role: "operator", start,
+      end: start + (operator ? 2 : Number(this.peek() === "I")), confirmed: false });
+    return invalid("Expected IS separated from both predicate operands.", this.positionAt(start));
   }
 
   private scanEventAction(observer?: EventAuthoringObserver, localOnly = false): EventActionToken {
@@ -3061,7 +3099,7 @@ class HsonScanner {
 
   /** Attribute tokens retain their inner source text rather than outer quotes. */
   private scanAttributeString(name: string, kind?: PartArgumentKind, presentation?: Presentation,
-    pendingPart?: number, quote?: HsonQuotedSource): {
+    pendingPart?: number, quote?: HsonQuotedSource, literalOnly = false): {
     text: string; end: Position; direct?: boolean; literalSigils?: ReadonlySet<number>; embedded?: readonly SourceRange[];
   } {
     const start = this.position();
@@ -3075,6 +3113,7 @@ class HsonScanner {
 
     while (!this.atEnd() || this.slotHere() !== undefined) {
       if (this.slotHere() !== undefined) {
+        if (literalOnly) this.rejectSlot("a predicate string literal");
         if (kind === "num" || kind === "bool") {
           this.fail(`Part :${kind} does not accept quoted template interpolation.`, this.position(), "HSON_PART_ARGUMENT_INVALID");
         }

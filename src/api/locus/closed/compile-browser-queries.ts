@@ -13,6 +13,8 @@ import { emit_ordered_json, parse_ordered_json_text } from "../../../core/exact-
 import { is_executable_data, qualify_executable_application, type ExecutableSignature } from "../../../internal/executable-signature.js";
 import type { ExecutableRead } from "../../transform/parsers/tokenize-hson.js";
 import type { AuthoredReference } from "../../../internal/maintained-reference.js";
+import { query_iterator_slot } from "../../../internal/authored-queries.js";
+import type { PredicateOperand } from "../../../internal/authored-predicate.js";
 import type { MaintainedChoice } from "../../../internal/maintained-choice.js";
 
 const queryOwners = new WeakMap<object, string>();
@@ -122,8 +124,13 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
       const result = plan.result;
       if (result.kind === "value") value = lower(result.operand);
       else {
-        const predicate = (name: string): BrowserQueryPredicate => name === result.index ? "index"
-          : name === result.member ? "member" : {operand: locals.get(name)!};
+        const predicate = (operand: PredicateOperand): BrowserQueryPredicate => {
+          if (operand.kind === "scalar") return {operand: emit_ordered_json(operand.value)};
+          const {name, path} = operand.reference;
+          const from = query_iterator_slot(name, result.member, result.index);
+          return from === undefined ? {operand: at(locals.get(name)!, path)}
+            : path.length === 0 ? from : {from, path};
+        };
         value = {pick: lower(result.source), left: predicate(result.left), right: predicate(result.right)};
       }
       if (requires.length) value = {value, requires};

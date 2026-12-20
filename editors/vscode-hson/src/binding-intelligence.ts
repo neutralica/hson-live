@@ -1,3 +1,6 @@
+import { observe_authored_event } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { event_predicate_definition, query_predicate_definition } from "../../../src/internal/editor-introspection/predicate.js";
+import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import ts from "typescript";
 import { discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
@@ -146,13 +149,52 @@ export class HsonBindingCache {
   }
 }
 
+function predicate_definition_at(snapshot: BindingSnapshot, offset: number) {
+  const { revision, document } = snapshot;
+  const tagged = revision.host?.editing.find(({source}) => source.bodyRange.start <= offset && offset < source.bodyRange.end)?.source;
+  const region = tagged?.bodyRange ?? (document.languageId === "markdown"
+    ? revision.markdownFences.find(fence => fence.bodyRange.start <= offset && offset < fence.bodyRange.end)?.bodyRange
+    : document.languageId === "hson" ? revision.regions.find(region => region.start <= offset && offset < region.end) : undefined);
+  if (region === undefined) return undefined;
+  const holes = tagged !== undefined && "substitutionRanges" in tagged ? tagged.substitutionRanges : [];
+  if (holes.some(hole => hole.start <= offset && offset < hole.end)) return undefined;
+  const literal = revision.literal(region);
+  const kind = tagged?.authoringKind ?? (() => {
+    const head = recognize_hson_declaration(literal.raw);
+    return head.kind !== "recognized" ? "document"
+      : head.domain === "hson:query" ? "query" : head.domain === "hson:event" ? "event" : "document";
+  })();
+  const project = (literal: ReturnType<SourceRevision["literal"]>, evidence: Readonly<{origin: StructuralRange; target: StructuralRange}> | undefined) => {
+    if (evidence === undefined) return undefined;
+    const map = ({start, end}: StructuralRange) => {
+      const from = literal.boundaries[start], to = literal.boundaries[end];
+      return from === undefined || to === undefined ? undefined : {start: from, end: to};
+    };
+    const origin = map(evidence.origin), target = map(evidence.target);
+    return origin === undefined || target === undefined ? undefined : {uri: document.uri, origin, target};
+  };
+  if (kind === "query") {
+    return holes.length ? undefined : project(literal, query_predicate_definition(literal.raw, literal.boundaries.indexOf(offset)));
+  }
+  if (kind === "event" && holes.length === 0) {
+    return project(literal, event_predicate_definition(literal.raw, literal.boundaries.indexOf(offset), observe_authored_event(literal.raw)));
+  }
+  if (kind === "document" || kind === "part" || kind === "canonical") {
+    const event = revision.structure(source_region(region, kind === "canonical" ? "common" : kind, holes)).events
+      .find(({range}) => range.start <= offset && offset < range.end);
+    if (event !== undefined) return project(event.literal,
+      event_predicate_definition(event.literal.raw, event.literal.boundaries.indexOf(offset), event.observation));
+  }
+  return undefined;
+}
+
 export function binding_definition_at(snapshot: BindingSnapshot, offset: number) {
   for (const source of snapshot.sources) for (const reference of source.references) {
     if (reference.resolution === "resolved" && reference.root.start <= offset && offset < reference.root.end && reference.declaration !== undefined) {
       return { uri: snapshot.document.uri, origin: reference.root, target: reference.declaration.location };
     }
   }
-  return undefined;
+  return predicate_definition_at(snapshot, offset);
 }
 
 function binding_token(binding: PartBindingDeclaration, range: PartSourceLocation, read = false): HsonHighlight {

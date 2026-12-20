@@ -1,3 +1,4 @@
+import { query_pick_index_operand } from "../../internal/authored-queries.js";
 import { is_css_custom_property } from "../../core/css-custom-property.js";
 import { assert_unclaimed_custom_property, custom_property_at, custom_property_operation, inline_custom_property, with_inline_custom_property } from "../../internal/css/inline-custom-property.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
@@ -501,8 +502,8 @@ export function stable_composition_inputs(operations: readonly LiveMapAggregateO
     if (plan.kind === "reference" || plan.kind === "declaration" && plan.result.kind === "value") continue;
     if (numeric) return false;
     if (plan.kind === "declaration" && plan.result.kind === "pick") {
-      const { member, index, left, right } = plan.result;
-      if (member === left || member === right || index !== left && index !== right) return false;
+      const operand = query_pick_index_operand(plan.result);
+      if (operand === undefined || operand.kind === "reference" && operand.reference.path.length > 0) return false;
     }
   }
   return true;

@@ -16,7 +16,7 @@ const activeSlide = Hson.query`
   num:current=?{deckState «currentSlide»}
   <pick
     for::ix=^{slides}
-    where={ix IS current}
+    where={^{ix} IS ^{current}}
   >
 >
 `;
@@ -145,9 +145,9 @@ test("nested Parts forward direct maintained scalar operands without rescanning 
 
 test("pick selects the first match in canonical order and uses exact scalar equality", () => {
   const any = Hson.query`<hson:query data:items=?{state «objects»} num:expected=?{state «desired»}
-    <pick for::ix=^{items} where={expected IS expected}>>`;
+    <pick for::ix=^{items} where={^{expected} IS ^{expected}}>>`;
   const scalar = Hson.query`<hson:query data:items=?{state «scalars»} num:expected=?{state «desired»}
-    <pick for:item=^{items} where={item IS expected}>>`;
+    <pick for:item=^{items} where={^{item} IS ^{expected}}>>`;
   const map = hsonLiveMap.create({
     state: { json: { objects: [{ name: "first" }, { name: "second" }], scalars: ["0", -0, 0, 0], desired: 0 } },
     results: { queries: { any, scalar } },
@@ -161,7 +161,7 @@ test("pick selects the first match in canonical order and uses exact scalar equa
 
 test("Query syntax diagnostics and editor evidence use the authored UTF-16 source", () => {
   const head = "// 😀\r\n<hson:query data:rows=?{rows} num:current=?{state} ";
-  const body = "<pick for::ix=^{rows} where={ix IS unknown}>>";
+  const body = "<pick for::ix=^{rows} where={^{ix} IS ^{unknown}}>>";
   const source = head + body;
   assert.throws(() => parse_authored_query(source), error => {
     const details = read_transform_error_details(error);
@@ -171,7 +171,7 @@ test("Query syntax diagnostics and editor evidence use the authored UTF-16 sourc
   assert.throws(() => parse_authored_query("<hson:query result=?{data}>"), /Query locals/);
   assert.throws(() => parse_authored_query("<hson:query <select at=?{data} index=0>>"), /Expected pick/);
   assert.deepEqual(observe_authored_query(source).map(({ start, end }) => source.slice(start, end)),
-    ["hson:query", "?{rows}", "?{state}", "pick", "^{rows}", "ix", "IS"]);
+    ["hson:query", "?{rows}", "?{state}", "pick", "^{rows}", "^{ix}", "IS", "^{unknown}"]);
   const host = 'import { Hson } from "hson-live";\nconst result = Hson.query`' + source + '`;';
   assert.equal(discover_hson_tagged_templates("/tmp/query-example.ts", host).sources[0]?.authoringKind, "query");
 });
@@ -203,17 +203,35 @@ test("Locus accepts private Query-only admission and later source-only writes wi
 });
 
 test("Query authoring evidence follows the runtime scopes without changing admission", () => {
-  const query = '<hson:query data:items=?{data «items»} num:target=?{data «target»} <pick for::items=^{items} where={items IS target}>>';
+  const query = '<hson:query data:items=?{data «items»} num:target=?{data «target»} <pick for::items=^{items} where={^{items} IS ^{target}}>>';
   const evidence = (text: string) => observe_authored_query(text, "construct")
     .filter(span => span.role === "read" || span.role === "local").map(span => [text.slice(span.start, span.end), span.binding]);
-  assert.deepEqual(evidence(query), [["^{items}", "binding"], ["items", "iterationName"], ["target", "binding"]]);
+  assert.deepEqual(evidence(query), [["^{items}", "binding"], ["^{items}", "iterationName"], ["^{target}", "binding"]]);
   const map = hsonLiveMap.create({ data: { json: { items: ["first", "second"], target: 1 } },
-    picks: { queries: { selected: Hson.query`<hson:query data:items=?{data «items»} num:target=?{data «target»} <pick for::items=^{items} where={items IS target}>>` } } });
+    picks: { queries: { selected: Hson.query`<hson:query data:items=?{data «items»} num:target=?{data «target»} <pick for::items=^{items} where={^{items} IS ^{target}}>>` } } });
   assert.equal(map.queries.read("picks/selected")?.scalar(), "second");
-  const unresolved = query.replace("items IS", "unknown IS");
-  assert.deepEqual(evidence(unresolved), [["^{items}", "binding"], ["unknown", undefined], ["target", "binding"]]);
+  const unresolved = query.replace("where={^{items}", "where={^{unknown}");
+  assert.deepEqual(evidence(unresolved), [["^{items}", "binding"], ["^{unknown}", undefined], ["^{target}", "binding"]]);
   assert.throws(() => parse_authored_query(unresolved), /Unknown Query predicate binding/);
   const selfReference = '<hson:query data:items=^{items} ^{items}>';
   assert.deepEqual(evidence(selfReference), [["^{items}", undefined]]);
   assert.throws(() => parse_authored_query(selfReference), /previously bound local/);
+});
+
+test("predicate admission distinguishes legacy names, incomplete operands, and exact source ranges", () => {
+  const header = '<hson:query arr:rows=?{rows} bool:true=?{state} <pick for:r=^{rows} where=';
+  for (const condition of ["{r IS true}", "{^{r?} IS true}", "{^{r.01} IS true}", "{true IS true}", "{^{r} == true}",
+    "{^{r} IS Infinity}", '{^{r} IS <"x">}', "{^{r} I}", "{^{r} IS ", "{^{r} IS true", '{^{r} IS "no']) {
+    assert.throws(() => parse_authored_query(header + condition + ">>"), condition);
+  }
+  const partial = header + '{^{r."a.b".0} IS ';
+  const facts = observe_authored_query(partial, "construct").flatMap(span => span.predicate ? [span.predicate] : []);
+  assert.deepEqual(facts.map(fact => fact.role), ["open", "left", "operator", "right"]);
+  const left = facts[1]!;
+  assert.ok("segments" in left);
+  assert.deepEqual(left.segments?.filter(segment => ["root", "key", "index"].includes(segment.kind))
+    .map(segment => partial.slice(segment.start, segment.end)), ["r", '"a.b"', "0"]);
+  const right = facts[3]!;
+  assert.ok("occupancy" in right && right.occupancy === "empty" && !right.confirmed);
+  assert.equal(facts[2]?.owner.start, partial.indexOf("where"));
 });

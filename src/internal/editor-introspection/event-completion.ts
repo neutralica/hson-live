@@ -1,3 +1,4 @@
+import { PREDICATE_SCALARS } from "./predicate.js";
 import { is_native_listener_target, is_related_listener_target, validate_native_placement } from "../native-listener-placement.js";
 import { native_alias_paths, native_relationship_paths } from "../native-event-structured.js";
 import { authored_event_completion_checkpoint } from "../hson-declarative.js";
@@ -141,9 +142,10 @@ export function complete_authored_event(source: string, cursor: number, context 
     }
     case "predicate": {
       if (slot.part === "operator") {
-        if ("IS".startsWith(prefix)) add("IS", "IS ", "Exact scalar comparison");
+        if ("IS".startsWith(prefix.trim())) add("IS", (slot.range.start === cursor && /[}"\w]/.test(source[cursor - 1] ?? "") ? " " : "") + "IS ",
+          "Exact scalar comparison", undefined, prefix.trim() === "" ? { start: cursor, end: cursor } : slot.range);
       } else {
-        for (const literal of ["true", "false", "null", "0", '""']) {
+        for (const literal of PREDICATE_SCALARS) {
           if (literal.startsWith(prefix)) add(literal, literal, "Event condition scalar", literal === '""' ? 1 : undefined,
             slot.range, "literal");
         }
@@ -281,8 +283,7 @@ export function complete_authored_event(source: string, cursor: number, context 
         break;
       }
       const registration = observation.selectors.length === 1 ? authored_event_selector(observation.selectors[0]!.raw)?.event : undefined;
-      const locals = operand.outcome ? [] : observation.locals.filter(local => local.end < operand.start && local.argument !== root
-        && (!operand.predicate || !/^(obj|arr):/.test(local.raw)));
+      const locals = operand.outcome ? [] : observation.locals.filter(local => local.end < operand.start && local.argument !== root);
       const introducingAlias = observation.locals.some(local => local.raw.startsWith("native:")
         && local.assignment !== undefined && local.assignment < operand.start
         && source.slice(local.assignment + 1, operand.start).trim() === "");
@@ -302,6 +303,11 @@ export function complete_authored_event(source: string, cursor: number, context 
           break;
         }
         const literal = (text: string, at?: number) => add(text, text + space, `:${qualifier} literal`, at, range, "literal");
+        if (operand.predicate) {
+          for (const text of PREDICATE_SCALARS) {
+            add(text, text + space, "Event condition scalar", text === '""' ? 1 : undefined, range, "literal");
+          }
+        }
         if (qualifier === "str") literal('""', 1);
         if (qualifier === "num") literal("0");
         if (qualifier === "bool") for (const text of ["true", "false"]) literal(text);
@@ -319,7 +325,12 @@ export function complete_authored_event(source: string, cursor: number, context 
           add("^{name}", "^{}" + space, "Local Part reference syntax", 2, range, "reference");
         }
         for (const { argument, raw } of locals) if (argument !== undefined && !raw.startsWith("native:")) {
-          add(argument, `^{${argument}}` + space, "Earlier Event-local declaration", undefined, range, "reference");
+          const member = operand.predicate && /^(obj|arr):/.test(raw);
+          add(argument, `^{${argument}${member ? "." : ""}}` + space, "Earlier Event-local declaration",
+            member ? argument.length + 3 : undefined, range, "reference");
+        }
+        for (const alias of aliases) if (operand.predicate && [...alias.paths.values()].some(fits)) {
+          add(alias.name, `^{${alias.name}.}` + space, "Native alias member", alias.name.length + 3, range, "reference");
         }
         if (family !== undefined && root !== undefined) {
           const paths = [...native_event_paths(family)].some(([, kind]) => fits(kind));

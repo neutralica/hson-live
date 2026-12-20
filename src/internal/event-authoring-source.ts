@@ -1,3 +1,4 @@
+import type { PredicateSource } from "./authored-predicate.js";
 import type { ExecutableSource, ObservedDelimiter } from "../api/transform/parsers/tokenize-hson.js";
 import { AUTHORED_EVENT_FLAGS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import { native_event_root, type EventArgumentQualifier, type NativeEventFamily } from "./event-argument-plan.js";
@@ -70,6 +71,7 @@ export type EventAuthoringObservation = Readonly<{
   outcomes: readonly AuthoredEventOutcomeName[];
   outcomeNames: readonly (EventRange & { name?: AuthoredEventOutcomeName; quoted: boolean })[];
   conditions: readonly Header[];
+  predicates: readonly PredicateSource[];
   family?: NativeEventFamily;
   primaryActionDomain?: "host" | "local";
   dataRanges: readonly EventRange[];
@@ -93,6 +95,7 @@ export class EventAuthoringObserver {
   readonly applications: ExecutableSource[] = [];
   private readonly operands: Operand[] = [];
   private readonly quotedOperands: Array<EventAuthoringObservation["quotedOperands"][number]> = [];
+  private readonly predicates: PredicateSource[] = [];
   private readonly predicateSlots: Array<Extract<EventCompletionSlot, { kind: "predicate" }>> = [];
   private readonly comments: EventRange[] = [];
   private readonly headerGaps: Array<EventRange & { outcome: boolean }> = [];
@@ -236,8 +239,27 @@ export class EventAuthoringObserver {
     if (form === "quoted") this.quotedOperands.push({ start, end, closed: closed === true, embedded: embedded ?? [] });
   }
 
-  public predicate(part: "operator" | "literal", start: number, end: number): void {
-    this.predicateSlots.push({ kind: "predicate", part, range: { start, end } });
+  public observePredicate(fact: PredicateSource): void {
+    this.predicates.push(fact);
+    const { role, start, end } = fact;
+    if (role === "open" || role === "close") {
+      this.role("dataPunctuation", start, end);
+    } else if (role === "operator") {
+      if (fact.confirmed) this.role("predicateOperator", start, end);
+      else this.predicateSlots.push({ kind: "predicate", part: "operator", range: { start, end } });
+    } else if ("operand" in fact) {
+      if (fact.occupancy === "empty") {
+        this.operand("data", "missing", start, end, true, undefined, undefined, true);
+      } else if (fact.segments?.length || fact.operand?.kind === "reference" || this.source[start] === "^") {
+        this.operand("data", "bare", start, end, true, undefined, undefined, true);
+      } else if (this.source[start] === '"') {
+        this.quotedString(start, end, fact.confirmed);
+      } else {
+        const value = fact.operand?.kind === "scalar" ? fact.operand.value : undefined;
+        if (value === undefined) this.predicateSlots.push({ kind: "predicate", part: "literal", range: { start, end } });
+        else this.role(value === null ? "dataValue" : typeof value === "boolean" ? "boolean" : "number", start, end);
+      }
+    }
   }
 
   public lastDataClose(): number | undefined {
@@ -318,7 +340,7 @@ export class EventAuthoringObserver {
     if (editable) slot = this.predicateSlots.find(({ range }) => range.start <= cursor && cursor <= range.end) ?? slot;
     const conditions = this.headers.filter(header => !header.outcome && header.raw === "when");
     const timing = this.headers.filter(header => !header.outcome && header.valued && (header.raw === "debounce" || header.raw === "throttle"));
-    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, locals: this.headers.filter(header => header.local), timing, conditions, family, slot,
+    return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, locals: this.headers.filter(header => header.local), timing, conditions, predicates: this.predicates, family, slot,
       applicationEnd: this.applicationEnd, outcomeNames: this.outcomeNames, outcomes: this.outcomeNames.flatMap(({ name }) => name === undefined ? [] : [name]),
       ...(this.primaryActionDomain !== undefined ? { primaryActionDomain: this.primaryActionDomain } : {}),
       dataOperandSites: this.dataSites, applications: this.applications, quotedOperands: this.quotedOperands, close, attachmentClose, end,

@@ -503,12 +503,17 @@ Arguments still need explicit outgoing operands.
 >
 ```
 
-A condition reads one qualified native reference or earlier occurrence-local
-value. The right operand is a string, finite number, Boolean or null literal.
-Comparison uses Query's exact scalar equality, including the distinction between
-`0` and `-0`. Conditions short-circuit on mismatch or optional absence.
-An invalid receiver, a required missing value, or an incompatible read reports
-qualification failure. Earlier controls remain in force in each case.
+Each operand accepts an explicit reference or a scalar literal. Both references
+in `when={^{actual} IS ^{expected}}` must read an eligible native value or
+an earlier occurrence-local binding. Capture operation-specific native reads
+into locals before using them in a condition. A predicate after debounce can
+use captured locals and literals.
+
+`IS` compares exact scalar values, including the distinction between `0` and
+`-0`. A mismatch or qualified optional absence stops the remaining suffix.
+An invalid receiver, a required missing value, or a container at either operand
+reports qualification failure. Earlier publication, controls and application
+remain in force.
 
 `once` consumes the registration at the step where it appears. Before a
 condition it consumes the first eligible occurrence. After a condition it
@@ -768,20 +773,40 @@ A Part can consume Data directly in a governed argument, typed local or quoted t
 />
 ```
 
-The bare Query content in `<hson:query ?{deckData «slides.0»}>` returns the whole selected value. The supported selection operation uses an array candidate index and exact scalar equality.
+The bare Query content in `<hson:query ?{deckData «slides.0»}>` returns the whole selected value. The selection operation can compare an array candidate, its index or a lexical member path with another reference or scalar literal.
 
 ```ts
 const activeSlide = Hson.query`
 <hson:query
   data:slides=?{deckData «slides»}
   num:current=?{deckState «currentSlide»}
-  <pick for::ix=^{slides} where={ix IS current}>
+  <pick for::ix=^{slides} where={^{ix} IS ^{current}}>
 >
 `;
 map.admit({ presentation: { queries: { activeSlide } } });
 ```
 
-The Query and its nested `pick` close with `>`. Document Parts and Part invocations close with `/>`. The `pick` result is the first matching array member in canonical order. No match rejects the candidate. The predicate compares lexical scalar operands exactly, including signed zero.
+The Query and its nested `pick` close with `>`. Document Parts and Part invocations close with `/>`. The `pick` result is the first matching array member in canonical order. No match rejects the candidate. Both operands must resolve to present scalars.
+Use explicit references such as `^{ix}` or `^{r.RID}` for bindings and use
+bare finite numbers, Booleans, null or double-quoted strings for literal values.
+`^{true}` reads a binding named `true`. Bare `true` is the Boolean literal.
+String literals are exact values. Their contents do not expand references.
+
+```hson
+<hson:query
+  arr:rows=?{recipes}
+  str:wanted=?{selection «RID»}
+  <pick for:r=^{rows} where={^{r.RID} IS ^{wanted}}>
+>
+```
+
+Use `where={^{r.category} IS "prep"}` to select by a literal. Paths distinguish
+an object key such as `^{r."0"}` from an array index such as `^{r.0}`.
+Missing paths, incompatible receivers and containers in the comparison reject
+the candidate. When migrating existing Query source, enclose each former bare
+binding in `^{...}`. A pair of bare Boolean or null keywords that would both
+bind under the former grammar requires explicit spelling to avoid a silent
+change in meaning.
 
 The same Query collection shape can be supplied at LiveMap creation. `map.queries.read("presentation/activeSlide")` returns an immutable snapshot of the accepted result. Each Query owns a private canonical result. The authority evaluates maintained relationships against the pending candidate and accepts their required Document consequences in the same transition. Readers receive the completed Document through the existing delivery machinery.
 

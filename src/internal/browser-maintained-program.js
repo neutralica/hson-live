@@ -2,6 +2,7 @@ import { declarative_data_qualifier, is_declarative_data_value } from "./declara
 import { is_ordered_projected_object, ordered_projected_object } from "../core/ordered-projected-value.js";
 import { parse_ordered_json_text } from "../core/exact-data-codec.js";
 import { ordered_projected_value_at } from "../core/ordered-projected-value-mutation.js";
+import { is_projected_scalar } from "../core/exact-scalar.js";
 import { query_index, query_pick } from "./query-evaluation.js";
 
 // All references use resolved slots. There is no source language in this asset.
@@ -16,6 +17,8 @@ const attr = value => typeof value === "string" && (["title", "aria-label", "dat
 const leafText = tag => /^(?:h[1-6]|div|p|output|span|strong|em|small|aside|li)$/u.test(tag);
 const distinct = values => new Set(values).size === values.length;
 const ref = (value, sources) => tuple(value, 2) && integer(value[0], sources) && path(value[1]);
+const predicateSlot = (slot, count) => slot === -1 || slot === -2 || integer(slot, count);
+const predicateLiteral = term => typeof term === "string" && term.length <= 262144 && is_projected_scalar(parse_ordered_json_text(term));
 const overlaps = (left, right) => left.slice(0, Math.min(left.length, right.length)).every((part, index) => part === right[index]);
 
 export function browserMaintainedProgram(program) {
@@ -35,7 +38,9 @@ export function browserMaintainedProgram(program) {
     check(fallback === null || ref(fallback, base));
     check(tuple(result, 2) && result[0] === "value" && ref(result[1], base + locals.length)
       || tuple(result, 4) && result[0] === "pick" && ref(result[1], base + locals.length)
-      && [result[2], result[3]].every(slot => slot === -1 || slot === -2 || integer(slot, locals.length))
+      && [result[2], result[3]].every(term => predicateSlot(term, locals.length)
+        || tuple(term, 2) && predicateSlot(term[0], locals.length) && path(term[1]) && term[1].length > 0
+        || predicateLiteral(term))
       || tuple(result, 3) && result[0] === "index" && ref(result[1], base + locals.length)
       && ref(result[2], base + locals.length)
       || tuple(result, 2) && result[0] === "choose" && locals.length === 0 && fallback === null
@@ -187,7 +192,20 @@ export function evaluateBrowserQueries(program, inputs, local, localSlots, previ
           const index = read(second);
           value = index === undefined ? undefined : query_index(index) ? input[index] : invalid;
         } else {
-          const term = slot => (item, index) => slot === -1 ? item : slot === -2 ? index : bindings[slot];
+          const term = operand => {
+            if (typeof operand === "string") {
+              const value = parse_ordered_json_text(operand);
+              return () => value;
+            }
+            const slot = Array.isArray(operand) ? operand[0] : operand;
+            const root = (item, index) => slot === -1 ? item : slot === -2 ? index : bindings[slot];
+            if (!Array.isArray(operand)) return root;
+            return (item, index) => {
+              const value = checkedPath(root(item, index), operand[1], charge);
+              if (value === invalid) throw invalid;
+              return value;
+            };
+          };
           try { value = query_pick(input, term(second), term(third), charge, () => { throw invalid; }); }
           catch (cause) { if (cause !== invalid) throw cause; value = invalid; }
         }

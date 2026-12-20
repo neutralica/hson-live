@@ -227,7 +227,7 @@ export function schema_highlights(grammar: IGrammar, body: string, prefixLength 
     if (token === undefined) return [];
     if (role === "head") return declarationPieces(prefix.raw, prefix.boundaries, start, end, token.type, "hsonSchemaDeclarationColon", "schema.declaration");
     const a = prefix.boundaries[start], b = prefix.boundaries[end];
-    if (a === undefined || b === undefined) return [];
+    if (a === undefined || b === undefined || a === b) return [];
     if (role === "terminator") return [{ range: { start: a, end: b }, ...token, construct: "structure.angle", scopes: [] }];
     const construct: Construct = `schema.${role}`;
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, ...token, construct, scopes: [] }));
@@ -252,17 +252,26 @@ const queryRoles = {
 
 function query_highlights(body: string, prefixLength: number): readonly HsonHighlight[] {
   const { raw, boundaries } = raw_hson_template_literal(body, { start: 0, end: prefixLength });
-  return observe_authored_query(raw, "construct").flatMap(({ role, start, end, binding }) => {
-    if (role === "reference") return [];
+  return observe_authored_query(raw, "construct").flatMap(({ role, start, end, binding, predicate }) => {
+    if (role === "reference" || role === "predicateSlot") return [];
     const foregroundFrom = binding === undefined ? undefined : queryRoles[binding];
     if (role === "head") return declarationPieces(raw, boundaries, start, end, "hsonKeyword", "hsonKeyword", "query.head");
     const a = boundaries[start], b = boundaries[end];
     if (a === undefined || b === undefined) return [];
+    if (role === "predicateScalar") {
+      const value = predicate !== undefined && "operand" in predicate && predicate.operand?.kind === "scalar"
+        ? predicate.operand.value : undefined;
+      if (value === undefined) return [];
+      const type = typeof value === "string" ? "hsonString" : typeof value === "number" ? "hsonNumber" : "hsonKeyword";
+      const construct = value === null ? "value.null" : typeof value === "boolean" ? "value.boolean"
+        : typeof value === "number" ? "value.number" : "value.attributeString";
+      return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, construct, scopes: [], modifiers: [] }));
+    }
     if (role === "terminator") return [{ range: { start: a, end: b }, type: "hsonOperator",
       construct: "structure.angle", scopes: [], modifiers: [] }];
     if (role === "read") {
       const tokens: HsonHighlight[] = [];
-      scan_part_reference(raw, start, true, (segment, from, to) => {
+      const emit = (segment: import("../../../src/internal/part-placeholder.js").ReferenceSegment, from: number, to: number) => {
         const construct: Construct = segment === "sigil" ? "reference.local.marker"
           : segment === "root" ? "reference.local.content"
           : segment === "punctuation" || segment === "close" ? reference_punctuation(raw[from]!)
@@ -272,7 +281,10 @@ function query_highlights(body: string, prefixLength: number): readonly HsonHigh
           tokens.push({ range: piece, type: "hsonProperty", construct, scopes: [], modifiers: [],
             ...(segment === "root" ? { queryBinding: true, foregroundFrom } : {}) });
         }
-      });
+      };
+      if (predicate !== undefined && "segments" in predicate) {
+        for (const {kind, start, end} of predicate.segments ?? []) emit(kind, start, end);
+      } else scan_part_reference(raw, start, true, emit);
       return tokens;
     }
     const type: HsonTokenType = role === "operator" || role === "operation" ? "hsonOperator"

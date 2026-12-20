@@ -1,3 +1,5 @@
+import type { PredicateSource } from "../../../src/internal/authored-predicate.js";
+import { observe_authored_query } from "../../../src/internal/authored-queries.js";
 import { escape_cross_slot_part_references } from "../../../src/internal/part-scalar-source.js";
 import { decode_hson_quoted_source } from "../../../src/internal/hson-quoted-source.js";
 import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
@@ -25,7 +27,7 @@ export type DelimiterEvidence = "reader" | "physical" | "provisional" | "expecte
 export type EditingCloser = ">" | "/>" | "]" | "»" | "}" | ")";
 export type EditingFrame = { start: number; opener: "<" | "[" | "«" | "{" | "("; end?: number; closer?: EditingCloser;
   attributeSyntax?: true; tag?: string; partDefinition?: true;
-  role?: "attachment" | "application" | "arguments" | "action" | "eventData";
+  role?: "attachment" | "application" | "arguments" | "action" | "eventData" | "predicate";
   owner?: number; parent?: number; depth?: number;
   nameRange?: StructuralRange; alternativeStart?: number; observedEnd?: number;
   interrupted?: true; recoveredOpen?: true; closeEvidence?: DelimiterEvidence };
@@ -36,7 +38,7 @@ export type EditingReference = Readonly<{
 }>;
 export type SourcePair = Readonly<{
   open?: StructuralRange; close?: StructuralRange;
-  role: "angle" | "array" | "brace" | "attachment" | "application" | "arguments" | "action" | "eventData" | "path" | "reference";
+  role: "angle" | "array" | "brace" | "attachment" | "application" | "arguments" | "action" | "eventData" | "predicate" | "path" | "reference";
   owner: number; depth: number;
   evidence: DelimiterEvidence;
 }>;
@@ -336,6 +338,23 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       }
     }
   };
+  const projectPredicates = (facts: readonly PredicateSource[], at: (offset: number) => number | undefined) => {
+    const openings = new Map<number, number>();
+    for (const fact of facts) {
+      const offset = at(fact.start);
+      if (offset === undefined) continue;
+      if (fact.role === "open") {
+        openings.set(fact.owner.start, offset);
+        registerPair(offset, "predicate");
+      } else if (fact.role === "close") {
+        const open = openings.get(fact.owner.start);
+        if (open !== undefined) registerPair(open, "predicate", offset);
+      } else if ("occupancy" in fact && fact.occupancy === "empty") {
+        const owner = openings.get(fact.owner.start);
+        if (owner !== undefined) checkpoints.push({offset, expected: "operand", owner});
+      }
+    }
+  };
   const projectEvent = (start: number, scope: number, observation: SourceEvent["observation"], attachment?: number) => {
     eventHeads.set(start, {observation, attachment, scope});
     const cutoff = region.protectedRanges.find(range => range.start >= start);
@@ -355,6 +374,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       if (open !== undefined) registerPair(open, "eventData", close);
       projectDelimiters(site.delimiters, start, limit);
     }
+    projectPredicates(observation.predicates, offset => cutoff === undefined || start + offset < limit ? start + offset : undefined);
     for (const application of observation.applications) projectApplication(application, start, limit, true);
     for (const quote of observation.quotedOperands) projectQuote(start, quote);
   };
@@ -423,6 +443,15 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     }
     competingCloses.length = 0;
   };
+  if (region.authoringKind === "query") {
+    const stop = region.protectedRanges[0]?.start ?? end;
+    const literal = literalFor({start: region.bodyRange.start, end: stop});
+    const facts = observe_authored_query(literal.raw, "construct").flatMap(span => span.predicate === undefined ? [] : [span.predicate]);
+    projectPredicates(facts, offset => {
+      const host = literal.boundaries[offset];
+      return host === stop && stop !== end ? undefined : host;
+    });
+  }
   let holeIndex = 0;
   for (let offset = region.bodyRange.start; offset < end;) {
     const hole = region.protectedRanges[holeIndex];

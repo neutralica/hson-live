@@ -21,7 +21,8 @@ export type BrowserQueryOperand = string
   | Readonly<{ pick: BrowserQueryOperand; left: BrowserQueryPredicate; right: BrowserQueryPredicate }>
   | Readonly<{ shape: string; slots: readonly Readonly<{path: Path; operand: BrowserQueryOperand}>[] }>;
 
-export type BrowserQueryPredicate = "member" | "index" | Readonly<{operand: BrowserQueryOperand}>;
+export type BrowserQueryPredicate = "member" | "index" | Readonly<{ from: "member" | "index"; path: Path }>
+  | Readonly<{operand: BrowserQueryOperand}>;
 export type BrowserQueryRequirement = Readonly<{operand: BrowserQueryOperand; qualifier: DeclarativeDataQualifier}>;
 export type BrowserQueryTextFragment = string | null
   | Readonly<{source: BrowserQueryOperand; qualifier?: "str" | "num" | "bool"}>
@@ -67,7 +68,7 @@ export function visitBrowserQuerySources(operand: BrowserQueryOperand, visit: (s
     child(operand.index);
   } else if ("pick" in operand) {
     child(operand.pick);
-    for (const predicate of [operand.left, operand.right]) if (typeof predicate !== "string") child(predicate.operand);
+    for (const predicate of [operand.left, operand.right]) if (typeof predicate !== "string" && "operand" in predicate) child(predicate.operand);
   } else for (const slot of operand.slots) child(slot.operand);
 }
 
@@ -170,8 +171,14 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
       visit(value.pick);
       for (const predicate of [value.left, value.right]) {
         if (predicate === "index" || predicate === "member") continue;
-        check(exact(predicate, ["operand"]));
-        visit(predicate.operand);
+        if ("from" in predicate) {
+          check(exact(predicate, ["from", "path"]) && (predicate.from === "member" || predicate.from === "index"));
+          check(path(predicate.path) && predicate.path.length > 0);
+          Object.freeze(predicate.path);
+        } else {
+          check(exact(predicate, ["operand"]));
+          visit(predicate.operand);
+        }
         Object.freeze(predicate);
       }
     } else if ("shape" in value) {

@@ -432,7 +432,7 @@ await test("compiled Deck Queries maintain ordinary Part text through one closed
         display: "<hson:query ?{presentation/frameTitle}>",
         width: "<hson:query num:w=?{presentation/frame «width»} ^{w}>",
         tone: "<hson:query str:t=?{presentation/frame «tone»} ^{t}>",
-        selection: "<hson:query arr:xs=?{authorizedRows} num:n=?{visitor «index»} <pick for::ix=^{xs} where={ix IS n}>>",
+        selection: "<hson:query arr:xs=?{authorizedRows} num:n=?{visitor «index»} <pick for::ix=^{xs} where={^{ix} IS ^{n}}>>",
       }},
       fallbacks: {"presentation/display": "?{authorized}"},
       uses: [
@@ -658,8 +658,8 @@ await test("maintained Data and optional Part consequences share the economical 
       dataCopies: {mirror: copySource},
       queries: {presentation: {
         panel: "<hson:query obj:p=?{visitor «panel»} ^{p}>",
-        first: "<hson:query arr:xs=?{rows} num:n=?{defaultPanel «first»} <pick for::ix=^{xs} where={ix IS n}>>",
-        selection: "<hson:query arr:xs=?{rows} num:n=?{visitor «index»} <pick for::ix=^{xs} where={ix IS n}>>",
+        first: "<hson:query arr:xs=?{rows} num:n=?{defaultPanel «first»} <pick for::ix=^{xs} where={^{ix} IS ^{n}}>>",
+        selection: "<hson:query arr:xs=?{rows} num:n=?{visitor «index»} <pick for::ix=^{xs} where={^{ix} IS ^{n}}>>",
         record: "<hson:query ?{mirror}>",
         selected: "<hson:query ?{mirror «selected»}>",
         stable: "<hson:query ?{mirror «stable»}>",

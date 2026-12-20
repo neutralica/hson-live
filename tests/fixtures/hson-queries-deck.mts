@@ -22,7 +22,7 @@ const activeSlide = Hson.query`
 <hson:query
   data:slides=?{deckData «slides»}
   num:current=?{deckState «currentSlide»}
-  <pick for::ix=^{slides} where={ix IS current}>
+  <pick for::ix=^{slides} where={^{ix} IS ^{current}}>
 >`;
 
 export const deck = {

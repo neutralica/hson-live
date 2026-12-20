@@ -152,7 +152,8 @@ export type EventOccurrenceStep =
   | readonly [kind: "@effect", effect: EventOccurrenceEffect]
   | readonly [kind: "@time", mode: InteractionTiming["kind"], milliseconds: number]
   | readonly [kind: "@when", matches: boolean]
-  | readonly [kind: "@when", literal: Primitive, ...lookup: EventLookup];
+  | readonly [kind: "@when", literal: Primitive, ...lookup: EventLookup]
+  | readonly [kind: "@when", left: EventLookup, right: EventLookup | readonly []];
 export type EventOccurrencePolicy = Readonly<{ once?: "prefix" | "selected"; timing?: InteractionTiming }>;
 export type EventOccurrenceAccess = Readonly<{ current: () => boolean; consume: () => void }>;
 
@@ -227,9 +228,17 @@ export function encode_event_argument_plan(plan: readonly DeferredEventArgument[
     }
     return ordered_projected_array(field);
   };
-  return ordered_projected_array(plan.map(field => is_occurrence_step(field) && field[0] === "@apply"
-    ? ordered_projected_array([field[0], ordered_projected_array(field[1])]) : is_event_binding_row(field)
-    ? ordered_projected_array(["@bind", encode(field[1])]) : field.length === 1 || is_event_alias_row(field) || is_occurrence_step(field) ? ordered_projected_array(field) : encode(field)));
+  return ordered_projected_array(plan.map(field => {
+    if (is_occurrence_step(field)) {
+      if (field[0] === "@apply") return ordered_projected_array([field[0], ordered_projected_array(field[1])]);
+      if (field[0] === "@when" && field.length === 3) {
+        return ordered_projected_array([field[0], ordered_projected_array(field[1]), ordered_projected_array(field[2])]);
+      }
+      return ordered_projected_array(field);
+    }
+    if (is_event_binding_row(field)) return ordered_projected_array(["@bind", encode(field[1])]);
+    return field.length === 1 || is_event_alias_row(field) ? ordered_projected_array(field) : encode(field);
+  }));
 }
 
 /** Validate the portable plan before publication or listener materialization. */
@@ -350,10 +359,15 @@ export function read_event_argument_plan(event: unknown, value: OrderedProjected
     }
     if ((typeof __HSON_LINKED_EVENT_PREDICATE__ === "undefined" || __HSON_LINKED_EVENT_PREDICATE__) && !binding && field[0] === "@when") {
       require_event_extraction("predicate", approved);
-      const [, literal, root, ...path]: readonly OrderedProjectedValue[] = field;
-      if (!is_projected_scalar(literal)) throw new TypeError("A canonical Event condition requires a scalar literal.");
-      if (field.length === 2 && typeof literal === "boolean") fields.push(["@when", literal]);
-      else fields.push(["@when", literal, ...readLookup("when", "data", root, path, true)]);
+      if (field.length === 3 && Array.isArray(field[1]) && Array.isArray(field[2])) {
+        const lookup = ([root, ...path]: readonly OrderedProjectedValue[]) => readLookup("when", "data", root, path, true);
+        fields.push(["@when", lookup(field[1]), field[2].length === 0 ? [] : lookup(field[2])]);
+      } else {
+        const [, literal, root, ...path]: readonly OrderedProjectedValue[] = field;
+        if (!is_projected_scalar(literal)) throw new TypeError("A canonical Event condition requires a scalar literal.");
+        if (field.length === 2 && typeof literal === "boolean") fields.push(["@when", literal]);
+        else fields.push(["@when", literal, ...readLookup("when", "data", root, path, true)]);
+      }
       ordered = true;
       continue;
     }
@@ -633,11 +647,21 @@ function run_event_segment(plan: readonly DeferredEventArgument[], start: number
         }
       } else if (typeof __HSON_LINKED_EVENT_PREDICATE__ === "undefined" || __HSON_LINKED_EVENT_PREDICATE__) {
         if (row.length === 2) { if (!row[1]) return false; continue; }
-        const [, literal, ...lookup] = row;
-        const value = capture(lookup, "data", "when");
-        if (value === undefined) return false;
-        if (!is_projected_scalar(value)) throw new TypeError("Event condition requires a scalar value.");
-        if (!same_scalar(value, literal)) return false;
+        const scalar = (lookup: EventLookup): Primitive | undefined => {
+          const value = capture(lookup, "data", "when");
+          if (value !== undefined && !is_projected_scalar(value)) throw new TypeError("Event condition requires a scalar value.");
+          return value;
+        };
+        if (row.length === 3) {
+          const left = scalar(row[1]);
+          if (left === undefined || row[2].length === 0) return false;
+          const right = scalar(row[2]);
+          if (right === undefined || !same_scalar(left, right)) return false;
+        } else {
+          const [, literal, ...lookup] = row;
+          const value = scalar(lookup);
+          if (value === undefined || !same_scalar(value, literal)) return false;
+        }
       }
       continue;
     }

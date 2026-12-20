@@ -93,7 +93,7 @@ test("selection and absence preserve the surrounding pane and retire the omitted
   const map = hsonLiveMap.create({
     state: { json: { i: 0, items: [{ v: "first" }, { v: "second" }], x: "same" } },
     read: { queries: { current: Hson.query`<hson:query data:items=?{state «items»} num:i=?{state «i»}
-      <pick for::n=^{items} where={n IS i}>>` } },
+      <pick for::n=^{items} where={^{n} IS ^{i}}>>` } },
     parts: { parts: { pane: { document: Hson.document`<article hson:part
       <p @:selected part:optional "?{read/current «v»}"/>
       <i "?{state «x»}"/> <b "?{state «x»}"/>

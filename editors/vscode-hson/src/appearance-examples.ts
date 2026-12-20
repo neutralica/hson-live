@@ -15,7 +15,7 @@ const sources = [
   '<hson:event on:formdata :field:str=^{formdata:get("email")} {host:save()}>',
   `<hson:schema:data <defs <'Age' <number int min=0> 'User' <object <'age' <ref "Age">>>>> <ref "User">>`,
   '<hson:schema:document any>',
-  '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide»} <pick for::ix=^{slides} where={ix IS current}>>',
+  '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide»} <pick for::ix=^{slides} where={^{ix} IS ^{current}}>>',
   '<section @:deck hson:part part:optional data:user=%{who} "^{user.title?}"/>',
   '<section <hson-part at=cards/slide :id:num=?{state «ix»}/>/>',
   '<a "^{row.0}"/>',

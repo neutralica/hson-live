@@ -13,10 +13,10 @@ import type { DocumentGraphReplaceContentOp } from "../src/api/livemap/livemap.d
 import { hson_data_value } from "../src/api/data/hson-data-state.js";
 
 const queries = {
-  chosen: Hson.query`<hson:query arr:xs=?{visitor «rows»} num:n=?{visitor «offset»} <pick for:row:ix=^{xs} where={ix IS n}>>`,
+  chosen: Hson.query`<hson:query arr:xs=?{visitor «rows»} num:n=?{visitor «offset»} <pick for:row:ix=^{xs} where={^{ix} IS ^{n}}>>`,
   content: Hson.query`<hson:query ?{selection/chosen «payload»}>`,
   nested: Hson.query`<hson:query obj:entry=?{selection/chosen} ^{entry.payload}>`,
-  byValue: Hson.query`<hson:query arr:xs=?{visitor «values»} num:n=?{visitor «number»} <pick for:value=^{xs} where={value IS n}>>`,
+  byValue: Hson.query`<hson:query arr:xs=?{visitor «values»} num:n=?{visitor «number»} <pick for:value=^{xs} where={^{value} IS ^{n}}>>`,
   choice: Hson.query`<hson:query ?{visitor «exact.1»}>`,
 };
 const composition = {root: {$_tag: "$_ROOT", $_content: []}, textRecipes: []};
@@ -34,6 +34,48 @@ test("compiled Queries agree with rich HSON for structured values, typed paths a
       assert.ok(result !== undefined && ordered_projected_value_equal(result, hson_data_value(richValue)), name);
     }
   }
+});
+
+test("shared pick operands select nested members identically in rich and residual Queries", () => {
+  const queries = {
+    rid: Hson.query`<hson:query arr:rows=?{visitor «recipes»} str:wanted=?{visitor «RID»}
+      <pick for:r=^{rows} where={^{r.keys."0"} IS ^{wanted}}>>`,
+    category: Hson.query`<hson:query arr:rows=?{visitor «recipes»}
+      <pick for:r=^{rows} where={"prep" IS ^{r.categories.0}}>>`,
+    binding: Hson.query`<hson:query arr:rows=?{visitor «flags»} bool:true=?{visitor «selected»}
+      <pick for:r=^{rows} where={^{r} IS ^{true}}>>`,
+    literal: Hson.query`<hson:query arr:rows=?{visitor «flags»} bool:true=?{visitor «selected»}
+      <pick for:r=^{rows} where={^{r} IS true}>>`,
+    negativeZero: Hson.query`<hson:query arr:rows=?{visitor «values»} <pick for:r=^{rows} where={-0 IS ^{r}}>>`,
+    empty: Hson.query`<hson:query arr:rows=?{visitor «values»} <pick for:r=^{rows} where={^{r} IS ""}>>`,
+    nil: Hson.query`<hson:query arr:rows=?{visitor «values»} <pick for:r=^{rows} where={null IS ^{r}}>>`,
+  };
+  const recipes = [
+    {name: "first", keys: {"0": "A"}, categories: ["prep"]},
+    {name: "second", keys: {"0": "B"}, categories: ["prep"]},
+    {name: "third", keys: {"0": "B"}, categories: ["prep"]},
+  ];
+  const visitor = {recipes, RID: "B", flags: [false, true], selected: false, values: [0, -0, false, "", null]};
+  const {program, querySlot} = compileBrowserMaintained(composition, {local: "visitor", queries: {selection: queries}, uses: []});
+  const portable = browserMaintainedProgram(JSON.parse(JSON.stringify(program)));
+  const browser = evaluateBrowserQueries(portable, [], admit_projected_value(visitor));
+  const rich = hsonLiveMap.create({visitor: {json: visitor}, selection: {queries}});
+  const expected = {rid: recipes[1], category: recipes[0], binding: false, literal: true, negativeZero: -0, empty: "", nil: null};
+  for (const [key, value] of Object.entries(expected)) {
+    const answer = rich.queries.read("selection/" + key)!;
+    assert.deepEqual(answer.materialize(), value);
+    assert.ok(ordered_projected_value_equal(browser.results[querySlot("selection/" + key)]!, hson_data_value(answer)), key);
+  }
+  assert.throws(() => rich.batch(writer => {
+    writer.data.must("visitor").at(["recipes", 0, "keys"]).replace(["A"]);
+    writer.data.must("visitor").at(["RID"]).set("A");
+  }), /predicate .* requires scalar Data/);
+  assert.equal(rich.rev, 0);
+  assert.equal(rich.queries.read("selection/rid", ["name"])?.scalar(), "second");
+  const broken = evaluateBrowserQueries(portable, [], admit_projected_value({
+    ...visitor, recipes: [{...recipes[0], keys: ["A"]}, ...recipes.slice(1)],
+  }));
+  assert.equal(broken.invalid[querySlot("selection/rid")], true);
 });
 
 test("inline Query OR selects the first present value in rich and linked evaluation", () => {

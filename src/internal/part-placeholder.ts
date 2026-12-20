@@ -103,7 +103,7 @@ export function part_argument_issue(raw: string): string {
 }
 
 export type PartReference = Readonly<{ namespace: "incoming" | "local"; name: string; path: readonly (string | number)[]; optional: boolean; reference: string; start: number; end: number }>;
-type ReferenceSegment = "sigil" | "punctuation" | "close" | "root" | "member" | "key" | "index";
+export type ReferenceSegment = "sigil" | "punctuation" | "close" | "root" | "member" | "key" | "index";
 
 /** One bounded selector scanner, shared by runtime, source facts and editor checkpoints.
  * Quoted property keys use JSON escapes; braces inside a key never close a reference. */

@@ -2,6 +2,7 @@ import { create_host_source_locator } from "./embedded-hson/embedded-hson-source
 import { decode_hson_quoted_source } from "./hson-quoted-source.js";
 import { read_data_construction } from "./data-construction-source.js";
 import { construct_data, type DataConstruction } from "./data-construction.js";
+import type { PredicateOperand } from "./authored-predicate.js";
 import type { Position } from "../api/transform/token.types.js";
 import { AUTHORED_EVENT_FLAGS, EVENT_OCCURRENCE_EFFECTS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import { _throw_transform_err } from "../core/errors.js";
@@ -16,7 +17,7 @@ import { decode_part_string_sigils } from "./part-scalar-source.js";
 import type { Primitive } from "../core/types.js";
 import { is_projected_scalar, same_scalar } from "../core/exact-scalar.js";
 import { event_alias_lookup, event_native_alias, event_local_lookup, event_local_path_possible, event_native_accepts_qualifier, is_event_argument_value, native_event_operation, native_event_paths, native_event_scalar_qualifier, predicate_value_kind, read_event_local_value, read_event_path,
-  native_event_root, type DeferredEventArgument, type EventArgumentField, type EventArgumentQualifier, type EventProjectionSlot, type EventOccurrenceStep, type EventLocalLookup, type EventNativeAlias, type NativeEventFamily, type NativeEventOperand } from "./event-argument-plan.js";
+  native_event_root, type DeferredEventArgument, type EventArgumentField, type EventArgumentQualifier, type EventProjectionSlot, type EventOccurrenceStep, type EventLookup, type EventLocalLookup, type EventNativeAlias, type NativeEventFamily, type NativeEventOperand } from "./event-argument-plan.js";
 import { is_native_listener_target, is_related_listener_target, validate_native_placement } from "./native-listener-placement.js";
 import { native_default_target, native_origin_rule } from "./native-event-profiles.js";
 import { event_outcome_root } from "./event-outcomes.js";
@@ -238,18 +239,24 @@ function read_event(source: string, operation: string, allowInformational: boole
     .sort((a, b) => a.header.index - b.header.index);
   for (const entry of reads) {
     if ("condition" in entry) {
-      const { header, start, end, reference, literal } = entry.condition;
-      const site = { reference, start, end, root: { start: start.index + 2, end: start.index + 2 + reference.name.length } };
-      const bound = bind({ name: "when", qualifier: "data", header, start, end, operand: { kind: "reference", site } }).operand;
-      if (bound.kind === "binding") {
-        const qualifier = visible.get(reference.name);
-        if (reference.path.length === 0 && (qualifier === "arr" || qualifier === "obj")) {
-          return fail_event_reference("An Event condition requires a scalar value.", site, operation);
-        }
-      } else if (bound.kind === "native" || bound.kind === "alias-member") {
-        if (!predicate_value_kind(bound.valueKind)) return fail_event_reference("An Event condition requires a scalar value.", site, operation);
-      } else return fail_event_reference("An Event condition requires a qualified native reference or an earlier occurrence-local binding.", site, operation);
-      steps.push({ header, step: ["@when", literal, ...bound.lookup] });
+      const { header, left, right } = entry.condition;
+      const qualify = (operand: PredicateOperand): Primitive | EventLookup => {
+        if (operand.kind === "scalar") return operand.value;
+        const { reference } = operand;
+        const start = sourcePosition(reference.start), end = sourcePosition(reference.end);
+        const site = { reference, start, end, root: { start: start.index + 2, end: start.index + 2 + reference.name.length } };
+        const bound = bind({ name: "when", qualifier: "data", header, start, end, operand: { kind: "reference", site } }).operand;
+        if (bound.kind === "binding") {
+          const qualifier = visible.get(reference.name);
+          if (reference.path.length === 0 && (qualifier === "arr" || qualifier === "obj")) {
+            return fail_event_reference("An Event condition requires a scalar value.", site, operation);
+          }
+        } else if (bound.kind === "native" || bound.kind === "alias-member") {
+          if (!predicate_value_kind(bound.valueKind)) return fail_event_reference("An Event condition requires a scalar value.", site, operation);
+        } else return fail_event_reference("An Event condition requires a qualified native reference or an earlier occurrence-local binding.", site, operation);
+        return bound.lookup;
+      };
+      steps.push({ header, step: event_condition(qualify(left), qualify(right)) });
       continue;
     }
     let arg = "input" in entry ? entry.input : read_event_argument(entry.token, operation, source, sourcePosition);
@@ -287,7 +294,9 @@ function read_event(source: string, operation: string, allowInformational: boole
       || operand.kind === "alias-declaration" || operand.kind === "projection" && operand.construction.slots.some(slot => native(slot.operand));
     const unsafe = [...bindings, ...outgoing].filter(after).find(({ operand }) => native(operand))
       ?? steps.filter(after).find(({ step }) =>
-        step[0] === "@effect" && step[1] !== "once" || step[0] === "@when" && step.length > 2 && step[2] !== "@local");
+        step[0] === "@effect" && step[1] !== "once" || step[0] === "@when" &&
+          (step.length === 3 ? step[1][0] !== "@local" || step[2].length > 0 && step[2][0] !== "@local"
+            : step.length > 3 && step[2] !== "@local"));
     if (unsafe !== undefined) return fail("Native Event access and controls must precede debounce. Capture immutable Data before scheduling.",
       unsafe.header, timing.header);
   }
@@ -478,6 +487,20 @@ export function event_argument_references({ operand }: AuthoredEventArgument): r
   return [operand.site];
 }
 
+type ConditionStep = Extract<EventOccurrenceStep, readonly ["@when", ...unknown[]]>;
+type ConditionValue = Primitive | EventLookup;
+
+function is_condition_lookup(value: ConditionValue): value is EventLookup {
+  return Array.isArray(value);
+}
+
+function event_condition(left: ConditionValue, right: ConditionValue): ConditionStep {
+  if (is_condition_lookup(left)) {
+    return is_condition_lookup(right) ? ["@when", left, right] : ["@when", right, ...left];
+  }
+  return is_condition_lookup(right) ? ["@when", left, ...right] : ["@when", same_scalar(left, right)];
+}
+
 export type AuthoredEventArguments = Readonly<{ data: OrderedProjectedObject | undefined; eventArgs?: readonly DeferredEventArgument[] }>;
 
 /** Lower arguments and immutable occurrence-local declarations in source order. */
@@ -505,11 +528,27 @@ export function authored_event_args(args: readonly AuthoredEventArgument[],
   for (const argument of argumentsInOrder) {
     if ("step" in argument) {
       const step = argument.step;
-      if (step[0] === "@when" && step.length > 2 && step[2] === "@local" && staticBindings.has(step[3])) {
-        const value = readStatic([step[2], step[3], step[4], step[5]], "data");
-        if (value === invalidRead || value !== undefined && !is_projected_scalar(value)) fields.push(["@when", step[1], "@invalid", null]);
-        else fields.push(["@when", value !== undefined && same_scalar(value, step[1])]);
-      } else fields.push(step);
+      if (step[0] !== "@when" || step.length === 2) fields.push(step);
+      else {
+        const resolveCondition = (lookup: EventLookup): ConditionValue | undefined => {
+          if (lookup[0] !== "@local" || !staticBindings.has(lookup[1])) return lookup;
+          const value = readStatic(lookup, "data");
+          if (value === undefined) return undefined;
+          if (value !== invalidRead && is_projected_scalar(value)) return value;
+          return ["@invalid", null];
+        };
+        if (step.length === 3) {
+          const left = resolveCondition(step[1]);
+          const right = step[2].length === 0 ? undefined : resolveCondition(step[2]);
+          fields.push(left === undefined ? ["@when", false]
+            : right !== undefined ? event_condition(left, right)
+            : is_condition_lookup(left) ? ["@when", left, []] : ["@when", false]);
+        } else {
+          const [, literal, ...lookup] = step;
+          const left = resolveCondition(lookup);
+          fields.push(left === undefined ? ["@when", false] : event_condition(left, literal));
+        }
+      }
       continue;
     }
     const { name, qualifier, operand, local } = argument;

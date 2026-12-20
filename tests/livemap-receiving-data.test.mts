@@ -195,7 +195,7 @@ test("editable maintained writes cannot be smuggled into hosted acceptance", asy
     const map = hsonLiveMap.create({
       catalog: { json: { rows: [{ label: "A" }, { label: "B" }, { label: null }] } },
       ui: { json: { index: 0, note: "" } },
-      choice: { queries: { selected: Hson.query`<hson:query data:rows=?{catalog «rows»} num:i=?{ui «index»} <pick for::ix=^{rows} where={ix IS i}>>` } },
+      choice: { queries: { selected: Hson.query`<hson:query data:rows=?{catalog «rows»} num:i=?{ui «index»} <pick for::ix=^{rows} where={^{ix} IS ^{i}}>>` } },
     });
     assert.throws(() => core(map).configureClientComposition(host.current(), true), /editable maintained/);
     const a = core(hsonLiveMap.create({ catalog: { json: { rows: [{ label: "A" }, { label: "B" }, { label: null }] } } }));

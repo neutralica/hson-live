@@ -5,6 +5,7 @@ import { _throw_transform_err } from "../core/errors.js";
 import { dispatch_hson_declaration, QUERY_DECLARATION, recognize_hson_declaration } from "./hson-declarative.js";
 import { read_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";
 import { is_part_parameter_name, part_iterator_declaration, scan_part_reference } from "./part-placeholder.js";
+import type { PredicateOperand, PredicateSource } from "./authored-predicate.js";
 import type { LivePath } from "../types/livemap.types.js";
 
 export type QueryLexicalReference = Readonly<{ kind: "local"; name: string; path: LivePath }>;
@@ -16,13 +17,13 @@ export type AuthoredQueryLocal<T> = Readonly<{
 }>;
 export type QueryResult<T> = Readonly<
   | { kind: "value"; operand: T }
-  | { kind: "pick"; source: QueryLexicalReference; member?: string; index?: string; left: string; right: string }
+  | { kind: "pick"; source: QueryLexicalReference; member?: string; index?: string; left: PredicateOperand; right: PredicateOperand }
 >;
 export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<AuthoredQueryOperand>[];
   result: QueryResult<AuthoredQueryOperand> | Readonly<{ kind: "executable"; application: ExecutableApplication }> }>;
 
 type QueryBindingOrigin = "binding" | "iterationName";
-export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "read" | "terminator"; start: number; end: number; binding?: QueryBindingOrigin }>;
+export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "predicateScalar" | "predicateSlot" | "read" | "terminator"; start: number; end: number; binding?: QueryBindingOrigin; predicate?: PredicateSource }>;
 
 export function observe_authored_query(source: string, detail: "authoring" | "construct" = "authoring"): readonly AuthoredQuerySpan[] {
   if (source.length > 128_000) return [];
@@ -49,6 +50,14 @@ export function parse_authored_query(source: string): AuthoredQuery {
 /** Predicate aliases shadow the header scope, including the array's own local name. */
 export function query_iterator_slot(name: string, member: string | undefined, index: string | undefined): "index" | "member" | undefined {
   return name === index ? "index" : name === member ? "member" : undefined;
+}
+
+/** A bare index alias fixes the selected row when the other term is independent. */
+export function query_pick_index_operand({ index, member, left, right }: Extract<QueryResult<unknown>, {kind: "pick"}>): PredicateOperand | undefined {
+  const isIndex = (operand: PredicateOperand) => operand.kind === "reference"
+    && operand.reference.name === index && operand.reference.path.length === 0;
+  const operand = isIndex(left) ? right : isIndex(right) ? left : undefined;
+  return operand?.kind === "reference" && query_iterator_slot(operand.reference.name, member, index) !== undefined ? undefined : operand;
 }
 
 function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void, constructEvidence = false): AuthoredQuery {
@@ -158,34 +167,40 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     if (!separated || name() !== "where") fail("Expected where after the pick array iterator.");
     observe?.({ role: "condition", start: where, end: cursor.offset() });
     assigned();
-    const open = cursor.offset();
-    consume("{");
-    observe?.({ role: "predicate", start: open, end: open + 1 });
-    cursor.skipTrivia();
-    const predicate_name = () => {
-      const position = cursor.position();
-      const value = name();
-      const binding = query_iterator_slot(value, iterator.value, iterator.index) !== undefined ? "iterationName"
-        : declared.has(value) ? "binding" : undefined;
-      if (!is_part_parameter_name(value) || binding === undefined && !constructEvidence) {
-        fail(`Unknown Query predicate binding ${JSON.stringify(value)}.`, position);
+    const origin = (name: string): QueryBindingOrigin | undefined =>
+      query_iterator_slot(name, iterator.value, iterator.index) !== undefined ? "iterationName"
+        : declared.has(name) ? "binding" : undefined;
+    const { left, right } = cursor.predicate({ start: where, end: where + "where".length }, fail,
+      observe === undefined ? undefined : predicate => {
+        const { role, start, end } = predicate;
+        if (role === "operator") observe({ role: "operator", start, end, predicate });
+        else if (role === "open" || role === "close") observe({ role: "predicate", start, end, predicate });
+        else if ("operand" in predicate) {
+          const reference = predicate.operand?.kind === "reference" ? predicate.operand.reference : undefined;
+          observe({ role: reference !== undefined || predicate.segments?.length ? "read"
+            : predicate.operand?.kind === "scalar" ? "predicateScalar" : "predicateSlot", start, end, predicate,
+            binding: reference === undefined || reference.optional ? undefined : origin(reference.name) });
+        }
+      });
+    if (!constructEvidence) {
+      // A whole old predicate can coincide with two new keyword literals.
+      // Require an explicit operand in that collision instead of changing a
+      // valid authored program's meaning during the cutover.
+      const keywordBinding = (value: PredicateOperand) => value.kind === "scalar"
+        && (value.value === null || typeof value.value === "boolean") && origin(String(value.value)) !== undefined;
+      if (keywordBinding(left) && keywordBinding(right)) {
+        fail("Ambiguous Query predicate after the explicit-reference cutover. Use ^{name} for lexical operands.", cursor.positionAt(where));
       }
-      // A missing binding leaves this name uncolored by a declaration. The
-      // fixed predicate syntax still provides evidence for the other operand.
-      observe?.({ role: "local", start: position.index, end: cursor.offset(), binding });
-      return value;
-    };
-    const left = predicate_name();
-    if (!cursor.skipTrivia()) fail("Expected IS between two Query predicate operands.");
-    const isPosition = cursor.position();
-    if (name() !== "IS") fail("Expected IS between two Query predicate operands.", isPosition);
-    observe?.({ role: "operator", start: isPosition.index, end: cursor.offset() });
-    if (!cursor.skipTrivia()) fail("Expected the right Query predicate operand.");
-    const right = predicate_name();
-    cursor.skipTrivia();
-    const close = cursor.offset();
-    consume("}");
-    observe?.({ role: "predicate", start: close, end: close + 1 });
+      for (const value of [left, right]) {
+        if (value.kind !== "reference") continue;
+        const { reference } = value;
+        if (reference.optional || origin(reference.name) === undefined) {
+          const position = cursor.positionAt(reference.start + 2);
+          fail(reference.optional ? "Query predicates require present lexical operands."
+            : `Unknown Query predicate binding ${JSON.stringify(reference.name)}.`, position);
+        }
+      }
+    }
     cursor.skipTrivia();
     consume(">");
     return { kind: "pick", source: binding, left, right,

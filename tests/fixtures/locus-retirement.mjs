@@ -18,7 +18,7 @@ const peer = Hson.document`<html <head <title "Peer"/>/> <body <main @:page id="
 const peerQuery = Hson.query`<hson:query
   data:slides=?{deckData «slides»}
   num:current=?{peerState «currentSlide»}
-  <pick for::ix=^{slides} where={ix IS current}>
+  <pick for::ix=^{slides} where={^{ix} IS ^{current}}>
 >`;
 
 export function retirementFixture(options = {}) {

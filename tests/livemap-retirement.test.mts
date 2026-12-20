@@ -58,7 +58,7 @@ const peerQuery = Hson.query`
 <hson:query
   data:slides=?{deckData «slides»}
   num:current=?{peerState «currentSlide»}
-  <pick for::ix=^{slides} where={ix IS current}>
+  <pick for::ix=^{slides} where={^{ix} IS ^{current}}>
 >`;
 const peerDocument = Hson.document`
 <html <head <title "Peer Deck"/>/> <body <main @:page id="peer"

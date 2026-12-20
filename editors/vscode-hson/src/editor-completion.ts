@@ -1,3 +1,4 @@
+import { complete_query_predicate } from "../../../src/internal/editor-introspection/predicate.js";
 import { source_region, source_revision, type SourceRevision } from "./source-revision.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import ts from "typescript";
@@ -109,7 +110,13 @@ export class HsonEditorCompletionCache {
     if (site.authoringKind === "query") {
       if ("substitutionRanges" in site) return [];
       const literal = cached.revision.literal(site.bodyRange);
-      const checkpoint = query_header_checkpoint(literal.raw, literal.boundaries.indexOf(offset));
+      const cursor = literal.boundaries.indexOf(offset);
+      const predicate = complete_query_predicate(literal.raw, cursor);
+      if (predicate.length) return predicate.flatMap(item => {
+        const start = literal.boundaries[item.range.start], end = literal.boundaries[item.range.end];
+        return start === undefined || end === undefined ? [] : [{ ...item, range: { start, end } }];
+      });
+      const checkpoint = query_header_checkpoint(literal.raw, cursor);
       if (checkpoint === undefined) return [];
       const start = literal.boundaries[checkpoint.range.start], end = literal.boundaries[checkpoint.range.end];
       return start === undefined || end === undefined ? [] : [{

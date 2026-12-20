@@ -579,7 +579,7 @@ test("hosted text and progress are independent of filtered writes with fixed Doc
       const map = hsonLiveMap.create({
         source: { json: { secret: { hidden: "PRIVATE_BEFORE", label: "Public" }, shown: "Before", rows: [0], noise: 0, selection: 0 } },
         unrelated: { queries: { unused: Hson.query`<hson:query data:rows=?{source «rows»} num:ix=?{source «selection»}
-          <pick for::i=^{rows} where={i IS ix}>>` } },
+          <pick for::i=^{rows} where={^{i} IS ^{ix}}>>` } },
         parts: { parts: {
           view: { document: `<main hson:part data:arg=?{source «secret»} data:rows=?{source «rows»}
             <hson-part @:target at=parts/target :arg:data=${example.optional ? "^{arg.hidden?}" : "^{arg}"}/>
@@ -633,7 +633,7 @@ test("exact text replay leaves a changed typed item slot unqualified", async () 
     const map = hsonLiveMap.create({
       source: { json: { slides: [{ title: "First", label: "Same" }, { title: "Second", label: "Same" }], index: 0 } },
       query: { queries: { active: Hson.query`<hson:query data:slides=?{source «slides»} num:ix=?{source «index»}
-        <pick for::i=^{slides} where={i IS ix}>>` } },
+        <pick for::i=^{slides} where={^{i} IS ^{ix}}>>` } },
       parts: { parts: {
         view: { document: `<main hson:part data:slides=?{source «slides»}
           <hson-part @:readout at=parts/readout :title:str=${readout}/>
@@ -698,7 +698,7 @@ test("an opaque Query origin does not retire an editable row across unrelated wr
     source: { json: { sets: [{ rows: [{ text: "Unchanged" }] }], index: 0, display: "Before" } },
     unrelated: { json: { noise: 0 } },
     query: { queries: { chosen: Hson.query`<hson:query data:sets=?{source «sets»} num:ix=?{source «index»}
-      <pick for::i=^{sets} where={i IS ix}>>` } },
+      <pick for::i=^{sets} where={^{i} IS ^{ix}}>>` } },
     parts: { parts: { view: {
       document: '<main hson:part data:rows=?{query/chosen «rows»} <button for:item=^{rows} event:click "^{item.text}"/> <p "?{source «display»}"/>/>',
       events: { click: "<hson:event on:click once {host:VISIT()}>" },
@@ -1285,7 +1285,7 @@ test("indexed pick of an equally rendered record separates the readout from item
   const map = hsonLiveMap.create({
     source: {json: {rows: [{label: "Same"}, {label: "Same"}], selected: 0, status: "a"}},
     query: {queries: {selection: Hson.query`<hson:query data:rows=?{source «rows»} num:selected=?{source «selected»}
-      <pick for::index=^{rows} where={index IS selected}>>`}},
+      <pick for::index=^{rows} where={^{index} IS ^{selected}}>>`}},
     parts: {parts: {
       view: {document: `<main hson:part
         <output @:readout "?{query/selection «label»}"/>

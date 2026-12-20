@@ -25,7 +25,7 @@ function fixture(pending: () => Promise<string>) {
     rows: { json: { items: [{ title: "fallback" }, { title: "authorized" }] } },
     choice: { hson: "<index ?{local:CHOOSE() OR 0}>" },
     view: { queries: {
-      active: Hson.query`<hson:query data:items=?{rows «items»} num:selected=?{choice «index»} <pick for::index=^{items} where={index IS selected}>>`,
+      active: Hson.query`<hson:query data:items=?{rows «items»} num:selected=?{choice «index»} <pick for::index=^{items} where={^{index} IS ^{selected}}>>`,
       title: Hson.query`<hson:query ?{view/active «title»}>`,
     } },
     mirror: { hson: "<title ?{view/title}>" },
@@ -185,7 +185,7 @@ test("accepted executable selection and fallback each retire the displaced equal
     rows: { json: { items: [{ title: "Same" }, { title: "Same" }] } },
     choice: { hson: "<index ?{local:CHOOSE() OR 0}>" },
     view: { queries: {
-      active: Hson.query`<hson:query data:items=?{rows «items»} num:selected=?{choice «index»} <pick for::index=^{items} where={index IS selected}>>`,
+      active: Hson.query`<hson:query data:items=?{rows «items»} num:selected=?{choice «index»} <pick for::index=^{items} where={^{index} IS ^{selected}}>>`,
     } },
     ui: { parts: {
       shell: { document: `<main hson:part <header @:banner "Stable"/>
@@ -224,7 +224,7 @@ test("a fallback that fails the receiving Schema cannot preserve its last mainta
     rows: { json: { titles: ["fallback", "authorized"] } },
     choice: { hson: "<index ?{local:CHOOSE() OR 0}>" },
     view: { queries: {
-      active: Hson.query`<hson:query data:items=?{rows «titles»} num:selected=?{choice «index»} <pick for::index=^{items} where={index IS selected}>>`,
+      active: Hson.query`<hson:query data:items=?{rows «titles»} num:selected=?{choice «index»} <pick for::index=^{items} where={^{index} IS ^{selected}}>>`,
     } },
     mirror: { hson: "<title ?{view/active} count 1>", schema },
   }, authoring);

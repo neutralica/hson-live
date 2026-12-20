@@ -119,6 +119,35 @@ export async function checkProgrammeBEvents() {
       "Withholding information changed the Action grant or published a packet.");
   } finally { executionOnly.disposeAttachment(); }
 
+  const guarded = hsonLiveMap.create({
+    before: { hson: "<value ?{page/before «value»}>" },
+    after: { hson: "<value ?{page/after «value»}>" },
+    page: { document: "<main/>", events: {
+      before: '<hson:event on="predicate" data:actual=^{event.detail.actual} data:expected=^{event.detail.expected}'
+        + ' :value:data=^{actual} when={^{actual} IS ^{expected}} preventDefault {host:PASS(^{actual})}'
+        + ' when={"pass" IS ^{event.detail.mode}} stopImmediateProp>',
+      after: '<hson:event on="predicate" when={^{event.detail.actual} IS ^{event.detail.expected}} :value:data=^{event.detail.actual}>',
+    } },
+  });
+  const qualified = [], errors = [];
+  const guards = hsonLiveTree.attach(guarded.doc.must("page"), { mount: document.body, interactions: {
+    dispatch(name, packet) { qualified.push([name, packet.materialize()]); },
+    onFailure(failure) { errors.push(failure.cause.message); },
+  } });
+  try {
+    const fire = (actual, expected, mode) =>
+      document.dispatchEvent(new CustomEvent("predicate", {detail: {actual, expected, mode}, cancelable: true}));
+    check(fire(-0, 0, "pass"), "Signed-zero mismatch ran a later native control.");
+    check(Object.is(guarded.data.must("before").snap().value, -0) && guarded.data.must("after").snap().value === undefined,
+      "A failed condition undid an earlier packet or published a later packet.");
+    check(!fire(false, false, "skip"), "Matching references failed to cancel the occurrence.");
+    check(qualified.length === 1 && qualified[0][1][0][0] === false && guarded.data.must("after").snap().value === false,
+      "A later failed condition undid application or blocked another registration.");
+    check(!fire("", "", "pass") && qualified.length === 2 && guarded.data.must("after").snap().value === false,
+      "A successful second condition failed to stop immediate propagation.");
+    check(errors.length === 0, errors.join(", "));
+  } finally { guards.disposeAttachment(); }
+
   const button = document.body.appendChild(document.createElement("button"));
   const tree = graft(button, { unsafe: false });
   const getter = Object.getOwnPropertyDescriptor(MouseEvent.prototype, "clientX").get;
@@ -145,9 +174,9 @@ export async function checkProgrammeBEvents() {
       check(reads === expectedReads, `Wrong native extraction count (${reads}) for ${header}.`);
       check(received.length - before === (header.endsWith('throttle=1000') ? 2 : 1), "Throttle crossed the application boundary.");
     }
-    const sub = tree.listen.event('<hson:event on:pointer:move num:x=^{pointer.clientX} debounce=10 once {local:TRACK(^{x})}>');
+    const sub = tree.listen.event('<hson:event on:pointer:move num:x=^{pointer.clientX} num:y=^{pointer.clientY} debounce=10 when={^{x} IS ^{y}} once {local:TRACK(^{x})}>');
     move(button, 3);
-    move(button, 4);
+    move(button, 4, 4);
     await new Promise(resolve => setTimeout(resolve, 30));
     check(received.at(-1) === 4, "Debounced application did not receive the selected capture.");
     sub.off();
@@ -187,6 +216,7 @@ export async function checkProgrammeBEvents() {
 
   for (const invalid of [
     () => Hson.event`<hson:event on:pointer:move debounce=10 {local:TRACK(^{pointer.clientX})}>`,
+    () => Hson.event`<hson:event on:pointer:move num:x=^{pointer.clientX} debounce=10 when={^{x} IS ^{pointer.clientY}} {local:TRACK()}>`,
     () => Hson.event`<hson:event on:pointer:move debounce=10 preventDefault {local:TRACK()}>`,
     () => Hson.event`<hson:event on:pointer:move {local:TRACK(^{x})} num:x=^{pointer.clientX}>`,
     () => Hson.event`<hson:event on:pointer:move {local:TRACK(1, 2)}>`,

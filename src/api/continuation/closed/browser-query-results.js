@@ -47,7 +47,9 @@ function readQueryOperand(operand, resolve, literal, charge, dependencies, prove
     const array = get(operand.pick);
     if (!Array.isArray(array)) return;
     const compare = predicate => predicate === "member" ? item => item
-      : predicate === "index" ? (_item, index) => index : () => get(predicate.operand);
+      : predicate === "index" ? (_item, index) => index
+      : "from" in predicate ? (item, index) => query_path_value(predicate.from === "member" ? item : index, predicate.path, charge)
+      : () => get(predicate.operand);
     return query_pick(array, compare(operand.left), compare(operand.right), charge, () => {
       throw new TypeError("Hosted Query predicate requires scalar Data.");
     });

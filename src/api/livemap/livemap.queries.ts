@@ -1,10 +1,12 @@
+import { query_index, query_path_value, query_pick } from "../../internal/query-evaluation.js";
+import type { PredicateOperand } from "../../internal/authored-predicate.js";
 import { is_declarative_data_value } from "../../internal/declarative-data-qualifier.js";
 import { HSON_MAX_NESTING } from "../../core/constants.js";
 import { is_ordered_projected_object, ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
-import type { HsonNode, Primitive } from "../../core/types.js";
-import { parse_authored_query, query_iterator_slot, type AuthoredQuery, type AuthoredQueryLocal, type AuthoredQueryOperand, type QueryLexicalReference, type QueryResult as AuthoredQueryResult } from "../../internal/authored-queries.js";
+import type { HsonNode } from "../../core/types.js";
+import { parse_authored_query, query_iterator_slot, query_pick_index_operand, type AuthoredQuery, type AuthoredQueryLocal, type AuthoredQueryOperand, type QueryLexicalReference, type QueryResult as AuthoredQueryResult } from "../../internal/authored-queries.js";
 import { is_maintained_definition_name, type AuthoredPathPart, type AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LivePath, LivePathPart } from "../../types/livemap.types.js";
 import { hson_data_from_value, hson_data_value, type HsonDataValue } from "../data/hson-data.js";
@@ -158,7 +160,11 @@ function own_plan(plan: QueryPlan): QueryPlan {
           ...(operand.alternatives === undefined ? {} : {alternatives: Object.freeze(operand.alternatives
             .map(alternative => "value" in alternative ? Object.freeze({value: alternative.value}) : own_reference(alternative)))}) });
       const locals = Object.freeze(plan.locals.map(local => Object.freeze({ ...local, operand: own_operand(local.operand) })));
-      const result = plan.result.kind === "pick" ? Object.freeze({ ...plan.result, source: own_local(plan.result.source) })
+      const own_predicate = (operand: PredicateOperand): PredicateOperand => operand.kind === "scalar"
+        ? Object.freeze({ ...operand })
+        : Object.freeze({ kind: "reference", reference: Object.freeze({ ...operand.reference, path: Object.freeze([...operand.reference.path]) }) });
+      const result = plan.result.kind === "pick" ? Object.freeze({ ...plan.result, source: own_local(plan.result.source),
+        left: own_predicate(plan.result.left), right: own_predicate(plan.result.right) })
         : Object.freeze({ kind: "value" as const, operand: own_operand(plan.result.operand) });
       return Object.freeze({ kind: "declaration", locals, result });
     }
@@ -214,20 +220,18 @@ function evaluate_declaration(plan: DeclaredQueryPlan, name: string,
   if (result.kind === "value") return operand(result.operand);
   const array = lexical(result.source);
   if (!Array.isArray(array)) throw new TypeError(`Query ${name} pick requires an array.`);
-  const scalar = (binding: string, item: OrderedProjectedValue, index: number): Primitive => {
-    const slot = query_iterator_slot(binding, result.member, result.index);
-    const value = slot === "index" ? index : slot === "member" ? item : locals.get(binding);
-    if (value === undefined || value !== null && typeof value === "object") {
-      throw new TypeError(`Query ${name} predicate binding ${binding} requires scalar Data.`);
-    }
-    if (typeof value === "string") charge(value.length);
-    return value;
+  const compare = (operand: PredicateOperand) => (item: OrderedProjectedValue, index: number) => {
+    if (operand.kind === "scalar") return operand.value;
+    const { name, path } = operand.reference;
+    const slot = query_iterator_slot(name, result.member, result.index);
+    return query_path_value(slot === "index" ? index : slot === "member" ? item : locals.get(name), path, charge);
   };
-  for (let index = 0; index < array.length; index += 1) {
-    charge(1);
-    const item: OrderedProjectedValue = array[index];
-    if (Object.is(scalar(result.left, item, index), scalar(result.right, item, index))) return item;
-  }
+  const selected = query_pick(array, compare(result.left), compare(result.right), charge, side => {
+    const operand = side === "left" ? result.left : result.right;
+    const label = operand.kind === "reference" ? `binding ${operand.reference.reference}` : side;
+    throw new TypeError(`Query ${name} predicate ${label} requires scalar Data.`);
+  });
+  if (selected !== undefined) return selected;
   throw new Error(`Query ${name} pick found no matching array member.`);
 }
 
@@ -462,20 +466,20 @@ export function indexed_query_source(results: QueryResults, name: string,
     array = plan.array;
     indexSource = plan.index;
   } else if (plan?.kind === "declaration" && plan.result.kind === "pick") {
-    const { index, left, right, member, source } = plan.result;
-    const operand = index === left ? right : index === right ? left : undefined;
-    // An equality against a separately read index has exactly one possible
-    // match. A member predicate needs the actual evaluation evidence.
-    const local = operand === undefined || operand === member || operand === index
-      ? undefined : plan.locals.find(local => local.name === operand);
-    if (local !== undefined) {
+    const { source } = plan.result;
+    const operand = query_pick_index_operand(plan.result);
+    // The other operand can be read independently of the array member.
+    if (operand?.kind === "reference") {
       array = lexical_query_reference(plan, source);
-      indexSource = lexical_query_reference(plan, local.operand);
+      indexSource = lexical_query_reference(plan, { kind: "local", name: operand.reference.name, path: operand.reference.path });
+    } else if (operand?.kind === "scalar" && query_index(operand.value)) {
+      array = lexical_query_reference(plan, source);
+      if (array !== undefined) reference = { ...array, path: [...array.path, operand.value] };
     }
   }
   if (array !== undefined && indexSource !== undefined) {
     const index = readIndex(indexSource);
-    if (typeof index === "number" && Number.isSafeInteger(index) && index >= 0 && !Object.is(index, -0)) {
+    if (query_index(index)) {
       reference = { ...array, path: [...array.path, index] };
     }
   }

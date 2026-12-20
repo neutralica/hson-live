@@ -1325,15 +1325,15 @@ check("Schema closer groups and complete Query indentation preserve structure", 
   const aligned = format(schema);
   assert.ok(aligned.includes("\n      >>\n>>>"), aligned);
   assert.equal(format(aligned), aligned);
-  const raw = '<hson:query\ndata:rows=?{store «rows»}\nnum:current=?{state «index»}\n<pick for::ix=^{rows}\nwhere={ix IS current}\n   >>';
-  const expected = '<hson:query\n  data:rows=?{store «rows»}\n  num:current=?{state «index»}\n  <pick for::ix=^{rows}\n    where={ix IS current}\n>>';
+  const raw = '<hson:query\ndata:rows=?{store «rows»}\nnum:current=?{state «index»}\n<pick for::ix=^{rows}\nwhere={^{ix} IS ^{current}}\n   >>';
+  const expected = '<hson:query\n  data:rows=?{store «rows»}\n  num:current=?{state «index»}\n  <pick for::ix=^{rows}\n    where={^{ix} IS ^{current}}\n>>';
   const options = { insertSpaces: true, tabSize: 2 };
   const mixed = (text: string) => applyEdits(text, structural_formatting_edits("/scratch.hson", "hson", text, options, undefined, "mixed"));
   assert.equal(mixed(raw), expected);
   assert.equal(mixed(expected), expected);
   assert.equal(mixed(raw.replace("IS", "???")), raw.replace("IS", "???"));
-  const opaque = raw.replace("ix IS current", "\n ix IS\n current\n");
-  assert.ok(mixed(opaque).includes("where={\n ix IS\n current\n}"));
+  const opaque = raw.replace("^{ix} IS ^{current}", "\n ^{ix} IS\n ^{current}\n");
+  assert.ok(mixed(opaque).includes("where={\n ^{ix} IS\n ^{current}\n}"));
 });
 
 check("standalone receiving applications indent without changing compact source or literal arguments", () => {

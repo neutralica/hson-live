@@ -61,7 +61,7 @@ export const constructs = {
   "query.operation": {"label":"Query operation","example":"pick","help":"The operation that selects a result from the Query iterator.","overrides":[]},
   "query.condition": {"label":"Query condition","example":"where","help":"The keyword that introduces the Query predicate.","overrides":[]},
   "query.operator": {"label":"Query comparison","example":"IS","help":"A comparison operation independent of assignment.","overrides":[]},
-  "query.predicate": {"label":"Query predicate braces","example":"{ix IS current}","help":"The enclosing pair only. These delimit a predicate, not a reference or an attribute string.","overrides":[]},
+  "query.predicate": {"label":"Query predicate braces","example":"{^{ix} IS ^{current}}","help":"The enclosing pair only. These delimit a predicate, not a reference or an attribute string.","overrides":[]},
   "reference.local.marker": {"label":"Local reference marker","example":"^","help":"Same lookup form in Documents, Queries and Events, including native lookups. No role inside a literal Data string.","overrides":["document"]},
   "reference.incoming.marker": {"label":"Incoming reference marker","example":"%","help":"Incoming operand in Parts and Event arguments. Direction is semantically significant.","overrides":["document"]},
   "reference.maintained.marker": {"label":"Maintained reference marker","example":"? before {","help":"A maintained read in a Query or supported Document position. Different from optional traversal.","overrides":["document"]},

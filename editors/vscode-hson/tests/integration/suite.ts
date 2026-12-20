@@ -1645,10 +1645,10 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
     [enter, queryBody + '<pick\n    |\n  >\n>`;'],
   ]);
   await check("Incomplete Query dedents pick and root closers", "query-keys.ts",
-    queryBody + '<pick\n    for::ix=^{slides}\n    where={ix IS current}\n    |', [
-      [">", queryBody + '<pick\n    for::ix=^{slides}\n    where={ix IS current}\n  >|'],
-      [enter, queryBody + '<pick\n    for::ix=^{slides}\n    where={ix IS current}\n  >\n  |'],
-      [">", queryBody + '<pick\n    for::ix=^{slides}\n    where={ix IS current}\n  >\n>|'],
+    queryBody + '<pick\n    for::ix=^{slides}\n    where={^{ix} IS ^{current}}\n    |', [
+      [">", queryBody + '<pick\n    for::ix=^{slides}\n    where={^{ix} IS ^{current}}\n  >|'],
+      [enter, queryBody + '<pick\n    for::ix=^{slides}\n    where={^{ix} IS ^{current}}\n  >\n  |'],
+      [">", queryBody + '<pick\n    for::ix=^{slides}\n    where={^{ix} IS ^{current}}\n  >\n>|'],
     ]);
   for (const [label, before, after] of [
     ["Complete Query, space", query + '`<hson:query ?{deckData ', '}>`;'],

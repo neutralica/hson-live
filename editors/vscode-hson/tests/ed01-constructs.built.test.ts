@@ -1,3 +1,4 @@
+import { binding_definition_at, HsonBindingCache } from "../src/binding-intelligence.js";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { test } from "node:test";
@@ -12,7 +13,7 @@ const event = "<hson:event on:pointer:down once num:argument_x=^{pointer.clientX
 const form = "<hson:event on:formdata str:argument_field=^{formdata:get(\"email\")} {host:save(<'field' ^{argument_field}>)}>";
 const schema = '<hson:schema:data <defs <\'Age\' <number int min=0> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>';
 const documentSchema = '<hson:schema:document any>';
-const query = '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide» OR ?{defaults «start» OR 0}} <pick for::ix=^{slides} where={ix IS current}>>';
+const query = '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide» OR ?{defaults «start» OR 0}} <pick for::ix=^{slides} where={^{ix} IS ^{current}}>>';
 const document = '<section @:deck hson:part part:optional data:user=%{who} meta:title="Intro" disabled "^{user.title?}" <hson-part at=cards/slide :id:num=?{state «ix»}/> / >'.replace(' ', '');
 const data = '<catalog <title "Book" colors «1,2» enabled true falseValue false nothing null literal "^{row}">>';
 
@@ -60,7 +61,7 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
   has("ix", "iteration.name", "base", text.indexOf("for::"));
   has("where", "query.condition", "base");
   has("IS", "query.operator", "base");
-  has("}", "query.predicate", "base", text.indexOf(" IS "));
+  has("}", "query.predicate", "base", text.indexOf("^{current}") + "^{current}".length);
   has("section", "element.name", "document");
   has("@:", "identity.prefix", "document");
   has("deck", "identity.quad", "document", text.indexOf("@:"));
@@ -126,8 +127,8 @@ test("mixed Scratchpad classifies bounded regions, without reclassifying dual-va
 test("Query reads map to visible declaration colors without taking over reference punctuation", async () => {
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
   const cache = new AppearanceSpanCache();
-  const shadowed = '<hson:query data:rows=?{list} num:target=?{state}\r\n<pick for::rows=^{rows.items.0} where={rows IS target}>>';
-  const unresolved = '<hson:query data:rows=?{list} <pick for:row=^{rows} where={target IS row}>>';
+  const shadowed = '<hson:query data:rows=?{list} num:target=?{state}\r\n<pick for::rows=^{rows.items.0} where={^{rows} IS ^{target}}>>';
+  const unresolved = '<hson:query data:rows=?{list} <pick for:row=^{rows} where={^{target} IS ^{row}}>>';
   const initializer = '<hson:query data:rows=^{rows} ^{rows}>';
   const explicit = '<hson:query data:rows=?{list} ^{rows.items}>';
   const unfinished = '<hson:query data:rows=?{list} ^{rows.';
@@ -153,8 +154,8 @@ test("Query reads map to visible declaration colors without taking over referenc
     check(input, 'data:rows', 5, 4, 'query.binding');
     check(input, '::rows=', 2, 4, 'iteration.name');
     const explicitRoot = check(input, '^{rows.items.0}', 2, 4, 'reference.local.content', 'query.binding');
-    const bareRoot = check(input, '{rows IS', 1, 4, 'reference.local.content', 'iteration.name');
-    check(input, 'IS target', 3, 6, 'reference.local.content', 'query.binding');
+    const predicateRoot = check(input, 'where={^{rows}', 9, 4, 'reference.local.content', 'iteration.name');
+    check(input, 'IS ^{target}', 5, 6, 'reference.local.content', 'query.binding');
     check(input, '^{rows.items.0}', 0, 1, 'reference.local.marker');
     check(input, '^{rows.items.0}', 1, 1, 'reference.braces');
     check(input, '.items', 0, 1, 'reference.separator');
@@ -163,12 +164,12 @@ test("Query reads map to visible declaration colors without taking over referenc
     check(input, '.0}', 1, 1, 'reference.member');
     check(input, '.0}', 2, 1, 'reference.braces');
     assert.equal(input.legacy.find(span => span.range.start === explicitRoot.start)?.role, 'part.receivingArgument');
-    assert.equal(input.legacy.find(span => span.range.start === bareRoot.start)?.role, 'iteration.name');
+    assert.equal(input.legacy.find(span => span.range.start === predicateRoot.start)?.role, 'iteration.name');
   }
   const separate = bodyWithRanges([explicit, unresolved, initializer, unfinished].join('\r\n'), 'hson');
   check(separate, '^{rows.items}', 2, 4, 'reference.local.content', 'query.binding');
-  check(separate, '{target IS', 1, 6, 'reference.local.content');
-  check(separate, 'IS row}', 3, 3, 'reference.local.content', 'iteration.name');
+  check(separate, 'where={^{target}', 9, 6, 'reference.local.content');
+  check(separate, 'IS ^{row}', 5, 3, 'reference.local.content', 'iteration.name');
   check(separate, '^{rows} ^{rows}', 2, 4, 'reference.local.content');
   const end = bodyWithRanges(unfinished, 'hson');
   check(end, '^{rows.', 2, 4, 'reference.local.content', 'query.binding');
@@ -194,5 +195,22 @@ test("ED03 keeps Part input and maintained-path ownership during incomplete auth
     const offset = text.indexOf(needle);
     const span = spans.find(span => span.range.start <= offset && span.range.end >= offset + needle.length);
     assert.deepEqual(span && [span.construct, span.context], [role, context], text);
+  }
+});
+
+test("predicate navigation maps Query aliases and Event locals to exact host ranges", () => {
+  const query = '<hson:query arr:r=?{rows} str:goal=?{selected} <pick for:r=^{r} where={^{r.RID} IS ^{goal}}>>';
+  const event = '<hson:event on:key:down bool:goal=true when={^{key.shiftKey} IS ^{goal}} preventDefault>';
+  const text = 'import { Hson } from "hson-live";\r\n// 😀\r\nconst q = Hson.query`' + query
+    + '`;\r\nconst e = Hson.event`' + event + '`;';
+  const snapshot = new HsonBindingCache().get({text, languageId: "typescript", uri: "untitled:predicates", fileName: "/predicates.ts", version: 1});
+  for (const [origin, target, length] of [
+    [text.indexOf("^{r.RID}") + 2, text.indexOf("for:r=") + 4, 1],
+    [text.indexOf("IS ^{goal}") + 5, text.indexOf("str:goal") + 4, 4],
+    [text.lastIndexOf("IS ^{goal}") + 5, text.indexOf("bool:goal") + 5, 4],
+  ]) {
+    const definition = binding_definition_at(snapshot, origin!);
+    assert.deepEqual(definition?.origin, {start: origin, end: origin! + length!});
+    assert.deepEqual(definition?.target, {start: target, end: target! + length!});
   }
 });

@@ -46,7 +46,7 @@ export function browserOccurrenceBinding(binding, portable = false, extraction) 
       switch (row[0]) {
         case "@bind": return [row[0], redact(row[1])];
         case "@data": return [row[0], is_ordered_projected_object(row[1]) ? row[1].entries.map(([name]) => name) : null];
-        case "@when": return [row[0], ...row.slice(2)];
+        case "@when": return row.length === 3 ? row : [row[0], ...row.slice(2)];
         case "@effect":
         case "@time":
         case "@native": return row;
