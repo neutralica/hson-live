@@ -181,6 +181,14 @@ function move_diagnostic(spec: DocumentDiagnosticSpec, offset: number): Document
   return { ...spec, range: move(spec.range), related: spec.related.map(item => ({ ...item, range: move(item.range) })) };
 }
 
+function independentEventIssues(
+  ordinary: readonly DocumentDiagnosticSpec[], recovered: readonly DocumentDiagnosticSpec[],
+): readonly DocumentDiagnosticSpec[] {
+  // Admission can report a point where recovery maps the complete operand.
+  return recovered.filter(issue => !ordinary.some(known =>
+    known.code === issue.code && known.range.start === issue.range.start));
+}
+
 function validateEmbedded(input: DocumentDiagnosticInput, ignoreDiagnostics: boolean,
   reuseEvent?: ReuseEventBody<readonly DocumentDiagnosticSpec[]>,
 ): readonly DocumentDiagnosticSpec[] {
@@ -199,8 +207,7 @@ function validateEmbedded(input: DocumentDiagnosticInput, ignoreDiagnostics: boo
         const ordinary = diagnose_hson_tag(source);
         diagnostics.push(...ordinary);
         if ((source.authoringKind === "part" || source.authoringKind === "document") && ordinary.length > 0) {
-          diagnostics.push(...diagnose_recovered_inline_events(source).filter(issue => !ordinary.some(known =>
-            known.code === issue.code && known.range.start === issue.range.start && known.range.end === issue.range.end)));
+          diagnostics.push(...independentEventIssues(ordinary, diagnose_recovered_inline_events(source)));
         }
         continue;
       }
@@ -278,8 +285,7 @@ function validateRegion(text: string, kind: RegionalKind): readonly DocumentDiag
     const issues = validateStandalone(text, "document").map(issue => scratchpadIssue(text, issue));
     if (issues.length === 0 || !text.includes("event:")) return issues;
     const recovered = diagnose_inline_event_bodies(raw_hson_template_literal(text, fallbackRange(text)), "Scratchpad inline Event");
-    return [...issues, ...recovered.filter(issue => !issues.some(known =>
-      known.code === issue.code && known.range.start === issue.range.start))];
+    return [...issues, ...independentEventIssues(issues, recovered)];
   }
   if (kind === "data") return validateStandalone(text, "data").map(issue => scratchpadIssue(text, issue));
   if (kind === "schema") {

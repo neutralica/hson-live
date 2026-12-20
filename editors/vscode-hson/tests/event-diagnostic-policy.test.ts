@@ -8,7 +8,7 @@ import { structural_formatting_edits } from "../src/structural-editing.js";
 const move = '<hson:event on:pointer:move\n  throttle="16"\n  :x:num=^{pointer.clientX}\n  :y:num=^{pointer.clientY}\n>';
 const partialPart = "<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}";
 
-function source(body: string, kind?: "event" | "part"): {
+function source(body: string, kind?: "event" | "part" | "document"): {
   text: string; fileName: string; languageId: "hson" | "typescript"; mixedScratchpad?: true;
 } {
   return kind === undefined
@@ -73,7 +73,7 @@ test("mixed formatting qualifies informational declarations without changing the
 });
 
 test("incomplete Part diagnostics preserve independently complete inline Events", () => {
-  for (const kind of [undefined, "part"] as const) {
+  for (const kind of [undefined, "part", "document"] as const) {
     for (const newline of ["\n", "\r\n"]) {
       const body = partialPart.replaceAll("\n", newline);
       const check = (value: string) => {
@@ -92,4 +92,14 @@ test("incomplete Part diagnostics preserve independently complete inline Events"
       assert.deepEqual(completedWithInvalidInner.map(([code]) => code), ["HSON_EVENT_REFERENCE_INVALID"]);
     }
   }
+});
+
+test("a tagged Document reports each invalid inline Event operand once", () => {
+  const input = source(partialPart.replace("input.target.value", "input.bad") + "\n/>", "document");
+  assert.deepEqual(produce_document_diagnostics(input).map(issue => [issue.code, issue.range.start]), [
+    ["HSON_EVENT_REFERENCE_INVALID", input.text.indexOf("^{input.bad}")],
+  ]);
+  assert.deepEqual(produce_document_diagnostics({
+    ...input, text: input.text.replace("\nHson.", "\n// @hson-expect-error HSON_EVENT_REFERENCE_INVALID\nHson."),
+  }), []);
 });
