@@ -1185,9 +1185,9 @@ class HsonScanner {
     };
     const operand = (role: PredicateRole): PredicateOperand => {
       const position = this.position(), start = position.index;
-      const report = (end: number, result?: PredicateOperand, segments?: PredicateReferenceSegment[]) =>
-        observe?.({ owner, role, start, end, confirmed: result !== undefined,
-          occupancy: start === end ? "empty" : "occupied", operand: result, segments });
+      const report = (end: number, result?: PredicateOperand, segments?: PredicateReferenceSegment[],
+        occupancy: "empty" | "occupied" = start === end ? "empty" : "occupied") =>
+        observe?.({ owner, role, start, end, confirmed: result !== undefined, occupancy, operand: result, segments });
       if (this.slotHere() !== undefined) return this.rejectSlot("a predicate operand");
       const ch = this.peek();
       if (ch === "^") {
@@ -1230,7 +1230,16 @@ class HsonScanner {
         report(start);
         return invalid(`Expected the ${role} predicate operand.`, position);
       }
-      const value = read_bare_hson_scalar(this.scanBareToken("}"));
+      let token: string;
+      try {
+        token = this.scanBareToken("}");
+      } catch (error) {
+        // A barrier is occupied evidence at the cursor, without ownership of
+        // the delimiter or any following declaration.
+        report(this.index, undefined, undefined, "occupied");
+        throw error;
+      }
+      const value = read_bare_hson_scalar(token);
       if (value === undefined) {
         report(this.index);
         return invalid("Expected an explicit reference, finite number, string, Boolean or null in the predicate.", position);

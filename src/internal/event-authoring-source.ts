@@ -256,8 +256,9 @@ export class EventAuthoringObserver {
         this.quotedString(start, end, fact.confirmed);
       } else {
         const value = fact.operand?.kind === "scalar" ? fact.operand.value : undefined;
-        if (value === undefined) this.predicateSlots.push({ kind: "predicate", part: "literal", range: { start, end } });
-        else this.role(value === null ? "dataValue" : typeof value === "boolean" ? "boolean" : "number", start, end);
+        if (value === undefined) {
+          if (start < end) this.predicateSlots.push({ kind: "predicate", part: "literal", range: { start, end } });
+        } else this.role(value === null ? "dataValue" : typeof value === "boolean" ? "boolean" : "number", start, end);
       }
     }
   }

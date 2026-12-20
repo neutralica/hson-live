@@ -1,3 +1,4 @@
+import { observe_authored_query } from "../src/internal/authored-queries.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.js";
@@ -72,4 +73,29 @@ test("the two readers expose operand slots and completions from actual predicate
   const query = '<hson:query arr:rows=?{rows} num:wanted=?{state} <pick for:r:ix=^{rows} where={^{ix} IS ';
   assert.deepEqual(complete_query_predicate(query, query.length).map(({candidate}) => candidate.label),
     ["true", "false", "null", "0", '""', "ix", "r", "wanted", "rows"]);
+});
+
+test("predicate checkpoints keep the reached operator and provisional occupied barriers distinct", () => {
+  const query = '<hson:query arr:rows=?{rows} <pick for:r=^{rows} where={';
+  const event = '<hson:event on:key:down when={';
+  for (const operand of ["true", '""', "^{r}"]) {
+    const source = query + operand;
+    const [completion] = complete_query_predicate(source, source.length);
+    assert.equal(completion?.candidate.insertText, " IS ");
+    assert.deepEqual(completion?.range, {start: source.length, end: source.length});
+  }
+  for (const barrier of ["[", "]", "<", "="]) {
+    const querySource = query + "true IS " + barrier;
+    const eventSource = event + "true IS " + barrier;
+    const queryFact = observe_authored_query(querySource, "construct").at(-1)?.predicate;
+    const eventFact = observe_authored_event(eventSource).predicates.at(-1);
+    for (const [fact, source] of [[queryFact, querySource], [eventFact, eventSource]] as const) {
+      assert.ok(fact?.role === "right" && "occupancy" in fact && !fact.confirmed);
+      assert.equal(fact.occupancy, "occupied");
+      assert.equal(fact.start, source.length - 1);
+      assert.equal(fact.end, fact.start);
+    }
+    assert.deepEqual(complete_query_predicate(querySource, querySource.length - 1), []);
+    assert.deepEqual(complete_authored_event(eventSource, eventSource.length - 1), []);
+  }
 });

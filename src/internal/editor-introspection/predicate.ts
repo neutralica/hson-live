@@ -9,9 +9,10 @@ export function complete_query_predicate(source: string, cursor: number): readon
   range: PredicateRange; candidate: HsonEditorCandidate; cursorInInsert?: number;
 }>[] {
   const spans = observe_authored_query(source, "construct");
-  const fact = spans.find(({predicate}) => predicate !== undefined
-    && predicate.start <= cursor && cursor <= predicate.end
-    && (predicate.role === "operator" && !predicate.confirmed || "occupancy" in predicate))?.predicate;
+  const at = ({start, end}: PredicateRange) => start <= cursor && cursor <= end;
+  const fact = spans.find(({predicate}) => predicate?.role === "operator" && !predicate.confirmed && at(predicate))?.predicate
+    ?? spans.find(({predicate}) => predicate !== undefined && "occupancy" in predicate && at(predicate)
+      && (predicate.occupancy === "empty" || predicate.start < predicate.end))?.predicate;
   if (fact === undefined) return [];
   const results: { range: PredicateRange; candidate: HsonEditorCandidate; cursorInInsert?: number }[] = [];
   const offer = (range: PredicateRange, label: string, insertText: string, kind: HsonEditorCandidate["kind"],
