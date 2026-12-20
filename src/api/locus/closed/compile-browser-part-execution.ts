@@ -22,6 +22,7 @@ export function compileBrowserPartExecution<Source>(sites: readonly PartExecutio
       if (binding === undefined || binding.kind === "opaque") throw new TypeError("Part executable input lacks an authorized source.");
       if (binding.kind === "captured") return ["capture", captures++];
       if (binding.kind === "maintained") {
+        if (binding.bound !== undefined && boundSource !== undefined) return ["source", boundSource(binding.bound)];
         const choice = binding.choice;
         if (visitor && binding.events === undefined && choice.library === "item") {
           if (choice.member !== undefined || choice.alternatives?.length) {

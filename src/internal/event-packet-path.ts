@@ -56,11 +56,12 @@ export function classify_event_packet_path(fields: readonly Field[], path: Order
 
 export function event_packet_path_issue(name: string, fields: readonly Field[], path: OrderedProjectedPath, part = false): string | undefined {
   const proof = classify_event_packet_path(fields, path);
+  const source = `${part ? "Part " : ""}Event ${name}`;
   if (proof.kind === "missing") {
-    return proof.step === 0 ? `${part ? "Part " : ""}Event ${name} has no outgoing field ${String(path[0])}.`
-      : `Event ${name} has no outgoing member at ${JSON.stringify(path.slice(0, proof.step + 1))}.`;
+    return proof.step === 0 ? `${source} has no outgoing field ${String(path[0])}.`
+      : `${source} has no outgoing member at ${JSON.stringify(path.slice(0, proof.step + 1))}.`;
   }
-  if (proof.kind === "invalid") return `Invalid traversal of Event ${name} at ${JSON.stringify(path.slice(0, proof.step + 1))}.`;
+  if (proof.kind === "invalid") return `Invalid traversal of ${source} at ${JSON.stringify(path.slice(0, proof.step + 1))}.`;
 }
 
 /** An absent root or member is distinct from traversal through a present incompatible value. */

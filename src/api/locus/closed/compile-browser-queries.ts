@@ -84,8 +84,8 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     const existing = inputs.findIndex(candidate => JSON.stringify(candidate) === JSON.stringify(source));
     return existing >= 0 ? existing : inputs.push(source) - 1;
   }
-  function at(value: BrowserQueryOperand, path: QueryReference["path"]): BrowserQueryOperand {
-    return path.length ? {at: value, path} : value;
+  function at(value: BrowserQueryOperand, path: QueryReference["path"], required = false): BrowserQueryOperand {
+    return path.length ? {at: value, path, strict: required ? "required" : "optional"} : value;
   }
   function eventOperand({id, proof}: {id: string; proof: string}): BrowserQueryOperand {
     const prior = events.findIndex(event => event.id === id);
@@ -99,10 +99,8 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     if (!local(reference) || reference.kind === "data") return ["input", input(reference)];
     const {name, path} = reference;
     const plan = queries.get(name)!.plan;
-    const select = (value: BrowserQueryOperand): BrowserQueryOperand => plan.kind === "information" && path.length
-      ? {at: value, path, strict: "optional"} : at(value, path);
     const prior = linked.get(name);
-    if (prior !== undefined) return select(prior);
+    if (prior !== undefined) return at(prior, path);
     if (active.has(name)) throw new Error(`Hosted Query dependency cycle involving ${name}.`);
     active.add(name);
     let value: BrowserQueryOperand;
@@ -114,7 +112,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     else if (plan.kind === "index") value = {array: read(plan.array), index: read(plan.index)};
     else {
       function lower(operand: Extract<QueryPlan, {kind: "declaration"}>["locals"][number]["operand"]): BrowserQueryOperand {
-        if (operand.kind === "local") return at(locals.get(operand.name)!, operand.path);
+        if (operand.kind === "local") return at(locals.get(operand.name)!, operand.path, true);
         return choice(read(operand.reference), operand.alternatives, alternate => "value" in alternate
           ? emit_ordered_json(alternate.value) : read(alternate));
       }
@@ -140,7 +138,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     }
     active.delete(name);
     linked.set(name, value);
-    return select(value);
+    return at(value, path);
   }
   function link(name: string, plan: Extract<QueryPlan, {kind: "executable"}>): number {
     const prior = indexes.get(name);

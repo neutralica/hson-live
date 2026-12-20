@@ -1,3 +1,4 @@
+import { KIND } from "./lang04-a-handler.mjs";
 import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
 
 const track = Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>`;
@@ -55,14 +56,14 @@ const rows = cell => `<main hson:part arr:rows=?{source «rows»}
 />`;
 
 export function createRows(cell) {
-  let continuity = true;
+  let information = true;
   const locus = hsonLiveMap.locus.create({
     source: {json: {rows: [{id:"A"}, {id:"B"}, {id:"C"}]}},
     ui: {parts: {single, full, forward, point, rows: {document: rows(cell)}}},
     page: {access: "shared", document: '<html <head/> <body <hson-part at=ui/rows/>/>/>'},
   }, {authorizeProjection: ({requested, localActions, eventContinuity}) => ({
     libraries: requested.libraries, systemFeatures: requested.systemFeatures, localActions: localActions !== undefined,
-    eventContinuity: continuity && eventContinuity?.document === "page",
+    eventContinuity: eventContinuity?.document === "page", eventInformation: information,
   })});
   const application = hsonLiveHost.create({name: "maintained-rows", dispose: () => locus.dispose()});
   application.bind(locus);
@@ -74,7 +75,7 @@ export function createRows(cell) {
     insert: (index, id) => change(rows => rows.asArray().array.splice(index, 0, {id})),
     replace: (index, id) => change(rows => rows.at([index]).replace({id})),
     async grant(enabled) {
-      continuity = enabled;
+      information = enabled;
       const sessions = locus.session.debug().sessions.filter(session => session.state === "attached");
       for (const session of sessions) {
         await locus.session.get(session.sessionId).update({libraries: ["page"], systemFeatures: ["interactions"]});
@@ -96,11 +97,27 @@ const sample = {
 const optional = Hson.part`<b hson:part num:n=%{n?} data-n=^{n?}/>`;
 export function createSamples() {
   const locus = hsonLiveMap.locus.create({
-    ui: {parts: {sample, optional}},
+    ui: {parts: {sample, optional, named: Hson.part`<main hson:part
+      num:x=?{namedPage/sample «body.x» OR 0}
+      str:kind=?{local:KIND(^{x}) OR "waiting"}
+      <b "?{view/via OR 999}"/> <strong "?{namedPage/sample «n» OR 0}"/> <small "^{kind}"/>/>`}},
     page: {access: "shared", document: '<html <head/> <body <main <hson-part at=ui/sample/> <hson-part at=ui/sample/>/>/>/>'},
-  });
-  const application = hsonLiveHost.create({name: "maintained-samples", dispose: () => locus.dispose()});
+    namedPage: {access: "shared", document: '<html <head/> <body <hson-part at=ui/named/>/>/>', events: {
+      sample: '<hson:event on="sample" window :body:obj=^{event.detail.body} :n:num=^{event.detail.n}>',
+    }},
+    view: {queries: {
+      body: '<hson:query ?{namedPage/sample «body» OR <deep <leaf 0>>}>',
+      via: '<hson:query ?{view/body «deep.leaf» OR 99}>',
+    }},
+  }, {authorizeProjection: ({requested, localActions}) => ({
+    libraries: requested.libraries, systemFeatures: requested.systemFeatures, localActions: localActions !== undefined,
+  })});
+  const application = hsonLiveHost.create({name: "maintained-samples", dispose: () => locus.dispose(),
+    actions: {KIND: {target: "local", handler: KIND, signature: {
+      parameters: [{name: "input", type: "data"}], result: "str", successive: false,
+    }}}});
   application.bind(locus);
   application.GET("/samples", locus.doc.must("page"));
+  application.GET("/named", locus.doc.must("namedPage"));
   return {application, locus};
 }

@@ -200,6 +200,9 @@ export function browserQueryResults(initialPlan, handlers, owner) {
       next.push(site);
     }
     for (const site of answers.keys()) if (!continuing.has(site)) answers.delete(site);
+    // Concrete layouts can carry current scalar captures as literals.
+    // Parsed values have the lifetime of that layout.
+    literals.clear();
     plan = layout;
     bindings = active;
     wireOperands = operands;
@@ -415,6 +418,7 @@ export function browserQueryResults(initialPlan, handlers, owner) {
       graph = inputs = placements = undefined;
       canExecute = false;
       answers.clear();
+      literals.clear();
       for (const sample of packets.values()) lostPackets.add(sample.provenance);
       packets.clear();
     },

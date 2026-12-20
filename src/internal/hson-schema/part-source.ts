@@ -1003,7 +1003,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const valueSlots = (source: string) => slots.length > 0
       && hson_interpolation_roles(source, "document", slots).every(role => role === "quoted-string");
     const staticStructure = slots.length === 0 || valueSlots(text);
-    const lexicalComplete = completeAnalysis || spellingEligible && scanned && slots.length > 0 && staticStructure;
+    const lexicalComplete = completeAnalysis || spellingEligible && scanned && staticStructure
+      && (completePart !== undefined || slots.length > 0);
     let analysisText: string | undefined = lexicalComplete ? text : undefined;
     if (analysisText === undefined && spellingEligible) {
       const checkpoint = hson_grammar_checkpoint(text, text.length, "document", slots);

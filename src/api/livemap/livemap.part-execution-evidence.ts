@@ -18,7 +18,7 @@ export function part_execution_evidence(sites: readonly PartExecutionSite[], occ
           captured.push(selected.value === undefined ? null : emit_ordered_json(selected.value));
           return ["capture", index];
         }
-        case "maintained": return ["maintained", maintained_choice_address(selected.choice), ...(selected.events === undefined ? []
+        case "maintained": return occurrenceOwned && selected.bound !== undefined ? ["bound", part_operand_evidence(selected.bound)] : ["maintained", maintained_choice_address(selected.choice), ...(selected.events === undefined ? []
           : [[...selected.events].map(([reference, site]) => [reference.start, site.authoredPart, site.attachment])])];
         case "bound": return ["bound", part_operand_evidence(selected.operand)];
         case "result": return ["result", occurrenceOwned

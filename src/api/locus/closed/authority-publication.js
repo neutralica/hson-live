@@ -171,7 +171,8 @@ function permitsLayoutMovement(rows, before, after, steps) {
         if (path === undefined) return false;
       }
       const next = successor.get(spec.id);
-      return next !== undefined && eventFingerprint({...spec, subject: {...spec.subject, path}}) === eventFingerprint(next);
+      return next !== undefined && next.subject.library === spec.subject.library
+        && samePlacementPath(path, next.subject.path) && eventFingerprint(spec) === eventFingerprint(next);
     });
   });
 }

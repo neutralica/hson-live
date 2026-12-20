@@ -90,6 +90,14 @@ for (const cell of ["single", "full"]) {
         assert.deepEqual(await read(), [shown("B", 14, 18), shown("D", 0, 0), shown("C", 0, 0)]);
         await dispatch(1, 21, 22);
         assert.deepEqual(await read(), [shown("B", 14, 18), shown("D", 21, 22), shown("C", 0, 0)]);
+        await specimen.grant(false);
+        await until('__p14.phase === "ready" && __p14.metrics.registeredEvents === 0', "row information grant withdrawn");
+        assert.deepEqual(await read(), [shown("B", 0, 0), shown("D", 0, 0), shown("C", 0, 0)]);
+        await specimen.grant(true);
+        await until('__p14.phase === "ready" && __p14.metrics.registeredEvents === 3', "row information grant re-admitted");
+        assert.deepEqual(await read(), [shown("B", 0, 0), shown("D", 0, 0), shown("C", 0, 0)]);
+        await dispatch(0, 44, 45);
+        assert.deepEqual(await read(), [shown("B", 44, 45), shown("D", 0, 0), shown("C", 0, 0)]);
       });
     } finally {
       await host?.dispose();
@@ -109,14 +117,20 @@ test("Event packet proof applies to every resolved arm and receiving family", ()
     const issue = /no outgoing field|Invalid traversal/;
     assert.throws(() => hsonLiveMap.create({page, got: {hson: `<n ${read}>`}}), issue);
     for (const body of [`?{page/sample «${path}» OR 0}`, choice, `?{local:USE(${read}) OR 0}`]) {
-      assert.throws(() => hsonLiveMap.create({page, view: {queries: {q: `<hson:query ${body}>`}}}), issue);
+      const admit = body.startsWith("?{local:") ? hsonLiveMap.locus.create : hsonLiveMap.create;
+      assert.throws(() => admit({page, view: {queries: {q: `<hson:query ${body}>`}}}), issue);
     }
     for (const body of [`num:v=${choice} "^{v}"`, `num:v=?{local:USE(${read}) OR 0} "^{v}"`]) {
       assert.throws(() => hsonLiveMap.create({page, ui: part(body), doc: {document: '<hson-part at=ui/view/>'}}), issue);
     }
   }
   assert.throws(() => hsonLiveMap.create({page, view: {queries: {q: '<hson:query ?{page/missing «x» OR 0}>'}}}), /missing Query/);
-  assert.throws(() => hsonLiveMap.create({page, got: {hson: '<x ?{page/sample «x» OR 0}>'}}), /choice|alternative|fallback/i);
+  const dynamic = '<section hson:part event:choose={<hson:event on="sample" :target:str=^{event.detail.target}>} '
+    + 'str:target=?{choose «target» OR "ui/a"} <hson-part at=^{target}/>/>';
+  assert.throws(() => hsonLiveMap.create({ui: {parts: {
+    dynamic: {document: dynamic}, a: {document: '<b hson:part "A"/>'},
+  }}, doc: {document: '<hson-part at=ui/dynamic/>'}}), /requires a fixed Part connector selection/);
+  assert.throws(() => hsonLiveMap.create({page, got: {hson: '<x ?{page/sample «x» OR 0}>'}}), /cannot use an informational Event in an OR selection/);
   const definition = {
     page, got: {hson: '<x ?{page/sample «x»}>'},
     view: {queries: {
@@ -173,6 +187,24 @@ test("Hosted projection observes selected-object absence and rejects invalid tra
       await fire(0, {x: 3}, 44);
       assert.deepEqual(await state(), [["3","99","44","99/44"], ["5","6","7","6/7"]]);
       assert.equal(locus.rev, rev);
+      await command("Page.navigate", {url: host.httpUrl + "/named"});
+      await until('location.pathname === "/named" && globalThis.__p14?.phase === "ready"', "qualified named Query sample");
+      const named = () => evaluate('[document.querySelector("b").textContent, document.querySelector("strong").textContent]');
+      const sample = (body, n) => evaluate(`window.dispatchEvent(new CustomEvent("sample", {detail: ${JSON.stringify({body, n})}}))`);
+      const kind = () => evaluate('[document.querySelector("small").textContent, globalThis.lang04KindCalls]');
+      await sample({deep:{leaf:7},x:10}, 1);
+      assert.deepEqual(await named(), ["7", "1"]);
+      assert.deepEqual(await kind(), ["number", 2]);
+      const prior = await evaluate("__p14.metrics.localRevision");
+      await sample({deep:4}, 2);
+      assert.deepEqual(await named(), ["7", "1"]);
+      assert.equal(await evaluate("__p14.metrics.localRevision"), prior);
+      await sample({deep:{leaf:11},x:false}, 4);
+      assert.deepEqual(await named(), ["7", "1"]);
+      assert.deepEqual(await kind(), ["number", 2]);
+      assert.equal(await evaluate("__p14.metrics.localRevision"), prior);
+      await sample({}, 3);
+      assert.deepEqual(await named(), ["99", "3"]);
     });
   } finally {
     await host?.dispose();

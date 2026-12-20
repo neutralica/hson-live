@@ -48,3 +48,27 @@ test("known informational Event fields are checked in Part text and executable o
     }
   }
 });
+
+test("maintained Event path proof links the failing segment and the outgoing slot", () => {
+  const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n';
+  const event = '<hson:event on="sample" :x:num=^{event.detail.x} :opt:num=^{event.detail.opt?}>';
+  const part = 'num:n=?{track «opt» OR 0} <span "^{n}"/> <b "?{track «x.child» OR 0}"/>';
+  const sources = [
+    prefix + 'const p = Hson.part`<output hson:part event:track={' + event + '} ' + part + '/>`;',
+    prefix + 'const track = Hson.event`' + event + '`;'
+      + 'hsonLiveMap.create({ ui: { parts: { p: {document: `<output hson:part event:track ' + part + '/>`, events: {track}} } } });',
+  ];
+  for (const source of sources) {
+    const document = collect_part_source_facts(ts, program(source)).documents.find(document =>
+      document.maintainedEventSources?.some(read => read.proof.kind === "invalid"));
+    assert.ok(document, source);
+    const issue = document.referenceIssues.find(issue => issue.message.startsWith("Invalid traversal of Part Event"));
+    assert.ok(issue?.declaration, JSON.stringify({source, issue, evidence: document.maintainedEventSources}));
+    assert.equal(source.slice(issue.location.start, issue.location.end), "child");
+    assert.match(source.slice(issue.declaration.start, issue.declaration.end), /:x:num=/);
+    const optional = document.maintainedEventSources?.find(read => read.path[0] === "opt");
+    assert.deepEqual(optional?.proof, {kind: "declared", optional: true});
+    assert.equal(optional?.sourceQualifier, "num");
+    assert.equal(optional?.hasAlternative, true);
+  }
+});
