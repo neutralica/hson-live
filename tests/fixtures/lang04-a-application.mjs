@@ -100,14 +100,15 @@ export function createSamples() {
     ui: {parts: {sample, optional, named: Hson.part`<main hson:part
       num:x=?{namedPage/sample «body.x» OR 0}
       str:kind=?{local:KIND(^{x}) OR "waiting"}
-      <b "?{view/via OR 999}"/> <strong "?{namedPage/sample «n» OR 0}"/> <small "^{kind}"/>/>`}},
+      <b "?{view/via OR 999}"/> <strong "?{namedPage/sample «n» OR 0}"/> <small "^{kind}"/> <em "?{view/required OR 996}"/>/>`}},
     page: {access: "shared", document: '<html <head/> <body <main <hson-part at=ui/sample/> <hson-part at=ui/sample/>/>/>/>'},
     namedPage: {access: "shared", document: '<html <head/> <body <hson-part at=ui/named/>/>/>', events: {
-      sample: '<hson:event on="sample" window :body:obj=^{event.detail.body} :n:num=^{event.detail.n}>',
+      sample: '<hson:event on="sample" window :body:obj=^{event.detail.body} :n:num=^{event.detail.n} :opt:num=^{event.detail.opt?}>',
     }},
     view: {queries: {
       body: '<hson:query ?{namedPage/sample «body» OR <deep <leaf 0>>}>',
       via: '<hson:query ?{view/body «deep.leaf» OR 99}>',
+      required: '<hson:query num:x=?{namedPage/sample «opt»} ^{x}>',
     }},
   }, {authorizeProjection: ({requested, localActions}) => ({
     libraries: requested.libraries, systemFeatures: requested.systemFeatures, localActions: localActions !== undefined,

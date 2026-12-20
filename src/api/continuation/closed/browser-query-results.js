@@ -16,12 +16,15 @@ import { ordered_projected_value_at } from "../../../core/ordered-projected-valu
 import { query_index, query_path_value, query_pick } from "../../../internal/query-evaluation.js";
 import { HOSTED_MAX_DOCUMENT_UPDATE_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
 
-function readQueryOperand(operand, resolve, literal, charge, dependencies, provenance) {
+function readQueryOperand(operand, resolve, literal, charge, dependencies, provenance, availability) {
   charge(1);
-  const get = child => readQueryOperand(child, resolve, literal, charge, dependencies, provenance);
+  const get = (child, evidence = availability) => readQueryOperand(child, resolve, literal, charge, dependencies, provenance, evidence);
   if (typeof operand === "string") return literal(operand);
-  if (Array.isArray(operand)) return resolve(operand[0], operand[1], dependencies, provenance);
-  if ("absent" in operand) return;
+  if (Array.isArray(operand)) return resolve(operand[0], operand[1], dependencies, provenance, availability);
+  if ("absent" in operand) {
+    if (availability !== undefined) availability.pending = true;
+    return;
+  }
   if ("at" in operand) {
     const base = get(operand.at);
     if (operand.strict === undefined) return query_path_value(base, operand.path, charge);
@@ -54,7 +57,7 @@ function readQueryOperand(operand, resolve, literal, charge, dependencies, prove
   if ("or" in operand) {
     for (const branch of operand.or) {
       const chosen = new Set(), tokens = new Set();
-      const value = readQueryOperand(branch, resolve, literal, charge, chosen, tokens);
+      const value = readQueryOperand(branch, resolve, literal, charge, chosen, tokens, availability);
       if (value === undefined) continue;
       for (const site of chosen) dependencies?.add(site);
       for (const token of tokens) provenance?.add(token);
@@ -63,12 +66,18 @@ function readQueryOperand(operand, resolve, literal, charge, dependencies, prove
     return;
   }
   if ("requires" in operand) {
+    const evidence = operand.required ? {pending: false} : availability;
+    const missing = () => {
+      if (operand.required && !evidence.pending) throw new TypeError("Hosted Query is missing a required source or path.");
+      if (availability !== undefined && evidence?.pending) availability.pending = true;
+    };
     for (const {operand: source, qualifier} of operand.requires) {
-      const value = get(source);
-      if (value === undefined) return;
+      const value = get(source, evidence);
+      if (value === undefined) return missing();
       if (!is_declarative_data_value(qualifier, value)) throw new TypeError(`Hosted Query local requires ${qualifier} Data.`);
     }
-    return get(operand.value);
+    const value = get(operand.value, evidence);
+    return value === undefined ? missing() : value;
   }
   if ("index" in operand) {
     const index = get(operand.index);
@@ -217,27 +226,31 @@ export function browserQueryResults(initialPlan, handlers, owner) {
   }
   function reading(operand, accepted = answers, captured = packets, renderFallback = false, occurrence) {
     const producers = new Set(), provenance = new Set();
-    const value = boundedQueryRead(operand, (kind, slot, dependencies, tokens) => {
-      if (kind === "input") return inputs?.[slot];
+    const value = boundedQueryRead(operand, (kind, slot, dependencies, tokens, availability) => {
+      const pending = value => {
+        if (availability !== undefined && value === undefined) availability.pending = true;
+        return value;
+      };
+      if (kind === "input") return pending(inputs?.[slot]);
       if (kind === "answer") {
         const site = sites[slot];
         dependencies.add(site);
         const answer = accepted.get(site);
-        if (answer !== undefined || !renderFallback) return answer;
+        if (answer !== undefined || !renderFallback) return pending(answer);
         const {fallbackSource, fallbackInput, fallback: fallbackLiteral} = plan.sites[slot];
         if (fallbackSource !== undefined) {
           const fallback = reading(fallbackSource, accepted, captured, true, occurrence).value;
           if (fallback !== undefined && !is_executable_data(site.signature.result, fallback)) {
             throw new TypeError("Executable Query fallback does not satisfy its result contract.");
           }
-          return fallback;
+          return pending(fallback);
         }
-        if (fallbackInput !== undefined) return inputs?.[fallbackInput];
-        return fallbackLiteral === undefined ? undefined : literal(fallbackLiteral);
+        if (fallbackInput !== undefined) return pending(inputs?.[fallbackInput]);
+        return pending(fallbackLiteral === undefined ? undefined : literal(fallbackLiteral));
       }
       const sample = captured.get(occurrence ?? (plan.parts === undefined ? slot : plan.events[slot].id));
       if (sample !== undefined) tokens.add(sample.provenance);
-      return sample?.value;
+      return pending(sample?.value);
     }, literal, producers, provenance);
     return {value, producers: [...producers], provenance: [...provenance]};
   }

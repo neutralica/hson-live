@@ -134,7 +134,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
         };
         value = {pick: lower(result.source), left: predicate(result.left), right: predicate(result.right)};
       }
-      if (requires.length) value = {value, requires};
+      value = {value, requires, required: true};
     }
     active.delete(name);
     linked.set(name, value);

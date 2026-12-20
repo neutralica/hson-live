@@ -19,7 +19,7 @@ export type BrowserQueryOperand = string
   | Readonly<{ assertion: BrowserQueryOperand; qualifier: DeclarativeDataQualifier }>
   | Readonly<{ interpolate: readonly (string | Readonly<{operand: BrowserQueryOperand}>)[] }>
   | Readonly<{ or: readonly BrowserQueryOperand[] }>
-  | Readonly<{ value: BrowserQueryOperand; requires: readonly BrowserQueryRequirement[] }>
+  | Readonly<{ value: BrowserQueryOperand; requires: readonly BrowserQueryRequirement[]; required?: true }>
   | Readonly<{ index: BrowserQueryOperand; array: BrowserQueryOperand }>
   | Readonly<{ pick: BrowserQueryOperand; left: BrowserQueryPredicate; right: BrowserQueryPredicate }>
   | Readonly<{ shape: string; omit?: true; slots: readonly Readonly<{path: Path; operand: BrowserQueryOperand}>[] }>;
@@ -183,7 +183,8 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
       value.or.forEach(visit);
       Object.freeze(value.or);
     } else if ("requires" in value) {
-      check(exact(value, ["value", "requires"]) && Array.isArray(value.requires) && value.requires.length <= 64);
+      check(exact(value, ["value", "requires", ...(value.required === undefined ? [] : ["required"])])
+        && (value.required === undefined || value.required === true) && Array.isArray(value.requires) && value.requires.length <= 64);
       for (const requirement of value.requires) {
         check(exact(requirement, ["operand", "qualifier"]) && declarative_data_qualifier(requirement.qualifier) !== undefined);
         visit(requirement.operand);
