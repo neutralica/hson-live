@@ -1,0 +1,5 @@
+# Qualification evidence has byte-for-byte digests.
+docs/contracts/authored-hson-review/evidence/worksheet-3b63e69a.md -text -whitespace
+project-records/qualification/qual01-i-results.tsv -text -whitespace
+tests/fixtures/ev03-prior-locus-cut.json -text
+tests/fixtures/ev03-iii-ordered-capture.json -text

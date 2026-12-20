@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import {
@@ -8,11 +8,7 @@ import {
   renderLedger,
   renderReconciliation,
 } from "./authored-source-verdict-processing.mts";
-import {
-  HISTORICAL_WORKSHEET_PATH,
-  HISTORICAL_WORKSHEET_SHA256,
-} from "./authored-name-delimiter-amendment.mts";
-import { createHash } from "node:crypto";
+import { readHistoricalWorksheet } from "./historical-authored-worksheet.mts";
 
 const applyAmendment = process.argv.includes("--apply-amendment");
 const outputIndex = process.argv.indexOf("--output-dir");
@@ -21,11 +17,7 @@ if (applyAmendment === (outputDirectory !== undefined)) {
   throw new Error("Use exactly one of --apply-amendment or --output-dir <temporary-directory>.");
 }
 
-const worksheetBefore = readFileSync(HISTORICAL_WORKSHEET_PATH);
-const worksheetHash = createHash("sha256").update(worksheetBefore).digest("hex");
-if (worksheetHash !== HISTORICAL_WORKSHEET_SHA256) {
-  throw new Error(`Historical worksheet SHA-256 mismatch: ${worksheetHash}`);
-}
+const worksheetBefore = readHistoricalWorksheet();
 const processed = processCurrentWorksheet();
 const ledger = renderLedger(processed);
 const report = renderReconciliation(processed);
@@ -52,6 +44,6 @@ mkdirSync(dirname(ledgerPath), { recursive: true });
 mkdirSync(dirname(reportPath), { recursive: true });
 writeFileSync(ledgerPath, ledger, "utf8");
 writeFileSync(reportPath, report, "utf8");
-const worksheetAfter = readFileSync(HISTORICAL_WORKSHEET_PATH);
-if (!worksheetBefore.equals(worksheetAfter)) throw new Error("Worksheet changed during artifact generation.");
+const worksheetAfter = readHistoricalWorksheet();
+if (worksheetBefore !== worksheetAfter) throw new Error("Worksheet changed during artifact generation.");
 console.log(JSON.stringify({ ledgerPath, reportPath, worksheetSha256: processed.worksheetSha256 }));

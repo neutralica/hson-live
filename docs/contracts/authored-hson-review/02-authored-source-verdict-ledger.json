@@ -2,24 +2,36 @@
   "artifactKind": "authored-hson-source-verdict-ledger",
   "scope": "amendment-aware human-reviewed authored-language membership only",
   "inputBinding": {
-    "historicalWorksheetPath": "docs/contracts/authored-hson-review/01-authored-source-verdicts.md",
+    "historicalWorksheet": {
+      "archivePath": "docs/contracts/authored-hson-review/evidence/worksheet-3b63e69a.md",
+      "sourcePath": "docs/contracts/authored-hson-review/01-authored-source-verdicts.md",
+      "commit": "3b63e69ae06414e14371ea54f30aaf9cd9c86f6c",
+      "gitBlob": "591059232ff9436d8f3a1e5a03b5db5d0afc8e55",
+      "sha256": "df17f7de1e9452754b9ab1ddc4d80fdfc82c473f1323ce91a72f9a46ec79db7c",
+      "authoredBlocks": 269,
+      "familyGroups": 9
+    },
     "worksheetSha256": "df17f7de1e9452754b9ab1ddc4d80fdfc82c473f1323ce91a72f9a46ec79db7c",
     "amendmentPath": "docs/contracts/authored-hson-review/05-quoted-name-delimiter-amendment.md",
-    "amendmentSha256": "861a7578e08092a4556099fd4f1e7d7f739fac60678ba063e23295632dbd9c57",
-    "corpusReviewFingerprint": "73ba69bef1c48a23506a0984167e8d3ad4c1644c0d0737fa461256ed02789314"
+    "amendmentSha256": "b76b2612ed79dc251265451af4f9de90b6756667f1d433123d1accc2b8e22b7a",
+    "attributeWhitespaceAmendmentPath": "docs/contracts/authored-hson-review/06-quoted-attribute-whitespace-amendment.md",
+    "attributeWhitespaceAmendmentSha256": "4d0df98cb46b89d053f4f52ec5697f1e69f2ba9f28acc996dcd27514af9cb5de",
+    "currentCorpusAmendmentPath": "docs/contracts/authored-hson-review/07-root-quid-and-string-amendments.md",
+    "currentCorpusAmendmentSha256": "4348a918aa665f10ecbea4c08d4cdec1a4e2bcae6bb1d1f6b0b5aec7da62200b",
+    "corpusReviewFingerprint": "4324d692df0c1b8c31b7ab01b3ef0f47a299939f44708d88d6baba1990ab3f5c"
   },
-  "activeAuthoredDescriptorCount": 273,
+  "activeAuthoredDescriptorCount": 276,
   "historicalAuthoredDescriptorCount": 269,
   "summary": {
-    "humanValid": 85,
-    "humanInvalid": 166,
+    "humanValid": 90,
+    "humanInvalid": 164,
     "humanUncertain": 7,
     "unreviewed": 15,
-    "rowVerdicts": 103,
-    "familyInheritedVerdicts": 76,
-    "amendmentVerdicts": 79,
+    "rowVerdicts": 101,
+    "familyInheritedVerdicts": 73,
+    "amendmentVerdicts": 87,
     "rowOverrides": 3,
-    "proposalAgreements": 248,
+    "proposalAgreements": 251,
     "proposalDisagreements": 3
   },
   "families": [
@@ -161,7 +173,7 @@
     },
     {
       "historicalCaseId": "hson.accept.literal.element.quid",
-      "activeCaseId": "hson.accept.literal.element.quid"
+      "activeCaseId": "hson.reject.literal.element.runtime-quid"
     },
     {
       "historicalCaseId": "hson.accept.literal.element.text",
@@ -173,7 +185,7 @@
     },
     {
       "historicalCaseId": "hson.accept.basis.root.element-fragment",
-      "activeCaseId": "hson.accept.basis.root.element-fragment"
+      "activeCaseId": "hson.accept.basis.root.element-sequence"
     },
     {
       "historicalCaseId": "hson.accept.literal.array.nested",
@@ -609,11 +621,11 @@
     },
     {
       "historicalCaseId": "hson.reject.family.quoted-string.raw-u0009",
-      "activeCaseId": "hson.reject.family.quoted-string.raw-u0009"
+      "activeCaseId": "hson.accept.family.quoted-string.attribute-raw-u0009"
     },
     {
       "historicalCaseId": "hson.reject.family.quoted-string.raw-u000a",
-      "activeCaseId": "hson.reject.family.quoted-string.raw-u000a"
+      "activeCaseId": "hson.accept.family.quoted-string.attribute-raw-u000a"
     },
     {
       "historicalCaseId": "hson.reject.family.quoted-string.raw-u000b",
@@ -625,7 +637,7 @@
     },
     {
       "historicalCaseId": "hson.reject.family.quoted-string.raw-u000d",
-      "activeCaseId": "hson.reject.family.quoted-string.raw-u000d"
+      "activeCaseId": "hson.accept.family.quoted-string.attribute-raw-u000d"
     },
     {
       "historicalCaseId": "hson.reject.family.quoted-string.raw-u000e",
@@ -1156,6 +1168,47 @@
       "activeCaseId": "hson.reject.literal.reserved-name"
     }
   ],
+  "currentCorpusAmendments": [
+    {
+      "kind": "replacement",
+      "historicalCaseId": "hson.accept.basis.root.element-fragment",
+      "historicalSource": "<a/><b/>",
+      "activeCaseId": "hson.accept.basis.root.element-sequence",
+      "source": "<a/><b/>",
+      "verdict": "valid",
+      "implementation": "9576353fd4a1b7b63dbc09195da3986e0ff7634c"
+    },
+    {
+      "kind": "verdict-change",
+      "historicalCaseId": "hson.accept.literal.element.quid",
+      "historicalSource": "<main @0000000000000001/>",
+      "activeCaseId": "hson.reject.literal.element.runtime-quid",
+      "source": "<main @000000001/>",
+      "verdict": "invalid",
+      "implementation": "b64f3a166e6dfeadeefe95ff8b137f49615a2ce7"
+    },
+    {
+      "kind": "addition",
+      "activeCaseId": "hson.accept.family.quoted-string.raw-carriage-return",
+      "source": "\"a\rb\"",
+      "verdict": "valid",
+      "implementation": "bb42468564fce77d9c8a004d8874f8cea3a53a14"
+    },
+    {
+      "kind": "addition",
+      "activeCaseId": "hson.accept.family.quoted-string.raw-line-feed",
+      "source": "\"a\nb\"",
+      "verdict": "valid",
+      "implementation": "bb42468564fce77d9c8a004d8874f8cea3a53a14"
+    },
+    {
+      "kind": "addition",
+      "activeCaseId": "hson.accept.family.quoted-string.raw-tab",
+      "source": "\"\t\"",
+      "verdict": "valid",
+      "implementation": "bb42468564fce77d9c8a004d8874f8cea3a53a14"
+    }
+  ],
   "cases": [
     {
       "caseId": "hson.accept.literal.primitive.empty-string",
@@ -1306,7 +1359,7 @@
       "amendmentApplied": false,
       "source": "[]",
       "claim": "An empty bracket array canonicalizes to guillemets.",
-      "note": " it sounds like this means 'serializes canonically'? \nthe array symbol is obviously not stored in the nodes per se except by the _hson_arr wrapper. \nHson's parser accepts brackets and guillemet, flexibly. It always serializes as guillemet, yes. It never serializes to bracket and there's no way to change that. "
+      "note": " it sounds like this means 'serializes canonically'? \nthe array symbol is obviously not stored in the nodes per se except by the _hson_arr wrapper. \nHSON's parser accepts brackets and guillemet, flexibly. It always serializes as guillemet, yes. It never serializes to bracket and there's no way to change that. "
     },
     {
       "caseId": "hson.accept.literal.array.empty-guillemet",
@@ -1348,7 +1401,7 @@
       "amendmentApplied": false,
       "source": "[1,\"two\",false,null]",
       "claim": "Arrays remain comma-separated and retain primitive item order.",
-      "note": "item order is always preserved by arrays in Hson via ordering, just as with Hson. it is preserved in HTML expressions of JSON by wrapping each item in an ii node which melts on reparsing. the hson:index value on the ii node must determine the order of reconstruction correctly."
+      "note": "item order is always preserved by arrays in HSON via ordering, just as with HSON. it is preserved in HTML expressions of JSON by wrapping each item in an ii node which melts on reparsing. the hson:index value on the ii node must determine the order of reconstruction correctly."
     },
     {
       "caseId": "hson.accept.literal.array.trailing-comma-bracket",
@@ -1402,7 +1455,7 @@
       "amendmentApplied": false,
       "source": "<input title=\"value\"/>",
       "claim": "An element attribute retains its explicit value.",
-      "note": "Yes, I'm not sure what's even questionable here\nit's explicit value may only ever be a string\nthe source Hson is valid regardless"
+      "note": "Yes, I'm not sure what's even questionable here\nit's explicit value may only ever be a string\nthe source HSON is valid regardless"
     },
     {
       "caseId": "hson.accept.literal.element.empty",
@@ -1433,17 +1486,17 @@
       "note": "only _hson_elem may receive flags or attributes\n```ts\n `<input disabled>` ///-> INVALID\n `<input \"disabled\">` ///-> valid\n `<input null>` ///-> valid\n ```"
     },
     {
-      "caseId": "hson.accept.literal.element.quid",
+      "caseId": "hson.reject.literal.element.runtime-quid",
       "historicalCaseId": "hson.accept.literal.element.quid",
-      "humanVerdict": "valid",
+      "humanVerdict": "invalid",
       "historicalVerdict": "valid",
-      "verdictSource": "row",
+      "verdictSource": "amendment",
       "historicalVerdictSource": "row",
-      "currentProposal": "valid",
+      "currentProposal": "invalid",
       "agreesWithProposal": true,
-      "amendmentApplied": false,
+      "amendmentApplied": true,
       "source": "<main @000000001/>",
-      "claim": "An element QUID remains supported."
+      "claim": "Portable Hson rejects runtime QUID metadata."
     },
     {
       "caseId": "hson.accept.literal.element.text",
@@ -1473,17 +1526,17 @@
       "note": "I hate it but valid"
     },
     {
-      "caseId": "hson.accept.basis.root.element-fragment",
+      "caseId": "hson.accept.basis.root.element-sequence",
       "historicalCaseId": "hson.accept.basis.root.element-fragment",
       "humanVerdict": "valid",
       "historicalVerdict": "valid",
-      "verdictSource": "row",
+      "verdictSource": "amendment",
       "historicalVerdictSource": "row",
       "currentProposal": "valid",
       "agreesWithProposal": true,
-      "amendmentApplied": false,
+      "amendmentApplied": true,
       "source": "<a/><b/>",
-      "claim": "A homogeneous root element fragment preserves sibling order.",
+      "claim": "A homogeneous root element sequence preserves sibling order.",
       "note": "the circuit tests don't love it but this is totally valid\n*I'd even argue that this might be valid too:*\n`<a/><b>`\nif they don't share a single root shouldn't they be able to exist side-by-side?"
     },
     {
@@ -2320,7 +2373,7 @@
       "amendmentApplied": false,
       "source": "1　",
       "claim": "Unsupported whitespace U+3000 rejects outside a quoted token.",
-      "note": "I can't read any of these really but I trust your judgement. if it's not JSON it's not Hson (unless it's HTML)"
+      "note": "I can't read any of these really but I trust your judgement. if it's not JSON it's not HSON (unless it's HTML)"
     },
     {
       "caseId": "hson.accept.family.quoted-string.quote",
@@ -3043,34 +3096,34 @@
       "claim": "Raw U+0008 rejects in a quoted-string."
     },
     {
-      "caseId": "hson.reject.family.quoted-string.raw-u0009",
+      "caseId": "hson.accept.family.quoted-string.attribute-raw-u0009",
       "historicalCaseId": "hson.reject.family.quoted-string.raw-u0009",
-      "humanVerdict": "invalid",
+      "humanVerdict": "valid",
       "historicalVerdict": "invalid",
-      "verdictSource": "family",
+      "verdictSource": "amendment",
       "historicalVerdictSource": "family",
       "familyId": "quoted-string-raw-c0",
       "historicalFamilyId": "quoted-string-raw-c0",
-      "currentProposal": "invalid",
+      "currentProposal": "valid",
       "agreesWithProposal": true,
-      "amendmentApplied": false,
-      "source": "\"a\tb\"",
-      "claim": "Raw U+0009 rejects in a quoted-string."
+      "amendmentApplied": true,
+      "source": "<e title=\"a\tb\"/>",
+      "claim": "Physical attribute whitespace decodes with preserved tabs and normalized line endings."
     },
     {
-      "caseId": "hson.reject.family.quoted-string.raw-u000a",
+      "caseId": "hson.accept.family.quoted-string.attribute-raw-u000a",
       "historicalCaseId": "hson.reject.family.quoted-string.raw-u000a",
-      "humanVerdict": "invalid",
+      "humanVerdict": "valid",
       "historicalVerdict": "invalid",
-      "verdictSource": "family",
+      "verdictSource": "amendment",
       "historicalVerdictSource": "family",
       "familyId": "quoted-string-raw-c0",
       "historicalFamilyId": "quoted-string-raw-c0",
-      "currentProposal": "invalid",
+      "currentProposal": "valid",
       "agreesWithProposal": true,
-      "amendmentApplied": false,
-      "source": "\"a\nb\"",
-      "claim": "Raw U+000A rejects in a quoted-string."
+      "amendmentApplied": true,
+      "source": "<e title=\"a\nb\"/>",
+      "claim": "Physical attribute whitespace decodes with preserved tabs and normalized line endings."
     },
     {
       "caseId": "hson.reject.family.quoted-string.raw-u000b",
@@ -3103,19 +3156,19 @@
       "claim": "Raw U+000C rejects in a quoted-string."
     },
     {
-      "caseId": "hson.reject.family.quoted-string.raw-u000d",
+      "caseId": "hson.accept.family.quoted-string.attribute-raw-u000d",
       "historicalCaseId": "hson.reject.family.quoted-string.raw-u000d",
-      "humanVerdict": "invalid",
+      "humanVerdict": "valid",
       "historicalVerdict": "invalid",
-      "verdictSource": "family",
+      "verdictSource": "amendment",
       "historicalVerdictSource": "family",
       "familyId": "quoted-string-raw-c0",
       "historicalFamilyId": "quoted-string-raw-c0",
-      "currentProposal": "invalid",
+      "currentProposal": "valid",
       "agreesWithProposal": true,
-      "amendmentApplied": false,
-      "source": "\"a\rb\"",
-      "claim": "Raw U+000D rejects in a quoted-string."
+      "amendmentApplied": true,
+      "source": "<e title=\"a\rb\"/>",
+      "claim": "Physical attribute whitespace decodes with preserved tabs and normalized line endings."
     },
     {
       "caseId": "hson.reject.family.quoted-string.raw-u000e",
@@ -5062,6 +5115,36 @@
       "amendmentApplied": true,
       "source": "<'name' 'value'>",
       "claim": "Single quotes do not delimit object string values."
+    },
+    {
+      "caseId": "hson.accept.family.quoted-string.raw-carriage-return",
+      "humanVerdict": "valid",
+      "verdictSource": "amendment",
+      "currentProposal": "valid",
+      "agreesWithProposal": true,
+      "amendmentApplied": true,
+      "source": "\"a\rb\"",
+      "claim": "Quoted-string escape variation raw-carriage-return decodes and canonicalizes exactly."
+    },
+    {
+      "caseId": "hson.accept.family.quoted-string.raw-line-feed",
+      "humanVerdict": "valid",
+      "verdictSource": "amendment",
+      "currentProposal": "valid",
+      "agreesWithProposal": true,
+      "amendmentApplied": true,
+      "source": "\"a\nb\"",
+      "claim": "Quoted-string escape variation raw-line-feed decodes and canonicalizes exactly."
+    },
+    {
+      "caseId": "hson.accept.family.quoted-string.raw-tab",
+      "humanVerdict": "valid",
+      "verdictSource": "amendment",
+      "currentProposal": "valid",
+      "agreesWithProposal": true,
+      "amendmentApplied": true,
+      "source": "\"\t\"",
+      "claim": "Quoted-string escape variation raw-tab decodes and canonicalizes exactly."
     }
   ]
 }

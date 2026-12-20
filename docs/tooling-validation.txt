@@ -317,13 +317,16 @@ Manual authored-Hson review
 The focused corpus suite checks all accepted and rejected descriptors,
 descriptor integrity and deterministic review rendering. Use npm run
 corpus:review to regenerate the checked-in artifact explicitly. The human worksheet and its verdict ledger
-have separate manual verifiers. For a historical worksheet audit, populate
-the following path in a disposable checkout with its pinned bytes:
+have separate manual verifiers. From the source checkout or source archive:
 
-    git show 3b63e69ae06414e14371ea54f30aaf9cd9c86f6c:docs/contracts/authored-hson-review/01-authored-source-verdicts.md
+    node --import=tsx tests/certified-corpus/validate-authored-source-verdicts.mts
+    node --import=tsx tests/certified-corpus/validate-authored-source-verdict-ledger.mts
 
-Run validate-authored-source-verdicts.mts from that checkout's root against
-the exported worksheet. The ledger verifier and generator require an exact
-mapping from reviewed rows and amendments to the active corpus. That mapping
-still needs reconciliation for the element fragment and sequence, the
-runtime-QUID verdict, and the three raw quoted-string whitespace cases.
+Both use the tracked, byte-pinned historical worksheet from commit
+3b63e69ae06414e14371ea54f30aaf9cd9c86f6c under
+docs/contracts/authored-hson-review/evidence/. The current worksheet remains
+independent. The ledger verifier and generator require exact mapping from
+reviewed rows and amendments to the active corpus.
+
+The cumulative qualification record and its separate validator are documented
+in project-records/qualification/README.md.

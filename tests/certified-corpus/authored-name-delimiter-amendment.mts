@@ -1,7 +1,3 @@
-export const HISTORICAL_WORKSHEET_PATH =
-  "docs/contracts/authored-hson-review/01-authored-source-verdicts.md";
-export const HISTORICAL_WORKSHEET_SHA256 =
-  "df17f7de1e9452754b9ab1ddc4d80fdfc82c473f1323ce91a72f9a46ec79db7c";
 export const QUOTED_NAME_AMENDMENT_PATH =
   "docs/contracts/authored-hson-review/05-quoted-name-delimiter-amendment.md";
 

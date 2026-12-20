@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import {
   AMENDMENT_ONLY_ACTIVE_CASES,
   ATTRIBUTE_WHITESPACE_AMENDMENT_PATH,
-  HISTORICAL_WORKSHEET_PATH,
-  HISTORICAL_WORKSHEET_SHA256,
   QUOTED_NAME_AMENDMENT_PATH,
   activeCaseIdForHistorical,
   activeFamilyIdForHistorical,
   amendmentVerdictForActiveCase,
   amendmentChangedCase,
 } from "./authored-name-delimiter-amendment.mts";
+import { corpusAmendmentPath, corpusAmendments, type CorpusAmendment } from "./authored-corpus-amendments.mts";
+import { historicalWorksheet, readHistoricalWorksheet } from "./historical-authored-worksheet.mts";
 import { materializedCorpusCases } from "./corpus-manifest.mts";
 import type { MaterializedCorpusCase } from "./corpus-types.mts";
 
@@ -64,6 +64,7 @@ export type ProcessedWorksheet = Readonly<{
   amendmentSha256: string;
   attributeWhitespaceAmendmentSha256: string;
   corpusReviewFingerprint: string;
+  corpusAmendmentSha256: string;
   families: readonly Readonly<{
     familyId: string;
     historicalFamilyId: string;
@@ -79,8 +80,6 @@ const authoredCases: readonly AuthoredCase[] = materializedCorpusCases.flatMap((
   entry.ingress === "hson" && entry.disposition !== "reference" && entry.source !== undefined
     ? [entry as AuthoredCase]
     : []);
-const caseById = new Map(authoredCases.map((entry) => [entry.id, entry]));
-const HISTORICAL_AUTHORED_CASE_COUNT = 269;
 const calibratedHistoricalStandaloneIds = Object.freeze([
   "hson.reject.family.backtick-name.unicode-interrupted-backtick",
   "hson.reject.family.backtick-name.trailing-backslash",
@@ -175,28 +174,61 @@ function familyMembership(text: string): Readonly<{
   return { caseToFamily, familyOrder: starts.map((match) => match[1]), familyVerdicts };
 }
 
-export function processWorksheet(text: string): ProcessedWorksheet {
+export function processWorksheet(
+  text: string,
+  inventory = authoredCases,
+  amendments: readonly CorpusAmendment[] = corpusAmendments,
+): ProcessedWorksheet {
   const worksheetSha256 = sha256(text);
-  if (worksheetSha256 !== HISTORICAL_WORKSHEET_SHA256) {
+  if (worksheetSha256 !== historicalWorksheet.sha256) {
     throw new Error(`Historical worksheet SHA-256 mismatch: ${worksheetSha256}`);
   }
   const markers = Array.from(text.matchAll(/^<!-- authored-case:([^>\n]+) -->$/gm));
-  if (markers.length !== HISTORICAL_AUTHORED_CASE_COUNT) {
-    throw new Error(`Expected ${HISTORICAL_AUTHORED_CASE_COUNT} historical authored-case markers, found ${markers.length}.`);
+  if (markers.length !== historicalWorksheet.authoredBlocks) {
+    throw new Error(`Expected ${historicalWorksheet.authoredBlocks} historical authored-case markers, found ${markers.length}.`);
   }
   const historicalIds = markers.map((match) => match[1]);
-  if (new Set(historicalIds).size !== historicalIds.length) throw new Error("Duplicate historical authored-case marker.");
+  const historicalIdSet = new Set(historicalIds);
+  if (historicalIdSet.size !== historicalIds.length) throw new Error("Duplicate historical authored-case marker.");
 
-  const caseIdMigrations = historicalIds.map((historicalCaseId) => ({
+  const caseById = new Map(inventory.map(entry => [entry.id, entry]));
+  if (caseById.size !== inventory.length) throw new Error("Duplicate active authored descriptor.");
+  const replacements = new Map<string, Exclude<CorpusAmendment, { kind: "addition" }>>();
+  const amendmentOnly = new Map(Object.entries(AMENDMENT_ONLY_ACTIVE_CASES));
+  const amendedTargets = new Set<string>();
+  for (const amendment of amendments) {
+    const id = amendment.activeCaseId;
+    if (amendedTargets.has(id) || amendmentOnly.has(id)) throw new Error(`Duplicate amendment destination: ${id}`);
+    amendedTargets.add(id);
+    const descriptor = caseById.get(id);
+    const expectedDisposition = amendment.verdict === "valid" ? "accept" : "reject";
+    if (descriptor?.source !== amendment.source || descriptor.disposition !== expectedDisposition) {
+      throw new Error(`Amendment does not match active source and verdict: ${id}`);
+    }
+    if (amendment.kind === "addition") {
+      amendmentOnly.set(id, amendment.verdict);
+    } else {
+      const from = amendment.historicalCaseId;
+      if (!historicalIdSet.has(from) || replacements.has(from)) {
+        throw new Error(`Unknown or duplicated historical amendment case: ${from}`);
+      }
+      replacements.set(from, amendment);
+    }
+  }
+
+  const caseIdMigrations = historicalIds.map(historicalCaseId => ({
     historicalCaseId,
-    activeCaseId: activeCaseIdForHistorical(historicalCaseId),
+    activeCaseId: replacements.get(historicalCaseId)?.activeCaseId ?? activeCaseIdForHistorical(historicalCaseId),
   }));
-  const migratedIds = caseIdMigrations.map((entry) => entry.activeCaseId);
-  if (new Set(migratedIds).size !== migratedIds.length) throw new Error("Historical-to-active case-ID mapping is not one-to-one.");
-  const expectedActiveIds = [...migratedIds, ...Object.keys(AMENDMENT_ONLY_ACTIVE_CASES)].sort();
-  const actualActiveIds = authoredCases.map((entry) => entry.id).sort();
-  if (expectedActiveIds.join("\n") !== actualActiveIds.join("\n")) {
-    throw new Error("Amendment-aware worksheet inventory does not exactly match active authored descriptors.");
+  const expectedActiveIds = [...caseIdMigrations.map(entry => entry.activeCaseId), ...amendmentOnly.keys()];
+  if (new Set(expectedActiveIds).size !== expectedActiveIds.length) {
+    throw new Error("Historical-to-active case-ID mapping is not one-to-one.");
+  }
+  const missing = expectedActiveIds.filter(id => !caseById.has(id));
+  const expected = new Set(expectedActiveIds);
+  const unaccounted = [...caseById.keys()].filter(id => !expected.has(id));
+  if (missing.length || unaccounted.length) {
+    throw new Error(`Authored inventory mismatch. Missing: ${missing.join(", ") || "(none)"}. Unaccounted: ${unaccounted.join(", ") || "(none)"}.`);
   }
 
   const { caseToFamily, familyOrder, familyVerdicts } = familyMembership(text);
@@ -207,8 +239,7 @@ export function processWorksheet(text: string): ProcessedWorksheet {
   const parsed: ParsedVerdictCase[] = [];
 
   for (const [index, marker] of markers.entries()) {
-    const historicalCaseId = marker[1];
-    const caseId = activeCaseIdForHistorical(historicalCaseId);
+    const { historicalCaseId, activeCaseId: caseId } = caseIdMigrations[index];
     const descriptor = caseById.get(caseId);
     if (descriptor === undefined) throw new Error(`Unknown active authored case ID: ${caseId}`);
     const blockStart = marker.index! + marker[0].length;
@@ -228,7 +259,8 @@ export function processWorksheet(text: string): ProcessedWorksheet {
     const historicalVerdictSource: Exclude<VerdictSource, "amendment"> =
       rowRaw !== "" ? "row" : familyRaw !== "" ? "family" : "none";
     const historicalVerdict = verdict(effectiveRaw);
-    const amendmentVerdict = amendmentVerdictForActiveCase(caseId);
+    const replacement = replacements.get(historicalCaseId);
+    const amendmentVerdict = replacement?.verdict ?? amendmentVerdictForActiveCase(caseId);
     const humanVerdict = amendmentVerdict ?? historicalVerdict;
     const verdictSource: VerdictSource = amendmentVerdict === undefined ? historicalVerdictSource : "amendment";
     const currentProposal = descriptor.disposition === "accept" ? "valid" : "invalid";
@@ -237,6 +269,13 @@ export function processWorksheet(text: string): ProcessedWorksheet {
       : null;
     const visibleProposal = Array.from(block.matchAll(/^\*\*Current proposal:\*\* (Valid|Invalid)$/gm));
     if (visibleProposal.length !== 1) throw new Error(`Historical proposal field is missing for ${historicalCaseId}.`);
+    if (replacement !== undefined) {
+      const changedVerdict = (visibleProposal[0][1] === "Valid" ? "valid" : "invalid") !== replacement.verdict;
+      if (changedVerdict !== (replacement.kind === "verdict-change")
+          || !block.split("\n").includes(`**Source:** \`${replacement.historicalSource}\``)) {
+        throw new Error(`Amendment does not match historical source and verdict change: ${historicalCaseId}`);
+      }
+    }
     const historicalClaim = extractHistoricalClaim(block, fields[0].index! + fields[0][0].length);
     if (historicalClaim.length === 0) throw new Error(`Missing visible historical claim for ${historicalCaseId}.`);
     const note = extractNote(block);
@@ -258,14 +297,15 @@ export function processWorksheet(text: string): ProcessedWorksheet {
       section: sectionAt(text, marker.index!),
       provenancePriority: descriptor.humanReviewPriority ?? priorityEvidence.get(historicalCaseId) ?? "medium",
       rowOverride: historicalFamilyId !== undefined && rowRaw !== "" && familyRaw !== "",
-      amendmentApplied: amendmentChangedCase(historicalCaseId, caseId),
+      amendmentApplied: replacement !== undefined || amendmentChangedCase(historicalCaseId, caseId),
     });
   }
 
-  for (const [caseId, humanVerdict] of Object.entries(AMENDMENT_ONLY_ACTIVE_CASES)) {
+  for (const [caseId, humanVerdict] of amendmentOnly) {
     const descriptor = caseById.get(caseId);
     if (descriptor === undefined) throw new Error(`Missing amendment-only active authored case: ${caseId}`);
     const currentProposal = descriptor.disposition === "accept" ? "valid" : "invalid";
+    if (humanVerdict !== currentProposal) throw new Error(`Incorrect amendment-only verdict: ${caseId}`);
     parsed.push({
       caseId,
       humanVerdict,
@@ -298,6 +338,7 @@ export function processWorksheet(text: string): ProcessedWorksheet {
     worksheetSha256,
     amendmentSha256: sha256(readFileSync(QUOTED_NAME_AMENDMENT_PATH)),
     attributeWhitespaceAmendmentSha256: sha256(readFileSync(ATTRIBUTE_WHITESPACE_AMENDMENT_PATH)),
+    corpusAmendmentSha256: sha256(readFileSync(corpusAmendmentPath)),
     corpusReviewFingerprint: sha256(readFileSync(CORPUS_REVIEW_PATH)),
     families: familyOrder.map((historicalFamilyId) => {
       const familyId = activeFamilyIdForHistorical(historicalFamilyId);
@@ -317,7 +358,7 @@ export function processWorksheet(text: string): ProcessedWorksheet {
 }
 
 export function processCurrentWorksheet(): ProcessedWorksheet {
-  return processWorksheet(readFileSync(HISTORICAL_WORKSHEET_PATH, "utf8"));
+  return processWorksheet(readHistoricalWorksheet());
 }
 
 export function renderLedger(processed: ProcessedWorksheet): string {
@@ -325,12 +366,14 @@ export function renderLedger(processed: ProcessedWorksheet): string {
     artifactKind: "authored-hson-source-verdict-ledger",
     scope: "amendment-aware human-reviewed authored-language membership only",
     inputBinding: {
-      historicalWorksheetPath: HISTORICAL_WORKSHEET_PATH,
+      historicalWorksheet,
       worksheetSha256: processed.worksheetSha256,
       amendmentPath: QUOTED_NAME_AMENDMENT_PATH,
       amendmentSha256: processed.amendmentSha256,
       attributeWhitespaceAmendmentPath: ATTRIBUTE_WHITESPACE_AMENDMENT_PATH,
       attributeWhitespaceAmendmentSha256: processed.attributeWhitespaceAmendmentSha256,
+      currentCorpusAmendmentPath: corpusAmendmentPath,
+      currentCorpusAmendmentSha256: processed.corpusAmendmentSha256,
       corpusReviewFingerprint: processed.corpusReviewFingerprint,
     },
     activeAuthoredDescriptorCount: processed.cases.length,
@@ -338,6 +381,7 @@ export function renderLedger(processed: ProcessedWorksheet): string {
     summary: processed.summary,
     families: processed.families,
     caseIdMigrations: processed.caseIdMigrations,
+    currentCorpusAmendments: corpusAmendments,
     cases: processed.cases.map((entry) => ({
       caseId: entry.caseId,
       ...(entry.historicalCaseId === undefined ? {} : { historicalCaseId: entry.historicalCaseId }),
@@ -397,13 +441,15 @@ export function renderReconciliation(processed: ProcessedWorksheet): string {
     "",
     "This amendment-aware report reconciles **human-reviewed authored-language membership**.",
     "It does not certify expected graphs, canonical output, or structured diagnostics.",
-    "The completed worksheet is immutable historical input. The quoted-name and attribute-whitespace amendments record the current syntax.",
+    "The completed worksheet is immutable historical input. The amendments record current syntax and portable admission.",
     "",
     "## Input binding",
     "",
+    `- Historical worksheet source: \`${historicalWorksheet.commit}:${historicalWorksheet.sourcePath}\``,
     `- Historical worksheet SHA-256: \`${processed.worksheetSha256}\``,
     `- Quoted-name amendment SHA-256: \`${processed.amendmentSha256}\``,
     `- Attribute whitespace amendment SHA-256: \`${processed.attributeWhitespaceAmendmentSha256}\``,
+    `- Current corpus amendment SHA-256: \`${processed.corpusAmendmentSha256}\``,
     `- Corpus review fingerprint: \`${processed.corpusReviewFingerprint}\``,
     `- Historical authored descriptors: ${processed.caseIdMigrations.length}`,
     `- Active authored descriptors: ${processed.cases.length}`,
@@ -416,7 +462,7 @@ export function renderReconciliation(processed: ProcessedWorksheet): string {
     "",
     "Amendment-only active IDs:",
     "",
-    ...Object.keys(AMENDMENT_ONLY_ACTIVE_CASES).map((id) => `- \`${id}\``),
+    ...processed.cases.filter(entry => entry.historicalCaseId === undefined).map(entry => `- \`${entry.caseId}\``),
     "",
     "## Summary",
     "",

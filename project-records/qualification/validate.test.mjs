@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadLedger, validateLedger } from "./validate.mjs";
+
+function obligation(data, id) {
+  return data.obligations.find(item => item.id === id);
+}
+
+function evidence(data, id) {
+  return data.evidence.find(item => item.id === id);
+}
+
+test("all inherited attempts and every nonpassing result are accounted for", () => {
+  const ledger = loadLedger();
+  const { historical, inherited, resolved } = validateLedger(ledger);
+  assert.equal(historical.length, 435);
+  assert(historical.filter(row => row.result !== "passed").every(row => inherited.has(row.id)));
+  assert.equal(resolved.find(item => item.id === "runtime.optional-forwarding").disposition, "open");
+  ledger.data.obligations = ledger.data.obligations.filter(item => item.id !== "timing.echo-reconciliation");
+  ledger.data.evidence = ledger.data.evidence.filter(item => item.id !== "timing.echo-reconciliation.initial");
+  assert.throws(() => validateLedger(ledger), /Unaccounted QUAL01-I result.*echo-scoped-reconciliation/);
+});
+
+test("missing, duplicated and incorrectly scoped evidence cannot clear obligations", () => {
+  const ledger = loadLedger();
+  const strict = obligation(ledger.data, "types.strict.flat");
+  strict.executions.push("missing");
+  assert.throws(() => validateLedger(ledger), /Inapplicable successor evidence missing/);
+  strict.executions.pop();
+  ledger.data.evidence.push(evidence(ledger.data, "A.types.strict.flat"));
+  assert.throws(() => validateLedger(ledger), /Duplicate successor evidence ID/);
+  ledger.data.evidence.pop();
+
+  const receipt = evidence(ledger.data, "I.ordinary-receipt");
+  receipt.covers.push(strict.id);
+  strict.executions = [receipt.id];
+  assert.throws(() => validateLedger(ledger), /Inapplicable successor evidence I.ordinary-receipt/);
+  receipt.scope = "source";
+  assert.throws(() => validateLedger(ledger), /Ordinary receipt scope/);
+  const misidentified = loadLedger();
+  misidentified.data.cuts[1].tree = "0".repeat(40);
+  assert.throws(() => validateLedger(misidentified), /Incorrect inherited cut identity: A/);
+});
+
+test("fail-fast keeps all unreached stages unexecuted despite other positive evidence", () => {
+  const ledger = loadLedger();
+  const stages = ledger.data.failFastPlans[1].stages;
+  const tail = ledger.historical.find(row => row.id === "extended-lower-load-15");
+  assert.equal(tail.result, "not-run");
+  assert.doesNotThrow(() => validateLedger(ledger));
+  tail.result = "passed";
+  assert.throws(() => validateLedger(ledger), /Fail-fast tail incorrectly executed/);
+  tail.result = "not-run";
+  stages.pop();
+  assert.throws(() => validateLedger(ledger), /Unaccounted fail-fast stage/);
+});
+
+test("later accounting and affirmative evidence are distinct", () => {
+  const ledger = loadLedger();
+  const strict = obligation(ledger.data, "types.strict.flat");
+  const last = evidence(ledger.data, strict.executions.at(-1));
+  const scheduled = { ...last, id: "unreached", kind: "accounting", result: "not-run" };
+  strict.executions.push(scheduled.id);
+  strict.dependency = "Scheduled lane did not reach this witness";
+  ledger.data.evidence.push(scheduled);
+  const item = validateLedger(ledger).resolved.find(row => row.id === strict.id);
+  assert.equal(item.latest.result, "not-run");
+  assert.equal(item.latestExecution.id, last.id);
+  assert.equal(item.affirmative.id, last.id);
+  scheduled.result = "passed";
+  assert.throws(() => validateLedger(ledger), /Missing execution evidence/);
+});
+
+test("failure closure requires positive successor evidence or an explicit contract review", () => {
+  const ledger = loadLedger();
+  const optional = obligation(ledger.data, "runtime.optional-forwarding");
+  optional.disposition = "closed";
+  assert.throws(() => validateLedger(ledger), /Closure lacks positive successor evidence/);
+  const witness = evidence(ledger.data, optional.executions.at(-1));
+  witness.kind = "reviewed disposition";
+  witness.result = "accepted historical discrepancy";
+  assert.throws(() => validateLedger(ledger), /Missing contract review/);
+  witness.review = "Synthetic test-only reviewed disposition";
+  assert.doesNotThrow(() => validateLedger(ledger));
+  const retry = evidence(ledger.data, "I.timing.recovered-schema-document-depth");
+  delete retry.positiveRow;
+  assert.throws(() => validateLedger(ledger), /requires a matching positive retry/);
+});

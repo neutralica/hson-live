@@ -2,20 +2,28 @@
 
 This amendment-aware report reconciles **human-reviewed authored-language membership**.
 It does not certify expected graphs, canonical output, or structured diagnostics.
-The completed worksheet remains immutable historical input; current syntax comes from the quoted-name amendment.
+The completed worksheet is immutable historical input. The amendments record current syntax and portable admission.
 
 ## Input binding
 
+- Historical worksheet source: `3b63e69ae06414e14371ea54f30aaf9cd9c86f6c:docs/contracts/authored-hson-review/01-authored-source-verdicts.md`
 - Historical worksheet SHA-256: `df17f7de1e9452754b9ab1ddc4d80fdfc82c473f1323ce91a72f9a46ec79db7c`
-- Quoted-name amendment SHA-256: `861a7578e08092a4556099fd4f1e7d7f739fac60678ba063e23295632dbd9c57`
-- Corpus review fingerprint: `73ba69bef1c48a23506a0984167e8d3ad4c1644c0d0737fa461256ed02789314`
+- Quoted-name amendment SHA-256: `b76b2612ed79dc251265451af4f9de90b6756667f1d433123d1accc2b8e22b7a`
+- Attribute whitespace amendment SHA-256: `4d0df98cb46b89d053f4f52ec5697f1e69f2ba9f28acc996dcd27514af9cb5de`
+- Current corpus amendment SHA-256: `4348a918aa665f10ecbea4c08d4cdec1a4e2bcae6bb1d1f6b0b5aec7da62200b`
+- Corpus review fingerprint: `4324d692df0c1b8c31b7ab01b3ef0f47a299939f44708d88d6baba1990ab3f5c`
 - Historical authored descriptors: 269
-- Active authored descriptors: 273
+- Active authored descriptors: 276
 
 ## Historical-to-active ID migration
 
 All 269 historical IDs are recorded in the ledger. Unlisted IDs are identity mappings.
 
+- `hson.accept.literal.element.quid` → `hson.reject.literal.element.runtime-quid`
+- `hson.accept.basis.root.element-fragment` → `hson.accept.basis.root.element-sequence`
+- `hson.reject.family.quoted-string.raw-u0009` → `hson.accept.family.quoted-string.attribute-raw-u0009`
+- `hson.reject.family.quoted-string.raw-u000a` → `hson.accept.family.quoted-string.attribute-raw-u000a`
+- `hson.reject.family.quoted-string.raw-u000d` → `hson.accept.family.quoted-string.attribute-raw-u000d`
 - `hson.accept.basis.backtick-name.element-name` → `hson.accept.basis.quoted-name.element-name`
 - `hson.accept.family.backtick-name.escaped-backtick` → `hson.accept.family.quoted-name.escaped-apostrophe`
 - `hson.accept.family.backtick-name.escaped-backslash` → `hson.accept.family.quoted-name.escaped-backslash`
@@ -101,20 +109,23 @@ Amendment-only active IDs:
 - `hson.reject.literal.legacy-backtick-name`
 - `hson.reject.literal.quoted-name.raw-apostrophe`
 - `hson.reject.literal.single-quoted-value`
+- `hson.accept.family.quoted-string.raw-carriage-return`
+- `hson.accept.family.quoted-string.raw-line-feed`
+- `hson.accept.family.quoted-string.raw-tab`
 
 ## Summary
 
 | Measure | Count |
 |---|---:|
-| Human/amendment valid | 85 |
-| Human/amendment invalid | 166 |
+| Human/amendment valid | 90 |
+| Human/amendment invalid | 164 |
 | Human uncertain | 7 |
 | Unreviewed | 15 |
-| Direct row verdicts | 103 |
-| Family-inherited verdicts | 76 |
-| Amendment verdicts | 79 |
+| Direct row verdicts | 101 |
+| Family-inherited verdicts | 73 |
+| Amendment verdicts | 87 |
 | Row overrides | 3 |
-| Proposal agreements | 248 |
+| Proposal agreements | 251 |
 | Proposal disagreements | 3 |
 
 ## Proposal disagreements

@@ -350,12 +350,17 @@ test("built-in Schema definitions retain canonical text, digests and authentic h
   }
 });
 
-test("the reserved interaction Schema preserves its identity through portable reconstruction", () => {
-  const incumbent = interaction_schema_internal();
-  assert.equal(interaction_schema_internal(), incumbent);
-  assert.equal(hson_schema_digest(incumbent), "743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d");
-  const compiled = compiled_hson_schema_of(incumbent);
-  const restored = Hson.schema.fromHson(incumbent.toHson());
-  assert.deepEqual(compiled_hson_schema_of(restored).graph, compiled.graph);
-  assert.equal(hson_schema_digest(restored), hson_schema_digest(incumbent));
+const currentInteractionSchemaDigest = "1758478751b058d1a8d342b1cc2dbc008a847ff6cd4eaf32744b981b558fad69";
+
+test("the current reserved interaction Schema has its own canonical identity", () => {
+  const canonical = interaction_schema_internal();
+  assert.equal(interaction_schema_internal(), canonical);
+  assert.equal(hson_schema_digest(canonical), currentInteractionSchemaDigest);
+});
+
+test("portable reconstruction independently matches the current interaction Schema identity", () => {
+  const canonical = interaction_schema_internal();
+  const reconstructed = Hson.schema.fromHson(canonical.toHson());
+  assert.equal(hson_schema_digest(reconstructed), currentInteractionSchemaDigest);
+  assert.deepEqual(compiled_hson_schema_of(reconstructed).graph, compiled_hson_schema_of(canonical).graph);
 });

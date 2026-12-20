@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Hson, activate_interactions, add_interaction, bind_locus_http, hsonLiveMap, hsonLiveTree, type LiveMap } from "../src/index.ts";
@@ -296,11 +297,43 @@ test("the EV01 canonical interaction schema is lifted only for detached local ca
   assert.equal(restored.cut().libs.registryDigest, original.cut().libs.registryDigest);
 });
 
+// Original captures. The producer cuts and fixture introductions are recorded
+// in project-records/qualification/README.md.
+function historicalInteractionFixture(name: string, sha256: string): string {
+  const bytes = readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url));
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), sha256, name);
+  return bytes.toString("utf8");
+}
+
+const priorLocus: LiveMapCut = JSON.parse(historicalInteractionFixture(
+  "ev03-prior-locus-cut", "d5e881397df8a746361ccd2dbb44426f5eb583971210b4445e83a852934b3ba0",
+));
+const priorOrdered: LiveMapSnapshot = JSON.parse(historicalInteractionFixture(
+  "ev03-iii-ordered-capture", "3461dd338e7226253eb14735fe8daf914f62afb8fcd5090709b43f06a4f2d71c",
+));
+
+test("historical interaction captures retain their original reserved Schema identities", () => {
+  for (const [snapshot, digest] of [
+    [priorLocus.libs, "743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d"],
+    [priorOrdered, "a2495c85138e47f7500e63e3bb35cb4893362011ceae2134c85f7e694ad2b5f9"],
+  ] as const) {
+    const entry = snapshot.registry.libraries.find(item => item.name === INTERACTION_RESERVED_LIBRARY_KEY);
+    assert.ok(entry);
+    assert.equal(entry.schemaDigest, digest);
+    assert.equal(hson_schema_state(Hson.schema.fromHson(entry.schema)).digest, digest);
+  }
+});
+
+test("hosted registries require the current reserved interaction binding", () => {
+  for (const snapshot of [priorLocus.libs, priorOrdered]) {
+    assert.throws(() => assert_full_hosted_registry(snapshot.registry.libraries), /required canonical interaction binding/);
+  }
+  const migrated = install_libraries_snapshot(priorLocus.libs).map.capture();
+  assert_full_hosted_registry(migrated.registry.libraries);
+});
+
 test("the pre-EV03 Boolean passive policies survive detached Library and Locus restoration", t => {
-  // A real cut produced by 4b867e25 from two detached Document wheel listeners with imperative controls.
-  const prior: LiveMapCut = JSON.parse(readFileSync(new URL("./fixtures/ev03-prior-locus-cut.json", import.meta.url), "utf8"));
-  assert.equal(prior.libs.registry.libraries.at(-1)?.schemaDigest, "743ee40c50dc50cea835609f950f5eaeddccad4a891d97d9a539880cd8931c4d");
-  assert.throws(() => assert_full_hosted_registry(prior.libs.registry.libraries), /required canonical interaction binding/);
+  const prior = priorLocus;
   const installed = install_libraries_snapshot(prior.libs).map.capture();
   const expected = installed.libraries.at(-1)!.root;
   const payload = hson_data_from_value(projected_value_from_hson_node(decode_hosted_root(expected)));
@@ -322,9 +355,5 @@ test("the pre-EV03 Boolean passive policies survive detached Library and Locus r
 });
 
 test("a detached EV03-III capture cannot authorize implicit Event application", () => {
-  // capture() from the integrated RC02-G2 and EV03-III baseline.
-  const prior: LiveMapSnapshot = JSON.parse(readFileSync(new URL("./fixtures/ev03-iii-ordered-capture.json", import.meta.url), "utf8"));
-  assert.equal(prior.registry.libraries.at(-1)?.schemaDigest, "a2495c85138e47f7500e63e3bb35cb4893362011ceae2134c85f7e694ad2b5f9");
-  assert.throws(() => assert_full_hosted_registry(prior.registry.libraries), /required canonical interaction binding/);
-  assert.throws(() => install_libraries_snapshot(prior), /requires an explicit application/);
+  assert.throws(() => install_libraries_snapshot(priorOrdered), /requires an explicit application/);
 });
