@@ -141,7 +141,7 @@ export function direct_data_schema_cases(): void {
   const ordered = ANY_DATA.certify(ordinary);
   assert.deepEqual((ordered).entries()?.map(([name]) => name), ["z", "a", "__proto__"]);
   assert.ok(Object.is(((ordered).entries()![0]![1]).materialize(), -0));
-  assert.equal((ANY_DATA.certify(Object.fromEntries([["10", -0], ["2", 42]]))).toHson(), "{" + (Hson.data.parse`<'2' 42 '10' -0>`).toHson() + "}");
+  assert.equal((ANY_DATA.certify(Object.fromEntries([["10", -0], ["2", 42]]))).toHson(), (Hson.data.parse`<'2' 42 '10' -0>`).toHson());
   const authored = Hson.data.parse`<'10' -0 '2' "42" tail false>`;
   assert.equal((ANY_DATA.certify(authored)).toHson(), (authored).toHson());
   // D4c makes ordinary strings literal, and source admission explicit.
