@@ -1,8 +1,10 @@
 # GFX02 candidate for Astra
 
+The [remediation evidence](#review-remediation) identifies the current production candidate.
+
 ## Candidate and integration base
 
-The production candidate is `56c9fd1b4e64b2ca14ae7f5a077c38073ce84f21`, tree `16f064f78ce362b024d91f8774501e82c4e7917e`, on `candidate/GFX02`. This report follows in a records-only commit. Astra review, Luna exact-commit qualification and guarded integration are pending.
+The initial production candidate was `56c9fd1b4e64b2ca14ae7f5a077c38073ce84f21`, tree `16f064f78ce362b024d91f8774501e82c4e7917e`, on `candidate/GFX02`. This report follows in a records-only commit. Astra review, Luna exact-commit qualification and guarded integration are pending.
 
 The integrated local `main` began at the specified GFX01 close, `8cbbbad0614c2fa200d88f480427b5fd8bda2505`, tree `8e4df86ad961a0ac903b23db01dc653ca9239599`. The local remote-tracking `origin/main` was `dcf08b58e2fbb10320b3d5587cad3a2a2714f7ae`. The foreground index was clean. Its working tree had a modified `agents.md` and an untracked `docs/hson-events-reference.md`. The isolated candidate includes the entire integrated base and leaves both owner changes in the foreground checkout. No separately integrated LANG or ED10 revisions were present in the local refs. The parser uses the existing Hson identifier and GFX01 operand rules, and the editor observes that same parser for admission and diagnostics. TextMate scopes cover the new literal header pieces.
 
@@ -19,7 +21,7 @@ The scanner admits one `#id` and ordered `.class` terms using literal Hson ident
 
 The [declarative reference](../../docs/hson-declarative.md#122-element-header-shorthand-and-css-custom-properties), [header tests](../../tests/gfx02-element-headers.test.mts), [pointer application](../../tests/fixtures/maintained-graphics-application.mjs), and [hosted browser tests](../../tests/maintained-graphics.dist.test.mjs) contain the combined specimens.
 
-## Measurements
+## Initial candidate measurements
 
 The implementation adds 393 and removes 61 production lines under `src`. Editor production inputs add 14 and remove 2 lines, including the TextMate grammar. These are Git line counts against the integrated base.
 
@@ -31,7 +33,7 @@ Matched stock receiver builds use Node 22.20.0, the locked toolchain, and gzip l
 | Ordinary | 811,030 | 816,529 | +5,499 | 242,178 | 243,762 | +1,584 |
 | Stock closed | 318,076 | 318,174 | +98 | 100,334 | 100,493 | +159 |
 
-## Verification
+## Initial candidate verification
 
 - The four-part `npm run check` working-tree gate passed. Lockfiles were installed with `npm ci --offline` at the root and editor. After generating Schema fixtures, `npm run check:tests` also passed. Exact promotion certification is reserved for Luna.
 - The focused source run passed 21 tests across the separate A and B fixtures, GFX01 maintained attributes, maintained Part text, and maintained text. The editor structural suite passed 101 checks. The targeted GFX02 standalone TextMate scope test and the GFX02 built tagged-template diagnostics and highlighting check passed.
@@ -39,3 +41,32 @@ Matched stock receiver builds use Node 22.20.0, the locked toolchain, and gzip l
 - Supplemental suites retain existing failures. The source tokenizer's final attribute-quoting fixture uses the disallowed Library name `part 雪`. The standalone TextMate grammar suite stops at its `model:data` sending-scope assertion. Both reproduce on the integrated source. The built zero-Schema baseline also stops at its existing embedded Event token assertion, which reproduces with the foreground built fixture after its first five checks. The new GFX02 tagged diagnostic and highlighting check runs before that assertion and passes.
 
 The public syntax uses literal custom property names and the existing CSS declaration containment rules. Exact promotion certification, publication and comparative runtime performance measurement remain outside this implementation candidate. The implementation checkout, lockfile installs, build outputs, browser profiles and disposable logs are removed after recording these results.
+
+## Review remediation
+
+The remediated production candidate is `84abd3bb76520f6fad0c86beb2095ee6cdfd6032` with tree `a8a8afe8d9fe8d215fc6f364ca4655b24eda4432`. Its parent is the original records tip `118458b6adc8a123cc1a6c08143b05338be18f74`. This update follows in a records-only commit. Exact promotion qualification remains pending.
+
+The new regression checks were first run against the starting implementation. All four reported failures reproduced.
+
+| Finding | Reproduction and correction |
+| --- | --- |
+| R1 | A canonical `style` followed by an alias admitted an association that the browser's HTML parser could lose. The parser now checks all aliases independently of order, including on SVG parsed through HTML. The source regression covers both orders, multiple spellings, and opaque and structured style. |
+| R2 | A valid unquoted URL containing a bracket was rejected at an apparent declaration boundary. The opaque scanner now recognizes URL tokens and their escaped closing characters, reusing CSS identifier escape decoding. Regressions cover case, an escaped function name, quoted and nested URLs, punctuation inside the URL, duplicate declaration rejection, and unclosed input. An authoritative update also preserves a URL introduced by an independent sibling style write. Chrome observes both the URL and the association. |
+| R3 | An empty structured style became opaque and rejected fluent edits. The first native probe also reproduced a structured empty declaration suppressing a `var()` fallback. Style bags now stay structured, including an initially empty bag on a maintained occurrence. Fluent edits work and the structured serializer again omits empty values. The source regression exercises insertion and withdrawal while preserving a sibling declaration. Chrome computed opacity `1` before the fix and `0.5` afterward from the fallback. |
+| R4 | Standalone TextMate missed flush-left shorthand and custom properties and missed a property separated from its assignment by a line comment. The new standalone grammar fixture checks all three terms, consecutive comment lines before the assignment, and the Part reference scope. Existing tagged-template coverage also passed. |
+
+### Remediation verification
+
+- The focused source selection passed 33 checks. The editor structural run passed 101 checks, both GFX02 standalone grammar tests passed, and the built GFX02 tagged-template check passed before the inherited embedded Event assertion. The three inherited supplemental failures were outside the remediation scope.
+- All 12 hosted tests passed with serial file execution, including the GFX02 pointer and visitor checks and the new native URL and fallback check. The native inline-style and Document CSS reconciliation runners also passed. One concurrent Chrome run timed out during startup in the standing suite and passed on the serial rerun.
+- The four-part ordinary `npm run check` gate passed with loopback access after the sandbox denied the initial authority-and-recovery listener. Schema fixtures were generated and `npm run check:tests` passed.
+
+### Remediated receiver measurements
+
+The remediated stock modules were built from the locked toolchain with Node 22.20.0 and measured with gzip level 9. The hosted generation record SHA-256 is `3bf5bd5c3e423f1b89f07693208f2603a992af0bf0054ff1649367daa668f253`. Deltas below compare with the initial GFX02 candidate measured above.
+
+| Receiver | Raw bytes | Raw delta | Gzip bytes | Gzip delta |
+| --- | ---: | ---: | ---: | ---: |
+| Public | 1,154,236 | +448 | 347,742 | +164 |
+| Ordinary | 816,977 | +448 | 243,935 | +173 |
+| Stock closed | 318,135 | −39 | 100,481 | −12 |
