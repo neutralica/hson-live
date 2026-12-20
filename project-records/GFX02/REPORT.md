@@ -1,6 +1,6 @@
 # GFX02 candidate for Astra
 
-The [independent review corrections](#independent-review-corrections) identify the current production candidate.
+The [final GFX02 corrections](#final-gfx02-corrections) identify the current production candidate.
 
 ## Candidate and integration base
 
@@ -96,3 +96,31 @@ The stock modules were built with the locked toolchain and Node 22.20.0. Compres
 - The focused source run passed 25 tests. All three GFX02 standalone grammar tests and 101 editor structural checks passed. The built GFX02 tagged-template check passed before the inherited embedded Event token assertion.
 - All 14 hosted Chrome tests passed with serial file execution. They cover GFX01 graphics continuity, GFX02 pointer and visitor behavior, rollback of a native style write, ordinary execution and Part results, reviewed receiving and iterators, and the new computed CSS and style presence matrix. The native inline-style runner and all 147 Document CSS reconciliation checks passed.
 - Exact promotion qualification remains pending. The implementation checkout, locked installs, browser profiles and intermediate logs are disposable.
+
+## Final GFX02 corrections
+
+The production candidate is `d126be50c0413d41108408c8341bd3c35479cd87` with tree `60c77a3e762d2412bcc0f37258f28c7bfc2bd91c`. Its parent is the prior records tip `bb5258d3ddbc6ba6557cbb55ed6150177e631ad3`. The implementation, regression fixtures and declarative reference are in the production commit. This update follows in a records-only commit.
+
+- **R8** shares the existing HTML attribute text check between the serializer, static association admission and maintained scalar lowering. A literal form feed is rejected before any representation can trim it or carry it to serialization. Empty strings and admitted whitespace still create a present empty CSS declaration. Ordinary structured leaves retain their previous omission behavior. The source matrix includes form feed alone, padded by spaces and adjacent to nonempty text, along with atomic rejection of an invalid authority update. The native matrix observes fallback, a present empty value and a nonempty value across authored structured, authored opaque and synthesized style.
+- **R9** records authored style presence on the existing occurrence recipe before any association realizes. The recipe carries that fact through ordinary authority and browser operations regardless of the current style representation. The matrix covers bare and explicit empty bags, opaque style and absent style, rewrites in both directions, multiple maintained declarations, repeated withdrawal and reinsertion, independent sibling edits, and opaque blocks containing only leftover separators and whitespace. The hosted pointer and reviewed visitor cases exercise last-declaration withdrawal through authority, browser-local results and visitor Data on retained native elements. Existing retirement and rollback checks continue alongside them.
+- **R10** keeps a bare maintained choice within its assignment through nested choices, quoted keys and fallback values, comments and blank lines. Standalone tests combine the same trivia with a static value, a Part reference and maintained choices, then check the remaining shorthand, custom property and ordinary attribute scopes. A source test composes the nested choice and observes its successor after an authority edit.
+
+The three new failure cases reproduced on `9df49bd9` before passing on the repaired candidate. The [declarative reference](../../docs/hson-declarative.md#122-element-header-shorthand-and-css-custom-properties) describes the scalar and presence contracts.
+
+### Final receiver measurements
+
+The stock modules were rebuilt from both revisions with the root lockfile and Node 22.20.0. Compressed sizes use Node zlib gzip level 9. The candidate hosted generation record SHA-256 is `a23c789f0cac67581ba7cea8f97153f8e3c756be2e896b8bb45e1d277d6d59b2`.
+
+| Receiver | Previous raw | Candidate raw | Raw delta | Previous gzip | Candidate gzip | Gzip delta |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Public | 1,154,461 | 1,154,861 | +400 | 347,809 | 348,001 | +192 |
+| Ordinary | 817,047 | 817,447 | +400 | 243,972 | 244,085 | +113 |
+| Stock closed | 318,135 | 318,135 | 0 | 100,481 | 100,481 | 0 |
+
+### Final verification
+
+- Root and editor lockfiles were installed offline. The four-part ordinary `npm run check` gate passed on the production candidate with loopback access. Schema fixture generation and `npm run check:tests` passed.
+- All 36 focused source checks passed, including prior GFX02 remedies, maintained attributes, maintained Part text and compiled Queries. The four GFX02 standalone grammar checks and 101 editor structural checks passed. The built GFX02 tagged-template check, including the scalar rejection diagnostic, passed before the previously recorded embedded Event token assertion in the supplemental zero-Schema baseline.
+- All 15 serial hosted Chrome checks passed across GFX01 and GFX02 graphics, RC02 associations and reviewed iterators, BL07-A execution, BL08 Part results, standing declarations and visitor regions. The native inline-style runner and all 147 Document CSS reconciliation checks passed.
+
+The foreground index was clean when work began. Its modified `agents.md` and untracked `docs/hson-events-reference.md` were owner work. The candidate verification used a disposable worktree and baseline checkout. Exact promotion qualification remains with the independent reviewer.
