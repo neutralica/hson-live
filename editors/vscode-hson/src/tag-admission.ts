@@ -1,9 +1,10 @@
+import type { SourceEvent } from "./source-structure.js";
 import { parse_named_document_event } from "../../../src/internal/authored-events.js";
 import * as messages from "./diagnostic-messages.js";
 import { admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
 import { HSON_TAGGED_TEMPLATE_REQUIRED } from "../../../src/api/transform/hson-admission.js";
-import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments, inline_part_event_regions } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { reject_portable_quid_tokens } from "../../../src/api/transform/parsers/parse-hson-source.js";
 import { parse_authored_document_library, register_document_quad_declaration } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
 import { read_transform_error_details } from "../../../src/core/errors.js";
@@ -43,10 +44,10 @@ function diagnostic(error: unknown, literal: Literal, fallback: HostSourceRange,
   };
 }
 
-export function diagnose_hson_tag(source: HsonTaggedTemplateSource): readonly DocumentDiagnosticSpec[] {
-  // Reuse D5's raw-template newline/UTF-16 correspondence, with zero holes.
-  const literal = hson_tagged_literal(source);
-  const escapeRanges = source.authoringKind === "event" || source.authoringKind === "schema" || source.authoringKind === "query" || source.authoringKind === "part" ? hson_tagged_escape_ranges(source) : [];
+export function diagnose_hson_tag(source: HsonTaggedTemplateSource, literal = hson_tagged_literal(source)): readonly DocumentDiagnosticSpec[] {
+  // Discovery proved a closed, substitution-free host literal. Only a
+  // backslash can introduce a cooked escape defect in that literal.
+  const escapeRanges = literal.raw.includes("\\") ? hson_tagged_escape_ranges(source) : [];
   try {
     if (source.authoringKind === "event") {
       parse_hson_event_tagged_source(source, literal.raw, escapeRanges);
@@ -67,36 +68,32 @@ export function diagnose_hson_tag(source: HsonTaggedTemplateSource): readonly Do
         };
       });
     }
-    const raw = admit_hson_tagged_source(source);
+    const raw = admit_hson_tagged_source(source, escapeRanges, literal);
     // Known duplicate names will fail governed admission; diagnose them while
     // retaining the distinction from canonical producer proof.
     if (source.authoringKind === "document") parse_authored_document_library(raw);
     return [];
   } catch (error) {
     const failure = diagnostic(error, literal, source.bodyRange, source.authoringKind);
-    if (failure.code === HSON_TAGGED_TEMPLATE_REQUIRED && escapeRanges.length > 0) {
+    if (failure.code === HSON_TAGGED_TEMPLATE_REQUIRED && escapeRanges.length > 0
+      && source.authoringKind !== "document" && source.authoringKind !== "data" && source.authoringKind !== "canonical") {
       return escapeRanges.map(range => ({ ...failure, range, precision: "exact" }));
     }
     return [failure];
   }
 }
 
-export function diagnose_recovered_inline_events(source: HsonTaggedTemplateSource): readonly DocumentDiagnosticSpec[] {
-  return diagnose_inline_event_bodies(hson_tagged_literal(source), `Hson.${source.authoringKind} inline Event`);
-}
-
-export function diagnose_inline_event_bodies(literal: Literal, operation: string): readonly DocumentDiagnosticSpec[] {
+export function diagnose_inline_event_bodies(events: readonly SourceEvent[], operation: string): readonly DocumentDiagnosticSpec[] {
   const results: DocumentDiagnosticSpec[] = [];
-  for (const {start, end, complete} of inline_part_event_regions(literal.raw)) {
-    const raw = literal.raw.slice(start, end);
+  for (const {literal, complete} of events) {
+    const {raw} = literal;
     try { parse_named_document_event(raw, operation); }
     catch (cause) {
       const details = read_transform_error_details(cause);
       const valueEnd = details?.related?.find(item => item.role === "value-end")?.source.index;
       // Only a framed declaration or an independently completed operand can certify an error.
       if (details?.source === undefined || !complete && (valueEnd === undefined || valueEnd >= raw.length)) continue;
-      const boundaries = literal.boundaries.slice(start, end + 1);
-      results.push(diagnostic(cause, {...literal, raw, boundaries}, literal.range, "event"));
+      results.push(diagnostic(cause, literal, literal.range, "event"));
     }
   }
   return results;
@@ -114,7 +111,9 @@ const declarationFailures = new Set(["HSON_EVENT_DECLARATION_INVALID", "HSON_EVE
   "PORTABLE_RUNTIME_QUID_FORBIDDEN", "HSON_PART_DECLARATION_INVALID", "HSON_EXECUTABLE_APPLICATION_INVALID",
   "HSON_ELEMENT_SHORTHAND_INVALID", "HSON_ELEMENT_SHORTHAND_CONFLICT", "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID"]);
 
-export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, literalQuadsOnly = false): readonly DocumentDiagnosticSpec[] {
+export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, literalQuadsOnly = false,
+  site = interpolation_site(source, source.fileName),
+): readonly DocumentDiagnosticSpec[] {
   if (source.authoringKind === "event" || source.authoringKind === "query") return [{
     message: `Hson.${source.authoringKind} requires a substitution-free tagged template.`,
     range: source.substitutionRanges[0]!, source: "Hson", code: HSON_TAGGED_TEMPLATE_REQUIRED,
@@ -125,7 +124,6 @@ export function diagnose_hson_prefix(source: InterpolatedEmbeddedHsonTemplate, l
     range: source.substitutionRanges[0]!, source: "Hson", code: "HSON_SCHEMA_INTERPOLATION_FORBIDDEN",
     precision: "exact", related: [],
   }];
-  const site = interpolation_site(source, source.fileName);
   const literal = site.literals[0]!;
   const preview = scan_hson_template_segments(
     site.literals.map(part => part.raw),

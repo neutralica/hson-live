@@ -72,9 +72,11 @@ export class AppearanceRenderer implements vscode.Disposable {
     const mode = preview?.mode ?? retained?.mode ?? currentMode();
     const pinned = retained?.target.startsWith('palette:') ? retained.target.slice(8) : undefined;
     const nativeBrackets = vscode.workspace.getConfiguration('editor', document).get('bracketPairColorization.enabled', true);
-    const description = { uri: document.uri.toString(), fileName: document.fileName, languageId: document.languageId,
-      version: document.version, text: document.getText() };
     const family = retained?.family ?? this.family(document);
+    const description = { uri: document.uri.toString(), fileName: document.fileName, languageId: document.languageId,
+      version: document.version, text: document.getText(),
+      authoringMode: document.languageId === "hson" && (family === "document" || family === "data") ? family : undefined,
+      ...(scratchpad?.example === "Mixed" ? {mixedScratchpad: true as const} : {}) };
     const contains = ({start, end}: AppearancePaint['range']) => offset === undefined || start <= offset && offset < end;
 
     if ('version' in state) {

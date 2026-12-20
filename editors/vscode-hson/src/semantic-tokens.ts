@@ -20,6 +20,7 @@ const defaultBindingCache = new HsonBindingCache();
 export async function document_semantic_tokens(
   document: vscode.TextDocument, cancellation: vscode.CancellationToken, grammar: Promise<IGrammar>,
   bindings: HsonBindingCache = defaultBindingCache, refresh?: NativeSemanticRefresh, appearanceChanged?: () => void, mixedScratchpad = false,
+  authoringMode?: import("./authoring-mode.js").StandaloneAuthoringMode,
 ): Promise<vscode.SemanticTokens | undefined> {
   const version = document.version, text = document.getText();
   const stale = () => cancellation.isCancellationRequested || document.isClosed || document.version !== version;
@@ -28,14 +29,15 @@ export async function document_semantic_tokens(
   try {
     const loaded = await grammar;
     if (stale()) return undefined;
-    const snapshot = bindings.get({ uri: document.uri.toString(), fileName: document.fileName, languageId: document.languageId, version, text });
+    const snapshot = bindings.get({ uri: document.uri.toString(), fileName: document.fileName, languageId: document.languageId, version, text, authoringMode,
+      ...(mixedScratchpad ? {mixedScratchpad: true as const} : {}) });
     // Standalone and Markdown need only this sparse overlay. TextMate continues
     // owning other tokens and all host Markdown content. Scanner-proven names
     // also correct keyword-shaped Data keys without replacing that grammar.
     if (document.languageId === "hson" || document.languageId === "markdown") {
       const builder = new vscode.SemanticTokensBuilder(hsonSemanticLegend);
       if (mixedScratchpad) {
-        for (const token of overlay_binding_highlights(regionalTokens(loaded, text, "all"), binding_highlights(snapshot))) {
+        for (const token of overlay_binding_highlights(regionalTokens(loaded, text, "all", snapshot.revision), binding_highlights(snapshot))) {
           builder.push(new vscode.Range(document.positionAt(token.range.start), document.positionAt(token.range.end)),
             token.type, [...token.modifiers]);
         }

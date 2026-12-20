@@ -1,6 +1,5 @@
-import { INITIAL, type IGrammar } from "vscode-textmate";
-import { hsonGrammarScopes } from "./appearance-internals.js";
-import { structural_maintained_references, type StructuralDocumentEvidence, type StructuralRange } from "./structural-editing.js";
+import type { IGrammar } from "vscode-textmate";
+import { editingLayout, type StructuralDocumentEvidence, type StructuralRange } from "./structural-editing.js";
 
 export type HsonDelimiterDepth = Readonly<{
   range: StructuralRange;
@@ -9,62 +8,23 @@ export type HsonDelimiterDepth = Readonly<{
 }>;
 
 /** Source delimiters only; implicit parser member nodes never advance depth. */
-export function hson_delimiter_depths(grammar: IGrammar, evidence: StructuralDocumentEvidence): readonly HsonDelimiterDepth[] {
+export function hson_delimiter_depths(_grammar: IGrammar, evidence: StructuralDocumentEvidence): readonly HsonDelimiterDepth[] {
   if (evidence.languageId === "markdown") return Object.freeze([]);
   const result: HsonDelimiterDepth[] = [];
-  const scope = hsonGrammarScopes;
   for (const region of evidence.regions) {
-    const pieces: string[] = [];
-    let cursor = region.bodyRange.start;
-    for (const hole of region.protectedRanges) {
-      pieces.push(evidence.text.slice(cursor, hole.start), evidence.text.slice(hole.start, hole.end).replace(/[^\r\n]/g, " "));
-      cursor = hole.end;
+    const local: HsonDelimiterDepth[] = [];
+    for (const pair of editingLayout(evidence.text, region).pairs) {
+      if (pair.role !== "angle" && pair.role !== "array") continue;
+      const add = (range: StructuralRange, unexpected: boolean) => {
+        local.push(Object.freeze({range, depth: pair.depth, unexpected}));
+      };
+      if (pair.open) add(pair.open, pair.close === undefined);
+      if (pair.close) add(pair.close.end - pair.close.start === 1 ? pair.close
+        : Object.freeze({start: pair.close.end - 1, end: pair.close.end}), pair.open === undefined);
     }
-    pieces.push(evidence.text.slice(cursor, region.bodyRange.end));
-    const body = pieces.join("");
-    const mode = region.authoringKind;
-    const maintained = mode === "query" || mode === "document"
-      ? structural_maintained_references(body, mode, region.protectedRanges.map(hole => ({
-        start: hole.start - region.bodyRange.start, end: hole.end - region.bodyRange.start,
-      }))) : [];
-    let maintainedIndex = 0;
-    const stack: { close: string; index: number }[] = [];
-    let state = INITIAL;
-    let offset = region.bodyRange.start;
-    // Preserve all physical newline kinds and keep quote state within this region.
-    for (const line of body.match(/[^\r\n]*(?:\r\n|\r|\n|$)/g) ?? []) {
-      const content = line.replace(/[\r\n]+$/, "");
-      const tokenized = grammar.tokenizeLine(content, state);
-      state = tokenized.ruleStack;
-      for (const token of tokenized.tokens) {
-        if (token.startIndex >= content.length || token.scopes.some(name =>
-          name.startsWith("string.") || name.startsWith("comment.") || name === scope.authoredName)) continue;
-        const character = content[token.startIndex];
-        const opening = character === "<" && token.scopes.includes(scope.tagBegin)
-          || (character === "«" || character === "[") && token.scopes.includes(scope.arrayBegin);
-        const closing = character === ">" && token.scopes.includes(scope.tagEnd)
-          || (character === "»" || character === "]") && token.scopes.includes(scope.arrayEnd);
-        if (!opening && !closing) continue;
-        const local = offset + token.startIndex - region.bodyRange.start;
-        while (maintainedIndex < maintained.length && maintained[maintainedIndex]!.end <= local) maintainedIndex++;
-        const operand = maintained[maintainedIndex];
-        if (operand && operand.start <= local && local < operand.end) continue;
-        const range = Object.freeze({ start: offset + token.startIndex, end: offset + token.startIndex + 1 });
-        if (opening) {
-          stack.push({ close: character === "<" ? ">" : character === "«" ? "»" : "]", index: result.length });
-          result.push({ range, depth: stack.length, unexpected: false });
-        } else {
-          const parent = stack.at(-1);
-          const matches = parent?.close === character;
-          result.push({ range, depth: stack.length, unexpected: !matches });
-          if (matches) stack.pop();
-        }
-      }
-      offset += line.length;
-    }
-    for (const unclosed of stack) result[unclosed.index] = { ...result[unclosed.index], unexpected: true };
+    for (const item of local.sort((a, b) => a.range.start - b.range.start)) result.push(item);
   }
-  return Object.freeze(result.map(delimiter => Object.freeze(delimiter)));
+  return Object.freeze(result);
 }
 
 /** Evidence is retained by the existing bounded document/version cache. */

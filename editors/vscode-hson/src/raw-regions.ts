@@ -1,3 +1,4 @@
+import { scan_part_reference } from "../../../src/internal/part-placeholder.js";
 import { hson_lexical_cursor, tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { admit_canonical_hson_data_value } from "../../../src/api/data/hson-data-hson.js";
 import { qualify_authored_document_source } from "../../../src/api/document/hson-authored.js";
@@ -60,9 +61,8 @@ function classify(source: string, closed: boolean): RegionalKind {
   return "common";
 }
 
-/** Editorial framing over the lexical cursor. Only keyboard editing recovers
- * at a later root when a preceding candidate runs out of delimiters. */
-export function rawRegions(text: string, editing = false): readonly RawRegion[] {
+/** Frame mixed Scratchpad roots, retaining an independently recognized later root. */
+export function rawRegions(text: string): readonly RawRegion[] {
   let base = 0;
   let cursor = hson_lexical_cursor(text);
   const offset = () => base + cursor.offset();
@@ -74,14 +74,18 @@ export function rawRegions(text: string, editing = false): readonly RawRegion[] 
       start = offset();
       if (start === text.length) break;
       const first = cursor.peek();
-      const declaration = editing && first === "<" && recognize_hson_declaration(text.slice(start)).kind === "recognized";
+      const declaration = first === "<" && recognize_hson_declaration(text.slice(start)).kind === "recognized";
       const ends: string[] = [];
       let recovery: number | undefined;
       let closed = true;
       let matched = true;
       do {
         const ch = cursor.peek();
-        if (ch === '"' || ch === "'") {
+        const reference = ends.length && (ch === "^" || ch === "%")
+          ? scan_part_reference(text, offset(), true) : undefined;
+        if (reference !== undefined) {
+          while (offset() < reference.end) cursor.consume(cursor.peek());
+        } else if (ch === '"' || ch === "'") {
           // Framing treats escaped units as opaque. Readers diagnose bad escapes
           // inside the bounded candidate without obscuring the next sibling.
           cursor.consume(ch);
@@ -96,7 +100,7 @@ export function rawRegions(text: string, editing = false): readonly RawRegion[] 
         else if (cursor.triviaAhead()) cursor.skipTrivia();
         else {
           const at = offset();
-          if (editing && ch === "<" && ends.length && recovery === undefined) {
+          if (ch === "<" && ends.length && recovery === undefined) {
             const line = text.lastIndexOf("\n", at - 1) + 1;
             const firstLine = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
             const prefix = text.slice(line, at);
@@ -108,11 +112,8 @@ export function rawRegions(text: string, editing = false): readonly RawRegion[] 
           if (expected !== undefined) ends.push(expected);
           else if (ch === ends.at(-1)) ends.pop();
           else if (ends.includes(ch)) {
-            if (editing) {
-              ends.length = ends.lastIndexOf(ch);
-              matched = false;
-            }
-            else closed = false;
+            ends.length = ends.lastIndexOf(ch);
+            matched = false;
           }
           cursor.consume(ch);
         }
@@ -138,16 +139,4 @@ export function rawRegions(text: string, editing = false): readonly RawRegion[] 
     if (start < text.length) result.push({ start, end: text.length, closed: false, kind: classify(text.slice(start), false) });
   }
   return result;
-}
-
-const cache = new Map<string, readonly RawRegion[]>();
-const editingCache = new Map<string, readonly RawRegion[]>();
-export function cachedRawRegions(text: string, editing = false): readonly RawRegion[] {
-  const entries = editing ? editingCache : cache;
-  const found = entries.get(text);
-  if (found !== undefined) return found;
-  const regions = rawRegions(text, editing);
-  entries.set(text, regions);
-  if (entries.size > 8) entries.delete(entries.keys().next().value!);
-  return regions;
 }

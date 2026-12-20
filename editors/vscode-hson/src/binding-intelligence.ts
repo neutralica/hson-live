@@ -1,23 +1,25 @@
 import ts from "typescript";
-import { create_hson_source_program, discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
+import { discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
 import { map_static_hson_range } from "../../../src/internal/embedded-hson/static-hson-source.js";
-import { completed_hson_element_ranges, hson_interpolation_roles, type HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { hson_interpolation_roles, type HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { analyze_part_definition } from "../../../src/internal/part-definition.js";
 import { is_ordinary_element_node } from "../../../src/core/node-guards.js";
 import { PART_DECLARATION } from "../../../src/internal/part-placeholder.js";
 import { project_part_bindings, parse_part_binding_source, type PartBindingSources, type PartBindingDeclaration } from "../../../src/internal/editor-introspection/part-bindings.js";
 import type { PartSourceLocation } from "../../../src/internal/hson-schema/part-source.js";
-import { interpolation_site, map_interpolation_range, type GeneratedSegment } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
-import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
+import { source_region, source_revision, type SourceInput, type SourceRevision } from "./source-revision.js";
+import { scan_source_structure, type EditingLayout } from "./source-structure.js";
+import type { StructuralRange } from "./structural-editing.js";
 import type { IGrammar } from "vscode-textmate";
 import type { EventBodyCache } from "./event-body-cache.js";
 import type { HsonHighlight } from "./highlighting.js";
 
-export type BindingDocument = Readonly<{ uri: string; fileName: string; languageId: string; version: number; text: string }>;
+export type BindingDocument = Readonly<{ uri: string; fileName: string; languageId: string; version: number; text: string }> & Pick<SourceInput, "authoringMode"> & Readonly<{mixedScratchpad?: true}>;
 export type BindingSnapshot = Readonly<{
   document: BindingDocument;
   sources: readonly PartBindingSources[];
+  revision: SourceRevision;
   tags?: ReturnType<typeof discover_hson_tagged_templates>;
   calls?: ReturnType<typeof discover_static_from_hson_sources>;
   partEventStarts?: readonly number[];
@@ -25,10 +27,10 @@ export type BindingSnapshot = Readonly<{
   eventHighlights?: WeakMap<IGrammar, EventBodyCache<readonly HsonHighlight[]>>;
 }>;
 function standalone(source: string, map: (range: { start: number; end: number }) => PartSourceLocation | undefined,
-  slots: readonly HsonTemplateSlot[] = [], completePart = false): PartBindingSources {
+  ranges: readonly StructuralRange[], slots: readonly HsonTemplateSlot[] = [], completePart = false): PartBindingSources {
   const parts: PartBindingSources[] = [];
   let nextSlot = 0;
-  for (const { start, end } of completed_hson_element_ranges(source, slots, completePart)) {
+  for (const { start, end } of ranges) {
     // Slots at the edges are siblings. The scanner takes substitution indices
     // relative to the supplied list, while the host map takes region offsets.
     while (nextSlot < slots.length && slots[nextSlot]!.offset <= start) nextSlot++;
@@ -58,12 +60,18 @@ function standalone(source: string, map: (range: { start: number; end: number })
   return { declarations: parts.flatMap(part => part.declarations), references: parts.flatMap(part => part.references) };
 }
 
+function partRanges(structure: EditingLayout): StructuralRange[] {
+  return structure.frames.flatMap(frame => frame.partDefinition && frame.closer === "/>"
+    ? [{start: frame.start, end: frame.end! + 2}] : []);
+}
+
 /** One bounded document-version snapshot shared by highlighting and navigation.
  * Compiler facts are also memoized by immutable Program for diagnostics/completion. */
 export class HsonBindingCache {
   private readonly documents = new Map<string, BindingSnapshot>();
   clear(): void { this.documents.clear(); }
   withPartEvents(snapshot: BindingSnapshot, starts: readonly number[]): BindingSnapshot {
+    if (this.documents.get(snapshot.document.uri) !== snapshot) return snapshot;
     const previous = snapshot.partEventStarts ?? [];
     if (previous.length === starts.length && previous.every((at, index) => at === starts[index])) return snapshot;
     const updated = { ...snapshot, partEventStarts: starts };
@@ -73,41 +81,49 @@ export class HsonBindingCache {
   forget(uri: string): void { this.documents.delete(uri); }
   get(document: BindingDocument): BindingSnapshot {
     const previous = this.documents.get(document.uri);
-    if (previous?.document.version === document.version && previous.document.text === document.text
-      && previous.document.languageId === document.languageId && previous.document.fileName === document.fileName) return previous;
+    const revision = source_revision(document);
+    if (previous?.revision === revision) return previous;
     const { text, fileName, languageId } = document;
     const sources: PartBindingSources[] = [];
-    let snapshot: BindingSnapshot = { document, sources };
+    let snapshot: BindingSnapshot = { document: Object.freeze({...document}), sources, revision };
     if (languageId === "hson" || languageId === "markdown") {
-      const regions = languageId === "hson" ? [{ bodyRange: { start: 0, end: text.length } }] : markdown_hson_fence_regions(text);
-      for (const { bodyRange } of regions) sources.push(standalone(text.slice(bodyRange.start, bodyRange.end), range =>
-        ({ file: fileName, start: range.start + bodyRange.start, end: range.end + bodyRange.start, precision: "exact" })));
-    } else if (languageId === "typescript" || languageId === "typescriptreact") {
-      const program = create_hson_source_program(fileName, text);
-      const tags = discover_hson_tagged_templates(fileName, text, program);
-      const calls = discover_static_from_hson_sources(fileName, text, program);
-      for (const tag of [...tags.sources.map(source => ({ ...source, substitutionRanges: [], expressionRanges: [] })), ...tags.interpolated]) {
+      const regions = languageId === "markdown" ? revision.markdownFences.map(({bodyRange}) => ({bodyRange, kind: "common"}))
+        : revision.mode === "mixed" ? revision.regions.map(region => ({bodyRange: region, kind: region.kind}))
+        : [{bodyRange: {start: 0, end: text.length}, kind: "common"}];
+      for (const {bodyRange, kind} of regions) {
+        const ranges = partRanges(revision.structure(source_region(bodyRange, kind))).map(range => ({
+          start: range.start - bodyRange.start, end: range.end - bodyRange.start,
+        }));
+        if (ranges.length > 0) sources.push(standalone(text.slice(bodyRange.start, bodyRange.end),
+          range => ({ file: fileName, start: range.start + bodyRange.start, end: range.end + bodyRange.start, precision: "exact" }),
+          ranges, [], revision.mode === "mixed"));
+      }
+    } else if (revision.host !== undefined && revision.program !== undefined) {
+      const {program, host: {tags, calls}} = revision;
+      for (const tag of [...tags.sources, ...tags.interpolated]) {
         if (tag.authoringKind !== "document" && tag.authoringKind !== "canonical" && tag.authoringKind !== "part") continue;
-        const site = interpolation_site(tag, fileName);
-        let source = "";
-        const segments: GeneratedSegment[] = [], slots: HsonTemplateSlot[] = [];
-        site.literals.forEach((literal, index) => {
-          const start = source.length;
-          source += literal.raw;
-          segments.push({ kind: "literal", index, start, end: source.length });
-          if (index < site.expressions.length) slots.push({ offset: source.length, substitution: index });
+        const template = revision.template(tag);
+        const holes = tags.interpolated.find(source => source === tag)?.substitutionRanges;
+        const ranges = partRanges(revision.structure(source_region(tag.bodyRange,
+          tag.authoringKind === "canonical" ? "common" : tag.authoringKind, holes))).flatMap(range => {
+          const start = template.generatedOffset(range.start), end = template.generatedOffset(range.end);
+          return start === undefined || end === undefined ? [] : [{start, end}];
         });
-        sources.push(standalone(source, range => {
-          const mapped = map_interpolation_range(site, segments, { ...range, precision: "exact" });
+        if (ranges.length === 0) continue;
+        sources.push(standalone(template.text, range => {
+          const mapped = template.toHost(range);
           return mapped.kind !== "literal-exact" ? undefined : { file: fileName, ...mapped.range, precision: "exact" };
-        }, slots, tag.authoringKind === "part"));
+        }, ranges, template.slots, tag.authoringKind === "part"));
       }
       for (const call of calls.sources) {
         if (call.literalRange.start < call.callRange.start || call.literalRange.end > call.callRange.end) continue;
+        const ranges = partRanges(scan_source_structure(call.runtimeText,
+          source_region({start: 0, end: call.runtimeText.length}, "common")));
+        if (ranges.length === 0) continue;
         sources.push(standalone(call.runtimeText, range => {
           const mapped = map_static_hson_range(call, range);
           return mapped === undefined ? undefined : { file: fileName, ...mapped, precision: "exact" };
-        }));
+        }, ranges));
       }
       // The local AST supplies cooked text and host coordinates. Only the
       // authored project's same-revision Part facts can select a literal.
@@ -121,8 +137,9 @@ export class HsonBindingCache {
       };
       if (file) visit(file);
       const sameDocument = previous?.document.languageId === languageId && previous.document.fileName === fileName;
-      snapshot = { document, sources, tags, calls, eventCandidates, eventHighlights: (sameDocument ? previous.eventHighlights : undefined) ?? new WeakMap() };
+      snapshot = { ...snapshot, tags, calls, eventCandidates, eventHighlights: (sameDocument ? previous.eventHighlights : undefined) ?? new WeakMap() };
     }
+    if (previous !== undefined && previous.document.version > document.version) return snapshot;
     this.documents.set(document.uri, snapshot);
     if (this.documents.size > 8) this.documents.delete(this.documents.keys().next().value!);
     return snapshot;

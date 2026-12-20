@@ -1,10 +1,12 @@
 import * as vscode from "vscode";
 import { scratchpadCompletions } from "./scratchpad-completion.js";
-import { cachedRawRegions } from "./raw-regions.js";
+import { source_revision } from "./source-revision.js";
 import { validateStandalone } from "./document-diagnostics.js";
 import { mixedScratchpadScheme, type AppearanceScratchpads } from "./scratchpads.js";
 
 export function registerScratchpadAssistance(context: vscode.ExtensionContext, scratchpads: AppearanceScratchpads): void {
+  const revision = (document: vscode.TextDocument, text: string) => source_revision({uri: document.uri.toString(),
+    version: document.version, fileName: document.fileName, languageId: document.languageId, text, mixedScratchpad: true});
   const checks = vscode.languages.createDiagnosticCollection("hson-scratchpad-selection");
   const checkSelection = (family: "data" | "document"): void => {
     const editor = vscode.window.activeTextEditor;
@@ -13,7 +15,7 @@ export function registerScratchpadAssistance(context: vscode.ExtensionContext, s
     const offset = document.offsetAt(editor.selection.active);
     const text = document.getText();
     const region = editor.selection.isEmpty
-      ? cachedRawRegions(text).find(candidate => candidate.start <= offset && offset <= candidate.end)
+      ? revision(document, text).regions.find(candidate => candidate.start <= offset && offset <= candidate.end)
       : { start: document.offsetAt(editor.selection.start), end: document.offsetAt(editor.selection.end) };
     if (!region) return;
     const issues = validateStandalone(text.slice(region.start, region.end), family);
@@ -42,7 +44,8 @@ export function registerScratchpadAssistance(context: vscode.ExtensionContext, s
     vscode.languages.registerCompletionItemProvider(["untitled", mixedScratchpadScheme].map(scheme => ({ language: "hson", scheme })), {
       provideCompletionItems(document, position) {
         if (!scratchpads.isMixed(document)) return [];
-        return scratchpadCompletions(document.getText(), document.offsetAt(position)).map(({candidate, range, cursorInInsert}) => {
+        const text = document.getText();
+        return scratchpadCompletions(text, document.offsetAt(position), revision(document, text)).map(({candidate, range, cursorInInsert}) => {
           const kind = candidate.kind === "member" ? vscode.CompletionItemKind.Field
             : candidate.kind === "reference" ? vscode.CompletionItemKind.Variable : vscode.CompletionItemKind.Keyword;
           const item = new vscode.CompletionItem(candidate.label, kind);

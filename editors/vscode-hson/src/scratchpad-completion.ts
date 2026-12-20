@@ -5,14 +5,24 @@ import { recognize_hson_declaration, DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DE
 import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
 import { schema_reference_completion } from "./hson-schema-symbols.js";
 import { query_header_checkpoint } from "./structural-editing.js";
-import { cachedRawRegions } from "./raw-regions.js";
+import { mixed_source_revision, source_region } from "./source-revision.js";
 import type { HostCompletion } from "./editor-completion.js";
 
 const heads = [AUTHORED_EVENT_TAG, QUERY_DECLARATION, DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION];
 
-export function scratchpadCompletions(text: string, offset: number): readonly HostCompletion[] {
-  const region = cachedRawRegions(text, true).find(item => item.start <= offset && offset <= item.end);
+export function scratchpadCompletions(text: string, offset: number,
+  revision = mixed_source_revision(text)): readonly HostCompletion[] {
+  const region = revision.regions.find(item => item.start <= offset && offset <= item.end);
   if (!region) return [];
+  const event = revision.structure(source_region(region, region.kind)).events
+    .find(event => event.attachment !== undefined && event.range.start <= offset && offset <= event.range.end);
+  if (event !== undefined) {
+    const {literal} = event;
+    return map_event_completions(complete_authored_event(literal.raw, literal.boundaries.indexOf(offset)), ({start, end}) => {
+      const from = literal.boundaries[start], to = literal.boundaries[end];
+      return from === undefined || to === undefined ? undefined : {start: from, end: to};
+    });
+  }
   const source = text.slice(region.start, region.end);
   const cursor = offset - region.start;
   const move = (range: {start: number; end: number}) => ({ start: region.start + range.start, end: region.start + range.end });

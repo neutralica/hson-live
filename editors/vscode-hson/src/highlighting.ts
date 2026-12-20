@@ -1,8 +1,8 @@
-import { inline_part_event_regions } from "../../../src/api/transform/parsers/tokenize-hson.js";
-import { scan_part_reference, part_argument_name, part_iterator_declaration, is_part_receiving_attribute, is_part_parameter_name, PART_DECLARATION } from "../../../src/internal/part-placeholder.js";
+import { mixed_source_revision, source_region, source_revision, type SourceRevision } from "./source-revision.js";
+import type { DocumentHeaderName, EditingLayout, SourceEvent } from "./source-structure.js";
+import { scan_part_reference, part_argument_name, part_iterator_declaration, is_part_receiving_attribute, is_part_parameter_name } from "../../../src/internal/part-placeholder.js";
 import type { Construct, Context } from "./appearance-constructs.js";
-import { structural_maintained_references } from "./structural-editing.js";
-import { tokenize_hson, tokenize_authored_document_library } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { observe_authored_query } from "../../../src/internal/authored-queries.js";
 import { authored_event_completion_checkpoint } from "../../../src/internal/hson-declarative.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
@@ -11,9 +11,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Registry, INITIAL, parseRawGrammar, type IGrammar } from "vscode-textmate";
 import { loadWASM, OnigScanner, OnigString } from "vscode-oniguruma";
-import { discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import type { HostSourceRange } from "../../../src/internal/embedded-hson/embedded-hson-source.js";
-import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
 import { map_static_hson_range, static_hson_literal_correspondence } from "../../../src/internal/embedded-hson/static-hson-source.js";
 import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import { EventBodyCache, type ReuseEventBody } from "./event-body-cache.js";
@@ -86,17 +84,28 @@ export function hson_literal_highlights(grammar: IGrammar, text: string, refineC
 
 /** Extend, without replacing, the existing native token classification.
  * An ordinary attribute can have exactly the same spelling as Part syntax. */
-function documentOwnership(tokens: readonly HsonHighlight[], source: string): readonly HsonHighlight[] {
-  if (!source.includes(":")) return tokens;
+function documentOwnership(tokens: readonly HsonHighlight[], names: readonly DocumentHeaderName[]): readonly HsonHighlight[] {
   const owners = new Map<number, {end: number; construct: Construct}>();
   const assign = (start: number, end: number, construct: Construct) => { if (start < end) owners.set(start, {end, construct}); };
-  let governed = false, definition = false, connector = false, depth = 0;
-  let headerStart = -1, observedAttributes = 0;
-  const assignName = (name: string, start: number): void => {
+  for (const {name, start, value, definition, connector, governed} of names) {
     const colon = name.indexOf(":");
-    if (colon < 0) return;
+    if (governed && name === "part:optional" && value === undefined) {
+      assign(start, start + name.length, "part.directive");
+      continue;
+    }
+    if (colon < 0) continue;
     const split = start + colon;
-    if (connector && part_argument_name(name)) {
+    if (governed && value !== undefined && (name.startsWith("for:") || name.startsWith("per:"))) {
+      try { part_iterator_declaration(name, value); } catch { continue; }
+      assign(start, split, "iteration.keyword");
+      let at = split;
+      for (const segment of name.slice(colon + 1).split(":")) {
+        assign(at, at + 1, "punctuation.qualifier");
+        at++;
+        assign(at, at + segment.length, "iteration.name");
+        at += segment.length;
+      }
+    } else if (connector && part_argument_name(name)) {
       const qualifier = start + name.indexOf(":", 1);
       assign(start, start + 1, "punctuation.qualifier");
       assign(start + 1, qualifier, "argument.name");
@@ -108,50 +117,6 @@ function documentOwnership(tokens: readonly HsonHighlight[], source: string): re
       assign(split + 1, start + name.length, "part.receivingArgument");
     }
   };
-  try {
-    tokenize_authored_document_library(source, {
-      recordToken(token) {
-        if (token.kind === "OPEN") depth++;
-        else if (token.kind === "CLOSE" && --depth <= 0) { depth = 0; governed = false; }
-      },
-      recordAttribute() {},
-      pendingAttributeValue: assignName,
-      elementHeader(tag, range, attributes) {
-        if (headerStart !== range.start) {
-          headerStart = range.start;
-          observedAttributes = 0;
-          definition = false;
-          connector = tag.toLowerCase() === "hson-part";
-        }
-        if (!definition && !connector && depth === 0
-          && attributes.slice(observedAttributes).some(attr => attr.name === PART_DECLARATION && attr.value === undefined)) {
-          definition = governed = true;
-          observedAttributes = 0;
-        }
-        for (const attr of attributes.slice(observedAttributes)) {
-          const { name, value, start: { index: start } } = attr;
-          if (governed && name === "part:optional" && !value) {
-            assign(start, start + name.length, "part.directive");
-            continue;
-          }
-          const colon = name.indexOf(":");
-          if (colon < 0) continue;
-          const split = start + colon;
-          if (governed && value && (name.startsWith("for:") || name.startsWith("per:"))) {
-            try { part_iterator_declaration(name, value.text); } catch { continue; }
-            assign(start, split, "iteration.keyword");
-            let at = split;
-            for (const segment of name.slice(colon + 1).split(":")) {
-              assign(at, ++at, "punctuation.qualifier");
-              assign(at, at + segment.length, "iteration.name");
-              at += segment.length;
-            }
-          } else assignName(name, start);
-        }
-        observedAttributes = attributes.length;
-      },
-    }, { slots: [], substitutions: [] });
-  } catch { /* Preserve observations from the recognized header prefix. */ }
   const ranges = [...owners].sort(([left], [right]) => left - right);
   let index = 0;
   return tokens.map(token => {
@@ -191,9 +156,10 @@ function declarationPieces(body: string, boundaries: readonly number[], start: n
   return pieces;
 }
 
-export function event_highlights(grammar: IGrammar, body: string, prefixLength = body.length): readonly HsonHighlight[] {
-  const prefix = raw_hson_template_literal(body, { start: 0, end: prefixLength });
-  const observed = authored_event_completion_checkpoint(prefix.raw);
+export function event_highlights(grammar: IGrammar, body: string, prefixLength = body.length, event?: SourceEvent): readonly HsonHighlight[] {
+  const prefix = event === undefined ? raw_hson_template_literal(body, { start: 0, end: prefixLength })
+    : {raw: event.literal.raw, boundaries: event.literal.boundaries.map(offset => offset - event.range.start)};
+  const observed = event?.observation ?? authored_event_completion_checkpoint(prefix.raw);
   let root: Construct = "reference.local.content";
   let dataAt = 0;
   const overlay: HsonHighlight[] = (observed?.spans ?? []).flatMap(({ role, start, end }) => {
@@ -316,15 +282,17 @@ function reference_punctuation(character: string): Construct {
   return "reference.braces";
 }
 
-export function maintained_highlights(body: string, mode: "query" | "document", holes: readonly HostSourceRange[]): HsonHighlight[] {
+function grammatical_highlights(body: string, layout: EditingLayout, origin: number): HsonHighlight[] {
   const tokens: HsonHighlight[] = [];
   const add = (start: number, end: number, type: HsonTokenType, construct: Construct) => {
-    for (const range of physical_line_ranges(body, { start, end })) tokens.push({ range, type, construct, scopes: [], modifiers: [] });
+    for (const range of physical_line_ranges(body, { start: start - origin, end: end - origin })) {
+      tokens.push({ range, type, construct, scopes: [], modifiers: [] });
+    }
   };
-  for (const reference of structural_maintained_references(body, mode, holes)) {
+  for (const reference of layout.references) {
     const { start, end, addressStart, addressEnd, pathStart, pathOpenEnd, pathClose, pathCloseEnd, closingStart, alternativeStart } = reference;
     add(start, start + 1, "hsonOperator", "reference.maintained.marker");
-    add(start + 1, addressStart, "hsonDelimiter", "reference.braces");
+    add(start + 1, reference.openEnd ?? start + 2, "hsonDelimiter", "reference.braces");
     add(addressStart, addressEnd, "hsonType", "reference.address");
     if (pathOpenEnd !== undefined) {
       add(pathStart, pathOpenEnd, "hsonDelimiter", "reference.pathDelimiters");
@@ -334,92 +302,112 @@ export function maintained_highlights(body: string, mode: "query" | "document", 
     if (alternativeStart !== undefined) add(alternativeStart, alternativeStart + 2, "hsonOperator", "query.operator");
     if (closingStart !== undefined) add(closingStart, end, "hsonDelimiter", "reference.braces");
   }
-  return tokens.sort((left, right) => left.range.start - right.range.start);
+  for (const reference of layout.localReferences) {
+    if (reference.quoted || !reference.segments.some(segment => segment.role === "key")) continue;
+    const local = body[reference.start - origin] === "^";
+    for (const {role, start, end} of reference.segments) {
+      const value = body[start - origin]!;
+      const construct: Construct = role === "sigil" ? local ? "reference.local.marker" : "reference.incoming.marker"
+        : role === "root" ? local ? "reference.local.content" : "reference.incoming.content"
+        : role === "punctuation" || role === "close" ? reference_punctuation(value) : "reference.member";
+      add(start, end, role === "root" || role === "key" || role === "member" ? "hsonReference" : "hsonDelimiter", construct);
+    }
+  }
+  for (const frame of layout.frames) if (frame.role === "application") {
+    if (frame.nameRange) add(frame.nameRange.start, frame.nameRange.end, "hsonType", "query.operation");
+    if (frame.alternativeStart !== undefined) add(frame.alternativeStart, frame.alternativeStart + 2, "hsonOperator", "query.operator");
+  }
+  for (const pair of layout.pairs) if ((pair.role === "arguments" || pair.role === "application") && pair.open) {
+    const {open, close} = pair;
+    if (pair.role === "application") add(open.start - 1, open.start, "hsonOperator", "reference.maintained.marker");
+    add(open.start, open.end, "hsonDelimiter", pair.role === "arguments" ? "event.operation" : "reference.braces");
+    if (close) add(close.start, close.end, "hsonDelimiter", pair.role === "arguments" ? "event.operation" : "reference.braces");
+  }
+  return tokens.sort((left, right) => left.range.start - right.range.start || left.range.end - right.range.end);
 }
 
-/** Raw examples share the same observer overlays as admitted template islands. */
-export function raw_regional_highlights(grammar: IGrammar, body: string, kind: import("./raw-regions.js").RegionalKind): readonly HsonHighlight[] {
-  if (kind === "event") return event_highlights(grammar, body);
-  if (kind === "schema") return schema_highlights(grammar, body);
-  const tokens = hson_literal_highlights(grammar, body, kind !== "query");
-  if (kind === "query") return overlay_binding_highlights(overlay_binding_highlights(tokens, query_highlights(body, body.length)),
-    maintained_highlights(body, "query", []));
-  if (kind === "document" || kind === "part") return overlay_binding_highlights(documentOwnership(tokens, body), maintained_highlights(body, "document", []));
+/** Neutralize selector punctuation inside a proven exact key for provisional
+ * presentation. Grammatical tokens below restore the actual source ranges. */
+function lexical_body(body: string, layout: EditingLayout, origin: number): string {
+  const keys = layout.localReferences.flatMap(reference => reference.quoted ? [] : reference.segments.filter(segment => segment.role === "key"));
+  if (keys.length === 0) return body;
+  const pieces: string[] = [];
+  let end = 0;
+  for (const key of keys) {
+    const start = key.start - origin, stop = key.end - origin;
+    pieces.push(body.slice(end, start), body.slice(start, stop).replace(/[^\r\n]/g, "x"));
+    end = stop;
+  }
+  return pieces.join("") + body.slice(end);
+}
+
+function region_highlights(grammar: IGrammar, revision: SourceRevision, range: HostSourceRange,
+  kind: string | undefined, holes: readonly HostSourceRange[] = [], reuseEvent?: ReuseEventBody<readonly HsonHighlight[]>): readonly HsonHighlight[] {
+  const origin = range.start;
+  const region = source_region(range, kind, holes);
+  const layout = revision.structure(region);
+  const body = revision.lexicalBody(range, holes);
+  const prefixLength = (holes[0]?.start ?? range.end) - origin;
+  if (kind === "event") {
+    const event = layout.events[0];
+    const compute = () => event_highlights(grammar, body, prefixLength, event?.range.start === origin ? event : undefined);
+    return reuseEvent === undefined ? compute() : reuseEvent(JSON.stringify([prefixLength, body]), compute);
+  }
+  if (kind === "schema") return schema_highlights(grammar, body, prefixLength);
+  const governed = kind === "part" || kind === "document";
+  let tokens = hson_literal_highlights(grammar, governed ? lexical_body(body, layout, origin) : body,
+    kind !== "query" && !governed);
+  if (kind === "query") tokens = overlay_binding_highlights(tokens, query_highlights(body, prefixLength));
+  if (governed && body.includes(":")) tokens = documentOwnership(tokens, revision.documentHeaderNames(region, layout));
+  if (governed || kind === "query") tokens = overlay_binding_highlights(tokens, grammatical_highlights(body, layout, origin));
+  if (governed) {
+    const nested = layout.events.flatMap(event => {
+      const start = event.range.start - origin, end = event.range.end - origin;
+      return event_highlights(grammar, body.slice(start, end), end - start, event).map(token => ({
+        ...token, range: {start: start + token.range.start, end: start + token.range.end},
+      }));
+    });
+    tokens = overlay_binding_highlights(tokens, nested);
+  }
   return tokens;
 }
 
-type HighlightDiscovery = Pick<BindingSnapshot, "tags" | "calls" | "eventHighlights">;
+/** Scratchpad and mapped islands share the same grammatical overlays. */
+export function raw_regional_highlights(grammar: IGrammar, body: string, kind: import("./raw-regions.js").RegionalKind,
+  revision = mixed_source_revision(body), range: HostSourceRange = {start: 0, end: body.length}): readonly HsonHighlight[] {
+  return region_highlights(grammar, revision, range, kind);
+}
+
+type HighlightDiscovery = Pick<BindingSnapshot, "revision" | "eventHighlights">;
 
 export function hson_highlights(grammar: IGrammar, fileName: string, text: string,
   discovery?: HighlightDiscovery): readonly HsonHighlight[] {
+  const revision = discovery?.revision ?? source_revision({fileName, text});
   const caches = discovery?.eventHighlights;
-  if (caches === undefined) return scan_highlights(grammar, fileName, text, discovery);
+  if (caches === undefined) return scan_highlights(grammar, revision);
   let cache = caches.get(grammar);
   if (cache === undefined) caches.set(grammar, cache = new EventBodyCache());
-  return cache.scan(reuse => scan_highlights(grammar, fileName, text, discovery, reuse));
+  return cache.scan(reuse => scan_highlights(grammar, revision, reuse));
 }
 
-function scan_highlights(grammar: IGrammar, fileName: string, text: string,
-  discovery?: HighlightDiscovery, reuseEvent?: ReuseEventBody<readonly HsonHighlight[]>,
+function scan_highlights(grammar: IGrammar, revision: SourceRevision,
+  reuseEvent?: ReuseEventBody<readonly HsonHighlight[]>,
 ): readonly HsonHighlight[] {
-  const tags = discovery?.tags ?? discover_hson_tagged_templates(fileName, text);
-  const calls = discovery?.calls ?? discover_static_from_hson_sources(fileName, text);
+  const {text} = revision.input;
+  const host = revision.host;
+  if (host === undefined) return [];
+  const {tags, calls} = host;
   const result: HsonHighlight[] = [];
-  const noHoles: readonly HostSourceRange[] = [];
-  const interpolated = tags.interpolated.map(source => ({ source, holes: source.substitutionRanges }));
-  const islands = [...tags.sources.map(source => ({ source, holes: noHoles })),
-    ...interpolated,
-    ...tags.incompleteSchemas.map(source => ({ source, holes: noHoles })),
-    ...tags.incompleteQueries.map(source => ({ source, holes: noHoles })),
-    ...tags.incompleteContainers.map(source => ({ source, holes: noHoles })),
-    ...tags.incompleteEvents.map(source => ({ source, incomplete: true, holes: "substitutionRanges" in source ? source.substitutionRanges : noHoles })),
-    ...calls.interpolated.map(source => ({ source, holes: source.substitutionRanges }))];
-  for (const island of islands) {
-    const { source, holes } = island;
-    // Omit expressions from grammar input and output, retaining UTF-16 offsets.
-    // Hole newlines are JavaScript trivia, not Hson string boundaries. Mask them
-    // too so TextMate sees the literal segments in their original Hson context.
-    // This is coloring only, never a parse/admission candidate.
-    let body = "", offset = source.bodyRange.start;
-    for (const hole of holes) {
-      // Discovery owns JavaScript boundaries. Leave both punctuation and
-      // expression contents to the TypeScript editor's native highlighting.
-      const masked = text.slice(hole.start, hole.end).replace(/[\s\S]/g, " ");
-      // Retain only an inert interpolation boundary so a selector containing a
-      // native TS hole cannot look like a static Library/member coordinate.
-      // The entire hole, including these sentinels, is omitted from output.
-      const closed = text[hole.end - 1] === "}";
-      body += text.slice(offset, hole.start) + "${" + (closed ? masked.slice(2, -1) + "}" : masked.slice(2));
-      offset = hole.end;
-    }
-    body += text.slice(offset, source.bodyRange.end);
-    const kind = "authoringKind" in source ? source.authoringKind === "part" ? "document" : source.authoringKind : undefined;
-    // The observer stops at the first real JS hole. The lexical fallback can
-    // still color subsequent literal portions, with all holes omitted from output.
-    const prefixLength = (holes[0]?.start ?? source.bodyRange.end) - source.bodyRange.start;
-    let tokens = kind === "schema" ? schema_highlights(grammar, body, prefixLength)
-      : kind !== "event" ? hson_literal_highlights(grammar, body, kind !== "query") : reuseEvent === undefined
-      ? event_highlights(grammar, body, prefixLength)
-      : reuseEvent(JSON.stringify(["incomplete" in island, holes.map(hole => [
-        hole.start - source.bodyRange.start, hole.end - source.bodyRange.start,
-      ]), body]), () => event_highlights(grammar, body, prefixLength));
-    if (kind === "query") tokens = overlay_binding_highlights(tokens, query_highlights(body, prefixLength));
-    if (kind === "document") tokens = documentOwnership(tokens, body);
-    if ("authoringKind" in source && (source.authoringKind === "part" || source.authoringKind === "document") && holes.length === 0) {
-      for (const region of inline_part_event_regions(body)) {
-        const event = event_highlights(grammar, body.slice(region.start, region.end), region.end - region.start)
-          .map(token => ({...token, range: {start: region.start + token.range.start, end: region.start + token.range.end}}));
-        tokens = overlay_binding_highlights(tokens, event);
-      }
-    }
-    if (kind === "query" || kind === "document") tokens = overlay_binding_highlights(tokens, maintained_highlights(body, kind,
-      holes.map(hole => ({ start: hole.start - source.bodyRange.start, end: hole.end - source.bodyRange.start }))));
-    const context: Context = kind === "document" ? "document" : kind === "data" ? "data" : "base";
-    for (const sourceToken of tokens) {
+  const sources = [...tags.sources, ...tags.interpolated, ...tags.incompleteSchemas, ...tags.incompleteQueries,
+    ...tags.incompleteContainers, ...tags.incompleteEvents, ...calls.interpolated];
+  for (const source of sources) {
+    const holes = "substitutionRanges" in source ? source.substitutionRanges : [];
+    const kind = "authoringKind" in source ? source.authoringKind : undefined;
+    const context: Context = kind === "document" || kind === "part" ? "document" : kind === "data" ? "data" : "base";
+    for (const sourceToken of region_highlights(grammar, revision, source.bodyRange, kind, holes, reuseEvent)) {
       const token = { ...sourceToken, context: sourceToken.context ?? context };
       let start = source.bodyRange.start + token.range.start;
       const end = source.bodyRange.start + token.range.end;
-      // A grammar token may span a masked hole; publish only literal pieces.
       for (const hole of holes) {
         if (hole.end <= start || hole.start >= end) continue;
         if (start < hole.start) result.push({ ...token, range: { start, end: hole.start } });
@@ -429,15 +417,11 @@ function scan_highlights(grammar: IGrammar, fileName: string, text: string,
     }
   }
   for (const source of calls.sources) {
-    // Highlight only literals written directly inside the recognized call.
-    // Static diagnostic discovery may trace a same-scope const to its earlier
-    // declaration, but that declaration is not itself an explicit host region.
+    // Followed constants may support diagnostics without owning an editor island.
     if (source.literalRange.start < source.callRange.start || source.literalRange.end > source.callRange.end) continue;
     for (const token of hson_literal_highlights(grammar, source.runtimeText)) {
       const range = map_static_hson_range(source, token.range);
-      if (range !== undefined) for (const piece of physical_line_ranges(text, range)) {
-        result.push({ ...token, range: piece });
-      }
+      if (range !== undefined) for (const piece of physical_line_ranges(text, range)) result.push({ ...token, range: piece });
     }
   }
   return result.sort((a, b) => a.range.start - b.range.start);

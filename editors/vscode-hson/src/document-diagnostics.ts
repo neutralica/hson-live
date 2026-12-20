@@ -1,6 +1,7 @@
-import { executableDataSources } from "./executable-data-source.js";
+import type { RegionalKind } from "./raw-regions.js";
+import { source_region, source_revision, type SourceRevision } from "./source-revision.js";
 import type ts from "typescript";
-import { cachedRawRegions, type RegionalKind } from "./raw-regions.js";
+import type { InterpolatedEmbeddedHsonTemplate } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { parse_authored_query } from "../../../src/internal/authored-queries.js";
 import { parse_named_document_event } from "../../../src/internal/authored-events.js";
 import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
@@ -18,16 +19,13 @@ import {
   type TransformErrorDetails,
   type TransformErrorSource,
 } from "../../../src/core/errors.js";
-import { create_hson_source_program, discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import {
   source_point_range_at,
   type HostSourceRange,
 } from "../../../src/internal/embedded-hson/embedded-hson-source.js";
 import type { EventBodyCache, ReuseEventBody } from "./event-body-cache.js";
-import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
-import { diagnose_inline_event_bodies, diagnose_hson_tag, diagnose_hson_prefix, diagnose_recovered_inline_events } from "./tag-admission.js";
+import { diagnose_inline_event_bodies, diagnose_hson_tag, diagnose_hson_prefix } from "./tag-admission.js";
 import { static_interpolation_diagnostics } from "./static-interpolation-diagnostics.js";
-import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
 import { apply_hson_diagnostic_expectations, HSON_EXPECT_ERROR_MARKER, type ExpectationRegion } from "./diagnostic-expectations.js";
 import {
   map_static_hson_point,
@@ -45,6 +43,8 @@ export type DocumentDiagnosticInput = Readonly<{
   authoringMode?: StandaloneAuthoringMode;
   mixedScratchpad?: true;
   sourceProgram?: ts.Program;
+  uri?: string;
+  version?: number;
 }>;
 
 export type RelatedDiagnosticSpec = Readonly<{
@@ -192,50 +192,58 @@ function independentEventIssues(
 function validateEmbedded(input: DocumentDiagnosticInput, ignoreDiagnostics: boolean,
   reuseEvent?: ReuseEventBody<readonly DocumentDiagnosticSpec[]>,
 ): readonly DocumentDiagnosticSpec[] {
-  // Share the discovery program's parsed host with the expectation processor.
-  // No extra expectation parse is needed, and marker-free production is unchanged.
-  const program = input.sourceProgram ?? (input.text.includes(HSON_EXPECT_ERROR_MARKER)
-    ? create_hson_source_program(input.fileName, input.text) : undefined);
+  const revision = source_revision(input, input.sourceProgram);
+  const host = revision.host;
+  if (host === undefined) return [];
+  const {program} = revision;
+  const discovery = host.tags;
   const diagnostics: DocumentDiagnosticSpec[] = [];
-  const discovery = discover_hson_tagged_templates(input.fileName, input.text, program,
-    ignoreDiagnostics ? undefined : source => { diagnostics.push(...diagnose_hson_prefix(source, true)); });
+  const prefixes = new Map<InterpolatedEmbeddedHsonTemplate, readonly DocumentDiagnosticSpec[]>();
+  if (!ignoreDiagnostics) for (const source of host.quadRecovery) diagnostics.push(...diagnose_hson_prefix(source, true, revision.template(source).site));
+  const recoverEvents = (source: {bodyRange: HostSourceRange; authoringKind: string; substitutionRanges?: readonly HostSourceRange[]}) =>
+    diagnose_inline_event_bodies(revision.structure(source_region(source.bodyRange, source.authoringKind, source.substitutionRanges)).events,
+      `Hson.${source.authoringKind} inline Event`);
   const withIntent = (source: { authoringKind?: string; eventValueImport?: true }) =>
     source.authoringKind !== "event" || source.eventValueImport === true;
   if (!ignoreDiagnostics) {
     for (const source of discovery.sources.filter(withIntent)) {
       if (source.authoringKind !== "event" || reuseEvent === undefined) {
-        const ordinary = diagnose_hson_tag(source);
+        const ordinary = diagnose_hson_tag(source, revision.literal(source.bodyRange));
         diagnostics.push(...ordinary);
         if ((source.authoringKind === "part" || source.authoringKind === "document") && ordinary.length > 0) {
-          diagnostics.push(...independentEventIssues(ordinary, diagnose_recovered_inline_events(source)));
+          diagnostics.push(...independentEventIssues(ordinary, recoverEvents(source)));
         }
         continue;
       }
       const { start, end } = source.bodyRange;
       const body = input.text.slice(start, end);
-      const relative = reuseEvent(body, () => diagnose_hson_tag(source).map(spec => move_diagnostic(spec, -start)));
+      const relative = reuseEvent(body, () => diagnose_hson_tag(source, revision.literal(source.bodyRange)).map(spec => move_diagnostic(spec, -start)));
       diagnostics.push(...relative.map(spec => move_diagnostic(spec, start)));
     }
-    for (const source of discovery.interpolated.filter(withIntent)) diagnostics.push(...diagnose_hson_prefix(source));
-    for (const source of discovery.incompleteContainers) diagnostics.push(...diagnose_recovered_inline_events(source));
+    for (const source of discovery.interpolated.filter(withIntent)) {
+      const ordinary = diagnose_hson_prefix(source, false, revision.template(source).site);
+      prefixes.set(source, ordinary);
+      diagnostics.push(...ordinary);
+      if (source.authoringKind === "part" || source.authoringKind === "document") {
+        diagnostics.push(...independentEventIssues(ordinary, recoverEvents(source)));
+      }
+    }
+    for (const source of discovery.incompleteContainers) diagnostics.push(...recoverEvents(source));
     for (const source of discovery.incompleteEvents.filter(withIntent)) {
       // An unfinished body can change meaning. A JavaScript hole already violates the tag contract.
       if ("substitutionRanges" in source && source.substitutionRanges.length > 0) diagnostics.push(...diagnose_hson_prefix(source));
     }
-    if (input.text.includes("?{") && input.text.includes("local:")) {
-      const receiving = program ?? create_hson_source_program(input.fileName, input.text);
-      for (const {start, end, issue} of executableDataSources(receiving, input.fileName)) {
-        if (issue === undefined) continue;
-        const offset = Math.min(end, start + (issue.details.source?.index ?? 0));
-        const range = issue.details.source === undefined ? {start, end}
-          : {start: offset, end: Math.min(end, offset + (input.text.codePointAt(offset)! > 0xffff ? 2 : 1))};
-        diagnostics.push({message: issue.message, code: issue.details.code, source: "Hson", range,
-          precision: issue.details.source === undefined ? "fallback" : offset === end ? "eof" : "point", related: []});
-      }
+    for (const {start, end, issue} of host.receiving) {
+      if (issue === undefined) continue;
+      const offset = Math.min(end, start + (issue.details.source?.index ?? 0));
+      const range = issue.details.source === undefined ? {start, end}
+        : {start: offset, end: Math.min(end, offset + (input.text.codePointAt(offset)! > 0xffff ? 2 : 1))};
+      diagnostics.push({message: issue.message, code: issue.details.code, source: "Hson", range,
+        precision: issue.details.source === undefined ? "fallback" : offset === end ? "eof" : "point", related: []});
     }
-    diagnostics.push(...static_interpolation_diagnostics(input.fileName, input.text, discovery));
+    diagnostics.push(...static_interpolation_diagnostics(input.fileName, input.text, discovery, prefixes, revision, input.sourceProgram === undefined ? program : undefined));
   }
-  const staticSources = discover_static_from_hson_sources(input.fileName, input.text, program).sources;
+  const staticSources = host.calls.sources;
   for (const source of ignoreDiagnostics ? [] : staticSources) {
     try {
       parse_hson(source.runtimeText);
@@ -282,10 +290,7 @@ function staticTransformDiagnostic(
 
 function validateRegion(text: string, kind: RegionalKind): readonly DocumentDiagnosticSpec[] {
   if (kind === "document" || kind === "part") {
-    const issues = validateStandalone(text, "document").map(issue => scratchpadIssue(text, issue));
-    if (issues.length === 0 || !text.includes("event:")) return issues;
-    const recovered = diagnose_inline_event_bodies(raw_hson_template_literal(text, fallbackRange(text)), "Scratchpad inline Event");
-    return [...issues, ...independentEventIssues(issues, recovered)];
+    return validateStandalone(text, "document").map(issue => scratchpadIssue(text, issue));
   }
   if (kind === "data") return validateStandalone(text, "data").map(issue => scratchpadIssue(text, issue));
   if (kind === "schema") {
@@ -331,9 +336,15 @@ function scratchpadIssue(text: string, issue: DocumentDiagnosticSpec): DocumentD
   };
 }
 
-function validateScratchpad(text: string): readonly DocumentDiagnosticSpec[] {
-  return cachedRawRegions(text).flatMap(region => validateRegion(text.slice(region.start, region.end), region.kind)
-    .map(issue => move_diagnostic(issue, region.start)));
+function validateScratchpad(revision: SourceRevision): readonly DocumentDiagnosticSpec[] {
+  const {text} = revision.input;
+  return revision.regions.flatMap(region => {
+    const ordinary = validateRegion(text.slice(region.start, region.end), region.kind)
+      .map(issue => move_diagnostic(issue, region.start));
+    if (ordinary.length === 0 || region.kind !== "part" && region.kind !== "document") return ordinary;
+    const recovered = diagnose_inline_event_bodies(revision.structure(source_region(region, region.kind)).events, "Scratchpad inline Event");
+    return [...ordinary, ...independentEventIssues(ordinary, recovered)];
+  });
 }
 
 export function produce_document_diagnostics(
@@ -341,7 +352,7 @@ export function produce_document_diagnostics(
 ): readonly DocumentDiagnosticSpec[] {
   if (!is_supported_document(input)) return Object.freeze([]);
   const ignoreDiagnostics = hasDiagnosticsIgnoreFileDirective(input);
-  if (input.languageId === "hson") return ignoreDiagnostics ? [] : input.mixedScratchpad ? validateScratchpad(input.text) : validateStandalone(input.text, input.authoringMode);
+  if (input.languageId === "hson") return ignoreDiagnostics ? [] : input.mixedScratchpad ? validateScratchpad(source_revision(input)) : validateStandalone(input.text, input.authoringMode);
   const validate = (reuse?: ReuseEventBody<readonly DocumentDiagnosticSpec[]>) =>
     ignoreDiagnostics && !input.text.includes(HSON_EXPECT_ERROR_MARKER) ? [] : validateEmbedded(input, ignoreDiagnostics, reuse);
   return eventBodies === undefined ? validate() : eventBodies.scan(validate);

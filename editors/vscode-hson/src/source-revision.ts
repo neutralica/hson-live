@@ -1,0 +1,208 @@
+import ts from "typescript";
+import {
+  create_hson_source_program, discover_hson_tagged_templates, type InterpolatedEmbeddedHsonTemplate,
+} from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
+import {
+  discover_static_from_hson_sources,
+} from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
+import { interpolation_site, map_interpolation_range, raw_hson_template_literal, type GeneratedSegment } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
+import type { HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { executableDataSources, executablePartApplications } from "./executable-data-source.js";
+import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
+import { rawRegions } from "./raw-regions.js";
+import { observe_document_header_names, scan_source_structure, type SourceRegionInput, type StructuralRange } from "./source-structure.js";
+import type { StandaloneAuthoringMode } from "./authoring-mode.js";
+
+export type SourceMode = StandaloneAuthoringMode | "mixed";
+export type SourceInput = Readonly<{
+  fileName: string;
+  text: string;
+  languageId?: string;
+  uri?: string;
+  version?: number;
+  authoringMode?: StandaloneAuthoringMode;
+  mixedScratchpad?: boolean;
+}>;
+
+type TemplateVisitor = NonNullable<Parameters<typeof discover_hson_tagged_templates>[5]>;
+type TemplateSite = Parameters<TemplateVisitor>[0];
+
+function discoverHost(fileName: string, text: string, program?: ts.Program, typescript = ts) {
+  const editing: Readonly<{ source: TemplateSite; closed: boolean; openSubstitution: boolean }>[] = [];
+  const quadRecovery: Parameters<NonNullable<Parameters<typeof discover_hson_tagged_templates>[3]>>[0][] = [];
+  const tags = discover_hson_tagged_templates(fileName, text, program, source => quadRecovery.push(source), typescript,
+    (source, closed, openSubstitution) => editing.push(Object.freeze({source, closed, openSubstitution})));
+  const calls = discover_static_from_hson_sources(fileName, text, program);
+  const receiving = program !== undefined && text.includes("?{") && text.includes("local:")
+    ? executableDataSources(program, fileName) : [];
+  return Object.freeze({ tags, calls, editing: Object.freeze(editing), quadRecovery: Object.freeze(quadRecovery),
+    receiving: Object.freeze(receiving) });
+}
+
+function templateCorrespondence(source: TemplateSite) {
+  const template = "substitutionRanges" in source
+    ? source as InterpolatedEmbeddedHsonTemplate : {...source, substitutionRanges: [], expressionRanges: []};
+  const site = interpolation_site(template, source.fileName);
+  let text = "";
+  const segments: GeneratedSegment[] = [];
+  const slots: HsonTemplateSlot[] = [];
+  for (const [index, literal] of site.literals.entries()) {
+    const start = text.length;
+    text += literal.raw;
+    segments.push({kind: "literal", index, start, end: text.length});
+    if (index < site.expressions.length) slots.push({offset: text.length, substitution: index});
+  }
+  const generatedOffset = (hostOffset: number): number | undefined => {
+    for (const [index, literal] of site.literals.entries()) {
+      if (hostOffset < literal.range.start || literal.range.end < hostOffset) continue;
+      const offset = literal.boundaries.indexOf(hostOffset);
+      if (offset >= 0) return segments[index]!.start + offset;
+    }
+    return undefined;
+  };
+  return Object.freeze({site, text, slots: Object.freeze(slots), generatedOffset,
+    toHost: (range: StructuralRange) => map_interpolation_range(site, segments, {...range, precision: "exact"})});
+}
+
+export type SourceHost = ReturnType<typeof discoverHost>;
+const revisions = new Map<string, SourceRevision>();
+
+/** One local snapshot. Positions are half-open UTF-16 host offsets unless a
+ * reader receives a Literal, whose boundary table maps its normalized input. */
+export class SourceRevision {
+  readonly program: ts.Program | undefined;
+  readonly host: SourceHost | undefined;
+  private raw?: ReturnType<typeof rawRegions>;
+  private fences?: ReturnType<typeof markdown_hson_fence_regions>;
+  private readonly structures = new Map<string, ReturnType<typeof scan_source_structure>>();
+  private readonly templates = new WeakMap<TemplateSite, ReturnType<typeof templateCorrespondence>>();
+  private readonly headerNames = new WeakMap<ReturnType<typeof scan_source_structure>, ReturnType<typeof observe_document_header_names>>();
+  private readonly applications = new Map<string, ReturnType<typeof executablePartApplications>>();
+  private readonly literals = new Map<string, ReturnType<typeof raw_hson_template_literal>>();
+
+  constructor(readonly input: SourceInput, readonly languageId: string, readonly mode: SourceMode,
+    program?: ts.Program, typescript = ts) {
+    if (/^(?:typescript|javascript)(?:react)?$/.test(languageId)) {
+      const current = program ?? create_hson_source_program(input.fileName, input.text, {strictNullChecks: true, noImplicitAny: true}, typescript);
+      if (current.getSourceFile(input.fileName)?.text !== input.text) return;
+      this.program = current;
+      this.host = discoverHost(input.fileName, input.text, current, typescript);
+    }
+  }
+
+  get regions() {
+    return this.raw ??= Object.freeze(rawRegions(this.input.text).map(region => Object.freeze(region)));
+  }
+
+  get markdownFences() {
+    return this.fences ??= markdown_hson_fence_regions(this.input.text);
+  }
+
+  literal(range: StructuralRange) {
+    const key = `${range.start}:${range.end}`;
+    let literal = this.literals.get(key);
+    if (literal === undefined) {
+      const mapped = raw_hson_template_literal(this.input.text, range);
+      literal = Object.freeze({range: Object.freeze({...mapped.range}), raw: mapped.raw, boundaries: Object.freeze(mapped.boundaries)});
+      this.literals.set(key, literal);
+    }
+    return literal;
+  }
+
+  template(source: TemplateSite) {
+    let correspondence = this.templates.get(source);
+    if (correspondence === undefined) {
+      correspondence = templateCorrespondence(source);
+      this.templates.set(source, correspondence);
+    }
+    return correspondence;
+  }
+
+  /** Formatting/Enter retain their complete-source application preflight. */
+  qualifiedPartApplications(range: StructuralRange) {
+    const key = String(range.start) + ":" + range.end;
+    let applications = this.applications.get(key);
+    if (applications === undefined) {
+      applications = Object.freeze(executablePartApplications(this.input.text.slice(range.start, range.end)));
+      this.applications.set(key, applications);
+    }
+    return applications.length === 0 ? undefined : applications;
+  }
+
+  /** A lexical view of a host island, with stable character offsets. */
+  lexicalBody(range: StructuralRange, holes: readonly StructuralRange[]): string {
+    const {text} = this.input;
+    const pieces: string[] = [];
+    let start = range.start;
+    for (const hole of holes) {
+      const width = hole.end - hole.start;
+      const marker = "$" + "{";
+      const sentinel = text[hole.end - 1] === "}" && width >= 3
+        ? marker + " ".repeat(width - 3) + "}" : marker.padEnd(width, " ").slice(0, width);
+      pieces.push(text.slice(start, hole.start), sentinel);
+      start = hole.end;
+    }
+    return pieces.join("") + text.slice(start, range.end);
+  }
+
+  documentHeaderNames(region: SourceRegionInput, structure: ReturnType<typeof scan_source_structure>) {
+    let names = this.headerNames.get(structure);
+    if (names === undefined) {
+      names = observe_document_header_names(this.lexicalBody(region.bodyRange, region.protectedRanges), region.bodyRange.start, structure);
+      this.headerNames.set(structure, names);
+    }
+    return names;
+  }
+
+  structure(region: SourceRegionInput) {
+    const key = JSON.stringify([region.bodyRange.start, region.bodyRange.end, region.authoringKind,
+      !!region.authoredDocument, !!region.mixedOrdinary, !!region.event, region.protectedRanges.map(({start, end}) => [start, end])]);
+    let structure = this.structures.get(key);
+    if (structure === undefined) {
+      structure = scan_source_structure(this.input.text, region, range => this.literal(range));
+      this.structures.set(key, structure);
+    }
+    return structure;
+  }
+}
+
+export function source_revision(input: SourceInput, program?: ts.Program, typescript = ts): SourceRevision {
+  const languageId = input.languageId ?? (/\.tsx$/i.test(input.fileName) ? "typescriptreact" : "typescript");
+  const mode = input.mixedScratchpad ? "mixed" : input.authoringMode ?? "canonical";
+  // A project-supplied program has different dependencies and ownership proof.
+  if (program !== undefined || typescript !== ts) return new SourceRevision(Object.freeze({...input}), languageId, mode, program, typescript);
+
+  const key = JSON.stringify([input.uri ?? input.fileName, input.fileName, languageId, mode]);
+  const previous = revisions.get(key);
+  if (previous !== undefined && previous.input.version === input.version && previous.input.text === input.text) {
+    revisions.delete(key);
+    revisions.set(key, previous);
+    return previous;
+  }
+  const revision = new SourceRevision(Object.freeze({...input}), languageId, mode);
+  if (previous?.input.version !== undefined && input.version !== undefined && input.version < previous.input.version) return revision;
+  revisions.delete(key);
+  revisions.set(key, revision);
+  if (revisions.size > 8) revisions.delete(revisions.keys().next().value!);
+  return revision;
+}
+
+export function forget_source_revision(uri: string): void {
+  for (const [key, {input}] of revisions) if ((input.uri ?? input.fileName) === uri) revisions.delete(key);
+}
+
+export function clear_source_revisions(): void { revisions.clear(); }
+
+export function mixed_source_revision(text: string): SourceRevision {
+  return source_revision({fileName: "scratchpad.hson", languageId: "hson", text, mixedScratchpad: true});
+}
+
+export function source_region(bodyRange: StructuralRange, kind?: string,
+  protectedRanges: readonly StructuralRange[] = []): SourceRegionInput {
+  const authoringKind = kind === "part" ? "document" : kind === "document" || kind === "data"
+    || kind === "canonical" || kind === "schema" || kind === "query" ? kind : undefined;
+  return { bodyRange, protectedRanges,
+    authoringKind: authoringKind === "canonical" ? undefined : authoringKind, authoredDocument: authoringKind === "document",
+    mixedOrdinary: kind === "common" ? true : undefined,
+    ...(kind === "event" ? {event: {rootStart: bodyRange.start, hostIndentation: ""}} : {}) };
+}

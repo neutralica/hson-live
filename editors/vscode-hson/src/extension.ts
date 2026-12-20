@@ -1,3 +1,4 @@
+import { clear_source_revisions, forget_source_revision } from "./source-revision.js";
 import * as messages from "./diagnostic-messages.js";
 import * as vscode from "vscode";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -87,8 +88,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const adaptDocument = (document: vscode.TextDocument) => diagnosticDocument(document,
     document.languageId === 'hson' ? authoringMode(document) : undefined, scratchpads.isMixed(document));
   const bindingCache = new HsonBindingCache();
-  context.subscriptions.push({ dispose: () => bindingCache.clear() },
-    vscode.workspace.onDidCloseTextDocument(document => bindingCache.forget(document.uri.toString())),
+  context.subscriptions.push({ dispose: () => { bindingCache.clear(); clear_source_revisions(); } },
+    vscode.workspace.onDidCloseTextDocument(document => {
+      const uri = document.uri.toString();
+      bindingCache.forget(uri);
+      forget_source_revision(uri);
+    }),
     vscode.languages.registerDefinitionProvider(["hson", "markdown", "typescript", "typescriptreact"], {
       provideDefinition(document, position) {
         const target = binding_definition_at(bindingCache.get(adaptDocument(document)), document.offsetAt(position));
@@ -652,7 +657,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(semanticRefresh,
     vscode.languages.registerDocumentSemanticTokensProvider(
       ["hson", "markdown"], {
-        provideDocumentSemanticTokens: (document, cancellation) => document_semantic_tokens(document, cancellation, grammar, bindingCache, undefined, undefined, scratchpads.isMixed(document)),
+        provideDocumentSemanticTokens: (document, cancellation) => document_semantic_tokens(document, cancellation, grammar, bindingCache, undefined, undefined, scratchpads.isMixed(document), authoringMode(document)),
       }, hsonSemanticLegend),
     vscode.languages.registerDocumentSemanticTokensProvider(
       ["typescript", "typescriptreact"], {

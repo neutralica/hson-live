@@ -1,7 +1,7 @@
 import type { IGrammar } from "vscode-textmate";
 import { embedded_binding_highlights, hson_literal_highlights, raw_regional_highlights, type HsonHighlight } from "./highlighting.js";
 import { HsonBindingCache, binding_highlights, overlay_binding_highlights, type BindingDocument, type BindingSnapshot } from "./binding-intelligence.js";
-import { cachedRawRegions } from "./raw-regions.js";
+import { mixed_source_revision, type SourceRevision } from "./source-revision.js";
 import { isConstruct, type Construct, type Context } from "./appearance-constructs.js";
 import { legacyOrigins } from "./appearance-legacy-origins.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
@@ -69,7 +69,7 @@ export class AppearanceSpanCache {
     if (cached?.snapshot === snapshot && cached.family === family) return cached.spans;
     const { text, languageId } = document;
     const tokens = languageId === "typescript" || languageId === "typescriptreact" ? embedded_binding_highlights(grammar, snapshot)
-      : overlay_binding_highlights(languageId === "hson" ? regionalTokens(grammar, text, family)
+      : overlay_binding_highlights(languageId === "hson" ? regionalTokens(grammar, text, family, snapshot.revision)
         : languageId === "markdown" ? markdown_hson_fence_regions(text).flatMap(({bodyRange}) =>
           regionalTokens(grammar, text.slice(bodyRange.start, bodyRange.end), family).map(token => ({...token,
             range: {start: token.range.start + bodyRange.start, end: token.range.end + bodyRange.start}}))) : [],
@@ -175,13 +175,25 @@ function constructFor(token: HsonHighlight, text: string): Construct | undefined
   return formerOwners[role ?? ""] ?? (isConstruct(role) ? role : undefined);
 }
 
-export function regionalTokens(grammar: IGrammar, text: string, family: Family): readonly HsonHighlight[] {
+const regionalHighlights = new WeakMap<SourceRevision, WeakMap<IGrammar, Map<Family, readonly HsonHighlight[]>>>();
+
+export function regionalTokens(grammar: IGrammar, text: string, family: Family,
+  revision = mixed_source_revision(text)): readonly HsonHighlight[] {
+  let byGrammar = regionalHighlights.get(revision);
+  if (byGrammar === undefined) regionalHighlights.set(revision, byGrammar = new WeakMap());
+  let byFamily = byGrammar.get(grammar);
+  if (byFamily === undefined) byGrammar.set(grammar, byFamily = new Map());
+  const cached = byFamily.get(family);
+  if (cached !== undefined) return cached;
   const baseline: Context = family === "all" ? "base" : family;
-  const regions = cachedRawRegions(text);
+  const regions = revision.regions;
   const tokens: HsonHighlight[] = [];
   let end = 0;
-  const append = (start: number, stop: number, kind: Parameters<typeof raw_regional_highlights>[2], context: Context) => {
-    for (const sourceToken of raw_regional_highlights(grammar, text.slice(start, stop), kind)) {
+  const append = (start: number, stop: number, kind: Parameters<typeof raw_regional_highlights>[2], context: Context, trivia = false) => {
+    const body = text.slice(start, stop);
+    const local = trivia ? hson_literal_highlights(grammar, body, false)
+      : raw_regional_highlights(grammar, body, kind, revision, {start, end: stop});
+    for (const sourceToken of local) {
       const inertString = (context === "data" || kind === "common" && context === "base")
         && sourceToken.scopes.includes("string.quoted.double.hson")
         && sourceToken.type !== "hsonEscape" && sourceToken.type !== "hsonInvalid" && sourceToken.type !== "hsonQuote";
@@ -190,12 +202,14 @@ export function regionalTokens(grammar: IGrammar, text: string, family: Family):
     }
   };
   for (const region of regions) {
-    if (end < region.start) append(end, region.start, "common", baseline);
+    if (end < region.start) append(end, region.start, "common", baseline, true);
     const context = region.kind === "part" || region.kind === "document" ? "document"
       : region.kind === "data" ? "data" : region.kind === "common" ? baseline : "base";
     append(region.start, region.end, region.kind, context);
     end = region.end;
   }
-  if (end < text.length) append(end, text.length, "common", baseline);
-  return tokens;
+  if (end < text.length) append(end, text.length, "common", baseline, true);
+  const result = Object.freeze(tokens);
+  byFamily.set(family, result);
+  return result;
 }

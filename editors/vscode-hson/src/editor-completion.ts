@@ -1,7 +1,7 @@
-import { inline_part_event_regions } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { source_region, source_revision, type SourceRevision } from "./source-revision.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import ts from "typescript";
-import { create_hson_source_program, discover_hson_tagged_templates, hson_source_syntactic_eligibility, type HsonTaggedTemplateDiscoveryResult } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
+import { hson_source_syntactic_eligibility, type HsonTaggedTemplateDiscoveryResult } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import type { CompiledHsonSchema } from "../../../src/internal/hson-schema/compiler.js";
 import { query_hson_editor_context, query_hson_part_source, type HsonEditorCandidate } from "../../../src/internal/editor-introspection/query.js";
@@ -16,7 +16,7 @@ import { collect_part_source_facts, part_source_bindings_at, part_write_context,
 
 export type HostCompletion = Readonly<{ candidate: HsonEditorCandidate; range: Readonly<{ start: number; end: number }>; isSnippet?: true; cursorInInsert?: number }>;
 type CachedDocument = Readonly<{
-  version: number; text: string; program: ts.Program; file: ts.SourceFile; checker: ts.TypeChecker; discovery: HsonTaggedTemplateDiscoveryResult;
+  version: number; text: string; program: ts.Program; file: ts.SourceFile; checker: ts.TypeChecker; revision: SourceRevision; discovery: HsonTaggedTemplateDiscoveryResult;
   schemaDeclarations: Map<ts.SourceFile, readonly DiscoveredHsonSchemaDeclaration[]>;
   eligible: (node: ts.Node) => boolean;
 }>;
@@ -42,10 +42,12 @@ export class HsonEditorCompletionCache {
     }
     let cached = this.documents.get(fileName);
     if (cached === undefined || cached.version !== version || cached.text !== text || sourceProgram !== undefined && cached.program !== sourceProgram) {
-      const program = sourceProgram ?? create_hson_source_program(fileName, text, {}, this.typescript);
+      const revision = source_revision({fileName, text, version}, sourceProgram, this.typescript);
+      const {program, host} = revision;
+      if (program === undefined || host === undefined) return [];
       const file = program.getSourceFile(fileName);
       if (file === undefined || file.text !== text) return [];
-      cached = { version, text, program, file, checker: program.getTypeChecker(), discovery: discover_hson_tagged_templates(fileName, text, program, undefined, this.typescript),
+      cached = { version, text, program, file, checker: program.getTypeChecker(), revision, discovery: host.tags,
         schemaDeclarations: new Map(), eligible: hson_source_syntactic_eligibility(this.typescript, program) };
       this.documents.set(fileName, cached);
       if (this.documents.size > 8) {
@@ -79,23 +81,25 @@ export class HsonEditorCompletionCache {
             certainty: "possible", sortText: String(index).padStart(4, "0") } };
       });
     }
-    if ((site.authoringKind === "part" || site.authoringKind === "document") && !("substitutionRanges" in site)) {
-      const literal = raw_hson_template_literal(text, site.bodyRange);
-      const cursor = literal.boundaries.indexOf(offset);
-      const event = inline_part_event_regions(literal.raw).find(({start, end}) => cursor >= start && cursor <= end);
+    if (site.authoringKind === "part" || site.authoringKind === "document") {
+      const holes = cached.discovery.interpolated.find(source => source === site)?.substitutionRanges ?? [];
+      const event = cached.revision.structure(source_region(site.bodyRange, site.authoringKind, holes)).events
+        .find(({range}) => range.start <= offset && offset <= range.end);
       if (event !== undefined) {
+        const {literal} = event;
+        const cursor = literal.boundaries.indexOf(offset);
+        if (cursor < 0 || holes.some(hole => hole.start <= offset && offset < hole.end)) return [];
         const source = this.partFacts === undefined ? undefined : query_hson_part_source(this.partFacts.facts, fileName, offset);
         const bindings = source === undefined ? undefined : part_source_bindings_at(source.document.lexicalScopes, offset);
-        return map_event_completions(complete_authored_event(literal.raw.slice(event.start, event.end), cursor - event.start,
-          part_event_completion_context(bindings)), range => {
-          const start = literal.boundaries[event.start + range.start], end = literal.boundaries[event.start + range.end];
+        return map_event_completions(complete_authored_event(literal.raw, cursor, part_event_completion_context(bindings)), range => {
+          const start = literal.boundaries[range.start], end = literal.boundaries[range.end];
           return start === undefined || end === undefined ? undefined : {start, end};
-        }, source => source.replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{"));
+        }, source => source.replace(/`/g, "\u0060").replace(/\$\{/g, "\u0024{"));
       }
     }
     if (site.authoringKind === "event") {
       if ("substitutionRanges" in site) return [];
-      const literal = raw_hson_template_literal(text, site.bodyRange);
+      const literal = cached.revision.literal(site.bodyRange);
       const cursor = literal.boundaries.indexOf(offset);
       if (cursor < 0) return [];
       const context = this.partFacts === undefined ? undefined : tagged_event_completion_context(this.partFacts.facts, fileName, site.templateRange.start);
@@ -106,7 +110,7 @@ export class HsonEditorCompletionCache {
     }
     if (site.authoringKind === "query") {
       if ("substitutionRanges" in site) return [];
-      const literal = raw_hson_template_literal(text, site.bodyRange);
+      const literal = cached.revision.literal(site.bodyRange);
       const checkpoint = query_header_checkpoint(literal.raw, literal.boundaries.indexOf(offset));
       if (checkpoint === undefined) return [];
       const start = literal.boundaries[checkpoint.range.start], end = literal.boundaries[checkpoint.range.end];
@@ -118,7 +122,7 @@ export class HsonEditorCompletionCache {
     const interpolated = cached.discovery.interpolated.find(source => source === site);
     if (site.authoringKind === "schema") {
       if (interpolated !== undefined) return [];
-      const literal = raw_hson_template_literal(text, site.bodyRange);
+      const literal = cached.revision.literal(site.bodyRange);
       const cursor = literal.boundaries.indexOf(offset);
       if (cursor < 0) return [];
       const checkpoint = observe_hson_schema_source(literal.raw, cursor).completion;

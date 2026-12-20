@@ -1,20 +1,22 @@
 import ts from "typescript";
-import { create_hson_source_program, discover_hson_tagged_templates, is_official_hson_package_binding } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
-import { interpolation_site } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
+import { create_hson_source_program, is_official_hson_package_binding, type HsonTaggedTemplateDiscoveryResult, type InterpolatedEmbeddedHsonTemplate } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
+import type { SourceRevision } from "./source-revision.js";
 import { query_hson_editor_context } from "../../../src/internal/editor-introspection/query.js";
 import { interpolation_semantic_mismatch, type StaticInterpolationFamily } from "../../../src/internal/editor-introspection/interpolation-compatibility.js";
 import type { DocumentDiagnosticSpec } from "./document-diagnostics.js";
-import { diagnose_hson_prefix } from "./tag-admission.js";
 
 /** Static proof only; undecidable expression types remain runtime-owned. */
 export function static_interpolation_diagnostics(fileName: string, text: string,
-  discovery = discover_hson_tagged_templates(fileName, text),
+  discovery: HsonTaggedTemplateDiscoveryResult,
+  prefixes: ReadonlyMap<InterpolatedEmbeddedHsonTemplate, readonly DocumentDiagnosticSpec[]>,
+  revision: SourceRevision,
+  localProgram?: ts.Program,
 ): readonly DocumentDiagnosticSpec[] {
   const templates = discovery.interpolated.filter(({ authoringKind }) => authoringKind !== "schema" && authoringKind !== "event" && authoringKind !== "query");
   if (templates.length === 0) return [];
-  // Preserve nullable union constituents and checker inference for reassigned
-  // bindings without loading libraries or resolving project imports.
-  const program = create_hson_source_program(fileName, text, { strictNullChecks: true, noImplicitAny: true });
+  // Preserve the conservative local expression proof when a caller supplied
+  // a project Program with different compiler options and dependencies.
+  const program = localProgram ?? create_hson_source_program(fileName, text, { strictNullChecks: true, noImplicitAny: true });
   const file = program.getSourceFile(fileName);
   if (file === undefined) return [];
   const checker = program.getTypeChecker();
@@ -28,14 +30,8 @@ export function static_interpolation_diagnostics(fileName: string, text: string,
   for (const template of templates) {
     const { authoringKind } = template;
     if (authoringKind === "schema" || authoringKind === "event" || authoringKind === "query") continue;
-    const invalidPositions = diagnose_hson_prefix(template).filter(diagnostic => diagnostic.code === "HSON_INTERPOLATION_POSITION_INVALID");
-    const site = interpolation_site(template, fileName);
-    let source = "";
-    const slots: { offset: number; substitution: number }[] = [];
-    site.literals.forEach((literal, index) => {
-      source += literal.raw;
-      if (index < site.expressions.length) slots.push({ offset: source.length, substitution: index });
-    });
+    const invalidPositions = (prefixes.get(template) ?? []).filter(diagnostic => diagnostic.code === "HSON_INTERPOLATION_POSITION_INVALID");
+    const {text: source, slots} = revision.template(template);
     const mode = authoringKind === "part" ? "document" : authoringKind;
     const roles = query_hson_editor_context({ mode, source, slots }).interpolationRoles;
     roles.forEach((role, index) => {

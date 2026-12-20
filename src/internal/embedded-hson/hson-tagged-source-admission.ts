@@ -99,19 +99,19 @@ export function compile_hson_schema_tagged_source(source: HsonTaggedTemplateSour
 }
 
 /** Match runtime tag admission; document and Event authoring confer no canonical brand. */
-export function admit_hson_tagged_source(source: HsonTaggedTemplateSource): string {
-  const literal = hson_tagged_literal(source);
+export function admit_hson_tagged_source(source: HsonTaggedTemplateSource,
+  escapeRanges?: readonly HostSourceRange[], literal = hson_tagged_literal(source)): string {
   const { raw } = literal;
   if (source.authoringKind === "event") {
-    parse_hson_event_tagged_source(source, raw);
+    parse_hson_event_tagged_source(source, raw, escapeRanges);
     return raw;
   }
   if (source.authoringKind === "schema") {
-    const { compilation } = compile_hson_schema_tagged_source(source, literal);
+    const { compilation } = compile_hson_schema_tagged_source(source, literal, escapeRanges);
     if (!compilation.ok) throw new TypeError(compilation.issues.map(issue => issue.message).join(" "));
     return raw;
   }
-  const strings = tagged_template_strings(raw, hson_tagged_escape_ranges(source).length !== 0);
+  const strings = tagged_template_strings(raw, (escapeRanges ?? hson_tagged_escape_ranges(source)).length !== 0);
   if (source.authoringKind === "query") {
     const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined, [strings, []]);
     parse_authored_query(template.source);
