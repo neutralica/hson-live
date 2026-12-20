@@ -1,0 +1,181 @@
+import { Hson, hsonLiveMap } from "../dist/index.js";
+import { internal_livemap_aggregate_authority as authority } from "../dist/api/livemap/livemap.internal.js";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { provision_local_app_browser_actions } from "../scripts/local-app-browser-actions.mjs";
+import { withChrome } from "../scripts/pilot/chrome.mjs";
+import { start_node_application_host } from "../dist/api/livehost/node/livehost.node-application-host.js";
+import { create, createRows, createSamples } from "./fixtures/lang04-a-application.mjs";
+
+const entry = fileURLToPath(new URL("./fixtures/lang04-a-application.mjs", import.meta.url));
+
+test("Fixed Part interfaces forward qualified pointer information in ordinary Local App", {timeout: 60000}, async () => {
+  const {application, locus} = create();
+  const options = {host: "127.0.0.1", port: 0, applications: [application]};
+  let host;
+  try {
+    await provision_local_app_browser_actions(options, entry, process.cwd());
+    host = await start_node_application_host(options);
+    await withChrome(async ({command, evaluate, until}) => {
+      await command("Page.navigate", {url: host.httpUrl + "/pointer"});
+      await until('globalThis.__p14?.phase === "ready"', "qualified Local App");
+      const read = () => evaluate(`[...document.querySelectorAll(".tracking-surface")].map(section => {
+        const circle = section.querySelector("circle");
+        const readout = section.querySelector("output");
+        return [section.querySelector("p").textContent, section.querySelector("span").textContent,
+          section.dataset.x, section.style.getPropertyValue("--x").trim(), section.style.getPropertyValue("--y").trim(),
+          circle.getAttribute("cx"), circle.getAttribute("cy"), readout.title, readout.textContent,
+          ...Array.from(section.querySelectorAll("b")).flatMap(child => [child.textContent, child.title])];
+      })`);
+      const expected = (x, y, own = 0) => [`${x}/${y}`, `${x}/${y}`, String(x), String(x), String(y), String(x), String(y),
+        `X: ${x}`, `${x}/${y}:${own}`, `${x}/${y}`, `Y: ${y}`, `${x}/${y}`, `Y: ${y}`];
+      const dispatch = (index, x, y) => evaluate(`document.querySelectorAll(".tracking-surface")[${index}]
+        .dispatchEvent(new PointerEvent("pointermove", {clientX:${x}, clientY:${y}}))`);
+      const revision = locus.rev;
+      await evaluate('globalThis.peers = [...document.querySelectorAll(".tracking-surface, circle, output, b")]');
+      assert.deepEqual(await read(), [expected(0, 0), expected(0, 0)]);
+      assert.equal(await evaluate("__p14.metrics.registeredEvents"), 4);
+      await dispatch(0, 31, 41);
+      await dispatch(1, 8, 9);
+      await evaluate('document.querySelector("output").dispatchEvent(new PointerEvent("pointerdown", {clientX: 72, bubbles: true}))');
+      assert.deepEqual(await read(), [expected(31, 41, 72), expected(8, 9)]);
+      assert.equal(await evaluate('peers.every((peer, index) => peer === document.querySelectorAll(".tracking-surface, circle, output, b")[index])'), true);
+      assert.equal(locus.rev, revision);
+    });
+  } finally {
+    await host?.dispose();
+    await locus.dispose();
+  }
+});
+
+for (const cell of ["single", "full"]) {
+  test(`Qualified ${cell} row movement transports only continuing registrations and presentation`, {timeout: 60000}, async () => {
+    const specimen = createRows(cell);
+    const {application, locus} = specimen;
+    const options = {host: "127.0.0.1", port: 0, applications: [application]};
+    let host;
+    try {
+      await provision_local_app_browser_actions(options, entry, process.cwd());
+      host = await start_node_application_host(options);
+      await withChrome(async ({command, evaluate, until}) => {
+        await command("Page.navigate", {url: host.httpUrl + "/rows"});
+        await until('globalThis.__p14?.phase === "ready"', "qualified row layout");
+        const read = () => evaluate(`[...document.querySelectorAll("article")].map(row => ${cell === "single" ? "row.textContent"
+          : `[row.querySelector("span").textContent, row.dataset.x, row.style.getPropertyValue("--x").trim(),
+            row.querySelector("circle").getAttribute("cx"), row.querySelector("b").textContent].join("|")`})`);
+        const shown = (id, x, y) => cell === "single" ? `${id}:${x}` : `${id}:${x}|${x}|${x}|${x}|${x}/${y}`;
+        const dispatch = (index, x, y) => evaluate(`document.querySelectorAll("article")[${index}]
+          .dispatchEvent(new PointerEvent("pointermove", {clientX:${x}, clientY:${y}}))`);
+        const revision = () => until(`__p14.realizedRev === ${locus.rev}`, "qualified row revision");
+        assert.equal(await evaluate("__p14.metrics.registeredEvents"), 3);
+        await evaluate('globalThis.rows = [...document.querySelectorAll("article")]; globalThis.held = rows.map(row => row.querySelector("b") ?? row.firstChild)');
+        await dispatch(0, 7, 9);
+        await dispatch(1, 14, 18);
+        assert.deepEqual(await read(), [shown("A", 7, 9), shown("B", 14, 18), shown("C", 0, 0)]);
+        await specimen.move(0, 2);
+        await revision();
+        assert.deepEqual(await read(), [shown("B", 14, 18), shown("C", 0, 0), shown("A", 7, 9)]);
+        assert.equal(await evaluate('[...document.querySelectorAll("article")].every((row, i) => row === rows[(i + 1) % 3] && (row.querySelector("b") ?? row.firstChild) === held[(i + 1) % 3])'), true);
+        assert.equal(await evaluate("__p14.metrics.registeredEvents"), 3);
+        await specimen.replace(2, "A");
+        await revision();
+        assert.deepEqual(await read(), [shown("B", 14, 18), shown("C", 0, 0), shown("A", 0, 0)]);
+        assert.equal(await evaluate('rows[1].isConnected && rows[2].isConnected && !rows[0].isConnected'), true);
+        await specimen.remove(2);
+        await revision();
+        assert.equal(await evaluate("__p14.metrics.registeredEvents"), 2);
+        await specimen.insert(1, "D");
+        await revision();
+        assert.deepEqual(await read(), [shown("B", 14, 18), shown("D", 0, 0), shown("C", 0, 0)]);
+        await dispatch(1, 21, 22);
+        assert.deepEqual(await read(), [shown("B", 14, 18), shown("D", 21, 22), shown("C", 0, 0)]);
+      });
+    } finally {
+      await host?.dispose();
+      await locus.dispose();
+    }
+  });
+}
+
+test("Event packet proof applies to every resolved arm and receiving family", () => {
+  const page = {document: "<main/>", events: {
+    sample: '<hson:event on="sample" :x:num=^{event.detail.x} :opt:num=^{event.detail.opt?} :body:data=^{event.detail.body}>',
+  }};
+  const part = source => ({parts: {view: {document: `<output hson:part ${source}/>`}}});
+  for (const path of ['bogus', 'x.child', '0', '"0"']) {
+    const read = `?{page/sample «${path}»}`;
+    const choice = `?{page/sample «x» OR ?{page/sample «${path}» OR 0}}`;
+    const issue = /no outgoing field|Invalid traversal/;
+    assert.throws(() => hsonLiveMap.create({page, got: {hson: `<n ${read}>`}}), issue);
+    for (const body of [`?{page/sample «${path}» OR 0}`, choice, `?{local:USE(${read}) OR 0}`]) {
+      assert.throws(() => hsonLiveMap.create({page, view: {queries: {q: `<hson:query ${body}>`}}}), issue);
+    }
+    for (const body of [`num:v=${choice} "^{v}"`, `num:v=?{local:USE(${read}) OR 0} "^{v}"`]) {
+      assert.throws(() => hsonLiveMap.create({page, ui: part(body), doc: {document: '<hson-part at=ui/view/>'}}), issue);
+    }
+  }
+  assert.throws(() => hsonLiveMap.create({page, view: {queries: {q: '<hson:query ?{page/missing «x» OR 0}>'}}}), /missing Query/);
+  assert.throws(() => hsonLiveMap.create({page, got: {hson: '<x ?{page/sample «x» OR 0}>'}}), /choice|alternative|fallback/i);
+  const definition = {
+    page, got: {hson: '<x ?{page/sample «x»}>'},
+    view: {queries: {
+      opt: '<hson:query ?{page/sample «opt» OR 19}>',
+      nested: '<hson:query ?{page/sample «body.member» OR 29}>',
+      open: '<hson:query ?{page/sample «body.deep.leaf» OR 39}>',
+      checked: '<hson:query num:n=?{page/sample «body.checked» OR 59} ^{n}>',
+    }},
+  };
+  const map = hsonLiveMap.create(definition);
+  const engine = authority(map);
+  const owner = engine.libraryBindings().find(entry => entry.name === "page").identity;
+  const capture = source => engine.resolveDocumentOccurrence(owner,"document-event/page/sample")(Hson.data.fromSource(source));
+  const get = name => map.queries.read(`view/${name}`).scalar();
+  assert.equal(map.data.got.at(["x"]).kind(), "missing");
+  assert.deepEqual(["opt","nested","open","checked"].map(get), [19,29,39,59]);
+  capture('<x -0 body <member false deep <leaf null> checked 4>>');
+  assert.equal(Object.is(map.data.got.snap(["x"]), -0), true);
+  assert.deepEqual(["opt","nested","open","checked"].map(get), [19,false,null,4]);
+  const rev = map.rev;
+  assert.throws(() => capture('<x 33 opt 2 body <member "" deep 6 checked 7>>'), /invalid maintained path/i);
+  assert.throws(() => capture('<x 33 opt 2 body <member "" checked false>>'), /requires num/);
+  assert.equal(map.rev, rev);
+  assert.equal(Object.is(map.data.got.snap(["x"]), -0), true);
+  assert.deepEqual(["opt","nested","open","checked"].map(get), [19,false,null,4]);
+  capture('<x 8 opt 2 body <member "" checked 8>>');
+  assert.deepEqual(["opt","nested","open","checked"].map(get), [2,"",39,8]);
+});
+
+test("Hosted projection observes selected-object absence and rejects invalid traversal atomically", {timeout: 60000}, async () => {
+  const {application, locus} = createSamples();
+  const options = {host: "127.0.0.1", port: 0, applications: [application]};
+  let host;
+  try {
+    await provision_local_app_browser_actions(options, entry, process.cwd());
+    host = await start_node_application_host(options);
+    await withChrome(async ({command, evaluate, until}) => {
+      await command("Page.navigate", {url: host.httpUrl + "/samples"});
+      await until('globalThis.__p14?.phase === "ready"', "qualified samples");
+      const state = () => evaluate(`[...document.querySelectorAll("article")].map(row =>
+        [row.getAttribute("data-x"), row.getAttribute("data-v"), row.querySelector("b").getAttribute("data-n"), row.querySelector("strong").textContent])`);
+      const fire = (index, body, n) => evaluate(`document.querySelectorAll("article")[${index}].dispatchEvent(
+        new CustomEvent("sample", {detail: {body: ${JSON.stringify(body)}, n: ${n}}}))`);
+      const rev = locus.rev;
+      assert.deepEqual(await state(), [["0","99","0","99/0"], ["0","99","0","99/0"]]);
+      await fire(1, {x: 5, deep: {leaf: 6}}, 7);
+      await fire(0, {deep: {leaf: 8}}, -2);
+      assert.deepEqual(await state(), [[null,"8","-2","8/-2"], ["5","6","7","6/7"]]);
+      const localRevision = await evaluate("__p14.metrics.localRevision");
+      // A successful native capture with an open field shape still requires strict traversal.
+      await fire(0, {x: 3, deep: 4}, 44);
+      assert.deepEqual(await state(), [[null,"8","-2","8/-2"], ["5","6","7","6/7"]]);
+      assert.equal(await evaluate("__p14.metrics.localRevision"), localRevision);
+      await fire(0, {x: 3}, 44);
+      assert.deepEqual(await state(), [["3","99","44","99/44"], ["5","6","7","6/7"]]);
+      assert.equal(locus.rev, rev);
+    });
+  } finally {
+    await host?.dispose();
+    await locus.dispose();
+  }
+});

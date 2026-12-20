@@ -1,3 +1,4 @@
+import { strict_maintained_path } from "../../../internal/event-packet-path.js";
 import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import { custom_property_at } from "../../../internal/css/inline-custom-property.js";
 import { emitBrowserQueryData, legacyBrowserQuerySignature, visitBrowserQuerySources } from "../../../internal/browser-query-plan.js";
@@ -20,7 +21,36 @@ function readQueryOperand(operand, resolve, literal, charge, dependencies, prove
   const get = child => readQueryOperand(child, resolve, literal, charge, dependencies, provenance);
   if (typeof operand === "string") return literal(operand);
   if (Array.isArray(operand)) return resolve(operand[0], operand[1], dependencies, provenance);
-  if ("at" in operand) return query_path_value(get(operand.at), operand.path, charge);
+  if ("absent" in operand) return;
+  if ("at" in operand) {
+    const base = get(operand.at);
+    if (operand.strict === undefined) return query_path_value(base, operand.path, charge);
+    const value = strict_maintained_path(base, operand.path, charge);
+    if (value === undefined && operand.strict === "required") throw new TypeError("Missing required maintained projection.");
+    return value;
+  }
+  if ("assertion" in operand) {
+    const value = get(operand.assertion);
+    if (value === undefined || !is_declarative_data_value(operand.qualifier, value)) {
+      throw new TypeError(`Required maintained operand does not satisfy ${operand.qualifier}.`);
+    }
+    return value;
+  }
+  if ("interpolate" in operand) {
+    let text = "", missing = false;
+    for (const fragment of operand.interpolate) {
+      let replacement = fragment;
+      if (typeof fragment !== "string") {
+        const value = get(fragment.operand);
+        if (value === undefined) { missing = true; continue; }
+        if (!is_projected_scalar(value)) throw new TypeError("Maintained interpolation requires scalar Data.");
+        replacement = part_scalar_text(value);
+      }
+      charge(replacement.length);
+      text += replacement;
+    }
+    return missing ? undefined : text;
+  }
   if ("or" in operand) {
     for (const branch of operand.or) {
       const chosen = new Set(), tokens = new Set();
@@ -35,7 +65,8 @@ function readQueryOperand(operand, resolve, literal, charge, dependencies, prove
   if ("requires" in operand) {
     for (const {operand: source, qualifier} of operand.requires) {
       const value = get(source);
-      if (value === undefined || !is_declarative_data_value(qualifier, value)) return;
+      if (value === undefined) return;
+      if (!is_declarative_data_value(qualifier, value)) throw new TypeError(`Hosted Query local requires ${qualifier} Data.`);
     }
     return get(operand.value);
   }
@@ -57,7 +88,7 @@ function readQueryOperand(operand, resolve, literal, charge, dependencies, prove
   const slots = [];
   for (const {path, operand: source} of operand.slots) {
     const value = get(source);
-    if (value === undefined) return;
+    if (value === undefined && !operand.omit) return;
     slots.push({path, operand: value});
   }
   return construct_data({shape: literal(operand.shape), slots}, value => value);
@@ -96,6 +127,7 @@ function renderQueryText(output, read, lexical, result, limit = HOSTED_MAX_DOCUM
     }
     const value = source === undefined ? accepted?.value : read(source);
     if (value === undefined) {
+      if (fragment.required) throw new TypeError("Maintained Event information requires a present fixed text slot.");
       if (attribute === undefined) return;
       absent = true;
       continue;
@@ -226,6 +258,54 @@ export function browserQueryResults(initialPlan, handlers, owner) {
     return accepted;
   }
 
+  function qualifyCapturedInputs(index, captured) {
+    if (!canExecute) return;
+    const containsCapture = operand => {
+      let used = false;
+      visitBrowserQuerySources(operand, ([kind, slot]) => {
+        if (kind === "event" && (plan.parts === undefined ? slot : plan.events[slot].id) === index) used = true;
+      });
+      return used;
+    };
+    const checkType = (value, type) => {
+      if (value !== undefined && !is_executable_data(type, value)) {
+        throw new TypeError("Captured Event value does not satisfy its executable input contract.");
+      }
+    };
+    const read = operand => reading(operand, answers, captured).value;
+    for (const [position, site] of sites.entries()) {
+      for (const [at, operand] of plan.sites[position].operands.entries()) {
+        if (containsCapture(operand)) checkType(read(operand), site.signature.parameters[at].type);
+      }
+    }
+    const partSites = plan.parts?.[0] ?? [];
+    for (const [ordinal, site] of partSites.entries()) {
+      const captures = plan.parts[1][ordinal][2];
+      function project(operand) {
+        switch (operand[0]) {
+          case "source": return {used: containsCapture(operand[1]), read: () => read(operand[1])};
+          case "literal": return {read: () => literal(operand[1])};
+          case "capture": return {read: () => captures[operand[1]] === null ? undefined : literal(captures[operand[1]])};
+          case "construct": {
+            const slots = operand[2].map(([path, item]) => ({path, operand: project(item)}));
+            const used = slots.some(({operand}) => operand.used);
+            if (!used) return {};
+            if (slots.some(({operand}) => operand.read === undefined)) {
+              for (const {operand} of slots) if (operand.used) operand.read?.();
+              return {};
+            }
+            return {used, read: () => construct_data({shape: literal(operand[1]), slots}, slot => slot.read())};
+          }
+          default: return {};
+        }
+      }
+      for (const [at, operand] of site.operands.entries()) {
+        const prepared = project(operand);
+        if (prepared.used) checkType(prepared.read(), site.signature.parameters[at].type);
+      }
+    }
+  }
+
   function install(next, check, installed) {
     owner.publish(next, check, () => {
       ({answers, packets} = next);
@@ -266,6 +346,7 @@ export function browserQueryResults(initialPlan, handlers, owner) {
       if (previous !== undefined && previous.token !== token) lostPackets.add(previous.provenance);
       const provenance = previous?.token === token ? previous.provenance : Object.freeze({});
       const captured = new Map(packets).set(index, {token, provenance, value});
+      qualifyCapturedInputs(index, captured);
       const accepted = available(new Map(answers), captured);
       install({answers: accepted, packets: captured}, check, () => graph?.refresh());
     },

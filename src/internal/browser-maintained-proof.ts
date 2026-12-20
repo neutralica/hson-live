@@ -1,3 +1,4 @@
+import type { PartOperand } from "../api/livemap/livemap.part-operand.js";
 import { sha256_sync } from "../core/sha256-sync.js";
 import { maintained_choice_address, type MaintainedChoice } from "./maintained-choice.js";
 
@@ -5,6 +6,7 @@ import type { DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
 
 export type MaintainedTextOperand = Readonly<{
   reference: MaintainedChoice;
+  binding?: PartOperand;
   qualifier?: "str" | "num" | "bool";
   requires?: readonly Readonly<{ reference: MaintainedChoice; qualifier: DeclarativeDataQualifier }>[];
 }>;

@@ -6,7 +6,7 @@ import { ordered_projected_value_at } from "../../core/ordered-projected-value-m
 import type { HsonNode } from "../../core/types.js";
 import { composed_interaction_value, descriptor_array, descriptor_id } from "../interactions/interactions.descriptor.js";
 import type { PartDefinitionAnalysis } from "../../internal/part-definition.js";
-import { is_part_data_qualifier, is_part_iterator_attribute, is_part_receiving_attribute, part_scoped_text_references, PART_OPTIONAL } from "../../internal/part-placeholder.js";
+import { is_part_data_qualifier, is_part_iterator_attribute, is_part_receiving_attribute, part_scoped_text_references, part_structural_reference, PART_OPTIONAL } from "../../internal/part-placeholder.js";
 import { part_literal_sigils } from "../../internal/part-scalar-source.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp, LivePath } from "../../types/livemap.types.js";
 import type { DocumentComposition, DocumentCompositionSource } from "./livemap.document.composition.js";
@@ -27,6 +27,7 @@ export type IteratorSite = Readonly<{
   prefix: number;
   suffix: number;
   capturesSourceMember: boolean;
+  fixedParts?: true;
 }>;
 export type IteratorExecution = Readonly<{ site: IteratorSite; keys: readonly Member[] }>;
 export type ObserveRegionIterator = (execution: IteratorExecution) => void;
@@ -39,12 +40,24 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
   if (!is_ordinary_element_node(owner) || owner.$_content.length !== 1) return;
   const cluster = owner.$_content[0];
   if (!is_Node(cluster) || cluster.$_tag !== ELEM_TAG) return;
-  const ordinaryBody = (node: HsonNode): boolean => node.$_tag.toLowerCase() !== "hson-part"
-    && (node.$_tag === ELEM_TAG || node.$_tag === STR_TAG || is_ordinary_element_node(node))
+  const connector = (node: HsonNode) => node.$_tag.toLowerCase() === "hson-part";
+  const fixedParts = new Set<HsonNode>();
+  const ordinaryBody = (node: HsonNode): boolean => {
+    if (connector(node)) {
+      if (part_structural_reference(node) !== undefined || node.$_content.length
+        || ["at", "lib"].some(name => part_scoped_text_references(String(node.$_attrs?.[name] ?? "")).length)) return false;
+      fixedParts.add(node);
+    }
+    return (node.$_tag === ELEM_TAG || node.$_tag === STR_TAG || is_ordinary_element_node(node))
     && !Object.hasOwn(node.$_attrs ?? {}, PART_OPTIONAL)
     && node.$_content.every(child => !is_Node(child) || ordinaryBody(child));
+  };
   if (!ordinaryBody(owner) || !cluster.$_content.every(is_ordinary_element_node)) return;
   const [site, iterator] = [...analysis.iterators][0]!;
+  function countConnectors(node: HsonNode): number {
+    return Number(connector(node)) + node.$_content.reduce<number>((count, child) => count + (is_Node(child) ? countConnectors(child) : 0), 0);
+  }
+  if (fixedParts.size && countConnectors(site) !== fixedParts.size) return;
   if (analysis.uses.some(use => use.context === "event"
     && (use.binding?.node !== site || use.reference.optional))) return;
   const prefix = cluster.$_content.indexOf(site);
@@ -72,7 +85,7 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
   const capturesSourceMember = analysis.uses.some(use => use.context === "event"
     && (use.binding?.name === iterator.value || iterator.key !== undefined && use.binding?.name === iterator.key));
   return { library: sourceOperand.library, path, kind: iterator.kind, site, prefix,
-    suffix: cluster.$_content.length - prefix - 1, capturesSourceMember };
+    suffix: cluster.$_content.length - prefix - 1, capturesSourceMember, ...(fixedParts.size ? {fixedParts: true as const} : {}) };
 }
 
 export type CompositionStep = Readonly<{ operation: LiveMapGraphOp; incoming?: DocumentComposition }>;
@@ -258,10 +271,12 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
   composition: DocumentComposition, role: "slot" | "item" | "mixed" = "item"): IteratorPlan | undefined {
   const { site, keys } = execution, { prefix, suffix } = site;
   const oldKeys = members(sourceBefore, site), newKeys = members(sourceAfter, site);
+  const nested = site.fixedParts && composition.fixedIteratorChildren === true;
   // Scalar/mixed collections and unsupported companion shapes are outside the guarantee.
+  if (site.fixedParts && (!nested || role !== "item")) return;
   if (oldKeys === undefined || newKeys === undefined || newKeys.length !== keys.length || newKeys.some((key, i) => key !== keys[i])
     || composition.omittedSelection || composition.regions.length !== 1 || composition.textRecipes.some(recipe => recipe.region === undefined)
-    || composition.selections.length !== 1) return;
+    || !nested && composition.selections.length !== 1) return;
   const old = body(actual, prefix + oldKeys.length + suffix), next = body(expected, prefix + keys.length + suffix);
   if (old === undefined || next === undefined) return;
 
@@ -273,9 +288,9 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
   const owner = oldScopes.get(JSON.stringify(ownerPath));
   const former = oldKeys.map((_, i) => oldScopes.get(JSON.stringify([...cx, prefix + i])));
   const finished = composition.scoped.occurrences;
-  if (owner?.rootQuid !== ownerQuid || owner.parent !== null || oldScopes.size !== former.length + 1
+  if (owner?.rootQuid !== ownerQuid || owner.parent !== null || !nested && oldScopes.size !== former.length + 1
     || former.some((row, i) => row?.parent !== owner.lifetime || overlay.quidAtPath(validate_document_path([...cx, prefix + i])) !== row.rootQuid)
-    || finished.length !== keys.length + 1 || !finished.some(scope => document_path_equal(scope.root, validate_document_path([0])) && scope.parent === null)) return;
+    || !nested && finished.length !== keys.length + 1 || !finished.some(scope => document_path_equal(scope.root, validate_document_path([0])) && scope.parent === null)) return;
   const rowScopes = new Map(finished.filter(scope => scope.parent !== null && document_path_equal(scope.parent, validate_document_path([0])))
     .map(scope => [JSON.stringify(scope.root), scope]));
   if (!keys.every((_, i) => rowScopes.has(JSON.stringify([0, 0, prefix + i])))) return;
@@ -291,6 +306,28 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
   const changesOccupants = role === "mixed"
     && (links.size !== keys.length || [...links].some(([to, from]) => to !== from));
   const survivors = new Set(links.values());
+  const descendants = new Map<string, NonNullable<(typeof former)[number]>>();
+  if (nested) {
+    const offset = cx.length;
+    for (const scope of finished) {
+      if (scope.root.length <= 3) continue;
+      const ordinal = scope.root[2]! - prefix;
+      const from = links.get(ordinal);
+      if (from === undefined) continue;
+      const predecessor = [...cx, prefix + from, ...scope.root.slice(3)];
+      const prior = oldScopes.get(JSON.stringify(predecessor));
+      const priorParent = scope.parent === null ? undefined
+        : oldScopes.get(JSON.stringify([...cx, prefix + from, ...scope.parent.slice(3)]));
+      if (prior === undefined || priorParent === undefined || prior.parent !== priorParent.lifetime
+        || predecessor.length <= offset + 1) return;
+      descendants.set(JSON.stringify([...cx, prefix + ordinal, ...scope.root.slice(3)]), prior);
+    }
+    const continuingDescendants = [...oldScopes.values()].filter(scope => {
+      const path = overlay.pathForQuid(scope.rootQuid)!;
+      return path.length > offset + 1 && survivors.has(path[offset]! - prefix);
+    });
+    if (continuingDescendants.length !== descendants.size) return;
+  }
   const steps: CompositionStep[] = [];
   if (old.length === 0 && next.length !== 0) {
     steps.push({ operation: { domain: "graph", op: "insert-content", target: target(ownerPath), index: 0, content: expected.$_content[0]! },
@@ -342,6 +379,25 @@ export function plan_complete_iterator(execution: IteratorExecution, sourceBefor
       if (row === undefined || (prior === undefined ? oldLifetimes.has(row.lifetime)
         : row.lifetime !== prior.lifetime || row.rootQuid !== prior.rootQuid)) {
         throw new Error("Complete iterator row scope disagrees with its Data lineage.");
+      }
+    }
+    if (nested) {
+      const existing = new Set([...oldScopes.values()].map(scope => scope.lifetime));
+      const expected = new Set([owner.lifetime, ...[...descendants.values()].map(scope => scope.lifetime),
+        ...[...survivors].map(index => former[index]!.lifetime)]);
+      const byPath = new Map(scopes.occurrences.map(scope => [JSON.stringify(overlay.pathForQuid(scope.rootQuid)), scope]));
+      for (const scope of finished) {
+        if (scope.root.length <= 3) continue;
+        const path = JSON.stringify([...ownerPath, ...scope.root.slice(1)]);
+        const installed = byPath.get(path);
+        const prior = descendants.get(path);
+        if (installed === undefined || (prior === undefined ? existing.has(installed.lifetime)
+          : installed.lifetime !== prior.lifetime || installed.rootQuid !== prior.rootQuid)) {
+          throw new Error("Complete iterator changed a fixed child occurrence.");
+        }
+      }
+      for (const lifetime of existing) if (!expected.has(lifetime) && byLifetime.has(lifetime)) {
+        throw new Error("Complete iterator retained a retired child scope.");
       }
     }
     for (const [i, row] of former.entries()) if (!survivors.has(i) && byLifetime.has(row!.lifetime)) {

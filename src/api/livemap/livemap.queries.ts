@@ -1,3 +1,5 @@
+import { event_packet_path_issue } from "../../internal/event-packet-path.js";
+import type { DocumentOccurrenceField } from "../../internal/document-occurrences.js";
 import { query_index, query_path_value, query_pick } from "../../internal/query-evaluation.js";
 import type { PredicateOperand } from "../../internal/authored-predicate.js";
 import { is_declarative_data_value } from "../../internal/declarative-data-qualifier.js";
@@ -33,7 +35,7 @@ type DeclaredQueryPlan = Readonly<{
 }>;
 
 export type QueryPlan = Readonly<
-  | { kind: "information"; id: string; proof: string }
+  | { kind: "information"; id: string; proof: string; fields?: readonly DocumentOccurrenceField[] }
   | { kind: "reference"; source: QueryReference }
   | { kind: "index"; array: QueryReference; index: QueryReference }
   | { kind: "executable"; application: ExecutableApplication; inputs: ReadonlyMap<ExecutableRead, QueryReference>;
@@ -64,7 +66,7 @@ export type WithdrawalDependencies = Readonly<{
 
 export type QueryRestoreEvidence = ReadonlyMap<string, HsonDataValue>;
 export type AuthoredQueryMember = Readonly<{ name: string; declaration: AuthoredQuery }>
-  | Readonly<{ name: string; information: Readonly<{id: string; proof: string; owned?: true}> }>;
+  | Readonly<{ name: string; information: Readonly<{id: string; proof: string; fields?: readonly DocumentOccurrenceField[]; owned?: true}> }>;
 
 export function capture_query_collection(collection: string, input: unknown, remaining: number): readonly Extract<AuthoredQueryMember, {declaration: AuthoredQuery}>[] {
   if (!is_maintained_definition_name(collection) || input === null || typeof input !== "object" || Array.isArray(input)) {
@@ -94,7 +96,7 @@ export function establish_authored_queries(members: readonly AuthoredQueryMember
   resolveData: (name: string) => LiveMapLibraryIdentity | undefined): readonly QueryChange[] {
   if (members.length > QUERY_MAX_MEMBERS) throw new Error("Query admission count exceeds the limit.");
   return members.map(member => {
-    if ("information" in member) return { kind: "establish", name: member.name, plan: { kind: "information", id: member.information.id, proof: member.information.proof } };
+    if ("information" in member) return { kind: "establish", name: member.name, plan: { kind: "information", id: member.information.id, proof: member.information.proof, fields: member.information.fields } };
     const {name, declaration} = member;
     if (declaration.result.kind === "executable") {
       const { application } = declaration.result;
@@ -293,6 +295,7 @@ export function prepare_query_evaluation(
   const names = [...pending.keys()];
   for (const name of names) {
     for (const reference of query_sources(pending.get(name)!.plan)) {
+      qualify_event_query_path(pending, reference);
       if (reference.kind === "query" && !pending.has(reference.name)
         && !pending.get(name)!.retiredSources?.has(reference.name)
         && (touched.has(name) || withdrawal?.retiringQueries?.has(reference.name) !== true)) {
@@ -488,25 +491,38 @@ export function indexed_query_source(results: QueryResults, name: string,
   return upstream === undefined ? undefined : { ...upstream, path: [...upstream.path, ...reference.path] };
 }
 
+function qualify_event_query_path(results: QueryResults, reference: QueryReference): void {
+  if (reference.kind !== "query") return;
+  const plan = results.get(reference.name)?.plan;
+  if (plan?.kind !== "information" || plan.fields === undefined) return;
+  const issue = event_packet_path_issue(reference.name, plan.fields, reference.path);
+  if (issue !== undefined) throw new TypeError(issue);
+}
+
 /** Private read scope over one complete canonical candidate. */
 export function maintained_value_reader(results: QueryResults, data: (name: string) => HsonNode | undefined,
   withheld?: (reference: AuthoredReference) => boolean) {
   let remaining = MAX_QUERY_MATERIAL;
+  const qualify = (reference: AuthoredReference) => {
+    const name = reference.member === undefined ? reference.library : `${reference.library}/${reference.member}`;
+    if (reference.member === undefined ? data(name) === undefined : !results.has(name)) {
+      if (withheld?.(reference)) return;
+      throw new Error(`Unknown maintained reference root ${JSON.stringify(name)}.`);
+    }
+    if (reference.member !== undefined) qualify_event_query_path(results, {kind: "query", name, path: reference.path});
+  };
   const read = (reference: AuthoredReference): OrderedProjectedValue | undefined => {
+    qualify(reference);
     const query = reference.member === undefined ? undefined : results.get(`${reference.library}/${reference.member}`);
     if (query !== undefined && query.root === undefined) return undefined;
     const root = reference.member === undefined ? data(reference.library) : query?.root;
-    if (root === undefined) {
-      if (withheld?.(reference)) return undefined;
-      throw new Error(`Unknown maintained reference root ${JSON.stringify(reference.member === undefined
-        ? reference.library : `${reference.library}/${reference.member}`)}.`);
-    }
+    if (root === undefined) return undefined;
     return project_bounded_data_path(root, reference.path, work => {
       remaining -= work;
       if (remaining < 0) throw new Error("Maintained Part input material limit exceeded.");
     });
   };
-  return Object.assign(read, { hasLibrary: (name: string) => data(name) !== undefined });
+  return Object.assign(read, { qualify, hasLibrary: (name: string) => data(name) !== undefined });
 }
 
 /** Detached construction uses the same Query evaluator before any Library can be observed. */

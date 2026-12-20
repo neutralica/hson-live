@@ -31,8 +31,7 @@ test("Part Event reads qualify fields and reject Library collisions or unsupport
   ]) {
     assert.throws(() => hsonLiveMap.create(definitions(body, 99)), /both a Part Event and a Library/);
   }
-  assert.throws(() => hsonLiveMap.create(definitions('<hson-part at=ui/child :x:num=?{move «x» OR 0}/>')),
-    /explicitly forwarded executable result/);
+  assert.doesNotThrow(() => hsonLiveMap.create(definitions('<hson-part at=ui/child :x:num=?{move «x» OR 0}/>')));
 });
 
 test("Ordinary Local App maintains independent Part computations", { timeout: 60_000 }, async () => {

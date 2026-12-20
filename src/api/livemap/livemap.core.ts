@@ -1,3 +1,4 @@
+import { strict_maintained_path } from "../../internal/event-packet-path.js";
 import { eventFingerprint, fromEventCarrier } from "./closed/events-core.js";
 import { authored_event_attachment, owns_authored_event_occurrence } from "../../internal/authored-event-occurrence.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
@@ -1182,7 +1183,7 @@ function make_livemap_registry_engine(
       const descriptor = fromEventCarrier(entry);
       if (descriptor.subject.path === undefined || eventFingerprint(descriptor) !== packet.fingerprint
         || !document_path_equal(target, validate_document_path(descriptor.subject.path))) return;
-      return ordered_projected_value_at(packet.value, path);
+      return strict_maintained_path(packet.value, path);
     };
   }
 
@@ -5701,10 +5702,8 @@ function make_livemap_registry_engine(
                 presentation: render.presentation, attributeScalar: render.attributeScalar, optionalAttribute: render.optionalAttribute, authoredStyle: render.authoredStyle,
                 eventSources: render.eventSites === undefined ? undefined : new Map(render.eventSites.flatMap(site => {
                   const evidence = occurrences?.get(site);
-                  return evidence === undefined ? [] : [[site.attachment, evidence] as const];
+                  return evidence === undefined ? [] : [[site, evidence] as const];
                 })),
-                ...(render.eventSites === undefined ? {} : { missingEventSources: new Set(render.eventSites
-                  .filter(site => !occurrences?.has(site)).map(site => site.attachment)) }),
                 ...(executionOwners === undefined ? {} : {
                   partResult: render.partResult, resultLiterals: render.resultLiterals,
                   executionEvents: occurrences,
@@ -5716,7 +5715,8 @@ function make_livemap_registry_engine(
                 ...(render.direct === undefined && render.fragments === undefined && render.presentation === undefined ? {
                   inspectReferences(visit: (reference: AuthoredReference) => void) {
                     const read = candidate_maintained_reader!(queries);
-                    render(reference => { visit(reference); return read(reference); });
+                    render(Object.assign((reference: AuthoredReference) => { visit(reference); return read(reference); },
+                      {qualify: read.qualify}));
                   },
                 } : {}),
               });
@@ -5816,7 +5816,7 @@ function make_livemap_registry_engine(
           prepared.path, region.owner, overlay, library.documentScopes, prepared.composition);
         if (plan === undefined || plan.steps.length) return undefined;
         const rowDepth = prepared.path.length + 2;
-        if (text.some(recipe => recipe.path.length <= rowDepth || recipe.eventSources?.some(({receiver}) => {
+        if (text.some(recipe => recipe.path.length < rowDepth || recipe.eventSources?.some(({receiver}) => {
           const subject = overlay.pathForQuid(receiver);
           return subject === undefined || subject.length < rowDepth
             || recipe.path.slice(0, rowDepth).some((part, index) => part !== subject[index]);
@@ -5829,7 +5829,7 @@ function make_livemap_registry_engine(
             issued: mapIdentityEpoch.issued(), scopes: library.documentScopes, stylesheet: stylesheet(identity), assertCurrent: capture_fence()}) });
         const review = Object.freeze({owner: region.owner, source});
         iteratorInformation.set(identity, review);
-        return {row: rowDepth - 1, owner: region.owner, current: () => iteratorInformation.get(identity) === review
+        return {row: rowDepth - 1, owner: region.owner, nested: execution.site.fixedParts, current: () => iteratorInformation.get(identity) === review
           && query_data_identity(execution.site.library) === source};
       },
       iteratorEventSources: () => reviewedEventSources,

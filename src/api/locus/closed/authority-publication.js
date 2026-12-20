@@ -17,7 +17,7 @@ import { remap_portable_document_css_identities } from "../../../internal/css/cs
 import { project_authority_interaction_state_internal } from "../../interactions/interactions.projection.js";
 import { interaction_descriptors_from_root } from "../../../internal/interaction-partitions.js";
 import { matchBrowserInformation, matchBrowserLocal, matchHostedOutcomes, qualifyBrowserLocalRoles, selectHostedOccurrences, relocateEventPlacements, samePlacementPath } from "../../livemap/closed/browser-local-binding.js";
-import { admitEventCut, fromEventCarrier, isBrowserInformationEvent, relocateEvents } from "../../livemap/closed/events-core.js";
+import { eventFingerprint, admitEventCut, fromEventCarrier, isBrowserInformationEvent, relocateEvents } from "../../livemap/closed/events-core.js";
 import { encode_exact_hson_value } from "../../livemap/livemap.document.view-state-codec.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
 import { CompactDocumentLimit, packOperation, packTerm } from "../../livemap/closed/document-term.js";
@@ -120,7 +120,7 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
     registryDigest,projectionDigest:effective.digest,disclose:disclosure,
     ...(standingExecution === undefined ? {} : { standingExecution }),
     ...(effective.eventInformation === false ? {eventInformation: false} : {}),
-    ...(effective.eventContinuity && placements !== undefined ? {eventContinuity: true} : {}),
+    ...(effective.eventContinuity && (placements !== undefined || browserLocal?.query?.continuity && queryLayout !== undefined) ? {eventContinuity: true} : {}),
     ...(documentRoles === undefined ? {} : { documentRoles }),
     ...(partExecution === undefined ? {} : {partExecution}),
     ...(!cut || queryLayout === undefined ? {} : {queryLayout}),
@@ -156,6 +156,23 @@ function documentPathSteps(steps) {
   return steps.map(step => {
     const effect = document_path_effect_for_graph_operation(step.operation);
     return {operation:step.operation,root:step.after,mapPath:path=>map_document_operation_path(path,effect,step.operation.lineage)};
+  });
+}
+
+function permitsLayoutMovement(rows, before, after, steps) {
+  const successor = new Map(after.map(spec => [spec.id, spec]));
+  return rows.every(row => {
+    const sources = before.filter(spec => isBrowserInformationEvent(spec) && spec.subject.path !== undefined
+      && row.every((part, index) => part === spec.subject.path[index]));
+    return sources.length > 0 && sources.every(spec => {
+      let path = spec.subject.path;
+      for (const step of steps) {
+        path = step.mapPath(path);
+        if (path === undefined) return false;
+      }
+      const next = successor.get(spec.id);
+      return next !== undefined && eventFingerprint({...spec, subject: {...spec.subject, path}}) === eventFingerprint(next);
+    });
   });
 }
 
@@ -252,8 +269,11 @@ export function publishClosedTransition({aggregate,effective,ordinary,browserLoc
   const view=iteratorPublication.get(commit)?.get(grant.document);
   const structural=graphSteps?.get(identity)??[];
   const structuralPaths=documentPathSteps(structural);
+  const layoutContinuity = view?.eventRows !== undefined && browserLocal?.query?.continuity === true
+    && prior.grant.eventContinuity === true && queryLayout !== undefined && grant.eventInformation !== false
+    && permitsLayoutMovement(view.eventRows, beforeEvents, authored, structuralPaths);
   const stock=view!==undefined && (view.eventRows === undefined ? !effective.includesLibrary(view.source)
-    : !permitsItemMovement(view,prior,placements,structuralPaths)) ? view : undefined;
+    : !layoutContinuity && !permitsItemMovement(view,prior,placements,structuralPaths)) ? view : undefined;
   const steps=stock===undefined?structural:stock.alternative===undefined?[]:[stock.alternative];
   const oldRoot=steps[0]?.before??doc.root;
   const pathSteps=stock===undefined?structuralPaths:documentPathSteps(steps);

@@ -721,7 +721,7 @@ export function admit_public_livemap_definitions(inputs: unknown, hosted = false
     if (queries.some(member => member.name === source.address)) {
       throw new Error(`Ambiguous maintained source ${source.address} is both an informational Event and a Query.`);
     }
-    queries.push({ name: source.address, information: { id: source.id, proof: sha256_sync(eventFingerprint(fromEventCarrier(descriptor))),
+    queries.push({ name: source.address, information: { id: source.id, fields: source.fields, proof: sha256_sync(eventFingerprint(fromEventCarrier(descriptor))),
       ...(hosted ? {} : { owned: true as const }) } });
   }
   // The caller map is already captured. Qualify Document targets only after

@@ -41,7 +41,7 @@ function admitGrant(value) {
     && (!query || (standing || value.disclose) && isBrowserQueryInputs(value.queryInputs))
     && (!layout || query && !placements && isBrowserQueryLayout(value.queryLayout))
     && (!placements || value.disclose && isEventPlacements(value.eventPlacements))
-    && (!continuity || placements && value.eventContinuity === true)
+    && (!continuity || (placements || layout && value.disclose) && value.eventContinuity === true)
     && (!information || value.eventInformation === false)
     && (value.allowed === undefined || Array.isArray(value.allowed) && value.allowed.every(isClosedGrantText)
       && new Set(value.allowed).size === value.allowed.length), "Invalid selected grant");

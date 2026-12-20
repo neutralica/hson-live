@@ -1,3 +1,4 @@
+import { event_packet_path_issue, strict_maintained_path } from "../../internal/event-packet-path.js";
 import { construct_data } from "../../internal/data-construction.js";
 import { is_native_event_scalar } from "../../internal/native-event-profiles.js";
 import { is_ordered_projected_object, optional_ordered_projected_value_equal, ordered_projected_value_equal,
@@ -82,14 +83,8 @@ export function bind_data_occurrences(definitions: readonly OccurrenceDefinition
     }
     const receiver = resolve(definition.name);
     if (receiver === undefined || definition.dataMembers === undefined) throw new Error("Invalid occurrence Data receiver.");
-    const first = reference.path[0];
-    if (first !== undefined) {
-      const field = bound.source.fields.find(arg => arg.name === first);
-      if (field === undefined) throw new Error(`Informational Event ${address} has no captured field ${JSON.stringify(first)}.`);
-      if (reference.path.length > 1 && !occurrence_path_contract(field, reference.path.slice(1))) {
-        throw new Error(`Informational Event ${address} cannot supply that captured path.`);
-      }
-    }
+    const issue = event_packet_path_issue(address, bound.source.fields, reference.path);
+    if (issue !== undefined) throw new Error(issue);
     if (++count > 256) throw new Error("Maintained occurrence Data field count exceeds the LiveMap limit.");
     let fields = additions.get(id);
     if (fields === undefined) additions.set(id, fields = []);
@@ -197,13 +192,13 @@ export function occurrence_writes(bound: BoundDataOccurrence, packet: OrderedPro
   dataDestinations: MaintainedDataDestinations["destinations"] | undefined,
   rootFor: (receiver: LiveMapLibraryIdentity) => HsonNode | undefined):
   ReadonlyMap<LiveMapLibraryIdentity, readonly LiveMapCoreWriteOp[]> {
-  if (bound.source.fields.some(field => field.operand.kind === "projection") && !matches_occurrence_packet(bound.source.fields, packet)) {
-    throw new Error(`Informational Event ${bound.source.address} received an incompatible projected occurrence.`);
+  if (!matches_occurrence_packet(bound.source.fields, packet)) {
+    throw new Error(`Informational Event ${bound.source.address} received an incompatible occurrence packet.`);
   }
   const ordered = new Map<LiveMapLibraryIdentity, string[]>();
   const writes = new Map<LiveMapLibraryIdentity, LiveMapCoreWriteOp[]>();
   for (const field of bound.fields) {
-    const value = occurrence_path(packet, field.path);
+    const value = strict_maintained_path(packet, field.path);
     if (value === undefined) throw new Error(`Informational Event ${bound.source.address} did not supply ${field.name}[${JSON.stringify(field.key)}].`);
     let keys = ordered.get(field.receiver);
     if (keys === undefined) {

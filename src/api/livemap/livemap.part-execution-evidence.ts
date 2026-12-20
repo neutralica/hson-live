@@ -1,3 +1,4 @@
+import { part_operand_evidence } from "./livemap.part-operand.js";
 import type { PartExecutionSite, PartExecutionDeclaration } from "./livemap.document.composition.js";
 import { sha256_sync } from "../../core/sha256-sync.js";
 import { emit_ordered_json } from "../../core/exact-data-codec.js";
@@ -19,6 +20,7 @@ export function part_execution_evidence(sites: readonly PartExecutionSite[], occ
         }
         case "maintained": return ["maintained", maintained_choice_address(selected.choice), ...(selected.events === undefined ? []
           : [[...selected.events].map(([reference, site]) => [reference.start, site.authoredPart, site.attachment])])];
+        case "bound": return ["bound", part_operand_evidence(selected.operand)];
         case "result": return ["result", occurrenceOwned
           ? [selected.result.declaration.part, selected.result.declaration.local]
           : order.get(selected.result.declaration), selected.result.path];

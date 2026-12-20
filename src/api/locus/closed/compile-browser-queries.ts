@@ -1,3 +1,4 @@
+import { visit_part_operand_sources, type PartEventSite, type PartOperand } from "../../livemap/livemap.part-operand.js";
 import { compileBrowserPartExecution } from "./compile-browser-part-execution.js";
 import { part_execution_evidence } from "../../livemap/livemap.part-execution-evidence.js";
 import type { PartExecutionDeclaration, PartExecutionSite } from "../../livemap/livemap.document.composition.js";
@@ -97,15 +98,17 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
   function read(reference: QueryReference): BrowserQueryOperand {
     if (!local(reference) || reference.kind === "data") return ["input", input(reference)];
     const {name, path} = reference;
+    const plan = queries.get(name)!.plan;
+    const select = (value: BrowserQueryOperand): BrowserQueryOperand => plan.kind === "information" && path.length
+      ? {at: value, path, strict: "optional"} : at(value, path);
     const prior = linked.get(name);
-    if (prior !== undefined) return at(prior, path);
+    if (prior !== undefined) return select(prior);
     if (active.has(name)) throw new Error(`Hosted Query dependency cycle involving ${name}.`);
     active.add(name);
-    const plan = queries.get(name)!.plan;
     let value: BrowserQueryOperand;
     if (plan.kind === "information") {
       if (!plan.id.startsWith(`document-event/${document}/`)) throw new Error("Hosted informational Events must belong to the offered Document.");
-      value = discloseEvents ? ["event", events.push({id: plan.id, proof: plan.proof}) - 1] : {at: "null", path: [0]};
+      value = discloseEvents ? eventOperand(plan) : {absent: true};
     } else if (plan.kind === "executable") value = ["answer", link(name, plan)];
     else if (plan.kind === "reference") value = read(plan.source);
     else if (plan.kind === "index") value = {array: read(plan.array), index: read(plan.index)};
@@ -137,7 +140,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     }
     active.delete(name);
     linked.set(name, value);
-    return at(value, path);
+    return select(value);
   }
   function link(name: string, plan: Extract<QueryPlan, {kind: "executable"}>): number {
     const prior = indexes.get(name);
@@ -165,6 +168,43 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     const resolve = (source: AuthoredReference) => localEvent(source) ?? read(bind(source));
     return choice(resolve(reference), reference.alternatives, alternate => "value" in alternate
       ? emit_ordered_json(alternate.value) : resolve(alternate));
+  }
+  function boundOperand(operand: PartOperand, event: (site: PartEventSite) => {id: string; proof: string} | undefined): BrowserQueryOperand {
+    const lower = (child: PartOperand) => boundOperand(child, event);
+    switch (operand.kind) {
+      case "literal": return emit_ordered_json(operand.value);
+      case "choice": return resolveChoice(operand.choice, source => {
+        const site = operand.events?.get(source);
+        if (site === undefined) return;
+        const registered = discloseEvents ? event(site) : undefined;
+        if (registered === undefined) return {absent: true};
+        const base = eventOperand(registered);
+        return source.path.length ? {at: base, path: source.path, strict: "optional"} : base;
+      });
+      case "project": return {at: lower(operand.operand), path: operand.reference.path,
+        strict: operand.optional ? "optional" : "required"};
+      case "qualify": {
+        const value = lower(operand.operand);
+        return typeof value === "object" && "assertion" in value && value.qualifier === operand.qualifier ? value
+          : {assertion: value, qualifier: operand.qualifier};
+      }
+      case "interpolate": {
+        let start = 0;
+        const interpolate = operand.slots.flatMap(slot => {
+          const parts = [operand.text.slice(start, slot.start), {operand: lower(slot.operand)}];
+          start = slot.end;
+          return parts;
+        });
+        return {interpolate: [...interpolate, operand.text.slice(start)]};
+      }
+      case "construct": return {shape: emit_ordered_json(operand.construction.shape), omit: true,
+        slots: operand.construction.slots.map(({path, operand}) => ({path, operand: lower(operand)}))};
+    }
+  }
+  function boundUsesLocal(operand: PartOperand): boolean {
+    let dynamic = false;
+    visit_part_operand_sources(operand, (source, site) => { dynamic ||= site !== undefined || local(bind(source)); });
+    return dynamic;
   }
   let parts: BrowserQueryPlan["parts"];
   const declarationSlots = new Map<PartExecutionDeclaration, number>();
@@ -199,9 +239,10 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
       const site = local?.get(source);
       if (site === undefined) return;
       const evidence = eventEvidence.get(site);
-      if (evidence === undefined || !discloseEvents) return {at: "null", path: [0]};
-      return at(eventOperand(evidence), source.path);
-    }));
+      if (evidence === undefined || !discloseEvents) return {absent: true};
+      const base = eventOperand(evidence);
+      return source.path.length ? {at: base, path: source.path, strict: "optional"} : base;
+    }), false, operand => boundOperand(operand, site => eventEvidence.get(site)));
     const openings = part_execution_evidence(inventory.map(site => ({...site, text: []})), true).map(({proof, captured}, index): BrowserPartOpening => {
       const {owner, site} = concrete[index]!;
       return [site.owner, site.text.map(leaf => leaf.path), captured, sha256_sync(JSON.stringify([owner, proof, captured]))];
@@ -211,24 +252,23 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
   const outputs = (coordinates ?? []).flatMap((recipe): BrowserQueryPlan["outputs"] => {
     const {path, attribute, optionalLeaf, attributeScalar, optionalAttribute, authoredStyle, direct} = recipe;
     if (partsOptions === undefined && attribute !== undefined) return [];
-    const localEvent = (source: AuthoredReference): BrowserQueryOperand | undefined => {
-      const occurrence = source.member === undefined ? recipe.eventSources?.get(source.library) : undefined;
-      if (occurrence === undefined) return source.member === undefined && recipe.missingEventSources?.has(source.library)
-        ? {at: "null", path: [0]} : undefined;
-      if (!discloseEvents) return {at: "null", path: [0]};
-      return at(eventOperand(occurrence), source.path);
-    };
-    const fragments = (partsOptions === undefined ? undefined : recipe.presentation)
-      ?? recipe.fragments ?? (direct === undefined ? undefined : [direct]);
+    const external = () => undefined;
+    const legacy = recipe.fragments ?? (direct === undefined ? undefined : [direct]);
+    const fragments = partsOptions === undefined ? legacy : recipe.presentation ?? legacy;
     if (fragments === undefined) {
+      if (recipe.eventSources?.size || recipe.presentation?.some(fragment =>
+        typeof fragment !== "string" && "bound" in fragment && boundUsesLocal(fragment.bound))) {
+        throw new TypeError("Hosted scalar presentation requires a fixed operand receiver.");
+      }
       recipe.inspectReferences?.(reference => {
-        if (usesLocal(reference, localEvent)) throw new TypeError("Hosted scalar presentation requires individually qualified references.");
+        if (usesLocal(reference, external)) throw new TypeError("Hosted scalar presentation requires individually qualified references.");
       });
       return [];
     }
     if (!fragments.some(fragment => typeof fragment !== "string" && ("result" in fragment
       ? declarationSlots.has(fragment.result.declaration)
-      : usesLocal(fragment.reference, localEvent) || fragment.requires?.some(({reference}) => usesLocal(reference, localEvent))))) return [];
+      : "bound" in fragment ? boundUsesLocal(fragment.bound) : fragment.binding !== undefined ? boundUsesLocal(fragment.binding)
+        : usesLocal(fragment.reference, external) || fragment.requires?.some(({reference}) => usesLocal(reference, external))))) return [];
     if (optionalLeaf) throw new TypeError("Hosted Query text requires an existing fixed text slot.");
     const lowered = fragments.map((fragment): BrowserQueryPlan["outputs"][number]["fragments"][number] => {
       if (typeof fragment === "string") return fragment;
@@ -241,12 +281,20 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
           fallback: fallback === undefined ? null : typeof fallback === "object" && fallback !== null ? fallback : emit_ordered_json(fallback),
         };
       }
-      const {reference, qualifier} = fragment;
-      const value = resolveChoice(reference, localEvent);
-      const requires = fragment.requires?.map(({reference, qualifier}) => ({operand: resolveChoice(reference, localEvent), qualifier}));
+      const fixed = (operand: PartOperand) => {
+        let requiresPresence = false;
+        if (attribute === undefined) visit_part_operand_sources(operand, (_, site) => { requiresPresence ||= site !== undefined; });
+        return {source: boundOperand(operand, site => recipe.eventSources?.get(site)),
+          ...(requiresPresence ? {required: true as const} : {})};
+      };
+      if ("bound" in fragment) return fixed(fragment.bound);
+      const {reference, qualifier, binding} = fragment;
+      if (binding !== undefined) return fixed(binding);
+      const value = resolveChoice(reference, external);
+      const requires = fragment.requires?.map(({reference, qualifier}) => ({operand: resolveChoice(reference, external), qualifier}));
       return {source: requires?.length ? {value, requires} : value, ...(qualifier === undefined ? {} : {qualifier})};
     });
-    const proof = recipe.presentation !== undefined || attribute !== undefined
+    const proof = partsOptions !== undefined && recipe.presentation !== undefined || attribute !== undefined
       ? sha256_sync(JSON.stringify([attribute, attributeScalar, optionalAttribute, lowered, ...(authoredStyle ? [true] : [])]))
       : maintainedTextFragmentsProof(recipe.fragments ?? [direct!]);
     return [{path, fragments: lowered, proof, ...(attribute === undefined ? {} : {attribute}),
@@ -334,13 +382,22 @@ function iteratorOutput(plan: BrowserQueryPlan, output: Output, coordinates: rea
 /** Link authored row recipes once. Concrete registrations and paths belong to the selected cut. */
 export function reviewIteratorQuery(aggregate: InternalLiveMapAggregateAuthority, document: string, plan: BrowserQueryPlan,
   browserEvents: readonly Readonly<{id: string}>[]): BrowserQueryPlan {
-  if (plan.parts !== undefined || plan.sites.length || plan.inputs.length || plan.events.length !== plan.outputs.length
-    || plan.outputs.some((output, index) => outputEvent(output) !== index)
-    || browserEvents.some(event => !plan.events.some(source => source.id === event.id))) return plan;
+  if (!plan.events.length) return plan;
+  const legacy = plan.parts === undefined && !plan.sites.length && !plan.inputs.length && plan.events.length === plan.outputs.length
+    && plan.outputs.every((output, index) => outputEvent(output) === index)
+    && browserEvents.every(event => plan.events.some(source => source.id === event.id));
+  // A concrete layout carries each terminal and source independently. Authority
+  // review still qualifies the complete iterator before any row can continue.
+  if (!legacy && (plan.parts === undefined || browserEvents.length)) return plan;
   const coordinates = aggregate.maintainedCoordinates(document)?.textProofs;
-  if (coordinates === undefined || !plan.events.length) return plan;
+  if (coordinates === undefined) return plan;
   const review = aggregate.reviewIteratorInformation(document);
   if (review === undefined) return plan;
+  if (review.nested || !legacy) {
+    const linked: BrowserQueryPlan = {...plan, parts: plan.parts ?? [[], []], continuity: true};
+    qualifyBrowserQueryPlan(linked);
+    return linked;
+  }
   const templates = new Map<string, number>();
   const events: BrowserQueryPlan["events"][number][] = [], outputs: Output[] = [];
   for (const output of plan.outputs) {

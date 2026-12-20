@@ -1,3 +1,4 @@
+import { part_operand_evidence } from "./livemap.part-operand.js";
 import { query_pick_index_operand } from "../../internal/authored-queries.js";
 import { is_css_custom_property } from "../../core/css-custom-property.js";
 import { assert_unclaimed_custom_property, custom_property_at, custom_property_operation, inline_custom_property, with_inline_custom_property } from "../../internal/css/inline-custom-property.js";
@@ -582,7 +583,7 @@ function presentation_sources(render: DocumentTextRecipe["render"],
       const { declaration, path, qualifier } = fragment.result;
       return ["result", declarations.indexOf(declaration), path, qualifier, fragment.optional];
     }
-    return ["operand", maintainedTextProof(fragment)];
+    return "bound" in fragment ? ["bound", part_operand_evidence(fragment.bound)] : ["operand", maintainedTextProof(fragment)];
   })]);
 }
 

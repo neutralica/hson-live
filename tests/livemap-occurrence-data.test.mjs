@@ -103,7 +103,7 @@ test("informational projections qualify exact structure across restoration", () 
     move: '<hson:event on:pointer:move window :position:obj={<x ^{pointer.clientX} y ^{pointer.clientY} units "css-px">}>',
   } };
   const pos = { hson: '<x ?{page/move «position.x»} point ?{page/move «position»}>' };
-  assert.throws(() => hsonLiveMap.create({ page, pos: { hson: '<z ?{page/move «position.z»}>' } }), /cannot supply|unknown|unsupported/i);
+  assert.throws(() => hsonLiveMap.create({ page, pos: { hson: '<z ?{page/move «position.z»}>' } }), /has no outgoing member/i);
   const map = hsonLiveMap.create({ pos, page });
   transfer(map)(Hson.data.fromSource('<position <x 3 y 4 units "css-px">>'));
   assert.deepEqual(map.data.pos.snap(), { x: 3, point: { x: 3, y: 4, units: "css-px" } });

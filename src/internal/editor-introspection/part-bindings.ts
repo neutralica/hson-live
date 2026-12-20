@@ -33,7 +33,7 @@ export function parse_part_binding_source(source: string, slots: readonly HsonTe
       for (const site of event_argument_references(argument)) eventReferences.set(site.reference, {start: position.start, site});
     }
   }
-  return { root, provenance: builder.finalize(root, source.length), events: authored?.parsed, eventReferences };
+  return { root, provenance: builder.finalize(root, source.length), events: authored?.parsed, eventReferences, eventRanges: authored?.eventRanges };
 }
 
 /** Internal source projection. Object identity is the analyzer's lexical identity,
@@ -69,7 +69,7 @@ export type PartBindingSources = Readonly<{
 
 /** Correspondence only: decoded values and reference grammar come from Hson.
  * Unsupported normalization withholds exact ranges instead of substring guessing. */
-function value_boundaries(source: string, range: HsonSourceRange, decoded: string): readonly number[] | undefined {
+export function part_value_boundaries(source: string, range: HsonSourceRange, decoded: string): readonly number[] | undefined {
   const raw = source.slice(range.start, range.end);
   if (raw === decoded) return Array.from({ length: decoded.length + 1 }, (_, index) => range.start + index);
   if (!raw.startsWith('"') || !raw.endsWith('"')) return undefined;
@@ -156,7 +156,7 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
       const where = range(node, attribute, structural ? "name" : "value");
       const value = structural ? attribute : attribute === undefined ? node.$_content[0] : node.$_attrs?.[attribute];
       if (where === undefined || typeof value !== "string") return undefined;
-      if (!valueBoundaries.has(where)) valueBoundaries.set(where, value_boundaries(source, where, value));
+      if (!valueBoundaries.has(where)) valueBoundaries.set(where, part_value_boundaries(source, where, value));
       const boundaries = valueBoundaries.get(where);
       if (boundaries === undefined) return undefined;
       const start = boundaries[parsed.start], end = boundaries[parsed.end];

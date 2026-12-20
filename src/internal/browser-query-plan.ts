@@ -14,18 +14,21 @@ type Path = readonly AuthoredPathPart[];
 export type BrowserQueryInput = Readonly<{ kind: "data" | "query"; name: string; path: Path; libraries: readonly string[]; owner?: string }>;
 export type BrowserQueryOperand = string
   | readonly ["input" | "answer" | "event", number]
-  | Readonly<{ at: BrowserQueryOperand; path: Path }>
+  | Readonly<{ absent: true }>
+  | Readonly<{ at: BrowserQueryOperand; path: Path; strict?: "required" | "optional" }>
+  | Readonly<{ assertion: BrowserQueryOperand; qualifier: DeclarativeDataQualifier }>
+  | Readonly<{ interpolate: readonly (string | Readonly<{operand: BrowserQueryOperand}>)[] }>
   | Readonly<{ or: readonly BrowserQueryOperand[] }>
   | Readonly<{ value: BrowserQueryOperand; requires: readonly BrowserQueryRequirement[] }>
   | Readonly<{ index: BrowserQueryOperand; array: BrowserQueryOperand }>
   | Readonly<{ pick: BrowserQueryOperand; left: BrowserQueryPredicate; right: BrowserQueryPredicate }>
-  | Readonly<{ shape: string; slots: readonly Readonly<{path: Path; operand: BrowserQueryOperand}>[] }>;
+  | Readonly<{ shape: string; omit?: true; slots: readonly Readonly<{path: Path; operand: BrowserQueryOperand}>[] }>;
 
 export type BrowserQueryPredicate = "member" | "index" | Readonly<{ from: "member" | "index"; path: Path }>
   | Readonly<{operand: BrowserQueryOperand}>;
 export type BrowserQueryRequirement = Readonly<{operand: BrowserQueryOperand; qualifier: DeclarativeDataQualifier}>;
 export type BrowserQueryTextFragment = string | null
-  | Readonly<{source: BrowserQueryOperand; qualifier?: "str" | "num" | "bool"}>
+  | Readonly<{source: BrowserQueryOperand; required?: true; qualifier?: "str" | "num" | "bool"}>
   | Readonly<{fallback: string | readonly [number, number] | null; part?: number; selection?: Path; optional?: true; qualifier?: "str" | "num" | "bool"}>;
 export type BrowserQueryPlan = Readonly<{
   inputs: readonly BrowserQueryInput[];
@@ -34,6 +37,7 @@ export type BrowserQueryPlan = Readonly<{
     library: string; key: string; name: string; operands: readonly BrowserQueryOperand[];
     owner?: string; signature?: ExecutableSignature; fallback?: string; fallbackInput?: number; fallbackSource?: BrowserQueryOperand;
   }>[];
+  continuity?: true;
   parts?: readonly [sites: readonly BrowserPartExecution<BrowserQueryOperand>[], openings: readonly BrowserPartOpening[]];
   outputs: readonly Readonly<{
     path: readonly number[]; fragments: readonly BrowserQueryTextFragment[]; proof: string;
@@ -59,6 +63,10 @@ export function visitBrowserQuerySources(operand: BrowserQueryOperand, visit: (s
   if (typeof operand === "string") return;
   if (isSource(operand)) visit(operand);
   else if ("at" in operand) child(operand.at);
+  else if ("assertion" in operand) child(operand.assertion);
+  else if ("interpolate" in operand) {
+    for (const fragment of operand.interpolate) if (typeof fragment !== "string") child(fragment.operand);
+  }
   else if ("or" in operand) operand.or.forEach(child);
   else if ("requires" in operand) {
     child(operand.value);
@@ -69,7 +77,7 @@ export function visitBrowserQuerySources(operand: BrowserQueryOperand, visit: (s
   } else if ("pick" in operand) {
     child(operand.pick);
     for (const predicate of [operand.left, operand.right]) if (typeof predicate !== "string" && "operand" in predicate) child(predicate.operand);
-  } else for (const slot of operand.slots) child(slot.operand);
+  } else if ("slots" in operand) for (const slot of operand.slots) child(slot.operand);
 }
 
 /** A disclosure-only receiver can read text operands and authoritative fallbacks. */
@@ -102,7 +110,9 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
   const check = (ok: unknown) => { if (!ok) throw new TypeError("Invalid hosted Query plan."); };
   const exact = (value: object, keys: readonly string[]) => value !== null && typeof value === "object"
     && !Array.isArray(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
-  check(exact(plan, ["inputs", "events", "sites", "outputs", ...(plan.parts === undefined ? [] : ["parts"])])
+  check(exact(plan, ["inputs", "events", "sites", "outputs", ...(plan.parts === undefined ? [] : ["parts"]),
+    ...(plan.continuity === undefined ? [] : ["continuity"])])
+    && (plan.continuity === undefined || plan.continuity === true && plan.parts !== undefined)
     && Array.isArray(plan.inputs) && plan.inputs.length <= 32
     && Array.isArray(plan.events) && plan.events.length <= 32
     && Array.isArray(plan.sites) && plan.sites.length <= 32
@@ -145,10 +155,29 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
       const [kind, index] = value;
       check(value.length === 2 && count(index) && (kind === "input" ? index < plan.inputs.length
         : kind === "answer" ? index < before : kind === "event" && index < plan.events.length));
+    } else if ("absent" in value) {
+      check(exact(value, ["absent"]) && value.absent === true);
     } else if ("at" in value) {
-      check(exact(value, ["at", "path"]) && path(value.path));
+      check(exact(value, ["at", "path", ...(value.strict === undefined ? [] : ["strict"])]) && path(value.path)
+        && (value.strict === undefined || value.strict === "optional" || value.strict === "required"));
       Object.freeze(value.path);
       visit(value.at);
+    } else if ("assertion" in value) {
+      check(exact(value, ["assertion", "qualifier"]) && declarative_data_qualifier(value.qualifier) !== undefined);
+      visit(value.assertion);
+    } else if ("interpolate" in value) {
+      check(exact(value, ["interpolate"]) && Array.isArray(value.interpolate)
+        && value.interpolate.length > 0 && value.interpolate.length <= 128);
+      for (const fragment of value.interpolate) {
+        if (typeof fragment === "string") {
+          check(fragment.length <= 65536);
+        } else {
+          check(exact(fragment, ["operand"]));
+          visit(fragment.operand);
+          Object.freeze(fragment);
+        }
+      }
+      Object.freeze(value.interpolate);
     } else if ("or" in value) {
       check(exact(value, ["or"]) && Array.isArray(value.or) && value.or.length >= 2 && value.or.length <= 32);
       value.or.forEach(visit);
@@ -182,7 +211,8 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
         Object.freeze(predicate);
       }
     } else if ("shape" in value) {
-      check(exact(value, ["shape", "slots"]) && typeof value.shape === "string" && value.shape.length <= 65536
+      check(exact(value, ["shape", "slots", ...(value.omit === undefined ? [] : ["omit"])])
+        && (value.omit === undefined || value.omit === true) && typeof value.shape === "string" && value.shape.length <= 65536
         && Array.isArray(value.slots) && value.slots.length <= 128);
       for (const slot of value.slots) {
         check(exact(slot, ["path", "operand"]) && path(slot.path));
@@ -282,7 +312,8 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
         Object.freeze(fragment);
         continue;
       }
-      check(exact(fragment, ["source", ...(fragment.qualifier === undefined ? [] : ["qualifier"])])
+      check(exact(fragment, ["source", ...(fragment.required === undefined ? [] : ["required"]), ...(fragment.qualifier === undefined ? [] : ["qualifier"])])
+        && (fragment.required === undefined || fragment.required === true && output.attribute === undefined)
         && (fragment.qualifier === undefined || ["str", "num", "bool"].includes(fragment.qualifier)));
       operand(fragment.source, plan.sites.length);
       Object.freeze(fragment);

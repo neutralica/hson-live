@@ -47,8 +47,7 @@ export type MaintainedDocumentCoordinates = Readonly<{
     lexicalText?: DocumentTextRecipe["render"]["lexicalText"];
     owner?: string;
     region?: string;
-    eventSources?: ReadonlyMap<string, Readonly<{ id: string; proof: string; templateProof: string; subject: readonly number[]; receiver: string }>>;
-    missingEventSources?: ReadonlySet<string>;
+    eventSources?: ReadonlyMap<import("./livemap.part-operand.js").PartEventSite, Readonly<{ id: string; proof: string; templateProof: string; subject: readonly number[]; receiver: string }>>;
     partResult?: DocumentTextRecipe["render"]["partResult"];
     resultLiterals?: DocumentTextRecipe["render"]["resultLiterals"];
     executionOwners?: readonly Readonly<{
@@ -383,7 +382,7 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   maintainedCoordinates: (name: string) => MaintainedDocumentCoordinates | undefined;
   /** Provision authored registration reviews before hosted delivery. @internal */
   provisionIteratorRegistrations: (reviews: readonly import("./livemap.iterator-review.js").IteratorRegistrationReview[]) => void;
-  reviewIteratorInformation: (document: string) => Readonly<{row: number; owner: string; current: () => boolean}> | undefined;
+  reviewIteratorInformation: (document: string) => Readonly<{row: number; owner: string; nested?: true; current: () => boolean}> | undefined;
   iteratorEventSources: () => ReadonlyMap<string, string> | undefined;
   establishInitialComposition: (documents: readonly Readonly<{ name: string; compositionText?: readonly DocumentTextRecipe[]; compositionRegions?: readonly DocumentRegionRecipe[];
     compositionScopes?: import("./livemap.document.scoped-quad-codec.js").DocumentScopedQuadRecord }>[], saved?: ReadonlyMap<string, SelectedLibraryState>) => void;

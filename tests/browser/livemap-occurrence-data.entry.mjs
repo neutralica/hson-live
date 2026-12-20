@@ -224,7 +224,7 @@ export function admission(){
   const test=(hson,re)=>refused(()=>hsonLiveMap.create({...flat(),pos:{hson}}),re);
   test(point.replace("page/move","wrong/move"),/Unknown or ineligible Event/);
   test(point.replace("page/move","page/other"),/Unknown or ineligible Event/);
-  test(point.replace("«x»","«missing»"),/no captured field/);
+  test(point.replace("«x»","«missing»"),/no outgoing field/);
   refused(()=>hsonLiveMap.create({...flat(),page:{queries:{move:Hson.query`<hson:query ?{pos}>`}}}),/dependency cycle/);
   const required=Hson.schema`<hson:schema:data <object <'x' <number> 'y' <number>>>>`;
   refused(()=>hsonLiveMap.create({...flat(),pos:{hson:point,schema:required}}),/Schema/);

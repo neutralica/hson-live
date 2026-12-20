@@ -1,3 +1,5 @@
+import type { AuthoredReference } from "./maintained-reference.js";
+import { classify_event_packet_path, event_packet_path_issue } from "./event-packet-path.js";
 import { with_inline_custom_property } from "./css/inline-custom-property.js";
 import { executable_application_reads } from "./executable-application.js";
 import type { DataConstructionSlot } from "../api/transform/parsers/tokenize-hson.js";
@@ -11,7 +13,7 @@ import { copy_part_literal_sigils, part_bare_operand, part_css_associations, par
 import type { HsonNode, Primitive } from "../core/types.js";
 import { ROOT_TAG, STR_TAG } from "../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../core/node-guards.js";
-import { fail_part_event_binding, fail_part_event_reference, part_event_attachment, part_event_information_field_issue, type PartEvent, type PartEventReference, type PartEvents } from "./part-events.js";
+import { fail_part_event_binding, fail_part_event_reference, part_event_attachment, type PartEvent, type PartEventReference, type PartEvents } from "./part-events.js";
 import { copy_event_attachments, event_attachment_position } from "../core/authored-event-names.js";
 import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_declaration_issue, part_direction_issue, part_argument_name, is_part_scalar_argument, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, part_optional_issue, is_part_iterator_attribute, part_node_iterator, is_part_receiving_attribute, part_root_binding, has_authored_part_opener, has_part_reference, part_structural_reference, part_reference_text, part_placeholder_placement_issue, whole_part_reference, part_scoped_text_references, type PartArgumentKind, type PartScalarQualifier, type PartReference, type PartReceivingDeclaration, type PartLocalInitialization, type PartRootBinding, type PartIteratorDeclaration } from "./part-placeholder.js";
 
@@ -219,9 +221,21 @@ export type PartDefinitionAnalysis = Readonly<{
   uses: readonly PartReferenceUse[];
   used: ReadonlySet<PartLocalDeclaration>;
   opaqueEvents: ReadonlyMap<HsonNode, ReadonlySet<string>>;
+  maintainedEventReads: readonly PartMaintainedEventRead[];
+}>;
+export type PartMaintainedEventRead = Readonly<{
+  node: HsonNode;
+  attribute?: string;
+  reference: AuthoredReference;
+  choice: MaintainedChoice;
+  ordinal: number;
+  proof: ReturnType<typeof classify_event_packet_path>;
+  attachments: readonly HsonNode[];
+  field?: AuthoredEventArgument;
+  message?: string;
 }>;
 export type PartDefinitionIssue = Readonly<{ node: HsonNode; use?: PartReferenceUse; attribute?: string; message: string;
-  conflictingEventLocal?: PartLocalDeclaration }>;
+  conflictingEventLocal?: PartLocalDeclaration; maintainedEventRead?: PartMaintainedEventRead }>;
 export type PartEventAlternative = PartEvent | "opaque" | "absent";
 /** The runtime supplies one exact value. Source lookup can also observe possible values at this key. */
 export type PartEventEvidence = Pick<ReadonlyMap<string, PartEvent | readonly PartEventAlternative[]>, "get">;
@@ -239,8 +253,10 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
   const iterators = new Map<HsonNode, PartIteratorDeclaration>();
   const opaqueEvents = new Map<HsonNode, Set<string>>();
   const sharedEventDemands = new Set<PartReferenceUse>();
+  const proveMaintainedEvents = report !== undefined || events != null;
   const maintainedReads: {choice: MaintainedChoice; node: HsonNode; attribute?: string}[] = [];
   const knownEvents = new Map<string, PartEventAlternative[]>();
+  const eventAttachments = new Map<string, HsonNode[]>();
   let execution: readonly HsonNode[] = [];
   const outerExecution = new Map<HsonNode, readonly HsonNode[]>();
   let locals = new Map<string, PartLocalDeclaration>();
@@ -311,7 +327,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
       for (const reference of part_scoped_text_references(value, node.$_tag === STR_TAG ? part_literal_sigils(node, "")
         : attribute === undefined ? undefined : part_css_associations(node)?.get(attribute)?.literalSigils ?? part_literal_sigils(node.$_attrs, attribute))) {
         if ("namespace" in reference) observe(reference, node, "value", undefined, attribute);
-        else if (report !== undefined) maintainedReads.push({choice: reference, node, attribute});
+        else if (proveMaintainedEvents) maintainedReads.push({choice: reference, node, attribute});
       }
     } catch (error) { issue(node, error instanceof Error ? error.message : String(error), attribute); }
     return value;
@@ -330,12 +346,12 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
         else if ("operands" in initializer) {
           for (const read of executable_application_reads(initializer)) {
             if (read.kind === "lexical") observe(read.reference, node, "value", undefined, attribute);
-            else if (report !== undefined) maintainedReads.push({choice: lower_maintained_choice(read.reference), node, attribute});
+            else if (proveMaintainedEvents) maintainedReads.push({choice: lower_maintained_choice(read.reference), node, attribute});
           }
-          if (report !== undefined && initializer.fallbackReference !== undefined) {
+          if (proveMaintainedEvents && initializer.fallbackReference !== undefined) {
             maintainedReads.push({choice: lower_maintained_choice(initializer.fallbackReference), node, attribute});
           }
-        } else if (report !== undefined) maintainedReads.push({choice: initializer, node, attribute});
+        } else if (proveMaintainedEvents) maintainedReads.push({choice: initializer, node, attribute});
       }
       const conflict = register_receiving_name(names, local.name);
       if (conflict !== undefined) {
@@ -355,7 +371,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
     inspect: true,
     enter(node) { scopes.set(node, locals); },
     maintainedArgument(choice, node, attribute) {
-      if (report !== undefined) maintainedReads.push({choice, node, attribute});
+      if (proveMaintainedEvents) maintainedReads.push({choice, node, attribute});
     },
     dataConstruction(slot, node, attribute) { observe(slot.reference, node, "value", undefined, attribute); },
     scalarArgument(value, node, kind, attribute) {
@@ -364,14 +380,14 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
         const bare = part_bare_operand(node.$_attrs, attribute);
         const maintained = whole_maintained_choice(value, bare);
         if (maintained !== undefined) {
-          if (report !== undefined) maintainedReads.push({choice: maintained, node, attribute});
+          if (proveMaintainedEvents) maintainedReads.push({choice: maintained, node, attribute});
           return;
         }
         const operand = part_scalar_argument_operand(kind, value, literal, !bare);
         if (operand.kind === "reference") observe(operand.reference, node, "forwarding", kind, attribute);
         else if (operand.kind === "interpolation") for (const reference of operand.references) {
           if ("namespace" in reference) observe(reference, node, "value", undefined, attribute);
-          else if (report !== undefined) maintainedReads.push({choice: reference, node, attribute});
+          else if (proveMaintainedEvents) maintainedReads.push({choice: reference, node, attribute});
         }
       } catch (cause) {
         if (report === undefined) throw cause;
@@ -389,9 +405,14 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
       }
       const alternatives = "args" in event ? [event] : event;
       observeEvent?.(node, attribute, alternatives);
-      if (report !== undefined) {
+      if (proveMaintainedEvents) {
         const name = attribute.slice("event:".length);
         const known = knownEvents.get(name);
+        if (report !== undefined) {
+          const nodes = eventAttachments.get(name) ?? [];
+          nodes.push(node);
+          eventAttachments.set(name, nodes);
+        }
         if (known === undefined) knownEvents.set(name, [...alternatives]);
         else known.push(...alternatives);
       }
@@ -465,19 +486,26 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
       const ancestry = outerExecution.get(node); if (ancestry !== undefined) execution = ancestry;
     },
   });
+  const maintainedEventReads: PartMaintainedEventRead[] = [];
   for (const {choice, node, attribute} of maintainedReads) {
-    const reported = new Set<string>();
-    for (const read of [choice, ...choice.alternatives ?? []]) {
-      if ("value" in read || read.member !== undefined) continue;
-      const candidates = knownEvents.get(read.library);
-      if (candidates === undefined || candidates.length === 0) continue;
-      const messages = candidates.map(event => typeof event === "string" ? undefined
-        : part_event_information_field_issue(read.library, event.args.map(arg => arg.name), read.path));
-      const message = messages[0];
-      if (message !== undefined && messages.every(candidate => candidate === message) && !reported.has(message)) {
-        reported.add(message);
-        issue(node, message, attribute);
-      }
+    const branches = [choice, ...choice.alternatives ?? []];
+    for (const [ordinal, reference] of branches.entries()) {
+      if ("value" in reference || reference.member !== undefined) continue;
+      const candidates = knownEvents.get(reference.library);
+      const first = candidates?.[0];
+      if (first === undefined || typeof first === "string" || candidates === undefined) continue;
+      const proof = classify_event_packet_path(first.args, reference.path);
+      const proofKey = JSON.stringify(proof);
+      if (!candidates.every(event => typeof event !== "string"
+        && (event === first || JSON.stringify(classify_event_packet_path(event.args, reference.path)) === proofKey))) continue;
+      const field = candidates.every(event => event === first) ? first.args.find(arg => arg.name === reference.path[0]) : undefined;
+      const message = event_packet_path_issue(reference.library, first.args, reference.path, true);
+      const maintainedEventRead = {node, attribute, reference, choice, ordinal, proof, field, message,
+        attachments: eventAttachments.get(reference.library) ?? []};
+      if (report !== undefined) {
+        maintainedEventReads.push(maintainedEventRead);
+        if (message !== undefined) report({node, message, attribute, maintainedEventRead});
+      } else if (message !== undefined) throw new TypeError(message);
     }
   }
   const requiredness = new Map<string, PartRequiredness>();
@@ -497,7 +525,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
       || uses.some(use => declarations.some(local => local === use.binding)
         && use.iterators.length === 0 && !use.reference.optional && definite(use)) ? "required" : "conditional");
   }
-  return { parameters, requiredness, receiving, rootLocals, scopes, iterators, uses, used, opaqueEvents };
+  return { parameters, requiredness, receiving, rootLocals, scopes, iterators, uses, used, opaqueEvents, maintainedEventReads };
 }
 
 /** One receiving interface normalizer, used by governed write and composition. */
