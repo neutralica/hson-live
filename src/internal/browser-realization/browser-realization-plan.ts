@@ -15,6 +15,7 @@ import { AUTHORED_EVENT_TAG, event_attachment_position } from "../../core/author
 import type { CanonicalPublicAttrValue, HsonNode, Primitive } from "../../core/types.js";
 import { serialize_style } from "../../api/transform/utils/attrs-utils/serialize-style.js";
 import { canonical_svg_attr_name } from "../../api/transform/utils/html-utils/parse_html_attrs.js";
+import { svg_foreign_attribute_name } from "./foreign-attribute.js";
 
 export const BROWSER_HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 export const BROWSER_SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -237,12 +238,17 @@ export function lower_browser_attribute_value(
   namespace: BrowserNamespace,
 ): BrowserRealizationAttribute | undefined {
   if (value === null || value === false || value === undefined) return undefined;
-  const loweredName = namespace === "svg" ? canonical_svg_attr_name(name) : name.toLowerCase();
+  const loweredName = browser_attribute_name(name, namespace);
   if (value === true) return Object.freeze({ name: loweredName, value: "" });
   if (name === "style" && typeof value === "object") {
     return Object.freeze({ name: loweredName, value: serialize_style(value) });
   }
   return Object.freeze({ name: loweredName, value: String(value) });
+}
+
+/** Name of the native slot, even when the canonical value omits the attribute. */
+export function browser_attribute_name(name: string, namespace: BrowserNamespace): string {
+  return namespace === "svg" ? svg_foreign_attribute_name(name) ?? canonical_svg_attr_name(name) : name.toLowerCase();
 }
 
 /** One namespace transition authority shared by every browser realization consumer. @internal */

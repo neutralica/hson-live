@@ -291,7 +291,7 @@ Ordinary Local App also links typed local executables for fixed scalar text. The
 
 Register `DISTANCE` as a statically imported `target: "local"` Action with a numeric signature. The route must authorize execution and disclose the Event information before the handler can receive coordinates. A Part inserted after startup can use a typed Action already linked to that route. Two invocations of this Part each use their own packet and accepted answer. The native Event attachment owns capture. It does not create an authority Data write.
 
-The same Part can use a named `event:move` attachment and an adjacent `events.move` definition. A bare maintained Event operand resolves within the declaring occurrence. A Library and an attached Event with the same unqualified name are ambiguous. Read the local with `^{distance}` in fixed scalar text or forward it explicitly to a child Part with a matching receiving type. Plain typed Part initializers, direct connector inputs and Part executable fallbacks currently require composition-time Data or established bindings for these positions. Use a literal fallback before a local Event has supplied a packet.
+The same Part can use a named `event:move` attachment and an adjacent `events.move` definition. A maintained Event operand resolves to qualified outgoing information within the declaring occurrence. A Library and an attached Event with the same unqualified name are ambiguous. A plain typed local such as `num:x=?{move «x» OR 0}` can supply fixed scalar text, a maintained attribute, or an executable input. It can also be forwarded lexically to a child Part with a matching receiving type. Direct maintained reads in connector inputs and executable fallbacks require composition-time Data. Supply an admissible fallback for presentation before a local Event has supplied a packet.
 
 The declared alternative supplies the display before the first accepted result. While new work is pending, the last accepted value can remain visible. A failed Part computation withdraws its answer. Withdrawal of a required source or of execution authority restores the alternative. Event information and executable permission are granted independently.
 
@@ -857,6 +857,8 @@ occurrence Event named `move` and an authoritative `display` Data Library:
 ```
 
 The same positions accept results from typed local executable bindings.
+Plain typed Event-backed locals read their own occurrence's outgoing fields
+and follow the fixed scalar rules in [§6.4](#64-reviewed-hosted-part-execution).
 A whole bare operand uses native attribute intent. Strings and finite
 numbers supply text, including the `-0` spelling. A Boolean true supplies
 a HSON flag, with its same-name canonical form. False and null omit the

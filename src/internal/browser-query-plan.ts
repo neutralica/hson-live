@@ -24,7 +24,7 @@ export type BrowserQueryPredicate = "member" | "index" | Readonly<{operand: Brow
 export type BrowserQueryRequirement = Readonly<{operand: BrowserQueryOperand; qualifier: DeclarativeDataQualifier}>;
 export type BrowserQueryTextFragment = string | null
   | Readonly<{source: BrowserQueryOperand; qualifier?: "str" | "num" | "bool"}>
-  | Readonly<{fallback: string | null; part?: number; selection?: Path; optional?: true; qualifier?: "str" | "num" | "bool"}>;
+  | Readonly<{fallback: string | readonly [number, number] | null; part?: number; selection?: Path; optional?: true; qualifier?: "str" | "num" | "bool"}>;
 export type BrowserQueryPlan = Readonly<{
   inputs: readonly BrowserQueryInput[];
   events: readonly Readonly<{id?: string; proof: string; subject?: readonly number[]; row?: number}>[];
@@ -260,11 +260,13 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
           && (part === undefined ? selection === undefined
             : count(part) && part < plan.parts[0].length && selection !== undefined && path(selection))
           && (optional === undefined || optional === true));
-        if (fallback !== null) {
-          check(typeof fallback === "string");
+        if (typeof fallback === "string") {
           operand(fallback, plan.sites.length);
           const value = parse_ordered_json_text(fallback);
           check(value === null || ["string", "number", "boolean"].includes(typeof value));
+        } else if (fallback !== null) {
+          check(Array.isArray(fallback) && fallback.length === 2 && fallback.every(count) && fallback[0] <= fallback[1]);
+          Object.freeze(fallback);
         }
         Object.freeze(selection);
         Object.freeze(fragment);

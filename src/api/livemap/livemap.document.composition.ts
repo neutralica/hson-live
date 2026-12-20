@@ -232,7 +232,7 @@ export type ReadPartEvent = (site: PartEventSite, path: AuthoredReference["path"
 type MaintainedPartValue = ((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => OrderedProjectedValue | undefined)
   & Readonly<{ direct?: DirectMaintainedText; partResult?: PartResult; events?: ReadonlyMap<AuthoredReference, PartEventSite> }>;
 type LexicalTextSlot = Readonly<{ fragment: number; reference: string; span: readonly [start: number, end: number] }>;
-type ResultFragment = Readonly<{result: PartResult; fallback: Primitive | undefined; optional: boolean}>;
+type ResultFragment = Readonly<{result: PartResult; fallback: Primitive | readonly [number, number] | undefined; optional: boolean}>;
 type RenderMaintainedText = ((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => string | undefined)
   & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult; resultLiterals?: readonly string[];
     fragments?: readonly MaintainedTextFragment[]; presentation?: readonly (MaintainedTextFragment | ResultFragment)[];
@@ -1808,10 +1808,11 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     const whole = found.length === 1 && found[0]!.start === 0 && found[0]!.end === value.length;
     const used = new Set<PartEventSite>();
     const selected = found.map(reference => {
+      const {start, end} = reference;
       if ("namespace" in reference) {
         const binding = resolve_part_reference(reference, part_environment_at(environment, node), whole && optional.has(owner));
         for (const site of binding.maintained?.events?.values() ?? []) used.add(site);
-        return { reference, value: binding.value, read: binding.maintained,
+        return { start, end, reference, value: binding.value, read: binding.maintained,
           text: is_part_data_qualifier(binding.kind) || (reference.namespace === "local" || is_part_scalar_qualifier(binding.kind))
             && node.$_tag.toLowerCase() !== "hson-part" };
       }
@@ -1830,7 +1831,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         }
         return value;
       }, { direct: { reference } });
-      return { reference, value: read(required_maintained_reader(environment.readMaintained)), read, text: true };
+      return { start, end, reference, value: read(required_maintained_reader(environment.readMaintained)), read, text: true };
     });
     const scalar = (candidate: OrderedProjectedValue | undefined): Primitive => {
       if (!parameter_scalar(candidate)) throw new TypeError(`Part interpolation requires a primitive value in ${environment.context}.`);
@@ -1846,19 +1847,14 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     const render = (source?: ReadMaintainedValue, occurrence?: ReadPartEvent): string | undefined => {
       if (attributeScalar) {
         const value = sample(selected[0]!, source, occurrence);
-        return maintained_attribute_text(attribute, value === undefined ? undefined : scalar(value));
+        const replacement = maintained_attribute_text(attribute, value === undefined ? undefined : scalar(value));
+        if (replacement !== undefined) bounded(replacement.length);
+        return replacement;
       }
-      let at = 0, result = "", absent = false;
-      for (const use of selected) {
+      return interpolate_part_string(value, selected, use => {
         const current = sample(use, source, occurrence);
-        absent ||= current === undefined;
-        const replacement = current === undefined ? "" : part_scalar_text(scalar(current));
-        bounded(result.length + use.reference.start - at + replacement.length);
-        result += value.slice(at, use.reference.start) + replacement;
-        at = use.reference.end;
-      }
-      bounded(result.length + value.length - at);
-      return absent ? undefined : result + value.slice(at);
+        return current === undefined ? undefined : scalar(current);
+      }, bounded);
     };
     if (selected.some(use => use.read !== undefined) && selected.every(use => use.read !== undefined || use.value !== undefined)) {
       const fragments: MaintainedTextFragment[] = [];
@@ -1885,14 +1881,22 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
       const presentation: (MaintainedTextFragment | ResultFragment)[] = [];
       if (selected.some(use => use.read?.partResult !== undefined)
         && selected.every(use => use.read === undefined || use.read.direct !== undefined || use.read.partResult !== undefined)) {
-        let at = 0;
+        const hasBaseline = selected.every(use => use.value !== undefined);
+        let at = 0, offset = 0;
         for (const use of selected) {
-          if (!attributeScalar) presentation.push(value.slice(at, use.reference.start));
+          const literal = attributeScalar ? "" : value.slice(at, use.start);
+          if (!attributeScalar) presentation.push(literal);
+          offset += literal.length;
+          const fallback = use.value === undefined ? undefined : scalar(use.value);
+          const material = attributeScalar ? maintained_attribute_text(attribute, fallback)
+            : fallback === undefined ? undefined : part_scalar_text(fallback);
+          const end = offset + (material?.length ?? 0);
           presentation.push(use.read?.partResult !== undefined ? {
-            result: use.read.partResult, fallback: use.value === undefined ? undefined : scalar(use.value),
+            result: use.read.partResult, fallback: hasBaseline && material !== undefined ? [offset, end] : fallback,
             optional: "namespace" in use.reference && use.reference.optional,
-          } : use.read?.direct ?? part_scalar_text(scalar(use.value)));
-          at = use.reference.end;
+          } : use.read?.direct ?? part_scalar_text(scalar(fallback)));
+          offset = end;
+          at = use.end;
         }
         if (!attributeScalar) presentation.push(value.slice(at));
       }

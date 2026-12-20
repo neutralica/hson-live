@@ -9,6 +9,7 @@ export {packTerm,unpackTerm} from "./document-term.js";
 
 import {decode_portable_document_stylesheet} from "../../../internal/css/portable-document-stylesheet.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES, HOSTED_MAX_OPERATIONS } from "../livemap.hosted.js";
+import { HOSTED_MAX_DOCUMENT_UPDATE_BYTES } from "../livemap.hosted-limits.internal.js";
 import { STR_TAG } from "../../../core/constants.js";
 import { assert_document_special_tags } from "../../../core/document-special-tags.js";
 import { assert_invariants } from "../../../core/assert-invariants.js";
@@ -281,7 +282,7 @@ export function prepareDecodedDocument(before,records,options={}) {
     if(r.type!=="plain" && options.finalRootBudget && (index===0 || records[index-1].type==="plain")){
       // Reuse only the size of an independently verified unchanged root. A
       // plain predecessor may have changed since the last charged root.
-      const limit=options.exactBudget??4*1024*1024;
+      const limit=options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES;
       candidate.exactRootBytes??=rootBudget(candidate.root,m,limit);
       check(candidate.exactRootBytes<=limit,"predecessor exact root budget");
     }
@@ -339,7 +340,7 @@ export function prepareDecodedDocument(before,records,options={}) {
   complete(candidate,before.validateFinal,m);
   // An A scoped/flat fingerprint already charged this exact root. Plain records
   // have no digest. Their shipped stream does not charge the unencoded result.
-  if(options.finalRootBudget)candidate.exactRootBytes??=rootBudget(candidate.root,m,options.exactBudget??4*1024*1024);
+  if(options.finalRootBudget)candidate.exactRootBytes??=rootBudget(candidate.root,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES);
   qualified.add(candidate);
   return {state:candidate,steps,changed:true};
 }
@@ -350,7 +351,7 @@ export function preparePackedDocument(before,records,options={}) {
   function operation(term) {
     const op=unpackOperation(term,m,options.limits,options.decodeValue);
     const operand=op.op==="insert-content"?op.content:op.op==="replace-content"?op.replacement:op.op==="replace-root"?op.root:undefined;
-    if(operand!==undefined) rootBudget(operand,m,options.exactBudget??4*1024*1024);
+    if(operand!==undefined) rootBudget(operand,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES);
     return op;
   }
   const decoded=records.map(wire=>{
@@ -364,7 +365,7 @@ export function preparePackedDocument(before,records,options={}) {
     const record=decodePackedScoped(wire,m,options.limits,options.decodeValue);
     const op=record.op;
     const operand=op.op==="insert-content"?op.content:op.op==="replace-content"?op.replacement:op.op==="replace-root"?op.root:undefined;
-    if(operand!==undefined)rootBudget(operand,m,options.exactBudget??4*1024*1024);
+    if(operand!==undefined)rootBudget(operand,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES);
     return {type:"scoped",...record};
   });
   return prepareDecodedDocument(before,decoded,{...options,metrics:m,finalRootBudget:decoded.at(-1).type!=="plain"});

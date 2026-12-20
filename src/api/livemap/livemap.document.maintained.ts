@@ -4,6 +4,7 @@ import { is_ordered_projected_object, ordered_projected_object, type OrderedProj
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
 import { remap_portable_document_css_identities } from "../../internal/css/css-identity-translation.js";
 import { document_stylesheet, portable_document_stylesheet_equal } from "../../internal/css/portable-document-stylesheet.js";
+import { browser_attribute_name, browser_element_namespace, type BrowserNamespace } from "../../internal/browser-realization/browser-realization-plan.js";
 import { composed_interaction_value } from "../interactions/interactions.descriptor.js";
 import type { DocumentScopedQuadRecord, ScopedQuadBindingRecord, ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
 import type { PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
@@ -201,9 +202,20 @@ export function verify_maintained_relocations(
 
 export function attach_maintained_document_text(recipes: readonly DocumentTextRecipe[], root: HsonNode,
   overlay: LiveMapDocumentIdentityOverlay, read: ReadMaintainedValue, continuingRegion?: string): readonly MaintainedDocumentText[] {
+  const attributeSlots = new Map<HsonNode, Set<string>>();
   return recipes.map(recipe => {
     const owner = overlay.quidAtPath(recipe.owner);
     if (owner === undefined) throw new Error("Maintained text requires an admitted Part occurrence.");
+    if (recipe.attribute !== undefined) {
+      const {node, namespace} = maintained_attribute_subject(root, recipe.path);
+      const name = browser_attribute_name(recipe.attribute, namespace);
+      const slots = attributeSlots.get(node) ?? new Set<string>();
+      if (slots.has(name) || has_attribute_alias(node.$_attrs, recipe.attribute, name, namespace)) {
+        throw new Error("Maintained Part attributes require distinct native destinations.");
+      }
+      slots.add(name);
+      attributeSlots.set(node, slots);
+    }
     const current = document_scalar_value(root, recipe.path, recipe.attribute);
     const baseline = recipe.render(read);
     const regionOwner = recipe.region === undefined ? undefined : overlay.quidAtPath(recipe.region);
@@ -237,9 +249,13 @@ export function track_maintained_document_text(recipes: readonly MaintainedDocum
       for (const recipe of recipes) {
         if (recipe.attribute === undefined || recipe === derived || recipe.region?.owner === derivedRegion && derivedRegion !== undefined
           || operation.target.kind !== "path" || !document_path_equal(recipe.path, operation.target.path)) continue;
-        const name = recipe.attribute;
-        if (operation.op === "replace-attrs" ? own_attribute_value(operation.attrs, name) !== document_scalar_value(root, recipe.path, name)
-          : operation.name === name) {
+        const {node, namespace} = maintained_attribute_subject(root, recipe.path);
+        const attribute = recipe.attribute;
+        const name = browser_attribute_name(attribute, namespace);
+        if (operation.op === "replace-attrs"
+          ? own_attribute_value(operation.attrs, attribute) !== own_attribute_value(node.$_attrs, attribute)
+            || has_attribute_alias(operation.attrs, attribute, name, namespace)
+          : browser_attribute_name(operation.name, namespace) === name) {
           throw new Error("An independent write cannot replace a maintained Part attribute.");
         }
       }
@@ -285,6 +301,23 @@ export function prepare_maintained_text_operation(recipe: MaintainedDocumentText
 
 function own_attribute_value(attrs: HsonNode["$_attrs"], name: string) {
   return attrs !== undefined && Object.hasOwn(attrs, name) ? attrs[name] : undefined;
+}
+
+function has_attribute_alias(attrs: Readonly<HsonNode["$_attrs"]>, attribute: string, name: string, namespace: BrowserNamespace): boolean {
+  return Object.keys(attrs ?? {}).some(key => key !== attribute && browser_attribute_name(key, namespace) === name);
+}
+
+function maintained_attribute_subject(root: HsonNode, path: LiveMapDocumentPath) {
+  let node = root;
+  let namespace: BrowserNamespace = "html";
+  for (const index of path) {
+    if (is_ordinary_element_node(node)) namespace = browser_element_namespace(namespace, node.$_tag).childNamespace;
+    const child = node.$_content[index];
+    if (!is_Node(child)) throw new Error("Maintained attribute lost its admitted element.");
+    node = child;
+  }
+  if (!is_ordinary_element_node(node)) throw new Error("Maintained attribute lost its admitted element.");
+  return {node, namespace: browser_element_namespace(namespace, node.$_tag).namespace};
 }
 
 function document_scalar_value(root: HsonNode, path: LiveMapDocumentPath, attribute?: string): string | undefined {
@@ -510,6 +543,31 @@ function region_text_candidate(actual: HsonNode, owner: LiveMapDocumentPath) {
   };
 }
 
+/** Fixed authority attributes may accompany narrow text replay. Match the entire
+ * installed inventory, including absent slots, at the same occurrence and leaf. */
+function unchanged_region_attributes(completed: DocumentComposition, installed: readonly MaintainedDocumentText[],
+  root: HsonNode, regionPath: LiveMapDocumentPath, overlay: LiveMapDocumentIdentityOverlay): boolean {
+  const slots = new Map<string, MaintainedDocumentText>();
+  const key = (path: readonly number[], attribute: string) => JSON.stringify([path, attribute]);
+  for (const recipe of installed) {
+    if (recipe.attribute === undefined || recipe.eventSources?.length || recipe.executionOwners?.length) return false;
+    slots.set(key(recipe.path.slice(regionPath.length), recipe.attribute), recipe);
+  }
+  if (slots.size !== installed.length || slots.size !== completed.textRecipes.length) return false;
+  for (const recipe of completed.textRecipes) {
+    const {attribute} = recipe;
+    if (attribute === undefined || recipe.eventSources?.length || recipe.executionOwners?.length) return false;
+    const slot = key(recipe.path.slice(1), attribute);
+    const previous = slots.get(slot);
+    const owner = validate_document_path([...regionPath, ...recipe.owner.slice(1)]);
+    const value = document_scalar_value(completed.root, recipe.path, attribute);
+    if (previous === undefined || previous.owner !== overlay.quidAtPath(owner) || previous.region?.baseline !== value
+      || document_scalar_value(root, previous.path, attribute) !== value) return false;
+    slots.delete(slot);
+  }
+  return true;
+}
+
 export function prepare_maintained_region(region: MaintainedDocumentRegion, root: HsonNode,
   overlay: LiveMapDocumentIdentityOverlay, readPart: ReadPartSource, read: ReadMaintainedValue, stableInputs = false,
   observeIterator?: (execution: IteratorExecution, actual: HsonNode, expected: HsonNode) => void,
@@ -536,7 +594,8 @@ export function prepare_maintained_region(region: MaintainedDocumentRegion, root
   // Demands are derived from these same bindings, scopes and style subjects.
   const owner = composition.regions[0]?.path;
   const narrow = text !== undefined && !composition.omittedSelection && composition.regions.length === 1
-    && owner?.length === 1 && owner[0] === 0 && composition.textRecipes.length === 0;
+    && owner?.length === 1 && owner[0] === 0
+    && unchanged_region_attributes(composition, eventText, root, path, overlay);
   const companions = region_companions(composition);
   const sameSites = companions.sites === region.companions.sites;
   const sameCaptures = companions.captures === region.companions.captures;

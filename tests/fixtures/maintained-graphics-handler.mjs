@@ -5,3 +5,10 @@ export function ROUND(value) {
 export function DETAIL(value) {
   return value >= 50 ? {active: true, label: "inside"} : {active: false};
 }
+
+export function SIZED(sample) {
+  if (sample <= 3) return "x".repeat(65534 + sample);
+  if (sample === 4) return '😀é"\\\n<&>'.repeat(11000);
+  if (sample === 5) return '😀"\\'.repeat(180000);
+  return "x".repeat(1000000);
+}

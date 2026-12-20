@@ -48,6 +48,84 @@ test("bare maintained attribute operands require Part custody", () => {
   assert.throws(() => Hson.document`<main <p title=?{settings «caption»}/> />`, /governed Part position/);
 });
 
+test("maintained destinations reserve their browser names across absence and independent writes", () => {
+  const part = Hson.part`<section hson:part obj:info=?{settings}
+    <button @:control disabled=^{info.flag} data-note=^{info.note?}/>
+    <svg @:graphic viewBox=^{info.box?} data-Case=^{info.label?}
+      <use @:use xlink:href=^{info.link?} xml:lang=^{info.lang?}/>
+      <foreignObject <div @:foreign data-note=^{info.note?}/> />
+    />
+  />`;
+  const map = hsonLiveMap.create({
+    settings: {json: {flag: false}}, ui: {parts: {part}},
+    page: {document: Hson.document`<main <hson-part @:panel at=ui/part/>/>`},
+  });
+  const page = map.doc.must("page"), panel = page.q("panel")!;
+  const controlPath = panel.q("control")!.path()!;
+  const button = page.at(controlPath).asElement()!;
+  const control = button.attrs;
+  const graphic = page.at(panel.q("graphic")!.path()!).asElement()!.attrs;
+  const use = page.at(panel.q("use")!.path()!).asElement()!.attrs;
+  const foreign = page.at(panel.q("foreign")!.path()!).asElement()!.attrs;
+  const predecessor = page.hson(), revision = map.rev;
+  const owned = /independent write cannot replace a maintained Part attribute/;
+
+  assert.throws(() => control.set("DISABLED", "alias"), owned);
+  assert.throws(() => button.flags.set("DISABLED"), owned);
+  assert.throws(() => control.replace({"DATA-NOTE": "alias", title: "unrelated"}), owned);
+  assert.throws(() => foreign.set("DATA-NOTE", "alias"), owned);
+  assert.throws(() => graphic.set("viewbox", "0 0 2 2"), owned);
+  assert.throws(() => use.replace({"xlink:href": "#independent"}), owned);
+  assert.throws(() => use.set("XML:LANG", "fr"), owned);
+  assert.throws(() => map.batch(writer => {
+    writer.data.must("settings").at(["flag"]).set(true);
+    writer.doc.must("page").at(controlPath).asElement()!.attrs.set("DATA-NOTE", "alias");
+  }), owned);
+  assert.equal(page.hson(), predecessor);
+  assert.equal(map.rev, revision);
+  assert.equal(map.data.must("settings").at(["flag"]).snap(), false);
+
+  graphic.set("data-case", "distinct");
+  use.replace({href: "#plain", lang: "en"});
+  map.batch(writer => writer.data.must("settings").at([]).asObject()!.object.setMany({
+    flag: true, note: "", box: "0 0 4 4", label: "maintained", link: "#qualified", lang: "de",
+  }));
+  assert.equal(control.get("disabled"), "disabled");
+  assert.equal(control.get("data-note"), "");
+  assert.equal(graphic.get("viewBox"), "0 0 4 4");
+  assert.equal(graphic.get("data-Case"), "maintained");
+  assert.equal(graphic.get("data-case"), "distinct");
+  assert.equal(use.get("href"), "#plain");
+  assert.equal(use.get("xlink:href"), "#qualified");
+  assert.equal(use.get("lang"), "en");
+  assert.equal(use.get("xml:lang"), "de");
+  assert.throws(() => control.replace({disabled: "disabled", "DATA-NOTE": ""}), owned);
+  assert.throws(() => graphic.set("VIEWBOX", "0 0 5 5"), owned);
+  control.replace({disabled: "disabled", "data-note": "", title: "independent"});
+  assert.equal(control.get("title"), "independent");
+
+  map.batch(writer => {
+    const settings = writer.data.must("settings");
+    settings.at(["flag"]).set(false);
+    settings.at(["note"]).delete();
+    settings.at(["link"]).delete();
+  });
+  assert.equal(control.get("disabled"), undefined);
+  assert.equal(control.get("data-note"), undefined);
+  assert.equal(use.get("xlink:href"), undefined);
+  assert.equal(use.get("href"), "#plain");
+  assert.throws(() => control.replace({"DATA-NOTE": "alias"}), owned);
+  assert.throws(() => use.set("XLINK:HREF", "#alias"), owned);
+});
+
+test("an absent maintained destination cannot share an authored native alias", () => {
+  const part = Hson.part`<button hson:part obj:info=?{settings} data-note=^{info.note?} DATA-NOTE="alias"/>`;
+  assert.throws(() => hsonLiveMap.create({
+    settings: {json: {}}, ui: {parts: {part}},
+    page: {document: Hson.document`<main <hson-part at=ui/part/>/>`},
+  }), /distinct native destinations/);
+});
+
 test("a restored Locus reestablishes each maintained attribute from its authored Part", async () => {
   const definitions = {
     settings: {json: {n: 5, enabled: false, caption: "saved", lang: "en"}},

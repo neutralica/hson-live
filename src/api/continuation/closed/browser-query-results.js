@@ -11,6 +11,7 @@ import { resolve_document_path } from "../../livemap/livemap.document.path.js";
 import { is_ordered_projected_object } from "../../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
 import { query_index, query_path_value, query_pick } from "../../../internal/query-evaluation.js";
+import { HOSTED_MAX_DOCUMENT_UPDATE_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
 
 function readQueryOperand(operand, resolve, literal, charge, dependencies, provenance) {
   charge(1);
@@ -65,22 +66,31 @@ function boundedQueryRead(operand, resolve, literal, dependencies, provenance) {
   }, dependencies, provenance);
 }
 
-function renderQueryText(output, read, lexical, result) {
+function renderQueryText(output, read, lexical, result, limit = HOSTED_MAX_DOCUMENT_UPDATE_BYTES) {
   const {fragments, scalar, attribute} = output;
   let text = "", slot = 0, absent = false;
+  const append = fragment => {
+    if (text.length + fragment.length > limit) throw new RangeError("Hosted scalar presentation exceeds the Document material budget.");
+    text += fragment;
+  };
   for (const fragment of fragments) {
     if (typeof fragment === "string") {
-      text += fragment;
+      append(fragment);
       continue;
     }
     if (fragment === null) {
       const slice = lexical(slot++, text.length);
       if (slice === undefined) return;
-      text += slice;
+      append(slice);
       continue;
     }
     const {source, qualifier} = fragment;
-    const value = source === undefined ? result(fragment) : read(source);
+    const accepted = source === undefined ? result(fragment) : undefined;
+    if (accepted?.rendered !== undefined) {
+      append(accepted.rendered);
+      continue;
+    }
+    const value = source === undefined ? accepted?.value : read(source);
     if (value === undefined) {
       if (attribute === undefined) return;
       absent = true;
@@ -89,12 +99,10 @@ function renderQueryText(output, read, lexical, result) {
     if (!is_projected_scalar(value) || qualifier !== undefined && !is_declarative_data_value(qualifier, value)) {
       throw new TypeError("Hosted Query text requires qualified scalar Data.");
     }
-    if (scalar) return {value: maintained_attribute_text(attribute, value)};
-    const replacement = part_scalar_text(value);
-    if (text.length + replacement.length > 65536) throw new RangeError("Hosted scalar presentation exceeds its text budget.");
-    text += replacement;
+    const replacement = scalar ? maintained_attribute_text(attribute, value) : part_scalar_text(value);
+    if (replacement === undefined) return {value: undefined};
+    append(replacement);
   }
-  if (text.length > 65536) throw new RangeError("Hosted scalar presentation exceeds its text budget.");
   return absent ? undefined : {value: text};
 }
 
@@ -273,6 +281,9 @@ export function browserQueryResults(initialPlan, handlers, owner) {
     },
     text(pending, root, readPart) {
       const results = [];
+      // Code units bound provisional output before graph preparation. The exact
+      // successor check charges UTF-8, escaping, and the rest of the Document.
+      let remaining = HOSTED_MAX_DOCUMENT_UPDATE_BYTES;
       const outputs = plan.events[0]?.subject === undefined
         ? plan.outputs.map(output => ({output,path:output.path}))
         : (placements ?? []).map(([recipe,occurrence,,path,spans]) => ({output:plan.outputs[recipe],path,occurrence,spans}));
@@ -286,7 +297,16 @@ export function browserQueryResults(initialPlan, handlers, owner) {
             return baseline.slice(start, end);
           }, ({part, selection, optional, fallback}) => {
             const accepted = part === undefined ? undefined : readPart(part);
-            if (accepted === undefined) return fallback === null ? undefined : literal(fallback);
+            if (accepted === undefined) {
+              if (!Array.isArray(fallback)) return fallback === null ? undefined : {value: literal(fallback)};
+              // The cut already carries the exact fallback at this destination.
+              const node = resolve_document_path(root, "document", path);
+              const baseline = output.attribute === undefined ? node?.$_content[0]
+                : Object.hasOwn(node.$_attrs ?? {}, output.attribute) ? node.$_attrs[output.attribute] : undefined;
+              const [start, end] = fallback;
+              if (typeof baseline !== "string" || end > baseline.length) throw new Error("Unavailable Part presentation fallback.");
+              return {rendered: baseline.slice(start, end)};
+            }
             let value = accepted.value;
             for (const key of selection) {
               if (value === undefined) break;
@@ -296,8 +316,9 @@ export function browserQueryResults(initialPlan, handlers, owner) {
               value = ordered_projected_value_at(value, [key]);
             }
             if (value === undefined && !optional) throw new TypeError("Missing Part executable presentation value.");
-            return value;
-          });
+            return {value};
+          }, remaining);
+        remaining -= rendered?.value?.length ?? 0;
         results.push({path, value: rendered?.value, attribute: output.attribute,
           remove: output.attribute !== undefined && (rendered !== undefined || output.optional === true)});
       }

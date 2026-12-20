@@ -231,7 +231,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
         return {
           ...(slot === undefined ? {} : {part: slot, selection: result.path, ...(optional ? {optional: true as const} : {}),
             ...(result.qualifier === undefined ? {} : {qualifier: result.qualifier})}),
-          fallback: fallback === undefined ? null : emit_ordered_json(fallback),
+          fallback: fallback === undefined ? null : typeof fallback === "object" && fallback !== null ? fallback : emit_ordered_json(fallback),
         };
       }
       const {reference, qualifier} = fragment;
