@@ -892,7 +892,7 @@ application.GET("/",locus.doc.must("page"));
       coordinates: Hson.part\`<section hson:part <hson-part at=ui/label :caption:str="${text}"/>/>\`,
       label: Hson.part\`<p hson:part "%{caption}"/>\`,
     `));
-    await assert.rejects(controller.start(await resolved(root)), /Hosted Query text requires individually qualified scalar references/);
+    await assert.rejects(controller.start(await resolved(root)), /Hosted scalar presentation requires individually qualified references/);
   } finally {
     await controller.dispose();
     rmSync(root, {recursive:true,force:true});
