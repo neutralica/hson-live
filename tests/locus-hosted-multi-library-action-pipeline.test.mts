@@ -755,7 +755,7 @@ await check("action membership rejects inherited and unknown keys before executi
 await check("own prototype-like and governed non-built-in document names remain Application Actions", async () => {
   assert.throws(() => hsonLiveHost.create({name: "invalid-name", actions: {
     "document.custom": {target: "host", authority: "locus", handler: () => Hson.data.from(true)},
-  }}), /governed Hson identifier/);
+  }}), {message: 'Invalid or reserved Application Action name "document.custom".'});
   for (const name of ["toString", "constructor", "valueOf", "__proto__", "document-custom"]) {
     const locus = hsonLiveMap.locus.create({});
     const app = hsonLiveHost.create({ name: "exact-name", actions: {

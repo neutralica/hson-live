@@ -3,7 +3,7 @@ import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import { assert_inline_custom_property_value, assert_unclaimed_custom_property } from "../../../internal/css/inline-custom-property.js";
 import { decode_header_value, decode_inline_style } from "../utils/hson-utils/split-attrs-meta.js";
 import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
-import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, is_part_iterator_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_placeholder_placement_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, is_part_iterator_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_placeholder_placement_issue, part_reference_checkpoint, part_placeholder_matches, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number, HSON_NUMBER_LITERAL, read_bare_hson_scalar } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
@@ -2931,12 +2931,20 @@ class HsonScanner {
       if (value !== undefined) value.quote = quote;
       const { text, end, direct, literalSigils } = this.scanAttributeString(name, kind, presentation === false ? undefined : "part",
         typeof presentation === "number" ? presentation : undefined, quote);
-      if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && direct === undefined
-        && text.startsWith("#{") && !(literalSigils ?? decode_part_string_sigils(text)).has(0)
-        && (is_part_iterator_attribute(name) || is_part_data_qualifier(kind) || kind === "doc"
-          || tag.toLowerCase() === "hson-part" && (name === "at" || name === "lib"))) {
-        this.fail(PART_LOCAL_REFERENCE_MIGRATION, this.positionAt(valueStart.index + 1), "HSON_PART_REFERENCE_INVALID",
-          [{role: "value-end", pos: this.positionAt(end.index)}]);
+      if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && this.editorMode === undefined
+        && direct === undefined && text.includes("#{")) {
+        const contentStart = valueStart.index + 1;
+        const migration = (offset: number) => this.fail(PART_LOCAL_REFERENCE_MIGRATION, this.positionAt(offset),
+          "HSON_PART_REFERENCE_INVALID", [{role: "value-end", pos: this.positionAt(end.index)}]);
+        if (tag.toLowerCase() === "hson-part" && (name === "at" || name === "lib")) {
+          const decoded = decode_hson_quoted_source(this.source.slice(contentStart, end.index));
+          part_placeholder_matches(decoded.value, (message, at) => {
+            if (message === PART_LOCAL_REFERENCE_MIGRATION) migration(contentStart + decoded.boundaries[at]!);
+          }, decoded.literalSigils, true);
+        } else if (text.startsWith("#{") && !(literalSigils ?? decode_part_string_sigils(text)).has(0)
+          && (is_part_iterator_attribute(name) || is_part_data_qualifier(kind) || kind === "doc")) {
+          migration(contentStart);
+        }
       }
       const attr = { name, value: { text, quoted: true,
         ...(direct === undefined ? {} : { direct, ...(kind === "str" ? { rawInterpolated: true as const } : {}) }),

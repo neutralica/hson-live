@@ -893,6 +893,11 @@ check("old executable hash references produce actionable migration diagnostics w
   }
   assert.equal(mixed(structural)[0]?.range.start, structural.indexOf('#'));
 
+  const coordinates = '<p hson:part <hson-part at="components/#{d}"/>/>';
+  const [coordinateIssue] = mixed(coordinates);
+  assert.equal(coordinateIssue?.code, "HSON_PART_REFERENCE_INVALID");
+  assert.equal(coordinates.slice(coordinateIssue?.range.start, coordinateIssue?.range.end), "#{d}");
+
   const connector = (kind: "data" | "doc") =>
     `<main hson:part ${kind}:d="%{payload}" <hson-part at="child" :payload:${kind}="#{d}"/>/>`;
   const iteration = (directive: "for:item" | "per:key:value") =>

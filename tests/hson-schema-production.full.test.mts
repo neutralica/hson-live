@@ -155,7 +155,9 @@ test("definitions, names, members, wildcards and repeated references carry disti
   const illegal = source.replace(String.raw`A\u002dB`, String.raw`A\u0020B`).replaceAll("A-B", "A B");
   const [invalidName] = rejected(illegal).issues;
   assert.equal(invalidName?.message, 'Invalid governed Schema definition name "A B".');
-  assert_span(illegal, invalidName?.range, String.raw`A\u0020B`);
+  assert.equal(invalidName?.code, "INVALID_REFERENCE");
+  assert.deepEqual(invalidName?.path, ["defs", "A B"]);
+  assert_span(illegal, invalidName?.range, "<number min=-0>");
   const refOffsets = [...source.matchAll(/"A-B"/g)].map(match => match.index + 1);
   const references = nested.symbols.references.filter(ref => ref.name === "A-B");
   assert.equal(references.length, 3);

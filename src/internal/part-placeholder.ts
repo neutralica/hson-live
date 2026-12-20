@@ -191,14 +191,15 @@ export function scan_part_reference_tail(value: string, start: number, incomplet
   return value[at] === "}" || atEnd() ? result() : undefined;
 }
 
-export function part_placeholder_matches(value: string, invalid?: (message: string) => void, literalSigils?: ReadonlySet<number>): readonly PartReference[] | undefined {
+export function part_placeholder_matches(value: string, invalid?: (message: string, offset: number) => void,
+  literalSigils?: ReadonlySet<number>, selector = false): readonly PartReference[] | undefined {
   const matches: PartReference[] = [];
   let at = 0;
-  while ((at = next_part_reference(value, at)) !== -1) {
+  while ((at = next_part_reference(value, at, selector)) !== -1) {
     if (literalSigils?.has(at)) { at++; continue; }
     const match = scan_part_reference(value, at);
     if (match === undefined) {
-      invalid?.("Invalid Part placeholder.");
+      invalid?.(value.startsWith("#{", at) ? PART_LOCAL_REFERENCE_MIGRATION : "Invalid Part placeholder.", at);
       return undefined;
     }
     matches.push(match); at = match.end;
@@ -368,7 +369,10 @@ export function part_structural_reference(node: HsonNode): PartReference | undef
 }
 
 export function has_part_reference(value: string): boolean { return /[%^]\{/.test(value); }
-function next_part_reference(value: string, start: number): number {
+function next_part_reference(value: string, start: number, selector: boolean): number {
   const incoming = value.indexOf("%{", start), local = value.indexOf("^{", start);
-  return incoming < 0 ? local : local < 0 ? incoming : Math.min(incoming, local);
+  const next = incoming < 0 ? local : local < 0 ? incoming : Math.min(incoming, local);
+  // In a selector the obsolete sigil occupies an invalid relationship position.
+  const legacy = selector ? value.indexOf("#{", start) : -1;
+  return next < 0 ? legacy : legacy < 0 ? next : Math.min(next, legacy);
 }

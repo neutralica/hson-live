@@ -165,7 +165,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       // treating their references as a statically selected Part.
       if (authoredAt === undefined && element.attributes.some(attr => attr.name === "at")) return optionalCandidate;
       if (authoredAt !== undefined) {
-        const references = part_placeholder_matches(authoredAt), slash = authoredAt.indexOf("/");
+        const references = part_placeholder_matches(authoredAt, undefined, undefined, true), slash = authoredAt.indexOf("/");
         if (references === undefined || references.some(reference => slash < 0 || reference.start < slash)) return optionalCandidate;
         if (slash >= 0) selectorSuffix = authoredAt.slice(slash + 1);
       }
