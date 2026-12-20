@@ -2931,7 +2931,7 @@ class HsonScanner {
       if (value !== undefined) value.quote = quote;
       const { text, end, direct, literalSigils } = this.scanAttributeString(name, kind, presentation === false ? undefined : "part",
         typeof presentation === "number" ? presentation : undefined, quote);
-      if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && this.editorMode === undefined
+      if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && this.editorCheckpoint === undefined
         && direct === undefined && text.includes("#{")) {
         const contentStart = valueStart.index + 1;
         const migration = (offset: number) => this.fail(PART_LOCAL_REFERENCE_MIGRATION, this.positionAt(offset),

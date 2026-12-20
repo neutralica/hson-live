@@ -905,6 +905,7 @@ check("old executable hash references produce actionable migration diagnostics w
     }
   }
 
+  assert.throws(() => Hson.document`<hson-part at="components/#{d}"/>`, {code: "HSON_PART_REFERENCE_INVALID"});
   const connector = (kind: "data" | "doc") =>
     `<main hson:part ${kind}:d="%{payload}" <hson-part at="child" :payload:${kind}="#{d}"/>/>`;
   const iteration = (directive: "for:item" | "per:key:value") =>
