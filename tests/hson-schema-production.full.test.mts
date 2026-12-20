@@ -152,6 +152,10 @@ test("definitions, names, members, wildcards and repeated references carry disti
 >`.replaceAll("\n", "\r\n");
   const nested = admitted(source).value;
   assert_span(source, nested.symbols.definitions[0]?.declarationRange, String.raw`A\u002dB`);
+  const illegal = source.replace(String.raw`A\u002dB`, String.raw`A\u0020B`).replaceAll("A-B", "A B");
+  const [invalidName] = rejected(illegal).issues;
+  assert.equal(invalidName?.message, 'Invalid governed Schema definition name "A B".');
+  assert_span(illegal, invalidName?.range, String.raw`A\u0020B`);
   const refOffsets = [...source.matchAll(/"A-B"/g)].map(match => match.index + 1);
   const references = nested.symbols.references.filter(ref => ref.name === "A-B");
   assert.equal(references.length, 3);

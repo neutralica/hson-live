@@ -49,8 +49,7 @@ const withoutInput = { ...literal, events: { advance: "<hson:event window captur
 const collection = { parts: { literal, typed, incoming, withoutInput } };
 const invocation = '<hson-part lib="parts" at="literal"/>';
 const connector = (source: string) => {
-  // Staged construction consumes the source reader's connector operand evidence.
-  const node = qualify_authored_document_source(source, new Map()).$_content[0];
+  const node = hsonTransform.fromHson(source).toNode().$_content[0];
   assert.ok(is_Node(node));
   return node;
 };
@@ -890,7 +889,12 @@ async function composition_cases() {
     assert.throws(() => locus.parts.parts.incoming.write(), /missing/);
     const first = Hson.data.fromSource('<label "first" count -0>');
     const second = Hson.data.fromSource('<count 2 label "second">');
-    const insert = (data: typeof first) => connector(writer.write({ args: data }));
+    const insert = (data: typeof first) => {
+      // Staged construction consumes the authored operand evidence on this node.
+      const node = qualify_authored_document_source(writer.write({args: data}), new Map()).$_content[0];
+      assert.ok(is_Node(node));
+      return node;
+    };
     const scalarText = connector(locus.parts.parts.incoming.write({ text: "<step 3>" }));
     const firstNode = insert(first), secondNode = insert(second);
     const session = await locus.session.create({ libraries: ["page"], systemFeatures: ["interactions"] });
