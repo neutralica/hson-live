@@ -1085,7 +1085,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
 
   const ambiguous = recovery + ' once\r\n :native:bool=^{key.repeat} window>">' + editSuffix;
   await setSource(ambiguous);
-  await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_CONTROL_UNESCAPED"), "Ambiguous multiline Boolean must retain its strict quote error");
+  await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_EVENT_DECLARATION_INVALID"), "Multiline Boolean text must still fail semantic admission");
   assert.ok(!(await labels(ambiguous.indexOf("repeat") + 2)).some(item => name(item) === "key.repeat"));
   assert.ok(!(await labels(recovery.length)).some(item => name(item) === "true"));
   if (rendered) {
@@ -1097,7 +1097,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   const quotedSuffix = '\r\n // keep "quoted" 🧭\r\n :native:bool=^{key.repeat} :note:str=" a 🧪" once window {local:go}>';
   const quotedDraft = recovery + quotedSuffix + editSuffix;
   await setSource(quotedDraft);
-  await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_CONTROL_UNESCAPED"), "Expected strict diagnostic before repair");
+  await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_EVENT_DECLARATION_INVALID"), "Expected strict diagnostic before repair");
   await waitFor(async () => (await labels(quotedDraft.indexOf("repeat") + 2)).some(item => name(item) === "key.repeat"),
     "Expected native dot lookup after a damaged Boolean");
   if (rendered) await waitFor(async () => {
@@ -1160,7 +1160,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   const laterError = '\r\n :lookup:bool=^{key.repeat} once\r\n :note:str="unfinished window>';
   const incremental = recovery + laterError + editSuffix;
   await setSource(incremental);
-  await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_CONTROL_UNESCAPED"), "Missing first strict string diagnostic");
+  await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_EVENT_DECLARATION_INVALID"), "Missing first strict string diagnostic");
   await waitFor(async () => (await labels(incremental.indexOf("repeat") + 2)).some(item => name(item) === "key.repeat"), "Later error hid a bounded lookup");
   assert.ok((await labels(incremental.indexOf("once"))).some(item => name(item) === "capture"));
   if (rendered) await waitFor(async () => {
@@ -1175,8 +1175,8 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   console.log("ok - Event quote ownership and incremental recovery agree with widget edits, Semantic Tokens and strict errors");
 
   for (const [value, code] of [
-    ['"tr\r\n capture bogus "', "HSON_STRING_CONTROL_UNESCAPED"],
-    ['"tr\n capture bogus "', "HSON_STRING_CONTROL_UNESCAPED"],
+    ['"tr\r\n capture bogus "', "HSON_EVENT_DECLARATION_INVALID"],
+    ['"tr\n capture bogus "', "HSON_EVENT_DECLARATION_INVALID"],
     [String.raw`"tr \z \"capture\" 🧪"`, "invalid-json-escape"],
   ] as const) {
     const prefix = editPrefix + '<hson:event on:key:up :bad:bool=' + value;
@@ -1205,7 +1205,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     const source = document.getText();
     const word = source.indexOf('"tr') + 3;
     const lookup = source.indexOf("repeatx");
-    await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_CONTROL_UNESCAPED"), "Expected the original control diagnostic");
+    await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_EVENT_DECLARATION_INVALID"), "Expected the original Event diagnostic");
     assert.ok(!(await labels(word)).some(item => name(item) === "true"));
     if (rendered) await waitFor(async () => {
       const roles = await semantic();
@@ -1216,7 +1216,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     }, "A quoted lookalike argument must stay within the original string");
     const applied = source.replace("repeatx", "repeat");
     await accept(lookup + 2, "key.repeat", applied, lookup + "repeat}".length);
-    await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_STRING_CONTROL_UNESCAPED"), "Lookup edit changed the strict quote diagnostic");
+    await waitFor(() => hsonIssues().some(issue => issue.code === "HSON_EVENT_DECLARATION_INVALID"), "Lookup edit changed the strict quote diagnostic");
     // Make only the damaged string legal to inspect the Event's established meaning.
     const repaired = applied.slice(editPrefix.length, -editSuffix.length)
       .replace(/:a:bool="tr\r?\n/, ':a:str="tr\\n');

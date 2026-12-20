@@ -19,7 +19,7 @@ export const iteratorColumn = `<div @:column hson:part part:optional
 
 export const ordinarySibling = '<aside data:x="%{ordinary}" title="^{x}"/>';
 export const invalidSibling = '<aside hson:part="invalid" title="quoted />"/>';
-export const malformedQuotedSibling = '<aside title="a\nb"/>';
+export const malformedQuotedSibling = '<aside title="a\n\u0001b"/>';
 export const escapedControlSibling = '<aside title="a\nb' + '\\' + '\nc"/>';
 export const receivingPart = '<main hson:part data:x=%{x} <p title=^{x}/>/>';
 export const invalidOperandDocument = "<aside a=^{bad'/> " + receivingPart + " '/>" + receivingPart;

@@ -4,12 +4,12 @@ import { native_event_root, type EventArgumentQualifier, type NativeEventFamily 
 import { authored_event_selector } from "./authored-event-selectors.js";
 import { scan_native_event_operation, starts_native_event_operation } from "./event-operation-source.js";
 import { part_reference_checkpoint, scan_part_reference, type PartReference } from "./part-placeholder.js";
-import { decode_part_string_sigils } from "./part-scalar-source.js";
+import { decode_hson_quoted_source } from "./hson-quoted-source.js";
 
 export type EventRange = Readonly<{ start: number; end: number }>;
 export type EventSourceRole =
   | "head" | "structural" | "declarationClose" | "selectorDomain" | "selectorName" | "destinationDomain" | "action" | "actionDelimiter"
-  | "option" | "outcomeName" | "argument" | "qualifier" | "assignment" | "separator"
+  | "option" | "terminator" | "outcomeName" | "argument" | "qualifier" | "assignment" | "separator"
   | "predicateOperator" | "nativeRoot" | "nativeProperty" | "operation" | "field"
   | "localSigil" | "incomingSigil" | "referenceRoot" | "referencePath" | "referencePunctuation" | "referenceSeparator" | "referenceIndex" | "referenceOptional"
   | "dataPunctuation" | "dataMember" | "dataValue" | "string" | "quote" | "escape" | "number" | "boolean" | "comment";
@@ -22,6 +22,7 @@ type Operand = EventRange & Readonly<{
   closed?: boolean;
   nested?: true;
   bounded: boolean;
+  embedded?: readonly EventRange[];
   outcome: boolean;
   predicate?: true;
   outcomePhase?: AuthoredEventOutcomeName;
@@ -40,7 +41,7 @@ type ReferenceSlot = Readonly<{
 }>;
 export type EventCompletionSlot =
   | Readonly<{ kind: "head"; range: EventRange; hasOpener: boolean }>
-  | Readonly<{ kind: "header"; range: EventRange; item?: Header; missingClose?: true; outcome?: boolean }>
+  | Readonly<{ kind: "header"; range: EventRange; item?: Header; missingClose?: true; outcome?: boolean; contentless?: true }>
   | Readonly<{ kind: "action"; range: EventRange; closed: boolean; localOnly: boolean }>
   | Readonly<{ kind: "outcome"; range: EventRange; names: readonly AuthoredEventOutcomeName[]; missingClose: boolean }>
   | Readonly<{ kind: "predicate"; range: EventRange; part: "operator" | "literal" }>
@@ -67,12 +68,14 @@ export type EventAuthoringObservation = Readonly<{
   timing: readonly Header[];
   applicationEnd?: number;
   outcomes: readonly AuthoredEventOutcomeName[];
+  outcomeNames: readonly (EventRange & { name?: AuthoredEventOutcomeName; quoted: boolean })[];
   conditions: readonly Header[];
   family?: NativeEventFamily;
   primaryActionDomain?: "host" | "local";
   dataRanges: readonly EventRange[];
   dataOperandSites: readonly Readonly<EventDataSite>[];
   applications: readonly ExecutableSource[];
+  quotedOperands: readonly (EventRange & { closed: boolean; embedded: readonly EventRange[] })[];
   close?: number;
   attachmentClose?: number;
   end: number;
@@ -89,6 +92,7 @@ export class EventAuthoringObserver {
   private readonly dataSites: EventDataSite[] = [];
   readonly applications: ExecutableSource[] = [];
   private readonly operands: Operand[] = [];
+  private readonly quotedOperands: Array<EventAuthoringObservation["quotedOperands"][number]> = [];
   private readonly predicateSlots: Array<Extract<EventCompletionSlot, { kind: "predicate" }>> = [];
   private readonly comments: EventRange[] = [];
   private readonly headerGaps: Array<EventRange & { outcome: boolean }> = [];
@@ -99,8 +103,9 @@ export class EventAuthoringObserver {
   private primaryActionDomain: EventAuthoringObservation["primaryActionDomain"];
   private inOutcome = false;
   private outcomePhase: AuthoredEventOutcomeName | undefined;
-  private readonly outcomeNames: Array<EventRange & { name?: AuthoredEventOutcomeName }> = [];
+  private readonly outcomeNames: Array<EventRange & { name?: AuthoredEventOutcomeName; quoted: boolean }> = [];
   private readonly outcomeGaps: EventRange[] = [];
+  private contentlessRange?: EventRange;
   private missingCloseAt: number | undefined;
 
   constructor(private readonly source: string, private readonly cursor?: number) {}
@@ -112,9 +117,10 @@ export class EventAuthoringObserver {
   }
 
   public quotedString(start: number, end: number, closed: boolean): void {
+    this.quotedOperands.push({ start, end, closed, embedded: [] });
     this.role("quote", start);
     const from = start + 1, to = end - Number(closed);
-    const parts = decodeQuotedPrefix(this.source.slice(from, to)).escapes.map(
+    const parts = decode_hson_quoted_source(this.source.slice(from, to)).escapes.map(
       escape => ({ start: from + escape.start, end: from + escape.end, role: "escape" as const }));
     this.fillOperand(from, to, "string", parts);
     if (closed) this.role("quote", end - 1);
@@ -184,8 +190,15 @@ export class EventAuthoringObserver {
     }
   }
 
-  public outcomeName(start: number, end: number, name: AuthoredEventOutcomeName | undefined): void {
-    this.outcomeNames.push({ start, end, name });
+  public contentlessSite(start: number): void {
+    const next = this.source[start];
+    if (next !== undefined && next !== ">" && (next !== "." || start + 1 < this.source.length && this.source[start + 1] !== ">")) return;
+    const end = start + Number(this.source[start] === "." && (start + 1 === this.source.length || this.source[start + 1] === ">"));
+    if (this.cursor !== undefined && start <= this.cursor && this.cursor <= end) this.contentlessRange = { start, end };
+  }
+
+  public outcomeName(start: number, end: number, name: AuthoredEventOutcomeName | undefined, quoted: boolean): void {
+    this.outcomeNames.push({ start, end, name, quoted });
     this.inOutcome = true;
     this.outcomePhase = name;
     this.role("outcomeName", start, end);
@@ -218,8 +231,9 @@ export class EventAuthoringObserver {
   }
 
   public operand(qualifier: EventArgumentQualifier, form: Operand["form"], start: number, end: number,
-    bounded: boolean, closed?: boolean, nested?: true, predicate?: true): void {
-    this.operands.push({ qualifier, form, start, end, bounded, closed, nested, predicate, outcome: this.inOutcome, outcomePhase: this.outcomePhase });
+    bounded: boolean, closed?: boolean, nested?: true, predicate?: true, embedded?: readonly EventRange[]): void {
+    this.operands.push({ qualifier, form, start, end, bounded, closed, nested, predicate, embedded, outcome: this.inOutcome, outcomePhase: this.outcomePhase });
+    if (form === "quoted") this.quotedOperands.push({ start, end, closed: closed === true, embedded: embedded ?? [] });
   }
 
   public predicate(part: "operator" | "literal", start: number, end: number): void {
@@ -273,6 +287,11 @@ export class EventAuthoringObserver {
           slot = { kind: "header", range: item, item, outcome: item.outcome };
         }
       }
+      if (this.contentlessRange !== undefined && (slot === undefined || this.contentlessRange.start < this.contentlessRange.end)) {
+        slot = { kind: "header", range: this.contentlessRange, contentless: true };
+      } else if (slot?.kind === "header" && slot.item === undefined && this.contentlessRange !== undefined) {
+        slot = { ...slot, contentless: true };
+      }
       const action = this.actions.find(range => range.start <= cursor && cursor <= range.end);
       const member = this.outcomeNames.find(name => name.start <= cursor && cursor <= name.end);
       const memberGap = this.outcomeGaps.find(gap => gap.start <= cursor && cursor <= gap.end);
@@ -300,9 +319,9 @@ export class EventAuthoringObserver {
     const conditions = this.headers.filter(header => !header.outcome && header.raw === "when");
     const timing = this.headers.filter(header => !header.outcome && header.valued && (header.raw === "debounce" || header.raw === "throttle"));
     return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, locals: this.headers.filter(header => header.local), timing, conditions, family, slot,
-      applicationEnd: this.applicationEnd, outcomes: this.outcomeNames.flatMap(({ name }) => name === undefined ? [] : [name]),
+      applicationEnd: this.applicationEnd, outcomeNames: this.outcomeNames, outcomes: this.outcomeNames.flatMap(({ name }) => name === undefined ? [] : [name]),
       ...(this.primaryActionDomain !== undefined ? { primaryActionDomain: this.primaryActionDomain } : {}),
-      dataOperandSites: this.dataSites, applications: this.applications, close, attachmentClose, end,
+      dataOperandSites: this.dataSites, applications: this.applications, quotedOperands: this.quotedOperands, close, attachmentClose, end,
       dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }
 
@@ -312,7 +331,8 @@ export class EventAuthoringObserver {
     const quoted = form === "quoted";
     const from = start + Number(quoted), to = end - Number(quoted && closed);
     const raw = this.source.slice(from, to);
-    const decoded = quoted ? decodeQuotedPrefix(raw) : undefined;
+    const decoded = quoted ? decode_hson_quoted_source(raw,
+      operand.embedded?.map(range => ({ start: range.start - from, end: range.end - from }))) : undefined;
     const value = decoded?.value ?? raw;
     const map = (range: EventRange): EventRange | undefined => {
       const a = decoded === undefined ? range.start : decoded.boundaries[range.start];
@@ -320,7 +340,7 @@ export class EventAuthoringObserver {
       return a === undefined || b === undefined ? undefined : { start: from + a, end: from + b };
     };
     if (quoted) this.role("quote", start);
-    const literalSigils = quoted ? decode_part_string_sigils(raw) : undefined;
+    const literalSigils = decoded?.literalSigils;
     const parts: EventSourceSpan[] = [];
     const emit = (role: EventSourceRole, a: number, b: number): void => {
       const range = map({ start: a, end: b });
@@ -330,7 +350,7 @@ export class EventAuthoringObserver {
       emit("quote", a, a + 1);
       const end = b - Number(closed);
       let next = a + 1;
-      for (const escape of decodeQuotedPrefix(value.slice(next, end)).escapes) {
+      for (const escape of decode_hson_quoted_source(value.slice(next, end)).escapes) {
         const from = a + 1 + escape.start, to = a + 1 + escape.end;
         emit(role, next, from);
         emit("escape", from, to);
@@ -420,29 +440,4 @@ export class EventAuthoringObserver {
       this.role(role, a, b);
     }
   }
-}
-
-/** The attribute scanner has bounded the operand. Map its decoded JSON units back to authored bytes. */
-function decodeQuotedPrefix(raw: string) {
-  const boundaries = [0];
-  const escapes: EventRange[] = [];
-  let value = "";
-  let complete = true;
-  for (let start = 0; start < raw.length;) {
-    let end = start + 1;
-    if (raw[start] === "\\") {
-      if (raw[end] === "u") {
-        end++;
-        while (end < start + 6 && /^[0-9A-Fa-f]$/.test(raw[end] ?? "")) end++;
-      } else end = Math.min(raw.length, end + 1);
-      escapes.push({ start, end });
-      if (complete) {
-        try { value += JSON.parse('"' + raw.slice(start, end) + '"'); }
-        catch { complete = false; }
-      }
-    } else if (complete) value += raw[start];
-    if (complete) boundaries.push(end);
-    start = end;
-  }
-  return { boundaries, value, escapes, complete };
 }

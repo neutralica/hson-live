@@ -90,9 +90,9 @@ null
 
 The parser attaches that value directly beneath its internal `_hson_root` as `_hson_str` or `_hson_val`. Public `fromHson().toNode()` detaches exactly that leaf; it does not imply `_hson_elem` or `_hson_obj`. A bare name such as `value` is not a string and remains invalid.
 
-Only double quotes are supported for quoted text. The JSON escapes `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, and `\uXXXX` are decoded. Unknown, incomplete, malformed, and unterminated escapes reject. Single quotes and backticks are not text delimiters. Ordinary content/data strings accept physical LF, CR and CRLF, decoded as LF, and literal tabs. Other raw C0 controls reject at their source position. Quoted attributes still reject all raw C0 controls, including physical newlines and tabs. Backslash followed by a physical newline is invalid; there is no line continuation.
+Only double quotes are supported for quoted text. The JSON escapes `\"`, `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, and `\uXXXX` are decoded. Unknown, incomplete, malformed, and unterminated escapes reject. Single quotes and backticks are not text delimiters. Content, Data and quoted attribute strings accept physical LF, CR and CRLF, decoded as LF, and literal tabs. Attribute values retain leading and trailing whitespace, margins and blank lines. Explicit JSON escapes preserve their decoded characters. Other raw C0 controls reject at their source position. Backslash followed by a physical newline is invalid; there is no line continuation.
 
-A string enters formatted multiline mode only when its opening quote is immediately followed by a physical line ending. That first newline is layout. If the closing quote is preceded only by indentation on its source line, that indentation and the immediately preceding formatting newline are layout too. Other physical newlines remain semantic.
+A content or Data string enters formatted multiline mode only when its opening quote is immediately followed by a physical line ending. That first newline is layout. If the closing quote is preceded only by indentation on its source line, that indentation and the immediately preceding formatting newline are layout too. Other physical newlines remain semantic.
 
 ```hson
 <message "

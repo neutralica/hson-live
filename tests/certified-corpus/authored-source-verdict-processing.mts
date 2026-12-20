@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   AMENDMENT_ONLY_ACTIVE_CASES,
+  ATTRIBUTE_WHITESPACE_AMENDMENT_PATH,
   HISTORICAL_WORKSHEET_PATH,
   HISTORICAL_WORKSHEET_SHA256,
   QUOTED_NAME_AMENDMENT_PATH,
   activeCaseIdForHistorical,
   activeFamilyIdForHistorical,
   amendmentVerdictForActiveCase,
-  delimiterChangedForCase,
+  amendmentChangedCase,
 } from "./authored-name-delimiter-amendment.mts";
 import { materializedCorpusCases } from "./corpus-manifest.mts";
 import type { MaterializedCorpusCase } from "./corpus-types.mts";
@@ -61,6 +62,7 @@ export type VerdictSummary = Readonly<{
 export type ProcessedWorksheet = Readonly<{
   worksheetSha256: string;
   amendmentSha256: string;
+  attributeWhitespaceAmendmentSha256: string;
   corpusReviewFingerprint: string;
   families: readonly Readonly<{
     familyId: string;
@@ -256,7 +258,7 @@ export function processWorksheet(text: string): ProcessedWorksheet {
       section: sectionAt(text, marker.index!),
       provenancePriority: descriptor.humanReviewPriority ?? priorityEvidence.get(historicalCaseId) ?? "medium",
       rowOverride: historicalFamilyId !== undefined && rowRaw !== "" && familyRaw !== "",
-      amendmentApplied: delimiterChangedForCase(historicalCaseId, caseId),
+      amendmentApplied: amendmentChangedCase(historicalCaseId, caseId),
     });
   }
 
@@ -295,6 +297,7 @@ export function processWorksheet(text: string): ProcessedWorksheet {
   return {
     worksheetSha256,
     amendmentSha256: sha256(readFileSync(QUOTED_NAME_AMENDMENT_PATH)),
+    attributeWhitespaceAmendmentSha256: sha256(readFileSync(ATTRIBUTE_WHITESPACE_AMENDMENT_PATH)),
     corpusReviewFingerprint: sha256(readFileSync(CORPUS_REVIEW_PATH)),
     families: familyOrder.map((historicalFamilyId) => {
       const familyId = activeFamilyIdForHistorical(historicalFamilyId);
@@ -326,6 +329,8 @@ export function renderLedger(processed: ProcessedWorksheet): string {
       worksheetSha256: processed.worksheetSha256,
       amendmentPath: QUOTED_NAME_AMENDMENT_PATH,
       amendmentSha256: processed.amendmentSha256,
+      attributeWhitespaceAmendmentPath: ATTRIBUTE_WHITESPACE_AMENDMENT_PATH,
+      attributeWhitespaceAmendmentSha256: processed.attributeWhitespaceAmendmentSha256,
       corpusReviewFingerprint: processed.corpusReviewFingerprint,
     },
     activeAuthoredDescriptorCount: processed.cases.length,
@@ -392,12 +397,13 @@ export function renderReconciliation(processed: ProcessedWorksheet): string {
     "",
     "This amendment-aware report reconciles **human-reviewed authored-language membership**.",
     "It does not certify expected graphs, canonical output, or structured diagnostics.",
-    "The completed worksheet remains immutable historical input; current syntax comes from the quoted-name amendment.",
+    "The completed worksheet is immutable historical input. The quoted-name and attribute-whitespace amendments record the current syntax.",
     "",
     "## Input binding",
     "",
     `- Historical worksheet SHA-256: \`${processed.worksheetSha256}\``,
     `- Quoted-name amendment SHA-256: \`${processed.amendmentSha256}\``,
+    `- Attribute whitespace amendment SHA-256: \`${processed.attributeWhitespaceAmendmentSha256}\``,
     `- Corpus review fingerprint: \`${processed.corpusReviewFingerprint}\``,
     `- Historical authored descriptors: ${processed.caseIdMigrations.length}`,
     `- Active authored descriptors: ${processed.cases.length}`,

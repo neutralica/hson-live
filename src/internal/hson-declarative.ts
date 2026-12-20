@@ -17,6 +17,7 @@ type SourceHead = Readonly<{
   /** Half-open UTF-16 range of the authored name. */
   nameRange?: HsonSourceRange;
   name?: string;
+  quotedName?: true;
 }>;
 
 type NamedHead = SourceHead & Readonly<{ openingOffset: number; nameRange: HsonSourceRange; name: string }>;
@@ -52,7 +53,7 @@ export function recognize_hson_declaration(source: string): HsonDeclarativeRecog
     const name = first === "" ? "" : first === "'" ? cursor.quotedName() : cursor.bareName();
     const end = cursor.offset();
     const named = { ...head, openingOffset, name, nameRange: { start, end } };
-    if (first === "'") return { ...named, kind: "ordinary" };
+    if (first === "'") return { ...named, quotedName: true, kind: "ordinary" };
 
     const domain = DOMAINS.find(candidate => candidate === name);
     // At EOF, a proper prefix of a known name can still become a declaration.

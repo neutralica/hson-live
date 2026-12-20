@@ -301,9 +301,14 @@ check("fully rejected untrusted markup reports sanitization failure", () => {
 
 check("Worker-safe authored diagnostics retain portable codes and related positions", () => {
   assert.equal(hsonTransform.fromHson(`"a\tb"`).toNode().$_content[0], "a\tb");
+  const multiline = '<a title=" a\t\r\n  b \r"/>';
+  const normalized = hsonTransform.fromHson(multiline).toNode().$_content[0];
+  assert(typeof normalized === "object" && normalized !== null);
+  assert.equal(normalized.$_attrs?.title, " a\t\n  b \n");
   assert.throws(
-    () => hsonTransform.fromHson(`<a title="a\tb"/>`).toNode(),
-    (cause) => cause instanceof TransformError && cause.code === "HSON_STRING_CONTROL_UNESCAPED",
+    () => hsonTransform.fromHson('<a title="a\r\n\u0001b"/>').toNode(),
+    (cause) => cause instanceof TransformError && cause.code === "HSON_STRING_CONTROL_UNESCAPED"
+      && cause.source?.line === 2 && cause.source.column === 1,
   );
   let observed: TransformError | undefined;
   assert.throws(

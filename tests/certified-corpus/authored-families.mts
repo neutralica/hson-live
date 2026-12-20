@@ -14,7 +14,28 @@ function acceptedStringCase(id: string, spelling: string, decoded: string, expec
   };
 }
 
+const attributeWhitespace = [9, 10, 13] as const;
+
+const physicalAttributeWhitespaceCases: readonly AcceptedCorpusCase[] = attributeWhitespace.map(codePoint => {
+  const hex = codePoint.toString(16).padStart(4, "0");
+  const literal = "a" + String.fromCharCode(codePoint) + "b";
+  const source = '<e title="' + literal + '"/>';
+  const value = codePoint === 9 ? "a\tb" : "a\nb";
+  return {
+    id: "hson.accept.family.quoted-string.attribute-raw-u" + hex,
+    claim: "Physical attribute whitespace decodes with preserved tabs and normalized line endings.",
+    classification: "materialized-accepted-family-case", ingress: "hson",
+    escapedInput: '<e title="a\\u' + hex + 'b"/>', verbatimInput: source,
+    taxonomy: { shape: "element", slot: "attribute-value", variation: "raw-u" + hex },
+    tags: ["string", "attribute", "whitespace", "transparent-family"], origin: "family.accept.quoted-string-json-escapes",
+    rationale: "LANG00-A admits physical tabs and line endings in quoted attributes.",
+    disposition: "accept", source, expectedGraph: elem(element("e", [], { title: value })),
+    expectedOutputs: { hson: "<e title=" + JSON.stringify(value) + "/>" },
+  };
+});
+
 const quotedStringAcceptedCases: readonly AcceptedCorpusCase[] = [
+  ...physicalAttributeWhitespaceCases,
   acceptedStringCase("quote", "\\\"", "\"", "\"\\\"\""),
   acceptedStringCase("backslash", "\\\\", "\\", "\"\\\\\""),
   acceptedStringCase("slash", "\\/", "/", "\"/\""),
@@ -165,32 +186,31 @@ export const malformedQuotedNameFamily: RejectedFamilyDefinition = {
 };
 
 function rawControlCases(family: "quoted-string" | "quoted-name"): readonly RejectedCorpusCase[] {
-  return Array.from({ length: 32 }, (_, codePoint) => {
-    const hex = codePoint.toString(16).padStart(4, "0");
-    // Tabs and line endings are legal in content, but remain illegal in attributes.
-    const attribute = family === "quoted-string" && [9, 10, 13].includes(codePoint);
-    const source = family === "quoted-name" ? "<'a" + String.fromCharCode(codePoint) + "b' 1>"
-      : attribute ? "<e title=\"a" + String.fromCharCode(codePoint) + "b\"/>" : "\"a" + String.fromCharCode(codePoint) + "b\"";
-    return {
-      id: "hson.reject.family." + family + ".raw-u" + hex,
-      claim: "Raw U+" + hex.toUpperCase() + " rejects in a " + (attribute ? "quoted attribute value" : family) + ".",
-      classification: "materialized-rejected-family-case", ingress: "hson",
-      escapedInput: family === "quoted-name" ? "<'a\\u" + hex + "b' 1>"
-        : attribute ? "<e title=\"a\\u" + hex + "b\"/>" : "\"a\\u" + hex + "b\"",
-      verbatimInput: source,
-      taxonomy: { shape: family === "quoted-name" ? "object" : attribute ? "element" : "scalar", slot: attribute ? "attribute-value" : family, defect: "raw-u" + hex },
-      tags: [family, "raw-c0", "transparent-family", "rejection"], origin: "family.reject." + family + "-raw-c0",
-      rationale: attribute ? "Content permits this whitespace; quoted attributes retain the raw C0 restriction."
-        : "The finite 32-case family visibly materializes every raw C0 code point.",
-      disposition: "reject", source,
-      expectedRejection: tokenError(family === "quoted-string" ? "HSON_STRING_CONTROL_UNESCAPED" : "HSON_NAME_CONTROL_UNESCAPED", family === "quoted-name" ? 3 : attribute ? 11 : 2),
-    };
-  });
+  return Array.from({ length: 32 }, (_, codePoint) => codePoint)
+    .filter(codePoint => family === "quoted-name" || !attributeWhitespace.some(allowed => allowed === codePoint))
+    .map(codePoint => {
+      const hex = codePoint.toString(16).padStart(4, "0");
+      const name = family === "quoted-name";
+      const spelling = String.fromCharCode(codePoint);
+      const source = name ? "<'a" + spelling + "b' 1>" : '"a' + spelling + 'b"';
+      return {
+        id: "hson.reject.family." + family + ".raw-u" + hex,
+        claim: "Raw U+" + hex.toUpperCase() + " rejects in a " + family + ".",
+        classification: "materialized-rejected-family-case", ingress: "hson",
+        escapedInput: name ? "<'a\\u" + hex + "b' 1>" : '"a\\u' + hex + 'b"',
+        verbatimInput: source,
+        taxonomy: { shape: name ? "object" : "scalar", slot: family, defect: "raw-u" + hex },
+        tags: [family, "raw-c0", "transparent-family", "rejection"], origin: "family.reject." + family + "-raw-c0",
+        rationale: "The family materializes each prohibited raw C0 code point.",
+        disposition: "reject", source,
+        expectedRejection: tokenError(name ? "HSON_NAME_CONTROL_UNESCAPED" : "HSON_STRING_CONTROL_UNESCAPED", name ? 3 : 2),
+      };
+    });
 }
 const rawQuotedControlCases = rawControlCases("quoted-string");
 const rawQuotedNameControlCases = rawControlCases("quoted-name");
 export const rawQuotedControlFamily: RejectedFamilyDefinition = {
-  id: "family.reject.quoted-string-raw-c0", claim: "Raw C0 controls reject in content except tabs and line endings, which reject in quoted attributes.",
+  id: "family.reject.quoted-string-raw-c0", claim: "Raw C0 controls other than tabs and line endings reject in quoted text and attributes.",
   classification: "transparent-rejected-family", variedDimension: "raw C0 code point", cases: rawQuotedControlCases,
 };
 export const rawQuotedNameControlFamily: RejectedFamilyDefinition = {

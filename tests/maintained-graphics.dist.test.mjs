@@ -49,7 +49,8 @@ test("ordinary hosted HTML and SVG maintain occurrence-local attributes and text
           href:svg.querySelector("use").getAttribute("href"),
           detail:circle.getAttribute("data-detail"), opacity:getComputedStyle(circle).opacity,
           intensity:getComputedStyle(circle).getPropertyValue("--intensity").trim(),
-          viewBox:svg.viewBox.baseVal.width};
+          viewBox:svg.viewBox.baseVal.width, rawViewBox:svg.getAttribute("viewBox"),
+          display:getComputedStyle(readout).display, style:readout.getAttribute("style")};
       })`);
       const move = async (index, x, y) => {
         const [left, top] = await evaluate(`(() => {
@@ -68,7 +69,8 @@ test("ordinary hosted HTML and SVG maintain occurrence-local attributes and text
       await until('document.querySelectorAll(".panel").length === 2', "static HTML and SVG parsed");
       const initial = {x:0, y:0, radius:5, fill:"red", transform:0, text:"X: 0, Y: 0", title:"X: 0, Y: 0; first",
         nested:"0", disabled:false, level:"Level 0", directLevel:"0", value:"10", defaultValue:"10", lang:"en",
-        link:"#legacy", href:"#plain", detail:null, opacity:"0.1", intensity:"0", viewBox:180};
+        link:"#legacy", href:"#plain", detail:null, opacity:"0.1", intensity:"0", viewBox:180,
+        rawViewBox:"0 0\n    180 100", display:"grid", style:"\n    display: grid;\n    gap: 1rem;\n  "};
       assert.deepEqual(await read(), [initial, initial]);
       await command("Emulation.setScriptExecutionDisabled", {value: false});
       await navigate();
@@ -106,9 +108,9 @@ test("ordinary hosted HTML and SVG maintain occurrence-local attributes and text
       assert.deepEqual([contribution.nativePlacements, contribution.nativeAllocations, contribution.updates], [0,0,0]);
       console.log("GFX01 local interaction", JSON.stringify(contribution));
       assert.deepEqual(await evaluate("trustedGraphics"), [["input",true],["pointermove",true],["pointermove",true]]);
-      await specimen.update({radius:8, fill:"blue", shift:2, start:20, caption:"next", lang:undefined, link:undefined});
+      await specimen.update({radius:8, fill:"blue", shift:2, start:20, caption:"next", viewWidth:"180.0", lang:undefined, link:undefined});
       await settled();
-      const updated = {radius:8,fill:"blue",transform:2,defaultValue:"20",lang:null,link:null};
+      const updated = {radius:8,fill:"blue",transform:2,defaultValue:"20",lang:null,link:null,rawViewBox:"0 0\n    180.0 100"};
       assert.deepEqual(await read(), [
         {...left,...updated,title:"X: 60, Y: 25; next"},
         {...right,...updated,title:"X: 30, Y: 40; next",value:"20"},

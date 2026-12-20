@@ -1,3 +1,4 @@
+import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
 import { afterEditingTrivia, scan_source_structure, type DelimiterEvidence, type EditingCloser, type EditingFrame, type EditingLayout, type StructuralRange } from "./source-structure.js";
 import { OBJ_TAG } from "../../../src/core/constants.js";
 import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
@@ -221,6 +222,7 @@ export function editingLayout(text: string, region: StructuralRegion): EditingLa
   const layout: EditingLayout = parent === undefined ? scan_source_structure(text, region) : Object.freeze({
     frames: Object.freeze(parent.frames.filter(frame => within({start: frame.start, end: frame.end ?? frame.start}))),
     protectedRanges: Object.freeze(parent.protectedRanges.filter(within)),
+    quotes: Object.freeze(parent.quotes.filter(within)),
     references: Object.freeze(parent.references.filter(within)),
     maintainedSigils: parent.maintainedSigils,
     localReferences: Object.freeze(parent.localReferences.filter(within)),
@@ -377,22 +379,12 @@ export function structural_region_at(
 
 function maskProtectedSource(text: string, region: StructuralRegion): string | undefined {
   let body = text.slice(region.bodyRange.start, region.bodyRange.end);
-  let cursor = 0;
-  let quoted = false;
-  let comment = false;
+  if (region.protectedRanges.length === 0) return body;
+  const quotes = editingLayout(text, region).quotes;
   for (const range of region.protectedRanges) {
     const start = range.start - region.bodyRange.start;
     const end = range.end - region.bodyRange.start;
-    for (; cursor < start; cursor += 1) {
-      const character = body[cursor];
-      if (comment) {
-        if (character === "\n" || character === "\r") comment = false;
-      } else if (quoted) {
-        if (character === "\\") cursor += 1;
-        else if (character === '"') quoted = false;
-      } else if (character === '"') quoted = true;
-      else if (character === "/" && body[cursor + 1] === "/") { comment = true; cursor += 1; }
-    }
+    const quoted = quotes.some(quote => quote.start < range.start && range.end <= quote.end);
     const original = body.slice(start, end);
     if (original.length < 3) return undefined;
     // Expression bytes are opaque, including physical newlines and surrogate
@@ -400,7 +392,6 @@ function maskProtectedSource(text: string, region: StructuralRegion): string | u
     // this parser probe is masked; edits retain the original protected bytes.
     const replacement = (quoted ? "x" : '"x"').padEnd(original.length, " ");
     body = body.slice(0, start) + replacement + body.slice(end);
-    cursor = end;
   }
   return body;
 }
@@ -781,7 +772,7 @@ function analyzedStructure(source: string, authoredDocument = false): Readonly<{
   try {
     if (authoredDocument) parse_authored_document_library(source);
     else parse_hson(source);
-    const tokens = authoredDocument ? tokenize_authored_document_library(source) : tokenize_hson(source);
+    const tokens = authoredDocument ? tokenize_authored_part(source).tokens : tokenize_hson(source);
     return { pairs: structuralPairs(tokens), tokens };
   } catch {
     return undefined;
@@ -807,10 +798,10 @@ function lexicalRanges(source: string, authoredDocument = false): Readonly<{
       recordAttribute(attribute, roles) {
         if (roles.value === undefined) return;
         attributeValues.push(roles.value);
-        if (attribute.name.startsWith("^{") || source[roles.value.start] === '"') literals.push(roles.value);
+        if (attribute.inlineEvent !== undefined || attribute.name.startsWith("^{") || source[roles.value.start] === '"') literals.push(roles.value);
       },
     };
-    if (authoredDocument) tokenize_authored_document_library(source, collector);
+    if (authoredDocument) tokenize_authored_part(source, collector);
     else tokenize_hson(source, 0, collector);
   } catch { return Object.freeze({ literals: Object.freeze([]), comments: Object.freeze([]) }); }
   const comments: StructuralRange[] = [];
@@ -940,6 +931,23 @@ function eventIndentationEdits(
     && !protectedRanges.some(span => span.start < bodyEnd && span.end > closingLine)
     && (root.end === undefined || /^[ \t\r\n]*$/.test(text.slice(root.end + (root.closer?.length ?? 0), bodyEnd)))) {
     indent(closingLine, bodyEnd, event.hostIndentation);
+  }
+  const body = text.slice(bodyStart, bodyEnd);
+  let admitted = false;
+  try {
+    parse_named_document_event(body);
+    admitted = true;
+  } catch { /* Existing partial-source indentation still uses the reached structure. */ }
+  if (admitted) {
+    // These edits change only leading trivia outside the observed literal
+    // ranges. Re-admit the edited body with the same ordered source tokens.
+    let candidate = body;
+    for (const edit of [...edits].reverse()) {
+      if (edit.start < bodyStart || edit.end > bodyEnd) continue;
+      candidate = candidate.slice(0, edit.start - bodyStart) + edit.text + candidate.slice(edit.end - bodyStart);
+    }
+    try { parse_named_document_event(candidate); }
+    catch { return []; }
   }
   return edits;
 }

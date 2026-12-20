@@ -20,7 +20,11 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
     if (names === undefined) { completion = { kind: "reference", range }; return; }
     const prefix = source.slice(range.start, cursor);
     const matches = names.filter(name => name.startsWith(prefix));
-    if (matches.length > 0) completion = { kind: "syntax", range, names: matches };
+    if (matches.length > 0) {
+      const earlier = completion?.kind === "syntax" && completion.range.start === range.start && completion.range.end === range.end
+        ? completion.names : [];
+      completion = { kind: "syntax", range, names: [...new Set([...earlier, ...matches])] };
+    }
   }
 
   const head = recognize_hson_declaration(source);
@@ -37,6 +41,10 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
         read_schema_source(source, mode, {
           span(role, range) { if (role !== "head") spans.push({ role, ...range }); },
           complete(site, range, owner, used = []) {
+            if (site === "terminator") {
+              if (owner !== undefined && ["any", "string", "number", "boolean", "null", "document"].includes(owner)) offer(range, [".."]);
+              return;
+            }
             if (mode === "document" && (site !== "header" || owner !== "document")) return;
             if (site === "reference") { offer(range); return; }
             if (site === "operation") {

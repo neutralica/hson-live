@@ -2,7 +2,7 @@ import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import { assert_inline_custom_property_value, assert_unclaimed_custom_property } from "../../../internal/css/inline-custom-property.js";
 import { decode_header_value, decode_inline_style } from "../utils/hson-utils/split-attrs-meta.js";
 import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
-import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_placeholder_placement_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references, escape_open_part_reference } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
@@ -232,7 +232,7 @@ function classifyAttributeOperand(source: string, start: number,
   if (tag?.toLowerCase() === "hson-part" && (name === "lib" || name === "at")) {
     const segments = text.split("/");
     if (boundary && segments.length <= (name === "lib" ? 1 : 2)
-      && segments.every(segment => segment.length > 0 && !/[\\{}=]/.test(segment))) {
+      && segments.every(segment => segment.length > 0 && segment !== ".." && !/[\\{}=]/.test(segment))) {
       return { kind: "selector", end };
     }
     return { kind: "invalid", end, code: "HSON_PART_SELECTOR_INVALID",
@@ -312,7 +312,7 @@ type EventActionToken = Readonly<{ raw: string; start: Position; application?: E
 type EventOutcomeToken = Readonly<{
   name: AuthoredEventOutcomeName;
   start: Position;
-  action: EventActionToken;
+  action?: EventActionToken;
   args: readonly EventArgumentToken[];
 }>;
 
@@ -394,6 +394,27 @@ export function tokenize_executable_application(source: string, part = false) {
 }
 
 type SourceRange = Readonly<{ start: number; end: number }>;
+type Presentation = "part" | "event" | "event-whole";
+type EmbeddedQuote = Readonly<{ start: number; end: number; failure?: unknown }>;
+export type HsonQuotedSource = {
+  start: number;
+  end: number;
+  closed: boolean;
+  embedded: SourceRange[];
+};
+
+/** Framing and projection use the same embedded operand reader as admission. */
+export function hson_quoted_source(source: string, start: number, presentation?: Presentation,
+  slots: readonly HsonTemplateSlot[] = [], limit = source.length): HsonQuotedSource {
+  const scanner = new HsonScanner(source, 0, undefined, slots);
+  return scanner.quotedSource(start, presentation, limit);
+}
+
+export function part_attribute_presentation(tag: string, name: string, governed: boolean): boolean {
+  if (tag.toLowerCase() === "hson-part") return part_argument_name(name)?.kind === "str";
+  return governed && !is_part_receiving_attribute(tag, name)
+    && part_placeholder_placement_issue([], { name, value: "" }, tag) === undefined;
+}
 export type ObservedDelimiter = {open: number; close?: number};
 
 export type ExecutableSource = {
@@ -421,6 +442,7 @@ type ElementValueSource = {
   maintained?: "receiving" | "part";
   delimiters?: ObservedDelimiter[];
   application?: ExecutableSource;
+  quote?: HsonQuotedSource;
   attachment?: { eventStart: number; close?: number; observation: EventAuthoringObservation };
 };
 
@@ -433,6 +455,7 @@ type ElementHeaderItem = {
 
 type ElementHeaderSource = {
   name?: string;
+  quotedName?: boolean;
   nameRange?: SourceRange;
   connector?: true;
   partDefinition?: true;
@@ -442,11 +465,11 @@ type ElementHeaderSource = {
 };
 
 /** Enter the same element header as admission, stopping at its first content or close. @internal */
-export function observe_element_header(source: string, slots: readonly HsonTemplateSlot[] = [], root = true): ElementHeaderSource {
+export function observe_element_header(source: string, slots: readonly HsonTemplateSlot[] = [], root = true, governed = false): ElementHeaderSource {
   const scanner = new HsonScanner(source, 0, undefined, slots, "document", slots.map(() => ""),
     undefined, undefined, undefined, undefined, undefined, true);
   scanner.readInlinePartEvent = () => {};
-  return scanner.observeElementHeader(root, source => observe_authored_event(source, undefined, undefined, true, true));
+  return scanner.observeElementHeader(root, governed, source => observe_authored_event(source, undefined, undefined, true, true));
 }
 
 function executableSource(open: number): ExecutableSource {
@@ -468,7 +491,7 @@ type EventArgumentToken = Readonly<{
   header: Position;
   start: Position;
   end: Position;
-  operand: { kind: "quoted"; raw: string } | { kind: "reference"; reference: PartReference }
+  operand: { kind: "quoted"; raw: string; embedded?: readonly SourceRange[] } | { kind: "reference"; reference: PartReference }
     | { kind: "data"; tokens: Tokens[]; slots: readonly DataConstructionSlot[] }
     | { kind: "operation"; operation: NonNullable<ReturnType<typeof scan_native_event_operation>> };
 }>;
@@ -546,6 +569,11 @@ class HsonScanner {
   private line = 1;
   private col = 1;
   private nextSlot = 0;
+  private embeddedQuotes?: Map<number, EmbeddedQuote | null>;
+  private embeddedQuoteKey?: (start: number, end: number) => void;
+  private elementHeaders?: Map<number, ElementHeaderSource>;
+  private headerProbe = false;
+  private blockedPartContent = false;
   private eventObserver: EventAuthoringObserver | undefined;
   private eventAttachmentEdge?: number;
   private standardEventSelector?: (word: string) => unknown;
@@ -600,7 +628,9 @@ class HsonScanner {
       skipTrivia: () => this.skipTrivia(),
       bareName: () => this.scanBareName("name"),
       quotedName: () => this.scanQuotedName(),
+      quotedSource: (presentation?: Presentation) => this.quotedSource(this.index, presentation, this.source.length),
       headerText: (name: string): string => JSON.parse('"' + this.scanAttributeString(name).text + '"'),
+      contentlessEnd: (separated: boolean) => this.scanContentlessEnd(separated),
       emptyObjectAhead: () => this.peek() === "<" && this.nextNonTriviaIs(">", this.index + 1),
       assertNesting: (depth: number) => this.assertNesting(depth),
       // Bound one value exactly as for an inline Data operand. Admission of that
@@ -617,6 +647,17 @@ class HsonScanner {
         this.tokens.length = first;
       },
     };
+  }
+
+  /** Only declaration readers call this at a completed header, before reading a body. */
+  private scanContentlessEnd(separated: boolean): SourceRange | undefined {
+    const start = this.index;
+    if (!separated || !this.startsWith("..")) return undefined;
+    const next = this.source[start + 2] ?? "";
+    if (next !== ">" && next !== "" && !isHsonTrivia(next) && !this.source.startsWith("//", start + 2)) return undefined;
+    this.consumeExpected(".");
+    this.consumeExpected(".");
+    return { start, end: this.index };
   }
 
   public observeEvent(observer: EventAuthoringObserver, embedded: boolean, attached: boolean): EventAuthoringObservation {
@@ -676,7 +717,9 @@ class HsonScanner {
     let timingPosition: Position | undefined;
     const conditions: EventConditionToken[] = [];
     const outcomes: EventOutcomeToken[] = [];
-    let outcome: Omit<EventOutcomeToken, "action"> & { args: EventArgumentToken[] } | undefined;
+    let outcome: Omit<EventOutcomeToken, "action" | "args"> & { args: EventArgumentToken[] } | undefined;
+    let primaryEnded = false;
+    let incompleteHeader = false;
     const names = new Map<string, Position>(), localNames = new Map<string, Position>();
     const outcomeNames = new Map<string, Position>();
     const completing = observer !== undefined;
@@ -689,6 +732,9 @@ class HsonScanner {
     let separated = headerTrivia();
     while (this.peek() !== ">") {
       if (this.atEnd()) {
+        if (separated && !primaryEnded && !incompleteHeader && outcome === undefined && outcomes.length === 0) {
+          observer?.contentlessSite(this.index);
+        }
         observer?.missingClose(this.index);
         invalid("Expected > to close the authored Event declaration.");
       }
@@ -699,14 +745,31 @@ class HsonScanner {
       if (this.peek() === "<") invalid("Authored Event outcome bodies are unsupported. Close the declaration with >.");
       if (this.startsWith("/>")) invalid("An authored Event declaration closes with >.");
       if (!separated) invalid("Expected trivia between authored event header items.");
-      if (action !== undefined && outcome === undefined) {
+      if (!incompleteHeader && (outcome !== undefined || !primaryEnded && outcomes.length === 0)) {
+        const marker = this.scanContentlessEnd(separated);
+        if (marker !== undefined) {
+          observer?.role("terminator", marker.start, marker.end);
+          if (outcome === undefined) primaryEnded = true;
+          else {
+            outcomes.push(outcome);
+            outcome = undefined;
+            observer?.endOutcome();
+          }
+          const end = this.index;
+          separated = this.skipTrivia();
+          if (action !== undefined) observer?.outcomeGap(end, this.index);
+          continue;
+        }
+        if (outcome === undefined) observer?.contentlessSite(this.index);
+      }
+      if ((action !== undefined || primaryEnded) && outcome === undefined) {
         const member = this.position();
         const quoted = this.peek() === "'" ? this.scanQuotedName() : undefined;
         const name = AUTHORED_EVENT_OUTCOMES.find(candidate => quoted !== undefined ? quoted === candidate
           : this.startsWith(candidate) && !is_hson_bare_name_char(this.source[this.index + candidate.length] ?? ""));
         if (name !== undefined) {
           if (quoted === undefined) for (const char of name) this.consumeExpected(char);
-          observer?.outcomeName(member.index, this.index, name);
+          observer?.outcomeName(member.index, this.index, name, quoted !== undefined);
           const first = outcomes.find(existing => existing.name === name);
           if (first !== undefined) this.fail(`Duplicate Event outcome ${name}.`, member, code,
             [{ role: "first-declaration", pos: first.start }]);
@@ -716,10 +779,11 @@ class HsonScanner {
           continue;
         }
         if (quoted !== undefined) {
-          observer?.outcomeName(member.index, this.index, undefined);
+          observer?.outcomeName(member.index, this.index, undefined, true);
           return invalid("Expected an Event outcome name.", member);
         }
       }
+      if (primaryEnded && outcome === undefined) return invalid("Expected an Event outcome name or > after the primary terminator.");
       if (this.peek() === "{") {
         if (outcome !== undefined) {
           const reference = this.scanEventAction(observer, true);
@@ -747,6 +811,7 @@ class HsonScanner {
       observer?.header(at.index, raw, hasValue, argument, hasValue ? this.index : undefined, outcome !== undefined, local);
       if (!hasValue) observer?.gap(gapStart, this.index, outcome !== undefined);
       if (!hasValue && event_destination_domain(raw) !== undefined) {
+        incompleteHeader = true;
         if (!completing) invalid(obsolete_event_destination(raw), at);
         // An editor can recover past an obsolete token. It never supplies the Action value.
         continue;
@@ -830,6 +895,7 @@ class HsonScanner {
         scope.set(argument, at);
       }
       if (!hasValue) {
+        incompleteHeader = true;
         if (completing) continue;
         invalid(`Expected a value after ${raw}=.`, at);
       }
@@ -849,6 +915,7 @@ class HsonScanner {
         invalid("Expected an operand and > before the attachment close.");
       }
       if (missing) {
+        incompleteHeader = true;
         // Keep the entire editable trivia interval after a missing operand.
         if (namedArgument) observer.operand(qualifier, "missing", operandGap, valueStart.index, true);
         continue;
@@ -882,7 +949,7 @@ class HsonScanner {
             const opener = this.source[contentStart.index];
             if (dataSite === undefined || opener !== "<" && opener !== "[" && opener !== "«") throw error;
             const delimiters: ObservedDelimiter[] = [];
-            const boundary = this.structuralBoundary(contentStart, opener, false, delimiters);
+            const boundary = this.structuralBoundary(contentStart, opener, delimiters);
             const after = this.nextNonTrivia(boundary.end);
             if (this.source[after] !== "}" || this.index > boundary.end) throw error;
             dataSite.delimiters.splice(0, dataSite.delimiters.length, ...delimiters);
@@ -907,24 +974,36 @@ class HsonScanner {
           if (empty) separated = headerTrivia();
         }
       } else if (this.peek() === '"') {
+        const presentation: Presentation | undefined = !namedArgument || alias ? undefined
+          : qualifier === "str" ? "event" : "event-whole";
         let value: string | undefined;
+        let embedded: readonly SourceRange[] | undefined;
+        const quote: HsonQuotedSource | undefined = observer === undefined ? undefined
+          : { start: valueStart.index, end: valueStart.index + 1, closed: false, embedded: [] };
         let failure: unknown;
         try {
-          value = this.scanAttributeString(raw, qualifier === "str" || qualifier === "num" ? qualifier : undefined).text;
+          const scanned = this.scanAttributeString(raw, qualifier === "str" || qualifier === "num" ? qualifier : undefined,
+            presentation, undefined, quote);
+          value = scanned.text;
+          embedded = scanned.embedded;
         } catch (cause) {
           if (observer === undefined) throw cause;
           failure = cause;
         }
         if (observer !== undefined) {
           const code = read_transform_error_details(failure)?.code;
-          const newline = code === "HSON_STRING_CONTROL_UNESCAPED" && this.isNewline() ? this.index : undefined;
-          const close = value !== undefined ? this.index : this.atEnd() ? undefined : this.structuralBoundary(valueStart, '"', true)?.end;
+          const close = value !== undefined ? this.index : this.atEnd() ? undefined : (() => {
+            const framed = this.quotedSource(valueStart.index, presentation, this.source.length);
+            return framed.closed ? framed.end : undefined;
+          })();
           const boundedQuote = close !== undefined && this.eventOperandBoundary(close);
           // Framing owns a closing quote at an operand boundary, even
           // when the strict reader stops inside the string. Probe only
           // when framing could not establish a bounded close.
-          const wordEnd = !boundedQuote && namedArgument && qualifier === "bool" && (newline !== undefined || value !== undefined
+          const wordEnd = !boundedQuote && namedArgument && qualifier === "bool" && (value !== undefined
             || code === "HSON_STRING_UNTERMINATED") ? this.eventBooleanWordEnd(valueStart.index) : undefined;
+          const physicalBreak = wordEnd === undefined ? -1 : this.source.slice(wordEnd, close ?? this.index).search(/[\r\n]/);
+          const newline = wordEnd === undefined || physicalBreak < 0 ? undefined : wordEnd + physicalBreak;
           if (wordEnd !== undefined && this.confirmEventBooleanBoundary(wordEnd, close === undefined ? undefined : close - 1, newline)) {
             observer.operand("bool", "quoted", valueStart.index, wordEnd, true, false);
             this.index = wordEnd;
@@ -941,10 +1020,11 @@ class HsonScanner {
             continue;
           }
           if (namedArgument) observer.operand(qualifier, "quoted", valueStart.index, this.index,
-            boundedQuote || value === undefined && this.atEnd(), value !== undefined);
+            boundedQuote || value === undefined && this.atEnd(), value !== undefined, undefined, undefined,
+            embedded ?? quote?.embedded);
         }
         if (value === undefined) throw failure;
-        operand = { kind: "quoted", raw: value };
+        operand = { kind: "quoted", raw: value, embedded };
       } else if (starts_native_event_operation(this.source, this.index)) {
         let operation;
         let end = valueStart.index;
@@ -994,6 +1074,9 @@ class HsonScanner {
       if (alias && !completing && operand.kind !== "reference") return invalid("A native alias requires one bare native relationship reference.", valueStart);
       if (namedArgument) (outcome?.args ?? args).push({ name: argument, qualifier, ...(alias ? { alias: true as const } : {}), ...(local ? { local: true as const } : {}), header: at, start: valueStart, end: this.position(), operand });
       separated = headerTrivia();
+    }
+    if (separated && !primaryEnded && !incompleteHeader && outcome === undefined && outcomes.length === 0) {
+      observer?.contentlessSite(this.index);
     }
     if (outcome !== undefined) invalid(`Expected a braced local Action reference for ${outcome.name}.`);
     observer?.role("declarationClose", this.index);
@@ -1694,9 +1777,9 @@ class HsonScanner {
     return this.scanMaintainedChoice(0, observe);
   }
 
-  private scanMaintainedChoice(depth = 0, observe?: MaintainedChoiceObserver): AuthoredFallbackReference {
+  private scanMaintainedChoice(depth = 0, observe?: MaintainedChoiceObserver,
+    head = scan_maintained_reference_head(this.source, this.index, undefined, this.embeddedQuoteKey)): AuthoredFallbackReference {
     observe?.("open", this.index, this.index);
-    const head = scan_maintained_reference_head(this.source, this.index);
     if (head === undefined) return this.fail("Expected a maintained source.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
     while (this.index < head.end) this.consume();
     const separated = this.executableTrivia() || isHsonTrivia(this.source[head.end - 1] ?? "");
@@ -1918,7 +2001,8 @@ class HsonScanner {
         ? "hson:part is only allowed on the single Part definition root." : undefined);
   }
 
-  public observeElementHeader(root: boolean, observeInlineEvent: (source: string) => EventAuthoringObservation): ElementHeaderSource {
+  public observeElementHeader(root: boolean, governed: boolean, observeInlineEvent?: (source: string) => EventAuthoringObservation): ElementHeaderSource {
+    this.governedPart = governed;
     const result: ElementHeaderSource = {items: []};
     this.elementSource = result;
     this.observeInlineEvent = observeInlineEvent;
@@ -1952,6 +2036,7 @@ class HsonScanner {
     const tagEnd = this.index;
     if (this.elementSource !== undefined) {
       this.elementSource.name = tag;
+      this.elementSource.quotedName = this.source[tagPos.index] === "'";
       this.elementSource.nameRange = {start: tagPos.index, end: tagEnd};
       if (tag.toLowerCase() === "hson-part") this.elementSource.connector = true;
     }
@@ -1967,6 +2052,8 @@ class HsonScanner {
     const attrs: RawAttr[] = [];
     const previousElement = this.editorElement;
     const enclosingPart = this.governedPart;
+    const enclosingBlocked = this.blockedPartContent;
+    let declaresPart = false;
     if (this.editorCheckpoint !== undefined) this.editorElement = { tag, start: openPos.index, attributes: attrs, contentTags: [...previousElement?.contentTags ?? [], tag] };
     const attrDeclarations = new Map<string, Position>();
     const shorthandDeclarations = new Map<string, RawAttr>();
@@ -1987,8 +2074,8 @@ class HsonScanner {
         if (issue !== undefined) this.fail(issue, attr.start, "HSON_PART_DECLARATION_INVALID");
       }
       observeHeader(true);
-      const declaresPart = attrs.some(attr => attr.name === PART_DECLARATION);
       this.governedPart = enclosingPart || declaresPart;
+      this.blockedPartContent = enclosingBlocked || part_placeholder_placement_issue([tag]) !== undefined;
       this.qualifyCustomProperties(attrs, this.governedPart);
       if (tag.toLowerCase() !== "hson-part" && !this.governedPart) {
         const reference = attrs.find(attr => attr.value?.quoted === false && attr.value.text.startsWith("?{"));
@@ -2054,6 +2141,7 @@ class HsonScanner {
         this.editorClosingDelimiters.pop();
         this.editorElement = previousElement;
         this.governedPart = enclosingPart;
+        this.blockedPartContent = enclosingBlocked;
         return;
       }
 
@@ -2213,7 +2301,12 @@ class HsonScanner {
           const item: ElementHeaderItem | undefined = this.elementSource === undefined
             ? undefined : {name, range: {start: namePos.index, end: nameEndOffset}, kind: "attribute"};
           if (item !== undefined) this.elementSource!.items.push(item);
-          const attr = this.scanAttributeValue(tag, name, namePos, item);
+          const potentialPart = depth === this.initialDepth && (this.authoredQuads || this.editorMode === "document");
+          const presentation = !enclosingBlocked && part_attribute_presentation(tag, name, enclosingPart || declaresPart || potentialPart)
+            ? enclosingPart || declaresPart || this.headerProbe || tag.toLowerCase() === "hson-part"
+              ? true : openPos.index
+            : false;
+          const attr = this.scanAttributeValue(tag, name, namePos, item, presentation);
           if (item?.value !== undefined) {
             item.value.end = this.index;
             item.value.text = attr.value?.text;
@@ -2228,6 +2321,7 @@ class HsonScanner {
 
         if (customProperty) this.fail("A CSS custom property association requires a value.", namePos, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
         const attr = { name, start: namePos, end: nameEnd };
+        if (name === PART_DECLARATION && this.partMarkerIssue(tag, depth, name, false) === undefined) declaresPart = true;
         if (this.elementSource !== undefined) {
           this.elementSource.items.push({name, range: {start: namePos.index, end: nameEndOffset}, kind: "flag"});
           if (name === PART_DECLARATION && this.partMarkerIssue(tag, depth, name, false) === undefined) {
@@ -2273,7 +2367,7 @@ class HsonScanner {
         const valuePos = this.position();
         contentStarted = true;
         emitOpen();
-        const value = this.scanContentString();
+        const value = this.scanContentString(this.governedPart && !this.blockedPartContent ? "part" : undefined);
         const token = this.emit({ ...CREATE_TEXT_TOKEN(value.raw, true, valuePos), ...(value.directValue === undefined ? {} : { directValue: value.directValue }) });
         if (this.collector !== undefined) this.recordToken(token, {
           roles: { coverage: { start: valuePos.index, end: this.index }, value: { start: valuePos.index, end: this.index } },
@@ -2287,6 +2381,8 @@ class HsonScanner {
           return;
         }
         const childPos = this.position();
+        contentStarted = true;
+        emitOpen();
         if ((this.editorMode === undefined ? this.classifyAngleCloser(childPos) : this.editorAngleCloser(childPos)) !== CLOSE_KIND.elem) {
           this.fail(
             `structural mode crossing: element <${tag}> cannot contain an object-mode value`,
@@ -2294,8 +2390,6 @@ class HsonScanner {
             "HSON_STRUCTURAL_MODE_CROSSING",
           );
         }
-        contentStarted = true;
-        emitOpen();
         this.scanAngle(depth + 1);
         continue;
       }
@@ -2517,7 +2611,8 @@ class HsonScanner {
     return event.index;
   }
 
-  private scanAttributeValue(tag: string, name: string, start: Position, item?: ElementHeaderItem): RawAttr {
+  private scanAttributeValue(tag: string, name: string, start: Position, item: ElementHeaderItem | undefined,
+    presentation: boolean | number): RawAttr {
     this.consumeExpected("=");
     this.skipTrivia();
     const value: ElementValueSource | undefined = item === undefined ? undefined : {start: this.index};
@@ -2547,11 +2642,11 @@ class HsonScanner {
     if (!startsWithSlot && this.readInlinePartEvent !== undefined && name.startsWith("event:") && this.peek() === "{") {
       const open = this.position();
       let end: number;
-      if (value !== undefined) {
+      if (value !== undefined && this.observeInlineEvent !== undefined) {
         value.form = "attachment";
         const eventStart = this.nextNonTrivia(open.index + 1);
         if (eventStart >= literalLimit) this.fail("Expected an inline Event.", open);
-        const observation = this.observeInlineEvent!(this.source.slice(eventStart, literalLimit));
+        const observation = this.observeInlineEvent(this.source.slice(eventStart, literalLimit));
         const close = observation.attachmentClose === undefined ? undefined : eventStart + observation.attachmentClose;
         value.attachment = {eventStart, close, observation};
         if (close === undefined) this.fail("Expected the inline Event attachment close.", open);
@@ -2572,7 +2667,7 @@ class HsonScanner {
       if (value !== undefined) value.form = "structured";
       const valueStart = this.position();
       if (value !== undefined) value.delimiters = [];
-      const boundary = this.structuralBoundary(valueStart, undefined, false, value?.delimiters);
+      const boundary = this.structuralBoundary(valueStart, undefined, value?.delimiters);
       if (boundary.kind !== CLOSE_KIND.obj) {
         this.fail("Expected a HSON object for structured style.", valueStart, "HSON_ELEMENT_ATTRIBUTE_VALUE_INVALID");
       }
@@ -2617,7 +2712,11 @@ class HsonScanner {
     if (!startsWithSlot && operand.kind === "quoted") {
       const valueStart = this.position();
       const kind = tag.toLowerCase() === "hson-part" ? part_argument_name(name)?.kind : undefined;
-      const { text, end, direct, literalSigils } = this.scanAttributeString(name, kind);
+      const quote: HsonQuotedSource | undefined = value === undefined || this.headerProbe ? undefined
+        : { start: this.index, end: this.index + 1, closed: false, embedded: [] };
+      if (value !== undefined) value.quote = quote;
+      const { text, end, direct, literalSigils } = this.scanAttributeString(name, kind, presentation === false ? undefined : "part",
+        typeof presentation === "number" ? presentation : undefined, quote);
       const attr: RawAttr = { name, value: { text, quoted: true,
         ...(direct === undefined ? {} : { direct, ...(kind === "str" ? { rawInterpolated: true } : {}) }),
         ...(literalSigils === undefined ? {} : { literalSigils }) }, start, end };
@@ -2669,8 +2768,9 @@ class HsonScanner {
   }
 
   /** Scan ordinary physical multiline content, lowering to JSON-compatible token raw. */
-  private scanContentString(): { raw: string; directValue?: string } {
+  private scanContentString(presentation?: Presentation): { raw: string; directValue?: string } {
     const start = this.position();
+    this.embeddedQuoteKey?.(start.index, start.index + 1);
     this.consumeExpected(`"`);
     const interpolations: number[] = [];
     const boundaries: number[] = [];
@@ -2706,24 +2806,8 @@ class HsonScanner {
         return { raw: lowered };
       }
 
-      if (ch === "\\") {
-        const escape = this.scanJsonEscape("content string");
-        raw += escape;
-        if (observation !== undefined) this.observeStringCharacter(observation, JSON.parse('"' + escape + '"'));
-        continue;
-      }
+      raw += this.scanQuotedUnit("content string", presentation, observation);
 
-      if (ch.charCodeAt(0) < 0x20 && ch !== "\n" && ch !== "\r" && ch !== "\t") {
-        this.fail(
-          `[invalid-json-string] unescaped control character in content string`,
-          this.position(),
-          "HSON_STRING_CONTROL_UNESCAPED",
-        );
-      }
-
-      const character = this.consume();
-      raw += character;
-      this.observeStringCharacter(observation, character);
     }
 
     if (interpolations.length === 0) {
@@ -2793,12 +2877,16 @@ class HsonScanner {
   }
 
   /** Attribute tokens retain their inner source text rather than outer quotes. */
-  private scanAttributeString(name: string, kind?: PartArgumentKind): { text: string; end: Position; direct?: boolean; literalSigils?: ReadonlySet<number> } {
+  private scanAttributeString(name: string, kind?: PartArgumentKind, presentation?: Presentation,
+    pendingPart?: number, quote?: HsonQuotedSource): {
+    text: string; end: Position; direct?: boolean; literalSigils?: ReadonlySet<number>; embedded?: readonly SourceRange[];
+  } {
     const start = this.position();
     this.consumeExpected(`"`);
     const interpolations: number[] = [];
     const stringSlots: number[] = [];
     let text = "";
+    let embedded: SourceRange[] | undefined;
     const observation = this.editorStringObservation();
 
     while (!this.atEnd() || this.slotHere() !== undefined) {
@@ -2818,6 +2906,7 @@ class HsonScanner {
         if (interpolations.length === 0) this.documentStringCheckpoint(start.index + 1, true, "attribute-value", observation);
         const end = this.position();
         this.consumeExpected(`"`);
+        if (quote !== undefined) { quote.end = this.index; quote.closed = true; }
         if (interpolations.length !== 0) {
           for (const slot of interpolations) this.editorSlot?.(slot, "quoted-string");
           // Keep unknown interpolated values out of literal-only source facts.
@@ -2827,27 +2916,22 @@ class HsonScanner {
           return { text: JSON.parse('"' + raw + '"'), end, direct: true,
             ...(literalSigils.size === 0 ? {} : { literalSigils }) };
         }
-        return { text, end };
+        return { text, end, embedded };
       }
 
-      if (ch === "\\") {
-        const escape = this.scanJsonEscape(`quoted attribute "${name}"`);
-        text += escape;
-        if (observation !== undefined) this.observeStringCharacter(observation, JSON.parse('"' + escape + '"'));
-        continue;
+      const operand = presentation === undefined || ch !== "?" && ch !== "^" && ch !== "%"
+        || presentation === "event-whole" && this.index !== start.index + 1 ? undefined
+        : this.embeddedQuoteAt(this.index, presentation, this.templateSlots[this.nextSlot]?.offset ?? this.source.length);
+      if (operand !== undefined && (pendingPart === undefined || this.documentHeaderAt(pendingPart, true).partDefinition)) {
+        quote?.embedded.push({ start: operand.start, end: operand.end });
+        if (presentation !== "part") (embedded ??= []).push({ start: operand.start, end: operand.end });
+        text += this.scanEmbeddedQuote(operand, observation, quote);
+      } else {
+        const unit = this.scanQuotedUnit(`quoted attribute "${name}"`, undefined, observation);
+        text += unit === "\n" ? "\\n" : unit === "\t" ? "\\t" : unit;
       }
+      if (quote !== undefined) quote.end = this.index;
 
-      if (ch.charCodeAt(0) < 0x20) {
-        this.fail(
-          `[invalid-json-string] unescaped control character in quoted attribute "${name}"`,
-          this.position(),
-          "HSON_STRING_CONTROL_UNESCAPED",
-        );
-      }
-
-      const character = this.consume();
-      text += character;
-      this.observeStringCharacter(observation, character);
     }
 
     if (interpolations.length === 0) this.documentStringCheckpoint(start.index + 1, false, "attribute-value", observation);
@@ -3066,11 +3150,9 @@ class HsonScanner {
     return this.structuralBoundary(openPos).kind;
   }
 
-  private structuralBoundary(openPos: Position, opener?: undefined, allowUnclosed?: false, observed?: ObservedDelimiter[]): { kind: CloseKind; end: number };
-  private structuralBoundary(openPos: Position, opener: "<" | "[" | "«" | '"' | "'", allowUnclosed?: false, observed?: ObservedDelimiter[]): { kind: CloseKind | "string" | "array"; end: number };
-  private structuralBoundary(openPos: Position, opener: '"', allowUnclosed: true): { kind: "string"; end: number } | undefined;
-  private structuralBoundary(openPos: Position, opener?: "<" | "[" | "«" | '"' | "'", allowUnclosed = false,
-    observed?: ObservedDelimiter[]) {
+  private structuralBoundary(openPos: Position, opener?: undefined, observed?: ObservedDelimiter[]): { kind: CloseKind; end: number };
+  private structuralBoundary(openPos: Position, opener: "<" | "[" | "«" | '"' | "'", observed?: ObservedDelimiter[]): { kind: CloseKind | "string" | "array"; end: number };
+  private structuralBoundary(openPos: Position, opener?: "<" | "[" | "«" | '"' | "'", observed?: ObservedDelimiter[]) {
     // Admission classifies an angle. Framing can also enter this same walk
     // at a top-level quote or array, without decoding its contents.
     const framing = opener !== undefined;
@@ -3083,19 +3165,30 @@ class HsonScanner {
     let cursor = openPos.index + 1;
     let slotIndex = this.nextSlot;
     let quoteStart = openPos.index;
-    let quoteAttribute = false;
     let quoteMultiline = false;
     let expectAttributeValue = false;
+    const documentAngles: Array<number | undefined> | undefined = !this.headerProbe && this.constructionSlots === undefined
+      && (this.authoredQuads || this.readInlinePartEvent !== undefined || this.editorMode === "document")
+      && (opener === undefined || opener === "<") ? [openPos.index] : undefined;
     let invalidReference: Readonly<{ start: number; operand: AttributeOperand & { kind: "invalid" } }> | undefined;
 
     while (cursor < this.source.length) {
       const ch = this.source[cursor];
-      if (framing) {
+      if (this.templateSlots.length !== 0) {
         while (slotIndex < this.templateSlots.length && this.templateSlots[slotIndex]!.offset <= cursor) slotIndex++;
       }
       const next = framing ? this.literalNext(cursor, slotIndex) : this.source[cursor + 1];
 
       if (quoted !== undefined) {
+        if (quoted === '"' && (ch === "?" || ch === "^" || ch === "%")
+          && documentAngles !== undefined && documentAngles.at(-1) !== undefined) {
+          const limit = this.templateSlots[slotIndex]?.offset ?? this.source.length;
+          const operand = this.embeddedQuoteAt(cursor, "part", limit);
+          if (operand !== undefined && this.documentQuoteOwned(quoteStart, documentAngles)) {
+            cursor = operand.end;
+            continue;
+          }
+        }
         if (ch === "\\") {
           if (!framing && (next === undefined || next.charCodeAt(0) < 0x20)) {
             this.fail(
@@ -3114,7 +3207,7 @@ class HsonScanner {
         if (ch === "\n" || ch === "\r") quoteMultiline = true;
         // A forbidden control character does not end a quote. Framing still
         // requires its literal closing quote and the enclosing angle closer.
-        if (!framing && ch.charCodeAt(0) < 0x20 && (quoted !== `"` || quoteAttribute || !["\n", "\r", "\t"].includes(ch))) {
+        if (!framing && ch.charCodeAt(0) < 0x20 && (quoted !== `"` || !isHsonTrivia(ch))) {
           this.fail(
             quoted === `"`
               ? `unescaped control character in quoted Hson string`
@@ -3185,7 +3278,6 @@ class HsonScanner {
 
       if (ch === `"` || ch === "'") {
         quoted = ch;
-        quoteAttribute = startsAttributeQuote;
         quoteMultiline = false;
         quoteStart = cursor;
         cursor += 1;
@@ -3250,6 +3342,8 @@ class HsonScanner {
 
       if (ch === "<") {
         expectAttributeValue = false;
+        if (documentAngles !== undefined) documentAngles.push(!startsAttributeQuote && stack.at(-1) === "<"
+          && documentAngles.at(-1) !== undefined ? cursor : undefined);
         stack.push("<");
         if (observed !== undefined) {
           pairs!.push(observed.length);
@@ -3280,6 +3374,7 @@ class HsonScanner {
         expectAttributeValue = false;
         stack.pop();
         if (pairs !== undefined) observed![pairs.pop()!]!.close = cursor;
+        documentAngles?.pop();
         if (stack.length === 0) return { kind: CLOSE_KIND.elem, end: cursor + 2 };
         cursor += 2;
         continue;
@@ -3288,6 +3383,7 @@ class HsonScanner {
         expectAttributeValue = false;
         stack.pop();
         if (pairs !== undefined) observed![pairs.pop()!]!.close = cursor;
+        documentAngles?.pop();
         if (stack.length === 0) return { kind: CLOSE_KIND.obj, end: cursor + 1 };
         cursor += 1;
         continue;
@@ -3309,7 +3405,6 @@ class HsonScanner {
       cursor += 1;
     }
 
-    if (allowUnclosed) return undefined;
     if (invalidReference !== undefined && this.editorMode === undefined) {
       this.fail(invalidReference.operand.message, this.positionAt(invalidReference.start), invalidReference.operand.code,
         [{ role: "value-end", pos: this.positionAt(invalidReference.operand.end) }]);
@@ -3326,6 +3421,139 @@ class HsonScanner {
       this.fail(`unterminated single-quoted Hson name`, this.positionAt(quoteStart), "HSON_NAME_UNTERMINATED");
     }
     this.fail(`unterminated angle construct`, openPos, "HSON_CONTAINER_UNTERMINATED");
+  }
+
+  /** A Part flag can follow a quoted value. Ask the header reader about
+   * custody only when a raw embedded operand would change the quote walk. */
+  private documentHeaderAt(start: number, root: boolean): ElementHeaderSource {
+    const previous = this.elementHeaders?.get(start);
+    if (previous !== undefined) return previous;
+    const probe = new HsonScanner(this.source, 0, undefined, this.templateSlots, "document", this.templateSlots.map(() => ""), "document",
+      undefined, undefined, undefined, undefined, this.authoredQuads);
+    probe.index = start;
+    probe.nextSlot = this.templateSlots.findIndex(slot => slot.offset >= start);
+    if (probe.nextSlot === -1) probe.nextSlot = this.templateSlots.length;
+    probe.headerProbe = true;
+    if (this.readInlinePartEvent !== undefined) probe.readInlinePartEvent = () => {};
+    const header = probe.observeElementHeader(root, !root);
+    (this.elementHeaders ??= new Map()).set(start, header);
+    return header;
+  }
+
+  private documentQuoteOwned(quote: number, angles: readonly (number | undefined)[]): boolean {
+    const root = angles[0], start = angles.at(-1);
+    if (root === undefined || start === undefined) return false;
+    const header = this.documentHeaderAt(start, start === root);
+    if (header.name === undefined) return false;
+    const name = header.items.find(item => item.value?.start === quote)?.name;
+    const governed = this.governedPart || (start === root ? header : this.documentHeaderAt(root, true)).partDefinition === true;
+    if (this.blockedPartContent || angles.slice(0, -1).some((parent, depth) =>
+      parent !== undefined && part_placeholder_placement_issue([this.documentHeaderAt(parent, depth === 0).name ?? ""]) !== undefined)) return false;
+    if (name !== undefined) return part_attribute_presentation(header.name, name, governed);
+    return governed && header.contentStart !== undefined && quote >= header.contentStart
+      && part_placeholder_placement_issue([header.name]) === undefined;
+  }
+
+  /** Only raw operands that own quote-sensitive units need outer encoding.
+   * Outer-escaped writer output continues through the ordinary string escapes. */
+  private embeddedQuoteAt(start: number, mode: Presentation, limit: number): EmbeddedQuote | undefined {
+    const sigil = this.source[start];
+    if (start + 1 >= limit || this.source[start + 1] !== "{" || sigil !== "%" && sigil !== "^" && (sigil !== "?" || mode !== "part")) return;
+    const prior = this.embeddedQuotes?.get(start);
+    if (prior !== undefined) return prior ?? undefined;
+    const text = this.source.slice(start, limit);
+    let end: number | undefined, reached = 0, failure: unknown;
+    const key = (_start: number, end: number) => { reached = Math.max(reached, end); };
+    if (sigil === "?") {
+      const head = scan_maintained_reference_head(text, 0, undefined, key);
+      if (head !== undefined && text[head.end] === "}") end = head.end + 1;
+      else if (head !== undefined) {
+        const probe = new HsonScanner(text, 0);
+        probe.embeddedQuoteKey = key;
+        try { end = probe.scanMaintainedChoice(0, undefined, head).end; }
+        catch (error) {
+          failure = error;
+          if (reached > 0) reached = Math.max(reached, probe.index);
+        }
+      }
+    } else if (mode !== "part" && starts_native_event_operation(text, 0)) {
+      try {
+        end = scan_native_event_operation(text, 0, (role, from, to) => {
+          if (role === "field" || reached > 0) key(from, to);
+        })?.reference.end;
+      } catch (error) { failure = error; }
+    } else {
+      end = scan_part_reference(text, 0, false, (role, from, to) => {
+        if (role === "key" || reached > 0) key(from, to);
+      })?.end;
+    }
+    let operand: EmbeddedQuote | undefined;
+    if (end !== undefined && /["\\\r\n\t]/.test(text.slice(0, end))) operand = { start, end: start + end };
+    else if (end === undefined && reached > 0) {
+      operand = { start, end: start + reached, failure: failure ?? new TypeError("Incomplete quoted path key.") };
+    }
+    (this.embeddedQuotes ??= new Map()).set(start, operand ?? null);
+    return operand;
+  }
+
+  /** Framing leaves malformed outer escapes to strict admission. The islands
+   * reached by an embedded reader still own their physical extent. */
+  public quotedSource(start: number, presentation: Presentation | undefined, limit: number): HsonQuotedSource {
+    const quote: HsonQuotedSource = { start, end: start + 1, closed: false, embedded: [] };
+    let slot = this.templateSlots.findIndex(hole => hole.offset > start);
+    if (slot === -1) slot = this.templateSlots.length;
+    for (let at = start + 1; at < limit;) {
+      while ((this.templateSlots[slot]?.offset ?? limit) <= at && slot < this.templateSlots.length) slot++;
+      const literalEnd = Math.min(limit, this.templateSlots[slot]?.offset ?? limit);
+      const ch = this.source[at];
+      if (ch === this.source[start]) return { ...quote, end: at + 1, closed: true };
+      if (ch === "\\") {
+        at = Math.min(at + 2, literalEnd);
+        continue;
+      }
+      const operand = presentation === undefined || ch !== "?" && ch !== "^" && ch !== "%"
+        || presentation === "event-whole" && at !== start + 1 ? undefined : this.embeddedQuoteAt(at, presentation, literalEnd);
+      if (operand !== undefined) quote.embedded.push({ start: operand.start, end: operand.end });
+      at = operand?.end ?? at + 1;
+    }
+    quote.end = limit;
+    return quote;
+  }
+
+  private scanEmbeddedQuote(operand: EmbeddedQuote, observation?: EditorStringObservation, quote?: HsonQuotedSource): string {
+    if (operand.failure !== undefined && !this.headerProbe && this.elementSource === undefined) {
+      const details = read_transform_error_details(operand.failure);
+      const at = operand.start + (details?.source?.index ?? 0);
+      this.fail(operand.failure instanceof Error ? operand.failure.message : "Invalid embedded operand.",
+        this.positionAt(at), details?.code ?? "HSON_PART_REFERENCE_INVALID");
+    }
+    let text = "";
+    while (this.index < operand.end) {
+      const character = this.consume();
+      text += character;
+      this.observeStringCharacter(observation, character);
+    }
+    if (quote !== undefined) quote.end = this.index;
+    return JSON.stringify(text).slice(1, -1);
+  }
+
+  private scanQuotedUnit(context: string, presentation: Presentation | undefined, observation?: EditorStringObservation): string {
+    const ch = this.peek();
+    if (ch === "\\") {
+      const escape = this.scanJsonEscape(context);
+      if (observation !== undefined) this.observeStringCharacter(observation, JSON.parse('"' + escape + '"'));
+      return escape;
+    }
+    if (ch.charCodeAt(0) < 0x20 && !isHsonTrivia(ch)) {
+      this.fail(`[invalid-json-string] unescaped control character in ${context}`, this.position(), "HSON_STRING_CONTROL_UNESCAPED");
+    }
+    if (presentation !== undefined && (ch === "?" || ch === "^" || ch === "%")) {
+      const operand = this.embeddedQuoteAt(this.index, presentation, this.templateSlots[this.nextSlot]?.offset ?? this.source.length);
+      if (operand !== undefined) return this.scanEmbeddedQuote(operand, observation);
+    }
+    const character = this.consume();
+    this.observeStringCharacter(observation, character);
+    return character;
   }
 
   private skipTrivia(framing = false): boolean {
@@ -3446,7 +3674,17 @@ class HsonScanner {
       // Trivia and skipped malformed items cannot claim the original close.
       if (!ownsQuote && possibleQuote !== undefined && next > possibleQuote) return false;
       const header = this.eventHeaderAhead(next, true);
-      if (header === undefined) return false;
+      if (header === undefined) {
+        if (!ownsQuote || this.source[next] !== "{") return false;
+        // A bounded application is an independent suffix item. Use the same
+        // positional application reader rather than inferring its argument end.
+        probe.index = next;
+        try { probe.scanEventAction(); }
+        catch { return establishedItem; }
+        establishedItem = true;
+        next = suffixTrivia(probe.index);
+        continue;
+      }
       if (header.unknown) {
         if (!establishedItem || ownsQuote) return establishedItem && ownsQuote;
         // An outward header with an unknown qualifier can independently own a complete quoted operand.
@@ -3468,7 +3706,8 @@ class HsonScanner {
           continue;
         }
         operandOwnsQuote = false;
-        const end = header.custom && this.source[start] !== '"' ? undefined : probe.eventRecoveryOperandEnd(start, ownsQuote ? undefined : observeQuote);
+        const end = header.custom && this.source[start] !== '"' ? undefined : probe.eventRecoveryOperandEnd(start, ownsQuote ? undefined : observeQuote,
+          header.qualifier === "str" ? "event" : header.qualifier === undefined ? undefined : "event-whole");
         if (end === undefined || !this.eventOperandBoundary(end)) {
           // An independently bounded header item preserves the prefix when a
           // later argument has its own error. A line break can also separate
@@ -3477,9 +3716,12 @@ class HsonScanner {
             && !this.eventOperandBoundary(possibleQuote + 1))) return true;
           if (newline === undefined || next <= newline || this.source[start] !== '"'
             || !ownsQuote && start !== possibleQuote) return false;
-          if (header.qualifier !== "bool" || !probe.isNewline()) return false;
+          if (header.qualifier !== "bool") return false;
           const nextWordEnd = probe.eventBooleanWordEnd(start);
-          return nextWordEnd !== undefined && this.nextNonTrivia(nextWordEnd) > probe.index;
+          if (nextWordEnd === undefined) return false;
+          const nextHeader = this.nextNonTrivia(nextWordEnd);
+          return /[\r\n]/.test(this.source.slice(nextWordEnd, nextHeader))
+            && (this.eventHeaderEnd(nextHeader) || this.eventHeaderAhead(nextHeader) !== undefined);
         }
         ownsQuote ||= operandOwnsQuote;
         establishedItem = true;
@@ -3493,11 +3735,11 @@ class HsonScanner {
     return next === this.source.length;
   }
 
-  private eventRecoveryOperandEnd(start: number, observeQuote?: (at: number) => void): number | undefined {
+  private eventRecoveryOperandEnd(start: number, observeQuote?: (at: number) => void, presentation?: Presentation): number | undefined {
     this.index = start;
     try {
       if (this.peek() === '"') {
-        this.scanAttributeString("Event argument");
+        this.scanAttributeString("Event argument", undefined, presentation);
         observeQuote?.(start);
         return this.index;
       }

@@ -102,6 +102,8 @@ export const htmlXmlUntrusted: ReadonlyArray<readonly [string, HsonNode]> = [
 ];
 
 export const htmlAttributeRoundTrips: readonly (readonly [sourceType: "hson" | "html", source: string, complete: HsonNode])[] = [
+  ["hson", '<svg title=" a\r\n  b\t " viewBox="0\r 0 12 16"/>',
+    elem({ ...named("svg"), $_attrs: { title: " a\n  b\t ", viewBox: "0\n 0 12 16" } })],
   ["html", '<button title="  two  spaces " class=" a  a " data-ws=" &#9;&#10;&#13; "/>',
     elem({ ...named("button"), $_attrs: { title: "  two  spaces ", class: " a  a ", "data-ws": " \t\n\r " } })],
   ["html", '<button title="a\r\nb\rc\td" disabled=""/>',

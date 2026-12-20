@@ -1,3 +1,4 @@
+import { tokenize_maintained_choice } from "../api/transform/parsers/tokenize-hson.js";
 import { scan_maintained_reference } from "./maintained-reference.js";
 import { scan_part_reference } from "./part-placeholder.js";
 
@@ -88,7 +89,7 @@ export function escape_cross_slot_part_references(raw: string, slotStarts: reado
     // to locate the end, leaving wholly authored legacy syntax to validation.
     const reference = value[start] === "#" ? "^" + value.slice(start + 1, boundary) : value.slice(start, boundary);
     const live = value[start] === "?";
-    const complete = live ? scan_maintained_reference(reference, 0) : scan_part_reference(reference, 0);
+    const complete = live ? complete_maintained_operand(reference, 0) : scan_part_reference(reference, 0);
     if (complete !== undefined) {
       referenceEnd = start + complete.end;
       continue;
@@ -109,7 +110,7 @@ export function escape_open_part_reference(raw: string): string {
     const sigil = raw[at]!;
     if (/[%^#?]/.test(sigil) && offset >= referenceEnd
       && (decoded[offset + 1] === "{" || offset + 1 === decoded.length)) {
-      const reference = sigil === "?" ? scan_maintained_reference(decoded, offset)
+      const reference = sigil === "?" ? complete_maintained_operand(decoded, offset)
         : sigil === "#" ? scan_part_reference(decoded.slice(0, offset) + "^" + decoded.slice(offset + 1), offset)
         : scan_part_reference(decoded, offset);
       if (reference !== undefined) referenceEnd = reference.end;
@@ -121,4 +122,14 @@ export function escape_open_part_reference(raw: string): string {
     at += raw[at] === "\\" ? raw[at + 1] === "u" ? 6 : 2 : 1;
   }
   return output + raw.slice(copied);
+}
+
+/** The caller supplies just one literal fragment. A fallback cannot read into
+ * a host interval or borrow a delimiter from the next fragment. */
+function complete_maintained_operand(fragment: string, at: number) {
+  const simple = scan_maintained_reference(fragment, at);
+  if (simple !== undefined) return simple;
+  if (!fragment.startsWith("?{", at)) return undefined;
+  try { return tokenize_maintained_choice(fragment, at); }
+  catch { return undefined; }
 }

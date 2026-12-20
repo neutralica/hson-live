@@ -10,12 +10,16 @@ const panel = Hson.part`<section hson:part class="panel"
   str:level=?{track «value» OR "0"}
   data-intensity=^{x}
   <input type="range" min="0" max="100" value=?{settings «start»} event:track={
-    <hson:event on:input :value:str=^{input.target.value}>
+    <hson:event on:input :value:str=^{input.target.value} ..>
   }/>
   <button disabled=^{detail.active} title="Level ^{level}" data-level=?{track «value» OR 0} "Level"/>
-  <div class="readout" title="X: ^{x}, Y: ^{y}; ^{settings.caption}" "X: ^{x}, Y: ^{y}"/>
+  <div class="readout" style="
+    display: grid;
+    gap: 1rem;
+  " title="X: ^{x}, Y: ^{y}; ^{settings.caption}" "X: ^{x}, Y: ^{y}"/>
   <hson-part @:label at=ui/label :x:num=^{x}/>
-  <svg width="180" height="100" viewBox="0 0 180 100" event:move={
+  <svg width="180" height="100" viewBox="0 0
+    ?{settings «viewWidth» OR "180"} 100" event:move={
     <hson:event on:pointer:move :x:num=^{pointer.offsetX} :y:num=^{pointer.offsetY}>
   }
     <rect width="180" height="100" fill="#ddd"/>

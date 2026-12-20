@@ -5,6 +5,12 @@ export const HISTORICAL_WORKSHEET_SHA256 =
 export const QUOTED_NAME_AMENDMENT_PATH =
   "docs/contracts/authored-hson-review/05-quoted-name-delimiter-amendment.md";
 
+export const ATTRIBUTE_WHITESPACE_AMENDMENT_PATH =
+  "docs/contracts/authored-hson-review/06-quoted-attribute-whitespace-amendment.md";
+
+const attributeWhitespaceCase = /^hson\.reject\.family\.quoted-string\.raw-u(0009|000a|000d)$/;
+const acceptedAttributeWhitespaceCase = /^hson\.accept\.family\.quoted-string\.attribute-raw-u(0009|000a|000d)$/;
+
 export type AmendmentVerdict = "valid" | "invalid";
 
 export const AMENDMENT_ONLY_ACTIVE_CASES: Readonly<Record<string, AmendmentVerdict>> = Object.freeze({
@@ -15,6 +21,9 @@ export const AMENDMENT_ONLY_ACTIVE_CASES: Readonly<Record<string, AmendmentVerdi
 });
 
 export function activeCaseIdForHistorical(historicalCaseId: string): string {
+  if (attributeWhitespaceCase.test(historicalCaseId)) {
+    return historicalCaseId.replace(attributeWhitespaceCase, "hson.accept.family.quoted-string.attribute-raw-u$1");
+  }
   return historicalCaseId
     .replace("backtick-name", "quoted-name")
     .replace(".escaped-backtick", ".escaped-apostrophe")
@@ -30,12 +39,12 @@ export function activeReviewGroupIdForHistorical(historicalGroupId: string): str
 }
 
 export function amendmentVerdictForActiveCase(activeCaseId: string): AmendmentVerdict | undefined {
-  if (activeCaseId.startsWith("hson.accept.family.quoted-name.")) return "valid";
+  if (acceptedAttributeWhitespaceCase.test(activeCaseId) || activeCaseId.startsWith("hson.accept.family.quoted-name.")) return "valid";
   if (activeCaseId.startsWith("hson.reject.family.quoted-name.")) return "invalid";
   return AMENDMENT_ONLY_ACTIVE_CASES[activeCaseId];
 }
 
-export function delimiterChangedForCase(historicalCaseId: string, activeCaseId: string): boolean {
+export function amendmentChangedCase(historicalCaseId: string, activeCaseId: string): boolean {
   return historicalCaseId !== activeCaseId
     || historicalCaseId.includes("backtick-name")
     || activeCaseId.includes("quoted-name")

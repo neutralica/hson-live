@@ -1,5 +1,5 @@
-import { scan_part_reference } from "../../../src/internal/part-placeholder.js";
-import { hson_lexical_cursor, tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
+import { hson_lexical_cursor, hson_next_non_trivia, observe_authored_event, observe_element_header, part_attribute_presentation, tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { admit_canonical_hson_data_value } from "../../../src/api/data/hson-data-hson.js";
 import { qualify_authored_document_source } from "../../../src/api/document/hson-authored.js";
 import { recognize_hson_declaration, QUERY_DECLARATION } from "../../../src/internal/hson-declarative.js";
@@ -76,6 +76,17 @@ export function rawRegions(text: string): readonly RawRegion[] {
       const first = cursor.peek();
       const declaration = first === "<" && recognize_hson_declaration(text.slice(start)).kind === "recognized";
       const ends: string[] = [];
+      const angles: number[] = [];
+      const headers = new Map<number, ReturnType<typeof observe_element_header>>();
+      const events = new Map<number, ReturnType<typeof observe_authored_event>>();
+      const headerAt = (at: number, part: boolean) => {
+        let header = headers.get(at);
+        if (header === undefined) {
+          header = observe_element_header(text.slice(at), [], at === start, part);
+          headers.set(at, header);
+        }
+        return header;
+      };
       let recovery: number | undefined;
       let closed = true;
       let matched = true;
@@ -86,16 +97,36 @@ export function rawRegions(text: string): readonly RawRegion[] {
         if (reference !== undefined) {
           while (offset() < reference.end) cursor.consume(cursor.peek());
         } else if (ch === '"' || ch === "'") {
-          // Framing treats escaped units as opaque. Readers diagnose bad escapes
-          // inside the bounded candidate without obscuring the next sibling.
-          cursor.consume(ch);
-          while (cursor.peek() !== "" && cursor.peek() !== ch) {
-            const escaped = cursor.peek() === "\\";
-            cursor.consume(cursor.peek());
-            if (escaped && cursor.peek() !== "") cursor.consume(cursor.peek());
+          const owner = angles.at(-1);
+          const event = owner !== undefined && text.startsWith(AUTHORED_EVENT_TAG, hson_next_non_trivia(text, owner + 1));
+          const mode = event ? "event" : declaration || owner === undefined || ch === "'" ? undefined : "part";
+          let quote = cursor.quotedSource(mode);
+          if (quote.embedded.length !== 0 && owner !== undefined) {
+            const at = offset();
+            let governed = false;
+            if (event) {
+              let observation = events.get(owner);
+              if (observation === undefined) {
+                observation = observe_authored_event(text.slice(owner), undefined, undefined, owner !== start);
+                events.set(owner, observation);
+              }
+              governed = observation.quotedOperands.some(range => range.start + owner === at && range.embedded.length !== 0);
+            } else {
+              const part = headerAt(start, false).partDefinition === true;
+              const header = headerAt(owner, part);
+              const item = header.items.find(item => item.value !== undefined && owner + item.value.start === at);
+              governed = header.name !== undefined && (item === undefined
+                ? part && header.contentStart !== undefined && owner + header.contentStart <= at
+                : part_attribute_presentation(header.name, item.name, part));
+              if (governed) {
+                const contentOwners = item === undefined ? angles : angles.slice(0, -1);
+                governed = part_placeholder_placement_issue(contentOwners.map(at => headerAt(at, part).name ?? "")) === undefined;
+              }
+            }
+            if (!governed) quote = cursor.quotedSource();
           }
-          if (cursor.peek() === ch) cursor.consume(ch);
-          else closed = false;
+          while (cursor.offset() < quote.end) cursor.consume(cursor.peek());
+          closed = quote.closed;
         }
         else if (cursor.triviaAhead()) cursor.skipTrivia();
         else {
@@ -109,10 +140,16 @@ export function rawRegions(text: string): readonly RawRegion[] {
                 || !declaration && line > 1 && /^[ \t\r]*$/.test(text.slice(text.lastIndexOf("\n", line - 2) + 1, line - 1)))) recovery = at;
           }
           const expected = ch === "<" ? ">" : ch === "[" ? "]" : ch === "«" ? "»" : ch === "{" ? "}" : undefined;
-          if (expected !== undefined) ends.push(expected);
-          else if (ch === ends.at(-1)) ends.pop();
-          else if (ends.includes(ch)) {
-            ends.length = ends.lastIndexOf(ch);
+          if (expected !== undefined) {
+            ends.push(expected);
+            if (ch === "<") angles.push(at);
+          } else if (ch === ends.at(-1)) {
+            ends.pop();
+            if (ch === ">") angles.pop();
+          } else if (ends.includes(ch)) {
+            const matchedAt = ends.lastIndexOf(ch);
+            for (let index = matchedAt; index < ends.length; index++) if (ends[index] === ">") angles.pop();
+            ends.length = matchedAt;
             matched = false;
           }
           cursor.consume(ch);

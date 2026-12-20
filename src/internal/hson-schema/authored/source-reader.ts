@@ -31,10 +31,10 @@ export type ReadSchemaSource = Readonly<{
   dataSourceOf(operand: DataOperand): HsonSchemaDefinitionSource | undefined;
 }>;
 
-export type SchemaAuthoringRole = "head" | "operation" | "member" | "definition" | "reference" | "modifier" | "constraint" | "operand" | "bodyOperand";
+export type SchemaAuthoringRole = "head" | "operation" | "member" | "definition" | "reference" | "modifier" | "constraint" | "operand" | "bodyOperand" | "terminator";
 export type SchemaSourceObserver = Readonly<{
   span(role: SchemaAuthoringRole, range: HsonSourceRange): void;
-  complete?(site: "operation" | "header" | "reference", range: HsonSourceRange, owner?: string, used?: readonly string[]): void;
+  complete?(site: "operation" | "header" | "reference" | "terminator", range: HsonSourceRange, owner?: string, used?: readonly string[]): void;
 }>;
 
 /** Read one occurrence tree. Production supplies the root operation selected by Declarative. */
@@ -190,6 +190,14 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       if (role === "wildcard" && cursor.peek() === "=") invalid("An object wildcard accepts a nested Schema expression after any.");
       if (!separated) invalid("Expected trivia before a header or body.");
       const itemStart = cursor.offset();
+      const marker = cursor.contentlessEnd(separated);
+      if (marker !== undefined) {
+        observe?.span("terminator", marker);
+        return { headers, body, end: marker.end };
+      }
+      if (cursor.peek() === "." && [">", undefined].includes(source[itemStart + 1])) {
+        observe?.complete?.("terminator", { start: itemStart, end: itemStart + 1 }, role === "wildcard" ? "any" : name);
+      }
       if (role === "operation" && name === "object" && wildcardAhead()) {
         const clauses = [wildcard(bodyDepth)];
         while (wildcardAhead()) clauses.push(wildcard(bodyDepth));
@@ -245,7 +253,11 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       headers.push(record);
       separated = cursor.skipTrivia();
     }
-    if (body === undefined && separated) hintHeader(cursor.offset(), cursor.offset());
+    if (body === undefined && separated) {
+      const at = cursor.offset(), range = { start: at, end: at };
+      hintHeader(at, at);
+      observe?.complete?.("terminator", range, role === "wildcard" || role === "operation" ? name : undefined);
+    }
     const last = body ?? headers.at(-1);
     return { headers, body, end: last ? ranges.get(last)!.end : headEnd };
   }

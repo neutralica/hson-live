@@ -9,7 +9,7 @@ import { hson_highlights, load_hson_grammar } from "../src/highlighting.js";
 import { AppearanceSpanCache, regionalTokens } from "../src/appearance-spans.js";
 import { scratchpadCompletions } from "../src/scratchpad-completion.js";
 import { forget_source_revision, source_region, source_revision, type SourceRevision } from "../src/source-revision.js";
-import { StructuralDocumentEvidenceCache, structural_editing_evidence, structural_input_plan } from "../src/structural-editing.js";
+import { StructuralDocumentEvidenceCache, structural_editing_evidence, structural_formatting_edits, structural_input_plan } from "../src/structural-editing.js";
 import { create_hson_source_program } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { Hson } from "../../../src/hson-authoring.js";
 
@@ -775,4 +775,70 @@ test("suffix reference spelling carries no reader or operator authority", () => 
   assert.ok(layout.pairs.some(pair => pair.role === "arguments" && pair.close?.start === doc.text.indexOf(")")
     && pair.evidence === "reader"));
   assert.ok(layout.pairs.every(pair => pair.evidence !== "reader" || pair.close!.end <= doc.text.indexOf('${123}')));
+});
+
+test("presentation roles own raw nested quotes and retain a later Event across CRLF", async () => {
+  const grammar = await load_hson_grammar(resolve(__dirname, ".."));
+  for (const tagged of [false, true]) {
+    for (const prefix of ["", ...(tagged ? ['${suffix}'] : [])]) {
+      const read = '?{settings «"a»}"» OR ?{settings «back» OR "a\\"b"}}';
+      const literal = '"😀 ' + prefix + "\r\n  " + read + '"';
+      const body = "<svg\r\n aria-label=" + literal + ' #last hson:part event:move={' + M + '}/>';
+      const doc = input(body, tagged);
+      const revision = source_revision(doc);
+      const [layout] = structures(revision);
+      assert.ok(layout);
+      assert.equal(layout.events.length, 1);
+      assert.equal(layout.events[0]?.complete, true);
+      assert.deepEqual(produce_document_diagnostics(doc), []);
+      assert.deepEqual(layout.references.map(ref => doc.text.slice(ref.start, ref.end)),
+        [read, '?{settings «back» OR "a\\"b"}']);
+      assert.ok(layout.references.every(ref => ref.closeEvidence === "reader"));
+      assert.ok(layout.quotes.some(range => doc.text.slice(range.start, range.end) === literal));
+      assert.equal(layout.headers.find(field => field.name === "id")?.value, "last");
+      const tokens = tagged ? hson_highlights(grammar, doc.fileName, doc.text, {revision}) : regionalTokens(grammar, doc.text, "all", revision);
+      assert.ok(tokens.some(span => doc.text.slice(span.range.start, span.range.end) === "OR"));
+      assertPairs(revision);
+    }
+  }
+});
+
+test("an unfinished embedded literal leaves later closers unconfirmed", () => {
+  const prefix = '<div hson:part title="x?{settings OR ?{settings OR ';
+  const full = prefix + '"hi"}}" event:e={' + M + '}/>';
+  for (const tagged of [false, true]) {
+    for (let end = prefix.length - 3; end < full.indexOf(" event:e"); end++) {
+      const doc = input(full.slice(0, end), tagged);
+      const [layout] = structures(source_revision(doc));
+      assert.ok(layout);
+      assert.ok(layout.headers.every(header => header.name !== "hi"));
+      assert.ok(layout.references.every(ref => ref.end <= doc.text.indexOf("<div") + end));
+      assert.ok(layout.pairs.every(pair => pair.evidence !== "reader"
+        || pair.close!.end <= doc.text.indexOf("<div") + end));
+      assert.equal(layout.events.length, 0);
+    }
+  }
+});
+
+test("formatting preserves physical attribute interiors, authored endings and comments", () => {
+  const attribute = '"\r\n    display: grid;\r\n\r\n    gap: 1rem;\r\n  "';
+  const read = '"X ?{settings OR // a comment with an angle < or quote "\r\n       "x>"}"';
+  const body = '<div hson:part\r\n   style=' + attribute + '\r\n       <b ' + read + '/>\r\n/>';
+  for (const tagged of [false, true]) {
+    const doc = input(body, tagged);
+    const edits = structural_formatting_edits(doc.fileName, doc.languageId, doc.text, {insertSpaces:true, tabSize:2}, undefined,
+      tagged ? undefined : "mixed");
+    assert.ok(edits.length > 0);
+    const text = [...edits].reverse().reduce((source, edit) => source.slice(0, edit.start) + edit.text + source.slice(edit.end), doc.text);
+    assert.ok(text.includes(attribute));
+    assert.ok(text.includes(read));
+    assert.deepEqual(produce_document_diagnostics({...doc, text, version:2}), []);
+  }
+  const schema = "<hson:schema:data\r\n    <object <any .. // catch all\r\n         'x' <string ..>>>\r\n>";
+  const doc = input(schema, true, "schema");
+  const edits = structural_formatting_edits(doc.fileName, doc.languageId, doc.text, {insertSpaces:true, tabSize:2});
+  const text = [...edits].reverse().reduce((source, edit) => source.slice(0, edit.start) + edit.text + source.slice(edit.end), doc.text);
+  assert.ok(text.includes("any .. // catch all"));
+  assert.ok(text.includes("<string ..>"));
+  assert.deepEqual(produce_document_diagnostics({...doc, text, version:2}), []);
 });

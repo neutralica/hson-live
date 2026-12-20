@@ -1,3 +1,5 @@
+import { create_host_source_locator } from "./embedded-hson/embedded-hson-source.js";
+import { decode_hson_quoted_source } from "./hson-quoted-source.js";
 import { read_data_construction } from "./data-construction-source.js";
 import { construct_data, type DataConstruction } from "./data-construction.js";
 import type { Position } from "../api/transform/token.types.js";
@@ -193,9 +195,11 @@ function read_event(source: string, operation: string, allowInformational: boole
     ? fail("Apply the Event Action with an explicit parenthesized argument list.", token.start)
     : lower_executable_application(token.application);
   const application = action === undefined ? undefined : lowerApplication(action);
+  let locator: ReturnType<typeof create_host_source_locator>;
   const sourcePosition = (index: number): Position => {
-    const lines = source.slice(0, index).split("\n");
-    return { index, line: lines.length, col: lines.at(-1)!.length + 1 };
+    locator ??= create_host_source_locator(source);
+    const { line, column } = locator!.positionAt(index)!;
+    return { index, line, col: column };
   };
   const applicationRead = (read: import("../api/transform/parsers/tokenize-hson.js").ExecutableRead): EventReferenceOperand => {
     const { reference } = read;
@@ -248,7 +252,7 @@ function read_event(source: string, operation: string, allowInformational: boole
       steps.push({ header, step: ["@when", literal, ...bound.lookup] });
       continue;
     }
-    let arg = "input" in entry ? entry.input : read_event_argument(entry.token, operation);
+    let arg = "input" in entry ? entry.input : read_event_argument(entry.token, operation, source, sourcePosition);
     if (arg.local && arg.name === nativeRoot) {
       return fail(`An Event-local declaration cannot shadow the native ${nativeRoot} binding.`, arg.header);
     }
@@ -288,6 +292,7 @@ function read_event(source: string, operation: string, allowInformational: boole
       unsafe.header, timing.header);
   }
   if (action === undefined || application === undefined) {
+    if (outcomes.length !== 0) return fail("Event outcomes require a primary executable application.", outcomes[0]!.start);
     if (outgoing.length === 0 && !steps.some(({ step }) => step[0] === "@effect" && step[1] !== "once")) {
       return fail("An Actionless Event requires outgoing information or a native control.", start);
     }
@@ -300,6 +305,7 @@ function read_event(source: string, operation: string, allowInformational: boole
   }
   return { ...destination, application, listener, ...environment, args: outgoing, bindings, steps,
     outcomes: outcomes.map(outcome => {
+      if (outcome.action === undefined) return fail(`Expected a braced local Action reference for ${outcome.name}.`, outcome.start);
       if (outcome.args.length !== 0) return fail("Write outcome arguments inside its executable application.", outcome.start);
       const application = lowerApplication(outcome.action);
       const args = positional(application, application.operands.map((_, index) => "arg_" + index), outcome.action.start).map(arg => {
@@ -395,7 +401,8 @@ export function fail_event_reference(message: string, site: AuthoredEventReferen
   });
 }
 
-function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["args"][number], operation: string): AuthoredEventArgument {
+function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["args"][number], operation: string,
+  source: string, positionAt: (offset: number) => Position): AuthoredEventArgument {
   const { operand, alias: _alias, ...argument } = token;
   const { name, qualifier, start, end } = argument;
   const fail = (cause: unknown): never => _throw_transform_err(
@@ -437,12 +444,12 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
     const raw = operand.raw;
     const text: string = JSON.parse('"' + raw + '"');
     const literalSigils = decode_part_string_sigils(raw);
-    const boundaries = quoted_value_boundaries(raw);
+    const from = start.index + 1;
+    let boundaries: readonly number[] | undefined;
     const site = (reference: PartReference): AuthoredEventReference => {
-      const position = (offset: number): Position => {
-        const relative = 1 + boundaries[offset]!;
-        return { index: start.index + relative, line: start.line, col: start.col + relative };
-      };
+      boundaries ??= decode_hson_quoted_source(source.slice(from, end.index - 1),
+        operand.embedded?.map(range => ({ start: range.start - from, end: range.end - from }))).boundaries;
+      const position = (offset: number): Position => positionAt(from + boundaries![offset]!);
       return { reference, start: position(reference.start), end: position(reference.end),
         root: { start: position(reference.start + 2).index, end: position(reference.start + 2 + reference.name.length).index } };
     };
@@ -466,15 +473,6 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
     if (scalar.kind === "reference") return { ...argument, operand: { kind: "reference", site: site(scalar.reference) } };
     return { ...argument, operand: { kind: "interpolation", text, sites: scalar.references.map(site) } };
   } catch (cause) { return fail(cause); }
-}
-
-function quoted_value_boundaries(raw: string): readonly number[] {
-  const boundaries = [0];
-  for (let at = 0; at < raw.length;) {
-    at += raw[at] === "\\" ? raw[at + 1] === "u" ? 6 : 2 : 1;
-    boundaries.push(at);
-  }
-  return boundaries;
 }
 
 export function event_argument_references({ operand }: AuthoredEventArgument): readonly AuthoredEventReference[] {

@@ -314,7 +314,7 @@ check("A bounded missing Boolean quote preserves following Event evidence", () =
     ' once\r\n :note2:str=" might close the operand>',
   ]) {
     const before = prefix + tail;
-    assert.throws(() => parse_authored_event(before), { code: "HSON_STRING_CONTROL_UNESCAPED" });
+    assert.throws(() => parse_authored_event(before), { code: "HSON_EVENT_DECLARATION_INVALID" });
     assert.ok(!spans(before).some(span => span.start >= prefix.length && (span.role === "option" || span.role === "nativeProperty")), tail);
     assert.deepEqual(eventEdits(prefix + "|" + tail).edits, [], tail);
     assert.deepEqual(eventEdits(prefix + tail.replace("once", "|once")).edits, [], tail);
@@ -322,7 +322,7 @@ check("A bounded missing Boolean quote preserves following Event evidence", () =
   for (const newline of ["\n", "\r\n"]) {
     const source = prefix + newline + ' capture :other:str=" // " 🧪' + newline
       + ' :native:bool=^{key.repeat} window>';
-    assert.throws(() => parse_authored_event(source), { code: "HSON_STRING_CONTROL_UNESCAPED" });
+    assert.throws(() => parse_authored_event(source), { code: "HSON_EVENT_DECLARATION_INVALID" });
     assert.deepEqual(eventEdits(prefix + "|" + source.slice(prefix.length)).edits, []);
     const observed = spans(source);
     assert.deepEqual(observed.filter(span => span.role === "option" || span.role === "argument")
@@ -386,11 +386,14 @@ check("Closed invalid Boolean strings retain the reader's quote and content boun
 check("Boolean recovery keeps lexically established operands before later independent errors", () => {
   const broken = '<hson:event on:key:up :bad:bool="tr';
   const prefix = broken + '\r\n :native:bool=^{key.repeat} once';
-  for (const tail of [':note:str="unfinished window>', ':note:data=^{row."unfinished',
-    ':note:data={<node [true']) {
+  for (const [tail, code] of [
+    [':note:str="unfinished window>', "HSON_EVENT_DECLARATION_INVALID"],
+    [':note:data=^{row."unfinished', "HSON_EVENT_DECLARATION_INVALID"],
+    [':note:data={<node [true', "HSON_STRING_UNTERMINATED"],
+  ]) {
     const source = prefix + '\r\n ' + tail;
     const spans = authored_event_completion_checkpoint(source)?.spans ?? [];
-    assert.throws(() => parse_authored_event(source), { code: "HSON_STRING_CONTROL_UNESCAPED" });
+    assert.throws(() => parse_authored_event(source), { code });
     for (const [role, word] of [["nativeProperty", "repeat"], ["option", "once"]]) {
       assert.ok(spans.some(span => span.role === role && source.slice(span.start, span.end) === word), tail);
     }
@@ -429,9 +432,9 @@ check("Bounded malformed Event quotes own their contents and leave subsequent op
   const head = '<hson:event on:key:up ';
   const suffix = ' :lookup:bool=^{key.repeat} window {local:go}>';
   for (const [argument, code] of [
-    [':bad:bool="tr\r\n capture bogus "', "HSON_STRING_CONTROL_UNESCAPED"],
-    [':bad:bool="tr\n capture bogus "', "HSON_STRING_CONTROL_UNESCAPED"],
-    [':bad:bool="tr\r\n capture words \\"once\\" 🧪 "', "HSON_STRING_CONTROL_UNESCAPED"],
+    [':bad:bool="tr\r\n capture bogus "', "HSON_EVENT_DECLARATION_INVALID"],
+    [':bad:bool="tr\n capture bogus "', "HSON_EVENT_DECLARATION_INVALID"],
+    [':bad:bool="tr\r\n capture words \\"once\\" 🧪 "', "HSON_EVENT_DECLARATION_INVALID"],
     [String.raw`:bad:bool="tr \z capture"`, "invalid-json-escape"],
     [String.raw`:bad:str="a \z \"once\" 🧪 \u0041"`, "invalid-json-escape"],
     [String.raw`:bad:str="a \u12"`, "invalid-json-escape"],

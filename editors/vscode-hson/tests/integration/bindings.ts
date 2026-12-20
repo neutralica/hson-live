@@ -226,8 +226,8 @@ export async function run_binding_intelligence(workspace: string, extensionPath:
     for (const [name, source, code] of [
       ['malformed-quote.hson', malformed, 'HSON_STRING_CONTROL_UNESCAPED'],
       ['malformed-quote.ts', host + malformed + '`;', 'HSON_STRING_CONTROL_UNESCAPED'],
-      ['escaped-control.hson', escapedControlSibling + '\n' + receivingPart, 'HSON_STRING_CONTROL_UNESCAPED'],
-      ['escaped-control.ts', host + escapedControlSibling + '\n' + receivingPart + '`;', 'HSON_STRING_CONTROL_UNESCAPED'],
+      ['escaped-control.hson', escapedControlSibling + '\n' + receivingPart, 'invalid-json-escape'],
+      ['escaped-control.ts', host + escapedControlSibling + '\n' + receivingPart + '`;', 'invalid-json-escape'],
       ['split-line-note.ts', host + '/${child}/ note ' + receivingPart + '`;', 'HSON_INTERPOLATION_POSITION_INVALID'],
       ['split-block-star.ts', host + '/${child}*' + receivingPart + '`;', undefined],
       ['split-closer.ts', host + '<aside /${child}>\n' + receivingPart + '`;', 'HSON_INTERPOLATION_POSITION_INVALID'],
@@ -253,7 +253,7 @@ export async function run_binding_intelligence(workspace: string, extensionPath:
         }
         assert.ok(diagnostic, name + ' retains ' + code);
         if (code === 'HSON_STRING_CONTROL_UNESCAPED') {
-          assert.equal(document.offsetAt(diagnostic.range.start), source.indexOf('\n', source.indexOf('<aside title="a')));
+          assert.equal(document.offsetAt(diagnostic.range.start), source.indexOf('\u0001', source.indexOf('<aside title="a')));
         }
       }
       if (process.env.HSON_BINDING_COLORS === '1') {

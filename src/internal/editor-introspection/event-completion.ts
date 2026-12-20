@@ -135,7 +135,7 @@ export function complete_authored_event(source: string, cursor: number, context 
       for (const name of AUTHORED_EVENT_OUTCOMES) {
         if (name === "unk" && observation.primaryActionDomain !== "host") continue;
         if (name.startsWith(quoted ? prefix.slice(1).replace(/'$/, "") : prefix) && !slot.names.includes(name)) {
-          add(name, before + (quoted ? `'${name}'` : name), "Local Event outcome");
+          add(name, before + name, "Local Event outcome");
         }
       }
       break;
@@ -152,6 +152,7 @@ export function complete_authored_event(source: string, cursor: number, context 
       break;
     }
     case "header": {
+      if (slot.contentless) add("..", "..", "End this header without a body");
       const item = slot.item;
       const others = observation.flags.filter(flag => flag !== item);
       const selected = observation.selectors.filter(found => found !== item);

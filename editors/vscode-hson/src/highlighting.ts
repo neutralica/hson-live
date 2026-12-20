@@ -173,14 +173,18 @@ export function event_highlights(grammar: IGrammar, body: string, prefixLength =
     const data = observed?.dataRanges[dataAt];
     const context: Context = data && data.start < start && (end < data.end || prefix.raw[data.end - 1] !== "}" && end === data.end) ? "data" : "base";
     const tokenText = prefix.raw.slice(start, end);
-    const construct: Construct | undefined = role === "referenceRoot" ? root
+    const construct: Construct | undefined = role === "terminator" ? "structure.angle" : role === "referenceRoot" ? root
       : role === "referencePunctuation" && (tokenText === "(" || tokenText === ")") ? "event.operation"
       : role === "dataPunctuation" ? tokenText === "{" || tokenText === "}" ? "event.dataPunctuation"
         : tokenText === "<" || tokenText === ">" ? "structure.angle" : "structure.array"
       : role === "quote" && context === "data" ? "string.quotes" : undefined;
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, construct, context, scopes: [], modifiers: [] }));
   });
-  const lexical = hson_literal_highlights(grammar, body, false).map(token => ({ ...token, context: "base" as const }));
+  const islands = observed?.quotedOperands.flatMap(quote => quote.embedded.map(range => ({
+    start: prefix.boundaries[range.start]!, end: prefix.boundaries[range.end]!,
+  }))) ?? [];
+  const lexical = hson_literal_highlights(grammar, mask_lexical_spans(body, islands), false)
+    .map(token => ({ ...token, context: "base" as const }));
   // The outer Event attribute grammar does not own the contents of a proven
   // Data operand. Apply the ordinary lexical adapter on the actual inner value.
   const inner = (observed?.dataRanges ?? []).flatMap(({start, end}) => {
@@ -224,6 +228,7 @@ export function schema_highlights(grammar: IGrammar, body: string, prefixLength 
     if (role === "head") return declarationPieces(prefix.raw, prefix.boundaries, start, end, token.type, "hsonSchemaDeclarationColon", "schema.declaration");
     const a = prefix.boundaries[start], b = prefix.boundaries[end];
     if (a === undefined || b === undefined) return [];
+    if (role === "terminator") return [{ range: { start: a, end: b }, ...token, construct: "structure.angle", scopes: [] }];
     const construct: Construct = `schema.${role}`;
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, ...token, construct, scopes: [] }));
   });
@@ -253,6 +258,8 @@ function query_highlights(body: string, prefixLength: number): readonly HsonHigh
     if (role === "head") return declarationPieces(raw, boundaries, start, end, "hsonKeyword", "hsonKeyword", "query.head");
     const a = boundaries[start], b = boundaries[end];
     if (a === undefined || b === undefined) return [];
+    if (role === "terminator") return [{ range: { start: a, end: b }, type: "hsonOperator",
+      construct: "structure.angle", scopes: [], modifiers: [] }];
     if (role === "read") {
       const tokens: HsonHighlight[] = [];
       scan_part_reference(raw, start, true, (segment, from, to) => {
@@ -326,19 +333,24 @@ function grammatical_highlights(body: string, layout: EditingLayout, origin: num
   return tokens.sort((left, right) => left.range.start - right.range.start || left.range.end - right.range.end);
 }
 
-/** Neutralize selector punctuation inside a proven exact key for provisional
- * presentation. Grammatical tokens below restore the actual source ranges. */
-function lexical_body(body: string, layout: EditingLayout, origin: number): string {
-  const keys = layout.localReferences.flatMap(reference => reference.quoted ? [] : reference.segments.filter(segment => segment.role === "key"));
-  if (keys.length === 0) return body;
+/** Keep inner delimiters out of the fallback lexical presentation. The
+ * grammatical overlays supply the roles at their original positions. */
+function mask_lexical_spans(body: string, ranges: readonly HostSourceRange[], origin = 0): string {
+  if (ranges.length === 0) return body;
   const pieces: string[] = [];
   let end = 0;
-  for (const key of keys) {
-    const start = key.start - origin, stop = key.end - origin;
+  for (const range of [...ranges].sort((a, b) => a.start - b.start)) {
+    const start = Math.max(end, range.start - origin), stop = range.end - origin;
+    if (start >= stop || stop > body.length) continue;
     pieces.push(body.slice(end, start), body.slice(start, stop).replace(/[^\r\n]/g, "x"));
     end = stop;
   }
   return pieces.join("") + body.slice(end);
+}
+
+function lexical_body(body: string, layout: EditingLayout, origin: number): string {
+  const keys = layout.localReferences.flatMap(reference => reference.quoted ? [] : reference.segments.filter(segment => segment.role === "key"));
+  return mask_lexical_spans(body, [...keys, ...layout.quotes.flatMap(quote => quote.embedded)], origin);
 }
 
 function region_highlights(grammar: IGrammar, revision: SourceRevision, range: HostSourceRange,

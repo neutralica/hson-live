@@ -4,9 +4,9 @@ SUMMARY
 {
   "counts": {
     "literalAcceptedAuthoredHson": 50,
-    "transparentAcceptedAuthoredHson": 53,
+    "transparentAcceptedAuthoredHson": 56,
     "literalRejectedAuthoredHson": 56,
-    "transparentRejectedAuthoredHson": 117,
+    "transparentRejectedAuthoredHson": 114,
     "graphOnlyAcceptedTransport": 9,
     "graphOnlyRejectedTransport": 20,
     "structuralJsonTransport": 14,
@@ -3127,6 +3127,129 @@ specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, escape, transparent-family
 rationale: One property-key slot varies only the accepted escape spelling.
+
+=== hson.accept.family.quoted-string.attribute-raw-u0009 ===
+claim: Physical attribute whitespace decodes with preserved tabs and normalized line endings.
+classification: materialized-accepted-family-case
+ingress format: hson
+escaped input: "<e title=\"a\\u0009b\"/>"
+verbatim input: "<e title=\"a\tb\"/>"
+semantic shape: element
+slot: attribute-value
+variation: raw-u0009
+defect: —
+disposition: accept
+hand-authored expected graph:
+{
+  "$_content": [
+    {
+      "$_attrs": {
+        "title": "a\tb"
+      },
+      "$_content": [],
+      "$_tag": "e"
+    }
+  ],
+  "$_tag": "_hson_elem"
+}
+exact Hson output: "<e title=\"a\\tb\"/>"
+exact JSON output: —
+exact HTML output: —
+exact diagnostic output: —
+expected key sequences: —
+expected string leaves: —
+negative-zero paths: —
+structured rejection: —
+origin: family.accept.quoted-string-json-escapes
+provenance: —
+novelty: —
+human-review priority: —
+specialized-test reference: —
+declared source reuse: —
+tags: string, attribute, whitespace, transparent-family
+rationale: LANG00-A admits physical tabs and line endings in quoted attributes.
+
+=== hson.accept.family.quoted-string.attribute-raw-u000a ===
+claim: Physical attribute whitespace decodes with preserved tabs and normalized line endings.
+classification: materialized-accepted-family-case
+ingress format: hson
+escaped input: "<e title=\"a\\u000ab\"/>"
+verbatim input: "<e title=\"a\nb\"/>"
+semantic shape: element
+slot: attribute-value
+variation: raw-u000a
+defect: —
+disposition: accept
+hand-authored expected graph:
+{
+  "$_content": [
+    {
+      "$_attrs": {
+        "title": "a\nb"
+      },
+      "$_content": [],
+      "$_tag": "e"
+    }
+  ],
+  "$_tag": "_hson_elem"
+}
+exact Hson output: "<e title=\"a\\nb\"/>"
+exact JSON output: —
+exact HTML output: —
+exact diagnostic output: —
+expected key sequences: —
+expected string leaves: —
+negative-zero paths: —
+structured rejection: —
+origin: family.accept.quoted-string-json-escapes
+provenance: —
+novelty: —
+human-review priority: —
+specialized-test reference: —
+declared source reuse: —
+tags: string, attribute, whitespace, transparent-family
+rationale: LANG00-A admits physical tabs and line endings in quoted attributes.
+
+=== hson.accept.family.quoted-string.attribute-raw-u000d ===
+claim: Physical attribute whitespace decodes with preserved tabs and normalized line endings.
+classification: materialized-accepted-family-case
+ingress format: hson
+escaped input: "<e title=\"a\\u000db\"/>"
+verbatim input: "<e title=\"a\rb\"/>"
+semantic shape: element
+slot: attribute-value
+variation: raw-u000d
+defect: —
+disposition: accept
+hand-authored expected graph:
+{
+  "$_content": [
+    {
+      "$_attrs": {
+        "title": "a\nb"
+      },
+      "$_content": [],
+      "$_tag": "e"
+    }
+  ],
+  "$_tag": "_hson_elem"
+}
+exact Hson output: "<e title=\"a\\nb\"/>"
+exact JSON output: —
+exact HTML output: —
+exact diagnostic output: —
+expected key sequences: —
+expected string leaves: —
+negative-zero paths: —
+structured rejection: —
+origin: family.accept.quoted-string-json-escapes
+provenance: —
+novelty: —
+human-review priority: —
+specialized-test reference: —
+declared source reuse: —
+tags: string, attribute, whitespace, transparent-family
+rationale: LANG00-A admits physical tabs and line endings in quoted attributes.
 
 === hson.accept.family.quoted-string.backslash ===
 claim: Quoted-string escape variation backslash decodes and canonicalizes exactly.
@@ -7008,7 +7131,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0001 ===
 claim: Raw U+0001 rejects in a quoted-name.
@@ -7051,7 +7174,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0002 ===
 claim: Raw U+0002 rejects in a quoted-name.
@@ -7094,7 +7217,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0003 ===
 claim: Raw U+0003 rejects in a quoted-name.
@@ -7137,7 +7260,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0004 ===
 claim: Raw U+0004 rejects in a quoted-name.
@@ -7180,7 +7303,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0005 ===
 claim: Raw U+0005 rejects in a quoted-name.
@@ -7223,7 +7346,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0006 ===
 claim: Raw U+0006 rejects in a quoted-name.
@@ -7266,7 +7389,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0007 ===
 claim: Raw U+0007 rejects in a quoted-name.
@@ -7309,7 +7432,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0008 ===
 claim: Raw U+0008 rejects in a quoted-name.
@@ -7352,7 +7475,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0009 ===
 claim: Raw U+0009 rejects in a quoted-name.
@@ -7395,7 +7518,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u000a ===
 claim: Raw U+000A rejects in a quoted-name.
@@ -7438,7 +7561,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u000b ===
 claim: Raw U+000B rejects in a quoted-name.
@@ -7481,7 +7604,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u000c ===
 claim: Raw U+000C rejects in a quoted-name.
@@ -7524,7 +7647,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u000d ===
 claim: Raw U+000D rejects in a quoted-name.
@@ -7567,7 +7690,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u000e ===
 claim: Raw U+000E rejects in a quoted-name.
@@ -7610,7 +7733,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u000f ===
 claim: Raw U+000F rejects in a quoted-name.
@@ -7653,7 +7776,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0010 ===
 claim: Raw U+0010 rejects in a quoted-name.
@@ -7696,7 +7819,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0011 ===
 claim: Raw U+0011 rejects in a quoted-name.
@@ -7739,7 +7862,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0012 ===
 claim: Raw U+0012 rejects in a quoted-name.
@@ -7782,7 +7905,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0013 ===
 claim: Raw U+0013 rejects in a quoted-name.
@@ -7825,7 +7948,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0014 ===
 claim: Raw U+0014 rejects in a quoted-name.
@@ -7868,7 +7991,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0015 ===
 claim: Raw U+0015 rejects in a quoted-name.
@@ -7911,7 +8034,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0016 ===
 claim: Raw U+0016 rejects in a quoted-name.
@@ -7954,7 +8077,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0017 ===
 claim: Raw U+0017 rejects in a quoted-name.
@@ -7997,7 +8120,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0018 ===
 claim: Raw U+0018 rejects in a quoted-name.
@@ -8040,7 +8163,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u0019 ===
 claim: Raw U+0019 rejects in a quoted-name.
@@ -8083,7 +8206,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u001a ===
 claim: Raw U+001A rejects in a quoted-name.
@@ -8126,7 +8249,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u001b ===
 claim: Raw U+001B rejects in a quoted-name.
@@ -8169,7 +8292,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u001c ===
 claim: Raw U+001C rejects in a quoted-name.
@@ -8212,7 +8335,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u001d ===
 claim: Raw U+001D rejects in a quoted-name.
@@ -8255,7 +8378,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u001e ===
 claim: Raw U+001E rejects in a quoted-name.
@@ -8298,7 +8421,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.raw-u001f ===
 claim: Raw U+001F rejects in a quoted-name.
@@ -8341,7 +8464,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-name, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-name.trailing-backslash ===
 claim: quoted-name defect trailing-backslash rejects deterministically.
@@ -9201,7 +9324,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0001 ===
 claim: Raw U+0001 rejects in a quoted-string.
@@ -9244,7 +9367,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0002 ===
 claim: Raw U+0002 rejects in a quoted-string.
@@ -9287,7 +9410,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0003 ===
 claim: Raw U+0003 rejects in a quoted-string.
@@ -9330,7 +9453,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0004 ===
 claim: Raw U+0004 rejects in a quoted-string.
@@ -9373,7 +9496,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0005 ===
 claim: Raw U+0005 rejects in a quoted-string.
@@ -9416,7 +9539,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0006 ===
 claim: Raw U+0006 rejects in a quoted-string.
@@ -9459,7 +9582,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0007 ===
 claim: Raw U+0007 rejects in a quoted-string.
@@ -9502,7 +9625,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0008 ===
 claim: Raw U+0008 rejects in a quoted-string.
@@ -9545,93 +9668,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
-
-=== hson.reject.family.quoted-string.raw-u0009 ===
-claim: Raw U+0009 rejects in a quoted attribute value.
-classification: materialized-rejected-family-case
-ingress format: hson
-escaped input: "<e title=\"a\\u0009b\"/>"
-verbatim input: "<e title=\"a\tb\"/>"
-semantic shape: element
-slot: attribute-value
-variation: —
-defect: raw-u0009
-disposition: reject
-hand-authored expected graph: —
-exact Hson output: —
-exact JSON output: —
-exact HTML output: —
-structured rejection:
-{
-  "code": "HSON_STRING_CONTROL_UNESCAPED",
-  "operation": "tokenize-hson",
-  "source": {
-    "column": 12,
-    "index": 11,
-    "line": 1
-  },
-  "stage": "tokenization"
-}
-source evidence:
-{
-  "column": 12,
-  "index": 11,
-  "line": 1
-}
-path evidence: —
-related evidence: —
-origin: family.reject.quoted-string-raw-c0
-provenance: —
-novelty: —
-human-review priority: —
-specialized-test reference: —
-declared source reuse: —
-tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: Content permits this whitespace; quoted attributes retain the raw C0 restriction.
-
-=== hson.reject.family.quoted-string.raw-u000a ===
-claim: Raw U+000A rejects in a quoted attribute value.
-classification: materialized-rejected-family-case
-ingress format: hson
-escaped input: "<e title=\"a\\u000ab\"/>"
-verbatim input: "<e title=\"a\nb\"/>"
-semantic shape: element
-slot: attribute-value
-variation: —
-defect: raw-u000a
-disposition: reject
-hand-authored expected graph: —
-exact Hson output: —
-exact JSON output: —
-exact HTML output: —
-structured rejection:
-{
-  "code": "HSON_STRING_CONTROL_UNESCAPED",
-  "operation": "tokenize-hson",
-  "source": {
-    "column": 12,
-    "index": 11,
-    "line": 1
-  },
-  "stage": "tokenization"
-}
-source evidence:
-{
-  "column": 12,
-  "index": 11,
-  "line": 1
-}
-path evidence: —
-related evidence: —
-origin: family.reject.quoted-string-raw-c0
-provenance: —
-novelty: —
-human-review priority: —
-specialized-test reference: —
-declared source reuse: —
-tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: Content permits this whitespace; quoted attributes retain the raw C0 restriction.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u000b ===
 claim: Raw U+000B rejects in a quoted-string.
@@ -9674,7 +9711,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u000c ===
 claim: Raw U+000C rejects in a quoted-string.
@@ -9717,50 +9754,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
-
-=== hson.reject.family.quoted-string.raw-u000d ===
-claim: Raw U+000D rejects in a quoted attribute value.
-classification: materialized-rejected-family-case
-ingress format: hson
-escaped input: "<e title=\"a\\u000db\"/>"
-verbatim input: "<e title=\"a\rb\"/>"
-semantic shape: element
-slot: attribute-value
-variation: —
-defect: raw-u000d
-disposition: reject
-hand-authored expected graph: —
-exact Hson output: —
-exact JSON output: —
-exact HTML output: —
-structured rejection:
-{
-  "code": "HSON_STRING_CONTROL_UNESCAPED",
-  "operation": "tokenize-hson",
-  "source": {
-    "column": 12,
-    "index": 11,
-    "line": 1
-  },
-  "stage": "tokenization"
-}
-source evidence:
-{
-  "column": 12,
-  "index": 11,
-  "line": 1
-}
-path evidence: —
-related evidence: —
-origin: family.reject.quoted-string-raw-c0
-provenance: —
-novelty: —
-human-review priority: —
-specialized-test reference: —
-declared source reuse: —
-tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: Content permits this whitespace; quoted attributes retain the raw C0 restriction.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u000e ===
 claim: Raw U+000E rejects in a quoted-string.
@@ -9803,7 +9797,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u000f ===
 claim: Raw U+000F rejects in a quoted-string.
@@ -9846,7 +9840,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0010 ===
 claim: Raw U+0010 rejects in a quoted-string.
@@ -9889,7 +9883,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0011 ===
 claim: Raw U+0011 rejects in a quoted-string.
@@ -9932,7 +9926,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0012 ===
 claim: Raw U+0012 rejects in a quoted-string.
@@ -9975,7 +9969,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0013 ===
 claim: Raw U+0013 rejects in a quoted-string.
@@ -10018,7 +10012,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0014 ===
 claim: Raw U+0014 rejects in a quoted-string.
@@ -10061,7 +10055,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0015 ===
 claim: Raw U+0015 rejects in a quoted-string.
@@ -10104,7 +10098,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0016 ===
 claim: Raw U+0016 rejects in a quoted-string.
@@ -10147,7 +10141,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0017 ===
 claim: Raw U+0017 rejects in a quoted-string.
@@ -10190,7 +10184,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0018 ===
 claim: Raw U+0018 rejects in a quoted-string.
@@ -10233,7 +10227,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u0019 ===
 claim: Raw U+0019 rejects in a quoted-string.
@@ -10276,7 +10270,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u001a ===
 claim: Raw U+001A rejects in a quoted-string.
@@ -10319,7 +10313,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u001b ===
 claim: Raw U+001B rejects in a quoted-string.
@@ -10362,7 +10356,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u001c ===
 claim: Raw U+001C rejects in a quoted-string.
@@ -10405,7 +10399,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u001d ===
 claim: Raw U+001D rejects in a quoted-string.
@@ -10448,7 +10442,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u001e ===
 claim: Raw U+001E rejects in a quoted-string.
@@ -10491,7 +10485,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.raw-u001f ===
 claim: Raw U+001F rejects in a quoted-string.
@@ -10534,7 +10528,7 @@ human-review priority: —
 specialized-test reference: —
 declared source reuse: —
 tags: quoted-string, raw-c0, transparent-family, rejection
-rationale: The finite 32-case family visibly materializes every raw C0 code point.
+rationale: The family materializes each prohibited raw C0 code point.
 
 === hson.reject.family.quoted-string.trailing-backslash ===
 claim: quoted-string defect trailing-backslash rejects deterministically.

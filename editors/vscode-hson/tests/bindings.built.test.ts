@@ -222,7 +222,7 @@ check('a closed malformed quote keeps its diagnostic without hiding the next Par
     const result = snapshot(text, language);
     const [diagnostic] = produce_document_diagnostics(result.document);
     assert.equal(diagnostic?.code, 'HSON_STRING_CONTROL_UNESCAPED');
-    assert.equal(diagnostic.range.start, text.indexOf('\r\n', text.indexOf(bad)));
+    assert.equal(diagnostic.range.start, text.indexOf('\u0001', text.indexOf(bad)));
     const roots = [...text.matchAll(/<main hson:part/g)].map(match => match.index);
     const reference = roots.map(start => text.indexOf('^{x}', start) + 2);
     const declarations = result.sources[0]!.declarations;

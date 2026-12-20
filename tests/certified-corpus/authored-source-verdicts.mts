@@ -140,7 +140,7 @@ export const REVIEW_FAMILY_GROUPS: readonly ReviewGroup[] = Object.freeze([
     id: "quoted-string-raw-c0",
     section: 13,
     title: "Raw C0 controls in quoted strings",
-    rule: "A raw U+0000 through U+001F code unit is invalid inside a quoted string.",
+    rule: "Physical tabs and line endings are legal inside quoted text and attributes. Other raw C0 controls reject.",
     entries: familyEntries("family.reject.quoted-string-raw-c0"),
   },
   {

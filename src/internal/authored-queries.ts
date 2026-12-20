@@ -22,7 +22,7 @@ export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<Autho
   result: QueryResult<AuthoredQueryOperand> | Readonly<{ kind: "executable"; application: ExecutableApplication }> }>;
 
 type QueryBindingOrigin = "binding" | "iterationName";
-export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "read"; start: number; end: number; binding?: QueryBindingOrigin }>;
+export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "read" | "terminator"; start: number; end: number; binding?: QueryBindingOrigin }>;
 
 export function observe_authored_query(source: string, detail: "authoring" | "construct" = "authoring"): readonly AuthoredQuerySpan[] {
   if (source.length > 128_000) return [];
@@ -83,6 +83,15 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
   if (name() !== QUERY_DECLARATION) fail("Expected the literal hson:query declaration head.");
   const declared = new Set<string>();
   const locals: AuthoredQueryLocal<AuthoredQueryOperand>[] = [];
+  const requireBody = (separated: boolean, message: string) => {
+    const position = cursor.position();
+    const marker = cursor.contentlessEnd(separated);
+    if (marker === undefined) return;
+    observe?.({ role: "terminator", ...marker });
+    cursor.skipTrivia();
+    consume(">");
+    fail(message, position);
+  };
   const operand = (): AuthoredQueryOperand => {
     const at = cursor.offset();
     const live = read_maintained_choice(source, at);
@@ -114,6 +123,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     if (name() !== "pick") fail("Expected pick followed by an array iterator.");
     observe?.({ role: "operation", start: pickStart, end: cursor.offset() });
     if (!cursor.skipTrivia()) fail("Expected a separator after pick.");
+    requireBody(true, "Query pick requires an array iterator and a predicate.");
     const iteratorPosition = cursor.position();
     const attribute = name();
     assigned();
@@ -135,6 +145,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
       }
     }
     const separated = cursor.skipTrivia();
+    requireBody(separated, "Query pick requires a predicate.");
     const where = cursor.offset();
     if (!separated || name() !== "where") fail("Expected where after the pick array iterator.");
     observe?.({ role: "condition", start: where, end: cursor.offset() });
@@ -175,6 +186,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
   };
 
   if (!cursor.skipTrivia()) fail("Expected a Query result.");
+  requireBody(true, "A Query requires a result.");
   while (/^[A-Za-z_]$/.test(cursor.peek())) {
     const position = cursor.position();
     const [type, local, extra] = name().split(":");
@@ -191,6 +203,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     locals.push({ type: qualifier, name: local, operand: operand() });
     declared.add(local);
     if (!cursor.skipTrivia()) fail("Expected a separator before the next Query operand.");
+    requireBody(true, "A Query requires a result.");
   }
   const tokens = tokenize_part_executable_initializer(source, cursor.offset());
   let result: AuthoredQuery["result"];

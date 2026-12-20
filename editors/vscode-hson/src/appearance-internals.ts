@@ -152,10 +152,12 @@ for (const { binding } of Object.values(catalog.roles)) {
 }
 
 export function event_token_type(role: EventSourceRole): HsonTokenType | undefined {
+  if (role === "terminator") return "hsonOperator";
   return eventTypes.get(role === "predicateOperator" ? "operation" : role);
 }
 
 export function schema_token_classification(role: SchemaAuthoringRole): Readonly<{ type: HsonTokenType; modifiers: readonly string[] }> | undefined {
+  if (role === "terminator") return {type: "hsonOperator", modifiers: []};
   return schemaTypes.get(role);
 }
 

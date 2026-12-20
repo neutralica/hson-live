@@ -127,20 +127,21 @@ check("declaration heads distinguish incomplete prefixes from malformed syntax",
   }
 });
 
-check("editor framing retains closed roots through malformed quotes without admitting them", () => {
+check("editor framing retains multiline attributes and roots before an unfinished quote", () => {
   const first = '<main hson:part data:x=%{x} <p title=^{x}/>/>', last = '<main hson:part "😀"/>';
-  const broken = '<aside title="a\r\nb <fake/> 😀"/>';
-  const secondBroken = '<aside title="c\nd"/>';
+  const multiline = '<aside title="a\r\nb <fake/> 😀"/>';
+  const lf = '<aside title="c\nd"/>';
   const trivia = '\r\n// 😀 <ignored/>\r\n';
   const unfinished = '<aside title="unterminated <fake/>';
-  const source = [first, broken, secondBroken, last, unfinished, first].join(trivia);
-  assert.deepEqual(completed_hson_element_ranges(source, []), [first, broken, secondBroken, last].map(root => {
+  const source = [first, multiline, lf, last, unfinished, first].join(trivia);
+  assert.deepEqual(completed_hson_element_ranges(source, []), [first, multiline, lf, last].map(root => {
     const start = source.indexOf(root);
     return { start, end: start + root.length };
   }));
-  const newline = source.indexOf('\r\n', source.indexOf(broken));
-  assert.throws(() => tokenize_hson(source), (error: TransformError) =>
-    error.code === "HSON_STRING_CONTROL_UNESCAPED" && error.source?.index === newline);
+  const complete = [first, multiline, lf, last].join(trivia);
+  assert.equal(tokenize_hson(complete).filter(token => token.kind === "CLOSE").length, 5);
+  const malformed = multiline.replace("b <", "\\<");
+  expect_transform_error(malformed, "invalid-json-escape", { index: malformed.indexOf("\\"), line: 2, column: 1 });
   assert.deepEqual(completed_hson_element_ranges(unfinished + trivia + first, []), []);
 });
 
@@ -171,7 +172,8 @@ check("escaped controls retain quote state until a literal quote and closer", ()
     { start: 0, end: broken.length }, { start: broken.length, end: broken.length + part.length },
   ]);
   assert.throws(() => tokenize_hson(broken + part), (error: TransformError) =>
-    error.code === "HSON_STRING_CONTROL_UNESCAPED" && error.source?.index === broken.indexOf('\n'));
+    error.code === "invalid-json-escape" && error.source?.index === broken.indexOf("\\")
+    && error.source.line === 2 && error.source.column === 2);
 });
 
 check("top-level bare tokens stop at lexical boundaries and never promote nested elements", () => {

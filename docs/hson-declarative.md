@@ -35,6 +35,16 @@ HsonDeclarative does not promise that every source declaration can round-trip un
 
 The design objective is to connect existing HSON and platform capabilities without reproducing them as competing systems. A shared syntax is justified where meanings align; it does not require Parts, Events, Queries, and Schema to use the same evaluator or lifecycle.
 
+A separated `..` ends an eligible declarative header with no body. The enclosing reader can continue with a sibling or the matching `>`. Flags and associations still belong to the ended declaration. Existing implicit endings remain valid. A declaration that requires a body still needs one.
+
+~~~hson
+<hson:schema:data <object <any .. 'name' <string>>>>
+<hson:schema:data <number int min="0" ..>>
+<hson:event on:click preventDefault ..>
+~~~
+
+Single quotes express a tag name, including names such as `'first name'` that need quoting. Within a Schema member map, `'any'` names a member and bare `any` selects the wildcard. Governed bindings and selectors keep their identifier rules. Ordinary Data and Document continue to treat literal dots as part of their existing names or values.
+
 ## 3. Shared directional syntax
 
 The central convention distinguishes receiving or introducing a local name from supplying a named value to another construct.
@@ -335,41 +345,28 @@ This realization applies to existing scalar text slots. Using an evolving answer
 
 ## 7. Events as occurrence-driven declarations
 
-An Event declaration names an occurrence and may include typed arguments and native listener controls. An executable Event also names an Action:
+An Event declaration names an occurrence and may include typed arguments and native listener controls. An executable Event applies a local or hosted Action with a positional argument list. Outgoing Event information is published in authored order and has its own named fields.
 
-```hson
-<hson:event
-  on:change
-  :name:str=^{change.target.name}
-  :value:str=^{change.target.value}
-  {host:profile-update}
->
-```
-
-`name` and `value` become fields of one ordered Action argument object. The closing `>` ends the declaration. The Action produces its outcome when invoked.
-
-The Action reference is the value of the `hson:event` member. Write `{local:KEY}` or `{host:KEY}` after the selector, listener flags, and outgoing arguments. The braces are contextual and hold one destination. Action keys use governed identifiers. Begin with an ASCII letter or underscore, then use ASCII letters, digits, underscores, or hyphens. HSON reserves the `_hson_` prefix.
-
-To migrate older source, move the destination after the last primary argument and listener flag and enclose it in braces. Keep argument order and move any attached comment with the destination.
-
-Write a local Action as a sibling member to react to the primary invocation:
-
-```hson
+~~~hson
 <hson:event on:input
-  :name:str=^{input.target.name}
-  :value:str=^{input.target.value}
-  {host:FORM_INPUT}
-  pend {local:SHOW_WAITING}
-  ok
-    :name:str=^{args.name}
-    :message:str=^{result.message}
-    {local:SHOW_SUCCESS}
-  fail {local:SHOW_ERROR}
-  unk {local:SHOW_UNCERTAIN}
+  str:name=^{input.target.name}
+  str:value=^{input.target.value}
+  :name:str=^{name}
+  :value:str=^{value}
+  {host:FORM_INPUT(^{name} ^{value})}
+  ..
+  pend {local:SHOW_WAITING()}
+  ok {local:SHOW_SUCCESS(^{result.message})}
+  fail {local:SHOW_ERROR()}
+  unk {local:SHOW_UNCERTAIN()}
 >
-```
+~~~
 
-Each outcome may appear once and supplies its own explicit arguments. Use a contextual lookup as a whole operand or in a complete value position within a structured operand. `args` selects from the primary invocation's immutable captured arguments, `result` selects the admitted result in `ok`, and `settlement.status` gives the observed outcome name. Append `?` inside the reference to omit a missing value. A required missing value diagnoses the secondary invocation. The three names are contextual within outcome arguments. At Part attachments a visible lexical binding that conflicts with an outcome reference receives a diagnostic. Other lexical values are captured at composition. An outcome Action receives the HSON subject and no native Event.
+Write outcome names bare in new source. A quoted outcome such as `'ok'` also resolves to its existing operation. Each declared outcome needs a local application, and outcomes require a primary application. `unk` requires a hosted primary. An informational Event such as `<hson:event on:click preventDefault ..>` can terminate explicitly after a native control.
+
+Action keys use governed identifiers. Begin with an ASCII letter or underscore, then use ASCII letters, digits, underscores, or hyphens. HSON reserves the `_hson_` prefix.
+
+Each outcome may appear once and supplies its own positional arguments. Use a contextual lookup as a whole operand or in a complete value position within a structured operand. `args` selects from the primary invocation's immutable captured arguments, `result` selects the admitted result in `ok`, and `settlement.status` gives the observed outcome name. Append `?` inside the reference to omit a missing value. A required missing value diagnoses the secondary invocation. The three names are contextual within outcome arguments. At Part attachments a visible lexical binding that conflicts with an outcome reference receives a diagnostic. Other lexical values are captured at composition. An outcome Action receives the HSON subject and no native Event.
 
 | Outcome | Observed state |
 | --- | --- |
@@ -867,6 +864,22 @@ attribute. A quoted value always converts present scalars to text, so
 lexical path can omit the attribute when it is absent. A missing required
 read or a present nonscalar value fails qualification. A Query `OR` fallback
 selects the first present value and retains false and null.
+
+In a governed presentation, an embedded operand owns its quotes. A string fallback and a number fallback render the same digits in this example and keep their own types when read as values.
+
+~~~hson
+<section hson:part
+  --accent="?{red «color» OR "blue"}"
+  style="
+    display: grid;
+    gap: 1rem;
+    background: var(--accent);
+  "
+  <code "rgb(?{red «value» OR "128"})"/>
+/>
+~~~
+
+Unconstrained alternatives can have different types. Typed receivers and Schema destinations check the selected value. Physical whitespace in quoted attributes follows the [Hson string rules](hson-syntax.md).
 
 The receiver edits existing native attributes, using the SVG namespace rules
 also used for initial materialization. These edits follow native content
