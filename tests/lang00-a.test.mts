@@ -295,3 +295,47 @@ test("Event observers retain independent suffixes across multiline Boolean error
   const outcome = event("{host:GO()} .. 'unk' {local:F()}");
   assert.equal(complete_authored_event(outcome, outcome.indexOf("unk") + 3).find(edit => edit.candidate.label === "unk")?.candidate.insertText, "unk");
 });
+
+test("decoded comment breaks keep their existing operand extent", () => {
+  const p = part('<div hson:part "X?{red «missing» // note\\n OR 1}\n OR 2}Y"/>');
+  assert.match(page(p), /X1[\s\S]*OR 2}Y/);
+});
+
+test("a nested choice remains within its interrupted outer expression", () => {
+  const empty = "";
+  const p = Hson.part`<div hson:part
+    title="?{red «value» OR ?{red «other» OR 3}${empty}}"
+    "?{red «value» OR ?{red «other» OR 3}${empty}}"
+  />`;
+  const output = page(p, {value: 97, other: 42});
+  assert.equal(output.split("?{red «value» OR ?{red «other» OR 3}}").length - 1, 2);
+  const adjacent = Hson.part`<div hson:part title="?{red «value» OR ?{red «other» OR 3}}${empty}"/>`;
+  assert.match(page(adjacent, {value: 97, other: 42}), /title="97"/);
+});
+
+test("reader observations retain only grammatical terminators and bounded quotes", () => {
+  for (const item of ["throttle=", "debounce", "when", "on="]) {
+    const source = "<hson:event on:click " + item + " ";
+    assert.ok(!observe_authored_event(source + "..>").spans.some(span => span.role === "terminator"), item);
+  }
+  for (const source of ["<hson:query arr:x=^{unbound} ..>", "<hson:query num:x=?{red} num:x=?{red} ..>",
+    "<hson:query arr:x=?{red} <pick for:row=^{unbound} ..>>"]) {
+    assert.ok(observe_authored_query(source, "construct").some(span => span.role === "terminator"), source);
+    assert.throws(() => literal(Hson.query, source));
+  }
+  for (const source of ['<hson:event on:click :x:str="^{row."x', '<hson:event on:formdata :x:str="^{formdata:get("k']) {
+    const observation = observe_authored_event(source);
+    assert.equal(observation.close, undefined);
+    const quote = observation.quotedOperands[0]!;
+    assert.equal(quote.end, source.length);
+    assert.ok(quote.embedded.length > 0 && quote.embedded.every(range => range.start >= quote.start && range.end <= quote.end));
+  }
+});
+
+test("a malformed governed operand cannot create flags or text", () => {
+  for (const invalid of ['?{red BAD "abc"}', '?{red OR false x "abc"}', '?{«"bad"» OR "abc"}']) {
+    const source = '<div hson:part title="' + invalid + '" <x/>/>';
+    assert.throws(() => literal(Hson.document, source));
+    assert.throws(() => part(source));
+  }
+});

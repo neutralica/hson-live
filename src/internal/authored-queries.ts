@@ -92,7 +92,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     consume(">");
     fail(message, position);
   };
-  const operand = (): AuthoredQueryOperand => {
+  const operand = (header = false): AuthoredQueryOperand => {
     const at = cursor.offset();
     const live = read_maintained_choice(source, at);
     if (live !== undefined) {
@@ -113,6 +113,10 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
           && unfinished.reference.length > unfinished.name.length ? "binding" : undefined;
         observe({ role: "read", start: at, end: unfinished.end, binding });
       }
+      if (header && local !== undefined) {
+        advance(local.end);
+        requireBody(cursor.skipTrivia(), "Expected a previously bound Query local.");
+      }
     }
     return fail("Expected a maintained reference or a previously bound local.");
   };
@@ -128,7 +132,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     const attribute = name();
     assigned();
     const at = cursor.offset();
-    const binding = operand();
+    const binding = operand(true);
     if (binding.kind !== "local" || !attribute.startsWith("for:")) return fail("Query pick requires an array iterator over a local binding.");
     const iterator = (() => {
       try { return part_iterator_declaration(attribute, source.slice(at, cursor.offset())); }
@@ -194,16 +198,18 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     if (qualifier === undefined || local === undefined || !is_part_parameter_name(local) || extra !== undefined) {
       return fail("Query locals require data:name, obj:name, arr:name, num:name, str:name or bool:name.", position);
     }
-    if (locals.length >= 64 || declared.has(local)) fail("Query local is duplicated or exceeds the local limit.", position);
+    const duplicate = declared.has(local);
+    if (locals.length >= 64 || !constructEvidence && duplicate) fail("Query local is duplicated or exceeds the local limit.", position);
     const kindEnd = position.index + type.length;
     observe?.({ role: "kind", start: position.index, end: kindEnd });
     observe?.({ role: "qualifier", start: kindEnd, end: kindEnd + 1 });
     observe?.({ role: "binding", start: kindEnd + 1, end: cursor.offset() });
     assigned();
-    locals.push({ type: qualifier, name: local, operand: operand() });
+    locals.push({ type: qualifier, name: local, operand: operand(true) });
     declared.add(local);
     if (!cursor.skipTrivia()) fail("Expected a separator before the next Query operand.");
     requireBody(true, "A Query requires a result.");
+    if (duplicate) fail("Query local is duplicated.", position);
   }
   const tokens = tokenize_part_executable_initializer(source, cursor.offset());
   let result: AuthoredQuery["result"];

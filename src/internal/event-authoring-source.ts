@@ -116,8 +116,8 @@ export class EventAuthoringObserver {
     if (start < end) this.spans.push({ role, start, end });
   }
 
-  public quotedString(start: number, end: number, closed: boolean): void {
-    this.quotedOperands.push({ start, end, closed, embedded: [] });
+  public quotedString(start: number, end: number, closed: boolean, embedded: readonly EventRange[] = []): void {
+    this.quotedOperands.push({ start, end, closed, embedded });
     this.role("quote", start);
     const from = start + 1, to = end - Number(closed);
     const parts = decode_hson_quoted_source(this.source.slice(from, to)).escapes.map(

@@ -1,5 +1,5 @@
 import { part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
-import { hson_lexical_cursor, hson_next_non_trivia, observe_authored_event, observe_element_header, part_attribute_presentation, tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { hson_lexical_cursor, observe_authored_event, observe_element_header, part_attribute_presentation, tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { admit_canonical_hson_data_value } from "../../../src/api/data/hson-data-hson.js";
 import { qualify_authored_document_source } from "../../../src/api/document/hson-authored.js";
 import { recognize_hson_declaration, QUERY_DECLARATION } from "../../../src/internal/hson-declarative.js";
@@ -98,7 +98,8 @@ export function rawRegions(text: string): readonly RawRegion[] {
           while (offset() < reference.end) cursor.consume(cursor.peek());
         } else if (ch === '"' || ch === "'") {
           const owner = angles.at(-1);
-          const event = owner !== undefined && text.startsWith(AUTHORED_EVENT_TAG, hson_next_non_trivia(text, owner + 1));
+          const head = owner === undefined ? undefined : recognize_hson_declaration(text.slice(owner));
+          const event = head?.kind === "recognized" && head.domain === AUTHORED_EVENT_TAG;
           const mode = event ? "event" : declaration || owner === undefined || ch === "'" ? undefined : "part";
           let quote = cursor.quotedSource(mode);
           if (quote.embedded.length !== 0 && owner !== undefined) {

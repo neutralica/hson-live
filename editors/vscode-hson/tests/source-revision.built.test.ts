@@ -842,3 +842,36 @@ test("formatting preserves physical attribute interiors, authored endings and co
   assert.ok(text.includes("<string ..>"));
   assert.deepEqual(produce_document_diagnostics({...doc, text, version:2}), []);
 });
+
+test("mixed and tagged Parts agree on Event-prefix markup names", () => {
+  const body = '<hson:eventually hson:part title="?{r OR "x/>"}"/>';
+  for (const tagged of [false, true]) {
+    const doc = input(body, tagged);
+    const layouts = structures(source_revision(doc));
+    assert.equal(layouts.length, 1);
+    assert.equal(layouts[0]?.references[0]?.closeEvidence, "reader");
+    assert.deepEqual(produce_document_diagnostics(doc), []);
+  }
+});
+
+test("an interrupted Event quote retains a provisional envelope and independent sibling", () => {
+  const body = '<div hson:part event:e={<hson:event on:formdata :x:str="^{formdata:get("k${""}ey")}" ..>}'
+    + ' event:later={<hson:event on:pointer:move :bad:num=^{pointer.invalid}>}/>';
+  const doc = input(body, true);
+  const [layout] = structures(source_revision(doc));
+  assert.ok(layout);
+  const first = layout.events[0]!;
+  assert.ok(first.range.end <= doc.text.indexOf('${""}'));
+  assert.equal(first.complete, false);
+  assert.equal(layout.events[1]?.complete, true);
+  assert.ok(layout.pairs.some(pair => pair.evidence === "provisional" && pair.role === "attachment"));
+  assert.ok(produce_document_diagnostics(doc).some(issue => issue.code === "HSON_EVENT_REFERENCE_INVALID"));
+  assertPairs(source_revision(doc));
+});
+
+test("nested alternatives before a host cutoff never become authoritative independent reads", () => {
+  const doc = input('<div hson:part title="?{r OR ?{t OR 3}${""}}"/>', true);
+  const [layout] = structures(source_revision(doc));
+  assert.ok(layout);
+  assert.ok(!layout.references.some(ref => doc.text.slice(ref.start, ref.end) === "?{t OR 3}" && ref.closeEvidence === "reader"));
+});

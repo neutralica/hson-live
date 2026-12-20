@@ -147,7 +147,7 @@ function quotedReferencePosition(quote: number, frames: readonly EditingFrame[],
 }
 
 function quotedEditingReferences(text: string, from: number, to: number, embedded: readonly StructuralRange[],
-  references: EditingReference[], locals: LocalReference[], sigils: Set<number>): void {
+  references: EditingReference[], locals: LocalReference[], sigils: Set<number>, interrupted: boolean): void {
   const raw = text.slice(from, to);
   if (!/[?^%]/.test(raw)) return;
   const decodedSource = decode_hson_quoted_source(raw, embedded
@@ -173,7 +173,9 @@ function quotedEditingReferences(text: string, from: number, to: number, embedde
     sigils.add(start);
     if (decoded[at + 1] !== "{") continue;
     const decodedReferences = editingReferences(decoded, at, decoded.length);
+    const interruptedChoice = interrupted && decodedReferences[0]?.closingStart === undefined;
     for (const reference of decodedReferences) {
+      if (interruptedChoice && reference.start !== at) continue;
       const start = boundaries[reference.start]!;
       if (text[start] !== "?") continue;
       sigils.add(start);
@@ -237,6 +239,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   };
   const eventHeads = new Map<number, {observation: SourceEvent["observation"]; attachment?: number; scope: number}>();
   const claimedCloses = new Map<number, number>();
+  const provisionalCloses = new Map<number, number>();
   const registered = new Set<number>();
   const confirmed = new Set<number>();
   const projectDelimiters = (delimiters: readonly ObservedDelimiter[], origin: number, limit: number) => {
@@ -336,7 +339,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     return stack[0]?.start ?? region.bodyRange.start;
   };
   const quotedFragments: { quote: number; start: number; end: number; frames: readonly EditingFrame[];
-    embedded: readonly StructuralRange[] }[] = [];
+    embedded: readonly StructuralRange[]; interrupted: boolean }[] = [];
   const end = region.bodyRange.end;
   // Keep offsets stable while letting the production header reader enter
   // quoted substitutions through its existing template slot path.
@@ -437,16 +440,16 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
           if (fragmentToken < finish) trivia.push({start: fragmentToken, end: finish, kind: "comment"});
         } else token(fragmentToken, finish, "quoted");
       };
-      const recordFragment = (finish: number) => {
+      const recordFragment = (finish: number, interrupted = false) => {
         if (interruptedFrames === 0 && quoteFrames !== undefined && /[?^%]/.test(text.slice(fragment, finish))) {
-          quotedFragments.push({ quote: start, start: fragment, end: finish, frames: quoteFrames, embedded });
+          quotedFragments.push({ quote: start, start: fragment, end: finish, frames: quoteFrames, embedded, interrupted });
         }
       };
       // A host interpolation is opaque even when it occurs inside a Hson string.
       while (offset < (comment ? end : quoteEnd)) {
         const substitution = region.protectedRanges[holeIndex];
         if (substitution?.start === offset) {
-          recordFragment(offset);
+          recordFragment(offset, true);
           recordQuoteOrComment(offset);
           interruptOpenFrames();
           holeIndex++;
@@ -522,6 +525,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
             claimedCloses.set(offset + header.close, offset);
             confirmed.add(offset);
           }
+          if (header.recoveredClose !== undefined) provisionalCloses.set(offset + header.recoveredClose, offset);
           frame.partDefinition = header.partDefinition;
           const connector = header.connector === true;
           const governed = frame.partDefinition === true || stack[0]?.partDefinition === true;
@@ -543,10 +547,15 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
             if (value.application !== undefined) projectApplication(value.application, offset, limit);
             if (value.delimiters !== undefined) projectDelimiters(value.delimiters, offset, limit);
             if (value.attachment !== undefined) {
-              const {eventStart, close, observation} = value.attachment;
+              const {eventStart, close, observation, recovery} = value.attachment;
               registerPair(start, "attachment", close === undefined ? undefined : offset + close);
               if (observation.spans.some(span => span.role === "head")) {
                 projectEvent(offset + eventStart, offset, observation, start);
+                if (recovery !== undefined) {
+                  provisionalCloses.set(offset + recovery.eventClose, offset + eventStart);
+                  provisionalCloses.set(offset + recovery.close, start);
+                  projectQuote(offset, { ...recovery.quote, closed: true, embedded: [] });
+                }
               }
             }
           }
@@ -579,6 +588,8 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       let owner = -1;
       if (claim !== undefined) {
         owner = lastMatchingFrame(stack, frame => frame.start === claim);
+      } else if (provisionalCloses.has(offset)) {
+        owner = lastMatchingFrame(stack, frame => frame.start === provisionalCloses.get(offset));
       } else if (!recovering) {
         owner = lastMatchingFrame(stack, frame => !registered.has(frame.start) && matches(frame));
       } else if (closer === "/>") {
@@ -603,7 +614,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         const matched = ended[0]!;
         matched.closer = closer;
         matched.closeEvidence = claim !== undefined ? "reader"
-          : matched.recoveredOpen ? "provisional" : "physical";
+          : provisionalCloses.has(offset) || matched.recoveredOpen ? "provisional" : "physical";
         for (const frame of ended) {
           frame.end = offset;
           if (frame.interrupted) interruptedFrames--;
@@ -628,7 +639,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   // A Part flag can appear after the attribute that contains the reference.
   for (const fragment of quotedFragments) {
     if (quotedReferencePosition(fragment.quote, fragment.frames, headers, attributes.get(fragment.quote))) {
-      quotedEditingReferences(text, fragment.start, fragment.end, fragment.embedded, references, localReferences, maintainedSigils);
+      quotedEditingReferences(text, fragment.start, fragment.end, fragment.embedded, references, localReferences, maintainedSigils, fragment.interrupted);
     }
   }
   for (const reference of executableReferences.values()) recordReference(reference);

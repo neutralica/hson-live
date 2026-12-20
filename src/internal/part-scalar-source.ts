@@ -1,5 +1,4 @@
-import { tokenize_maintained_choice } from "../api/transform/parsers/tokenize-hson.js";
-import { scan_maintained_reference } from "./maintained-reference.js";
+import { maintained_choice_probe } from "../api/transform/parsers/tokenize-hson.js";
 import { scan_part_reference } from "./part-placeholder.js";
 
 /** Escaped sigils in :str operands are literal text. Keep source evidence
@@ -64,8 +63,8 @@ export function part_string_literal_sigils(value: string): ReadonlySet<number> {
 /** Preserve the template's authored fragment boundaries through serialization.
  * Substitutions already carry escaped sigils. A bare sigil may still start a
  * reference across a slot, even when the slot supplied an empty string. */
-export function escape_cross_slot_part_references(raw: string, slotStarts: readonly number[]): string {
-  const value: string = JSON.parse('"' + raw + '"');
+export function escape_cross_slot_part_references(raw: string, slotStarts: number[], content = false): string {
+  const value: string = JSON.parse('"' + (content ? raw.replace(/\n/g, "\\n").replace(/\t/g, "\\t") : raw) + '"');
   const boundaries: number[] = [];
   const bareSigils = new Map<number, number>();
   let slot = 0;
@@ -79,57 +78,48 @@ export function escape_cross_slot_part_references(raw: string, slotStarts: reado
     at += char === "\\" ? raw[at + 1] === "u" ? 6 : 2 : 1;
   }
 
+  const probe = maintained_choice_probe(value);
+  const protectedBranches = new Set<number>();
+  const escaped: number[] = [];
   let boundaryIndex = 0, copied = 0, output = "", referenceEnd = 0;
   for (const [start, rawStart] of bareSigils) {
     if (start < referenceEnd || value[start + 1] !== "{") continue;
     while (boundaries[boundaryIndex] !== undefined && boundaries[boundaryIndex]! <= start) boundaryIndex++;
     const boundary = boundaries[boundaryIndex];
-    if (boundary === undefined) break;
+    if (boundary === undefined && !protectedBranches.has(start)) continue;
     // The legacy opener must not be manufactured either. Scan its shape only
     // to locate the end, leaving wholly authored legacy syntax to validation.
     const reference = value[start] === "#" ? "^" + value.slice(start + 1, boundary) : value.slice(start, boundary);
     const live = value[start] === "?";
-    const complete = live ? complete_maintained_operand(reference, 0) : scan_part_reference(reference, 0);
-    if (complete !== undefined) {
+    let complete: { end: number } | undefined;
+    if (!protectedBranches.has(start)) {
+      if (live) {
+        try { complete = probe(start, boundary ?? value.length); }
+        catch { /* The opener does not own a complete operand before the hole. */ }
+      } else complete = scan_part_reference(reference, 0);
+    }
+    if (complete !== undefined && !protectedBranches.has(start)) {
       referenceEnd = start + complete.end;
       continue;
+    }
+    if (live && !protectedBranches.has(start)) {
+      try {
+        probe(start, value.length, (role, branch) => {
+          if (role === "open" && branch > 0) protectedBranches.add(start + branch);
+        });
+      } catch { /* Reached alternatives still belong to the interrupted choice. */ }
     }
     if (!live && boundary !== start + 1 && scan_part_reference(reference, 0, true) === undefined) continue;
     output += raw.slice(copied, rawStart) + "\\u00" + value.charCodeAt(start).toString(16);
     copied = rawStart + 1;
+    escaped.push(rawStart);
   }
-  return output + raw.slice(copied);
-}
-
-/** A host slot cannot complete a maintained reference opened in its preceding literal. */
-export function escape_open_part_reference(raw: string): string {
-  if (!/[%^#?]/.test(raw)) return raw;
-  const decoded: string = JSON.parse('"' + raw.replace(/\n/g, "\\n").replace(/\t/g, "\\t") + '"');
-  let copied = 0, output = "", referenceEnd = 0;
-  for (let at = 0, offset = 0; at < raw.length; offset += 1) {
-    const sigil = raw[at]!;
-    if (/[%^#?]/.test(sigil) && offset >= referenceEnd
-      && (decoded[offset + 1] === "{" || offset + 1 === decoded.length)) {
-      const reference = sigil === "?" ? complete_maintained_operand(decoded, offset)
-        : sigil === "#" ? scan_part_reference(decoded.slice(0, offset) + "^" + decoded.slice(offset + 1), offset)
-        : scan_part_reference(decoded, offset);
-      if (reference !== undefined) referenceEnd = reference.end;
-      else {
-        output += raw.slice(copied, at) + "\\u" + sigil.charCodeAt(0).toString(16).padStart(4, "0");
-        copied = at + 1;
-      }
+  if (content) {
+    let count = 0;
+    for (const [index, at] of slotStarts.entries()) {
+      while (count < escaped.length && escaped[count]! < at) count++;
+      slotStarts[index] = at + count * 5;
     }
-    at += raw[at] === "\\" ? raw[at + 1] === "u" ? 6 : 2 : 1;
   }
   return output + raw.slice(copied);
-}
-
-/** The caller supplies just one literal fragment. A fallback cannot read into
- * a host interval or borrow a delimiter from the next fragment. */
-function complete_maintained_operand(fragment: string, at: number) {
-  const simple = scan_maintained_reference(fragment, at);
-  if (simple !== undefined) return simple;
-  if (!fragment.startsWith("?{", at)) return undefined;
-  try { return tokenize_maintained_choice(fragment, at); }
-  catch { return undefined; }
 }
