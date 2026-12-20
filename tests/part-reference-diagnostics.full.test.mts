@@ -893,10 +893,17 @@ check("old executable hash references produce actionable migration diagnostics w
   }
   assert.equal(mixed(structural)[0]?.range.start, structural.indexOf('#'));
 
-  const coordinates = '<p hson:part <hson-part at="components/#{d}"/>/>';
-  const [coordinateIssue] = mixed(coordinates);
-  assert.equal(coordinateIssue?.code, "HSON_PART_REFERENCE_INVALID");
-  assert.equal(coordinates.slice(coordinateIssue?.range.start, coordinateIssue?.range.end), "#{d}");
+  for (const coordinates of ['<hson-part at="components/#{d}"/>', '<p hson:part <hson-part at="components/#{d}"/>/>']) {
+    const tagged = imports + 'Hson.document`' + coordinates + '`;';
+    for (const [text, issues] of [
+      [coordinates, mixed(coordinates)],
+      [tagged, produce_document_diagnostics({languageId: "typescript", fileName: file("old.ts"), text: tagged})],
+    ] as const) {
+      assert.equal(issues.length, 1);
+      assert.equal(issues[0]?.code, "HSON_PART_REFERENCE_INVALID");
+      assert.equal(text.slice(issues[0]?.range.start, issues[0]?.range.end), "#{d}");
+    }
+  }
 
   const connector = (kind: "data" | "doc") =>
     `<main hson:part ${kind}:d="%{payload}" <hson-part at="child" :payload:${kind}="#{d}"/>/>`;

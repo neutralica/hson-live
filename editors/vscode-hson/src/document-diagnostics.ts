@@ -138,7 +138,9 @@ export function transform_error_to_standalone_diagnostic(
   const exactRange = details.source === undefined
     ? undefined
     : mapStandaloneSource(text, details.source);
-  const valueEnd = details.code === "HSON_PART_SELECTOR_INVALID"
+  const migration = details.code === "HSON_PART_REFERENCE_INVALID" && details.source !== undefined
+    && text[details.source.index] === "#";
+  const valueEnd = details.code === "HSON_PART_SELECTOR_INVALID" || migration
     ? details.related?.find(item => item.role === "value-end")?.source.index : undefined;
   const span = exactRange !== undefined && valueEnd !== undefined && valueEnd >= exactRange.end
     ? { start: exactRange.start, end: valueEnd } : undefined;

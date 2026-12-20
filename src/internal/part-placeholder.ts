@@ -369,7 +369,7 @@ export function part_structural_reference(node: HsonNode): PartReference | undef
 }
 
 export function has_part_reference(value: string): boolean { return /[%^]\{/.test(value); }
-function next_part_reference(value: string, start: number, selector: boolean): number {
+function next_part_reference(value: string, start: number, selector = false): number {
   const incoming = value.indexOf("%{", start), local = value.indexOf("^{", start);
   const next = incoming < 0 ? local : local < 0 ? incoming : Math.min(incoming, local);
   // In a selector the obsolete sigil occupies an invalid relationship position.

@@ -30,7 +30,9 @@ function diagnostic(error: unknown, literal: Literal, fallback: HostSourceRange,
     return start === undefined || end === undefined ? undefined : { start, end };
   });
   const primary = details?.source && map(details.source.index);
-  const valueEnd = (kind === "event" || kind === "part" || details?.code === "HSON_PART_SELECTOR_INVALID") ? details?.related?.find(item => item.role === "value-end")?.source.index : undefined;
+  const migration = details?.code === "HSON_PART_REFERENCE_INVALID" && details.source !== undefined
+    && literal.raw[details.source.index] === "#";
+  const valueEnd = (kind === "event" || kind === "part" || migration || details?.code === "HSON_PART_SELECTOR_INVALID") ? details?.related?.find(item => item.role === "value-end")?.source.index : undefined;
   const end = valueEnd === undefined ? undefined : literal.boundaries[valueEnd];
   const span = primary && end !== undefined && end >= primary.end ? { start: primary.start, end } : undefined;
   return {
