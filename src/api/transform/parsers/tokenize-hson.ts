@@ -2683,11 +2683,14 @@ class HsonScanner {
   private qualifyCustomProperties(attrs: RawAttr[], governed: boolean): void {
     const properties = attrs.filter(attr => is_css_custom_property(attr.name));
     if (!properties.length) return;
-    const style = attrs.find(attr => attr.name.toLowerCase() === "style");
-    if (style !== undefined && style.name !== "style") {
+    // The HTML parser folds attribute names even on SVG elements. Reserve
+    // that spelling here so static HTML and direct DOM realization agree.
+    const alias = attrs.find(attr => attr.name !== "style" && attr.name.toLowerCase() === "style");
+    if (alias !== undefined) {
       this.fail("CSS custom properties require the canonical spelling of an inline style attribute.",
-        style.start, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
+        alias.start, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
     }
+    const style = attrs.find(attr => attr.name === "style");
     let inlineStyle: ReturnType<typeof decode_inline_style> | undefined;
     for (const attr of properties) {
       try {

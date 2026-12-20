@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Hson, hsonLiveMap, hsonTransform } from "../src/index.ts";
+import { Hson, hsonLiveMap, hsonLiveTree, hsonTransform } from "../src/index.ts";
 import { read_transform_error_details } from "../src/core/errors.ts";
 
 const html = (source: string) => hsonTransform.fromHson(source).toHtml().serialize();
@@ -28,7 +28,7 @@ test("GFX02 B lowers literal ID and ordered class tokens into ordinary attribute
 
 test("GFX02 A static custom property associations preserve case and share native inline style", () => {
   assert.equal(html('<div --Shade="red" --shade="var(--theme, blue)" --empty=""/>'),
-    '<div style="--Shade: red; --empty: ; --shade: var(--theme, blue)"></div>');
+    '<div style="--Shade: red; --shade: var(--theme, blue)"></div>');
   assert.equal(html('<div class="explicit" style="color: red; --shade: blue" --Shade="green"/>'),
     '<div class="explicit" style="color: red;--Shade:green; --shade: blue"></div>');
   assert.equal(html(`<div style=<color "red" '--shade' "blue"> --Shade="green"/>`),
@@ -65,14 +65,14 @@ test("GFX02 A maintains independent properties across absence and atomic failure
   assert.equal(baseline, "color: red;--Width:calc(2 * 1px);--enabled:false;--label:one two");
   assert.throws(() => attrs.set("style", String(baseline) + ";--width:11px"), /cannot replace a maintained CSS custom property/);
   assert.throws(() => attrs.set("STYLE", String(baseline)), /cannot replace a maintained CSS custom property/);
-  attrs.set("style", String(baseline).replace("color: red", "color: blue"));
+  attrs.set("style", String(baseline).replace("color: red", "color: blue;background-image:url(/icons/[blue.png)"));
   map.batch(writer => {
     const data = writer.data.must("data");
     data.at(["width"]).set(12);
     data.at([]).asObject()!.object.setKey("optional", "3px");
     data.at(["active"]).set(true);
   });
-  assert.match(page.hson(), /color: blue;--Width:calc\(12 \* 1px\);--enabled:true;--label:one two;--width:3px/);
+  assert.match(page.hson(), /color: blue;background-image:url\(\/icons\/\[blue\.png\);--Width:calc\(12 \* 1px\);--enabled:true;--label:one two;--width:3px/);
   assert.match(page.hson(), /color: red;--Width:calc\(12 \* 1px\);--enabled:true;--label:one two;--width:3px/);
   data.at(["optional"]).delete();
   assert.doesNotMatch(page.hson(), /--width/);
@@ -85,4 +85,64 @@ test("GFX02 A maintains independent properties across absence and atomic failure
   assert.equal(map.rev, revision);
   assert.equal(page.hson(), before);
   assert.equal(data.at(["width"]).snap(), 12);
+});
+
+test("GFX02 R1 rejects competing style attribute spellings in either order", () => {
+  for (const alias of ["STYLE", "Style", "sTyLe"]) {
+    for (const pair of [
+      `style="color:red" ${alias}="--x:blue"`,
+      `${alias}="--x:blue" style="color:red"`,
+      `style=<color "red"> ${alias}="color:blue"`,
+    ]) {
+      for (const tag of ["div", "svg"]) {
+        assert.throws(() => html(`<${tag} ${pair} --x="green"/>`),
+          error => read_transform_error_details(error)?.code === "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
+      }
+    }
+  }
+});
+
+test("GFX02 R2 recognizes native URL tokens in opaque sibling declarations", () => {
+  for (const url of [
+    'url(/icons/[blue.png)', 'URL(/a}b;c)', 'url(/a/*b)',
+    String.raw`u\72l(/a\)[b)`, 'url("/icons/[blue.png")',
+    'image-set(url(/icons/[blue.png) 1x)',
+  ]) {
+    const style = `background-image:${url};color:red`;
+    assert.equal(html(`<div style=${JSON.stringify(style)} --x="green"/>`),
+      `<div style="${style.replace(/"/g, "&quot;")};--x:green"></div>`, url);
+    assert.throws(() => html(`<div style=${JSON.stringify(style + ";--x:blue")} --x="green"/>`),
+      /Competing inline custom property/);
+  }
+  for (const style of ['background-image:url(/icons/[blue.png', 'color:rgb(1, 2, 3', 'color:red/*']) {
+    assert.throws(() => html(`<div style=${JSON.stringify(style)} --x="green"/>`), /declaration boundary/);
+  }
+});
+
+test("GFX02 R3 preserves structured style and legacy empty declarations", () => {
+  for (const style of ["style", "style=<>"]) {
+    const tree = hsonLiveTree.fromHson(`<div ${style} --x="red"/>`, { isolated: true });
+    try {
+      const element = tree.find.must.byTag("div");
+      assert.deepEqual(element.attrs.get("style"), {"--x": "red"});
+      element.style.set.color("green");
+      assert.deepEqual(element.attrs.get("style"), {"--x": "red", color: "green"});
+    } finally {
+      tree.remove();
+    }
+  }
+  assert.equal(html(`<div style=<'--x' "" '--blank' "  " color "red">/>`), '<div style="color: red"></div>');
+
+  const part = Hson.part`<div hson:part @:meter style=<> obj:settings=?{settings} --x=^{settings.x?}/>`;
+  const map = hsonLiveMap.create({ settings: { json: {} }, ui: { parts: { part } },
+    page: { document: Hson.document`<hson-part at=ui/part/>` } });
+  const page = map.doc.must("page");
+  const attrs = page.at(page.q("meter")!.path()!).asElement()!.attrs;
+  assert.deepEqual(attrs.get("style"), {});
+  attrs.set("style", {color: "green"});
+  const settings = map.data.must("settings");
+  settings.at([]).asObject()!.object.setKey("x", "red");
+  assert.deepEqual(attrs.get("style"), {"--x": "red", color: "green"});
+  settings.at(["x"]).delete();
+  assert.deepEqual(attrs.get("style"), {color: "green"});
 });

@@ -9,6 +9,7 @@ import { internal_livemap_aggregate_authority } from "../dist/api/livemap/livema
 import { projected_value_from_hson_node } from "../dist/core/projected-value-graph.js";
 import { interaction_descriptors_from_root } from "../dist/internal/interaction-partitions.js";
 import { fromEventCarrier } from "../dist/api/livemap/closed/events-core.js";
+import { hsonTransform } from "../dist/api/transform/index.js";
 import { create } from "./fixtures/maintained-graphics-application.mjs";
 
 const entry = fileURLToPath(new URL("./fixtures/maintained-graphics-application.mjs", import.meta.url));
@@ -398,4 +399,21 @@ test("GFX02 pointer-driven CSS inherits, rolls back and retires without replacin
     await move(1, 48, 17);
     await until(`__p14.errors.length > ${errors} && globalThis.gfxRollback !== undefined`, "failed style write compensated");
     assert.equal(await evaluate("gfxRollback[0] === gfxRollback[1]"), true);
+  }));
+
+test("GFX02 remediation preserves native URL siblings and structured var() fallback", {timeout: 30_000}, () =>
+  withChrome(async ({evaluate}) => {
+    const html = source => hsonTransform.fromHson(source).toHtml().serialize();
+    const inspect = markup => evaluate(`(() => {
+      document.body.innerHTML = ${JSON.stringify(markup)};
+      const node = document.body.firstElementChild;
+      const style = getComputedStyle(node);
+      return [style.opacity, node.style.backgroundImage, node.style.getPropertyValue("--level").trim()];
+    })()`);
+    assert.deepEqual(await inspect(html(`<div style=<'--level' "" opacity "var(--level, .5)">/>`)),
+      ["0.5", "", ""]);
+    const result = await inspect(html('<div style="background-image:url(data:,a[b);opacity:var(--level,.5)" --level=".25"/>'));
+    assert.equal(result[0], "0.25");
+    assert.match(result[1], /^url\("data:,a\[b"\)$/);
+    assert.equal(result[2], ".25");
   }));

@@ -109,7 +109,6 @@ export function split_attrs_meta(raw: RawAttr[]): { attrs: HsonAttrs; meta: Hson
   }
 
   const properties = raw.filter(({name}) => is_css_custom_property(name));
-  if (properties.length && typeof attrs.style === "object" && Object.keys(attrs.style).length === 0) attrs.style = "";
   for (const { name, value, partCss } of properties) {
     if (!partCss) {
       attrs.style = with_inline_custom_property(attrs.style, name, decode_header_value(value!))!;

@@ -117,6 +117,19 @@ await test("GFX02 element header highlighting", async () => {
     "entity.other.attribute-name.shorthand.hson"));
 });
 
+await test("GFX02 R4 highlights flush-left header terms and comment-separated assignments", async () => {
+  const tokens = await tokenize("source.hson", '<div hson:part\n#meter\n.panel\n--distance // note\n// next line\n=^{distance}\n--color="red"/>');
+  for (const term of ["meter", "panel"]) {
+    assert.ok(has(tokens, term, "entity.other.attribute-name.shorthand.hson"), term);
+    assert.ok(!has(tokens, term, "constant.language.flag.hson"), term);
+  }
+  for (const name of ["--distance", "--color"]) {
+    assert.ok(has(tokens, name, "entity.other.attribute-name.custom-property.hson"), name);
+  }
+  assert.ok(has(tokens, "=", "keyword.operator.assignment.hson"));
+  assert.ok(has(tokens, "^", "keyword.operator.interpolation.caret.hson"));
+});
+
 await test("Editor grammar", async () => {
   const quads = await tokenize("source.hson", '<nav @:navigation <a @:next/> <hson-part @:content lib="parts" at="content"/>/>');
   for (const declaration of ['@:navigation', '@:next', '@:content']) {

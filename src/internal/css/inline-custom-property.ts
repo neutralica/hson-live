@@ -11,7 +11,12 @@ type InlineStyle = HsonAttrs["style"];
  * escapes are decoded for property identity. Opaque text stays byte-for-byte
  * intact outside the owned declaration. */
 function inline_property(style: string, name: string) {
-  const tokens = /\/\*[\s\S]*?\*\/|"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n\f])*"|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n\f])*'|\\(?:[\da-fA-F]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])|[()[\]{}:;"']|\/\*|\\/g;
+  const escape = String.raw`\\(?:[\da-fA-F]{1,6}(?:\r\n|[ \t\r\n\f])?|[^\r\n\f])`;
+  const identifier = String.raw`[#@]?(?:[\w\u0000\u0080-\uffff-]|${escape})+`;
+  const tokens = new RegExp(String.raw`\/\*[\s\S]*?\*\/|"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n\f])*"|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n\f])*'|<!--|-->|(${identifier})|[()[\]{}:;"']|\/\*|\\`, "g");
+  const urlStart = /\([ \t\r\n\f]*(?![ \t\r\n\f"'])/y;
+  const urlEscape = new RegExp(escape, "y");
+  const urlDelimiter = /[)\\]/g;
   const closes: string[] = [];
   let start = 0, colon = -1, before: number | undefined;
   let result: { start: number; colon: number; end: number } | undefined;
@@ -27,8 +32,28 @@ function inline_property(style: string, name: string) {
     start = end + 1;
     colon = -1;
   };
-  for (const {0: token, index} of style.matchAll(tokens)) {
-    if (token === "(" || token === "[" || token === "{") closes.push(token === "(" ? ")" : token === "[" ? "]" : "}");
+  let match: RegExpExecArray | null;
+  while ((match = tokens.exec(style)) !== null) {
+    const [token, nameToken] = match;
+    const {index} = match;
+    if (nameToken !== undefined && style[tokens.lastIndex] === "("
+      && css_property_identity(nameToken).toLowerCase() === "url") {
+      // An unquoted URL (including bad-URL recovery) consumes everything
+      // through the first unescaped right parenthesis. Quoted url() is an
+      // ordinary function, with its string handled by the main scanner.
+      urlStart.lastIndex = tokens.lastIndex;
+      if (urlStart.test(style)) {
+        urlDelimiter.lastIndex = urlStart.lastIndex;
+        let delimiter = urlDelimiter.exec(style);
+        while (delimiter?.[0] === "\\") {
+          urlEscape.lastIndex = delimiter.index;
+          if (urlEscape.test(style)) urlDelimiter.lastIndex = urlEscape.lastIndex;
+          delimiter = urlDelimiter.exec(style);
+        }
+        if (delimiter === null) throw new TypeError("Inline CSS must end at a declaration boundary.");
+        tokens.lastIndex = urlDelimiter.lastIndex;
+      }
+    } else if (token === "(" || token === "[" || token === "{") closes.push(token === "(" ? ")" : token === "[" ? "]" : "}");
     else if (token === ")" || token === "]" || token === "}") {
       if (closes.pop() !== token) throw new TypeError("Inline CSS must end at a declaration boundary.");
     } else if (token === '"' || token === "'" || token === "/*" || token === "\\") {
