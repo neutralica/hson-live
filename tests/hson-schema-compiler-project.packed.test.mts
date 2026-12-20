@@ -470,7 +470,7 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
     ["HSON_PART_LIBRARY_UNKNOWN", ...range('"absent"', "lib=")],
     ["HSON_PART_MEMBER_UNKNOWN", ...range('"absent"', 'lib="components" at=')],
     ["HSON_PART_ARGUMENT_MISSING", ...range('<hson-part lib="components" at="heading" :extra:str="x"')],
-    ["HSON_PART_ARGUMENT_UNKNOWN", ...range("extra", 'at="heading" ')],
+    ["HSON_PART_ARGUMENT_UNKNOWN", ...range(":extra:str", 'at="heading" ')],
     ["HSON_PART_ARGUMENT_INVALID", ...range('1e309')],
     ["HSON_PART_REFERENCE_INVALID", ...range('"^{missing}"')],
   ]);
