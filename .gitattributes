@@ -3,3 +3,4 @@ docs/contracts/authored-hson-review/evidence/worksheet-3b63e69a.md -text -whites
 project-records/qualification/qual01-i-results.tsv -text -whitespace
 tests/fixtures/ev03-prior-locus-cut.json -text
 tests/fixtures/ev03-iii-ordered-capture.json -text
+project-records/qualification/qual01-c-obligation-ids.txt -text

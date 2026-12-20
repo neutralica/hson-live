@@ -27,7 +27,6 @@ function check(name: string, body: () => void): void {
 }
 
 const worksheet = readHistoricalWorksheet();
-const currentWorksheet = readFileSync(historicalWorksheet.sourcePath);
 const processed = processCurrentWorksheet();
 const committedLedger = readFileSync(VERDICT_LEDGER_PATH, "utf8");
 const committedReport = readFileSync(RECONCILIATION_REPORT_PATH, "utf8");
@@ -98,7 +97,6 @@ check("current reconciliation report is deterministic and amendment-aware", () =
 
 check("derived processing never overwrites the historical worksheet", () => {
   assert.equal(readHistoricalWorksheet(), worksheet);
-  assert(readFileSync(historicalWorksheet.sourcePath).equals(currentWorksheet));
 });
 
 check("missing, altered, substituted and misidentified historical inputs fail", () => {
@@ -106,7 +104,7 @@ check("missing, altered, substituted and misidentified historical inputs fail", 
   const file = pathToFileURL(join(directory, "worksheet.md"));
   try {
     assert.throws(() => readHistoricalWorksheet(file), { code: "ENOENT" });
-    writeFileSync(file, currentWorksheet);
+    writeFileSync(file, "# Different worksheet with a different producer\n");
     assert.throws(() => readHistoricalWorksheet(file), /SHA-256 mismatch/);
     writeFileSync(file, worksheet + "\n");
     assert.throws(() => readHistoricalWorksheet(file), /SHA-256 mismatch/);

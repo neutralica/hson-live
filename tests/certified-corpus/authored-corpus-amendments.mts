@@ -4,12 +4,13 @@ type CurrentCase = { activeCaseId: string; source: string; verdict: AmendmentVer
 
 export type CorpusAmendment = CurrentCase & (
   | { kind: "replacement" | "verdict-change"; historicalCaseId: string; historicalSource: string }
-  | { kind: "addition" }
+  | { kind: "addition"; witnessIntroduction: string }
 );
 
 export const corpusAmendmentPath = "docs/contracts/authored-hson-review/07-root-quid-and-string-amendments.md";
 
-const quotedWhitespace = "bb42468564fce77d9c8a004d8874f8cea3a53a14";
+const quotedWhitespace = "2e38a66174ab8b2524ee38e386c5c0095a604bc5";
+const quotedWhitespaceCorpus = "bb42468564fce77d9c8a004d8874f8cea3a53a14";
 
 export const corpusAmendments: readonly CorpusAmendment[] = [
   {
@@ -36,6 +37,7 @@ export const corpusAmendments: readonly CorpusAmendment[] = [
     source: '"a\rb"',
     verdict: "valid",
     implementation: quotedWhitespace,
+    witnessIntroduction: quotedWhitespaceCorpus,
   },
   {
     kind: "addition",
@@ -43,6 +45,7 @@ export const corpusAmendments: readonly CorpusAmendment[] = [
     source: '"a\nb"',
     verdict: "valid",
     implementation: quotedWhitespace,
+    witnessIntroduction: quotedWhitespaceCorpus,
   },
   {
     kind: "addition",
@@ -50,5 +53,6 @@ export const corpusAmendments: readonly CorpusAmendment[] = [
     source: '"\t"',
     verdict: "valid",
     implementation: quotedWhitespace,
+    witnessIntroduction: quotedWhitespaceCorpus,
   },
 ];

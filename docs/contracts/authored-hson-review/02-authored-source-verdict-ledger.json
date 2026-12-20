@@ -17,7 +17,7 @@
     "attributeWhitespaceAmendmentPath": "docs/contracts/authored-hson-review/06-quoted-attribute-whitespace-amendment.md",
     "attributeWhitespaceAmendmentSha256": "4d0df98cb46b89d053f4f52ec5697f1e69f2ba9f28acc996dcd27514af9cb5de",
     "currentCorpusAmendmentPath": "docs/contracts/authored-hson-review/07-root-quid-and-string-amendments.md",
-    "currentCorpusAmendmentSha256": "4348a918aa665f10ecbea4c08d4cdec1a4e2bcae6bb1d1f6b0b5aec7da62200b",
+    "currentCorpusAmendmentSha256": "d5a321cb641f738e652ac373d6ad8feb2650eb7b8af72cdb56c165854cb19222",
     "corpusReviewFingerprint": "4324d692df0c1b8c31b7ab01b3ef0f47a299939f44708d88d6baba1990ab3f5c"
   },
   "activeAuthoredDescriptorCount": 276,
@@ -1192,21 +1192,24 @@
       "activeCaseId": "hson.accept.family.quoted-string.raw-carriage-return",
       "source": "\"a\rb\"",
       "verdict": "valid",
-      "implementation": "bb42468564fce77d9c8a004d8874f8cea3a53a14"
+      "implementation": "2e38a66174ab8b2524ee38e386c5c0095a604bc5",
+      "witnessIntroduction": "bb42468564fce77d9c8a004d8874f8cea3a53a14"
     },
     {
       "kind": "addition",
       "activeCaseId": "hson.accept.family.quoted-string.raw-line-feed",
       "source": "\"a\nb\"",
       "verdict": "valid",
-      "implementation": "bb42468564fce77d9c8a004d8874f8cea3a53a14"
+      "implementation": "2e38a66174ab8b2524ee38e386c5c0095a604bc5",
+      "witnessIntroduction": "bb42468564fce77d9c8a004d8874f8cea3a53a14"
     },
     {
       "kind": "addition",
       "activeCaseId": "hson.accept.family.quoted-string.raw-tab",
       "source": "\"\t\"",
       "verdict": "valid",
-      "implementation": "bb42468564fce77d9c8a004d8874f8cea3a53a14"
+      "implementation": "2e38a66174ab8b2524ee38e386c5c0095a604bc5",
+      "witnessIntroduction": "bb42468564fce77d9c8a004d8874f8cea3a53a14"
     }
   ],
   "cases": [

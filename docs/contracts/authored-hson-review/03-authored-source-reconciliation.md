@@ -10,7 +10,7 @@ The completed worksheet is immutable historical input. The amendments record cur
 - Historical worksheet SHA-256: `df17f7de1e9452754b9ab1ddc4d80fdfc82c473f1323ce91a72f9a46ec79db7c`
 - Quoted-name amendment SHA-256: `b76b2612ed79dc251265451af4f9de90b6756667f1d433123d1accc2b8e22b7a`
 - Attribute whitespace amendment SHA-256: `4d0df98cb46b89d053f4f52ec5697f1e69f2ba9f28acc996dcd27514af9cb5de`
-- Current corpus amendment SHA-256: `4348a918aa665f10ecbea4c08d4cdec1a4e2bcae6bb1d1f6b0b5aec7da62200b`
+- Current corpus amendment SHA-256: `d5a321cb641f738e652ac373d6ad8feb2650eb7b8af72cdb56c165854cb19222`
 - Corpus review fingerprint: `4324d692df0c1b8c31b7ab01b3ef0f47a299939f44708d88d6baba1990ab3f5c`
 - Historical authored descriptors: 269
 - Active authored descriptors: 276
