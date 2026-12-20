@@ -59,6 +59,7 @@ export type EventAuthoringObservation = Readonly<{
   family?: NativeEventFamily;
   primaryActionDomain?: "host" | "local";
   dataRanges: readonly EventRange[];
+  dataOperandSites: readonly Readonly<{offset: number; qualifier: EventArgumentQualifier}>[];
 }>;
 
 export function event_destination_domain(raw: string): "host" | "local" | undefined {
@@ -69,6 +70,7 @@ export function event_destination_domain(raw: string): "host" | "local" | undefi
 export class EventAuthoringObserver {
   private readonly spans: EventSourceSpan[] = [];
   private readonly headers: Header[] = [];
+  private readonly dataSites: Array<{offset: number; qualifier: EventArgumentQualifier}> = [];
   private readonly operands: Operand[] = [];
   private readonly predicateSlots: Array<Extract<EventCompletionSlot, { kind: "predicate" }>> = [];
   private readonly comments: EventRange[] = [];
@@ -189,6 +191,10 @@ export class EventAuthoringObserver {
     if (start < end) this.headerGaps.push({ start, end, outcome });
   }
 
+  public dataOperandSite(qualifier: EventArgumentQualifier, offset: number): void {
+    this.dataSites.push({offset, qualifier});
+  }
+
   public missingClose(at: number): void {
     this.missingCloseAt = at;
   }
@@ -261,6 +267,7 @@ export class EventAuthoringObserver {
     return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, locals: this.headers.filter(header => header.local), timing, conditions, family, slot,
       applicationEnd: this.applicationEnd, outcomes: this.outcomeNames.flatMap(({ name }) => name === undefined ? [] : [name]),
       ...(this.primaryActionDomain !== undefined ? { primaryActionDomain: this.primaryActionDomain } : {}),
+      dataOperandSites: this.dataSites,
       dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }
 

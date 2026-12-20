@@ -6,12 +6,10 @@ import { compile_hson_schema_declaration } from "../../../src/internal/hson-sche
 import type { CompiledHsonSchema } from "../../../src/internal/hson-schema/compiler.js";
 import { query_hson_editor_context, query_hson_part_source, type HsonEditorCandidate } from "../../../src/internal/editor-introspection/query.js";
 import { complete_authored_event, map_event_completions, query_hson_event_completion, tagged_event_completion_context, part_event_completion_context } from "../../../src/internal/editor-introspection/event-completion.js";
-import { interpolation_site, raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import { annotated_data_schema_source, resolve_hson_schema_annotation } from "../../../src/internal/hson-schema/schema-annotation.js";
 import type { DiscoveredHsonSchemaDeclaration } from "../../../src/internal/hson-schema/schema-discovery.js";
 import { schema_reference_completion } from "./hson-schema-symbols.js";
 import { query_header_checkpoint } from "./structural-editing.js";
-import type { HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { collect_part_source_facts, part_source_bindings_at, part_write_context, type PartSourceFacts } from "../../../src/internal/hson-schema/part-source.js";
 
 export type HostCompletion = Readonly<{ candidate: HsonEditorCandidate; range: Readonly<{ start: number; end: number }>; isSnippet?: true; cursorInInsert?: number }>;
@@ -140,40 +138,15 @@ export class HsonEditorCompletionCache {
           detail: "Hson Schema definition", sortText: String(index).padStart(4, "0") },
       })) ?? [];
     }
-    let source: string, cursor: number, slots: readonly HsonTemplateSlot[] = [];
-    let map: (range: Readonly<{ start: number; end: number }>) => Readonly<{ start: number; end: number }> | undefined;
-    {
-      const interpolation = interpolation_site(interpolated ?? { ...site, substitutionRanges: [], expressionRanges: [] }, fileName);
-      const literalIndex = interpolation.literals.findIndex(literal => offset >= literal.range.start && offset <= literal.range.end);
-      if (literalIndex < 0) return [];
-      const segments: { start: number; end: number; index: number }[] = [];
-      let built = "";
-      const mutableSlots: HsonTemplateSlot[] = [];
-      interpolation.literals.forEach((literal, index) => {
-        const start = built.length;
-        built += literal.raw;
-        segments.push({ start, end: built.length, index });
-        if (index < interpolation.expressions.length) mutableSlots.push({ offset: built.length, substitution: index });
-      });
-      const segment = segments[literalIndex];
-      const local = interpolation.literals[literalIndex]?.boundaries.indexOf(offset) ?? -1;
-      if (segment === undefined || local < 0) return [];
-      // Role observation needs every boundary; the checkpoint filters at its cursor.
-      source = built; cursor = segment.start + local; slots = mutableSlots;
-      map = range => {
-        const owner = segments.find(segment => range.start >= segment.start && range.end <= segment.end);
-        if (owner === undefined || owner.index !== literalIndex) return undefined;
-        const literal = interpolation.literals[owner.index];
-        const start = literal?.boundaries[range.start - owner.start], end = literal?.boundaries[range.end - owner.start];
-        return start === undefined || end === undefined ? undefined : { start, end };
-      };
-    }
+    const template = cached.revision.template(site);
+    const edit = template.editAt(offset);
+    if (edit === undefined) return [];
     const schema = site.authoringKind === "data" ? this.resolveSchema(cached, site.tagRange.start) : undefined;
     if (schema === null) return [];
     const mode = site.authoringKind === "part" ? "document" : site.authoringKind;
-    const result = query_hson_editor_context({ mode, source, cursor, slots, schema,
+    const result = query_hson_editor_context({ mode, source: template.text, cursor: edit.offset, slots: template.slots, schema,
       ...(mode !== "document" || this.partFacts === undefined ? {} : { parts: { facts: this.partFacts.facts, file: fileName, offset } }) });
-    const range = result.checkpoint?.range === undefined ? undefined : map(result.checkpoint.range);
+    const range = result.checkpoint?.range === undefined ? undefined : edit.toHost(result.checkpoint.range);
     return range === undefined ? [] : result.candidates.map(candidate => ({ candidate, range }));
   }
 

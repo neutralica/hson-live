@@ -158,7 +158,7 @@ function declarationPieces(body: string, boundaries: readonly number[], start: n
 
 export function event_highlights(grammar: IGrammar, body: string, prefixLength = body.length, event?: SourceEvent): readonly HsonHighlight[] {
   const prefix = event === undefined ? raw_hson_template_literal(body, { start: 0, end: prefixLength })
-    : {raw: event.literal.raw, boundaries: event.literal.boundaries.map(offset => offset - event.range.start)};
+    : {raw: body, boundaries: Array.from({length: body.length + 1}, (_, offset) => offset)};
   const observed = event?.observation ?? authored_event_completion_checkpoint(prefix.raw);
   let root: Construct = "reference.local.content";
   let dataAt = 0;

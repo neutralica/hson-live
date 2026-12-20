@@ -52,15 +52,32 @@ function templateCorrespondence(source: TemplateSite) {
     segments.push({kind: "literal", index, start, end: text.length});
     if (index < site.expressions.length) slots.push({offset: text.length, substitution: index});
   }
-  const generatedOffset = (hostOffset: number): number | undefined => {
+  const literalPoint = (hostOffset: number) => {
     for (const [index, literal] of site.literals.entries()) {
       if (hostOffset < literal.range.start || literal.range.end < hostOffset) continue;
       const offset = literal.boundaries.indexOf(hostOffset);
-      if (offset >= 0) return segments[index]!.start + offset;
+      if (offset >= 0) return {index, offset: segments[index]!.start + offset};
     }
     return undefined;
   };
-  return Object.freeze({site, text, slots: Object.freeze(slots), generatedOffset,
+  const editAt = (hostOffset: number) => {
+    const point = literalPoint(hostOffset);
+    if (point === undefined) return undefined;
+    return {
+      offset: point.offset,
+      toHost(range: StructuralRange): StructuralRange | undefined {
+        // Shared boundaries can represent either side of a substitution.
+        // Preserve the completion reader's earlier-segment precedence.
+        const owner = segments.find(segment => segment.start <= range.start && range.end <= segment.end);
+        if (owner?.index !== point.index) return undefined;
+        const {boundaries} = site.literals[owner.index]!;
+        const start = boundaries[range.start - owner.start], end = boundaries[range.end - owner.start];
+        return start === undefined || end === undefined ? undefined : {start, end};
+      },
+    };
+  };
+  return Object.freeze({site, text, slots: Object.freeze(slots), editAt,
+    generatedOffset: (hostOffset: number) => literalPoint(hostOffset)?.offset,
     toHost: (range: StructuralRange) => map_interpolation_range(site, segments, {...range, precision: "exact"})});
 }
 

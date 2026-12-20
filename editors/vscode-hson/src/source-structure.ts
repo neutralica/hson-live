@@ -1,10 +1,10 @@
-import { authored_event_completion_checkpoint, recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
+import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
-import { starts_executable_application } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { hson_next_non_trivia, observe_authored_event, starts_executable_application } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { hson_identifier_end } from "../../../src/core/hson-name.js";
 import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import { is_hson_bare_name_char, is_hson_identifier } from "../../../src/core/hson-name.js";
-import { maintained_path_start, maintained_reference_address, scan_maintained_reference, scan_maintained_reference_head } from "../../../src/internal/maintained-reference.js";
+import { maintained_path_start, maintained_reference_address, scan_maintained_reference } from "../../../src/internal/maintained-reference.js";
 import { tokenize_authored_document_library, tokenize_maintained_choice, type AuthoredFallbackReference } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, part_argument_name, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
 import type { HsonEditorMode } from "../../../src/api/transform/parsers/tokenize-hson.js";
@@ -22,7 +22,7 @@ export type SourceRegionInput = Readonly<{
 export type EditingCloser = ">" | "/>" | "]" | "»" | "}" | ")";
 export type EditingFrame = { start: number; opener: "<" | "[" | "«" | "{" | "("; end?: number; closer?: EditingCloser;
   attributeSyntax?: true; tag?: string; partDefinition?: true;
-  role?: "attachment" | "application" | "arguments" | "action";
+  role?: "attachment" | "application" | "arguments" | "action" | "eventData";
   owner?: number; parent?: number; depth?: number; content?: true;
   nameRange?: StructuralRange; alternativeStart?: number };
 export type EditingReference = Readonly<{
@@ -31,7 +31,7 @@ export type EditingReference = Readonly<{
 }>;
 export type SourcePair = Readonly<{
   open?: StructuralRange; close?: StructuralRange;
-  role: "angle" | "array" | "brace" | "attachment" | "application" | "arguments" | "action" | "path" | "reference";
+  role: "angle" | "array" | "brace" | "attachment" | "application" | "arguments" | "action" | "eventData" | "path" | "reference";
   owner: number; depth: number;
 }>;
 export type SourceEvent = Readonly<{
@@ -39,7 +39,7 @@ export type SourceEvent = Readonly<{
   complete: boolean;
   confidence: "framed" | "prefix";
   literal: ReturnType<typeof raw_hson_template_literal>;
-  observation: ReturnType<typeof authored_event_completion_checkpoint>;
+  observation: ReturnType<typeof observe_authored_event>;
 }>;
 type LocalReference = Readonly<StructuralRange & {
   quoted?: true;
@@ -50,14 +50,11 @@ export type EditingLayout = Readonly<{ frames: readonly Readonly<EditingFrame>[]
   protectedRanges: readonly Readonly<StructuralRange & {openEnd?: true}>[];
   references: readonly EditingReference[]; maintainedSigils: ReadonlySet<number>;
   localReferences: readonly LocalReference[]; events: readonly SourceEvent[]; pairs: readonly SourcePair[];
+  eventDataOperands: ReadonlyMap<number, string>;
   tokens: readonly LexicalToken[];
   trivia: readonly Readonly<StructuralRange & {kind: "whitespace" | "comment"}>[];
   checkpoints: readonly Readonly<{offset: number; expected: "operand" | "argument" | "closer"; owner: number}>[];
 }>;
-
-export function eventDataOperandQualifier(text: string, region: SourceRegionInput, offset: number): string | undefined {
-  if (region.event) return /:(data|arr|bool)[ \t\r\n]*=[ \t\r\n]*$/.exec(text.slice(region.bodyRange.start, offset))?.[1];
-}
 
 /** The editor can recognize a path opener or closer before its keys are valid. */
 function editingReference(text: string, start: number, limit: number): EditingReference {
@@ -101,35 +98,27 @@ function editingReference(text: string, start: number, limit: number): EditingRe
 function editingReferences(text: string, start: number, limit: number): readonly EditingReference[] {
   const direct = editingReference(text, start, limit);
   if (direct.closingStart !== undefined) return [direct];
-  const head = scan_maintained_reference_head(text, start, limit);
-  if (head === undefined || !text.startsWith("OR", head.end)) return [direct];
+  const operators = new Map<number, number>();
   const choice = (() => {
-    try { return tokenize_maintained_choice(text, start); } catch { return undefined; }
+    try {
+      return tokenize_maintained_choice(text.slice(start, limit), 0, (branch, at) => operators.set(branch, start + at));
+    } catch { return undefined; }
   })();
-  if (choice === undefined || choice.end > limit) {
-    const afterOperator = head.end + 2;
-    if (afterOperator > limit || !/[ \t\r\n}]/.test(text[afterOperator] ?? "}")) return [direct];
-    return [{...direct, end: afterOperator, alternativeStart: head.end}];
+  if (choice === undefined) {
+    const operator = operators.get(0);
+    return operator === undefined ? [direct] : [{...direct, end: operator + 2, alternativeStart: operator}];
   }
   const references: EditingReference[] = [];
   for (let branch: AuthoredFallbackReference | undefined = choice; branch !== undefined;) {
-    const token = editingReference(text, branch.start, limit);
-    const header = scan_maintained_reference_head(text, branch.start, limit);
-    references.push({...token, end: branch.end, closingStart: branch.end - 1,
-      ...(branch.alternative === undefined || header === undefined ? {} : {alternativeStart: header.end})});
+    const token = editingReference(text, start + branch.start, limit);
+    references.push({...token, end: start + branch.end, closingStart: start + branch.end - 1,
+      alternativeStart: operators.get(branch.start)});
     branch = branch.alternative === undefined || "tokens" in branch.alternative ? undefined : branch.alternative;
   }
   return references;
 }
 
-const editingTag = /[A-Za-z_:][A-Za-z0-9:._-]*/y;
-const editingTrivia = /(?:[ \t\r\n]|\/\/[^\r\n]*)*/y;
-
-export function afterEditingTrivia(text: string, start: number): number {
-  editingTrivia.lastIndex = start;
-  editingTrivia.exec(text);
-  return editingTrivia.lastIndex;
-}
+export { hson_next_non_trivia as afterEditingTrivia };
 
 function precedingAttribute(text: string, lower: number, offset: number, comments: ReadonlyMap<number, number>): string | undefined {
   const beforeTrivia = (end: number) => {
@@ -238,7 +227,9 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   const checkpoints: Array<EditingLayout["checkpoints"][number]> = [];
   const localReferences: LocalReference[] = [];
   const unmatched: SourcePair[] = [];
-  const eventFrames: Array<{frame: EditingFrame; attachment?: EditingFrame}> = [];
+  const eventFrames: Array<{frame: EditingFrame; attachment?: EditingFrame; observation: ReturnType<typeof observe_authored_event>}> = [];
+  const eventDataOperands = new Map<number, string>();
+  const partRoots = new Set<number>();
   let structuralDepth = 0;
   const document = region.authoredDocument || region.mixedOrdinary;
   const scope = () => {
@@ -367,12 +358,12 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       ? precedingAttribute(text, parent.start + 1, offset, comments) : undefined;
     const attachment = attachmentName !== undefined && attachmentName.startsWith("event:")
       && is_hson_identifier(attachmentName.slice("event:".length))
-      && text[afterEditingTrivia(text, offset + 1)] === "<";
+      && text[hson_next_non_trivia(text, offset + 1, limit)] === "<";
     const eventContext = eventFrames.at(-1)?.frame;
     const actionStart = char === "{" && (region.event !== undefined || eventContext !== undefined && eventContext.end === undefined)
-      && /^(?:local|host):/.test(text.slice(afterEditingTrivia(text, offset + 1), offset + 30));
+      && /^(?:local|host):/.test(text.slice(hson_next_non_trivia(text, offset + 1, limit), offset + 30));
     if (application) {
-      const keyStart = afterEditingTrivia(text, offset + 2) + "local:".length;
+      const keyStart = hson_next_non_trivia(text, offset + 2, limit) + "local:".length;
       const keyEnd = hson_identifier_end(text, keyStart, limit);
       const frame: EditingFrame = { start: offset + 1, opener: "{", role: "application", owner: scope(), parent: parent?.start,
         nameRange: keyEnd > keyStart ? {start: keyStart, end: keyEnd} : undefined };
@@ -385,19 +376,31 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     if ((region.authoredDocument || region.mixedOrdinary) && stack.length === 1 && parent?.tag !== undefined
       && char === "h" && text.startsWith("hson:part", offset) && /[ \t\r\n]/.test(text[offset - 1] ?? "")
       && !is_hson_bare_name_char(text[offset + 9] ?? "") && precedingAttribute(text, parent.start + 1, offset, comments) === undefined
-      && text[afterEditingTrivia(text, offset + 9)] !== "=") parent.partDefinition = true;
+      && text[hson_next_non_trivia(text, offset + 9, limit)] !== "=") {
+      parent.partDefinition = true;
+      partRoots.add(parent.start);
+    }
+    const eventData = char === "{" && eventContext === parent && eventDataOperands.has(offset);
     if (char === "<" || char === "[" || char === "«" || char === "(" && inApplication
-      || char === "{" && (attachment || actionStart || region.authoringKind === "query" || eventDataOperandQualifier(text, region, offset) !== undefined)) {
-      const role = attachment ? "attachment" : actionStart ? "action" : char === "(" ? "arguments" : undefined;
+      || char === "{" && (attachment || actionStart || region.authoringKind === "query" || eventData)) {
+      const role = eventData ? "eventData" : attachment ? "attachment" : actionStart ? "action" : char === "(" ? "arguments" : undefined;
       const structural = char === "<" || char === "[" || char === "«";
-      const frame: EditingFrame = { start: offset, opener: char, role, owner: scope(), parent: parent?.start,
+      const frame: EditingFrame = { start: offset, opener: char, role, owner: eventData ? offset : scope(), parent: parent?.start,
         depth: structural ? ++structuralDepth : structuralDepth };
       if (char === "<") {
-        editingTag.lastIndex = afterEditingTrivia(text, offset + 1);
-        const tag = editingTag.exec(text);
-        if (tag !== null && editingTag.lastIndex <= limit) { frame.tag = tag[0]; frame.nameRange = {start: tag.index, end: editingTag.lastIndex}; }
-        if (frame.tag === AUTHORED_EVENT_TAG && (parent?.role === "attachment" || region.event && !parent)) {
-          eventFrames.push({frame, attachment: parent?.role === "attachment" ? parent : undefined});
+        const source = text.slice(offset, limit);
+        const head = recognize_hson_declaration(source);
+        if (head.name && head.nameRange) {
+          frame.tag = head.name;
+          frame.nameRange = {start: offset + head.nameRange.start, end: offset + head.nameRange.end};
+        }
+        if (head.kind === "recognized" && head.domain === AUTHORED_EVENT_TAG
+          && (parent?.role === "attachment" || region.event && !parent)) {
+          // Observe the actual Event before matching braces. The reader stops at
+          // its own close, a local failure, or the next protected host interval.
+          const observation = observe_authored_event(source, undefined, undefined, true);
+          for (const site of observation.dataOperandSites) eventDataOperands.set(offset + site.offset, site.qualifier);
+          eventFrames.push({frame, attachment: parent?.role === "attachment" ? parent : undefined, observation});
           frame.owner = frame.start;
         }
         if (parent?.opener === "<") parent.content = true;
@@ -442,19 +445,16 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   }
   references.sort((a, b) => a.start - b.start);
   const events: SourceEvent[] = [];
-  for (const {frame, attachment} of eventFrames) {
-    if (attachment !== undefined && !frames.some(parent => parent.start === attachment.parent && parent.partDefinition)) continue;
+  for (const {frame, attachment, observation} of eventFrames) {
+    if (attachment !== undefined && !partRoots.has(attachment.parent!)) continue;
     const start = frame.start;
     const endOfFrame = frame.end === undefined ? end : frame.end + (frame.closer?.length ?? 0);
     const hole = region.protectedRanges.find(range => start < range.start && range.start < endOfFrame);
     const range = {start, end: hole?.start ?? endOfFrame};
     const literal = literalFor(range);
-    const observation = authored_event_completion_checkpoint(literal.raw);
-    if (observation !== undefined && recognize_hson_declaration(literal.raw).kind === "recognized") {
-      events.push(Object.freeze({range: Object.freeze(range), attachment: attachment?.start,
-        scope: attachment?.parent ?? start, complete: hole === undefined && frame.closer === ">",
-        confidence: hole === undefined && frame.closer === ">" ? "framed" : "prefix", literal, observation}));
-    }
+    events.push(Object.freeze({range: Object.freeze(range), attachment: attachment?.start,
+      scope: attachment?.parent ?? start, complete: hole === undefined && frame.closer === ">",
+      confidence: hole === undefined && frame.closer === ">" ? "framed" : "prefix", literal, observation}));
   }
   const pairRange = (start: number, length = 1) => ({start, end: start + length});
   const pairs: SourcePair[] = [...unmatched];
@@ -488,6 +488,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       segments: Object.freeze(reference.segments.map(segment => Object.freeze(segment)))}))),
     events: Object.freeze(events), pairs: Object.freeze(pairs.map(pair => Object.freeze({...pair,
       open: pair.open && Object.freeze(pair.open), close: pair.close && Object.freeze(pair.close)}))),
+    eventDataOperands,
     tokens: Object.freeze(tokens.map(span => Object.freeze(span))),
     trivia: Object.freeze(trivia.map(span => Object.freeze(span))),
     checkpoints: Object.freeze(checkpoints.map(checkpoint => Object.freeze(checkpoint))) });

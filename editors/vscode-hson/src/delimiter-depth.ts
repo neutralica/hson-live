@@ -12,6 +12,7 @@ export function hson_delimiter_depths(_grammar: IGrammar, evidence: StructuralDo
   if (evidence.languageId === "markdown") return Object.freeze([]);
   const result: HsonDelimiterDepth[] = [];
   for (const region of evidence.regions) {
+    if (region.parentRegion !== undefined) continue; // The parent owns the physical pairs.
     const local: HsonDelimiterDepth[] = [];
     for (const pair of editingLayout(evidence.text, region).pairs) {
       if (pair.role !== "angle" && pair.role !== "array") continue;

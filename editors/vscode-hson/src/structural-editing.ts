@@ -1,4 +1,4 @@
-import { afterEditingTrivia, scan_source_structure, eventDataOperandQualifier, type EditingCloser, type EditingFrame, type EditingLayout, type StructuralRange } from "./source-structure.js";
+import { afterEditingTrivia, scan_source_structure, type EditingCloser, type EditingFrame, type EditingLayout, type StructuralRange } from "./source-structure.js";
 import { OBJ_TAG } from "../../../src/core/constants.js";
 import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
 import { decode_hson_content_string } from "../../../src/core/hson-content-string.js";
@@ -225,6 +225,7 @@ export function editingLayout(text: string, region: StructuralRegion): EditingLa
     maintainedSigils: parent.maintainedSigils,
     localReferences: Object.freeze(parent.localReferences.filter(within)),
     events: Object.freeze(parent.events.filter(event => within(event.range))),
+    eventDataOperands: parent.eventDataOperands,
     pairs: Object.freeze([]), // The parent is the sole physical owner.
     tokens: Object.freeze(parent.tokens.filter(within)),
     trivia: Object.freeze(parent.trivia.filter(within)),
@@ -307,6 +308,7 @@ export class StructuralDocumentEvidenceCache {
     const revision = source_revision({uri: key, version, fileName, languageId, text, mixedScratchpad: authoringMode === "mixed",
       authoringMode: authoringMode === "mixed" ? undefined : authoringMode});
     const evidence = this.analyze(fileName, languageId, text, authoringMode, revision);
+    if (cached !== undefined && cached.version > version) return evidence;
     this.entries.delete(key);
     this.entries.set(key, Object.freeze({ version, authoringMode, evidence }));
     while (this.entries.size > Math.max(1, this.capacity)) {
@@ -651,7 +653,7 @@ function openingPlan(evidence: StructuralDocumentEvidence, region: StructuralReg
   const beforeDocumentSibling = typed === "<" && mode === "/>" && right.startsWith("<");
   if (right !== "" && !beforeDocumentSibling && !/^[ \t\r\n>»\],}]/.test(right) && !right.startsWith("/>")) return undefined;
   if (typed !== "<" && (mode === "/>" || region.authoringKind === "query" || region.event && !frames.some(frame =>
-    frame.opener === "{" && eventDataOperandQualifier(text, region, frame.start) === "data"))) return undefined;
+    frame.opener === "{" && layout.eventDataOperands.get(frame.start) === "data"))) return undefined;
   if (typed === "<" && region.event && frames.length === 0) return undefined;
   const following = suffix.replace(/^[ \t\r\n]*/, "");
   const existing = following.startsWith("/>") ? "/>" : following[0];
@@ -1347,7 +1349,7 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   if (typed === "{") {
     const queryPredicate = region.authoringKind === "query" && /\bwhere[ \t\r\n]*=[ \t\r\n]*$/
       .test(text.slice(region.bodyRange.start, offset));
-    if ((!queryPredicate && eventDataOperandQualifier(text, region, offset) !== "data") || offset < region.bodyRange.end
+    if ((!queryPredicate && layout.eventDataOperands.get(offset) !== "data") || offset < region.bodyRange.end
       && !/[ \t\r\n}>]/.test(text[offset])) return undefined;
     return openingInput(offset, "{", text[offset] === "}" ? "" : "}");
   }
