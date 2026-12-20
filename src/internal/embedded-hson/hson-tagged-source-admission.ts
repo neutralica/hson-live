@@ -2,7 +2,9 @@ import type ts from "typescript";
 import { Hson } from "../../hson-authoring.js";
 import { admit_hson, reconstruct_hson_interpolated_template } from "../../api/transform/hson-admission.js";
 import { admit_canonical_hson_data_value } from "../../api/data/hson-data-hson.js";
-import { qualify_authored_document_source } from "../../api/document/hson-authored.js";
+import { assemble_authored_document, qualify_authored_document_source } from "../../api/document/hson-authored.js";
+import { tokenize_authored_part } from "../authored-part-source.js";
+import { qualify_part_definition } from "../part-definition.js";
 import { AUTHORED_EVENT_TAG } from "../../core/authored-event-names.js";
 import { parse_authored_query } from "../authored-queries.js";
 import { parse_authored_event, parse_named_document_event } from "../authored-events.js";
@@ -79,9 +81,11 @@ function tagged_template_strings(raw: string, invalidEscape: boolean) {
   return Object.freeze(Object.assign([invalidEscape ? undefined : raw], { raw: Object.freeze([raw]) }));
 }
 
-/** Check a literal owned by a complete Part definition. */
-export function admit_authored_part_literal(raw: string, invalidEscape = false): void {
-  Reflect.apply(Hson.part, undefined, [tagged_template_strings(raw, invalidEscape)]);
+/** A complete mixed-source Part owns its inline declarations. The adjacent table remains unknown. */
+export function qualify_mixed_part_literal(raw: string): void {
+  const {tokens, parsed} = tokenize_authored_part(raw);
+  const root = assemble_authored_document(tokens, [], new Map());
+  qualify_part_definition(root, {get: name => parsed.get(name) ?? ["opaque"]});
 }
 
 /** Parsed positions and errors are body-relative; consumers map their own site. */
@@ -116,15 +120,12 @@ export function admit_hson_tagged_source(source: HsonTaggedTemplateSource,
     if (!compilation.ok) throw new TypeError(compilation.issues.map(issue => issue.message).join(" "));
     return raw;
   }
-  const invalidEscape = (escapeRanges ?? hson_tagged_escape_ranges(source)).length !== 0;
-  if (source.authoringKind === "part") {
-    admit_authored_part_literal(raw, invalidEscape);
-    return raw;
-  }
-  const strings = tagged_template_strings(raw, invalidEscape);
+  const strings = tagged_template_strings(raw, (escapeRanges ?? hson_tagged_escape_ranges(source)).length !== 0);
   if (source.authoringKind === "query") {
     const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined, [strings, []]);
     parse_authored_query(template.source);
+  } else if (source.authoringKind === "part") {
+    Reflect.apply(Hson.part, undefined, [strings]);
   } else if (source.authoringKind === "document") {
     const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined, [strings, []]);
     qualify_authored_document_source(template.source, new Map());

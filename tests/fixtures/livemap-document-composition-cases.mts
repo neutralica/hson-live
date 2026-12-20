@@ -118,9 +118,6 @@ export function document_composition_cases(check: (name: string, run: () => void
     map.admit({ result: { document: '<hson-part lib="parts" at="x" :payload:data="<content false items «0»>" :control:doc="<b \\"Control\\"/>" :label:str="incoming"/>' } });
     assert.equal(doc(map, 'result').render(), complete_html('<main title="false">0:incoming<b>Control</b></main>'));
     for (const body of [
-      '<p hson:part data:d="%{payload}" "#{d.title}"/>',
-      '<p hson:part part:optional data:d="%{payload}" "#{d.missing}"/>',
-      '<p hson:part data:d="%{payload}" title="#{d.title}"/>',
       '<p hson:part data:d="%{payload}" <hson-part at="#{d.kind}"/>/>',
       '<p hson:part data:d="%{payload}" <hson-part at="x" :payload:data="#{d}"/>/>',
       '<p hson:part doc:d="%{payload}" <hson-part at="x" :payload:doc="#{d}"/>/>',
@@ -129,9 +126,11 @@ export function document_composition_cases(check: (name: string, run: () => void
       '<main hson:part doc:d="%{payload}" <hson-part #{d}/>/>',
     ]) atomic(map, () => map.admit({ invalid: { parts: { x: part(body) } },
       invocation: { document: '<hson-part lib="invalid" at="x"/>' } }), /Local Part references use \^\{/);
-    const oldTagged = Hson.document`<p hson:part data:d="%{payload}" "#{d.title}"/>`;
-    atomic(map, () => map.admit({ invalid: { parts: { x: part(oldTagged) } },
-      invocation: { document: '<hson-part lib="invalid" at="x"/>' } }), /Local Part references use \^\{/);
+    const oldTagged = Hson.document`<p hson:part data:d="%{payload}" title="#{d.title}" "#{d.title}"/>`;
+    map.admit({ quoted: { parts: { x: part(oldTagged) } },
+      quotedResult: { document: '<hson-part at=quoted/x :payload:data={<title "not substituted">}/>' } });
+    assert.equal(doc(map, 'quotedResult').render(), complete_html('<p title="#{d.title}">#{d.title}</p>'));
+    assert.match(Hson.part`<p hson:part part:optional data:d="%{payload}" "#{d.missing}"/>`.document, /#\{d.missing\}/);
     const raw: HsonNode = { $_tag: 'hson-part', $_attrs: { '#{control}': '#{control}' }, $_content: [] };
     assert.throws(() => Hson.document.fromNode(raw), /Local Part references use \^\{/);
     const literal = '<p title="#{literal} ^{literal} %{literal}" "#{literal} ^{literal} %{literal}"/>';

@@ -132,10 +132,12 @@ export function rawRegions(text: string): readonly RawRegion[] {
         else if (cursor.triviaAhead()) {
           const at = offset();
           const owner = angles.at(-1);
-          const header = owner === undefined || !text.startsWith("//>", at) ? undefined : headerAt(owner, false);
-          if (owner !== undefined && header?.connector && header.items.some(item => (item.name === "at" || item.name === "lib")
-            && item.value?.form === "invalid" && item.value.end === at + 1 - owner)) cursor.consume("/");
-          else cursor.skipTrivia();
+          const badSelector = owner === undefined || !text.startsWith("//", at) ? undefined
+            : headerAt(owner, false).items.find(({value}) => value?.selectorErrorEnd !== undefined
+              && value.start + owner < at && at < value.selectorErrorEnd + owner)?.value;
+          if (owner !== undefined && badSelector?.selectorErrorEnd !== undefined) {
+            while (offset() < owner + badSelector.selectorErrorEnd) cursor.consume(cursor.peek());
+          } else cursor.skipTrivia();
         }
         else {
           const at = offset();

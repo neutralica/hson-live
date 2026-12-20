@@ -13,7 +13,7 @@ import { copy_part_literal_sigils, part_bare_operand, part_css_associations, par
 import type { HsonNode, Primitive } from "../core/types.js";
 import { ROOT_TAG, STR_TAG } from "../core/constants.js";
 import { is_Node, is_ordinary_element_node } from "../core/node-guards.js";
-import { fail_part_event_binding, fail_part_event_reference, part_event_attachment, type PartEvent, type PartEventReference, type PartEvents } from "./part-events.js";
+import { fail_part_event_binding, fail_part_event_reference, part_event_attachment, type PartEvent, type PartEventReference } from "./part-events.js";
 import { copy_event_attachments, event_attachment_position } from "../core/authored-event-names.js";
 import { PART_DECLARATION, PART_OPTIONAL, PART_LOCAL_REFERENCE_MIGRATION, part_declaration_issue, part_direction_issue, part_argument_name, is_part_scalar_argument, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, part_optional_issue, is_part_iterator_attribute, part_node_iterator, is_part_receiving_attribute, part_root_binding, has_authored_part_opener, has_part_reference, part_structural_reference, part_reference_text, part_placeholder_placement_issue, whole_part_reference, part_scoped_text_references, type PartArgumentKind, type PartScalarQualifier, type PartReference, type PartReceivingDeclaration, type PartLocalInitialization, type PartRootBinding, type PartIteratorDeclaration } from "./part-placeholder.js";
 
@@ -29,7 +29,7 @@ function register_receiving_name(seen: Set<string>, name: string): string | unde
 }
 
 /** Part admission validates flags and receiving contracts even for definitions never invoked. */
-export function validate_part_definition_flags(root: HsonNode, events?: PartEvents): void {
+export function validate_part_definition_flags(root: HsonNode, events?: PartEventEvidence): void {
   const element = root.$_content[0];
   if (!is_ordinary_element_node(element) || !Object.hasOwn(element.$_attrs ?? {}, PART_DECLARATION)) {
     throw new TypeError("Part definition root requires the hson:part flag.");
@@ -59,6 +59,13 @@ export function validate_part_definition_flags(root: HsonNode, events?: PartEven
     }
     for (const child of node.$_content) if (is_Node(child)) stack.push(child);
   }
+}
+
+/** Qualify a single authored Part using the Event declarations its caller can establish. */
+export function qualify_part_definition(root: HsonNode, events: PartEventEvidence): void {
+  if (root.$_content.length !== 1) throw new TypeError("Hson.part requires one governed element.");
+  validate_part_definition_flags(root, events);
+  analyze_part_definition(root, undefined, events);
 }
 
 /** Shared placement checks over an already detached, qualified document. */

@@ -1,3 +1,4 @@
+import { qualify_authored_document_source } from "../../src/api/document/hson-authored.ts";
 import { publish_test_topology, project_test_transition, open_test_projected_replica } from "../helpers/authority-current.mts";
 import { scoped_candidate_fixture } from "../helpers/scoped-candidate-fixture.mts";
 import { capture_semantic_state } from "../helpers/semantic-state.mts";
@@ -48,7 +49,8 @@ const withoutInput = { ...literal, events: { advance: "<hson:event window captur
 const collection = { parts: { literal, typed, incoming, withoutInput } };
 const invocation = '<hson-part lib="parts" at="literal"/>';
 const connector = (source: string) => {
-  const node = hsonTransform.fromHson(source).toNode().$_content[0];
+  // Staged construction consumes the source reader's connector operand evidence.
+  const node = qualify_authored_document_source(source, new Map()).$_content[0];
   assert.ok(is_Node(node));
   return node;
 };

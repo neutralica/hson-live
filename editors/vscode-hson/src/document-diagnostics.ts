@@ -24,7 +24,7 @@ import {
   type HostSourceRange,
 } from "../../../src/internal/embedded-hson/embedded-hson-source.js";
 import type { EventBodyCache, ReuseEventBody } from "./event-body-cache.js";
-import { diagnose_authored_part_literal, diagnose_inline_event_bodies, diagnose_hson_tag, diagnose_hson_prefix } from "./tag-admission.js";
+import { diagnose_mixed_part_literal, diagnose_inline_event_bodies, diagnose_hson_tag, diagnose_hson_prefix } from "./tag-admission.js";
 import { static_interpolation_diagnostics } from "./static-interpolation-diagnostics.js";
 import { apply_hson_diagnostic_expectations, HSON_EXPECT_ERROR_MARKER, type ExpectationRegion } from "./diagnostic-expectations.js";
 import {
@@ -138,8 +138,12 @@ export function transform_error_to_standalone_diagnostic(
   const exactRange = details.source === undefined
     ? undefined
     : mapStandaloneSource(text, details.source);
-  const range = exactRange ?? fallbackRange(text);
-  const precision = exactRange === undefined
+  const valueEnd = details.code === "HSON_PART_SELECTOR_INVALID"
+    ? details.related?.find(item => item.role === "value-end")?.source.index : undefined;
+  const span = exactRange !== undefined && valueEnd !== undefined && valueEnd >= exactRange.end
+    ? { start: exactRange.start, end: valueEnd } : undefined;
+  const range = span ?? exactRange ?? fallbackRange(text);
+  const precision = span !== undefined ? "exact" : exactRange === undefined
     ? "fallback"
     : details.source?.index === text.length ? "eof" : "point";
   return Object.freeze({
@@ -341,7 +345,7 @@ function validateScratchpad(revision: SourceRevision): readonly DocumentDiagnost
   return revision.regions.flatMap(region => {
     const body = text.slice(region.start, region.end);
     const ordinary = region.kind === "part" && region.closed
-      ? diagnose_authored_part_literal(revision.literal(region))
+      ? diagnose_mixed_part_literal(revision.literal(region))
       : validateRegion(body, region.kind).map(issue => move_diagnostic(issue, region.start));
     if (ordinary.length === 0 || region.kind !== "part" && region.kind !== "document" && region.kind !== "common") return ordinary;
     const structure = revision.structure(source_region(region, region.kind));
@@ -350,7 +354,7 @@ function validateScratchpad(revision: SourceRevision): readonly DocumentDiagnost
     const ownedPart = region.kind === "part" || structure.frames[0]?.partDefinition === true;
     if (region.kind === "common" && !ownedPart) return ordinary;
     const documentIssues = region.kind === "common"
-      ? region.closed ? diagnose_authored_part_literal(revision.literal(region))
+      ? region.closed ? diagnose_mixed_part_literal(revision.literal(region))
         : validateRegion(body, "part").map(issue => move_diagnostic(issue, region.start))
       : ordinary;
     const recovered = diagnose_inline_event_bodies(structure.events, "Scratchpad inline Event");

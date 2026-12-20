@@ -20,7 +20,7 @@ import { is_transform_error } from "./core/errors.js";
 import { is_Node } from "./core/node-guards.js";
 import { admit_authored_hson_schema, HsonSchema } from "./api/schema/hson-schema.js";
 import { parse_authored_query } from "./internal/authored-queries.js";
-import { analyze_part_definition, validate_part_definition_flags } from "./internal/part-definition.js";
+import { qualify_part_definition } from "./internal/part-definition.js";
 import { tokenize_authored_part } from "./internal/authored-part-source.js";
 import { parse_named_document_event } from "./internal/authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "./internal/hson-declarative.js";
@@ -178,9 +178,7 @@ function part_tag(strings: TemplateStringsArray, ...substitutions: readonly Docu
     template.slots.length ? { slots: template.slots, substitutions } : undefined);
   const values = interpolation_values(template.source, tokens, substitutions, "document", quads);
   const root = assemble_authored_document(tokens, values, quads);
-  if (root.$_content.length !== 1) throw new TypeError("Hson.part requires one governed element.");
-  validate_part_definition_flags(root, parsed);
-  analyze_part_definition(root, undefined, parsed);
+  qualify_part_definition(root, parsed);
   const document = serialize_authored_document(root, quads);
   return Object.freeze({document, ...(events.size ? {events: Object.freeze(Object.fromEntries(events))} : {})});
 }

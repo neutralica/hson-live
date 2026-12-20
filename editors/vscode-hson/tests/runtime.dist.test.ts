@@ -113,8 +113,8 @@ check("A named Document Event can omit its Action with or without receiving Data
   assert.equal(lexical[0]?.code, "HSON_EVENT_REFERENCE_INVALID");
   assert.match(lexical[0]?.message ?? "", /cannot resolve Part references/);
   const move = Hson.event`<hson:event on:pointer:move window :x:num=^{pointer.clientX}>`;
-  for (const receiving of [{}, {pos: {hson: "<x ?{page/move «x»}>"}}]) {
-    const map = hsonLiveMap.create({...receiving, page: {document: "<main/>", events: {move}}});
+  const page = {document: "<main/>", events: {move}};
+  for (const map of [hsonLiveMap.create({page}), hsonLiveMap.create({page, pos: {hson: "<x ?{page/move «x»}>"}})]) {
     assert.match(map.doc.must("page").render(), /<main><\/main>/);
   }
   assert.throws(() => hsonLiveMap.create({page: {document: "<main/>", events: {move}},
@@ -1880,7 +1880,7 @@ check("standalone Document admission is explicit, with authored QUAD diagnostics
   assert.deepEqual(mixed(badPartText.replace('^{missing}', '%{value}')), []);
   assert.deepEqual(mixed('<hson-part at=notInThisScratchpad/>'), []);
 
-  const nested = '<div hson:part <button event:e={<hson:event on:pointer:move :bad:num=^{pointer.invalid}>}/>/>'
+  const nested = '<div hson:part <button event:e={<hson:event on:pointer:move :bad:num=^{pointer.invalid}>}/>/>';
   const revision = mixed_source_revision(nested);
   const source = revision.structure(source_region(revision.regions[0]!, "part"));
   const [event] = source.events;
@@ -1892,11 +1892,20 @@ check("standalone Document admission is explicit, with authored QUAD diagnostics
   assert.deepEqual(mixed(nested).map(issue => issue.code), ["HSON_EVENT_REFERENCE_INVALID"]);
   assert.deepEqual(mixed(nested.replace("pointer.invalid", "pointer.clientX")), []);
 
-  const badSelector = '"🧪"\r\n<hson-part at=a//>\r\n<hson-part at=b/>';
-  const [selectorIssue] = mixed(badSelector);
-  assert.equal(mixed(badSelector).length, 1);
-  assert.equal(selectorIssue?.code, "HSON_PART_SELECTOR_INVALID");
-  assert.equal(selectorIssue?.range.start, badSelector.indexOf("a//>"));
+  for (const selector of ["a/", "a///", "a/b/c"]) {
+    const body = `<hson-part at=${selector}/>`;
+    const raw = '"🧪"\r\n' + body + '\r\n<hson-part at=b/>';
+    const tagged = partSource.replace("Hson.part", "Hson.document").replace(badPart, body);
+    for (const [text, diagnostics] of [[raw, mixed(raw)], [tagged, diagnoseEvent(tagged)]] as const) {
+      assert.equal(diagnostics.length, 1);
+      assert.equal(diagnostics[0]?.code, "HSON_PART_SELECTOR_INVALID");
+      const start = text.indexOf("at=") + "at=".length;
+      assert.deepEqual(diagnostics[0]?.range, {start, end: start + selector.length});
+    }
+  }
+  assert.deepEqual(mixed('<button hson:part event:external/>'), []);
+  assert.deepEqual(mixed('<button hson:part num:x=?{external «detail»} event:external/>'), []);
+  assert.match(mixed('<button hson:part num:x=^{missing} event:external/>')[0]?.message ?? "", /Missing Part local declaration/);
   assert.deepEqual(mixed('<hson-part at=a // comment with />\r\n/>'), []);
 
   const input = {languageId:'hson',fileName:'/workspace/authored.hson',text:'<main @:title <p @:body "text"/>/>'};

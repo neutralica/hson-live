@@ -1,7 +1,7 @@
 import type { SourceEvent } from "./source-structure.js";
 import { parse_named_document_event } from "../../../src/internal/authored-events.js";
 import * as messages from "./diagnostic-messages.js";
-import { admit_authored_part_literal, admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
+import { qualify_mixed_part_literal, admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
 import { HSON_TAGGED_TEMPLATE_REQUIRED } from "../../../src/api/transform/hson-admission.js";
 import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments } from "../../../src/api/transform/parsers/tokenize-hson.js";
@@ -30,7 +30,7 @@ function diagnostic(error: unknown, literal: Literal, fallback: HostSourceRange,
     return start === undefined || end === undefined ? undefined : { start, end };
   });
   const primary = details?.source && map(details.source.index);
-  const valueEnd = (kind === "event" || kind === "part") ? details?.related?.find(item => item.role === "value-end")?.source.index : undefined;
+  const valueEnd = (kind === "event" || kind === "part" || details?.code === "HSON_PART_SELECTOR_INVALID") ? details?.related?.find(item => item.role === "value-end")?.source.index : undefined;
   const end = valueEnd === undefined ? undefined : literal.boundaries[valueEnd];
   const span = primary && end !== undefined && end >= primary.end ? { start: primary.start, end } : undefined;
   return {
@@ -44,8 +44,8 @@ function diagnostic(error: unknown, literal: Literal, fallback: HostSourceRange,
   };
 }
 
-export function diagnose_authored_part_literal(literal: Literal): readonly DocumentDiagnosticSpec[] {
-  try { admit_authored_part_literal(literal.raw); }
+export function diagnose_mixed_part_literal(literal: Literal): readonly DocumentDiagnosticSpec[] {
+  try { qualify_mixed_part_literal(literal.raw); }
   catch (error) { return [diagnostic(error, literal, literal.range, "part")]; }
   return [];
 }

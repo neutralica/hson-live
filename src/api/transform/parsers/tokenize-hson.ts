@@ -461,6 +461,7 @@ type ElementValueSource = {
   end?: number;
   text?: string;
   scalar?: "number" | "boolean";
+  selectorErrorEnd?: number;
   maintained?: "receiving" | "part";
   delimiters?: ObservedDelimiter[];
   application?: ExecutableSource;
@@ -2920,7 +2921,7 @@ class HsonScanner {
       this.index, {tag, name, partExecutable: this.authoredQuads || this.readInlinePartEvent !== undefined, observation: value});
     if (value !== undefined && value.form === undefined) {
       value.form = operand.kind;
-      if (operand.kind === "invalid") value.end = operand.end;
+      if (operand.kind === "invalid" && operand.code === "HSON_PART_SELECTOR_INVALID") value.selectorErrorEnd = operand.end;
     }
     if (!startsWithSlot && operand.kind === "quoted") {
       const valueStart = this.position();
@@ -2932,7 +2933,8 @@ class HsonScanner {
         typeof presentation === "number" ? presentation : undefined, quote);
       if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && direct === undefined
         && text.startsWith("#{") && !(literalSigils ?? decode_part_string_sigils(text)).has(0)
-        && (is_part_iterator_attribute(name) || is_part_data_qualifier(kind) || kind === "doc")) {
+        && (is_part_iterator_attribute(name) || is_part_data_qualifier(kind) || kind === "doc"
+          || tag.toLowerCase() === "hson-part" && (name === "at" || name === "lib"))) {
         this.fail(PART_LOCAL_REFERENCE_MIGRATION, this.positionAt(valueStart.index + 1), "HSON_PART_REFERENCE_INVALID",
           [{role: "value-end", pos: this.positionAt(end.index)}]);
       }
@@ -3514,13 +3516,14 @@ class HsonScanner {
           const segment = slotOffset === undefined ? this.source : this.source.slice(0, slotOffset);
           let operand = classifyAttributeOperand(segment, cursor, { framing,
             partExecutable: this.authoredQuads || this.readInlinePartEvent !== undefined });
-          // A bare Part selector can own the first slash of //>. Consult
-          // the real header and operand readers before treating it as trivia.
+          // A rejected bare selector can own adjacent slashes. Consult the
+          // element header before giving those slashes comment custody.
           const angle = angles.at(-1);
-          if (!this.headerProbe && angle !== undefined && segment.startsWith("//>", operand.end) && operand.end > cursor) {
+          if (!this.headerProbe && angle !== undefined && segment.startsWith("//", operand.end) && operand.end > cursor) {
             const header = this.documentHeaderAt(angle, angle === openPos.index);
-            const item = header.connector && header.items.find(item => item.value?.start === cursor);
-            if (item && (item.name === "at" || item.name === "lib")) {
+            const item = header.items.find(item => item.value?.start === cursor
+              && item.value.selectorErrorEnd !== undefined && item.value.selectorErrorEnd > operand.end);
+            if (item !== undefined) {
               operand = classifyAttributeOperand(segment, cursor, {tag: header.name, name: item.name});
             }
           }
