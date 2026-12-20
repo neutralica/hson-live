@@ -37,7 +37,7 @@ import { is_locus_document_action_name } from "../../api/locus/locus.document-ac
 import { admit_projected_value } from "../../core/projected-value-admission.js";
 import { is_reserved_part_member } from "../parts-facade.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
-import { PART_DECLARATION, is_part_data_qualifier, is_part_scalar_qualifier, type PartArgumentKind, type PartQualifier, part_declaration_issue, part_direction_issue, part_argument_name, inferred_part_argument_name, PART_OPTIONAL, has_part_reference, part_optional_issue, is_part_iterator_attribute, part_iterator_declaration, is_part_receiving_attribute, part_root_binding, part_placeholder_matches, whole_part_reference, part_placeholder_placement_issue, type PartIteratorDeclaration, type PartReference } from "../part-placeholder.js";
+import { PART_DECLARATION, is_part_data_qualifier, is_part_scalar_qualifier, type PartArgumentKind, type PartQualifier, part_declaration_issue, part_direction_issue, part_argument_name, inferred_part_argument_name, PART_OPTIONAL, has_part_reference, part_optional_issue, is_part_iterator_attribute, PART_LOCAL_REFERENCE_MIGRATION, part_iterator_declaration, is_part_receiving_attribute, part_root_binding, part_placeholder_matches, whole_part_reference, part_placeholder_placement_issue, type PartIteratorDeclaration, type PartReference } from "../part-placeholder.js";
 import { library_source_admission, library_source_field_candidates, library_source_fields, is_object_literal_prototype_setter, is_reserved_selector_property, literal_member, official_library_constructor, official_library_source } from "./library-source.js";
 import { is_event_const_declaration, PartOwnershipWork, static_source_candidates } from "./source-candidates.js";
 import { annotated_data_schema_provenance, resolve_hson_schema_annotation } from "./schema-annotation.js";
@@ -868,7 +868,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 // Dynamic values cannot prove directive syntax, but placement
                 // and duplicate declarations remain independent local facts.
                 if (attr.value?.direct !== true) {
-                  try { declaration = part_iterator_declaration(attr.name, value); }
+                  const literalOpener = attr.value?.quoted === true
+                    && (attr.value.literalSigils ?? decode_part_string_sigils(attr.value.text)).has(0);
+                  try { declaration = part_iterator_declaration(attr.name, value, literalOpener); }
                   catch (error) { issue = String(error); }
                 }
                 if (tags.length === 0) issue = "Part iteration is only allowed on descendant elements, never the definition root.";
@@ -979,7 +981,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       // Raw receiving source has no tagged-template diagnostic provider.
       if (typescript.isStringLiteralLike(producer) && spellingEligible) {
         const details = read_transform_error_details(cause);
-        if (details?.code === "HSON_ELEMENT_DUPLICATE_ATTRIBUTE" && details.source !== undefined) {
+        if (details?.source !== undefined && (details.code === "HSON_ELEMENT_DUPLICATE_ATTRIBUTE"
+          || details.code === "HSON_PART_REFERENCE_INVALID" && cause instanceof Error && cause.message.includes(PART_LOCAL_REFERENCE_MIGRATION))) {
           referenceIssues.push(event_declaration_issue(producer, map, cause));
         }
       }

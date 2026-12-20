@@ -6,6 +6,7 @@ import { read_maintained_choice, type MaintainedChoice } from "./maintained-choi
 import { is_public_attr_name } from "../core/public-attrs.js";
 import type { HsonNode } from "../core/types.js";
 import { hson_identifier_end, is_hson_identifier } from "../core/hson-name.js";
+import { part_literal_sigils } from "./part-scalar-source.js";
 import { is_event_attachment_attribute } from "../core/authored-event-names.js";
 
 export const PART_OPTIONAL = "part:optional";
@@ -19,15 +20,15 @@ export type PartIteratorDeclaration = Readonly<{ attribute: string; value?: stri
   { kind: "array"; index?: string; key?: never } | { kind: "object"; key?: string; index?: never }
 )>;
 
-export function part_iterator_declaration(name: string, value: unknown): PartIteratorDeclaration {
+export function part_iterator_declaration(name: string, value: unknown, literalOpener = false): PartIteratorDeclaration {
   const fields = name.split(":");
   const first = fields[1], second = fields[2];
   if ((fields[0] !== "for" && fields[0] !== "per") || fields.length < 2 || fields.length > 3
     || first === undefined || (first !== "" && !is_part_parameter_name(first))
     || (fields.length === 2 ? first === "" : second === undefined || !is_part_parameter_name(second))
     || first === second) throw new TypeError("Part iteration requires for:item[:index], for::index, per:key[:value], or per::value with distinct valid aliases.");
-  const source = typeof value === "string" ? whole_part_reference(value) : undefined;
-  if (typeof value === "string" && value.startsWith("#{")) throw new TypeError(PART_LOCAL_REFERENCE_MIGRATION);
+  const source = !literalOpener && typeof value === "string" ? whole_part_reference(value) : undefined;
+  if (!literalOpener && typeof value === "string" && value.startsWith("#{")) throw new TypeError(PART_LOCAL_REFERENCE_MIGRATION);
   if (source?.namespace !== "local") throw new TypeError("Part iteration requires one whole local ^{} Data reference.");
   return fields[0] === "for"
     ? { attribute: name, kind: "array", ...(first === "" ? {} : { value: first }), ...(second === undefined ? {} : { index: second }), source }
@@ -38,7 +39,7 @@ export function part_node_iterator(node: HsonNode): PartIteratorDeclaration | un
   const attributes = Object.entries(node.$_attrs ?? {}).filter(([name]) => is_part_iterator_attribute(name));
   if (attributes.length > 1) throw new TypeError("An element may declare only one Part iterator.");
   const attribute = attributes[0];
-  return attribute === undefined ? undefined : part_iterator_declaration(attribute[0], attribute[1]);
+  return attribute === undefined ? undefined : part_iterator_declaration(attribute[0], attribute[1], part_literal_sigils(node.$_attrs, attribute[0])?.has(0));
 }
 
 /** Valued spellings must be rejected before ordinary string-flag normalization. */
@@ -197,7 +198,7 @@ export function part_placeholder_matches(value: string, invalid?: (message: stri
     if (literalSigils?.has(at)) { at++; continue; }
     const match = scan_part_reference(value, at);
     if (match === undefined) {
-      invalid?.(value.startsWith("#{", at) ? PART_LOCAL_REFERENCE_MIGRATION : "Invalid Part placeholder.");
+      invalid?.("Invalid Part placeholder.");
       return undefined;
     }
     matches.push(match); at = match.end;
@@ -207,7 +208,7 @@ export function part_placeholder_matches(value: string, invalid?: (message: stri
 
 /** Read one governed string left to right so a quoted path key is never a second operand. */
 export function has_authored_part_opener(value: string, literal?: ReadonlySet<number>): boolean {
-  for (const match of value.matchAll(/[%^#?]\{/g)) if (!literal?.has(match.index)) return true;
+  for (const match of value.matchAll(/[%^?]\{/g)) if (!literal?.has(match.index)) return true;
   return false;
 }
 
@@ -215,14 +216,14 @@ export function part_scoped_text_references(value: string, literal?: ReadonlySet
   const matches: (PartReference | MaintainedChoice)[] = [];
   let readTokens: ReturnType<typeof tokenize_maintained_choices> | undefined;
   const readChoice = (start: number) => (readTokens ??= tokenize_maintained_choices(value))(start);
-  const opener = /[%^#?]\{/g;
+  const opener = /[%^?]\{/g;
   while (true) {
     const found = opener.exec(value);
     if (found === null) return matches;
     if (literal?.has(found.index)) continue;
     const start = found.index;
     const match = found[0] === "?{" ? read_maintained_choice(value, start, readChoice) : scan_part_reference(value, start);
-    if (match === undefined) throw new TypeError(found[0] === "#{" ? PART_LOCAL_REFERENCE_MIGRATION : "Invalid Part placeholder.");
+    if (match === undefined) throw new TypeError("Invalid Part placeholder.");
     if ("alternatives" in match && match.alternatives?.some(alternative => !("value" in alternative) && literal?.has(alternative.start))) {
       throw new TypeError("A maintained Part alternative requires an authored reference opener.");
     }
@@ -369,9 +370,5 @@ export function part_structural_reference(node: HsonNode): PartReference | undef
 export function has_part_reference(value: string): boolean { return /[%^]\{/.test(value); }
 function next_part_reference(value: string, start: number): number {
   const incoming = value.indexOf("%{", start), local = value.indexOf("^{", start);
-  // Legacy openers are invalid candidates, never executable references. Keeping
-  // them in this walk also skips reference-looking text inside quoted selectors.
-  const legacy = value.indexOf("#{", start);
-  const next = incoming < 0 ? local : local < 0 ? incoming : Math.min(incoming, local);
-  return next < 0 ? legacy : legacy < 0 ? next : Math.min(next, legacy);
+  return incoming < 0 ? local : local < 0 ? incoming : Math.min(incoming, local);
 }

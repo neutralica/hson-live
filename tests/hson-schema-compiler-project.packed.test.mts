@@ -471,12 +471,12 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
     ["HSON_PART_MEMBER_UNKNOWN", ...range('"absent"', 'lib="components" at=')],
     ["HSON_PART_ARGUMENT_MISSING", ...range('<hson-part lib="components" at="heading" :extra:str="x"')],
     ["HSON_PART_ARGUMENT_UNKNOWN", ...range("extra", 'at="heading" ')],
-    ["HSON_PART_ARGUMENT_INVALID", ...range('"1e309"')],
+    ["HSON_PART_ARGUMENT_INVALID", ...range('1e309')],
     ["HSON_PART_REFERENCE_INVALID", ...range('"^{missing}"')],
   ]);
-  const numeric = partDiagnostics.find(issue => issue.code === "HSON_PART_ARGUMENT_INVALID" && issue.message.includes("finite JSON number"));
+  const numeric = partDiagnostics.find(issue => issue.code === "HSON_PART_ARGUMENT_INVALID" && issue.message.includes("bare finite number"));
   assert.ok(numeric);
-  assert.equal(source.slice(numeric.start, numeric.end), '"1e309"');
+  assert.equal(source.slice(numeric.start, numeric.end), '1e309');
   const eventDiagnostics = diagnostics.filter(issue => issue.code.startsWith("HSON_EVENT_"));
   assert.deepEqual(eventDiagnostics.map(issue => [issue.code, source.slice(issue.start, issue.end),
     issue.related?.map(({ start, end }) => source.slice(start, end))]), [

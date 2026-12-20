@@ -47,7 +47,7 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
   has("'age'", "schema.member", "base");
   has('"Age"', "schema.reference", "base");
   has("min", "schema.constraint", "base");
-  has('"0"', "schema.operand", "base");
+  has("0", "schema.operand", "base", text.indexOf("min="));
   has("any", "schema.modifier", "base");
   has("deckData", "reference.address", "base");
   has("«", "reference.pathDelimiters", "base", text.indexOf("deckData"));

@@ -752,8 +752,8 @@ await check("action membership rejects inherited and unknown keys before executi
   } finally { echo.dispose(); locus.dispose(); }
 });
 
-await check("own prototype-like and non-built-in document names remain Application Actions", async () => {
-  for (const name of ["toString", "constructor", "valueOf", "__proto__", "document.custom"]) {
+await check("own prototype-like and governed non-built-in document names remain Application Actions", async () => {
+  for (const name of ["toString", "constructor", "valueOf", "__proto__", "document-custom"]) {
     const locus = hsonLiveMap.locus.create({});
     const app = hsonLiveHost.create({ name: "exact-name", actions: {
       [name]: { target: "host", authority: "locus", handler: () => Hson.data.from(name) },

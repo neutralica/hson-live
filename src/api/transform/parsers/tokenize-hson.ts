@@ -3,7 +3,7 @@ import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import { assert_inline_custom_property_value, assert_unclaimed_custom_property } from "../../../internal/css/inline-custom-property.js";
 import { decode_header_value, decode_inline_style } from "../utils/hson-utils/split-attrs-meta.js";
 import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
-import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_placeholder_placement_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, is_part_iterator_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_placeholder_placement_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number, HSON_NUMBER_LITERAL, read_bare_hson_scalar } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
@@ -1126,7 +1126,7 @@ class HsonScanner {
         if (classified.kind === "scalar") {
           while (this.index < classified.end) this.consume();
           observer?.role(typeof classified.value === "number" ? "number" : "boolean", valueStart.index, this.index);
-          if (namedArgument) observer?.operand(qualifier, "bare", valueStart.index, this.index, true);
+          if (namedArgument) observer?.operand(qualifier, "bare", valueStart.index, this.index, true, qualifier === "num");
           operand = { kind: "scalar", value: classified.value };
         } else {
           const reference = classified.kind === "reference" ? scan_part_reference(this.source, valueStart.index) : undefined;
@@ -2496,6 +2496,7 @@ class HsonScanner {
         if (customProperty) this.fail("A CSS custom property association requires a value.", namePos, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
         const attr = { name, start: namePos, end: nameEnd };
         if (name === PART_DECLARATION && this.partMarkerIssue(tag, depth, name, false) === undefined) {
+          if (this.elementSource !== undefined) this.elementSource.partDefinition = true;
           if (!declaresPart && !enclosingPart && !this.headerProbe) {
             for (const previous of attrs) {
               if (previous.value?.quoted !== true || is_css_custom_property(previous.name)
@@ -2515,9 +2516,6 @@ class HsonScanner {
         }
         if (this.elementSource !== undefined) {
           this.elementSource.items.push({name, range: {start: namePos.index, end: nameEndOffset}, kind: "flag"});
-          if (name === PART_DECLARATION && this.partMarkerIssue(tag, depth, name, false) === undefined) {
-            this.elementSource.partDefinition = true;
-          }
         }
         this.collector?.recordAttribute(attr, {
           coverage: { start: namePos.index, end: nameEnd.index + 1 },
@@ -2920,7 +2918,10 @@ class HsonScanner {
 
     const operand = classifyAttributeOperand(literalLimit === this.source.length ? this.source : this.source.slice(0, literalLimit),
       this.index, {tag, name, partExecutable: this.authoredQuads || this.readInlinePartEvent !== undefined, observation: value});
-    if (value !== undefined && value.form === undefined) value.form = operand.kind;
+    if (value !== undefined && value.form === undefined) {
+      value.form = operand.kind;
+      if (operand.kind === "invalid") value.end = operand.end;
+    }
     if (!startsWithSlot && operand.kind === "quoted") {
       const valueStart = this.position();
       const kind = tag.toLowerCase() === "hson-part" ? part_argument_name(name)?.kind : undefined;
@@ -2929,6 +2930,12 @@ class HsonScanner {
       if (value !== undefined) value.quote = quote;
       const { text, end, direct, literalSigils } = this.scanAttributeString(name, kind, presentation === false ? undefined : "part",
         typeof presentation === "number" ? presentation : undefined, quote);
+      if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && direct === undefined
+        && text.startsWith("#{") && !(literalSigils ?? decode_part_string_sigils(text)).has(0)
+        && (is_part_iterator_attribute(name) || is_part_data_qualifier(kind) || kind === "doc")) {
+        this.fail(PART_LOCAL_REFERENCE_MIGRATION, this.positionAt(valueStart.index + 1), "HSON_PART_REFERENCE_INVALID",
+          [{role: "value-end", pos: this.positionAt(end.index)}]);
+      }
       const attr = { name, value: { text, quoted: true,
         ...(direct === undefined ? {} : { direct, ...(kind === "str" ? { rawInterpolated: true as const } : {}) }),
         ...(literalSigils === undefined ? {} : { literalSigils }) }, start, end };
@@ -3283,7 +3290,7 @@ class HsonScanner {
 
   private validatePresentation(value: NonNullable<RawAttr["value"]>, start: Position): void {
     const literal = value.literalSigils ?? decode_part_string_sigils(value.text);
-    if (!/[%^#?]/.test(value.text)) return;
+    if (!/[%^?]/.test(value.text)) return;
     const decoded = value.rawInterpolated ? JSON.parse('"' + value.text + '"') as string : decode_header_value(value);
     try { part_scoped_text_references(decoded, literal); }
     catch (error) { this.fail(error instanceof Error ? error.message : "Invalid Part presentation.", start, "HSON_PART_REFERENCE_INVALID"); }
@@ -3401,6 +3408,7 @@ class HsonScanner {
     let quoted: '"' | "'" | undefined;
     if (opener === '"' || opener === "'") quoted = opener;
     else stack.push(opener ?? "<");
+    const angles = opener === undefined || opener === "<" ? [openPos.index] : [];
     const pairs = observed === undefined ? undefined : [observed.length];
     observed?.push({open: openPos.index});
     let cursor = openPos.index + 1;
@@ -3504,8 +3512,18 @@ class HsonScanner {
           // and escapes. Keep those searches within one literal segment.
           const slotOffset = framing ? this.templateSlots[slotIndex]?.offset : undefined;
           const segment = slotOffset === undefined ? this.source : this.source.slice(0, slotOffset);
-          const operand = classifyAttributeOperand(segment, cursor, { framing,
+          let operand = classifyAttributeOperand(segment, cursor, { framing,
             partExecutable: this.authoredQuads || this.readInlinePartEvent !== undefined });
+          // A bare Part selector can own the first slash of //>. Consult
+          // the real header and operand readers before treating it as trivia.
+          const angle = angles.at(-1);
+          if (!this.headerProbe && angle !== undefined && segment.startsWith("//>", operand.end) && operand.end > cursor) {
+            const header = this.documentHeaderAt(angle, angle === openPos.index);
+            const item = header.connector && header.items.find(item => item.value?.start === cursor);
+            if (item && (item.name === "at" || item.name === "lib")) {
+              operand = classifyAttributeOperand(segment, cursor, {tag: header.name, name: item.name});
+            }
+          }
           if (!framing && operand.kind === "invalid" && operand.code === "HSON_PART_REFERENCE_INVALID"
             && !this.templateSlots.some(slot => slot.offset >= cursor && slot.offset <= operand.end)) {
             invalidReference ??= { start: cursor, operand };
@@ -3586,6 +3604,7 @@ class HsonScanner {
         if (documentAngles !== undefined) documentAngles.push(!startsAttributeQuote && stack.at(-1) === "<"
           && documentAngles.at(-1) !== undefined ? cursor : undefined);
         stack.push("<");
+        angles.push(cursor);
         if (observed !== undefined) {
           pairs!.push(observed.length);
           observed.push({open: cursor});
@@ -3616,6 +3635,7 @@ class HsonScanner {
         stack.pop();
         if (pairs !== undefined) observed![pairs.pop()!]!.close = cursor;
         documentAngles?.pop();
+        angles.pop();
         if (stack.length === 0) return { kind: CLOSE_KIND.elem, end: cursor + 2 };
         cursor += 2;
         continue;
@@ -3625,6 +3645,7 @@ class HsonScanner {
         stack.pop();
         if (pairs !== undefined) observed![pairs.pop()!]!.close = cursor;
         documentAngles?.pop();
+        angles.pop();
         if (stack.length === 0) return { kind: CLOSE_KIND.obj, end: cursor + 1 };
         cursor += 1;
         continue;
@@ -3941,14 +3962,14 @@ class HsonScanner {
   /** Confirm a header name and its boundary before giving it authority over an operand. */
   private eventHeaderAhead(start: number, includeUnknown = false): { end: number; next: number; qualifier?: EventArgumentQualifier; custom?: true; timing?: true; unknown?: true } | undefined {
     if (this.source[start] === "{") {
-      const nameStart = this.nextNonTrivia(start + 1);
-      let nameEnd = nameStart;
-      while (is_hson_bare_name_char(this.source[nameEnd] ?? "")) nameEnd++;
-      const name = this.source.slice(nameStart, nameEnd);
-      const close = this.nextNonTrivia(nameEnd);
-      if (event_destination_domain(name) !== undefined && name.indexOf(":") < name.length - 1 && this.source[close] === "}") {
-        const end = close + 1;
-        return { end, next: this.nextNonTrivia(end) };
+      const probe = new HsonScanner(this.source, this.initialDepth);
+      probe.index = start;
+      try {
+        probe.scanEventAction();
+        const end = probe.index;
+        if (this.eventOperandBoundary(end)) return {end, next: this.nextNonTrivia(end)};
+      } catch (error) {
+        if (read_transform_error_details(error) === undefined) throw error;
       }
     }
     if (!is_hson_bare_name_start(this.source[start] ?? "")) return undefined;

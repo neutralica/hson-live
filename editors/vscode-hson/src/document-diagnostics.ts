@@ -24,7 +24,7 @@ import {
   type HostSourceRange,
 } from "../../../src/internal/embedded-hson/embedded-hson-source.js";
 import type { EventBodyCache, ReuseEventBody } from "./event-body-cache.js";
-import { diagnose_inline_event_bodies, diagnose_hson_tag, diagnose_hson_prefix } from "./tag-admission.js";
+import { diagnose_authored_part_literal, diagnose_inline_event_bodies, diagnose_hson_tag, diagnose_hson_prefix } from "./tag-admission.js";
 import { static_interpolation_diagnostics } from "./static-interpolation-diagnostics.js";
 import { apply_hson_diagnostic_expectations, HSON_EXPECT_ERROR_MARKER, type ExpectationRegion } from "./diagnostic-expectations.js";
 import {
@@ -340,15 +340,18 @@ function validateScratchpad(revision: SourceRevision): readonly DocumentDiagnost
   const {text} = revision.input;
   return revision.regions.flatMap(region => {
     const body = text.slice(region.start, region.end);
-    const ordinary = validateRegion(body, region.kind).map(issue => move_diagnostic(issue, region.start));
+    const ordinary = region.kind === "part" && region.closed
+      ? diagnose_authored_part_literal(revision.literal(region))
+      : validateRegion(body, region.kind).map(issue => move_diagnostic(issue, region.start));
     if (ordinary.length === 0 || region.kind !== "part" && region.kind !== "document" && region.kind !== "common") return ordinary;
     const structure = revision.structure(source_region(region, region.kind));
-    // A broken earlier header operand can stop strict family qualification
-    // before it reaches the Part flag. Use the recovered root for this diagnostic pass.
-    const knownPart = region.kind === "common" && structure.frames[0]?.partDefinition === true;
-    if (region.kind === "common" && !knownPart) return ordinary;
-    const documentIssues = knownPart
-      ? validateRegion(body, "part").map(issue => move_diagnostic(issue, region.start))
+    // A later Part flag still establishes local ownership after an earlier
+    // operand is damaged. A connector alone establishes no library ownership.
+    const ownedPart = region.kind === "part" || structure.frames[0]?.partDefinition === true;
+    if (region.kind === "common" && !ownedPart) return ordinary;
+    const documentIssues = region.kind === "common"
+      ? region.closed ? diagnose_authored_part_literal(revision.literal(region))
+        : validateRegion(body, "part").map(issue => move_diagnostic(issue, region.start))
       : ordinary;
     const recovered = diagnose_inline_event_bodies(structure.events, "Scratchpad inline Event");
     return [...documentIssues, ...independentEventIssues(documentIssues, recovered)];

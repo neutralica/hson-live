@@ -79,7 +79,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       atomic(base, () => base.admit({ bad: { parts: { unused: part(document) } } }), /definition root|one.*iterator/i);
     }
     for (const source of ['%{items}', 'prefix ^{items}', '^{items} suffix', '^{bad!}']) {
-      assert.throws(() => fixture(`<ul hson:part data:items="%{items}" <li per:key="${source}"/>/>`, {}), /iteration|local|reference/i);
+      assert.throws(() => fixture(`<ul hson:part data:items="%{items}" <li per:key="${source}"/>/>`, {}), /iteration|local|reference|Invalid Part placeholder/i);
     }
     for (const child of ['<li per::value="^{items}" "^{key}"/>', '<li per:key="^{items}" "^{value}"/>', '<li per:key="^{items}"/> <b "^{key}"/>', '<li per:key="^{items}" title="^{key.value}"/>']) {
       assert.throws(() => fixture(`<ul hson:part data:items="%{items}" ${child}/>`, {}), /local declaration|representation/);
@@ -207,7 +207,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     atomic(base, () => base.admit({ bad: { parts: { unused: part('<ul hson:part for:item="^{items}"/>') } } }), /definition root/);
     atomic(base, () => base.admit({ bad: { parts: { unused: part('<ul hson:part <li for:a="^{x}" for:b="^{x}"/>/>') } } }), /one.*iterator/i);
     for (const source of ['%{items}', 'prefix ^{items}', '^{items} suffix', '^{bad!}']) {
-      assert.throws(() => fixture(`<ul hson:part data:items="%{items}" <li for:item="${source}"/>/>`, []), /iteration|local|reference/i);
+      assert.throws(() => fixture(`<ul hson:part data:items="%{items}" <li for:item="${source}"/>/>`, []), /iteration|local|reference|Invalid Part placeholder/i);
     }
     for (const child of ['<li for:item="^{items}" "^{unknown}"/>', '<li for:item="^{items}" title="^{i}"/>', '<li for:item="^{items}"/> <b "^{item}"/>']) {
       assert.throws(() => fixture(`<ul hson:part data:items="%{items}" ${child}/>`, []), /Missing Part local declaration/);
@@ -423,8 +423,9 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
       assert.ok(scopedEqual({ root: left.root, scopes: left.scopes, css: left.css }, { root: right.root, scopes: right.scopes, css: right.css }));
       assert.doesNotMatch(JSON.stringify(left), /for:|per:|hson-part|#\{/);
       assert.notEqual(scopes(map).occurrences[1]!.rootQuid, scopes(resumed).occurrences[1]!.rootQuid);
-      const connector = map.parts.parts.list.write({ items: Hson.data.from(kind === 'array' ? blocks : Object.fromEntries(blocks.map((value, index) => [`entry/${index}`, value]))) });
-      assert.equal(connector, invocation(blocks));
+      const items = Hson.data.from(kind === 'array' ? blocks : Object.fromEntries(blocks.map((value, index) => [`entry/${index}`, value])));
+      const connector = map.parts.parts.list.write({ items });
+      assert.equal(connector, `<hson-part at="list" lib="parts" :items:data={${items.toHson()}}/>`);
       const hosted = hsonLiveMap.create({}), authority = owner(hosted), manager = {};
       authority.claimManagement(manager);
       try {

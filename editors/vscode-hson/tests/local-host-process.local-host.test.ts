@@ -888,11 +888,25 @@ application.GET("/",locus.doc.must("page"));
 
     await controller.stop();
     assert.doesNotMatch(output.join("\n"), /omitted local Action ""/);
-    writeFileSync(entry, source(`
-      coordinates: Hson.part\`<section hson:part <hson-part at=ui/label :caption:str="${text}"/>/>\`,
+    const forwarded = (caption: string) => source(`
+      coordinates: Hson.part\`<section hson:part <hson-part at=ui/label ${caption}/>/>\`,
       label: Hson.part\`<p hson:part "%{caption}"/>\`,
-    `));
-    await assert.rejects(controller.start(await resolved(root)), /Hosted scalar presentation requires individually qualified references/);
+    `);
+    writeFileSync(entry, forwarded(`:caption:str="${text}"`));
+    const {httpUrl: forwardedUrl} = await controller.start(await resolved(root));
+    assert.ok(forwardedUrl);
+    await withChrome(async ({command, until}: {
+      command(method: string, options?: object): Promise<unknown>;
+      until(expression: string, label: string): Promise<void>;
+    }) => {
+      await command("Page.navigate", {url: forwardedUrl});
+      await until('globalThis.__p14?.phase === "ready" && document.querySelector("p").textContent === "X: 0, Y: 0"', "forwarded Event text fallback");
+      await command("Input.dispatchMouseEvent", {type:"mouseMoved",x:7,y:9});
+      await until('__p14.acceptedRev === 0 && document.querySelector("p").textContent === "X: 7, Y: 9"', "forwarded informational Event text");
+    });
+    await controller.stop();
+    writeFileSync(entry, forwarded(':caption:num="1"'));
+    await assert.rejects(controller.start(await resolved(root)), /bare finite number/);
   } finally {
     await controller.dispose();
     rmSync(root, {recursive:true,force:true});

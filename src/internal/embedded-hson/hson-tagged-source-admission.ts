@@ -79,6 +79,11 @@ function tagged_template_strings(raw: string, invalidEscape: boolean) {
   return Object.freeze(Object.assign([invalidEscape ? undefined : raw], { raw: Object.freeze([raw]) }));
 }
 
+/** Check a literal owned by a complete Part definition. */
+export function admit_authored_part_literal(raw: string, invalidEscape = false): void {
+  Reflect.apply(Hson.part, undefined, [tagged_template_strings(raw, invalidEscape)]);
+}
+
 /** Parsed positions and errors are body-relative; consumers map their own site. */
 export function parse_hson_event_tagged_source(source: HsonTaggedTemplateSource, raw: string,
   escapeRanges = hson_tagged_escape_ranges(source), allowInformational = true,
@@ -111,12 +116,15 @@ export function admit_hson_tagged_source(source: HsonTaggedTemplateSource,
     if (!compilation.ok) throw new TypeError(compilation.issues.map(issue => issue.message).join(" "));
     return raw;
   }
-  const strings = tagged_template_strings(raw, (escapeRanges ?? hson_tagged_escape_ranges(source)).length !== 0);
+  const invalidEscape = (escapeRanges ?? hson_tagged_escape_ranges(source)).length !== 0;
+  if (source.authoringKind === "part") {
+    admit_authored_part_literal(raw, invalidEscape);
+    return raw;
+  }
+  const strings = tagged_template_strings(raw, invalidEscape);
   if (source.authoringKind === "query") {
     const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined, [strings, []]);
     parse_authored_query(template.source);
-  } else if (source.authoringKind === "part") {
-    Reflect.apply(Hson.part, undefined, [strings]);
   } else if (source.authoringKind === "document") {
     const template = Reflect.apply(reconstruct_hson_interpolated_template, undefined, [strings, []]);
     qualify_authored_document_source(template.source, new Map());

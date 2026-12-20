@@ -81,7 +81,7 @@ export function transform_part_parameter_strings(root: HsonNode,
   const element = root.$_tag === ROOT_TAG && root.$_content.length === 1 && is_Node(root.$_content[0]) ? root.$_content[0] : undefined;
   const declarations = receiving_declarations(element);
   receiving?.(declarations);
-  const stack: { node: HsonNode; owner: HsonNode; parent?: HsonNode; leaving?: boolean }[] = [{ node: root, owner: root }];
+  const stack: { node: HsonNode; owner: HsonNode; parent?: HsonNode; leaving?: boolean; blockedContent?: string }[] = [{ node: root, owner: root }];
   while (stack.length) {
     const job = stack.pop()!, { node, parent } = job;
     const owner = is_ordinary_element_node(node) ? node : job.owner;
@@ -128,7 +128,7 @@ export function transform_part_parameter_strings(root: HsonNode,
           continue;
         }
         if (has_part_reference(name)) throw new TypeError("Part placeholders cannot occur in attribute names.");
-        const issue = part_placeholder_placement_issue([], { name, value }, node.$_tag);
+        const issue = job.blockedContent ?? part_placeholder_placement_issue([], { name, value }, node.$_tag);
         if (issue !== undefined && (typeof value === "string" ? has_authored_part_opener(value, part_literal_sigils(node.$_attrs, name))
           : value !== null && typeof value === "object" && has_authored_part_opener(JSON.stringify(value)))) throw new TypeError(issue);
         const argument = node.$_tag.toLowerCase() === "hson-part" ? part_argument_name(name) : undefined;
@@ -136,7 +136,9 @@ export function transform_part_parameter_strings(root: HsonNode,
           traversal?.scalarArgument?.(value, node, argument.kind, name);
           attrs[name] = value;
         } else if (is_part_data_qualifier(argument?.kind) || argument?.kind === "doc") {
-          if (typeof value === "string" && value.startsWith("#{")) throw new TypeError(PART_LOCAL_REFERENCE_MIGRATION);
+          if (typeof value === "string" && value.startsWith("#{") && !part_literal_sigils(node.$_attrs, name)?.has(0)) {
+            throw new TypeError(PART_LOCAL_REFERENCE_MIGRATION);
+          }
           const reference = typeof value === "string" && !part_literal_sigils(node.$_attrs, name)?.has(0)
             ? whole_part_reference(value) : undefined;
           const maintained = is_part_data_qualifier(argument.kind) && traversal?.maintainedArgument !== undefined
@@ -190,7 +192,7 @@ export function transform_part_parameter_strings(root: HsonNode,
       }
       for (let index = node.$_content.length - 1; index >= 0; index--) {
         const child = node.$_content[index];
-        if (is_Node(child)) stack.push({ node: child, owner, parent: node });
+        if (is_Node(child)) stack.push({ node: child, owner, parent: node, blockedContent: job.blockedContent ?? issue });
       }
     }
   }

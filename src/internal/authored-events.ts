@@ -89,7 +89,7 @@ export function parse_authored_event(source: string, operation = "Authored event
   throw new TypeError("Event source requires the authoring entry.");
 }
 
-/** Missing Action is provisional until the trusted named definition finds its receiver. */
+/** Named declarations may publish information before a consumer is authored. */
 export function parse_named_document_event(source: string, operation = "Document Event declaration"): AuthoredEvent | InformationalDocumentEvent {
   if (!ordinaryHostedBuild) return read_event(source, operation, true);
   throw new TypeError("Event source requires the authoring entry.");

@@ -1,3 +1,5 @@
+import { is_transform_error } from "../../core/errors.js";
+import { parse_named_document_event } from "../authored-events.js";
 import { PREDICATE_SCALARS } from "./predicate.js";
 import { is_native_listener_target, is_related_listener_target, validate_native_placement } from "../native-listener-placement.js";
 import { native_alias_paths, native_relationship_paths } from "../native-event-structured.js";
@@ -110,6 +112,32 @@ export function complete_authored_event(source: string, cursor: number, context 
     range = slot.range, kind: HsonEditorCandidate["kind"] = "syntax"): void => {
     result.push({ range, cursorInInsert, candidate: { label, kind, insertText, detail, sortText: String(result.length).padStart(4, "0") } });
   };
+  const closeDeclaration = (): void => {
+    const range = slot.range;
+    const admits = (start: number, insert: string) => {
+      try {
+        parse_named_document_event(source.slice(0, start) + insert + source.slice(range.end));
+        return true;
+      } catch (error) {
+        if (!is_transform_error(error)) throw error;
+        return false;
+      }
+    };
+    if (admits(range.start, ">")) {
+      add(">", ">", "Close the Event declaration");
+      return;
+    }
+    const missing = observation.applications.filter(application => application.name !== undefined
+      && application.argumentsAt !== undefined && application.argumentsOpen === undefined && application.end !== undefined);
+    if (missing.length !== 1) return;
+    const at = missing[0]!.argumentsAt!;
+    if (at > range.start) return;
+    const insert = "()" + source.slice(at, range.start) + ">";
+    if (admits(at, insert)) {
+      add("Apply Action and close Event", insert, "Insert an explicit argument list and close the Event declaration",
+        undefined, {start: at, end: range.end});
+    }
+  };
   const prefix = source.slice(slot.range.start, cursor);
   switch (slot.kind) {
     case "head": {
@@ -129,7 +157,7 @@ export function complete_authored_event(source: string, cursor: number, context 
       break;
     }
     case "outcome": {
-      if (slot.missingClose) add(">", ">", "Close the Event declaration");
+      if (slot.missingClose) closeDeclaration();
       const quoted = source[slot.range.start] === "'";
       const before = slot.range.start === cursor && source[cursor - 1] === "}" ? " " : "";
       for (const name of AUTHORED_EVENT_OUTCOMES) {
@@ -185,7 +213,7 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
       }
       if (!slot.outcome && !item?.valued) {
-        if (slot.missingClose && item === undefined && selector) add(">", ">", "Close the Event declaration");
+        if (slot.missingClose && item === undefined && selector) closeDeclaration();
         if (!selector) {
           const colon = prefix.lastIndexOf(":");
           const stem = colon === -1 ? "" : prefix.slice(0, colon + 1);

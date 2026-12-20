@@ -233,16 +233,16 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
     for (const text of literals) {
       const invocation = map.parts.components.value.write({ incoming: text });
       const connector = parse_authored_document_library(invocation).root.$_content[0]; assert.ok(is_Node(connector));
-      assert.equal(connector.$_attrs?.["incoming:data"], Hson.data.from(text).toHson());
+      assert.equal(connector.$_attrs?.[":incoming:data"], `{${Hson.data.from(text).toHson()}}`);
       assert.equal(invocation, map.parts.components.value.write({ incoming: Hson.data.from(text) }));
       assert.deepEqual(capture_semantic_state(owner), before);
     }
     for (const [index, text] of ['{"child":{"label":"json","count":-0}}', '<child <label "json" count -0>>'].entries()) {
       const incoming = Hson.data.fromSource(text), invocation = map.parts.components.outer.write({ incoming });
       const connector = parse_authored_document_library(invocation).root.$_content[0]; assert.ok(is_Node(connector));
-      assert.equal(connector.$_attrs?.["incoming:data"], incoming.toHson());
+      assert.equal(connector.$_attrs?.[":incoming:data"], `{${incoming.toHson()}}`);
       map.admit({ ["page" + index]: { document: invocation } });
-      assert.match(map.doc.must("page" + index).render(), /<main><p>json:0<\/p><\/main>/);
+      assert.match(map.doc.must("page" + index).render(), /<main><p>json:-0<\/p><\/main>/);
     }
     for (const [index, incoming] of literals.entries()) {
       map.admit({ ["literal" + index]: { document: map.parts.components.value.write({ incoming }) } });
@@ -250,10 +250,10 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       assert.ok(JSON.stringify(text).includes(JSON.stringify(incoming).slice(1, -1)));
     }
     map.admit({ nested: { document: map.parts.components.nested.write() }, optional: { document: map.parts.components.optional.write() } });
-    assert.match(map.doc.must("nested").render(), /literal:0/); assert.match(map.doc.must("optional").render(), /<p><\/p>/);
+    assert.match(map.doc.must("nested").render(), /literal:-0/); assert.match(map.doc.must("optional").render(), /<p><\/p>/);
     for (const [index, text] of ['{"10":-0,"2":"42"}', "<'10' -0 '2' \"42\">"].entries()) {
       map.admit({ ["list" + index]: { document: map.parts.components.list.write({ incoming: Hson.data.fromSource(text) }) } });
-      assert.match(map.doc.must("list" + index).render(), /<li>10:0<\/li><li>2:42<\/li>/);
+      assert.match(map.doc.must("list" + index).render(), /<li>10:-0<\/li><li>2:42<\/li>/);
     }
     const carrier = Hson.data.fromSource('<child <label "private" count -0>>'), expectedText = carrier.toHson();
     const publicSerializer = HsonDataValue.prototype.toHson;
@@ -263,7 +263,7 @@ export async function data_source_consumer_cases(check: Check): Promise<void> {
       HsonDataValue.from = HsonDataValue.fromSource = () => { throw new Error("A public factory cannot control private admission."); };
       const invocation = map.parts.components.outer.write({ incoming: carrier });
       const connector = parse_authored_document_library(invocation).root.$_content[0]; assert.ok(is_Node(connector));
-      assert.equal(connector.$_attrs?.["incoming:data"], expectedText);
+      assert.equal(connector.$_attrs?.[":incoming:data"], `{${expectedText}}`);
       assert.strictEqual(ANY_DATA.certify(carrier), carrier);
       map.admit({ protectedValue: { json: carrier } });
       assert.equal(map.data.must("protectedValue").hson(), expectedText);

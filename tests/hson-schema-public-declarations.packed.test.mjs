@@ -95,9 +95,9 @@ export const Names = Hson.schema\`<hson:schema:data
     'Pick' <null>
     'ReadonlyArray' <number>
     'globalThis' <number>
-    '$SchemaDataRead' <number>
-    '$SchemaTupleRead' <number>
-    '$SchemaProposal0' <number>
+    'SchemaDataRead' <number>
+    'SchemaTupleRead' <number>
+    'SchemaProposal0' <number>
   >>
   <object <
     'a' <ref "Extract">
@@ -105,9 +105,9 @@ export const Names = Hson.schema\`<hson:schema:data
     'c' <ref "Partial">
     'd' <ref "Pick">
     'e' <ref "ReadonlyArray">
-    'f' <ref "$SchemaDataRead">
-    'g' <ref "$SchemaTupleRead">
-    'h' <ref "$SchemaProposal0">
+    'f' <ref "SchemaDataRead">
+    'g' <ref "SchemaTupleRead">
+    'h' <ref "SchemaProposal0">
     'namespace' <ref "globalThis">
     'values' <tuple [<array <any>>]>
     any <number>

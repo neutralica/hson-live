@@ -315,15 +315,15 @@ check("adjacent invalid trivia retains the Event scanner's code and source posit
 });
 
 check("Hson.event preserves CRLF in raw segments and reports original UTF-16 positions", () => {
-  const source = "// 😀 leading comment\r\n  <hson:event on:click\r\nnum:argument_tvalue=\"1\" {local:RUN(<'tvalue' ^{argument_tvalue}>)}\r\n>";
+  const source = "// 😀 leading comment\r\n  <hson:event on:click\r\nnum:argument_tvalue=1 {local:RUN(<'tvalue' ^{argument_tvalue}>)}\r\n>";
   const rawTemplate = (text: string): TemplateStringsArray => Object.freeze(Object.assign([text], { raw: Object.freeze([text]) }));
   assert.equal(Hson.event(rawTemplate(source)), source);
-  const invalid = source.replace('"1"', '"Q"');
+  const invalid = source.replace("tvalue=1", "tvalue=1e309");
   const error = captureTransformError(() => Hson.event(rawTemplate(invalid)));
   const ordinaryError = captureTransformError(() => parse_authored_event(invalid));
   assert.equal(error.code, ordinaryError.code);
   assert.deepEqual(error.source, ordinaryError.source);
-  assert.deepEqual(error.source, { index: invalid.indexOf('"Q"'), line: 3, column: 21 });
+  assert.deepEqual(error.source, { index: invalid.indexOf("1e309"), line: 3, column: 21 });
 });
 
 check("declaration recognition leaves existing Data and Document authoring behavior intact", () => {

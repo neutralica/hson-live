@@ -453,16 +453,20 @@ check("typed data quoted transport escapes Unicode separators and preserves exac
   assert.doesNotMatch(authored, /[\u0085\u2028\u2029]/);
   for (const escape of ["\\u0085", "\\u2028", "\\u2029"]) assert.ok(authored.includes(escape));
   const parsed = nodes(hsonTransform.fromHson(authored).toNode()).find(node => node.$_tag === "hson-part")!;
-  assert.equal(parsed.$_attrs?.["slide:data"], data.toHson());
+  assert.equal(parsed.$_attrs?.[":slide:data"], data.toHson());
   assert.deepEqual((data).materialize(), value);
   const compact = hsonTransform.fromHson((data).toHson()).toHson().noBreak().serialize();
   const literal = `<hson-part lib="parts" at="nav" :slide:data=${JSON.stringify(compact)}/>`;
-  const decoded = nodes(hsonTransform.fromHson(literal).toNode()).find(node => node.$_tag === "hson-part")!.$_attrs?.["slide:data"];
+  const decoded = nodes(hsonTransform.fromHson(literal).toNode()).find(node => node.$_tag === "hson-part")!.$_attrs?.[":slide:data"];
   assert.equal(decoded, compact);
   assert.equal(typeof decoded, "string");
   if (typeof decoded !== "string") throw Error("Expected data string");
   assert.deepEqual((Hson.data.fromSource(compact)).materialize(), value);
-  for (const raw of ["\n", "\r", "\t"]) assert.throws(() => hsonTransform.fromHson(`<p x="a${raw}b"/>`).toNode());
+  for (const raw of ["\n", "\r", "\r\n", "\t"]) {
+    const value = must_tag(hsonTransform.fromHson(`<p x="a${raw}b"/>`).toNode(), "p").$_attrs?.x;
+    assert.equal(value, `a${raw === "\t" ? "\t" : "\n"}b`);
+  }
+  assert.throws(() => hsonTransform.fromHson('<p x="a\u0001b"/>').toNode(), {code: "HSON_STRING_CONTROL_UNESCAPED"});
   assert.throws(() => Hson.document`<hson-part :x:data=${(data).toHson()}/>`);
   assert.throws(() => Hson.document`<main ${(data).toHson()}/>`);
 });

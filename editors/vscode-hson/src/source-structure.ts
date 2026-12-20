@@ -614,7 +614,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
               const {eventStart, close, observation, recovery} = value.attachment;
               registerPair(start, "attachment", close === undefined ? undefined : offset + close);
               if (observation.spans.some(span => span.role === "head")) {
-                projectEvent(offset + eventStart, offset, observation, start);
+                projectEvent(offset + eventStart, scope(), observation, start);
                 if (recovery !== undefined) {
                   provisionalCloses.set(offset + recovery.eventClose, offset + eventStart);
                   provisionalCloses.set(offset + recovery.close, start);

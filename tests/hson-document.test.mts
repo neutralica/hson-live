@@ -81,14 +81,14 @@ check("document Hson constructs one, many, text, quoted-empty, and mixed documen
 check("all tokenless authored document sources reject consistently", () => {
   for (const source of ["", " ", "\t", "\n", "\r\n", "// comment", "// comment\n", " \t// comment\r\n // another\n"]) {
     const strings = Object.freeze(Object.assign([source], { raw: Object.freeze([source]) }));
-    assert.throws(() => Hson.document(strings), /has no semantic value/, JSON.stringify(source));
-    assert.throws(() => Hson.document.fromHson(canonical(source)), /has no semantic value/, JSON.stringify(source));
-    assert.throws(() => Hson.canonical(strings), /has no semantic value/);
+    assert.throws(() => Hson.document(strings), {code: "HSON_DOCUMENT_EMPTY"}, JSON.stringify(source));
+    assert.throws(() => Hson.document.fromHson(canonical(source)), {code: "HSON_SOURCE_EMPTY"}, JSON.stringify(source));
+    assert.throws(() => Hson.canonical(strings), {code: "HSON_SOURCE_EMPTY"});
     assert.throws(() => Hson.data(strings));
-    assert.throws(() => hsonTransform.fromHson(source).toNode(), /has no semantic value/);
+    assert.throws(() => hsonTransform.fromHson(source).toNode(), {code: "HSON_SOURCE_EMPTY"});
   }
   assert.throws(() => Hson.document``);
-  assert.throws(() => Hson.document.toNode("" as HsonDocument), /has no semantic value/);
+  assert.throws(() => Hson.document.toNode("" as HsonDocument), {code: "HSON_SOURCE_EMPTY"});
   assert.equal(Hson.document.toNode(ANY_DOCUMENT.certify(Hson.document`""`)).$_content.length, 1);
 });
 
@@ -394,8 +394,10 @@ check("external script admits, inline script rejects, and unsafe style closes re
   const script = Hson.document`<script src="/app.js"/>`;
   assert.equal(hsonTransform.fromHson(script).toHtml().serialize(), '<script src="/app.js"></script>');
   assert.equal(hsonLiveMap.create({ page: { document: script, schema: ANY_DOCUMENT } }).doc.must("page").render(), '<!doctype html><html><head></head><body><script src="/app.js"></script></body></html>');
-  assert.throws(() => Hson.document`<script "go()"/>`, /requires src and no content/);
-  assert.throws(() => Hson.document`<script src="/app.js" "go()"/>`, /requires src and no content/);
+  for (const admit of [() => Hson.document`<script "go()"/>`, () => Hson.document`<script src="/app.js" "go()"/>`]) {
+    assert.throws(admit, error => error instanceof Error && error.cause instanceof Error
+      && /requires src and no content/.test(error.cause.message));
+  }
 
   const unsafe = Hson.document`<style "${"a{} </style> body{}"}"/>`;
   assert.throws(() => hsonLiveMap.create({ page: { document: unsafe } }), /closing sentinel/);
@@ -442,11 +444,16 @@ check("document style and script semantic admission rejects invalid bodies", () 
       assert.throws(() => Hson.document.fromNode(root(node(tag, [payload]))));
     }
   }
-  assert.throws(() => Hson.document`<style ""/>`, /Document <style>/);
-  assert.throws(() => Hson.document`<style "a" "b"/>`, /Document <style>/);
-  assert.throws(() => Hson.document`<style <b "x"/>/>`, /Document <style>/);
-  assert.throws(() => Hson.document`<script/>`, /Document <script>/);
-  assert.throws(() => Hson.document`<script src="/app.js" ""/>`, /Document <script>/);
+  for (const [admit, tag] of [
+    [() => Hson.document`<style ""/>`, "style"],
+    [() => Hson.document`<style "a" "b"/>`, "style"],
+    [() => Hson.document`<style <b "x"/>/>`, "style"],
+    [() => Hson.document`<script/>`, "script"],
+    [() => Hson.document`<script src="/app.js" ""/>`, "script"],
+  ] as const) {
+    assert.throws(admit, error => error instanceof Error
+      && error.cause instanceof Error && error.cause.message.includes(`Document <${tag}>`));
+  }
 });
 
 check("quoted text remains a string and unquoted document content composes structurally", () => {

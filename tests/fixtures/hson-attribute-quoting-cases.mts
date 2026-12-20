@@ -153,7 +153,9 @@ export function run_attribute_quoting_cases(): number {
     assert.equal(qualified.doc.must('page').render(), '<!doctype html><html><head></head><body><p title="whole"></p></body></html>');
     checks += 2;
   }
-  const library = 'part 雪', member = 'na "& 雪';
+  const library = 'part-Snow', member = 'name_quoted';
+  assert.throws(() => hsonLiveMap.create({ ["part 雪"]: { parts: { [member]: part('<p hson:part/>') } } }));
+  assert.throws(() => hsonLiveMap.create({ [library]: { parts: { ['na "& 雪']: part('<p hson:part/>') } } }));
   const unusual = hsonLiveMap.create({ [library]: { parts: { [member]: part('<p hson:part "kept"/>') } },
     page: { document: `<hson-part lib=${JSON.stringify(library)} at=${JSON.stringify(member)}/>` } });
   assert.equal(unusual.doc.must('page').render(), '<!doctype html><html><head></head><body><p>kept</p></body></html>');

@@ -1,7 +1,7 @@
 import type { SourceEvent } from "./source-structure.js";
 import { parse_named_document_event } from "../../../src/internal/authored-events.js";
 import * as messages from "./diagnostic-messages.js";
-import { admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
+import { admit_authored_part_literal, admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
 import { HSON_TAGGED_TEMPLATE_REQUIRED } from "../../../src/api/transform/hson-admission.js";
 import { tokenize_hson, tokenize_authored_document_library, scan_hson_template_segments } from "../../../src/api/transform/parsers/tokenize-hson.js";
@@ -42,6 +42,12 @@ function diagnostic(error: unknown, literal: Literal, fallback: HostSourceRange,
       return range ? [{ message: messages.hsonSourceRelated(item.role), range }] : [];
     }),
   };
+}
+
+export function diagnose_authored_part_literal(literal: Literal): readonly DocumentDiagnosticSpec[] {
+  try { admit_authored_part_literal(literal.raw); }
+  catch (error) { return [diagnostic(error, literal, literal.range, "part")]; }
+  return [];
 }
 
 export function diagnose_hson_tag(source: HsonTaggedTemplateSource, literal = hson_tagged_literal(source)): readonly DocumentDiagnosticSpec[] {

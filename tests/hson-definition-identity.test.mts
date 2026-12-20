@@ -33,9 +33,12 @@ try {
     ['<schema "hson:schema" type "document" content <sequence «<tag "a" content "empty">,<tag "b" content "empty">»>>', '<schema "hson:schema" type "document" content <sequence «<tag "b" content "empty">,<tag "a" content "empty">»>>'],
     ['<schema "hson:schema" type "data" root "any">', '<schema "hson:schema" type "document">'],
     ['<schema "hson:schema" type "data" defs <A "string" B "number"> root "any">', '<schema "hson:schema" type "data" defs <B "number" A "string"> root "any">'],
-    ["<schema \"hson:schema\" type \"data\" defs <'10' \"string\" '2' \"number\"> root \"any\">", "<schema \"hson:schema\" type \"data\" defs <'2' \"number\" '10' \"string\"> root \"any\">"],
+    ["<schema \"hson:schema\" type \"data\" defs <'D10' \"string\" 'D2' \"number\"> root \"any\">", "<schema \"hson:schema\" type \"data\" defs <'D2' \"number\" 'D10' \"string\"> root \"any\">"],
   ];
   for (const [left, right] of different) assert.notEqual(digest(left!), digest(right!));
+  for (const name of ["10", "2", "$Local_2", "part 雪", "A B", "na &"]) {
+    assert.throws(() => HsonSchema.fromHson(`<schema "hson:schema" type "data" defs <'${name}' "string"> root "any">`));
+  }
   const ordered = HsonSchema.fromHson(`<schema "hson:schema" type "data" root <object <'10' "string" '2' "number">>>`);
   const semantic = compiled_hson_schema_of(ordered).semantic;
   assert.equal(semantic.kind, "object");

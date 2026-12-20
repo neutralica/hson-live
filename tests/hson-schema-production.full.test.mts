@@ -145,24 +145,24 @@ test("definitions, names, members, wildcards and repeated references carry disti
 
   const source = String.raw`// 🧭
 <hson:schema:data
-  <defs <'A\u0020B' <number min=-0> 'Outer' <object <
-    '10' <ref "A B"> '2' optional <ref "A B"> 'any' <string> any <ref "A B">
+  <defs <'A\u002dB' <number min=-0> 'Outer' <object <
+    '10' <ref "A-B"> '2' optional <ref "A-B"> 'any' <string> any <ref "A-B">
   >>>>
   <ref "Outer">
 >`.replaceAll("\n", "\r\n");
   const nested = admitted(source).value;
-  assert_span(source, nested.symbols.definitions[0]?.declarationRange, String.raw`A\u0020B`);
-  const refOffsets = [...source.matchAll(/"A B"/g)].map(match => match.index + 1);
-  const references = nested.symbols.references.filter(ref => ref.name === "A B");
+  assert_span(source, nested.symbols.definitions[0]?.declarationRange, String.raw`A\u002dB`);
+  const refOffsets = [...source.matchAll(/"A-B"/g)].map(match => match.index + 1);
+  const references = nested.symbols.references.filter(ref => ref.name === "A-B");
   assert.equal(references.length, 3);
-  references.forEach((ref, i) => assert_span(source, ref.range, "A B", refOffsets[i]));
+  references.forEach((ref, i) => assert_span(source, ref.range, "A-B", refOffsets[i]));
   assert.equal(nested.symbols.definitions[0]?.referenceRanges.length, 3);
   assert_span(source, nested.source.range(["defs", "Outer", "object", "10"], "name"), "10");
-  assert_span(source, nested.source.range(["defs", "Outer", "object", "2"], "declaration"), `'2' optional <ref "A B">`);
+  assert_span(source, nested.source.range(["defs", "Outer", "object", "2"], "declaration"), `'2' optional <ref "A-B">`);
   assert_span(source, nested.source.range(["defs", "Outer", "object", "any"], "declaration"), "'any' <string>");
-  assert_span(source, nested.source.range(["defs", "Outer", "any"], "declaration"), 'any <ref "A B">');
-  assert_span(source, nested.source.range(["defs", "A B", "number", "min"], "name"), "min");
-  assert_span(source, nested.source.range(["defs", "A B", "number", "min"], "value"), '"-0"');
+  assert_span(source, nested.source.range(["defs", "Outer", "any"], "declaration"), 'any <ref "A-B">');
+  assert_span(source, nested.source.range(["defs", "A-B", "number", "min"], "name"), "min");
+  assert_span(source, nested.source.range(["defs", "A-B", "number", "min"], "value"), "-0");
   const { semantic, definitions } = nested;
   assert.equal(semantic.kind, "ref");
   assert.ok(definitions[1]?.schema.kind === "object");

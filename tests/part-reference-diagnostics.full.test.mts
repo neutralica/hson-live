@@ -857,33 +857,65 @@ check("independent inner Schemas require literal outer execution and deeper corr
   assert.doesNotThrow(() => hsonLiveMap.create({components:{parts:{list:{document:boundedBody}}},page:{document:boundedInvocation}}));
 });
 check("old executable hash references produce actionable migration diagnostics with source ranges", () => {
+  const mixed = (text: string) => produce_document_diagnostics({
+    languageId: "hson", fileName: file("old.hson"), text, mixedScratchpad: true,
+  });
+  const tag = (body: string) => imports + 'Hson.part`' + body + '`;';
   for (const body of [
     '<p hson:part data:d="%{payload}" "#{d.title}"/>',
     '<p hson:part data:d="%{payload}" title="#{d.title}"/>',
-    '<main hson:part data:d="%{payload}" <hson-part at="child" :payload:data="#{d}"/>/>',
-    '<main hson:part doc:d="%{payload}" <hson-part at="child" :payload:doc="#{d}"/>/>',
-    '<ul hson:part data:d="%{payload}" <li for:item="#{d}" "^{item}"/>/>',
-    '<dl hson:part data:d="%{payload}" <dd per:key:value="#{d}" "^{key}"/>/>',
+    String.raw`<p hson:part title="\u0023{literal}"/>`,
+    '<p title="#{literal} ^{literal}" "#{literal} ^{literal}"/>',
   ]) {
+    assert.deepEqual(mixed(body), [], body);
     for (const producer of ['Hson.document`' + body + '`', JSON.stringify(body)]) {
       const result = inspect(application('<main/>', '{x:{document:' + producer + '}}'));
-      const migration = result.diagnostics.filter(issue => issue.message.includes('Local Part references use ^{'));
-      assert.ok(migration.length > 0, body);
-      assert.ok(migration.every(issue => issue.code === 'HSON_PART_REFERENCE_INVALID'));
-      assert.ok(migration.some(issue => result.text.slice(issue.start, issue.end).includes('#{')), body);
+      assert.ok(result.diagnostics.every(issue => !issue.message.includes('Local Part references use ^{')), body);
     }
   }
-  const bare = '<main hson:part doc:c="%{control}" <hson-part #{c}/>/>';
+
+  const literal = hsonLiveMap.create({
+    ui: {parts: {label: Hson.part`<p hson:part title="#{d.title}" "#{d.title}"/>`}},
+    page: {document: Hson.document`<hson-part at=ui/label/>`},
+  });
+  assert.match(literal.doc.must("page").render(), /<p title="#\{d.title\}">#\{d.title\}<\/p>/);
+
+  const structural = '<hson-part #{c}/>';
   for (const [languageId, fileName, text] of [
-    ['hson', 'old.hson', bare], ['typescript', 'old.ts', imports + 'Hson.document`' + bare + '`;'],
+    ['hson', 'old.hson', structural], ['typescript', 'old.ts', imports + 'Hson.document`' + structural + '`;'],
   ]) {
     const diagnostics = produce_document_diagnostics({ languageId: languageId!, fileName: file(fileName!), text: text! });
     assert.equal(diagnostics.length, 1);
-    assert.equal(diagnostics[0]!.code, 'HSON_PART_REFERENCE_INVALID');
-    assert.equal(text![diagnostics[0]!.range.start], '#');
+    const start = text!.indexOf('#{');
+    assert.deepEqual([diagnostics[0]!.code, diagnostics[0]!.range],
+      ['HSON_PART_REFERENCE_INVALID', {start, end: start + 1}]);
     assert.match(diagnostics[0]!.message, /Local Part references use \^\{/);
   }
-  assert.deepEqual(inspect(application('<p title="#{literal} ^{literal}" "#{literal} ^{literal}"/>')).codes, []);
+  assert.equal(mixed(structural)[0]?.range.start, structural.indexOf('#'));
+
+  const connector = (kind: "data" | "doc") =>
+    `<main hson:part ${kind}:d="%{payload}" <hson-part at="child" :payload:${kind}="#{d}"/>/>`;
+  const iteration = (directive: "for:item" | "per:key:value") =>
+    `<ul hson:part data:d="%{payload}" <li ${directive}="#{d}" "literal"/>/>`;
+  for (const operand of [String.raw`\u0023{d}`, String.raw`\u005e{d}`]) {
+    const [issue] = mixed(iteration("for:item").replace("#{d}", operand));
+    assert.match(issue?.message ?? "", /requires one whole local/);
+  }
+  for (const body of [connector("data"), connector("doc"), iteration("for:item"), iteration("per:key:value")]) {
+    for (const [text, issues] of [
+      [body, mixed(body)],
+      [tag(body), produce_document_diagnostics({languageId: "typescript", fileName: file("old.ts"), text: tag(body)})],
+    ] as const) {
+      const start = text.indexOf("#{d}");
+      assert.equal(issues.length, 1, body);
+      assert.deepEqual([issues[0]!.code, issues[0]!.range],
+        ["HSON_PART_REFERENCE_INVALID", {start, end: start + 4}], body);
+      assert.match(issues[0]!.message, /Local Part references use \^\{/);
+    }
+    const raw = inspect(application('<main/>', '{x:{document:' + JSON.stringify(body) + '}}'));
+    assert.ok(raw.diagnostics.some(issue => issue.code === "HSON_PART_REFERENCE_INVALID"
+      && /Local Part references use/.test(issue.message)), body);
+  }
 });
 check("explicit optional references share requiredness and retain exact source facts", () => {
   const definition = '{x:{document:Hson.document`<main hson:part data:model="%{payload?}" doc:control="%{content?}" title="%{title?}" "^{model.label?}" <hson-part ^{control?}/>/ >`}}'.replace('/ >', '/>');
@@ -1726,7 +1758,7 @@ check('pointer Event diagnostics retain lexical and source-range evidence', () =
   assert.deepEqual(inspect(make(':x:num=^{pointer.clientX} :title:str="Ready"')).codes, []);
   for (const [args, span, issue, family, code] of [
     [':x:num=^{pointer.pressureUnknown} :title:str="Ready"', '^{pointer.pressureUnknown}', /Unsupported pointer Event lookup/, undefined, "HSON_EVENT_REFERENCE_INVALID"],
-    [':x:num=^{pointer.clientX.} :title:str="Ready"', '^{pointer.clientX.}', /one whole Part reference/, undefined, "HSON_EVENT_DECLARATION_INVALID"],
+    [':x:num=^{pointer.clientX.} :title:str="Ready"', '^{pointer.clientX.}', /bare finite number or a whole typed reference/, undefined, "HSON_EVENT_DECLARATION_INVALID"],
     [':x:num=^{pointer.clientX} :title:str=^{pointer.clientY}', '^{pointer.clientY}', /requires a whole :num or :data argument/, undefined, "HSON_EVENT_REFERENCE_INVALID"],
     [':x:num=^{pointer.clientX} :title:str="Ready"', '^{pointer.clientX}', /native pointer binding requires/, 'click', 'HSON_PART_REFERENCE_INVALID'],
   ] as const) {

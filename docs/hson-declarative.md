@@ -563,8 +563,9 @@ Data.
 
 A named Event in a local LiveMap's Document definition can supply captured
 information to maintained Data. The receiving member uses the Query operator
-with the Document and Event names. The Event can omit its Action when at
-least one receiving member qualifies the relationship.
+with the Document and Event names. A named informational Event can omit its
+Action even when no receiving member is authored. Each receiving member must
+qualify its own relationship.
 
 ```js
 import { hsonLiveMap, hsonLiveTree } from "hson-live";

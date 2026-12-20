@@ -301,9 +301,9 @@ function grammar_cases() {
     [advance.replace('num:argument_step=3', 'num:argument_step=3 str:argument_step="three"'), /Duplicate Event local binding "argument_step"/],
     [advance.replace('num:argument_step=3', ':step:doc={<i/>}'), /Invalid Event argument/],
     [advance.replace('num:argument_step=3', 'step=3'), /Invalid Event argument/],
-    [advance.replace('num:argument_step=3', '':step:num="3"'), /literals and typed references bare/],
-    [advance.replace('num:argument_step=3', '':step:num=03'), /bare finite number/],
-    [advance.replace('num:argument_step=3', '':step:num=1e999'), /bare finite number/],
+    [advance.replace('num:argument_step=3', ':step:num="3"'), /literals and typed references bare/],
+    [advance.replace('num:argument_step=3', ':step:num=03'), /bare finite number/],
+    [advance.replace('num:argument_step=3', ':step:num=1e999'), /bare finite number/],
     [advance.replace('num:argument_step=3', ':step:num="%{n}0"'), /literals and typed references bare/],
     [advance.replace('num:argument_step=3', ':step:num'), /Expected a value/],
     [advance.replace("once", "unknownOption"), /Unsupported authored event header/],
@@ -541,12 +541,11 @@ async function submission_event_cases() {
   for (const name of ["", "email", 'a \"quote\" \\ newline\n', 'punctuation:().[]{}<>//? ^{literal}', "\u0000", "\u{1f600}"]) {
     for (const [method, qualifier, result] of [["get", "str", "entry-or-null"], ["getAll", "arr", "entries"], ["has", "bool", "boolean"]]) {
       const expression = `^{formdata:${method}(${JSON.stringify(name)})}`;
-      for (const operand of [expression, JSON.stringify(expression)]) {
-        const parsed = parse_named_document_event(source(operand, qualifier));
-        const native = parsed.args[0]?.operand;
-        assert.equal(native?.kind, "native");
-        if (native?.kind === "native") assert.deepEqual(native.lookup, ["formdata", "formData", method, name, result]);
-      }
+      const native = parse_named_document_event(source(expression, qualifier)).args[0]?.operand;
+      assert.equal(native?.kind, "native");
+      if (native?.kind === "native") assert.deepEqual(native.lookup, ["formdata", "formData", method, name, result]);
+      assert.throws(() => parse_named_document_event(source(JSON.stringify(expression), qualifier)),
+        /Write native Event operations as bare whole operands/);
     }
   }
   for (const [expression, lookup] of [
@@ -578,7 +577,7 @@ async function submission_event_cases() {
   // The Event-only operand must not make arbitrary document attributes admissible.
   assert.throws(() => hsonTransform.fromHson('<input value=^{formdata:get("email")}/>').toNode());
   assert.throws(() => hsonTransform.fromHson('<input value=unquoted/>').toNode());
-  assert.throws(() => parse_named_document_event(source('{null}', "bool")), /Expected a bool/);
+  assert.throws(() => parse_named_document_event(source('{null}', "bool")), /bare Boolean or a whole typed reference/);
   assert.throws(() => parse_named_document_event(source('{<x "y">}', "arr")), /Expected a arr/);
   const captured = (row: unknown) => hsonLiveMap.create({
     parts: { parts: { form: { document: '<form hson:part data:row=%{row} event:go/>',
@@ -1364,7 +1363,7 @@ function native_selector_cases(): void {
     '<hson:event on:touch:start :x:num=^{touch.touches[0].clientX} {local:RUN()}>',
     "<hson:event on:focus:in data:argument_data=^{focus.relatedTarget} {local:RUN(<'data' ^{argument_data}>)}>",
     "<hson:event on:selection:control:change num:argument_value=^{selection.target.selectionStart} {local:RUN(<'value' ^{argument_value}>)}>",
-  ]) assert.throws(() => parse_authored_event(source), /Event (selector|lookup)|Invalid Event argument|Part reference/);
+  ]) assert.throws(() => parse_authored_event(source), /Event (selector|lookup)|Invalid Event argument|Part reference|bare finite number or a whole typed reference/);
   assert.throws(() => read_event_argument_plan("selectionchange", [["value", "data", "selection-control", "target", "selectionStart"]]), /canonical event argument plan/);
   assert.throws(() => read_event_argument_plan("selectionchange", [["selection-document"], ["value", "data", "selection-control", "target", "selectionStart"]]), /canonical event argument plan/);
   assert.throws(() => read_event_argument_plan("focus", [["value", "str", "focus", "target.id"]]), /canonical event argument plan/);

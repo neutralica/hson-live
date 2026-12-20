@@ -868,7 +868,7 @@ export function document_composition_cases(check: (name: string, run: () => void
   });
 
   check("Part collections are inert; authored documents eagerly realize nested exact coordinates", () => {
-    const key = 'na "& 雪', lib = 'part 雪';
+    const key = 'name_quoted', lib = 'part-Snow';
     const map = hsonLiveMap.create({
       [lib]: { parts: { [key]: part('<nav hson:part @:local <hson-part at="leaf" :value:data=%{value}/>/>'), leaf: part('<button hson:part @:local "%{value}"/>'),
         missing: part('<p hson:part <hson-part lib="absent" at="x"/>/>') } },

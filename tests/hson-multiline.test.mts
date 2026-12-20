@@ -1,3 +1,4 @@
+import type { HsonNode } from "../src/core/types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -46,7 +47,8 @@ try {
     }
   }
   for (const eol of ["\n", "\r", "\r\n"]) {
-    assert.throws(() => tokenize_hson(`<p title="a${eol}b"/>`), /control/);
+    const node = Hson.document.toNode(Hson.document.fromHson(`<p title="a${eol}b"/>` as never));
+    assert.equal((node.$_content[0] as HsonNode).$_attrs?.title, "a\nb");
     assert.throws(() => tokenize_hson(`"a\\${eol}b"`), /escape/);
     for (const source of [`"${eol} a >, ]`, `<p "${eol} a >, ]`, `<v "${eol} a >, ]'`]) {
       try { tokenize_hson(source); assert.fail("unterminated accepted"); }

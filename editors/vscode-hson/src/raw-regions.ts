@@ -129,7 +129,14 @@ export function rawRegions(text: string): readonly RawRegion[] {
           while (cursor.offset() < quote.end) cursor.consume(cursor.peek());
           closed = quote.closed;
         }
-        else if (cursor.triviaAhead()) cursor.skipTrivia();
+        else if (cursor.triviaAhead()) {
+          const at = offset();
+          const owner = angles.at(-1);
+          const header = owner === undefined || !text.startsWith("//>", at) ? undefined : headerAt(owner, false);
+          if (owner !== undefined && header?.connector && header.items.some(item => (item.name === "at" || item.name === "lib")
+            && item.value?.form === "invalid" && item.value.end === at + 1 - owner)) cursor.consume("/");
+          else cursor.skipTrivia();
+        }
         else {
           const at = offset();
           if (ch === "<" && ends.length && recovery === undefined) {

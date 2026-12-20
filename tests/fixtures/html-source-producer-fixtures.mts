@@ -33,7 +33,7 @@ export const htmlQuotingFixtures: readonly HtmlQuotingFixture[] = [
     graph: root(elem(attributed('div', { 'data-value': './a:b?c#d@!$%()*+,-_~[]{}|\\', lib: 'not/a/selector', at: 'plain/path' }))), untrusted: false },
   { id: "HTML values do not acquire Hson operand ownership", source: '<hson-part lib=not/a/selector at=too/many/segments :data-param:str=%{name} :data-path:str=^{item.label}></hson-part>',
     quoted: '<hson-part lib="not/a/selector" at="too/many/segments" :data-param:str="%{name}" :data-path:str="^{item.label}"></hson-part>',
-    graph: root(elem(attributed('hson-part', { lib: 'not/a/selector', at: 'too/many/segments', 'data-param': '%{name}', 'data-path': '^{item.label}' }))), untrusted: false },
+    graph: root(elem(attributed('hson-part', { lib: 'not/a/selector', at: 'too/many/segments', ':data-param:str': '%{name}', ':data-path:str': '^{item.label}' }))), untrusted: false },
   { id: "character references decode once", source: '<a href=https://example.test/a?x&#61;1&amp;y&#61;2 data-value=&amp;lt;&#x1F642;&#34;&#39;&#60;&#62; title=caf&eacute;></a>',
     quoted: '<a href="https://example.test/a?x&#61;1&amp;y&#61;2" data-value="&amp;lt;&#x1F642;&#34;&#39;&#60;&#62;" title="caf&eacute;"></a>',
     graph: root(elem(attributed('a', { href: 'https://example.test/a?x=1&y=2', 'data-value': '&lt;🙂"\'<>', title: 'café' }))), untrusted: true },

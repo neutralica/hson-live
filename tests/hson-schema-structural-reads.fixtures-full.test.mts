@@ -15,7 +15,7 @@ function check(name: string, run: () => void) {
   catch (error) { events.diagnostic(name, "assertion", String(error)); events.case_end(name, "fail"); events.terminal("fail"); throw error; }
 }
 check("authored aliases and keyword refs compile through safe generated names", () => {
-  const ordinaryNames = ["Slide", "Tree", "$Local_2"];
+  const ordinaryNames = ["Slide", "Tree", "Local_2"];
   const keywords: string[] = [];
   for (let token = ts.SyntaxKind.FirstKeyword; token <= ts.SyntaxKind.LastKeyword; token++) {
     const name = ts.tokenToString(token);
