@@ -608,6 +608,51 @@ async function main(): Promise<void> {
     assert.equal(host.timers.size, 0); assert.equal(host.projectChanges.size, 0); assert.equal(host.sourceChanges.size, 0);
   });
 
+  await check("workspace publishes receiving diagnostics independently of comments and preserves ownership", async () => {
+    const host = new Host();
+    const publisher = new Publisher();
+    const file = source("/workspace/receiving.ts");
+    const body = '<count ?{local:COUNT(?{draft «text»}) OR}>';
+    const literal = "`" + body + "`";
+    const malformed = 'import { hsonLiveMap } from "hson-live";\n'
+      + "const map = hsonLiveMap.create({\n  stats: {\n    hson: " + literal + "\n  }\n});";
+    let version = 1;
+    const initial = document(file, malformed, version);
+    host.documents = [initial];
+    const controller = start_workspace_diagnostics(host, publisher);
+    try {
+      await settle();
+      const first = publisher.values.get(file.uri);
+      assert.deepEqual(first?.map(issue => [issue.code, issue.range.start]),
+        [["HSON_EXECUTABLE_APPLICATION_INVALID", malformed.indexOf("OR}") + 2]]);
+      const edit = (text: string) => {
+        const current = document(file, text, ++version);
+        host.documents = [current];
+        host.fire(host.changes, current);
+        host.runTimers();
+        return publisher.values.get(file.uri);
+      };
+      assert.deepEqual(edit(malformed + "\n// Hson"), first);
+      assert.deepEqual(edit(malformed), first);
+      assert.deepEqual(edit(malformed.replace("OR}", "OR 0}")), []);
+      // Keep the official import so the candidate filter alone cannot satisfy the negatives.
+      const imported = malformed.slice(0, malformed.indexOf("const map"));
+      assert.deepEqual(edit(imported + "const other = { hson: " + literal + " };"), []);
+      assert.deepEqual(edit(imported + "const text = " + literal + ";"), []);
+      assert.deepEqual(edit(malformed.replace('"hson-live"', '"another-library"')), []);
+      const escaped = malformed.replace("hson-live", String.raw`hson\x2dlive`)
+        .replaceAll("hsonLiveMap", String.raw`hson\u004civeMap`);
+      assert.deepEqual(edit(escaped)?.map(issue => issue.code), ["HSON_EXECUTABLE_APPLICATION_INVALID"]);
+      assert.deepEqual(edit('import { Hson } from "hson-live"; Hson.data`+1`;')?.map(issue => issue.code),
+        ["HSON_NUMBER_LEADING_PLUS"]);
+      assert.deepEqual(edit('import { hson } from "hson-live"; hson.fromHson("+1");')?.map(issue => issue.code),
+        ["HSON_NUMBER_LEADING_PLUS"]);
+      assert.deepEqual(host.unexpected, []);
+    } finally {
+      controller.dispose();
+    }
+  });
+
   await check('changing explicit standalone mode invalidates unchanged disk and open-source diagnostics', async () => {
     const host=new Host(),publisher=new Publisher();
     const file=source('/workspace/page.hson','hson'),text='<main @:title/>';

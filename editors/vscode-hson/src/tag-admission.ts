@@ -1,4 +1,4 @@
-import { parse_authored_event } from "../../../src/internal/authored-events.js";
+import { parse_named_document_event } from "../../../src/internal/authored-events.js";
 import * as messages from "./diagnostic-messages.js";
 import { admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
@@ -82,18 +82,21 @@ export function diagnose_hson_tag(source: HsonTaggedTemplateSource): readonly Do
 }
 
 export function diagnose_recovered_inline_events(source: HsonTaggedTemplateSource): readonly DocumentDiagnosticSpec[] {
-  const literal = hson_tagged_literal(source);
+  return diagnose_inline_event_bodies(hson_tagged_literal(source), `Hson.${source.authoringKind} inline Event`);
+}
+
+export function diagnose_inline_event_bodies(literal: Literal, operation: string): readonly DocumentDiagnosticSpec[] {
   const results: DocumentDiagnosticSpec[] = [];
   for (const {start, end, complete} of inline_part_event_regions(literal.raw)) {
     const raw = literal.raw.slice(start, end);
-    try { parse_authored_event(raw, `Hson.${source.authoringKind} inline Event`); }
+    try { parse_named_document_event(raw, operation); }
     catch (cause) {
       const details = read_transform_error_details(cause);
       const valueEnd = details?.related?.find(item => item.role === "value-end")?.source.index;
       // Only a framed declaration or an independently completed operand can certify an error.
       if (details?.source === undefined || !complete && (valueEnd === undefined || valueEnd >= raw.length)) continue;
       const boundaries = literal.boundaries.slice(start, end + 1);
-      results.push(diagnostic(cause, {...literal, raw, boundaries}, source.bodyRange, "event"));
+      results.push(diagnostic(cause, {...literal, raw, boundaries}, literal.range, "event"));
     }
   }
   return results;

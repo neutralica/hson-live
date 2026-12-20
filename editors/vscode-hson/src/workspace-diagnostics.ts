@@ -58,7 +58,10 @@ export type WorkspaceDiagnosticOptions = Readonly<{
 type EventDiagnostics = EventBodyCache<readonly DocumentDiagnosticSpec[]>;
 
 function tsCandidate(text: string): boolean {
-  return text.includes("Hson") || text.includes("fromHson") || text.includes(HSON_EXPECT_ERROR_MARKER);
+  // Official producers can use aliases and escaped import spellings. Ownership
+  // and source correspondence are established by the downstream readers.
+  return text.includes("Hson") || text.includes("fromHson") || text.includes(HSON_EXPECT_ERROR_MARKER)
+    || text.includes("import") && (text.includes("hson-live") || /\\[ux]/.test(text));
 }
 
 export function start_workspace_diagnostics(

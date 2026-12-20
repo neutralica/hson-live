@@ -105,6 +105,13 @@ async function run(): Promise<void> {
     assert.equal(issue?.code, "HSON_EXECUTABLE_APPLICATION_INVALID");
     assert.equal(issue?.range.start, broken.indexOf("OR}") + 2);
   });
+  check("runtime separates ordinary attributes, connector arguments and Part selectors", () => {
+    assert.doesNotThrow(() => Hson.document`<button :model:data="one" data:model="two" disabled/>`);
+    assert.doesNotThrow(() => Hson.document`<hson-part at=leaf :model:data="<x 1>"/>`);
+    assert.throws(() => Hson.document`<hson-part at=leaf model:data="<x 1>"/>`, { code: "HSON_PART_DIRECTION_INVALID" });
+    assert.doesNotThrow(() => Hson.part`<section hson:part data:model=%{model} "^{model.0} ^{model.\"0\"}"/>`);
+    assert.throws(() => Hson.part`<section hson:part data:model=%{model} "^{model[0]}"/>`, /Invalid Part placeholder/);
+  });
   check("genuine embedded Events use scanner roles and leave host substitutions to TypeScript", () => {
     const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
     const prefix = 'import { Hson as E } from "hson-live/hson";\r\nconst source=E.event`';
@@ -117,20 +124,28 @@ async function run(): Promise<void> {
       [12, 14, "on", "hsonEventSelectorDomain"],
       [14, 15, ":", "hsonEventSeparator"],
       [15, 20, "click", "hsonEventSelectorName"],
-      [23, 24, ":", "hsonEventSeparator"],
-      [24, 28, "note", "hsonEventArgument"],
-      [28, 29, ":", "hsonEventSeparator"],
-      [29, 32, "str", "hsonEventQualifier"],
-      [32, 33, "=", "hsonEventAssignment"],
-      [33, 34, '"', "hsonEventQuote"],
-      [34, 36, "🧪", "hsonEventString"],
-      [36, 37, '"', "hsonEventQuote"],
-      [38, 39, "{", "hsonEventActionDelimiter"],
-      [39, 44, "local", "hsonEventDestinationDomain"],
-      [44, 45, ":", "hsonEventSeparator"],
-      [45, 49, "save", "hsonEventAction"],
-      [49, 50, "}", "hsonEventActionDelimiter"],
-      [50, 51, ">", "hsonEventDeclarationClose"],
+      [23, 26, "str", "hsonEventQualifier"],
+      [26, 27, ":", "hsonEventSeparator"],
+      [27, 40, "argument_note", "hsonEventArgument"],
+      [40, 41, "=", "hsonEventAssignment"],
+      [41, 42, '"', "hsonEventQuote"],
+      [42, 44, "🧪", "hsonEventString"],
+      [44, 45, '"', "hsonEventQuote"],
+      [46, 47, "{", "hsonEventActionDelimiter"],
+      [47, 52, "local", "hsonEventDestinationDomain"],
+      [52, 53, ":", "hsonEventSeparator"],
+      [53, 57, "save", "hsonEventAction"],
+      [57, 58, "(", "hsonEventDataPunctuation"],
+      [58, 59, "<", "hsonEventDataPunctuation"],
+      [59, 65, "'note'", "hsonEventDataMember"],
+      [66, 67, "^", "hsonLocalReferenceSigil"],
+      [67, 68, "{", "hsonInterpolationDelimiter"],
+      [68, 81, "argument_note", "hsonReference"],
+      [81, 82, "}", "hsonInterpolationDelimiter"],
+      [82, 83, ">", "hsonEventDataPunctuation"],
+      [83, 84, ")", "hsonEventDataPunctuation"],
+      [84, 85, "}", "hsonEventActionDelimiter"],
+      [85, 86, ">", "hsonEventDeclarationClose"],
     ];
     for (const suffix of ['`;', '', ' ${opaque({ answer: 1 })', ' ${opaque({ answer: 1 })}`;']) {
       const text = prefix + body + suffix;

@@ -5,7 +5,7 @@ import { is_hson_bare_name_char } from "../../../src/core/hson-name.js";
 import { maintained_path_start, maintained_reference_address, scan_maintained_reference, scan_maintained_reference_head } from "../../../src/internal/maintained-reference.js";
 import { inline_part_event_regions, tokenize_maintained_choice, type AuthoredFallbackReference } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { observe_authored_query, parse_authored_query } from "../../../src/internal/authored-queries.js";
-import { parse_authored_event } from "../../../src/internal/authored-events.js";
+import { parse_named_document_event } from "../../../src/internal/authored-events.js";
 import { QUERY_DECLARATION, recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_reference_checkpoint, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
 import { parse_hson } from "../../../src/api/transform/parsers/parse-hson.js";
@@ -114,7 +114,7 @@ function discoverStructuralRegions(
       if (formatting) {
         if (!region.closed || region.kind === "common") continue;
         if (region.kind === "event") {
-          try { parse_authored_event(text.slice(region.start, region.end)); }
+          try { parse_named_document_event(text.slice(region.start, region.end)); }
           catch { continue; }
         }
       } else if (previous < region.start) push(previous, region.start);

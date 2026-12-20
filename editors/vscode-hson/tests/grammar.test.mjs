@@ -5,11 +5,11 @@ import { createRequire } from "node:module";
 import textmate from "vscode-textmate";
 import oniguruma from "vscode-oniguruma";
 
-async function grammarHarness() {
-  const { Registry, INITIAL, parseRawGrammar } = textmate;
-  const { loadWASM, OnigScanner, OnigString } = oniguruma;
+const { Registry, INITIAL, parseRawGrammar } = textmate;
+const { loadWASM, OnigScanner, OnigString } = oniguruma;
+const require = createRequire(import.meta.url);
 
-  const require = createRequire(import.meta.url);
+async function grammarHarness() {
   const wasmPath = require.resolve("vscode-oniguruma/release/onig.wasm");
   await loadWASM((await readFile(wasmPath)).buffer);
 
@@ -45,7 +45,7 @@ async function grammarHarness() {
     ],
   };
 
-  const registry = new Registry({
+  const createRegistry = () => new Registry({
     onigLib: Promise.resolve({
       createOnigScanner: (patterns) => new OnigScanner(patterns),
       createOnigString: (value) => new OnigString(value),
@@ -63,6 +63,8 @@ async function grammarHarness() {
       ? ["markdown.hson.codeblock"]
       : [],
   });
+
+  const registry = createRegistry();
 
   async function tokenize(scopeName, source) {
     const grammar = await registry.loadGrammar(scopeName);
@@ -98,10 +100,10 @@ async function grammarHarness() {
     return tokens.some((token) => token.scopes.includes(scope));
   }
 
-  return { tokenize, has, hasScope };
+  return { tokenize, has, hasScope, createRegistry };
 }
 
-const { tokenize, has, hasScope } = await grammarHarness();
+const { tokenize, has, hasScope, createRegistry } = await grammarHarness();
 
 await test("GFX02 element header highlighting", async () => {
   const graphics = await tokenize("source.hson", '<div hson:part #meter .panel .interactive\n  --intensity=^{intensity} --distance="?{track «distance» OR 0}"/>');
@@ -206,10 +208,12 @@ await test("Editor grammar", async () => {
   }
 
   const header = await tokenize('source.hson', '<button :model:data="one" data:model="two" part:optional="true" disabled/>\n<next part:optional/>');
-  for (const [name, scope] of [['button', 'entity.name.type.hson'], ['model:data', 'entity.other.attribute-name.sending.hson'],
+  for (const [name, scope] of [['button', 'entity.name.type.hson'], ['model', 'meta.attribute.local-name.hson'],
     ['data:model', 'entity.other.attribute-name.receiving.hson'], ['part:optional', 'keyword.other.directive.hson'],
     ['disabled', 'constant.language.flag.hson']]) assert.ok(has(header, name, scope), name);
-  assert.equal(header.filter(token => token.text === ':' && token.scopes.at(-1) === 'punctuation.separator.attribute.hson').length, 4);
+  assert.ok(!hasScope(header, 'entity.other.attribute-name.sending.hson'));
+  assert.deepEqual([0, 1].map(line => header.filter(token => token.line === line && token.text === ':'
+    && token.scopes.at(-1) === 'punctuation.separator.attribute.hson').length), [4, 1]);
   for (const value of ['one', 'two', 'true']) assert.deepEqual(header.find(token => token.text === value)?.scopes, ['source.hson', 'meta.attribute.value.hson', 'string.quoted.double.hson']);
   assert.deepEqual((await tokenize('source.hson', '<button class=card disabled/>')).filter(token => ['class', 'card', 'disabled'].includes(token.text)).map(({ text, scopes }) => ({ text, scopes })), [
     { text: 'class', scopes: ['source.hson', 'entity.other.attribute-name.hson'] },
@@ -481,13 +485,7 @@ await test("Editor grammar", async () => {
   // Native bracket scanning consumes binary language/token metadata, not semantic
   // scopes. Check both actual Hson contexts with VS Code's balanced-token defaults.
   for (const scopeName of ["source.hson", "text.html.markdown"]) {
-    const nativeRegistry = new Registry({
-      onigLib: Promise.resolve({ createOnigScanner: patterns => new OnigScanner(patterns), createOnigString: value => new OnigString(value) }),
-      loadGrammar: async scope => scope === "text.html.markdown"
-        ? parseRawGrammar(JSON.stringify(markdownHostGrammar), "markdown-host.json")
-        : grammarPaths.has(scope) ? parseRawGrammar(await readFile(grammarPaths.get(scope), "utf8"), "grammar.json") : null,
-      getInjections: scope => scope === "text.html.markdown" ? ["markdown.hson.codeblock"] : [],
-    });
+    const nativeRegistry = createRegistry();
     const grammar = await nativeRegistry.loadGrammarWithConfiguration(scopeName, scopeName === "source.hson" ? 1 : 2, {
       embeddedLanguages: { "meta.embedded.block.hson": 1 },
       balancedBracketSelectors: ["*"],
@@ -560,15 +558,17 @@ await test("Editor grammar", async () => {
           return result.tokens.map(token => ({ line: index, text: line.slice(token.startIndex, token.endIndex), scopes: token.scopes }));
         });
       };
-      const body = 'Hson.event`<hson:event on:click ${({ value: `js${x}` }).value} {local:move}>`';
+      const body = 'Hson.event`<hson:event on:click ${({ value: `js${x}` }).value} {local:move()}>`';
       const split = body.replace('event`', 'event   \n\n  `');
       for (const tag of [body, split]) {
         const tokens = tokenize('const event = ' + tag + '; const after = 1;');
         assert.ok(has(tokens, 'hson:event', 'keyword.declaration.part.hson'), scope);
         assert.ok(has(tokens, 'click', 'entity.name.type.hson'), scope);
         assert.ok(has(tokens, 'move', 'meta.part.selector.member.hson'), scope);
-        const obsolete = tokenize('const oldEvent = ' + tag.replace('{local:move}', 'local:move') + ';');
-        assert.ok(!has(obsolete, 'move', 'meta.part.selector.member.hson'), scope);
+        for (const retired of ['{local:move}', 'local:move']) {
+          const obsolete = tokenize('const oldEvent = ' + tag.replace('{local:move()}', retired) + ';');
+          assert.ok(!has(obsolete, 'move', 'meta.part.selector.member.hson'), scope);
+        }
         assert.ok(tokens.some(token => token.text === 'value' && token.scopes.some(name => name.startsWith('meta.template.expression.'))), scope);
         assert.ok(!tokens.find(token => token.text === 'after').scopes.includes('meta.tagged-template.event.hson'), scope);
       }
@@ -688,7 +688,12 @@ await test("Editor grammar", async () => {
     assert.ok(!has(tokens, form, 'entity.other.attribute-name.sending.hson'), form);
   }
   for (const form of ['one:data', 'only:data', 'onload:doc', 'data:data', 'data:doc', 'doc:data', 'title:str', 'count:num']) {
-    assert.ok(has(await tokenize('source.hson', `<hson-part at=leaf ${form}=^{local}/>`), form, 'entity.other.attribute-name.sending.hson'), form);
+    const current = await tokenize('source.hson', `<hson-part at=leaf :${form}=^{local}/>`);
+    assert.ok(has(current, ':' + form, 'entity.other.attribute-name.sending.hson'), form);
+    assert.equal(current.filter(token => token.text === ':' && token.scopes.includes('entity.other.attribute-name.sending.hson')
+      && token.scopes.at(-1) === 'punctuation.separator.attribute.hson').length, 2, form);
+    const retired = await tokenize('source.hson', `<hson-part at=leaf ${form}=^{local}/>`);
+    assert.ok(!hasScope(retired, 'entity.other.attribute-name.sending.hson'), form);
   }
 
   const referenceExample = `<div class="column" hson:part part:optional
@@ -752,8 +757,9 @@ await test("Editor grammar", async () => {
       assert.ok(has(tokens, '{', 'punctuation.definition.template-expression.begin.hson'), value);
       if (value.includes('each.')) {
         assert.ok(has(tokens, 'kind', 'meta.reference.member.hson'));
-        assert.ok(has(tokens, '[', 'punctuation.section.selector.begin.hson'));
-        assert.ok(has(tokens, ']', 'punctuation.section.selector.end.hson'));
+        assert.ok(has(tokens, '0', 'constant.numeric.index.hson'));
+        assert.equal(tokens.filter(token => token.text === '.' && token.scopes.at(-1) === 'punctuation.accessor.hson').length, 2);
+        assert.ok(!hasScope(tokens, 'punctuation.section.selector.begin.hson'));
       }
       if (value.includes('%{')) assert.ok(has(tokens, 'member', 'variable.parameter.incoming.hson'));
     }

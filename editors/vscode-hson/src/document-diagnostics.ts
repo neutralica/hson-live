@@ -2,7 +2,7 @@ import { executableDataSources } from "./executable-data-source.js";
 import type ts from "typescript";
 import { cachedRawRegions, type RegionalKind } from "./raw-regions.js";
 import { parse_authored_query } from "../../../src/internal/authored-queries.js";
-import { parse_authored_event } from "../../../src/internal/authored-events.js";
+import { parse_named_document_event } from "../../../src/internal/authored-events.js";
 import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import * as messages from "./diagnostic-messages.js";
@@ -24,7 +24,8 @@ import {
   type HostSourceRange,
 } from "../../../src/internal/embedded-hson/embedded-hson-source.js";
 import type { EventBodyCache, ReuseEventBody } from "./event-body-cache.js";
-import { diagnose_hson_tag, diagnose_hson_prefix, diagnose_recovered_inline_events } from "./tag-admission.js";
+import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
+import { diagnose_inline_event_bodies, diagnose_hson_tag, diagnose_hson_prefix, diagnose_recovered_inline_events } from "./tag-admission.js";
 import { static_interpolation_diagnostics } from "./static-interpolation-diagnostics.js";
 import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
 import { apply_hson_diagnostic_expectations, HSON_EXPECT_ERROR_MARKER, type ExpectationRegion } from "./diagnostic-expectations.js";
@@ -273,7 +274,13 @@ function staticTransformDiagnostic(
 }
 
 function validateRegion(text: string, kind: RegionalKind): readonly DocumentDiagnosticSpec[] {
-  if (kind === "document" || kind === "part") return validateStandalone(text, "document").map(issue => scratchpadIssue(text, issue));
+  if (kind === "document" || kind === "part") {
+    const issues = validateStandalone(text, "document").map(issue => scratchpadIssue(text, issue));
+    if (issues.length === 0 || !text.includes("event:")) return issues;
+    const recovered = diagnose_inline_event_bodies(raw_hson_template_literal(text, fallbackRange(text)), "Scratchpad inline Event");
+    return [...issues, ...recovered.filter(issue => !issues.some(known =>
+      known.code === issue.code && known.range.start === issue.range.start))];
+  }
   if (kind === "data") return validateStandalone(text, "data").map(issue => scratchpadIssue(text, issue));
   if (kind === "schema") {
     const checked = compile_hson_schema_declaration(text);
@@ -286,7 +293,7 @@ function validateRegion(text: string, kind: RegionalKind): readonly DocumentDiag
   if (kind === "event" || kind === "query") {
     try {
       if (kind === "query") parse_authored_query(text);
-      else parse_authored_event(text, "Hson.event");
+      else parse_named_document_event(text, "Hson.event");
       return [];
     } catch (error) {
       const diagnostic = transform_error_to_standalone_diagnostic(error, text);
