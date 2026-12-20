@@ -226,6 +226,7 @@ export function editingLayout(text: string, region: StructuralRegion): EditingLa
     localReferences: Object.freeze(parent.localReferences.filter(within)),
     events: Object.freeze(parent.events.filter(event => within(event.range))),
     eventDataOperands: parent.eventDataOperands,
+    eventDataInsertionRanges: parent.eventDataInsertionRanges,
     pairs: Object.freeze([]), // The parent is the sole physical owner.
     tokens: Object.freeze(parent.tokens.filter(within)),
     trivia: Object.freeze(parent.trivia.filter(within)),
@@ -1349,7 +1350,8 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   if (typed === "{") {
     const queryPredicate = region.authoringKind === "query" && /\bwhere[ \t\r\n]*=[ \t\r\n]*$/
       .test(text.slice(region.bodyRange.start, offset));
-    if ((!queryPredicate && layout.eventDataOperands.get(offset) !== "data") || offset < region.bodyRange.end
+    const dataOperand = layout.eventDataInsertionRanges.some(range => range.start <= offset && offset <= range.end);
+    if ((!queryPredicate && !dataOperand) || offset < region.bodyRange.end
       && !/[ \t\r\n}>]/.test(text[offset])) return undefined;
     return openingInput(offset, "{", text[offset] === "}" ? "" : "}");
   }

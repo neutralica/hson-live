@@ -5,8 +5,8 @@ import { hson_identifier_end } from "../../../src/core/hson-name.js";
 import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import { is_hson_bare_name_char, is_hson_identifier } from "../../../src/core/hson-name.js";
 import { maintained_path_start, maintained_reference_address, scan_maintained_reference } from "../../../src/internal/maintained-reference.js";
-import { tokenize_authored_document_library, tokenize_maintained_choice, type AuthoredFallbackReference } from "../../../src/api/transform/parsers/tokenize-hson.js";
-import { is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, part_argument_name, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
+import { tokenize_authored_document_library, tokenize_maintained_choice } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { PART_DECLARATION, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, part_argument_name, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
 import type { HsonEditorMode } from "../../../src/api/transform/parsers/tokenize-hson.js";
 
 export type StructuralRange = Readonly<{start: number; end: number}>;
@@ -51,6 +51,7 @@ export type EditingLayout = Readonly<{ frames: readonly Readonly<EditingFrame>[]
   references: readonly EditingReference[]; maintainedSigils: ReadonlySet<number>;
   localReferences: readonly LocalReference[]; events: readonly SourceEvent[]; pairs: readonly SourcePair[];
   eventDataOperands: ReadonlyMap<number, string>;
+  eventDataInsertionRanges: readonly StructuralRange[];
   tokens: readonly LexicalToken[];
   trivia: readonly Readonly<StructuralRange & {kind: "whitespace" | "comment"}>[];
   checkpoints: readonly Readonly<{offset: number; expected: "operand" | "argument" | "closer"; owner: number}>[];
@@ -94,28 +95,25 @@ function editingReference(text: string, start: number, limit: number): EditingRe
     ...(opener !== "«" || pathClose === undefined ? {} : { pathCloseEnd: pathClose + 1 }) };
 }
 
-/** Use the source reader for complete alternatives, including quoted literal Data. */
+/** Project each branch as it is recognized, even if a later operand fails. */
 function editingReferences(text: string, start: number, limit: number): readonly EditingReference[] {
   const direct = editingReference(text, start, limit);
   if (direct.closingStart !== undefined) return [direct];
-  const operators = new Map<number, number>();
-  const choice = (() => {
-    try {
-      return tokenize_maintained_choice(text.slice(start, limit), 0, (branch, at) => operators.set(branch, start + at));
-    } catch { return undefined; }
-  })();
-  if (choice === undefined) {
-    const operator = operators.get(0);
-    return operator === undefined ? [direct] : [{...direct, end: operator + 2, alternativeStart: operator}];
-  }
-  const references: EditingReference[] = [];
-  for (let branch: AuthoredFallbackReference | undefined = choice; branch !== undefined;) {
-    const token = editingReference(text, start + branch.start, limit);
-    references.push({...token, end: start + branch.end, closingStart: start + branch.end - 1,
-      alternativeStart: operators.get(branch.start)});
-    branch = branch.alternative === undefined || "tokens" in branch.alternative ? undefined : branch.alternative;
-  }
-  return references;
+  const branches = new Map<number, EditingReference>();
+  try {
+    tokenize_maintained_choice(text.slice(start, limit), 0, (role, branch, offset) => {
+      const at = start + offset;
+      if (role === "open") {
+        branches.set(branch, branch === 0 ? direct : editingReference(text, at, limit));
+        return;
+      }
+      const reference = branches.get(branch)!;
+      branches.set(branch, role === "operator"
+        ? {...reference, end: Math.max(reference.end, at + 2), alternativeStart: at}
+        : {...reference, end: at + 1, closingStart: at});
+    });
+  } catch { /* Branches observed before failure still belong to this operand. */ }
+  return [...branches.values()];
 }
 
 export { hson_next_non_trivia as afterEditingTrivia };
@@ -202,7 +200,7 @@ function quotedEditingReferences(text: string, from: number, to: number, referen
         ...(reference.closingStart === undefined ? {} : { closingStart: boundaries[reference.closingStart]! }),
         ...(reference.alternativeStart === undefined ? {} : { alternativeStart: boundaries[reference.alternativeStart]! }) });
     }
-    at = decodedReferences[0]!.end - 1;
+    at = Math.max(...decodedReferences.map(reference => reference.end)) - 1;
   }
 }
 
@@ -229,6 +227,8 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   const unmatched: SourcePair[] = [];
   const eventFrames: Array<{frame: EditingFrame; attachment?: EditingFrame; observation: ReturnType<typeof observe_authored_event>}> = [];
   const eventDataOperands = new Map<number, string>();
+  const eventDataInsertionRanges: StructuralRange[] = [];
+  let attachmentEnd: number | undefined;
   const partRoots = new Set<number>();
   let structuralDepth = 0;
   const document = region.authoredDocument || region.mixedOrdinary;
@@ -322,7 +322,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
               offset: reference.alternativeStart + 2, expected: "operand", owner: reference.start,
             });
           }
-          offset = qualified[0]!.end;
+          offset = Math.max(...qualified.map(reference => reference.end));
           token(qualified[0]!.start, offset, "reference");
           protectedRanges.push({ start: qualified[0]!.start, end: offset });
           continue;
@@ -373,12 +373,19 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       offset = Math.max(offset + 2, keyEnd);
       continue;
     }
-    if ((region.authoredDocument || region.mixedOrdinary) && stack.length === 1 && parent?.tag !== undefined
-      && char === "h" && text.startsWith("hson:part", offset) && /[ \t\r\n]/.test(text[offset - 1] ?? "")
-      && !is_hson_bare_name_char(text[offset + 9] ?? "") && precedingAttribute(text, parent.start + 1, offset, comments) === undefined
-      && text[hson_next_non_trivia(text, offset + 9, limit)] !== "=") {
-      parent.partDefinition = true;
-      partRoots.add(parent.start);
+    if (document && stack.length === 1 && parent?.tag !== undefined && !parent.content
+      && char === "h" && text.startsWith(PART_DECLARATION, offset)) {
+      const previous = tokens.at(-1);
+      const after = offset + PART_DECLARATION.length;
+      // Quoted names and completed header values supply their own token boundary.
+      const headerBoundary = previous?.kind === "quoted" && previous.end === offset
+        || attachmentEnd === offset || /[ \t\r\n]/.test(text[offset - 1] ?? "");
+      if (headerBoundary && !is_hson_bare_name_char(text[after] ?? "")
+        && precedingAttribute(text, parent.start + 1, offset, comments) === undefined
+        && text[hson_next_non_trivia(text, after, limit)] !== "=") {
+        parent.partDefinition = true;
+        partRoots.add(parent.start);
+      }
     }
     const eventData = char === "{" && eventContext === parent && eventDataOperands.has(offset);
     if (char === "<" || char === "[" || char === "«" || char === "(" && inApplication
@@ -399,7 +406,12 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
           // Observe the actual Event before matching braces. The reader stops at
           // its own close, a local failure, or the next protected host interval.
           const observation = observe_authored_event(source, undefined, undefined, true);
-          for (const site of observation.dataOperandSites) eventDataOperands.set(offset + site.offset, site.qualifier);
+          for (const site of observation.dataOperandSites) {
+            eventDataOperands.set(offset + site.offset, site.qualifier);
+            if (site.qualifier === "data") {
+              eventDataInsertionRanges.push(Object.freeze({start: offset + site.gapStart, end: offset + site.offset}));
+            }
+          }
           eventFrames.push({frame, attachment: parent?.role === "attachment" ? parent : undefined, observation});
           frame.owner = frame.start;
         }
@@ -422,6 +434,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       if (owner >= 0 && !crossedArray) {
         const ended = stack.splice(owner);
         ended[0]!.closer = closer;
+        if (ended[0]!.role === "attachment") attachmentEnd = offset + closer.length;
         for (const frame of ended) {
           frame.end = offset;
           if (frame.opener === "<" || frame.opener === "[" || frame.opener === "«") structuralDepth--;
@@ -488,7 +501,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       segments: Object.freeze(reference.segments.map(segment => Object.freeze(segment)))}))),
     events: Object.freeze(events), pairs: Object.freeze(pairs.map(pair => Object.freeze({...pair,
       open: pair.open && Object.freeze(pair.open), close: pair.close && Object.freeze(pair.close)}))),
-    eventDataOperands,
+    eventDataOperands, eventDataInsertionRanges: Object.freeze(eventDataInsertionRanges),
     tokens: Object.freeze(tokens.map(span => Object.freeze(span))),
     trivia: Object.freeze(trivia.map(span => Object.freeze(span))),
     checkpoints: Object.freeze(checkpoints.map(checkpoint => Object.freeze(checkpoint))) });

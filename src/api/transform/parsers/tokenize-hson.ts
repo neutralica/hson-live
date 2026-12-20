@@ -381,9 +381,11 @@ export function tokenize_executable_application(source: string, part = false) {
   return part ? scanner.readPartExecutable(0, true) : scanner.scanExecutableApplication();
 }
 
-/** Read one maintained selection in a caller-owned authoring context. */
-export function tokenize_maintained_choice(source: string, start: number, observeAlternative?: (start: number, operator: number) => void) {
-  return new HsonScanner(source, 0).readMaintainedChoice(start, observeAlternative);
+type MaintainedChoiceObserver = (role: "open" | "operator" | "close", branch: number, offset: number) => void;
+
+/** Read one maintained selection. The optional observer retains source facts on failure. */
+export function tokenize_maintained_choice(source: string, start: number, observe?: MaintainedChoiceObserver) {
+  return new HsonScanner(source, 0).readMaintainedChoice(start, observe);
 }
 
 type EventArgumentToken = Readonly<{
@@ -739,7 +741,7 @@ class HsonScanner {
       separated = this.skipTrivia();
       const valueStart = this.position();
       const bracedData = qualifier === "data" || qualifier === "obj" || qualifier === "arr" || qualifier === "bool";
-      if (namedArgument && bracedData && !alias) observer?.dataOperandSite(qualifier, valueStart.index);
+      if (namedArgument && bracedData && !alias) observer?.dataOperandSite(qualifier, operandGap, valueStart.index);
       if (observer !== undefined && (this.eventHeaderEnd(this.index)
         || separated && this.eventHeaderAhead(this.index) !== undefined)) {
         // Keep the entire editable trivia interval after a missing operand.
@@ -1489,7 +1491,7 @@ class HsonScanner {
   }
 
   private scanExecutableFallback(separated: boolean, references = true, depth = 0,
-    observeAlternative?: (start: number, operator: number) => void): AuthoredDataFallback {
+    observe?: MaintainedChoiceObserver): AuthoredDataFallback {
     const invalid = (message: string): never =>
       this.fail(message, this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
     if (depth >= 16) invalid("Too many nested OR alternatives.");
@@ -1499,7 +1501,7 @@ class HsonScanner {
     if (!this.skipTrivia()) invalid("Expected whitespace and a Data fallback after OR.");
     let fallback: AuthoredDataFallback;
     if (references && this.startsWith("?{")) {
-      fallback = this.scanMaintainedChoice(depth + 1, observeAlternative);
+      fallback = this.scanMaintainedChoice(depth + 1, observe);
     } else {
       const value = this.scanExecutableValue(false, "}");
       if (value.kind !== "value") return invalid("Expected a literal Data fallback.");
@@ -1509,15 +1511,16 @@ class HsonScanner {
     return fallback;
   }
 
-  readMaintainedChoice(start: number, observeAlternative?: (start: number, operator: number) => void): AuthoredFallbackReference {
+  readMaintainedChoice(start: number, observe?: MaintainedChoiceObserver): AuthoredFallbackReference {
     const position = this.positionAt(start);
     this.index = start;
     this.line = position.line;
     this.col = position.col;
-    return this.scanMaintainedChoice(0, observeAlternative);
+    return this.scanMaintainedChoice(0, observe);
   }
 
-  private scanMaintainedChoice(depth = 0, observeAlternative?: (start: number, operator: number) => void): AuthoredFallbackReference {
+  private scanMaintainedChoice(depth = 0, observe?: MaintainedChoiceObserver): AuthoredFallbackReference {
+    observe?.("open", this.index, this.index);
     const head = scan_maintained_reference_head(this.source, this.index);
     if (head === undefined) return this.fail("Expected a maintained source.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
     while (this.index < head.end) this.consume();
@@ -1525,16 +1528,17 @@ class HsonScanner {
     if (this.peek() !== "}" && (!separated || !this.startsWith("OR"))) {
       this.fail("Expected } or an OR fallback in a maintained reference.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
     }
-    if (observeAlternative !== undefined && this.peek() !== "}") {
+    if (observe !== undefined && this.peek() !== "}") {
       const after = this.index + 2;
       // A missing fallback still leaves an operator, unlike a longer bare word.
       if (after === this.source.length || this.source[after] === "}"
         || isHsonTrivia(this.source[after]!) || this.source.startsWith("//", after)) {
-        observeAlternative(head.start, this.index);
+        observe("operator", head.start, this.index);
       }
     }
-    const alternative = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, true, depth, observeAlternative);
+    const alternative = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, true, depth, observe);
     this.consumeExpected("}");
+    observe?.("close", head.start, this.index - 1);
     return {...head, end: this.index, ...(alternative === undefined ? {} : {alternative})};
   }
 

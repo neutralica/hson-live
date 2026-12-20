@@ -59,7 +59,7 @@ export type EventAuthoringObservation = Readonly<{
   family?: NativeEventFamily;
   primaryActionDomain?: "host" | "local";
   dataRanges: readonly EventRange[];
-  dataOperandSites: readonly Readonly<{offset: number; qualifier: EventArgumentQualifier}>[];
+  dataOperandSites: readonly Readonly<{gapStart: number; offset: number; qualifier: EventArgumentQualifier}>[];
 }>;
 
 export function event_destination_domain(raw: string): "host" | "local" | undefined {
@@ -70,7 +70,7 @@ export function event_destination_domain(raw: string): "host" | "local" | undefi
 export class EventAuthoringObserver {
   private readonly spans: EventSourceSpan[] = [];
   private readonly headers: Header[] = [];
-  private readonly dataSites: Array<{offset: number; qualifier: EventArgumentQualifier}> = [];
+  private readonly dataSites: Array<{gapStart: number; offset: number; qualifier: EventArgumentQualifier}> = [];
   private readonly operands: Operand[] = [];
   private readonly predicateSlots: Array<Extract<EventCompletionSlot, { kind: "predicate" }>> = [];
   private readonly comments: EventRange[] = [];
@@ -191,8 +191,8 @@ export class EventAuthoringObserver {
     if (start < end) this.headerGaps.push({ start, end, outcome });
   }
 
-  public dataOperandSite(qualifier: EventArgumentQualifier, offset: number): void {
-    this.dataSites.push({offset, qualifier});
+  public dataOperandSite(qualifier: EventArgumentQualifier, gapStart: number, offset: number): void {
+    this.dataSites.push({gapStart, offset, qualifier});
   }
 
   public missingClose(at: number): void {

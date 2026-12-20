@@ -339,11 +339,19 @@ function scratchpadIssue(text: string, issue: DocumentDiagnosticSpec): DocumentD
 function validateScratchpad(revision: SourceRevision): readonly DocumentDiagnosticSpec[] {
   const {text} = revision.input;
   return revision.regions.flatMap(region => {
-    const ordinary = validateRegion(text.slice(region.start, region.end), region.kind)
-      .map(issue => move_diagnostic(issue, region.start));
-    if (ordinary.length === 0 || region.kind !== "part" && region.kind !== "document") return ordinary;
-    const recovered = diagnose_inline_event_bodies(revision.structure(source_region(region, region.kind)).events, "Scratchpad inline Event");
-    return [...ordinary, ...independentEventIssues(ordinary, recovered)];
+    const body = text.slice(region.start, region.end);
+    const ordinary = validateRegion(body, region.kind).map(issue => move_diagnostic(issue, region.start));
+    if (ordinary.length === 0 || region.kind !== "part" && region.kind !== "document" && region.kind !== "common") return ordinary;
+    const structure = revision.structure(source_region(region, region.kind));
+    // A broken earlier header operand can stop strict family qualification
+    // before it reaches the Part flag. Use the recovered root for this diagnostic pass.
+    const knownPart = region.kind === "common" && structure.frames[0]?.partDefinition === true;
+    if (region.kind === "common" && !knownPart) return ordinary;
+    const documentIssues = knownPart
+      ? validateRegion(body, "part").map(issue => move_diagnostic(issue, region.start))
+      : ordinary;
+    const recovered = diagnose_inline_event_bodies(structure.events, "Scratchpad inline Event");
+    return [...documentIssues, ...independentEventIssues(documentIssues, recovered)];
   });
 }
 
