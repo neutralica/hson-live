@@ -358,7 +358,7 @@ function region_highlights(grammar: IGrammar, revision: SourceRevision, range: H
   let tokens = hson_literal_highlights(grammar, governed ? lexical_body(body, layout, origin) : body,
     kind !== "query" && !governed);
   if (kind === "query") tokens = overlay_binding_highlights(tokens, query_highlights(body, prefixLength));
-  if (governed && body.includes(":")) tokens = documentOwnership(tokens, revision.documentHeaderNames(region, layout));
+  if (governed && body.includes(":")) tokens = documentOwnership(tokens, layout.headers);
   if (governed || kind === "query") tokens = overlay_binding_highlights(tokens, grammatical_highlights(body, layout, origin));
   if (governed) {
     const nested = layout.events.flatMap(event => {

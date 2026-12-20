@@ -10,7 +10,7 @@ import type { HsonTemplateSlot } from "../../../src/api/transform/parsers/tokeni
 import { executableDataSources, executablePartApplications } from "./executable-data-source.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 import { rawRegions } from "./raw-regions.js";
-import { observe_document_header_names, scan_source_structure, type SourceRegionInput, type StructuralRange } from "./source-structure.js";
+import { scan_source_structure, type SourceRegionInput, type StructuralRange } from "./source-structure.js";
 import type { StandaloneAuthoringMode } from "./authoring-mode.js";
 
 export type SourceMode = StandaloneAuthoringMode | "mixed";
@@ -93,7 +93,6 @@ export class SourceRevision {
   private fences?: ReturnType<typeof markdown_hson_fence_regions>;
   private readonly structures = new Map<string, ReturnType<typeof scan_source_structure>>();
   private readonly templates = new WeakMap<TemplateSite, ReturnType<typeof templateCorrespondence>>();
-  private readonly headerNames = new WeakMap<ReturnType<typeof scan_source_structure>, ReturnType<typeof observe_document_header_names>>();
   private readonly applications = new Map<string, ReturnType<typeof executablePartApplications>>();
   private readonly literals = new Map<string, ReturnType<typeof raw_hson_template_literal>>();
 
@@ -160,15 +159,6 @@ export class SourceRevision {
       start = hole.end;
     }
     return pieces.join("") + text.slice(start, range.end);
-  }
-
-  documentHeaderNames(region: SourceRegionInput, structure: ReturnType<typeof scan_source_structure>) {
-    let names = this.headerNames.get(structure);
-    if (names === undefined) {
-      names = observe_document_header_names(this.lexicalBody(region.bodyRange, region.protectedRanges), region.bodyRange.start, structure);
-      this.headerNames.set(structure, names);
-    }
-    return names;
   }
 
   structure(region: SourceRegionInput) {

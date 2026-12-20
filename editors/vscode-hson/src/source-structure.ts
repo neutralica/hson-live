@@ -1,12 +1,10 @@
 import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
-import { hson_next_non_trivia, observe_authored_event, starts_executable_application } from "../../../src/api/transform/parsers/tokenize-hson.js";
-import { hson_identifier_end } from "../../../src/core/hson-name.js";
+import { hson_next_non_trivia, observe_authored_event, observe_element_header, type ExecutableSource, type ObservedDelimiter } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
-import { is_hson_bare_name_char, is_hson_identifier } from "../../../src/core/hson-name.js";
 import { maintained_path_start, maintained_reference_address, scan_maintained_reference } from "../../../src/internal/maintained-reference.js";
-import { tokenize_authored_document_library, tokenize_maintained_choice } from "../../../src/api/transform/parsers/tokenize-hson.js";
-import { PART_DECLARATION, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, part_argument_name, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
+import { tokenize_maintained_choice } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { is_part_receiving_attribute, part_argument_name, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
 import type { HsonEditorMode } from "../../../src/api/transform/parsers/tokenize-hson.js";
 
 export type StructuralRange = Readonly<{start: number; end: number}>;
@@ -23,8 +21,8 @@ export type EditingCloser = ">" | "/>" | "]" | "»" | "}" | ")";
 export type EditingFrame = { start: number; opener: "<" | "[" | "«" | "{" | "("; end?: number; closer?: EditingCloser;
   attributeSyntax?: true; tag?: string; partDefinition?: true;
   role?: "attachment" | "application" | "arguments" | "action" | "eventData";
-  owner?: number; parent?: number; depth?: number; content?: true;
-  nameRange?: StructuralRange; alternativeStart?: number };
+  owner?: number; parent?: number; depth?: number;
+  nameRange?: StructuralRange; alternativeStart?: number; observedEnd?: number };
 export type EditingReference = Readonly<{
   start: number; end: number; addressStart: number; addressEnd: number; pathStart: number;
   openEnd?: number; pathOpenEnd?: number; pathClose?: number; pathCloseEnd?: number; closingStart?: number; alternativeStart?: number;
@@ -50,8 +48,11 @@ export type EditingLayout = Readonly<{ frames: readonly Readonly<EditingFrame>[]
   protectedRanges: readonly Readonly<StructuralRange & {openEnd?: true}>[];
   references: readonly EditingReference[]; maintainedSigils: ReadonlySet<number>;
   localReferences: readonly LocalReference[]; events: readonly SourceEvent[]; pairs: readonly SourcePair[];
-  eventDataOperands: ReadonlyMap<number, string>;
-  eventDataInsertionRanges: readonly StructuralRange[];
+  eventDataSites: readonly Readonly<{start: number; end: number; qualifier: string;
+    occupancy: "empty" | "occupied"; open?: number; uncertainClose?: number}>[];
+  headers: readonly DocumentHeaderName[];
+  elementHeaders: ReadonlyMap<number, Header>;
+  applications: readonly Readonly<{origin: number; source: ExecutableSource}>[];
   tokens: readonly LexicalToken[];
   trivia: readonly Readonly<StructuralRange & {kind: "whitespace" | "comment"}>[];
   checkpoints: readonly Readonly<{offset: number; expected: "operand" | "argument" | "closer"; owner: number}>[];
@@ -118,39 +119,25 @@ function editingReferences(text: string, start: number, limit: number): readonly
 
 export { hson_next_non_trivia as afterEditingTrivia };
 
-function precedingAttribute(text: string, lower: number, offset: number, comments: ReadonlyMap<number, number>): string | undefined {
-  const beforeTrivia = (end: number) => {
-    while (end > lower) {
-      const comment = comments.get(end);
-      if (comment !== undefined) end = comment;
-      else if (/[ \t\r\n]/.test(text[end - 1]!)) end--;
-      else break;
-    }
-    return end;
-  };
-  let cursor = beforeTrivia(offset);
-  if (text[--cursor] !== "=") return undefined;
-  cursor = beforeTrivia(cursor);
-  const end = cursor;
-  while (cursor > lower && is_hson_bare_name_char(text[cursor - 1]!)) cursor--;
-  return cursor < end ? text.slice(cursor, end) : undefined;
-}
+type Header = ReturnType<typeof observe_element_header>;
 
-function documentReferencePosition(text: string, offset: number, frames: readonly EditingFrame[],
-  comments: ReadonlyMap<number, number>, quoted: boolean): boolean {
+function quotedReferencePosition(quote: number, frames: readonly EditingFrame[], headers: ReadonlyMap<number, Header>,
+  attribute: DocumentHeaderName | undefined): boolean {
   const parent = frames.at(-1);
-  if (parent?.opener !== "<") return false;
-  const tag = parent.tag;
-  if (tag === undefined) return false;
-  const name = precedingAttribute(text, parent.start + 1, offset, comments);
-  if (!quoted) return name !== undefined && (is_part_maintained_operand(tag, name)
-    || frames[0]?.partDefinition === true && is_part_maintained_attribute(tag, name));
-  const contentTags = frames.slice(0, name === undefined ? frames.length : -1).flatMap(frame => frame.tag === undefined ? [] : [frame.tag]);
+  const tag = parent?.tag;
+  if (parent === undefined || tag === undefined) return false;
   const part = frames[0]?.partDefinition === true;
-  if (name === undefined) return part && part_placeholder_placement_issue(contentTags) === undefined;
+  const contentTags = frames.slice(0, attribute === undefined ? frames.length : -1)
+    .flatMap(frame => frame.tag === undefined ? [] : [frame.tag]);
+  if (attribute === undefined) {
+    const content = headers.get(parent.start)?.contentStart;
+    return part && content !== undefined && quote >= parent.start + content
+      && part_placeholder_placement_issue(contentTags) === undefined;
+  }
+  const {name} = attribute;
   const argument = tag.toLowerCase() === "hson-part" ? part_argument_name(name) : undefined;
   return (part || argument?.kind === "str") && argument?.kind !== "data" && argument?.kind !== "doc" && argument?.kind !== "num"
-    && !is_part_receiving_attribute(tag, name) && part_placeholder_placement_issue(contentTags, { name, value: "" }, tag) === undefined;
+    && !is_part_receiving_attribute(tag, name) && part_placeholder_placement_issue(contentTags, {name, value: ""}, tag) === undefined;
 }
 
 /** Decode a single literal fragment and keep its authored UTF-16 positions.
@@ -212,7 +199,6 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   const protectedRanges: Array<EditingLayout["protectedRanges"][number]> = [];
   const references: EditingReference[] = [];
   const maintainedSigils = new Set<number>();
-  const comments = new Map<number, number>();
   const trivia: Array<EditingLayout["trivia"][number]> = [];
   const tokens: LexicalToken[] = [];
   const token = (start: number, end: number, kind: LexicalToken["kind"]) => {
@@ -225,11 +211,91 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   const checkpoints: Array<EditingLayout["checkpoints"][number]> = [];
   const localReferences: LocalReference[] = [];
   const unmatched: SourcePair[] = [];
-  const eventFrames: Array<{frame: EditingFrame; attachment?: EditingFrame; observation: ReturnType<typeof observe_authored_event>}> = [];
-  const eventDataOperands = new Map<number, string>();
-  const eventDataInsertionRanges: StructuralRange[] = [];
-  let attachmentEnd: number | undefined;
-  const partRoots = new Set<number>();
+  const events: SourceEvent[] = [];
+  const eventDataSites: Array<EditingLayout["eventDataSites"][number]> = [];
+  const headerNames: DocumentHeaderName[] = [];
+  const applications: Array<EditingLayout["applications"][number]> = [];
+  const headers = new Map<number, Header>();
+  const attributes = new Map<number, DocumentHeaderName>();
+  const maintainedValues = new Set<number>();
+  const executableReferences = new Map<number, EditingReference>();
+  const openSites = new Map<number, {role: NonNullable<EditingFrame["role"]>; close?: number;
+    nameRange?: StructuralRange; alternativeStart?: number; observedEnd?: number}>();
+  const eventHeads = new Map<number, {observation: SourceEvent["observation"]; attachment?: number; scope: number}>();
+  const claimedCloses = new Map<number, number>();
+  const registered = new Set<number>();
+  const projectDelimiters = (delimiters: readonly ObservedDelimiter[], origin: number, limit: number) => {
+    for (const pair of delimiters) {
+      const open = origin + pair.open;
+      if (open >= limit) break;
+      registered.add(open);
+      const close = pair.close === undefined ? undefined : origin + pair.close;
+      if (close !== undefined && close < limit) claimedCloses.set(close, open);
+      if (text[open] === "{") structuralBraces.add(open);
+    }
+  };
+  const structuralBraces = new Set<number>();
+  const registerPair = (open: number, role: NonNullable<EditingFrame["role"]>, close?: number) => {
+    const site: NonNullable<ReturnType<typeof openSites.get>> = {role, close};
+    openSites.set(open, site);
+    registered.add(open);
+    if (close !== undefined) claimedCloses.set(close, open);
+    return site;
+  };
+  const recordReference = (reference: EditingReference) => {
+    references.push(reference);
+    maintainedSigils.add(reference.start);
+    if (reference.alternativeStart !== undefined) checkpoints.push({
+      offset: reference.alternativeStart + 2, expected: "operand", owner: reference.start,
+    });
+  };
+  const projectApplication = (site: ExecutableSource, origin: number, limit: number, action = false) => {
+    applications.push({origin, source: site});
+    projectDelimiters(site.delimiters, origin, limit);
+    const at = (offset: number | undefined) => offset === undefined ? undefined : origin + offset;
+    const open = origin + site.open;
+    const frame = registerPair(open, action ? "action" : "application", at(site.close));
+    frame.observedEnd = at(site.end);
+    if (site.name) frame.nameRange = {start: origin + site.name.start, end: origin + site.name.end};
+    if (!action) maintainedSigils.add(open - 1);
+    if (site.argumentsAt !== undefined) checkpoints.push({offset: origin + site.argumentsAt, expected: "argument", owner: open});
+    if (site.argumentsOpen !== undefined) {
+      registerPair(origin + site.argumentsOpen, "arguments", at(site.argumentsClose)).observedEnd = at(site.end);
+      checkpoints.push({offset: origin + site.argumentsOpen + 1, expected: "argument", owner: open});
+    }
+    for (const operand of site.operands) checkpoints.push({offset: origin + operand.start, expected: "operand", owner: open});
+    if (site.operator !== undefined) {
+      frame.alternativeStart = origin + site.operator;
+      checkpoints.push({offset: frame.alternativeStart + 2, expected: "operand", owner: open});
+    }
+    for (const {role, branch, offset} of site.choices) {
+      const start = origin + branch;
+      if (role === "open") executableReferences.set(start, editingReference(text, start, limit));
+      else {
+        const reference = executableReferences.get(start)!;
+        const at = origin + offset;
+        executableReferences.set(start, role === "operator"
+          ? {...reference, alternativeStart: at, end: Math.max(reference.end, at + 2)}
+          : {...reference, closingStart: at, end: at + 1});
+      }
+    }
+  };
+  const projectEvent = (start: number, scope: number, observation: SourceEvent["observation"], attachment?: number) => {
+    eventHeads.set(start, {observation, attachment, scope});
+    if (observation.close !== undefined || attachment !== undefined) registered.add(start);
+    if (observation.close !== undefined) claimedCloses.set(start + observation.close, start);
+    const limit = region.protectedRanges.find(range => range.start >= start)?.start ?? region.bodyRange.end;
+    for (const site of observation.dataOperandSites) {
+      const open = site.open === undefined ? undefined : start + site.open;
+      const close = site.close === undefined ? undefined : start + site.close;
+      const uncertainClose = site.uncertainClose === undefined ? undefined : start + site.uncertainClose;
+      eventDataSites.push({start: start + site.gapStart, end: start + site.offset, qualifier: site.qualifier,
+        occupancy: site.occupancy, open, uncertainClose});
+      if (open !== undefined) registerPair(open, "eventData", close);
+      projectDelimiters(site.delimiters, start, limit);
+    }
+    for (const application of observation.applications) projectApplication(application, start, limit, true);
+  };
   let structuralDepth = 0;
   const document = region.authoredDocument || region.mixedOrdinary;
   const scope = () => {
@@ -241,6 +307,18 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   };
   const quotedFragments: { quote: number; start: number; end: number; frames: readonly EditingFrame[] }[] = [];
   const end = region.bodyRange.end;
+  // Keep offsets stable while letting the production header reader enter
+  // quoted substitutions through its existing template slot path.
+  const literalView = region.protectedRanges.length === 0 ? undefined : (() => {
+    const pieces: string[] = [];
+    let from = region.bodyRange.start;
+    for (const hole of region.protectedRanges) {
+      pieces.push(text.slice(from, hole.start), " ".repeat(hole.end - hole.start));
+      from = hole.end;
+    }
+    pieces.push(text.slice(from, end));
+    return pieces.join("");
+  })();
   let holeIndex = 0;
   for (let offset = region.bodyRange.start; offset < end;) {
     const hole = region.protectedRanges[holeIndex];
@@ -300,33 +378,23 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       }
       recordFragment(offset - (closed ? 1 : 0));
       recordQuoteOrComment(offset);
-      if (comment) comments.set(offset, start);
       protectedRanges.push({ start, end: offset, ...(!closed ? {openEnd: true} : {}) });
       continue;
     }
     const parent = stack.at(-1);
-    const inApplication = stack.some(frame => frame.role === "application" || frame.role === "action");
-    const maintained = char === "?" && (region.authoringKind === "query" || inApplication
-      || document && documentReferencePosition(text, offset, stack, comments, false));
-    let application = false;
-    if (maintained) {
+    const site = openSites.get(offset);
+    const reference = executableReferences.get(offset);
+    const maintained = char === "?" && (region.authoringKind === "query" || maintainedValues.has(offset));
+    if (maintained || reference !== undefined) {
       maintainedSigils.add(offset);
       if (next === "{" && offset + 1 < limit) {
-        application = starts_executable_application(text, offset);
-        if (!application) {
-          const qualified = editingReferences(text, offset, limit);
-          for (const reference of qualified) {
-            references.push(reference);
-            maintainedSigils.add(reference.start);
-            if (reference.alternativeStart !== undefined) checkpoints.push({
-              offset: reference.alternativeStart + 2, expected: "operand", owner: reference.start,
-            });
-          }
-          offset = Math.max(...qualified.map(reference => reference.end));
-          token(qualified[0]!.start, offset, "reference");
-          protectedRanges.push({ start: qualified[0]!.start, end: offset });
-          continue;
-        }
+        const qualified = reference === undefined ? editingReferences(text, offset, limit) : [reference];
+        if (reference === undefined) for (const branch of qualified) recordReference(branch);
+        const start = offset;
+        offset = Math.max(...qualified.map(branch => branch.end));
+        token(start, offset, "reference");
+        protectedRanges.push({start, end: offset});
+        continue;
       }
     }
     if ((char === "%" || char === "^") && next === "{") {
@@ -342,99 +410,89 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         continue;
       }
     }
-    if (char === "O" && parent?.role === "application" && text.startsWith("OR", offset)
-      && /[ \t\r\n}]/.test(text[offset + 2] ?? "}")) {
-      parent.alternativeStart = offset;
-      checkpoints.push({offset: offset + 2, expected: "operand", owner: parent.start});
-      token(offset, offset + 2, "word");
-      offset += 2;
-      continue;
-    }
-    if (char === "=" && parent?.opener === "<") {
-      parent.attributeSyntax = true;
-      checkpoints.push({ offset: offset + 1, expected: "operand", owner: parent.start });
-    }
-    const attachmentName = char === "{" && document && parent?.opener === "<" && !parent.content
-      ? precedingAttribute(text, parent.start + 1, offset, comments) : undefined;
-    const attachment = attachmentName !== undefined && attachmentName.startsWith("event:")
-      && is_hson_identifier(attachmentName.slice("event:".length))
-      && text[hson_next_non_trivia(text, offset + 1, limit)] === "<";
-    const eventContext = eventFrames.at(-1)?.frame;
-    const actionStart = char === "{" && (region.event !== undefined || eventContext !== undefined && eventContext.end === undefined)
-      && /^(?:local|host):/.test(text.slice(hson_next_non_trivia(text, offset + 1, limit), offset + 30));
-    if (application) {
-      const keyStart = hson_next_non_trivia(text, offset + 2, limit) + "local:".length;
-      const keyEnd = hson_identifier_end(text, keyStart, limit);
-      const frame: EditingFrame = { start: offset + 1, opener: "{", role: "application", owner: scope(), parent: parent?.start,
-        nameRange: keyEnd > keyStart ? {start: keyStart, end: keyEnd} : undefined };
-      stack.push(frame);
-      frames.push(frame);
-      token(offset, Math.max(offset + 2, keyEnd), "reference");
-      offset = Math.max(offset + 2, keyEnd);
-      continue;
-    }
-    if (document && stack.length === 1 && parent?.tag !== undefined && !parent.content
-      && char === "h" && text.startsWith(PART_DECLARATION, offset)) {
-      const previous = tokens.at(-1);
-      const after = offset + PART_DECLARATION.length;
-      // Quoted names and completed header values supply their own token boundary.
-      const headerBoundary = previous?.kind === "quoted" && previous.end === offset
-        || attachmentEnd === offset || /[ \t\r\n]/.test(text[offset - 1] ?? "");
-      if (headerBoundary && !is_hson_bare_name_char(text[after] ?? "")
-        && precedingAttribute(text, parent.start + 1, offset, comments) === undefined
-        && text[hson_next_non_trivia(text, after, limit)] !== "=") {
-        parent.partDefinition = true;
-        partRoots.add(parent.start);
-      }
-    }
-    const eventData = char === "{" && eventContext === parent && eventDataOperands.has(offset);
-    if (char === "<" || char === "[" || char === "«" || char === "(" && inApplication
-      || char === "{" && (attachment || actionStart || region.authoringKind === "query" || eventData)) {
-      const role = eventData ? "eventData" : attachment ? "attachment" : actionStart ? "action" : char === "(" ? "arguments" : undefined;
+    if (char === "<" || char === "[" || char === "«" || site !== undefined
+      || char === "{" && (structuralBraces.has(offset) || region.authoringKind === "query")) {
+      const role = site?.role;
       const structural = char === "<" || char === "[" || char === "«";
-      const frame: EditingFrame = { start: offset, opener: char, role, owner: eventData ? offset : scope(), parent: parent?.start,
-        depth: structural ? ++structuralDepth : structuralDepth };
+      const frame: EditingFrame = {start: offset, opener: char as EditingFrame["opener"], role,
+        owner: role === "eventData" ? offset : scope(), parent: parent?.start,
+        depth: structural ? ++structuralDepth : structuralDepth, nameRange: site?.nameRange,
+        alternativeStart: site?.alternativeStart, observedEnd: site?.observedEnd};
       if (char === "<") {
-        const source = text.slice(offset, limit);
-        const head = recognize_hson_declaration(source);
-        if (head.name && head.nameRange) {
-          frame.tag = head.name;
-          frame.nameRange = {start: offset + head.nameRange.start, end: offset + head.nameRange.end};
-        }
-        if (head.kind === "recognized" && head.domain === AUTHORED_EVENT_TAG
-          && (parent?.role === "attachment" || region.event && !parent)) {
-          // Observe the actual Event before matching braces. The reader stops at
-          // its own close, a local failure, or the next protected host interval.
-          const observation = observe_authored_event(source, undefined, undefined, true);
-          for (const site of observation.dataOperandSites) {
-            eventDataOperands.set(offset + site.offset, site.qualifier);
-            if (site.qualifier === "data") {
-              eventDataInsertionRanges.push(Object.freeze({start: offset + site.gapStart, end: offset + site.offset}));
+        const outerHeader = parent === undefined ? undefined : headers.get(parent.start);
+        if (document && !eventHeads.has(offset) && !region.event && (parent === undefined
+          || outerHeader?.contentStart !== undefined && offset >= parent.start + outerHeader.contentStart)) {
+          const root = parent === undefined;
+          const header = literalView === undefined ? observe_element_header(text.slice(offset, end), [], root)
+            : observe_element_header(literalView.slice(offset - region.bodyRange.start), region.protectedRanges.slice(holeIndex)
+              .map((range, substitution) => ({offset: range.start - offset, substitution})), root);
+          headers.set(offset, header);
+          frame.tag = header.name;
+          if (header.nameRange !== undefined) {
+            frame.nameRange = {start: offset + header.nameRange.start, end: offset + header.nameRange.end};
+          }
+          if (header.close !== undefined) claimedCloses.set(offset + header.close, offset);
+          frame.partDefinition = header.partDefinition;
+          const connector = header.connector === true;
+          const governed = frame.partDefinition === true || stack[0]?.partDefinition === true;
+          for (const item of header.items) {
+            const value = item.value;
+            const field = {name: item.name, start: item.range.start + offset - region.bodyRange.start, value: value?.text,
+              definition: frame.partDefinition === true, connector, governed};
+            headerNames.push(field);
+            if (value === undefined) continue;
+            frame.attributeSyntax = true;
+            const start = offset + value.start;
+            attributes.set(start, field);
+            checkpoints.push({offset: start, expected: "operand", owner: offset});
+            if (value.application === undefined && (value.maintained === "receiving" || value.maintained === "part" && governed)) {
+              maintainedValues.add(start);
+            }
+            const limit = region.protectedRanges.find(range => range.start >= start)?.start ?? end;
+            if (value.application !== undefined) projectApplication(value.application, offset, limit);
+            if (value.delimiters !== undefined) projectDelimiters(value.delimiters, offset, limit);
+            if (value.attachment !== undefined) {
+              const {eventStart, close, observation} = value.attachment;
+              registerPair(start, "attachment", close === undefined ? undefined : offset + close);
+              if (observation.spans.some(span => span.role === "head")) {
+                projectEvent(offset + eventStart, offset, observation, start);
+              }
             }
           }
-          eventFrames.push({frame, attachment: parent?.role === "attachment" ? parent : undefined, observation});
-          frame.owner = frame.start;
+        } else {
+          const head = recognize_hson_declaration(text.slice(offset, limit));
+          if (head.name && head.nameRange) {
+            frame.tag = head.name;
+            frame.nameRange = {start: offset + head.nameRange.start, end: offset + head.nameRange.end};
+          }
+          if (head.kind === "recognized" && head.domain === AUTHORED_EVENT_TAG && region.event && parent === undefined) {
+            projectEvent(offset, offset, observe_authored_event(text.slice(offset, limit), undefined, undefined, true));
+          }
+          if (eventHeads.has(offset)) frame.owner = offset;
         }
-        if (parent?.opener === "<") parent.content = true;
       }
       stack.push(frame);
       frames.push(frame);
-      if (role === "arguments") checkpoints.push({offset: offset + 1, expected: "argument", owner: frame.owner!});
     }
     const closer: EditingCloser | undefined = char === "/" && next === ">" ? "/>"
       : char === ">" || char === "]" || char === "»" || char === "}" || char === ")" ? char : undefined;
     if (closer !== undefined) {
-      const matches = (frame: EditingFrame) => closer === ">" || closer === "/>" ? frame.opener === "<"
+      const matches = (frame: EditingFrame) => closer === ">" || closer === "/>"
+        ? frame.opener === "<" && (closer === ">" || !eventHeads.has(frame.start))
         : closer === "}" ? frame.opener === "{" : closer === ")" ? frame.opener === "("
         : closer === "]" ? frame.opener === "[" : frame.opener === "«";
+      const claim = claimedCloses.get(offset);
       let owner = stack.length - 1;
-      while (owner >= 0 && !matches(stack[owner]!)) owner--;
+      while (owner >= 0) {
+        const frame = stack[owner]!;
+        if (claim === undefined ? !registered.has(frame.start) && matches(frame) : frame.start === claim) break;
+        owner--;
+      }
       const crossedArray = owner >= 0 && closer.endsWith(">") && stack.slice(owner + 1)
         .some(frame => frame.opener === "[" || frame.opener === "«");
       if (owner >= 0 && !crossedArray) {
         const ended = stack.splice(owner);
         ended[0]!.closer = closer;
-        if (ended[0]!.role === "attachment") attachmentEnd = offset + closer.length;
         for (const frame of ended) {
           frame.end = offset;
           if (frame.opener === "<" || frame.opener === "[" || frame.opener === "«") structuralDepth--;
@@ -452,22 +510,20 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   }
   // A Part flag can appear after the attribute that contains the reference.
   for (const fragment of quotedFragments) {
-    if (documentReferencePosition(text, fragment.quote, fragment.frames, comments, true)) {
+    if (quotedReferencePosition(fragment.quote, fragment.frames, headers, attributes.get(fragment.quote))) {
       quotedEditingReferences(text, fragment.start, fragment.end, references, localReferences, maintainedSigils);
     }
   }
+  for (const reference of executableReferences.values()) recordReference(reference);
   references.sort((a, b) => a.start - b.start);
-  const events: SourceEvent[] = [];
-  for (const {frame, attachment, observation} of eventFrames) {
-    if (attachment !== undefined && !partRoots.has(attachment.parent!)) continue;
-    const start = frame.start;
-    const endOfFrame = frame.end === undefined ? end : frame.end + (frame.closer?.length ?? 0);
-    const hole = region.protectedRanges.find(range => start < range.start && range.start < endOfFrame);
-    const range = {start, end: hole?.start ?? endOfFrame};
-    const literal = literalFor(range);
-    events.push(Object.freeze({range: Object.freeze(range), attachment: attachment?.start,
-      scope: attachment?.parent ?? start, complete: hole === undefined && frame.closer === ">",
-      confidence: hole === undefined && frame.closer === ">" ? "framed" : "prefix", literal, observation}));
+  const partRoots = new Set(frames.filter(frame => frame.partDefinition).map(frame => frame.start));
+  for (const [start, {scope, attachment, observation}] of eventHeads) {
+    if (attachment !== undefined && !partRoots.has(scope)) continue;
+    const complete = observation.close !== undefined;
+    const eventEnd = complete ? observation.close! + 1 : Math.min(observation.end, observation.attachmentClose ?? observation.end);
+    const range = {start, end: start + eventEnd};
+    events.push(Object.freeze({range: Object.freeze(range), attachment, scope, complete,
+      confidence: complete ? "framed" : "prefix", literal: literalFor(range), observation}));
   }
   const pairRange = (start: number, length = 1) => ({start, end: start + length});
   const pairs: SourcePair[] = [...unmatched];
@@ -475,7 +531,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     pairs.push({ open: pairRange(frame.start), close: frame.closer === undefined ? undefined : pairRange(frame.end!, frame.closer.length),
       owner: frame.owner!, depth: frame.depth ?? 0,
       role: frame.role ?? (frame.opener === "<" ? "angle" : frame.opener === "{" ? "brace" : "array") });
-    if (frame.closer === undefined) checkpoints.push({offset: frame.end ?? end, expected: "closer", owner: frame.start});
+    if (frame.closer === undefined) checkpoints.push({offset: frame.observedEnd ?? frame.end ?? end, expected: "closer", owner: frame.start});
   }
   for (const reference of references) {
     pairs.push({open: {start: reference.start + 1, end: reference.openEnd ?? reference.start + 2},
@@ -501,7 +557,9 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       segments: Object.freeze(reference.segments.map(segment => Object.freeze(segment)))}))),
     events: Object.freeze(events), pairs: Object.freeze(pairs.map(pair => Object.freeze({...pair,
       open: pair.open && Object.freeze(pair.open), close: pair.close && Object.freeze(pair.close)}))),
-    eventDataOperands, eventDataInsertionRanges: Object.freeze(eventDataInsertionRanges),
+    eventDataSites: Object.freeze(eventDataSites.map(site => Object.freeze(site))),
+    headers: Object.freeze(headerNames.map(header => Object.freeze(header))),
+    elementHeaders: headers, applications: Object.freeze(applications.map(application => Object.freeze(application))),
     tokens: Object.freeze(tokens.map(span => Object.freeze(span))),
     trivia: Object.freeze(trivia.map(span => Object.freeze(span))),
     checkpoints: Object.freeze(checkpoints.map(checkpoint => Object.freeze(checkpoint))) });
@@ -515,33 +573,3 @@ export type DocumentHeaderName = Readonly<{
   connector: boolean;
   governed: boolean;
 }>;
-
-export function observe_document_header_names(body: string, origin: number, structure: EditingLayout): readonly DocumentHeaderName[] {
-  const frames = new Map(structure.frames.filter(frame => frame.opener === "<").map(frame => [frame.start, frame]));
-  const names = new Map<number, DocumentHeaderName>();
-  let owner: Pick<DocumentHeaderName, "definition" | "connector" | "governed"> | undefined;
-  let previousHeader = -1, observed = 0;
-  const record = (name: string, start: number, value?: string) => {
-    if (owner !== undefined) names.set(start, Object.freeze({name, start, value, ...owner}));
-  };
-  try {
-    tokenize_authored_document_library(body, {
-      recordToken() {},
-      recordAttribute() {},
-      pendingAttributeValue: record,
-      elementHeader(tag, range, attributes) {
-        if (previousHeader !== range.start) {
-          observed = 0;
-          previousHeader = range.start;
-          const frame = frames.get(origin + range.start);
-          const definition = frame?.partDefinition === true;
-          const governed = definition || frame?.owner !== undefined && frames.get(frame.owner)?.partDefinition === true;
-          owner = {definition, governed, connector: tag.toLowerCase() === "hson-part"};
-        }
-        for (const attribute of attributes.slice(observed)) record(attribute.name, attribute.start.index, attribute.value?.text);
-        observed = attributes.length;
-      },
-    }, {slots: [], substitutions: []}, () => {});
-  } catch { /* Preserve evidence emitted before the first reader failure. */ }
-  return Object.freeze([...names.values()].sort((left, right) => left.start - right.start));
-}

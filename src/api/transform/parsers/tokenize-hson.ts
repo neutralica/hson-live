@@ -139,16 +139,28 @@ type AttributeOperand = Readonly<{ end: number } & (
 /** Source-only classification shared with closer lookahead. Receiving semantics
  * remain with Part admission; only invocation coordinates admit bare literals. */
 function classifyAttributeOperand(source: string, start: number,
-  { tag, name, framing = false, eventHeader = false, partExecutable = false }:
-  { tag?: string; name?: string; framing?: boolean; eventHeader?: boolean; partExecutable?: boolean } = {}): AttributeOperand {
+  { tag, name, framing = false, eventHeader = false, partExecutable = false, observation }:
+  { tag?: string; name?: string; framing?: boolean; eventHeader?: boolean; partExecutable?: boolean; observation?: ElementValueSource } = {}): AttributeOperand {
   if (source[start] === '"') return { kind: "quoted", end: start };
+  let maintained: ElementValueSource["maintained"];
+  if (source[start] === "?") {
+    if (tag === undefined || name !== undefined && is_part_maintained_operand(tag, name)) maintained = "receiving";
+    else if (name !== undefined && !eventHeader && is_part_maintained_attribute(tag, name)) maintained = "part";
+  }
+  if (observation !== undefined) observation.maintained = maintained;
   if (source.startsWith("?{", start)) {
-    const governed = tag === undefined || name !== undefined && (is_part_maintained_operand(tag, name)
-      || !eventHeader && is_part_maintained_attribute(tag, name));
+    const governed = maintained !== undefined;
     if (partExecutable && (tag === undefined || name !== undefined && is_part_receiving_attribute(tag, name))
       && starts_executable_application(source, start)) {
       let application;
-      try { application = tokenize_part_executable_initializer(source, start); }
+      if (observation !== undefined) {
+        observation.form = "application";
+        observation.application = executableSource(start + 1);
+      }
+      try {
+        application = observation?.application === undefined ? tokenize_part_executable_initializer(source, start)
+          : new HsonScanner(source, 0).readPartExecutable(start, false, observation.application);
+      }
       catch (cause) {
         if (!framing) throw cause;
       }
@@ -381,6 +393,66 @@ export function tokenize_executable_application(source: string, part = false) {
   return part ? scanner.readPartExecutable(0, true) : scanner.scanExecutableApplication();
 }
 
+type SourceRange = Readonly<{ start: number; end: number }>;
+export type ObservedDelimiter = {open: number; close?: number};
+
+export type ExecutableSource = {
+  open: number;
+  destination?: SourceRange;
+  name?: SourceRange;
+  argumentsAt?: number;
+  argumentsOpen?: number;
+  argumentsClose?: number;
+  fallbackAt?: number;
+  operator?: number;
+  close?: number;
+  end?: number;
+  operands: Array<{ start: number; end?: number }>;
+  trivia: SourceRange[];
+  delimiters: ObservedDelimiter[];
+  choices: Array<{ role: "open" | "operator" | "close"; branch: number; offset: number }>;
+};
+
+type ElementValueSource = {
+  start: number;
+  form?: "quoted" | "reference" | "selector" | "structured" | "attachment" | "application" | "invalid";
+  end?: number;
+  text?: string;
+  maintained?: "receiving" | "part";
+  delimiters?: ObservedDelimiter[];
+  application?: ExecutableSource;
+  attachment?: { eventStart: number; close?: number; observation: EventAuthoringObservation };
+};
+
+type ElementHeaderItem = {
+  name: string;
+  range: SourceRange;
+  kind: "attribute" | "flag" | "shorthand" | "reference";
+  value?: ElementValueSource;
+};
+
+type ElementHeaderSource = {
+  name?: string;
+  nameRange?: SourceRange;
+  connector?: true;
+  partDefinition?: true;
+  items: ElementHeaderItem[];
+  contentStart?: number;
+  close?: number;
+};
+
+/** Enter the same element header as admission, stopping at its first content or close. @internal */
+export function observe_element_header(source: string, slots: readonly HsonTemplateSlot[] = [], root = true): ElementHeaderSource {
+  const scanner = new HsonScanner(source, 0, undefined, slots, "document", slots.map(() => ""),
+    undefined, undefined, undefined, undefined, undefined, true);
+  scanner.readInlinePartEvent = () => {};
+  return scanner.observeElementHeader(root, source => observe_authored_event(source, undefined, undefined, true, true));
+}
+
+function executableSource(open: number): ExecutableSource {
+  return { open, operands: [], trivia: [], delimiters: [], choices: [] };
+}
+
 type MaintainedChoiceObserver = (role: "open" | "operator" | "close", branch: number, offset: number) => void;
 
 /** Read one maintained selection. The optional observer retains source facts on failure. */
@@ -446,7 +518,7 @@ function event_argument_header(raw: string) {
 /** Observe source roles and a single editable slot without admitting an Event. @internal */
 export function observe_authored_event(source: string, cursor?: number, incompleteHead?: Readonly<{
   openingOffset: number; nameRange: Readonly<{ start: number; end: number }>;
-}>, embedded = false): EventAuthoringObservation {
+}>, embedded = false, attached = false): EventAuthoringObservation {
   const observer = new EventAuthoringObserver(source, cursor);
   if (incompleteHead !== undefined) {
     observer.head(incompleteHead.openingOffset, incompleteHead.nameRange.start, incompleteHead.nameRange.end, false);
@@ -465,9 +537,7 @@ export function observe_authored_event(source: string, cursor?: number, incomple
       }
     },
   });
-  try { scanner.scanEventDeclaration(observer.standardSelector, observer, embedded); }
-  catch { /* Keep the scanner's proven prefix while a declaration is under edit. */ }
-  return observer.finish();
+  return scanner.observeEvent(observer, embedded, attached);
 }
 
 class HsonScanner {
@@ -477,6 +547,7 @@ class HsonScanner {
   private col = 1;
   private nextSlot = 0;
   private eventObserver: EventAuthoringObserver | undefined;
+  private eventAttachmentEdge?: number;
   private standardEventSelector?: (word: string) => unknown;
   private maintainedDataSlot?: AuthoredDataSlot;
   private authoredDataMember?: (name: string) => void;
@@ -548,7 +619,30 @@ class HsonScanner {
     };
   }
 
-  public scanEventDeclaration(standardSelector: (word: string) => unknown, observer?: EventAuthoringObserver, embedded = false): Readonly<{
+  public observeEvent(observer: EventAuthoringObserver, embedded: boolean, attached: boolean): EventAuthoringObservation {
+    let closed = false;
+    try {
+      this.scanEventDeclaration(observer.standardSelector, observer, embedded, attached);
+      closed = true;
+    } catch { /* Keep the scanner's proven prefix while a declaration is under edit. */ }
+    const end = this.index;
+    if (this.executableSource !== undefined) this.executableSource.end = end;
+    let attachmentClose: number | undefined;
+    if (attached) {
+      const next = this.nextNonTrivia(end);
+      if (closed && this.source[next] === "}") attachmentClose = next;
+      else if (!closed && this.eventAttachmentEdge !== undefined) attachmentClose = this.eventAttachmentEdge;
+      else if (!closed && this.source.startsWith("/>", next)) {
+        // The Event did not confirm its angle close. Keep the last brace at
+        // the bounded enclosing edge and record ambiguity in the operand.
+        const brace = observer.lastDataClose();
+        if (brace !== undefined && this.nextNonTrivia(brace + 1) === next) attachmentClose = brace;
+      }
+    }
+    return observer.finish(end, attachmentClose);
+  }
+
+  public scanEventDeclaration(standardSelector: (word: string) => unknown, observer?: EventAuthoringObserver, embedded = false, attachmentProbe = false): Readonly<{
     start: Position;
     flags: ReadonlyMap<string, Position>;
     custom?: Readonly<{ name: string; start: Position; value: Position }>;
@@ -597,6 +691,10 @@ class HsonScanner {
       if (this.atEnd()) {
         observer?.missingClose(this.index);
         invalid("Expected > to close the authored Event declaration.");
+      }
+      if (attachmentProbe && this.peek() === "}") {
+        this.eventAttachmentEdge = this.index;
+        invalid("Expected > before the attachment close.");
       }
       if (this.peek() === "<") invalid("Authored Event outcome bodies are unsupported. Close the declaration with >.");
       if (this.startsWith("/>")) invalid("An authored Event declaration closes with >.");
@@ -741,9 +839,16 @@ class HsonScanner {
       separated = this.skipTrivia();
       const valueStart = this.position();
       const bracedData = qualifier === "data" || qualifier === "obj" || qualifier === "arr" || qualifier === "bool";
-      if (namedArgument && bracedData && !alias) observer?.dataOperandSite(qualifier, operandGap, valueStart.index);
-      if (observer !== undefined && (this.eventHeaderEnd(this.index)
-        || separated && this.eventHeaderAhead(this.index) !== undefined)) {
+      const missing = observer !== undefined && (this.eventHeaderEnd(this.index) || attachmentProbe && this.peek() === "}"
+        || separated && this.eventHeaderAhead(this.index) !== undefined);
+      const dataSite = namedArgument && bracedData && !alias ? observer?.dataOperandSite({
+        qualifier, gapStart: operandGap, offset: valueStart.index, occupancy: missing ? "empty" : "occupied", delimiters: [],
+      }) : undefined;
+      if (attachmentProbe && this.peek() === "}") {
+        this.eventAttachmentEdge = this.index;
+        invalid("Expected an operand and > before the attachment close.");
+      }
+      if (missing) {
         // Keep the entire editable trivia interval after a missing operand.
         if (namedArgument) observer.operand(qualifier, "missing", operandGap, valueStart.index, true);
         continue;
@@ -754,6 +859,7 @@ class HsonScanner {
         const slots: DataConstructionSlot[] = [];
         let closed = false, empty = false;
         try {
+          if (dataSite !== undefined) dataSite.open = this.index;
           observer?.role("dataPunctuation", this.index);
           this.consumeExpected("{");
           this.skipTrivia();
@@ -761,6 +867,7 @@ class HsonScanner {
             if (!completing) invalid(`${raw} requires one Hson Data value.`);
             observer?.role("dataPunctuation", this.index);
             this.consumeExpected("}");
+            if (dataSite !== undefined) dataSite.close = this.index - 1;
             closed = true;
             empty = true;
             continue;
@@ -768,17 +875,31 @@ class HsonScanner {
           this.constructionSlots = slots;
           this.constructionNative = true;
           this.constructionObserver = observer;
-          this.scanObjectMemberValue(1, raw, "}");
+          this.dataDelimiters = dataSite?.delimiters;
+          const contentStart = this.position();
+          try { this.scanObjectMemberValue(1, raw, "}"); }
+          catch (error) {
+            const opener = this.source[contentStart.index];
+            if (dataSite === undefined || opener !== "<" && opener !== "[" && opener !== "«") throw error;
+            const delimiters: ObservedDelimiter[] = [];
+            const boundary = this.structuralBoundary(contentStart, opener, false, delimiters);
+            const after = this.nextNonTrivia(boundary.end);
+            if (this.source[after] !== "}" || this.index > boundary.end) throw error;
+            dataSite.delimiters.splice(0, dataSite.delimiters.length, ...delimiters);
+            while (this.index < boundary.end) this.consume();
+          }
           this.skipTrivia();
           if (this.peek() !== "}") invalid(`${raw} requires one Hson Data value followed by }.`);
           observer?.role("dataPunctuation", this.index);
           this.consumeExpected("}");
+          if (dataSite !== undefined) dataSite.close = this.index - 1;
           closed = true;
           operand = { kind: "data", tokens: this.tokens.slice(firstToken), slots };
         } finally {
           this.constructionSlots = undefined;
           this.constructionNative = false;
           this.constructionObserver = undefined;
+          this.dataDelimiters = undefined;
           if (namedArgument && observer !== undefined) {
             observer.operand(qualifier, "data", valueStart.index, !closed && this.peek() === "}" ? this.index + 1 : this.index,
               this.atEnd() || closed || this.peek() === "}", closed || this.peek() === "}");
@@ -948,15 +1069,23 @@ class HsonScanner {
 
   private scanEventAction(observer?: EventAuthoringObserver, localOnly = false): EventActionToken {
     const opening = this.index;
+    const actionSource = observer === undefined ? undefined : executableSource(opening);
+    if (actionSource !== undefined) observer!.applications.push(actionSource);
+    this.executableSource = actionSource;
     observer?.role("actionDelimiter", opening);
     this.consumeExpected("{");
-    this.skipTrivia();
+    this.executableTrivia();
     const start = this.position();
     const raw = is_hson_bare_name_start(this.peek()) ? this.scanBareName("Action reference") : "";
     const key = raw.slice(raw.indexOf(":") + 1);
     const domain = event_destination_domain(raw);
     const opensArguments = this.peek() === "(";
-    if (!opensArguments) this.skipTrivia();
+    if (actionSource !== undefined && domain !== undefined) {
+      actionSource.destination = {start: start.index, end: start.index + domain.length + 1};
+      if (is_hson_identifier(key)) actionSource.name = {start: actionSource.destination.end, end: this.index};
+      actionSource.argumentsAt = this.index;
+    }
+    if (!opensArguments) this.executableTrivia();
     const closed = this.peek() === "}";
     observer?.actionValue(start.index, raw, opensArguments || closed, localOnly);
     if (domain === undefined || !is_hson_identifier(key)) {
@@ -969,9 +1098,14 @@ class HsonScanner {
       this.fail("Apply the Event Action with an explicit parenthesized argument list.", start, "HSON_EVENT_DECLARATION_INVALID");
     }
     const args = opensArguments ? this.scanExecutableOperands(observer) : undefined;
-    this.skipTrivia();
-    observer?.role("actionDelimiter", this.index);
+    this.executableTrivia();
     this.consumeExpected("}");
+    if (actionSource !== undefined) {
+      actionSource.close = this.index - 1;
+      actionSource.end = this.index;
+    }
+    this.executableSource = undefined;
+    observer?.role("actionDelimiter", this.index - 1);
     observer?.completedApplication(this.index, localOnly);
     return { raw, start, ...(args === undefined ? {} : {
       application: { key, keyStart: start.index + domain.length + 1, keyEnd: start.index + raw.length,
@@ -1167,7 +1301,16 @@ class HsonScanner {
    * raw source before the body is interpreted so object member names can never
    * be mistaken for element flags or attributes.
    */
+  private openDataDelimiter(): ObservedDelimiter | undefined {
+    const pairs = this.dataDelimiters ?? this.executableSource?.delimiters;
+    if (pairs === undefined) return undefined;
+    const pair: ObservedDelimiter = {open: this.index};
+    pairs.push(pair);
+    return pair;
+  }
+
   private scanAngle(depth: number): void {
+    const observed = this.openDataDelimiter();
     this.assertNesting(depth);
     const openPos = this.position();
     const closeKind = this.editorMode === undefined ? this.classifyAngleCloser(openPos) : this.editorAngleCloser(openPos);
@@ -1181,10 +1324,12 @@ class HsonScanner {
     if (closeKind === CLOSE_KIND.obj) {
       this.observeData({ kind: "object" }, openPos.index);
       this.scanObjectAfterOpen(openPos, depth);
+      if (observed !== undefined) observed.close = this.index - 1;
       return;
     }
 
     this.scanElementAfterOpen(openPos, depth);
+    if (observed !== undefined) observed.close = this.index - 2;
   }
 
   private editorAngleCloser(openPos: Position): CloseKind {
@@ -1426,14 +1571,28 @@ class HsonScanner {
   }
 
   private partExecutable = false;
+  private executableSource?: ExecutableSource;
 
-  readPartExecutable(start: number, standalone = false) {
+  private observeChoice: MaintainedChoiceObserver = (role, branch, offset) => {
+    this.executableSource?.choices.push({role, branch, offset});
+  };
+
+  private executableTrivia(): boolean {
+    const start = this.index;
+    const separated = this.skipTrivia();
+    if (separated) this.executableSource?.trivia.push({start, end: this.index});
+    return separated;
+  }
+
+  readPartExecutable(start: number, standalone = false, observation?: ExecutableSource) {
     const position = this.positionAt(start);
     this.index = start;
     this.line = position.line;
     this.col = position.col;
     this.partExecutable = true;
-    return this.scanExecutableApplication(standalone);
+    this.executableSource = observation;
+    try { return this.scanExecutableApplication(standalone); }
+    finally { if (observation !== undefined) observation.end = this.index; }
   }
 
   public scanExecutableApplication(standalone = true): ExecutableApplicationTokens {
@@ -1444,18 +1603,24 @@ class HsonScanner {
     if (!this.startsWith("?{")) invalid("Expected a tight ?{ application opener.");
     this.consumeExpected("?");
     this.consumeExpected("{");
-    this.skipTrivia();
+    this.executableTrivia();
+    const destination = this.index;
     if (!this.startsWith("local:")) invalid("Expected local: followed by an executable identifier.");
     for (const char of "local:") this.consumeExpected(char);
+    if (this.executableSource !== undefined) this.executableSource.destination = {start: destination, end: this.index};
     const keyStart = this.position();
     const keyEnd = hson_identifier_end(this.source, this.index);
     const key = this.source.slice(this.index, keyEnd);
     if (!is_hson_identifier(key)) invalid("Expected a governed executable identifier.", keyStart);
     while (this.index < keyEnd) this.consume();
+    if (this.executableSource !== undefined) this.executableSource.name = {start: keyStart.index, end: keyEnd};
     const args = this.scanExecutableOperands();
-    const separated = this.skipTrivia();
-    const fallback = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, !standalone || this.partExecutable);
+    const separated = this.executableTrivia();
+    if (this.executableSource !== undefined) this.executableSource.fallbackAt = this.index;
+    const fallback = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, !standalone || this.partExecutable,
+      0, this.executableSource === undefined ? undefined : this.observeChoice, this.executableSource);
     this.consumeExpected("}");
+    if (this.executableSource !== undefined) this.executableSource.close = this.index - 1;
     if (this.index - start.index > 262144) invalid("Executable application exceeds its source limit.", start);
     if (standalone && !this.atEnd()) invalid("Unexpected input after executable application.");
     return { key, keyStart: keyStart.index, keyEnd, start: start.index, end: this.index, ...args,
@@ -1464,10 +1629,12 @@ class HsonScanner {
 
   private scanExecutableOperands(observer?: EventAuthoringObserver) {
     const invalid = (message: string): never => this.fail(message, this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
+    if (this.executableSource !== undefined) this.executableSource.argumentsAt = this.index;
     if (this.peek() !== "(") invalid("The argument list must start immediately after the executable identifier.");
+    if (this.executableSource !== undefined) this.executableSource.argumentsOpen = this.index;
     observer?.role("dataPunctuation", this.index);
     this.consumeExpected("(");
-    this.skipTrivia();
+    this.executableTrivia();
     const operands: ExecutableValueTokens[] = [];
     while (this.peek() !== ")") {
       if (operands.length >= 64) invalid("Executable application permits at most 64 arguments.");
@@ -1476,10 +1643,10 @@ class HsonScanner {
         const reference = scan_part_reference(this.source, start, true);
         if (reference !== undefined) observer.operand("data", "bare", start, reference.end, true);
       } else if (observer !== undefined && this.atEnd()) observer.operand("data", "missing", start, start, true);
-      const operand = this.scanExecutableValue(true, ")");
+      const operand = this.scanObservedExecutableValue(true, ")");
       operands.push(operand);
 
-      const separated = this.skipTrivia();
+      const separated = this.executableTrivia();
       if (this.peek() !== ")" && (!separated || this.peek() === ",")) {
         invalid("Separate executable arguments with whitespace.");
       }
@@ -1487,28 +1654,36 @@ class HsonScanner {
     const closeArguments = this.index;
     observer?.role("dataPunctuation", this.index);
     this.consumeExpected(")");
+    if (this.executableSource !== undefined) this.executableSource.argumentsClose = closeArguments;
     return { operands, closeArguments };
   }
 
   private scanExecutableFallback(separated: boolean, references = true, depth = 0,
-    observe?: MaintainedChoiceObserver): AuthoredDataFallback {
+    observe?: MaintainedChoiceObserver, application?: ExecutableSource): AuthoredDataFallback {
     const invalid = (message: string): never =>
       this.fail(message, this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
     if (depth >= 16) invalid("Too many nested OR alternatives.");
     if (!separated || !this.startsWith("OR")) invalid("Expected } or an OR fallback.");
+    if (application !== undefined && this.alternativeBoundary()) application.operator = this.index;
     this.consumeExpected("O");
     this.consumeExpected("R");
-    if (!this.skipTrivia()) invalid("Expected whitespace and a Data fallback after OR.");
+    if (!this.executableTrivia()) invalid("Expected whitespace and a Data fallback after OR.");
     let fallback: AuthoredDataFallback;
     if (references && this.startsWith("?{")) {
       fallback = this.scanMaintainedChoice(depth + 1, observe);
     } else {
-      const value = this.scanExecutableValue(false, "}");
+      const value = this.scanObservedExecutableValue(false, "}");
       if (value.kind !== "value") return invalid("Expected a literal Data fallback.");
       fallback = value;
     }
-    this.skipTrivia();
+    this.executableTrivia();
     return fallback;
+  }
+
+  private alternativeBoundary(): boolean {
+    const after = this.index + 2;
+    return after === this.source.length || this.source[after] === "}"
+      || isHsonTrivia(this.source[after] ?? "") || this.source.startsWith("//", after);
   }
 
   readMaintainedChoice(start: number, observe?: MaintainedChoiceObserver): AuthoredFallbackReference {
@@ -1524,17 +1699,12 @@ class HsonScanner {
     const head = scan_maintained_reference_head(this.source, this.index);
     if (head === undefined) return this.fail("Expected a maintained source.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
     while (this.index < head.end) this.consume();
-    const separated = this.skipTrivia() || isHsonTrivia(this.source[head.end - 1] ?? "");
+    const separated = this.executableTrivia() || isHsonTrivia(this.source[head.end - 1] ?? "");
     if (this.peek() !== "}" && (!separated || !this.startsWith("OR"))) {
       this.fail("Expected } or an OR fallback in a maintained reference.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
     }
-    if (observe !== undefined && this.peek() !== "}") {
-      const after = this.index + 2;
-      // A missing fallback still leaves an operator, unlike a longer bare word.
-      if (after === this.source.length || this.source[after] === "}"
-        || isHsonTrivia(this.source[after]!) || this.source.startsWith("//", after)) {
-        observe("operator", head.start, this.index);
-      }
+    if (observe !== undefined && this.peek() !== "}" && this.alternativeBoundary()) {
+      observe("operator", head.start, this.index);
     }
     const alternative = this.peek() === "}" ? undefined : this.scanExecutableFallback(separated, true, depth, observe);
     this.consumeExpected("}");
@@ -1544,7 +1714,9 @@ class HsonScanner {
 
   private executableRead(): ExecutableRead | undefined {
     if (this.startsWith("?{")) {
-      if (this.partExecutable || this.authoredApplication !== undefined) return {kind: "maintained", reference: this.scanMaintainedChoice()};
+      if (this.partExecutable || this.authoredApplication !== undefined) return {
+        kind: "maintained", reference: this.scanMaintainedChoice(0, this.executableSource === undefined ? undefined : this.observeChoice),
+      };
       const reference = scan_maintained_reference(this.source, this.index);
       if (reference === undefined) this.fail("Expected a maintained read in executable arguments.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
       return { kind: "maintained", reference };
@@ -1555,6 +1727,16 @@ class HsonScanner {
       return { kind: "lexical", reference };
     }
     return undefined;
+  }
+
+  private scanObservedExecutableValue(reads: boolean, terminator: ")" | "}"): ExecutableValueTokens {
+    const source = this.executableSource;
+    if (source === undefined) return this.scanExecutableValue(reads, terminator);
+    const operand: ExecutableSource["operands"][number] = {start: this.index};
+    source.operands.push(operand);
+    const value = this.scanExecutableValue(reads, terminator);
+    operand.end = this.index;
+    return value;
   }
 
   private scanExecutableValue(reads: boolean, terminator: ")" | "}"): ExecutableValueTokens {
@@ -1726,6 +1908,29 @@ class HsonScanner {
   }
 
   private governedPart = false;
+  private elementSource?: ElementHeaderSource;
+  private observeInlineEvent?: (source: string) => EventAuthoringObservation;
+  private dataDelimiters?: ObservedDelimiter[];
+
+  private partMarkerIssue(tag: string, depth: number, name: string, hasValue: boolean): string | undefined {
+    return part_declaration_issue(name, hasValue)
+      ?? (depth !== this.initialDepth || tag.toLowerCase() === "hson-part"
+        ? "hson:part is only allowed on the single Part definition root." : undefined);
+  }
+
+  public observeElementHeader(root: boolean, observeInlineEvent: (source: string) => EventAuthoringObservation): ElementHeaderSource {
+    const result: ElementHeaderSource = {items: []};
+    this.elementSource = result;
+    this.observeInlineEvent = observeInlineEvent;
+    try {
+      const open = this.position();
+      this.consumeExpected("<");
+      this.scanElementAfterOpen(open, root ? this.initialDepth : this.initialDepth + 1);
+    } catch (error) {
+      if (read_transform_error_details(error) === undefined && !(error instanceof TypeError || error instanceof SyntaxError)) throw error;
+    }
+    return result;
+  }
 
   /** Existing named element syntax, selected only after a matching `/>`. */
   private scanElementAfterOpen(openPos: Position, depth: number): void {
@@ -1745,6 +1950,11 @@ class HsonScanner {
       ? this.scanQuotedName()
       : this.scanBareName("tag name");
     const tagEnd = this.index;
+    if (this.elementSource !== undefined) {
+      this.elementSource.name = tag;
+      this.elementSource.nameRange = {start: tagPos.index, end: tagEnd};
+      if (tag.toLowerCase() === "hson-part") this.elementSource.connector = true;
+    }
     this.completionSlot("tag", tagPos.index);
     if (tag.length === 0) {
       this.fail(`element name must not decode to the empty string`, tagPos, "HSON_ELEMENT_NAME_REQUIRED");
@@ -1773,8 +1983,7 @@ class HsonScanner {
     const emitOpen = (): void => {
       if (openEmitted) return;
       for (const attr of attrs) if (attr.name.toLowerCase() === PART_DECLARATION) {
-        const issue = part_declaration_issue(attr.name, attr.value !== undefined)
-          ?? (depth !== this.initialDepth || tag.toLowerCase() === "hson-part" ? "hson:part is only allowed on the single Part definition root." : undefined);
+        const issue = this.partMarkerIssue(tag, depth, attr.name, attr.value !== undefined);
         if (issue !== undefined) this.fail(issue, attr.start, "HSON_PART_DECLARATION_INVALID");
       }
       observeHeader(true);
@@ -1816,6 +2025,10 @@ class HsonScanner {
       this.completionSlot(contentStarted ? "child" : "header");
       if (this.slotHere() !== undefined) {
         if (!contentStarted && !separatedBeforeSlot) this.rejectSlot("an element header without a separating space");
+        if (this.elementSource !== undefined) {
+          this.elementSource.contentStart = this.index;
+          return;
+        }
         contentStarted = true;
         emitOpen();
         this.emitSlot("document-content");
@@ -1824,6 +2037,10 @@ class HsonScanner {
       if (this.atEnd()) this.fail(`unterminated tag <${tag}>`, openPos, "HSON_CONTAINER_UNTERMINATED");
 
       if (this.startsWith("/>")) {
+        if (this.elementSource !== undefined) {
+          this.elementSource.close = this.index;
+          return;
+        }
         emitOpen();
         const closePos = this.position();
         this.consumeExpected("/");
@@ -1871,6 +2088,7 @@ class HsonScanner {
         this.assertUniqueAttribute(attrDeclarations, attr, shorthandDeclarations);
         this.collector?.recordAttribute(attr, { coverage: { start: start.index, end: this.index },
           name: { start: start.index, end: this.index }, value: { start: start.index, end: this.index } });
+        this.elementSource?.items.push({name, range: {start: start.index, end: this.index}, kind: "reference"});
         attrs.push(attr); observeHeader(); separatedBeforeSlot = false;
         continue;
       }
@@ -1943,6 +2161,9 @@ class HsonScanner {
         this.assertUniqueAttribute(attrDeclarations, attr, shorthandDeclarations);
         this.collector?.recordAttribute(attr, {coverage: {start: start.index, end},
           name: {start: start.index, end: start.index + 1}, value: {start: start.index + 1, end}});
+        this.elementSource?.items.push({name, range: {start: start.index, end}, kind: "shorthand", value: {
+          start: start.index + 1, end, text: attr.value?.text,
+        }});
         attrs.push(attr);
         observeHeader();
         separatedBeforeSlot = false;
@@ -1965,6 +2186,7 @@ class HsonScanner {
         } else name = this.scanBareName("attribute or flag");
         if (!contentStarted) this.completionSlot("header", namePos.index);
         const nameEnd = this.previousPosition();
+        const nameEndOffset = this.index;
         assert_authored_hson_source_name(name, namePos);
 
         if (contentStarted) {
@@ -1988,7 +2210,14 @@ class HsonScanner {
         if (this.peek() === "=") {
           this.collector?.pendingAttributeValue?.(name, namePos.index);
           this.editorAttribute = name;
-          const attr = this.scanAttributeValue(tag, name, namePos);
+          const item: ElementHeaderItem | undefined = this.elementSource === undefined
+            ? undefined : {name, range: {start: namePos.index, end: nameEndOffset}, kind: "attribute"};
+          if (item !== undefined) this.elementSource!.items.push(item);
+          const attr = this.scanAttributeValue(tag, name, namePos, item);
+          if (item?.value !== undefined) {
+            item.value.end = this.index;
+            item.value.text = attr.value?.text;
+          }
           this.editorAttribute = undefined;
           this.assertUniqueAttribute(attrDeclarations, attr, shorthandDeclarations);
           attrs.push(attr);
@@ -1999,6 +2228,12 @@ class HsonScanner {
 
         if (customProperty) this.fail("A CSS custom property association requires a value.", namePos, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
         const attr = { name, start: namePos, end: nameEnd };
+        if (this.elementSource !== undefined) {
+          this.elementSource.items.push({name, range: {start: namePos.index, end: nameEndOffset}, kind: "flag"});
+          if (name === PART_DECLARATION && this.partMarkerIssue(tag, depth, name, false) === undefined) {
+            this.elementSource.partDefinition = true;
+          }
+        }
         this.collector?.recordAttribute(attr, {
           coverage: { start: namePos.index, end: nameEnd.index + 1 },
           name: { start: namePos.index, end: nameEnd.index + 1 },
@@ -2031,6 +2266,10 @@ class HsonScanner {
       }
 
       if (ch === `"`) {
+        if (this.elementSource !== undefined) {
+          this.elementSource.contentStart = this.index;
+          return;
+        }
         const valuePos = this.position();
         contentStarted = true;
         emitOpen();
@@ -2043,6 +2282,10 @@ class HsonScanner {
       }
 
       if (ch === "<") {
+        if (this.elementSource !== undefined) {
+          this.elementSource.contentStart = this.index;
+          return;
+        }
         const childPos = this.position();
         if ((this.editorMode === undefined ? this.classifyAngleCloser(childPos) : this.editorAngleCloser(childPos)) !== CLOSE_KIND.elem) {
           this.fail(
@@ -2093,6 +2336,7 @@ class HsonScanner {
   }
 
   private scanArray(depth: number, readItem?: () => void): void {
+    const observed = this.openDataDelimiter();
     this.observeData({ kind: "array" }, this.index);
     this.editorContainers.push("array");
     this.assertNesting(depth);
@@ -2157,6 +2401,7 @@ class HsonScanner {
       if (this.peek() === closer) {
         const closePos = this.position();
         this.consumeExpected(closer);
+        if (observed !== undefined) observed.close = closePos.index;
         const token = this.emit(CREATE_ARR_CLOSE_TOKEN(symbol, closePos));
         if (this.collector !== undefined) this.recordToken(token, {
           roles: { close: { start: closePos.index, end: closePos.index + 1 } },
@@ -2272,9 +2517,12 @@ class HsonScanner {
     return event.index;
   }
 
-  private scanAttributeValue(tag: string, name: string, start: Position): RawAttr {
+  private scanAttributeValue(tag: string, name: string, start: Position, item?: ElementHeaderItem): RawAttr {
     this.consumeExpected("=");
     this.skipTrivia();
+    const value: ElementValueSource | undefined = item === undefined ? undefined : {start: this.index};
+    if (item !== undefined) item.value = value;
+    const literalLimit = item === undefined ? this.source.length : this.templateSlots[this.nextSlot]?.offset ?? this.source.length;
     // Structural probes retain the grammar slot; completion needs occupied bounds.
     this.completionSlot("attribute-value", undefined, this.editorMode === "document"
       && (this.slotHere() !== undefined || !this.atEnd() && !this.startsWith("/>") && this.peek() !== ">"));
@@ -2298,7 +2546,17 @@ class HsonScanner {
 
     if (!startsWithSlot && this.readInlinePartEvent !== undefined && name.startsWith("event:") && this.peek() === "{") {
       const open = this.position();
-      const end = this.inlineEventEnd(open);
+      let end: number;
+      if (value !== undefined) {
+        value.form = "attachment";
+        const eventStart = this.nextNonTrivia(open.index + 1);
+        if (eventStart >= literalLimit) this.fail("Expected an inline Event.", open);
+        const observation = this.observeInlineEvent!(this.source.slice(eventStart, literalLimit));
+        const close = observation.attachmentClose === undefined ? undefined : eventStart + observation.attachmentClose;
+        value.attachment = {eventStart, close, observation};
+        if (close === undefined) this.fail("Expected the inline Event attachment close.", open);
+        end = close + 1;
+      } else end = this.inlineEventEnd(open);
       const slot = this.templateSlots[this.nextSlot]?.offset;
       if (slot !== undefined && slot < end) this.fail("Inline Part Events require literal source.", open, "HSON_EVENT_DECLARATION_INVALID");
       while (this.index < end) this.consume();
@@ -2311,8 +2569,10 @@ class HsonScanner {
     }
 
     if (!startsWithSlot && name === "style" && this.peek() === "<") {
+      if (value !== undefined) value.form = "structured";
       const valueStart = this.position();
-      const boundary = this.structuralBoundary(valueStart);
+      if (value !== undefined) value.delimiters = [];
+      const boundary = this.structuralBoundary(valueStart, undefined, false, value?.delimiters);
       if (boundary.kind !== CLOSE_KIND.obj) {
         this.fail("Expected a HSON object for structured style.", valueStart, "HSON_ELEMENT_ATTRIBUTE_VALUE_INVALID");
       }
@@ -2331,8 +2591,17 @@ class HsonScanner {
 
     if (!startsWithSlot && this.peek() === "{" && tag.toLowerCase() === "hson-part"
       && is_part_data_qualifier(part_argument_name(name)?.kind)) {
+      if (value !== undefined) value.form = "structured";
       const valueStart = this.position();
-      this.scanBracedDataConstruction();
+      if (value !== undefined) value.delimiters = [];
+      this.dataDelimiters = value?.delimiters;
+      const pair = this.openDataDelimiter();
+      try {
+        this.scanBracedDataConstruction();
+        if (pair !== undefined) pair.close = this.index - 1;
+      } finally {
+        this.dataDelimiters = undefined;
+      }
       const attr: RawAttr = { name, value: { text: this.source.slice(valueStart.index, this.index), quoted: false }, start, end: this.previousPosition() };
       this.collector?.recordAttribute(attr, {
         coverage: { start: start.index, end: this.index },
@@ -2342,8 +2611,9 @@ class HsonScanner {
       return attr;
     }
 
-    const operand = classifyAttributeOperand(this.source, this.index, { tag, name,
-      partExecutable: this.authoredQuads || this.readInlinePartEvent !== undefined });
+    const operand = classifyAttributeOperand(literalLimit === this.source.length ? this.source : this.source.slice(0, literalLimit),
+      this.index, {tag, name, partExecutable: this.authoredQuads || this.readInlinePartEvent !== undefined, observation: value});
+    if (value !== undefined && value.form === undefined) value.form = operand.kind;
     if (!startsWithSlot && operand.kind === "quoted") {
       const valueStart = this.position();
       const kind = tag.toLowerCase() === "hson-part" ? part_argument_name(name)?.kind : undefined;
@@ -2796,10 +3066,11 @@ class HsonScanner {
     return this.structuralBoundary(openPos).kind;
   }
 
-  private structuralBoundary(openPos: Position): { kind: CloseKind; end: number };
-  private structuralBoundary(openPos: Position, opener: "<" | "[" | "«" | '"' | "'"): { kind: CloseKind | "string" | "array"; end: number };
+  private structuralBoundary(openPos: Position, opener?: undefined, allowUnclosed?: false, observed?: ObservedDelimiter[]): { kind: CloseKind; end: number };
+  private structuralBoundary(openPos: Position, opener: "<" | "[" | "«" | '"' | "'", allowUnclosed?: false, observed?: ObservedDelimiter[]): { kind: CloseKind | "string" | "array"; end: number };
   private structuralBoundary(openPos: Position, opener: '"', allowUnclosed: true): { kind: "string"; end: number } | undefined;
-  private structuralBoundary(openPos: Position, opener?: "<" | "[" | "«" | '"' | "'", allowUnclosed = false) {
+  private structuralBoundary(openPos: Position, opener?: "<" | "[" | "«" | '"' | "'", allowUnclosed = false,
+    observed?: ObservedDelimiter[]) {
     // Admission classifies an angle. Framing can also enter this same walk
     // at a top-level quote or array, without decoding its contents.
     const framing = opener !== undefined;
@@ -2807,6 +3078,8 @@ class HsonScanner {
     let quoted: '"' | "'" | undefined;
     if (opener === '"' || opener === "'") quoted = opener;
     else stack.push(opener ?? "<");
+    const pairs = observed === undefined ? undefined : [observed.length];
+    observed?.push({open: openPos.index});
     let cursor = openPos.index + 1;
     let slotIndex = this.nextSlot;
     let quoteStart = openPos.index;
@@ -2978,22 +3251,35 @@ class HsonScanner {
       if (ch === "<") {
         expectAttributeValue = false;
         stack.push("<");
+        if (observed !== undefined) {
+          pairs!.push(observed.length);
+          observed.push({open: cursor});
+        }
         cursor += 1;
         continue;
       }
       if (ch === "[") {
         stack.push("[");
+        if (observed !== undefined) {
+          pairs!.push(observed.length);
+          observed.push({open: cursor});
+        }
         cursor += 1;
         continue;
       }
       if (ch === "«") {
         stack.push("«");
+        if (observed !== undefined) {
+          pairs!.push(observed.length);
+          observed.push({open: cursor});
+        }
         cursor += 1;
         continue;
       }
       if (ch === "/" && next === ">" && stack.at(-1) === "<") {
         expectAttributeValue = false;
         stack.pop();
+        if (pairs !== undefined) observed![pairs.pop()!]!.close = cursor;
         if (stack.length === 0) return { kind: CLOSE_KIND.elem, end: cursor + 2 };
         cursor += 2;
         continue;
@@ -3001,18 +3287,21 @@ class HsonScanner {
       if (ch === ">" && stack.at(-1) === "<") {
         expectAttributeValue = false;
         stack.pop();
+        if (pairs !== undefined) observed![pairs.pop()!]!.close = cursor;
         if (stack.length === 0) return { kind: CLOSE_KIND.obj, end: cursor + 1 };
         cursor += 1;
         continue;
       }
       if (ch === "]" && stack.at(-1) === "[") {
         stack.pop();
+        if (pairs !== undefined) observed![pairs.pop()!]!.close = cursor;
         if (stack.length === 0) return { kind: "array", end: cursor + 1 };
         cursor += 1;
         continue;
       }
       if (ch === "»" && stack.at(-1) === "«") {
         stack.pop();
+        if (pairs !== undefined) observed![pairs.pop()!]!.close = cursor;
         if (stack.length === 0) return { kind: "array", end: cursor + 1 };
         cursor += 1;
         continue;

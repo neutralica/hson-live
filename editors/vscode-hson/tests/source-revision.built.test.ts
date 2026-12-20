@@ -400,8 +400,8 @@ test("Event Data insertion intervals are bounded independently of physical opene
     assert.equal(pair?.owner, operand);
     assert.equal(pair?.open?.start, operand);
     assert.equal(pair?.close?.start, doc.text.indexOf("}>", operand));
-    assert.deepEqual(layout?.eventDataInsertionRanges, [{start: gap, end: operand}]);
-    assert.equal(layout?.eventDataOperands.has(gap), false);
+    assert.deepEqual(layout?.eventDataSites, [{start: gap, end: operand, qualifier: "data", occupancy: "occupied",
+      open: operand, uncertainClose: undefined}]);
     assertPairs(revision);
 
     if (tagged) {
@@ -439,4 +439,164 @@ test("revision correspondence confines completion edits to the caret's literal s
   const caret = data.text.indexOf("|");
   const edits = cache.complete(data.fileName, data.text.replace("|", ""), data.version, caret);
   assert.deepEqual(edits.find(edit => edit.candidate.label === "true")?.range, {start: caret, end: caret});
+});
+
+test("element header observations distinguish attached and structured operands from content", () => {
+  const event = 'event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>}';
+  const rest = ' num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}" <span "inside"/>/>';
+  const variants = [
+    ['style=<color "red">hson:part ' + event, ["style", "hson:part", "event:move"]],
+    ['style=<width <value 2 unit "px">> // >\r\n hson:part ' + event, ["style", "hson:part", "event:move"]],
+    ['hson:part style=<> ' + event, ["hson:part", "style", "event:move"]],
+    ['title="preview"hson:part ' + event, ["title", "hson:part", "event:move"]],
+    ['str:title=%{title} hson:part ' + event, ["str:title", "hson:part", "event:move"]],
+    ['obj:settings=?{settings} hson:part ' + event, ["obj:settings", "hson:part", "event:move"]],
+    [event + 'hson:part style=<color "red">', ["event:move", "hson:part", "style"]],
+    ['#meter .panel hson:part --size="2px" ' + event, ["id", "class", "hson:part", "--size", "event:move"]],
+  ] as const;
+  for (const [header, names] of variants) {
+    const body = "<'output' " + header + rest;
+    assert.doesNotThrow(() => Hson.part(literal(body)), body);
+    for (const tagged of [false, true]) {
+      const doc = input(body, tagged);
+      const revision = source_revision(doc);
+      const [layout] = structures(revision);
+      const root = doc.text.indexOf("<'output'");
+      const headerObservation = layout?.elementHeaders.get(root);
+      assert.equal(headerObservation?.name, "output", body);
+      assert.deepEqual(headerObservation?.items.map(item => item.name), [...names, "num:d"], body);
+      assert.equal(headerObservation?.contentStart, body.indexOf('"^{d}"'), body);
+      assert.ok(headerObservation?.items.find(item => item.name === "event:move")?.value?.attachment, body);
+      const style = headerObservation?.items.find(item => item.name === "style")?.value;
+      if (style !== undefined) {
+        assert.equal(style.form, "structured");
+        const angle = layout?.pairs.find(pair => pair.open?.start === root + style.start);
+        assert.equal(angle?.close?.start, root + style.end! - 1, body);
+      }
+      assert.equal(layout?.frames[0]?.partDefinition, true, body);
+      assert.equal(layout?.events[0]?.scope, root, body);
+      assert.equal(layout?.events[0]?.range.end, doc.text.indexOf(">}") + 1, body);
+      assert.equal(layout?.pairs.find(pair => pair.open?.start === root)?.close?.start, root + body.length - 2);
+      assert.equal(binding_definition_at(new HsonBindingCache().get(doc), doc.text.indexOf("^{d}") + 2)?.target.start,
+        doc.text.indexOf("num:d") + 4, body);
+      assert.deepEqual(produce_document_diagnostics(doc), [], body);
+      assertPairs(revision);
+      const damaged = input(body.replace("pointer.clientX", "pointer.bad").slice(0, -2), tagged);
+      const issues = produce_document_diagnostics(damaged);
+      assert.deepEqual(issues.map(issue => [issue.code, damaged.text.slice(issue.range.start, issue.range.end)]), [
+        ["HSON_CONTAINER_UNTERMINATED", "<"], ["HSON_EVENT_REFERENCE_INVALID", "^{pointer.bad}"],
+      ], body);
+    }
+  }
+
+  for (const tagged of [false, true]) {
+    const body = "<'output'hson:part style=<width <value 2";
+    const doc = input(body, tagged);
+    const [layout] = structures(source_revision(doc));
+    const header = layout?.elementHeaders.get(doc.text.indexOf("<'output'"));
+    assert.equal(header?.items.at(-1)?.value?.form, "structured");
+    assert.equal(header?.items.at(-1)?.value?.end, undefined);
+    assert.equal(header?.contentStart, undefined);
+    assert.equal(layout?.frames[0]?.partDefinition, true);
+    assert.throws(() => Hson.part(literal(body)));
+  }
+});
+
+test("executable observers gate operator, argument and delimiter evidence on their grammar positions", async () => {
+  const grammar = await load_hson_grammar(resolve(__dirname, ".."));
+  const head = "<main hson:part num:x=";
+  const choice = '?{settings «outer» OR ?{settings «"x}y".0» OR 0}}';
+  const application = "?{local:SELECT";
+  const variants = [
+    {operand: application + "(4) OR// fallback\r\n " + choice + "}", admitted: true, operator: true, args: true, closed: true},
+    {operand: application + "(4) // comment\n OR [<count 4>, 2]}", admitted: true, operator: true, args: true, closed: true},
+    {operand: application + "(" + choice + " true) OR 0}", admitted: true, operator: true, args: true, closed: true},
+    {operand: application + "(4) OR// fallback\r\n " + choice.slice(0, -2), admitted: false, operator: true, args: true, closed: false},
+    {operand: application + "(4) ORder 0}", admitted: false, operator: false, args: true, closed: false},
+    {operand: application + " OR " + choice, admitted: false, operator: false, args: false, closed: false},
+    {operand: application + "(4 OR 0}", admitted: false, operator: false, args: false, closed: false},
+    {operand: application + "(", admitted: false, operator: false, args: false, closed: false},
+    {operand: application + "(4)", admitted: false, operator: false, args: true, closed: false},
+  ];
+  for (const {operand, admitted, operator, args, closed} of variants) for (const tagged of [false, true]) {
+    const body = head + operand + (admitted ? ' "^{x}"/>' : "");
+    if (admitted) assert.doesNotThrow(() => Hson.part(literal(body)), body);
+    else assert.throws(() => Hson.part(literal(body)), body);
+    const doc = input(body, tagged);
+    const revision = source_revision(doc);
+    const [layout] = structures(revision);
+    const observed = layout?.applications[0];
+    assert.ok(observed, body);
+    const {origin, source} = observed;
+    const at = (offset: number | undefined) => offset === undefined ? undefined : origin + offset;
+    assert.equal(doc.text.slice(at(source.destination?.start), at(source.destination?.end)), "local:", body);
+    assert.equal(doc.text.slice(at(source.name?.start), at(source.name?.end)), "SELECT", body);
+    assert.equal(at(source.argumentsAt), doc.text.indexOf("SELECT") + "SELECT".length, body);
+    assert.equal(source.argumentsOpen !== undefined, operand.includes("("), body);
+    assert.equal(source.argumentsClose !== undefined, args, body);
+    const operatorAt = operator ? doc.text.indexOf(" OR", doc.text.indexOf(")") + 1) + 1 : undefined;
+    assert.equal(at(source.operator), operatorAt, body);
+    assert.equal(layout?.pairs.find(pair => pair.role === "application")?.close?.start,
+      closed ? doc.text.indexOf(operand) + operand.length - 1 : undefined, body);
+    const tokens = tagged ? hson_highlights(grammar, doc.fileName, doc.text) : regionalTokens(grammar, doc.text, "all");
+    const operators = tokens.filter(token => token.construct === "query.operator");
+    if (operatorAt !== undefined) assert.ok(operators.some(token => token.range.start === operatorAt), body);
+    else assert.equal(operators.length, 0, body);
+    assert.equal(produce_document_diagnostics(doc).length === 0, admitted, body);
+    assertPairs(revision);
+  }
+});
+
+test("Event Data typing consults occupied sites and exact physical brace owners", () => {
+  for (const tagged of [false, true]) for (const attached of [false, true]) {
+    const prefix = attached ? "<main hson:part data:constant=%{constant} event:click={" : "";
+    const suffix = attached ? "}/>" : "";
+    const start = prefix + '<hson:event on:click :packet:data=';
+    const kind = attached ? "part" : "event";
+    for (const [marked, admitted, insert] of [
+      ["|>", false, true], [" // gap\r\n\t| >", false, true],
+      ["| \r\n {<payload [<count 4>,2]>}>", true, false], [" | {[1,2]}>", true, false],
+      ["| // gap\n {", false, false], ["| ^{constant}>", true, false],
+      ["// pro|tected\n >", false, false],
+    ] as const) {
+      const body = start + marked.replace("|", "") + (marked.endsWith(">") ? suffix : "");
+      const admit = () => attached ? Hson.part(literal(body)) : Hson.event(literal(body));
+      if (admitted) assert.doesNotThrow(admit, body);
+      else assert.throws(admit, body);
+      const doc = input(body, tagged, kind);
+      const revision = source_revision(doc);
+      const at = doc.text.indexOf(start) + start.length + marked.indexOf("|");
+      const evidence = structural_editing_evidence(doc.fileName, doc.languageId, doc.text, tagged ? undefined : "mixed");
+      const plan = structural_input_plan(evidence, at, "{", {insertSpaces: true, tabSize: 2});
+      if (!insert) assert.equal(plan, undefined, body);
+      else {
+        assert.deepEqual(plan, {start: at, end: at, beforeCursor: "{", afterCursor: "}", generated: {opener: "{", closer: "}"}});
+        const edited = input(start + marked.replace("|", "{}") + suffix, tagged, kind);
+        const editedRevision = source_revision(edited);
+        const [layout] = structures(editedRevision);
+        const pair = layout?.pairs.find(pair => pair.role === "eventData");
+        assert.equal(pair?.open?.start, at);
+        assert.equal(pair?.owner, at);
+        assert.equal(pair?.close?.start, at + 1);
+        assertPairs(editedRevision);
+      }
+      assertPairs(revision);
+    }
+
+    if (attached) for (const operand of ["", "{1", "{[1,2]"]) {
+      const body = start + operand + "}/>";
+      const doc = input(body, tagged, kind);
+      const revision = source_revision(doc);
+      const [layout] = structures(revision);
+      const brace = doc.text.indexOf("}/>");
+      const attachment = layout?.pairs.find(pair => pair.role === "attachment");
+      assert.equal(attachment?.close?.start, brace, body);
+      assert.equal(layout?.pairs.find(pair => pair.role === "eventData")?.close, undefined, body);
+      assert.equal(layout?.events[0]?.complete, false, body);
+      assert.throws(() => Hson.part(literal(body)), body);
+      const evidence = structural_editing_evidence(doc.fileName, doc.languageId, doc.text, tagged ? undefined : "mixed");
+      assert.equal(structural_input_plan(evidence, brace, "{", {insertSpaces: true, tabSize: 2}), undefined, body);
+      assertPairs(revision);
+    }
+  }
 });

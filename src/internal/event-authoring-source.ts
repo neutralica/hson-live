@@ -1,3 +1,4 @@
+import type { ExecutableSource, ObservedDelimiter } from "../api/transform/parsers/tokenize-hson.js";
 import { AUTHORED_EVENT_FLAGS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import { native_event_root, type EventArgumentQualifier, type NativeEventFamily } from "./event-argument-plan.js";
 import { authored_event_selector } from "./authored-event-selectors.js";
@@ -45,6 +46,17 @@ export type EventCompletionSlot =
   | Readonly<{ kind: "predicate"; range: EventRange; part: "operator" | "literal" }>
   | Readonly<{ kind: "operand"; range: EventRange; operand: Operand; reference?: ReferenceSlot }>;
 
+export type EventDataSite = {
+  gapStart: number;
+  offset: number;
+  qualifier: EventArgumentQualifier;
+  occupancy: "empty" | "occupied";
+  open?: number;
+  close?: number;
+  uncertainClose?: number;
+  delimiters: ObservedDelimiter[];
+};
+
 export type EventAuthoringObservation = Readonly<{
   spans: readonly EventSourceSpan[];
   slot?: EventCompletionSlot;
@@ -59,7 +71,11 @@ export type EventAuthoringObservation = Readonly<{
   family?: NativeEventFamily;
   primaryActionDomain?: "host" | "local";
   dataRanges: readonly EventRange[];
-  dataOperandSites: readonly Readonly<{gapStart: number; offset: number; qualifier: EventArgumentQualifier}>[];
+  dataOperandSites: readonly Readonly<EventDataSite>[];
+  applications: readonly ExecutableSource[];
+  close?: number;
+  attachmentClose?: number;
+  end: number;
 }>;
 
 export function event_destination_domain(raw: string): "host" | "local" | undefined {
@@ -70,7 +86,8 @@ export function event_destination_domain(raw: string): "host" | "local" | undefi
 export class EventAuthoringObserver {
   private readonly spans: EventSourceSpan[] = [];
   private readonly headers: Header[] = [];
-  private readonly dataSites: Array<{gapStart: number; offset: number; qualifier: EventArgumentQualifier}> = [];
+  private readonly dataSites: EventDataSite[] = [];
+  readonly applications: ExecutableSource[] = [];
   private readonly operands: Operand[] = [];
   private readonly predicateSlots: Array<Extract<EventCompletionSlot, { kind: "predicate" }>> = [];
   private readonly comments: EventRange[] = [];
@@ -191,8 +208,9 @@ export class EventAuthoringObserver {
     if (start < end) this.headerGaps.push({ start, end, outcome });
   }
 
-  public dataOperandSite(qualifier: EventArgumentQualifier, gapStart: number, offset: number): void {
-    this.dataSites.push({gapStart, offset, qualifier});
+  public dataOperandSite(site: EventDataSite): EventDataSite {
+    this.dataSites.push(site);
+    return site;
   }
 
   public missingClose(at: number): void {
@@ -208,7 +226,24 @@ export class EventAuthoringObserver {
     this.predicateSlots.push({ kind: "predicate", part, range: { start, end } });
   }
 
-  public finish(): EventAuthoringObservation {
+  public lastDataClose(): number | undefined {
+    return this.dataSites.at(-1)?.close;
+  }
+
+  public finish(end: number, attachmentClose?: number): EventAuthoringObservation {
+    const close = this.spans.find(span => span.role === "declarationClose")?.start;
+    const lastData = this.dataSites.at(-1);
+    if (attachmentClose !== undefined && lastData?.close === attachmentClose) {
+      lastData.uncertainClose = attachmentClose;
+      delete lastData.close;
+      const span = this.spans.findIndex(span => span.role === "dataPunctuation" && span.start === attachmentClose);
+      if (span !== -1) this.spans.splice(span, 1);
+      const operand = this.operands.find(operand => operand.form === "data" && operand.start === lastData.open);
+      if (operand !== undefined) {
+        const at = this.operands.indexOf(operand);
+        this.operands[at] = {...operand, end: attachmentClose, closed: false};
+      }
+    }
     const flags = this.headers.filter(header => !header.outcome && !header.valued && (AUTHORED_EVENT_FLAGS.has(header.raw)
       || header.raw.startsWith("on:")));
     const selectors = this.headers.filter(header => !header.outcome
@@ -267,7 +302,7 @@ export class EventAuthoringObserver {
     return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, locals: this.headers.filter(header => header.local), timing, conditions, family, slot,
       applicationEnd: this.applicationEnd, outcomes: this.outcomeNames.flatMap(({ name }) => name === undefined ? [] : [name]),
       ...(this.primaryActionDomain !== undefined ? { primaryActionDomain: this.primaryActionDomain } : {}),
-      dataOperandSites: this.dataSites,
+      dataOperandSites: this.dataSites, applications: this.applications, close, attachmentClose, end,
       dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }
 

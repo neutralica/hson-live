@@ -225,8 +225,12 @@ export function editingLayout(text: string, region: StructuralRegion): EditingLa
     maintainedSigils: parent.maintainedSigils,
     localReferences: Object.freeze(parent.localReferences.filter(within)),
     events: Object.freeze(parent.events.filter(event => within(event.range))),
-    eventDataOperands: parent.eventDataOperands,
-    eventDataInsertionRanges: parent.eventDataInsertionRanges,
+    eventDataSites: Object.freeze(parent.eventDataSites.filter(within)),
+    headers: Object.freeze([]),
+    elementHeaders: new Map(),
+    applications: Object.freeze(parent.applications.filter(({origin, source}) => within({
+      start: origin + source.open, end: origin + (source.close ?? source.open),
+    }))),
     pairs: Object.freeze([]), // The parent is the sole physical owner.
     tokens: Object.freeze(parent.tokens.filter(within)),
     trivia: Object.freeze(parent.trivia.filter(within)),
@@ -654,7 +658,7 @@ function openingPlan(evidence: StructuralDocumentEvidence, region: StructuralReg
   const beforeDocumentSibling = typed === "<" && mode === "/>" && right.startsWith("<");
   if (right !== "" && !beforeDocumentSibling && !/^[ \t\r\n>»\],}]/.test(right) && !right.startsWith("/>")) return undefined;
   if (typed !== "<" && (mode === "/>" || region.authoringKind === "query" || region.event && !frames.some(frame =>
-    frame.opener === "{" && layout.eventDataOperands.get(frame.start) === "data"))) return undefined;
+    frame.role === "eventData" && layout.eventDataSites.some(site => site.open === frame.start && site.qualifier === "data")))) return undefined;
   if (typed === "<" && region.event && frames.length === 0) return undefined;
   const following = suffix.replace(/^[ \t\r\n]*/, "");
   const existing = following.startsWith("/>") ? "/>" : following[0];
@@ -1350,9 +1354,14 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   if (typed === "{") {
     const queryPredicate = region.authoringKind === "query" && /\bwhere[ \t\r\n]*=[ \t\r\n]*$/
       .test(text.slice(region.bodyRange.start, offset));
-    const dataOperand = layout.eventDataInsertionRanges.some(range => range.start <= offset && offset <= range.end);
+    const dataOperand = layout.eventDataSites.some(site => site.qualifier === "data" && site.occupancy === "empty"
+      && site.start <= offset && offset <= site.end);
     if ((!queryPredicate && !dataOperand) || offset < region.bodyRange.end
       && !/[ \t\r\n}>]/.test(text[offset])) return undefined;
+    if (dataOperand && text[offset] === "}") {
+      const root = editingLayout(text, region.parentRegion ?? region);
+      if (root.pairs.some(pair => pair.close?.start === offset)) return undefined;
+    }
     return openingInput(offset, "{", text[offset] === "}" ? "" : "}");
   }
   const closerStart = typed === ">" && text[offset - 1] === "/" ? offset - 1 : offset;
