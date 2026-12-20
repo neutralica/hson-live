@@ -102,7 +102,7 @@ export async function ev03NativeListeners() {
       });
     }, { signal, occurrence: event_occurrence_policy(eventArgs) });
   };
-  const delayed = "<hson:event on:click once debounce=\"15\" {local:RUN()}>";
+  const delayed = "<hson:event on:click once debounce=15 {local:RUN()}>";
   observe(delayed, aborted.signal);
   dispatch(host, "click", view);
   const queued = new view.AbortController();
@@ -163,7 +163,7 @@ export async function ev03NativeListeners() {
   check((await trackArrival)?.trusted === true, "The browser's native track addition did not reach the related target.");
 
   const boundCount = seen.length;
-  const oldViewport = tree.listen.event("<hson:event on:viewport:resize viewport num:argument_width=^{viewport.currentTarget.width} debounce=\"15\" {local:RUN(<'width' ^{argument_width}>)}>");
+  const oldViewport = tree.listen.event("<hson:event on:viewport:resize viewport num:argument_width=^{viewport.currentTarget.width} debounce=15 {local:RUN(<'width' ^{argument_width}>)}>");
   dispatch(exactViewport, "resize", view);
   document.body.appendChild(host);
   dispatch(exactViewport, "resize", view);

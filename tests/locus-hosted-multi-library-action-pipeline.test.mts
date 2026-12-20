@@ -15,8 +15,8 @@ import type { LocusProjectionAuthorizer, LocusWebSocketLike } from "../src/types
 import { install_fake_document } from "./helpers/fake-document.mts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number int min="0">>>>`;
-const OtherSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number int min="0">>>>`;
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number int min=0>>>>`;
+const OtherSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number int min=0>>>>`;
 const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 
 

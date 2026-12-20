@@ -164,7 +164,7 @@
 
     async function checkAuthoredListenerOptions() {
       const check = (condition, message) => { if (!condition) throw new Error(message); };
-      const source = flags => `<hson:event on:key:down ${flags} str:pressed=^{key.key} num:offset="-0" {local:run(<'pressed' ^{pressed} 'offset' ^{offset}>)}>`;
+      const source = flags => `<hson:event on:key:down ${flags} str:pressed=^{key.key} num:offset=-0 {local:run(<'pressed' ^{pressed} 'offset' ^{offset}>)}>`;
       const compose = flags => hsonLiveMap.create({
         parts: { parts: { control: { document: '<button hson:part id="option-subject" event:run/>',
           events: { run: source(flags) } } } },
@@ -385,7 +385,7 @@
       const pointer = (name, x, y, movementX = 0, movementY = 0) => new subjectWindow.PointerEvent(name, {
         clientX: x, clientY: y, movementX, movementY, bubbles: true,
       });
-      const argumentsSource = 'num:x=^{pointer.clientX} data:dx=^{pointer.movementX} num:y=^{pointer.clientY} data:dy=^{pointer.movementY} num:offset="-0"';
+      const argumentsSource = 'num:x=^{pointer.clientX} data:dx=^{pointer.movementX} num:y=^{pointer.clientY} data:dy=^{pointer.movementY} num:offset=-0';
       const move = `<hson:event on:pointer:move stopProp ${argumentsSource} {local:move(<'x' ^{x} 'dx' ^{dx} 'y' ^{y} 'dy' ^{dy} 'offset' ^{offset}>)}>`;
       const down = "<hson:event on:pointer:down once num:argument_x=^{pointer.clientX} {local:down(<'x' ^{argument_x}>)}>";
       const calls = [], errors = [];
@@ -395,7 +395,7 @@
       const standalone = graft(container, { unsafe: false });
       const target = standalone.find.must.byId("native");
       const native = target.dom.must.el();
-      const schema = Hson.schema`<hson:schema:data <object <'x' <number min="0"> 'dx' <number> 'y' <number> 'dy' <number> 'offset' <exact -0>>>>`;
+      const schema = Hson.schema`<hson:schema:data <object <'x' <number min=0> 'dx' <number> 'y' <number> 'dy' <number> 'offset' <exact -0>>>>`;
       const onError = event => {
         if (event.error?.message.startsWith("LiveTree action ")) { errors.push(event.error.cause); event.preventDefault(); }
       };
@@ -435,7 +435,7 @@
 
       const composed = hsonLiveMap.create({
         parts: { parts: { control: { document: '<button hson:part id="control" data:slide=%{slide} event:move event:down/>',
-          events: { move: move.replace('num:offset="-0"', 'data:selectedSlide=^{slide} str:note=^{slide.note?} num:offset="-0"')
+          events: { move: move.replace('num:offset=-0', 'data:selectedSlide=^{slide} str:note=^{slide.note?} num:offset=-0')
             .replace("'offset' ^{offset}", "'slide' ^{selectedSlide} 'note' ^{note?} 'offset' ^{offset}"), down } } } },
         page: { document: '<main <hson-part at=parts/control :slide:data="<index -0>"/>/>' },
       });
@@ -505,7 +505,7 @@
         `<hson:event on:${family}:${phase} str:label=^{${family}.${family === "animation" ? "name" : "propertyName"}}
           num:elapsed=^{${family}.elapsedTime} str:pseudo=^{${family}.pseudoElement} {local:NOTE(<'label' ^{label} 'elapsed' ^{elapsed} 'pseudo' ^{pseudo}>)}>`]));
       events.click = "<hson:event on:click once num:argument_x=^{click.clientX} num:argument_y=^{click.clientY} num:argument_d=^{click.detail} {local:NOTE(<'x' ^{argument_x} 'y' ^{argument_y} 'd' ^{argument_d}>)}>";
-      events.custom = "<hson:event on=\"Deck:Ready\" once num:argument_value=\"7\" {local:NOTE(<'value' ^{argument_value}>)}>";
+      events.custom = "<hson:event on=\"Deck:Ready\" once num:argument_value=7 {local:NOTE(<'value' ^{argument_value}>)}>";
       const map = hsonLiveMap.create({
         parts: { parts: { control: { document: `<button hson:part id="css-probe" ${Object.keys(events).map(key => "event:" + key).join(" ")}/>`, events } } },
         page: { document: '<main <hson-part at=parts/control/>/>' },
@@ -639,7 +639,7 @@
       const composed = hsonLiveMap.create({
         parts: { parts: { control: { document: `<button hson:part id="native-vocab" num:offset=%{offset} ${cases.map(({ name }) => `event:${name}`).join(" ")}/>`,
           events: Object.fromEntries(cases.map(({ name, source }) => [name, source("^{offset}", "str:argument_note=%{note?}")])) } } },
-        page: { document: '<main <hson-part at=parts/control :offset:num="-0"/>/>' },
+        page: { document: '<main <hson-part at=parts/control :offset:num=-0/>/>' },
       });
       const standaloneElement = subjectDocument.createElement("main");
       standaloneElement.innerHTML = '<button id="native-vocab"></button>';
@@ -1133,7 +1133,7 @@
       const calls = [], submissions = [], wire = [], failures = [];
       const locus = hsonLiveMap.locus.create({
         page: { access: "shared", document: '<main <input id="toggle" name="ready" type="checkbox" value="yes"/> <textarea id="notes"/>/>',
-          events: { toggle: "<hson:event on:change document str:argument_name=^{change.target.name} num:argument_offset=\"-0\" data:argument_value=^{change.target.value} data:argument_checked=^{change.target.checked} {host:toggle(<'name' ^{argument_name} 'offset' ^{argument_offset} 'value' ^{argument_value} 'checked' ^{argument_checked}>)}>" } },
+          events: { toggle: "<hson:event on:change document str:argument_name=^{change.target.name} num:argument_offset=-0 data:argument_value=^{change.target.value} data:argument_checked=^{change.target.checked} {host:toggle(<'name' ^{argument_name} 'offset' ^{argument_offset} 'value' ^{argument_value} 'checked' ^{argument_checked}>)}>" } },
       }, {
         authorizeProjection: ({ requested }) => requested,
       });
@@ -1216,13 +1216,13 @@
       const keyboardArgs = keys ? " 'key' ^{keyName} 'code' ^{code} 'repeat' ^{repeat} 'composing' ^{composing} 'ctrl' ^{ctrl}" : "";
       const stateSchema = Hson.schema`<hson:schema:data <object <'x' <number> 'offset' <number>>>>`;
       const schema = keys
-        ? Hson.schema`<hson:schema:data <object <'x' <number min="1"> 'slide' <any> 'offset' <exact -0> 'key' <string> 'code' <string> 'repeat' <boolean> 'composing' <boolean> 'ctrl' <boolean>>>>`
-        : Hson.schema`<hson:schema:data <object <'x' <number min="1"> 'slide' <any> 'offset' <exact -0>>>>`;
+        ? Hson.schema`<hson:schema:data <object <'x' <number min=1> 'slide' <any> 'offset' <exact -0> 'key' <string> 'code' <string> 'repeat' <boolean> 'composing' <boolean> 'ctrl' <boolean>>>>`
+        : Hson.schema`<hson:schema:data <object <'x' <number min=1> 'slide' <any> 'offset' <exact -0>>>>`;
       const calls = [], authorizations = [], failures = [], requests = [], wire = [];
       const locus = hsonLiveMap.locus.create({
         state: { json: { x: 0, offset: 0 }, schema: stateSchema, access: "shared" },
         parts: { access: "private", parts: { slide: { document: '<button hson:part id="host-control" data:slide=%{slide} event:run/>',
-          events: { run: `<hson:event ${selector} ${keys ? "window" : "document"} capture preventDefault stopImmediateProp num:x=^{${coordinate}} data:selectedSlide=^{slide} num:offset="-0"${keyboardFields}
+          events: { run: `<hson:event ${selector} ${keys ? "window" : "document"} capture preventDefault stopImmediateProp num:x=^{${coordinate}} data:selectedSlide=^{slide} num:offset=-0${keyboardFields}
             {host:move(<'x' ^{x} 'slide' ^{selectedSlide} 'offset' ^{offset}${keyboardArgs}>)}>` } } } },
         page: { access: "shared", document: '<hson-part at=parts/slide :slide:data="<index -0>"/>' },
       }, {
@@ -1388,7 +1388,7 @@
           return input;
         });
         const pending = subject.listen.once().capture();
-        const first = subject.listen.event(source("panel", "once stopProp", 'num:argument_offset="-0" data:argument_note={null}'));
+        const first = subject.listen.event(source("panel", "once stopProp", 'num:argument_offset=-0 data:argument_note={null}'));
         const repeated = subject.listen.event(source("panel"));
         pending.onClick(function ordinaryCallback(event) {
           if (event instanceof subjectWindow.MouseEvent && event.currentTarget === button) callbacks++;
@@ -2140,8 +2140,8 @@
               ${Hson.document`<section ${oracleObserved} ${oracleTransplanted}/>`}
             />`,
             events: {
-              advance: "<hson:event once stopProp on:click num:argument_step=\"3\" num:argument_offset=\"-0\" str:argument_title=\"Next\" data:argument_settings={<'10' -0 '2' null>} {host:deck-advance(<'step' ^{argument_step} 'offset' ^{argument_offset} 'title' ^{argument_title} 'settings' ^{argument_settings}>)}>",
-              panel: "<hson:event on:click num:argument_offset=\"-0\" {local:deck-panel(<'offset' ^{argument_offset}>)}>",
+              advance: "<hson:event once stopProp on:click num:argument_step=3 num:argument_offset=-0 str:argument_title=\"Next\" data:argument_settings={<'10' -0 '2' null>} {host:deck-advance(<'step' ^{argument_step} 'offset' ^{argument_offset} 'title' ^{argument_title} 'settings' ^{argument_settings}>)}>",
+              panel: "<hson:event on:click num:argument_offset=-0 {local:deck-panel(<'offset' ^{argument_offset}>)}>",
               reset: "<hson:event on:click {host:deck-reset()}>",
             },
           },

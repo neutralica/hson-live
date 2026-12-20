@@ -1,6 +1,6 @@
 import { hson_data_text_from_value } from "../api/data/hson-data-hson.js";
 import { is_part_scalar_value, part_data_shape_matches } from "./part-scalar.js";
-import { part_string_literal_sigils, record_part_literal_sigils } from "./part-scalar-source.js";
+import { record_part_bare_operands, part_string_literal_sigils, record_part_literal_sigils } from "./part-scalar-source.js";
 import { serialize_primitive_hson } from "../api/transform/utils/primitive-utils/serialize-primitive.utils.js";
 import { analyze_part_definition } from "./part-definition.js";
 import type { PartEvents } from "./part-events.js";
@@ -39,6 +39,7 @@ export function write_part_invocation(library: string, member: string, input: re
   const analysis = analyze_part_definition(definition, undefined, events), receiving = analysis.parameters;
   const selected = `${library}/${member}`, supplied = new Set<string>();
   const attrs: Record<string, string> = Object.create(null);
+  const bare = new Set<string>();
   attrs.lib = library;
   attrs.at = member;
   if (input.length !== 0) {
@@ -64,12 +65,15 @@ export function write_part_invocation(library: string, member: string, input: re
       if (is_part_data_qualifier(kind)) {
         const data = hson_data_value(admit_data_input(value));
         if (!part_data_shape_matches(kind, data)) throw new TypeError(`Part.write requires ${kind} Data for ${JSON.stringify(name)}.`);
-        attrs[`:${name}:${kind}`] = hson_data_text_from_value(data);
+        const raw = `:${name}:${kind}`;
+        attrs[raw] = "{" + hson_data_text_from_value(data) + "}";
+        bare.add(raw);
       } else if (is_part_scalar_qualifier(kind)) {
         if (!is_part_scalar_value(kind, value)) throw new TypeError(`Part.write ${kind} argument ${JSON.stringify(name)} requires ${kind === "str" ? "a string" : kind === "bool" ? "a Boolean" : "a finite number"}.`);
         const raw = `:${name}:${kind}`;
         attrs[raw] = typeof value === "number" ? serialize_primitive_hson(value) : String(value);
         if (typeof value === "string") record_part_literal_sigils(attrs, raw, part_string_literal_sigils(value));
+        else bare.add(raw);
       } else {
         if (value !== null && typeof value !== "string" && typeof value !== "boolean"
           && !(typeof value === "number" && Number.isFinite(value))) {
@@ -77,7 +81,8 @@ export function write_part_invocation(library: string, member: string, input: re
         }
         if (kind !== "scalar" && typeof value !== "string") throw new TypeError(`Part.write ${kind} arguments require serialized strings.`);
         const raw = kind !== "scalar" ? `:${name}:${kind}` : `:${name}:${value === null ? "data" : typeof value === "string" ? "str" : typeof value === "number" ? "num" : "bool"}`;
-        attrs[raw] = value === null ? "null" : typeof value === "number" ? serialize_primitive_hson(value) : String(value);
+        attrs[raw] = value === null ? "{null}" : typeof value === "number" ? serialize_primitive_hson(value) : String(value);
+        if (value === null || typeof value === "number" || typeof value === "boolean") bare.add(raw);
         if (kind === "scalar" && typeof value === "string") {
           record_part_literal_sigils(attrs, raw, part_string_literal_sigils(value));
         }
@@ -88,6 +93,7 @@ export function write_part_invocation(library: string, member: string, input: re
   for (const [name, requiredness] of analysis.requiredness) if (requiredness === "required" && !supplied.has(name)) {
     throw part_contract_error(selected, receiving, "missing", name, receiving.get(name)!);
   }
+  record_part_bare_operands(attrs, bare);
   const quads = new Map<HsonNode, string>();
   const source = serialize_authored_document({ $_tag: "hson-part", $_attrs: attrs, $_content: [] }, quads);
   return serialize_authored_document(qualify_authored_document_source(source, quads), quads);

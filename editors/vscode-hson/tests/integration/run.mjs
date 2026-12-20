@@ -124,7 +124,7 @@ await appendFile(log, "build-end:" + value + "\\n");
   await writeFile(join(workspaceDir, "unopened-invalid.hson"), "+1\n");
   await writeFile(join(workspaceDir, "pragma-invalid.hson"), "// @hson-diagnostics-ignore-file\n+1\n");
   await writeFile(join(workspaceDir, "static-syntax.ts"), 'import { hsonTransform } from "hson-live/transform";\nhsonTransform.fromHson("\\x2b1").toNode();\n');
-  await writeFile(join(workspaceDir, "schema-symbols.ts"), 'import { Hson } from "hson-live";\nexport const SymbolSchema = Hson.schema`<hson:schema:data <defs <\'Age\' <number int min="0"> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>`;\nconst ordinary = "Age";\n');
+  await writeFile(join(workspaceDir, "schema-symbols.ts"), 'import { Hson } from "hson-live";\nexport const SymbolSchema = Hson.schema`<hson:schema:data <defs <\'Age\' <number int min=0> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>`;\nconst ordinary = "Age";\n');
   await writeFile(join(workspaceDir, "schema-symbols.SymbolSchema.hson-schema.generated.ts"), "export {};\n");
   await writeFile(join(workspaceDir, "schema-symbols.SymbolSchema.hson-schema.generated.json"), "{}\n");
   // Keep opened fixtures inside the isolated workspace: parent projects in the

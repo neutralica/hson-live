@@ -17,7 +17,7 @@ const roots = [
     issue: { code: "TYPE_MISMATCH", path: [], expected: "string", received: "number" },
   },
   {
-    expression: '<number int min="0">', operand: "<number <int true min 0>>", type: "number", accept: "0", reject: "-1",
+    expression: '<number int min=0>', operand: "<number <int true min 0>>", type: "number", accept: "0", reject: "-1",
     digest: "b9b873b63efce8f5e03448feb9fb6ba98203516ea6a16ee1606cff67b5f4260e",
     issue: { code: "INVALID_CONSTRAINT", path: [], expected: "min", received: "-1" },
   },
@@ -93,7 +93,7 @@ test("signed exact values and ordered root refinements survive re-admission", ()
   assert.ok(Object.is(positive.certify(0).scalar(), 0));
   assert.throws(() => negative.certify(0), HsonSchemaError);
   assert.throws(() => positive.certify(-0), HsonSchemaError);
-  const first = restored('<number int min="0">'), second = restored('<number min="0" int>');
+  const first = restored('<number int min=0>'), second = restored('<number min=0 int>');
   assert.notEqual(hson_schema_digest(first), hson_schema_digest(second));
   for (const schema of [first, second]) {
     assert.equal(schema.certify(2).scalar(), 2);

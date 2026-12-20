@@ -20,7 +20,7 @@ const point=`<x ?{page/move «x»}
  y ?{page/move «y»}>`;
 const move=`<hson:event on:pointer:move window passive
   num:x=^{pointer.clientX}
-  num:y=^{pointer.clientY} throttle="16"
+  num:y=^{pointer.clientY} throttle=16
   :x:num=^{x} :y:num=^{y}>`;
 const readout='<output hson:part <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>';
 const pointer=()=>({
@@ -97,8 +97,8 @@ export async function executableQueryText() {
   }
 }
 
-const immediate=move.replace(' throttle="16"','');
-const schema=Hson.schema`<hson:schema:data <object <'x' optional <number max="100"> 'y' optional <number>>>>`;
+const immediate=move.replace(' throttle=16','');
+const schema=Hson.schema`<hson:schema:data <object <'x' optional <number max=100> 'y' optional <number>>>>`;
 const emit=(x,y)=>window.dispatchEvent(new PointerEvent("pointermove",{clientX:x,clientY:y}));
 const shown=()=>Array.from(document.querySelectorAll("output"),n=>n.textContent);
 const flat=()=>({pos:{hson:point},page:{document:"<main/>",events:{move:immediate}}});
@@ -252,7 +252,7 @@ export function admission(){
 export function transfer(){
   const defs=pointer();
   defs.pos.schema=schema;
-  defs.view={hson:'<point ?{pos}>',schema:Hson.schema`<hson:schema:data <object <'point' <object <'x' optional <number> 'y' optional <number max="50">>>>>> `};
+  defs.view={hson:'<point ?{pos}>',schema:Hson.schema`<hson:schema:data <object <'point' <object <'x' optional <number> 'y' optional <number max=50>>>>>> `};
   defs.calc={queries:{p:Hson.query`<hson:query ?{view «point»}>`}};
   defs.ui.parts.other={document:'<output hson:part <span part:optional "x: ?{calc/p «x»} y: ?{calc/p «y»}"/>/>'};
   defs.page.document="<main <hson-part at=ui/xy/> <hson-part at=ui/other/>/>";
@@ -419,15 +419,15 @@ export async function selection(){
     live.disposeAttachment();
   }
   const wait=()=>new Promise(resolve=>setTimeout(resolve,115));
-  const timed=timing=>hsonLiveMap.create({pos:{hson:point,schema},page:{document:"<main/>",events:{move:move.replace('throttle="16"',timing)}}});
-  const a=timed('throttle="75"'), errors=[], tree=install(a,errors);
+  const timed=timing=>hsonLiveMap.create({pos:{hson:point,schema},page:{document:"<main/>",events:{move:move.replace('throttle=16',timing)}}});
+  const a=timed('throttle=75'), errors=[], tree=install(a,errors);
   try{
     emit(101,8); emit(1,2);
     check(a.rev===0 && a.data.pos.hson()==="<>" && errors.length===1,"suppressed packet changed absence");
     await wait();emit(0,0);
     check(a.rev===1 && a.data.pos.snap().x===0,"first selected zero");
   } finally {tree.disposeAttachment();}
-  const b=timed('debounce="65"'), delayed=install(b);
+  const b=timed('debounce=65'), delayed=install(b);
   const empty=b.capture();
   try{
     emit(4,5); b.restore(structuredClone(empty)); await wait();
@@ -488,7 +488,7 @@ export function interleavedQueries() {
   inputs.view = {
     hson: '<kind "Pointer" point ?{motion/latest} visible true>',
     schema: Hson.schema`<hson:schema:data <object <
-      'kind' <string> 'point' <object <'x' optional <number max="100"> 'y' optional <number>>> 'visible' <boolean>
+      'kind' <string> 'point' <object <'x' optional <number max=100> 'y' optional <number>>> 'visible' <boolean>
     >>>`,
   };
   inputs.output = { queries: { point: Hson.query`<hson:query ?{view «point»}>` } };
@@ -600,8 +600,8 @@ export async function resourceBearingIterator() {
           once: "<hson:event on:click once {local:ONCE()}>",
           item: "<hson:event on:click data:argument_row=^{item} {local:ITEM(<'row' ^{argument_row}>)}>",
           index: "<hson:event on:click num:argument_index=^{i} {local:INDEX(<'index' ^{argument_index}>)}>",
-          later: "<hson:event on:click str:argument_name=^{item.label} num:argument_detail=^{click.detail} debounce=\"40\" {local:LATER(<'name' ^{argument_name} 'detail' ^{argument_detail}>)}>",
-          throttle: "<hson:event on:click str:argument_name=^{item.label} throttle=\"5000\" {local:THROTTLE(<'name' ^{argument_name}>)}>",
+          later: "<hson:event on:click str:argument_name=^{item.label} num:argument_detail=^{click.detail} debounce=40 {local:LATER(<'name' ^{argument_name} 'detail' ^{argument_detail}>)}>",
+          throttle: "<hson:event on:click str:argument_name=^{item.label} throttle=5000 {local:THROTTLE(<'name' ^{argument_name}>)}>",
           pending: "<hson:event on:click {local:PENDING()} ok {local:SETTLED()}>",
         },
         css: { '& .scroller': { height: '20px', overflowY: 'scroll' }, '& .long': { height: '140px' } },

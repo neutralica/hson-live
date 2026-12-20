@@ -23,7 +23,7 @@ function check(name: string, run: () => void): void {
 }
 
 // Runtime Schemas keep these regressions independent of generated Schema fixtures.
-const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number int min="0"> 'keep' <number> 'nested' <object <'a' <number> 'b' optional <number>>>>>>`;
+const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number int min=0> 'keep' <number> 'nested' <object <'a' <number> 'b' optional <number>>>>>>`;
 const ArraySchema = Hson.schema`<hson:schema:data <defs <'Value' <array <number>>>> <ref "Value">>`;
 const TupleSchema = Hson.schema`<hson:schema:data <defs <'Value' <tuple [<string>, <number>]>>> <ref "Value">>`;
 const NumberSchema = Hson.schema`<hson:schema:data <defs <'Value' <number>>> <ref "Value">>`;

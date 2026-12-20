@@ -435,7 +435,7 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
     + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="absent" at="heading"/>` } });\n'
     + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="absent"/>` }, components: { parts: { heading: { document: "<h1 hson:part/>" } } } });\n'
     + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="heading" :extra:str="x"/>` }, components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` } } } });\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part at=components/typed :count:num="1e309"/>` }, components: { parts: { typed: { document: "<p hson:part num:n=%{count} \\"^{n}\\"/>" } } } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part at=components/typed :count:num=1e309/>` }, components: { parts: { typed: { document: "<p hson:part num:n=%{count} \\"^{n}\\"/>" } } } });\n'
     + 'const map = hsonLiveMap.create({ components: { parts: { button: { document: "<button hson:part event:run/>", events: { run: ' + localEvent + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } });\n'
     + 'map.actions.define("run", () => {}, { args: { required: true } });\n'
     + 'import { hsonLiveHost, type LiveHostGovernedActionDefinition } from "hson-live";\n'

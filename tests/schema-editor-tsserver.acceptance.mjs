@@ -207,7 +207,7 @@ try {
     await editConsumer(consumer);
   });
   await check("named hosted Events admit the same tagged and untagged capture", async () => {
-    const event = '<hson:event on:pointer:move window :x:num=^{pointer.clientX} throttle="16">';
+    const event = '<hson:event on:pointer:move window :x:num=^{pointer.clientX} throttle=16>';
     const source = [
       'import { Hson, hsonLiveMap } from "hson-live";',
       'const move = EVENT;',

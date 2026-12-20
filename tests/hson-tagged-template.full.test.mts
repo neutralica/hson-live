@@ -281,7 +281,7 @@ check("Hson.event rejects incorrect roots and preserves the Event parser's body 
     [() => Hson.event`<hson:event on:click {local:RUN()} <ok true> >`, /outcome bodies are unsupported/],
     [() => Hson.event`<hson:event on:click {local:RUN()}> <hson:event on:click {local:RUN()}>`, /exactly one authored event declaration/],
     [() => Hson.event`<hson:event on:click :title:doc="bad" {local:RUN()}>`, /Invalid Event argument/],
-    [() => Hson.event`<hson:event on:click :x:str="a" :x:num="1" {local:RUN()}>`, /Duplicate Event argument/],
+    [() => Hson.event`<hson:event on:click :x:str="a" :x:num=1 {local:RUN()}>`, /Duplicate Event argument/],
     [() => Hson.event`<hson:event on:click arr:argument_items={true} {local:RUN(<'items' ^{argument_items}>)}>`, /Expected an? arr value/],
     [() => Hson.event`<hson:event on:input data:argument_value=^{input.target.unknown} {local:RUN(<'value' ^{argument_value}>)}>`, /Unsupported input Event lookup/],
     [() => Hson.event`<hson:event on:formdata str:argument_value=^{formdata:has("x")} {local:RUN(<'value' ^{argument_value}>)}>`, /whole :bool or :data/],

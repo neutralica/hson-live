@@ -43,7 +43,7 @@ function assert_span(source: string, range: HsonSchemaSourceRange | undefined, s
 }
 
 test("literal heads dispatch raw source before Data, with existing Event and template admission", () => {
-  const data = '<hson:schema:data <number int min="0">>';
+  const data = '<hson:schema:data <number int min=0>>';
   const document = "<hson:schema:document any>";
   for (const [body, domain] of [[data, "hson:schema:data"], [document, "hson:schema:document"]] as const) {
     const source = "// 🧭\r\n " + body;
@@ -60,7 +60,7 @@ test("literal heads dispatch raw source before Data, with existing Event and tem
   const spelling = String.raw`Sc\u006fre`;
   const rawSource = `<hson:schema:data <defs <'${spelling}' <number>>> <ref "Score">>`;
   assert_span(rawSource, compiled.symbols.definitions[0]?.declarationRange, spelling);
-  assert.equal(Hson.schema`<hson:schema:data <number int min="0">>`.certify(3).scalar(), 3);
+  assert.equal(Hson.schema`<hson:schema:data <number int min=0>>`.certify(3).scalar(), 3);
   assert.throws(() => Hson.schema`<type "data" root "any">`, TypeError);
   assert.throws(() => Hson.schema`<type "document">`, TypeError);
   const event = Hson.event`<hson:event on:click {local:RUN()}>`;
@@ -116,7 +116,7 @@ for (const golden of [...corpus, {
 test("direct Data expressions reuse the existing verified graphs and runtime admission", () => {
   for (const [expression, definition, accept, reject] of [
     ["<string>", '"string"', '"x"', "1"],
-    ['<number int min="0">', "<number <int true min 0>>", "0", "-1"],
+    ['<number int min=0>', "<number <int true min 0>>", "0", "-1"],
     ["<boolean>", '"boolean"', "false", "0"],
     ["<null>", '"null"', "null", "false"],
     ['<exact "ready">', '<exact "ready">', '"ready"', '"later"'],
@@ -145,7 +145,7 @@ test("definitions, names, members, wildcards and repeated references carry disti
 
   const source = String.raw`// 🧭
 <hson:schema:data
-  <defs <'A\u0020B' <number min="-0"> 'Outer' <object <
+  <defs <'A\u0020B' <number min=-0> 'Outer' <object <
     '10' <ref "A B"> '2' optional <ref "A B"> 'any' <string> any <ref "A B">
   >>>>
   <ref "Outer">
@@ -178,7 +178,7 @@ test("invalid declarations preserve original ranges and never issue a handle", (
     ['<hson:schema:document any="true">', "INVALID_SCHEMA_EXPRESSION", 'any="true"'],
     ['<hson:schema:data <exact []>>', "INVALID_SCHEMA_EXPRESSION", "<exact []>"],
     ['<hson:schema:data <array null>>', "INVALID_SCHEMA_EXPRESSION", "null"],
-    ['<hson:schema:data <string len="-1">>', "INVALID_SCHEMA_EXPRESSION", '"-1"'],
+    ['<hson:schema:data <string len=-1>>', "INVALID_SCHEMA_EXPRESSION", "-1"],
     ['<hson:schema:data <object <any optional <number>>>>', "INVALID_SCHEMA_EXPRESSION", "optional"],
     ['<hson:schema:data <defs <any <number>>> <any>>', "INVALID_ROOT", "any", "first"],
     ['<hson:schema:data <tuple [<ref "Missing">, <number>]>>', "INVALID_REFERENCE", '"Missing"'],
@@ -307,7 +307,7 @@ test("portable Data round-trips signed zero, ordered and unused definitions in a
   assert.equal(hson_schema_digest(admitted("// trivia\n" + input.replace("<ref", "\n<ref")).schema), digest);
   assert.deepEqual(admitted(input.replace("<string>", "<boolean>")).value.graph, score.value.graph);
   for (const [left, right] of [
-    ["<number min=\"-0\" int>", "<number int min=\"-0\">"],
+    ["<number min=-0 int>", "<number int min=-0>"],
     ["<object <'10' <string> '2' <number>>>", "<object <'2' <number> '10' <string>>>"],
   ]) assert.notEqual(hson_schema_digest(admitted(`<hson:schema:data ${left}>`).schema),
     hson_schema_digest(admitted(`<hson:schema:data ${right}>`).schema));
@@ -316,7 +316,7 @@ test("portable Data round-trips signed zero, ordered and unused definitions in a
     '<schema "hson:schema" type "data" defs <Unused <ref "Unused">> root "any">']) {
     assert.throws(() => Hson.schema.fromHson(wrong as HsonSchemaData));
   }
-  const refined = Hson.schema`<hson:schema:data <object <'10' <number min="-0" int> '2' <string prefix="a">>>>`;
+  const refined = Hson.schema`<hson:schema:data <object <'10' <number min=-0 int> '2' <string prefix="a">>>>`;
   const reconstructed = Hson.schema.fromHson(refined.toHson());
   assert.equal(reconstructed.toHson(), refined.toHson());
   assert.equal(hson_schema_digest(reconstructed), hson_schema_digest(refined));

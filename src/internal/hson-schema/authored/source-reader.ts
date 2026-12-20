@@ -6,6 +6,7 @@ import { is_hson_bare_name_char, is_hson_bare_name_start } from "../../../core/h
 import { host_source_position_at, source_point_range_at } from "../../embedded-hson/embedded-hson-source.js";
 import { HsonSourceProvenanceBuilder, type HsonSourceRange } from "../../hson-source-provenance/hson-source-provenance.js";
 import { detach_hson_root_value } from "../../../api/transform/utils/node-utils/detach-hson-root-value.js";
+import { is_schema_numeric_constraint } from "./lower-definition.js";
 import { schema_data_definition_source, type HsonSchemaDefinitionSource } from "../definition-source.js";
 import {
   application_name, expression_group, header, member_map, operation, value,
@@ -244,6 +245,15 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
         cursor.skipTrivia();
         if (cursor.peek() !== "}") invalid("Expected } after one HSON Data operand.");
         cursor.consume("}");
+      } else if (is_schema_numeric_constraint(word)) {
+        const start = cursor.offset();
+        let number;
+        try { number = cursor.bareScalar(); }
+        catch { return invalid(`${word} requires a bare finite number.`, start); }
+        if (typeof number !== "number") return invalid(`${word} requires a bare finite number.`, start);
+        operand = number;
+        operandRange = Object.freeze({ start, end: cursor.offset() });
+        observe?.span("operand", operandRange);
       } else {
         invalid("Expected a double-quoted header value or {HSON Data}.");
       }

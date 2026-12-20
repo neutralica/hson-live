@@ -44,6 +44,9 @@ function nested_expression(owner: SchemaOccurrence): SchemaOccurrence {
 // Range consistency, integer bounds, union disjointness and reference resolution belong to the compiler.
 const lengths = ["len", "minlen", "maxlen"];
 const numeric = ["min", "max", "over", "under"];
+export function is_schema_numeric_constraint(name: string): boolean {
+  return numeric.includes(name) || lengths.includes(name);
+}
 export const schema_constraint_names = {
   number: ["int", ...numeric],
   string: [...lengths, "prefix", "suffix", "contains", "alphabet"],
@@ -62,14 +65,12 @@ function header_value(header: SchemaHeader): OrderedProjectedValue {
     if (operand !== undefined) fail(header, `${name} requires a flag${name === "unique" ? " or a braced Data operand" : ""}.`);
     return true;
   }
-  if (typeof operand !== "string") fail(header, `${name} requires a quoted header operand.`);
-  if (!lengths.includes(name) && !numeric.includes(name)) return operand;
-  // No trimming or general JS coercion. Exponents and the sign of zero survive decoding.
-  const number = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(operand) ? Number(operand) : NaN;
-  if (!Number.isFinite(number)) {
-    fail(header, `${name} requires a finite JSON number in its header operand.`);
+  if (is_schema_numeric_constraint(name)) {
+    if (typeof operand !== "number") fail(header, `${name} requires a bare finite number.`);
+    return operand;
   }
-  return number;
+  if (typeof operand !== "string") fail(header, `${name} requires a quoted header operand.`);
+  return operand;
 }
 
 export type LoweredDefinition = Readonly<{

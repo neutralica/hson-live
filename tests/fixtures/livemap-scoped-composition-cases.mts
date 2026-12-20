@@ -120,7 +120,7 @@ export function scoped_composition_cases(check: (name: string, run: () => void) 
 
   check("structured Part scoped insertion, replacement, removal and late rejection retain independent lifetimes", () => {
     const f = fixture('<main <i/>/>');
-    f.definitions.at([]).object.setKey('typed', part('<section hson:part data:slide="%{slide}" @:root title="^{slide.title}" <hson-part @:child at="typedLeaf" :payload:data="^{slide}"/>/>', ':scope{color:red}'));
+    f.definitions.at([]).object.setKey('typed', part('<section hson:part data:slide="%{slide}" @:root title="^{slide.title}" <hson-part @:child at="typedLeaf" :payload:data=^{slide}/>/>', ':scope{color:red}'));
     f.definitions.at([]).object.setKey('typedLeaf', part('<b hson:part data:payload="%{payload}" @:root "^{payload.title}"/>', ':scope{color:blue}'));
     const input = (title: string) => {
       const root = source(Hson.document`<hson-part lib="parts" at="typed" :slide:data="${(Hson.data.from({ title })).toHson()}"/>`).root;

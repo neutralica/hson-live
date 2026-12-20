@@ -284,7 +284,7 @@ test("the EV01 canonical interaction schema is lifted only for detached local ca
   assert.deepEqual(install_libraries_snapshot(prior).map.capture(), snapshot);
   map.restore(prior);
   assert.equal(map.capture().registryDigest, snapshot.registryDigest);
-  map.doc.must("page").listen.event("<hson:event on:click active debounce=\"16\" {host:PAST()}>");
+  map.doc.must("page").listen.event("<hson:event on:click active debounce=16 {host:PAST()}>");
   assert.throws(() => install_libraries_snapshot(withPriorRegistry(map.capture())), /Schema validation failed/);
 
   const definitions = { page: { document: '<button/>', access: "shared" } } as const;

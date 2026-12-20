@@ -652,14 +652,14 @@ async function runEventActionContracts(workspace: string): Promise<void> {
     ] : ['owner.actions.define("run", () => {}, {args:{required:true,schema:Args}});']),
   ].join("\r\n");
   for (const domain of ["host", "local"] as const) {
-    const invalid = attachment(domain, ':note:str="🧪" :a:num="12"');
+    const invalid = attachment(domain, ':note:str="🧪" :a:num=12');
     const name = domain + ".ts";
     await write(name, invalid);
     const document = await vscode.workspace.openTextDocument(uri(name));
     const editor = await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false });
     const issues = () => vscode.languages.getDiagnostics(document.uri).filter(issue => issue.source === "hson-schema");
     await waitFor(() => issues().some(issue => /do not match its Schema/.test(issue.message)), domain + " invalid Action argument");
-    assert.deepEqual(issues().map(issue => document.getText(issue.range)), [':a:num="12"']);
+    assert.deepEqual(issues().map(issue => document.getText(issue.range)), [':a:num=12']);
     assert.deepEqual(issues()[0]?.relatedInformation?.map(info => document.getText(info.location.range)), ['Args', 'event:go']);
     const version = document.version;
     const schemaColumn = schemaEditor.viewColumn;
@@ -1038,7 +1038,7 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   const quoted = '<hson:event on:click :x:bool="';
   const withEscapes = '<hson:event on:click\r\n :note:str="🧪\\\"ok" :x:bool="';
   for (const [body, tail, hasQuote] of [
-    [quoted, ' once {local:go}>', false], [quoted, ' :n:num="7" {local:go}>', false],
+    [quoted, ' once {local:go}>', false], [quoted, ' :n:num=7 {local:go}>', false],
     [withEscapes, ' window capture {local:go}>', false], [withEscapes, '" once {local:go}>', true],
   ] as const) {
     const before = editPrefix + body;
@@ -1877,7 +1877,7 @@ async function runSchemaMvp(workspace: string, extensionPath: string): Promise<v
   const source = [
     'import { Hson, type JsonFromSchema } from "hson-live";',
     'export const State = Hson.schema`<hson:schema:data',
-    "  <defs <'Count' <number int min=\"0\">>>",
+    "  <defs <'Count' <number int min=0>>>",
     "  <object <'label' optional <exact \"ready\"> any <ref \"Count\">>>",
     '>`;',
     'export const Page = Hson.schema`<hson:schema:document any>`;',
@@ -1911,14 +1911,14 @@ async function runSchemaMvp(workspace: string, extensionPath: string): Promise<v
   assert.equal(new Set(colors?.colors).size, roles.length);
   assert.deepEqual((await localSchemaCompletions(document, source.indexOf('"Count"') + 2)).map(item => item.label), ["Count"]);
 
-  const start = source.indexOf('min="0"');
-  const range = new vscode.Range(document.positionAt(start), document.positionAt(start + 'min="0"'.length));
+  const start = source.indexOf('min=0');
+  const range = new vscode.Range(document.positionAt(start), document.positionAt(start + 'min=0'.length));
   await editor.edit(edit => edit.replace(range, 'min="oops"'));
   const issues = () => vscode.languages.getDiagnostics(uri).filter(issue => issue.source === "Hson Schema");
   await waitFor(() => issues().length === 1, "Missing Schema compiler diagnostic");
   assert.equal(document.getText(issues()[0]?.range), 'min="oops"');
   const invalid = issues()[0]!.range;
-  await editor.edit(edit => edit.replace(invalid, 'min="0"'));
+  await editor.edit(edit => edit.replace(invalid, 'min=0'));
   await waitFor(() => issues().length === 0, "Schema compiler diagnostic did not clear");
   const marker = source.indexOf(" any>", source.indexOf("hson:schema:document"));
   const markerRange = new vscode.Range(document.positionAt(marker), document.positionAt(marker + " any".length));

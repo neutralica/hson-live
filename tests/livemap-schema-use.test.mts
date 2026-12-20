@@ -293,7 +293,7 @@ await check("restore and authority-position observers remain fair, isolated and 
   assert.equal(observerReports.length, reports + 2);
 });
 
-const BoundedState = Hson.schema`<hson:schema:data <object <'count' <number min="0">>>>`;
+const BoundedState = Hson.schema`<hson:schema:data <object <'count' <number min=0>>>>`;
 const PlainPage = RuntimeHsonSchema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`);
 
 function reject_restore(map: LiveMap, snapshot: LiveMapSnapshot, expected: RegExp = /immutable|topology|metadata|registry/i) {

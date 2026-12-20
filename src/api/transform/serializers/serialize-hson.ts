@@ -196,13 +196,15 @@ function emitAttrsAndMeta(
       const source = inlineEvents ? event_attachment_position(node, key)?.inlineEvent : undefined;
       return source === undefined ? key : `${key}={${source}}`;
     }
-    return authored && part_bare_operand(node.$_attrs, key)
-      && typeof value === "string" && (value.startsWith("?{")
+    const argument = connector ? part_argument_name(key) : undefined;
+    const bareScalar = typeof value === "string" && (argument?.kind === "num" || argument?.kind === "bool")
+      && !/^[?^%]/.test(value);
+    return part_bare_operand(node.$_attrs, key)
+      && typeof value === "string" && (bareScalar || authored && (value.startsWith("?{")
         || local(key) && value.startsWith("^{")
         || is_part_maintained_attribute(node.$_tag, key) && (value.startsWith("^{") || value.startsWith("%{"))
-        || connector && is_part_data_qualifier(part_argument_name(key)?.kind) && value.startsWith("{")
-        || connector && is_part_scalar_qualifier(part_argument_name(key)?.kind)
-          && (value.startsWith("^{") || value.startsWith("%{")))
+        || connector && is_part_data_qualifier(argument?.kind) && value.startsWith("{")
+        || is_part_scalar_qualifier(argument?.kind)))
       ? `${key}=${value}` : serializeAttribute(key, value, part_literal_sigils(node.$_attrs, key));
   });
   if (authored) for (const [name, {value, bare, literalSigils}] of part_css_associations(node) ?? []) {

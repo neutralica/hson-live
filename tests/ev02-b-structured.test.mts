@@ -230,10 +230,10 @@ test("ordered Event conditions validate their source and canonical boundaries", 
   assert.throws(() => extract_event_arguments(plan, event), /required qualified value/);
   assert.equal(event.defaultPrevented, false);
 
-  assert.throws(() => parse_authored_event('<hson:event on:click when={^{x} IS 0} num:x="0">'), /earlier declaration/);
+  assert.throws(() => parse_authored_event('<hson:event on:click when={^{x} IS 0} num:x=0>'), /earlier declaration/);
   assert.throws(() => parse_authored_event('<hson:event on:click when={%{x} IS 0}>'), /explicit/);
   assert.throws(() => parse_authored_event('<hson:event on:click when={^{click.clientX} IS 1+1}>'), /scalar|finite number/);
-  assert.throws(() => parse_authored_event('<hson:event on:click debounce="5" :value:num=^{click.clientX}>'), /must precede debounce/);
+  assert.throws(() => parse_authored_event('<hson:event on:click debounce=5 :value:num=^{click.clientX}>'), /must precede debounce/);
   const conditional = read_event_argument_plan("keydown", [["@when", true, "key", "shiftKey"], ["@time", "debounce", 10], ["@effect", "once"]]);
   assert.equal(conditional.length, 3);
   assert.throws(() => read_event_argument_plan("keydown", [["@when", true, "key", "shiftKey"]], []), /predicate/);
@@ -241,7 +241,7 @@ test("ordered Event conditions validate their source and canonical boundaries", 
 
   const completion = '<hson:event on:key:down when={^{key.sh} IS true} {local:GO()}>';
   assert.ok(complete_authored_event(completion, completion.indexOf("sh}") + 2).some(edit => edit.candidate.label === "key.shiftKey"));
-  const afterTiming = '<hson:event on:key:down debounce="10"  {local:GO()}>';
+  const afterTiming = '<hson:event on:key:down debounce=10  {local:GO()}>';
   const edits = complete_authored_event(afterTiming, afterTiming.indexOf("  ") + 1);
   assert.ok(edits.some(edit => edit.candidate.label === "once"));
   assert.ok(edits.every(edit => !["preventDefault"].includes(edit.candidate.label)));

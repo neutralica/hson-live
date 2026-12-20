@@ -21,8 +21,8 @@ import { assert_canonical_hson_data_value } from "../../../core/projected-value-
 /** A decoded literal body or braced Data operand. Containers use the existing ordered factories. */
 export type DataOperand = Readonly<{ kind: "value"; value: OrderedProjectedValue }>;
 
-/** Omitted operand = presence flag. Strings are decoded header text, before Schema interpretation. */
-export type SchemaHeader = Readonly<{ kind?: never; body?: never; name: string; operand?: string | DataOperand }>;
+/** Omitted operand = presence flag. Strings are quoted header text, numbers are bare scalar values. */
+export type SchemaHeader = Readonly<{ kind?: never; body?: never; name: string; operand?: string | number | DataOperand }>;
 
 /** The reader chooses the head role while it still knows whether a name was quoted. */
 export type SchemaOccurrence = Readonly<{
@@ -90,11 +90,11 @@ export function value(literal: OrderedProjectedValue): DataOperand {
   return complete({ kind: "value", value: literal });
 }
 
-export function header(name: string, operand?: string | DataOperand): SchemaHeader {
+export function header(name: string, operand?: string | number | DataOperand): SchemaHeader {
   if (typeof name !== "string") throw new TypeError("Expected a string header name.");
   if (operand === undefined) return complete({ name });
-  if (typeof operand !== "string" && !(is_completed(operand) && operand.kind === "value")) {
-    throw new TypeError("Expected decoded header text or an owned Data operand.");
+  if (typeof operand !== "string" && !(typeof operand === "number" && Number.isFinite(operand)) && !(is_completed(operand) && operand.kind === "value")) {
+    throw new TypeError("Expected header text, a finite number or an owned Data operand.");
   }
   return complete({ name, operand });
 }

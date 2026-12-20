@@ -32,7 +32,7 @@ export function direct_data_part_cases(): void {
     record: { document: '<p hson:part data:record="%{incoming}" "^{record.label}:^{record.count}"/>' },
     list: { document: '<ul hson:part data:items="%{incoming}" <li for:item="^{items}" "^{item}"/>/>' },
     entries: { document: '<ul hson:part data:items="%{incoming}" <li per::item="^{items}" "^{item}"/>/>' },
-    forward: { document: '<main hson:part data:record="%{incoming}" <hson-part at="record" :incoming:data="^{record}"/>/>' },
+    forward: { document: '<main hson:part data:record="%{incoming}" <hson-part at="record" :incoming:data=^{record}/>/>' },
     scalar: { document: '<p hson:part "%{incoming}"/>' },
     document: { document: '<main hson:part doc:record="%{incoming}" <hson-part ^{record}/>/>' },
   } } });

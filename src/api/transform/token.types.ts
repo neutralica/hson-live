@@ -32,7 +32,7 @@ export type RawAttr = {
   shorthand?: true;
   partCss?: true;
   name: string;
-  value?: { text: string; quoted: boolean; direct?: boolean; rawInterpolated?: true; literalSigils?: ReadonlySet<number>; styleObject?: true };
+  value?: { text: string; quoted: boolean; direct?: boolean; rawInterpolated?: true; literalSigils?: ReadonlySet<number>; styleObject?: true; scalar?: true };
   start: Position;
   end: Position;
 };

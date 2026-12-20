@@ -67,7 +67,7 @@ export function scoped_portable_roundtrip(input: unknown): PortableDocumentScope
 export function scoped_portable_cases(check: (name: string, run: () => void) => void) {
   check("structured Part portable capture restores in a fresh runtime without source or argument environments", () => {
     const map = hsonLiveMap.create({ parts: {parts: {
-      panel: {document:'<section hson:part data:slide="%{slide}" @:root <hson-part @:child at="leaf" :x:data="^{slide.details}"/>/>'},
+      panel: {document:'<section hson:part data:slide="%{slide}" @:root <hson-part @:child at="leaf" :x:data=^{slide.details}/>/>'},
       leaf: {document:'<b hson:part data:x="%{x}" @:root title="^{x.title}" "^{x.no}"/>', stylesheet:':scope{color:red}'},
     }}, page:{document:'<main/>'} });
     const a = authority(map), owner = a.libraries()[a.hostedRegistry().libraries.findIndex(entry => entry.name === 'page')]!;

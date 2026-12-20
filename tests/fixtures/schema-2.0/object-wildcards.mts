@@ -133,7 +133,7 @@ test("nested wildcard operands use ordinary value semantics and validation", () 
   for (const [expression, accept, reject] of [
     ["<array <number>>", "[1]", "[true]"], ["<tuple [<number>, <string>]>", '[1,"a"]', "[1]"],
     ["<union [<null>, <string>]>", "null", "false"], ["<object any <exact -0>>", "<nested -0>", "<nested 0>"],
-    ['<number int min="2">', "2", "1"],
+    ['<number int min=2>', "2", "1"],
   ] as const) {
     const handle = admitted(`<hson:schema:data <object any ${expression}>>`).schema;
     handle.certify(HsonDataValue.fromSource(`<extra ${accept}>`));

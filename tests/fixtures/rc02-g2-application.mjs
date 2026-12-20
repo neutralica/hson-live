@@ -30,12 +30,12 @@ export const locus = hsonLiveMap.locus.create({
   page: { access: "shared", document },
   parts: { parts: {
     slots: { document: slots, events: {
-      open: "<hson:event on:click num:argument_slot=^{ordinal} debounce=\"750\" {host:OPEN(<'slot' ^{argument_slot}>)}>",
+      open: "<hson:event on:click num:argument_slot=^{ordinal} debounce=750 {host:OPEN(<'slot' ^{argument_slot}>)}>",
       pin: "<hson:event on=\"Review:Pin\" once {host:PIN()}>",
       focus: "<hson:event on=\"Review:Focus\" {local:FOCUS()}>",
     } },
     card: { document: cards, events: {
-      open: "<hson:event on:click str:argument_itemId=^{item} debounce=\"750\" {host:OPEN(<'itemId' ^{argument_itemId}>)}>",
+      open: "<hson:event on:click str:argument_itemId=^{item} debounce=750 {host:OPEN(<'itemId' ^{argument_itemId}>)}>",
     } },
     preview: { document: preview },
   } },

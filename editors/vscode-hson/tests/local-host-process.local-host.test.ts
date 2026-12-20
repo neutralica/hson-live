@@ -722,7 +722,7 @@ const locus = hsonLiveMap.locus.create({
     <p id="y" "?{view/y}"/>
   />\` }},
   page: {access:"shared", document:Hson.document\`<html <head/> <body <hson-part at=ui/tracker/>/>/>\`,
-    events:{move:Hson.event\`<hson:event on:pointer:move window passive :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} throttle="16">\`}},
+    events:{move:Hson.event\`<hson:event on:pointer:move window passive :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} throttle=16>\`}},
 }, { authorizeProjection: ({requested, localActions}) => ({
   ...requested, systemFeatures: disclose ? requested.systemFeatures : [],
   localActions: allowed && localActions?.names.includes("DISTANCE") === true,
@@ -923,9 +923,9 @@ const locus = hsonLiveMap.locus.create({
   data: {json: {rows: [row("A"), row("B")]}},
   ui: {parts: {rows: Hson.part\`<section hson:part data:rows=?{data «rows»}
     <article for:row=^{rows} <span "^{row.label}"/>
-      <button class="later" event:later={<hson:event on:click num:n=^{click.detail} :n:num=^{n} debounce="300" {local:TRACK(^{n})} :final:num=^{n}>} "?{later «n» OR 0}"/>
-      <button class="once" event:once={<hson:event on:click num:n=^{click.detail} once :n:num=^{n} throttle="1000" {local:TRACK(^{n})}>} "?{once «n» OR 0}"/>
-      <button class="early" event:early={<hson:event on:click num:n=^{click.detail} :n:num=^{n} debounce="300" {local:TRACK(^{n})}>} "?{early «n» OR 0}"/>
+      <button class="later" event:later={<hson:event on:click num:n=^{click.detail} :n:num=^{n} debounce=300 {local:TRACK(^{n})} :final:num=^{n}>} "?{later «n» OR 0}"/>
+      <button class="once" event:once={<hson:event on:click num:n=^{click.detail} once :n:num=^{n} throttle=1000 {local:TRACK(^{n})}>} "?{once «n» OR 0}"/>
+      <button class="early" event:early={<hson:event on:click num:n=^{click.detail} :n:num=^{n} debounce=300 {local:TRACK(^{n})}>} "?{early «n» OR 0}"/>
       <button class="boundary" event:boundary={<hson:event on:click num:n=^{click.detail} :n:num=^{n}>} "^{row.left}: ?{boundary «n» OR 0} / ^{row.right}"/>
       <button class="mixed" event:mixed={<hson:event on:click num:n=^{click.detail} :n:num=^{n}>} "^{row.label}: ?{mixed «n» OR 0} / ^{row.label}"/>
     /> />\`}},

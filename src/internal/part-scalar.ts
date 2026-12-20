@@ -1,3 +1,4 @@
+import { read_bare_hson_scalar } from "../core/hson-number.js";
 import { is_css_custom_property } from "../core/css-custom-property.js";
 import { is_ordered_projected_object } from "../core/ordered-projected-value.js";
 import type { Primitive } from "../core/types.js";
@@ -11,22 +12,24 @@ type PartScalarOperand<InterpolationReference = PartReference> =
 
 /** Classify authored text only. A resolved value never re-enters this grammar. */
 export function part_scalar_operand(kind: PartScalarQualifier, text: unknown, literalSigils?: ReadonlySet<number>, quoted = false): PartScalarOperand {
-  if (typeof text !== "string") throw new TypeError(`Part :${kind} requires a quoted literal or a Part reference.`);
+  if (typeof text !== "string") throw new TypeError(`Part :${kind} requires a literal or a Part reference.`);
+  if (kind !== "str" && quoted) throw new TypeError(`Part :${kind} requires a bare literal or a whole typed reference.`);
   let issue: string | undefined;
   const references = part_placeholder_matches(text, message => { issue = message; }, literalSigils);
   if (references === undefined) throw new TypeError(issue);
   const first = references[0];
-  if (references.length === 1 && first?.start === 0 && first.end === text.length && !(kind === "str" && quoted)) return { kind: "reference", reference: first };
-  if (kind === "str") return references.length === 0 ? { kind: "literal", value: text } : { kind: "interpolation", text, references };
-  if (references.length !== 0) throw new TypeError(`Part :${kind} requires a whole reference; ${kind === "num" ? "numeric" : "Boolean"} interpolation is unsupported.`);
-  if (kind === "bool") {
-    if (text !== "true" && text !== "false") throw new TypeError("Part :bool requires a quoted Boolean literal or a whole Boolean reference.");
-    return { kind: "literal", value: text === "true" };
+  if (!quoted && references.length === 1 && first?.start === 0 && first.end === text.length) {
+    return { kind: "reference", reference: first };
   }
-  // The end assertion rejects trailing newlines as well as every other non-number character.
-  const number = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\s\S])/.test(text) ? Number(text) : NaN;
-  if (!Number.isFinite(number)) throw new TypeError("Part :num requires a quoted finite JSON number or a whole numeric reference.");
-  return { kind: "literal", value: number };
+  if (kind === "str") {
+    if (!quoted) throw new TypeError("Part :str requires a quoted string or a whole reference.");
+    return references.length === 0 ? { kind: "literal", value: text } : { kind: "interpolation", text, references };
+  }
+  const value = references.length === 0 ? read_bare_hson_scalar(text) : undefined;
+  if (kind === "num" && typeof value === "number" || kind === "bool" && typeof value === "boolean") {
+    return { kind: "literal", value };
+  }
+  throw new TypeError(`Part :${kind} requires a bare ${kind === "num" ? "finite number" : "Boolean"} or a whole typed reference.`);
 }
 
 /** A quoted string argument can render both maintained and ordinary Part references. */

@@ -13,7 +13,6 @@ import {
 import { authored_event_selector, authored_event_selectors } from "../authored-event-selectors.js";
 import { scan_native_event_operation } from "../event-operation-source.js";
 import { part_source_bindings_at, type EventLiteral, type PartLocalSource, type PartSourceFacts } from "../hson-schema/part-source.js";
-import { part_scalar_operand } from "../part-scalar.js";
 import { scan_part_reference } from "../part-placeholder.js";
 import type { HsonEditorCandidate } from "./query.js";
 
@@ -224,8 +223,8 @@ export function complete_authored_event(source: string, cursor: number, context 
           if (name.startsWith(prefix) && !hasFlag(name)) header(name, name, detail);
         }
         if (!observation.timing.some(existing => existing !== item)) {
-          if ("debounce".startsWith(prefix)) header("debounce", 'debounce="250"', "Trailing debounce in milliseconds", 10);
-          if ("throttle".startsWith(prefix)) header("throttle", 'throttle="16"', "Leading throttle in milliseconds", 10);
+          if ("debounce".startsWith(prefix)) header("debounce", 'debounce=250', "Trailing debounce in milliseconds", 9);
+          if ("throttle".startsWith(prefix)) header("throttle", 'throttle=16', "Leading throttle in milliseconds", 9);
         }
         if ("when".startsWith(prefix)) header("when", "when={^{} IS true}", "Require an exact scalar match", "when={^{".length);
         if (item === undefined) header(":name:type=value", ":", "Declare outgoing information", 1);
@@ -273,7 +272,7 @@ export function complete_authored_event(source: string, cursor: number, context 
           start: start + inner.length - inner.trimStart().length, end: start + inner.trimEnd().length,
         };
         if (cursor < range.start || cursor > range.end) break;
-        const values = qualifier === "bool" ? ["true", "false"] : qualifier === "arr" ? ["[]"] : qualifier === "obj" ? ["<>"]
+        const values = qualifier === "arr" ? ["[]"] : qualifier === "obj" ? ["<>"]
           : qualifier === "data" ? ["null", "true", "false", "[]", "<>"] : [];
         for (const text of values) {
           if (text.startsWith(prefix)) add(text, text + (operand.closed ? "" : "}"), `:${qualifier} literal`,
@@ -304,8 +303,8 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
         const literal = (text: string, at?: number) => add(text, text + space, `:${qualifier} literal`, at, range, "literal");
         if (qualifier === "str") literal('""', 1);
-        if (qualifier === "num") literal('"0"', 2);
-        if (qualifier === "bool") for (const text of ['"true"', '"false"', "{true}", "{false}"]) literal(text);
+        if (qualifier === "num") literal("0");
+        if (qualifier === "bool") for (const text of ["true", "false"]) literal(text);
         if (!operand.predicate && (qualifier === "arr" || qualifier === "data")) literal("{[]}", 2);
         if (!operand.predicate && (qualifier === "data" || qualifier === "obj")) literal("{<>}", 2);
         if (qualifier === "data" && !operand.predicate) literal("{null}");
@@ -334,7 +333,7 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
         break;
       }
-      if (reference === undefined) break;
+      if (reference === undefined || reference.quoted && qualifier !== "str") break;
       if (reference.escapedSigil) {
         if (reference.quoteMissing && qualifier === "str" && reference.cursor === reference.source.length
           && !/[<>]/.test(reference.source) && (context.partReferences || !reference.hasPartReference)) {
@@ -357,7 +356,7 @@ export function complete_authored_event(source: string, cursor: number, context 
       const whole = { start: 0, end: value.length };
       const referencePrefix = value === "^" ? "" : value.startsWith("^{") ? value.slice(2, at).replace(/[?}]$/g, "") : undefined;
       if (introducingAlias) {
-        if (family !== undefined && root !== undefined && referencePrefix !== undefined) {
+        if (!reference.quoted && family !== undefined && root !== undefined && referencePrefix !== undefined) {
           for (const path of native_relationship_paths(family)) {
             const spelling = root + "." + path;
             if (spelling.startsWith(referencePrefix)) referenceEdit(spelling, `^{${spelling}}`, "Qualified native relationship", whole);
@@ -365,31 +364,24 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
         break;
       }
-      if (referencePrefix !== undefined) for (const alias of aliases) {
+      if (!reference.quoted && referencePrefix !== undefined) for (const alias of aliases) {
         for (const [path, kind] of alias.paths) {
           const spelling = alias.name + "." + path;
           if (fits(kind) && spelling.startsWith(referencePrefix)) referenceEdit(spelling, `^{${spelling}}`, "Native alias member", whole);
         }
       }
 
-      if (reference.quoted && qualifier === "bool" && /^[A-Za-z]*$/.test(value)) {
+      if (!reference.quoted && qualifier === "bool" && /^[A-Za-z]*$/.test(value)) {
         const range = reference.map(whole);
         if (range !== undefined) for (const text of ["true", "false"]) {
-          if (text.startsWith(value.slice(0, at))) add(text, text + quote, "Boolean literal", undefined, range, "literal");
+          if (text.startsWith(value.slice(0, at))) add(text, text, "Boolean literal", undefined, range, "literal");
         }
       }
-      if (reference.quoted && qualifier === "num" && value === "") {
-        add("0", "0" + quote, "Finite number literal", undefined, { start: cursor, end: cursor }, "literal");
-      }
-      if (reference.quoteMissing && at === value.length && qualifier === "num") {
-        try {
-          if (part_scalar_operand("num", value).kind === "literal") {
-            add('"', '"', "Close the finite number literal", undefined, { start: cursor, end: cursor });
-          }
-        } catch { /* An incomplete or invalid numeric prefix has no safe closer. */ }
+      if (!reference.quoted && qualifier === "num" && value === "") {
+        add("0", "0", "Finite number literal", undefined, { start: cursor, end: cursor }, "literal");
       }
       if (operand.outcome) {
-        if (value === "^" || /^\^\{[A-Za-z0-9_.-]*}?$/.test(value)) {
+        if (!reference.quoted && (value === "^" || /^\^\{[A-Za-z0-9_.-]*}?$/.test(value))) {
           const entered = value === "^" ? "" : value.slice(2, at).replace(/}$/, "");
           for (const root of outcomeRoots) {
             if (!root.startsWith(entered)) continue;
@@ -418,6 +410,7 @@ export function complete_authored_event(source: string, cursor: number, context 
         referenceEdit(value + "{name}", value + "{}", "Part reference syntax", whole, 2);
       }
       if (reference.operation !== undefined) {
+        if (reference.quoted) break;
         if (operand.predicate || family === undefined || root === undefined || !value.startsWith(`^{${root}:`)) break;
         const { complete, field, methodEnd } = reference.operation;
         const methodStart = root.length + 3;
@@ -449,7 +442,7 @@ export function complete_authored_event(source: string, cursor: number, context 
         add('"', '"', "Close the string literal", undefined, { start: cursor, end: cursor });
       }
       const { parsed, checkpoint } = reference.part ?? {};
-      if (!operand.predicate && family === "formdata" && checkpoint?.start === 2 && "formdata".startsWith(checkpoint.prefix)
+      if (!reference.quoted && !operand.predicate && family === "formdata" && checkpoint?.start === 2 && "formdata".startsWith(checkpoint.prefix)
         && /^\^\{[A-Za-z]*}?$/.test(value)) {
         for (const method of FORMDATA_OPERATIONS) {
           const operation = formdata_operation(method, "");
@@ -459,12 +452,12 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
       }
       if (parsed === undefined || parsed.end !== value.length) {
-        if (value === "^" && family !== undefined && root !== undefined && [...native_event_paths(family)].some(([, kind]) => fits(kind))) {
+        if (!reference.quoted && value === "^" && family !== undefined && root !== undefined && [...native_event_paths(family)].some(([, kind]) => fits(kind))) {
           referenceEdit(root, `^{${root}.}`, "Native Event lookup", whole, root.length + 3);
         }
         break;
       }
-      if (checkpoint && checkpoint.start === 2 && parsed.namespace === "local" && family !== undefined && root !== undefined) {
+      if (!reference.quoted && checkpoint && checkpoint.start === 2 && parsed.namespace === "local" && family !== undefined && root !== undefined) {
         if (/^[A-Za-z]*$/.test(parsed.reference) && root.startsWith(checkpoint.prefix)
           && [...native_event_paths(family)].some(([, kind]) => fits(kind))) {
           referenceEdit(root, `^{${root}.}`, "Native Event lookup", whole, root.length + 3);
@@ -480,7 +473,7 @@ export function complete_authored_event(source: string, cursor: number, context 
           }
         }
       }
-      if (checkpoint?.start === 2 && parsed.namespace === "local") {
+      if (!reference.quoted && checkpoint?.start === 2 && parsed.namespace === "local") {
         for (const { argument, raw } of locals) if (!raw.startsWith("native:") && argument?.startsWith(checkpoint.prefix)) {
           referenceEdit(argument, `^{${argument}${parsed.optional ? "?" : ""}}`, "Earlier Event-local declaration", whole);
         }

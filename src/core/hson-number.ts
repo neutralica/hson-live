@@ -13,6 +13,19 @@ export type HsonNumber = number & {
   readonly [HSON_NUMBER_BRAND]: true;
 };
 
+/** Exact spelling of a Hson number token, before its finite value check. */
+export const HSON_NUMBER_LITERAL = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\s\S])/;
+
+/** Decode one complete bare scalar token. Undefined denotes a non-token. */
+export function read_bare_hson_scalar(raw: string): HsonNumber | boolean | null | undefined {
+  if (raw === "null") return null;
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  if (!HSON_NUMBER_LITERAL.test(raw)) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) ? admit_hson_number(value) : undefined;
+}
+
 export const HSON_NUMBER_TYPE_REQUIRED = "HSON_NUMBER_TYPE_REQUIRED" as const;
 export const HSON_NUMBER_NONFINITE = "HSON_NUMBER_NONFINITE" as const;
 function admitHsonNumber(value: unknown, operation: string): HsonNumber {

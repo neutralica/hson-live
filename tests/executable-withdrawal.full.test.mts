@@ -216,7 +216,7 @@ test("accepted executable selection and fallback each retire the displaced equal
 });
 
 test("a fallback that fails the receiving Schema cannot preserve its last maintained copy", async () => {
-  const schema = Hson.schema`<hson:schema:data <object <'title' <string minlen="3"> 'count' <number>>>>`;
+  const schema = Hson.schema`<hson:schema:data <object <'title' <string minlen=3> 'count' <number>>>>`;
   const authoring = register_live_map_authoring({ ...document_authoring, executableReceiving: {
     resolve: () => ({ signature: numberResult, invoke: () => 1 }),
   } });

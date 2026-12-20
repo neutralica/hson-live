@@ -130,9 +130,9 @@ export async function checkProgrammeBEvents() {
   });
   try {
     for (const [header, expectedReads] of [
-      ['num:x=^{pointer.clientX} throttle="1000" {local:TRACK(^{x})}', 2],
-      ['throttle="1000" num:x=^{pointer.clientX} {local:TRACK(^{x})}', 1],
-      ['num:x=^{pointer.clientX} {local:TRACK(^{x})} throttle="1000"', 2],
+      ['num:x=^{pointer.clientX} throttle=1000 {local:TRACK(^{x})}', 2],
+      ['throttle=1000 num:x=^{pointer.clientX} {local:TRACK(^{x})}', 1],
+      ['num:x=^{pointer.clientX} {local:TRACK(^{x})} throttle=1000', 2],
     ]) {
       const subscription = tree.listen.event(`<hson:event on:pointer:move ${header}>`);
       reads = 0;
@@ -145,7 +145,7 @@ export async function checkProgrammeBEvents() {
       check(reads === expectedReads, `Wrong native extraction count (${reads}) for ${header}.`);
       check(received.length - before === (header.endsWith('"1000"') ? 2 : 1), "Throttle crossed the application boundary.");
     }
-    const sub = tree.listen.event('<hson:event on:pointer:move num:x=^{pointer.clientX} debounce="10" once {local:TRACK(^{x})}>');
+    const sub = tree.listen.event('<hson:event on:pointer:move num:x=^{pointer.clientX} debounce=10 once {local:TRACK(^{x})}>');
     move(button, 3);
     move(button, 4);
     await new Promise(resolve => setTimeout(resolve, 30));
@@ -186,13 +186,13 @@ export async function checkProgrammeBEvents() {
     "A shared Event declaration silently selected an unrelated attachment.");
 
   for (const invalid of [
-    () => Hson.event`<hson:event on:pointer:move debounce="10" {local:TRACK(^{pointer.clientX})}>`,
-    () => Hson.event`<hson:event on:pointer:move debounce="10" preventDefault {local:TRACK()}>`,
+    () => Hson.event`<hson:event on:pointer:move debounce=10 {local:TRACK(^{pointer.clientX})}>`,
+    () => Hson.event`<hson:event on:pointer:move debounce=10 preventDefault {local:TRACK()}>`,
     () => Hson.event`<hson:event on:pointer:move {local:TRACK(^{x})} num:x=^{pointer.clientX}>`,
     () => Hson.event`<hson:event on:pointer:move {local:TRACK(1, 2)}>`,
     () => Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX} {local:TRACK}>`,
     () => Hson.event`<hson:event on:pointer:move {local:TRACK()} ok {local:SETTLE}>`,
-    () => Hson.event`<hson:event on:pointer:move {local:TRACK()} ok :x:num="1" {local:SETTLE()}>`,
+    () => Hson.event`<hson:event on:pointer:move {local:TRACK()} ok :x:num=1 {local:SETTLE()}>`,
   ]) {
     let rejected = false;
     try { invalid(); } catch (cause) { rejected = cause instanceof Error; }
@@ -204,7 +204,7 @@ export async function checkDynamicEventRows(nested = false) {
   const row = label => ({label});
   const events = {
     track: '<hson:event on:pointer:move num:x=^{pointer.clientX} {local:TRACK(^{x})} :x:num=^{x} ok {local:SETTLE(^{args.0})}>',
-    later: '<hson:event on:click num:n=^{click.detail} debounce="60" :n:num=^{n}>',
+    later: '<hson:event on:click num:n=^{click.detail} debounce=60 :n:num=^{n}>',
     once: '<hson:event on:click once {local:ONCE()}>',
     capture: '<hson:event on:click str:label=^{row.label} {local:CAPTURE(^{label})} :label:str=^{label}>',
   };

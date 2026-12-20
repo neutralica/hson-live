@@ -356,7 +356,7 @@ async function filtered_capture_placement(placement: "direct" | "nested" | "opti
     : '<hson-part @:body at=^{kind} :rows:data=^{rows}/>';
   const events = {
     take: "<hson:event on:click once {host:TAKE()} ok {local:REACT(<'secret' ^{item.hidden}>)}>",
-    shown: "<hson:event on:click str:argument_shown=^{item.shown} debounce=\"40\" {host:SHOW(<'shown' ^{argument_shown}>)}>",
+    shown: "<hson:event on:click str:argument_shown=^{item.shown} debounce=40 {host:SHOW(<'shown' ^{argument_shown}>)}>",
     hidden: "<hson:event on:click str:argument_secret=^{item.hidden} {local:HIDDEN(<'secret' ^{argument_secret}>)}>",
   };
   const map = hsonLiveMap.create({
@@ -1071,7 +1071,7 @@ test("reviewed item registrations reject missing lineage even when rendering and
     unrelated: { json: {} },
     parts: { parts: { view: {
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Same"/>/>/>',
-      events: { open: "<hson:event on:click str:argument_value=\"common\" debounce=\"100\" once {host:OPEN(<'value' ^{argument_value}>)}>" },
+      events: { open: "<hson:event on:click str:argument_value=\"common\" debounce=100 once {host:OPEN(<'value' ^{argument_value}>)}>" },
     } } },
     page: { document: '<hson-part at=parts/view/>' },
   });
@@ -1122,8 +1122,8 @@ test("mixed reviewed Events reassociate by slot while the native row follows its
         />`,
         events: {
           slot: "<hson:event on:click num:argument_slot=^{slot} once {host:SLOT(<'slot' ^{argument_slot}>)}>",
-          item: "<hson:event on:click str:argument_key=^{item.key} debounce=\"250\" {host:ITEM(<'key' ^{argument_key}>)}>",
-          deferred: "<hson:event on=\"Deferred\" num:argument_slot=^{slot} debounce=\"250\" {host:DEFERRED(<'slot' ^{argument_slot}>)}>",
+          item: "<hson:event on:click str:argument_key=^{item.key} debounce=250 {host:ITEM(<'key' ^{argument_key}>)}>",
+          deferred: "<hson:event on=\"Deferred\" num:argument_slot=^{slot} debounce=250 {host:DEFERRED(<'slot' ^{argument_slot}>)}>",
         },
       }}},
       page: {document: '<hson-part at=parts/view/>'},

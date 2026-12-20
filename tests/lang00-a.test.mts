@@ -33,10 +33,10 @@ const encoded = (value: string) => JSON.stringify(value).slice(1, -1);
 
 test("contentless Schema clauses keep ordered names, header associations and portable identity", () => {
   const gaps = [" ", "\t", "\n", "\r", "\r\n", "//x\n", "//x\r", "//x\r\n"];
-  const implicit = schema("any 'x' <number int min=\"0\">");
+  const implicit = schema("any 'x' <number int min=0>");
   const digest = hson_schema_digest(implicit);
   for (const left of gaps) for (const right of gaps) {
-    const marked = schema("any" + left + ".." + right + "'x' <number int min=\"0\" ..>");
+    const marked = schema("any" + left + ".." + right + "'x' <number int min=0 ..>");
     assert.equal(marked.toHson(), implicit.toHson());
     assert.equal(hson_schema_digest(marked), digest);
     assert.ok(event("{host:GO()}" + left + ".." + right + "fail {local:SHOW()}"));
@@ -105,8 +105,8 @@ test("contentless framing does not supply required operands or alter ordinary sy
 });
 
 test("Event termination preserves primary order and quoted outcomes keep their existing operation", () => {
-  const plain = event('{host:GO(1)} :x:num="2" unk {local:SHOW()}');
-  const marked = event('{host:GO(1)} :x:num="2" .. \'unk\' {local:SHOW()}');
+  const plain = event('{host:GO(1)} :x:num=2 unk {local:SHOW()}');
+  const marked = event('{host:GO(1)} :x:num=2 .. \'unk\' {local:SHOW()}');
   const before = parse_authored_event(plain);
   const after = parse_authored_event(marked);
   assert.deepEqual(after.steps.map(step => step.step), before.steps.map(step => step.step));
@@ -119,7 +119,7 @@ test("Event termination preserves primary order and quoted outcomes keep their e
   assert.equal(parse_named_document_event(informational).kind, "informational");
   assert.throws(() => parse_authored_event(informational), /meaningful operation/);
   for (const source of ["preventDefault .. ok {local:SHOW()}", '{host:GO()} unk ..', '{local:GO()} unk {local:SHOW()}',
-    '{host:GO()} ok {local:SHOW()} ..', 'preventDefault .. ..', 'preventDefault .. :v:num="2"', ":value:str= .."]) {
+    '{host:GO()} ok {local:SHOW()} ..', 'preventDefault .. ..', 'preventDefault .. :v:num=2', ":value:str= .."]) {
     assert.throws(() => event(source), source);
   }
   const invalid = eventSource("{host:GO()} .. unk .. fail {local:F()}");
@@ -253,10 +253,15 @@ test("multiline attributes preserve value whitespace and physical Event position
   });
   assert.throws(() => document('<div title="a\\\nb"/>'), /escape/);
   assert.throws(() => document("<'bad\nname'/>"), /control/);
-  assert.throws(() => event(':v:num="1\n" {local:F()}'), /finite JSON number/);
+  assert.throws(() => event(':v:num="1\n" {local:F()}'), /literals and typed references bare/);
   assert.throws(() => event('throttle="10\n" {local:F()}'), /milliseconds/);
   assert.throws(() => literal(Hson.schema, '<hson:schema:data <number min="0\n">>'), /numeric|number|finite/);
-  const form = Hson.event`<hson:event on:formdata :v:str="^{formdata:get("x>y")}" ..>`;
+  const quotedForm = '<hson:event on:formdata :v:str="^{formdata:get("x>y")}" ..>';
+  const observedForm = observe_authored_event(quotedForm);
+  assert.equal(quotedForm.slice(observedForm.quotedOperands[0]!.embedded[0]!.start,
+    observedForm.quotedOperands[0]!.embedded[0]!.end), '^{formdata:get("x>y")}');
+  assert.throws(() => literal(Hson.event, quotedForm), /bare whole operands/);
+  const form = Hson.event`<hson:event on:formdata :v:str=^{formdata:get("x>y")} ..>`;
   const captured = parse_named_document_event(form).args[0]!.operand;
   assert.equal(captured.kind, "native");
   if (captured.kind !== "native") assert.fail("Expected FormData operation.");

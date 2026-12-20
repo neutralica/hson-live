@@ -205,7 +205,7 @@ test("a rejected LiveMap result preserves the previous accepted value and its in
     resolve: () => ({signature, invoke: value => value}),
     report(_site, error) {errors.push(error); },
   }});
-  const schema = Hson.schema`<hson:schema:data <object <'count' <number max="5">>>>`;
+  const schema = Hson.schema`<hson:schema:data <object <'count' <number max=5>>>>`;
   const map = hsonLiveMap.create({input: {json: 2}, out: {
     hson: "<count ?{local:COUNT(?{input}) OR 0}>", schema,
   }}, authoring);

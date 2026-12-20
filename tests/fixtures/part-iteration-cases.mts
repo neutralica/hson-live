@@ -130,7 +130,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
   });
   check("object connector iteration: key selection and scalar keys with repeated selected Parts", () => {
     const definitions = {
-      list: part('<main hson:part data:items="%{items}" <hson-part per:name:block="^{items}" @:row at="leaf" :name:str="^{name}" :block:data="^{block}"/>/>'),
+      list: part('<main hson:part data:items="%{items}" <hson-part per:name:block="^{items}" @:row at="leaf" :name:str="^{name}" :block:data=^{block}/>/>'),
       leaf: { ...part('<p hson:part @:root data:block="%{block}" "%{name}:^{block.key}:^{block.value}"/>'), css: { color: 'red' } },
     };
     const map = hsonLiveMap.create({ parts: { parts: definitions }, page: { document: invocation({ 'a/b': { key: 'k1', value: 'v1' }, '': { key: 'k2', value: 'v2' } }) } });
@@ -150,7 +150,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
   check("object iteration: ordinary repeated bodies compose nested Parts and Document placeholders", () => {
     const content = Hson.document`<b @:label "document"/>`;
     const map = hsonLiveMap.create({ parts: { parts: {
-      list: part('<main hson:part data:items="%{items}" doc:content="%{content}" <section per:key:value="^{items}" @:row <hson-part ^{content}/> <hson-part at="leaf" :name:str="^{key}" :value:data="^{value}" part:optional/>/>/>'),
+      list: part('<main hson:part data:items="%{items}" doc:content="%{content}" <section per:key:value="^{items}" @:row <hson-part ^{content}/> <hson-part at="leaf" :name:str="^{key}" :value:data=^{value} part:optional/>/>/>'),
       leaf: part('<i hson:part data:value="%{value}" <em per::ignored="^{value}"/> "%{name}"/>'),
     } }, page: { document: Hson.document`<hson-part lib="parts" at="list" :items:data="${(Hson.data.from({ first: {}, second: {} })).toHson()}" :content:doc="${content}"/>` } });
     assert.deepEqual(leaves(doc(map).root()), ['document', 'first', 'document', 'second']);
@@ -260,7 +260,7 @@ export function part_iteration_cases(verify: (name: string, run: () => void) => 
     const check = (name: string, run: () => void) => verify(`${kind} ${name}`, run);
     const invocation = (items: unknown) => Hson.document`<hson-part lib="parts" at="list" :items:data="${(Reflect.apply(Hson.data.from, Hson.data, [kind === 'object' && Array.isArray(items) ? Object.fromEntries(items.map((value, index) => [`entry/${index}`, value])) : items])).toHson()}"/>`;
     const column = {
-      list: { ...part(`<section hson:part @:root data:items="%{items}" <hson-part ${kind === 'array' ? 'for:block:i' : 'per:i:block'}="^{items}" @:row lib="parts" at="^{block.kind}" :block:data="^{block}"/>/>`), css: { '& .content': { fontWeight: 'bold' } } },
+      list: { ...part(`<section hson:part @:root data:items="%{items}" <hson-part ${kind === 'array' ? 'for:block:i' : 'per:i:block'}="^{items}" @:row lib="parts" at="^{block.kind}" :block:data=^{block}/>/>`), css: { '& .content': { fontWeight: 'bold' } } },
       heading: { ...part('<h1 hson:part @:root data:block="%{block}" class="content" "^{block.text}"/>'), css: { color: 'blue' } },
       text: { ...part('<p hson:part @:root data:block="%{block}" class="content" "^{block.text}"/>'), css: { color: 'red' } },
     };

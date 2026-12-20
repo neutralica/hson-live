@@ -29,7 +29,7 @@ const { encode_livemap_replay_transport } = await import("../src/api/livemap/liv
 
 const schema = Hson.schema`<hson:schema:data
   <defs <'Entry' <object <
-    'items' <array <number min="0">>
+    'items' <array <number min=0>>
     'unique' <array unique={<by "key" cases [["left",["L"]],["right",["R"]],["a",["K"]],["b",["K"]]]>} <object <'key' <string>>>>
   >>>>
   <object <'id' optional <string> 'flex' optional <ref "Entry"> any <ref "Entry">>>

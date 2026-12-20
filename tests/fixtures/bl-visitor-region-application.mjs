@@ -42,7 +42,7 @@ const restore = await readFile(new URL("./saved-visitor-cut.json", import.meta.u
   .then(text => JSON.parse(text), error => { if (error.code !== "ENOENT") throw error; });
 export const locus = hsonLiveMap.locus.create({
   page: {document: page, access: "shared", events: {
-    namedSubmit: Hson.event`<hson:event on:key:up num:argument_x="77" {host:SUBMIT(<'x' ^{argument_x}>)}
+    namedSubmit: Hson.event`<hson:event on:key:up num:argument_x=77 {host:SUBMIT(<'x' ^{argument_x}>)}
       ok {local:OUTCOME(^{settlement.status} ^{args.0.x} ^{result.message})}
     >`,
   }},

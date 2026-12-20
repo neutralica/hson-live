@@ -16,7 +16,7 @@ export const RecordSchema = Hson.schema`
 <hson:schema:data <object <
     'name' <string>
     'nickname' optional <string>
-    'age' <number int min="0">
+    'age' <number int min=0>
     'status' <exact "ready">
     'choice' <union [<exact "left">, <exact "right">]>
     'flags' <array unique <boolean>>

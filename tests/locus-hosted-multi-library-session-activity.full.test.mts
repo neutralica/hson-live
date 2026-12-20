@@ -12,7 +12,7 @@ import { select_delivery_document } from "../src/internal/delivery-document.ts";
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number int min="0">>>>`;
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number int min=0>>>>`;
 
 
 const testEvents = create_test_event_emitter("locus.aggregate-session-activity", undefined, import.meta.url);

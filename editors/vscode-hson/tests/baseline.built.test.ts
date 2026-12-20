@@ -278,9 +278,9 @@ async function run(): Promise<void> {
   }
   const diagnose = (text: string) => produce_document_diagnostics({ fileName: "/workspace/baseline.ts", languageId: "typescript", text });
   check("standalone and embedded diagnostics agree on bare member/structural opener adjacency", () => {
-    const schema = '<hson:schema:data <defs <\'Age\' <number int min="0"> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>';
+    const schema = '<hson:schema:data <defs <\'Age\' <number int min=0> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>';
     assert.deepEqual(local_hson_schema_diagnostics('/workspace/schema.ts', source(schema).replace('Hson.canonical', 'Hson.schema')), []);
-    assert.doesNotThrow(() => Hson.schema`<hson:schema:data <defs <'Age' <number int min="0"> 'User' <object <'age' <ref "Age">>>>> <ref "User">>`);
+    assert.doesNotThrow(() => Hson.schema`<hson:schema:data <defs <'Age' <number int min=0> 'User' <object <'age' <ref "Age">>>>> <ref "User">>`);
     for (const body of ['<content<id "intro"> blocks«1, 2»>', '<blocks[1, 2]>', '<type "data" root<object <id "string">>>']) {
       assert.deepEqual(produce_document_diagnostics({ fileName: '/workspace/a.hson', languageId: 'hson', text: body }), []);
       assert.deepEqual(diagnose(source(body)), []);

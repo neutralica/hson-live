@@ -39,7 +39,7 @@ A separated `..` ends an eligible declarative header with no body. The enclosing
 
 ~~~hson
 <hson:schema:data <object <any .. 'name' <string>>>>
-<hson:schema:data <number int min="0" ..>>
+<hson:schema:data <number int min=0 ..>>
 <hson:event on:click preventDefault ..>
 ~~~
 
@@ -116,9 +116,9 @@ A mixed string deliberately produces text:
 
 These are different operations. Text interpolation is not evidence that a typed whole-value argument should silently stringify an object, parse a number, or substitute a default.
 
-The bare whole-reference form is the primary authoring idiom. Existing quoted whole-reference forms remain accepted where the consumer supports them. Ordinary literal attribute values require quotes; partial interpolation is quoted. Governed selector exceptions, such as bare `at=components/card` on an actual Part invocation, do not relax unrelated attributes.
+Write a whole typed reference bare. A quoted presentation operand interpolates to text where that context admits interpolation. Both `:value:str="^{n}"` and `:value:str="Value: ^{n}"` render a numeric Part binding as text. A bare `:value:str=^{n}` requires the binding to supply a string. Quote ordinary native attributes, including numeric-looking values such as `min="0"`. Use a Unicode escape for a literal reference sigil, for example `"\u005e{n}"`.
 
-Native Event references and native operations currently require whole operands. Their inclusion inside a longer quoted string is not implied by the composition-time interpolation facility.
+Native Event references, native operations and occurrence locals require bare whole operands. A quoted Event string may interpolate eligible composition values at a Part attachment.
 
 ### 4.4 Structured embedding
 
@@ -158,7 +158,7 @@ Object and array qualifiers check the outer shape. Use an applicable Schema for 
 
 Whole-value references preserve their types. A numeric-looking string does not become a number merely because its destination says `num`.
 
-Typed Part numeric literals have an explicit authored parsing rule: quoted finite JSON-number syntax is accepted, including forms such as `"1.25e2"`. Referenced or programmatically supplied numeric values must already satisfy the numeric contract. That literal rule is not permission for arbitrary string-to-number conversion elsewhere.
+Write numeric and Boolean Part sends bare, for example `:count:num=1.25e2` and `:enabled:bool=false`. Event numeric and Boolean sends and locals use the same literals. Schema numeric constraints use bare numbers, such as `<number min=0 under=360>`. Event `throttle` and `debounce` take positive whole milliseconds in decimal notation within their existing limit. Query locals and Part initializers keep their existing reference requirements.
 
 Explicit text interpolation has its own text-producing semantics. It must remain distinguishable from typed value forwarding.
 
@@ -202,7 +202,7 @@ A caller supplies named arguments:
 <hson-part
   at=components/card
   :title:str="Overview"
-  :count:num="3"
+  :count:num=3
   :record:data=^{cardData}
 />
 ```
@@ -524,13 +524,13 @@ arguments. Durations are positive whole milliseconds up to 2,147,483,647.
 ```hson
 <hson:event on:input
   :value:str=^{input.target.value}
-  debounce="250" once
+  debounce=250 once
   {host:SEARCH}
 >
 <hson:event on:pointer:move
   :x:num=^{pointer.clientX}
   :y:num=^{pointer.clientY}
-  throttle="16"
+  throttle=16
   {local:UPDATE_POSITION}
 >
 ```
@@ -574,7 +574,7 @@ const map = hsonLiveMap.create({
     events: {
       move: `<hson:event on:pointer:move window passive
         :x:num=^{pointer.clientX}
-        :y:num=^{pointer.clientY} throttle="16"
+        :y:num=^{pointer.clientY} throttle=16
       >`
     }
   }

@@ -312,6 +312,11 @@ check("attribute assignment snippets use authored checkpoints and preserve exact
     assert.equal(result.indexOf('|'), cursor + 2);
   }
 });
+check("Part scalar assignments start with a bare literal snippet", () => {
+  assert.equal(typingSnippet(authored('<hson-part at=parts/card :count:num|/>'), "="), '=${1:0}');
+  assert.equal(typingSnippet(authored('<hson-part at=parts/card :ready:bool|/>'), "="), '=${1:false}');
+  assert.equal(typingSnippet(authored('<hson-part at=parts/card :label:str|/>'), "="), '="$0"');
+});
 check("attribute assignment leaves existing values, syntax, protected source and other modes alone", () => {
   for (const body of ['<hson-part @:part lib| at="card"/>', '<hson-part lib="parts" at|/>', '<hson-part at|', '<span title|="old"/>', '<span title| = "old"/>', '<span title=|"old"/>',
     '<span title|"text"/>', '<span title| "text"/>', '<span title| 42/>', '<span title|\n = "old"/>', '<span ti|tle/>',

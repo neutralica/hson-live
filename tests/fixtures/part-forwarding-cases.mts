@@ -14,7 +14,7 @@ export const forwarding_shape = "<'title' <string> 'note' optional <number> 'kin
 export const forwarding_value = '<title "root" kind "heading" nested <title 7 kind "quote">>';
 export function forwarding_fixture({ shape = forwarding_shape, value = forwarding_value, forward = '^{outer}',
   body = '<p hson:part data:record="%{payload}" "^{record.title}"/>',
-  intermediate = '<section hson:part data:outer="%{incoming}" <hson-part at="B" :payload:data="' + forward + '"/>/>'
+  intermediate = '<section hson:part data:outer="%{incoming}" <hson-part at="B" :payload:data=' + forward + '/>/>'
 }: { shape?: string; value?: string; forward?: string; body?: string; intermediate?: string } = {}): string {
   return 'import {Hson,hsonLiveMap as maps,type HsonDataValue} from "hson-live";\ndeclare const dynamic:any;\n'
     + 'const S=Hson.schema`<hson:schema:data <object ' + shape + '>>`;\nconst input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`;\n'

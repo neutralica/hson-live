@@ -36,7 +36,7 @@ import { fixed_event_application, native_event_paths, native_event_root, native_
 import { native_placement_family, NATIVE_LISTENER_TARGETS } from "../../src/internal/native-listener-placement.ts";
 import { native_origin_rule } from "../../src/internal/native-event-profiles.ts";
 
-const advance = "<hson:event once stopProp document capture passive preventDefault stopImmediateProp on:click num:argument_step=\"3\" {host:ADVANCE_SLIDE(<'step' ^{argument_step}>)}>";
+const advance = "<hson:event once stopProp document capture passive preventDefault stopImmediateProp on:click num:argument_step=3 {host:ADVANCE_SLIDE(<'step' ^{argument_step}>)}>";
 const literal = { document: Hson.document`<button hson:part event:advance id="literal" "Next"/>`,
   events: { advance } } satisfies LiveMapDocumentPart;
 const typed = { document: Hson.document`<section hson:part data:args=%{args}
@@ -288,7 +288,7 @@ function grammar_cases() {
   assert.ok(descriptors(admit(advance.replace("(<'step' ^{argument_step}>)", `(${escaped})`)))[0]?.data
     ?.equals(Hson.data.from({ label: "Example ^{literal}" })));
   for (const [destination, inputField] of [["host", "payload"], ["local", "args"]]) {
-    const omission = advance.replace("host:", `${destination}:`).replace(' num:argument_step="3"', "").replace("(<'step' ^{argument_step}>)", "()");
+    const omission = advance.replace("host:", `${destination}:`).replace(' num:argument_step=3', "").replace("(<'step' ^{argument_step}>)", "()");
     const map = admit(omission);
     assert.equal(descriptors(map)[0]?.data, undefined);
     const aggregate = authority(map);
@@ -298,14 +298,14 @@ function grammar_cases() {
   }
 
   for (const [source, diagnostic] of [
-    [advance.replace('num:argument_step="3"', 'num:argument_step="3" str:argument_step="three"'), /Duplicate Event local binding "argument_step"/],
-    [advance.replace('num:argument_step="3"', ':step:doc={<i/>}'), /Invalid Event argument/],
-    [advance.replace('num:argument_step="3"', 'step=3'), /Invalid Event argument/],
-    [advance.replace('num:argument_step="3"', ':step:num=3'), /double-quoted literal/],
-    [advance.replace('num:argument_step="3"', ':step:num="03"'), /quoted finite JSON number/],
-    [advance.replace('num:argument_step="3"', ':step:num="1e999"'), /quoted finite JSON number/],
-    [advance.replace('num:argument_step="3"', ':step:num="%{n}0"'), /numeric interpolation is unsupported/],
-    [advance.replace('num:argument_step="3"', ':step:num'), /Expected a value/],
+    [advance.replace('num:argument_step=3', 'num:argument_step=3 str:argument_step="three"'), /Duplicate Event local binding "argument_step"/],
+    [advance.replace('num:argument_step=3', ':step:doc={<i/>}'), /Invalid Event argument/],
+    [advance.replace('num:argument_step=3', 'step=3'), /Invalid Event argument/],
+    [advance.replace('num:argument_step=3', '':step:num="3"'), /literals and typed references bare/],
+    [advance.replace('num:argument_step=3', '':step:num=03'), /bare finite number/],
+    [advance.replace('num:argument_step=3', '':step:num=1e999'), /bare finite number/],
+    [advance.replace('num:argument_step=3', ':step:num="%{n}0"'), /literals and typed references bare/],
+    [advance.replace('num:argument_step=3', ':step:num'), /Expected a value/],
     [advance.replace("once", "unknownOption"), /Unsupported authored event header/],
     [advance.replace("once", 'once="once"'), /Invalid Event argument/],
     [advance.replace("once", "once once"), /Duplicate authored event header/],
@@ -317,14 +317,14 @@ function grammar_cases() {
     [advance.replace(/>$/, " <>>"), /outcome bodies are unsupported/],
     [advance.replace(/>$/, " <> <>>"), /outcome bodies are unsupported/],
     [advance.replace(/>$/, " <success local:SHOW_SAVED>>"), /outcome bodies are unsupported/],
-    [advance.replace('num:argument_step="3"', ':step:data="<step 3>"'), /one whole Part reference/],
-    [advance.replace('num:argument_step="3"', ":step:data={1 2}"), /one Hson Data value/],
-    [advance.replace('num:argument_step="3"', ":step:data={<button/>}"), /element-mode value/],
-    [advance.replace('num:argument_step="3"', ":step:data={<@000008398 step 3>}"), /runtime QUID/],
+    [advance.replace('num:argument_step=3', ':step:data="<step 3>"'), /one bare whole Part reference/],
+    [advance.replace('num:argument_step=3', ":step:data={1 2}"), /one Hson Data value/],
+    [advance.replace('num:argument_step=3', ":step:data={<button/>}"), /element-mode value/],
+    [advance.replace('num:argument_step=3', ":step:data={<@000008398 step 3>}"), /runtime QUID/],
     [advance.replace("hson:event", "'hson:event'"), /literal <hson:event/],
     [advance + advance, /exactly one authored event declaration/],
-    [advance.replace('num:argument_step="3"', ":step:num=^{undeclared}"), /Missing Part local declaration/],
-    [advance.replace('num:argument_step="3"', "data:argument_step=%{args.field}"), /Structured Part inputs/],
+    [advance.replace('num:argument_step=3', ":step:num=^{undeclared}"), /Missing Part local declaration/],
+    [advance.replace('num:argument_step=3', "data:argument_step=%{args.field}"), /Structured Part inputs/],
   ] as const) assert.throws(() => admit(source), diagnostic);
 
   const conflict = advance.replace(/>$/, " local:OPEN_PANEL>");
@@ -332,7 +332,7 @@ function grammar_cases() {
     const details = error instanceof Error ? read_transform_error_details(error.cause) : undefined;
     return details?.source?.index === conflict.indexOf("local:") && /Use an explicit.*Event application/.test(String(error));
   });
-  const missing = advance.replace('num:argument_step="3"', "num:argument_step=^{undeclared}");
+  const missing = advance.replace('num:argument_step=3', "num:argument_step=^{undeclared}");
   assert.throws(() => admit(missing), error => read_transform_error_details(error)?.source?.index === missing.indexOf("^{undeclared}"));
   assert.throws(() => admit(advance, "<button hson:part event:unknown/>"), /Missing Part event declaration/);
   assert.throws(() => hsonLiveMap.create({ parts: { parts: { missing: {
@@ -498,7 +498,7 @@ function forwarded_event_cases() {
   const map = hsonLiveMap.create({ parts: { parts: {
     leaf: { document: '<button hson:part part:optional data:args=%{args} event:advance/>',
       events: { advance: "<hson:event on:click num:argument_value=^{args.value?} {local:OPEN_PANEL(<'value' ^{argument_value?}>)}>" } },
-    wrap: { document: '<main hson:part data:model=%{model?} <hson-part at="leaf" :args:data="^{model?}"/>/>' },
+    wrap: { document: '<main hson:part data:model=%{model?} <hson-part at="leaf" :args:data=^{model?}/>/>' },
   } }, page: { document: '<hson-part lib="parts" at="wrap" :model:data="<value -0>"/>' } });
   assert.ok(descriptors(map)[0]?.data?.equals(Hson.data.from({ value: -0 })));
   assert.doesNotThrow(() => map.parts.parts.leaf.write());
@@ -590,7 +590,7 @@ async function submission_event_cases() {
   assert.throws(() => captured({ tags: [], ready: "false" }), /requires a bool value/);
 
   const submit = "<hson:event on:submit str:argument_id=^{submit.target.id} str:argument_button=^{submit.submitter.name?} {local:SAVE(<'id' ^{argument_id} 'button' ^{argument_button?}>)}>";
-  const formdata = "<hson:event on:formdata str:argument_email=^{formdata:get(\"email\")} arr:argument_tags=^{formdata:getAll(\"tag\")} bool:argument_upload=^{formdata:has(\"upload\")} str:argument_id=^{formdata.target.id} bool:argument_flag=\"false\" arr:argument_list={[true,null,<n -0>]} {local:SAVE(<'email' ^{argument_email} 'tags' ^{argument_tags} 'upload' ^{argument_upload} 'id' ^{argument_id} 'flag' ^{argument_flag} 'list' ^{argument_list}>)}>";
+  const formdata = "<hson:event on:formdata str:argument_email=^{formdata:get(\"email\")} arr:argument_tags=^{formdata:getAll(\"tag\")} bool:argument_upload=^{formdata:has(\"upload\")} str:argument_id=^{formdata.target.id} bool:argument_flag=false arr:argument_list={[true,null,<n -0>]} {local:SAVE(<'email' ^{argument_email} 'tags' ^{argument_tags} 'upload' ^{argument_upload} 'id' ^{argument_id} 'flag' ^{argument_flag} 'list' ^{argument_list}>)}>";
   const authored = hsonLiveMap.create({
     parts: { parts: { form: { document: '<form hson:part event:submit event:formdata/>', events: { submit, formdata } } } },
     page: { document: '<hson-part at=parts/form/>', events: { formdata } },
@@ -658,11 +658,11 @@ async function submission_event_cases() {
 }
 
 async function native_event_cases() {
-  const move = "<hson:event on:pointer:move num:argument_x=^{pointer.movementX} data:argument_row=^{row} str:argument_note=^{row.note?} data:argument_y=^{pointer.clientY} num:argument_offset=\"-0\" {local:MOVE(<'x' ^{argument_x} 'row' ^{argument_row} 'note' ^{argument_note?} 'y' ^{argument_y} 'offset' ^{argument_offset}>)}>";
+  const move = "<hson:event on:pointer:move num:argument_x=^{pointer.movementX} data:argument_row=^{row} str:argument_note=^{row.note?} data:argument_y=^{pointer.clientY} num:argument_offset=-0 {local:MOVE(<'x' ^{argument_x} 'row' ^{argument_row} 'note' ^{argument_note?} 'y' ^{argument_y} 'offset' ^{argument_offset}>)}>";
   const down = "<hson:event on:pointer:down num:argument_x=^{pointer.clientX} num:argument_y=^{pointer.movementY} {host:DOWN(<'x' ^{argument_x} 'y' ^{argument_y}>)}>";
   const release = "<hson:event on:pointer:up num:argument_id=^{pointer.pointerId} num:argument_changed=^{pointer.button} num:argument_held=^{pointer.buttons} {local:RELEASE(<'id' ^{argument_id} 'changed' ^{argument_changed} 'held' ^{argument_held}>)}>";
   const cancel = "<hson:event on:pointer:cancel str:argument_kind=^{pointer.pointerType} data:argument_primary=^{pointer.isPrimary} {host:CANCEL(<'kind' ^{argument_kind} 'primary' ^{argument_primary}>)}>";
-  const shortcut = "<hson:event on:key:down str:argument_key=^{key.key} data:argument_row=^{row} str:argument_note=^{row.note?} data:argument_code=^{key.code} data:argument_repeat=^{key.repeat} num:argument_offset=\"-0\" {local:SHORTCUT(<'key' ^{argument_key} 'row' ^{argument_row} 'note' ^{argument_note?} 'code' ^{argument_code} 'repeat' ^{argument_repeat} 'offset' ^{argument_offset}>)}>";
+  const shortcut = "<hson:event on:key:down str:argument_key=^{key.key} data:argument_row=^{row} str:argument_note=^{row.note?} data:argument_code=^{key.code} data:argument_repeat=^{key.repeat} num:argument_offset=-0 {local:SHORTCUT(<'key' ^{argument_key} 'row' ^{argument_row} 'note' ^{argument_note?} 'code' ^{argument_code} 'repeat' ^{argument_repeat} 'offset' ^{argument_offset}>)}>";
   const keyup = "<hson:event on:key:up num:argument_location=^{key.location} data:argument_composing=^{key.isComposing} {host:KEYUP(<'location' ^{argument_location} 'composing' ^{argument_composing}>)}>";
   const input = "<hson:event on:input str:argument_tag=^{input.target.tagName} str:argument_note=^{row.note?} data:argument_id=^{input.target.id} str:argument_name=^{input.target.name} str:argument_type=^{input.target.type} data:argument_value=^{input.target.value} data:argument_checked=^{input.target.checked} {local:INPUT(<'tag' ^{argument_tag} 'note' ^{argument_note?} 'id' ^{argument_id} 'name' ^{argument_name} 'type' ^{argument_type} 'value' ^{argument_value} 'checked' ^{argument_checked}>)}>";
   const change = "<hson:event on:change str:argument_value=^{change.target.value} {host:CHANGE(<'value' ^{argument_value}>)}>";
@@ -1235,7 +1235,7 @@ async function accumulated_root_cases() {
 async function document_event_cases() {
   const events = {
     shortcut: "<hson:event on:key:down str:argument_pressed=^{key.key} {local:SHORTCUT(<'pressed' ^{argument_pressed}>)}>",
-    exit: "<hson:event on:click window num:argument_count=\"2\" {host:EXIT(<'count' ^{argument_count}>)}>",
+    exit: "<hson:event on:click window num:argument_count=2 {host:EXIT(<'count' ^{argument_count}>)}>",
   };
   const input = { page: { document: "<main/>", events } };
   const state = (map: LiveMap) => {

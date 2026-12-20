@@ -85,8 +85,8 @@ export async function exerciseReviewedReassociation() {
         />/>`,
       events: {
         slot: "<hson:event on:click num:argument_slot=^{slot} once {host:SLOT(<'slot' ^{argument_slot}>)}>",
-        item: "<hson:event on:click str:argument_id=^{item.id} debounce=\"400\" {host:ITEM(<'id' ^{argument_id}>)}>",
-        pending: "<hson:event on=\"Pending\" num:argument_slot=^{slot} debounce=\"400\" {host:PENDING(<'slot' ^{argument_slot}>)}>",
+        item: "<hson:event on:click str:argument_id=^{item.id} debounce=400 {host:ITEM(<'id' ^{argument_id}>)}>",
+        pending: "<hson:event on=\"Pending\" num:argument_slot=^{slot} debounce=400 {host:PENDING(<'slot' ^{argument_slot}>)}>",
       },
     }}},
     page: {document: '<hson-part at=parts/view/>'},

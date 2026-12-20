@@ -430,6 +430,11 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         report(attribute?.valueLocation ?? attribute?.nameLocation ?? connector.location, "HSON_PART_COORDINATES_INVALID", coordinates.issue);
       }
     }
+    if (!isDefinition) for (const connector of document.connectors) for (const attribute of connector.attributes) {
+      if (attribute.scalarIssue !== undefined && attribute.valueLocation !== undefined) {
+        report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", attribute.scalarIssue);
+      }
+    }
     if (document.admission === "qualified") for (const connector of document.connectors) {
       const supplied = new Set<string>();
       for (const attribute of connector.attributes.filter(attribute => is_part_argument_attribute(attribute.name))) {
@@ -448,9 +453,6 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
             report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", "An inferred Part send requires statically selected Part coordinates.");
           }
           continue;
-        }
-        if (attribute.scalarIssue !== undefined && !isDefinition) {
-          report(attribute.valueLocation ?? attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", attribute.scalarIssue);
         }
         if (attribute.maintainedReference !== undefined) {
           const value = ordinaryReceiver ? readInitial?.(attribute.maintainedReference) : undefined;

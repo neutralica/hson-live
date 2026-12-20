@@ -12,7 +12,7 @@ await test("LiveMap shape handles preserve reads, mutation and revision semantic
   type ArrayShape = Readonly<{ flags: readonly number[] }>;
 
   const DataSchema = Hson.schema`<hson:schema:data <object <'count' <number> 'nested' <object <'value' <number>>>>>>` as HsonSchema<RuntimeShape, "data">;
-  const ArraySchema = Hson.schema`<hson:schema:data <object <'flags' <array unique minlen="1" maxlen="3" <number>>>>>` as HsonSchema<ArrayShape, "data">;
+  const ArraySchema = Hson.schema`<hson:schema:data <object <'flags' <array unique minlen=1 maxlen=3 <number>>>>>` as HsonSchema<ArrayShape, "data">;
   const DynamicSchema = Hson.schema`<hson:schema:data <object <'maybe' optional <any> 'choice' <any>>>>`;
   const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string" hidden <optional "flag">>> content <sequence [<tag "section" content "string">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 

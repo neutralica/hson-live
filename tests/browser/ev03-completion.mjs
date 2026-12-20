@@ -110,7 +110,7 @@ export async function checkEventCompletion() {
     life.signal.addEventListener("abort", event => event.stopImmediatePropagation());
     const prior = deliveries.length;
     const builder = subject.listen;
-    builder.until(life.signal).event("<hson:event on:click once debounce=\"15\" {local:RECORD()}>");
+    builder.until(life.signal).event("<hson:event on:click once debounce=15 {local:RECORD()}>");
     dispatch(host, "click", view);
     life.abort();
     await nextTask();

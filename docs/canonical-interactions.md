@@ -33,7 +33,7 @@ The reserved slot and registry use the same structural Schema, including Documen
           'id' <string>
           'subject' <object <
             'library' <string>
-            'path' optional <array <number int min="0">>
+            'path' optional <array <number int min=0>>
             'kind' optional <exact "document">
           >>
           'listener' <object <
@@ -56,7 +56,7 @@ The reserved slot and registry use the same structural Schema, including Documen
           'id' <string>
           'subject' <object <
             'library' <string>
-            'path' optional <array <number int min="0">>
+            'path' optional <array <number int min=0>>
             'kind' optional <exact "document">
           >>
           'listener' <object <
@@ -128,9 +128,9 @@ Inline outcomes keep their ordered local Action plans in the canonical Descripto
 
 ### Authored Event arguments
 
-Primary Events and outcomes supply outgoing arguments with `:name:type=value`. A primary declaration can introduce an immutable local with `type:local=operand`. For example, `<hson:event on:click :step:num="3" :title:str="Next" :settings:data={<speed 5>} {host:deck-advance}>` sends an ordered Data object with `step`, `title`, and `settings`. A field spelled `:input:data` has the name `input`. Its value stays nested under that name.
+Primary Events and outcomes supply outgoing arguments with `:name:type=value`. A primary declaration can introduce an immutable local with `type:local=operand`. For example, `<hson:event on:click :step:num=3 :title:str="Next" :settings:data={<speed 5>} {host:deck-advance}>` sends an ordered Data object with `step`, `title`, and `settings`. A field spelled `:input:data` has the name `input`. Its value stays nested under that name.
 
-Use `str` for strings, `num` for finite numbers, `bool` for booleans, `arr` for arrays, `obj` for objects, and `data` for any admissible Hson Data. Array and object qualifiers assert the outer shape. Schema owns field and element constraints. Numeric literals are double-quoted finite JSON numbers and preserve signed zero. Boolean literals can use `:ready:bool="false"` or `:ready:bool={false}`; array literals use `:tags:arr={["one","two"]}`. In Parts, whole `%{incoming}` and `^{local}` references preserve the resolved value, and a quoted `str` can interpolate primitive Part values. Each attachment resolves in its own occurrence scope. An absent optional Part operand omits its field. A declaration with zero arguments supplies `undefined`. A declaration whose optional fields are all absent supplies an empty object.
+Use `str` for strings, `num` for finite numbers, `bool` for booleans, `arr` for arrays, `obj` for objects, and `data` for any admissible Hson Data. Array and object qualifiers assert the outer shape. Schema owns field and element constraints. Write finite numbers and Booleans bare. For example, use `:count:num=-0` or `:ready:bool=false`. Array literals use `:tags:arr={["one","two"]}`. In Parts, whole `%{incoming}` and `^{local}` references preserve the resolved value, and a quoted `str` can interpolate primitive Part values. Each attachment resolves in its own occurrence scope. An absent optional Part operand omits its field. A declaration with zero arguments supplies `undefined`. A declaration whose optional fields are all absent supplies an empty object.
 
 | Authored selector | Native event | Event-local root |
 | --- | --- | --- |

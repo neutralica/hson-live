@@ -7,17 +7,17 @@ export const UserSchema = Hson.schema`
       'name' <string>
       'nickname' optional <string>
       'score' <number>
-      'age' <number int min="0" under="130">
-      'percent' <number min="0" max="100">
-      'code' <string len="4" prefix="ID" contains="-" suffix="7">
-      'key' <string len="3" alphabet="abc">
+      'age' <number int min=0 under=130>
+      'percent' <number min=0 max=100>
+      'code' <string len=4 prefix="ID" contains="-" suffix="7">
+      'key' <string len=3 alphabet="abc">
       'status' <exact "ready">
       'phase' <union [<exact "lobby">, <exact "ready">, <exact "playing">, <exact "finished">]>
       'turn' <union [<exact "player1">, <exact "player2">, <null>]>
       'zero' <exact 0>
       'negativeZero' <exact -0>
       'signedZeroChoice' <union [<exact 0>, <exact -0>]>
-      'flags' <array unique minlen="1" maxlen="3" <boolean>>
+      'flags' <array unique minlen=1 maxlen=3 <boolean>>
       'pair' <tuple [<string>, <number>]>
       'account' <union [<object <
           'kind' <exact "user">
@@ -56,7 +56,7 @@ export const BlockSchema = Hson.schema`<hson:schema:data
 export const TreeSchema = Hson.schema`
   <hson:schema:data
     <defs <
-      'Age' <number int min="0">
+      'Age' <number int min=0>
       'Tree' <object <
         'value' <string>
         'age' <ref "Age">

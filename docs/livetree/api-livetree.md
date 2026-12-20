@@ -824,7 +824,7 @@ outlast individual listeners and child removal. Removing the owning root
 retires its registry.
 
 `listen.event(source)` accepts one [authored Event](../hson-declarative.md#7-events-as-occurrence-driven-declarations) with a qualified selector and one `local:` Action. Before the closing `>`, the declaration may include `once`, `stopProp`, and named arguments such as `:title:str="Example"`,
-`:x:num="-0"`, `:ready:bool="false"`, `:tags:arr={["one","two"]}`, or `:settings:data={<open true>}`. Declare zero arguments to
+`:x:num=-0`, `:ready:bool=false`, `:tags:arr={["one","two"]}`, or `:settings:data={<open true>}`. Declare zero arguments to
 supply `undefined`. Pointer declarations can use whole native lookups such as
 `:id:num=^{pointer.pointerId}` and `:primary:data=^{pointer.isPrimary}`.
 Key declarations use `key`, as in `:pressed:str=^{key.key}` and
@@ -916,7 +916,7 @@ const changes = tree.listen.until(lifetime.signal)
   .on("change", event => applyMotionPreference(event.matches));
 
 const tracked = tree.listen.until(lifetime.signal)
-  .event("<hson:event on:click debounce=\"50\" {local:REFRESH}>");
+  .event("<hson:event on:click debounce=50 {local:REFRESH}>");
 
 changes.off();
 tracked.off();

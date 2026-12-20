@@ -54,7 +54,7 @@ function check_static_data_qualification(): void {
   const named = Hson.schema`<hson:schema:data <object <
       '__proto__' <boolean>
       'constructor' <null>
-      'toString' <string minlen="2">
+      'toString' <string minlen=2>
       '' <array <object <'zero' <exact -0>>>>
     >>>`;
   const source = String.raw`<__proto__ true constructor null '\u0074oString' "ok" '' «<zero -0>»>`;

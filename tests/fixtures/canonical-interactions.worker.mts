@@ -47,7 +47,7 @@ try {
   const seen: unknown[] = [];
   standalone.actions.define("optional", (_context, input) => { seen.push(input?.materialize()); });
   const omitted = subject.listen.event("<hson:event on:click {local:optional()}>");
-  const explicit = subject.listen.event("<hson:event on:click data:argument_note={null} num:argument_amount=\"-0\" {local:optional(<'note' ^{argument_note} 'amount' ^{argument_amount}>)}>");
+  const explicit = subject.listen.event("<hson:event on:click data:argument_note={null} num:argument_amount=-0 {local:optional(<'note' ^{argument_note} 'amount' ^{argument_amount}>)}>");
   workerButton.dispatchEvent(new Event("click"));
   assert.deepEqual(seen, [undefined, { note: null, amount: -0 }]);
   omitted.off(); explicit.off();

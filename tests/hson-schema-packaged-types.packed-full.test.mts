@@ -614,7 +614,7 @@ import { Hson, type HsonDocument, type JsonFromSchema } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap";
 export const State = Hson.schema\`<hson:schema:data
   <defs <'Lane' <object <'label' <string> 'children' <array <ref "Lane">>>>>>
-  <object <'label' <string> 'lanes' optional <array <ref "Lane">> any <number int min="0">>>
+  <object <'label' <string> 'lanes' optional <array <ref "Lane">> any <number int min=0>>>
 >\`;
 const Page = Hson.schema\`<hson:schema:document any>\`;
 const document: HsonDocument<typeof Page> = Page.certify(Hson.document\`<main "ok"/>\`);
@@ -648,7 +648,7 @@ void wrong;
   run(cli, "build", "--project", config);
   run(join(directory, "out/index.js"));
 
-  const invalid = input.replace('min="0"', 'min="oops"') +
+  const invalid = input.replace('min=0', 'min="oops"') +
     'export const MissingExact = Hson.schema`<hson:schema:data <exact>>`;\n' +
     'export const MissingItem = Hson.schema`<hson:schema:data <array>>`;\n';
   writeFileSync(file, invalid);

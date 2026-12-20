@@ -5,7 +5,7 @@ import { parse_authored_event, parse_named_document_event } from "../../../src/i
 import { produce_document_diagnostics } from "../src/document-diagnostics.js";
 import { structural_formatting_edits } from "../src/structural-editing.js";
 
-const move = '<hson:event on:pointer:move\n  throttle="16"\n  :x:num=^{pointer.clientX}\n  :y:num=^{pointer.clientY}\n>';
+const move = '<hson:event on:pointer:move\n  throttle=16\n  :x:num=^{pointer.clientX}\n  :y:num=^{pointer.clientY}\n>';
 const partialPart = "<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}";
 
 function source(body: string, kind?: "event" | "part" | "document"): {
@@ -19,7 +19,7 @@ function source(body: string, kind?: "event" | "part" | "document"): {
 
 test("mixed and tagged Event declarations retain the named policy and specific failures", () => {
   assert.doesNotThrow(() => Hson.event`<hson:event on:pointer:move
-  throttle="16"
+  throttle=16
   :x:num=^{pointer.clientX}
   :y:num=^{pointer.clientY}
 >`);

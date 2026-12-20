@@ -6,7 +6,7 @@ import {
 } from "../src/api/livemap/livemap.internal.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-const StateSchema = Hson.schema`<hson:schema:data <object <'account' <object <'id' <string>>> 'age' <number int min="0" under="130">>>>`;
+const StateSchema = Hson.schema`<hson:schema:data <object <'account' <object <'id' <string>>> 'age' <number int min=0 under=130>>>>`;
 const ColorsSchema = Hson.schema`<hson:schema:data <object <'value' <string prefix="#">>>>`;
 const Q1 = "000000001";
 

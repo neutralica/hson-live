@@ -752,7 +752,7 @@ await check("authored click binds exact Data, native options and the receiving s
   const [subject, sibling] = subjects;
   const [element, otherElement] = elements;
   const calls: Array<{ context: LiveTreeActionContext; input: HsonDataValue | undefined }> = [];
-  const source = `<hson:event once stopProp on:click num:argument_offset="-0" data:argument_note={null} {local:record(<'offset' ^{argument_offset} 'note' ^{argument_note}>)}>`;
+  const source = `<hson:event once stopProp on:click num:argument_offset=-0 data:argument_note={null} {local:record(<'offset' ^{argument_offset} 'note' ^{argument_note}>)}>`;
   const repeat = `<hson:event on:click data:argument_note={null} {local:record(<'note' ^{argument_note}>)}>`;
   function record(context: LiveTreeActionContext, input: HsonDataValue | undefined) {
     assert.equal(arguments.length, 2);

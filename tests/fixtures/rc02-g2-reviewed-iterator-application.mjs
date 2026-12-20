@@ -7,7 +7,7 @@ const locus = hsonLiveMap.locus.create({
   parts: { parts: {
     slots: {
       document: '<main hson:part data:rows=?{source «rows»} <article for:item:slot=^{rows} <button event:open "Slot ^{slot}"/> <span "^{item.label}"/>/>/>',
-      events: { open: "<hson:event on:click num:argument_slot=^{slot} debounce=\"750\" once {host:OPEN(<'slot' ^{argument_slot}>)}>" },
+      events: { open: "<hson:event on:click num:argument_slot=^{slot} debounce=750 once {host:OPEN(<'slot' ^{argument_slot}>)}>" },
     },
     items: {
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Open"/> <span "^{item.label}"/>/>/>',
@@ -17,7 +17,7 @@ const locus = hsonLiveMap.locus.create({
       document: '<main hson:part data:rows=?{source «rows»} <article for:item:slot=^{rows} <button event:bySlot event:byItem "Open"/> <span "^{item.label}"/>/>/>',
       events: {
         bySlot: "<hson:event on:click num:argument_slot=^{slot} once {host:OPEN(<'slot' ^{argument_slot}>)}>",
-        byItem: "<hson:event on:click str:argument_itemId=^{item.id} debounce=\"750\" {host:OPEN(<'itemId' ^{argument_itemId}>)}>",
+        byItem: "<hson:event on:click str:argument_itemId=^{item.id} debounce=750 {host:OPEN(<'itemId' ^{argument_itemId}>)}>",
       },
     },
     shell: {
@@ -32,7 +32,7 @@ const locus = hsonLiveMap.locus.create({
       css: {color: "maroon"},
       events: {
         pin: "<hson:event on=\"Pin\" once {host:PIN()}>",
-        use: "<hson:event on:click num:argument_slot=\"0\" debounce=\"750\" {host:OPEN(<'slot' ^{argument_slot}>)}>",
+        use: "<hson:event on:click num:argument_slot=0 debounce=750 {host:OPEN(<'slot' ^{argument_slot}>)}>",
       },
     },
     detail: {

@@ -34,7 +34,7 @@ check("HsonSchema rejects invalid mutation before changing state", () => {
 });
 
 check("alphabet refinement governs LiveMap admission and mutation through the shared evaluator", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'key' <string len="3" alphabet="abc">>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'key' <string len=3 alphabet="abc">>>>`;
   const map = hsonLiveMap.create({ state: { json: { key: "abc" }, schema } });
   map.data.must("state").at(["key"]).set("cba");
   assert.deepEqual(map.data.must("state").snap(), { key: "cba" });

@@ -95,7 +95,7 @@ composes conjunctively with the existing string refinements:
 
 ```ts
 const PersistedIdSchema = Hson.schema`
-  <hson:schema:data <object <'id' <string len="9" alphabet="0123456789abcdefghjkmnpqrstvwxyz">>>>
+  <hson:schema:data <object <'id' <string len=9 alphabet="0123456789abcdefghjkmnpqrstvwxyz">>>>
 `;
 ```
 

@@ -64,7 +64,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
     const argument = attribute !== undefined && element.tag.toLowerCase() === "hson-part" ? part_argument_name(attribute) : undefined;
     const supply = argument?.kind === "scalar" ? undefined : argument?.kind;
     const scalar = is_part_scalar_qualifier(supply);
-    let wholeScalar = scalar;
+    const wholeScalar = scalar && rawAttribute?.value?.quoted !== true;
     const compatible = (declaration: PartLocalSource) => supply === undefined
       || (scalar ? wholeScalar ? part_scalar_source_possible(supply, declaration.iteratorScalar ?? declaration.kind) : declaration.kind !== "doc" : declaration.kind === supply);
     try {
@@ -73,14 +73,13 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       const tags = decoded === undefined ? element.contentTags : element.contentTags.slice(0, -1);
       if (part_placeholder_placement_issue(tags, decoded, element.tag) !== undefined) return [];
       if (supply !== undefined && supply !== "str") {
-        if (typeof decoded?.value !== "string") return [];
+        if (typeof decoded?.value !== "string" || rawAttribute?.value?.quoted === true) return [];
         const reference = scan_part_reference(decoded.value, 0, true);
         if (supply === "num" ? reference?.end !== decoded.value.length : !decoded.value.startsWith("%{") && !decoded.value.startsWith("^{")) return [];
       }
       if (supply === "str" && rawAttribute?.value?.quoted && typeof decoded?.value === "string") {
         const at = decode_hson_content_string(source.slice(rawAttribute.start.index, checkpoint.range.start)).length - 2;
         if (decode_part_string_sigils(rawAttribute.value.text).has(at)) return [];
-        wholeScalar = at === 0 && scan_part_reference(decoded.value, 0, true)?.end === decoded.value.length;
       }
     } catch { return []; }
     // Only actual member-source relationships establish a Part definition.

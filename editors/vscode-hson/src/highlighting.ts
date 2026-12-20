@@ -296,6 +296,10 @@ function grammatical_highlights(body: string, layout: EditingLayout, origin: num
       tokens.push({ range, type, construct, scopes: [], modifiers: [] });
     }
   };
+  for (const [offset, header] of layout.elementHeaders) for (const {value} of header.items) {
+    if (value?.scalar === undefined || value.end === undefined) continue;
+    add(offset + value.start, offset + value.end, value.scalar === "number" ? "hsonNumber" : "hsonKeyword", `value.${value.scalar}`);
+  }
   for (const reference of layout.references) {
     const { start, end, addressStart, addressEnd, pathStart, pathOpenEnd, pathClose, pathCloseEnd, closingStart, alternativeStart } = reference;
     add(start, start + 1, "hsonOperator", "reference.maintained.marker");

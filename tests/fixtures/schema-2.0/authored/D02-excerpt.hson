@@ -1,7 +1,7 @@
 // @hson-diagnostics-ignore-file
 <hson:schema:data
   <object <
-    'displayName' <string minlen="1" maxlen="80">
+    'displayName' <string minlen=1 maxlen=80>
     'address' <object <
       'line1' <string>
       'line2' optional <string>

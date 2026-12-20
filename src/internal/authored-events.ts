@@ -10,7 +10,7 @@ import { lower_executable_application, type ExecutableApplication } from "./exec
 import { tokenize_authored_event } from "../api/transform/parsers/tokenize-hson.js";
 import type { InteractionListener } from "../types/interaction.descriptor.types.js";
 import { DOCUMENT_CLICK_LISTENER } from "./listener-config.js";
-import { PART_LOCAL_REFERENCE_MIGRATION, part_reference_text, whole_part_reference, type PartReference } from "./part-placeholder.js";
+import { PART_LOCAL_REFERENCE_MIGRATION, part_reference_text, type PartReference } from "./part-placeholder.js";
 import { interpolate_part_string, part_scalar_operand } from "./part-scalar.js";
 import { decode_part_string_sigils } from "./part-scalar-source.js";
 import type { Primitive } from "../core/types.js";
@@ -412,6 +412,7 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
       related: [{ role: "value-end", source: event_source_position(end) }],
     });
   try {
+    if (operand.kind === "scalar") return { ...argument, operand: { kind: "literal", value: operand.value } };
     if (operand.kind === "data") {
       const { shape, slots } = read_data_construction(operand.tokens, operand.slots);
       if (!is_event_argument_value(qualifier, shape)) throw new TypeError(`Expected a ${qualifier} value.`);
@@ -454,21 +455,14 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
         root: { start: position(reference.start + 2).index, end: position(reference.start + 2 + reference.name.length).index } };
     };
     const native = literalSigils.has(0) ? undefined : scan_native_event_operation(text, 0);
-    if (native !== undefined) {
-      if (native.reference.end !== text.length) throw new TypeError("A native Event operation must occupy the whole Event argument.");
-      const { reference, ...lookup } = native;
-      return { ...argument, operand: { kind: "native", ...lookup, site: site(reference) } };
-    }
-    if (qualifier === "data" || qualifier === "obj" || qualifier === "arr" || qualifier === "bool") {
+    if (native !== undefined) throw new TypeError("Write native Event operations as bare whole operands.");
+    if (qualifier !== "str") {
       if (text.startsWith("#{") && !literalSigils.has(0)) throw new TypeError(PART_LOCAL_REFERENCE_MIGRATION);
-      const reference = literalSigils.has(0) ? undefined : whole_part_reference(text);
-      if (qualifier === "bool" && (text === "true" || text === "false")) {
-        return { ...argument, operand: { kind: "literal", value: text === "true" } };
-      }
-      if (reference === undefined) throw new TypeError("Expected {Hson Data} or one whole Part reference.");
-      return { ...argument, operand: { kind: "reference", site: site(reference) } };
+      throw new TypeError(qualifier === "num" || qualifier === "bool"
+        ? `Write Event :${qualifier} literals and typed references bare.`
+        : "Expected {Hson Data} or one bare whole Part reference.");
     }
-    const scalar = part_scalar_operand(qualifier, text, literalSigils);
+    const scalar = part_scalar_operand("str", text, literalSigils, true);
     if (scalar.kind === "literal") return { ...argument, operand: scalar };
     if (scalar.kind === "reference") return { ...argument, operand: { kind: "reference", site: site(scalar.reference) } };
     return { ...argument, operand: { kind: "interpolation", text, sites: scalar.references.map(site) } };

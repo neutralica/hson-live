@@ -86,7 +86,7 @@ check("typed Part scalar facts distinguish literals from references and report e
   const collection = (body: string) => '{x:{document:Hson.document`' + body + '`}}';
   const receiver = '<p hson:part num:n=%{value} str:s=%{text} "^{s}:^{n}"/>';
   const call = (fields: string) => '<hson-part at=components/x ' + fields + '/>';
-  const good = inspect(application(call(String.raw`:value:num="-0" :text:str="\u0025{literal}"`), collection(receiver)));
+  const good = inspect(application(call(String.raw`:value:num=-0 :text:str="\u0025{literal}"`), collection(receiver)));
   assert.deepEqual(good.codes, []);
   const selected = good.facts.documents.find(document => document.connectors.length > 0)!;
   assert.equal(selected.connectors[0]!.attributes.find(field => field.name === ':text:str')?.value, '%{literal}');
@@ -97,8 +97,8 @@ check("typed Part scalar facts distinguish literals from references and report e
   assert.equal(good.text.slice(count?.location.start, count?.location.end), '^{n}');
   assert.equal(good.text.slice(count?.declaration?.location.start, count?.declaration?.location.end), 'n');
   for (const [fields, range, wording] of [
-    [':value:num="1e309" :text:str="ok"', '"1e309"', /finite JSON number/],
-    [':value:num="1^{n}" :text:str="ok"', '"1^{n}"', /numeric interpolation/],
+    [':value:num=1e309 :text:str="ok"', '1e309', /bare finite number/],
+    [':value:num="1^{n}" :text:str="ok"', '"1^{n}"', /bare finite number/],
     [':value:str="1" :text:str="ok"', ':value:str', /requires num .*supplied str/],
     [':value:bool="1" :text:str="ok"', '"1"', /Boolean/],
   ] as const) {
@@ -110,7 +110,7 @@ check("typed Part scalar facts distinguish literals from references and report e
   const ordinary = inspect(application('<main/>', collection('<p hson:part hx:label=%{label} hx:num=%{label} "ok"/>')));
   assert.deepEqual(ordinary.diagnostics, []);
   assert.deepEqual([...ordinary.facts.documents.find(document => document.signature)?.signature?.parameters ?? []], [['label', 'scalar']]);
-  const malformed = inspect(application('<main/>', collection('<p hson:part num:n="5" "ok"/>')));
+  const malformed = inspect(application('<main/>', collection('<p hson:part num:n=5 "ok"/>')));
   assert.ok(malformed.diagnostics.some((diagnostic, i) => /requires one whole incoming/.test(diagnostic.message) && malformed.slices[i] === '"5"'));
   const body = '<p hson:part str:s=%{text} <hson-part at=leaf :value:num="^{s}"/>/>';
   const mismatch = inspect(application('<main/>', collection(body)));
@@ -393,7 +393,7 @@ check("structured arguments normalize bindings, diagnose conflicts and keep lite
   assert.deepEqual(inspect(invoke(':slide:data="${dynamic}"')).codes, []);
   const bad = '{ x: {document:Hson.document`<p hson:part data:slide="%{slide}" "^{slide.-1}"/>`} }';
   assert.ok(inspect(application('<hson-part lib="components" at="x" :slide:data="null"/>', bad)).codes.includes('HSON_PART_REFERENCE_INVALID'));
-  const forwarding = '{ x: {document:Hson.document`<p hson:part data:slide="%{slide}" <hson-part at="child" :payload:data="^{slide.details}"/>/>`}, child:{document:Hson.document`<b hson:part data:payload="%{payload}" "^{payload.title}"/>`} }';
+  const forwarding = '{ x: {document:Hson.document`<p hson:part data:slide="%{slide}" <hson-part at="child" :payload:data=^{slide.details}/>/>`}, child:{document:Hson.document`<b hson:part data:payload="%{payload}" "^{payload.title}"/>`} }';
   assert.deepEqual(inspect(application('<hson-part lib="components" at="x" :slide:data="<details <title \\\"ok\\\">>"/>', forwarding)).codes, []);
 });
 check("maintained Part input has its own role and preserves literal validation", () => {
@@ -460,7 +460,7 @@ check("structured receiving interfaces diagnose local errors and retain dynamic 
   const dynamic = inspect(application(invocation(':payload:data="${dynamic}"'), collection(valid)));
   assert.deepEqual(dynamic.codes, []);
   assert.deepEqual(inspect(application(invocation(':payload:data="null"'), collection('<p hson:part data:slide="${dynamic}" "%{slide.title}"/>'))).codes, []);
-  const nested = '{x:{document:Hson.document`<p hson:part data:local="%{payload}" <hson-part at="y" :data:data="^{local}"/>/>`},y:{document:Hson.document`<b hson:part data:data="%{data}" "^{data.title}"/>`}}';
+  const nested = '{x:{document:Hson.document`<p hson:part data:local="%{payload}" <hson-part at="y" :data:data=^{local}/>/>`},y:{document:Hson.document`<b hson:part data:data="%{data}" "^{data.title}"/>`}}';
   assert.deepEqual(inspect(application(invocation(':payload:data="<title 0>"'), nested)).codes, []);
 });
 check("JSON and Hson Data argument diagnostics agree with composition without inventing Schema evidence", () => {
@@ -484,7 +484,7 @@ check("JSON and Hson Data argument diagnostics agree with composition without in
   }
 });
 check("optional diagnostics validate flags and preserve omitted forwarding uncertainty", () => {
-  const definition = '{x:{document:Hson.document`<section hson:part part:optional data:d="%{payload}" <p part:optional "^{d.title}"/> <hson-part part:optional at="leaf" :payload:data="^{d.child}"/>/>`},leaf:{document:Hson.document`<b hson:part part:optional data:d="%{payload}" "^{d.value}"/>`}}';
+  const definition = '{x:{document:Hson.document`<section hson:part part:optional data:d="%{payload}" <p part:optional "^{d.title}"/> <hson-part part:optional at="leaf" :payload:data=^{d.child}/>/>`},leaf:{document:Hson.document`<b hson:part part:optional data:d="%{payload}" "^{d.value}"/>`}}';
   const invocation = '<hson-part lib="components" at="x" :payload:data="<>"/>';
   assert.deepEqual(inspect(application(invocation, definition)).codes, []);
   assert.deepEqual(inspect(application(invocation.replace(':payload:data="<>"', ':payload:data="${dynamic}"'), definition)).codes, []);
@@ -510,7 +510,7 @@ check("Document bindings diagnose representation, namespace and required optiona
   assert.ok(inspect(application(invocation.replace('<b/>', 'broken'), definition(body))).codes.includes('HSON_PART_DOCUMENT_INVALID'));
   for (const invalid of [body.replace('^{d.label}', '%{d.label}'), body.replace('^{c}', '^{d}'),
     body.replace('data:d="%{payload}"', 'data:c="%{payload}"'), body.replace('^{d.label}', '^{unknown.label}'),
-    body.replace('<hson-part ^{c}/>', '<hson-part at="child" :control:data="^{c}"/>')]) {
+    body.replace('<hson-part ^{c}/>', '<hson-part at="child" :control:data=^{c}/>')]) {
     assert.ok(inspect(application(invocation, definition(invalid))).codes.includes('HSON_PART_REFERENCE_INVALID'), invalid);
   }
   const optional = '<main hson:part part:optional doc:c="%{control}"/>';
@@ -576,7 +576,7 @@ check('quoted interpolation retains provable lexical errors and exact offending-
   assert.deepEqual(invalid.slices, ['"^{unknown}"']);
   const sibling = inspect(application('<main/>', definition(prefix + '<li for:item="^{items}"/> <b "^{item}"/>/>')));
   assert.deepEqual(sibling.slices, ['"^{item}"']);
-  const forwarded = inspect(application('<main/>', definition(prefix + '<hson-part for::items="^{items}" at="leaf" :arg:doc="^{items}"/>/>')));
+  const forwarded = inspect(application('<main/>', definition(prefix + '<hson-part for::items="^{items}" at="leaf" :arg:doc=^{items}/>/>')));
   assert.deepEqual(forwarded.codes, ['HSON_PART_REFERENCE_INVALID']);
   assert.equal(forwarded.diagnostics[0]!.start, forwarded.text.indexOf(':arg:doc="^{items}"') + ':arg:doc='.length);
   const fragmented = inspect(application('<main/>', definition(prefix + '<li for:item="^{items}" title="^{unk${dynamic}nown}" "${dynamic}"/>/>')));
@@ -1149,9 +1149,9 @@ check("attached host and local Action contracts validate exact payloads and auth
     const schema = actionContract("'a' <string> 'note' optional <string>");
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :a:str="12"')).codes, []);
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :a:str=""')).codes, []);
-    const bad = inspect((schema + attachedAction(domain, 'click DEST \n  :note:str="🧪" :a:num="12"')).replaceAll('\n', '\r\n'));
+    const bad = inspect((schema + attachedAction(domain, 'click DEST \n  :note:str="🧪" :a:num=12')).replaceAll('\n', '\r\n'));
     assert.deepEqual(bad.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-    assert.deepEqual(bad.slices, ['num:a="12"']);
+    assert.deepEqual(bad.slices, ['num:a=12']);
     assert.deepEqual(bad.diagnostics[0]?.related?.map(({ start, end }) => bad.text.slice(start, end)), ['Args', 'event:go']);
     const omitted = inspect(schema + attachedAction(domain, 'click DEST '));
     assert.deepEqual(omitted.codes, ['HSON_EVENT_INPUT_REQUIRED']);
@@ -1159,21 +1159,21 @@ check("attached host and local Action contracts validate exact payloads and auth
     assert.deepEqual(omitted.diagnostics[0]?.related?.map(({ start, end }) => omitted.text.slice(start, end)), ['true', 'event:go']);
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST ', false)).codes, []);
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :note:str="ok"')).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
-    assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :a:str="ok" :extra:bool="false"')).slices, ['bool:extra="false"']);
+    assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :a:str="ok" :extra:bool=false')).slices, ['bool:extra=false']);
     const nullable = actionContract("'a' <union [<string>, <null>]> 'note' optional <string>");
     assert.deepEqual(inspect(nullable + attachedAction(domain, 'click DEST :a:data={null}')).codes, []);
     assert.deepEqual(inspect(nullable + attachedAction(domain, 'click DEST :a:data={null} :note:data={null}')).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-    const exact = actionContract("'a' <exact \"ready\"> 'note' optional <string minlen=\"1\">");
+    const exact = actionContract("'a' <exact \"ready\"> 'note' optional <string minlen=1>");
     assert.deepEqual(inspect(exact + attachedAction(domain, 'click DEST :a:str="ready" :note:str=""')).slices, ['str:note=""']);
     assert.deepEqual(inspect(exact + attachedAction(domain, 'click DEST :a:str="other"')).slices, ['str:a="other"']);
   }
 });
 
 check("unknown Event values preserve proven failures and nullable native alternatives", () => {
-  const schema = actionContract("'x' <number min=\"1\"> 'a' <string>");
+  const schema = actionContract("'x' <number min=1> 'a' <string>");
   const event = 'pointer:move DEST :x:num=^{pointer.clientX}';
   assert.deepEqual(inspect(schema + attachedAction("local", event + ' :a:str="ok"')).codes, []);
-  assert.deepEqual(inspect(schema + attachedAction("local", event + ' :a:num="12"')).slices, ['num:a="12"']);
+  assert.deepEqual(inspect(schema + attachedAction("local", event + ' :a:num=12')).slices, ['num:a=12']);
   assert.deepEqual(inspect(schema + attachedAction("local", event)).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
   assert.deepEqual(inspect(actionContract("'a' <string>") + attachedAction("local", event + ' :a:str="ok"')).slices, ['num:x=^{pointer.clientX}']);
   assert.deepEqual(inspect(actionContract("'x' <string> 'a' <string>") + attachedAction("local", event + ' :a:str="ok"')).slices, ['num:x=^{pointer.clientX}']);
@@ -1210,7 +1210,7 @@ check("Part Event fields follow receiving absence at the definition and at concr
     }
     assert.deepEqual(check(closed, ' :label:str=${dynamic}').codes, [], "an unavailable input supplies no static value proof");
     assert.deepEqual(inspect(fixture(domain, closed, ':a:str="ok" ' + interpolation, undefined, 'str:label=%{label}')).slices, [interpolation.replace(":extra:str=", "str:extra=")]);
-    assert.deepEqual(check(closed, '', ':a:num="12"').slices, ['num:a="12"']);
+    assert.deepEqual(check(closed, '', ':a:num=12').slices, ['num:a=12']);
     const missing = check(closed + " 'extra' <string>", '');
     assert.deepEqual(missing.codes, ['HSON_EVENT_ARGUMENT_MISSING']);
     assert.match(missing.slices[0]!, /^Hson\.event\x60/);
@@ -1238,8 +1238,8 @@ check("Part Event fields follow receiving absence at the definition and at concr
   assert.deepEqual(data(closed + " 'extra' optional <union [<number>, <null>]>", optional, ' :model:data="<label null>"').codes, []);
   assert.deepEqual(data(closed + " 'extra' optional <exact 8>", optional, ' :model:data="<label 7>"').slices, [optional.replace(":extra:data=", "data:extra=")]);
   assert.deepEqual(data(withOptionalNumber, optional, ' :model:data="${dynamic}"').codes, []);
-  assert.deepEqual(inspect(fixture("local", withOptionalNumber, ':a:num="12" ' + optional,
-    ' :model:data="${dynamic}"', 'data:model=%{model?}')).slices, ['num:a="12"']);
+  assert.deepEqual(inspect(fixture("local", withOptionalNumber, ':a:num=12 ' + optional,
+    ' :model:data="${dynamic}"', 'data:model=%{model?}')).slices, ['num:a=12']);
 });
 
 check("a reused Event reports every invalid Part attachment once regardless of declaration order", () => {
@@ -1269,7 +1269,7 @@ check("a reused Event reports every invalid Part attachment once regardless of d
 
 check("host Action checking requires a unique static Application binding to the Event owner", () => {
   const schema = actionContract("'a' <string>");
-  const text = schema + attachedAction("host", 'click DEST :a:num="12"');
+  const text = schema + attachedAction("host", 'click DEST :a:num=12');
   const empty = 'const other = maps.locus.create({});';
   const unrelated = 'const unrelated = hsonLiveHost.create({name:"other",actions:{'
     + 'run:{target:"host", authority:"locus",handler(){},args:{schema:Args}}}});';
@@ -1296,19 +1296,19 @@ check("a shared Event is checked against each established Application owner", ()
   const text = imports + 'import {hsonLiveHost} from "hson-live/livehost";'
     + 'const StringArgs=Hson.schema`<hson:schema:data <object <\'a\' <string>>>>`;'
     + 'const NumberArgs=Hson.schema`<hson:schema:data <object <\'a\' <number>>>>`;'
-    + "const shared=Hson.event`<hson:event on:click num:a=\"12\" {host:run(<'a' ^{a}>)}>`;"
+    + "const shared=Hson.event`<hson:event on:click num:a=12 {host:run(<'a' ^{a}>)}>`;"
     + 'const left=maps.locus.create({parts:{parts:{card:{document:Hson.document`<button hson:part event:left/>`,events:{left:shared}}}}});'
     + 'const right=maps.locus.create({parts:{parts:{card:{document:Hson.document`<button hson:part event:right/>`,events:{right:shared}}}}});'
     + 'const A=hsonLiveHost.create({name:"left",actions:{run:{target:"host", authority:"locus",args:{required:true,schema:StringArgs},handler(){}}}});A.bind(left);'
     + 'const B=hsonLiveHost.create({name:"right",actions:{run:{target:"host", authority:"locus",args:{required:true,schema:NumberArgs},handler(){}}}});B.bind(right);';
   const observed = inspect(text);
   assert.deepEqual(observed.codes, ["HSON_EVENT_ARGUMENT_INVALID"]);
-  assert.deepEqual(observed.slices, ['num:a="12"']);
+  assert.deepEqual(observed.slices, ['num:a=12']);
   assert.deepEqual(observed.diagnostics[0]?.related?.map(({start, end}) => text.slice(start, end)), ["StringArgs", "event:left"]);
 });
 
 check("typed named Application Actions retain exact contracts across direct imports", () => {
-  const attached = attachedAction("host", 'click DEST :a:num="12"');
+  const attached = attachedAction("host", 'click DEST :a:num=12');
   const text = attached.slice(0, attached.indexOf('const app = '))
     + 'const app = hsonLiveHost.create({name:"app",actions:{run}});app.bind(loc);';
   const action = 'const run: LiveHostGovernedActionDefinition<typeof Args, true> = {'
@@ -1317,7 +1317,7 @@ check("typed named Application Actions retain exact contracts across direct impo
   const schema = actionContract("'a' <string>");
   const local = inspect(typeImport + schema + action + text);
   assert.deepEqual(local.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-  assert.deepEqual(local.slices, ['num:a="12"']);
+  assert.deepEqual(local.slices, ['num:a=12']);
   assert.deepEqual(inspect(schema + action.replace(/: LiveHostGovernedActionDefinition[^=]+/, ' ') + text).codes, []);
   assert.deepEqual(inspect(typeImport.replace('import type { LiveHostGovernedActionDefinition } from "hson-live/livehost";',
     'type LiveHostGovernedActionDefinition<A,B> = any;') + schema + action + text).codes, []);
@@ -1325,7 +1325,7 @@ check("typed named Application Actions retain exact contracts across direct impo
   try {
     const imported = inspect('import { run } from "./action.js";' + text);
     assert.deepEqual(imported.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-    assert.deepEqual(imported.slices, ['num:a="12"']);
+    assert.deepEqual(imported.slices, ['num:a=12']);
     const related = imported.diagnostics[0]?.related?.[0];
     assert.equal(related?.file, file('action.ts'));
     const source = files.get(file('action.ts'))!;
@@ -1851,7 +1851,7 @@ check('native Event completion uses the selector, qualifier, and authored replac
   assert.deepEqual(complete(call(':x:data=^{pointer.move|')), [
     ['pointer.movementX', 'pointer.movementX}', 'pointer.move'], ['pointer.movementY', 'pointer.movementY}', 'pointer.move'],
   ]);
-  assert.deepEqual(complete(call(':x:num="^{pointer.clientX|?}"')),
+  assert.deepEqual(complete(call(':x:num=^{pointer.clientX|?}')),
     [['pointer.clientX', 'pointer.clientX?}', 'pointer.clientX?}']]);
   assert.deepEqual(complete(documentEvent('<hson:event :x:num=^{pointer.cli|entY} on:pointer:down {local:go()}>')),
     [['pointer.clientX', 'pointer.clientX}', 'pointer.clientY}'], ['pointer.clientY', 'pointer.clientY}', 'pointer.clientY}']]);
@@ -1870,9 +1870,9 @@ check('native Event completion uses the selector, qualifier, and authored replac
   assert.deepEqual(complete(call(':key:str=^{key.k|}', 'key:down')),
     [['key.key', 'key.key}', 'key.k}']]);
   assert.deepEqual(complete(call(':location:num=^{key.lo|', 'key:up')), [['key.location', 'key.location}', 'key.lo']]);
-  assert.deepEqual(complete(call(':repeat:data="^{key.re|peat?}"', 'key:up')),
+  assert.deepEqual(complete(call(':repeat:data=^{key.re|peat?}', 'key:up')),
     [['key.repeat', 'key.repeat?}', 'key.repeat?}']]);
-  assert.deepEqual(complete(call(':value:str="^{key.cod|e}"', 'key:down')),
+  assert.deepEqual(complete(call(':value:str=^{key.cod|e}', 'key:down')),
     [['key.code', 'key.code}', 'key.code}']]);
   assert.deepEqual(complete(call(':value:str="^{key.co|de} suffix"', 'key:down')), []);
   assert.deepEqual(complete(call(':value:data="^{key.re|}suffix"', 'key:up')), []);
@@ -1921,7 +1921,7 @@ check('native Event completion uses the selector, qualifier, and authored replac
       [`change.target.${property}`, `change.target.${property}}`, 'change.target.}',
         property === 'checked' ? 'Event boolean' : 'Event string']);
   }
-  assert.deepEqual(complete(call(':x:data="^{input.target.v|alue?}"', 'input')),
+  assert.deepEqual(complete(call(':x:data=^{input.target.v|alue?}', 'input')),
     [['input.target.value', 'input.target.value?}', 'input.target.value?}']]);
   assert.deepEqual(complete(call(':x:str=^{input.target.ch|}', 'input')), []);
   assert.ok(complete(call(':x:num=^{input.target.|}', 'input')).some(([label]) => label === 'input.target.selectedIndex'));
@@ -1954,7 +1954,7 @@ check('native Event completion uses the selector, qualifier, and authored replac
   assert.deepEqual(complete(header('on:k| :count:num=bad :label:str="on:key:down" // on:key:up\n{local:go}')), [
     ['on:key:', 'on:key:', 'on:k'],
   ]);
-  assert.deepEqual(complete(header(':count:num=bad on:key:down :value:str="^{key.cod|e}" {local:go}')),
+  assert.deepEqual(complete(header(':count:num=bad on:key:down :value:str=^{key.cod|e} {local:go}')),
     [['key.code', 'key.code}', 'key.code}']]);
   for (const source of [
     '<hson:event :count:num=bad on:key:down {local:go()}>',
@@ -1963,7 +1963,7 @@ check('native Event completion uses the selector, qualifier, and authored replac
     assert.throws(() => hsonLiveMap.create({ parts: { parts: { button: {
       document: '<button hson:part event:go/>',
       events: { go: source },
-    } } } }), /or one whole Part reference/);
+    } } } }), /whole (?:typed|Part) reference/);
   }
   const selectorRoots = complete(call('', 'key:down').replace('on:key:down', 'o|')).map(item => item[0]);
   for (const name of ['on:click', 'on:pointer:', 'on:key:', 'on:input', 'on:change', 'on:submit', 'on:formdata', 'once']) {
@@ -1977,7 +1977,7 @@ check('submission Event diagnostics retain native result categories and bounded 
   const call = (operand: string) => imports + 'maps.create({page:{document:"<form/>",events:{go:'
     + JSON.stringify(`<hson:event on:formdata ${operand} {local:go()}>`) + '}}});';
   for (const operand of [':value:str=^{formdata:get("email")}', ':value:arr=^{formdata:getAll("tag")}',
-    ':value:bool=^{formdata:has("upload")}', ':value:arr={[false,null]}', ':value:bool="false"']) {
+    ':value:bool=^{formdata:has("upload")}', ':value:arr={[false,null]}', ':value:bool=false']) {
     assert.deepEqual(inspect(call(operand)).codes, []);
   }
   assert.deepEqual(inspect(call(':value:str=^{formdata:get("missing")}')).codes, []);
@@ -2020,8 +2020,8 @@ check('Event listener options complete as bare flags and diagnose structural err
   assert.deepEqual(complete(call('win|').replace('on:click', 'on:viewport:resize')), [['window', 'win']]);
   assert.deepEqual(complete(call('ori|').replace('on:click', 'on:orientation:change')), [['orientation', 'ori']]);
   assert.deepEqual(complete(call('textT|').replace('on:click', 'on:text:track:add')), [['textTracks', 'textT']]);
-  assert.deepEqual(timing('|'), [String.raw`debounce=\"250\"`, String.raw`throttle=\"16\"`]);
-  assert.deepEqual(timing('debounce="250" |'), []);
+  assert.deepEqual(timing('|'), [String.raw`debounce=250`, String.raw`throttle=16`]);
+  assert.deepEqual(timing('debounce=250 |'), []);
   assert.deepEqual(complete(call('cap|ture')), [['capture', 'capture']]);
   assert.deepEqual(complete(call('passive | document')).map(entry => entry[0]), clickFlags.filter(flag => !['passive', 'active', 'document', 'window'].includes(flag)));
   assert.deepEqual(complete(call('doc| window')), []);
@@ -2120,7 +2120,7 @@ check('input and change Event diagnostics preserve target paths and native argum
     ['change', 'change.target.checked', /requires a whole :bool or :data/, "HSON_EVENT_REFERENCE_INVALID"],
     ['input', 'input.target.value.length', /Unsupported input Event lookup/, "HSON_EVENT_REFERENCE_INVALID"],
   ] as const) {
-    const result = inspect(source(selector, `:value:str=^{${ref}} :checked:bool="true"`));
+    const result = inspect(source(selector, `:value:str=^{${ref}} :checked:bool=true`));
     assert.deepEqual(result.codes, [code]);
     assert.deepEqual(result.slices, [`^{${ref}}`]);
     assert.match(result.diagnostics[0]!.message, message);
@@ -2247,13 +2247,13 @@ check('tagged Events keep missing attachment diagnostics without duplicating sou
   const ordinary = ({ text, program }: ReturnType<typeof inspect>) => produce_document_diagnostics({
     languageId: 'typescript', fileName: file('app.ts'), text, sourceProgram: program,
   });
-  const valid = "<hson:event on:click num:argument_value=\"5\" {local:go(<'value' ^{argument_value}>)}>";
+  const valid = "<hson:event on:click num:argument_value=5 {local:go(<'value' ^{argument_value}>)}>";
   const action = inspect(makeSource(valid));
   assert.deepEqual(ordinary(action), []);
   assert.deepEqual(action.codes, ['HSON_EVENT_ARGUMENT_INVALID']);
   for (const [invalid, code, message] of [
     [valid.replace('on:click', 'on:unknown'), 'HSON_EVENT_DECLARATION_INVALID', /Unsupported Event selector/],
-    [valid.replace('num:argument_value="5"', 'num:argument_value="5" num:argument_value="6"'), 'HSON_EVENT_DECLARATION_INVALID', /Duplicate Event (binding|local)/],
+    [valid.replace('num:argument_value=5', 'num:argument_value=5 num:argument_value=6'), 'HSON_EVENT_DECLARATION_INVALID', /Duplicate Event (binding|local)/],
     [valid.replace('"5"', '${dynamic}'), 'HSON_TAGGED_TEMPLATE_REQUIRED', /substitution-free/],
   ] as const) {
     const source = inspect(makeSource(invalid));
@@ -2505,7 +2505,7 @@ check('potentially empty iteration conditional structures and nested forwarding 
   for (const body of [
     '<ul hson:part data:record="%{incoming}" <li for:item="^{record.rows}" "^{record.typo} ^{item}"/>/>',
     '<p hson:part part:optional data:record="%{incoming}" "^{record.typo}"/>',
-    '<main hson:part data:record="%{incoming}" <hson-part at="other" :payload:data="^{record.typo}"/>/>',
+    '<main hson:part data:record="%{incoming}" <hson-part at="other" :payload:data=^{record.typo}/>/>',
   ]) assert.equal(memberErrors(inspect(schemaApplication('', shape, value, '%{incoming}', true, body))).length, 0, body);
 });
 check('TS and TSX escaped authored references retain exact diagnostic correspondence', () => {
@@ -2582,9 +2582,9 @@ check('incomplete cross-file inputs and exhausted projection budgets cannot prod
 
 check('C1 forwarding never extends direct member diagnostics or borrows guaranteed execution', () => {
   for (const intermediate of [
-    '<section hson:part data:outer="%{incoming}" <hson-part at="B" :payload:data="^{outer}"/>/>',
-    '<section hson:part data:outer="%{incoming}" <hson-part part:optional at="B" :payload:data="^{outer}"/>/>',
-    '<section hson:part data:outer="%{incoming}" <hson-part for:outer="^{outer.rows}" at="B" :payload:data="^{outer}"/>/>',
+    '<section hson:part data:outer="%{incoming}" <hson-part at="B" :payload:data=^{outer}/>/>',
+    '<section hson:part data:outer="%{incoming}" <hson-part part:optional at="B" :payload:data=^{outer}/>/>',
+    '<section hson:part data:outer="%{incoming}" <hson-part for:outer="^{outer.rows}" at="B" :payload:data=^{outer}/>/>',
   ]) {
     const result = inspect(forwarding_fixture({ shape: "<'rows' <array <object <'title' <string>>>>>", value: '<rows «»>', intermediate,
       body: '<p hson:part data:record="%{payload}" "^{record.typo}"/>' }));

@@ -2,7 +2,7 @@
 <hson:schema:data
   <object <
     'dashboardId' <string>
-    'widgets' <array maxlen="12" unique={
+    'widgets' <array maxlen=12 unique={
       <by "position" cases [
         ["top-left", ["TL"]],
         ["top-right", ["TR"]],
@@ -17,7 +17,7 @@
       ]>
     } <object <
       'position' <string>
-      'title' <string minlen="1">
+      'title' <string minlen=1>
       'payload' <any>
     >>>
   >>

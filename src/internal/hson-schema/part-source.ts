@@ -910,7 +910,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                   const construction = read_part_data_construction(value, true);
                   observeUses(value, range, "attribute", undefined, construction?.slots.map(({ operand }) => operand.reference));
                 } catch { /* The connector's value evidence owns this diagnostic. */ }
-              } else observeUses(value, range, "attribute", kind === "scalar" ? undefined : kind);
+              } else if (!(is_part_data_qualifier(kind) || kind === "doc") || attr.value?.quoted === false) {
+                observeUses(value, range, "attribute", kind === "scalar" ? undefined : kind);
+              }
             }
           }
           if (!connector) return;
@@ -938,6 +940,10 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               try {
                 scalarLiteral = part_scalar_argument_operand(kind, value, literalSigils, attr.value?.quoted === true).kind === "literal";
               } catch (cause) { scalarIssue = cause instanceof Error ? cause.message : String(cause); }
+            }
+            if (structured && attr.value?.quoted === true && attr.value.direct !== true && typeof value === "string"
+              && !literalSigils?.has(0) && whole_part_reference(value) !== undefined) {
+              scalarIssue = "Write a whole typed Part reference as a bare operand.";
             }
             const projection = is_part_data_qualifier(kind) && attr.value?.quoted === false && typeof value === "string" && value.startsWith("{");
             const dynamicValue: true | undefined = !reservedStyle && (projection || attr.value?.direct === true || maintainedReference !== undefined

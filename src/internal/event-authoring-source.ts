@@ -410,9 +410,7 @@ export class EventAuthoringObserver {
     if (quoted) {
       // Escapes own their bytes even when the decoded character is part of a reference.
       for (const escape of decoded!.escapes) parts.push({ start: from + escape.start, end: from + escape.end, role: "escape" });
-      const base = qualifier === "num" && /^[-.\dEe+]+$/.test(value) ? "number"
-        : qualifier === "bool" && (value === "true" || value === "false") ? "boolean" : "string";
-      this.fillOperand(from, to, base, parts);
+      this.fillOperand(from, to, "string", parts);
       if (closed) this.role("quote", end - 1);
     } else {
       for (const part of parts) this.spans.push(part);

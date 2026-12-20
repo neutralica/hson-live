@@ -2,9 +2,8 @@
 
 import type { HsonSemanticPrimitive } from "../../../../core/types.js";
 import { _throw_transform_err } from "../sys-utils/throw-transform-err.utils.js";
-import { admit_hson_number } from "../../../../core/hson-number.js";
+import { admit_hson_number, HSON_NUMBER_LITERAL, read_bare_hson_scalar } from "../../../../core/hson-number.js";
 
-const HSON_NUMBER_LITERAL = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
 /**
  * Coerce a raw token string into a `Primitive` value.
@@ -42,17 +41,10 @@ export function coerce(value: string): HsonSemanticPrimitive {
             _throw_transform_err(`error in coercion: ${msg}`, 'coerce', value)
         }
     }
-    /* 2. check for unquoted primitive keywords */
-    if (trimmed === "true") return true;
-    if (trimmed === "false") return false;
-    if (trimmed === "null") return null;
-
-    /* 3. check for a string that is purely numeric */
-
-  
-    if (HSON_NUMBER_LITERAL.test(trimmed)) {
-        return admit_hson_number(Number(trimmed));
-    }
+    const scalar = read_bare_hson_scalar(trimmed);
+    if (scalar !== undefined) return scalar;
+    // Keep the existing nonfinite number diagnostic for a valid spelling.
+    if (HSON_NUMBER_LITERAL.test(trimmed)) return admit_hson_number(Number(trimmed));
 
     /* 4. if all else fails, it's a plain, unquoted string */
     return trimmed;

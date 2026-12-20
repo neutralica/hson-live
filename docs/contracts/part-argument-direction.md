@@ -36,12 +36,12 @@ Bare `for:` and `per:` still establish iterators. `for:data=^{blocks}` assigns t
 ```
 
 ```hson
-<hson-part at=components/card :title:str="Hello" :count:num="1.25e2"/>
+<hson-part at=components/card :title:str="Hello" :count:num=1.25e2/>
 ```
 
 A string operand accepts a quoted literal, a bare reference resolving to a string, or quoted interpolation of primitive values. A bare reference retains its type. An authored string escape such as `"\u0025{title}"` protects literal placeholder text. Strings supplied through `.write()` are already literal values. JavaScript substitutions cannot assemble a HSON reference across substitution boundaries.
 
-A numeric operand accepts quoted finite JSON-number syntax or a whole reference resolving to a number. Signed zero survives capture and forwarding. A Boolean operand accepts the established Boolean literal or a reference resolving to a Boolean. Neither qualifier performs implicit coercion.
+A numeric operand accepts a bare finite Hson number or a whole bare reference resolving to a number. Signed zero survives capture and forwarding. A Boolean operand accepts bare `true` or `false` or a whole bare reference resolving to a Boolean. Neither qualifier performs implicit coercion.
 
 An implicit receiving placeholder keeps its existing scalar contract. `<hson-part at=ui/card :caption:str="Hello"/>` satisfies `<p hson:part "%{caption}"/>`. The caller's qualifier is checked first. The receiver still accepts only the established primitive values. A local declaration remains useful to name or reuse the argument.
 

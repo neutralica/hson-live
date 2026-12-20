@@ -1407,7 +1407,7 @@
       "label": "Event Data operand punctuation",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=-0 {local:go()}>",
           "highlight": "{",
           "occurrence": 1
         }
@@ -1426,7 +1426,7 @@
       "label": "Event string content",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=-0 {local:go()}>",
           "highlight": "Hello"
         }
       ],
@@ -1444,7 +1444,7 @@
       "label": "Event string quote",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=-0 {local:go()}>",
           "highlight": "\"",
           "occurrence": 1
         }
@@ -1463,7 +1463,7 @@
       "label": "Event string escape",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=-0 {local:go()}>",
           "highlight": "\\n"
         }
       ],
@@ -1481,7 +1481,7 @@
       "label": "Event numeric content",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=-0 {local:go()}>",
           "highlight": "-0"
         }
       ],
@@ -1499,7 +1499,7 @@
       "label": "Event boolean content",
       "examples": [
         {
-          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=\"-0\" {local:go()}>",
+          "code": "<hson:event on:click :x:data={true} :y:str=\"Hello\\n\" :z:num=-0 {local:go()}>",
           "highlight": "true"
         }
       ],

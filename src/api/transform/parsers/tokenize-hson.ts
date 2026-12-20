@@ -4,7 +4,7 @@ import { assert_inline_custom_property_value, assert_unclaimed_custom_property }
 import { decode_header_value, decode_inline_style } from "../utils/hson-utils/split-attrs-meta.js";
 import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
 import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_placeholder_placement_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
-import { admit_hson_number } from "../../../core/hson-number.js";
+import { admit_hson_number, HSON_NUMBER_LITERAL, read_bare_hson_scalar } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
 import { normalize_hson_content_string } from "../../../core/hson-content-string.js";
@@ -42,7 +42,6 @@ import type {
   HsonTokenSourceEvidence,
 } from "../../../internal/hson-source-provenance/hson-source-provenance.js";
 
-const NUMBER_LITERAL = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const HSON_TRIVIA = new Set([" ", "\t", "\n", "\r"]);
 type EditorStringObservation = { value: string; boundaries: number[] };
 
@@ -134,14 +133,15 @@ function isUnsupportedWhitespace(value: string): boolean {
 
 type AttributeOperand = Readonly<{ end: number } & (
   { kind: "quoted" | "reference" | "selector" }
+  | { kind: "scalar"; value: number | boolean }
   | { kind: "invalid"; code: string; message: string; unterminatedQuotedKey?: boolean }
 )>;
 
 /** Source-only classification shared with closer lookahead. Receiving semantics
  * remain with Part admission; only invocation coordinates admit bare literals. */
 function classifyAttributeOperand(source: string, start: number,
-  { tag, name, framing = false, eventHeader = false, partExecutable = false, observation }:
-  { tag?: string; name?: string; framing?: boolean; eventHeader?: boolean; partExecutable?: boolean; observation?: ElementValueSource } = {}): AttributeOperand {
+  { tag, name, framing = false, eventHeader = false, partExecutable = false, scalar, observation }:
+  { tag?: string; name?: string; framing?: boolean; eventHeader?: boolean; partExecutable?: boolean; scalar?: "num" | "bool"; observation?: ElementValueSource } = {}): AttributeOperand {
   if (source[start] === '"') return { kind: "quoted", end: start };
   let maintained: ElementValueSource["maintained"];
   if (source[start] === "?") {
@@ -184,6 +184,8 @@ function classifyAttributeOperand(source: string, start: number,
     return { kind: "invalid", end: reference?.end ?? start + 2, code: "HSON_PART_REFERENCE_INVALID",
       message: "Expected one maintained reference in a governed Part operand." };
   }
+  const qualifier = scalar ?? (tag?.toLowerCase() === "hson-part" && name !== undefined ? part_argument_name(name)?.kind : undefined);
+  const typedScalar = qualifier === "num" || qualifier === "bool";
   let end = start;
   let references = 0;
   while (end < source.length) {
@@ -219,16 +221,24 @@ function classifyAttributeOperand(source: string, start: number,
       continue;
     }
     if (isHsonTrivia(ch) || isUnsupportedWhitespace(ch) || /[<>"'`«»\[\]]/.test(ch)
-      || source.startsWith("/>", end) || (framing || references > 0) && source.startsWith("//", end)) break;
+      || source.startsWith("/>", end) || (framing || references > 0 || typedScalar) && source.startsWith("//", end)) break;
     end++;
   }
   const text = source.slice(start, end);
   const boundary = end === source.length || isHsonTrivia(source[end]!) || source.startsWith("/>", end)
-    || references > 0 && source.startsWith("//", end) || source[end] === '"' || source[end] === "<" || eventHeader && source[end] === ">";
+    || (references > 0 || typedScalar) && source.startsWith("//", end) || source[end] === '"' || source[end] === "<" || eventHeader && source[end] === ">";
   if (references !== 0) {
     if (boundary && whole_part_reference(text) !== undefined) return { kind: "reference", end };
     return { kind: "invalid", end, code: "HSON_ATTRIBUTE_QUOTES_REQUIRED",
       message: "Partial attribute interpolation requires double quotes; only one complete Part reference may stand bare." };
+  }
+  if (typedScalar) {
+    const value = (eventHeader ? authored_event_operand_ends_at(source, end, false) : boundary) ? read_bare_hson_scalar(text) : undefined;
+    if (qualifier === "num" && typeof value === "number" || qualifier === "bool" && typeof value === "boolean") {
+      return { kind: "scalar", end, value };
+    }
+    return { kind: "invalid", end, code: eventHeader ? "HSON_EVENT_DECLARATION_INVALID" : "HSON_PART_ARGUMENT_INVALID",
+      message: scalarOperandMessage(qualifier) };
   }
   if (tag?.toLowerCase() === "hson-part" && (name === "lib" || name === "at")) {
     const segments = text.split("/");
@@ -241,6 +251,10 @@ function classifyAttributeOperand(source: string, start: number,
   }
   return { kind: "invalid", end, code: text.includes("=") ? "HSON_ELEMENT_ATTRIBUTE_VALUE_INVALID" : "HSON_ATTRIBUTE_QUOTES_REQUIRED",
     message: text.includes("=") ? "Malformed unquoted attribute value." : "Literal attribute values require double quotes." };
+}
+
+function scalarOperandMessage(qualifier: "num" | "bool"): string {
+  return `Expected a bare ${qualifier === "num" ? "finite number" : "Boolean"} or a whole typed reference.`;
 }
 
 /** Check the same bare selector spelling the authored tokenizer accepts. */
@@ -437,9 +451,10 @@ export type ExecutableSource = {
 
 type ElementValueSource = {
   start: number;
-  form?: "quoted" | "reference" | "selector" | "structured" | "attachment" | "application" | "invalid";
+  form?: "scalar" | "quoted" | "reference" | "selector" | "structured" | "attachment" | "application" | "invalid";
   end?: number;
   text?: string;
+  scalar?: "number" | "boolean";
   maintained?: "receiving" | "part";
   delimiters?: ObservedDelimiter[];
   application?: ExecutableSource;
@@ -508,6 +523,7 @@ type EventArgumentToken = Readonly<{
   start: Position;
   end: Position;
   operand: { kind: "quoted"; raw: string; embedded?: readonly SourceRange[] } | { kind: "reference"; reference: PartReference }
+    | { kind: "scalar"; value: number | boolean }
     | { kind: "data"; tokens: Tokens[]; slots: readonly DataConstructionSlot[] }
     | { kind: "operation"; operation: NonNullable<ReturnType<typeof scan_native_event_operation>> };
 }>;
@@ -655,6 +671,7 @@ class HsonScanner {
       bareName: () => this.scanBareName("name"),
       quotedName: () => this.scanQuotedName(),
       quotedSource: (presentation?: Presentation) => this.quotedSource(this.index, presentation, this.source.length),
+      bareScalar: () => read_bare_hson_scalar(this.scanBareToken("}")),
       headerText: (name: string): string => JSON.parse('"' + this.scanAttributeString(name).text + '"'),
       contentlessEnd: (separated: boolean) => this.scanContentlessEnd(separated),
       emptyObjectAhead: () => this.peek() === "<" && this.nextNonTriviaIs(">", this.index + 1),
@@ -879,7 +896,7 @@ class HsonScanner {
       if (outcome === undefined && (raw === "debounce" || raw === "throttle")) {
         if (!hasValue) {
           incompleteHeader = true;
-          if (!completing) invalid(`Expected ${raw}="milliseconds".`, at);
+          if (!completing) invalid(`Expected ${raw}=milliseconds.`, at);
           continue;
         }
         if (timingPosition !== undefined && !completing) this.fail("An Event accepts one timing attribute.",
@@ -888,19 +905,30 @@ class HsonScanner {
         this.consumeExpected("=");
         separated = headerTrivia();
         const valueStart = this.position();
-        if (this.peek() !== '"') {
+        if (this.peek() === '"') {
+          const text = this.scanAttributeString(raw);
+          observer?.quotedString(valueStart.index, this.index, true);
           incompleteHeader = true;
-          if (!completing) invalid(`Expected a quoted millisecond duration for ${raw}.`, valueStart);
+          if (!completing) invalid(`Expected a bare duration in whole milliseconds for ${raw}.`, valueStart);
+        } else if (this.eventHeaderEnd(this.index) || separated && this.eventHeaderAhead(this.index) !== undefined) {
+          incompleteHeader = true;
+          if (!completing) invalid(`Expected a bare duration in whole milliseconds for ${raw}.`, valueStart);
           continue;
-        }
-        const text = this.scanAttributeString(raw).text;
-        observer?.quotedString(valueStart.index, this.index, true);
-        const milliseconds = Number(text);
-        if (!/^[1-9][0-9]*$/.test(text) || milliseconds > MAX_EVENT_TIMING_MS) {
-          if (!completing) invalid(`Expected whole milliseconds from 1 to ${MAX_EVENT_TIMING_MS} for ${raw}.`, valueStart);
         } else {
-          timing = { kind: raw, milliseconds };
-          timingPosition = at;
+          const duration = classifyAttributeOperand(this.source, this.index, { eventHeader: true, scalar: "num" });
+          while (this.index < duration.end) this.consume();
+          const text = this.source.slice(valueStart.index, this.index);
+          if (duration.kind !== "scalar" || typeof duration.value !== "number"
+            || !/^[1-9][0-9]*$/.test(text) || duration.value > MAX_EVENT_TIMING_MS) {
+            incompleteHeader = true;
+            if (!completing || this.index === valueStart.index) {
+              invalid(`Expected whole milliseconds from 1 to ${MAX_EVENT_TIMING_MS} for ${raw}.`, valueStart);
+            }
+          } else {
+            observer?.role("number", valueStart.index, this.index);
+            timing = { kind: raw, milliseconds: duration.value };
+            timingPosition = at;
+          }
         }
         separated = headerTrivia();
         continue;
@@ -935,7 +963,7 @@ class HsonScanner {
       const operandGap = this.index;
       separated = this.skipTrivia();
       const valueStart = this.position();
-      const bracedData = qualifier === "data" || qualifier === "obj" || qualifier === "arr" || qualifier === "bool";
+      const bracedData = qualifier === "data" || qualifier === "obj" || qualifier === "arr";
       const missing = observer !== undefined && (this.eventHeaderEnd(this.index) || attachmentProbe && this.peek() === "}"
         || separated && this.eventHeaderAhead(this.index) !== undefined);
       const dataSite = namedArgument && bracedData && !alias ? observer?.dataOperandSite({
@@ -954,17 +982,18 @@ class HsonScanner {
       let operand: EventArgumentToken["operand"];
       if (this.peek() === "{" && (bracedData || completing)) {
         if (!bracedData) incompleteHeader = true;
+        const dataObserver = bracedData ? observer : undefined;
         const firstToken = this.tokens.length;
         const slots: DataConstructionSlot[] = [];
         let closed = false, empty = false;
         try {
           if (dataSite !== undefined) dataSite.open = this.index;
-          observer?.role("dataPunctuation", this.index);
+          dataObserver?.role("dataPunctuation", this.index);
           this.consumeExpected("{");
           this.skipTrivia();
           if (this.peek() === "}") {
             if (!completing) invalid(`${raw} requires one Hson Data value.`);
-            observer?.role("dataPunctuation", this.index);
+            dataObserver?.role("dataPunctuation", this.index);
             this.consumeExpected("}");
             if (dataSite !== undefined) dataSite.close = this.index - 1;
             closed = true;
@@ -974,7 +1003,7 @@ class HsonScanner {
           }
           this.constructionSlots = slots;
           this.constructionNative = true;
-          this.constructionObserver = observer;
+          this.constructionObserver = dataObserver;
           this.dataDelimiters = dataSite?.delimiters;
           const contentStart = this.position();
           try { this.scanObjectMemberValue(1, raw, "}"); }
@@ -991,7 +1020,7 @@ class HsonScanner {
           }
           this.skipTrivia();
           if (this.peek() !== "}") invalid(`${raw} requires one Hson Data value followed by }.`);
-          observer?.role("dataPunctuation", this.index);
+          dataObserver?.role("dataPunctuation", this.index);
           this.consumeExpected("}");
           if (dataSite !== undefined) dataSite.close = this.index - 1;
           closed = true;
@@ -1001,8 +1030,8 @@ class HsonScanner {
           this.constructionNative = false;
           this.constructionObserver = undefined;
           this.dataDelimiters = undefined;
-          if (namedArgument && observer !== undefined) {
-            observer.operand(qualifier, "data", valueStart.index, !closed && this.peek() === "}" ? this.index + 1 : this.index,
+          if (namedArgument && dataObserver !== undefined) {
+            dataObserver.operand(qualifier, "data", valueStart.index, !closed && this.peek() === "}" ? this.index + 1 : this.index,
               this.atEnd() || closed || this.peek() === "}", closed || this.peek() === "}");
           }
           if (empty) separated = headerTrivia();
@@ -1085,30 +1114,39 @@ class HsonScanner {
         if (!bounded) invalid("A FormData operation must occupy the whole Event argument.", valueStart);
         operand = { kind: "operation", operation };
       } else {
-        const classified = classifyAttributeOperand(this.source, valueStart.index, { eventHeader: true });
-        const reference = classified.kind === "reference" ? scan_part_reference(this.source, valueStart.index) : undefined;
-        if (namedArgument) observer?.operand(qualifier, "bare", valueStart.index, classified.end,
-          authored_event_operand_ends_at(this.source, classified.end, false) && (classified.kind !== "invalid"
-            || !classified.unterminatedQuotedKey || classified.end === this.source.length));
-        if (reference === undefined) {
-          if (completing && !(classified.kind === "invalid" && classified.unterminatedQuotedKey)
-            && (classified.end > this.index || this.atEnd() || this.peek() === "<")) {
-            incompleteHeader = true;
-            // The operand classifier bounds malformed bare values and references.
-            // Resume at the next header item without interpreting operand text as flags.
-            while (this.index < classified.end) this.consume();
-            separated = headerTrivia();
-            continue;
+        const classified = classifyAttributeOperand(this.source, valueStart.index, { eventHeader: true,
+          scalar: qualifier === "num" || qualifier === "bool" ? qualifier : undefined });
+        if (classified.kind === "scalar") {
+          while (this.index < classified.end) this.consume();
+          observer?.role(typeof classified.value === "number" ? "number" : "boolean", valueStart.index, this.index);
+          if (namedArgument) observer?.operand(qualifier, "bare", valueStart.index, this.index, true);
+          operand = { kind: "scalar", value: classified.value };
+        } else {
+          const reference = classified.kind === "reference" ? scan_part_reference(this.source, valueStart.index) : undefined;
+          if (namedArgument) observer?.operand(qualifier, "bare", valueStart.index, classified.end,
+            authored_event_operand_ends_at(this.source, classified.end, false) && (classified.kind !== "invalid"
+              || !classified.unterminatedQuotedKey || classified.end === this.source.length));
+          if (reference === undefined) {
+            if (completing && !(classified.kind === "invalid" && classified.unterminatedQuotedKey)
+              && (classified.end > this.index || this.atEnd() || this.peek() === "<")) {
+              incompleteHeader = true;
+              // The operand classifier bounds malformed bare values and references.
+              // Resume at the next header item without interpreting operand text as flags.
+              while (this.index < classified.end) this.consume();
+              separated = headerTrivia();
+              continue;
+            }
+            const expected = qualifier === "data" ? "{Hson Data}" : "a double-quoted string";
+            const message = this.startsWith("#{") ? PART_LOCAL_REFERENCE_MIGRATION
+              : qualifier === "num" || qualifier === "bool" ? scalarOperandMessage(qualifier)
+              : `Expected ${expected} or one whole Part reference for ${raw}.`;
+            const { end } = classified;
+            return this.fail(message, valueStart, code, end > valueStart.index
+              ? [{ role: "value-end", pos: this.positionAt(end) }] : undefined);
           }
-          const expected = qualifier === "data" ? "{Hson Data}" : "a double-quoted literal";
-          const message = this.startsWith("#{") ? PART_LOCAL_REFERENCE_MIGRATION
-            : `Expected ${expected} or one whole Part reference for ${raw}.`;
-          const { end } = classified;
-          return this.fail(message, valueStart, code, end > valueStart.index
-            ? [{ role: "value-end", pos: this.positionAt(end) }] : undefined);
+          while (this.index < reference.end) this.consume();
+          operand = { kind: "reference", reference };
         }
-        while (this.index < reference.end) this.consume();
-        operand = { kind: "reference", reference };
       }
       if (alias && !completing && operand.kind !== "reference") return invalid("A native alias requires one bare native relationship reference.", valueStart);
       if (namedArgument) (outcome?.args ?? args).push({ name: argument, qualifier, ...(alias ? { alias: true as const } : {}), ...(local ? { local: true as const } : {}), header: at, start: valueStart, end: this.position(), operand });
@@ -1170,18 +1208,12 @@ class HsonScanner {
       literal = JSON.parse('"' + text + '"');
       observer?.quotedString(literalStart.index, this.index, true);
     } else {
-      const raw = this.scanBareToken("}");
+      const value = read_bare_hson_scalar(this.scanBareToken("}"));
       observer?.predicate("literal", literalStart.index, this.index);
-      if (raw === "true" || raw === "false") {
-        literal = raw === "true";
-        observer?.role("boolean", literalStart.index, this.index);
-      } else if (raw === "null") {
-        literal = null;
-        observer?.role("dataValue", literalStart.index, this.index);
-      } else if (NUMBER_LITERAL.test(raw) && Number.isFinite(Number(raw))) {
-        literal = admit_hson_number(Number(raw));
-        observer?.role("number", literalStart.index, this.index);
-      } else return invalid("Expected a finite number, double-quoted string, Boolean or null in the Event condition.", literalStart);
+      if (value === undefined) return invalid("Expected a finite number, double-quoted string, Boolean or null in the Event condition.", literalStart);
+      literal = value;
+      observer?.role(value === null ? "dataValue" : typeof value === "boolean" ? "boolean" : "number",
+        literalStart.index, this.index);
     }
     this.skipTrivia();
     if (this.peek() !== "}") return invalid("Expected } after the Event condition scalar.");
@@ -2174,7 +2206,8 @@ class HsonScanner {
         for (const attr of attrs) {
           const argument = tag.toLowerCase() === "hson-part" ? part_argument_name(attr.name) : undefined;
           if (is_part_scalar_argument(argument) && attr.value === undefined) {
-            this.fail(`Part :${argument.kind} requires a quoted literal or a Part reference.`, attr.start, "HSON_PART_ARGUMENT_INVALID");
+            this.fail(argument.kind === "str" ? "Part :str requires a quoted string or a whole reference."
+              : scalarOperandMessage(argument.kind), attr.start, "HSON_PART_ARGUMENT_INVALID");
           }
           const issue = part_direction_issue(tag, attr.name, attr.value === undefined);
           if (issue !== undefined) this.fail(issue, attr.start, "HSON_PART_DIRECTION_INVALID");
@@ -2848,6 +2881,16 @@ class HsonScanner {
       const attr = { name, value: { text, quoted: true,
         ...(direct === undefined ? {} : { direct, ...(kind === "str" ? { rawInterpolated: true as const } : {}) }),
         ...(literalSigils === undefined ? {} : { literalSigils }) }, start, end };
+      if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && this.collector?.elementHeader === undefined) {
+        if (kind === "num" || kind === "bool") {
+          this.fail(scalarOperandMessage(kind), valueStart, "HSON_PART_ARGUMENT_INVALID",
+            [{ role: "value-end", pos: this.position() }]);
+        } else if ((is_part_data_qualifier(kind) || kind === "doc") && !(literalSigils ?? decode_part_string_sigils(text)).has(0)
+          && whole_part_reference(decode_header_value(attr.value)) !== undefined) {
+          this.fail("Write a whole typed Part reference as a bare operand.", valueStart, "HSON_PART_ARGUMENT_INVALID",
+            [{ role: "value-end", pos: this.position() }]);
+        }
+      }
       if (presentation === true && !this.headerProbe && !is_css_custom_property(name)) this.validatePresentation(attr.value, valueStart);
       this.collector?.recordAttribute(attr, {
         coverage: { start: start.index, end: end.index + 1 },
@@ -2882,12 +2925,18 @@ class HsonScanner {
       this.completionSlot("attribute-value", valueStart.index);
     }
 
-    if (!recovered && operand.kind === "invalid") {
+    if (!recovered && operand.kind === "invalid" && !(operand.code === "HSON_PART_ARGUMENT_INVALID"
+      && (this.elementSource !== undefined || this.collector?.elementHeader !== undefined))) {
       this.fail(`${operand.message} Attribute: "${name}".`, valueStart, operand.code,
         [{ role: "value-end", pos: this.position() }]);
     }
 
-    const attr = { name, value: { text, quoted: false }, start, end };
+    const scalar = !recovered && operand.kind === "scalar" ? typeof operand.value === "number" ? "number" : "boolean" : undefined;
+    if (value !== undefined) {
+      if (scalar !== undefined) value.scalar = scalar;
+      else if (value.form === "scalar") value.form = "invalid";
+    }
+    const attr: RawAttr = { name, value: { text, quoted: false, ...(scalar === undefined ? {} : { scalar: true }) }, start, end };
     this.collector?.recordAttribute(attr, {
       coverage: { start: start.index, end: end.index + 1 },
       name: { start: start.index, end: start.index + name.length },
@@ -3857,7 +3906,7 @@ class HsonScanner {
     const next = this.nextNonTrivia(end);
     if (this.source[next] === "=") {
       if (raw === "on") return { end, next, custom: true };
-      if (raw === "when") return { end, next };
+      if (raw === "when" || raw === "throttle" || raw === "debounce") return { end, next };
       const { argument, qualifier } = event_argument_header(raw);
       return argument !== undefined && qualifier !== undefined ? { end, next, qualifier }
         : includeUnknown ? { end, next, unknown: true } : undefined;
@@ -4004,7 +4053,7 @@ class HsonScanner {
   }
 
   private assertFiniteNumberLiteral(raw: string, pos: Position): void {
-    if (NUMBER_LITERAL.test(raw) && !Number.isFinite(Number(raw))) {
+    if (HSON_NUMBER_LITERAL.test(raw) && !Number.isFinite(Number(raw))) {
       this.fail(`Hson number must be finite: "${raw}"`, pos, "HSON_NUMBER_NONFINITE");
     }
   }
@@ -4132,7 +4181,7 @@ class HsonScanner {
 }
 
 function isPrimitiveLiteral(raw: string): boolean {
-  return raw === "true" || raw === "false" || raw === "null" || NUMBER_LITERAL.test(raw);
+  return raw === "true" || raw === "false" || raw === "null" || HSON_NUMBER_LITERAL.test(raw);
 }
 
 type NumberDefect = Readonly<{

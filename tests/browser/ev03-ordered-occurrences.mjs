@@ -150,7 +150,7 @@ export async function checkOrderedOccurrences() {
     check(calls.at(-1)[1].value === 2 && calls.length === 3, "Reentry reused a once reservation.");
     sub.off();
 
-    sub = bind('on="sample" once num:value=^{event.detail.value} debounce="18"');
+    sub = bind('on="sample" once num:value=^{event.detail.value} debounce=18');
     sample({ value: 3 });
     sample({ value: 4 });
     await wait(45);
@@ -158,7 +158,7 @@ export async function checkOrderedOccurrences() {
       "A prefix once lost its queued capture or let another arrival replace it.");
     sub.off();
 
-    sub = bind('on="sample" when={^{event.detail.pass?} IS true} num:value=^{event.detail.value} debounce="18" once');
+    sub = bind('on="sample" when={^{event.detail.pass?} IS true} num:value=^{event.detail.value} debounce=18 once');
     sample({ pass: true, value: 5 });
     sample({ pass: true, value: 6 });
     sample({ pass: false, value: 7 });
@@ -168,7 +168,7 @@ export async function checkOrderedOccurrences() {
       "An invalid or unmatched arrival displaced a valid trailing capture.");
     sub.off();
 
-    sub = bind('on="sample" once num:value=^{event.detail.value} debounce="18"');
+    sub = bind('on="sample" once num:value=^{event.detail.value} debounce=18');
     sample({ value: 8 });
     sub.off();
     await wait(45);

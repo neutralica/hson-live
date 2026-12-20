@@ -10,7 +10,7 @@ import { scratchpadCompletions } from "../src/scratchpad-completion.js";
 
 const event = "<hson:event on:pointer:down once num:argument_x=^{pointer.clientX} str:argument_y=%{label} data:argument_z={<label null>} {local:deck-move(<'x' ^{argument_x} 'y' ^{argument_y} 'z' ^{argument_z}>)}>";
 const form = "<hson:event on:formdata str:argument_field=^{formdata:get(\"email\")} {host:save(<'field' ^{argument_field}>)}>";
-const schema = '<hson:schema:data <defs <\'Age\' <number int min="0"> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>';
+const schema = '<hson:schema:data <defs <\'Age\' <number int min=0> \'User\' <object <\'age\' <ref "Age">>>>> <ref "User">>';
 const documentSchema = '<hson:schema:document any>';
 const query = '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide» OR ?{defaults «start» OR 0}} <pick for::ix=^{slides} where={ix IS current}>>';
 const document = '<section @:deck hson:part part:optional data:user=%{who} meta:title="Intro" disabled "^{user.title?}" <hson-part at=cards/slide :id:num=?{state «ix»}/> / >'.replace(' ', '');
@@ -184,7 +184,7 @@ test("ED03 keeps Part input and maintained-path ownership during incomplete auth
     ['<section hson:part data:num=%{foo}/>', 'num', 'part.receivingArgument', 'document'],
     ['<section hson:part data:num=', 'num', 'part.receivingArgument', 'document'],
     ['<section hson:part data:num=%{foo', 'num', 'part.receivingArgument', 'document'],
-    ["<hson:event on:click num:argument_qty=\"1\" {local:go(<'qty' ^{argument_qty}>)}>", 'qty', 'argument.name', 'base'],
+    ["<hson:event on:click num:argument_qty=1 {local:go(<'qty' ^{argument_qty}>)}>", 'qty', 'argument.name', 'base'],
     ['<hson-part at=parts/card :qty:num=?{state «ix', '«', 'reference.pathDelimiters', 'document'],
     ['<hson:query ?{store «path»', '»', 'reference.pathDelimiters', 'base'],
     ['<section data:num="foo"/>', 'num', 'attribute.name', 'document'],

@@ -13,10 +13,10 @@ import { StructuralDocumentEvidenceCache, structural_editing_evidence, structura
 import { create_hson_source_program } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { Hson } from "../../../src/hson-authoring.js";
 
-const M = '<hson:event on:pointer:move\n  throttle="16"\n  :x:num=^{pointer.clientX}\n  :y:num=^{pointer.clientY}\n>';
+const M = '<hson:event on:pointer:move\n  throttle=16\n  :x:num=^{pointer.clientX}\n  :y:num=^{pointer.clientY}\n>';
 const I = '<output hson:part event:move={' + M + '}/>';
 const P = '<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}';
-const E = '<hson:event on:key:down\n  str:keypress=^{key.key} num:keycode="1" bool:isShift="true" bool:isRepeat="false"\n  {local:LOG_KEYSTROKES(\n    ^{keypress} ^{keycode} ^{isShift} ^{isRepeat}\n  )}\n>';
+const E = '<hson:event on:key:down\n  str:keypress=^{key.key} num:keycode=1 bool:isShift=true bool:isRepeat=false\n  {local:LOG_KEYSTROKES(\n    ^{keypress} ^{keycode} ^{isShift} ^{isRepeat}\n  )}\n>';
 const B = '<section hson:part part:optional data:blocks=%{blocks} <hson-part for:each=^{blocks} at=^{each.kind} :block:data=^{each}/>/>';
 const X = '<output hson:part event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>} num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}"/>';
 const vertical = '<output hson:part str:caption=%{caption} title="😀 CAPTION"\n'

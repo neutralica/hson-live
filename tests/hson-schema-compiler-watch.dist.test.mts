@@ -464,7 +464,7 @@ try {
   });
   await check("static proof overlays, document mode and refinement evidence share the existing compiler", async () => {
     write("precision.ts", `import { Hson, type HsonAuthored, type HsonDataValue, type HsonDocument, type JsonFromSchema } from "hson-live";
-export const Refined = Hson.schema\`<hson:schema:data <object <'age' <number int min="0">>>>\`;
+export const Refined = Hson.schema\`<hson:schema:data <object <'age' <number int min=0>>>>\`;
 export const Document = Hson.schema\`<hson:schema:document any>\`;
 export const Text = Hson.schema\`<hson:schema:document any>\`;
 const authoredText: HsonAuthored = Hson.document\`"hello"\`;
