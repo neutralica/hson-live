@@ -196,6 +196,14 @@ function quotedEditingReferences(text: string, from: number, to: number, referen
   }
 }
 
+function lastMatchingFrame(stack: readonly EditingFrame[], matches: (frame: EditingFrame) => boolean,
+  before = stack.length): number {
+  for (let index = before - 1; index >= 0; index--) {
+    if (matches(stack[index]!)) return index;
+  }
+  return -1;
+}
+
 /** Only delimiters and opaque lexical spans matter to a typing gesture. */
 export function scan_source_structure(text: string, region: SourceRegionInput,
   literalFor = (range: StructuralRange) => raw_hson_template_literal(text, range)): EditingLayout {
@@ -297,12 +305,12 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   };
   const projectEvent = (start: number, scope: number, observation: SourceEvent["observation"], attachment?: number) => {
     eventHeads.set(start, {observation, attachment, scope});
-    if (observation.close !== undefined || attachment !== undefined) registered.add(start);
+    const cutoff = region.protectedRanges.find(range => range.start >= start);
+    if (observation.close !== undefined || attachment !== undefined || cutoff !== undefined) registered.add(start);
     if (observation.close !== undefined) {
       claimedCloses.set(start + observation.close, start);
       confirmed.add(start);
     }
-    const cutoff = region.protectedRanges.find(range => range.start >= start);
     const limit = cutoff?.start ?? region.bodyRange.end;
     for (const site of observation.dataOperandSites) {
       const open = site.open === undefined ? undefined : start + site.open;
@@ -339,16 +347,42 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     pieces.push(text.slice(from, end));
     return pieces.join("");
   })();
-  // Recovery after a hole works from literal punctuation and the existing
-  // stack. A reader's unfinished frame forms a barrier to ancestor matching.
+  // Preserve reader claims. Unconfirmed frames after a hole can only use
+  // ordered literal matching, with a distinct Document closer as a boundary.
   let interruptedFrames = 0;
+  let recoveryBlocked = false;
+  const competingCloses: {frame: EditingFrame; alternative: EditingFrame}[] = [];
   const interruptOpenFrames = () => {
+    let withinInterruptedScope = false;
     for (const frame of stack) {
-      if (registered.has(frame.start) && !confirmed.has(frame.start) && !frame.interrupted) {
+      const header = headers.get(frame.start);
+      // A reader that reached Document content has established its scope,
+      // including legal host content slots. Its physical walk can continue.
+      const unfinishedHeader = header !== undefined && header.contentStart === undefined;
+      if (!confirmed.has(frame.start) && !frame.interrupted
+        && (withinInterruptedScope || registered.has(frame.start) || unfinishedHeader)) {
         frame.interrupted = true;
         interruptedFrames++;
       }
+      if (frame.interrupted) withinInterruptedScope = true;
     }
+  };
+  const pairRange = (start: number, length = 1) => ({start, end: start + length});
+  // A balanced suffix can settle competing owners in stack order. If the
+  // enclosing candidate never closed, the inner association is still unknown.
+  const settleCompetingCloses = () => {
+    for (const {frame, alternative} of competingCloses.reverse()) {
+      if (alternative.closer !== undefined) continue;
+      const closer = frame.closer!;
+      if (closer !== "}" && closer !== ")") unmatched.push({
+        close: pairRange(frame.end!, closer.length), role: closer === ">" ? "angle" : "array",
+        depth: frame.depth!, owner: frame.owner!, evidence: "physical",
+      });
+      frame.closer = undefined;
+      frame.end = alternative.end;
+      frame.closeEvidence = "unknown";
+    }
+    competingCloses.length = 0;
   };
   let holeIndex = 0;
   for (let offset = region.bodyRange.start; offset < end;) {
@@ -388,7 +422,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         } else token(fragmentToken, finish, "quoted");
       };
       const recordFragment = (finish: number) => {
-        if (quoteFrames !== undefined && /[?^%]/.test(text.slice(fragment, finish))) {
+        if (interruptedFrames === 0 && quoteFrames !== undefined && /[?^%]/.test(text.slice(fragment, finish))) {
           quotedFragments.push({ quote: start, start: fragment, end: finish, frames: quoteFrames });
         }
       };
@@ -417,7 +451,8 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     const parent = stack.at(-1);
     const site = openSites.get(offset);
     const reference = executableReferences.get(offset);
-    const maintained = char === "?" && (region.authoringKind === "query" || maintainedValues.has(offset));
+    const maintained = interruptedFrames === 0 && char === "?"
+      && (region.authoringKind === "query" || maintainedValues.has(offset));
     if (maintained || reference !== undefined) {
       maintainedSigils.add(offset);
       if (next === "{" && offset + 1 < limit) {
@@ -456,7 +491,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         alternativeStart: site?.alternativeStart, observedEnd: site?.observedEnd};
       if (char === "<") {
         const outerHeader = parent === undefined ? undefined : headers.get(parent.start);
-        if (document && !eventHeads.has(offset) && !region.event && (parent === undefined
+        if (interruptedFrames === 0 && document && !eventHeads.has(offset) && !region.event && (parent === undefined
           || outerHeader?.contentStart !== undefined && offset >= parent.start + outerHeader.contentStart)) {
           const root = parent === undefined;
           const header = literalView === undefined ? observe_element_header(text.slice(offset, end), [], root)
@@ -522,23 +557,30 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         : closer === "}" ? frame.opener === "{" : closer === ")" ? frame.opener === "("
         : closer === "]" ? frame.opener === "[" : frame.opener === "«";
       const claim = claimedCloses.get(offset);
-      let owner = stack.length - 1;
-      while (owner >= 0) {
-        const frame = stack[owner]!;
-        if (claim === undefined && closer === "/>" && frame.recoveredOpen) {
-          owner--;
-          continue;
-        }
-        if (claim !== undefined ? frame.start === claim : matches(frame) &&
-          (!registered.has(frame.start) || frame.interrupted && owner === stack.length - 1)) break;
-        if (claim === undefined && (frame.interrupted || frame.recoveredOpen) && closer !== "/>") {
-          owner = -1;
-          break;
-        }
-        owner--;
+      const recovering = interruptedFrames > 0;
+      const top = stack.at(-1);
+      let owner = -1;
+      if (claim !== undefined) {
+        owner = lastMatchingFrame(stack, frame => frame.start === claim);
+      } else if (!recovering) {
+        owner = lastMatchingFrame(stack, frame => !registered.has(frame.start) && matches(frame));
+      } else if (closer === "/>") {
+        // Pass only frames that cannot own this token. A competing angle
+        // opener precludes independently recovering the Document boundary.
+        const candidate = lastMatchingFrame(stack, matches);
+        const frame = stack[candidate];
+        if (frame !== undefined && !frame.recoveredOpen && !confirmed.has(frame.start)
+          && (frame.partDefinition || region.authoredDocument && headers.has(frame.start))
+          && !competingCloses.some(pair => pair.frame.opener === "<" && pair.frame.start > frame.start
+            && pair.alternative.end === undefined)) owner = candidate;
+      } else if (!recoveryBlocked && top !== undefined && !confirmed.has(top.start) && matches(top)) {
+        owner = stack.length - 1;
+        const alternative = stack[lastMatchingFrame(stack, frame => !confirmed.has(frame.start) && matches(frame), owner)];
+        if (alternative !== undefined) competingCloses.push({frame: top, alternative});
       }
-      const crossedArray = owner >= 0 && closer.endsWith(">") && stack.slice(owner + 1)
-        .some(frame => (frame.opener === "[" || frame.opener === "«") && !(closer === "/>" && interruptedFrames > 0));
+      const crossedArray = owner >= 0 && closer.endsWith(">") && !(recovering && closer === "/>")
+        && stack.slice(owner + 1).some(frame => frame.opener === "[" || frame.opener === "«");
+      if (recovering && (owner < 0 || crossedArray)) recoveryBlocked = true;
       if (owner >= 0 && !crossedArray) {
         const ended = stack.splice(owner);
         const matched = ended[0]!;
@@ -549,6 +591,10 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
           frame.end = offset;
           if (frame.interrupted) interruptedFrames--;
           if (frame.opener === "<" || frame.opener === "[" || frame.opener === "«") structuralDepth--;
+        }
+        if (recovering && interruptedFrames === 0) {
+          settleCompetingCloses();
+          recoveryBlocked = false;
         }
       } else if (closer !== "}" && closer !== ")") unmatched.push({
         close: {start: offset, end: offset + closer.length}, role: closer.endsWith(">") ? "angle" : "array",
@@ -561,6 +607,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       offset++;
     }
   }
+  settleCompetingCloses();
   // A Part flag can appear after the attribute that contains the reference.
   for (const fragment of quotedFragments) {
     if (quotedReferencePosition(fragment.quote, fragment.frames, headers, attributes.get(fragment.quote))) {
@@ -578,7 +625,6 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     events.push(Object.freeze({range: Object.freeze(range), attachment, scope, complete,
       confidence: complete ? "framed" : "prefix", literal: literalFor(range), observation}));
   }
-  const pairRange = (start: number, length = 1) => ({start, end: start + length});
   const pairs: SourcePair[] = [...unmatched];
   for (const frame of frames) {
     pairs.push({ open: pairRange(frame.start), close: frame.closer === undefined ? undefined : pairRange(frame.end!, frame.closer.length),
@@ -599,12 +645,14 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       evidence: reference.pathCloseEnd === undefined ? "expected" : reference.pathEvidence ?? "provisional",
     });
   }
+  // A local lexical scan establishes spelling, while its placement belongs to
+  // the enclosing grammar. Publish the pair as guidance only.
   localReferences.sort((a, b) => a.start - b.start);
   for (const reference of localReferences) {
     const open = reference.segments[1], close = reference.segments.at(-1);
     if (open === undefined || open.role !== "punctuation") continue;
     pairs.push({open: {start: open.start, end: open.end}, close: close?.role === "close" ? {start: close.start, end: close.end} : undefined,
-      role: "reference", owner: reference.start, depth: 0, evidence: close?.role === "close" ? "reader" : "expected"});
+      role: "reference", owner: reference.start, depth: 0, evidence: close?.role === "close" ? "provisional" : "expected"});
   }
   return Object.freeze({ frames: Object.freeze(frames.map(frame => Object.freeze({...frame, nameRange: frame.nameRange && Object.freeze(frame.nameRange)}))),
     protectedRanges: Object.freeze(protectedRanges.map(range => Object.freeze(range))),

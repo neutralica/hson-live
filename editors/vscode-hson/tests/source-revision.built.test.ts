@@ -608,6 +608,7 @@ test("protected literal recovery keeps physical owners separate from grammar", (
   const cases = [
     [event + ':packet:data= ' + opaque + ' >}/>',['<main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
     [event + ':packet:data= ' + opaque + ' {[1,2]}>}/>', ['<main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
+    [event + ':packet:data= ' + opaque + ' <nested 4> >}/>', ['<main','={<hson:event','<hson:event'], ['/>','}/>','>}/>']],
     [event + ':packet:data= {' + opaque + '} >}', ['<main','={<hson:event','<hson:event',':data= {'], [undefined,'>}', ' >}', '} >}']],
     [event + ':packet:data= ' + opaque + ' }/>', ['<main','={<hson:event','<hson:event'], ['/>',undefined,undefined]],
     [event + '{local:RUN(' + opaque + ')}>}/>', ['<main','={<hson:event','<hson:event','{local:', 'RUN('], ['/>','}/>','>}/>','}>}/>',')}>}/>']],
@@ -680,4 +681,98 @@ test("Event Data occupancy at opaque literal cutoffs is unknown for editing", ()
       assert.equal(structural_input_plan(evidence, caret, "{", {insertSpaces: true, tabSize: 2}), undefined);
     }
   }
+});
+
+test("protected recovery leaves competing suffix owners unresolved", () => {
+  const prefix = '<main hson:part event:move={<hson:event on:click :packet:data= ';
+  const hole = '${({text: ">}/>"}).text}';
+  for (const [value, suffix, partCloses] of [
+    ["", " <x/> >}/>", false],
+    ["", " {<x/>} >}/>", false],
+    ["", " <x >}/>", false],
+    ["", " { >}/>", true],
+    ["{", " >}/>", true],
+    ["{", " }/>", true],
+  ] as const) {
+    const body = prefix + value + hole + suffix;
+    const doc = input(body, true);
+    const revision = source_revision(doc);
+    const [layout] = structures(revision);
+    assert.ok(layout);
+    const origin = doc.text.indexOf(body);
+    const cutoff = doc.text.indexOf(hole);
+    const eventOpen = origin + body.indexOf("<hson:event");
+    const attachmentOpen = eventOpen - 1;
+    assert.deepEqual(layout.events.map(child => [child.range.start, child.range.end]), [[eventOpen, cutoff]], body);
+    assert.ok(layout.protectedRanges.some(range => range.start === cutoff && range.end === cutoff + hole.length), body);
+    for (const open of [eventOpen, attachmentOpen, ...(value ? [cutoff - 1] : [])]) {
+      const pair = layout.pairs.find(candidate => candidate.open?.start === open);
+      assert.equal(pair?.evidence, "unknown", body);
+      assert.equal(pair?.close, undefined, body);
+    }
+    const part = layout.pairs.find(pair => pair.open?.start === origin);
+    assert.equal(part?.close?.start, partCloses ? origin + body.length - 2 : undefined, body);
+    assert.equal(part?.evidence, partCloses ? "physical" : "unknown", body);
+    assert.ok(layout.pairs.every(pair => pair.evidence !== "reader" || pair.close!.end <= cutoff), body);
+    assertPairs(revision);
+  }
+});
+
+test("standalone Event recovery and editing use the same cutoff as attachments", () => {
+  const options = {insertSpaces: true, tabSize: 2};
+  for (const attached of [false, true]) {
+    const parent = attached ? '<main hson:part event:move={' : '';
+    const prefix = parent + '<hson:event on:click :packet:data= ';
+    for (const [value, closer, expected] of [
+      ['${123} { ', '>', 'unknown'],
+      ['${123} {[1,2]} ', ']', 'provisional'],
+      ['{[1,2]} ', ']', 'reader'],
+      ['{[1,2]} ', '>', 'reader'],
+    ] as const) {
+      const body = prefix + value + (attached ? '>}/>' : '>');
+      const doc = input(body, true, attached ? "part" : "event");
+      const revision = source_revision(doc);
+      const [layout] = structures(revision);
+      assert.ok(layout);
+      const at = closer === "]" ? doc.text.indexOf("]") : doc.text.indexOf(attached ? ">}/>" : ">`");
+      const pair = closer === "]" ? layout.pairs.find(candidate => candidate.close?.start === at)
+        : layout.pairs.find(candidate => candidate.open?.start === doc.text.indexOf("<hson:event"));
+      assert.equal(pair?.evidence, expected);
+      const evidence = structural_editing_evidence(doc.fileName, doc.languageId, doc.text, undefined, revision);
+      const plan = structural_input_plan(evidence, at, closer, options);
+      assert.equal(plan?.end, expected === "reader" ? at + 1 : undefined);
+    }
+  }
+});
+
+test("suffix reference spelling carries no reader or operator authority", () => {
+  for (const attached of [false, true]) {
+    const parent = attached ? '<main hson:part event:move={' : '';
+    const body = parent + '<hson:event on:click :packet:data= ${123} ^{pointer.bad} OR ?{settings «key»}>'
+      + (attached ? '}/>' : '');
+    const doc = input(body, true, attached ? "part" : "event");
+    const [layout] = structures(source_revision(doc));
+    assert.ok(layout);
+    const cutoff = doc.text.indexOf('${123}');
+    const reference = doc.text.indexOf("^{pointer.bad}");
+    assert.equal(layout.events[0]?.range.end, cutoff);
+    assert.equal(layout.localReferences[0]?.start, reference);
+    assert.equal(layout.pairs.find(pair => pair.open?.start === reference + 1)?.evidence, "provisional");
+    assert.deepEqual(layout.references, []);
+    assert.deepEqual(layout.applications, []);
+    assert.ok(layout.pairs.every(pair => pair.evidence !== "reader" || pair.close!.end <= cutoff));
+  }
+
+  const body = '<main hson:part num:d=?{local:SELECT(4) OR ${123} ?{settings «key»} OR 0}/>';
+  const doc = input(body, true);
+  const [layout] = structures(source_revision(doc));
+  assert.ok(layout);
+  const application = layout.applications[0];
+  assert.ok(application);
+  assert.equal(application.origin + application.source.operator!, doc.text.indexOf("OR"));
+  assert.deepEqual(application.source.choices, []);
+  assert.deepEqual(layout.references, []);
+  assert.ok(layout.pairs.some(pair => pair.role === "arguments" && pair.close?.start === doc.text.indexOf(")")
+    && pair.evidence === "reader"));
+  assert.ok(layout.pairs.every(pair => pair.evidence !== "reader" || pair.close!.end <= doc.text.indexOf('${123}')));
 });
