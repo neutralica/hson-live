@@ -309,12 +309,20 @@ test("a nested choice remains within its interrupted outer expression", () => {
   />`;
   const output = page(p, {value: 97, other: 42});
   assert.equal(output.split("?{red «value» OR ?{red «other» OR 3}}").length - 1, 2);
+  const missing = Hson.part`<div hson:part "?{red ${empty}" "^{missing${empty}"/>`;
+  assert.ok(missing.document.includes("\\u003f"));
+  assert.ok(missing.document.includes("\\u005e"));
+  const interior = Hson.part`<div hson:part
+    title="?{red «value» OR ${"bad"}?{red «other» OR 3}}"
+    "?{red «value» OR ${"bad"}?{red «other» OR 3}}"
+  />`;
+  assert.equal(page(interior, {value: 97, other: 42}).split("?{red «value» OR bad?{red «other» OR 3}}").length - 1, 2);
   const adjacent = Hson.part`<div hson:part title="?{red «value» OR ?{red «other» OR 3}}${empty}"/>`;
   assert.match(page(adjacent, {value: 97, other: 42}), /title="97"/);
 });
 
 test("reader observations retain only grammatical terminators and bounded quotes", () => {
-  for (const item of ["throttle=", "debounce", "when", "on="]) {
+  for (const item of ["throttle=", "debounce", "when", "on=", ":x:data={}", ":x:str=garbage"]) {
     const source = "<hson:event on:click " + item + " ";
     assert.ok(!observe_authored_event(source + "..>").spans.some(span => span.role === "terminator"), item);
   }
@@ -323,6 +331,8 @@ test("reader observations retain only grammatical terminators and bounded quotes
     assert.ok(observe_authored_query(source, "construct").some(span => span.role === "terminator"), source);
     assert.throws(() => literal(Hson.query, source));
   }
+  const badIterator = "<hson:query arr:x=?{red} <pick bad=^{unbound} ..>>";
+  assert.ok(!observe_authored_query(badIterator, "construct").some(span => span.role === "terminator"));
   for (const source of ['<hson:event on:click :x:str="^{row."x', '<hson:event on:formdata :x:str="^{formdata:get("k']) {
     const observation = observe_authored_event(source);
     assert.equal(observation.close, undefined);

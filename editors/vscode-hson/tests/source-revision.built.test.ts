@@ -869,9 +869,23 @@ test("an interrupted Event quote retains a provisional envelope and independent 
   assertPairs(source_revision(doc));
 });
 
-test("nested alternatives before a host cutoff never become authoritative independent reads", () => {
-  const doc = input('<div hson:part title="?{r OR ?{t OR 3}${""}}"/>', true);
-  const [layout] = structures(source_revision(doc));
-  assert.ok(layout);
-  assert.ok(!layout.references.some(ref => doc.text.slice(ref.start, ref.end) === "?{t OR 3}" && ref.closeEvidence === "reader"));
+test("nested alternatives around a host cutoff never become authoritative independent reads", () => {
+  for (const body of ['<div hson:part title="?{r OR ?{t OR 3}${""}}"/>',
+    '<div hson:part title="?{r OR ${""}?{t OR 3}}"/>']) {
+    const doc = input(body, true);
+    const [layout] = structures(source_revision(doc));
+    assert.ok(layout);
+    assert.ok(!layout.references.some(ref => doc.text.slice(ref.start, ref.end) === "?{t OR 3}" && ref.closeEvidence === "reader"));
+  }
+  const adjacent = input('<div hson:part title="x ${""}?{t OR 3}"/>', true);
+  assert.ok(structures(source_revision(adjacent))[0]?.references.some(ref => ref.closeEvidence === "reader"));
+});
+
+test("a late Part flag does not turn a malformed choice into a header flag", () => {
+  const body = '<div title="?{r BAD "abc"}" hson:part <x/>/>';
+  for (const tagged of [false, true]) {
+    const doc = input(body, tagged);
+    assert.ok(structures(source_revision(doc)).every(layout => layout.headers.every(header => header.name !== "abc")));
+    assert.ok(produce_document_diagnostics(doc).length > 0);
+  }
 });

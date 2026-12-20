@@ -396,7 +396,7 @@ export function tokenize_executable_application(source: string, part = false) {
 
 type SourceRange = Readonly<{ start: number; end: number }>;
 type Presentation = "part" | "event" | "event-whole";
-type EmbeddedQuote = Readonly<{ start: number; end: number; failure?: unknown }>;
+type EmbeddedQuote = Readonly<{ start: number; end: number; failure?: unknown; failureOrigin?: number }>;
 export type HsonQuotedSource = {
   start: number;
   end: number;
@@ -580,7 +580,15 @@ class HsonScanner {
   private col = 1;
   private nextSlot = 0;
   private embeddedQuotes?: Map<number, EmbeddedQuote | null>;
-  private physicalBreaks?: number[];
+  private quoteIndexes?: {
+    physicalBreaks?: number[];
+    escapeOffsets?: number[];
+    rawDoubleQuotes?: number[];
+    decodedChoiceSegments?: Map<number, { start: number; boundaries: readonly number[]; read: ReturnType<typeof maintained_choice_probe>; length: number }>;
+    choiceTails?: Map<number, Map<number, {
+      end?: number; reached: number; failure?: unknown; choices: Parameters<MaintainedChoiceObserver>[];
+    }>>;
+  };
   private probeCommentEnd?: (at: number) => number;
   private embeddedQuoteKey?: (start: number, end: number) => void;
   private elementHeaders?: Map<number, ElementHeaderSource>;
@@ -954,6 +962,7 @@ class HsonScanner {
             if (dataSite !== undefined) dataSite.close = this.index - 1;
             closed = true;
             empty = true;
+            incompleteHeader = true;
             continue;
           }
           this.constructionSlots = slots;
@@ -1073,6 +1082,7 @@ class HsonScanner {
         if (reference === undefined) {
           if (completing && !(classified.kind === "invalid" && classified.unterminatedQuotedKey)
             && (classified.end > this.index || this.atEnd() || this.peek() === "<")) {
+            incompleteHeader = true;
             // The operand classifier bounds malformed bare values and references.
             // Resume at the next header item without interpreting operand text as flags.
             while (this.index < classified.end) this.consume();
@@ -1795,10 +1805,49 @@ class HsonScanner {
     return this.scanMaintainedChoice(0, observe);
   }
 
-  public probeMaintainedChoice(start: number, limit: number, observe?: MaintainedChoiceObserver) {
-    const probe = new HsonScanner(this.source.slice(start, limit), 0);
+  public probeMaintainedChoice(start: number, limit: number, observe?: MaintainedChoiceObserver): { end: number } {
+    const literal = this.source.slice(start, limit);
+    const head = scan_maintained_reference_head(literal, 0);
+    if (head !== undefined && literal.startsWith("//", head.end)) {
+      const lineEnd = this.physicalLineEnd(start + head.end, limit);
+      const tail = this.choiceTail(lineEnd, limit);
+      observe?.("open", 0, 0);
+      for (const [role, branch, at] of tail.choices) {
+        if (role !== "open" || branch !== 0) observe?.(role, branch === 0 ? 0 : lineEnd + branch - start, lineEnd + at - start);
+      }
+      if (tail.end === undefined) throw tail.failure;
+      return { end: lineEnd + tail.end - start };
+    }
+    const probe = new HsonScanner(literal, 0);
     probe.probeCommentEnd = at => this.physicalLineEnd(start + at, limit) - start;
-    return probe.scanMaintainedChoice(0, observe);
+    return probe.scanMaintainedChoice(0, observe, head);
+  }
+
+  /** All heads ending in the same comment share the same physical fallback tail. */
+  private choiceTail(start: number, limit: number) {
+    const indexes = this.quoteIndexes ??= {};
+    const tails = indexes.choiceTails ??= new Map();
+    let byLimit = tails.get(start);
+    if (byLimit === undefined) tails.set(start, byLimit = new Map());
+    const cached = byLimit.get(limit);
+    if (cached !== undefined) return cached;
+    const probe = new HsonScanner(this.source.slice(start, limit), 0);
+    const choices: Parameters<MaintainedChoiceObserver>[] = [];
+    let end: number | undefined, reached = 0, failure: unknown;
+    probe.probeCommentEnd = at => this.physicalLineEnd(start + at, limit) - start;
+    probe.embeddedQuoteKey = (_from, to) => { reached = Math.max(reached, to); };
+    // The real address and path were already recognized before the comment.
+    // Start the same choice reader at the physical line break.
+    try {
+      end = probe.scanMaintainedChoice(0, (...fact) => choices.push(fact),
+        { start: 0, end: 0, library: "", path: [] }).end;
+    } catch (error) {
+      failure = error;
+      if (reached !== 0) reached = Math.max(reached, probe.index);
+    }
+    const result = { end, reached, failure, choices };
+    byLimit.set(limit, result);
+    return result;
   }
 
   private scanMaintainedChoice(depth = 0, observe?: MaintainedChoiceObserver,
@@ -2822,6 +2871,7 @@ class HsonScanner {
     this.consumeExpected(`"`);
     const interpolations: number[] = [];
     const boundaries: number[] = [];
+    const slotEnds: number[] = [];
     let raw = `"`;
     const observation = this.editorStringObservation();
 
@@ -2832,6 +2882,7 @@ class HsonScanner {
         boundaries.push(raw.length - 1);
         // Runtime text is never source layout. Escape controls, margin spaces and sigils.
         raw += JSON.stringify(value).slice(1, -1).replace(/ /g, "\\u0020").replace(/[%^#?]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+        slotEnds.push(raw.length - 1);
         continue;
       }
       const ch = this.peek();
@@ -2842,7 +2893,7 @@ class HsonScanner {
           this.quotedValueCheckpoint(start.index + 1, true);
         }
         this.consumeExpected(`"`);
-        const interior = interpolations.length === 0 ? raw.slice(1) : escape_cross_slot_part_references(raw.slice(1), boundaries, true);
+        const interior = interpolations.length === 0 ? raw.slice(1) : escape_cross_slot_part_references(raw.slice(1), boundaries, slotEnds, true);
         const lowered = `"${normalize_hson_content_string(interior, boundaries)}"`;
         if (interpolations.length !== 0) {
           for (const slot of interpolations) this.editorSlot?.(slot, "quoted-string");
@@ -2932,6 +2983,7 @@ class HsonScanner {
     this.consumeExpected(`"`);
     const interpolations: number[] = [];
     const stringSlots: number[] = [];
+    const stringSlotEnds: number[] = [];
     let text = "";
     let embedded: SourceRange[] | undefined;
     const observation = this.editorStringObservation();
@@ -2946,6 +2998,7 @@ class HsonScanner {
         stringSlots.push(text.length);
         const encoded = JSON.stringify(value).slice(1, -1);
         text += encoded.replace(/[%^#?]/g, ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+        stringSlotEnds.push(text.length);
         continue;
       }
       const ch = this.peek();
@@ -2957,7 +3010,7 @@ class HsonScanner {
         if (interpolations.length !== 0) {
           for (const slot of interpolations) this.editorSlot?.(slot, "quoted-string");
           // Keep unknown interpolated values out of literal-only source facts.
-          const raw = escape_cross_slot_part_references(text, stringSlots);
+          const raw = escape_cross_slot_part_references(text, stringSlots, stringSlotEnds);
           if (kind === "str") return { text: raw, end, direct: true };
           const literalSigils = decode_part_string_sigils(raw);
           return { text: JSON.parse('"' + raw + '"'), end, direct: true,
@@ -3489,6 +3542,7 @@ class HsonScanner {
     probe.nextSlot = this.templateSlots.findIndex(slot => slot.offset >= start);
     if (probe.nextSlot === -1) probe.nextSlot = this.templateSlots.length;
     probe.headerProbe = true;
+    probe.quoteIndexes = this.quoteIndexes ??= {};
     if (this.readInlinePartEvent !== undefined) probe.readInlinePartEvent = () => {};
     const header = probe.observeElementHeader(root, !root);
     (this.elementHeaders ??= new Map()).set(start, header);
@@ -3517,18 +3571,28 @@ class HsonScanner {
     const prior = this.embeddedQuotes?.get(start);
     if (prior !== undefined) return prior ?? undefined;
     const text = this.source.slice(start, limit);
-    let end: number | undefined, reached = 0, failure: unknown;
+    let end: number | undefined, reached = 0, failedAt: number | undefined, failure: unknown, failureOrigin = start;
     const key = (_start: number, end: number) => { reached = Math.max(reached, end); };
     if (sigil === "?") {
       const head = scan_maintained_reference_head(text, 0, undefined, key);
       if (head !== undefined && text[head.end] === "}") end = head.end + 1;
-      else if (head !== undefined && !(text.startsWith("//", head.end) && this.physicalLineEnd(start + head.end, limit) === limit)) {
+      else if (head !== undefined && text.startsWith("//", head.end)) {
+        const lineEnd = this.physicalLineEnd(start + head.end, limit);
+        if (lineEnd < limit) {
+          const tail = this.choiceTail(lineEnd, limit);
+          if (tail.end !== undefined) end = lineEnd - start + tail.end;
+          if (tail.reached !== 0) reached = Math.max(reached, lineEnd - start + tail.reached);
+          failure = tail.failure;
+          failureOrigin = lineEnd;
+        }
+      } else if (head !== undefined) {
         const probe = new HsonScanner(text, 0);
         probe.probeCommentEnd = at => this.physicalLineEnd(start + at, limit) - start;
         probe.embeddedQuoteKey = key;
         try { end = probe.scanMaintainedChoice(0, undefined, head).end; }
         catch (error) {
           failure = error;
+          failedAt = probe.index;
           if (reached > 0) reached = Math.max(reached, probe.index);
         }
       }
@@ -3543,25 +3607,34 @@ class HsonScanner {
         if (role === "key" || reached > 0) key(from, to);
       })?.end;
     }
+    if (end === undefined && reached === 0 && failedAt !== undefined) {
+      const recoveredEnd = this.malformedChoiceQuoteEnd(start + failedAt, limit);
+      if (recoveredEnd !== undefined) reached = recoveredEnd - start;
+    }
     let operand: EmbeddedQuote | undefined;
     if (end !== undefined && reached > 0) operand = { start, end: start + end };
     else if (end === undefined && reached > 0) {
-      operand = { start, end: start + reached, failure: failure ?? new TypeError("Incomplete quoted path key.") };
+      operand = { start, end: start + reached, failure: failure ?? new TypeError("Incomplete quoted path key."), failureOrigin };
     }
-    if (operand !== undefined && mode === "part" && sigil === "?") {
-      // A previously valid outer-decoded choice owns its earlier extent.
-      const outer = this.quotedSource(start - 1, undefined, operand.end, '"');
-      const prefix = this.source.slice(start, outer.end - Number(outer.closed));
-      if (prefix.includes("\\")) {
-        const decoded = decode_hson_quoted_source(prefix);
-        if (decoded.complete) {
-          try { tokenize_maintained_choice(decoded.value, 0); operand = undefined; }
-          catch { /* The raw reader has reached a quote that needs its own context. */ }
-        }
-      }
+    if (operand !== undefined && mode === "part" && sigil === "?" && this.decodedChoiceBeforeQuote(start, operand.end)) {
+      operand = undefined;
     }
     (this.embeddedQuotes ??= new Map()).set(start, operand ?? null);
     return operand;
+  }
+
+  /** Recover a quoted fallback after a malformed operator or scalar. The
+   * explicit brace and following outer quote bound the provisional island. */
+  private malformedChoiceQuoteEnd(start: number, limit: number): number | undefined {
+    let at = start;
+    while (at < limit && (is_hson_bare_name_char(this.source[at]!) || isHsonTrivia(this.source[at]!))) at++;
+    if (this.source[at] !== '"' || at >= limit) return undefined;
+    const inner = this.quotedSource(at, undefined, limit);
+    if (!inner.closed) return undefined;
+    let close = inner.end;
+    while (close < limit && isHsonTrivia(this.source[close]!)) close++;
+    if (close + 1 < limit && this.source[close] === "}" && this.source[close + 1] === '"') return close + 1;
+    return undefined;
   }
 
   /** Framing leaves malformed outer escapes to strict admission. The islands
@@ -3591,7 +3664,7 @@ class HsonScanner {
   private scanEmbeddedQuote(operand: EmbeddedQuote, observation?: EditorStringObservation, quote?: HsonQuotedSource): string {
     if (operand.failure !== undefined && !this.headerProbe && this.elementSource === undefined) {
       const details = read_transform_error_details(operand.failure);
-      const at = operand.start + (details?.source?.index ?? 0);
+      const at = (operand.failureOrigin ?? operand.start) + (details?.source?.index ?? 0);
       this.fail(operand.failure instanceof Error ? operand.failure.message : "Invalid embedded operand.",
         this.positionAt(at), details?.code ?? "HSON_PART_REFERENCE_INVALID");
     }
@@ -3624,15 +3697,46 @@ class HsonScanner {
     return character;
   }
 
+  private decodedChoiceBeforeQuote(start: number, limit: number): boolean {
+    const indexes = this.quoteIndexes ??= {};
+    indexes.escapeOffsets ??= Array.from(this.source.matchAll(/\\/g), match => match.index);
+    if (this.firstOffsetAtOrAfter(indexes.escapeOffsets, start, limit) === limit) return false;
+    indexes.rawDoubleQuotes ??= Array.from(this.source.matchAll(/\\[\s\S]|"/g))
+      .filter(match => match[0] === '"').map(match => match.index);
+    const end = this.firstOffsetAtOrAfter(indexes.rawDoubleQuotes, start, limit);
+    if (this.firstOffsetAtOrAfter(indexes.escapeOffsets, start, end) === end) return false;
+    const segments = indexes.decodedChoiceSegments ??= new Map();
+    let segment = segments.get(end);
+    if (segment === undefined || start < segment.start || start > segment.start + segment.boundaries.at(-1)!) {
+      const decoded = decode_hson_quoted_source(this.source.slice(start, end));
+      segment = { start, boundaries: decoded.boundaries, length: decoded.value.length, read: maintained_choice_probe(decoded.value) };
+      segments.set(end, segment);
+    }
+    const relative = start - segment.start;
+    const offset = this.offsetIndex(segment.boundaries, relative);
+    if (segment.boundaries[offset] !== relative) return false;
+    try { segment.read(offset, segment.length); return true; }
+    catch { return false; }
+  }
+
   private physicalLineEnd(start: number, limit: number): number {
-    const breaks = this.physicalBreaks ??= Array.from(this.source.matchAll(/[\r\n]/g), match => match.index);
-    let low = 0, high = breaks.length;
+    const indexes = this.quoteIndexes ??= {};
+    const breaks = indexes.physicalBreaks ??= Array.from(this.source.matchAll(/[\r\n]/g), match => match.index);
+    return this.firstOffsetAtOrAfter(breaks, start, limit);
+  }
+
+  private firstOffsetAtOrAfter(offsets: readonly number[], start: number, limit: number): number {
+    return Math.min(limit, offsets[this.offsetIndex(offsets, start)] ?? limit);
+  }
+
+  private offsetIndex(offsets: readonly number[], start: number): number {
+    let low = 0, high = offsets.length;
     while (low < high) {
       const mid = (low + high) >>> 1;
-      if (breaks[mid]! < start) low = mid + 1;
+      if (offsets[mid]! < start) low = mid + 1;
       else high = mid;
     }
-    return Math.min(limit, breaks[low] ?? limit);
+    return low;
   }
 
   private skipTrivia(framing = false): boolean {

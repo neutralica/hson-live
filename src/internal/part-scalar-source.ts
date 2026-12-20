@@ -63,22 +63,49 @@ export function part_string_literal_sigils(value: string): ReadonlySet<number> {
 /** Preserve the template's authored fragment boundaries through serialization.
  * Substitutions already carry escaped sigils. A bare sigil may still start a
  * reference across a slot, even when the slot supplied an empty string. */
-export function escape_cross_slot_part_references(raw: string, slotStarts: number[], content = false): string {
+export function escape_cross_slot_part_references(raw: string, slotStarts: number[], slotEnds: readonly number[], content = false,
+  onProtected?: (offset: number) => void): string {
   const value: string = JSON.parse('"' + (content ? raw.replace(/\n/g, "\\n").replace(/\t/g, "\\t") : raw) + '"');
   const boundaries: number[] = [];
   const bareSigils = new Map<number, number>();
-  let slot = 0;
-  for (let at = 0, decoded = 0; at < raw.length; decoded++) {
+  const authoredStarts = new Map<number, number>();
+  const composedStarts = new Map<number, number>();
+  const pieces: string[] = [];
+  let slot = 0, ended = 0, removed = 0, from = 0, decoded = 0;
+  for (let at = 0; at < raw.length; decoded++) {
     while (slotStarts[slot] === at) {
       boundaries.push(decoded);
       slot++;
     }
+    while (slotEnds[ended] === at) {
+      pieces.push(raw.slice(from, slotStarts[ended]));
+      from = at;
+      removed += decoded - boundaries[ended++]!;
+    }
     const char = raw[at];
-    if (char === "%" || char === "^" || char === "#" || char === "?") bareSigils.set(decoded, at);
+    if (char === "%" || char === "^" || char === "#" || char === "?") {
+      bareSigils.set(decoded, at);
+      if (ended === slot) {
+        authoredStarts.set(decoded, decoded - removed);
+        composedStarts.set(decoded - removed, decoded);
+      }
+    }
     at += char === "\\" ? raw[at + 1] === "u" ? 6 : 2 : 1;
   }
 
+  while (slotStarts[slot] === raw.length) {
+    boundaries.push(decoded);
+    slot++;
+  }
+  while (ended < slotEnds.length) {
+    pieces.push(raw.slice(from, slotStarts[ended]));
+    from = slotEnds[ended++]!;
+  }
+  pieces.push(raw.slice(from));
+  const authoredRaw = pieces.join("");
+  const authored = JSON.parse('"' + (content ? authoredRaw.replace(/\n/g, "\\n").replace(/\t/g, "\\t") : authoredRaw) + '"') as string;
   const probe = maintained_choice_probe(value);
+  const probeAuthored = authored === value ? probe : maintained_choice_probe(authored);
   const protectedBranches = new Set<number>();
   const escaped: number[] = [];
   let boundaryIndex = 0, copied = 0, output = "", referenceEnd = 0;
@@ -102,10 +129,13 @@ export function escape_cross_slot_part_references(raw: string, slotStarts: numbe
       referenceEnd = start + complete.end;
       continue;
     }
-    if (live && !protectedBranches.has(start)) {
+    const authoredStart = authoredStarts.get(start);
+    if (live && !protectedBranches.has(start) && authoredStart !== undefined) {
       try {
-        probe(start, value.length, (role, branch) => {
-          if (role === "open" && branch > 0) protectedBranches.add(start + branch);
+        probeAuthored(authoredStart, authored.length, (role, branch) => {
+          if (role !== "open" || branch === 0) return;
+          const composed = composedStarts.get(authoredStart + branch);
+          if (composed !== undefined) protectedBranches.add(composed);
         });
       } catch { /* Reached alternatives still belong to the interrupted choice. */ }
     }
@@ -113,6 +143,7 @@ export function escape_cross_slot_part_references(raw: string, slotStarts: numbe
     output += raw.slice(copied, rawStart) + "\\u00" + value.charCodeAt(start).toString(16);
     copied = rawStart + 1;
     escaped.push(rawStart);
+    onProtected?.(rawStart);
   }
   if (content) {
     let count = 0;

@@ -92,7 +92,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     consume(">");
     fail(message, position);
   };
-  const operand = (header = false): AuthoredQueryOperand => {
+  const operand = (header = false, iterator?: string): AuthoredQueryOperand => {
     const at = cursor.offset();
     const live = read_maintained_choice(source, at);
     if (live !== undefined) {
@@ -114,6 +114,10 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
         observe({ role: "read", start: at, end: unfinished.end, binding });
       }
       if (header && local !== undefined) {
+        if (iterator !== undefined) {
+          try { part_iterator_declaration(iterator, source.slice(at, local.end)); }
+          catch { return fail("Invalid Query iterator."); }
+        }
         advance(local.end);
         requireBody(cursor.skipTrivia(), "Expected a previously bound Query local.");
       }
@@ -132,7 +136,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     const attribute = name();
     assigned();
     const at = cursor.offset();
-    const binding = operand(true);
+    const binding = operand(attribute.startsWith("for:"), attribute);
     if (binding.kind !== "local" || !attribute.startsWith("for:")) return fail("Query pick requires an array iterator over a local binding.");
     const iterator = (() => {
       try { return part_iterator_declaration(attribute, source.slice(at, cursor.offset())); }
