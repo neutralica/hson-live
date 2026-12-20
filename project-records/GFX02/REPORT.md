@@ -1,6 +1,6 @@
 # GFX02 candidate for Astra
 
-The [remediation evidence](#review-remediation) identifies the current production candidate.
+The [independent review corrections](#independent-review-corrections) identify the current production candidate.
 
 ## Candidate and integration base
 
@@ -70,3 +70,29 @@ The remediated stock modules were built from the locked toolchain with Node 22.2
 | Public | 1,154,236 | +448 | 347,742 | +164 |
 | Ordinary | 816,977 | +448 | 243,935 | +173 |
 | Stock closed | 318,135 | −39 | 100,481 | −12 |
+
+
+## Independent review corrections
+
+The production candidate is `9df49bd93374ccea0073a92ddca5ced2e900b8f9` with tree `20e6e37520b72e9981961b40fe673b7737283ded`. Its parent is the prior records tip `c95673481de7c71558a7d47f11b3bf70927d7c3d`. The implementation and its regression fixtures are in the production commit. This report follows in a records-only commit.
+
+- **R5.** Structured storage realizes an empty association using a closed CSS comment in an existing typed declaration leaf. The owned value still compares as the original scalar, including whitespace. Ordinary empty structured leaves continue to be omitted and cannot replace a maintained empty association through an independent style write. Chrome computed opacity `1` for empty and whitespace-only associations, `0.25` for a nonempty `.25`, and `0.5` from the fallback after withdrawal. The native checks cover structured, opaque and absent sibling style.
+- **R6.** Maintained recipes retain authored structured style presence through authority and browser realization. Withdrawal of the last property restores a present empty bag if authored and removes style synthesized solely for associations. Tests cover bare `style`, `style=<>`, opaque style, no authored style, repeated insertion and withdrawal, and continuity of the affected elements.
+- **R7.** Standalone TextMate keeps assignments pending across comments and blank lines after the operator. Comments before the operator and directly after a completed value retain their comment scopes. The following shorthand and custom-property terms retain their header scopes.
+
+### Receiver measurements after independent review
+
+The stock modules were built with the locked toolchain and Node 22.20.0. Compressed sizes use Node zlib gzip level 9. The hosted generation record SHA-256 is `88cb65898c671a1632dfe44b1f66f2897d2e07012916ab89323bed38fd2b99e7`. Deltas compare with production commit `84abd3bb`.
+
+| Receiver | Raw bytes | Raw delta | Gzip bytes | Gzip delta |
+| --- | ---: | ---: | ---: | ---: |
+| Public | 1,154,461 | +225 | 347,809 | +67 |
+| Ordinary | 817,047 | +70 | 243,972 | +37 |
+| Stock closed | 318,135 | 0 | 100,481 | 0 |
+
+### Verification after independent review
+
+- The four-part ordinary `npm run check` gate passed with loopback access. Schema fixture generation and `npm run check:tests` passed.
+- The focused source run passed 25 tests. All three GFX02 standalone grammar tests and 101 editor structural checks passed. The built GFX02 tagged-template check passed before the inherited embedded Event token assertion.
+- All 14 hosted Chrome tests passed with serial file execution. They cover GFX01 graphics continuity, GFX02 pointer and visitor behavior, rollback of a native style write, ordinary execution and Part results, reviewed receiving and iterators, and the new computed CSS and style presence matrix. The native inline-style runner and all 147 Document CSS reconciliation checks passed.
+- Exact promotion qualification remains pending. The implementation checkout, locked installs, browser profiles and intermediate logs are disposable.
