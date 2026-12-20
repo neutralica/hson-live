@@ -7,7 +7,7 @@ import { inline_part_event_regions, tokenize_maintained_choice, type AuthoredFal
 import { observe_authored_query, parse_authored_query } from "../../../src/internal/authored-queries.js";
 import { parse_authored_event } from "../../../src/internal/authored-events.js";
 import { QUERY_DECLARATION, recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
-import { is_part_maintained_operand, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_reference_checkpoint, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
+import { is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_reference_checkpoint, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
 import { parse_hson } from "../../../src/api/transform/parsers/parse-hson.js";
 import { serialize_hson } from "../../../src/api/transform/serializers/serialize-hson.js";
 import { detach_hson_root_value } from "../../../src/api/transform/utils/node-utils/detach-hson-root-value.js";
@@ -638,7 +638,8 @@ function documentReferencePosition(text: string, offset: number, frames: readonl
   const tag = parent.tag;
   if (tag === undefined) return false;
   const name = precedingAttribute(text, parent.start + 1, offset, comments);
-  if (!quoted) return name !== undefined && is_part_maintained_operand(tag, name);
+  if (!quoted) return name !== undefined && (is_part_maintained_operand(tag, name)
+    || frames[0]?.partDefinition === true && is_part_maintained_attribute(tag, name));
   const contentTags = frames.slice(0, name === undefined ? frames.length : -1).flatMap(frame => frame.tag === undefined ? [] : [frame.tag]);
   const part = frames[0]?.partDefinition === true;
   if (name === undefined) return part && part_placeholder_placement_issue(contentTags) === undefined;

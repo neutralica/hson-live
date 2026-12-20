@@ -1,3 +1,4 @@
+import { foreign_attribute } from "./foreign-attribute.js";
 import { DOCUMENT_CSS_ANCHOR, document_css_anchor_matches } from "./document-css-anchors.js";
 import { NativeEffects } from "./native-effects.js";
 import { parent_for_node } from "../../api/livetree/lifecycle/graph-ownership.js";
@@ -536,7 +537,9 @@ export function materialize_browser_subject(
     else register_supplied_livetree_quid(plan.canonicalNode, runtime);
   }
   for (const attr of plan.attrs) {
-    element.setAttribute(attr.name, attr.value);
+    const foreign = foreign_attribute(element, attr.name);
+    if (foreign === undefined) element.setAttribute(attr.name, attr.value);
+    else element.setAttributeNS(foreign.namespace, attr.name, attr.value);
     assertCurrent?.();
   }
   return element;
@@ -606,7 +609,8 @@ export function validate_attrs(plan: BrowserRealizationElement | BrowserRealizat
   const ignoreRuntimeQuid = allowRuntimeInfrastructure && plan.kind === "element";
   const expected = new Map(plan.attrs.filter((attr) => !ignoreRuntimeQuid || attr.name !== "hson:quid").map((attr) => [attr.name, attr.value]));
   for (const [name, value] of expected) {
-    if (element.getAttribute(name) !== value) {
+    const foreign = foreign_attribute(element, name);
+    if ((foreign === undefined ? element.getAttribute(name) : element.getAttributeNS(foreign.namespace, foreign.local)) !== value) {
       throw new Error(`Existing <${plan.localName}> attribute ${JSON.stringify(name)} does not match its realization plan.`);
     }
   }

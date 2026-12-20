@@ -51,6 +51,12 @@ export function part_scalar_text(value: Primitive): string {
   return Object.is(value, -0) ? "-0" : String(value);
 }
 
+/** A whole bare operand supplies attribute intent. Quoted operands supply text. */
+export function maintained_attribute_text(name: string, value: Primitive | undefined): string | undefined {
+  if (value === undefined || value === null || value === false) return undefined;
+  return value === true ? name : part_scalar_text(value);
+}
+
 export function interpolate_part_string<T extends { start: number; end: number }>(text: string, references: readonly T[],
   read: (reference: T) => Primitive | undefined, bound: (length: number) => void): string | undefined {
   let at = 0, result = "", missing = false;

@@ -1,5 +1,5 @@
 import { PART_DECLARATION, is_part_receiving_attribute } from "../../../internal/part-placeholder.js";
-import { inferred_part_argument_name, is_part_data_qualifier, is_part_scalar_qualifier, part_argument_name } from "../../../internal/part-placeholder.js";
+import { inferred_part_argument_name, is_part_data_qualifier, is_part_maintained_attribute, is_part_scalar_qualifier, part_argument_name } from "../../../internal/part-placeholder.js";
 import { part_bare_operand, part_literal_sigils } from "../../../internal/part-scalar-source.js";
 import { event_attachment_position, is_event_attachment_attribute } from "../../../core/authored-event-names.js";
 import { serialize_hson_content_string } from "../../../core/hson-content-string.js";
@@ -197,6 +197,7 @@ function emitAttrsAndMeta(
     return authored && part_bare_operand(node.$_attrs, key)
       && typeof value === "string" && (value.startsWith("?{")
         || local(key) && value.startsWith("^{")
+        || is_part_maintained_attribute(node.$_tag, key) && (value.startsWith("^{") || value.startsWith("%{"))
         || connector && is_part_data_qualifier(part_argument_name(key)?.kind) && value.startsWith("{")
         || connector && is_part_scalar_qualifier(part_argument_name(key)?.kind)
           && (value.startsWith("^{") || value.startsWith("%{")))

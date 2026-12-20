@@ -284,5 +284,9 @@ export function browserPartExecution(sites, handlers, owner) {
     return replacements;
   }
   return {prepare, advance, clear, pause, refresh, textResults, visitor,
+    read(index, pending) {
+      const lane = lanes.get(index);
+      return lane === undefined ? undefined : pending?.lane === lane ? pending.result : lane.result;
+    },
     visitorText: (id, pending) => visitorGroups.has(id) ? textResults(pending, visitorGroups.get(id)) : []};
 }

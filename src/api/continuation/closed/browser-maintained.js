@@ -1,7 +1,7 @@
 import { ELEM_TAG } from "../../../core/constants.js";
 import { browserVisitorRegions } from "./browser-visitor-regions.js";
 import { STR_TAG } from "../../../core/constants.js";
-import { is_Node } from "../../../core/node-guards.js";
+import { is_Node, is_ordinary_element_node } from "../../../core/node-guards.js";
 import { canonical_hson_graph_equal } from "../../../core/canonical-hson-equal.js";
 import { browserDocumentResult, browserDocumentSnapshot, documentRoleChild, qualifyPresentation } from "../../livemap/closed/browser-document-operand.js";
 import { prepareBrowserGraph } from "../../../internal/browser-executable-graph.js";
@@ -131,9 +131,21 @@ export function browserMaintained(program, metrics, selections, graph, partText,
         else if (replacement === undefined) ops.push({domain: "graph", op: "remove-attr", target, name});
         else ops.push({domain: "graph", op: "set-attr", target, name, value: replacement});
       }
-      for (const {path, value} of (fallbackOnly ? [] : partText?.(pendingPart, state.doc.root) ?? [])) {
+      for (const {path, value, attribute, remove} of (fallbackOnly ? [] : partText?.(pendingPart, state.doc.root) ?? [])) {
         let node = prior.doc.root;
         for (const index of path) node = is_Node(node) ? node.$_content[index] : undefined;
+        if (attribute !== undefined) {
+          if (!is_ordinary_element_node(node)) throw new Error("Hosted attribute no longer owns its element.");
+          const owned = ({$_attrs}) => $_attrs !== undefined && Object.hasOwn($_attrs, attribute) ? $_attrs[attribute] : undefined;
+          const replacement = value === undefined && !remove
+            ? owned(path.reduce((node, index) => node.$_content[index], state.doc.root)) : value;
+          if (owned(node) !== replacement) {
+            const target = {kind: "path", path};
+            ops.push(replacement === undefined ? {domain: "graph", op: "remove-attr", target, name: attribute}
+              : {domain: "graph", op: "set-attr", target, name: attribute, value: replacement});
+          }
+          continue;
+        }
         if (node?.$_tag !== STR_TAG || node.$_content.length !== 1) throw new Error("Part executable text no longer owns its consequence.");
         let replacement = value;
         if (replacement === undefined) {

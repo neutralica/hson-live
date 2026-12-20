@@ -1,3 +1,4 @@
+import { foreign_attribute } from "./foreign-attribute.js";
 import type { HsonNode } from "../../core/types.js";
 
 /** A write may throw after the browser has performed it. Only an inspected,
@@ -42,22 +43,30 @@ export class NativeEffects {
 
 export function write_native_attribute(effects: NativeEffects, element: Element, name: string, value: string | null,
   owns: () => boolean): void {
-  const previous = element.getAttribute(name);
+  const foreign = foreign_attribute(element, name);
+  const read = () => foreign === undefined ? element.getAttribute(name) : element.getAttributeNS(foreign.namespace, foreign.local);
+  const previous = read();
   if (!owns()) throw new Error("Native attribute correspondence changed during qualification.");
   if (previous === value) return;
   const native = element.ownerDocument.defaultView?.Element?.prototype;
   effects.write(
-    () => owns() && element.getAttribute(name) === previous,
-    () => owns() && element.getAttribute(name) === value,
+    () => owns() && read() === previous,
+    () => owns() && read() === value,
     () => {
       const attributes = effects.attributeWrites.get(element) ?? new Map<string, string | null>();
       effects.attributeWrites.set(element, attributes);
       attributes.set(name, value);
-      if (value === null) element.removeAttribute(name);
+      if (foreign !== undefined) {
+        if (value === null) element.removeAttributeNS(foreign.namespace, foreign.local);
+        else element.setAttributeNS(foreign.namespace, name, value);
+      } else if (value === null) element.removeAttribute(name);
       else element.setAttribute(name, value);
     },
     () => {
-      if (previous === null) (native?.removeAttribute ?? element.removeAttribute).call(element, name);
+      if (foreign !== undefined) {
+        if (previous === null) (native?.removeAttributeNS ?? element.removeAttributeNS).call(element, foreign.namespace, foreign.local);
+        else (native?.setAttributeNS ?? element.setAttributeNS).call(element, foreign.namespace, name, previous);
+      } else if (previous === null) (native?.removeAttribute ?? element.removeAttribute).call(element, name);
       else (native?.setAttribute ?? element.setAttribute).call(element, name, previous);
     },
   );

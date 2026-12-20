@@ -1,3 +1,4 @@
+import { is_public_attr_name } from "../core/public-attrs.js";
 import { qualifyBrowserPartExecutions, type BrowserPartExecution, type BrowserPartOpening } from "./browser-part-execution.js";
 import { authored_event_attachment } from "./authored-event-occurrence.js";
 import { admit_data_input, hson_data_value } from "../api/data/hson-data.js";
@@ -21,7 +22,9 @@ export type BrowserQueryOperand = string
 
 export type BrowserQueryPredicate = "member" | "index" | Readonly<{operand: BrowserQueryOperand}>;
 export type BrowserQueryRequirement = Readonly<{operand: BrowserQueryOperand; qualifier: DeclarativeDataQualifier}>;
-export type BrowserQueryTextFragment = string | null | Readonly<{source: BrowserQueryOperand; qualifier?: "str" | "num" | "bool"}>;
+export type BrowserQueryTextFragment = string | null
+  | Readonly<{source: BrowserQueryOperand; qualifier?: "str" | "num" | "bool"}>
+  | Readonly<{fallback: string | null; part?: number; selection?: Path; optional?: true; qualifier?: "str" | "num" | "bool"}>;
 export type BrowserQueryPlan = Readonly<{
   inputs: readonly BrowserQueryInput[];
   events: readonly Readonly<{id?: string; proof: string; subject?: readonly number[]; row?: number}>[];
@@ -32,6 +35,7 @@ export type BrowserQueryPlan = Readonly<{
   parts?: readonly [sites: readonly BrowserPartExecution<BrowserQueryOperand>[], openings: readonly BrowserPartOpening[]];
   outputs: readonly Readonly<{
     path: readonly number[]; fragments: readonly BrowserQueryTextFragment[]; proof: string;
+    attribute?: string; scalar?: true; optional?: true;
   }>[];
 }>;
 
@@ -70,7 +74,7 @@ export function visitBrowserQuerySources(operand: BrowserQueryOperand, visit: (s
 export function browserInformationInputs(plan: BrowserQueryPlan): ReadonlySet<number> {
   const inputs = new Set<number>();
   for (const output of plan.outputs) for (const fragment of output.fragments) {
-    if (fragment === null || typeof fragment === "string") continue;
+    if (fragment === null || typeof fragment === "string" || !("source" in fragment)) continue;
     visitBrowserQuerySources(fragment.source, ([kind, index]) => {
       if (kind === "input") inputs.add(index);
       if (kind === "answer") {
@@ -227,8 +231,14 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
     Object.freeze(recipes); Object.freeze(openings); Object.freeze(plan.parts);
   }
   for (const output of plan.outputs) {
-    const key = JSON.stringify(output.path);
-    check(exact(output, ["path", "fragments", "proof"])
+    const {attribute, scalar, optional} = output;
+    const key = JSON.stringify([output.path, attribute]);
+    check(exact(output, ["path", "fragments", "proof", ...(attribute === undefined ? [] : ["attribute"]),
+      ...(scalar === undefined ? [] : ["scalar"]), ...(optional === undefined ? [] : ["optional"])])
+      && (attribute === undefined ? scalar === undefined && optional === undefined
+        : plan.parts !== undefined && is_public_attr_name(attribute) && !/^(?:on|style$)/i.test(attribute)
+          && (scalar === undefined || scalar === true && output.fragments.length === 1)
+          && (optional === undefined || optional === true))
       && Array.isArray(output.path) && output.path.length > 0 && output.path.length <= 64 && output.path.every(count)
       && !paths.has(key) && hash(output.proof)
       && Array.isArray(output.fragments) && output.fragments.length > 0 && output.fragments.some(fragment => fragment !== null && typeof fragment !== "string"));
@@ -240,6 +250,24 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
       }
       if (typeof fragment === "string") {
         check(fragment.length <= 65536);
+        continue;
+      }
+      if ("fallback" in fragment) {
+        const {part, selection, fallback, optional, qualifier} = fragment;
+        check(plan.parts !== undefined && exact(fragment, ["fallback", ...(part === undefined ? [] : ["part", "selection"]),
+          ...(optional === undefined ? [] : ["optional"]), ...(qualifier === undefined ? [] : ["qualifier"])])
+          && (qualifier === undefined || ["str", "num", "bool"].includes(qualifier))
+          && (part === undefined ? selection === undefined
+            : count(part) && part < plan.parts[0].length && selection !== undefined && path(selection))
+          && (optional === undefined || optional === true));
+        if (fallback !== null) {
+          check(typeof fallback === "string");
+          operand(fallback, plan.sites.length);
+          const value = parse_ordered_json_text(fallback);
+          check(value === null || ["string", "number", "boolean"].includes(typeof value));
+        }
+        Object.freeze(selection);
+        Object.freeze(fragment);
         continue;
       }
       check(exact(fragment, ["source", ...(fragment.qualifier === undefined ? [] : ["qualifier"])])

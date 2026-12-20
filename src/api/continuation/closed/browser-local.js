@@ -95,7 +95,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, assign, observe,
     });
     const maintained = maintain?.(plan.maintained, metrics, plan.assignment?.inputs, plan.graph,
       query !== undefined || plan.graph?.parts !== undefined
-        ? (pending, root) => [...query?.text(pending?.lane === undefined ? pending : undefined, root) ?? [],
+        ? (pending, root) => [...query?.text(pending?.lane === undefined ? pending : undefined, root,
+          index => part?.read(index, pending)) ?? [],
           ...part?.textResults(pending) ?? []] : undefined, plan.document,
       (id, pending) => part?.visitorText(id, pending) ?? []);
     let data = plan.abi === 1 ? admit_data_input({index: 0}) : undefined, active, localRevision = 0;

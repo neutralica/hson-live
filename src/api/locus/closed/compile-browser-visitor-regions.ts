@@ -85,7 +85,8 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
         return reference.member === undefined ? ["source", source(reference)] as const : ["query", presentation(reference)] as const;
       }
       const scalars = composition.visitorPresentation.map(({path, attribute, render}): VisitorScalar => {
-        if (render.fragments === undefined || render.optionalLeaf || attribute !== undefined && !visitorScalarAttribute(attribute)) {
+        if (render.fragments === undefined || render.optionalLeaf
+          || attribute !== undefined && (render.attributeScalar || render.optionalAttribute || !visitorScalarAttribute(attribute))) {
           throw new TypeError("Visitor-local branch requires qualified scalar presentation.");
         }
         const fragments = render.fragments.map(fragment => {

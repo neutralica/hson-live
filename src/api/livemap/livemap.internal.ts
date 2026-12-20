@@ -37,7 +37,11 @@ export type MaintainedDocumentCoordinates = Readonly<{
   regions: readonly LiveMapDocumentPath[];
   textProofs?: readonly Readonly<{
     path: readonly number[];
-    direct: import("./livemap.document.composition.js").DocumentTextRecipe["render"]["direct"];
+    attribute?: string;
+    attributeScalar?: true;
+    optionalAttribute?: true;
+    presentation?: DocumentTextRecipe["render"]["presentation"];
+    direct: DocumentTextRecipe["render"]["direct"];
     fragments?: readonly import("../../internal/browser-maintained-proof.js").MaintainedTextFragment[];
     lexicalText?: DocumentTextRecipe["render"]["lexicalText"];
     owner?: string;

@@ -35,8 +35,8 @@ export async function provision_local_app_browser_actions(options, applicationEn
       const events = interaction_descriptors_from_root(system).map(fromEventCarrier)
         .filter(event => event.kind === "browser" && event.subject.library === document.name && !isBrowserInformationEvent(event));
       const coordinates = aggregate.maintainedCoordinates(document.name)?.textProofs;
-      const partExecution = coordinates?.some(recipe => recipe.partResult !== undefined) === true;
-      const query = compileBrowserQueries(aggregate, document.name, owner.localQuerySignature, coordinates, partExecution ? {} : undefined);
+      const needsLayout = coordinates?.some(recipe => recipe.attribute !== undefined || recipe.presentation !== undefined) === true;
+      const query = compileBrowserQueries(aggregate, document.name, owner.localQuerySignature, coordinates, needsLayout ? {} : undefined);
       if (query !== undefined) captureBrowserQueryInputs(aggregate, query);
       if (query !== undefined || handlers.size && events.length) routes.push({ application, route, document, aggregate, handlers, events, query });
     }
@@ -89,7 +89,10 @@ export async function provision_local_app_browser_actions(options, applicationEn
     const partExecution = query?.parts !== undefined || (initial === undefined
       && [...signatures.values()].some(signature => signature !== undefined));
     const linkedQuery = partExecution
-      ? {...(query ?? {inputs: [], events: [], sites: [], outputs: []}), parts: [[], []]}
+      ? {...(query ?? {inputs: [], events: [], sites: []}),
+        outputs: query?.outputs.filter(({fragments}) => !fragments.some(fragment => fragment !== null
+          && typeof fragment !== "string" && "fallback" in fragment)) ?? [],
+        parts: [[], []]}
       : query;
     const plan = browserLocalPlan({
       abi: 2, receiver: installed.id, application: id, route: route.path, document: document.name,

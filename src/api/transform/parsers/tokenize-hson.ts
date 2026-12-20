@@ -1,5 +1,5 @@
 import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
-import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
+import { PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
 import { admit_hson_number } from "../../../core/hson-number.js";
 import { decode_part_string_sigils, escape_cross_slot_part_references, escape_open_part_reference } from "../../../internal/part-scalar-source.js";
 import { serialize_primitive_hson } from "../utils/primitive-utils/serialize-primitive.utils.js";
@@ -140,7 +140,8 @@ function classifyAttributeOperand(source: string, start: number,
   { tag?: string; name?: string; framing?: boolean; eventHeader?: boolean; partExecutable?: boolean } = {}): AttributeOperand {
   if (source[start] === '"') return { kind: "quoted", end: start };
   if (source.startsWith("?{", start)) {
-    const governed = tag === undefined || name !== undefined && is_part_maintained_operand(tag, name);
+    const governed = tag === undefined || name !== undefined && (is_part_maintained_operand(tag, name)
+      || !eventHeader && is_part_maintained_attribute(tag, name));
     if (partExecutable && (tag === undefined || name !== undefined && is_part_receiving_attribute(tag, name))
       && starts_executable_application(source, start)) {
       let application;
@@ -1706,6 +1707,8 @@ class HsonScanner {
     });
   }
 
+  private governedPart = false;
+
   /** Existing named element syntax, selected only after a matching `/>`. */
   private scanElementAfterOpen(openPos: Position, depth: number): void {
     this.editorContainers.push("element");
@@ -1735,6 +1738,7 @@ class HsonScanner {
 
     const attrs: RawAttr[] = [];
     const previousElement = this.editorElement;
+    const enclosingPart = this.governedPart;
     if (this.editorCheckpoint !== undefined) this.editorElement = { tag, start: openPos.index, attributes: attrs, contentTags: [...previousElement?.contentTags ?? [], tag] };
     const attrDeclarations = new Map<string, Position>();
     let quid: { value: string; start: Position; end: Position } | undefined;
@@ -1755,12 +1759,14 @@ class HsonScanner {
         if (issue !== undefined) this.fail(issue, attr.start, "HSON_PART_DECLARATION_INVALID");
       }
       observeHeader(true);
-      if (tag.toLowerCase() !== "hson-part" && !attrs.some(attr => attr.name === PART_DECLARATION)) {
+      const declaresPart = attrs.some(attr => attr.name === PART_DECLARATION);
+      this.governedPart = enclosingPart || declaresPart;
+      if (tag.toLowerCase() !== "hson-part" && !this.governedPart) {
         const reference = attrs.find(attr => attr.value?.quoted === false && attr.value.text.startsWith("?{"));
         if (reference !== undefined) this.fail("Maintained attribute operands require a governed Part position.",
           reference.start, "HSON_PART_REFERENCE_INVALID");
       }
-      if (tag.toLowerCase() === "hson-part" || attrs.some(attr => attr.name === PART_DECLARATION)) {
+      if (tag.toLowerCase() === "hson-part" || declaresPart) {
         for (const attr of attrs) {
           const argument = tag.toLowerCase() === "hson-part" ? part_argument_name(attr.name) : undefined;
           if (is_part_scalar_argument(argument) && attr.value === undefined) {
@@ -1810,6 +1816,7 @@ class HsonScanner {
         this.editorContainers.pop();
         this.editorClosingDelimiters.pop();
         this.editorElement = previousElement;
+        this.governedPart = enclosingPart;
         return;
       }
 

@@ -123,7 +123,7 @@ export function prepare_query_document_text(root: HsonNode, authority: HsonNode,
   let differs = false;
   const graph: ReceivingGraphStep[] = [];
   for (const recipe of text) {
-    const value = recipe.render(read, occurrence?.(recipe));
+    const value = {value: recipe.render(read, occurrence?.(recipe))};
     const operation = prepare_maintained_text_operation(recipe, current, read, value);
     differs ||= root === authority ? operation !== undefined : prepare_maintained_text_operation(recipe, authority, read, value) !== undefined;
     if (operation === undefined) continue;

@@ -6,8 +6,10 @@ import { is_projected_scalar } from "../../../core/exact-scalar.js";
 import { construct_data } from "../../../internal/data-construction.js";
 import { is_declarative_data_value } from "../../../internal/declarative-data-qualifier.js";
 import { is_executable_data } from "../../../internal/executable-signature.js";
-import { part_scalar_text } from "../../../internal/part-scalar.js";
+import { part_scalar_text, maintained_attribute_text } from "../../../internal/part-scalar.js";
 import { resolve_document_path } from "../../livemap/livemap.document.path.js";
+import { is_ordered_projected_object } from "../../../core/ordered-projected-value.js";
+import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
 import { query_index, query_path_value, query_pick } from "../../../internal/query-evaluation.js";
 
 function readQueryOperand(operand, resolve, literal, charge, dependencies, provenance) {
@@ -63,8 +65,9 @@ function boundedQueryRead(operand, resolve, literal, dependencies, provenance) {
   }, dependencies, provenance);
 }
 
-function renderQueryText(fragments, read, lexical) {
-  let text = "", slot = 0;
+function renderQueryText(output, read, lexical, result) {
+  const {fragments, scalar, attribute} = output;
+  let text = "", slot = 0, absent = false;
   for (const fragment of fragments) {
     if (typeof fragment === "string") {
       text += fragment;
@@ -77,23 +80,31 @@ function renderQueryText(fragments, read, lexical) {
       continue;
     }
     const {source, qualifier} = fragment;
-    const value = read(source);
-    if (value === undefined) return;
+    const value = source === undefined ? result(fragment) : read(source);
+    if (value === undefined) {
+      if (attribute === undefined) return;
+      absent = true;
+      continue;
+    }
     if (!is_projected_scalar(value) || qualifier !== undefined && !is_declarative_data_value(qualifier, value)) {
       throw new TypeError("Hosted Query text requires qualified scalar Data.");
     }
-    text += part_scalar_text(value);
+    if (scalar) return {value: maintained_attribute_text(attribute, value)};
+    const replacement = part_scalar_text(value);
+    if (text.length + replacement.length > 65536) throw new RangeError("Hosted scalar presentation exceeds its text budget.");
+    text += replacement;
   }
-  return text;
+  if (text.length > 65536) throw new RangeError("Hosted scalar presentation exceeds its text budget.");
+  return absent ? undefined : {value: text};
 }
 
 /** A reviewed iterator recipe has only occurrence operands and authored fallbacks. */
 export function matchesBrowserQueryFallback(output, baseline, spans) {
   const read = operand => boundedQueryRead(operand, () => undefined, parse_ordered_json_text);
-  return renderQueryText(output.fragments, read, (slot, offset) => {
+  return renderQueryText(output, read, (slot, offset) => {
     const [start, end] = spans[slot];
     return start === offset ? baseline.slice(start, end) : undefined;
-  }) === baseline;
+  })?.value === baseline;
 }
 
 /** The attachment owns samples and accepted answers. The shared scheduler owns attempts. */
@@ -260,7 +271,7 @@ export function browserQueryResults(initialPlan, handlers, owner) {
       });
       graph.refresh();
     },
-    text(pending, root) {
+    text(pending, root, readPart) {
       const results = [];
       const outputs = plan.events[0]?.subject === undefined
         ? plan.outputs.map(output => ({output,path:output.path}))
@@ -268,13 +279,27 @@ export function browserQueryResults(initialPlan, handlers, owner) {
       for (const {output, path, occurrence, spans} of outputs) {
         const baseline = spans === undefined ? undefined : resolve_document_path(root, "document", path).$_content[0];
         // Rendering can use each answer's fallback while its invocation is pending.
-        const text = renderQueryText(output.fragments,
+        const rendered = renderQueryText(output,
           source => reading(source, pending?.answers ?? answers, pending?.packets ?? packets, true, occurrence).value,
           slot => {
             const [start, end] = spans[slot];
             return baseline.slice(start, end);
+          }, ({part, selection, optional, fallback}) => {
+            const accepted = part === undefined ? undefined : readPart(part);
+            if (accepted === undefined) return fallback === null ? undefined : literal(fallback);
+            let value = accepted.value;
+            for (const key of selection) {
+              if (value === undefined) break;
+              if (typeof key === "number" ? !Array.isArray(value) : !is_ordered_projected_object(value)) {
+                throw new TypeError("Invalid Part executable presentation path.");
+              }
+              value = ordered_projected_value_at(value, [key]);
+            }
+            if (value === undefined && !optional) throw new TypeError("Missing Part executable presentation value.");
+            return value;
           });
-        results.push({path, value: text});
+        results.push({path, value: rendered?.value, attribute: output.attribute,
+          remove: output.attribute !== undefined && (rendered !== undefined || output.optional === true)});
       }
       return results;
     },

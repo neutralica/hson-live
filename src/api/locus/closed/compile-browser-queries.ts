@@ -159,37 +159,10 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     return choice(resolve(reference), reference.alternatives, alternate => "value" in alternate
       ? emit_ordered_json(alternate.value) : resolve(alternate));
   }
-  const outputs = (coordinates ?? []).flatMap(recipe => {
-    const localEvent = (source: AuthoredReference): BrowserQueryOperand | undefined => {
-      const occurrence = source.member === undefined ? recipe.eventSources?.get(source.library) : undefined;
-      if (occurrence === undefined) return source.member === undefined && recipe.missingEventSources?.has(source.library)
-        ? {at: "null", path: [0]} : undefined;
-      if (!discloseEvents) return {at: "null", path: [0]};
-      return at(eventOperand(occurrence), source.path);
-    };
-    const {path, direct, optionalLeaf} = recipe;
-    const fragments = recipe.fragments ?? (direct === undefined ? undefined : [direct]);
-    if (fragments === undefined) {
-      recipe.inspectReferences?.(reference => {
-        if (usesLocal(reference, localEvent)) throw new TypeError("Hosted Query text requires individually qualified scalar references.");
-      });
-      return [];
-    }
-    if (!fragments.some(fragment => typeof fragment !== "string" && (usesLocal(fragment.reference, localEvent)
-      || fragment.requires?.some(({reference}) => usesLocal(reference, localEvent))))) return [];
-    if (optionalLeaf) throw new TypeError("Hosted Query text requires an existing fixed text slot.");
-    const lowered = fragments.map(fragment => {
-      if (typeof fragment === "string") return fragment;
-      const {reference, qualifier} = fragment;
-      const value = resolveChoice(reference, localEvent);
-      const requires = fragment.requires?.map(({reference, qualifier}) => ({operand: resolveChoice(reference, localEvent), qualifier}));
-      return {source: requires?.length ? {value, requires} : value, ...(qualifier === undefined ? {} : {qualifier})};
-    });
-    return [{path, fragments: lowered, proof: maintainedTextFragmentsProof(fragments)}];
-  });
   let parts: BrowserQueryPlan["parts"];
+  const declarationSlots = new Map<PartExecutionDeclaration, number>();
   if (partsOptions !== undefined) {
-    const declarations = new Map<PartExecutionDeclaration, {owner: string; site: PartExecutionSite; text: PartExecutionSite["text"][number][]}>();
+    const declarations = new Map<PartExecutionDeclaration, {owner: string; site: PartExecutionSite}>();
     const eventEvidence = new Map(coordinates?.flatMap(recipe => [...recipe.executionEvents ?? []]));
     // The authorized informational registrations exist independently of a grant to execute.
     if (discloseEvents) for (const evidence of eventEvidence.values()) eventOperand(evidence);
@@ -198,15 +171,16 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
       const owner = owners.find(row => row.declaration === declaration);
       if (owner === undefined) return false;
       for (const input of declaration.reads.values()) if (input.kind === "result" && !add(input.result.declaration, owners)) return false;
-      const text: PartExecutionSite["text"][number][] = [];
-      declarations.set(declaration, { owner: owner.owner, site: { owner: owner.path, declaration, text }, text });
+      declarationSlots.set(declaration, declarations.size);
+      declarations.set(declaration, {owner: owner.owner, site: {owner: owner.path, declaration, text: []}});
       return true;
     }
     if (execute) for (const recipe of coordinates ?? []) {
-      const result = recipe.partResult;
-      if (result === undefined || !add(result.declaration, recipe.executionOwners ?? [])) continue;
-      declarations.get(result.declaration)!.text.push({path: recipe.path as PartExecutionSite["owner"], result,
-        ...(recipe.resultLiterals === undefined ? {} : {literals: recipe.resultLiterals})});
+      for (const fragment of recipe.presentation ?? []) {
+        if (typeof fragment !== "string" && "result" in fragment && !add(fragment.result.declaration, recipe.executionOwners ?? [])) {
+          throw new TypeError("Hosted scalar presentation lacks its Part executable owner.");
+        }
+      }
     }
     const concrete = [...declarations.values()];
     const inventory = concrete.map(({site}) => site);
@@ -227,7 +201,51 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     });
     parts = [linked, openings];
   }
-  if (!outputs.length && parts === undefined) return;
+  const outputs = (coordinates ?? []).flatMap((recipe): BrowserQueryPlan["outputs"] => {
+    const {path, attribute, optionalLeaf, attributeScalar, optionalAttribute, direct} = recipe;
+    if (partsOptions === undefined && attribute !== undefined) return [];
+    const localEvent = (source: AuthoredReference): BrowserQueryOperand | undefined => {
+      const occurrence = source.member === undefined ? recipe.eventSources?.get(source.library) : undefined;
+      if (occurrence === undefined) return source.member === undefined && recipe.missingEventSources?.has(source.library)
+        ? {at: "null", path: [0]} : undefined;
+      if (!discloseEvents) return {at: "null", path: [0]};
+      return at(eventOperand(occurrence), source.path);
+    };
+    const fragments = (partsOptions === undefined ? undefined : recipe.presentation)
+      ?? recipe.fragments ?? (direct === undefined ? undefined : [direct]);
+    if (fragments === undefined) {
+      recipe.inspectReferences?.(reference => {
+        if (usesLocal(reference, localEvent)) throw new TypeError("Hosted scalar presentation requires individually qualified references.");
+      });
+      return [];
+    }
+    if (!fragments.some(fragment => typeof fragment !== "string" && ("result" in fragment
+      ? declarationSlots.has(fragment.result.declaration)
+      : usesLocal(fragment.reference, localEvent) || fragment.requires?.some(({reference}) => usesLocal(reference, localEvent))))) return [];
+    if (optionalLeaf) throw new TypeError("Hosted Query text requires an existing fixed text slot.");
+    const lowered = fragments.map((fragment): BrowserQueryPlan["outputs"][number]["fragments"][number] => {
+      if (typeof fragment === "string") return fragment;
+      if ("result" in fragment) {
+        const {result, fallback, optional} = fragment;
+        const slot = declarationSlots.get(result.declaration);
+        return {
+          ...(slot === undefined ? {} : {part: slot, selection: result.path, ...(optional ? {optional: true as const} : {}),
+            ...(result.qualifier === undefined ? {} : {qualifier: result.qualifier})}),
+          fallback: fallback === undefined ? null : emit_ordered_json(fallback),
+        };
+      }
+      const {reference, qualifier} = fragment;
+      const value = resolveChoice(reference, localEvent);
+      const requires = fragment.requires?.map(({reference, qualifier}) => ({operand: resolveChoice(reference, localEvent), qualifier}));
+      return {source: requires?.length ? {value, requires} : value, ...(qualifier === undefined ? {} : {qualifier})};
+    });
+    const proof = recipe.presentation !== undefined || attribute !== undefined
+      ? sha256_sync(JSON.stringify([attribute, attributeScalar, optionalAttribute, lowered]))
+      : maintainedTextFragmentsProof(recipe.fragments ?? [direct!]);
+    return [{path, fragments: lowered, proof, ...(attribute === undefined ? {} : {attribute}),
+      ...(attributeScalar ? {scalar: true as const} : {}), ...(optionalAttribute ? {optional: true as const} : {})}];
+  });
+  if (!outputs.length && (parts === undefined || !captureOwners && !parts[0].length && !events.length)) return;
   const plan = {sites, events, inputs, outputs, ...(parts === undefined ? {} : {parts})};
   qualifyBrowserQueryPlan(plan);
   return plan;
@@ -265,7 +283,7 @@ const reviewedIteratorText = new WeakMap<BrowserQueryPlan, IteratorReview>();
 function outputEvent(output: Output) {
   const sources = new Set<number>();
   for (const fragment of output.fragments) {
-    if (fragment !== null && typeof fragment !== "string") visitBrowserQuerySources(fragment.source, ([kind, index]) => {
+    if (fragment !== null && typeof fragment !== "string" && "source" in fragment) visitBrowserQuerySources(fragment.source, ([kind, index]) => {
       sources.add(kind === "event" ? index : -1);
     });
   }

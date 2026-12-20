@@ -837,6 +837,54 @@ and other effects can still require whole-region replacement. Equal content
 alone gives no guarantee that a draft or other local state will follow a
 collection item.
 
+### 12.1 Maintained HTML and SVG attributes
+
+Inside a Part, an ordinary attribute can read one bare maintained operand
+or compose quoted text from literal pieces and several references. A lexical
+reference retains the source of its maintained binding. For example, given an
+occurrence Event named `move` and an authoritative `display` Data Library:
+
+```hson
+<svg hson:part event:move
+  num:x=?{move «x» OR 0}
+  num:y=?{move «y» OR 0}
+  obj:display=?{display}
+  viewBox="0 0 400 240"
+  <circle cx=^{x} cy=^{y} r=?{display «radius»}
+    transform="translate(^{x} ^{y})" xml:lang=^{display.lang?}/>
+  <text "X: ^{x}, Y: ^{y}"/>
+/>
+```
+
+The same positions accept results from typed local executable bindings.
+A whole bare operand uses native attribute intent. Strings and finite
+numbers supply text, including the `-0` spelling. A Boolean true supplies
+a HSON flag, with its same-name canonical form. False and null omit the
+attribute. A quoted value always converts present scalars to text, so
+`aria-pressed="^{pressed}"` can yield the text `false`. A qualified optional
+lexical path can omit the attribute when it is absent. A missing required
+read or a present nonscalar value fails qualification. A Query `OR` fallback
+selects the first present value and retains false and null.
+
+The receiver edits existing native attributes, using the SVG namespace rules
+also used for initial materialization. These edits follow native content
+attribute semantics. For instance, an input's maintained `value` updates
+its default value, while user editing can keep the control's current value.
+Use the applicable LiveTree form-property API for an explicit property write.
+[HTML input contract](https://html.spec.whatwg.org/multipage/input.html#the-input-element)
+
+Static rendering uses the admitted authority values and authored fallbacks.
+Ordinary hosted delivery can add visitor-local information and keep each
+Part occurrence's independent lifetime. An attribute established by a Part
+is protected from independent writes while its authored receiver continues.
+Use `part:optional` for structural presence. The same Part can also keep its
+element present while an optional attribute disappears and returns.
+
+Inline handler attributes, maintained `style` values and references in raw
+stylesheet text are outside these positions. A static stylesheet can consume
+maintained presentation attributes through native selectors, or use typed
+`attr()` in browsers that support it in property values.
+
 ## 13. Implications for HsonExp
 
 **Status: proposed separate capability.**

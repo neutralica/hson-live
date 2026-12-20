@@ -1767,7 +1767,7 @@ function make_livemap_registry_engine(
           assert_region_budget!(nextRegions);
         }
         const beforeText = nextText.get(library.identity) ?? [];
-        const tracked = track_maintained_document_text(beforeText, step.operation, next.overlay,
+        const tracked = track_maintained_document_text(beforeText, step.operation, next.overlay, before.root,
           derived !== undefined && "render" in derived ? derived : undefined, derivedRegion?.owner);
         const added = step.textRecipes === undefined ? [] : attach_maintained_document_text(step.textRecipes,
           next.root, next.overlay, preview_candidate_reader!());
@@ -2615,7 +2615,7 @@ function make_livemap_registry_engine(
             readPartEventPacket, systemCandidate?.root ?? systemState?.root);
           const operation = preparePresentation(read => prepare_maintained_text_operation(recipe, current, read, undefined, occurrence), () => {
             withheldDocuments.add(identity);
-            return prepare_maintained_text_operation(recipe, current, readText, "");
+            return prepare_maintained_text_operation(recipe, current, readText, {value: recipe.attribute === undefined ? "" : undefined});
           });
           if (operation !== undefined) {
             if (newTextOwners.has(recipe.owner) && recipe.region === undefined) {
@@ -5683,7 +5683,7 @@ function make_livemap_registry_engine(
           text: Object.freeze(text?.map(recipe => recipe.path) ?? []),
           /* browser-maintained-proof:start */
           textProofs: Object.freeze([
-            ...(text?.map(({path, owner, region, render, eventSources, executionOwners}) => {
+            ...(text?.map(({path, attribute, owner, region, render, eventSources, executionOwners}) => {
               const occurrences = eventSources === undefined ? undefined : new Map(eventSources.map(({site, receiver}) => {
                 const subject = overlay.pathForQuid(receiver);
                 const registration = subject === undefined ? undefined : descriptor_array(project_live_path(interaction_state().root, ["descriptors"])!)
@@ -5697,7 +5697,8 @@ function make_livemap_registry_engine(
                   subject: subject!, receiver }] as const;
               }).filter(entry => entry !== undefined));
               return Object.freeze({
-                path, owner, region: region?.owner, direct: render.direct, fragments: render.fragments, lexicalText: render.lexicalText,
+                path, attribute, owner, region: region?.owner, direct: render.direct, fragments: render.fragments, lexicalText: render.lexicalText,
+                presentation: render.presentation, attributeScalar: render.attributeScalar, optionalAttribute: render.optionalAttribute,
                 eventSources: render.eventSites === undefined ? undefined : new Map(render.eventSites.flatMap(site => {
                   const evidence = occurrences?.get(site);
                   return evidence === undefined ? [] : [[site.attachment, evidence] as const];
@@ -5712,7 +5713,7 @@ function make_livemap_registry_engine(
                     return path === undefined ? [] : [{declaration, owner, path}];
                   }),
                 }),
-                ...(render.direct === undefined && render.fragments === undefined ? {
+                ...(render.direct === undefined && render.fragments === undefined && render.presentation === undefined ? {
                   inspectReferences(visit: (reference: AuthoredReference) => void) {
                     const read = candidate_maintained_reader!(queries);
                     render(reference => { visit(reference); return read(reference); });

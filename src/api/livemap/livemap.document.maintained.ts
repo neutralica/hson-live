@@ -10,7 +10,7 @@ import type { PortableDocumentScopedLibrary } from "./livemap.document.scoped-po
 import { encode_event_argument_plan } from "../../internal/event-argument-plan.js";
 import { encode_event_outcomes } from "../../internal/event-outcome-plan.js";
 import { ELEM_TAG, STR_TAG } from "../../core/constants.js";
-import { is_Node } from "../../core/node-guards.js";
+import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";
 import type { HsonNode } from "../../core/types.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
 import type { CompositionObservation, DocumentComposition, DocumentCompositionSource, DocumentRegionRecipe, DocumentTextRecipe, ReadMaintainedValue } from "./livemap.document.composition.js";
@@ -29,8 +29,9 @@ export type DocumentRestorationEvidence = Readonly<{
 export type MaintainedDocumentText = Readonly<{
   path: LiveMapDocumentPath;
   owner: string;
+  attribute?: string;
   render: DocumentTextRecipe["render"];
-  region?: Readonly<{ owner: string; baseline: string }>;
+  region?: Readonly<{ owner: string; baseline: string | undefined }>;
   executionOwners?: readonly Readonly<{ declaration: import("./livemap.document.composition.js").PartExecutionDeclaration; owner: string }>[];
   eventSources?: readonly Readonly<{ site: NonNullable<DocumentTextRecipe["eventSources"]>[number]["site"]; receiver: string }>[];
 }>;
@@ -203,7 +204,7 @@ export function attach_maintained_document_text(recipes: readonly DocumentTextRe
   return recipes.map(recipe => {
     const owner = overlay.quidAtPath(recipe.owner);
     if (owner === undefined) throw new Error("Maintained text requires an admitted Part occurrence.");
-    const current = document_text_value(root, recipe.path);
+    const current = document_scalar_value(root, recipe.path, recipe.attribute);
     const baseline = recipe.render(read);
     const regionOwner = recipe.region === undefined ? undefined : overlay.quidAtPath(recipe.region);
     if (recipe.region !== undefined && (regionOwner === undefined || !document_path_is_prefix(recipe.region, recipe.path))) {
@@ -223,14 +224,28 @@ export function attach_maintained_document_text(recipes: readonly DocumentTextRe
       if (owner === undefined) throw new Error("Part executable requires an admitted occurrence.");
       return {declaration, owner};
     });
-    return Object.freeze({ path: recipe.path, owner, render: recipe.render, region, eventSources, executionOwners });
+    return Object.freeze({ path: recipe.path, owner, attribute: recipe.attribute, render: recipe.render, region, eventSources, executionOwners });
   });
 }
 
 export function track_maintained_document_text(recipes: readonly MaintainedDocumentText[],
-  operation: LiveMapGraphOp, overlay: LiveMapDocumentIdentityOverlay, derived?: MaintainedDocumentText, derivedRegion?: string): readonly MaintainedDocumentText[] {
+  operation: LiveMapGraphOp, overlay: LiveMapDocumentIdentityOverlay, root: HsonNode, derived?: MaintainedDocumentText, derivedRegion?: string): readonly MaintainedDocumentText[] {
   const effect = document_path_effect_for_graph_operation(operation);
-  if (effect === undefined || recipes.length === 0) return recipes;
+  if (recipes.length === 0) return recipes;
+  if (effect === undefined) {
+    if (operation.op === "set-attr" || operation.op === "remove-attr" || operation.op === "replace-attrs") {
+      for (const recipe of recipes) {
+        if (recipe.attribute === undefined || recipe === derived || recipe.region?.owner === derivedRegion && derivedRegion !== undefined
+          || operation.target.kind !== "path" || !document_path_equal(recipe.path, operation.target.path)) continue;
+        const name = recipe.attribute;
+        if (operation.op === "replace-attrs" ? own_attribute_value(operation.attrs, name) !== document_scalar_value(root, recipe.path, name)
+          : operation.name === name) {
+          throw new Error("An independent write cannot replace a maintained Part attribute.");
+        }
+      }
+    }
+    return recipes;
+  }
   const next: MaintainedDocumentText[] = [];
   let changed = false;
   for (const recipe of recipes) {
@@ -253,16 +268,33 @@ export function track_maintained_document_text(recipes: readonly MaintainedDocum
 }
 
 export function prepare_maintained_text_operation(recipe: MaintainedDocumentText, root: HsonNode,
-  read: ReadMaintainedValue, replacement?: string, occurrence?: import("./livemap.document.composition.js").ReadPartEvent): LiveMapGraphOp | undefined {
-  const value = replacement ?? recipe.render(read, occurrence);
-  if (value === document_text_value(root, recipe.path)) return undefined;
+  read: ReadMaintainedValue, replacement?: {value: string | undefined}, occurrence?: import("./livemap.document.composition.js").ReadPartEvent): LiveMapGraphOp | undefined {
+  const value = replacement === undefined ? recipe.render(read, occurrence) : replacement.value;
+  const {attribute, path} = recipe;
+  if (value === document_scalar_value(root, path, attribute)) return undefined;
+  if (attribute !== undefined) {
+    const target = {kind: "path" as const, path};
+    return value === undefined ? {domain: "graph", op: "remove-attr", target, name: attribute}
+      : {domain: "graph", op: "set-attr", target, name: attribute, value};
+  }
+  if (value === undefined) throw new Error("Maintained text lost its required value.");
   return { domain: "graph", op: "replace-content",
     target: { kind: "path", path: validate_document_path(recipe.path.slice(0, -1)) },
     index: recipe.path.at(-1)!, replacement: { $_tag: STR_TAG, $_content: [value] } };
 }
 
-function document_text_value(root: HsonNode, path: LiveMapDocumentPath): string {
+function own_attribute_value(attrs: HsonNode["$_attrs"], name: string) {
+  return attrs !== undefined && Object.hasOwn(attrs, name) ? attrs[name] : undefined;
+}
+
+function document_scalar_value(root: HsonNode, path: LiveMapDocumentPath, attribute?: string): string | undefined {
   const node = resolve_document_path(root, "document", path);
+  if (attribute !== undefined) {
+    if (!is_ordinary_element_node(node)) throw new Error("Maintained attribute lost its admitted element.");
+    const value = own_attribute_value(node.$_attrs, attribute);
+    if (value !== undefined && typeof value !== "string") throw new Error("Maintained attribute requires canonical text.");
+    return value;
+  }
   if (!is_Node(node) || node.$_tag !== STR_TAG || typeof node.$_content[0] !== "string") {
     throw new Error("Maintained text lost its admitted Document slot.");
   }
@@ -280,7 +312,21 @@ export function region_text_baseline(root: HsonNode, path: LiveMapDocumentPath,
     const value = recipe.region.baseline;
     function replace(node: HsonNode, depth: number): HsonNode {
       if (depth === relative.length) {
-        if (node.$_tag !== STR_TAG || typeof node.$_content[0] !== "string") throw new Error("Maintained Event text lost its authored slot.");
+        const name = recipe.attribute;
+        if (name !== undefined) {
+          if (!is_ordinary_element_node(node)) throw new Error("Maintained attribute lost its admitted element.");
+          if (own_attribute_value(node.$_attrs, name) === value) return node;
+          const attrs = {...node.$_attrs};
+          if (value === undefined) delete attrs[name];
+          else Object.defineProperty(attrs, name, {value, configurable: true, enumerable: true, writable: true});
+          const next = {...node};
+          if (Object.keys(attrs).length) next.$_attrs = attrs;
+          else delete next.$_attrs;
+          return next;
+        }
+        if (node.$_tag !== STR_TAG || typeof node.$_content[0] !== "string" || value === undefined) {
+          throw new Error("Maintained Event text lost its authored slot.");
+        }
         return node.$_content[0] === value ? node : { ...node, $_content: [value] };
       }
       const index = relative[depth]!;

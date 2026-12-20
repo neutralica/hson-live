@@ -80,6 +80,8 @@ check("maintained reference navigation pairs while Query and Part source are inc
     ["query", "<hson:query invalid ?{deckData|", "[", "«", "»"],
     ["document", '<p hson:part "?{deckData |', "[", "«", "»"],
     ["document", '<p title="?{deckData |}" hson:part/>', "[", "«", "»"],
+    ["document", '<svg hson:part <circle cx=?{deckData |}/>', "[", "«", "»"],
+    ["document", '<svg <circle cx=?{deckData |}/>', "[", undefined, undefined],
     ["document", '<hson-part at=parts/x :slide:data=?{deckData|/>', "[", "«", "»"],
     ["document", '<//tag\np hson:part data:slide=//input\n?{deckData |', "[", "«", "»"],
     ["document", '<p hson:part <hson-part :value:num="?{deckData |}"/>/>', "[", "[", ""],

@@ -2,6 +2,7 @@ import { starts_executable_application } from "../api/transform/parsers/tokenize
 import { read_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { DECLARATIVE_DATA_QUALIFIERS } from "./declarative-data-qualifier.js";
 import { read_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";
+import { is_public_attr_name } from "../core/public-attrs.js";
 import type { HsonNode } from "../core/types.js";
 import { hson_identifier_end, is_hson_identifier } from "../core/hson-name.js";
 import { is_event_attachment_attribute } from "../core/authored-event-names.js";
@@ -327,6 +328,12 @@ export function part_reference_checkpoint(value: string, cursor: number): Readon
 
 export function is_part_maintained_operand(tag: string, name: string): boolean {
   return tag.toLowerCase() === "hson-part" && (part_argument_name(name) !== undefined || inferred_part_argument_name(name) !== undefined) || is_part_receiving_attribute(tag, name);
+}
+
+export function is_part_maintained_attribute(tag: string, name: string): boolean {
+  return tag.toLowerCase() !== "hson-part" && !is_part_receiving_attribute(tag, name)
+    && !is_part_iterator_attribute(name) && !is_event_attachment_attribute(name)
+    && is_public_attr_name(name) && part_placeholder_placement_issue([], {name, value: ""}, tag) === undefined;
 }
 
 /** contentTags are the owners of enclosing content, excluding an attribute's own element. */
