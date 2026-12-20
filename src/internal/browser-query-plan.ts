@@ -36,7 +36,7 @@ export type BrowserQueryPlan = Readonly<{
   parts?: readonly [sites: readonly BrowserPartExecution<BrowserQueryOperand>[], openings: readonly BrowserPartOpening[]];
   outputs: readonly Readonly<{
     path: readonly number[]; fragments: readonly BrowserQueryTextFragment[]; proof: string;
-    attribute?: string; scalar?: true; optional?: true;
+    attribute?: string; scalar?: true; optional?: true; authoredStyle?: true;
   }>[];
 }>;
 
@@ -232,10 +232,12 @@ export function qualifyBrowserQueryPlan(plan: BrowserQueryPlan): void {
     Object.freeze(recipes); Object.freeze(openings); Object.freeze(plan.parts);
   }
   for (const output of plan.outputs) {
-    const {attribute, scalar, optional} = output;
+    const {attribute, scalar, optional, authoredStyle} = output;
     const key = JSON.stringify([output.path, attribute]);
     check(exact(output, ["path", "fragments", "proof", ...(attribute === undefined ? [] : ["attribute"]),
-      ...(scalar === undefined ? [] : ["scalar"]), ...(optional === undefined ? [] : ["optional"])])
+      ...(scalar === undefined ? [] : ["scalar"]), ...(optional === undefined ? [] : ["optional"]),
+      ...(authoredStyle === undefined ? [] : ["authoredStyle"])])
+      && (authoredStyle === undefined || authoredStyle === true && is_css_custom_property(attribute))
       && (attribute === undefined ? scalar === undefined && optional === undefined
         : plan.parts !== undefined && (is_css_custom_property(attribute) || is_public_attr_name(attribute) && !/^(?:on|style$)/i.test(attribute))
           && (scalar === undefined || scalar === true && output.fragments.length === 1)

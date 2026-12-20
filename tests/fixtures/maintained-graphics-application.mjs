@@ -74,8 +74,14 @@ const pointerMeter = Hson.part`<section hson:part .pointer-meter .interactive
   --track-color=^{settings.lang?}
   style="height: 100px; background: white"
   <div .pointer-marker/>
+  <span .property-probe style=<> --probe=^{settings.probe?}/>
+  <span .property-probe style="color:red" --probe=^{settings.probe?}/>
+  <span .property-probe --probe=^{settings.probe?}/>
+  <span .event-property-probe style=<> --sample=?{track «x» OR null}/>
 />`;
 const pointerCss = `#meters { --track-color: gray; }
+.property-probe, .event-property-probe { display: none; }
+.property-probe { opacity: var(--probe, .5); }
 .pointer-marker {
   width: 40px; height: 40px; pointer-events: none;
   color: var(--track-color);

@@ -127,7 +127,7 @@ export function browserVisitorRegions(regions, document, metrics, partText) {
           const entry = styles.get(node) ?? {position, style: node.$_attrs?.style, changed: false};
           const prior = previous === undefined ? custom_property_at(node, attribute) : previous.scalars[index];
           entry.changed ||= prior !== replacement;
-          entry.style = with_inline_custom_property(entry.style, attribute, replacement);
+          entry.style = with_inline_custom_property(entry.style, attribute, replacement, use.authoredStyle);
           styles.set(node, entry);
           continue;
         }

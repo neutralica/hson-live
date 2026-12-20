@@ -17,7 +17,7 @@ export type VisitorEventTemplate = Readonly<{
 }>;
 type VisitorScalarSelection = readonly ["item", DataPath] | readonly ["source", BrowserGraphOperand]
   | readonly ["query", ResidualReference] | readonly ["literal", string];
-export type VisitorScalar = Readonly<{target: GraphPath; attribute?: string; scalar?: true; optional?: true; fragments: readonly (
+export type VisitorScalar = Readonly<{target: GraphPath; attribute?: string; scalar?: true; optional?: true; authoredStyle?: true; fragments: readonly (
   string | Readonly<{choose: readonly VisitorScalarSelection[]; qualifier?: "str" | "num" | "bool"}>
 )[]}>;
 export type VisitorBranch = Readonly<{
@@ -100,7 +100,9 @@ export function qualifyVisitorRegions(regions: readonly BrowserVisitorRegion[],
           const slot = JSON.stringify([use.target, use.attribute]);
           const property = typeof use.attribute === "string" && is_css_custom_property(use.attribute);
           check(exact(use, ["target", "fragments", ...(use.attribute === undefined ? [] : ["attribute"]),
-            ...(use.scalar === undefined ? [] : ["scalar"]), ...(use.optional === undefined ? [] : ["optional"])])
+            ...(use.scalar === undefined ? [] : ["scalar"]), ...(use.optional === undefined ? [] : ["optional"]),
+            ...(use.authoredStyle === undefined ? [] : ["authoredStyle"])])
+            && (use.authoredStyle === undefined || property && use.authoredStyle === true)
             && path(use.target) && (use.attribute === undefined || typeof use.attribute === "string" && visitorScalarAttribute(use.attribute))
             && list(use.fragments, 256) && use.fragments.length > 0 && !destinations.has(slot)
             && (use.scalar === undefined || property && use.scalar === true && use.fragments.length === 1)

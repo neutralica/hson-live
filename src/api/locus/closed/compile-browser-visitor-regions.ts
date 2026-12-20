@@ -100,7 +100,8 @@ export function compileBrowserVisitorRegions(regions: readonly AuthoredVisitorRe
             ...(fragment.qualifier === undefined ? {} : {qualifier: fragment.qualifier})};
         });
         return {target: path, fragments, ...(attribute === undefined ? {} : {attribute}),
-          ...(render.attributeScalar ? {scalar: true} : {}), ...(render.optionalAttribute ? {optional: true} : {})};
+          ...(render.attributeScalar ? {scalar: true} : {}), ...(render.optionalAttribute ? {optional: true} : {}),
+          ...(render.authoredStyle ? {authoredStyle: true} : {})};
       });
       const styles = composition.styles.map(({css, subjects}) => {
         if (css.entries.some(entry => entry.kind !== "rule" || typeof entry.selector === "string")) {

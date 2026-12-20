@@ -202,7 +202,7 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
     parts = [linked, openings];
   }
   const outputs = (coordinates ?? []).flatMap((recipe): BrowserQueryPlan["outputs"] => {
-    const {path, attribute, optionalLeaf, attributeScalar, optionalAttribute, direct} = recipe;
+    const {path, attribute, optionalLeaf, attributeScalar, optionalAttribute, authoredStyle, direct} = recipe;
     if (partsOptions === undefined && attribute !== undefined) return [];
     const localEvent = (source: AuthoredReference): BrowserQueryOperand | undefined => {
       const occurrence = source.member === undefined ? recipe.eventSources?.get(source.library) : undefined;
@@ -240,10 +240,10 @@ export function compileBrowserQueries(aggregate: InternalLiveMapAggregateAuthori
       return {source: requires?.length ? {value, requires} : value, ...(qualifier === undefined ? {} : {qualifier})};
     });
     const proof = recipe.presentation !== undefined || attribute !== undefined
-      ? sha256_sync(JSON.stringify([attribute, attributeScalar, optionalAttribute, lowered]))
+      ? sha256_sync(JSON.stringify([attribute, attributeScalar, optionalAttribute, lowered, ...(authoredStyle ? [true] : [])]))
       : maintainedTextFragmentsProof(recipe.fragments ?? [direct!]);
     return [{path, fragments: lowered, proof, ...(attribute === undefined ? {} : {attribute}),
-      ...(attributeScalar ? {scalar: true as const} : {}), ...(optionalAttribute ? {optional: true as const} : {})}];
+      ...(attributeScalar ? {scalar: true as const} : {}), ...(optionalAttribute ? {optional: true as const} : {}), ...(authoredStyle ? {authoredStyle} : {})}];
   });
   if (!outputs.length && (parts === undefined || !captureOwners && !parts[0].length && !events.length)) return;
   const plan = {sites, events, inputs, outputs, ...(parts === undefined ? {} : {parts})};

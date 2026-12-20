@@ -925,7 +925,10 @@ the cascade, inheritance, registration or a consumer's `var()` fallback.
 
 Property associations contribute declarations to the element's inline style.
 They can share that attribute with distinct inline declarations. Structured
-style remains editable and continues to omit empty values in native CSS. Hson rejects
+style remains editable and continues to omit empty values authored inside the
+style bag. An empty or whitespace-only association supplies a present, empty
+CSS value. An explicitly authored style bag stays present when a maintained
+association withdraws its last declaration. Hson rejects
 a duplicate property name, including a matching CSS escape in explicit inline
 style. Opaque inline CSS must have a closed declaration boundary when combined
 with property associations. The association value also passes the existing CSS

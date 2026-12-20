@@ -310,7 +310,7 @@ export function prepare_maintained_text_operation(recipe: MaintainedDocumentText
     if (is_css_custom_property(attribute)) {
       const node = resolve_document_path(root, "document", path);
       if (!is_ordinary_element_node(node)) throw new Error("Maintained custom property lost its admitted element.");
-      return custom_property_operation(path, node.$_attrs?.style, attribute, value);
+      return custom_property_operation(path, node.$_attrs?.style, attribute, value, recipe.render.authoredStyle);
     }
     const target = {kind: "path" as const, path};
     return value === undefined ? {domain: "graph", op: "remove-attr", target, name: attribute}
@@ -375,7 +375,7 @@ export function region_text_baseline(root: HsonNode, path: LiveMapDocumentPath,
           if ((customProperty ? custom_property_at(node, name) : own_attribute_value(node.$_attrs, name)) === value) return node;
           const attrs = {...node.$_attrs};
           if (customProperty) {
-            const style = with_inline_custom_property(attrs.style, name, value);
+            const style = with_inline_custom_property(attrs.style, name, value, recipe.render.authoredStyle);
             if (style === undefined) delete attrs.style;
             else attrs.style = style;
           } else if (value === undefined) delete attrs[name];
@@ -575,7 +575,7 @@ function presentation_sources(render: DocumentTextRecipe["render"],
   declarations: readonly PartExecutionDeclaration[]) {
   const fragments = render.presentation ?? render.fragments;
   if (fragments === undefined) return;
-  return JSON.stringify([render.attributeScalar, render.optionalAttribute, render.lexicalText, fragments.map(fragment => {
+  return JSON.stringify([render.attributeScalar, render.optionalAttribute, render.authoredStyle, render.lexicalText, fragments.map(fragment => {
     if (typeof fragment === "string") return fragment;
     if ("result" in fragment) {
       const { declaration, path, qualifier } = fragment.result;

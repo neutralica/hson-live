@@ -1,11 +1,13 @@
 import { is_css_custom_property } from "../../core/css-custom-property.js";
 import { css_property_identity } from "../../core/css-property-name.js";
-import { render_css_declaration_value } from "../../core/inline-style.js";
+import { is_typed_css_value, render_css_declaration_value } from "../../core/inline-style.js";
 import type { HsonAttrs, HsonNode } from "../../core/types.js";
 import { assert_css_declaration_syntax } from "./declaration-syntax.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
 
 type InlineStyle = HsonAttrs["style"];
+const empty_declaration_comment = "/**/";
+const css_blank = /^[ \t\r\n\f]*$/;
 
 /** Locate top-level inline declarations without interpreting their values. CSS
  * escapes are decoded for property identity. Opaque text stays byte-for-byte
@@ -89,10 +91,13 @@ export function inline_custom_property(style: InlineStyle, name: string): string
   }
   const key = structured_key(style, name);
   const value = key === undefined ? undefined : style[key];
-  return typeof value === "string" ? value : render_css_declaration_value(value) ?? undefined;
+  if (typeof value === "string") return css_blank.test(value) ? undefined : value;
+  if (is_typed_css_value(value) && value.unit === empty_declaration_comment
+    && typeof value.value === "string" && css_blank.test(value.value)) return value.value;
+  return render_css_declaration_value(value) || undefined;
 }
 
-export function with_inline_custom_property(style: InlineStyle, name: string, value: string | undefined): InlineStyle {
+export function with_inline_custom_property(style: InlineStyle, name: string, value: string | undefined, authoredStyle?: true): InlineStyle {
   if (value !== undefined) assert_css_declaration_syntax(name, value);
   if (typeof style === "string") {
     const {slot, before} = inline_property(style, name);
@@ -111,16 +116,18 @@ export function with_inline_custom_property(style: InlineStyle, name: string, va
   const next = { ...style };
   const key = structured_key(next, name);
   if (key !== undefined) delete next[key];
-  if (value !== undefined) next[name] = value;
-  return Object.keys(next).length ? next : undefined;
+  // A closed CSS comment keeps a present, empty declaration through the
+  // ordinary structured serializer, which omits rendered empty leaves.
+  if (value !== undefined) next[name] = css_blank.test(value) ? {value, unit: empty_declaration_comment} : value;
+  return authoredStyle || Object.keys(next).length ? next : undefined;
 }
 
 /** Reuse the ordinary style graph operation with a single owned declaration
  * changed in the candidate's current style. */
 export function custom_property_operation(path: LiveMapDocumentPath, style: InlineStyle,
-  name: string, value: string | undefined): LiveMapGraphOp | undefined {
+  name: string, value: string | undefined, authoredStyle?: true): LiveMapGraphOp | undefined {
   if (inline_custom_property(style, name) === value) return undefined;
-  const next = with_inline_custom_property(style, name, value);
+  const next = with_inline_custom_property(style, name, value, authoredStyle);
   const target = {kind: "path" as const, path};
   return next === undefined ? {domain: "graph", op: "remove-attr", target, name: "style"}
     : {domain: "graph", op: "set-attr", target, name: "style", value: next};

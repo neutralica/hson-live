@@ -380,8 +380,13 @@
           "name": "keyword.operator.assignment.hson"
         }
       },
-      "end": "(?=[<>]|/>)|(?<=[^ \\t\\r\\n])(?=[ \\t\\r\\n])",
+      "end": "(?<=[\"}])(?=//)|(?=[<>]|/>)|(?<=[^ \\t\\r\\n])(?=[ \\t\\r\\n])",
       "patterns": [
+        {
+          "name": "comment.line.double-slash.hson",
+          "match": "(//)[^\\r\\n]*(?:\\r?\\n|$)",
+          "captures": { "1": { "name": "punctuation.definition.comment.hson" } }
+        },
         {
           "include": "#attribute-strings"
         },

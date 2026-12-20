@@ -237,7 +237,7 @@ type ResultFragment = Readonly<{result: PartResult; fallback: Primitive | readon
 type RenderMaintainedText = ((read: ReadMaintainedValue, occurrence?: ReadPartEvent) => string | undefined)
   & Readonly<{ direct?: DirectMaintainedText; optionalLeaf?: true; partResult?: PartResult; resultLiterals?: readonly string[];
     fragments?: readonly MaintainedTextFragment[]; presentation?: readonly (MaintainedTextFragment | ResultFragment)[];
-    attributeScalar?: true; optionalAttribute?: true; eventSites?: readonly PartEventSite[]; lexicalText?: readonly LexicalTextSlot[] }>;
+    attributeScalar?: true; optionalAttribute?: true; authoredStyle?: true; eventSites?: readonly PartEventSite[]; lexicalText?: readonly LexicalTextSlot[] }>;
 export type DocumentTextRecipe = Readonly<{
   path: LiveMapDocumentPath;
   owner: LiveMapDocumentPath;
@@ -1847,6 +1847,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     }
     if (used.size && optional.has(owner)) throw new TypeError("Occurrence-local Event information requires a fixed maintained scalar receiver.");
     const property = nativeAttribute ? part_css_associations(node)?.get(attribute) : undefined;
+    const authoredStyle = property !== undefined && typeof node.$_attrs?.style === "object";
     const attributeScalar = nativeAttribute && whole && (property?.bare ?? part_bare_operand(node.$_attrs, attribute));
     const sample = (use: typeof selected[number], source?: ReadMaintainedValue, occurrence?: ReadPartEvent) =>
       source === undefined || use.read === undefined ? use.value : use.read(source, occurrence);
@@ -1945,6 +1946,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         attributes.set(attribute, Object.assign(render, {
           ...(attributeScalar ? {attributeScalar: true as const, fragments: fragments.length ? [fragments[1]!] : undefined} : {}),
           ...(optionalAttribute ? {optionalAttribute: true as const} : {}),
+          ...(authoredStyle ? {authoredStyle: true as const} : {}),
         }));
         environment.attributeRecipes.set(node, attributes);
       } else if (attribute === "at" || attribute === "lib") {

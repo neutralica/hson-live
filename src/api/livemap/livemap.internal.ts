@@ -40,6 +40,7 @@ export type MaintainedDocumentCoordinates = Readonly<{
     attribute?: string;
     attributeScalar?: true;
     optionalAttribute?: true;
+    authoredStyle?: true;
     presentation?: DocumentTextRecipe["render"]["presentation"];
     direct: DocumentTextRecipe["render"]["direct"];
     fragments?: readonly import("../../internal/browser-maintained-proof.js").MaintainedTextFragment[];

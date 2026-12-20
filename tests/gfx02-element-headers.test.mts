@@ -28,7 +28,7 @@ test("GFX02 B lowers literal ID and ordered class tokens into ordinary attribute
 
 test("GFX02 A static custom property associations preserve case and share native inline style", () => {
   assert.equal(html('<div --Shade="red" --shade="var(--theme, blue)" --empty=""/>'),
-    '<div style="--Shade: red; --shade: var(--theme, blue)"></div>');
+    '<div style="--Shade: red; --empty: /**/; --shade: var(--theme, blue)"></div>');
   assert.equal(html('<div class="explicit" style="color: red; --shade: blue" --Shade="green"/>'),
     '<div class="explicit" style="color: red;--Shade:green; --shade: blue"></div>');
   assert.equal(html(`<div style=<color "red" '--shade' "blue"> --Shade="green"/>`),
@@ -145,4 +145,33 @@ test("GFX02 R3 preserves structured style and legacy empty declarations", () => 
   assert.deepEqual(attrs.get("style"), {"--x": "red", color: "green"});
   settings.at(["x"]).delete();
   assert.deepEqual(attrs.get("style"), {color: "green"});
+});
+
+test("GFX02 R6 distinguishes authored and synthesized style through repeated withdrawal", () => {
+  const styles = [
+    [Hson.part`<div hson:part @:meter style obj:settings=?{settings} --x=^{settings.x?}/>`, {}],
+    [Hson.part`<div hson:part @:meter style=<> obj:settings=?{settings} --x=^{settings.x?}/>`, {}],
+    [Hson.part`<div hson:part @:meter style="" obj:settings=?{settings} --x=^{settings.x?}/>`, ""],
+    [Hson.part`<div hson:part @:meter obj:settings=?{settings} --x=^{settings.x?}/>`, undefined],
+  ] as const;
+  for (const [part, absent] of styles) {
+    const map = hsonLiveMap.create({settings: {json: {}}, ui: {parts: {part}},
+      page: {document: Hson.document`<hson-part at=ui/part/>`}});
+    const page = map.doc.must("page"), settings = map.data.must("settings");
+    const handle = page.q("meter")!, path = handle.path()!;
+    const attrs = page.at(path).asElement()!.attrs;
+    assert.deepEqual(attrs.get("style"), absent);
+    for (const value of ["", " \t", "red", "blue"]) {
+      settings.at([]).asObject()!.object.setKey("x", value);
+      assert.equal(typeof attrs.get("style"), typeof absent === "string" ? "string" : "object");
+      assert.match(html(page.hson()), /--x:/);
+      assert.throws(() => attrs.drop("style"), /cannot replace a maintained CSS custom property/);
+      if (value.trim() === "") {
+        assert.throws(() => attrs.set("style", {"--x": value}), /cannot replace a maintained CSS custom property/);
+      }
+      settings.at(["x"]).delete();
+      assert.deepEqual(attrs.get("style"), absent);
+      assert.deepEqual(handle.path(), path);
+    }
+  }
 });

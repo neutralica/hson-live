@@ -322,7 +322,7 @@ export function browserQueryResults(initialPlan, handlers, owner) {
             return {value};
           }, remaining);
         remaining -= rendered?.value?.length ?? 0;
-        results.push({path, value: rendered?.value, attribute: output.attribute,
+        results.push({path, value: rendered?.value, attribute: output.attribute, authoredStyle: output.authoredStyle,
           remove: output.attribute !== undefined && (rendered !== undefined || output.optional === true)});
       }
       return results;

@@ -134,7 +134,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
         else ops.push({domain: "graph", op: "set-attr", target, name, value: replacement});
       }
       const propertyStyles = new Map();
-      for (const {path, value, attribute, remove} of (fallbackOnly ? [] : partText?.(pendingPart, state.doc.root) ?? [])) {
+      for (const {path, value, attribute, remove, authoredStyle} of (fallbackOnly ? [] : partText?.(pendingPart, state.doc.root) ?? [])) {
         let node = prior.doc.root;
         for (const index of path) node = is_Node(node) ? node.$_content[index] : undefined;
         if (attribute !== undefined) {
@@ -143,7 +143,7 @@ export function browserMaintained(program, metrics, selections, graph, partText,
             const style = propertyStyles.has(node) ? propertyStyles.get(node) : node.$_attrs?.style;
             const replacement = value === undefined && !remove
               ? custom_property_at(path.reduce((node, index) => node.$_content[index], state.doc.root), attribute) : value;
-            const operation = custom_property_operation(path, style, attribute, replacement);
+            const operation = custom_property_operation(path, style, attribute, replacement, authoredStyle);
             if (operation !== undefined) {
               propertyStyles.set(node, operation.value);
               ops.push(operation);

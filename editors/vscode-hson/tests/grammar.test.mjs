@@ -130,6 +130,25 @@ await test("GFX02 R4 highlights flush-left header terms and comment-separated as
   assert.ok(has(tokens, "^", "keyword.operator.interpolation.caret.hson"));
 });
 
+await test("GFX02 R7 retains pending assignment across comment trivia", async () => {
+  for (const assignment of ["--first=// after", "--first// before\n= // after"]) {
+    const source = '<div hson:part\n' + assignment + '\n// next\n\n^{distance}// trailing\n.second\n--third="red"/>';
+    const tokens = await tokenize("source.hson", source);
+    for (const name of ["--first", "--third"]) {
+      assert.ok(has(tokens, name, "entity.other.attribute-name.custom-property.hson"), name);
+    }
+    for (const comment of [" after", " next", " trailing"]) {
+      assert.ok(has(tokens, comment, "comment.line.double-slash.hson"), comment);
+    }
+    assert.ok(has(tokens, "=", "keyword.operator.assignment.hson"));
+    assert.ok(has(tokens, "^", "keyword.operator.interpolation.caret.hson"));
+    assert.ok(has(tokens, "second", "entity.other.attribute-name.shorthand.hson"));
+  }
+  const tokens = await tokenize("source.hson", '<div --x=// note\n"red" --y="blue"/>');
+  assert.ok(has(tokens, "red", "meta.attribute.value.hson"));
+  assert.ok(has(tokens, "--y", "entity.other.attribute-name.custom-property.hson"));
+});
+
 await test("Editor grammar", async () => {
   const quads = await tokenize("source.hson", '<nav @:navigation <a @:next/> <hson-part @:content lib="parts" at="content"/>/>');
   for (const declaration of ['@:navigation', '@:next', '@:content']) {

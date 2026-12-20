@@ -352,6 +352,8 @@ test("GFX02 pointer-driven CSS inherits, rolls back and retires without replacin
     await command("Emulation.setScriptExecutionDisabled", {value: false});
     await command("Page.navigate", {url});
     await until('globalThis.__p14?.phase === "ready"', "pointer route connected");
+    const readLocalStyles = () => evaluate('[...document.querySelectorAll(".event-property-probe")].map(node => [node.hasAttribute("style"), node.style.getPropertyValue("--sample").trim()])');
+    assert.deepEqual(await readLocalStyles(), [[true, ""], [true, ""]]);
     await evaluate(`globalThis.meters = [...document.querySelectorAll(".pointer-meter")];
       globalThis.markers = meters.map(node => node.firstElementChild);
       globalThis.sheet = document.querySelector("style");
@@ -360,6 +362,7 @@ test("GFX02 pointer-driven CSS inherits, rolls back and retires without replacin
     await until('getComputedStyle(markers[0]).opacity === "0.4"', "executable intensity and direct distance settled");
     await move(1, 20, 40);
     await until('getComputedStyle(markers[1]).opacity === "0.2"', "second occurrence settled separately");
+    assert.deepEqual(await readLocalStyles(), [[true, "60"], [true, "20"]]);
     assert.deepEqual(await read(), [
       [initial[0], "0.4", "matrix(1, 0, 0, 1, 0, 25)", "red", "25", "white"],
       [initial[0], "0.2", "matrix(1, 0, 0, 1, 0, 40)", "red", "40", "white"],
@@ -416,4 +419,35 @@ test("GFX02 remediation preserves native URL siblings and structured var() fallb
     assert.equal(result[0], "0.25");
     assert.match(result[1], /^url\("data:,a\[b"\)$/);
     assert.equal(result[2], ".25");
+  }));
+
+test("GFX02 R5 static direct values have the same native effect across style forms", {timeout: 30_000}, () =>
+  withChrome(async ({evaluate}) => {
+    for (const style of ['', 'style=<color "red">', 'style="color:red"']) {
+      const sources = [undefined, "", " \t", ".25"].map(value =>
+        `<div ${style} ${value === undefined ? "" : "--probe=" + JSON.stringify(value)}/>`);
+      const markup = '<style>div{opacity:var(--probe,.5)}</style>'
+        + sources.map(source => hsonTransform.fromHson(source).toHtml().serialize()).join("");
+      assert.deepEqual(await evaluate(`(() => {
+        document.body.innerHTML = ${JSON.stringify(markup)};
+        return [...document.querySelectorAll("div")].map(node => getComputedStyle(node).opacity);
+      })()`), ["0.5", "1", "1", "0.25"], style);
+    }
+  }));
+
+test("GFX02 R5 and R6 maintained CSS retains native value and authored presence", {timeout: 60_000}, () =>
+  withGraphics(async (specimen, host, {command, evaluate, until}) => {
+    await command("Page.navigate", {url: new URL("/pointer", host.httpUrl).href});
+    await until('globalThis.__p14?.phase === "ready"', "pointer route connected");
+    await evaluate('globalThis.probes = [...document.querySelectorAll(".property-probe")]');
+    const read = () => evaluate(`probes.map(node => [node.hasAttribute("style"), getComputedStyle(node).opacity])`);
+    const absent = [[true, "0.5"], [true, "0.5"], [false, "0.5"]];
+    assert.deepEqual(await read(), [...absent, ...absent]);
+    for (const [probe, opacity] of [["", "1"], [" \t", "1"], [".25", "0.25"], [undefined, "0.5"], ["", "1"], [undefined, "0.5"]]) {
+      await specimen.update({probe});
+      await until(`__p14.realizedRev === ${specimen.locus.rev}`, "probe update realized");
+      const expected = probe === undefined ? absent : Array.from({length: 3}, () => [true, opacity]);
+      assert.deepEqual(await read(), [...expected, ...expected], JSON.stringify(probe));
+    }
+    assert.equal(await evaluate('probes.every((node, index) => node === document.querySelectorAll(".property-probe")[index])'), true);
   }));

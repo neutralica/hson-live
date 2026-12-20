@@ -5698,7 +5698,7 @@ function make_livemap_registry_engine(
               }).filter(entry => entry !== undefined));
               return Object.freeze({
                 path, attribute, owner, region: region?.owner, direct: render.direct, fragments: render.fragments, lexicalText: render.lexicalText,
-                presentation: render.presentation, attributeScalar: render.attributeScalar, optionalAttribute: render.optionalAttribute,
+                presentation: render.presentation, attributeScalar: render.attributeScalar, optionalAttribute: render.optionalAttribute, authoredStyle: render.authoredStyle,
                 eventSources: render.eventSites === undefined ? undefined : new Map(render.eventSites.flatMap(site => {
                   const evidence = occurrences?.get(site);
                   return evidence === undefined ? [] : [[site.attachment, evidence] as const];
