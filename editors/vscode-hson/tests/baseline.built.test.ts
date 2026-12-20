@@ -59,6 +59,7 @@ async function run(): Promise<void> {
     const issues = (text: string) => produce_document_diagnostics({fileName: "/workspace/gfx02.ts", languageId: "typescript", text});
     assert.deepEqual(issues(input), []);
     assert.equal(issues(input.replace(".interactive", 'class="interactive"'))[0]?.code, "HSON_ELEMENT_SHORTHAND_CONFLICT");
+    assert.equal(issues(input.replace("^{value}", String.raw`"\u000c"`))[0]?.code, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
     assert.equal(issues(input.replace("^{value}", '"1; color: red"'))[0]?.code, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
     assert.equal(issues(input.replace("--distance=^{value}", 'style="--distance: 1" --distance=^{value}'))[0]?.code,
       "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");

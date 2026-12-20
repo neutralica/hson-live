@@ -393,10 +393,31 @@
         {
           "include": "#part-references"
         },
+        { "include": "#maintained-choices" },
         {
           "name": "string.unquoted.attribute-value.hson",
           "match": "(?:/(?!>)|[$%^](?!\\{)|[^ \\t\\r\\n<>\\[\\]«»\"'$%^])+"
         }
+      ]
+    },
+    "maintained-choices": {
+      "name": "meta.maintained-choice.hson",
+      "begin": "(\\?)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.operator.interpolation.hson" },
+        "2": { "name": "punctuation.definition.template-expression.begin.hson" }
+      },
+      "end": "(\\})|(?=/>)",
+      "endCaptures": { "1": { "name": "punctuation.definition.template-expression.end.hson" } },
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#maintained-choices" },
+        { "include": "#attribute-strings" },
+        { "include": "#quoted-names" },
+        { "name": "keyword.operator.choice.hson", "match": "(?<![A-Za-z0-9_./-])OR(?=[ \\t\\r\\n]|//)" },
+        { "include": "#numbers" },
+        { "include": "#primitives" },
+        { "include": "#structural-punctuation" }
       ]
     },
     "attribute-strings": {

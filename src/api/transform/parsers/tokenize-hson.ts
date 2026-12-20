@@ -1,6 +1,5 @@
 import { is_css_custom_property } from "../../../core/css-custom-property.js";
-import { assert_unclaimed_custom_property } from "../../../internal/css/inline-custom-property.js";
-import { assert_css_declaration_syntax } from "../../../internal/css/declaration-syntax.js";
+import { assert_inline_custom_property_value, assert_unclaimed_custom_property } from "../../../internal/css/inline-custom-property.js";
 import { decode_header_value, decode_inline_style } from "../utils/hson-utils/split-attrs-meta.js";
 import { scan_maintained_reference, scan_maintained_reference_head, type AuthoredReference } from "../../../internal/maintained-reference.js";
 import { has_authored_part_opener, part_scoped_text_references, PART_DECLARATION, PART_LOCAL_REFERENCE_MIGRATION, is_part_parameter_name, is_part_data_qualifier, is_part_scalar_argument, part_argument_name, is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, type PartArgumentKind, part_declaration_issue, part_direction_issue, part_reference_checkpoint, scan_part_reference, whole_part_reference, part_structural_reference, type PartReference } from "../../../internal/part-placeholder.js";
@@ -2704,7 +2703,7 @@ class HsonScanner {
         if (has_authored_part_opener(text, literal)) {
           if (!governed || !this.authoredQuads && this.editorMode === undefined) throw new TypeError("Maintained CSS custom properties require authored Part source.");
           part_scoped_text_references(text, literal);
-        } else assert_css_declaration_syntax(attr.name, text);
+        } else assert_inline_custom_property_value(attr.name, text);
         if (governed && (this.authoredQuads || this.editorMode !== undefined)) attr.partCss = true;
       } catch (cause) {
         this.fail(cause instanceof Error ? cause.message : String(cause), attr.start, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");

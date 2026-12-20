@@ -175,3 +175,85 @@ test("GFX02 R6 distinguishes authored and synthesized style through repeated wit
     }
   }
 });
+
+test("GFX02 R8 applies the attribute scalar contract before lowering any style form", () => {
+  const escape = String.raw`\u000c`;
+  assert.throws(() => html(`<div title="${escape}"/>`), /Illegal XML control char U\+000c/);
+  for (const style of ["", "style", "style=<>", 'style="color:red"', 'style=<color "red">']) {
+    for (const value of [escape, " " + escape + " ", "red" + escape, escape + "red"]) {
+      assert.throws(() => hsonTransform.fromHson(`<div ${style} --x="${value}"/>`).toNode(),
+        error => read_transform_error_details(error)?.code === "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID"
+          && /Illegal XML control char U\+000c/.test(String(error)), [style, value].join(" "));
+    }
+  }
+  assert.equal(html(String.raw`<div style=<'--empty' "" '--blank' "\u000c" color "red">/>`),
+    '<div style="color: red"></div>');
+
+  const parts = [
+    Hson.part`<div hson:part obj:settings=?{settings} --x=^{settings.x}/>`,
+    Hson.part`<div hson:part style=<> obj:settings=?{settings} --x=^{settings.x}/>`,
+    Hson.part`<div hson:part style="color:red" obj:settings=?{settings} --x=^{settings.x}/>`,
+  ];
+  for (const part of parts) {
+    const map = hsonLiveMap.create({settings: {json: {x: "red"}}, ui: {parts: {part}},
+      page: {document: Hson.document`<hson-part at=ui/part/>`}});
+    const settings = map.data.must("settings"), page = map.doc.must("page");
+    const before = page.hson(), revision = map.rev;
+    assert.throws(() => settings.at(["x"]).set("\f"), /Illegal XML control char U\+000c/);
+    assert.equal(settings.at(["x"]).snap(), "red");
+    assert.equal(page.hson(), before);
+    assert.equal(map.rev, revision);
+    settings.at(["x"]).set(" \t\r\n");
+    assert.match(html(page.hson()), /--x:/);
+  }
+});
+
+test("GFX02 R9 retains authored presence across style rewrites and independently owned declarations", () => {
+  const origins = [
+    [Hson.part`<div hson:part @:meter style obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, true],
+    [Hson.part`<div hson:part @:meter style=<> obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, true],
+    [Hson.part`<div hson:part @:meter style="" obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, true],
+    [Hson.part`<div hson:part @:meter obj:settings=?{settings} --literal="pink" --x=^{settings.x?} --z=^{settings.z?}/>`, false],
+  ] as const;
+  for (const [part, authored] of origins) {
+    for (const opaque of [false, true]) {
+      const map = hsonLiveMap.create({settings: {json: {x: "red", z: "blue"}}, ui: {parts: {part}},
+        page: {document: Hson.document`<hson-part at=ui/part/>`}});
+      const page = map.doc.must("page"), settings = map.data.must("settings");
+      const handle = page.q("meter")!, path = handle.path()!;
+      const attrs = page.at(path).asElement()!.attrs;
+      assert.match(html(page.hson()), /--literal:\s*pink/);
+      attrs.set("style", opaque ? "color:green;--x:red;--z:blue" : {color: "green", "--x": "red", "--z": "blue"});
+      settings.at(["x"]).delete();
+      assert.deepEqual(attrs.get("style"), opaque ? "color:green;--z:blue" : {color: "green", "--z": "blue"});
+      attrs.set("style", opaque ? "--z:blue; \t;" : {"--z": "blue"});
+      settings.at(["z"]).delete();
+      assert.deepEqual(attrs.get("style"), authored ? (opaque ? " \t;" : {}) : undefined);
+
+      settings.at([]).asObject()!.object.setKey("x", "");
+      const rewritten = opaque ? {"--x": {value: "", unit: "/**/"}} : "--x:";
+      attrs.set("style", rewritten);
+      assert.deepEqual(attrs.get("style"), rewritten);
+      settings.at(["x"]).delete();
+      assert.deepEqual(attrs.get("style"), authored ? opaque ? {} : "" : undefined);
+      assert.deepEqual(handle.path(), path);
+    }
+  }
+});
+
+test("GFX02 R10 composes nested bare choices among assignment and header comments", () => {
+  const part = Hson.part`<div hson:part
+    --first // before
+    = // after
+
+    ?{settings «"x}y"» OR // next
+      ?{settings «color» OR "blue"}}// trailing
+    #meter .panel --next="green" title="caption"
+  />`;
+  const map = hsonLiveMap.create({settings: {json: {color: "red"}}, ui: {parts: {part}},
+    page: {document: Hson.document`<hson-part at=ui/part/>`}});
+  const page = map.doc.must("page");
+  assert.match(html(page.hson()), /<div class="panel" id="meter" style="--first: red; --next: green" title="caption"><\/div>/);
+  map.data.must("settings").at(["color"]).delete();
+  assert.match(html(page.hson()), /--first: blue; --next: green/);
+});

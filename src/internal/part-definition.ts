@@ -157,13 +157,18 @@ export function transform_part_parameter_strings(root: HsonNode,
         node.$_attrs = attrs;
       }
     }
+    // All recipes on this element inspect the same authored style attribute.
+    let style = node.$_attrs?.style;
     for (const [name, {value}] of part_css_associations(node) ?? []) {
       const replacement = substitute(value, node, owner, name);
       if (traversal?.renderCustomProperties && replacement !== undefined) {
-        const attrs = node.$_attrs ?? {};
-        attrs.style = with_inline_custom_property(attrs.style, name, String(replacement));
-        node.$_attrs = attrs;
+        style = with_inline_custom_property(style, name, String(replacement));
       }
+    }
+    if (style !== node.$_attrs?.style) {
+      const attrs = node.$_attrs ?? {};
+      attrs.style = style;
+      node.$_attrs = attrs;
     }
     if (node.$_tag === STR_TAG && typeof node.$_content[0] === "string") {
       const value = substitute(node.$_content[0], node, owner);

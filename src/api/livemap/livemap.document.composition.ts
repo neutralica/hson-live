@@ -1847,7 +1847,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     }
     if (used.size && optional.has(owner)) throw new TypeError("Occurrence-local Event information requires a fixed maintained scalar receiver.");
     const property = nativeAttribute ? part_css_associations(node)?.get(attribute) : undefined;
-    const authoredStyle = property !== undefined && typeof node.$_attrs?.style === "object";
+    const authoredStyle = property !== undefined && node.$_attrs?.style !== undefined;
     const attributeScalar = nativeAttribute && whole && (property?.bare ?? part_bare_operand(node.$_attrs, attribute));
     const sample = (use: typeof selected[number], source?: ReadMaintainedValue, occurrence?: ReadPartEvent) =>
       source === undefined || use.read === undefined ? use.value : use.read(source, occurrence);

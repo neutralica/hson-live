@@ -66,6 +66,7 @@ const readout = Hson.part`<section class="continuity" hson:part data:arg=%{arg}
 // declarations handle the actual opacity and translation of the moving child.
 const pointerMeter = Hson.part`<section hson:part .pointer-meter .interactive
   num:intensity=?{local:ROUND(?{track «x»}) OR 0}
+  obj:sample=?{local:DETAIL(?{track «x»}) OR <active false>}
   obj:settings=?{settings}
   event:track={<hson:event on:pointer:move :x:num=^{pointer.offsetX} :y:num=^{pointer.offsetY}>}
   --intensity=^{intensity}
@@ -74,13 +75,16 @@ const pointerMeter = Hson.part`<section hson:part .pointer-meter .interactive
   --track-color=^{settings.lang?}
   style="height: 100px; background: white"
   <div .pointer-marker/>
-  <span .property-probe style=<> --probe=^{settings.probe?}/>
-  <span .property-probe style="color:red" --probe=^{settings.probe?}/>
-  <span .property-probe --probe=^{settings.probe?}/>
+  <span @:structured .property-probe style=<> --probe=^{settings.probe?}/>
+  <span @:opaque .property-probe style="color:red" --probe=^{settings.probe?}/>
+  <span @:synthesized .property-probe --probe=^{settings.probe?}/>
   <span .event-property-probe style=<> --sample=?{track «x» OR null}/>
+  <span .local-style-probe style=<> --sample=^{sample.label?}/>
+  <span .local-style-probe style="" --sample=^{sample.label?}/>
+  <span .local-style-probe --sample=^{sample.label?}/>
 />`;
 const pointerCss = `#meters { --track-color: gray; }
-.property-probe, .event-property-probe { display: none; }
+.property-probe, .event-property-probe, .local-style-probe { display: none; }
 .property-probe { opacity: var(--probe, .5); }
 .pointer-marker {
   width: 40px; height: 40px; pointer-events: none;

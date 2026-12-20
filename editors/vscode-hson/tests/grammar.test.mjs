@@ -149,6 +149,34 @@ await test("GFX02 R7 retains pending assignment across comment trivia", async ()
   assert.ok(has(tokens, "--y", "entity.other.attribute-name.custom-property.hson"));
 });
 
+await test("GFX02 R10 highlights whole assignment operands and the remaining header", async () => {
+  const cases = [
+    ['"red"', "red", "meta.attribute.value.hson"],
+    ["^{settings.color}", "^", "keyword.operator.interpolation.caret.hson"],
+    ['?{settings «"x}y"» OR "red}"}', "red}", "meta.maintained-choice.hson"],
+    ['?{settings «x» OR// nested\n ?{other «x» OR "blue}"}}', "blue}", "meta.maintained-choice.hson"],
+  ];
+  for (const [operand, sample, scope] of cases) {
+    for (const assignment of ["--first=// after", "--first// before\n= // after"]) {
+      const source = '<div hson:part\n' + assignment + '\n// next\n\n' + operand
+        + '// trailing\n#id .panel --next="blue" title="caption"/>';
+      const tokens = await tokenize("source.hson", source);
+      assert.ok(has(tokens, "--first", "entity.other.attribute-name.custom-property.hson"), source);
+      assert.ok(has(tokens, "=", "keyword.operator.assignment.hson"), source);
+      assert.ok(has(tokens, sample, scope), source);
+      for (const comment of [" after", " next", " trailing"]) {
+        assert.ok(has(tokens, comment, "comment.line.double-slash.hson"), source);
+      }
+      assert.ok(has(tokens, "id", "entity.other.attribute-name.shorthand.hson"), source);
+      assert.ok(has(tokens, "panel", "entity.other.attribute-name.shorthand.hson"), source);
+      assert.ok(has(tokens, "--next", "entity.other.attribute-name.custom-property.hson"), source);
+      assert.ok(has(tokens, "title", "entity.other.attribute-name.hson"), source);
+      assert.ok(has(tokens, "caption", "meta.attribute.value.hson"), source);
+      assert.ok(!has(tokens, "caption", "meta.maintained-choice.hson"), source);
+    }
+  }
+});
+
 await test("Editor grammar", async () => {
   const quads = await tokenize("source.hson", '<nav @:navigation <a @:next/> <hson-part @:content lib="parts" at="content"/>/>');
   for (const declaration of ['@:navigation', '@:next', '@:content']) {

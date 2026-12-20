@@ -211,6 +211,30 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       assert.deepEqual(await browser.evaluate("picks"), [12, 43, 99]);
     });
     await withChrome(async browser => {
+      await open(browser, "writer");
+      await browser.until('document.querySelectorAll(".visitor-style-probe").length === 6', "visitor style probes composed");
+      await browser.evaluate('globalThis.visitorProbes = [...document.querySelector("#rows article").querySelectorAll(".visitor-style-probe")]');
+      const read = () => browser.evaluate(`visitorProbes.map(node =>
+        [node.hasAttribute("style"), Array.from(node.style).includes("--probe"), getComputedStyle(node).opacity])`);
+      const absent = [[true, false, "0.5"], [true, false, "0.5"], [false, false, "0.5"]];
+      assert.deepEqual(await read(), absent);
+      const [first, second] = JSON.parse(specimen.initial);
+      for (const [probe, opacity] of [[".25", "0.25"], ["", "1"], [" \t\r\n", "1"], [null, "0.5"], [".25", "0.25"], [undefined, "0.5"]]) {
+        await browser.evaluate(`(() => {
+          const input = document.getElementById("editor");
+          input.value = ${JSON.stringify(JSON.stringify([{...first, probe}, second]))};
+          input.dispatchEvent(new InputEvent("input"));
+        })()`);
+        const expected = probe === null || probe === undefined ? absent : Array.from({length: 3}, () => [true, true, opacity]);
+        await browser.until(`JSON.stringify(visitorProbes.map(node =>
+          [node.hasAttribute("style"), Array.from(node.style).includes("--probe"), getComputedStyle(node).opacity]))
+          === ${JSON.stringify(JSON.stringify(expected))}`, "visitor scalar and style presence realized");
+        assert.deepEqual(await read(), expected);
+      }
+      assert.equal(await browser.evaluate(`visitorProbes.every((node, index) =>
+        node === document.querySelector("#rows article").querySelectorAll(".visitor-style-probe")[index])`), true);
+    });
+    await withChrome(async browser => {
       await open(browser, "guest");
       await browser.evaluate('document.querySelector("#submit").dispatchEvent(new MouseEvent("click", {clientX: 33}))');
       await browser.until('__p14.settlements.some(entry => entry.state === "succeeded")', "ordinary primary remains independently authorized");

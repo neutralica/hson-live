@@ -368,6 +368,22 @@ test("GFX02 pointer-driven CSS inherits, rolls back and retires without replacin
       [initial[0], "0.2", "matrix(1, 0, 0, 1, 0, 40)", "red", "40", "white"],
     ]);
 
+    const localStyle = () => evaluate(`[...meters[0].querySelectorAll(".local-style-probe")].map(node =>
+      [node.hasAttribute("style"), node.style.getPropertyValue("--sample")])`);
+    const localAbsent = [[true, ""], [true, ""], [false, ""]];
+    const localPresent = [[true, "inside"], [true, "inside"], [true, "inside"]];
+    const localRevision = specimen.locus.rev;
+    assert.deepEqual(await localStyle(), localPresent);
+    await evaluate('globalThis.localProbes = [...meters[0].querySelectorAll(".local-style-probe")]');
+    await move(0, 25, 25);
+    await until('!localProbes[2].hasAttribute("style")', "browser-local result withdraws the last property");
+    assert.deepEqual(await localStyle(), localAbsent);
+    await move(0, 60, 25);
+    await until('localProbes[2].style.getPropertyValue("--sample") === "inside"', "browser-local result reinserts the property");
+    assert.deepEqual(await localStyle(), localPresent);
+    assert.equal(await evaluate('localProbes.every((node, index) => node === meters[0].querySelectorAll(".local-style-probe")[index])'), true);
+    assert.equal(specimen.locus.rev, localRevision);
+
     await specimen.update({lang: undefined, shift: 4});
     await until(`__p14.realizedRev === ${specimen.locus.rev}`, "authority removes a property and changes one composed value");
     assert.deepEqual(await read(), [
@@ -424,7 +440,7 @@ test("GFX02 remediation preserves native URL siblings and structured var() fallb
 test("GFX02 R5 static direct values have the same native effect across style forms", {timeout: 30_000}, () =>
   withChrome(async ({evaluate}) => {
     for (const style of ['', 'style=<color "red">', 'style="color:red"']) {
-      const sources = [undefined, "", " \t", ".25"].map(value =>
+      const sources = [undefined, "", " \t\r\n", ".25"].map(value =>
         `<div ${style} ${value === undefined ? "" : "--probe=" + JSON.stringify(value)}/>`);
       const markup = '<style>div{opacity:var(--probe,.5)}</style>'
         + sources.map(source => hsonTransform.fromHson(source).toHtml().serialize()).join("");
@@ -450,4 +466,41 @@ test("GFX02 R5 and R6 maintained CSS retains native value and authored presence"
       assert.deepEqual(await read(), [...expected, ...expected], JSON.stringify(probe));
     }
     assert.equal(await evaluate('probes.every((node, index) => node === document.querySelectorAll(".property-probe")[index])'), true);
+  }));
+
+test("GFX02 R9 hosted withdrawal follows the authored style through qualified sibling edits", {timeout: 60_000}, () =>
+  withGraphics(async (specimen, host, {command, evaluate, until}) => {
+    await command("Page.navigate", {url: new URL("/pointer", host.httpUrl).href});
+    await until('globalThis.__p14?.phase === "ready"', "pointer route connected");
+    await evaluate('globalThis.leftProbes = [...document.querySelector(".pointer-meter").querySelectorAll(".property-probe")]');
+    const read = () => evaluate(`leftProbes.map(node => [node.hasAttribute("style"), getComputedStyle(node).opacity])`);
+    const settled = () => until(`__p14.realizedRev === ${specimen.locus.rev}`, "style changes realized");
+    const paths = ["structured", "opaque", "synthesized"].map(name =>
+      specimen.locus.doc.must("pointer").q("left").q(name).path());
+    async function rewrite(styles) {
+      await specimen.locus.stage(writer => {
+        const page = writer.doc.must("pointer");
+        paths.forEach((path, index) => page.at(path).asElement().attrs.set("style", styles[index]));
+      });
+      await settled();
+    }
+    await specimen.update({probe: ".25"});
+    await settled();
+    await rewrite(["color:green;--probe:.25", {color: "blue", "--probe": ".25"}, "color:purple;--probe:.25"]);
+    assert.deepEqual(await read(), [[true, "0.25"], [true, "0.25"], [true, "0.25"]]);
+    assert.deepEqual(await evaluate('leftProbes.map(node => node.style.color)'), ["green", "blue", "purple"]);
+    await rewrite(["--probe:.25", {"--probe": ".25"}, "--probe:.25; \t;"]);
+    await specimen.update({probe: undefined});
+    await settled();
+    assert.deepEqual(await read(), [[true, "0.5"], [true, "0.5"], [false, "0.5"]]);
+    assert.deepEqual(await evaluate('leftProbes.map(node => node.getAttribute("style"))'), ["", "", null]);
+    await rewrite([{color: "green"}, "color:blue", "color:purple"]);
+    await specimen.update({probe: " \t"});
+    await settled();
+    assert.deepEqual(await read(), [[true, "1"], [true, "1"], [true, "1"]]);
+    await specimen.update({probe: undefined});
+    await settled();
+    assert.deepEqual(await read(), [[true, "0.5"], [true, "0.5"], [true, "0.5"]]);
+    assert.deepEqual(await evaluate('leftProbes.map(node => node.style.color)'), ["green", "blue", "purple"]);
+    assert.equal(await evaluate('leftProbes.every((node, index) => node === document.querySelectorAll(".property-probe")[index])'), true);
   }));

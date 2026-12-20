@@ -1,5 +1,6 @@
 // serialize-html.ts
 
+import { xml_attribute_value_issue } from "../../../core/xml-attribute-value.js";
 import { Primitive } from '../../../core/types.js'
 import { is_Primitive } from '../../../core/value-guards.js';
 import { ELEM_TAG, EVERY_VSN, HSON_SYS_PREFIX, HTML_KEY_PREFIX, OBJ_TAG, ROOT_TAG, STR_TAG, VAL_TAG } from '../../../core/constants.js';
@@ -53,22 +54,8 @@ function raw_text_values(nodes: readonly (HsonNode | Primitive)[]): string[] {
 
 //  strict XML attribute escaper (XML 1.0) + control-char guard
 export function escape_attr(v: string): string {
-  // reject illegal XML 1.0 control chars (except \t \n \r)
-  for (let i = 0; i < v.length; i++) {
-    const code = v.charCodeAt(i);
-    const illegal =
-      (code >= 0x00 && code <= 0x08) ||
-      code === 0x0B ||
-      code === 0x0C ||
-      (code >= 0x0E && code <= 0x1F);
-    if (illegal) {
-      _throw_transform_err(
-        `Illegal XML control char U+${code.toString(16).padStart(4, "0")} in attribute value`,
-        "escape_attr",
-        v
-      );
-    }
-  }
+  const issue = xml_attribute_value_issue(v);
+  if (issue !== undefined) _throw_transform_err(issue, "escape_attr", v);
 
   return v
     .replaceAll("&", "&amp;")

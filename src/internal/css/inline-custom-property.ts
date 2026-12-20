@@ -2,6 +2,7 @@ import { is_css_custom_property } from "../../core/css-custom-property.js";
 import { css_property_identity } from "../../core/css-property-name.js";
 import { is_typed_css_value, render_css_declaration_value } from "../../core/inline-style.js";
 import type { HsonAttrs, HsonNode } from "../../core/types.js";
+import { xml_attribute_value_issue } from "../../core/xml-attribute-value.js";
 import { assert_css_declaration_syntax } from "./declaration-syntax.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
 
@@ -97,8 +98,14 @@ export function inline_custom_property(style: InlineStyle, name: string): string
   return render_css_declaration_value(value) || undefined;
 }
 
+export function assert_inline_custom_property_value(name: string, value: string): void {
+  assert_css_declaration_syntax(name, value);
+  const issue = xml_attribute_value_issue(value);
+  if (issue !== undefined) throw new TypeError(issue);
+}
+
 export function with_inline_custom_property(style: InlineStyle, name: string, value: string | undefined, authoredStyle?: true): InlineStyle {
-  if (value !== undefined) assert_css_declaration_syntax(name, value);
+  if (value !== undefined) assert_inline_custom_property_value(name, value);
   if (typeof style === "string") {
     const {slot, before} = inline_property(style, name);
     if (slot === undefined) {
@@ -109,8 +116,10 @@ export function with_inline_custom_property(style: InlineStyle, name: string, va
         : style.slice(0, before) + declaration + ";" + style.slice(before);
     }
     if (value !== undefined) return style.slice(0, slot.colon + 1) + value + style.slice(slot.end);
-    if (slot.end < style.length) return style.slice(0, slot.start) + style.slice(slot.end + 1);
-    return style.slice(0, Math.max(0, slot.start - 1));
+    const remaining = slot.end < style.length ? style.slice(0, slot.start) + style.slice(slot.end + 1)
+      : style.slice(0, Math.max(0, slot.start - 1));
+    // Separators and whitespace alone do not leave an independent sibling.
+    return authoredStyle || !/^[; \t\r\n\f]*$/.test(remaining) ? remaining : undefined;
   }
   if (value === undefined && style === undefined) return undefined;
   const next = { ...style };
