@@ -889,3 +889,12 @@ test("a late Part flag does not turn a malformed choice into a header flag", () 
     assert.ok(produce_document_diagnostics(doc).length > 0);
   }
 });
+
+test("late Part custody survives a provisional island that could hide its flag", () => {
+  const body = '<div title="?{r BAD" abc hson:part "}" />';
+  for (const tagged of [false, true]) {
+    const doc = input(body, tagged);
+    assert.ok(structures(source_revision(doc)).every(layout => layout.headers.every(header => header.name !== "abc")));
+    assert.ok(produce_document_diagnostics(doc).length > 0);
+  }
+});

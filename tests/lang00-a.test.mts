@@ -343,6 +343,10 @@ test("reader observations retain only grammatical terminators and bounded quotes
 });
 
 test("a malformed governed operand cannot create flags or text", () => {
+  for (const late of ['<div title="?{red BAD" hson:part/>', '<div title="?{red BAD" abc hson:part "}" />']) {
+    assert.throws(() => literal(Hson.document, late));
+  }
+  assert.ok(literal(Hson.document, '<div title="?{red BAD" abc "}" />'));
   for (const invalid of ['?{red BAD "abc"}', '?{red OR false x "abc"}', '?{«"bad"» OR "abc"}']) {
     const source = '<div hson:part title="' + invalid + '" <x/>/>';
     assert.throws(() => literal(Hson.document, source));

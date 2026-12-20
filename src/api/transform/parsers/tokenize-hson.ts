@@ -2411,7 +2411,24 @@ class HsonScanner {
 
         if (customProperty) this.fail("A CSS custom property association requires a value.", namePos, "HSON_ELEMENT_CUSTOM_PROPERTY_INVALID");
         const attr = { name, start: namePos, end: nameEnd };
-        if (name === PART_DECLARATION && this.partMarkerIssue(tag, depth, name, false) === undefined) declaresPart = true;
+        if (name === PART_DECLARATION && this.partMarkerIssue(tag, depth, name, false) === undefined) {
+          if (!declaresPart && !enclosingPart && !this.headerProbe) {
+            for (const previous of attrs) {
+              if (previous.value?.quoted !== true || is_css_custom_property(previous.name)
+                || !part_attribute_presentation(tag, previous.name, true)) continue;
+              try { this.validatePresentation(previous.value, previous.start); }
+              catch (error) {
+                // Late custody can invalidate an earlier operand. Keep the
+                // reached attribute and discard intervening header guesses.
+                const items = this.elementSource?.items;
+                const at = items?.findIndex(item => item.range.start === previous.start.index) ?? -1;
+                if (at >= 0) items!.length = at + 1;
+                throw error;
+              }
+            }
+          }
+          declaresPart = true;
+        }
         if (this.elementSource !== undefined) {
           this.elementSource.items.push({name, range: {start: namePos.index, end: nameEndOffset}, kind: "flag"});
           if (name === PART_DECLARATION && this.partMarkerIssue(tag, depth, name, false) === undefined) {
