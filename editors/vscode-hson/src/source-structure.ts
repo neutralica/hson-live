@@ -718,9 +718,11 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
               const operand = offset + eventStart;
               const afterEventClose = text[operand] === ">" ? hson_next_non_trivia(text, operand + 1, limit) : operand;
               const brace = afterEventClose < limit && text[afterEventClose] === "}" ? afterEventClose : undefined;
+              const orphanEventClose = text[operand] === ">" && (afterEventClose === end
+                || afterEventClose + 2 <= limit && text.startsWith("/>", afterEventClose));
               const empty = governed && observation.spans.length === 0 && operand <= limit
                 && !region.protectedRanges.some(hole => hole.start === operand)
-                && (operand === end || text.startsWith("/>", operand) || brace !== undefined);
+                && (operand === end || text.startsWith("/>", operand) || brace !== undefined || orphanEventClose);
               if (empty) attachmentSites.push({start: start + 1, end: operand, kind: "event"});
               registerPair(start, "attachment", empty ? brace : close === undefined ? undefined : offset + close);
               if (observation.spans.some(span => span.role === "head")) {

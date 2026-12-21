@@ -661,6 +661,7 @@ function openingPlan(evidence: StructuralDocumentEvidence, region: StructuralReg
       && !region.event && frames.length === 0 && existing !== "»";
     return neutralRoot ? openingInput(offset, "[", "]") : openingInput(offset, "«", "»");
   }
+  if (frames.at(-1)?.role === "attachment" && attachment === undefined && !atDataValue) return undefined;
   const mode = attachment?.kind === "event" || attachment?.kind === "style" || atDataValue && (frames.length > 0 || region.authoringKind === "data") ? ">" : angleMode(region, frames);
   const documentSibling = mode === "/>" && right.startsWith("<");
   if (attachment?.kind === "data" || attachment?.kind === "event-brace" || attachment?.kind === "predicate") return undefined;
