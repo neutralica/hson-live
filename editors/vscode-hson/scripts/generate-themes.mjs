@@ -137,11 +137,15 @@ function replaceValue(text, path, value) {
   const indent = text.slice(text.lastIndexOf("\n", start) + 1, start).match(/^ */)[0];
   return text.slice(0, start) + JSON.stringify(value, null, 2).replaceAll("\n", "\n" + indent) + text.slice(node.end);
 }
-export async function generateThemes({ check = false } = {}) {
-  const { HSON_APPEARANCE: appearance, hsonTokenDefinitions: definitions, hsonTokenScopes: scopes, hsonTokenModifierDefinitions: modifiers } = await appearanceSource();
-  await validateExamples(appearance, syntaxBindings, syntaxExamplePath, generalRules,
+export function validateThemeExamples(appearance, bindings = syntaxBindings, examplePath = syntaxExamplePath) {
+  return validateExamples(appearance, bindings, examplePath, generalRules,
     source => authored_event_completion_checkpoint(source)?.spans.map(span => ({...span, role: legacy_event_role(span.role)})) ?? [],
     source => observe_hson_schema_source(source).spans);
+}
+
+export async function generateThemes({ check = false } = {}) {
+  const { HSON_APPEARANCE: appearance, hsonTokenDefinitions: definitions, hsonTokenScopes: scopes, hsonTokenModifierDefinitions: modifiers } = await appearanceSource();
+  await validateThemeExamples(appearance);
   const grammars = await Promise.all(["hson", "typescript-hson-event"].map(async grammar =>
     JSON.parse(await readFile(new URL(`syntaxes/${grammar}.tmLanguage.json`, root), "utf8"))));
   validateGrammarScopes({ ...definitions, ...modifiers }, grammars);
