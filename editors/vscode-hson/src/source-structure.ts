@@ -71,7 +71,7 @@ export type EditingLayout = Readonly<{ frames: readonly Readonly<EditingFrame>[]
   tokens: readonly LexicalToken[];
   trivia: readonly Readonly<StructuralRange & {kind: "whitespace" | "comment"}>[];
   valueSites: readonly DataValueSite[];
-  attachmentSites: readonly Readonly<StructuralRange & {kind: "event" | "event-brace" | "style" | "data"}>[];
+  attachmentSites: readonly Readonly<StructuralRange & {kind: "event" | "event-brace" | "style" | "data" | "predicate"}>[];
   checkpoints: readonly Readonly<{offset: number; expected: "operand" | "argument" | "closer"; owner: number}>[];
 }>;
 
@@ -260,7 +260,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     for (const site of sites) {
       const end = origin + site.end;
       if (end <= limit && !(end === limit && region.protectedRanges.some(hole => hole.start === limit))) {
-        valueSites.push({start: origin + site.start, end, occupied: site.occupied});
+        valueSites.push({...site, start: origin + site.start, end});
       }
     }
   };
@@ -272,7 +272,12 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     for (const {open, close} of delimiters) {
       const start = origin + open;
       const closer = close === undefined ? undefined : origin + close;
-      if (start >= end || closer !== undefined && closer >= end || !"«[<".includes(text[start])) continue;
+      if (start >= end || closer !== undefined && closer >= end) continue;
+      if (text[start] === '"') {
+        if (closer !== undefined) quotes.push({start, end: closer + 1, embedded: [], closed: true});
+        continue;
+      }
+      if (!"«[<".includes(text[start])) continue;
       choiceDelimiters.push({open: {start, end: start + 1}, close: closer === undefined ? undefined : {start: closer, end: closer + 1},
         role: text[start] === "<" ? "angle" : "array", owner, depth: 0, evidence: closer === undefined ? "expected" : "reader"});
     }
@@ -285,6 +290,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   const attributes = new Map<number, DocumentHeaderName>();
   const maintainedValues = new Set<number>();
   const executableReferences = new Map<number, EditingReference>();
+  const executableChoiceDelimiters = new Map<number, {origin: number; delimiters: readonly ObservedDelimiter[]}>();
   const openSites = new Map<number, {role: NonNullable<EditingFrame["role"]>; close?: number;
     nameRange?: StructuralRange; alternativeStart?: number; observedEnd?: number}>();
   const quotes: Array<EditingLayout["quotes"][number]> = [];
@@ -355,6 +361,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     for (const {role, branch, offset} of site.choices) {
       const start = origin + branch;
       if (role === "open") {
+        executableChoiceDelimiters.set(start, {origin, delimiters: site.delimiters});
         executableReferences.set(start, {...editingReference(text, start, limit),
           pathEvidence: "provisional", closeEvidence: "provisional"});
       }
@@ -367,7 +374,8 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       }
     }
   };
-  const projectPredicates = (facts: readonly PredicateSource[], at: (offset: number) => number | undefined) => {
+  const projectPredicates = (facts: readonly PredicateSource[], at: (offset: number) => number | undefined,
+    emptyQueryPair = false) => {
     const openings = new Map<number, number>();
     for (const fact of facts) {
       const offset = at(fact.start);
@@ -380,7 +388,10 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         if (open !== undefined) registerPair(open, "predicate", offset);
       } else if ("occupancy" in fact && fact.occupancy === "empty") {
         const owner = openings.get(fact.owner.start);
-        if (owner !== undefined) checkpoints.push({offset, expected: "operand", owner});
+        if (owner !== undefined) {
+          checkpoints.push({offset, expected: "operand", owner});
+          if (emptyQueryPair && fact.role === "left" && text[offset] === "}") registerPair(owner, "predicate", offset);
+        }
       }
     }
   };
@@ -503,9 +514,13 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     const start = region.bodyRange.start;
     const stop = region.protectedRanges[0]?.start ?? end;
     const calls: ExecutableSource[] = [];
-    const facts = observe_authored_query(text.slice(start, stop), "construct", call => calls.push(call))
+    const facts = observe_authored_query(text.slice(start, stop), "construct", call => calls.push(call), site => {
+      if (start + site.end < stop || !region.protectedRanges.length) {
+        attachmentSites.push({start: start + site.start, end: start + site.end, kind: "predicate"});
+      }
+    })
       .flatMap(span => span.predicate === undefined ? [] : [span.predicate]);
-    projectPredicates(facts, offset => start + offset < stop ? start + offset : undefined);
+    projectPredicates(facts, offset => start + offset < stop ? start + offset : undefined, true);
     for (const call of calls) projectApplication(call, start, stop);
   }
   if (region.authoringKind === "schema") {
@@ -616,6 +631,11 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         const qualified = reference === undefined ? editingReferences(text, offset, limit, data) : [reference];
         projectValues(data.valueSites, offset, limit);
         projectChoiceDelimiters(data.delimiters, offset, limit, offset);
+        const choice = executableChoiceDelimiters.get(offset);
+        if (reference !== undefined && choice !== undefined) {
+          projectChoiceDelimiters(choice.delimiters.filter(pair => choice.origin + pair.open > offset),
+            choice.origin, Math.min(reference.end, limit), offset);
+        }
         if (reference === undefined) for (const branch of qualified) recordReference(branch);
         const start = offset;
         offset = Math.max(...qualified.map(branch => branch.end));
@@ -696,11 +716,13 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
             if (value.attachment !== undefined) {
               const {eventStart, close, observation, recovery} = value.attachment;
               const operand = offset + eventStart;
-              const empty = governed && observation.spans.length === 0
-                && (operand === end || text[operand] === "}") && operand <= limit
-                && !region.protectedRanges.some(hole => hole.start === operand);
+              const afterEventClose = text[operand] === ">" ? hson_next_non_trivia(text, operand + 1, limit) : operand;
+              const brace = afterEventClose < limit && text[afterEventClose] === "}" ? afterEventClose : undefined;
+              const empty = governed && observation.spans.length === 0 && operand <= limit
+                && !region.protectedRanges.some(hole => hole.start === operand)
+                && (operand === end || text.startsWith("/>", operand) || brace !== undefined);
               if (empty) attachmentSites.push({start: start + 1, end: operand, kind: "event"});
-              registerPair(start, "attachment", empty && text[operand] === "}" ? operand : close === undefined ? undefined : offset + close);
+              registerPair(start, "attachment", empty ? brace : close === undefined ? undefined : offset + close);
               if (observation.spans.some(span => span.role === "head")) {
                 projectEvent(offset + eventStart, scope(), observation, start);
                 if (recovery !== undefined) {

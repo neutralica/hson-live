@@ -214,10 +214,13 @@ export function mixedHostInput(
   if (typed === "[" && hostSource !== undefined && /^(?:[ \t;]|$)/.test(right)) {
     // This host fallback is limited to ordinary TypeScript/JavaScript tokens.
     // In strings, comments and templates the native command owns the gesture.
+    const eof = hostSource.endOfFileToken.getFullStart();
+    if (cursor >= eof && !/^[ \t\r\n]*$/.test(hostSource.text.slice(eof, cursor))) return undefined;
     const lexicalPosition = (node: ts.Node): boolean => {
       if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || ts.isRegularExpressionLiteral(node)) return false;
       for (const child of node.getChildren(hostSource)) {
-        if (child.getFullStart() <= cursor && cursor < child.end) {
+        if (child.end === cursor && ts.isStringLiteralLike(child) && child.isUnterminated) return false;
+        if (child.getFullStart() <= cursor && (cursor < child.end || cursor === child.end && cursor === hostSource.end)) {
           if (cursor < child.getStart(hostSource)) {
             return /^[ \t\r\n]*$/.test(hostSource.text.slice(child.getFullStart(), child.getStart(hostSource)));
           }

@@ -47,7 +47,7 @@ const HSON_TRIVIA = new Set([" ", "\t", "\n", "\r"]);
 type EditorStringObservation = { value: string; boundaries: number[] };
 
 /** A reader-reached value boundary. An occupied boundary carries no insertion authority. */
-export type DataValueSite = Readonly<{ start: number; end: number; occupied: boolean }>;
+export type DataValueSite = Readonly<{ start: number; end: number; occupied: boolean; arrayOnly?: true }>;
 
 export function observe_data_value_sites(source: string, slots: readonly HsonTemplateSlot[]): readonly DataValueSite[] {
   const sites: DataValueSite[] = [];
@@ -710,11 +710,19 @@ class HsonScanner {
       assertNesting: (depth: number) => this.assertNesting(depth),
       // Bound one value exactly as for an inline Data operand. Admission of that
       // slice still belongs to the canonical Data reader, including QUID checks.
-      dataSource: () => {
+      dataSource: (observe?: (site: DataValueSite) => void) => {
         const start = this.index, first = this.tokens.length;
-        this.scanObjectMemberValue(0, "operand", "}");
-        this.tokens.length = first;
-        return this.source.slice(start, this.index);
+        const previous = this.dataValueSites;
+        const sites: DataValueSite[] | undefined = observe === undefined ? undefined : [];
+        if (sites !== undefined) this.dataValueSites = sites;
+        try {
+          this.scanObjectMemberValue(0, "operand", "}");
+          return this.source.slice(start, this.index);
+        } finally {
+          if (observe !== undefined) for (const site of sites ?? []) observe(site);
+          this.dataValueSites = previous;
+          this.tokens.length = first;
+        }
       },
       arrayItems: (depth: number, readItem: () => void) => {
         const first = this.tokens.length;
@@ -2951,7 +2959,12 @@ class HsonScanner {
     if (!startsWithSlot && name === "style" && this.peek() === "<") {
       if (value !== undefined) value.form = "structured";
       const valueStart = this.position();
-      if (value !== undefined) value.delimiters = [];
+      if (value !== undefined) {
+        value.delimiters = [];
+        // Style is a Data object inside an authored Document header.
+        value.valueSites = observe_data_value_sites(this.source.slice(valueStart.index, literalLimit), [])
+          .map(site => ({...site, start: valueStart.index + site.start, end: valueStart.index + site.end}));
+      }
       const boundary = this.structuralBoundary(valueStart, undefined, value?.delimiters);
       if (boundary.kind !== CLOSE_KIND.obj) {
         this.fail("Expected a HSON object for structured style.", valueStart, "HSON_ELEMENT_ATTRIBUTE_VALUE_INVALID");
@@ -3094,6 +3107,7 @@ class HsonScanner {
 
   /** Scan ordinary physical multiline content, lowering to JSON-compatible token raw. */
   private scanContentString(presentation?: Presentation): { raw: string; directValue?: string } {
+    const observed = this.openDataDelimiter();
     const start = this.position();
     this.embeddedQuoteKey?.(start.index, start.index + 1);
     this.consumeExpected(`"`);
@@ -3121,6 +3135,7 @@ class HsonScanner {
           this.quotedValueCheckpoint(start.index + 1, true);
         }
         this.consumeExpected(`"`);
+        if (observed !== undefined) observed.close = this.index - 1;
         const interior = interpolations.length === 0 ? raw.slice(1) : escape_cross_slot_part_references(raw.slice(1), boundaries, slotEnds, true);
         const lowered = `"${normalize_hson_content_string(interior, boundaries)}"`;
         if (interpolations.length !== 0) {

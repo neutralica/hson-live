@@ -25,15 +25,17 @@ export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<Autho
 type QueryBindingOrigin = "binding" | "iterationName";
 export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "predicateScalar" | "predicateSlot" | "read" | "terminator"; start: number; end: number; binding?: QueryBindingOrigin; predicate?: PredicateSource }>;
 
+type QueryPredicateSite = Readonly<{start: number; end: number}>;
 export function observe_authored_query(source: string, detail: "authoring" | "construct" = "authoring",
-  observeApplication?: (application: ExecutableSource) => void): readonly AuthoredQuerySpan[] {
+  observeApplication?: (application: ExecutableSource) => void,
+  observeEmptyPredicate?: (site: QueryPredicateSite) => void): readonly AuthoredQuerySpan[] {
   if (source.length > 128_000) return [];
   const head = recognize_hson_declaration(source);
   if ((head.kind !== "recognized" || head.domain !== QUERY_DECLARATION)
     && (head.kind !== "incomplete" || !QUERY_DECLARATION.startsWith(head.name))) return [];
   const spans: AuthoredQuerySpan[] = [{ role: "head", ...head.nameRange }];
   if (head.kind === "recognized") {
-    try { parse_body(source, span => spans.push(span), detail === "construct", observeApplication); }
+    try { parse_body(source, span => spans.push(span), detail === "construct", observeApplication, observeEmptyPredicate); }
     catch { /* Literal prefixes remain available in an incomplete Query. */ }
   }
   if (detail === "construct") return spans.sort((left, right) => left.start - right.start);
@@ -62,7 +64,8 @@ export function query_pick_index_operand({ index, member, left, right }: Extract
 }
 
 function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void, constructEvidence = false,
-  observeApplication?: (application: ExecutableSource) => void): AuthoredQuery {
+  observeApplication?: (application: ExecutableSource) => void,
+  observeEmptyPredicate?: (site: QueryPredicateSite) => void): AuthoredQuery {
   const cursor = hson_lexical_cursor(source);
   const fail = (message: string, position = cursor.position()): never => _throw_transform_err(
     message, "Hson.query", undefined, undefined, {
@@ -85,7 +88,9 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
   const assigned = () => {
     cursor.skipTrivia();
     consume("=");
+    const gap = cursor.offset();
     cursor.skipTrivia();
+    return gap;
   };
 
   cursor.skipTrivia();
@@ -168,7 +173,13 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     const where = cursor.offset();
     if (!separated || name() !== "where") fail("Expected where after the pick array iterator.");
     observe?.({ role: "condition", start: where, end: cursor.offset() });
-    assigned();
+    const gap = assigned();
+    if (observeEmptyPredicate !== undefined && (!cursor.peek() || cursor.peek() === ">")) {
+      const end = cursor.offset();
+      let start = end;
+      while (start > gap && /[ \t\r\n]/.test(source[start - 1]!)) start--;
+      observeEmptyPredicate({start, end});
+    }
     const origin = (name: string): QueryBindingOrigin | undefined =>
       query_iterator_slot(name, iterator.value, iterator.index) !== undefined ? "iterationName"
         : declared.has(name) ? "binding" : undefined;

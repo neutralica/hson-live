@@ -1671,19 +1671,19 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
     [ { text: "main" }, doc + '`<main|/>`;'],
     ["/", doc + '`<main/|>`;'], [">", doc + '`<main/>|`;'], ["`", doc + '`<main/>`|;'],
   ]);
-  await check("Malformed sibling and host errors", "structural-keys.ts", data + '`<bad «1] items |>`;\nconst broken = ;', [
-    ["[", data + '`<bad «1] items «|»>`;\nconst broken = ;'],
-    [enter, data + '`<bad «1] items «\n    |\n  »>`;\nconst broken = ;'],
-  ]);
+  await check("Reached Data slot survives later HSON and host errors", "structural-keys.ts",
+    data + '`<items [1, |] broken "unterminated>`;\nconst broken = ;', [
+      ["[", data + '`<items [1, «|»] broken "unterminated>`;\nconst broken = ;'],
+    ]);
   await check("Unfinished template with tabs and leading-closer dedent", "structural-keys.ts",
     prefix + '  const page = Hson.data`<items «|', [
       [enter, prefix + '  const page = Hson.data`<items «\n  \t\t|'],
       [{ text: "»" }, prefix + '  const page = Hson.data`<items «\n  \t»|'],
     ], { insertSpaces: false, tabSize: 4 });
   await check("Multicursor pairing and single undo", "structural-keys.ts",
-    data + '`<one | two |> `;', [
-      ["[", data + '`<one «|» two «|»> `;'],
-      [undo, data + '`<one | two |> `;'],
+    data + '`<one |>`;\nconst other = Hson.data`<two |>`;', [
+      ["[", data + '`<one «|»>`;\nconst other = Hson.data`<two «|»>`;'],
+      [undo, data + '`<one |>`;\nconst other = Hson.data`<two |>`;'],
     ]);
   await check("Mixed native and Hson multicursor", "structural-keys.ts",
     data + '`<one |>`;\nconst native = |;', [

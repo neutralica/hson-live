@@ -642,7 +642,9 @@ function openingPlan(evidence: StructuralDocumentEvidence, region: StructuralReg
   }
   const atSite = (site: StructuralRange) => site.start <= offset && offset <= site.end;
   const attachment = source.attachmentSites.find(atSite);
-  const atDataValue = source.valueSites.some(site => !site.occupied && atSite(site));
+  const value = source.valueSites.find(site => !site.occupied && atSite(site));
+  const atDataValue = value !== undefined;
+  if (value?.arrayOnly && typed === "<") return undefined;
   const inChoiceValue = atDataValue && layout.references.some(reference =>
     reference.alternativeStart !== undefined && offset > reference.alternativeStart + 1 && offset < reference.end);
   if (!inChoiceValue && !lexicalPosition(text, region, layout, offset)) return openingInput(offset, typed);
@@ -661,7 +663,7 @@ function openingPlan(evidence: StructuralDocumentEvidence, region: StructuralReg
   }
   const mode = attachment?.kind === "event" || attachment?.kind === "style" || atDataValue && (frames.length > 0 || region.authoringKind === "data") ? ">" : angleMode(region, frames);
   const documentSibling = mode === "/>" && right.startsWith("<");
-  if (attachment?.kind === "data" || attachment?.kind === "event-brace") return undefined;
+  if (attachment?.kind === "data" || attachment?.kind === "event-brace" || attachment?.kind === "predicate") return undefined;
   if (right !== "" && !documentSibling && !/^[ \t\r\n>»\],}]/.test(right) && !right.startsWith("/>")) {
     return right === "/" ? openingInput(offset, typed) : undefined;
   }
@@ -830,8 +832,7 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
       && !region.protectedRanges.some(range => range.start <= offset && offset < range.end)) {
       return inputPlan(offset, '"', "", offset + 1);
     }
-    if (!lexicalPosition(text, region, layout, offset)) return undefined;
-    if (source.valueSites.some(site => !site.occupied && site.start <= offset && offset <= site.end)) {
+    if (source.valueSites.some(site => !site.occupied && !site.arrayOnly && site.start <= offset && offset <= site.end)) {
       return openingInput(offset, '"', '"');
     }
     return undefined;
@@ -847,7 +848,8 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   if ((typed === "]" || typed === "»") && text[offset] === "»") {
     const reference = layout.references.find(candidate => candidate.pathClose === offset);
     if (reference !== undefined) return usableCloser(reference.pathEvidence) ? inputPlan(offset, "»", "", offset + 1) : undefined;
-    if (source.pairs.some(pair => pair.role === "array" && pair.evidence === "reader" && pair.close?.start === offset)) {
+    if (source.pairs.some(pair => pair.role === "array" && pair.evidence === "reader" && pair.close?.start === offset
+      && !source.frames.some(frame => frame.start === pair.open?.start))) {
       return inputPlan(offset, "»", "", offset + 1);
     }
   }
@@ -867,8 +869,8 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   if (typed === "{") {
     const attachment = source.attachmentSites.some(site => (site.kind === "event-brace" || site.kind === "data")
       && site.start <= offset && offset <= site.end);
-    const queryPredicate = region.authoringKind === "query" && /\bwhere[ \t\r\n]*=[ \t\r\n]*$/
-      .test(text.slice(region.bodyRange.start, offset));
+    const queryPredicate = source.attachmentSites.some(site => site.kind === "predicate"
+      && site.start <= offset && offset <= site.end);
     const dataOperand = layout.eventDataSites.some(site => site.qualifier === "data" && site.occupancy === "empty"
       && site.start <= offset && offset <= site.end);
     if ((!queryPredicate && !dataOperand && !attachment) || offset < region.bodyRange.end
@@ -907,5 +909,8 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
     return actual !== typed ? inputPlan(offset, actual) : undefined;
   }
   const prefix = extension === undefined ? "" : text.slice(first, extension.range.end);
-  return inputPlan(start, policy.indentation(next.returnTo, options) + prefix + text.slice(closerStart, offset) + actual, "", offset);
+  const joinsFollowing = group?.authoredCloser && group.range.start === closerStart
+    && group.members[0]?.source.start === next.source.parent;
+  const returnTo = joinsFollowing ? group.returnTo : next.returnTo;
+  return inputPlan(start, policy.indentation(returnTo, options) + prefix + text.slice(closerStart, offset) + actual, "", offset);
 }

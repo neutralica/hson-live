@@ -65,16 +65,16 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     throw new SchemaSourceError(source, source_point_range_at(source, at)!, "SCHEMA_SOURCE_SYNTAX", message, undefined, undefined, accuracy);
   }
 
-  function arraySite(start: number, occupied: boolean) {
+  function arraySite(start: number, occupied: boolean, arrayOnly?: true) {
     const end = cursor.offset();
     let boundary = end;
     while (boundary > start && /[ \t\r\n]/.test(source[boundary - 1]!)) boundary--;
-    observe?.arraySite?.({start: boundary, end, occupied});
+    observe?.arraySite?.({start: boundary, end, occupied, arrayOnly});
   }
 
-  function dataValue() {
+  function dataValue(observeNested?: (site: DataValueSite) => void) {
     const start = cursor.offset();
-    const text = cursor.dataSource();
+    const text = cursor.dataSource(observeNested);
     try {
       const builder = new HsonSourceProvenanceBuilder();
       const root = detach_hson_root_value(parse_canonical_hson_data_source(text, builder));
@@ -274,7 +274,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
         observe?.complete?.("terminator", { start: itemStart, end: itemStart + 1 }, role === "wildcard" ? "any" : name);
       }
       if (!is_hson_bare_name_start(cursor.peek())) {
-        if (group) arraySite(gap, !"]»".includes(cursor.peek()));
+        if (group) arraySite(gap, !"]»".includes(cursor.peek()), true);
         body = readBody(role === "operation" ? name : undefined, bodyDepth);
         break;
       }
@@ -319,7 +319,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
         const start = cursor.offset();
         cursor.skipTrivia();
         arraySite(start, !!cursor.peek() && cursor.peek() !== "}");
-        operand = dataValue();
+        operand = dataValue(observe?.arraySite);
         operandRange = ranges.get(operand)!;
         cursor.skipTrivia();
         if (cursor.peek() !== "}") invalid("Expected } after one HSON Data operand.");
@@ -336,7 +336,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     }
     if (body === undefined && separated) {
       const at = cursor.offset(), range = { start: at, end: at };
-      if (group) arraySite(gap, false);
+      if (group) arraySite(gap, false, true);
       hintHeader(at, at);
       observe?.complete?.("terminator", range, role === "wildcard" || role === "operation" ? name : undefined);
     }

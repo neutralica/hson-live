@@ -1931,20 +1931,32 @@ check("typing uses reached array and attachment sites with independently occupie
     ["data", '<row "|">', '"', '<row ""|>'],
     ["part", "<main hson:part event:go={|}/>", "<", "<main hson:part event:go={<|>}/>"],
     ["part", "<main hson:part event:go={|", "<", "<main hson:part event:go={<|>"],
+    ["part", "<main hson:part event:go={|>}/>", "<", "<main hson:part event:go={<|>}/>"],
+    ["part", "<main hson:part event:go={| />", "<", "<main hson:part event:go={<|> />"],
     ["part", "<main hson:part event:go={|<hson:event on:click {local:f()}>}/>", "<", undefined],
     ["part", "<main hson:part event:go=|/>", "{", "<main hson:part event:go={|}/>"],
     ["part", "<main hson:part <hson-part :items:arr={|}/>", "[", "<main hson:part <hson-part :items:arr={«|»}/>"],
     ["document", "<main style=|/>", "<", "<main style=<|>/>"],
+    ["document", "<main style=<width |>/>", "<", "<main style=<width <|>>/>"],
+    ["document", '<main style=<width |>/>', '"', '<main style=<width "|">/>'],
     ["schema", "<hson:schema:data <root <join |>>>", "[", "<hson:schema:data <root <join «|»>>>"],
     ["schema", "<hson:schema:data <root <join |[<string>, <number>]>>>", "[", undefined],
     ["schema", "<hson:schema:data <root <number |>>>", "[", undefined],
+    ["schema", "<hson:schema:data <root <join |>>>", '"', undefined],
+    ["schema", "<hson:schema:data <root <join |>>>", "<", undefined],
     ["event", "<hson:event on:click :n:data={|} :m:num=broken", "[", "<hson:event on:click :n:data={«|»} :m:num=broken"],
     ["event", "<hson:event on:click {local:f|}>", "(", "<hson:event on:click {local:f(|)}>"],
     ["event", "<hson:event on:click {local:f(|)}>","[", "<hson:event on:click {local:f(«|»)}>"],
     ["event", "<hson:event on:click {local:f(|false)}>","[", undefined],
     ["query", "<hson:query ?{local:f(?{store |}) OR 0}>", "[", "<hson:query ?{local:f(?{store «|»}) OR 0}>"],
     ["query", "<hson:query ?{local:f(0) OR |}>", "[", "<hson:query ?{local:f(0) OR «|»}>"],
+    ["query", "<hson:query arr:rows=?{rows} <pick for:x=^{rows} where= |>>", "{", "<hson:query arr:rows=?{rows} <pick for:x=^{rows} where= {|}>>"],
+    ["query", "<hson:query arr:rows=?{rows} <pick for:x=^{rows} where= | {^{x} IS 1}>>", "{", undefined],
+    ["query", "<hson:query invalid where= |>", "{", undefined],
     ["query", "<hson:query ?{store OR |}>", "[", "<hson:query ?{store OR «|»}>"],
+    ["query", "<hson:query ?{store OR |}>", '"', '<hson:query ?{store OR "|"}>'],
+    ["query", '<hson:query ?{store OR "|"}>', '"', '<hson:query ?{store OR ""|}>'],
+    ["query", '<hson:query ?{local:f(?{store OR "|"}) OR 0}>', '"', '<hson:query ?{local:f(?{store OR ""|}) OR 0}>'],
     ["query", "<hson:query ?{store OR «1|»}>", "]", "<hson:query ?{store OR «1»|}>"],
     ["part", '<main hson:part "^{a.\"some|key\"}"/>', "[", '<main hson:part "^{a.\"some[|key\"}"/>'],
   ] as const) {
@@ -1955,6 +1967,11 @@ check("typing uses reached array and attachment sites with independently occupie
     const plan = structural_input_plan(evidence, offset, typed, options);
     const result = plan === undefined ? undefined : text.slice(0, plan.start) + plan.beforeCursor + "|" + plan.afterCursor + text.slice(plan.end);
     assert.equal(result, expected === undefined ? undefined : authored(expected, kind), marked);
+    if (plan?.generated?.closer) {
+      const changed = result!.replace("|", "");
+      const changedEvidence = structural_editing_evidence("/workspace/input.ts", "typescript", changed);
+      assert.equal(structural_generated_pair_at(changedEvidence, result!.indexOf("|"), plan.generated), true, marked);
+    }
   }
 
   for (const [mode, before, expected] of [
@@ -1973,6 +1990,8 @@ check("typing uses reached array and attachment sites with independently occupie
 check("typing the last close returns an entire compact group to its outer anchor", () => {
   const options = { insertSpaces: true, tabSize: 2 };
   for (const [body, kind, key, expected] of [
+    ["<hson:event on:click {local:f(«\n       |»)}>", "event", "]", "<hson:event on:click {local:f(«\n»|)}>"],
+    ["<hson:event on:click {local:f(«\n       |»)}>", "event", "»", "<hson:event on:click {local:f(«\n»|)}>"],
     ["<row «\r\n  »|", "data", ">", "<row «\r\n»>|"],
     ["<row «\n  »\n  |", "data", ">", "<row «\n»>|"],
     ["<row «\n  » // keep\n  |", "data", ">", "<row «\n  » // keep\n>|"],
