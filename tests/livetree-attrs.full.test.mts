@@ -1,3 +1,4 @@
+import { FakeElement } from "./helpers/fake-document.mts";
 import { retained_subject } from "./helpers/retained-livetree-subject.mts";
 import { create_test_event_emitter } from "./test-events.mjs";
 import assert from "node:assert/strict";
@@ -36,39 +37,15 @@ function check(name: string, fn: () => void): void {
   process.stdout.write(`ok ${checks} - ${name}\n`);
 }
 
-class AttributeProjection {
-  readonly values = new Map<string, string>();
-  readonly style = {
-    values: new Map<string, string>(),
-    setProperty: (name: string, value: string): void => { this.style.values.set(name, value); },
-    removeProperty: (name: string): void => { this.style.values.delete(name); },
-  };
-
-  setAttribute(name: string, value: string): void {
-    this.values.set(name, value);
-  }
-
-  removeAttribute(name: string): void {
-    this.values.delete(name);
-  }
-
-  getAttribute(name: string): string | null {
-    return this.values.get(name) ?? null;
-  }
-
-  getAttributeNames(): string[] {
-    return [...this.values.keys()];
-  }
-}
-
 function tree(source = `<main/>`): LiveTree {
   return hson.liveTree.fromHson(source);
 }
 
-function mount(treeValue: LiveTree): AttributeProjection {
-  const element = new AttributeProjection();
+function mount(treeValue: LiveTree): FakeElement {
+  const subject = retained_subject(treeValue);
+  const element = new FakeElement(subject.$_tag);
   element.setAttribute(QUID_ATTR, treeValue.quid);
-  link_node_to_el(retained_subject(treeValue), element as unknown as Element);
+  link_node_to_el(subject, element as unknown as Element);
   return element;
 }
 
@@ -78,10 +55,10 @@ function errorCode(fn: () => unknown, code: string, operation?: string): void {
     && (operation === undefined || cause.operation === operation));
 }
 
-function snapshot(treeValue: LiveTree, element: AttributeProjection): unknown {
+function snapshot(treeValue: LiveTree, element: FakeElement): unknown {
   return {
     node: structuredClone(treeValue.node),
-    dom: [...element.values.entries()].sort(([left], [right]) => left.localeCompare(right)),
+    dom: [...element.attrs.entries()].sort(([left], [right]) => left.localeCompare(right)),
   };
 }
 

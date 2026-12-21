@@ -7,7 +7,9 @@ import { is_Node } from "../src/core/node-guards.ts";
 import { create_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.ts";
 import { make_portable_aggregate_commit, type HostedAggregateCommit } from "../src/api/livemap/livemap.hosted.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
+import { install_fake_document } from "./helpers/fake-document.mts";
 
+if (globalThis.document === undefined) install_fake_document();
 
 const events = create_test_event_emitter("livemap.commit-publication-ownership", undefined, import.meta.url);
 let checks = 0, failures = 0;

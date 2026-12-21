@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { inline_style_cases } from "./fixtures/inline-style-cases.mts";
 import { repository_typescript_worker } from "./helpers/repository-typescript-worker.mts";
 import { create_test_event_emitter } from "./test-events.mjs";
+import { install_fake_document } from "./helpers/fake-document.mts";
+
+if (globalThis.document === undefined) install_fake_document();
 
 const events = create_test_event_emitter("hson.inline-style", undefined, import.meta.url);let cases = 0;
 inline_style_cases((name, run) => { events.case_begin(name, name);try { run();cases++;events.case_end(name, "pass"); } catch (error) { events.case_end(name, "fail");events.terminal("fail");throw error; } });

@@ -352,9 +352,13 @@ async function checkAcceptance() {
       assert.throws(() => map.admit({ bad: { document: map.parts.components.x.write({ data: Hson.data.fromSource('<>') }) } }), /Missing Part path/);
       assert.equal(map.doc('bad'), undefined);
     }
-    for (const ref of ['%{x??}', '%{x?bad}', '^{d?.x}', '#{x?}', '%{x.path?}']) {
-      assert.throws(() => fixture(`<p hson:part "${ref}"/>`).parts.components.x.write());
+    for (const ref of ['%{x??}', '%{x?bad}', '^{d?.x}', '%{x.path?}']) {
+      assert.throws(() => fixture(`<p hson:part "${ref}"/>`).parts.components.x.write(), ref);
     }
+    const literal = fixture('<p hson:part "#{x?}"/>');
+    literal.admit({ page: { document: literal.parts.components.x.write() } });
+    assert.equal(literal.doc.must('page').render(), complete_html('<p>#{x?}</p>'));
+    assert.throws(() => fixture('<p hson:part <hson-part #{x}/>/>'), { code: 'HSON_PART_REFERENCE_INVALID' });
   });
 
   check("conditional Data demand defers empty iterators under optional roots", () => {

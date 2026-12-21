@@ -27,6 +27,7 @@ function check(name: string, fn: () => void): void {
 
 class RealmText {
   readonly nodeType = 3;
+  readonly childNodes: readonly [] = [];
   parentNode: RealmElement | null = null;
   public constructor(public data: string, public readonly ownerDocument: RealmDocument) {}
   get nodeValue(): string { return this.data; }

@@ -7,6 +7,9 @@ import { parse_authored_document_library } from "../src/api/livemap/livemap.docu
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { create_locus_hosted_aggregate_internal } from "../src/api/locus/locus.aggregate.ts";
 import { is_Node } from "../src/core/node-guards.ts";
+import { install_fake_document } from "./helpers/fake-document.mts";
+
+if (globalThis.document === undefined) install_fake_document();
 
 test("a reentrant Data watch preserves delivery-time reads and commit-positioned Document evidence", () => {
   const map = hsonLiveMap.create({

@@ -83,7 +83,7 @@ class StyleNode {
     setProperty(name: string, value: string): void { this.values.set(name, value); },
     removeProperty(name: string): void { this.values.delete(name); },
   };
-  parentNode: StyleNode | undefined;
+  parentNode: StyleNode | null = null;
   isConnected = false;
   textContent = "";
   id = "";
@@ -140,7 +140,7 @@ class StyleNode {
   removeChild(child: StyleNode): StyleNode {
     const index = this.children.indexOf(child);
     if (index >= 0) this.children.splice(index, 1);
-    if (child.parentNode === this) child.parentNode = undefined;
+    if (child.parentNode === this) child.parentNode = null;
     child.isConnected = false;
     return child;
   }
