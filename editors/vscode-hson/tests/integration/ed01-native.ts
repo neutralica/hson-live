@@ -56,6 +56,7 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
     await eventually(async () => (await color(construct, context))?.hex === hex, "Color did not become effective: " + hex);
   };
   const view = await inspect();
+  assert.equal(view.backgroundControls, false);
   assert.deepEqual(view.titles, ["Construct", "Base", "Document", "Data"]);
   assert.deepEqual(view.rows.map(({id, label}) => [id, label]), constructIds.map(id => [id, constructs[id].label]));
   assert.equal(new Set(view.rows.map(row => row.label)).size, constructIds.length);
@@ -90,16 +91,26 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   } finally {
     await theme.update("colorTheme", originalTheme, vscode.ConfigurationTarget.Workspace);
   }
+  await theme.update("colorCustomizations", {
+    "[Hson House Light]": {"editor.background": "#F0EFEB"}, "sideBar.foreground": "#998877",
+  }, vscode.ConfigurationTarget.Global);
+  await theme.update("colorCustomizations", {
+    "[Hson House Dark]": {"editor.background": "#1B293B"}, "editorLineNumber.foreground": "#AABBCC",
+  }, vscode.ConfigurationTarget.Workspace);
+  const workbenchState = () => {
+    const workbench = vscode.workspace.getConfiguration("workbench");
+    return [workbench.inspect("colorTheme"), workbench.inspect("colorCustomizations"), vscode.window.activeColorTheme.kind];
+  };
+  const editorHasOwnerBackground = async () => (await ui<string[]>(workspace, {action:"editor-background"})).includes(rgb("#1B293B"));
+  await eventually(editorHasOwnerBackground, "Workspace background fixture did not resolve");
+  const beforeAppearanceEdits = workbenchState();
+  await input("scope", "workspace");
   await input("mode", "dark");
-  await ui(workspace, {action:"type-field", control:"hex-editor-background", value:"#1B293B"});
-  await click("apply-editor-background");
-  const workbench = vscode.workspace.getConfiguration("workbench");
-  const background = () => workbench.inspect<Record<string, Record<string, string>>>("colorCustomizations")?.globalValue?.["[Hson House Dark]"]?.["editor.background"];
-  await eventually(async () => background() === "#1B293B", "Editor background setting did not update");
-  await eventually(async () => (await ui<string[]>(workspace, {action:"editor-background"})).includes(rgb("#1B293B")),
-    "Native editor background did not update");
-  await click("reset-editor-background");
-  await eventually(async () => background() === undefined, "Editor background reset did not remove only the override");
+  await input("mode", "light");
+  assert.deepEqual(workbenchState(), beforeAppearanceEdits);
+  assert.ok(await editorHasOwnerBackground(), "Appearance mode changed an ordinary editor background");
+  await input("scope", "user");
+  await input("mode", "dark");
   await ui(workspace, {action:"type-field", control:"hex-blue", value:"#38A1D4"});
   await click("apply-blue");
   await eventually(async () => settings.inspect("blue")?.globalValue === "#38A1D4", "HSON blue did not persist");
@@ -148,6 +159,8 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   assert.equal(paletteById(active(), "house")?.constructs["value.attributeString"]?.base?.dark?.color instanceof Object, true);
   await vscode.window.showTextDocument(document, vscode.ViewColumn.Two);
   await checkColors("saved distinct construct foregrounds and effective links");
+  assert.deepEqual(workbenchState(), beforeAppearanceEdits);
+  assert.ok(await editorHasOwnerBackground(), "Saving foregrounds changed an ordinary editor background");
   const pads = await Promise.all([
     vscode.commands.executeCommand<vscode.TextEditor>("hson.openScratchpad"),
     vscode.commands.executeCommand<vscode.TextEditor>("hson.openScratchpad"),

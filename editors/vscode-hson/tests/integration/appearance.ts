@@ -18,6 +18,7 @@ type AppearanceView = {
   rows: { id: string; label: string; cells: ({hex:string;swatch:string;add:boolean;remove:boolean} | null)[] }[];
   titles: string[]; expanded?: string; example?: string;
   geometry: {width:number;height:number;scrollHeight:number;top:number;nestedScrollers:number;lastVisible:boolean};
+  backgroundControls: boolean;
   saveDisabled: boolean; status: string; inputError: string;
   scratchpadError: string; conflict: boolean; review: boolean;
 };

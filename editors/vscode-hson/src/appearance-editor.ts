@@ -21,12 +21,6 @@ type History = { state: PaletteState; palette: string; newCollection: boolean; r
 type EditSelection = { palette: string; construct: Construct; context: Context; mode: Mode };
 const setting = 'hson.appearance.state';
 const scopeLabel = { user: 'User', workspace: 'Workspace' } as const;
-const editorBackground = 'editor.background';
-const workbenchColors = 'workbench.colorCustomizations';
-
-function themeKey(value: unknown): string | undefined {
-  if (typeof value === 'string' && value.length > 0 && value.length <= 200 && !/[\[\]*\r\n]/.test(value)) return '[' + value + ']';
-}
 
 function atScope(configuration: vscode.WorkspaceConfiguration, key: string, scope: Scope): unknown {
   const levels = configuration.inspect(key);
@@ -72,7 +66,6 @@ export class HsonAppearanceEditor implements vscode.Disposable {
   private status = '';
   private conflict = false;
   private saving = false;
-  private editorTheme = '';
   private newCollection = false;
   private backupError = '';
   private readonly backups: Record<Scope, AppearanceBackups>;
@@ -96,7 +89,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     this.subscriptions = [
       vscode.workspace.onDidChangeConfiguration(event => {
         if (event.affectsConfiguration(setting)) this.configurationChanged();
-        else if (event.affectsConfiguration('editor.bracketPairColorization') || event.affectsConfiguration(workbenchColors)
+        else if (event.affectsConfiguration('editor.bracketPairColorization')
           || APPEARANCE_COLOR_KEYS.some(key => event.affectsConfiguration('hson.appearance.' + key))) this.present();
       }),
       vscode.window.onDidChangeActiveColorTheme(() => {
@@ -275,51 +268,27 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     };
   }
 
-  private editorColorSettings() {
+  private brandingColors() {
     const configuration = vscode.workspace.getConfiguration();
-    const key = themeKey(this.editorTheme);
-    const stored = atScope(configuration, workbenchColors, this.scope);
-    const theme = key && isRecord(stored) ? stored[key] : undefined;
-    return {
-      theme: this.editorTheme,
-      background: isRecord(theme) && typeof theme[editorBackground] === 'string' ? theme[editorBackground] : undefined,
-      branding: APPEARANCE_COLOR_KEYS.map(key => {
-        const stored = atScope(configuration, 'hson.appearance.' + key, this.scope);
-        return { key, color: typeof stored === 'string' ? stored : undefined };
-      }),
-    };
+    return APPEARANCE_COLOR_KEYS.map(key => {
+      const stored = atScope(configuration, 'hson.appearance.' + key, this.scope);
+      return { key, color: typeof stored === 'string' ? stored : undefined };
+    });
   }
 
-  private async updateEditorColor(type: 'editor-background' | 'branding-color', message: Record<string, unknown>): Promise<void> {
+  private async updateBrandingColor(message: Record<string, unknown>): Promise<void> {
     if (message.scope !== this.scope || this.scope === 'workspace' && !this.workspaceAvailable()) return;
+    const key = APPEARANCE_COLOR_KEYS.find(key => key === message.key);
+    if (!key) return;
     const configuration = vscode.workspace.getConfiguration();
     const target = this.scope === 'user' ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace;
     const value = message.value;
     const color = value === undefined ? undefined : typeof value === 'string' ? appearance_color(value.trim()) : undefined;
-    if (value !== undefined && (!color || type === 'editor-background' && !/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color))) {
-      throw new Error(type === 'editor-background' ? 'Enter an opaque hexadecimal editor background.' : 'Enter a hexadecimal Hson color.');
-    }
+    if (value !== undefined && !color) throw new Error('Enter a hexadecimal Hson color.');
     this.saving = true;
     this.present();
     try {
-      if (type === 'branding-color') {
-        const key = APPEARANCE_COLOR_KEYS.find(key => key === message.key);
-        if (key) await configuration.update('hson.appearance.' + key, color, target);
-      } else {
-        const key = message.theme === this.editorTheme ? themeKey(message.theme) : undefined;
-        if (!key) return;
-        const stored = atScope(configuration, workbenchColors, this.scope);
-        if (stored !== undefined && !isRecord(stored)) throw new Error('Workbench color settings are invalid.');
-        const existing = stored?.[key];
-        if (existing !== undefined && !isRecord(existing)) throw new Error('Theme-specific color settings are invalid.');
-        const next = { ...stored };
-        const colors = { ...existing };
-        if (color === undefined) delete colors[editorBackground];
-        else colors[editorBackground] = color;
-        if (Object.keys(colors).length) next[key] = colors;
-        else delete next[key];
-        await configuration.update(workbenchColors, Object.keys(next).length ? next : undefined, target);
-      }
+      await configuration.update('hson.appearance.' + key, color, target);
     } finally {
       this.saving = false;
     }
@@ -340,8 +309,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       throw new Error('Wait for the current Appearance save to finish.');
     }
     if (type === 'ready') this.ready = true;
-    else if (type === 'editor-theme') this.editorTheme = typeof value === 'string' && themeKey(value) ? value : '';
-    else if (type === 'editor-background' || type === 'branding-color') await this.updateEditorColor(type, message);
+    else if (type === 'branding-color') await this.updateBrandingColor(message);
     else if (type === 'open-scratchpad') await this.scratchpads.openMixed();
     else if (type === 'retry-scratchpads') await this.scratchpads.recover();
     else if (type === 'add-example' && isConstruct(value)) {
@@ -684,7 +652,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       error: this.error, draftError: this.draftError, configurationError: this.configurationError, status: this.status,
       scratchpadError: this.scratchpads.error || this.retentionError,
       canSave: this.dirty || this.hasOriginal, backupError: this.backupError,
-      argumentConversion: usesFormerArgumentNames(this.raw), editorColors: this.editorColorSettings(),
+      argumentConversion: usesFormerArgumentNames(this.raw), brandingColors: this.brandingColors(),
       replacementPending: this.replacementInvolves(this.palette),
     });
   }

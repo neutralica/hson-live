@@ -26,7 +26,7 @@ async function run() {
     dispose() {this.listeners.clear();}
   }
   let choose: (items: readonly any[], options: {title:string}) => Promise<any>;
-  let configuration: { inspect: () => unknown; update: (key: string, value: PaletteState) => Promise<void> };
+  let configuration: { inspect: (key: string) => unknown; update: (key: string, value: PaletteState, target: number) => Promise<void> };
   const api = {EventEmitter:Emitter,ConfigurationTarget: {Global: 1, Workspace: 2}, workspace: {textDocuments: [], getConfiguration: () => configuration,
     onDidChangeTextDocument: (fn: any) => { listeners.change = fn; return {dispose() {}}; },
     onDidOpenTextDocument: (fn: any) => { listeners.open = fn; return {dispose() {}}; },
@@ -199,6 +199,35 @@ async function run() {
     });
     return {value, external(next: PaletteState) { persisted = structuredClone(next); value.configurationChanged(); }, persisted: () => persisted};
   }
+  await check('retired Appearance background messages cannot write User or Workspace settings', async () => {
+    const retained = fixture([]), {value} = controller(retained.pads);
+    const ownerColors = {
+      globalValue: {'[Hson House Light]': {'editor.background': '#F0EFEB'}, 'sideBar.foreground': '#998877'},
+      workspaceValue: {'[Hson House Light]': {'editor.background': '#E4ECF4'}, '[Hson House Dark]': {'editor.background': '#111820'}},
+    };
+    configuration.inspect = key => key === 'workbench.colorCustomizations' ? ownerColors : undefined;
+    const writes: {key: string; value: unknown; target: number}[] = [];
+    configuration.update = async (key, value, target) => { writes.push({key, value, target}); };
+    value.workspaceAvailable = () => true;
+    const theme = 'Hson House Light';
+    for (const scope of ['user', 'workspace']) {
+      value.scope = scope;
+      await value.receive({type: 'editor-theme', value: theme});
+      await value.receive({type: 'editor-background', scope, theme, value: '#123456'});
+      await value.receive({type: 'editor-background', scope, theme});
+    }
+    assert.deepEqual(writes, []);
+    for (const [scope, target] of [['user', 1], ['workspace', 2]] as const) {
+      value.scope = scope;
+      await value.receive({type: 'branding-color', scope, key: 'blue', value: '#123456'});
+      await value.receive({type: 'branding-color', scope, key: 'blue'});
+      assert.deepEqual(writes.splice(0), [
+        {key: 'hson.appearance.blue', value: '#123456', target},
+        {key: 'hson.appearance.blue', value: undefined, target},
+      ]);
+    }
+    retained.pads.dispose();
+  });
   await check('legacy colors edit and undo normally; Save first verifies the original backup', async () => {
     const retained = fixture([]), host = controller(retained.pads), live = host.value;
     const original = {version: 2, active: 'native', palettes: []};

@@ -208,6 +208,7 @@ export function monitor_appearance_ui(workspace, renderer) {
           lastVisible: [...document.querySelectorAll("tr.construct")].at(-1)?.getBoundingClientRect().bottom <= innerHeight,
         },
         saveDisabled: document.getElementById("save").disabled,
+        backgroundControls: Boolean(document.querySelector("#editor-background, #apply-editor-background, #reset-editor-background")),
         status: document.getElementById("status").textContent,
         error: document.getElementById("error").textContent,
         inputError: document.getElementById("error").textContent,

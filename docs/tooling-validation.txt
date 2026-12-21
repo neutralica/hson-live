@@ -277,12 +277,9 @@ during periodic qualification. The editor benchmark is a developer command.
 Editor appearance and source updates
 
 Hson: Open Appearance keeps syntax palettes independent of the active VS Code
-theme. Editor background edits apply immediately to editor.background for that
-VS Code theme in the selected User or Workspace scope. They affect text editors
-and the Appearance examples. Reset removes the scoped theme entry for that color
-and reveals any remaining customization or the theme default. House Dark starts
-at #0F141A and House Light at #FAF9F6. Other themes supply their own defaults.
-The Light and Dark selector previews syntax recipes over the current background.
+theme. The Light and Dark selector previews syntax foregrounds over the current
+VS Code background. Existing editor background customizations remain in VS Code
+settings. House Dark defaults to #0F141A and House Light defaults to #FAF9F6.
 HSON Colors edits the existing four letter settings in the same scope. Resetting
 a letter removes the selected override and restores normal theme resolution.
 
