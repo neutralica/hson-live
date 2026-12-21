@@ -129,3 +129,49 @@ test("expansion preflights nested materialization while ordinary references reta
   assert.ok(shared.ok);
   assert.ok(shared.value.graph.nodes.length < 100);
 });
+
+test("refinement rejects direct contradictions and preserves Unicode pattern semantics", () => {
+  for (const [base, patch, diagnostic] of [
+    ["<any>", '<string len=0 prefix="x">', /maximum length/],
+    ["<tuple [<string>]>", "<tuple minlen=3 [<string>]>", /fixed arity/],
+    ['<string prefix="ab" maxlen=2>', '<string suffix="cd">', /cannot fit/],
+  ] as const) {
+    const result = compile_hson_schema_declaration(context(base, patch));
+    assert.ok(!result.ok);
+    assert.match(result.issues[0]!.message, diagnostic);
+  }
+  const allowed = context(String.raw`<string prefix="\ud83d">`, '<string alphabet="😀">');
+  const schema = Hson.schema(Object.freeze(Object.assign([allowed], { raw: Object.freeze([allowed]) })));
+  assert.doesNotThrow(() => schema.certify("😀"));
+  const equal = compile_hson_schema_declaration(context("<number min=1 over=2>", "<number min=1>"));
+  assert.ok(equal.ok);
+  const inherited = compile_hson_schema_declaration(
+    "<hson:schema:data <def:A <any <number>> root <join [^{A}, ^{A}]>>>",
+  );
+  assert.ok(!inherited.ok);
+  const { range, related } = inherited.issues[0]!;
+  assert.notEqual(range?.start, related?.[0]?.start);
+});
+
+test("exact membership proofs share one cumulative distinguishability budget", () => {
+  const definitions: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    const candidates = Array.from({ length: 200 }, (_, j) => JSON.stringify(i + ":" + j)).join(", ");
+    definitions.push("def:A" + i + " <oneof [" + candidates + "]>");
+    definitions.push("def:B" + i + " ref=^{A" + i + "} " + JSON.stringify(i + ":0"));
+  }
+  const result = compile_hson_schema_declaration("<hson:schema:data <" + definitions.join(" ") + " root ^{B0}>>");
+  assert.ok(!result.ok);
+  assert.match(result.issues[0]!.message, /specialization proof budget/);
+});
+
+test("whole named expressions can prove an equal or narrower specialization", () => {
+  for (const [patch, expected] of [["^{A}", -0], ["^{More}", 2]] as const) {
+    const source = "<hson:schema:data <def:A <number min=0> def:More ref=^{A} <number min=2> def:B ref=^{A} " + patch + " root ^{B}>>";
+    const handle = Hson.schema(Object.freeze(Object.assign([source], { raw: Object.freeze([source]) })));
+    assert.equal(handle.certify(expected).scalar(), expected);
+  }
+  const cycle = compile_hson_schema_declaration("<hson:schema:data <def:A ref=^{A} ^{A} root ^{A}>>");
+  assert.ok(!cycle.ok);
+  assert.match(cycle.issues[0]!.message, /expansion cycle/);
+});

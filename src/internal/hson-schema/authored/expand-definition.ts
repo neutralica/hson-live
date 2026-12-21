@@ -186,7 +186,7 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
       return provenance.fail(path, "Schema specialization proof material exceeds the output budget.");
     }
     chargeProof(extent.values);
-    const compiled = compile_hson_schema_definition(definition, unavailableSource);
+    const compiled = compile_hson_schema_definition(definition, unavailableSource, chargeProof);
     if (!compiled.ok) return provenance.fail(path, "Cannot prove membership in the base Schema: " + compiled.issues[0]?.message);
     proofCache.set(base, compiled.value.graph);
     return evaluate(compiled.value.graph);
@@ -215,14 +215,15 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
         members.set(member.name, member);
       }
       if (shape.additional) {
-        if (additional) return provenance.fail(shape.additional.path, "Conflicting join wildcards.", additional.path);
+        if (additional) return provenance.fail(additional.path === shape.additional.path ? site : shape.additional.path,
+          "Conflicting join wildcards.", additional.path);
         additional = shape.additional;
       }
     }
     return emitObject({ members: [...members.values()], additional }, path);
   }
 
-  function mergeRules(base: readonly Entry[], patch: readonly Entry[], basePaths: OriginRules, patchPath: Path) {
+  function mergeRules(base: readonly Entry[], patch: readonly Entry[], basePaths: OriginRules, patchPath: Path, arity?: number, inheritedArity?: Path) {
     const inherited = new Map(base);
     const authored = new Map(patch);
     const paths = new Map(basePaths);
@@ -244,7 +245,7 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
       if (before === undefined) return;
       for (const name of names) {
         const value = authored.get(name);
-        if (typeof value !== "number") continue;
+        if (typeof value !== "number" || Object.is(value, inherited.get(name))) continue;
         if ((lower ? value < before.value : value > before.value)
           || value === before.value && before.exclusive && name !== "over" && name !== "under") {
           reject(name, "Constraint " + name + " relaxes inherited " + before.name + ".", before.name);
@@ -303,6 +304,14 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
       }
     }
     const len = merged.get("len"), min = merged.get("minlen"), max = merged.get("maxlen");
+    if (arity !== undefined) {
+      for (const [name, rule] of [["len", len], ["minlen", min], ["maxlen", max]] as const) {
+        if (typeof rule !== "number") continue;
+        if (name === "len" ? rule !== arity : name === "minlen" ? rule > arity : rule < arity) {
+          return provenance.fail([...patchPath, name], "Tuple length constraint contradicts its fixed arity.", basePaths.get(name) ?? inheritedArity);
+        }
+      }
+    }
     if (typeof len === "number") {
       if (typeof min === "number" && min > len || typeof max === "number" && max < len) {
         return contradiction("len", typeof min === "number" && min > len ? "minlen" : "maxlen", "Contradictory length rules.");
@@ -325,8 +334,40 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
       if (typeof maxLength === "number" && units.length > maxLength) {
         return contradiction(typeof len === "number" ? "len" : "maxlen", rule, "The refined maximum length excludes a required " + rule + ".");
       }
-      if (allowed !== undefined && units.some(unit => !allowed.has(unit))) {
+      if (allowed !== undefined && units.some((unit, i) => {
+        if (allowed.has(unit)) return false;
+        const code = unit.charCodeAt(0);
+        // A pattern matches UTF-16 substrings. An unpaired boundary code
+        // unit can be part of a supplementary character in the instance.
+        if (i === 0 && rule !== "prefix" && code >= 0xDC00 && code <= 0xDFFF) {
+          charge(patchPath, allowed.size);
+          if ([...allowed].some(letter => letter.length === 2 && letter.endsWith(unit))) return false;
+        }
+        if (i === units.length - 1 && rule !== "suffix" && code >= 0xD800 && code <= 0xDBFF) {
+          charge(patchPath, allowed.size);
+          if ([...allowed].some(letter => letter.length === 2 && letter.startsWith(unit))) return false;
+        }
+        return true;
+      })) {
         return contradiction("alphabet", rule, "The refined alphabet excludes a required " + rule + " unit.");
+      }
+    }
+    const prefix = merged.get("prefix"), suffix = merged.get("suffix");
+    if (typeof prefix === "string" && typeof suffix === "string" && typeof maxLength === "number") {
+      // Only overlaps can produce a shorter spelling than concatenation.
+      // Charge the compared units and stop as soon as one layout can fit.
+      const baseline = [...(prefix + suffix)].length;
+      if (baseline > maxLength) {
+        let fitsLength = false;
+        for (let length = Math.min(prefix.length, suffix.length); length > 0; length--) {
+          charge(patchPath, length);
+          if (prefix.endsWith(suffix.slice(0, length))
+            && [...(prefix + suffix.slice(length))].length <= maxLength) {
+            fitsLength = true;
+            break;
+          }
+        }
+        if (!fitsLength) contradiction("prefix", "suffix", "Required prefix and suffix cannot fit within the refined maximum length.");
       }
     }
     if (allowed !== undefined) {
@@ -367,6 +408,32 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
     return emitObject({ members, additional }, path);
   }
 
+  function checkLocalPatch(patch: Value, path: Path): void {
+    charge(path);
+    const head = entriesOf(patch)[0];
+    if (head === undefined) return;
+    const [kind, body] = head;
+    const basePath = source(patch, path);
+    const rulePath = [...basePath, kind];
+    if (kind === "number" || kind === "string") mergeRules([], entriesOf(body), new Map(), rulePath);
+    if (kind === "array" || kind === "tuple") {
+      const inside = field(body, "content");
+      const content = inside ?? body;
+      if (inside !== undefined) {
+        mergeRules([], entriesOf(body).slice(1), new Map(), rulePath,
+          kind === "tuple" ? itemsOf(content).length : undefined);
+      }
+      const site = inside === undefined ? rulePath : [...rulePath, "content"];
+      if (kind === "array") checkLocalPatch(content, site);
+      else itemsOf(content).forEach((child, i) => checkLocalPatch(child, [...site, i]));
+    } else if (kind === "object") {
+      for (const [name, child] of entriesOf(body)) checkLocalPatch(child, [...rulePath, name]);
+      const extra = field(patch, "any");
+      if (extra !== undefined) checkLocalPatch(extra, [...basePath, "any"]);
+    } else if (kind === "optional") checkLocalPatch(body, rulePath);
+    else if (kind === "union") itemsOf(body).forEach((child, i) => checkLocalPatch(child, [...rulePath, i]));
+  }
+
   function narrow(baseValue: Value, patch: Value, path: Path): Value {
     charge(path);
     if (Object.is(baseValue, patch)) return baseValue;
@@ -375,8 +442,12 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
     if (typeof baseRef === "string" && typeof proposedRef === "string"
       && (baseRef === proposedRef || compatibleReference(baseRef, proposedRef, path))) return patch;
     const base = resolve(baseValue, path);
-    if (base === "any") return patch;
-    if (typeof proposedRef === "string") return provenance.fail(path, "Cannot prove that the proposed reference specializes the base Schema.");
+    if (base === "any") {
+      checkLocalPatch(patch, patchOrigin);
+      return patch;
+    }
+    if (typeof proposedRef === "string") return provenance.fail(patchOrigin, "Cannot prove that the proposed reference specializes the base Schema.",
+      source(baseValue, source(base, path)));
     const exact = field(patch, "exact");
     if (exact !== undefined) {
       if (!matchesExact(base, exact, path)) return provenance.fail([...patchOrigin, "exact"], "The exact value is excluded by the base Schema.", source(base, path));
@@ -394,11 +465,11 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
       const old = field(base, kind), proposed = field(patch, kind);
       const oldMatches = base === kind || old !== undefined, proposedMatches = patch === kind || proposed !== undefined;
       if (!oldMatches || !proposedMatches) continue;
-      const merge = (oldRules: readonly Entry[], newRules: readonly Entry[]) => {
+      const merge = (oldRules: readonly Entry[], newRules: readonly Entry[], arity?: number) => {
         const basePath = [...source(base, path), kind];
         const basePaths = typeof base === "object" && base !== null ? ruleOrigins.get(base) : undefined;
         return mergeRules(oldRules, newRules, basePaths ?? new Map(oldRules.map(([name]) => [name, [...basePath, name]])),
-          [...patchOrigin, kind]);
+          [...patchOrigin, kind], arity, arity === undefined ? undefined : basePath);
       };
       const emit = (value: Value, origins: OriginRules): Value => {
         const result = ordered_projected_object([[kind, value]]);
@@ -412,7 +483,7 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
       if (old === undefined || proposed === undefined) break;
       const oldContent = field(old, "content") ?? old, newContent = field(proposed, "content") ?? proposed;
       const rulesOf = (value: Value) => field(value, "content") === undefined ? [] : entriesOf(value).filter(([key]) => key !== "content");
-      const { rules, paths } = merge(rulesOf(old), rulesOf(proposed));
+      const { rules, paths } = merge(rulesOf(old), rulesOf(proposed), kind === "tuple" ? itemsOf(oldContent).length : undefined);
       let content: Value;
       if (kind === "array") {
         content = narrow(oldContent, newContent, path);
@@ -438,8 +509,10 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
       const [base, patch] = itemsOf(value);
       if (base === undefined || patch === undefined) throw new Error("Invalid internal specialization");
       const where = [...path, "specialize"];
-      const expandedBase = resolve(base, [...path, "base"]);
-      const result = narrow(expandedBase, expand(patch, where), where);
+      const baseSite = [...path, "base"];
+      remember(base, baseSite);
+      resolve(base, baseSite);
+      const result = narrow(base, expand(patch, where), where);
       const shape = is_ordered_projected_object(result) ? shapes.get(result) : undefined;
       return shape === undefined ? result : emitObject(shape, path);
     }

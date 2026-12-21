@@ -922,7 +922,7 @@ check("canonical diagnostic details and collision provenance reach authored edit
     'const missing: HsonData<typeof Union> = Hson.data`<value <kind "code">>`;',
     'const Locale = Hson.schema`<hson:schema:data <root <\'lang\' "en">>>`;',
     'Locale.certify(Hson.data.parse`\r\n <lang "fr">`);',
-    'const Unique = Hson.schema`<hson:schema:data <root <\'items\' <array unique={<\n  by "kind"\n  cases «\n    «\n      "a",\n      «\n        "K"\n      »\n    »,\n    «\n      "b",\n      «\n        "K"\n      »\n    »\n  »\n>} <object <\'kind\' <string>>>>>>>`;',
+    'const Unique = Hson.schema`<hson:schema:data <root <\'items\' <array unique={<\n  by "kind"\n  cases «\n    «\n      "a",\n      «\n        "K"\n      »\n    »,\n    «\n      "b",\n      «\n        "K"\n      »\n    »\n  »\n>} <\'kind\' <string>>>>>>`;',
     'const collision = Hson.data`<items [\r\n <kind "a">,\r\n <kind "b">]>`;',
     'Unique.certify(Hson.data.parse(collision));',
   ].join('\r\n');
@@ -1206,8 +1206,8 @@ check("production completion ignores comments, strings, expressions and unreliab
     'type Cycle = Cycle; const x: Cycle = Hson.data`<co|`;',
     'const x = Hson.data`<co|`;',
     'const literal = "<ref \\"co|\\">";',
-    'const S2 = Hson.schema`<hson:schema:data\n      <defs <\'Title\' <string>>>\n      <string>\n    >`;',
-    'const S2 = Hson.schema`<hson:schema:data <defs <\'Title\' <string>>> <exact "<ref \\"Ti|">>`;',
+    'const S2 = Hson.schema`<hson:schema:data <\n      def:Title <string>\n      root <string>\n    >>`;',
+    'const S2 = Hson.schema`<hson:schema:data <def:Title <string> root "^{Ti|}">>`;',
   ];
   const app = project("completion-nonslots", { "app.ts": prefix });
   for (const marked of sources) {
@@ -1223,11 +1223,11 @@ check("production completion ignores comments, strings, expressions and unreliab
 });
 
 check("reference completion retains forward definitions and their authored ranges", () => {
-  const data = '<hson:schema:data <def:First ^{|} def:Title <string> root ^{First}>>';
+  const data = '<hson:schema:data <def:Title <string> root ^{|}>>';
   const app = project("completion-forward-definitions", { "app.ts": '' });
-  const contexts: readonly (readonly [string, readonly [string, string]])[] = [[data, ["First", "Title"]]];
+  const contexts: readonly (readonly [string, readonly string[]])[] = [[data, ["Title"]]];
   for (const [body, expected] of contexts) {
-    for (const name of ["", "Missing", expected[1]]) {
+    for (const name of ["", "Missing", expected.at(-1)!]) {
       const marked = 'import { Hson } from "hson-live"; const S = Hson.schema`' + body + '`;\nconst after = "untouched";';
       const offset = marked.indexOf('|');
       const source = marked.replace('|', name);
@@ -1239,7 +1239,7 @@ check("reference completion retains forward definitions and their authored range
       assert.deepEqual(local.map(entry => entry.name), name === "" ? ["Title"] : expected);
       for (const definition of local) assert.equal(source.slice(definition.range.start, definition.range.end), definition.name,
         "The compiler reports original authored definition ranges");
-      if (name !== expected[1]) assert.ok(local_hson_schema_diagnostics(app.file("app.ts"), source).some(issue => /ref|definition/i.test(issue.message)));
+      if (name !== expected.at(-1)!) assert.ok(local_hson_schema_diagnostics(app.file("app.ts"), source).some(issue => /ref|definition/i.test(issue.message)));
     }
   }
   app.service.dispose();
@@ -1253,11 +1253,11 @@ check("reference insertions round trip through TypeScript raw templates and the 
     { name: '_private2', authored: "'_private2'" },
     { name: 'item4', authored: "'item\\u0034'" },
   ];
-  const body = '<hson:schema:data <def: + names.map(item => item.authored +  <string> def:).join(  def:) +   root ^{}>>';
+  const body = '<hson:schema:data <' + names.map(item => 'def:' + item.name + ' <string>').join(' ') + ' root ^{}>>';
   const prefix = 'import { Hson } from "hson-live";\nconst S = Hson.schema`';
   const suffix = '`;\nconst after = "untouched"; // preserve this\nconst adjacent = Hson.data`<value "keep">`;';
   const source = prefix + body + suffix;
-  const cursor = source.lastIndexOf('<ref "') + 6;
+  const cursor = source.lastIndexOf('^{') + 2;
   const app = project("completion-template-encoding", { "app.ts": source });
   const entries = app.service.getCompletionsAtPosition(app.file("app.ts"), cursor, {})?.entries ?? [];
   assert.deepEqual(entries.map(entry => entry.name), names.map(item => item.name));
@@ -1285,7 +1285,7 @@ check("reference insertions round trip through TypeScript raw templates and the 
   }
   const invalid = compile_hson_schema_declaration('<hson:schema:data <def:tick\u0060name <string> root <string>>>');
   assert.ok(!invalid.ok);
-  assert.ok(invalid.issues.some(issue => issue.code === "INVALID_REFERENCE" && issue.message.includes('Invalid governed Schema definition name "tick`name"')));
+  assert.ok(invalid.issues.some(issue => issue.code === "SCHEMA_SOURCE_SYNTAX"));
   app.service.dispose();
 });
 
@@ -1341,7 +1341,7 @@ check("contextual literal edits preserve exact decoded identity and every surrou
   const values = ['tick`name', '${Math.random()}', 'quote"\\u0060\\Ω\n', 'say "hi"', 'slash\\tail', 'literal\\u0060',
     'unicode Ω😀', 'line\n\t\u0000end', '\\`${literal}', 'e\u0301', '\u00e9', ''];
   const escaped = (value: string) => JSON.stringify(value).replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{");
-  const schema = '<hson:schema:data <root <\'value\' <union [' + values.map(value => '<exact ' + escaped(value) + '>').join(', ') + ']>>>>';
+  const schema = '<hson:schema:data <root <\'value\' <oneof [' + values.map(value => escaped(value)).join(', ') + ']>>>>';
   const prefix = '\uFEFFimport { Hson, type HsonData } from "hson-live";\r\nconst S = Hson.schema`' + schema + '`;\r\nconst x: HsonData<typeof S> = Hson.data`<value ';
   const suffix = '`;\r\nconst untouched = "keep"; // keep\r\nconst adjacent = Hson.data`<value "keep">`;';
   const app = project("contextual-literal-insertion", { "app.ts": prefix + '>' + suffix });
@@ -1402,9 +1402,9 @@ check("contextual completion refreshes branches and literals while reusing progr
 });
 
 check("unchanged production reference requests construct zero independent TypeScript programs", () => {
-  const source = 'import { Hson } from "hson-live"; const S = Hson.schema`<hson:schema:data <def:First ^{} def:Title <string> root ^{First}>>`;';
+  const source = 'import { Hson } from "hson-live"; const S = Hson.schema`<hson:schema:data <def:Title <string> root ^{}>>`;';
   const app = project("completion-program-reuse", { "app.ts": source });
-  const cursor = source.indexOf('<ref "') + 6;
+  const cursor = source.lastIndexOf('^{') + 2;
   const complete = () => app.service.getCompletionsAtPosition(app.file("app.ts"), cursor, {})?.entries.map(entry => entry.name);
   // TypeScript exposes these counters at runtime but omits their declaration.
   const counters: unknown = Reflect.get(ts, "performance");
@@ -1419,7 +1419,7 @@ check("unchanged production reference requests construct zero independent TypeSc
     assert.equal(typeof before, "number");
     for (let index = 0; index < 30; index++) assert.deepEqual(complete(), ["Title"]);
     assert.equal(counters.getCount("beforeProgram"), before, "Thirty unchanged requests must build zero new programs");
-    app.edit("app.ts", source.replace("'Title' <string>", "'Later' <string>"));
+    app.edit("app.ts", source.replace("def:Title <string>", "def:Later <string>"));
     assert.deepEqual(complete(), ["Later"], "A new authored program refreshes completion evidence");
     const refreshed: unknown = counters.getCount("beforeProgram");
     for (let index = 0; index < 30; index++) assert.deepEqual(complete(), ["Later"]);

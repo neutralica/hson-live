@@ -282,7 +282,7 @@ try {
   await check("packaged literal insertion preserves escaped identity, quotes and neighboring TypeScript", async () => {
     const values = ['tick`name', '${Math.random()}', 'quote"\\u0060\\Ω\n', 'e\u0301', '\u00e9', ''];
     const escaped = value => JSON.stringify(value).replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{");
-    const schema = '<hson:schema:data <root <\'value\' <union [' + values.map(value => '<exact ' + escaped(value) + '>').join(', ') + ']>>>>';
+    const schema = '<hson:schema:data <root <\'value\' <oneof [' + values.map(value => escaped(value)).join(', ') + ']>>>>';
     const prefix = '\uFEFFimport { Hson, type HsonData } from "hson-live";\r\nconst S = Hson.schema`' + schema + '`;\r\nconst x: HsonData<typeof S> = Hson.data`<value ';
     const suffix = '`;\r\nconst untouched = "keep"; // keep\r\nconst adjacent = Hson.data`<value "keep">`;';
     for (const [body, from, to] of [['|>', 0, 0], ['"|old">', 1, 4], ['"|', 1, 1]]) {
@@ -372,9 +372,9 @@ try {
       ["Count-2", "'Count-2'"],
       ["_local", "'_local'"],
     ];
-    const body = '<hson:schema:data <def: + names.map(([, authored]) => authored +  <string> def:).join(  def:) +   root ^{}>>';
+    const body = '<hson:schema:data <' + names.map(([name]) => 'def:' + name + ' <string>').join(' ') + ' root ^{}>>';
     const source = 'import { Hson } from "hson-live"; const S = Hson.schema`' + body + '`;\nconst after = "untouched"; // keep\nconst adjacent = Hson.data`<value "keep">`;';
-    const offset = source.indexOf('<ref "') + 6;
+    const offset = source.lastIndexOf('^{') + 2;
     await editConsumer(source);
     const result = await request("completionInfo", { file: file("consumer.ts"), ...location(source, offset) });
     assert.deepEqual(result.entries.map(entry => entry.name), names.map(([name]) => name));
@@ -563,7 +563,7 @@ const loc = hsonLiveMap.locus.create({
     await editConsumer(consumer);
   });
   await check("bundled literal and uniqueness diagnostics preserve collision locations", async () => {
-    const text = 'import { Hson } from "hson-live";\r\nconst Refined = Hson.schema`<hson:schema:data <root <\'lang\' "en">>>`;\r\nRefined.certify(Hson.data.parse`<\r\n lang "fr">`);\r\nconst Unique = Hson.schema`<hson:schema:data <root <\'items\' <array unique={<\n  by "kind"\n  cases «\n    «\n      "a",\n      «\n        "K"\n      »\n    »,\n    «\n      "b",\n      «\n        "K"\n      »\n    »\n  »\n>} <object <\'kind\' <string>>>>>>>`;\r\nUnique.certify(Hson.data.parse`<items [\r\n<kind "a">,\r\n<kind "b">]>`);\r\n';
+    const text = 'import { Hson } from "hson-live";\r\nconst Refined = Hson.schema`<hson:schema:data <root <\'lang\' "en">>>`;\r\nRefined.certify(Hson.data.parse`<\r\n lang "fr">`);\r\nconst Unique = Hson.schema`<hson:schema:data <root <\'items\' <array unique={<\n  by "kind"\n  cases «\n    «\n      "a",\n      «\n        "K"\n      »\n    »,\n    «\n      "b",\n      «\n        "K"\n      »\n    »\n  »\n>} <\'kind\' <string>>>>>>`;\r\nUnique.certify(Hson.data.parse`<items [\r\n<kind "a">,\r\n<kind "b">]>`);\r\n';
     await editConsumer(text);
     const errors = await diagnostics("consumer.ts");
     assert.equal(errors.length, 2, JSON.stringify(errors));

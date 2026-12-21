@@ -749,7 +749,7 @@ check("collection source diagnostics belong to proven invocations, never a unive
   }
   assert.deepEqual(inspect(literal('<>')).codes, []);
   const annotated = (shape: string, input = '${records.toHson()}', definitionBody = body) => imports
-    + 'import type { HsonDataValue } from "hson-live"; const Records=Hson.schema`<hson:schema:data <def:Input  def: + shape +   root ^{Input}>>`;'
+    + 'import type { HsonDataValue } from "hson-live"; const Records=Hson.schema`<hson:schema:data <def:Input ' + shape + ' root ^{Input}>>`;'
     + 'declare const records: HsonDataValue<typeof Records>; const loc=maps.create({components:{parts:{list:{document:Hson.document`' + definitionBody + '`}}},'
     + 'page:{document:Hson.document`<hson-part lib="components" at="list" :items:data="' + input + '"/>`}});';
   for (const shape of ['<number>', '<array <string>>']) {
@@ -761,7 +761,7 @@ check("collection source diagnostics belong to proven invocations, never a unive
   for (const shape of ["<object <'first' <string> 'second' <number>>>", '<any>']) assert.deepEqual(inspect(annotated(shape)).codes, []);
   assert.deepEqual(inspect(annotated('<number>', '${dynamic}')).codes, []);
   const nested = '<ul hson:part data:items="%{items}" <li per::value="^{items}" <b per:key="^{value}" "^{key}"/>/>/>';
-  assert.deepEqual(inspect(annotated("<object <'first' optional <number>>>", '${records.toHson()}', nested)).codes, [], 'possibly empty outer iteration cannot prove execution');
+  assert.deepEqual(inspect(annotated("<'first' optional <number>>", '${records.toHson()}', nested)).codes, [], 'possibly empty outer iteration cannot prove execution');
   assert.deepEqual(inspect(application('<main/>', definition)).codes, [], 'an uninvoked reusable Part has no inferred source type');
 });
 check("nested iterator value diagnostics require enclosing execution across for and per", () => {
@@ -826,8 +826,8 @@ check("nested collection projections preserve source-before-shadow and conservat
       const result = inspect(application(`<hson-part lib="components" at="list" :items:data="${data(value)}"/>`, definition));
       assert.deepEqual(result.codes, value === '2' ? ['HSON_PART_REFERENCE_INVALID'] : [], `${outer}/${inner} shadowed collection`);
     }
-    const shape = outer === 'for' ? '<array <number>>' : "<object <'first' optional <number>>>";
-    const annotated = imports + 'import type { HsonDataValue } from "hson-live"; const Items=Hson.schema`<hson:schema:data <def:Input  def: + shape +   root ^{Input}>>`;'
+    const shape = outer === 'for' ? '<array <number>>' : "<'first' optional <number>>";
+    const annotated = imports + 'import type { HsonDataValue } from "hson-live"; const Items=Hson.schema`<hson:schema:data <def:Input ' + shape + ' root ^{Input}>>`;'
       + 'declare const items: HsonDataValue<typeof Items>; const loc=maps.create({components:{parts:' + definition + '},page:{document:Hson.document`<hson-part lib="components" at="list" :items:data="${items.toHson()}"/>`}});';
     assert.deepEqual(inspect(annotated).codes, [], 'Schema collection elements do not establish outer execution');
   }
@@ -1227,8 +1227,8 @@ check("unknown Event values preserve proven failures and nullable native alterna
   assert.deepEqual(inspect(actionContract("'a' <number>") + attachedAction("local", form)).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
   const reference = attachedAction("local", 'click DEST :a:data=^{row.value}').replace('hson:part event', 'hson:part data:row=%{row} event');
   assert.deepEqual(inspect(actionContract("'a' <string>") + reference).codes, []);
-  const union = 'const Args=Hson.schema`<hson:schema:data <union [<object <\'a\' <string> \'tag\' <exact "one">>>,'
-    + '<object <\'a\' <number> \'tag\' <exact "two">>>]>>`;';
+  const union = 'const Args=Hson.schema`<hson:schema:data <root <oneof [<\'a\' <string> \'tag\' "one">,'
+    + '<\'a\' <number> \'tag\' "two">]>>>`;';
   assert.deepEqual(inspect(union + attachedAction("local", 'click DEST :tag:str="two"')).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
 
 });

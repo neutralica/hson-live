@@ -710,7 +710,7 @@ check('quoted interpolation preserves lexical iteration evidence without proving
   }
 });
 check('interpolated Part completion refreshes imported Schema evidence with unchanged consumer text', () => {
-  const schema = (name: string) => 'import { Hson } from "hson-live"; export const Rows = Hson.schema`<hson:schema:data <defs <\'Rows\' <array <object <\'' + name + '\' <string>>>>>> <ref "Rows">>`;';
+  const schema = (name: string) => 'import { Hson } from "hson-live"; export const Rows = Hson.schema`<hson:schema:data <def:Rows <array <\'' + name + '\' <string>>> root ^{Rows}>>`;';
   edit('iterator-schema.ts', schema('title'));
   const source = imports + 'import type { HsonDataValue } from "hson-live"; import { Rows } from "./iterator-schema.js";'
     + 'const rows: HsonDataValue<typeof Rows> = Hson.data.parse`«»`; const map = maps.create({ components: { parts: { list: { document: Hson.document`'
@@ -1308,10 +1308,10 @@ check('C1 nested finite navigation uses accumulated paths and each batch enclosi
   }
 });
 check('C1 upstream-only Schema and intermediate Part edits withdraw and restore child editor evidence', () => {
-  const schema = (name = 'title') => selectorImports + 'export const S=Hson.schema`<hson:schema:data <root <\'nested\' <object <\'' + name + '\' <number>>>>>>`;';
+  const schema = (name = 'title') => selectorImports + 'export const S=Hson.schema`<hson:schema:data <root <\'nested\' <\'' + name + '\' <number>>>>>`;';
   const parent = (forward = '^{outer.nested}') => selectorImports + 'export const A=Hson.document`<section hson:part data:outer="%{incoming}" <hson-part at="B" :payload:data=' + forward + '/>/>`;';
   edit('c1-schema.ts', schema()); edit('c1-parent.ts', parent());
-  const source = forwarding_fixture({ shape: "<'nested' <object <'title' <number>>>>", value: '<nested <title 7>>',
+  const source = forwarding_fixture({ shape: "<'nested' <'title' <number>>>", value: '<nested <title 7>>',
     body: '<p hson:part data:record="%{payload}" "^{record.ti|tle}"/>' })
     .replace(/const S=Hson\.schema`[^`]*`;/, 'import {S} from "./c1-schema.js";')
     .replace(/const A=Hson\.document`[^`]*`;/, 'import {A} from "./c1-parent.js";');

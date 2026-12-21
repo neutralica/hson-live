@@ -39,8 +39,8 @@ await test("VS Code and packed Schema consumer", () => withEditorRun(async () =>
     }));
     for (const [file, name, schema] of [
       ["state/shell.schema.ts", "DEMO_LIVEMAP_SCHEMA", `<defs <'Kind' <exact "color-sudoku">>> <ref "Kind">`],
-      ["demos/cellsheet/cellsheet.state.ts", "CELL_SCHEMA", `<defs <'Cell' <object <'row' <number> 'column' <number>>>>> <array <ref "Cell">>`],
-      ["demos/oklch/oklch.state.ts", "COLOR_SCHEMA", `<defs <'Channel' <number>>> <object <'lightness' <ref "Channel">>>`],
+      ["demos/cellsheet/cellsheet.state.ts", "CELL_SCHEMA", `<def:Cell <'row' <number> 'column' <number>> root <array ^{Cell}>>`],
+      ["demos/oklch/oklch.state.ts", "COLOR_SCHEMA", `<def:Channel <number> root <'lightness' ^{Channel}>>`],
       ["demos/towl/towl.schema.ts", "TOWL_SCHEMA", `<def:State <oneof ["edit", "read"]> root ^{State}>`],
     ]) {
       const source = join(workspace, "src/app", file);

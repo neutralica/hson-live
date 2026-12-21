@@ -166,6 +166,7 @@ type JsonObject = Record<string, unknown>;
 /** Check one normalized, ordered definition and lower it to the verified execution graph. */
 export function compile_hson_schema_definition(
   orderedDefinition: OrderedProjectedValue, source: HsonSchemaDefinitionSource,
+  accountUnionWork?: () => void,
 ): HsonSchemaCompilation {
   const materialized = ordered_definition_view(orderedDefinition);
   const fail = (code: HsonSchemaIssueCode, path: readonly (string | number)[], message: string) =>
@@ -214,7 +215,7 @@ export function compile_hson_schema_definition(
   validate_reference_capabilities(semantic, definitions, referenceUses, issues);
   validate_document_attr_capabilities(semantic, definitions, ranges, issues);
   const definitionSchemas = new Map(definitions.map((definition) => [definition.name, definition.schema]));
-  const unionWork = { used: 0, comparisons: 0, exhausted: false };
+  const unionWork = { used: 0, comparisons: 0, exhausted: false, accountUnionWork };
   if (semantic !== undefined) validate_unions(semantic, definitionSchemas, ranges, unionWork, issues);
   for (const definition of definitions) validate_unions(definition.schema, definitionSchemas, ranges, unionWork, issues);
   if (semantic === undefined || issues.length > 0) return Object.freeze({ ok: false, issues: Object.freeze(issues.map((entry) => with_issue_range(entry, source))), symbols: hson_schema_symbols(definitions, referenceUses) });
@@ -864,13 +865,14 @@ function validate_document_attr_capabilities(root: HsonSchemaSemanticNode | unde
   }
 }
 
-type UnionValidationWork = { used: number; comparisons: number; exhausted: boolean };
+type UnionValidationWork = { used: number; comparisons: number; exhausted: boolean; accountUnionWork?: () => void };
 
 function charge_union_work(work: UnionValidationWork): boolean {
   if (work.used >= CANONICAL_SCHEMA_EVALUATOR_LIMITS.maxUnionWork) {
     work.exhausted = true;
     return false;
   }
+  work.accountUnionWork?.();
   work.used += 1;
   return true;
 }
