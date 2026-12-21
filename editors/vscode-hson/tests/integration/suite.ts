@@ -58,10 +58,10 @@ async function runSchemaConsumer(workspace: string): Promise<void> {
     for (const relativeFile of schemaFiles) {
       const document = await vscode.workspace.openTextDocument(vscode.Uri.file(join(workspace, relativeFile)));
       assert.match(document.getText(), /Hson.schema/, `${relativeFile} remains authored Schema source`);
-      const ref = document.getText().indexOf('<ref "');
+      const ref = document.getText().indexOf("^{");
       assert.ok(ref >= 0, `${relativeFile} must exercise reference completion and hover`);
-      assert.ok((await localSchemaCompletions(document, ref + 6)).length > 0, `${relativeFile} generated generic declaration was not discovered for completion`);
-      const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, document.positionAt(ref + 6));
+      assert.ok((await localSchemaCompletions(document, ref + 2)).length > 0, `${relativeFile} generated generic declaration was not discovered for completion`);
+      const hover = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, document.positionAt(ref + 2));
       assert.ok((hover?.length ?? 0) > 0, `${relativeFile} generated generic declaration was not discovered for hover`);
       const head = "hson:schema:data";
       const invalidHead = "hson:schema:invalid";
@@ -91,7 +91,7 @@ async function runSchemaConsumer(workspace: string): Promise<void> {
     assert.notEqual(validProbe, originalSource);
     await write(source, validProbe);
     await waitFor(async () => (await read(artifact)).includes("watch-probe") && openArtifact.getText().includes("watch-probe"), "extension watch did not refresh generated evidence in the open editor");
-    const invalidProbe = validProbe.replace('<exact "watch-probe">]>', '<exact "watch-probe">]');
+    const invalidProbe = validProbe.replace('"watch-probe"]>', '"watch-probe"]');
     await write(source, invalidProbe);
     await new Promise(resolve => setTimeout(resolve, 1_000));
     await write(source, originalSource);
@@ -740,7 +740,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
 
   const path = ":extra:data=^{model.label?}";
   const model = [member("data", 'data:model=%{record?}')];
-  const number = " 'extra' optional <number>", nullable = " 'extra' optional <union [<number>, <null>]>";
+  const number = " 'extra' optional <number>", nullable = " 'extra' optional <oneof [<number>, <null>]>";
   for (const [name, shape, value, expected] of [
     ["null-for-number", number, '<label null>', ["event:data"]],
     ["absent-member", number, '<>', []], ["valid-number", number, '<label 7>', []],
@@ -1876,10 +1876,10 @@ async function runSchemaMvp(workspace: string, extensionPath: string): Promise<v
   const uri = vscode.Uri.file(join(workspace, "schema-mvp.ts"));
   const source = [
     'import { Hson, type JsonFromSchema } from "hson-live";',
-    'export const State = Hson.schema`<hson:schema:data',
-    "  <defs <'Count' <number int min=0>>>",
-    "  <object <'label' optional <exact \"ready\"> any <ref \"Count\">>>",
-    '>`;',
+    'export const State = Hson.schema`<hson:schema:data <',
+    "  def:Count <number int min=0>",
+    "  root <'label' optional \"ready\" any ^{Count}>",
+    '>>`;',
     'export const Page = Hson.schema`<hson:schema:document any>`;',
     'declare const state: JsonFromSchema<typeof State>;',
     'const label: "ready" | undefined = state.label;',
@@ -1888,8 +1888,8 @@ async function runSchemaMvp(workspace: string, extensionPath: string): Promise<v
   const document = await vscode.workspace.openTextDocument(uri);
   const editor = await vscode.window.showTextDocument(document);
   const roles = [
-    ["hson", "hsonSchemaDeclaration"], ["object", "hsonType"], ["'label'", "hsonProperty"],
-    ["optional", "hsonFlag"], ["'Count'", "hsonPartLibrary"], ['"Count"', "hsonReference"],
+    ["hson", "hsonSchemaDeclaration"], ["root", "hsonType"], ["'label'", "hsonProperty"],
+    ["optional", "hsonFlag"], ["Count <", "hsonPartLibrary"], ["Count}", "hsonReference"],
     ["min", "hsonPartSystemAttribute"], ["ready", "hsonString"],
   ] as const;
   const theme = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(
@@ -1947,20 +1947,20 @@ async function runSchemaSave(workspace: string): Promise<void> {
       'import { Hson } from "hson-live";',
       'const ordinary = [1, 2];',
       'const schema = Hson.schema`',
-      '<hson:schema:data',
-      '<object <',
-      "'value' optional <union [",
-      '<exact "[text]">,',
+      '<hson:schema:data <',
+      'root <',
+      "'value' optional <oneof [",
+      '"[text]",',
       '<number>',
       ']>',
-      '>>',
       '>',
+      '>>',
       '`;',
       '',
     ].join('\n');
     const schemaExpected = schemaInput.replace(
-      '\n<object <\n\'value\' optional <union [\n<exact "[text]">,\n<number>\n]>\n>>',
-      '\n  <object <\n      \'value\' optional <union «\n          <exact "[text]">,\n          <number>\n      »>\n  >>',
+      '\nroot <\n\'value\' optional <oneof [\n"[text]",\n<number>\n]>\n>',
+      '\n    root <\n      \'value\' optional <oneof «\n          "[text]",\n          <number>\n      »>\n    >',
     );
     await replaceDocument(saveTypeScript, schemaInput);
     assert.equal(await saveTypeScript.save(), true);
@@ -2486,14 +2486,14 @@ const loc = hsonLiveMap.locus.create({
 
   async function checkSchemaAgeNavigation(document: vscode.TextDocument): Promise<{ definition: number; reference: number }> {
     const text = document.getText();
-    const definitionAnchor = "'Age' <number";
+    const definitionAnchor = "def:Age <number";
     const referenceAnchor = "^{Age}";
     const definitionStart = text.indexOf(definitionAnchor);
     const referenceStart = text.indexOf(referenceAnchor);
-    assert.ok(definitionStart >= 0 && definitionStart === text.lastIndexOf(definitionAnchor), "Unique quoted Age definition");
-    assert.ok(referenceStart >= 0 && referenceStart === text.lastIndexOf(referenceAnchor), "Unique quoted Age reference");
-    const definition = definitionStart + 1;
-    const reference = referenceStart + '<ref "'.length;
+    assert.ok(definitionStart >= 0 && definitionStart === text.lastIndexOf(definitionAnchor), "Unique governed Age definition");
+    assert.ok(referenceStart >= 0 && referenceStart === text.lastIndexOf(referenceAnchor), "Unique lexical Age reference");
+    const definition = definitionStart + 4;
+    const reference = referenceStart + 2;
     const definitionRange = new vscode.Range(document.positionAt(definition), document.positionAt(definition + "Age".length));
     const referenceRange = new vscode.Range(document.positionAt(reference), document.positionAt(reference + "Age".length));
     const uri = document.uri.toString();
@@ -2501,7 +2501,7 @@ const loc = hsonLiveMap.locus.create({
     assert.deepEqual((await localSchemaCompletions(document, reference + 1)).map(item => item.label), ["Age", "User"]);
     const definitions = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeDefinitionProvider', document.uri, referenceCursor);
     assert.equal(definitions?.[0]?.uri.toString(), uri);
-    assert.ok(definitions?.[0]?.range.isEqual(definitionRange), "Definition points to the Age name inside its quotes");
+    assert.ok(definitions?.[0]?.range.isEqual(definitionRange), "Definition points to the governed Age name");
     const templateAnchor = "Hson.schema`";
     const tagStart = text.indexOf(templateAnchor);
     const templateStart = tagStart + templateAnchor.length;
@@ -2531,8 +2531,8 @@ const loc = hsonLiveMap.locus.create({
   const rename = await vscode.commands.executeCommand<vscode.WorkspaceEdit>('vscode.executeDocumentRenameProvider', symbolDocument.uri, symbolDocument.positionAt(age.definition), "Years");
   assert.ok(rename);
   assert.equal(await vscode.workspace.applyEdit(rename), true);
-  assert.match(symbolDocument.getText(), /'Years' <number/);
-  assert.match(symbolDocument.getText(), /<ref "Years">/);
+  assert.match(symbolDocument.getText(), /def:Years <number/);
+  assert.match(symbolDocument.getText(), /\^\{Years\}/);
   assert.match(symbolDocument.getText(), /const ordinary = "Age"/);
   const generated = vscode.Uri.file(join(workspace, "schema-symbols.SymbolSchema.hson-schema.generated.ts"));
   assert.equal(Buffer.from(await vscode.workspace.fs.readFile(generated)).toString(), "export {};\n");
