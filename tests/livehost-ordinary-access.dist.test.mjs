@@ -20,7 +20,11 @@ function assertCut(snapshot, name, events, publicValue) {
   const descriptors = descriptorState
     ? JSON.parse(hsonTransform.fromNode(descriptorState.$_content[0]).toJson().serialize()).descriptors : [];
   assert.deepEqual(descriptors.map(event => event.key), events);
-  assert.ok(descriptors.every(event => event.kind === "locus" && !Object.hasOwn(event, "payload") && !Object.hasOwn(event, "eventArgs")));
+  for (const event of descriptors) {
+    assert.equal(event.kind, "locus");
+    assert.equal(Object.hasOwn(event, "payload"), false);
+    assert.deepEqual(event.eventArgs, [["@apply", []]]);
+  }
   if (publicValue !== undefined) assert.ok(JSON.stringify(decoded).includes(String(publicValue)));
   assertPrivate([snapshot, decoded, descriptorState]);
 }
