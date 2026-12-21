@@ -903,6 +903,8 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   const actual = typed === "]" && next.source.opener === "«" ? "»" : typed;
   const opener = actual === "]" ? "[" : actual === "»" ? "«" : actual === "}" ? "{" : actual === ")" ? "(" : "<";
   if (next.source.opener !== opener) return undefined;
+  if (actual === ">" && closerStart === offset && source.elementHeaders.has(next.source.start)
+    && angleMode(root, [next.source]) === "/>") return undefined;
   const extension = policy.extendingCloserGroup(closerStart, next);
   const start = lineStart(text, extension?.range.start ?? closerStart);
   const first = extension?.range.start ?? closerStart;

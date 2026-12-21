@@ -1992,6 +1992,11 @@ check("typing uses reached array and attachment sites with independently occupie
 
 check("typing the last close returns an entire compact group to its outer anchor", () => {
   const options = { insertSpaces: true, tabSize: 2 };
+  for (const kind of ["document", "part"]) {
+    const text = authored('<main\n  <child\n  />', kind);
+    const evidence = structural_editing_evidence("/workspace/input.ts", "typescript", text);
+    assert.equal(structural_input_plan(evidence, text.lastIndexOf("`"), ">", options), undefined, kind);
+  }
   for (const [body, kind, key, expected] of [
     ["<hson:event on:click {local:f(«\n       |»)}>", "event", "]", "<hson:event on:click {local:f(«\n»|)}>"],
     ["<hson:event on:click {local:f(«\n       |»)}>", "event", "»", "<hson:event on:click {local:f(«\n»|)}>"],
