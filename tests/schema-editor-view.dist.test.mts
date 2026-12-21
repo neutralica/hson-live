@@ -1248,14 +1248,10 @@ check("reference completion retains forward definitions and their authored range
 check("reference insertions round trip through TypeScript raw templates and the Hson Schema parser", () => {
   // Authored spellings are independent fixtures, not the completion encoder.
   const names = [
-    { name: 'tick`name', authored: "'tick\\u0060name'" },
-    { name: '${Math.random()}', authored: "'\\u0024{Math.random()}'" },
-    { name: 'say "hi"', authored: "'say \"hi\"'" },
-    { name: 'slash\\tail', authored: "'slash\\\\tail'" },
-    { name: 'literal\\u0060', authored: "'literal\\\\u0060'" },
-    { name: 'unicode Ω😀', authored: "'unicode \\u03a9\\ud83d\\ude00'" },
-    { name: 'line\n\t\u0000end', authored: "'line\\n\\t\\u0000end'" },
-    { name: '\\`${literal}', authored: "'\\\\\\u0060\\u0024{literal}'" },
+    { name: 'Title', authored: "'Title'" },
+    { name: 'next-field', authored: "'next-field'" },
+    { name: '_private2', authored: "'_private2'" },
+    { name: 'item4', authored: "'item\\u0034'" },
   ];
   const body = '<hson:schema:data <defs <' + names.map(item => item.authored + ' <string>').join(' ') + '>> <ref "">>';
   const prefix = 'import { Hson } from "hson-live";\nconst S = Hson.schema`';
@@ -1282,11 +1278,14 @@ check("reference insertions round trip through TypeScript raw templates and the 
     const parsed = compile_hson_schema_declaration(raw);
     assert.ok(parsed.ok, entry.name);
     const reference = parsed.value.symbols.references[0];
-    assert.equal(reference?.name, entry.name, "Hson must decode exactly the original name, including literal escape sequences");
+    assert.equal(reference?.name, entry.name, "Hson must decode exactly the original governed name");
     assert.equal(reference?.targetId, parsed.value.symbols.definitions.find(definition => definition.name === entry.name)?.id);
     assert.deepEqual(parsed.value.symbols.definitions.map(definition => definition.name), names.map(item => item.name));
     assert.equal(local_hson_schema_diagnostics(app.file("app.ts"), repaired).length, 0);
   }
+  const invalid = compile_hson_schema_declaration('<hson:schema:data <defs <\'tick\\u0060name\' <string>>> <string>>');
+  assert.ok(!invalid.ok);
+  assert.ok(invalid.issues.some(issue => issue.code === "INVALID_REFERENCE" && issue.message.includes('Invalid governed Schema definition name "tick`name"')));
   app.service.dispose();
 });
 
@@ -1339,7 +1338,8 @@ check("production contextual completions use collection positions, branch facts 
 });
 
 check("contextual literal edits preserve exact decoded identity and every surrounding source byte", () => {
-  const values = ['tick`name', '${Math.random()}', 'quote"\\u0060\\Ω\n', 'e\u0301', '\u00e9', ''];
+  const values = ['tick`name', '${Math.random()}', 'quote"\\u0060\\Ω\n', 'say "hi"', 'slash\\tail', 'literal\\u0060',
+    'unicode Ω😀', 'line\n\t\u0000end', '\\`${literal}', 'e\u0301', '\u00e9', ''];
   const escaped = (value: string) => JSON.stringify(value).replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{");
   const schema = '<hson:schema:data <object <\'value\' <union [' + values.map(value => '<exact ' + escaped(value) + '>').join(', ') + ']>>>>';
   const prefix = '\uFEFFimport { Hson, type HsonData } from "hson-live";\r\nconst S = Hson.schema`' + schema + '`;\r\nconst x: HsonData<typeof S> = Hson.data`<value ';

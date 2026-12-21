@@ -3,6 +3,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
 import { tmpdir } from "node:os";
+import { Hson } from "../src/hson-authoring.ts";
+import { read_transform_error_details } from "../src/core/errors.ts";
 import { collect_part_source_facts, part_write_context, static_part_inventory, type PartSourceLocation } from "../src/internal/hson-schema/part-source.ts";
 import { static_part_reference_diagnostics, static_schema_candidate_diagnostics } from "../src/internal/hson-schema/candidate-diagnostics.ts";
 import { PartOwnershipWork, static_source_candidates } from "../src/internal/hson-schema/source-candidates.ts";
@@ -829,16 +831,22 @@ check("structured arguments expose root names, selector spellings and whole forw
   assert.ok(uses.every(use => test.slice(use.location).includes("^{")));
   assert.equal(definition.parameterSpellings.some(parameter => parameter.name === "phantom"), false);
 });
-check("old hash spellings are invalid source facts rather than local uses", () => {
-  const template = '<p hson:part data:d="%{payload}" "#{d.title}"/>';
+check("a bare historical structural hash is invalid rather than a local use", () => {
+  const template = '<p hson:part doc:d=%{payload} <hson-part #{d}/>/>';
   const text = imports + 'const definition=Text.document`' + template + '`;'
     + 'const map=maps.create({components:{parts:{x:{document:definition}}}});';
   const test = evidenceProject('old-local-reference', { 'index.ts': text });
   const definition = test.document('definition');
   assert.equal(definition.parameterCompleteness, 'unknown');
-  assert.ok(definition.referenceIssues.some(issue => issue.message.includes('Local Part references use ^{')));
-  assert.ok(definition.parameterSpellings.every(parameter => parameter.uses.every(use => use.namespace !== 'local')));
-  assert.ok(definition.referenceIssues.some(issue => test.slice(issue.location).includes('#{d.title}')));
+  assert.deepEqual(definition.parameterSpellings, []);
+  assert.deepEqual(definition.referenceIssues, []);
+  assert.throws(() => Hson.document.fromHson(template), error => {
+    const details = read_transform_error_details(error);
+    assert.equal(details?.code, 'HSON_PART_REFERENCE_INVALID');
+    assert.equal(details?.source?.index, template.indexOf('#'));
+    assert.match(String(error), /Local Part references use \^\{/);
+    return true;
+  });
 });
 check("optional source facts count authored values, excluding declarations and serialized data", () => {
   const template = '<section hson:part part:optional data:d="%{payload}" <p part:optional "^{d.title}"/> <aside part:optional "Static"/> <hson-part part:optional at="leaf" :payload:data=^{d.child}/> <hson-part part:optional at="leaf" :payload:data="\\\"%{literal}\\\""/>/>';
