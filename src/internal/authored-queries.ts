@@ -1,5 +1,5 @@
 import { declarative_data_qualifier, type DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
-import { hson_lexical_cursor, tokenize_part_executable_initializer } from "../api/transform/parsers/tokenize-hson.js";
+import { hson_lexical_cursor, tokenize_part_executable_initializer, type ExecutableSource } from "../api/transform/parsers/tokenize-hson.js";
 import { executable_application_reads, lower_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { _throw_transform_err } from "../core/errors.js";
 import { dispatch_hson_declaration, QUERY_DECLARATION, recognize_hson_declaration } from "./hson-declarative.js";
@@ -25,14 +25,15 @@ export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<Autho
 type QueryBindingOrigin = "binding" | "iterationName";
 export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "predicateScalar" | "predicateSlot" | "read" | "terminator"; start: number; end: number; binding?: QueryBindingOrigin; predicate?: PredicateSource }>;
 
-export function observe_authored_query(source: string, detail: "authoring" | "construct" = "authoring"): readonly AuthoredQuerySpan[] {
+export function observe_authored_query(source: string, detail: "authoring" | "construct" = "authoring",
+  observeApplication?: (application: ExecutableSource) => void): readonly AuthoredQuerySpan[] {
   if (source.length > 128_000) return [];
   const head = recognize_hson_declaration(source);
   if ((head.kind !== "recognized" || head.domain !== QUERY_DECLARATION)
     && (head.kind !== "incomplete" || !QUERY_DECLARATION.startsWith(head.name))) return [];
   const spans: AuthoredQuerySpan[] = [{ role: "head", ...head.nameRange }];
   if (head.kind === "recognized") {
-    try { parse_body(source, span => spans.push(span), detail === "construct"); }
+    try { parse_body(source, span => spans.push(span), detail === "construct", observeApplication); }
     catch { /* Literal prefixes remain available in an incomplete Query. */ }
   }
   if (detail === "construct") return spans.sort((left, right) => left.start - right.start);
@@ -60,7 +61,8 @@ export function query_pick_index_operand({ index, member, left, right }: Extract
   return operand?.kind === "reference" && query_iterator_slot(operand.reference.name, member, index) !== undefined ? undefined : operand;
 }
 
-function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void, constructEvidence = false): AuthoredQuery {
+function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void, constructEvidence = false,
+  observeApplication?: (application: ExecutableSource) => void): AuthoredQuery {
   const cursor = hson_lexical_cursor(source);
   const fail = (message: string, position = cursor.position()): never => _throw_transform_err(
     message, "Hson.query", undefined, undefined, {
@@ -230,7 +232,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     requireBody(true, "A Query requires a result.");
     if (duplicate) fail("Query local is duplicated.", position);
   }
-  const tokens = tokenize_part_executable_initializer(source, cursor.offset());
+  const tokens = tokenize_part_executable_initializer(source, cursor.offset(), observeApplication);
   let result: AuthoredQuery["result"];
   if (tokens !== undefined) {
     const application = lower_executable_application(tokens);

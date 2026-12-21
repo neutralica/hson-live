@@ -6,7 +6,7 @@ import { decode_hson_quoted_source } from "../../../src/internal/hson-quoted-sou
 import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
 import { hson_next_non_trivia, hson_quoted_source, observe_authored_event, observe_element_header, part_attribute_presentation,
-  type HsonQuotedSource, type ExecutableSource, type ObservedDelimiter } from "../../../src/api/transform/parsers/tokenize-hson.js";
+  type HsonQuotedSource, type ExecutableSource, type ExecutableApplicationTokens, type ObservedDelimiter } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import { maintained_path_start, maintained_reference_address, scan_maintained_reference } from "../../../src/internal/maintained-reference.js";
 import { tokenize_maintained_choice } from "../../../src/api/transform/parsers/tokenize-hson.js";
@@ -21,17 +21,20 @@ export type SourceRegionInput = Readonly<{
   authoredDocument?: boolean;
   mixedOrdinary?: boolean;
   event?: object;
+  executableData?: readonly ExecutableApplicationTokens[];
 }>;
 
 /** Evidence for the association between a physical opener and its endpoint. */
 export type DelimiterEvidence = "reader" | "physical" | "provisional" | "expected" | "unknown";
 export type EditingCloser = ">" | "/>" | "]" | "»" | "}" | ")";
 export type EditingFrame = { start: number; opener: "<" | "[" | "«" | "{" | "("; end?: number; closer?: EditingCloser;
-  attributeSyntax?: true; tag?: string; partDefinition?: true;
+  contentStart?: number; attributeSyntax?: true; tag?: string; partDefinition?: true;
   role?: "attachment" | "application" | "arguments" | "action" | "eventData" | "predicate" | "reference";
   owner?: number; parent?: number; depth?: number;
   nameRange?: StructuralRange; alternativeStart?: number; observedEnd?: number;
-  interrupted?: true; recoveredOpen?: true; closeEvidence?: DelimiterEvidence };
+  interrupted?: true; recoveredOpen?: true; closeEvidence?: DelimiterEvidence;
+  authoredCloser?: true;
+};
 export type EditingReference = Readonly<{
   start: number; end: number; addressStart: number; addressEnd: number; pathStart: number;
   openEnd?: number; pathOpenEnd?: number; pathClose?: number; pathCloseEnd?: number; closingStart?: number; alternativeStart?: number;
@@ -308,16 +311,17 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   const projectApplication = (site: ExecutableSource, origin: number, limit: number, action = false) => {
     applications.push({origin, source: site});
     projectDelimiters(site.delimiters, origin, limit);
-    const at = (offset: number | undefined) => offset === undefined ? undefined : origin + offset;
+    const at = (offset: number | undefined) => offset === undefined || origin + offset >= limit ? undefined : origin + offset;
     const open = origin + site.open;
     const frame = registerPair(open, action ? "action" : "application", at(site.close));
-    frame.observedEnd = at(site.end);
+    frame.observedEnd = site.end === undefined ? undefined : Math.min(origin + site.end, limit);
     if (site.name) frame.nameRange = {start: origin + site.name.start, end: origin + site.name.end};
     if (!action) maintainedSigils.add(open - 1);
     if (site.argumentsAt !== undefined) checkpoints.push({offset: origin + site.argumentsAt, expected: "argument", owner: open});
-    if (site.argumentsOpen !== undefined) {
-      registerPair(origin + site.argumentsOpen, "arguments", at(site.argumentsClose)).observedEnd = at(site.end);
-      checkpoints.push({offset: origin + site.argumentsOpen + 1, expected: "argument", owner: open});
+    const argumentsOpen = at(site.argumentsOpen);
+    if (argumentsOpen !== undefined) {
+      registerPair(argumentsOpen, "arguments", at(site.argumentsClose)).observedEnd = frame.observedEnd;
+      checkpoints.push({offset: argumentsOpen + 1, expected: "argument", owner: open});
     }
     for (const operand of site.operands) checkpoints.push({offset: origin + operand.start, expected: "operand", owner: open});
     if (site.operator !== undefined) {
@@ -411,6 +415,9 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   // ordered literal matching, with a distinct Document closer as a boundary.
   let interruptedFrames = 0;
   let recoveryBlocked = false;
+  // A tentative angle close can leave another compatible owner unresolved.
+  // Carry that dependency forward even after the interrupted frame is popped.
+  const uncertainAngles = new Set<number>();
   const competingCloses: {frame: EditingFrame; alternative: EditingFrame}[] = [];
   const interruptOpenFrames = () => {
     let withinInterruptedScope = false;
@@ -441,17 +448,30 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       frame.closer = undefined;
       frame.end = alternative.end;
       frame.closeEvidence = "unknown";
+      frame.authoredCloser = undefined;
     }
     competingCloses.length = 0;
   };
+  for (const call of region.executableData ?? []) {
+    const origin = region.bodyRange.start;
+    // Receiving Data already has exact positions from its admitted reader.
+    const application = registerPair(origin + call.start + 1, "application", origin + call.end - 1);
+    registerPair(origin + call.keyEnd, "arguments", origin + call.closeArguments);
+    if (call.fallback !== undefined || call.fallbackReference !== undefined) {
+      application.alternativeStart = hson_next_non_trivia(text, origin + call.closeArguments + 1, origin + call.end);
+    }
+    for (const operand of call.operands) if (operand.kind === "maintained") {
+      executableReferences.set(origin + operand.start, editingReference(text, origin + operand.start, origin + operand.end));
+    }
+  }
   if (region.authoringKind === "query") {
+    const start = region.bodyRange.start;
     const stop = region.protectedRanges[0]?.start ?? end;
-    const literal = literalFor({start: region.bodyRange.start, end: stop});
-    const facts = observe_authored_query(literal.raw, "construct").flatMap(span => span.predicate === undefined ? [] : [span.predicate]);
-    projectPredicates(facts, offset => {
-      const host = literal.boundaries[offset];
-      return host === stop && stop !== end ? undefined : host;
-    });
+    const calls: ExecutableSource[] = [];
+    const facts = observe_authored_query(text.slice(start, stop), "construct", call => calls.push(call))
+      .flatMap(span => span.predicate === undefined ? [] : [span.predicate]);
+    projectPredicates(facts, offset => start + offset < stop ? start + offset : undefined);
+    for (const call of calls) projectApplication(call, start, stop);
   }
   if (region.authoringKind === "schema") {
     const stop = region.protectedRanges[0]?.start ?? end;
@@ -545,7 +565,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     const parent = stack.at(-1);
     const site = openSites.get(offset);
     const reference = executableReferences.get(offset);
-    const maintained = interruptedFrames === 0 && char === "?"
+    const maintained = interruptedFrames === 0 && char === "?" && !openSites.has(offset + 1)
       && (region.authoringKind === "query" || maintainedValues.has(offset));
     if (maintained || reference !== undefined) {
       maintainedSigils.add(offset);
@@ -594,6 +614,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
               .map((range, substitution) => ({offset: range.start - offset, substitution})), root, inheritedPart);
           headers.set(offset, header);
           frame.tag = header.name;
+          if (header.contentStart !== undefined) frame.contentStart = offset + header.contentStart;
           if (header.nameRange !== undefined) {
             frame.nameRange = {start: offset + header.nameRange.start, end: offset + header.nameRange.end};
           }
@@ -688,9 +709,18 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       if (owner >= 0 && !crossedArray) {
         const ended = stack.splice(owner);
         const matched = ended[0]!;
+        const angleUncertain = claim === undefined && matched.opener === "<"
+          && (uncertainAngles.has(matched.start) || closer === "/>" && (matched.recoveredOpen
+            || ended.length === 1 && (matched.interrupted || headers.get(matched.start)?.interrupted)));
+        if (angleUncertain) {
+          const alternative = stack[lastMatchingFrame(stack, frame => !confirmed.has(frame.start) && matches(frame))];
+          if (alternative !== undefined) uncertainAngles.add(alternative.start);
+        }
         matched.closer = closer;
         matched.closeEvidence = claim !== undefined ? "reader"
-          : provisionalCloses.has(offset) || matched.recoveredOpen ? "provisional" : "physical";
+          : provisionalCloses.has(offset) || matched.recoveredOpen || angleUncertain ? "provisional" : "physical";
+        if (matched.closeEvidence === "reader" || matched.closeEvidence === "physical"
+          && !ended.some(frame => frame.interrupted || frame.recoveredOpen)) matched.authoredCloser = true;
         for (const frame of ended) {
           frame.end = offset;
           if (frame.interrupted) interruptedFrames--;
