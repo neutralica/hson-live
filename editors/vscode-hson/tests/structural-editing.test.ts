@@ -1487,6 +1487,100 @@ check("independently observed Document siblings retain closer authority after a 
     { start: later, end: later + 1, beforeCursor: "/", afterCursor: "" });
 });
 
+check("interrupted element endings keep subsequent edits tentative across nested recovery", () => {
+  const file = "/workspace/interrupted-headers.ts";
+  const options = { insertSpaces: true, tabSize: 2 };
+  const sibling = '<strong title="ok"/>';
+  const ambiguous = [
+    'title=${OPAQUE} (oops />',
+    'title=${OPAQUE} [oops />',
+    'title=${OPAQUE} {([oops />',
+    'title=${OPAQUE} «oops />',
+    'title="${OPAQUE}" id=oops (oops />',
+    'title="${OPAQUE}" id=oops [1] />',
+    'id=oops >',
+    'id=oops />',
+    'id=oops <em title="unread"/> >',
+  ];
+  const exactOvertype = (at: number, typed: string) =>
+    ({ start: at, end: at + 1, beforeCursor: typed, afterCursor: "" });
+
+  for (const kind of ["document", "part"] as const) for (const header of ambiguous) {
+    const marker = kind === "part" ? " hson:part" : "";
+    // Exercise a neighboring reader-owned sibling and two dependent closes.
+    const body = '<main' + marker + ' <middle <span ' + header + ' ' + sibling
+      + '\n          />\n        />';
+    const text = authored(body, kind);
+    const evidence = structural_editing_evidence(file, "typescript", text);
+    const span = text.indexOf("<span");
+    const siblingStart = text.indexOf(sibling);
+    const siblingClose = siblingStart + sibling.length - 2;
+    const middleClose = text.indexOf("/>", siblingClose + 2);
+    const outerClose = text.indexOf("/>", middleClose + 2);
+    for (let at = span; at < siblingStart; at++) {
+      const typed = text[at]!;
+      if ("/>]»})".includes(typed)) assert.equal(structural_input_plan(evidence, at, typed, options), undefined, body);
+    }
+    for (const [index, typed] of ["/", ">"].entries()) {
+      assert.deepEqual(structural_input_plan(evidence, siblingClose + index, typed, options),
+        exactOvertype(siblingClose + index, typed), body);
+      for (const at of [middleClose, outerClose]) {
+        assert.equal(structural_input_plan(evidence, at + index, typed, options), undefined, body);
+      }
+    }
+    assert.deepEqual(structural_newline_plan_from_evidence(evidence, middleClose, options, "\n"),
+      { beforeCursor: "\n    ", afterCursor: "" }, body);
+    assert.deepEqual(structural_newline_plan_from_evidence(evidence, outerClose, options, "\n"),
+      { beforeCursor: "\n  ", afterCursor: "" }, body);
+    const hole = text.indexOf('${OPAQUE}');
+    if (hole >= 0) {
+      assert.deepEqual(evidence.regions[0]!.protectedRanges, [{ start: hole, end: hole + '${OPAQUE}'.length }], body);
+      assert.equal(structural_input_plan(evidence, hole + 3, ">", options), undefined, body);
+    }
+    assert.deepEqual(structural_formatting_edits(file, "typescript", text, options, undefined, undefined, evidence.revision),
+      [], body);
+  }
+
+  // A Part can own a compound closer even though the tentative child was
+  // popped by a lone greater-than. Its unresolved position still guides Enter.
+  const incomplete = authored("<main hson:part <span id=oops >\n          ", "part").slice(0, -2);
+  const evidence = structural_editing_evidence(file, "typescript", incomplete);
+  const at = incomplete.length;
+  assert.equal(structural_input_plan(evidence, at, ">", options), undefined);
+  assert.deepEqual(structural_newline_plan_from_evidence(evidence, at, options, "\n"),
+    { beforeCursor: "\n  ", afterCursor: "" });
+
+  const valid = authored('<main hson:part <span id="ok"/>\n          />', "part");
+  const validEvidence = structural_editing_evidence(file, "typescript", valid);
+  const close = valid.lastIndexOf("/>");
+  assert.deepEqual(structural_input_plan(validEvidence, close, "/", options),
+    { start: close - 10, end: close + 1, beforeCursor: "/", afterCursor: "" });
+});
+
+check("empty structural editing evidence retains the versioned formatting revision", () => {
+  const cache = new StructuralDocumentEvidenceCache(8, structural_editing_evidence);
+  const fileName = "/workspace/empty-structure.ts";
+  const plain = 'export const value = "ordinary";';
+  const tagged = 'import { Hson } from "hson-live";\nconst value = Hson.event`<hson:event on:input\n:text:str=^{input.target.value}\n>`;';
+  const get = (version: number, text: string) =>
+    cache.get("file://" + fileName, version, fileName, "typescript", text);
+  const old = get(1, plain);
+  assert.equal(old.revision.input.version, 1);
+  assert.deepEqual(old.regions, []);
+  assert.equal(get(1, plain), old);
+  assert.deepEqual(structural_formatting_edits(fileName, "typescript", plain,
+    { insertSpaces: true, tabSize: 2 }, undefined, undefined, old.revision), []);
+  const current = get(2, tagged);
+  assert.notEqual(current.revision, old.revision);
+  assert.equal(current.regions[0]?.revision, current.revision);
+  assert.deepEqual(get(1, plain).regions, []);
+  assert.equal(get(2, tagged), current);
+  const field = tagged.indexOf(":text");
+  assert.deepEqual(structural_formatting_edits(fileName, "typescript", tagged,
+    { insertSpaces: true, tabSize: 2 }, undefined, undefined, current.revision),
+    [{ start: field, end: field, text: "  " }]);
+});
+
 check("audit E uses one argument continuation in standalone and attached Events", () => {
   const event = [
     "<hson:event on:key:down",

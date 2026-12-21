@@ -48,6 +48,7 @@ export type StructuralDocumentEvidence = Readonly<{
   fileName: string;
   languageId: StructuralLanguage;
   text: string;
+  revision: SourceRevision;
   regions: readonly StructuralRegion[];
 }>;
 export type StructuralEdit = Readonly<{ start: number; end: number; text: string }>;
@@ -88,14 +89,19 @@ function eventRootStart(text: string, { start, end }: StructuralRange): number |
     && !is_hson_bare_name_char(body[tag + AUTHORED_EVENT_TAG.length] ?? "") ? start + root : undefined;
 }
 
+function structuralSourceRevision(fileName: string, languageId: StructuralLanguage, text: string,
+  authoringMode?: StructuralAuthoringMode): SourceRevision {
+  return source_revision({ fileName, languageId, text, mixedScratchpad: authoringMode === "mixed",
+    authoringMode: authoringMode === "mixed" ? undefined : authoringMode });
+}
+
 function discoverStructuralRegions(
   fileName: string,
   languageId: StructuralLanguage,
   text: string,
   authoringMode?: StructuralAuthoringMode,
   purpose: "complete" | "editing" | "formatting" = "complete",
-  revision = source_revision({fileName, languageId, text, mixedScratchpad: authoringMode === "mixed",
-    authoringMode: authoringMode === "mixed" ? undefined : authoringMode}),
+  revision = structuralSourceRevision(fileName, languageId, text, authoringMode),
 ): readonly StructuralRegion[] {
   if (languageId === "hson" && authoringMode === "mixed") {
     const regions: StructuralRegion[] = [];
@@ -251,12 +257,13 @@ export function structural_document_evidence(
   languageId: StructuralLanguage,
   text: string,
   authoringMode?: StructuralAuthoringMode,
-  revision?: SourceRevision,
+  revision = structuralSourceRevision(fileName, languageId, text, authoringMode),
 ): StructuralDocumentEvidence {
   return Object.freeze({
     fileName,
     languageId,
     text,
+    revision,
     regions: discoverStructuralRegions(fileName, languageId, text, authoringMode, "complete", revision),
   });
 }
@@ -267,9 +274,9 @@ export function structural_editing_evidence(
   languageId: StructuralLanguage,
   text: string,
   authoringMode?: StructuralAuthoringMode,
-  revision?: SourceRevision,
+  revision = structuralSourceRevision(fileName, languageId, text, authoringMode),
 ): StructuralDocumentEvidence {
-  return { fileName, languageId, text, regions: discoverStructuralRegions(fileName, languageId, text, authoringMode, "editing", revision) };
+  return { fileName, languageId, text, revision, regions: discoverStructuralRegions(fileName, languageId, text, authoringMode, "editing", revision) };
 }
 
 type StructuralEvidenceAnalyzer = (

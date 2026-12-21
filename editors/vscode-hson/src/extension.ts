@@ -339,7 +339,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const mode = language === "hson" ? scratchpads.isMixed(document) ? "mixed" : authoringMode(document) : undefined;
     const evidence = evidenceFor(document, language);
     return structural_formatting_edits(document.fileName, language, evidence.text, options, sourceRange, mode,
-      evidence.regions[0]?.revision)
+      evidence.revision)
       .map(edit => vscode.TextEdit.replace(
         new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text,
       ));

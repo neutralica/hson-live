@@ -384,7 +384,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     for (const quote of observation.quotedOperands) projectQuote(start, quote);
   };
   let structuralDepth = 0;
-  const document = region.authoredDocument || region.mixedOrdinary;
+  const document = region.authoredDocument === true || region.mixedOrdinary === true;
   const scope = () => {
     for (let index = stack.length - 1; index >= 0; index--) {
       const frame = stack[index]!;
@@ -415,9 +415,14 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   // ordered literal matching, with a distinct Document closer as a boundary.
   let interruptedFrames = 0;
   let recoveryBlocked = false;
-  // A tentative angle close can leave another compatible owner unresolved.
-  // Carry that dependency forward even after the interrupted frame is popped.
-  const uncertainAngles = new Set<number>();
+  // Element ownership can depend on a tentative close already removed from the stack.
+  const uncertainElementCloses = new Set<number>();
+  const interruptedHeaderSuffix = new Set<number>();
+  const elementFrame = (frame: EditingFrame) => document && frame.opener === "<"
+    && !eventHeads.has(frame.start) && !registered.has(frame.start);
+  const interruptedElement = (frame: EditingFrame) => elementFrame(frame)
+    && (frame.interrupted || frame.recoveredOpen || headers.get(frame.start)?.interrupted);
+
   const competingCloses: {frame: EditingFrame; alternative: EditingFrame}[] = [];
   const interruptOpenFrames = () => {
     let withinInterruptedScope = false;
@@ -668,6 +673,11 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
           if (eventHeads.has(offset)) frame.owner = offset;
         }
       }
+      // A lexical opening inside a stopped header cannot establish a close.
+      if (!registered.has(offset) && parent !== undefined
+        && (headers.get(parent.start)?.interrupted || interruptedHeaderSuffix.has(parent.start))) {
+        interruptedHeaderSuffix.add(offset);
+      }
       stack.push(frame);
       frames.push(frame);
     }
@@ -709,17 +719,27 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       if (owner >= 0 && !crossedArray) {
         const ended = stack.splice(owner);
         const matched = ended[0]!;
-        const angleUncertain = claim === undefined && matched.opener === "<"
-          && (uncertainAngles.has(matched.start) || closer === "/>" && (matched.recoveredOpen
-            || ended.length === 1 && (matched.interrupted || headers.get(matched.start)?.interrupted)));
-        if (angleUncertain) {
-          const alternative = stack[lastMatchingFrame(stack, frame => !confirmed.has(frame.start) && matches(frame))];
-          if (alternative !== undefined) uncertainAngles.add(alternative.start);
+        const dependsOnInterruption = claim === undefined && ended.some(frame =>
+          uncertainElementCloses.has(frame.start) || interruptedHeaderSuffix.has(frame.start) || interruptedElement(frame));
+        // A reached header operand with a distinct closer can leave a usable
+        // physical element boundary even when its own grammar was interrupted.
+        const operand = ended[1];
+        const distinctBoundary = dependsOnInterruption && elementFrame(matched) && !uncertainElementCloses.has(matched.start)
+          && operand?.parent === matched.start && registered.has(operand.start) && !matches(operand)
+          && !ended.slice(1).some(elementFrame);
+        const uncertainAssociation = dependsOnInterruption && !distinctBoundary;
+        if (uncertainAssociation) {
+          // A damaged element can leave its enclosing element unresolved even
+          // when this token's spelling differs from the enclosing closer.
+          const alternative = stack[lastMatchingFrame(stack, elementFrame)];
+          if (alternative !== undefined && !confirmed.has(alternative.start)) {
+            uncertainElementCloses.add(alternative.start);
+          }
         }
         matched.closer = closer;
         matched.closeEvidence = claim !== undefined ? "reader"
-          : provisionalCloses.has(offset) || matched.recoveredOpen || angleUncertain ? "provisional" : "physical";
-        if (matched.closeEvidence === "reader" || matched.closeEvidence === "physical"
+          : provisionalCloses.has(offset) || matched.recoveredOpen || uncertainAssociation ? "provisional" : "physical";
+        if (matched.closeEvidence === "reader" || matched.closeEvidence === "physical" && !dependsOnInterruption
           && !ended.some(frame => frame.interrupted || frame.recoveredOpen)) matched.authoredCloser = true;
         for (const frame of ended) {
           frame.end = offset;
@@ -761,6 +781,9 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   }
   const pairs: SourcePair[] = [...unmatched];
   for (const frame of frames) {
+    if (frame.closer === undefined && (uncertainElementCloses.has(frame.start) || interruptedHeaderSuffix.has(frame.start))) {
+      frame.closeEvidence = "unknown";
+    }
     pairs.push({ open: pairRange(frame.start), close: frame.closer === undefined ? undefined : pairRange(frame.end!, frame.closer.length),
       owner: frame.owner!, depth: frame.depth ?? 0,
       evidence: frame.closeEvidence ?? (frame.interrupted || frame.recoveredOpen ? "unknown" : "expected"),
