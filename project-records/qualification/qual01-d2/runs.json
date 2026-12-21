@@ -1,0 +1,207 @@
+[
+  {
+    "lane": "watch",
+    "selection": [
+      "--files",
+      "tests/hson-schema-compiler-watch.dist.test.mts"
+    ],
+    "expected": 1,
+    "boundSeconds": 240,
+    "elapsedSeconds": 112.44,
+    "code": 0,
+    "signal": null,
+    "leftover": false,
+    "messages": [
+      {
+        "status": "passed",
+        "files": 1,
+        "passed": 1
+      }
+    ]
+  },
+  {
+    "lane": "dist",
+    "selection": [
+      "dist"
+    ],
+    "expected": 28,
+    "boundSeconds": 620,
+    "elapsedSeconds": 407.031,
+    "code": 0,
+    "signal": null,
+    "leftover": false,
+    "messages": [
+      {
+        "status": "passed",
+        "files": 28,
+        "passed": 28
+      }
+    ]
+  },
+  {
+    "lane": "source",
+    "selection": [
+      "source"
+    ],
+    "expected": 141,
+    "boundSeconds": 540,
+    "elapsedSeconds": 541.005,
+    "code": null,
+    "signal": "SIGTERM",
+    "timedOut": true,
+    "leftover": true,
+    "messages": []
+  },
+  {
+    "lane": "source-tail",
+    "selection": [
+      "--files",
+      "tests/parts-members.test.mts",
+      "tests/portable-document-stylesheet.test.mts",
+      "tests/portable-node-ingress.test.mts",
+      "tests/reserved-data-names.test.mts",
+      "tests/scoped-canonical-activation.test.mts",
+      "tests/ssr-bootstrap-codec.test.mts",
+      "tests/structured-part-css.test.mts",
+      "tests/transform-node-exact.test.mts"
+    ],
+    "expected": 8,
+    "boundSeconds": 150,
+    "elapsedSeconds": 23.323,
+    "code": 0,
+    "signal": null,
+    "leftover": false,
+    "messages": [
+      {
+        "status": "passed",
+        "files": 8,
+        "passed": 8
+      }
+    ]
+  },
+  {
+    "lane": "full",
+    "selection": [
+      "full"
+    ],
+    "expected": 140,
+    "boundSeconds": 480,
+    "elapsedSeconds": 412.624,
+    "code": 1,
+    "signal": null,
+    "leftover": false,
+    "messages": [
+      {
+        "status": "failed",
+        "files": 140,
+        "passed": 136
+      }
+    ]
+  },
+  {
+    "lane": "tk-boundaries",
+    "selection": [
+      "--files",
+      "tests/production-dependency-boundary.editor-dist.test.mts",
+      "tests/hson-authoring-package.editor-dist-full.test.mjs"
+    ],
+    "expected": 2,
+    "boundSeconds": 240,
+    "elapsedSeconds": 3.862,
+    "code": 1,
+    "signal": null,
+    "leftover": false,
+    "messages": [
+      {
+        "status": "failed",
+        "files": 2,
+        "passed": 0
+      }
+    ]
+  },
+  {
+    "lane": "arch02-transport",
+    "selection": [
+      "--files",
+      "tests/qual01-d2-cut6e.probe.mts"
+    ],
+    "expected": 1,
+    "boundSeconds": 105,
+    "elapsedSeconds": 1.918,
+    "code": 1,
+    "signal": null,
+    "leftover": false,
+    "messages": [
+      {
+        "status": "failed",
+        "files": 1,
+        "passed": 0
+      }
+    ]
+  },
+  {
+    "lane": "arch02-observation",
+    "selection": [
+      "--files",
+      "tests/qual01-d2-cut6e.probe.mts"
+    ],
+    "expected": 1,
+    "boundSeconds": 105,
+    "elapsedSeconds": 1.008,
+    "code": 0,
+    "signal": null,
+    "leftover": false,
+    "messages": [
+      {
+        "status": "passed",
+        "files": 1,
+        "passed": 1
+      }
+    ]
+  },
+  {
+    "lane": "successor-fixtures",
+    "selection": [
+      "--files",
+      "tests/livetree-attrs.full.test.mts",
+      "tests/livetree-dom-realm.full.test.mts",
+      "tests/livetree-runtime-scope.full.test.mts",
+      "tests/part-optional-parameters.full.test.mts",
+      "tests/inline-style.test.mts",
+      "tests/livemap-commit-publication-ownership.test.mts",
+      "tests/livemap-transition-consumers.test.mts"
+    ],
+    "expected": 7,
+    "boundSeconds": 150,
+    "elapsedSeconds": 4.241,
+    "code": 0,
+    "signal": null,
+    "leftover": false,
+    "messages": [
+      {
+        "status": "passed",
+        "files": 7,
+        "passed": 7
+      }
+    ]
+  },
+  {
+    "lane": "successor-full",
+    "selection": [
+      "full"
+    ],
+    "expected": 140,
+    "boundSeconds": 480,
+    "elapsedSeconds": 413.167,
+    "code": 0,
+    "signal": null,
+    "leftover": false,
+    "messages": [
+      {
+        "status": "passed",
+        "files": 140,
+        "passed": 140
+      }
+    ]
+  }
+]
