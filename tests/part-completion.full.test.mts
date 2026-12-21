@@ -1168,7 +1168,7 @@ check('iterator-origin identity projects array members before finite selection',
   assert.equal(root.textSpan.start, source.indexOf('for:block') + 4);
 });
 check('unsaved upstream Schema and Part edits withdraw and restore exact destinations without consumer edits', () => {
-  const schema = (value: string) => selectorImports + 'export const S=Hson.schema`<hson:schema:data <root <\'kind\' "\' + value + \'">>>`;';
+  const schema = (value: string) => selectorImports + 'export const S=Hson.schema`<hson:schema:data <root <\'kind\' ' + JSON.stringify(value) + '>>>`;';
   const parts = (name: string) => selectorImports + 'export const parts={' + name + ':' + leaf + '} as const;';
   edit('selector-schema.ts', schema('heading')); edit('selector-parts.ts', parts('heading'));
   const source = selectorFixture().replace('const S=Hson.schema`<hson:schema:data <root <\'kind\' "heading">>>`;', 'import {S} from "./selector-schema.js"; import {parts as upstream} from "./selector-parts.js";')
