@@ -15,9 +15,13 @@ test("all inherited attempts and every nonpassing result are accounted for", () 
   const { historical, inherited, resolved } = validateLedger(ledger);
   assert.equal(historical.length, 435);
   assert(historical.filter(row => row.result !== "passed").every(row => inherited.has(row.id)));
-  assert.equal(resolved.find(item => item.id === "runtime.optional-forwarding").disposition, "open");
-  ledger.data.obligations = ledger.data.obligations.filter(item => item.id !== "timing.echo-reconciliation");
-  ledger.data.evidence = ledger.data.evidence.filter(item => item.id !== "timing.echo-reconciliation.initial");
+  const optional = resolved.find(item => item.id === "runtime.optional-forwarding");
+  assert.equal(optional.disposition, "closed");
+  assert.equal(optional.affirmative.result, "passed");
+  assert.equal(evidence(ledger.data, "C.optional-forwarding").result, "failed");
+  const echo = obligation(ledger.data, "timing.echo-reconciliation");
+  ledger.data.obligations = ledger.data.obligations.filter(item => item.id !== echo.id);
+  ledger.data.evidence = ledger.data.evidence.filter(item => !echo.executions.includes(item.id));
   assert.throws(() => validateLedger(ledger), /Unaccounted QUAL01-I result.*echo-scoped-reconciliation/);
 });
 
@@ -110,6 +114,14 @@ test("later accounting and affirmative evidence are distinct", () => {
 test("failure closure requires positive successor evidence or an explicit contract review", () => {
   const ledger = loadLedger();
   const optional = obligation(ledger.data, "runtime.optional-forwarding");
+  const positives = optional.executions.filter(id => evidence(ledger.data, id).result === "passed");
+  assert.ok(positives.length > 0);
+  for (const id of positives) {
+    const witness = evidence(ledger.data, id);
+    witness.covers = witness.covers.filter(item => item !== optional.id);
+  }
+  optional.executions = optional.executions.filter(id => !positives.includes(id));
+  ledger.data.evidence = ledger.data.evidence.filter(item => item.covers.length > 0);
   optional.disposition = "closed";
   assert.throws(() => validateLedger(ledger), /Closure lacks positive successor evidence/);
   const witness = evidence(ledger.data, optional.executions.at(-1));
