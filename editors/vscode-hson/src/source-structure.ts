@@ -1,3 +1,4 @@
+import { read_bare_hson_scalar } from "../../../src/core/hson-number.js";
 import type { PredicateSource } from "../../../src/internal/authored-predicate.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import { observe_authored_query, type AuthoredQuerySpan } from "../../../src/internal/authored-queries.js";
@@ -42,7 +43,7 @@ export type EditingReference = Readonly<{
   openEnd?: number; pathOpenEnd?: number; pathClose?: number; pathCloseEnd?: number; closingStart?: number; alternativeStart?: number;
   pathEvidence?: DelimiterEvidence; closeEvidence?: DelimiterEvidence;
   pathSegments?: readonly PathSegment[];
-  fallbackStrings?: readonly (StructuralRange & {closed: boolean})[];
+  fallbackSegments?: readonly (StructuralRange & {role: "quote" | "text" | "escape" | "number" | "boolean" | "null"})[];
 }>;
 export type SourcePair = Readonly<{
   open?: StructuralRange; close?: StructuralRange;
@@ -133,7 +134,7 @@ function editingReferences(text: string, start: number, limit: number,
   if (direct.closingStart !== undefined) return [direct];
   const branches = new Map<number, EditingReference>();
   try {
-    tokenize_maintained_choice(text.slice(start, limit), 0, (role, branch, offset) => {
+    const reached = tokenize_maintained_choice(text.slice(start, limit), 0, (role, branch, offset) => {
       const at = start + offset;
       if (role === "open") {
         branches.set(branch, branch === 0 ? direct : editingReference(text, at, limit));
@@ -144,6 +145,18 @@ function editingReferences(text: string, start: number, limit: number,
         ? {...reference, end: Math.max(reference.end, at + 2), alternativeStart: at, pathEvidence: "reader"}
         : {...reference, end: at + 1, closingStart: at, pathEvidence: "reader", closeEvidence: "reader"});
     }, data);
+    for (let owner = reached; owner.alternative !== undefined;) {
+      const fallback = owner.alternative;
+      if (!("tokens" in fallback)) { owner = fallback; continue; }
+      const token = fallback.tokens.length === 1 ? fallback.tokens[0] : undefined;
+      if (token?.kind !== "TEXT" || token.quoted) break;
+      const scalar = read_bare_hson_scalar(token.raw);
+      const role = scalar === null ? "null" : typeof scalar === "number" ? "number" : typeof scalar === "boolean" ? "boolean" : undefined;
+      const branch = branches.get(owner.start);
+      if (role && branch) branches.set(owner.start, {...branch,
+        fallbackSegments: [{role, start: start + fallback.start, end: start + fallback.end}]});
+      break;
+    }
   } catch { /* Branches observed before failure still belong to this operand. */ }
   return [...branches.values()];
 }
@@ -203,11 +216,13 @@ function quotedEditingReferences(text: string, from: number, to: number, embedde
     const decodedReferences = editingReferences(decoded, at, decoded.length, sites);
     // The choice observer reports its Data delimiters relative to the read.
     // The enclosing presentation still owns the source correspondence.
-    const fallbackStrings = sites.delimiters.flatMap(({open, close}) => {
-      const from = at + open, to = close === undefined ? undefined : at + close + 1;
-      return decoded[from] === '"' && to !== undefined
-        ? [{start: boundaries[from]!, end: boundaries[to]!, closed: true}] : [];
-    });
+    const fallbackSegments: NonNullable<EditingReference["fallbackSegments"]>[number][] = [];
+    for (const {open, close} of sites.delimiters) {
+      const from = at + open;
+      if (decoded[from] !== '"' || close === undefined) continue;
+      split_hson_quoted_token(decoded, from, at + close + 1, true, (role, start, end) =>
+        fallbackSegments.push({role, start: boundaries[start]!, end: boundaries[end]!}));
+    }
     for (const [index, reference] of decodedReferences.entries()) {
       const start = boundaries[reference.start]!;
       if (text[start] !== "?") continue;
@@ -215,7 +230,8 @@ function quotedEditingReferences(text: string, from: number, to: number, embedde
       references.push({ start, end: boundaries[reference.end]!, openEnd: boundaries[reference.start + 2]!, addressStart: boundaries[reference.addressStart]!,
         addressEnd: boundaries[reference.addressEnd]!, pathStart: boundaries[reference.pathStart]!,
         pathSegments: reference.pathSegments?.map(({role, start, end}) => ({role, start: boundaries[start]!, end: boundaries[end]!})),
-        ...(index === 0 && fallbackStrings.length ? {fallbackStrings} : {}),
+        fallbackSegments: [...(index === 0 ? fallbackSegments : []), ...(reference.fallbackSegments ?? []).map(({role, start, end}) =>
+          ({role, start: boundaries[start]!, end: boundaries[end]!}))],
         ...(reference.pathClose === undefined ? {} : { pathClose: boundaries[reference.pathClose]!, pathEvidence: reference.pathEvidence }),
         ...(reference.pathOpenEnd === undefined ? {} : { pathOpenEnd: boundaries[reference.pathOpenEnd]! }),
         ...(reference.pathCloseEnd === undefined ? {} : { pathCloseEnd: boundaries[reference.pathCloseEnd]! }),
@@ -920,7 +936,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     protectedRanges: Object.freeze(protectedRanges.map(range => Object.freeze(range))),
     references: Object.freeze(references.map(reference => Object.freeze({...reference,
       pathSegments: reference.pathSegments && Object.freeze(reference.pathSegments.map(segment => Object.freeze(segment))),
-      fallbackStrings: reference.fallbackStrings && Object.freeze(reference.fallbackStrings.map(range => Object.freeze(range))),
+      fallbackSegments: reference.fallbackSegments && Object.freeze(reference.fallbackSegments.map(segment => Object.freeze(segment))),
     }))), maintainedSigils,
     quotes: Object.freeze(quotes.map(range => Object.freeze(range))),
     localReferences: Object.freeze(localReferences.map(reference => Object.freeze({...reference,

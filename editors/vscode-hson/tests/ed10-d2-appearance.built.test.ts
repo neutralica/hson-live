@@ -6,6 +6,8 @@ import { constructIds, constructs, type ColonRole, type Construct, type Context 
 import { duplicatePalette, editablePalette, initialPaletteState, paletteById, readPaletteState, replacePalette,
   resolveConstruct, type ConstructRecipes, type Mode, type Palette } from "../src/construct-palette.js";
 import { load_hson_grammar } from "../src/highlighting.js";
+import { proposeConversion } from "../src/appearance-conversion.js";
+import { editablePalette as editLegacy, initialAppearance } from "../src/appearance-model.js";
 import type { BindingDocument } from "../src/binding-intelligence.js";
 
 const grammar = load_hson_grammar(resolve(__dirname, ".."));
@@ -109,6 +111,30 @@ test("AP-07 and AP-09 split outer quotation, nested keys, fallbacks, and physica
   expectSegments(input, spans, [['"', "string.quotes"], ["plain", "value.string"], ['"', "string.quotes"]]);
 });
 
+test("escaped fallback boundaries, bare fallback values and cooked multiline source use reader ranges", async () => {
+  const escaped = String.raw`<a hson:part data:r=%{wire} title="?{r «\"a\"» OR \"x\"}" />`;
+  const numeric = '<a hson:part data:r=%{wire} title="?{r «a» OR 24}" />';
+  for (const host of ["mixed", "markdown", "ts"] as const) {
+    const input = document(escaped, host);
+    expectSegments(input, await classified(input), [['\\"', "string.quotes"], ["x", "value.string"], ['\\"', "string.quotes"], ["}", "reference.braces"]]);
+    const fallback = document(numeric, host);
+    expectSegments(fallback, await classified(fallback), [["24", "value.number"], ["}", "reference.braces"]]);
+  }
+
+  const multiline = '<a title="line\ntext" tail="OK"/>';
+  const incomplete = document(multiline.slice(0, -2), "ts", "document");
+  expectSegments(incomplete, await classified(incomplete), [["text", "value.attributeString"], ['"', "attribute.quotes"]]);
+  expectSegments(incomplete, await classified(incomplete), [["tail", "attribute.name"], ["=", "punctuation.assignment"],
+    ['"', "attribute.quotes"], ["OK", "value.attributeString"], ['"', "attribute.quotes"]]);
+
+  const cooked: BindingDocument = {fileName: "/cooked.ts", uri: "untitled:cooked.ts", languageId: "typescript", version: 1,
+    text: 'import { hson } from "hson-live"; hson.fromHson(' + JSON.stringify(multiline) + ');'};
+  const spans = await classified(cooked);
+  expectSegments(cooked, spans, [["text", "value.attributeString"], ['\\"', "attribute.quotes"]]);
+  expectSegments(cooked, spans, [["tail", "attribute.name"], ["=", "punctuation.assignment"],
+    ['\\"', "attribute.quotes"], ["OK", "value.attributeString"], ['\\"', "attribute.quotes"], ["/", "structure.elementEnd"], [">", "structure.angle"]]);
+});
+
 test("AP-05, AP-06, AP-08 and AP-09 retain physical punctuation owners in nested and interrupted source", async () => {
   const complete = '<output hson:part event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX} {local:save(?{row «"a b".0»} [1,2])}>}'
     + ' num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}"/>';
@@ -129,6 +155,34 @@ test("AP-05, AP-06, AP-08 and AP-09 retain physical punctuation owners in nested
   expectSegments(input, spans, [["formdata", "event.nativeRoot"], colon("nativeOperation"), ["get", "event.operation"], ["(", "structure.application"],
     ['"', "string.quotes"], ["email", "event.field"], ['"', "string.quotes"], [")", "structure.application"], ["}", "reference.braces"]]);
   expectSegments(input, spans, [["..", "structure.emptyContent"], [">", "structure.angle"]]);
+});
+
+test("LANG and GFX controls retain joined definitions, refinement targets, wildcard roles and structured sends", async () => {
+  const source = `<hson:schema:data <
+    def:Identifiable <'id' <number min=0>>
+    def:Strict ref=^{Identifiable} <'id' <number min=1>>
+    def:Tagged <'any' true any <string>>
+    root <join [^{Strict}, ^{Tagged}]>>>`;
+  const schema = document(source, "tsx", "schema");
+  const schemaSpans = await classified(schema);
+  expectSegments(schema, schemaSpans, [["ref", "schema.modifier"], ["=", "punctuation.assignment"], ["^", "reference.local.marker"],
+    ["{", "reference.braces"], ["Identifiable", "schema.reference"], ["}", "reference.braces"]]);
+  expectSegments(schema, schemaSpans, [["join", "schema.operation"]]);
+  expectSegments(schema, schemaSpans, [["'", "string.quotes"], ["any", "schema.member"], ["'", "string.quotes"]]);
+  expectSegments(schema, schemaSpans, [["any", "schema.modifier"]], schema.text.indexOf("true"));
+  expectSegments(schema, schemaSpans, [["true", "schema.operand"]]);
+  assert.equal(schemaSpans.find(span => span.range.start === schema.text.indexOf("ref=^{Identifiable}") + 6)?.foregroundFrom, "schema.definition");
+
+  const forward = document('<div hson:part num:x=%{x} .first .second #id --scale=?{state «scale» OR 0}'
+    + ' <hson-part at=lib/card :scale:num=^{x} :point:obj={<x ^{x} y 0>}/>/>', "mixed");
+  const spans = await classified(forward);
+  expectSegments(forward, spans, [[".", "attribute.name"], ["first", "attribute.name"]]);
+  expectSegments(forward, spans, [[".", "attribute.name"], ["second", "attribute.name"]]);
+  expectSegments(forward, spans, [["#", "attribute.name"], ["id", "attribute.name"]]);
+  expectSegments(forward, spans, [["--scale", "attribute.name"], ["=", "punctuation.assignment"]]);
+  expectSegments(forward, spans, [[":", "punctuation.qualifier", "bindingDirection"], ["point", "argument.name"], colon("bindingKind"),
+    ["obj", "binding.kind"], ["=", "punctuation.assignment"], ["{", "structure.attachment"], ["<", "structure.angle"]]);
+  expectSegments(forward, spans, [[">", "structure.angle"], ["}", "structure.attachment"], ["/", "structure.elementEnd"], [">", "structure.angle"]]);
 });
 
 test("saved Light and Dark colors, links and overrides seed only their related Appearance controls", () => {
@@ -173,6 +227,21 @@ test("saved Light and Dark colors, links and overrides seed only their related A
   assert.deepEqual(seed, original, "reading and editing the isolated copy leave the saved original intact");
   const custom: Palette = {id: "custom", name: "Custom", constructs: {"attribute.qualifier": {base: {light: {color: "theme"}}}}};
   assert.equal(resolveConstruct(custom, "schema.definitionQualifier", "base", "light").color, undefined);
+});
+
+test("qualifier migration retains the new link to a customized legacy qualifier", () => {
+  const predecessor = initialAppearance();
+  predecessor.assignments.all = "house";
+  editLegacy(predecessor, "house")!.roles["attribute.qualifier"] = {dark: {foreground: "#114477"}, light: {foreground: "#992200"}};
+  const original = structuredClone(predecessor);
+  const converted = paletteById(proposeConversion(predecessor).state, "house")!;
+  assert.deepEqual(predecessor, original);
+  assert.equal(converted.constructs["schema.definitionQualifier"], undefined);
+  assert.equal(resolveConstruct(converted, "schema.definitionQualifier", "base", "dark").color, "#114477");
+  const base = converted.constructs["attribute.qualifier"]!.base!;
+  base.dark = {color: "#667788"};
+  assert.equal(resolveConstruct(converted, "schema.definitionQualifier", "base", "dark").color, "#667788");
+  assert.equal(resolveConstruct(converted, "schema.definitionQualifier", "base", "light").color, "#992200");
 });
 
 test("every exposed cell resolves distinct mode-specific recipes", () => {

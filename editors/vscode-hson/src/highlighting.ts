@@ -377,8 +377,13 @@ function grammatical_highlights(body: string, layout: EditingLayout, origin: num
     }
   };
   if (lexical) for (const [offset, header] of layout.elementHeaders) for (const {value} of header.items) {
-    if (value?.scalar === undefined || value.end === undefined) continue;
-    add(offset + value.start, offset + value.end, value.scalar === "number" ? "hsonNumber" : "hsonKeyword", `value.${value.scalar}`);
+    if (value?.scalar !== undefined && value.end !== undefined) {
+      add(offset + value.start, offset + value.end, value.scalar === "number" ? "hsonNumber" : "hsonKeyword", `value.${value.scalar}`);
+    }
+    const enclosure = value?.form === "structured" ? value.delimiters?.[0] : undefined;
+    if (enclosure?.open === undefined || enclosure.open !== value?.start || body[offset + enclosure.open - origin] !== "{") continue;
+    add(offset + enclosure.open, offset + enclosure.open + 1, "hsonDelimiter", "structure.attachment");
+    if (enclosure.close !== undefined) add(offset + enclosure.close, offset + enclosure.close + 1, "hsonDelimiter", "structure.attachment");
   }
   for (const reference of layout.references) {
     const { start, end, addressStart, addressEnd, pathStart, pathOpenEnd, pathClose, pathCloseEnd, closingStart, alternativeStart } = reference;
@@ -404,10 +409,12 @@ function grammatical_highlights(body: string, layout: EditingLayout, origin: num
     if (pathClose !== undefined && pathCloseEnd !== undefined) add(pathClose, pathCloseEnd, "hsonDelimiter", "reference.pathDelimiters");
     if (alternativeStart !== undefined) add(alternativeStart, alternativeStart + 2, "hsonOperator", "query.operator");
     if (closingStart !== undefined) add(closingStart, end, "hsonDelimiter", "reference.braces");
-    for (const fallback of reference.fallbackStrings ?? []) {
-      split_hson_quoted_token(body, fallback.start - origin, fallback.end - origin, fallback.closed, (role, a, b) =>
-        add(origin + a, origin + b, role === "quote" ? "hsonQuote" : role === "escape" ? "hsonEscape" : "hsonString",
-          role === "quote" ? "string.quotes" : role === "escape" ? "escape.character" : "value.string"));
+    for (const {role, start, end} of reference.fallbackSegments ?? []) {
+      const construct = role === "quote" ? "string.quotes" : role === "escape" ? "escape.character"
+        : role === "text" ? "value.string" : `value.${role}` as const;
+      const type = role === "quote" ? "hsonQuote" : role === "escape" ? "hsonEscape" : role === "text" ? "hsonString"
+        : role === "number" ? "hsonNumber" : "hsonKeyword";
+      add(start, end, type, construct);
     }
   }
   const applications = layout.frames.filter(frame => frame.role === "application");
@@ -484,10 +491,10 @@ function mask_lexical_spans(body: string, ranges: readonly HostSourceRange[], or
   return pieces.join("") + body.slice(end);
 }
 
-function lexical_body(body: string, layout: EditingLayout, origin: number) {
+function document_lexical_body(body: string, layout: EditingLayout, origin: number, maskOperands: boolean) {
   const keys = layout.localReferences.flatMap(reference => reference.quoted ? [] : reference.segments.filter(segment =>
     segment.role === "key" || segment.role === "quote" || segment.role === "escape"));
-  const masked = mask_lexical_spans(body, [...keys, ...layout.quotes.flatMap(quote => quote.embedded)], origin);
+  const masked = maskOperands ? mask_lexical_spans(body, [...keys, ...layout.quotes.flatMap(quote => quote.embedded)], origin) : body;
   // TextMate ends a provisional attribute at a physical newline. Let it see
   // the same bounded, complete attribute that the element reader observed,
   // then restore physical line ranges before serving any host.
@@ -495,7 +502,7 @@ function lexical_body(body: string, layout: EditingLayout, origin: number) {
   let cursor = 0;
   let closedHeaders: Set<number> | undefined;
   for (const [offset, header] of layout.elementHeaders) {
-    for (const {value} of header.items) {
+    for (const [index, {value}] of header.items.entries()) {
       const quote = value?.quote;
       if (!quote?.closed) continue;
       const start = offset + quote.start - origin, end = offset + quote.end - origin;
@@ -503,12 +510,23 @@ function lexical_body(body: string, layout: EditingLayout, origin: number) {
       const literal = masked.slice(start, end);
       if (!/[\r\n]/.test(literal)) continue;
       closedHeaders ??= new Set(layout.frames.filter(frame => frame.closer !== undefined).map(frame => frame.start));
-      if (header.close === undefined && !closedHeaders.has(offset)) continue;
+      // A subsequent reader-reached attribute or the literal end is also
+      // sufficient when the author has yet to type the element closer.
+      if (header.close === undefined && !closedHeaders.has(offset)
+        && header.items[index + 1]?.value === undefined && end !== masked.length) continue;
       pieces.push(masked.slice(cursor, start), literal.replace(/[\r\n]/g, " "));
       cursor = end;
     }
   }
   return cursor === 0 ? {text: masked, multiline: false} : {text: pieces.join("") + masked.slice(cursor), multiline: true};
+}
+
+function document_lexical_highlights(grammar: IGrammar, body: string, layout: EditingLayout, origin: number,
+  maskOperands: boolean, refineCanonicalNames: boolean): readonly HsonHighlight[] {
+  const lexical = document_lexical_body(body, layout, origin, maskOperands);
+  const tokens = hson_literal_highlights(grammar, lexical.text, refineCanonicalNames);
+  return lexical.multiline ? tokens.flatMap(token =>
+    Array.from(physical_line_ranges(body, token.range), range => ({...token, range}))) : tokens;
 }
 
 function region_highlights(grammar: IGrammar, revision: SourceRevision, range: HostSourceRange,
@@ -528,10 +546,8 @@ function region_highlights(grammar: IGrammar, revision: SourceRevision, range: H
   }
   if (kind === "schema") return schema_highlights(grammar, body, prefixLength, layout.schema);
   const governed = kind === "part" || kind === "document" || layout.frames.some(frame => frame.partDefinition);
-  const lexical = governed ? lexical_body(body, layout, origin) : {text: body, multiline: false};
-  let tokens = hson_literal_highlights(grammar, lexical.text, kind !== "query" && !governed);
-  if (lexical.multiline) tokens = tokens.flatMap(token =>
-    Array.from(physical_line_ranges(body, token.range), range => ({...token, range})));
+  let tokens = governed ? document_lexical_highlights(grammar, body, layout, origin, true, false)
+    : hson_literal_highlights(grammar, body, kind !== "query");
   if (kind === "query") tokens = overlay_binding_highlights(tokens, query_highlights(body, layout.querySpans ?? []));
   if (governed && body.includes(":")) tokens = documentOwnership(tokens, layout.headers);
   if (governed) {
@@ -595,7 +611,10 @@ function scan_highlights(grammar: IGrammar, revision: SourceRevision,
   for (const source of calls.sources) {
     // Followed constants may support diagnostics without owning an editor island.
     if (source.literalRange.start < source.callRange.start || source.literalRange.end > source.callRange.end) continue;
-    for (const token of hson_literal_highlights(grammar, source.runtimeText)) {
+    const body = source.runtimeText;
+    const tokens = /[\r\n]/.test(body) ? document_lexical_highlights(grammar, body, revision.staticStructure(source), 0, false, true)
+      : hson_literal_highlights(grammar, body);
+    for (const token of tokens) {
       const range = map_static_hson_range(source, token.range);
       if (range !== undefined) for (const piece of physical_line_ranges(text, range)) result.push({ ...token, range: piece });
     }

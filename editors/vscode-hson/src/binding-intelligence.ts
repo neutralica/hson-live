@@ -12,7 +12,7 @@ import { is_part_receiving_attribute, part_iterator_declaration, PART_DECLARATIO
 import { project_part_bindings, parse_part_binding_source, type PartBindingSources, type PartBindingDeclaration } from "../../../src/internal/editor-introspection/part-bindings.js";
 import type { PartSourceLocation } from "../../../src/internal/hson-schema/part-source.js";
 import { source_region, source_revision, type SourceInput, type SourceRevision } from "./source-revision.js";
-import { scan_source_structure, type EditingLayout } from "./source-structure.js";
+import type { EditingLayout } from "./source-structure.js";
 import type { StructuralRange } from "./structural-editing.js";
 import type { IGrammar } from "vscode-textmate";
 import type { EventBodyCache } from "./event-body-cache.js";
@@ -187,8 +187,7 @@ export class HsonBindingCache {
       }
       for (const call of calls.sources) {
         if (call.literalRange.start < call.callRange.start || call.literalRange.end > call.callRange.end) continue;
-        const ranges = partRanges(scan_source_structure(call.runtimeText,
-          source_region({start: 0, end: call.runtimeText.length}, "common")));
+        const ranges = partRanges(revision.staticStructure(call));
         if (ranges.length === 0) continue;
         sources.push(standalone(call.runtimeText, range => {
           const mapped = map_static_hson_range(call, range);

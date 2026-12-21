@@ -7,6 +7,7 @@ import {
 } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
 import { interpolation_site, map_interpolation_range, raw_hson_template_literal, type GeneratedSegment } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import type { HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import type { StaticHsonSource } from "../../../src/internal/embedded-hson/static-hson-source.js";
 import { executableDataApplications, executableDataSources } from "./executable-data-source.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 import { rawRegions } from "./raw-regions.js";
@@ -91,6 +92,7 @@ export class SourceRevision {
   readonly host: SourceHost | undefined;
   private raw?: ReturnType<typeof rawRegions>;
   private fences?: ReturnType<typeof markdown_hson_fence_regions>;
+  private readonly staticStructures = new WeakMap<StaticHsonSource, ReturnType<typeof scan_source_structure>>();
   private readonly structures = new Map<string, ReturnType<typeof scan_source_structure>>();
   private readonly templates = new WeakMap<TemplateSite, ReturnType<typeof templateCorrespondence>>();
   private receiving?: ReturnType<typeof executableDataApplications>;
@@ -153,6 +155,15 @@ export class SourceRevision {
       start = hole.end;
     }
     return pieces.join("") + text.slice(start, range.end);
+  }
+
+  staticStructure(source: StaticHsonSource) {
+    let structure = this.staticStructures.get(source);
+    if (structure === undefined) {
+      structure = scan_source_structure(source.runtimeText, source_region({start: 0, end: source.runtimeText.length}, "common"));
+      this.staticStructures.set(source, structure);
+    }
+    return structure;
   }
 
   structure(region: SourceRegionInput) {

@@ -151,21 +151,26 @@ for (const { binding } of Object.values(catalog.roles)) {
   if ("eventRole" in binding && isHsonTokenType(binding.selector)) eventTypes.set(binding.eventRole, binding.selector);
 }
 
-export function event_token_type(role: EventSourceRole): HsonTokenType | undefined {
-  if (role === "terminator") return "hsonOperator";
+/** Source segments can share an existing native semantic-token slot. */
+export function legacy_event_role(role: EventSourceRole): EventSourceRole {
   switch (role) {
-    case "predicateOperator": return eventTypes.get("operation");
+    case "predicateOperator": return "operation";
     case "predicateBrace":
-    case "applicationParenthesis": return eventTypes.get("dataPunctuation");
-    case "selectorFamily": return eventTypes.get("selectorName");
+    case "applicationParenthesis": return "dataPunctuation";
+    case "selectorFamily": return "selectorName";
     case "direction":
     case "destinationColon":
     case "selectorFamilyColon":
-    case "selectorNameColon": return eventTypes.get("separator");
-    case "operationColon": return eventTypes.get("referenceSeparator");
-    case "referenceKey": return eventTypes.get("referencePath");
-    default: return eventTypes.get(role);
+    case "selectorNameColon": return "separator";
+    case "operationColon": return "referenceSeparator";
+    case "referenceKey": return "referencePath";
+    default: return role;
   }
+}
+
+export function event_token_type(role: EventSourceRole): HsonTokenType | undefined {
+  if (role === "terminator") return "hsonOperator";
+  return eventTypes.get(legacy_event_role(role));
 }
 
 export function schema_token_classification(role: SchemaAuthoringRole): Readonly<{ type: HsonTokenType; modifiers: readonly string[] }> | undefined {

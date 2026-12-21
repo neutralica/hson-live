@@ -59,6 +59,9 @@ function candidates(state: AppearanceState, id: Construct, context: Context, mod
 
 function convertPalette(state: AppearanceState, palette: Palette, conflicts: ConversionConflict[]): void {
   for (const id of constructIds) for (const mode of modes) {
+    // This control has no predecessor cell. Its initial recipe follows the
+    // converted qualifier, including later edits to that qualifier.
+    if (id === 'schema.definitionQualifier') continue;
     let baseRecipe: Recipe | undefined;
     for (const context of contexts) {
       if (context !== 'base' && !allowsOverride(id, context)) continue;
@@ -138,7 +141,7 @@ function sparsifyHouse(palette: Palette, conflicts: readonly ConversionConflict[
 function preservePaletteLinks(source: AppearanceState, roles: Record<string, RoleStyle>, palette: Palette,
   conflicts: readonly ConversionConflict[], disclosures: string[], context: Context = 'base'): void {
   for (const id of constructIds) {
-    if (context !== 'base' && !allowsOverride(id, context)) continue;
+    if (id === 'schema.definitionQualifier' || context !== 'base' && !allowsOverride(id, context)) continue;
     const old = legacyOrigins[id].preferred;
     if (!old) continue;
     const role = roles[old];
