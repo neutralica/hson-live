@@ -51,12 +51,14 @@ function static_data_routes(source: string, jsonSource: string) {
 
 function check_static_data_qualification(): void {
   const broad = compiled_hson_schema_of(ANY_DATA);
-  const named = Hson.schema`<hson:schema:data <object <
+  const named = Hson.schema`<hson:schema:data <
+  root <
       '__proto__' <boolean>
       'constructor' <null>
       'toString' <string minlen=2>
-      '' <array <object <'zero' <exact -0>>>>
-    >>>`;
+      '' <array <'zero' -0>>
+    >
+>>`;
   const source = String.raw`<__proto__ true constructor null '\u0074oString' "ok" '' «<zero -0>»>`;
   const jsonSource = String.raw`{"__proto__":true,"constructor":null,"\u0074oString":"ok","":[{"zero":-0}]}`;
   for (const [hson, json, code, path, token] of [
@@ -90,7 +92,7 @@ function check_static_data_qualification(): void {
     }
   }
 
-  const closed = Hson.schema`<hson:schema:data <object <'known' <number>>>>`;
+  const closed = Hson.schema`<hson:schema:data <root <'known' <number>>>>`;
   for (const { candidate, admit } of static_data_routes("<known 1 '10' -0 '2' 0>", '{"known":1,"10":-0,"2":0}')) {
     const value = admit();
     const key = "json" in candidate ? "2" : "10";
@@ -174,7 +176,7 @@ export function run_schema_diagnostic_cases(): void {
   for (const { candidate } of static_data_routes('"x"', '"x"')) {
     assert.deepEqual(evaluate_static_schema_candidate(compiled_hson_schema_of(nestedUnion), candidate, "data"), { kind: "unknown" });
   }
-  const ordinary = Hson.schema`<hson:schema:data <union [<string>, <number>]>>`;
+  const ordinary = Hson.schema`<hson:schema:data <root <oneof [<string>, <number>]>>>`;
   assert.throws(() => ordinary.certify(false), error => {
     assert.ok(error instanceof HsonSchemaError);
     assert.deepEqual(error.issues, [{ code: "TYPE_MISMATCH", path: [], expected: "string | number",
@@ -182,14 +184,14 @@ export function run_schema_diagnostic_cases(): void {
     return true;
   });
   for (const depth of [169, 170]) {
-    const result = compile_hson_schema_declaration('<hson:schema:data ' + "<array ".repeat(depth) + "<string>" + ">".repeat(depth + 1));
+    const result = compile_hson_schema_declaration('<hson:schema:data <root ' + "<array ".repeat(depth) + "<string>" + ">".repeat(depth + 2));
     assert.equal(result.ok, depth === 169);
     if (!result.ok) assert.deepEqual(result.issues.map(({ code, path, message }) => ({ code, path, message })), [{ code: "INVALID_SCHEMA_EXPRESSION", path: ["root", ...Array(depth).fill("array")],
       message: "Hson Schema exceeds the MVP resource limits." }]);
   }
   for (const depth of [168, 169, 252, 253]) {
     const nested = "<array ".repeat(depth) + "<string>" + ">".repeat(depth);
-    const result = compile_hson_schema_declaration(`<hson:schema:data <object <'value' ${nested}>>>`);
+    const result = compile_hson_schema_declaration(`<hson:schema:data <root <'value' ${nested}>>>`);
     assert.equal(result.ok, depth === 168);
     if (!result.ok) {
       assert.equal(result.issues[0]?.code, depth === 253 ? "INVALID_ROOT" : "INVALID_SCHEMA_EXPRESSION");
@@ -198,7 +200,7 @@ export function run_schema_diagnostic_cases(): void {
   }
   for (const depth of [167, 168, 169]) {
     const nested = "<array ".repeat(depth) + "<exact 0>" + ">".repeat(depth);
-    const source = `<hson:schema:data <object <'value' ${nested}>>>`;
+    const source = `<hson:schema:data <root <'value' ${nested}>>>`;
     const result = compile_hson_schema_declaration(source);
     if (depth === 169) {
       assert.equal(result.ok, false);
@@ -244,21 +246,19 @@ export function run_schema_diagnostic_cases(): void {
   assert.deepEqual((Hson.data.parse`// \n \u0041 \0
 <name "Ada">`).materialize(), { name: "Ada" });
   assert.deepEqual((Hson.data.parse`<name "\n">`).materialize(), { name: "\n" });
-  const schema: HsonSchema = Hson.schema`<hson:schema:data
-    <defs <
-      'Title' <object <'kind' <exact "title">>>
-      'Code' <object <
-        'kind' <exact "code">
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <
+  def:Title <'kind' "title">
+  def:Code <
+        'kind' "code"
         'language' <string>
         'body' <string>
-      >>
-      'Image' <object <
-        'kind' <exact "image">
+      >
+  def:Image <
+        'kind' "image"
         'url' <string>
-      >>
-    >>
-    <object <'items' <array <union [<ref "Title">, <ref "Image">, <ref "Code">]>>>>
-  >`;
+      >
+  root <'items' <array <oneof [^{Title}, ^{Image}, ^{Code}]>>>
+>>`;
   const compiled = compiled_hson_schema_of(schema);
   const evaluate = (candidate: unknown) => evaluate_canonical_projected_schema(compiled.graph, admit_projected_value(candidate));
   assert.deepEqual(evaluate({ items: [{ kind: "code" }] }).issues.map(issue => [issue.code, issue.path]), [
@@ -293,38 +293,44 @@ export function run_schema_diagnostic_cases(): void {
     assert.equal((candidate).toHson().slice(staticFailure.range?.start, staticFailure.range?.end), ">");
   }
 
-  const multiKey: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <union [<object <
-          'x' <exact "a">
-          'y' <exact "a">
-        >>, <object <
-          'x' <exact "b">
-          'z' <exact "a">
+  const multiKey: HsonSchema = Hson.schema`<hson:schema:data <
+  root <'value' <oneof [<
+          'x' "a"
+          'y' "a"
+        >, <
+          'x' "b"
+          'z' "a"
           'one' <string>
           'two' <string>
           'three' <string>
           'four' <string>
-        >>, <object <
-          'y' <exact "b">
-          'z' <exact "b">
-        >>]>>>>`;
+        >, <
+          'y' "b"
+          'z' "b"
+        >]>>
+>>`;
   const multiKeyResult = evaluate_canonical_projected_schema(compiled_hson_schema_of(multiKey).graph, admit_projected_value({ value: { x: "b", z: "a" } }));
   assert.deepEqual(multiKeyResult.issues.map(issue => issue.path), [["value", "one"], ["value", "two"], ["value", "three"], ["value", "four"]]);
-  const conflicting: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <union [<object <
-          'kind' <exact "title">
-          'mode' <exact "title">
-        >>, <object <
-          'kind' <exact "code">
-          'mode' <exact "code">
+  const conflicting: HsonSchema = Hson.schema`<hson:schema:data <
+  root <'value' <oneof [<
+          'kind' "title"
+          'mode' "title"
+        >, <
+          'kind' "code"
+          'mode' "code"
           'language' <string>
           'body' <string>
-        >>]>>>>`;
+        >]>>
+>>`;
   const conflictingResult = evaluate_canonical_projected_schema(compiled_hson_schema_of(conflicting).graph, admit_projected_value({ value: { kind: "code", mode: "title" } }));
   assert.deepEqual(conflictingResult.issues.map(issue => issue.path), [["value", "kind"]], "Contradictory discriminators retain the fallback");
-  const reversed: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <union [<object <
-          'kind' <exact "code">
+  const reversed: HsonSchema = Hson.schema`<hson:schema:data <
+  root <'value' <oneof [<
+          'kind' "code"
           'language' <string>
           'body' <string>
-        >>, <object <'kind' <exact "title">>>]>>>>`;
+        >, <'kind' "title">]>>
+>>`;
   assert.deepEqual(evaluate_canonical_projected_schema(compiled_hson_schema_of(reversed).graph, admit_projected_value({ value: { kind: "code" } })).issues.map(issue => issue.path), [["value", "language"], ["value", "body"]]);
 
   const nodes: readonly CanonicalSchemaNode[] = [
@@ -389,7 +395,8 @@ export function run_schema_diagnostic_cases(): void {
       assert.ok(source.slice(failure.range.start, failure.range.end).length > 0);
     }
   }
-  const unique: HsonSchema = Hson.schema`<hson:schema:data <object <'items' <array unique={<
+  const unique: HsonSchema = Hson.schema`<hson:schema:data <
+  root <'items' <array unique={<
   by "kind"
   cases «
     «
@@ -405,7 +412,8 @@ export function run_schema_diagnostic_cases(): void {
       »
     »
   »
->} <object <'kind' <string>>>>>>>`;
+>} <'kind' <string>>>>
+>>`;
   const collision = '<items [<kind "a">, <kind "b">]>';
   const failure = evaluate_static_schema_candidate(compiled_hson_schema_of(unique), { source: collision, family: "data" }, "data");
   assert.equal(failure.kind, "invalid");

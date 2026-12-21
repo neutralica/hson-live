@@ -22,7 +22,7 @@ import { capture_selected_authority_projection_snapshot } from './src/api/locus/
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from './src/api/locus/locus.projection.ts';
 import { create_echo_aggregate_replica_capability_internal } from './src/api/echo/echo.aggregate-replica.lifecycle.ts';
 import { make_portable_aggregate_commit } from './src/api/livemap/livemap.hosted.ts';
-const schema = Hson.schema\`<hson:schema:data <object <'rows' <array <number>>>>>\`;
+const schema = Hson.schema\`<hson:schema:data <root <'rows' <array <number>>>>>\`;
 export function fixture(size, operation) {
   const rows = Array.from({length:size},(_,i)=>({id:i,score:i+.5,detail:{label:'row-'+i,flags:[true,false,null]},tags:['a','b']}));
   const value = operation==='investigation-leaf'

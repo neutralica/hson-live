@@ -56,7 +56,7 @@ export const locus = hsonLiveMap.locus.create({
 
 const calls = [];
 export const application = hsonLiveHost.create({name: "visitor-regions", dispose: () => locus.dispose(),
-  actions: {SUBMIT: {target: "host", authority: "locus", args: {required: true, schema: Hson.schema`<hson:schema:data <object <'x' <number>>>>`},
+  actions: {SUBMIT: {target: "host", authority: "locus", args: {required: true, schema: Hson.schema`<hson:schema:data <root <'x' <number>>>>`},
     authorize: () => true,
     async handler(_context, args) {
       const {x} = args.materialize();

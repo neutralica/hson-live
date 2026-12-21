@@ -357,7 +357,7 @@ check("literal coordinates and original ranges respect JS escapes, CRLF and nest
   }
 });
 check("Schema and composition diagnostics remain independently provable and unduplicated", () => {
-  const schema = `const S = Hson.schema\`<hson:schema:data <object <'title' <string>>>>\`;
+  const schema = `const S = Hson.schema\`<hson:schema:data <root <'title' <string>>>>\`;
 S.certify(Hson.data.parse\`<title 3>\`);
 `;
   const result = inspect(application(missingLibrary).replace('const page =', schema + 'const page ='));
@@ -749,7 +749,7 @@ check("collection source diagnostics belong to proven invocations, never a unive
   }
   assert.deepEqual(inspect(literal('<>')).codes, []);
   const annotated = (shape: string, input = '${records.toHson()}', definitionBody = body) => imports
-    + 'import type { HsonDataValue } from "hson-live"; const Records=Hson.schema`<hson:schema:data <defs <\'Input\' ' + shape + '>> <ref "Input">>`;'
+    + 'import type { HsonDataValue } from "hson-live"; const Records=Hson.schema`<hson:schema:data <def:Input  def: + shape +   root ^{Input}>>`;'
     + 'declare const records: HsonDataValue<typeof Records>; const loc=maps.create({components:{parts:{list:{document:Hson.document`' + definitionBody + '`}}},'
     + 'page:{document:Hson.document`<hson-part lib="components" at="list" :items:data="' + input + '"/>`}});';
   for (const shape of ['<number>', '<array <string>>']) {
@@ -827,7 +827,7 @@ check("nested collection projections preserve source-before-shadow and conservat
       assert.deepEqual(result.codes, value === '2' ? ['HSON_PART_REFERENCE_INVALID'] : [], `${outer}/${inner} shadowed collection`);
     }
     const shape = outer === 'for' ? '<array <number>>' : "<object <'first' optional <number>>>";
-    const annotated = imports + 'import type { HsonDataValue } from "hson-live"; const Items=Hson.schema`<hson:schema:data <defs <\'Input\' ' + shape + '>> <ref "Input">>`;'
+    const annotated = imports + 'import type { HsonDataValue } from "hson-live"; const Items=Hson.schema`<hson:schema:data <def:Input  def: + shape +   root ^{Input}>>`;'
       + 'declare const items: HsonDataValue<typeof Items>; const loc=maps.create({components:{parts:' + definition + '},page:{document:Hson.document`<hson-part lib="components" at="list" :items:data="${items.toHson()}"/>`}});';
     assert.deepEqual(inspect(annotated).codes, [], 'Schema collection elements do not establish outer execution');
   }
@@ -835,7 +835,7 @@ check("nested collection projections preserve source-before-shadow and conservat
 check("independent inner Schemas require literal outer execution and deeper correlations remain conservative", () => {
   for (const outer of ['for:item', 'per:key:item']) for (const inner of ['for:value', 'per:name:value']) {
     const body = `<ul hson:part data:items="%{items}" data:other="%{other}" <li ${outer}="^{items}" <b ${inner}="^{other}"/>/>/>`;
-    const prefix = imports + 'import type { HsonDataValue } from "hson-live"; const Other=Hson.schema`<hson:schema:data <defs <\'Input\' <number>>> <ref "Input">>`; declare const other:HsonDataValue<typeof Other>;';
+    const prefix = imports + 'import type { HsonDataValue } from "hson-live"; const Other=Hson.schema`<hson:schema:data <def:Input <number> root ^{Input}>>`; declare const other:HsonDataValue<typeof Other>;';
     for (const nonempty of [false, true]) {
       const items = outer.startsWith('for:') ? nonempty ? '«0»' : '«»' : nonempty ? '<first 0>' : '<>';
       const result = inspect(prefix + 'const loc=maps.create({components:{parts:{list:{document:Hson.document`' + body
@@ -1098,7 +1098,7 @@ check("Document and imperative uses preserve each exact Part target", () => {
 });
 
 check("Deck-style literal admissions expose owner-specific Action declarations, required flags and Data Schemas", () => {
-  const schema = 'const Args=Hson.schema`<hson:schema:data <object <\'index\' <number>>>>`;';
+  const schema = 'const Args=Hson.schema`<hson:schema:data <root <\'index\' <number>>>>`;';
   const fields = '{target:"host", authority:"locus",handler(){},args:{required:true,schema:Args}}';
   const localCall = 'map.actions.define("deck-preview",()=>{},{args:{required:false,schema:Args}});';
   const cache = new HsonEditorCompletionCache(ts);
@@ -1137,7 +1137,7 @@ check("Deck-style literal admissions expose owner-specific Action declarations, 
 
 check("Action declarations retain their own contracts across duplicate keys and unrelated owners", () => {
   const fixture = imports + 'const map=maps.create(), other=maps.create({});'
-    + 'const S=Hson.schema`<hson:schema:data <object <\'count\' <number>>>>`;'
+    + 'const S=Hson.schema`<hson:schema:data <root <\'count\' <number>>>>`;'
     + 'map.actions.define("same",()=>{},{args:{required:true,schema:S}});'
     + 'if(condition) map.actions.define("same",()=>{},{args:{required:false}});'
     + 'other.actions.define("same",()=>{},{args:{required:true}});'
@@ -1152,7 +1152,7 @@ check("Action declarations retain their own contracts across duplicate keys and 
   assert.notEqual(declarations[0]!.owner, declarations[2]!.owner);
 });
 
-const actionContract = (members: string) => 'const Args=Hson.schema`<hson:schema:data <object <' + members + '>>>`;';
+const actionContract = (members: string) => 'const Args=Hson.schema`<hson:schema:data <root <' + members + '>>>`;';
 // The contract fixtures build the explicit Data argument from independently declared local values.
 const namedEventApplication = (body: string, destination: string, aliases: Readonly<Record<string, string>> = {}) => {
   const fields: string[] = [];
@@ -1339,8 +1339,8 @@ check("host Action checking requires a unique static Application binding to the 
 
 check("a shared Event is checked against each established Application owner", () => {
   const text = imports + 'import {hsonLiveHost} from "hson-live/livehost";'
-    + 'const StringArgs=Hson.schema`<hson:schema:data <object <\'a\' <string>>>>`;'
-    + 'const NumberArgs=Hson.schema`<hson:schema:data <object <\'a\' <number>>>>`;'
+    + 'const StringArgs=Hson.schema`<hson:schema:data <root <\'a\' <string>>>>`;'
+    + 'const NumberArgs=Hson.schema`<hson:schema:data <root <\'a\' <number>>>>`;'
     + "const shared=Hson.event`<hson:event on:click num:a=12 {host:run(<'a' ^{a}>)}>`;"
     + 'const left=maps.locus.create({parts:{parts:{card:{document:Hson.document`<button hson:part event:left/>`,events:{left:shared}}}}});'
     + 'const right=maps.locus.create({parts:{parts:{card:{document:Hson.document`<button hson:part event:right/>`,events:{right:shared}}}}});'
@@ -1715,7 +1715,7 @@ check("Action Schema references preserve the authored value binding and referenc
   const call = (field: string) => 'm.actions.define("run",()=>{},{args:{required:true,' + field + '}});';
   for (const [declarations, field, expected] of [
     ["", "schema:schema", "schema"], ["", "schema", "schema"], ["", "schema:(schema)", "schema"],
-    ["const copy=schema;", "schema:copy", "copy"], ['const S=Hson.schema`<hson:schema:data <number>>`;', "schema:S", "S"],
+    ["const copy=schema;", "schema:copy", "copy"], ['const S=Hson.schema`<hson:schema:data <root <number>>>`;', "schema:S", "S"],
     ["", "schema:ANY_DOCUMENT", undefined], ["const fake={};", "schema:fake", undefined],
     ["let copy=schema;", "schema:copy", undefined], ["", "schema:schema as typeof schema", undefined],
     ["", "schema:unresolved", undefined],
@@ -1766,7 +1766,7 @@ check('pointer Event diagnostics retain lexical and source-range evidence', () =
     JSON.stringify(`<hson:event on:${family} ${namedEventApplication(arguments_, "local:go")}>`);
   const make = (args: string, body = '<button hson:part event:go/>', family?: string) => application('<main/>',
     '{card:{document:Hson.document`' + body + '`, events:{go:' + event(args, family) + '}}}')
-    .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <object <\'x\' <number> \'title\' <string>>>>`;\nconst page =')
+    .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <root <\'x\' <number> \'title\' <string>>>>`;\nconst page =')
     + '\nloc.actions.define("go", () => {}, {args:{required:true, schema:Args}});';
   assert.deepEqual(inspect(make(':x:num=^{pointer.clientX} :title:str="Ready"')).codes, []);
   for (const [args, span, issue, family, code] of [
@@ -2123,7 +2123,7 @@ check('keyboard Event diagnostics retain lexical evidence across qualifiers', ()
   const source = (args: string, body = '<button hson:part event:go/>', selector = 'on:key:up', schema = "<'key' <string> 'flag' <boolean> 'location' <number>>") => application('<main/>',
     '{card:{document:Hson.document`' + body + '`, events:{go:'
     + JSON.stringify(`<hson:event ${selector} ${namedEventApplication(args, "local:go", {key: "pressedKey"})}>`) + '}}}')
-    .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <object ' + schema + '>>`;\nconst page =')
+    .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <root ' + schema + '>>`;\nconst page =')
     + '\nloc.actions.define("go", () => {}, {args:{required:true, schema:Args}});';
   const valid = ':key:data=^{key.key} :flag:data=^{key.isComposing?} :location:data=^{key.location}';
   assert.deepEqual(inspect(source(valid)).codes, []);
@@ -2155,7 +2155,7 @@ check('input and change Event diagnostics preserve target paths and native argum
   const source = (selector: string, args: string, schema = "<'value' <string> 'checked' <boolean>>", local = '') =>
     application('<main/>', '{card:{document:Hson.document`<input hson:part ' + local + ' event:go/>`,events:{go:'
       + JSON.stringify(`<hson:event on:${selector} ${namedEventApplication(args, "local:go")}>`) + '}}}')
-      .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <object ' + schema + '>>`;\nconst page =')
+      .replace('const page =', 'const Args = Hson.schema`<hson:schema:data <root ' + schema + '>>`;\nconst page =')
       + '\nloc.actions.define("go", () => {}, {args:{required:true, schema:Args}});';
   const args = ':value:data=^{change.target.value} :checked:data=^{change.target.checked}';
   assert.deepEqual(inspect(source('change', args)).codes, []);
@@ -2287,7 +2287,7 @@ check('tagged Events keep missing attachment diagnostics without duplicating sou
   const makeSource = (event: string, attachment = 'event:go') => application('<main/>',
     '{card:{document:Hson.document`<button hson:part ' + attachment + '/>`,events:{go:Hson.event`'
       + event + '`}}}')
-    + '\nconst Args=Hson.schema`<hson:schema:data <object <\'value\' <string>>>>`;'
+    + '\nconst Args=Hson.schema`<hson:schema:data <root <\'value\' <string>>>>`;'
     + '\nloc.actions.define("go", () => {}, { args: { schema: Args } });';
   const ordinary = ({ text, program }: ReturnType<typeof inspect>) => produce_document_diagnostics({
     languageId: 'typescript', fileName: file('app.ts'), text, sourceProgram: program,
@@ -2411,7 +2411,7 @@ check('shared event operands retain separate attachment ranges and navigation pr
 });
 
 function schemaApplication(reference: string, shape = "<'title' <string>>", value = '<title "ok">', receiving = '%{incoming}', supplied = true, body?: string, events?: string): string {
-  return imports + 'import type {HsonDataValue} from "hson-live"; const S=Hson.schema`<hson:schema:data <object ' + shape + '>>`;'
+  return imports + 'import type {HsonDataValue} from "hson-live"; const S=Hson.schema`<hson:schema:data <root ' + shape + '>>`;'
     + 'const input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`; const map=maps.create({components:{parts:{card:{document:Hson.document`'
     + (body ?? '<p hson:part data:record="' + receiving + '" "' + reference + '"/>')
     + '`' + (events === undefined ? '' : ',events:' + events)
@@ -2431,14 +2431,14 @@ check('event inputs reuse validated path proof and identify nested and repeated 
   const errors = memberErrors(repeated);
   assert.deepEqual(errors.map(error => [error.start, error.related?.at(-1)?.start]), flags.flatMap(flag => calls.map(call => [call, flag])));
   for (const error of errors) assert.deepEqual(error.related?.map(related => repeated.text.slice(related.start, related.end)),
-    [missing, 'record', 'S=Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`', 'event:go']);
+    [missing, 'record', 'S=Hson.schema`<hson:schema:data <root <\'title\' <string>>>>`', 'event:go']);
   assert.equal(memberErrors(inspect(eventSchema(missing, undefined, undefined, '"^{record.missing}" '))).length, 3);
   assert.deepEqual(memberErrors(inspect(eventSchema('^{record.missing?}'))), []);
   assert.equal(memberErrors(inspect(eventSchema('^{record.title.nested?}'))).length, 2);
   assert.deepEqual(memberErrors(inspect(eventSchema('^{record.title}'))), []);
   assert.deepEqual(memberErrors(inspect(eventSchema(missing, "<'title' <string> 'missing' optional <string>>"))), []);
   assert.deepEqual(memberErrors(inspect(source.replace('HsonDataValue<typeof S>', 'HsonDataValue'))), []);
-  const opaque = inspect(source.replace('<hson:schema:data <object <\'title\' <string>>>>', '<hson:schema:data <any>>'));
+  const opaque = inspect(source.replace('<hson:schema:data <root <\'title\' <string>>>>', '<hson:schema:data <root <any>>>'));
   assert.ok(opaque.facts.documents.some(document => part_data_contexts(opaque.facts, document, 'incoming')
     .some(context => context.executionCertain && context.evidence?.strength === 'validated')));
   assert.deepEqual(memberErrors(opaque), []);
@@ -2465,7 +2465,7 @@ check('partial event opacity preserves each independently invalid caller Schema 
     [source.replace('{go:', '{spare:dynamic,go:').replace('<aside ', '<aside event:spare '), 2],
     [source.replace('{go:', '{...dynamic,go:'), 0],
     [source.replace(eventDeclaration(missing) + '}', eventDeclaration(missing) + ',...dynamic}'), 0],
-    [source.replace('{go:', '{spare:dynamic,go:').replace('<hson:schema:data <object <\'title\' <string>>>>', '<hson:schema:data <any>>'), 0],
+    [source.replace('{go:', '{spare:dynamic,go:').replace('<hson:schema:data <root <\'title\' <string>>>>', '<hson:schema:data <root <any>>>'), 0],
   ] as const;
   for (const [text, count] of cases) {
     const result = inspect(text), caller = text.indexOf(selector);
@@ -2527,7 +2527,7 @@ check('optional incoming absence propagates while explicitly supplied values ret
 });
 check('two distinct caller Schemas produce an error only for the proven failing invocation', () => {
   const source = schemaApplication('^{record.typo}')
-    .replace('const map=', 'const Other=Hson.schema`<hson:schema:data <object <\'typo\' <string>>>>`; const other:HsonDataValue<typeof Other>=Hson.data.parse`<typo "valid">`; const map=')
+    .replace('const map=', 'const Other=Hson.schema`<hson:schema:data <root <\'typo\' <string>>>>`; const other:HsonDataValue<typeof Other>=Hson.data.parse`<typo "valid">`; const map=')
     .replace('<hson-part at="components/card" :incoming:data="${input.toHson()}"/>', '<main <hson-part at="components/card" :incoming:data="${input.toHson()}"/> <hson-part at="components/card" :incoming:data="${other.toHson()}"/>/>');
   const result = inspect(source), errors = memberErrors(result);
   assert.equal(errors.length, 1); assert.equal(errors[0]!.start, result.text.indexOf('"components/card"'));
@@ -2576,9 +2576,9 @@ check('TS and TSX escaped authored references retain exact diagnostic correspond
   assert.equal(memberErrors(inspect(source.replace('^{record.typo}', '^{record.typo'))).length, 0);
 });
 check('upstream-only edits withdraw and restore validated diagnostic evidence without changing consumer text', () => {
-  const schema = (body: string) => 'import {Hson} from "hson-live";export const S=Hson.schema`<hson:schema:data <object ' + body + '>>`;';
+  const schema = (body: string) => 'import {Hson} from "hson-live";export const S=Hson.schema`<hson:schema:data <root ' + body + '>>`;';
   edit('member-schema.ts', schema("<'title' <string>>"));
-  const source = schemaApplication('^{record.typo}').replace('const S=Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;', 'import {S} from "./member-schema.js";');
+  const source = schemaApplication('^{record.typo}').replace('const S=Hson.schema`<hson:schema:data <root <\'title\' <string>>>>`;', 'import {S} from "./member-schema.js";');
   assert.equal(memberErrors(inspect(source)).length, 1);
   const count = () => static_part_reference_diagnostics(collect_part_source_facts(ts, service.getProgram()!)).filter(diagnostic => diagnostic.code === 'HSON_PART_DATA_MEMBER_INVALID').length;
   edit('member-schema.ts', 'export const S='); assert.equal(count(), 0);
@@ -2589,7 +2589,7 @@ check('upstream-only edits withdraw and restore validated diagnostic evidence wi
   edit('member-schema.ts', 'export {};');
 });
 check('introduced redirected and removed unsaved imports refresh member evidence', () => {
-  const input = 'import {Hson,type HsonDataValue} from "hson-live";const S=Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;export const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;';
+  const input = 'import {Hson,type HsonDataValue} from "hson-live";const S=Hson.schema`<hson:schema:data <root <\'title\' <string>>>>`;export const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;';
   const source = schemaApplication('^{record.typo}').replace('const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;', 'import {input} from "./lifecycle-input.js";');
   const count = () => static_part_reference_diagnostics(collect_part_source_facts(ts, service.getProgram()!))
     .filter(diagnostic => diagnostic.code === 'HSON_PART_DATA_MEMBER_INVALID').length;
@@ -2611,7 +2611,7 @@ check('introduced redirected and removed unsaved imports refresh member evidence
 check('incomplete cross-file inputs and exhausted projection budgets cannot produce new member errors', () => {
   const unknown = schemaApplication('^{record.typo}').replace('const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;', 'import {input} from "./missing-input.js";');
   assert.equal(memberErrors(inspect(unknown)).length, 0);
-  edit('member-input.ts', 'import {Hson,type HsonDataValue} from "hson-live";const S=Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;export const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;');
+  edit('member-input.ts', 'import {Hson,type HsonDataValue} from "hson-live";const S=Hson.schema`<hson:schema:data <root <\'title\' <string>>>>`;export const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;');
   const imported = schemaApplication('^{record.typo}').replace('const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`;', 'import {input} from "./member-input.js";');
   assert.equal(memberErrors(inspect(imported)).length, 1);
   assert.equal(memberErrors(inspect(imported.replace('import {input}', 'import type {input}'))).length, 0, 'a type-only value alias supplies no runtime evidence');

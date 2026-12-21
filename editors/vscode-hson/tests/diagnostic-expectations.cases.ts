@@ -370,7 +370,7 @@ check("one processor handles template diagnostics including the Schema compiler"
   }
   const ordinaryCall = prefix + '// @hson-expect-error HSON_NUMBER_LEADING_PLUS\nhsonTransform.fromHson("+1");';
   assert.deepEqual(produce(ordinaryCall).map(item => item.code), ["HSON_NUMBER_LEADING_PLUS", "HSON_EXPECT_ERROR_UNUSED"]);
-  const schema = prefix + '// @hson-expect-error SCHEMA_LOWERING\nconst S = Hson.schema`<hson:schema:data <object <\'name\' <literal>>>>`;';
+  const schema = prefix + '// @hson-expect-error SCHEMA_LOWERING\nconst S = Hson.schema`<hson:schema:data <root <\'name\' <literal>>>>`;';
   assert.deepEqual(produce(schema), []);
 });
 

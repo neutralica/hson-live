@@ -1,17 +1,18 @@
 import { HSON_MAX_NESTING } from "../../../core/constants.js";
 import { assert_canonical_hson_data_value } from "../../../core/projected-value-graph.js";
-import { is_valid_hson_data_name } from "../../../core/hson-name.js";
+import { is_hson_identifier, is_valid_hson_data_name } from "../../../core/hson-name.js";
 import {
   is_ordered_projected_object, ordered_projected_array, ordered_projected_object,
   type OrderedProjectedObject, type OrderedProjectedValue,
 } from "../../../core/ordered-projected-value.js";
+import { expand_schema_authoring } from "./expand-definition.js";
 import { is_schema_occurrence, type SchemaHeader, type SchemaOccurrence, type SchemaOrigin } from "./structure.js";
 
 type Path = readonly (string | number)[];
 type Entry = readonly [string, OrderedProjectedValue];
 
 export class SchemaLoweringError extends Error {
-  constructor(readonly origin: SchemaOrigin, message: string, readonly accuracy: "exact" | "anchor" = "exact") {
+  constructor(readonly origin: SchemaOrigin, message: string, readonly accuracy: "exact" | "anchor" = "exact", readonly related?: SchemaOrigin) {
     super(message);
     this.name = "SchemaLoweringError";
   }
@@ -53,7 +54,7 @@ export const schema_constraint_names = {
   array: [...lengths, "unique"],
   tuple: lengths,
 };
-export const schema_expression_names = ["any", "null", "boolean", "number", "string", "exact", "ref", "object", "array", "tuple", "union"] as const;
+export const schema_expression_names = ["any", "null", "boolean", "number", "string", "array", "tuple", "oneof", "join"] as const;
 
 function header_value(header: SchemaHeader): OrderedProjectedValue {
   const { name, operand } = header;
@@ -181,7 +182,8 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
     if (owner.kind !== "operation") fail(owner, `Expected a Schema operation, received name ${owner.name}.`);
     locate(path, owner);
     const name = owner.name;
-    const operandPath = [...path, name];
+    const wire = name === "oneof" ? "union" : name === "$literal" ? "exact" : name === "$reference" ? "ref" : name;
+    const operandPath = [...path, wire];
     if (primitiveShorthand(owner)) {
       no_body(owner);
       return name;
@@ -195,7 +197,7 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
         const rules = refinements(owner, name, operandPath);
         return ordered_projected_object([[name, ordered_projected_object(rules)]]);
       }
-      case "exact": case "ref": {
+      case "$literal": case "$reference": {
         no_headers(owner);
         const body = owner.body;
         if (body?.kind !== "value") {
@@ -203,13 +205,13 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
             body === undefined ? "anchor" : "exact");
         }
         locate(operandPath, body);
-        return ordered_projected_object([[name, body.value]]);
+        return ordered_projected_object([[wire, body.value]]);
       }
       case "object":
         return ordered_projected_object(memberFields(owner, path));
-      case "array": case "tuple": case "union": {
-        if (name === "union") no_headers(owner);
-        const rules = name === "union" ? [] : refinements(owner, name, operandPath);
+      case "array": case "tuple": case "oneof": case "join": {
+        if (name === "oneof" || name === "join") no_headers(owner);
+        const rules = name === "oneof" || name === "join" ? [] : refinements(owner, name, operandPath);
         if (rules.length) locate(operandPath, owner);
         const contentPath = rules.length ? [...operandPath, "content"] : operandPath;
         let content: OrderedProjectedValue;
@@ -225,7 +227,7 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
           content = ordered_projected_array(body.items.map((item, i) => expression(item, [...contentPath, i])));
         }
         const operand = rules.length ? ordered_projected_object([["content", content], ...rules]) : content;
-        return ordered_projected_object([[name, operand]]);
+        return ordered_projected_object([[wire, operand]]);
       }
       default:
         return fail(owner, `Unsupported Data Schema operation ${JSON.stringify(name)}.`);
@@ -237,30 +239,52 @@ export function lower_schema_definition(root: SchemaOccurrence): LoweredDefiniti
   locate([], root);
   locate(["type"], root);
   const entries: Entry[] = [["type", "data"]];
-  function rootClause(clause: SchemaOccurrence): void {
-    if (clause.kind !== "operation") fail(clause, "A data root clause must be an operation.");
-    if (clause.name === "defs") {
-      if (entries.length !== 1) fail(clause, "defs may occur once, before the root expression.");
-      entries.push(...memberFields(clause, []));
-      return;
+  const defs: Entry[] = [];
+  const labels = new Map<string, SchemaOccurrence>();
+  let rootClause: SchemaOccurrence | undefined;
+  if (root.body?.kind === "members") {
+    for (const clause of root.body.entries) {
+      if (clause.kind === "operation" && clause.name === "root") {
+        if (rootClause !== undefined) throw new SchemaLoweringError(clause, "Duplicate validating root.", "exact", rootClause);
+        rootClause = clause;
+      } else if (clause.kind === "name" && is_hson_identifier(clause.name)) {
+        const earlier = labels.get(clause.name);
+        if (earlier) throw new SchemaLoweringError(clause, "Duplicate Schema definition " + clause.name + ".", "exact", earlier);
+        labels.set(clause.name, clause);
+        const defPath = ["defs", clause.name];
+        declarations.set(JSON.stringify(defPath), clause);
+        const ref = clause.headers[0];
+        if (ref && typeof ref.operand === "object") {
+          locate([...defPath, "base"], ref.operand);
+          defs.push([clause.name, ordered_projected_object([["$specialize", ordered_projected_array([
+            ordered_projected_object([["ref", ref.operand.value]]), expression(nested_expression(clause), [...defPath, "specialize"]),
+          ])]])]);
+        } else {
+          defs.push([clause.name, expression(nested_expression(clause), defPath)]);
+        }
+      } else fail(clause, "Expected a governed Schema definition or validating root.");
     }
-    if (entries.at(-1)?.[0] === "root") fail(clause, "A data root accepts only one expression.");
-    const optional = clause.name === "optional" ? clause : clause.headers.find(header => header.name === "optional");
-    if (optional) fail(optional, "Only a named object member can be optional. A Data root always has a value.");
-    entries.push(["root", expression(clause, ["root"])]);
   }
-
-  const body = root.body;
-  if (body?.kind === "group") {
-    if (!body.items.length) fail(body, "A present data body requires a nonempty group of root declarations.");
-    for (const clause of body.items) rootClause(clause);
-  } else if (body !== undefined) {
-    if (!is_schema_occurrence(body)) fail(body, "Expected ordered data root declarations.");
-    rootClause(body);
-  }
-  if (entries.at(-1)?.[0] !== "root") {
-    entries.push(["root", "any"]);
-  }
+  if (rootClause === undefined) throw new SchemaLoweringError(root.body ?? root, "Expected exactly one validating root expression.", "anchor");
+  const rootExpr = expression(nested_expression(rootClause), ["root"]);
+  const expanded = expand_schema_authoring(defs, rootExpr, {
+    fail(path, message, earlier) {
+      const origin = origins.get(JSON.stringify(path)) ?? declarations.get(JSON.stringify(path)) ?? originAt(path);
+      const related = earlier === undefined ? undefined : origins.get(JSON.stringify(earlier)) ?? declarations.get(JSON.stringify(earlier)) ?? originAt(earlier);
+      throw new SchemaLoweringError(origin, message, "exact", related);
+    },
+    copy(source, destination) {
+      for (const map of [origins, declarations] as const) {
+        const previous = map.get(JSON.stringify(source));
+        if (previous && !map.has(JSON.stringify(destination))) {
+          if (map === origins) origins.set(JSON.stringify(destination), previous);
+          else if (is_schema_occurrence(previous)) declarations.set(JSON.stringify(destination), previous);
+        }
+      }
+    },
+  });
+  if (expanded.defs.length !== 0) entries.push(["defs", ordered_projected_object(expanded.defs)]);
+  entries.push(["root", expanded.root]);
   const orderedDefinition = ordered_projected_object(entries);
   try {
     assert_canonical_hson_data_value(orderedDefinition);

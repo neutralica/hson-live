@@ -133,8 +133,8 @@ check("packaged CLI withdraws stale native initializers through Data.from", () =
   const consumer = join(directory, "native.ts");
   const text = [
     'import { Hson } from "hson-live";',
-    'const S = Hson.schema`<hson:schema:data <object <\'n\' <number>>>>`;',
-    'const A = Hson.schema`<hson:schema:data <defs <\'Numbers\' <array <number>>>> <ref "Numbers">>`;',
+    'const S = Hson.schema`<hson:schema:data <root <\'n\' <number>>>>`;',
+    'const A = Hson.schema`<hson:schema:data <def:Numbers <array <number>> root ^{Numbers}>>`;',
     'const value: { n: string | number } = { n: "before" }; value.n = 1;',
     'S.certify(Hson.data.from(value));',
     'const array: (string | number)[] = ["before"]; array[0] = 1;',
@@ -243,7 +243,7 @@ void empty; void exact;
 check("post-admission use cannot refine exported map declarations", () => {
   const other = prepare("unsupported-exported-map");
   writeFileSync(join(other, "flow-map.ts"), `import { Hson, hsonLiveMap } from "hson-live";
-export const S = Hson.schema\`<hson:schema:data <object <'value' <number>>>>\`;
+export const S = Hson.schema\`<hson:schema:data <root <'value' <number>>>>\`;
 export const map = hsonLiveMap.create({ state: { json: { value: 1 } } });
 map.data.must("state").schema.use(S);
 `);
@@ -340,7 +340,7 @@ check("a first run refuses existing unowned destinations", () => {
 
 check("finite regeneration removes obsolete owned evidence without history", () => {
   const temporarySource = join(project, "extra.ts");
-  writeFileSync(temporarySource, 'import { Hson } from "hson-live"; export const Extra = Hson.schema`<hson:schema:data <any>>`;\n');
+  writeFileSync(temporarySource, 'import { Hson } from "hson-live"; export const Extra = Hson.schema`<hson:schema:data <root <any>>>`;\n');
   succeed(generate(project));
   output = stable;
   const artifact = join(output, "evidence/extra.ts/Extra.hson-schema.generated.ts");
@@ -368,8 +368,8 @@ check("invalid Schema compilation never falls back to rewriting source", () => {
 check("CLI duplicate Schema names withdraw all ambiguous evidence", () => {
   const other = prepare("duplicate-schema");
   writeFileSync(join(other, "duplicate.ts"), `import { Hson } from "hson-live";
-export const S = Hson.schema\`<hson:schema:data <object <'a' <string>>>>\`;
-export const S = Hson.schema\`<hson:schema:data <object <'b' <number>>>>\`;
+export const S = Hson.schema\`<hson:schema:data <root <'a' <string>>>>\`;
+export const S = Hson.schema\`<hson:schema:data <root <'b' <number>>>>\`;
 `);
   const result = generate(other);
   assert.notEqual(result.status, 0);
@@ -443,7 +443,7 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
     + 'const run: LiveHostGovernedActionDefinition<undefined, true> = { target: "host", authority: "locus", handler() {}, args: { required: true } };\n'
     + 'const app = hsonLiveHost.create({ name: "fixture", actions: { run } });\n'
     + 'app.bind(locus);\n'
-    + 'const Args = Hson.schema`<hson:schema:data <object <\'selection\' <string>>>>`;\n'
+    + 'const Args = Hson.schema`<hson:schema:data <root <\'selection\' <string>>>>`;\n'
     + 'const optional = hsonLiveMap.create({ components: { parts: { card: { document: "<p hson:part str:local=%{label?} event:go/>",'
     + ' events: { go: ' + optionalEvent + ' } } } },'
     + ' page: { document: Hson.document`<hson-part at=components/card/>` } });\n'
@@ -594,7 +594,7 @@ check("producer admission gates CLI evidence and initially governed reads", () =
       "hson-live": [join(root, "dist/index.d.ts")], "hson-live/hson": [join(root, "dist/hson-authoring.d.ts")],
       "hson-live/livemap": [join(root, "dist/api/livemap/index.d.ts")],
     } }, files: ["index.ts"] }));
-  const body = '<hson:schema:data <object <\'name\' <string>>>>';
+  const body = '<hson:schema:data <root <\'name\' <string>>>>';
   const valid = `import { Hson, hsonLiveMap } from "hson-live";\r\nconst Bad = Hson.schema\`${body}\`;\r\nconst map = hsonLiveMap.create({ state: { json: { name: "Ada" }, schema: Bad } });\r\nconst name: string = map.data.must("state").at(["name"]).snap();\r\nconst wrong: number = map.data.must("state").at(["name"]).snap();\r\n`;
   const currentRoot = join(directory, ".hson/compiler-input/tsconfig.json");
   const current = () => JSON.parse(readFileSync(join(currentRoot, "manifest.json"), "utf8")) as Manifest & { diagnostics: readonly string[] };
@@ -647,7 +647,7 @@ check("materialization binds every producer field to its admitted source and AST
   writeFileSync(join(directory, "package.json"), '{"type":"module"}');
   writeFileSync(configPath, JSON.stringify({ compilerOptions: { strict: true, target: "ESNext", module: "NodeNext", moduleResolution: "NodeNext", types: [],
     paths: { "hson-live": [join(root, "dist/index.d.ts")] } }, files: ["good.ts", "bad.ts", "other.ts"] }));
-  const text = 'import { Hson } from "hson-live";\r\nexport const S = Hson.schema`// ok\r\n<hson:schema:data <object <\'name\' <string>>>>`;\r\nconst ordinary = 1;\r\nexport const Extra = Hson.schema`<hson:schema:data <object <\'count\' <number>>>>`;\r\n';
+  const text = 'import { Hson } from "hson-live";\r\nexport const S = Hson.schema`// ok\r\n<hson:schema:data <root <\'name\' <string>>>>`;\r\nconst ordinary = 1;\r\nexport const Extra = Hson.schema`<hson:schema:data <root <\'count\' <number>>>>`;\r\n';
   writeFileSync(join(directory, "good.ts"), text);
   writeFileSync(join(directory, "other.ts"), text);
   writeFileSync(join(directory, "bad.ts"), text.replace("// ok", "// \\8"));

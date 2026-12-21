@@ -104,8 +104,8 @@ import { Hson } from "hson-live/hson";
 import { hsonLiveHost, type LiveHostGovernedActionDefinition } from "hson-live/livehost";
 import { hsonLiveMap } from "hson-live/livemap";
 
-const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
-const ColorsSchema = Hson.schema`<hson:schema:data <object <'primary' <string>>>>`;
+const StateSchema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
+const ColorsSchema = Hson.schema`<hson:schema:data <root <'primary' <string>>>>`;
 const locus = hsonLiveMap.locus.create({
   state: { json: { count: 0 }, schema: StateSchema, access: "shared" },
   colors: { json: { primary: "blue" }, schema: ColorsSchema, access: "shared" },

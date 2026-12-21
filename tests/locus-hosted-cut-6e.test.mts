@@ -16,9 +16,9 @@ import { test } from "node:test";
 
 await test("Projected hosted cut preserves session and topology boundaries", async () => {
   const Page: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "p" content "string">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-  const Private: HsonSchema = Hson.schema`<hson:schema:data <object <'PRIVATE_SCHEMA_SENTINEL' <string>>>>`;
-  const Unselected: HsonSchema = Hson.schema`<hson:schema:data <object <'UNSELECTED_SCHEMA_SENTINEL' <string>>>>`;
-  const Data: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+  const Private: HsonSchema = Hson.schema`<hson:schema:data <root <'PRIVATE_SCHEMA_SENTINEL' <string>>>>`;
+  const Unselected: HsonSchema = Hson.schema`<hson:schema:data <root <'UNSELECTED_SCHEMA_SENTINEL' <string>>>>`;
+  const Data: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
   const listener = Object.freeze({ event: "click", target: "element" as const, capture: false, once: false,
     passive: false, missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false, stopImmediatePropagation: false });
 

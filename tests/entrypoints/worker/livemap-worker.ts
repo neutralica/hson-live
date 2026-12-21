@@ -17,7 +17,7 @@ import {
 const map = hsonLiveMap.create({
   state: {
     json: { ready: true, items: [1, 2] },
-    schema: Hson.schema`<hson:schema:data <object <'ready' <boolean> 'items' <array <number>>>>>`,
+    schema: Hson.schema`<hson:schema:data <root <'ready' <boolean> 'items' <array <number>>>>>`,
   },
 });
 const pointerParts = hsonLiveMap.create({

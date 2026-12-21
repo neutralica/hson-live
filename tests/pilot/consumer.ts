@@ -3,8 +3,8 @@ import { hsonLiveMap } from "hson-live";
 import { hsonLiveHost, type LiveHostGovernedActionDefinition } from "hson-live/livehost";
 import type { Locus, LocusActionTerminalOutcome } from "hson-live/locus";
 
-const Form = Hson.schema`<hson:schema:data <object <'label' <string>>>>`;
-const Status = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+const Form = Hson.schema`<hson:schema:data <root <'label' <string>>>>`;
+const Status = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
 const save: LiveHostGovernedActionDefinition<typeof Form, true> = {
   target: "host", authority: "locus",
   args: { schema: Form, required: true },

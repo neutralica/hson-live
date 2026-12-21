@@ -82,7 +82,7 @@ LiveHost owns custom Action definitions. Create an Application with a keyed `act
 import { Hson } from "hson-live/hson";
 import { hsonLiveHost, type LiveHostGovernedActionDefinition } from "hson-live/livehost";
 
-const AdvanceArgs = Hson.schema`<hson:schema:data <object <'step' <number>>>>`;
+const AdvanceArgs = Hson.schema`<hson:schema:data <root <'step' <number>>>>`;
 const advance: LiveHostGovernedActionDefinition<typeof AdvanceArgs, true> = {
   target: "host", authority: "locus",
   args: { schema: AdvanceArgs, required: true },

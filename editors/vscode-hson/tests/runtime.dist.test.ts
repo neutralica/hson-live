@@ -754,7 +754,7 @@ check("unattached Event tags use the authoritative Event contract", () => {
 
   for (const [body, code, message] of [
     ['<main/>', 'HSON_DECLARATIVE_ROOT_REQUIRED', /Expected a literal <hson:event/],
-    ['<hson:schema:data>', 'HSON_DECLARATIVE_DOMAIN_MISMATCH', /found <hson:schema/],
+    ['<hson:schema:data <root <any>>>', 'HSON_DECLARATIVE_DOMAIN_MISMATCH', /found <hson:schema/],
     ['<hson:ev', 'HSON_DECLARATIVE_NAME_INCOMPLETE', /Finish the hson:event/],
     ["<hson:event on:unknown {local:save()}>", 'HSON_EVENT_DECLARATION_INVALID', /Unsupported Event selector/],
     ['<hson:event on:click {local:}>', 'HSON_EVENT_DECLARATION_INVALID', /followed by a governed Action identifier inside/],
@@ -905,9 +905,9 @@ const officialImport = 'import { Hson, hson } from "hson-live";';
 check("local Schema compiler diagnostics retain UTF-16 ranges and fallback anchors", () => {
   const prefix = officialImport + "\r\nexport const S = Hson.schema`// 🧭\r\n";
   const spec = (body: string) => local_hson_schema_diagnostics("/workspace/schema.ts", prefix + body + "`;");
-  assert.deepEqual(spec("<hson:schema:data <object <'name' <string alphabet=\"abc\">>>>"), []);
+  assert.deepEqual(spec("<hson:schema:data <root <'name' <string alphabet=\"abc\">>>>"), []);
   assert.deepEqual(spec("<hson:schema:document any>"), []);
-  const bad = '<hson:schema:data <object <\'name\' <string alphabet="abca">>>>';
+  const bad = '<hson:schema:data <root <\'name\' <string alphabet="abca">>>>';
   const [issue] = spec(bad);
   assert.equal(issue?.code, "INVALID_SCHEMA_EXPRESSION");
   assert.equal(issue?.precision, "exact");
@@ -917,8 +917,8 @@ check("local Schema compiler diagnostics retain UTF-16 ranges and fallback ancho
   assert.equal(anchor?.precision, "anchor");
   assert.match(anchor?.message ?? "", /\(source anchor\)$/);
   assert.equal((prefix + missing).slice(anchor?.range.start, anchor?.range.end), missing);
-  for (const expression of ["<exact>", "<array>"]) {
-    const body = `<hson:schema:data ${expression}>`;
+  for (const expression of ["<join>", "<array>"]) {
+    const body = `<hson:schema:data <root ${expression}>>`;
     const [issue] = spec(body);
     assert.equal(issue?.precision, "anchor");
     assert.match(issue?.message ?? "", /\(source anchor\)$/);
@@ -927,7 +927,7 @@ check("local Schema compiler diagnostics retain UTF-16 ranges and fallback ancho
 });
 
 check("Schema evidence discovery stays binding-aware and does not generate", () => {
-  const source = 'import { Hson } from "hson-live"; export const UserSchema = Hson.schema`<hson:schema:data <string>>`;';
+  const source = 'import { Hson } from "hson-live"; export const UserSchema = Hson.schema`<hson:schema:data <root <string>>>`;';
   assert.deepEqual(local_hson_schema_declarations(source).map(declaration => declaration.name), ["UserSchema"]);
   assert.deepEqual(local_hson_schema_declarations(source.replace('Hson.schema', 'markup.schema').replace('Hson }', 'Hson as markup }')).map(declaration => declaration.name), ["UserSchema"]);
   assert.deepEqual(local_hson_schema_declarations(source.replace('from "hson-live"', 'from "other"')), []);
@@ -937,8 +937,8 @@ check("Schema evidence discovery stays binding-aware and does not generate", () 
 
 check("local defs/ref symbols are compiler-resolved, scoped, and source-exact", () => {
   const text = `import { Hson, type HsonSchema } from "hson-live";
-const FooSchema: HsonSchema = Hson.schema\`<hson:schema:data <defs <'Age' <number int min=0> 'User' <object <'age' <ref "Age">>>>> <ref "User">>\`;
-const BarSchema: HsonSchema = Hson.schema\`<hson:schema:data <defs <'Age' <string>>> <ref "Age">>\`;
+const FooSchema: HsonSchema = Hson.schema\`<hson:schema:data <def:Age <number int min=0> def:User <'age' ^{Age}> root ^{User}>>\`;
+const BarSchema: HsonSchema = Hson.schema\`<hson:schema:data <def:Age <string> root ^{Age}>>\`;
 const ordinary = "Age";`;
   const symbols = local_hson_schema_symbols("/workspace/schema.ts", text);
   assert.equal(symbols.definitions.length, 3);
@@ -955,7 +955,7 @@ const ordinary = "Age";`;
 
 check("local ref completion and rename use compiler facts without executing workspace code", () => {
   const text = `import { Hson, type HsonSchema } from "hson-live";
-const TreeSchema: HsonSchema = Hson.schema\`<hson:schema:data <defs <'Tree' <object <'children' <array <ref "Tree">>>> 'DisplayName' <string>>> <ref "Tree">>\`;
+const TreeSchema: HsonSchema = Hson.schema\`<hson:schema:data <def:Tree <'children' <array ^{Tree}>> def:DisplayName <string> root ^{Tree}>>\`;
 const ordinary = "Tree";`;
   const cursor = text.indexOf('"Tree"') + 2;
   assert.deepEqual(local_hson_schema_completion("/workspace/tree.ts", text, cursor).map(symbol => symbol.name), ["Tree", "DisplayName"]);
@@ -974,10 +974,10 @@ const ordinary = "Tree";`;
 });
 
 check("local defs/ref symbol queries remain interactive for a moderate namespace", () => {
-  const definitions = Array.from({ length: 100 }, (_, index) => `'D${index}' <string>`).join(" ");
+  const definitions = Array.from({ length: 100 }, (_, index) => `def:D${index} <string>`).join(" ");
   const text = `import { Hson, type HsonSchema } from "hson-live";
-const Large: HsonSchema = Hson.schema\`<hson:schema:data <defs <${definitions}>> <ref "D0">>\`;`;
-  const offset = text.indexOf('"D0"') + 2;
+const Large: HsonSchema = Hson.schema\`<hson:schema:data <${definitions} root ^{D0}>>\`;`;
+  const offset = text.lastIndexOf("D0") + 1;
   const started = performance.now();
   const symbols = local_hson_schema_symbols("/workspace/large.ts", text);
   const completion = local_hson_schema_completion("/workspace/large.ts", text, offset);
@@ -1118,7 +1118,7 @@ check("member context remains tied to official bindings", () => {
 });
 
 check("Schema tags use the production grammar in ordinary host expressions", () => {
-  const valid = `${officialImport}\nvoid Hson.schema\`<hson:schema:data <object <'name' <string>>>>\`;`;
+  const valid = `${officialImport}\nvoid Hson.schema\`<hson:schema:data <root <'name' <string>>>>\`;`;
   assert.deepEqual(diagnose(valid, "typescript", "/workspace/schema.ts"), []);
   const invalid = valid.replace("<string>", "<unknown>");
   const issues = diagnose(invalid, "typescript", "/workspace/schema.ts");
@@ -1398,7 +1398,7 @@ check("editor completion uses current same-file Schema and exact partial token r
     host.readFile = name => name === file ? text : read(name);
     return cache.complete(file, text, version, offset, ts.createProgram([file], options, host));
   };
-  const source = 'import { Hson, type HsonData } from "hson-live"; const S = Hson.schema`<hson:schema:data <object <\'count\' <number> \'color\' <string> \'presentation\' <object <\'theme\' <string>>>>>>`; const x: HsonData<typeof S> = Hson.data`<co`';
+  const source = 'import { Hson, type HsonData } from "hson-live"; const S = Hson.schema`<hson:schema:data <root <\'count\' <number> \'color\' <string> \'presentation\' <\'theme\' <string>>>>>`; const x: HsonData<typeof S> = Hson.data`<co`';
   const result = complete("/workspace/completion.ts", source, 1, source.length - 1);
   assert.deepEqual(result.map(entry => entry.candidate.label), ["count", "color"]);
   const parsed = source.replaceAll('HsonData', 'HsonDataValue').replace('Hson.data`', 'Hson.data.parse`');
@@ -1410,8 +1410,8 @@ check("editor completion uses current same-file Schema and exact partial token r
   assert.deepEqual(complete("/workspace/completion.ts", used, 3, used.length - 1).map(entry => entry.candidate.label), ["color"]);
   const noSchema = 'import { Hson } from "hson-live"; const x = Hson.data`<co`';
   assert.deepEqual(complete("/workspace/no-schema.ts", noSchema, 1, noSchema.length - 1), []);
-  const schema = 'import { Hson } from "hson-live"; const S = Hson.schema`<hson:schema:data <obj`';
-  assert.deepEqual(complete("/workspace/schema-completion.ts", schema, 1, schema.length - 1).map(entry => entry.candidate.label), ["object"]);
+  const schema = 'import { Hson } from "hson-live"; const S = Hson.schema`<hson:schema:data <root <one`';
+  assert.deepEqual(complete("/workspace/schema-completion.ts", schema, 1, schema.length - 1).map(entry => entry.candidate.label), ["oneof"]);
   const interpolated = source.replace('Hson.data`<co`', 'Hson.data`<count ${count} co`');
   assert.deepEqual(complete("/workspace/completion.ts", interpolated, 4, interpolated.indexOf("${count}") + 3), []);
   assert.deepEqual(complete("/workspace/completion.ts", interpolated, 4, interpolated.length - 1).map(entry => entry.candidate.label), ["color"]);
@@ -1471,7 +1471,7 @@ check("literal escape failures survive opaque partial quoted slots with exact ho
 });
 
 check("static interpolation diagnostics report position failures without inferring branded source", () => {
-  const prefix = 'import { Hson, type HsonDataValue, type HsonDocument, type HsonCanonical } from "hson-live"; const S = Hson.schema`<hson:schema:data <object <\'value\' <string>>>>`; const D = Hson.schema`<hson:schema:document any>`; const data: HsonDataValue<typeof S> = Hson.data.parse`<value "x">`; const document: HsonDocument<typeof D> = D.certify(Hson.document`<main/>`); const plain: string = "<main/>"; declare const canonical: HsonCanonical; ';
+  const prefix = 'import { Hson, type HsonDataValue, type HsonDocument, type HsonCanonical } from "hson-live"; const S = Hson.schema`<hson:schema:data <root <\'value\' <string>>>>`; const D = Hson.schema`<hson:schema:document any>`; const data: HsonDataValue<typeof S> = Hson.data.parse`<value "x">`; const document: HsonDocument<typeof D> = D.certify(Hson.document`<main/>`); const plain: string = "<main/>"; declare const canonical: HsonCanonical; ';
   const codes = (body: string) => diagnose(prefix + body, "typescript", "/workspace/interpolation.ts").map(d => d.code).filter(code => code?.includes("STATIC_TYPE") || code?.includes("DATA_IN_DOCUMENT") || code?.includes("DOCUMENT_IN_DATA"));
   assert.deepEqual(codes('Hson.document`<main ${data}/>`;'), ["HSON_INTERPOLATION_DOCUMENT_STATIC_TYPE"]);
   assert.deepEqual(codes('Hson.document`<main ${data.toHson()}/>`;'), []);

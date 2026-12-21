@@ -68,7 +68,7 @@ check("authored any is the sole broad data atom and lowers directly", () => {
   }
 });
 check("authored any certifies canonical nested data but not document Hson", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'args' <any> 'payload' <any>>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'args' <any> 'payload' <any>>>>`;
   const values = [
     Hson.canonical`<args null payload null>`,
     Hson.canonical`<args "local" payload 37>`,
@@ -82,8 +82,8 @@ check("authored any certifies canonical nested data but not document Hson", () =
 });
 check("invalid root envelope rejects", () => assert.equal(compile_portable_schema_definition('<schema "hson:schema" type "document" content <>>').ok, false));
 check("Data root operators distinguish array and exact object contracts", () => {
-  const array: HsonSchema = Hson.schema`<hson:schema:data <array <string>>>`;
-  const member: HsonSchema = Hson.schema`<hson:schema:data <object <'array' <string>>>>`;
+  const array: HsonSchema = Hson.schema`<hson:schema:data <root <array <string>>>>`;
+  const member: HsonSchema = Hson.schema`<hson:schema:data <root <'array' <string>>>>`;
   const list = Hson.data.parse`["s"]`;
   const object = Hson.data.parse`<array "s">`;
   assert.notEqual(hson_schema_digest(array), hson_schema_digest(member));
@@ -199,16 +199,14 @@ check("Deck four-way ref union compiles, certifies, and generates four alternati
   assert.equal(block?.schema.kind, "union");
   const graphUnion = compiled.value.graph.nodes.find((node) => node.kind === "projected-union");
   assert.equal(graphUnion?.kind === "projected-union" ? graphUnion.choices.length : -1, 4);
-  const schema: HsonSchema = Hson.schema`<hson:schema:data
-  <defs <
-    'Paragraph' <object <'kind' <exact "paragraph"> 'text' <string>>>
-    'Heading' <object <'kind' <exact "heading"> 'text' <string>>>
-    'Code' <object <'kind' <exact "code"> 'language' optional <string> 'source' <string>>>
-    'List' <object <'kind' <exact "list"> 'items' <array <string>>>>
-    'Block' <union [<ref "Paragraph">, <ref "Heading">, <ref "Code">, <ref "List">]>
-  >>
-  <object <'blocks' <array <ref "Block">>>>
->`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <
+  def:Paragraph <'kind' "paragraph" 'text' <string>>
+  def:Heading <'kind' "heading" 'text' <string>>
+  def:Code <'kind' "code" 'language' optional <string> 'source' <string>>
+  def:List <'kind' "list" 'items' <array <string>>>
+  def:Block <oneof [^{Paragraph}, ^{Heading}, ^{Code}, ^{List}]>
+  root <'blocks' <array ^{Block}>>
+>>`;
   const values = Hson.canonical`<blocks [<kind "paragraph" text "body">, <kind "heading" text "title">, <kind "code" language "ts" source "const x = 1">, <kind "list" items ["a", "b"]>]>`;
   assert.equal((schema.certify(Hson.data.fromSource(values))).toHson(), values);
   assert.throws(() => schema.certify(Hson.data.fromSource(Hson.canonical`<blocks [<kind "unknown" text "body">]>`)));
@@ -366,7 +364,7 @@ check("finite exact primitive domains reject every unproved or overlapping combi
   ]) assert.equal(compile(source).ok, false, source);
 });
 check("runtime certification accepts every finite-domain member and rejects outsiders", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'phase' <union [<exact "lobby">, <union [<exact "ready">, <union [<exact "playing">, <exact "finished">]>]>]> 'turn' <union [<exact "player1">, <union [<exact "player2">, <null>]>]> 'score' <union [<exact 1>, <exact 2>]> 'zero' <union [<exact 0>, <exact -0>]> 'flag' <union [<exact true>, <exact false>]>>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'phase' <oneof ["lobby", <oneof ["ready", <oneof ["playing", "finished"]>]>]> 'turn' <oneof ["player1", <oneof ["player2", <null>]>]> 'score' <oneof [1, 2]> 'zero' <oneof [0, -0]> 'flag' <oneof [true, false]>>>>`;
   for (const candidate of [
     Hson.canonical`<phase "lobby" turn "player1" score 1 zero 0 flag true>`,
     Hson.canonical`<phase "ready" turn "player2" score 2 zero -0 flag false>`,
@@ -444,7 +442,7 @@ check("refinement diagnostics retain exact authored source provenance", () => {
   }
 });
 check("refinement evaluation covers numeric, Unicode, literals, length, and uniqueness", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'age' <number int min=0 under=130> 'code' <string len=4 prefix="ID" suffix="7" contains="-"> 'glyph' <string len=1> 'values' <array unique minlen=1 maxlen=2 <number>>>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'age' <number int min=0 under=130> 'code' <string len=4 prefix="ID" suffix="7" contains="-"> 'glyph' <string len=1> 'values' <array unique minlen=1 maxlen=2 <number>>>>>`;
   const valid = Hson.canonical`<age 0 code "ID-7" glyph "😀" values [0, -0]>`;
   assert.equal((schema.certify(Hson.data.fromSource(valid))).toHson(), valid);
   const dynamic = hsonTransform.fromJson({ age: 12, code: "ID-7", glyph: "😀", values: [1, 2] }).toHson().serialize();
@@ -463,16 +461,16 @@ check("refinement evaluation covers numeric, Unicode, literals, length, and uniq
     Hson.canonical`<age 1 code "ID-7" glyph "😀" values []>`,
     Hson.canonical`<age 1 code "ID-7" glyph "😀" values [1, 1]>`,
   ]) assert.throws(() => schema.certify(Hson.data.fromSource(invalid)));
-  const bounds: HsonSchema = Hson.schema`<hson:schema:data <object <'n' <number over=0 max=2>>>>`;
+  const bounds: HsonSchema = Hson.schema`<hson:schema:data <root <'n' <number over=0 max=2>>>>`;
   assert.doesNotThrow(() => bounds.certify(Hson.data.fromSource(Hson.canonical`<n 1>`)));
   assert.doesNotThrow(() => bounds.certify(Hson.data.fromSource(Hson.canonical`<n 2>`)));
   assert.throws(() => bounds.certify(Hson.data.fromSource(Hson.canonical`<n 0>`)));
   assert.throws(() => bounds.certify(Hson.data.fromSource(Hson.canonical`<n 3>`)));
-  const empty: HsonSchema = Hson.schema`<hson:schema:data <object <'s' <string len=0 prefix="" suffix="" contains=""> 'xs' <array len=0 unique <number>>>>>`;
+  const empty: HsonSchema = Hson.schema`<hson:schema:data <root <'s' <string len=0 prefix="" suffix="" contains=""> 'xs' <array len=0 unique <number>>>>>`;
   assert.doesNotThrow(() => empty.certify(Hson.data.fromSource(Hson.canonical`<s "" xs []>`)));
 });
 check("alphabet composes conjunctively with length and literal string refinements", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'code' <string len=4 alphabet="ID-7" prefix="ID" suffix="7" contains="-">>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'code' <string len=4 alphabet="ID-7" prefix="ID" suffix="7" contains="-">>>>`;
   assert.doesNotThrow(() => schema.certify(Hson.data.fromSource(Hson.canonical`<code "ID-7">`)));
   for (const invalid of [
     Hson.canonical`<code "ID7">`,
@@ -482,17 +480,17 @@ check("alphabet composes conjunctively with length and literal string refinement
     Hson.canonical`<code "ID77">`,
     Hson.canonical`<code "ID_7">`,
   ]) assert.throws(() => schema.certify(Hson.data.fromSource(invalid)));
-  const ranged: HsonSchema = Hson.schema`<hson:schema:data <object <'code' <string minlen=2 maxlen=4 alphabet="ab">>>>`;
+  const ranged: HsonSchema = Hson.schema`<hson:schema:data <root <'code' <string minlen=2 maxlen=4 alphabet="ab">>>>`;
   for (const valid of [Hson.canonical`<code "aa">`, Hson.canonical`<code "abab">`]) assert.doesNotThrow(() => ranged.certify(Hson.data.fromSource(valid)));
   for (const invalid of [Hson.canonical`<code "a">`, Hson.canonical`<code "ababa">`, Hson.canonical`<code "abc">`]) assert.throws(() => ranged.certify(Hson.data.fromSource(invalid)));
-  const empty: HsonSchema = Hson.schema`<hson:schema:data <object <'onlyEmpty' <string alphabet="">>>>`;
+  const empty: HsonSchema = Hson.schema`<hson:schema:data <root <'onlyEmpty' <string alphabet="">>>>`;
   assert.doesNotThrow(() => empty.certify(Hson.data.fromSource(Hson.canonical`<onlyEmpty "">`)));
   assert.throws(() => empty.certify(Hson.data.fromSource(Hson.canonical`<onlyEmpty "a">`)));
-  const impossible: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string len=1 alphabet="">>>>`;
+  const impossible: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string len=1 alphabet="">>>>`;
   assert.throws(() => impossible.certify(Hson.data.fromSource(Hson.canonical`<value "">`)));
 });
 check("alphabet follows string iteration for Unicode, controls, repetition, and case", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string alphabet="aé😀é\n\ud800">>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string alphabet="aé😀é\n\ud800">>>>`;
   for (const valid of ["", "aaa", "é", "😀", "e\u0301", "\n", "\ud800"]) {
     const candidate = hsonTransform.fromJson({ value: valid }).toHson().serialize();
     assert.doesNotThrow(() => schema.certify(Hson.data.fromSource(candidate)), JSON.stringify(valid));
@@ -503,7 +501,7 @@ check("alphabet follows string iteration for Unicode, controls, repetition, and 
   }
 });
 check("generic length plus alphabet expresses persisted QUID validation", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'quid' <string len=9 alphabet="0123456789abcdefghjkmnpqrstvwxyz">>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'quid' <string len=9 alphabet="0123456789abcdefghjkmnpqrstvwxyz">>>>`;
   for (const value of ["000000000", "012345678", "abcdefghj", "zzzzzzzzz"]) {
     assert.doesNotThrow(() => schema.certify(Hson.data.fromSource(hsonTransform.fromJson({ quid: value }).toHson().serialize())), value);
   }
@@ -526,7 +524,7 @@ check("alphabet canonical Hson round trips repertoire order and Unicode units", 
   if (reordered.ok) assert.notDeepEqual(reordered.value.graph, result.value.graph);
 });
 check("runtime validation returns unchanged canonical identity", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'name' <string> 'score' <number>>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'name' <string> 'score' <number>>>>`;
   const candidate = Hson.canonical`<name "Ada" score 37>`;
   assert.equal((schema.certify(Hson.data.fromSource(candidate))).toHson(), candidate);
   assert.throws(() => schema.certify(Hson.data.fromSource(Hson.canonical`<name "Ada" score "37">`)));

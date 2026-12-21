@@ -9,7 +9,7 @@ await test("Public LiveMap and LiveTree authoring use their respective graph own
   const canonical = hsonTransform.fromTrustedHtml("<main><p>Ready</p></main>").toHson().serialize();
   assert.match(hsonTransform.fromHson(canonical).toHtml().serialize(), /<main>/);
 
-  const map = hsonLiveMap.create({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } });
+  const map = hsonLiveMap.create({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <root <'count' <number>>>>` } });
   const state = map.data.must("state");
   state.at(["count"]).set(1);
   assert.equal(state.snap(["count"]), 1);

@@ -16,7 +16,7 @@ import { validate_document_path } from "../src/api/livemap/livemap.document.path
 import { test } from "node:test";
 
 await test("Selected capture excludes unselected state and can be saved without private state", async () => {
-  const Data: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+  const Data: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
   const Page: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const privateValue = `PRIVATE_ROOT_SENTINEL${"x".repeat(65 * 1024 * 1024)}`;
   assert.ok(privateValue.length > 64 * 1024 * 1024);

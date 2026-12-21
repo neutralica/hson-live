@@ -5,7 +5,7 @@ import { hson_schema_digest, compiled_hson_schema_of } from "../../../src/api/sc
 import { HsonSchemaError } from "../../../src/api/livemap/livemap.error.js";
 
 test("governed writes, SSR continuation, Echo current replacement and selected restoration use the authored wildcard", async () => {
-  const schema = Hson.schema`<hson:schema:data <object <any <number> 'id' <string>>>>`;
+  const schema = Hson.schema`<hson:schema:data <root <any <number> 'id' <string>>>>`;
   const digest = "095d5e58ed3ed2cb083fe8a57decbb92485a25fe3f0e6d1f3071bb92bb559821";
   const inputs = { state: { json: { id: "a", x: 2 }, schema, access: "shared" },
     page: { document: '<main "Ready"/>', access: "shared" } } as const;

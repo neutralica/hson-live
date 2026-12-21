@@ -3,9 +3,9 @@ import { Hson, hsonLiveHost, hsonLiveMap, bind_locus_http, type LocusActionConte
 import { HsonSchema, ANY_DOCUMENT, ANY_DATA } from "../../src/api/schema/hson-schema.js";
 import { locus_map_internal, echo_map_internal } from "../../src/internal/governor-maps.js";
 
-const schema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+const schema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
 const same = HsonSchema.fromHson(schema.toHson());
-const other = Hson.schema`<hson:schema:data <any>>`;
+const other = Hson.schema`<hson:schema:data <root <any>>>`;
 const definitions = { page: { document: '<main "hello"/>' }, state: { json: { count: 1 }, schema },
   components: { parts: { button: { document: '<button hson:part/>' } } } };
 const collisions = ["must", "then", "toJSON", "name", "length", "call", "apply", "bind", "prototype",

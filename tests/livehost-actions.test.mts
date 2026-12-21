@@ -10,7 +10,7 @@ import { ordinary_hosted_locus } from "../src/internal/ordinary-hosted-locus.ts"
 import { select_delivery_document } from "../src/internal/delivery-document.ts";
 import { application_admission } from "../src/internal/application-admission.ts";
 
-const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+const Count = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
 const definitions = {
   state: { json: { value: 0 }, schema: Count },
   tally: { json: { value: 0 }, schema: Count },

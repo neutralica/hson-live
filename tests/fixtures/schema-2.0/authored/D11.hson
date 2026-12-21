@@ -1,6 +1,6 @@
 // @hson-diagnostics-ignore-file
-<hson:schema:data
-  <object <
+<hson:schema:data <
+  root <
     'dashboardId' <string>
     'widgets' <array maxlen=12 unique={
       <by "position" cases [
@@ -15,10 +15,10 @@
         ["full", ["TL", "TR", "BL", "BR"]],
         ["decorative", []]
       ]>
-    } <object <
+    } <
       'position' <string>
       'title' <string minlen=1>
       'payload' <any>
-    >>>
-  >>
->
+    >>
+  >
+>>

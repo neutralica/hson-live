@@ -20,11 +20,10 @@ export function schema_authored_definition_source(
       if (!is_schema_occurrence(origin) && origin.kind !== undefined) return undefined;
       const token = read.nameRangeOf(origin);
       // Quoted application names select the authored spelling inside the delimiters.
-      return token && origin.kind === "name" ? { start: token.start + 1, end: token.end - 1 } : token;
+      return token && origin.kind === "name" && token.start >= 0 && read.quotedNameAt(token.start) ? { start: token.start + 1, end: token.end - 1 } : token;
     }
     if (role === "reference") {
-      const token = origin.kind === "value" ? read.rangeOf(origin) : undefined;
-      return token && { start: token.start + 1, end: token.end - 1 };
+      return origin.kind === "value" ? read.referenceRangeOf(origin) : undefined;
     }
     const value = origin.kind === "value" ? read.rangeOf(origin)
       : origin.kind === undefined ? read.operandRangeOf(origin) : undefined;

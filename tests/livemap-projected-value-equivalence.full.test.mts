@@ -126,7 +126,7 @@ function assert_mutation_equivalence(
   mutate: (state: LiveMapDataLibrary<unknown>) => void,
   expected: JsonValue,
 ): HsonNode {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' optional <any> 'left' optional <any> 'kept' optional <any> 'added' optional <any> 'before' optional <any> 'next' optional <any> 'nested' optional <any> 'items' optional <any>>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' optional <any> 'left' optional <any> 'kept' optional <any> 'added' optional <any> 'before' optional <any> 'next' optional <any> 'nested' optional <any> 'items' optional <any>>>>`;
   const first = hsonLiveMap.create({ state: { json: initial, schema } }).data.must("state");
   const second = hsonLiveMap.create({ state: { json: initial, schema } }).data.must("state");
   mutate(first);

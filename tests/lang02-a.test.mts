@@ -12,19 +12,19 @@ function literal<T>(tag: (strings: TemplateStringsArray) => T, source: string): 
 }
 
 test("Schema numeric constraints use exact bare scalar tokens and retain portable meaning", () => {
-  const source = '<hson:schema:data <object <\'size\' <number min=-0 under=3.6e2> \'label\' <string minlen=2>>>>';
+  const source = '<hson:schema:data <root <\'size\' <number min=-0 under=3.6e2> \'label\' <string minlen=2>>>>';
   const schema = literal(Hson.schema, source);
   assert.equal(Hson.schema.fromHson(schema.toHson()).toHson(), schema.toHson());
   const { spans } = observe_hson_schema_source(source);
   assert.deepEqual(spans.filter(span => span.role === "operand").map(span => source.slice(span.start, span.end)), ["-0", "3.6e2", "2"]);
   for (const operand of ['"0"', "01", "+1", "1e999", "1e", "true", "null", "{0}"]) {
-    assert.throws(() => literal(Hson.schema, `<hson:schema:data <number min=${operand}>>`), /bare finite number/);
+    assert.throws(() => literal(Hson.schema, `<hson:schema:data <root <number min=${operand}>>>`), /bare finite number/);
   }
   for (const operand of ["-1", "2.5"]) {
-    assert.throws(() => literal(Hson.schema, `<hson:schema:data <string minlen=${operand}>>`));
+    assert.throws(() => literal(Hson.schema, `<hson:schema:data <root <string minlen=${operand}>>>`));
   }
   for (const operand of ["1e", '"0"']) {
-    const incomplete = `<hson:schema:data <number min=${operand} ..>>`;
+    const incomplete = `<hson:schema:data <root <number min=${operand} ..>>>`;
     assert.ok(!observe_hson_schema_source(incomplete).spans.some(span => span.role === "operand" || span.role === "terminator"));
   }
 });

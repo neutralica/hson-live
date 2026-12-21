@@ -98,7 +98,7 @@ export async function executableQueryText() {
 }
 
 const immediate=move.replace(' throttle=16','');
-const schema=Hson.schema`<hson:schema:data <object <'x' optional <number max=100> 'y' optional <number>>>>`;
+const schema=Hson.schema`<hson:schema:data <root <'x' optional <number max=100> 'y' optional <number>>>>`;
 const emit=(x,y)=>window.dispatchEvent(new PointerEvent("pointermove",{clientX:x,clientY:y}));
 const shown=()=>Array.from(document.querySelectorAll("output"),n=>n.textContent);
 const flat=()=>({pos:{hson:point},page:{document:"<main/>",events:{move:immediate}}});
@@ -226,7 +226,7 @@ export function admission(){
   test(point.replace("page/move","page/other"),/Unknown or ineligible Event/);
   test(point.replace("«x»","«missing»"),/no outgoing field/);
   refused(()=>hsonLiveMap.create({...flat(),page:{queries:{move:Hson.query`<hson:query ?{pos}>`}}}),/dependency cycle/);
-  const required=Hson.schema`<hson:schema:data <object <'x' <number> 'y' <number>>>>`;
+  const required=Hson.schema`<hson:schema:data <root <'x' <number> 'y' <number>>>>`;
   refused(()=>hsonLiveMap.create({...flat(),pos:{hson:point,schema:required}}),/Schema/);
   refused(()=>hsonLiveMap.create({...flat(),view:{hson:"<x ?{pos «x»}>"}}),/required source path/);
   refused(()=>hsonLiveMap.create({...flat(),calc:{queries:{x:Hson.query`<hson:query ?{pos «x»}>`}}}),/required source or path/);
@@ -252,7 +252,7 @@ export function admission(){
 export function transfer(){
   const defs=pointer();
   defs.pos.schema=schema;
-  defs.view={hson:'<point ?{pos}>',schema:Hson.schema`<hson:schema:data <object <'point' <object <'x' optional <number> 'y' optional <number max=50>>>>>> `};
+  defs.view={hson:'<point ?{pos}>',schema:Hson.schema`<hson:schema:data <root <'point' <'x' optional <number> 'y' optional <number max=50>>>>> `};
   defs.calc={queries:{p:Hson.query`<hson:query ?{view «point»}>`}};
   defs.ui.parts.other={document:'<output hson:part <span part:optional "x: ?{calc/p «x»} y: ?{calc/p «y»}"/>/>'};
   defs.page.document="<main <hson-part at=ui/xy/> <hson-part at=ui/other/>/>";
@@ -487,9 +487,11 @@ export function interleavedQueries() {
   inputs.motion = { queries: { latest: Hson.query`<hson:query ?{pos}>` } };
   inputs.view = {
     hson: '<kind "Pointer" point ?{motion/latest} visible true>',
-    schema: Hson.schema`<hson:schema:data <object <
-      'kind' <string> 'point' <object <'x' optional <number max=100> 'y' optional <number>>> 'visible' <boolean>
-    >>>`,
+    schema: Hson.schema`<hson:schema:data <
+  root <
+      'kind' <string> 'point' <'x' optional <number max=100> 'y' optional <number>> 'visible' <boolean>
+    >
+>>`,
   };
   inputs.output = { queries: { point: Hson.query`<hson:query ?{view «point»}>` } };
   inputs.display = { hson: "<pair ?{output/point}>" };

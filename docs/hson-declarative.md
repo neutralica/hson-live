@@ -38,8 +38,8 @@ The design objective is to connect existing HSON and platform capabilities witho
 A separated `..` ends an eligible declarative header with no body. The enclosing reader can continue with a sibling or the matching `>`. Flags and associations still belong to the ended declaration. Existing implicit endings remain valid. A declaration that requires a body still needs one.
 
 ~~~hson
-<hson:schema:data <object <any .. 'name' <string>>>>
-<hson:schema:data <number int min=0 ..>>
+<hson:schema:data <root <any <any> 'name' <string>>>>
+<hson:schema:data <root <number int min=0 ..>>>
 <hson:event on:click preventDefault ..>
 ~~~
 

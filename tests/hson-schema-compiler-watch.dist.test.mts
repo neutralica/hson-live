@@ -59,7 +59,7 @@ await check("cross-file producer records cannot publish proof and invalidation w
     "hson-live": [join(root, "dist/index.d.ts")], "hson-live/hson": [join(root, "dist/hson-authoring.d.ts")],
     "hson-live/livemap": [join(root, "dist/api/livemap/index.d.ts")],
   } }, files: ["good.ts", "bad.ts", "consumer.ts"] }));
-  const producer = 'import { Hson } from "hson-live";\r\nexport const S = Hson.schema`// ok\r\n<hson:schema:data <object <\'name\' <string>>>>`;\r\n';
+  const producer = 'import { Hson } from "hson-live";\r\nexport const S = Hson.schema`// ok\r\n<hson:schema:data <root <\'name\' <string>>>>`;\r\n';
   const invalid = producer.replace("// ok", "// \\8");
   const badPath = join(directory, "bad.ts"), consumerPath = join(directory, "consumer.ts");
   writeFileSync(join(directory, "good.ts"), producer); writeFileSync(badPath, invalid);
@@ -128,7 +128,7 @@ await check("Data source changes rejudge unchanged receiving consumers without e
   } }, files: ["part.ts", "consumer.ts"] }));
   const part = 'import { Hson } from "hson-live"; export const title = Hson.data`<title "Hello">`;';
   const consumer = 'import { Hson, hsonLiveMap } from "hson-live"; import { title } from "./part.js";\n'
-    + 'const Page = Hson.schema`<hson:schema:data <object <\'title\' <string>>>>`;\n'
+    + 'const Page = Hson.schema`<hson:schema:data <root <\'title\' <string>>>>`;\n'
     + 'hsonLiveMap.create({ page: { hson: title, schema: Page } });\n';
   writeFileSync(partPath, part); writeFileSync(consumerPath, consumer);
   let analyses = 0;
@@ -334,7 +334,7 @@ function preserve(): void {
   for (const [path, bytes] of authored) assert.deepEqual(readFileSync(join(project, path)), bytes, path);
   assert.equal(existsSync(join(output, "revisions")), false);
 }
-const schema = (name: string, value = "a") => `export const ${name} = Hson.schema\`<hson:schema:data <object <'value' <exact "${value}">>>>\`;\n`;
+const schema = (name: string, value = "a") => `export const ${name} = Hson.schema\`<hson:schema:data <root <'value' "${value}">>>\`;\n`;
 const imports = 'import { Hson } from "hson-live";\r\n';
 const valid = () => imports + schema("S") + schema("Twin") + schema("B", "b");
 const base = { compilerOptions: { strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true,
@@ -464,7 +464,7 @@ try {
   });
   await check("static proof overlays, document mode and refinement evidence share the existing compiler", async () => {
     write("precision.ts", `import { Hson, type HsonAuthored, type HsonDataValue, type HsonDocument, type JsonFromSchema } from "hson-live";
-export const Refined = Hson.schema\`<hson:schema:data <object <'age' <number int min=0>>>>\`;
+export const Refined = Hson.schema\`<hson:schema:data <root <'age' <number int min=0>>>>\`;
 export const Document = Hson.schema\`<hson:schema:document any>\`;
 export const Text = Hson.schema\`<hson:schema:document any>\`;
 const authoredText: HsonAuthored = Hson.document\`"hello"\`;

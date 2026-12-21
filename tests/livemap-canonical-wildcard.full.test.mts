@@ -27,13 +27,13 @@ const { internal_livemap_aggregate_authority: authority } = await import("../src
 const { make_portable_aggregate_commit } = await import("../src/api/livemap/livemap.hosted.ts");
 const { encode_livemap_replay_transport } = await import("../src/api/livemap/livemap.transport.ts");
 
-const schema = Hson.schema`<hson:schema:data
-  <defs <'Entry' <object <
+const schema = Hson.schema`<hson:schema:data <
+  def:Entry <
     'items' <array <number min=0>>
-    'unique' <array unique={<by "key" cases [["left",["L"]],["right",["R"]],["a",["K"]],["b",["K"]]]>} <object <'key' <string>>>>
-  >>>>
-  <object <'id' optional <string> 'flex' optional <ref "Entry"> any <ref "Entry">>>
->`;
+    'unique' <array unique={<by "key" cases [["left",["L"]],["right",["R"]],["a",["K"]],["b",["K"]]]>} <'key' <string>>>
+  >
+  root <'id' optional <string> 'flex' optional ^{Entry} any ^{Entry}>
+>>`;
 const value = { items: [1, 2], unique: [{ key: "left" }, { key: "right" }] };
 const makeMap = () => hsonLiveMap.create({ state: { json: { id: "a", flex: value, x: value }, schema } });
 const operation = (projected: LiveMapProjectedDataOp) => ({

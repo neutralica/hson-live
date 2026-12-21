@@ -55,7 +55,7 @@ hsonLiveMap.create().actions.define("click", (ctx, args) => {
 
 const tree = hsonLiveTree.fromHson("<button/>");
 const actions: LiveTreeActions = tree.actions;
-const argsSchema = Hson.schema`<hson:schema:data <object <'open' <boolean>>>>`;
+const argsSchema = Hson.schema`<hson:schema:data <root <'open' <boolean>>>>`;
 const toggle: LiveTreeActionHandler = async (ctx, args) => {
   ctx satisfies LiveTreeActionContext;
   ctx.tree satisfies LiveTree;

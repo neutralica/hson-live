@@ -131,7 +131,7 @@ void encodedHostedLibraries;
 const hostedSession = await librariesAuthority.session.create({ libraries: ["page"] });
 const hostedLibrariesCut: LocusSessionHtmlNow = hostedSession.now({ html: "page" });
 void hostedLibrariesCut.libs;
-const dataMap = hsonLiveMap.create({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } });
+const dataMap = hsonLiveMap.create({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <root <'count' <number>>>>` } });
 void dataMap.cut().libs;
 void installedLibraries.map;
 void librariesSsr.document;

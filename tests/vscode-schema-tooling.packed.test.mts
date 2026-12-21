@@ -29,7 +29,7 @@ await test("Packed Schema CLI generates, checks, extracts and watches an externa
   const baseConfig = join(project, "tsconfig.base.json");
   writeFileSync(baseConfig, JSON.stringify({ compilerOptions: { strict: true, exactOptionalPropertyTypes: true, noUncheckedIndexedAccess: true, target: "ESNext", module: "NodeNext", moduleResolution: "NodeNext", forceConsistentCasingInFileNames: false } }, null, 2));
   writeFileSync(config, JSON.stringify({ extends: "./tsconfig.base.json", include: ["./*.ts"] }, null, 2));
-  writeFileSync(source, 'import { Hson } from "hson-live";\nexport const UserSchema = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;\n');
+  writeFileSync(source, 'import { Hson } from "hson-live";\nexport const UserSchema = Hson.schema`<hson:schema:data <root <\'name\' <string>>>>`;\n');
   writeFileSync(candidate, 'import { Hson, type HsonData } from "hson-live"; import { UserSchema } from "./schema.js";\nconst candidate: HsonData<typeof UserSchema> = Hson.data`<name "Ada">`; void candidate;\n');
 
   const tool = resolve_workspace_hson_schema_tool(project);

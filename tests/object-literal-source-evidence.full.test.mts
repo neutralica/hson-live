@@ -134,7 +134,7 @@ check("dynamic computed keys and later admissions keep their original uncertaint
   }
 });
 check("Schema candidates ignore phantom Libraries but retain real own-property failures", () => {
-  const schema = '<hson:schema:data <object <\'kind\' <exact "article">>>>';
+  const schema = '<hson:schema:data <root <\'kind\' "article">>>';
   for (const spelling of ['__proto__', '"__proto__"']) {
     const prefix = imports + 'const S = Hson.schema`' + schema + '`;\n';
     const phantom = spelling + ': { json: { kind: "aside" }, schema: S }';

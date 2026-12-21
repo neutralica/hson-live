@@ -20,8 +20,8 @@ import { create_echo_aggregate_replica_capability_internal } from "../src/api/ec
 import { make_livemap_client_composition_from_portable_aggregate_internal } from "../src/api/livemap/livemap.libraries.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'negativeZero' <number> 'ordered' <object <'a' <number> 'b' <number>>> 'items' <array <number>> 'count' <number int min=0>>>>`;
-const FlagSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'enabled' <boolean>>>>`;
+const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'negativeZero' <number> 'ordered' <'a' <number> 'b' <number>> 'items' <array <number>> 'count' <number int min=0>>>>`;
+const FlagSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'enabled' <boolean>>>>`;
 const DocumentSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const Q_RETIRED = "000008001";
 const Q_ACTIVE = "000008002";

@@ -87,32 +87,30 @@ check("generated utility types resolve independently of authored aliases", () =>
   const directory = join(temporary, "helper-names");
   const source = `
 import { Hson } from "hson-live/hson";
-export const Names = Hson.schema\`<hson:schema:data
-  <defs <
-    'Extract' <number>
-    'Exclude' <string>
-    'Partial' <boolean>
-    'Pick' <null>
-    'ReadonlyArray' <number>
-    'globalThis' <number>
-    'SchemaDataRead' <number>
-    'SchemaTupleRead' <number>
-    'SchemaProposal0' <number>
-  >>
-  <object <
-    'a' <ref "Extract">
-    'b' <ref "Exclude">
-    'c' <ref "Partial">
-    'd' <ref "Pick">
-    'e' <ref "ReadonlyArray">
-    'f' <ref "SchemaDataRead">
-    'g' <ref "SchemaTupleRead">
-    'h' <ref "SchemaProposal0">
-    'namespace' <ref "globalThis">
+export const Names = Hson.schema\`<hson:schema:data <
+  def:Extract <number>
+  def:Exclude <string>
+  def:Partial <boolean>
+  def:Pick <null>
+  def:ReadonlyArray <number>
+  def:globalThis <number>
+  def:SchemaDataRead <number>
+  def:SchemaTupleRead <number>
+  def:SchemaProposal0 <number>
+  root <
+    'a' ^{Extract}
+    'b' ^{Exclude}
+    'c' ^{Partial}
+    'd' ^{Pick}
+    'e' ^{ReadonlyArray}
+    'f' ^{SchemaDataRead}
+    'g' ^{SchemaTupleRead}
+    'h' ^{SchemaProposal0}
+    'namespace' ^{globalThis}
     'values' <tuple [<array <any>>]>
     any <number>
-  >>
->\`;
+  >
+>>\`;
 export const value = Names.certify({ a: 1, b: "two", c: true, d: null, e: 5, f: 6, g: 7, h: 8, values: [[9]], extra: 10, namespace: 11 });
 `;
   project(directory, source, { ...options, lib: ["ESNext", "DOM"] });
@@ -135,52 +133,54 @@ check("packed union reads and Data proposals hold across strict optional and ind
   project(directory, `
 import { Hson } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap";
-const Closed = Hson.schema\`<hson:schema:data <union [<object <
-      'kind' <exact "note">
+const Closed = Hson.schema\`<hson:schema:data <
+  root <oneof [<
+      'kind' "note"
       'title' <string>
-    >>, <object <
-      'kind' <exact "count">
+    >, <
+      'kind' "count"
       'hits' <number>
-    >>]>>\`;
-const Mixed = Hson.schema\`<hson:schema:data <union [<object <
-      'kind' <exact "note">
+    >]>
+>>\`;
+const Mixed = Hson.schema\`<hson:schema:data <
+  root <oneof [<
+      'kind' "note"
       'title' <string>
       any <number>
-    >>, <object <
-      'kind' <exact "count">
+    >, <
+      'kind' "count"
       'hits' <number>
-    >>]>>\`;
-const Shape = Hson.schema\`<hson:schema:data
-  <defs <
-    'Row' <object <
+    >]>
+>>\`;
+const Shape = Hson.schema\`<hson:schema:data <
+  def:Row <
       'toString' <number>
       any <number>
-    >>
-    'Node' <object <
+    >
+  def:Node <
       'length' <number>
       'constructor' optional <number>
-      'children' <array <ref "Node">>
-    >>
-  >>
-  <object <
-    'exact' <object <'length' <number>>>
-    'open' <object <
+      'children' <array ^{Node}>
+    >
+  root <
+    'exact' <'length' <number>>
+    'open' <
       'length' <number>
       any <number>
-    >>
-    'node' <ref "Node">
-    'view' <union [<object <
-        'kind' <exact "scalar">
+    >
+    'node' ^{Node}
+    'view' <oneof [<
+        'kind' "scalar"
         'choice' <number>
         'tuple' <null>
-      >>, <object <
-        'kind' <exact "series">
-        'choice' <array <ref "Row">>
-        'tuple' <tuple [<array <ref "Row">>, <number>]>
-      >>]>
-    'empty' <object <>>
-  >>
->\`;
+      >, <
+        'kind' "series"
+        'choice' <array ^{Row}>
+        'tuple' <tuple [<array ^{Row}>, <number>]>
+      >]>
+    'empty' <>
+  >
+>>\`;
 const data = {
   exact: { length: 1 }, open: { length: 2, extra: 3 }, node: { length: 4, children: [] },
   view: { kind: "series", choice: [{ toString: 5 }], tuple: [[{ toString: 6 }], 7] }, empty: {},
@@ -337,12 +337,12 @@ import { Hson } from "hson-live/hson";
 import { hsonLiveMap, type LiveMap } from "hson-live/livemap";
 import type { LocusActionContext } from "hson-live/locus";
 import type { Echo } from "hson-live/echo";
-export const S = Hson.schema\`<hson:schema:data <object <'name' <string> 'format' <union [<exact "hson">, <exact "html">]>>>>\`;
+export const S = Hson.schema\`<hson:schema:data <root <'name' <string> 'format' <oneof ["hson", "html"]>>>>\`;
 export const Page = Hson.schema\`<hson:schema:document any>\`;
-export const Any = Hson.schema\`<hson:schema:data <any>>\`;
+export const Any = Hson.schema\`<hson:schema:data <root <any>>>\`;
 export const AnyPage = Hson.schema\`<hson:schema:document any>\`;
-export const Twin = Hson.schema\`<hson:schema:data <object <'name' <string> 'format' <union [<exact "hson">, <exact "html">]>>>>\`;
-export const Tree = Hson.schema\`<hson:schema:data <defs <'Node' <object <'value' <string> 'children' <array <ref "Node">>>>>> <ref "Node">>\`;
+export const Twin = Hson.schema\`<hson:schema:data <root <'name' <string> 'format' <oneof ["hson", "html"]>>>>\`;
+export const Tree = Hson.schema\`<hson:schema:data <def:Node <'value' <string> 'children' <array ^{Node}>> root ^{Node}>>\`;
 export const certificate = S.certify(Hson.data.parse\`<name "Ada" format "hson">\`);
 export const authoredPlain = Hson.document\`<main "body"/>\`;
 export const authoredNamed = Hson.document\`<main @:main "body"/>\`;
@@ -414,7 +414,7 @@ export const chained: HsonData<typeof Chained> = Hson.data\`<name "Ada">\`;
 export const ordinary: HsonData<typeof Value> = Hson.data\`<name "Ada">\`;
 `;
   project(directory, source, { ...options, lib: ["ESNext", "DOM"] });
-  writeFileSync(join(directory, "schema.ts"), 'import { Hson } from "hson-live"; export const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`; export const Alias = S; export const Next = Alias;');
+  writeFileSync(join(directory, "schema.ts"), 'import { Hson } from "hson-live"; export const S = Hson.schema`<hson:schema:data <root <\'name\' <string>>>>`; export const Alias = S; export const Next = Alias;');
   writeFileSync(join(directory, "bridge.ts"), 'export type { Alias as Reexported, Next as Chained } from "./schema.js";');
   const cli = join(installed, "dist/hson-schema.mjs");
   for (const action of ["generate", "check", "build"]) run([cli, action, "--project", join(directory, "tsconfig.json")]);
@@ -568,7 +568,7 @@ check("existing root imports publish the same inferred public types", () => {
   const rootProducer = join(temporary, "root-producer");
   const source = `
 import { Hson, hsonLiveMap } from "hson-live";
-export const S = Hson.schema\`<hson:schema:data <object <'values' <array <string>>>>>\`;
+export const S = Hson.schema\`<hson:schema:data <root <'values' <array <string>>>>>\`;
 export const certificate = S.certify(Hson.data.parse\`<values []>\`);
 export const map = hsonLiveMap.create({ state: { json: { values: [] }, schema: S } });
 export const library = map.data.must("state");
@@ -598,7 +598,7 @@ check("async and generator returns and required callable Parts publish through s
   const source = `
 import { Hson } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap";
-export const S = Hson.schema\`<hson:schema:data <object <'name' <string>>>>\`;
+export const S = Hson.schema\`<hson:schema:data <root <'name' <string>>>>\`;
 export const value = 1;
 export const promised = Promise.resolve(value);
 export async function load() { return value; }

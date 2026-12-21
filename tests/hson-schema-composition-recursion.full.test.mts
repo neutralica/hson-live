@@ -61,15 +61,18 @@ check("forward, backward, and case-sensitive local refs resolve deterministicall
 });
 
 check("compiler exposes stable authored def/ref facts for editor-neutral tooling", () => {
-  const source = `<schema "hson:schema" type "data" defs <'display name' <object <next <ref "display name">>> Later "string"> root <ref "Later">>`;
+  const invalid = compile(`<schema "hson:schema" type "data" defs <'display name' "string"> root "string">`);
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) assert.match(invalid.issues[0]?.message ?? "", /governed Schema definition name/);
+  const source = `<schema "hson:schema" type "data" defs <'DisplayName' <object <next <ref "DisplayName">>> Later "string"> root <ref "Later">>`;
   const result = compile(source);
   assert.equal(result.ok, true);
   if (!result.ok) return;
-  const definition = result.value.symbols.definitions.find(symbol => symbol.name === "display name");
+  const definition = result.value.symbols.definitions.find(symbol => symbol.name === "DisplayName");
   assert.ok(definition);
-  assert.equal(source.slice(definition.declarationRange.start, definition.declarationRange.end), "'display name'");
+  assert.equal(source.slice(definition.declarationRange.start, definition.declarationRange.end), "'DisplayName'");
   assert.equal(definition.referenceRanges.length, 1);
-  assert.equal(source.slice(definition.referenceRanges[0]!.start, definition.referenceRanges[0]!.end), '"display name"');
+  assert.equal(source.slice(definition.referenceRanges[0]!.start, definition.referenceRanges[0]!.end), '"DisplayName"');
   assert.equal(result.value.symbols.references.every(reference => reference.targetId !== undefined), true);
   const unresolved = compile(`<schema "hson:schema" type "data" defs <Known "string"> root <ref "Missing">>`);
   assert.equal(unresolved.ok, false);
@@ -195,11 +198,11 @@ check("document item composition and productive recursion use existing document 
 });
 
 check("runtime certification validates finite recursive candidates and preserves exact identity", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <defs <'Tree' <object <'value' <string> 'children' <array <ref "Tree">>>>>> <ref "Tree">>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <def:Tree <'value' <string> 'children' <array ^{Tree}>> root ^{Tree}>>`;
   const valid = Hson.canonical`<value "root" children [<value "leaf" children []>]>`;
   assert.equal((schema.certify(Hson.data.fromSource(valid))).toHson(), valid);
   assert.throws(() => schema.certify(Hson.data.fromSource(Hson.canonical`<value "root" children [<value 1 children []>]>`)));
-  const mutual: HsonSchema = Hson.schema`<hson:schema:data <defs <'A' <object <'name' <exact "a"> 'bs' <array <ref "B">>>> 'B' <object <'name' <exact "b"> 'as' <array <ref "A">>>>>> <ref "A">>`;
+  const mutual: HsonSchema = Hson.schema`<hson:schema:data <def:A <'name' "a" 'bs' <array ^{B}>> def:B <'name' "b" 'as' <array ^{A}>> root ^{A}>>`;
   const mutualCandidate = Hson.canonical`<name "a" bs [<name "b" as []>]>`;
   assert.equal((mutual.certify(Hson.data.fromSource(mutualCandidate))).toHson(), mutualCandidate);
 });
@@ -210,7 +213,7 @@ check("moderately nested recursive validation and generation remain bounded", ()
   if (!result.ok) return;
   const generated = generate_hson_schema_types("TreeSchema", result.value.semantic, result.value.definitions);
   const candidate = Hson.canonical`<value "0" children [<value "1" children [<value "2" children [<value "3" children [<value "4" children []>]>]>]>]>`;
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <defs <'Tree' <object <'value' <string> 'children' <array <ref "Tree">>>>>> <ref "Tree">>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <def:Tree <'value' <string> 'children' <array ^{Tree}>> root ^{Tree}>>`;
   const started = performance.now();
   assert.equal((schema.certify(Hson.data.fromSource(candidate))).toHson(), candidate);
   const elapsed = performance.now() - started;

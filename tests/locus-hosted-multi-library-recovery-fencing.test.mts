@@ -16,7 +16,7 @@ import type { LocusHostedAggregateDataStage, LocusHostedAggregateStageWriter } f
 import type { LocusWebSocketLike } from "../src/types/locus.types.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number int min=0>>>>`;
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <number int min=0>>>>`;
 
 
 const testEvents = create_test_event_emitter("locus.aggregate-recovery-fencing", undefined, import.meta.url);

@@ -56,7 +56,7 @@ async function bounded<T>(promise: Promise<T>, milliseconds: number, message: ()
   } finally { clearTimeout(timer); }
 }
 
-const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
 const PageSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`);
 
 function make_map() {

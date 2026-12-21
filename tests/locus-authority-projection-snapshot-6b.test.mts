@@ -16,11 +16,11 @@ import { test_echo_transport } from "./helpers/echo-websocket-transport.mts";
 import { test } from "node:test";
 
 await test("Authority projection snapshots round trip session state", async () => {
-  const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+  const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
   const PageSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>`);
   const LocalDocSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`);
-  const PrivateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'PRIVATE_SCHEMA_SENTINEL' <string>>>>`;
-  const UnselectedSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'UNSELECTED_SCHEMA_SENTINEL' <string>>>>`;
+  const PrivateSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'PRIVATE_SCHEMA_SENTINEL' <string>>>>`;
+  const UnselectedSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'UNSELECTED_SCHEMA_SENTINEL' <string>>>>`;
   const HiddenDocSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "hidden" content "empty">]>>]>>`);
   const listener = Object.freeze({ event: "click", target: "element" as const, capture: false, once: false,
     passive: false, missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false, stopImmediatePropagation: false });
@@ -72,7 +72,7 @@ await test("Authority projection snapshots round trip session state", async () =
   const equivalentSource = { ...decoded, libraries: decoded.libraries.map(entry => ({ ...entry, schema: ` ${entry.schema} ` })) };
   assert.deepEqual(admit_authority_projection_snapshot(equivalentSource), decoded);
   assert.throws(() => admit_authority_projection_snapshot({ ...equivalentSource,
-    libraries: equivalentSource.libraries.map(entry => ({ ...entry, schema: '<hson:schema:data <any>>' })) }), /malformed/i);
+    libraries: equivalentSource.libraries.map(entry => ({ ...entry, schema: '<hson:schema:data <root <any>>>' })) }), /malformed/i);
   assert.equal(decoded.revision, map.rev);
   assert.equal(decoded.projectionDigest, effective.digest);
   assert.deepEqual(decoded.writableDocuments, ["allowedPage"]);

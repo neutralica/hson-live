@@ -1,94 +1,56 @@
-# Authoring a Schema 2.0 Data definition
+# Authoring a Data Schema
 
-These examples use the public Data Schema declaration. The compiler lowers declarations to an ordered definition for certification and transport.
+A Data Schema has one declaration object with exactly one `root` expression. Write reusable definitions as `def:Name Expression` and refer to them as `^{Name}`. Names are case-sensitive governed identifiers. A reference resolves anywhere in the same declaration, including forward and productive recursive references. Write the root last for readability.
 
-## Objects and names
+~~~hson
+<hson:schema:data <
+  def:Name <string>
+  root <
+    'name' ^{Name}
+    'country' "US"
+    'age' optional <number int min=0>
+  >
+>>
+~~~
 
-A bare operation selects a Schema expression. Inside an `object`, one pair of angle brackets encloses all the application members in encounter order. Each single-quoted name starts a member. The next sibling name or the map’s closing `>` ends it. Double quotes enclose string operands and text constraints. Write numeric constraints as bare finite Hson numbers.
+Single-quoted member names decode to ordinary Data keys. Definition names and member keys have independent roles. Duplicate keys after decoding are errors. Members retain their authored order in the definition. Validation accepts instance keys in any order. A member is required unless it has the `optional` flag. An exact literal constrains a value and supplies no default.
 
-```hson
-<hson:schema:data <object <
-  'name' <string>
-  'age' optional <number int min=0>
-  'active' <boolean>
->>>
-```
+## Objects and expressions
 
-This closed object requires a string `name` and a boolean `active`. An `age`, when present, must be a nonnegative integer. The member owns `optional`. The `number` expression owns the ordered headers `int` and `min=0`. Put headers before their owner’s expression or literal. The reader records a name standing alone as a distinct member with an absent body. Schema lowering requires each object member and definition to have one type expression.
+An expression beginning with an angle and a single-quoted name is an object. `<>` is the empty closed object. Objects reject unmatched keys unless they declare a wildcard `any Expression`. The wildcard can occur before or after named members. `<'any' <string> any <number>>` has a required string key named `any` and permits numeric extras. `<any <any>>` accepts any object and `<any>` accepts any Data value. Even an unrestricted root must be written explicitly.
 
-Nested objects use the same production.
+| Expression | Meaning |
+| --- | --- |
+| `<any>`, `<null>`, `<boolean>` | Primitive domain or unrestricted Data |
+| `<number int min=0>` | Numeric constraints `int`, `min`, `max`, `over`, `under` |
+| `<string minlen=1>` | Text constraints `len`, `minlen`, `maxlen`, `prefix`, `suffix`, `contains`, `alphabet` |
+| `"ready"`, `-0`, `true`, `null` | Exact finite primitive values |
+| `^{Name}` | Lexical Schema reference |
+| `<array minlen=1 ^{Name}>` | Repeated item, with optional length and bare or configured `unique` constraints |
+| `<tuple [<string>, <number>]>` | Ordered positional items, with optional length constraints |
+| `<oneof [<number>, "auto"]>` | At least two distinguishable alternatives |
+| `<join [^{Named}, <'other' <boolean>>]>` | At least two object contributions |
 
-```hson
-<hson:schema:data <object <
-  'address' <object <
-    'city' <string>
-    'state' <string>
-  >>
->>>
-```
+Use `[...]` or `«...»` for expression lists, with commas and an optional trailing comma. Alternatives use the existing conservative distinguishability proof. Overlapping primitives, overlapping exact alternatives and object variants without a required distinguishing string tag can fail that proof. Numeric constraint values are bare Hson numbers. A braced operand contains one Hson Data value, for example `unique={<by "slot" cases [["A", ["left"]]]>}`.
 
-Names such as `'content'`, `'ref'`, `'object'`, `'members'` and `'defs'` all declare application properties. HSON name escapes are decoded before checking for duplicate names within each map. A duplicate is reported at its second occurrence. An unquoted `any` inside an object map admits unmatched keys. Follow it with a type expression to constrain their values. For example, `<object <'title' <string> any <number>>>` requires a string `title` and accepts other keys with numeric values.
+## Composition and refinement
 
-## Root composition and references
+~~~hson
+<hson:schema:data <
+  def:Identity <'id' <string>>
+  def:Settings <'kind' <oneof ["slider", "knob"]> 'value' <number>>
+  def:Control <join [^{Identity}, ^{Settings}]>
+  def:Slider ref=^{Control} <'kind' "slider" 'value' <number min=0 max=100>>
+  root <array ^{Slider}>
+>>
+~~~
 
-A `data` declaration may contain one `defs` clause followed by one root expression. Both are optional. Write the clauses directly in that order. A single clause is the direct structural body. When both are present, the root owns their ordered sequence. The definitions use the same open-object boundaries as properties.
+Join lays out members in contributor order and closes the result unless a contributor supplies one wildcard. It rejects conflicting names, including identical contributions and diamonds. A single wildcard governs every final unmatched key. Composition retains value-level recursive references and rejects eager shape cycles.
 
-```hson
-<hson:schema:data
-  <defs <
-    'Score' <number int min=0 max=100>
-  >>
-  <ref "Score">
->
-```
+A definition with `ref=^{Base}` specializes its base. Keep omitted constraints. Supply equal or stronger constraints and reject explicitly weaker constraints or contradictions. The Schema diagnostic relates a rejected constraint to its inherited source. A mentioned optional member can become required. Required members stay required, and refinement cannot add named members or open a closed object. Nested objects, collection rules and item Schemas narrow under the same rule. Use a named specialization for an array item reference. Inherited recursive references keep their original targets, and refining across alternatives requires explicit branches. Independent conjunctions that exceed the normalized model, including incompatible uniqueness and independent `contains` predicates, require a different design.
 
-Here the bare `ref` selects the definition named by its string operand. Every Data expression can also appear directly at the root, for example `<hson:schema:data <number int min=0>>` or `<hson:schema:data <array <string>>>`. Only a named object member can be optional. `<hson:schema:data>` and `<hson:schema:data <any>>` both describe any Data value. `<hson:schema:data <object <>>>` describes an empty closed object.
+## Portable definitions and migration
 
-The portable definition returned by `toHson()` starts with `schema "hson:schema"`, then `type`, optional `defs`, and `root`. An omitted authored root emits `root "any"`. For example, `<schema "hson:schema" type "data" root <array "string">>` certifies arrays of strings. The expression `<schema "hson:schema" type "data" root <object <array "string">>>` certifies objects with a required string member named `array`. Each `object` operation takes an ordered member map and preserves application keys and their authored source ranges.
+The authored grammar replaces the `defs`, `object`, `exact`, `ref` and `union` operations with definition clauses, implied objects, scalar literals, lexical references and `oneof`. An old Data declaration with an omitted root needs an explicit intended expression. Query `pick` and the Document Schema `<hson:schema:document any>` keep their own contracts.
 
-## Expressions and operands
-
-| Expression | Body | Headers |
-| --- | --- | --- |
-| `any`, `null`, `boolean` | Absent | None |
-| `number` | Absent | `int`, `min`, `max`, `over`, `under` |
-| `string` | Absent | `len`, `minlen`, `maxlen`, `prefix`, `suffix`, `contains`, `alphabet` |
-| `exact` | One finite Data primitive, including null | None |
-| `ref` | A definition-name string | None |
-| `object` | Ordered named members and an optional wildcard | Members may carry the bare `optional` flag |
-| `array` | One expression | `len`, `minlen`, `maxlen`, bare or configured `unique` |
-| `tuple` | An HSON array of positional expressions | `len`, `minlen`, `maxlen` |
-| `union` | An HSON array of branches | None |
-
-Tuple positions and union alternatives are ordered expression groups. Both HSON array spellings, `[...]` and `«...»`, take comma-separated items and allow a trailing comma. This declaration uses both operations.
-
-```hson
-<hson:schema:data <object <
-  'position' <tuple [<number>, <number>]>
-  'label' <union [<string>, <number>, <null>]>
->>>
-```
-
-`exact` accepts a finite primitive Data value such as `<exact -0>`, `<exact null>` or `<exact "">`. A bare `null` is a literal operand. The reader distinguishes absent content from null, the empty Data object `<>`, the empty array `[]` and the empty string `""`. In an `object` or `defs` map position, `<>` supplies a present empty member map.
-
-A braced header operand contains one ordinary HSON Data value. For example, `unique={<by "slot" cases [["A", ["left"]]]>}` configures array uniqueness. HSON whitespace, `//` comments, quoted-name escapes and source coordinates follow the existing scanner. Quoted numeric headers preserve the sign of zero when lowered. The compiler checks operand domains, references and union distinguishability. The fixtures include complete [configured uniqueness](../../tests/fixtures/schema-2.0/authored/D11.hson) and [Deck](../../tests/fixtures/schema-2.0/authored/D10.hson) declarations.
-
-## Using a declaration
-
-```ts
-import { Hson, hsonLiveMap } from "hson-live";
-
-const Counters = Hson.schema`<hson:schema:data <object <
-  'title' <string>
-  any <number int min=0>
->>>`;
-const Page = Hson.schema`<hson:schema:document any>`;
-
-const app = hsonLiveMap.create({
-  counters: { json: { title: "Today", visits: 3 }, schema: Counters },
-  page: { document: Hson.document`<main "Today"/>`, schema: Page },
-});
-const title = app.data.must("counters").at(["title"]).snap();
-```
-
-The tag takes a substitution-free declaration. Compiler diagnostics identify half-open UTF-16 ranges in the authored source. Use `Hson.schema.fromHson(schema.toHson())` to reconstruct a serialized portable definition. The public Document declaration is permissive. Rich Document authoring is deferred.
+`Hson.schema.fromHson(schema.toHson())` reconstructs the verified portable definition. Portable text retains `type`, optional `defs`, and `root` in order, with the existing normalized descriptors. Equivalent complete ordered definitions share identity. Reordering members or changing unused definitions can change identity. Authoring positions and expansion provenance are separate from the portable definition.

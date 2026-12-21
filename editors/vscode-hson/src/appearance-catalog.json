@@ -949,7 +949,7 @@
       "label": "Schema declaration",
       "examples": [
         {
-          "code": "<hson:schema:data <string>>",
+          "code": "<hson:schema:data <root <string>>>",
           "highlight": "hson"
         },
         {
@@ -972,12 +972,12 @@
       "label": "Schema declaration colon",
       "examples": [
         {
-          "code": "<hson:schema:data <string>>",
+          "code": "<hson:schema:data <root <string>>>",
           "highlight": ":",
           "occurrence": 1
         },
         {
-          "code": "<hson:schema:data <string>>",
+          "code": "<hson:schema:data <root <string>>>",
           "highlight": ":",
           "occurrence": 2
         },

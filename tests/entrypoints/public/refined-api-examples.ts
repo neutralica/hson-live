@@ -37,7 +37,7 @@ const authored = Hson.canonical`<main/>`;
 const exactDocument = Hson.document.fromHson(authored);
 void [html, authored, Hson.document.toNode(exactDocument)];
 
-const dataMap = hsonLiveMap.create({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } });
+const dataMap = hsonLiveMap.create({ state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <root <'count' <number>>>>` } });
 dataMap.data.must("state").at(["count"]).set(1);
 const exactData: HsonData | undefined = dataMap.data.must("state").at([]).hson();
 void (exactData === undefined ? undefined : Hson.data.fromSource(exactData).entries());

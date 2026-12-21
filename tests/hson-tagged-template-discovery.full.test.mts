@@ -47,11 +47,11 @@ function discover(
   return discover_hson_tagged_templates(fileName, hostText);
 }
 
-const unfinishedSchema = 'import { Hson as author } from "hson-live";\nconst S = author.schema`<hson:schema:data <str';
+const unfinishedSchema = 'import { Hson as author } from "hson-live";\nconst S = author.schema`<hson:schema:data <root <str';
 const editableSchema = discover(unfinishedSchema);
 assert.deepEqual(editableSchema.sources, []);
 assert.equal(editableSchema.incompleteSchemas.length, 1);
-assert.equal(unfinishedSchema.slice(editableSchema.incompleteSchemas[0]!.bodyRange.start), "<hson:schema:data <str");
+assert.equal(unfinishedSchema.slice(editableSchema.incompleteSchemas[0]!.bodyRange.start), "<hson:schema:data <root <str");
 assert.deepEqual(discover(unfinishedSchema.replace('"hson-live"', '"other"')).incompleteSchemas, []);
 
 function bodySlices(result: HsonTaggedTemplateDiscoveryResult): readonly string[] {
@@ -68,9 +68,9 @@ check("official root and hson entrypoints are recognized in source order", () =>
 });
 
 check("all four semantic member tags share official binding discovery", () => {
-  const hostText = 'import { Hson as source } from "hson-live"; source.canonical`a`; source.data`1`; source.document`<main/>`; source.schema`<hson:schema:data <number>>`;';
+  const hostText = 'import { Hson as source } from "hson-live"; source.canonical`a`; source.data`1`; source.document`<main/>`; source.schema`<hson:schema:data <root <number>>>`;';
   const found = discover(hostText);
-  assert.deepEqual(bodySlices(found), ["a", "1", "<main/>", '<hson:schema:data <number>>']);
+  assert.deepEqual(bodySlices(found), ["a", "1", "<main/>", '<hson:schema:data <root <number>>>']);
   assert.deepEqual(found.sources.map(source => source.authoringKind), ["canonical", "data", "document", "schema"]);
 });
 

@@ -178,7 +178,7 @@ test("cycles follow selected member paths and required downstream validation rej
     }},
     other: {hson:"<result ?{calc/downstream}>"},
   }), /dependency cycle/);
-  const schema = Hson.schema`<hson:schema:data <object <'x' <number max=10>>>>`;
+  const schema = Hson.schema`<hson:schema:data <root <'x' <number max=10>>>>`;
   const map = hsonLiveMap.create({
     input: {hson:"<x 2>"},
     calc: {queries:{x:Hson.query`<hson:query ?{input «x»}>`}},

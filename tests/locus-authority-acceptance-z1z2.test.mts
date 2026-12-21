@@ -12,7 +12,7 @@ import type { LocusHostedAggregateRecoveryCursor } from "../src/api/locus/locus.
 import { test } from "node:test";
 
 await test("Locus authority installs commands independently of current-cut recipients", async () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
   function make_map() {
     return hsonLiveMap.create({
       A: { json: { value: "A0" }, schema },

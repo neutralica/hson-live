@@ -2,40 +2,36 @@ import { Hson, hsonLiveMap, type HsonDataValue, type JsonFromSchema, type LocusA
 import type { LiveMapWriteValue } from "hson-live/livemap";
 import { SameShapeOneSchema, SameShapeTwoSchema, TreeSchema, UserSchema } from "./producer.js";
 
-export const DeckSchema = Hson.schema`<hson:schema:data
-  <defs <
-    'Block' <union [<object <
-        'kind' <exact "paragraph">
+export const DeckSchema = Hson.schema`<hson:schema:data <
+  def:Block <oneof [<
+        'kind' "paragraph"
         'text' <string>
-      >>, <object <
-        'kind' <exact "heading">
+      >, <
+        'kind' "heading"
         'text' <string>
-      >>, <object <
-        'kind' <exact "code">
-        'language' optional <union [<exact "json">, <exact "html">, <exact "hson">]>
+      >, <
+        'kind' "code"
+        'language' optional <oneof ["json", "html", "hson"]>
         'source' <string>
-      >>]>
-    'Slide' <object <
+      >]>
+  def:Slide <
       'id' <string>
       'title' optional <string>
-      'column1' <array <ref "Block">>
-    >>
-  >>
-  <object <'slides' <array <ref "Slide">>>>
->`;
-export const MutualSchema = Hson.schema`<hson:schema:data
-  <defs <
-    'A' <object <
-      'kind' <exact "a">
-      'children' <array <ref "B">>
-    >>
-    'B' <object <
-      'kind' <exact "b">
-      'children' <array <ref "A">>
-    >>
-  >>
-  <ref "A">
->`;
+      'column1' <array ^{Block}>
+    >
+  root <'slides' <array ^{Slide}>>
+>>`;
+export const MutualSchema = Hson.schema`<hson:schema:data <
+  def:A <
+      'kind' "a"
+      'children' <array ^{B}>
+    >
+  def:B <
+      'kind' "b"
+      'children' <array ^{A}>
+    >
+  root ^{A}
+>>`;
 
 type Block =
   | { readonly kind: "paragraph"; readonly text: string }
@@ -161,22 +157,20 @@ const helperSlides: readonly Slide[] = helper.slides;
 void [narrow, recursive, deepAge, mutualKind, two, helperSlides];
 
 // Authored names must not shadow syntax or built-ins used in generated types.
-const ReservedRefsSchema = Hson.schema`<hson:schema:data
-  <defs <
-    'Evidence' <object <'name' <string>>>
-    'ReadonlyArray' <array <string>>
-    'string' <number>
-    'SchemaRef2' <boolean>
-    'dash-name' <tuple []>
-  >>
-  <object <
-    'a' <ref "Evidence">
-    'b' <ref "ReadonlyArray">
-    'c' <ref "string">
-    'd' <ref "SchemaRef2">
-    'e' <ref "dash-name">
-  >>
->`;
+const ReservedRefsSchema = Hson.schema`<hson:schema:data <
+  def:Evidence <'name' <string>>
+  def:ReadonlyArray <array <string>>
+  def:string <number>
+  def:SchemaRef2 <boolean>
+  def:dash-name <tuple []>
+  root <
+    'a' ^{Evidence}
+    'b' ^{ReadonlyArray}
+    'c' ^{string}
+    'd' ^{SchemaRef2}
+    'e' ^{dash-name}
+  >
+>>`;
 const reservedRefs: JsonFromSchema<typeof ReservedRefsSchema> = { a: { name: "Ada" }, b: ["one"], c: 3, d: true, e: [] };
 const reservedMap = hsonLiveMap.create({ refs: { json: { a: { name: "Ada" }, b: [], c: 3, d: true, e: [] }, schema: ReservedRefsSchema } });
 reservedMap.data.must("refs").at(["e"]).replace(reservedRefs.e);
@@ -220,19 +214,17 @@ void [reservedRefs, emptyProposal, readonlyEmptyProposal, badEmptyProposal, badM
   nestedProposal, badNestedProposal, objectProposal, unionProposal, badUnionProposal,
   recursiveProposal, mutualProposal, badRecursiveProposal, badMutualProposal];
 
-export const WildcardSchema = Hson.schema`<hson:schema:data
-  <defs <
-    'Branch' <object <
+export const WildcardSchema = Hson.schema`<hson:schema:data <
+  def:Branch <
       'id' <string>
-      'next' optional <ref "Branch">
+      'next' optional ^{Branch}
       'constructor' <boolean>
       'valueOf' optional <number>
-      any <ref "number">
-    >>
-    'number' <number>
-  >>
-  <ref "Branch">
->`;
+      any ^{number}
+    >
+  def:number <number>
+  root ^{Branch}
+>>`;
 function wildcardReads(carrier: HsonDataValue<typeof WildcardSchema>, key: string) {
   const value = carrier.materialize();
   const read = value[key];

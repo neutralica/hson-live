@@ -111,15 +111,15 @@ export function direct_data_part_cases(): void {
 }
 
 export function direct_data_schema_cases(): void {
-  const number: HsonSchema = Hson.schema`<hson:schema:data <defs <'Value' <number>>> <ref "Value">>`;
-  const boolean: HsonSchema = Hson.schema`<hson:schema:data <defs <'Value' <boolean>>> <ref "Value">>`;
-  const nothing: HsonSchema = Hson.schema`<hson:schema:data <defs <'Value' <null>>> <ref "Value">>`;
-  const negativeZero: HsonSchema = Hson.schema`<hson:schema:data <defs <'Value' <exact -0>>> <ref "Value">>`;
-  const string: HsonSchema = Hson.schema`<hson:schema:data <defs <'Value' <string>>> <ref "Value">>`;
-  const object: HsonSchema = Hson.schema`<hson:schema:data <object <'count' <number> 'label' <string> 'note' optional <boolean>>>>`;
-  const array: HsonSchema = Hson.schema`<hson:schema:data <defs <'Value' <array <number>>>> <ref "Value">>`;
-  const union: HsonSchema = Hson.schema`<hson:schema:data <defs <'Value' <union [<number>, <boolean>, <null>]>>> <ref "Value">>`;
-  const choice: HsonSchema = Hson.schema`<hson:schema:data <defs <'Value' <union [<object <'kind' <exact "count"> 'count' <number>>>, <object <'kind' <exact "label"> 'label' <string>>>]>>> <ref "Value">>`;
+  const number: HsonSchema = Hson.schema`<hson:schema:data <def:Value <number> root ^{Value}>>`;
+  const boolean: HsonSchema = Hson.schema`<hson:schema:data <def:Value <boolean> root ^{Value}>>`;
+  const nothing: HsonSchema = Hson.schema`<hson:schema:data <def:Value <null> root ^{Value}>>`;
+  const negativeZero: HsonSchema = Hson.schema`<hson:schema:data <def:Value -0 root ^{Value}>>`;
+  const string: HsonSchema = Hson.schema`<hson:schema:data <def:Value <string> root ^{Value}>>`;
+  const object: HsonSchema = Hson.schema`<hson:schema:data <root <'count' <number> 'label' <string> 'note' optional <boolean>>>>`;
+  const array: HsonSchema = Hson.schema`<hson:schema:data <def:Value <array <number>> root ^{Value}>>`;
+  const union: HsonSchema = Hson.schema`<hson:schema:data <def:Value <oneof [<number>, <boolean>, <null>]> root ^{Value}>>`;
+  const choice: HsonSchema = Hson.schema`<hson:schema:data <def:Value <oneof [<'kind' "count" 'count' <number>>, <'kind' "label" 'label' <string>>]> root ^{Value}>>`;
   for (const [schema, candidates] of [[number, [42, -0]], [boolean, [true, false]], [nothing, [null]], [negativeZero, [-0]],
     [object, [{ count: 42, label: "Example" }, { count: -0, label: "", note: false }]],
     [array, [[], [42, -0]]], [union, [42, false, null]],

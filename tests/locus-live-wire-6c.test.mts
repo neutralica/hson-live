@@ -21,7 +21,7 @@ import { create_locus_hosted_aggregate_authority_internal } from "../src/api/loc
 import { test } from "node:test";
 
 await test("Live socket wire preserves projected state and authority", async () => {
-  const Schema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+  const Schema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
   const map = hsonLiveMap.create({
     A: { json: { value: "A0" }, schema: Schema },
     B: { json: { value: "B0" }, schema: Schema },

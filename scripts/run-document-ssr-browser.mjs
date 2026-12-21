@@ -88,7 +88,7 @@ await test("Native Chrome server-rendered document adoption", async () => {
       assert.doesNotMatch(cut.html, /hson:quid/);
       return { multiple, cut, serverQuids };
     });
-    const LocalLibrariesStateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+    const LocalLibrariesStateSchema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
     const LocalLibrariesPageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string">> content <sequence [<tag "button" content "empty">]>>]>>]>>`);
     const localSelectionMap = admit_exact_runtime_livemap_libraries({
       state: { json: { count: 7 }, schema: LocalLibrariesStateSchema },
@@ -99,7 +99,7 @@ await test("Native Chrome server-rendered document adoption", async () => {
     assert.doesNotMatch(localSelection.html, /hson:quid|000005204/);
     assert.doesNotMatch(JSON.stringify(localSelection.libs), /000005204|identityEpoch|issuedQuids|"identity"|"quid"/);
 
-    const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+    const StateSchema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
     const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" attrs <props <id "string" data-recovered <optional "string">>> content <sequence [<tag "button" attrs <props <data-async <optional "string">>> content "empty">]>>]>>]>>`);
     const AdminSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" attrs <props <data-recovered <optional "string">>> content "empty">]>>]>>`);
     const browserInteraction = Object.freeze({

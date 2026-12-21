@@ -29,8 +29,8 @@ const check = (name: string, run: () => void) => {
     testEvents.terminal("fail");
     throw error;
   } checks += 1; process.stdout.write(`ok ${checks} - ${name}\n`); };
-const ObjectSchema = Hson.schema`<hson:schema:data <object <'a' optional <any> 'b' optional <any>>>>`;
-const ArraySchema = Hson.schema`<hson:schema:data <defs <'Root' <array <any>>>> <ref "Root">>`;
+const ObjectSchema = Hson.schema`<hson:schema:data <root <'a' optional <any> 'b' optional <any>>>>`;
+const ArraySchema = Hson.schema`<hson:schema:data <def:Root <array <any>> root ^{Root}>>`;
 const map = (value: JsonValue) => hson.liveMap.create({ state: { json: value, schema: Array.isArray(value) ? ArraySchema : ObjectSchema } });
 const code = (expected: string) => (error: unknown) => typeof error === "object" && error !== null && "code" in error && error.code === expected;
 

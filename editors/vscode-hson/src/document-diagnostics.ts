@@ -304,7 +304,9 @@ function validateRegion(text: string, kind: RegionalKind): readonly DocumentDiag
     return checked.ok ? [] : checked.issues.map(issue => ({
       source: "Hson Schema", code: issue.sourceCode ?? issue.code, message: issue.message,
       range: issue.range ? {start: issue.range.start, end: issue.range.end} : fallbackRange(text),
-      precision: issue.range?.accuracy === "exact" ? "exact" : "anchor", related: [],
+      precision: issue.range?.accuracy === "exact" ? "exact" : "anchor", related: issue.related?.map(({ start, end }) => ({
+        message: "Related Schema declaration or constraint", range: { start, end },
+      })) ?? [],
     }));
   }
   if (kind === "event" || kind === "query") {

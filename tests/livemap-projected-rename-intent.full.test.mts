@@ -20,7 +20,8 @@ function check(name: string, run: () => void): void {
   checks += 1; process.stdout.write(`ok ${checks} - ${name}\n`);
 }
 
-const RenameSchema = Hson.schema`<hson:schema:data <object <
+const RenameSchema = Hson.schema`<hson:schema:data <
+  root <
     'source' optional <any>
     'destination' optional <any>
     'a' optional <any>
@@ -35,7 +36,8 @@ const RenameSchema = Hson.schema`<hson:schema:data <object <
     '2' optional <any>
     '1' optional <any>
     '3' optional <any>
-  >>>`;
+  >
+>>`;
 const library = (value: string | Record<string, unknown>): LiveMapDataLibrary<unknown> => hsonLiveMap.create({ state: { json: typeof value === "string" ? Hson.data.fromSource(value) : value as JsonValue, schema: RenameSchema } }).data.must("state");
 const rename = (value: string | Record<string, unknown>, from: string, to: string) => {
   const target = library(value);

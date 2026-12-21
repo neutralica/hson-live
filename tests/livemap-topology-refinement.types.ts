@@ -2,7 +2,7 @@ import { Hson, hsonLiveMap, type HsonSchema } from "../src/index.js";
 
 const mainShell = Hson.document`<main/>`;
 const initialState = { count: 0 };
-const schema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+const schema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
 
 const map = hsonLiveMap.create();
 const commit = map.admit({ home: { document: mainShell } }).commit;

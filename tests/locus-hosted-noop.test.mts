@@ -375,7 +375,7 @@ await test("Hosted no-ops preserve state and validate only the final affected Sc
   }
 
   {
-    const schema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+    const schema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
     let map = hsonLiveMap.create({ state: { json: { count: 0 }, schema } });
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(map, [{ name: "state", ownership: "shared" }]) });
     map = locus_map_internal(locus);

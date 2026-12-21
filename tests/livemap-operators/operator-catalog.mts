@@ -26,7 +26,8 @@ export type DeterministicLiveMapOperator = Readonly<{
   run: () => OperatorResult;
 }>;
 type State = LiveMapDataLibrary<unknown>;
-const Wide = Hson.schema`<hson:schema:data <object <
+const Wide = Hson.schema`<hson:schema:data <
+  root <
     'value' optional <any>
     'a' optional <any>
     'b' optional <any>
@@ -49,7 +50,8 @@ const Wide = Hson.schema`<hson:schema:data <object <
     'kept' optional <any>
     'copy' optional <any>
     'other' optional <any>
-  >>>`;
+  >
+>>`;
 export function registry(initial: string | JsonValue) {
   return hsonLiveMap.create({ state: { json: typeof initial === "string" ? Hson.data.fromSource(initial) : initial, schema: Wide } });
 }
@@ -150,7 +152,7 @@ export function error_code(error: unknown): string {
   return typeof code === "string" ? code : "Error";
 }
 export function schema_number_map(): State {
-  const schema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+  const schema = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
   return hsonLiveMap.create({ state: { json: { value: 1 }, schema } }).data.must("state");
 }
 

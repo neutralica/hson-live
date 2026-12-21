@@ -337,7 +337,7 @@ await check("Part Document inputs and Schema controls retain their existing cont
   const bad = map.parts.components.host.write({ content: "<'$_meta'/>" });
   assert.throws(() => map.admit({ rejected: { document: bad } }), /authored-reserved-name/);
   const documentSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main">` as Parameters<typeof Hson.schema.fromHson>[0]);
-  const dataSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+  const dataSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
   assert.equal(documentSchema.certify(Hson.document`<main title="$_attrs"/>`), Hson.document`<main title="$_attrs"/>`);
   assert.deepEqual(dataSchema.certify(Hson.data.from({ value: "$_meta" })).materialize(), { value: "$_meta" });
 });

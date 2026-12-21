@@ -9,7 +9,7 @@ import type { LocusPersistenceAdapter } from "hson-live/locus";
 import type { LocusResumeOptions } from "hson-live";
 import { hsonLiveHost, type LiveHostActionDefinition, type LiveHostGovernedActionDefinition } from "hson-live/livehost";
 
-const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+const Count = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
 const Page = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]);
 const sheet: string = "main { display: block; }";
 const definitions = {

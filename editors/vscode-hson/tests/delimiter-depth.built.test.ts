@@ -28,7 +28,7 @@ async function run(): Promise<void> {
     assert.ok(depths(text).every(token => text[token.range.start] !== '/'));
   });
   check("defs, union, ref, and array schema delimiters share the same stack", () => {
-    const text = prefix + 'const schema=Hson.schema`<hson:schema:data <defs <\'Text\' <string> \'Block\' <union [<ref "Text">, <array <ref "Text">>]>>> <ref "Block">>`;';
+    const text = prefix + 'const schema=Hson.schema`<hson:schema:data <def:Text <string> def:Block <oneof [^{Text}, <array ^{Text}>]> root ^{Block}>>`;';
     assert.deepEqual(shape(text).map(([symbol, depth]) => [symbol, depth]), [
       ["<", 1], ["<", 2], ["<", 3], ["<", 4], [">", 4], // root, defs, definition container, string
       ["<", 4], ["[", 5], ["<", 6], [">", 6],         // union, its list and first ref

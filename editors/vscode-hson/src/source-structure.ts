@@ -1,4 +1,5 @@
 import type { PredicateSource } from "../../../src/internal/authored-predicate.js";
+import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import { observe_authored_query } from "../../../src/internal/authored-queries.js";
 import { escape_cross_slot_part_references } from "../../../src/internal/part-scalar-source.js";
 import { decode_hson_quoted_source } from "../../../src/internal/hson-quoted-source.js";
@@ -27,7 +28,7 @@ export type DelimiterEvidence = "reader" | "physical" | "provisional" | "expecte
 export type EditingCloser = ">" | "/>" | "]" | "»" | "}" | ")";
 export type EditingFrame = { start: number; opener: "<" | "[" | "«" | "{" | "("; end?: number; closer?: EditingCloser;
   attributeSyntax?: true; tag?: string; partDefinition?: true;
-  role?: "attachment" | "application" | "arguments" | "action" | "eventData" | "predicate";
+  role?: "attachment" | "application" | "arguments" | "action" | "eventData" | "predicate" | "reference";
   owner?: number; parent?: number; depth?: number;
   nameRange?: StructuralRange; alternativeStart?: number; observedEnd?: number;
   interrupted?: true; recoveredOpen?: true; closeEvidence?: DelimiterEvidence };
@@ -452,6 +453,17 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       return host === stop && stop !== end ? undefined : host;
     });
   }
+  if (region.authoringKind === "schema") {
+    const stop = region.protectedRanges[0]?.start ?? end;
+    const literal = literalFor({ start: region.bodyRange.start, end: stop });
+    for (const fact of observe_hson_schema_source(literal.raw).frames ?? []) {
+      const open = literal.boundaries[fact.open];
+      const close = fact.close === undefined ? undefined : literal.boundaries[fact.close];
+      if (open === undefined || open >= stop) continue;
+      if (fact.role === "reference") registerPair(open, "reference", close !== undefined && close < stop ? close : undefined);
+      else projectDelimiters([{ open, close }], 0, stop);
+    }
+  }
   let holeIndex = 0;
   for (let offset = region.bodyRange.start; offset < end;) {
     const hole = region.protectedRanges[holeIndex];
@@ -547,7 +559,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         continue;
       }
     }
-    if ((char === "%" || char === "^") && next === "{") {
+    if (region.authoringKind !== "schema" && (char === "%" || char === "^") && next === "{") {
       const segments: Array<LocalReference["segments"][number]> = [];
       const reference = scan_part_reference(limit === text.length ? text : text.slice(0, limit), offset, true,
         (role, start, end) => segments.push({ role, start, end }));

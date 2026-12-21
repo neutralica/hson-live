@@ -4,7 +4,7 @@
 import { Hson } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap";
 
-const UserSchema = Hson.schema`<hson:schema:data <object <'user' <object <'age' <number>>>>>>`;
+const UserSchema = Hson.schema`<hson:schema:data <root <'user' <'age' <number>>>>>`;
 const source = Hson.data`<user <age 37>>`;
 const user = UserSchema.certify(Hson.data.fromSource(source));
 const view = user.materialize(); // { user: { age: 37 } }
@@ -53,7 +53,7 @@ Governing Document Schemas instead validate the [completed page](api-livemap.md#
 
 ## Any canonical data value
 
-`<hson:schema:data <any>>` is the family-top Schema for every valid Hson data value. The exported `ANY_DATA` Schema has this definition. Supply a narrower root expression to constrain the accepted Data. The family includes object, array, string, finite number, boolean, and null roots.
+`<hson:schema:data <root <any>>>` is the family-top Schema for every valid Hson data value. The exported `ANY_DATA` Schema has this definition. Supply a narrower root expression to constrain the accepted Data. The family includes object, array, string, finite number, boolean, and null roots.
 
 `<hson:schema:document any>` accepts every valid HSON Document, equivalent to `ANY_DOCUMENT`. Both family constants support `toHson()` and `certify()`. Rich public Document declarations are deferred. The existing graph evaluator still enforces rich internal portable definitions.
 
@@ -65,7 +65,7 @@ expressed without a custom predicate:
 
 ```ts
 const InteractionFieldsSchema = Hson.schema`
-  <hson:schema:data <object <'args' <any> 'payload' <any>>>>
+  <hson:schema:data <root <'args' <any> 'payload' <any>>>>
 `;
 ```
 
@@ -95,7 +95,7 @@ composes conjunctively with the existing string refinements:
 
 ```ts
 const PersistedIdSchema = Hson.schema`
-  <hson:schema:data <object <'id' <string len=9 alphabet="0123456789abcdefghjkmnpqrstvwxyz">>>>
+  <hson:schema:data <root <'id' <string len=9 alphabet="0123456789abcdefghjkmnpqrstvwxyz">>>>
 `;
 ```
 

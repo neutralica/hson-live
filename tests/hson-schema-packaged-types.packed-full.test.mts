@@ -53,21 +53,22 @@ const imports = 'import { Hson, type HsonSchema, type JsonFromSchema, type JsonV
 
 test("public materialized dynamic and optional reads require narrowing, including across references", () => {
   const names = ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__", "ordinary"];
-  const optional = names.map(name => `'${name}' optional <ref "Numeric">`).join(" ");
-  const required = names.map(name => `'${name}' <ref "Numeric">`).join(" ");
-  const rows = evidence("Rows", `<hson:schema:data <defs <
-    'Numeric' <number>
-    'ExactRow' <object <${optional}>>
-    'OpenRow' <object <${optional} any <number>>>
-    'Required' <object <${required}>>
-    'TaggedRow' <object <'kind' <exact "row"> ${optional}>>
-  >> <object <
-    'row' <ref "ExactRow"> 'open' <ref "OpenRow"> 'own' <ref "Required">
-    'choice' <union [<ref "TaggedRow">, <object <'kind' <exact "other">>>]>
-    'maybe' optional <ref "ExactRow">
-    any <number>
-  >>>`);
-  const open = evidence("Open", "<hson:schema:data <object any <number>>>");
+  const optional = names.map(name => `'${name}' optional ^{Numeric}`).join(" ");
+  const required = names.map(name => `'${name}' ^{Numeric}`).join(" ");
+  const rows = evidence("Rows", `<hson:schema:data <
+    def:Numeric <number>
+    def:ExactRow <${optional}>
+    def:OpenRow <${optional} any <number>>
+    def:Required <${required}>
+    def:TaggedRow <'kind' "row" ${optional}>
+    root <
+      'row' ^{ExactRow} 'open' ^{OpenRow} 'own' ^{Required}
+      'choice' <oneof [^{TaggedRow}, <'kind' "other">]>
+      'maybe' optional ^{ExactRow}
+      any <number>
+    >
+  >>`);
+  const open = evidence("Open", "<hson:schema:data <root <any <number>>>>");
   const directory = project("reads", `
 ${imports}
 ${useEvidence("Rows", rows.source)}
@@ -167,14 +168,15 @@ try {
 
 test("packed Data reads, LiveMap projections and write proposals keep separate guarantees", () => {
   const schemas = {
-    Broad: evidence("Broad", "<hson:schema:data <any>>"),
-    Nested: evidence("Nested", "<hson:schema:data <object <'value' <any>>>>"),
-    Open: evidence("Open", `<hson:schema:data <defs <
-      'Child' <object <'name' <string> 'size' optional <number> 'children' optional <array <ref "Child">>>>
-    >> <object <
-      'id' <string> 'required' <number> 'size' optional <number> 'child' <ref "Child"> any <number>
-    >>>`),
-    Closed: evidence("Closed", "<hson:schema:data <object <'id' <string> 'toString' <number> 'size' optional <number>>>>"),
+    Broad: evidence("Broad", "<hson:schema:data <root <any>>>"),
+    Nested: evidence("Nested", "<hson:schema:data <root <'value' <any>>>>"),
+    Open: evidence("Open", `<hson:schema:data <
+  def:Child <'name' <string> 'size' optional <number> 'children' optional <array ^{Child}>>
+  root <
+      'id' <string> 'required' <number> 'size' optional <number> 'child' ^{Child} any <number>
+    >
+>>`),
+    Closed: evidence("Closed", "<hson:schema:data <root <'id' <string> 'toString' <number> 'size' optional <number>>>>"),
   };
   const directory = project("read-write", `
 ${imports}
@@ -345,16 +347,17 @@ for (const size of [() => 1, undefined, "wrong"]) {
 
 test("packed object projections and proposals distinguish definite keys and own candidate fields", () => {
   const schemas = {
-    Exact: evidence("Exact", "<hson:schema:data <object <'id' <string> 'toString' <number> 'valueOf' <number> 'maybe' optional <number>>>>"),
-    Open: evidence("Open", "<hson:schema:data <object <'id' <string> 'toString' <number> 'constructor' optional <number> any <number>>>>"),
-    Empty: evidence("Empty", "<hson:schema:data <object>>"),
-    State: evidence("State", `<hson:schema:data <defs <
-      'Node' <object <'n' <number> 'constructor' optional <number> 'children' <array <ref "Node">>>>
-    >> <object <
+    Exact: evidence("Exact", "<hson:schema:data <root <'id' <string> 'toString' <number> 'valueOf' <number> 'maybe' optional <number>>>>"),
+    Open: evidence("Open", "<hson:schema:data <root <'id' <string> 'toString' <number> 'constructor' optional <number> any <number>>>>"),
+    Empty: evidence("Empty", "<hson:schema:data <root <>>>"),
+    State: evidence("State", `<hson:schema:data <
+  def:Node <'n' <number> 'constructor' optional <number> 'children' <array ^{Node}>>
+  root <
       'label' <string> 'toString' optional <number> 'count' optional <number>
-      'node' <ref "Node"> 'pair' <tuple [<ref "Node">,<string>]>
-      'empty' <object> 'items' <array <object>>
-    >>>`),
+      'node' ^{Node} 'pair' <tuple [^{Node},<string>]>
+      'empty' <> 'items' <array <>>
+    >
+>>`),
   };
   const directory = project("projection-and-own-keys", `
 ${imports}
@@ -508,11 +511,11 @@ void invalid;
 
 function chain(prefix: string, count: number, terminal: string): string {
   return Array.from({ length: count }, (_, index) =>
-    `'${prefix}${index}' ${index + 1 === count ? terminal : `<ref "${prefix}${index + 1}">`}`).join(" ");
+    `def:${prefix}${index} ${index + 1 === count ? terminal : `^{${prefix}${index + 1}}`}`).join(" ");
 }
 
 const count = 2400;
-const authoredChain = `<hson:schema:data <defs <${chain("T", count, "<number>")}>> <object any <ref "T0">>>`;
+const authoredChain = `<hson:schema:data <${chain("T", count, "<number>")} root <any ^{T0}>>>`;
 
 test("stock TypeScript compiles a standalone generated declaration for 2,400 aliases", () => {
   const { source, generated } = evidence("Rows", authoredChain);
@@ -546,21 +549,22 @@ void [last, certified, invalid, other];
 });
 
 test("stock TypeScript preserves terminal shapes, named aliases and productive recursion", () => {
-  const { source, generated } = evidence("Shapes", `<hson:schema:data <defs <
-    ${chain("Short", 3, '<ref "Leaf">')}
-    ${chain("Medium", 192, '<ref "Leaf">')}
+  const { source, generated } = evidence("Shapes", `<hson:schema:data <
+    ${chain("Short", 3, '^{Leaf}')}
+    ${chain("Medium", 192, '^{Leaf}')}
     ${chain("Independent", 4, "<boolean>")}
-    'Leaf' <object <'text' <string>>>
-    'Extra' <array <ref "Leaf">>
-    'Again' <ref "Node">
-    'Node' <object <'n' <number> 'children' <array <ref "Again">> any <ref "Again">>>
-    'ListEntry' <ref "List">
-    'List' <array <ref "ListEntry">>
-    'Unused' <ref "Leaf">
-  >> <object <
-    'one' <ref "Short0"> 'many' <array <ref "Medium0">> 'flag' <ref "Independent0">
-    'tree' <ref "Again"> 'list' <ref "ListEntry"> any <ref "Extra">
-  >>>`);
+    def:Leaf <'text' <string>>
+    def:Extra <array ^{Leaf}>
+    def:Again ^{Node}
+    def:Node <'n' <number> 'children' <array ^{Again}> any ^{Again}>
+    def:ListEntry ^{List}
+    def:List <array ^{ListEntry}>
+    def:Unused ^{Leaf}
+    root <
+      'one' ^{Short0} 'many' <array ^{Medium0}> 'flag' ^{Independent0}
+      'tree' ^{Again} 'list' ^{ListEntry} any ^{Extra}
+    >
+  >>`);
   assert.match(generated.declaration, /export type Short0 = Leaf;/);
   assert.match(generated.declaration, /export type Medium0 = Leaf;/);
   assert.match(generated.declaration, /export type Independent0 = Independent3;/);
@@ -612,10 +616,10 @@ test("public declaration generates, withdraws, and restores evidence for a runni
   const input = `
 import { Hson, type HsonDocument, type JsonFromSchema } from "hson-live/hson";
 import { hsonLiveMap } from "hson-live/livemap";
-export const State = Hson.schema\`<hson:schema:data
-  <defs <'Lane' <object <'label' <string> 'children' <array <ref "Lane">>>>>>
-  <object <'label' <string> 'lanes' optional <array <ref "Lane">> any <number int min=0>>>
->\`;
+export const State = Hson.schema\`<hson:schema:data <
+  def:Lane <'label' <string> 'children' <array ^{Lane}>>
+  root <'label' <string> 'lanes' optional <array ^{Lane}> any <number int min=0>>
+>>\`;
 const Page = Hson.schema\`<hson:schema:document any>\`;
 const document: HsonDocument<typeof Page> = Page.certify(Hson.document\`<main "ok"/>\`);
 const app = hsonLiveMap.create({
@@ -649,8 +653,8 @@ void wrong;
   run(join(directory, "out/index.js"));
 
   const invalid = input.replace('min=0', 'min="oops"') +
-    'export const MissingExact = Hson.schema`<hson:schema:data <exact>>`;\n' +
-    'export const MissingItem = Hson.schema`<hson:schema:data <array>>`;\n';
+    'export const MissingExact = Hson.schema`<hson:schema:data <root <exact>>>`;\n' +
+    'export const MissingItem = Hson.schema`<hson:schema:data <root <array>>>`;\n';
   writeFileSync(file, invalid);
   const rejected = spawnSync(process.execPath, [cli, "generate", "--project", config], { encoding: "utf8" });
   assert.notEqual(rejected.status, 0);

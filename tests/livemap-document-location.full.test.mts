@@ -29,7 +29,7 @@ function check(name: string, run: () => void): void {
 const TreeSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" defs <Node <tag "item" content <repeat <ref "Node">>>> tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <ref "Node">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const TextSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const MultiSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'items' <array <string>>>>>`;
+const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'items' <array <string>>>>>`;
 const item = (): HsonNode => ({ $_tag: "item", $_content: [] });
 const tag = (value: unknown): string | undefined => is_Node(value) ? value.$_tag : undefined;
 const tree = (source: string) => hsonLiveMap.create({ page: { document: source, schema: TreeSchema } });

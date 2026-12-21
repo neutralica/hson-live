@@ -7,7 +7,7 @@ import { install_libraries_snapshot } from "../../src/api/livemap/index.ts";
 import { parse_hson_exact_runtime } from "../../src/internal/exact-runtime-hson-codec.ts";
 import { admit_exact_runtime_livemap_libraries } from "../../src/internal/exact-runtime-node-admission.ts";
 
-const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
 const PageSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>`);
 const map = admit_exact_runtime_livemap_libraries({
   state: { json: { count: 4 }, schema: StateSchema },

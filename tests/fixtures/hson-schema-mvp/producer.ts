@@ -1,9 +1,10 @@
 import { Hson } from "hson-live";
 
-export const AnyDataSchema = Hson.schema`<hson:schema:data <any>>`;
+export const AnyDataSchema = Hson.schema`<hson:schema:data <root <any>>>`;
 
 export const UserSchema = Hson.schema`
-  <hson:schema:data <object <
+  <hson:schema:data <
+  root <
       'name' <string>
       'nickname' optional <string>
       'score' <number>
@@ -11,82 +12,78 @@ export const UserSchema = Hson.schema`
       'percent' <number min=0 max=100>
       'code' <string len=4 prefix="ID" contains="-" suffix="7">
       'key' <string len=3 alphabet="abc">
-      'status' <exact "ready">
-      'phase' <union [<exact "lobby">, <exact "ready">, <exact "playing">, <exact "finished">]>
-      'turn' <union [<exact "player1">, <exact "player2">, <null>]>
-      'zero' <exact 0>
-      'negativeZero' <exact -0>
-      'signedZeroChoice' <union [<exact 0>, <exact -0>]>
+      'status' "ready"
+      'phase' <oneof ["lobby", "ready", "playing", "finished"]>
+      'turn' <oneof ["player1", "player2", <null>]>
+      'zero' 0
+      'negativeZero' -0
+      'signedZeroChoice' <oneof [0, -0]>
       'flags' <array unique minlen=1 maxlen=3 <boolean>>
       'pair' <tuple [<string>, <number>]>
-      'account' <union [<object <
-          'kind' <exact "user">
+      'account' <oneof [<
+          'kind' "user"
           'handle' <string>
-        >>, <object <
-          'kind' <exact "admin">
+        >, <
+          'kind' "admin"
           'level' <number>
-        >>]>
-    >>>
+        >]>
+    >
+>>
 `;
 
-export const BlockSchema = Hson.schema`<hson:schema:data
-  <defs <
-    'Paragraph' <object <
-      'kind' <exact "paragraph">
+export const BlockSchema = Hson.schema`<hson:schema:data <
+  def:Paragraph <
+      'kind' "paragraph"
       'text' <string>
-    >>
-    'Heading' <object <
-      'kind' <exact "heading">
+    >
+  def:Heading <
+      'kind' "heading"
       'text' <string>
-    >>
-    'Code' <object <
-      'kind' <exact "code">
+    >
+  def:Code <
+      'kind' "code"
       'language' optional <string>
       'source' <string>
-    >>
-    'List' <object <
-      'kind' <exact "list">
+    >
+  def:List <
+      'kind' "list"
       'items' <array <string>>
-    >>
-    'Block' <union [<ref "Paragraph">, <ref "Heading">, <ref "Code">, <ref "List">]>
-  >>
-  <object <'blocks' <array <ref "Block">>>>
->`;
+    >
+  def:Block <oneof [^{Paragraph}, ^{Heading}, ^{Code}, ^{List}]>
+  root <'blocks' <array ^{Block}>>
+>>`;
 
 export const TreeSchema = Hson.schema`
-  <hson:schema:data
-    <defs <
-      'Age' <number int min=0>
-      'Tree' <object <
+  <hson:schema:data <
+  def:Age <number int min=0>
+  def:Tree <
         'value' <string>
-        'age' <ref "Age">
-        'children' <array <ref "Tree">>
-      >>
-    >>
-    <ref "Tree">
-  >
+        'age' ^{Age}
+        'children' <array ^{Tree}>
+      >
+  root ^{Tree}
+>>
 `;
 
 export const ReuseSchema = Hson.schema`
-  <hson:schema:data
-    <defs <
-      'Left' <object <'value' <string>>>
-      'Right' <object <'value' <string>>>
-    >>
-    <object <
-      'left' <ref "Left">
-      'right' <ref "Right">
-      'again' <ref "Left">
-    >>
-  >
+  <hson:schema:data <
+  def:Left <'value' <string>>
+  def:Right <'value' <string>>
+  root <
+      'left' ^{Left}
+      'right' ^{Right}
+      'again' ^{Left}
+    >
+>>
 `;
 
 export const InteractionFieldsSchema = Hson.schema`
-  <hson:schema:data <object <'args' <any> 'payload' <any>>>>
+  <hson:schema:data <root <'args' <any> 'payload' <any>>>>
 `;
 
 export const RelationalUniqueSchema = Hson.schema`
-  <hson:schema:data <object <'cells' <array unique={<
+  <hson:schema:data <
+  root <'cells' <array unique={<
   by "position"
   cases «
     «
@@ -109,11 +106,12 @@ export const RelationalUniqueSchema = Hson.schema`
       »
     »
   »
->} <object <
+>} <
           'position' <string>
           'body' <string>
-        >>>>>>
+        >>>
+>>
 `;
 
-export const SameShapeOneSchema = Hson.schema`<hson:schema:data <object <'name' <string>>>>`;
-export const SameShapeTwoSchema = Hson.schema`<hson:schema:data <object <'name' <string>>>>`;
+export const SameShapeOneSchema = Hson.schema`<hson:schema:data <root <'name' <string>>>>`;
+export const SameShapeTwoSchema = Hson.schema`<hson:schema:data <root <'name' <string>>>>`;

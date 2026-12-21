@@ -4,8 +4,8 @@ import { create_test_event_emitter } from "./test-events.mjs";
 import { internal_livemap_aggregate_authority } from "../src/api/livemap/livemap.internal.ts";
 import { acquire_projected_identity } from "./helpers/livemap-identity-internal.mts";
 
-const DataSchema = Hson.schema`<hson:schema:data <object <'name' <string> 'age' <number>>>>`;
-const ItemSchema = Hson.schema`<hson:schema:data <object <'item' optional <any>>>>`;
+const DataSchema = Hson.schema`<hson:schema:data <root <'name' <string> 'age' <number>>>>`;
+const ItemSchema = Hson.schema`<hson:schema:data <root <'item' optional <any>>>>`;
 const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 
 

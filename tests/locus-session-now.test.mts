@@ -55,11 +55,11 @@ await test("Session initial state preserves document, mixed hosted state and CSS
       "hson:quid", "$_quid", "issuedQuids", "identityEpoch"]) assert.equal(raw.includes(hidden), false, hidden);
   }
 
-  const Data = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+  const Data = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
   {
     const map = hsonLiveMap.create({
       visible: { json: { value: "INITIAL" }, schema: Data },
-      PRIVATE_NAME: { json: { PRIVATE_SCHEMA: "PRIVATE_ROOT" }, schema: Hson.schema`<hson:schema:data <object <'PRIVATE_SCHEMA' <string>>>>` },
+      PRIVATE_NAME: { json: { PRIVATE_SCHEMA: "PRIVATE_ROOT" }, schema: Hson.schema`<hson:schema:data <root <'PRIVATE_SCHEMA' <string>>>>` },
       UNSELECTED_NAME: { json: { value: "UNSELECTED_ROOT" }, schema: Data },
     });
     const options: LocusRegistryOptions<typeof map> = { map,

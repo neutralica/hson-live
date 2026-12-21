@@ -26,7 +26,7 @@ async function check(name: string, run: () => unknown): Promise<void> {
   process.stdout.write(`ok ${++checks} - ${name}\n`);
 }
 
-const schema = Hson.schema`<hson:schema:data <any>>`;
+const schema = Hson.schema`<hson:schema:data <root <any>>>`;
 const create = () => hsonLiveMap.create({
   state: { json: { items: [[]], other: 0, nested: { value: [] } }, schema },
 });
@@ -163,7 +163,7 @@ await check("frozen Proxy arrays detach, publish the captured value and survive 
 });
 
 await check("changing valid Proxy descriptors are captured once for graph, schema and operations", () => {
-  const finiteSchema = Hson.schema`<hson:schema:data <object <'items' <array <number>> 'other' <number>>>>`;
+  const finiteSchema = Hson.schema`<hson:schema:data <root <'items' <array <number>> 'other' <number>>>>`;
   const map = hsonLiveMap.create({ state: { json: { items: [], other: 0 }, schema: finiteSchema } });
   const state = map.data.must("state");
   let reads = 0;
@@ -263,7 +263,7 @@ await check("aggregate commands capture at enqueue time and late failures remain
 await check("schema rejects the captured candidate before any installation or publication", () => {
   const map = hsonLiveMap.create({ state: {
     json: { items: [1], other: 0 },
-    schema: Hson.schema`<hson:schema:data <object <'items' <array <number>> 'other' <number>>>>`,
+    schema: Hson.schema`<hson:schema:data <root <'items' <array <number>> 'other' <number>>>>`,
   } });
   const state = map.data.must("state"), before = map.capture();
   let reads = 0, publications = 0;

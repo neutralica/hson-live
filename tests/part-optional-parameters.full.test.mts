@@ -130,8 +130,8 @@ async function checkAcceptance() {
       const input = action_event_arguments(fixed_event_application(interaction.eventArgs ?? [])?.data);
       assert.deepEqual(input?.materialize(), operand === '' ? undefined : {});
       for (const [schema, error] of [
-        [Hson.schema`<hson:schema:data <object <'selection' <string>>>>`, 'MISSING_REQUIRED at ["selection"]'],
-        [Hson.schema`<hson:schema:data <object <'selection' optional <string>>>>`, undefined],
+        [Hson.schema`<hson:schema:data <root <'selection' <string>>>>`, 'MISSING_REQUIRED at ["selection"]'],
+        [Hson.schema`<hson:schema:data <root <'selection' optional <string>>>>`, undefined],
       ] as const) {
         const contract = capture_action_args({ args: { schema } }, 'Action', 'Action');
         assert.equal(action_args_error(contract, input, 'Action'), operand === '' ? undefined : error);

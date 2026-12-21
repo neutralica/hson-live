@@ -34,7 +34,7 @@ import { make_locus_hosted_projection_policy, normalize_locus_effective_projecti
 import { test } from "node:test";
 
 await test("Client library composition, authority and CSS in Node and Worker", async () => {
-  const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+  const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
   const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const LocalSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 

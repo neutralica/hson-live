@@ -29,53 +29,55 @@ A server-side Locus cut includes the fixed interaction binding and the accepted 
 The reserved slot and registry use the same structural Schema, including Document subjects, ordered `eventArgs` and `eventOutcomes`. Its definition digest is `1758478751b058d1a8d342b1cc2dbc008a847ff6cd4eaf32744b981b558fad69`. Qualified detached captures from supported previous schemas lift to the current registry. A capture from the previous ordered Schema preserves its exact interaction root. Admission and recovery also enforce exact subject alternatives and the cross-field rules below.
 
 ```hson
-<hson:schema:data <object <'descriptors' <array <union [<object <
+<hson:schema:data <
+  root <'descriptors' <array <oneof [<
           'id' <string>
-          'subject' <object <
+          'subject' <
             'library' <string>
             'path' optional <array <number int min=0>>
-            'kind' optional <exact "document">
-          >>
-          'listener' <object <
+            'kind' optional "document"
+          >
+          'listener' <
             'event' <string>
-            'target' <union [<exact "element">, <exact "document">, <exact "window">, <exact "viewport">, <exact "fonts">, <exact "orientation">, <exact "textTracks">, <exact "cookieStore">, <exact "mediaDevices">, <exact "performance">, <exact "serviceWorker">, <exact "speechSynthesis">, <exact "remotePlayback">, <exact "shadowRoot">, <exact "navigation">, <exact "audioTracks">, <exact "videoTracks">]>
+            'target' <oneof ["element", "document", "window", "viewport", "fonts", "orientation", "textTracks", "cookieStore", "mediaDevices", "performance", "serviceWorker", "speechSynthesis", "remotePlayback", "shadowRoot", "navigation", "audioTracks", "videoTracks"]>
             'capture' <boolean>
-            'once' <exact false>
-            'passive' <union [<boolean>, <exact null>]>
-            'missingTarget' <union [<exact "ignore">, <exact "warn">, <exact "throw">]>
-            'preventDefault' <exact false>
-            'stopPropagation' <exact false>
-            'stopImmediatePropagation' <exact false>
-          >>
-          'kind' <exact "browser">
+            'once' false
+            'passive' <oneof [<boolean>, null]>
+            'missingTarget' <oneof ["ignore", "warn", "throw"]>
+            'preventDefault' false
+            'stopPropagation' false
+            'stopImmediatePropagation' false
+          >
+          'kind' "browser"
           'key' <string>
           'args' optional <any>
           'eventArgs' optional <array <array <any>>>
           'eventOutcomes' optional <array <array <any>>>
-        >>, <object <
+        >, <
           'id' <string>
-          'subject' <object <
+          'subject' <
             'library' <string>
             'path' optional <array <number int min=0>>
-            'kind' optional <exact "document">
-          >>
-          'listener' <object <
+            'kind' optional "document"
+          >
+          'listener' <
             'event' <string>
-            'target' <union [<exact "element">, <exact "document">, <exact "window">, <exact "viewport">, <exact "fonts">, <exact "orientation">, <exact "textTracks">, <exact "cookieStore">, <exact "mediaDevices">, <exact "performance">, <exact "serviceWorker">, <exact "speechSynthesis">, <exact "remotePlayback">, <exact "shadowRoot">, <exact "navigation">, <exact "audioTracks">, <exact "videoTracks">]>
+            'target' <oneof ["element", "document", "window", "viewport", "fonts", "orientation", "textTracks", "cookieStore", "mediaDevices", "performance", "serviceWorker", "speechSynthesis", "remotePlayback", "shadowRoot", "navigation", "audioTracks", "videoTracks"]>
             'capture' <boolean>
-            'once' <exact false>
-            'passive' <union [<boolean>, <exact null>]>
-            'missingTarget' <union [<exact "ignore">, <exact "warn">, <exact "throw">]>
-            'preventDefault' <exact false>
-            'stopPropagation' <exact false>
-            'stopImmediatePropagation' <exact false>
-          >>
-          'kind' <exact "locus">
+            'once' false
+            'passive' <oneof [<boolean>, null]>
+            'missingTarget' <oneof ["ignore", "warn", "throw"]>
+            'preventDefault' false
+            'stopPropagation' false
+            'stopImmediatePropagation' false
+          >
+          'kind' "locus"
           'key' <string>
           'payload' optional <any>
           'eventArgs' optional <array <array <any>>>
           'eventOutcomes' optional <array <array <any>>>
-        >>]>>>>>
+        >]>>>
+>>
 ```
 
 Unknown fields, hybrid variants, malformed listener settings, invalid document paths, and duplicate IDs fail canonical admission before publication or revision movement. Descriptor IDs are globally unique across the entire root, including shared and local partitions. `replace_interaction` and `remove_interaction` select that global ID and reject missing IDs. Lower-level transitions, portable restoration, authority snapshots, replay, and reconcile enforce the same uniqueness rule.

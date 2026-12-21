@@ -12,10 +12,10 @@ import { test } from "node:test";
 
 await test("Ownership catalogue and session projection preserve admitted data", async () => {
   const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "p" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-  const PresentationSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
-  const PresentationSchemaChanged: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string> 'extra' <string>>>>`;
-  const CredentialsSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'password' <string>>>>`;
-  const CredentialsSchemaChanged: HsonSchema = Hson.schema`<hson:schema:data <object <'password' <string> 'token' <string>>>>`;
+  const PresentationSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
+  const PresentationSchemaChanged: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string> 'extra' <string>>>>`;
+  const CredentialsSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'password' <string>>>>`;
+  const CredentialsSchemaChanged: HsonSchema = Hson.schema`<hson:schema:data <root <'password' <string> 'token' <string>>>>`;
   const CATALOG: readonly LocusLibraryCatalogEntry[] = Object.freeze([
     { name: "page", ownership: "shared" },
     { name: "presentation", ownership: "shared" },

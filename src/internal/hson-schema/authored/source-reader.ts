@@ -1,8 +1,8 @@
 import { hson_lexical_cursor } from "../../../api/transform/parsers/tokenize-hson.js";
 import { HSON_MAX_NESTING } from "../../../core/constants.js";
 import { read_transform_error_details } from "../../../core/errors.js";
-import { canonical_hson_data_from_node, parse_canonical_hson_data, parse_canonical_hson_data_source } from "../../../core/hson-data-canonical-codec.js";
-import { is_hson_bare_name_char, is_hson_bare_name_start } from "../../../core/hson-name.js";
+import { canonical_hson_data_from_node, parse_canonical_hson_data_source } from "../../../core/hson-data-canonical-codec.js";
+import { hson_identifier_end, is_hson_bare_name_char, is_hson_bare_name_start, is_hson_identifier } from "../../../core/hson-name.js";
 import { host_source_position_at, source_point_range_at } from "../../embedded-hson/embedded-hson-source.js";
 import { HsonSourceProvenanceBuilder, type HsonSourceRange } from "../../hson-source-provenance/hson-source-provenance.js";
 import { detach_hson_root_value } from "../../../api/transform/utils/node-utils/detach-hson-root-value.js";
@@ -26,25 +26,33 @@ export class SchemaSourceError extends Error {
 
 export type ReadSchemaSource = Readonly<{
   root: SchemaOccurrence;
+  references: readonly { name: string; range: HsonSourceRange }[];
   rangeOf(origin: SchemaOrigin): HsonSourceRange | undefined;
+  quotedNameAt(offset: number): boolean;
   nameRangeOf(occurrence: SchemaOccurrence | SchemaHeader): HsonSourceRange | undefined;
   operandRangeOf(header: SchemaHeader): HsonSourceRange | undefined;
+  referenceRangeOf(operand: DataOperand): HsonSourceRange | undefined;
   dataSourceOf(operand: DataOperand): HsonSchemaDefinitionSource | undefined;
 }>;
 
 export type SchemaAuthoringRole = "head" | "operation" | "member" | "definition" | "reference" | "modifier" | "constraint" | "operand" | "bodyOperand" | "terminator";
 export type SchemaSourceObserver = Readonly<{
+  definition?(name: string, range: HsonSourceRange): void;
   span(role: SchemaAuthoringRole, range: HsonSourceRange): void;
-  complete?(site: "operation" | "header" | "reference" | "terminator", range: HsonSourceRange, owner?: string, used?: readonly string[]): void;
+  frame?(role: "declaration" | "declarations" | "object" | "reference" | "group", open: number, close?: number): void;
+  complete?(site: "operation" | "header" | "reference" | "terminator" | "clause", range: HsonSourceRange, owner?: string, used?: readonly string[]): void;
 }>;
 
 /** Read one occurrence tree. Production supplies the root operation selected by Declarative. */
-export function read_schema_source(source: string, rootOperation?: "data" | "document", observe?: SchemaSourceObserver): ReadSchemaSource {
+export function read_schema_source(source: string, rootOperation?: "data" | "document", observe?: SchemaSourceObserver,
+): ReadSchemaSource {
   if (typeof source !== "string") throw new TypeError("Expected authored Schema source text.");
   const cursor = hson_lexical_cursor(source);
   const ranges = new WeakMap<SchemaOrigin, HsonSourceRange>();
   const names = new WeakMap<SchemaOccurrence | SchemaHeader, HsonSourceRange>();
   const operands = new WeakMap<SchemaHeader, HsonSourceRange>();
+  const references: { name: string; range: HsonSourceRange }[] = [];
+  const referenceRanges = new WeakMap<DataOperand, HsonSourceRange>();
   const dataSources = new WeakMap<DataOperand, HsonSchemaDefinitionSource>();
 
   function located<T extends SchemaOrigin>(record: T, start: number, end = cursor.offset()): T {
@@ -77,107 +85,163 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     }
   }
 
-  function wildcardAhead(): boolean {
+  function atWord(word: string): boolean {
     const at = cursor.offset();
-    return source.startsWith("any", at) && !is_hson_bare_name_char(source.charAt(at + 3));
+    return source.startsWith(word, at) && !is_hson_bare_name_char(source.charAt(at + word.length));
   }
 
-  function wildcard(depth: number): SchemaOccurrence {
+  function lexicalReference(): SchemaOccurrence {
     const start = cursor.offset();
-    cursor.bareName();
-    const headEnd = cursor.offset();
-    observe?.span("modifier", { start, end: headEnd });
-    const { headers, body, end } = contents("any", depth, "wildcard");
-    const clause = located(operation("any", body, headers), start, end);
-    names.set(clause, Object.freeze({ start, end: headEnd }));
-    cursor.skipTrivia();
-    if (body !== undefined && cursor.peek() === "<") {
-      const extra = declaration(depth);
-      throw new SchemaSourceError(source, ranges.get(extra)!, "SCHEMA_SOURCE_SYNTAX", "A wildcard accepts at most one Schema expression.");
-    }
-    if (body !== undefined && is_hson_bare_name_start(cursor.peek()) && !wildcardAhead()) {
-      const start = cursor.offset();
-      const word = cursor.bareName();
-      throw new SchemaSourceError(source, { start, end: cursor.offset() }, "SCHEMA_SOURCE_SYNTAX",
-        `Unexpected ${word} after the object wildcard expression. Expected a sibling clause or >.`);
-    }
-    return clause;
+    cursor.consume("^");
+    const brace = cursor.offset();
+    cursor.consume("{");
+    observe?.frame?.("reference", brace);
+    const nameStart = cursor.offset();
+    const nameEnd = hson_identifier_end(source, nameStart);
+    const range = { start: nameStart, end: nameEnd };
+    const name = source.slice(nameStart, nameEnd);
+    const ch = source.charAt(nameEnd);
+    // The reader can see a partial name before it has a physical close.
+    if (ch === "}" || ch === "" || ch === ">") observe?.complete?.("reference", range);
+    if (nameStart < nameEnd) observe?.span("reference", range);
+    if (!is_hson_identifier(name)) invalid("Expected one governed Schema reference name.", nameStart);
+    while (cursor.offset() < nameEnd) cursor.consume(source.charAt(cursor.offset()));
+    if (cursor.peek() !== "}") invalid("Expected } after one Schema reference name.");
+    observe?.frame?.("reference", brace, cursor.offset());
+    cursor.consume("}");
+    const operand = located(value(name), start);
+    referenceRanges.set(operand, range);
+    references.push({ name, range });
+    return located(operation("$reference", operand), start);
   }
 
-  function openObject(depth: number, object: boolean) {
+  function scalar(): SchemaOccurrence {
+    const start = cursor.offset();
+    const operand = dataValue();
+    if (operand.value !== null && typeof operand.value === "object") invalid("Expected a scalar Schema literal.", start);
+    observe?.span("bodyOperand", { start, end: cursor.offset() });
+    return located(operation("$literal", operand), start);
+  }
+
+  function schemaExpression(depth: number): SchemaOccurrence {
+    const ch = cursor.peek();
+    if (ch === "<") return declaration(depth);
+    if (ch === "^" && source.startsWith("^{", cursor.offset())) return lexicalReference();
+    if (ch === '"' || ch === "-" || /^[0-9]$/.test(ch) || atWord("null") || atWord("false") || atWord("true")) return scalar();
+    return invalid("Expected a Schema operation, implied object, scalar or lexical reference.");
+  }
+
+  function objectContents(start: number, depth: number, entries: SchemaOccurrence[] = []): SchemaOccurrence {
+    cursor.skipTrivia();
+    while (cursor.peek() !== ">") {
+      const memberStart = cursor.offset();
+      if (!cursor.peek()) invalid("Missing > for the implied object.", start, "anchor");
+      if (atWord("any")) {
+        cursor.bareName();
+        const headEnd = cursor.offset();
+        observe?.span("modifier", { start: memberStart, end: headEnd });
+        if (!cursor.skipTrivia()) invalid("Expected an expression after the wildcard.");
+        const child = schemaExpression(depth + 1);
+        const member = located(operation("any", child), memberStart);
+        names.set(member, { start: memberStart, end: headEnd });
+        entries.push(member);
+      } else {
+        if (cursor.peek() !== "'") invalid("Expected a single-quoted member name, bare any, or >.");
+        const name = cursor.quotedName();
+        const headEnd = cursor.offset();
+        observe?.span("member", { start: memberStart, end: headEnd });
+        const { headers, body, end } = contents(name, depth + 1, "member");
+        const member = located(application_name(name, body, headers), memberStart, end);
+        names.set(member, { start: memberStart, end: headEnd });
+        entries.push(member);
+      }
+      cursor.skipTrivia();
+    }
+    observe?.frame?.("object", start, cursor.offset());
+    cursor.consume(">");
+    return located(operation("object", located(member_map(entries), start)), start);
+  }
+
+  function declarationEntry(depth: number): SchemaOccurrence {
+    const start = cursor.offset();
+    if (!is_hson_bare_name_start(cursor.peek())) invalid("Expected def:Name or root.");
+    const spelling = cursor.bareName();
+    observe?.complete?.("clause", { start, end: cursor.offset() });
+    const headEnd = cursor.offset(), whole = { start, end: headEnd };
+    if (spelling === "root") {
+      observe?.span("operation", whole);
+      if (!cursor.skipTrivia()) invalid("Expected a validating expression after root.");
+      const child = schemaExpression(depth);
+      const root = located(operation("root", child), start);
+      names.set(root, whole);
+      return root;
+    }
+    if (!spelling.startsWith("def:")) invalid("Expected def:Name or root.", start);
+    const name = spelling.slice(4);
+    const nameRange = { start: start + 4, end: headEnd };
+    observe?.span("operation", { start, end: start + 4 });
+    if (name.length) observe?.span("definition", nameRange);
+    if (!is_hson_identifier(name)) invalid("Expected one governed name after def:.", nameRange.start);
+    if (!cursor.skipTrivia()) invalid("Expected a Schema expression after the definition.");
+    const headers: SchemaHeader[] = [];
+    if (atWord("ref")) {
+      const modifierStart = cursor.offset();
+      cursor.bareName();
+      const modifierEnd = cursor.offset();
+      observe?.span("modifier", { start: modifierStart, end: modifierEnd });
+      cursor.skipTrivia();
+      cursor.consume("=");
+      cursor.skipTrivia();
+      const reference = lexicalReference();
+      if (reference.body?.kind !== "value") return invalid("Expected a single Schema reference.");
+      const record = located(header("ref", reference.body), modifierStart);
+      operands.set(record, ranges.get(reference.body)!);
+      names.set(record, { start: modifierStart, end: modifierEnd });
+      headers.push(record);
+      if (!cursor.skipTrivia()) invalid("Expected a specialization expression after ref.");
+    }
+    const child = schemaExpression(depth);
+    const definition = located(application_name(name, child, headers), start);
+    names.set(definition, nameRange);
+    observe?.definition?.(name, nameRange);
+    return definition;
+  }
+
+  function declarations(depth: number): SchemaBody {
     const start = cursor.offset();
     cursor.assertNesting(depth);
+    if (cursor.peek() !== "<") invalid("Expected a single object containing def:Name and the validating root.");
     cursor.consume("<");
+    observe?.frame?.("declarations", start);
     cursor.skipTrivia();
     const entries: SchemaOccurrence[] = [];
     while (cursor.peek() !== ">") {
-      if (!cursor.peek()) invalid("Missing > for open object.", start, "anchor");
-      if (wildcardAhead()) {
-        if (!object) {
-          const start = cursor.offset();
-          cursor.bareName();
-          throw new SchemaSourceError(source, { start, end: cursor.offset() }, "SCHEMA_SOURCE_SYNTAX",
-            "A wildcard is only legal among object members.");
-        }
-        entries.push(wildcard(depth + 1));
-        continue;
-      }
-      if (cursor.peek() !== "'") invalid(object ? "Expected a single-quoted member name, bare any, or >." : "Expected a single-quoted member name or >.");
-      const memberStart = cursor.offset();
-      const name = cursor.quotedName();
-      const headEnd = cursor.offset();
-      observe?.span(object ? "member" : "definition", { start: memberStart, end: headEnd });
-      const { headers, body, end } = contents(name, depth + 1, object ? "member" : "definition");
-      const entry = located(application_name(name, body, headers), memberStart, end);
-      names.set(entry, Object.freeze({ start: memberStart, end: headEnd }));
-      entries.push(entry);
+      const at = cursor.offset();
+      observe?.complete?.("clause", { start: at, end: at });
+      if (!cursor.peek()) invalid("Missing > for the declaration object.", start, "anchor");
+      entries.push(declarationEntry(depth + 1));
       cursor.skipTrivia();
     }
+    observe?.frame?.("declarations", start, cursor.offset());
     cursor.consume(">");
     return located(member_map(entries), start);
   }
 
-  function rootClauses(depth: number): SchemaBody {
-    const start = cursor.offset();
-    const first = declaration(depth, undefined, true);
-    cursor.skipTrivia();
-    if (cursor.peek() !== "<") return first;
-    const clauses = [first];
-    let end: number;
-    do {
-      clauses.push(declaration(depth));
-      end = cursor.offset();
-      cursor.skipTrivia();
-    } while (cursor.peek() === "<");
-    // The group covers the actual clause sequence. Only tuple and union consume array delimiters.
-    return located(expression_group(clauses), start, end);
-  }
-
   function readBody(role: string | undefined, depth: number): SchemaBody {
     const start = cursor.offset(), ch = cursor.peek();
-    if (role === "data") return rootClauses(depth);
-    if ((ch === "[" || ch === "«") && (role === "tuple" || role === "union")) {
+    if (role === "data") return declarations(depth);
+    if ((ch === "[" || ch === "«") && (role === "tuple" || role === "oneof" || role === "join")) {
       const items: SchemaOccurrence[] = [];
-      cursor.arrayItems(depth, () => items.push(declaration(depth + 1)));
+      observe?.frame?.("group", start);
+      cursor.arrayItems(depth, () => items.push(schemaExpression(depth + 1)));
+      observe?.frame?.("group", start, cursor.offset() - 1);
       return located(expression_group(items), start);
     }
-    if (ch === "<" && (role === "object" || role === "defs")) return openObject(depth, role === "object");
-    if (ch === "<" && role !== "exact" && role !== "ref" && !cursor.emptyObjectAhead()) {
-      return declaration(depth);
-    }
-    const operand = dataValue();
-    if (role === "ref" && ch === '"' && typeof operand.value === "string") {
-      const end = cursor.offset();
-      observe?.span("reference", { start, end });
-      observe?.complete?.("reference", { start: start + 1, end: end - 1 });
-    } else if (role === "exact" && typeof operand.value !== "object") {
-      observe?.span("bodyOperand", { start, end: cursor.offset() });
-    }
-    return operand;
+    return schemaExpression(depth);
   }
 
   // bodyDepth counts authored containers. The unwrapped name itself adds no level.
-  function contents(name: string, bodyDepth: number, role: "operation" | "member" | "wildcard" | "definition") {
+  function contents(name: string, bodyDepth: number, role: "operation" | "member" | "wildcard") {
     const headEnd = cursor.offset();
     const headers: SchemaHeader[] = [];
     let body: SchemaBody | undefined;
@@ -187,7 +251,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       if (owner !== undefined) observe?.complete?.("header", { start, end }, owner, headers.map(item => item.name));
     };
     while (cursor.peek() && cursor.peek() !== ">" && !(role !== "operation" && cursor.peek() === "'")) {
-      if ((role === "member" || role === "wildcard") && wildcardAhead()) break;
+      if ((role === "member" || role === "wildcard") && atWord("any")) break;
       if (role === "wildcard" && cursor.peek() === "=") invalid("An object wildcard accepts a nested Schema expression after any.");
       if (!separated) invalid("Expected trivia before a header or body.");
       const itemStart = cursor.offset();
@@ -199,25 +263,17 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       if (cursor.peek() === "." && [">", undefined].includes(source[itemStart + 1])) {
         observe?.complete?.("terminator", { start: itemStart, end: itemStart + 1 }, role === "wildcard" ? "any" : name);
       }
-      if (role === "operation" && name === "object" && wildcardAhead()) {
-        const clauses = [wildcard(bodyDepth)];
-        while (wildcardAhead()) clauses.push(wildcard(bodyDepth));
-        body = located(member_map(clauses), itemStart, ranges.get(clauses[clauses.length - 1]!)!.end);
-        break;
-      }
       if (!is_hson_bare_name_start(cursor.peek())) {
         body = readBody(role === "operation" ? name : undefined, bodyDepth);
         break;
       }
 
-      const word = cursor.bareName();
-      const wordEnd = cursor.offset();
-      // In a content position these are Data primitives, including after flags.
-      if (word === "null" || word === "true" || word === "false") {
-        body = located(value(parse_canonical_hson_data(word)), itemStart);
-        if (role === "operation" && name === "exact") observe?.span("bodyOperand", { start: itemStart, end: wordEnd });
+      if (atWord("null") || atWord("true") || atWord("false")) {
+        body = scalar();
         break;
       }
+      const word = cursor.bareName();
+      const wordEnd = cursor.offset();
       separated = cursor.skipTrivia();
       const highlight = role === "member" || name === "document" ? "modifier" : "constraint";
       hintHeader(itemStart, wordEnd);
@@ -272,26 +328,52 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     return { headers, body, end: last ? ranges.get(last)!.end : headEnd };
   }
 
-  function declaration(depth: number, rootName?: "data" | "document", allowDefs = false): SchemaOccurrence {
+  function declaration(depth: number, rootName?: "data" | "document"): SchemaOccurrence {
     const start = cursor.offset();
     if (depth >= HSON_MAX_NESTING) invalid("Schema declaration exceeds the HSON nesting limit.");
     if (cursor.peek() !== "<") invalid("Expected a Schema operation beginning with <.");
     cursor.consume("<");
+    observe?.frame?.(depth === 0 ? "declaration" : "object", start);
     cursor.skipTrivia();
     const headStart = cursor.offset();
-    if (depth > 0) observe?.complete?.("operation", { start: headStart, end: headStart }, allowDefs ? "data" : undefined);
+    if (depth > 0) {
+      observe?.complete?.("operation", { start: headStart, end: headStart });
+      if (cursor.peek() === "'" || cursor.peek() === ">") return objectContents(start, depth);
+    }
     const spelling = cursor.bareName();
     const headEnd = cursor.offset();
     const name = rootName ?? spelling;
-    observe?.span(depth === 0 ? "head" : "operation", { start: headStart, end: headEnd });
-    if (depth > 0) observe?.complete?.("operation", { start: headStart, end: headEnd }, allowDefs ? "data" : undefined);
-    const { headers, body } = contents(name, depth + 1, "operation");
+    if (depth > 0 && ["object", "exact", "ref", "union", "defs"].includes(name)) {
+      return invalid("Retired authored Schema operation " + name + ".", headStart);
+    }
+    const range = { start: headStart, end: headEnd };
+    observe?.span(depth === 0 ? "head" : "operation", range);
+    if (depth > 0) observe?.complete?.("operation", range);
+    let headers: readonly SchemaHeader[];
+    let body: SchemaBody | undefined;
+    if (rootName === "data") {
+      cursor.skipTrivia();
+      headers = [];
+      body = cursor.peek() === ">" ? undefined : declarations(depth + 1);
+    } else if (name === "any") {
+      const possible = contents(name, depth + 1, "wildcard");
+      headers = possible.headers;
+      body = possible.body;
+      if (body !== undefined && headers.length === 0) {
+        const first = located(operation("any", body), headStart, possible.end);
+        names.set(first, range);
+        return objectContents(start, depth, [first]);
+      }
+    } else {
+      ({ headers, body } = contents(name, depth + 1, "operation"));
+    }
     cursor.skipTrivia();
-    if (!cursor.peek()) invalid(`Missing > for ${JSON.stringify(name)}.`, start, "anchor");
-    if (cursor.peek() !== ">") invalid(`Expected > after the body of ${JSON.stringify(name)}.`);
+    if (!cursor.peek()) invalid("Missing > for the Schema declaration.", start, "anchor");
+    if (cursor.peek() !== ">") invalid("Expected > after the body of " + JSON.stringify(name) + ".");
+    observe?.frame?.(depth === 0 ? "declaration" : "object", start, cursor.offset());
     cursor.consume(">");
     const record = located(operation(name, body, headers), start);
-    names.set(record, Object.freeze({ start: headStart, end: headEnd }));
+    names.set(record, range);
     return record;
   }
 
@@ -301,8 +383,9 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     cursor.skipTrivia();
     if (cursor.peek()) invalid("Trailing source after the Schema declaration.");
     return {
-      root, rangeOf: origin => ranges.get(origin), nameRangeOf: occurrence => names.get(occurrence),
+      root, references, quotedNameAt: offset => source.charAt(offset) === "'", rangeOf: origin => ranges.get(origin), nameRangeOf: occurrence => names.get(occurrence),
       operandRangeOf: header => operands.get(header), dataSourceOf: operand => dataSources.get(operand),
+      referenceRangeOf: operand => referenceRanges.get(operand),
     };
   } catch (cause) {
     const details = read_transform_error_details(cause);

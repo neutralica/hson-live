@@ -17,7 +17,7 @@ const increment = Hson.event`<hson:event on:click {host:INCREMENT()}>`;
 const documentBody = '<body <hson-part at=parts/control :amount:num=?{state «value»}/>/>';
 const counter = '<html <head/> ' + documentBody + '/>';
 const badBase = '<html <head <base href="https://foreign.invalid/"/>/> ' + documentBody + '/>';
-const empty = Hson.schema`<hson:schema:data <object>>`;
+const empty = Hson.schema`<hson:schema:data <root <>>>`;
 const reader = { read: true, discloseEvents: false };
 const writer = { read: true, discloseEvents: true, execute: ["INCREMENT"] };
 const ok = value => ({ ok: true, value });

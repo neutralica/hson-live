@@ -49,6 +49,7 @@ export type HsonSchemaIssue = Readonly<{
   message: string;
   range?: HsonSchemaSourceRange;
   sourceCode?: string;
+  related?: readonly HsonSchemaSourceRange[];
 }>;
 
 export type HsonSchemaRefinement = Readonly<{

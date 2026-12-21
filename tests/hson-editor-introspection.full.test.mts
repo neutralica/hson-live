@@ -79,7 +79,7 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
   assert.equal(checkpoint("<a <div />", "data"), undefined);
   assert.equal(hson_grammar_checkpoint("<div/>", 3, "data"), undefined);
 
-  const compiled = compile_hson_schema_declaration('<hson:schema:data <object <\'count\' <number> \'color\' <string> \'presentation\' <object <\'theme\' <string>>>>>>');
+  const compiled = compile_hson_schema_declaration('<hson:schema:data <root <\'count\' <number> \'color\' <string> \'presentation\' <\'theme\' <string>>>>>');
   assert.equal(compiled.ok, true);
   if (!compiled.ok) throw new Error("Schema fixture failed to compile");
   const complete = (source: string) => query_hson_editor_context({ mode: "data", source, cursor: source.length, schema: compiled.value });
@@ -91,11 +91,11 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
   for (const [marked, expected] of [
     ["<hson:schema:doc|", ["hson:schema:document"]],
     ["<hson:schema:document a|", ["any"]],
-    ["<hson:schema:data <obj|", ["object"]],
-    ['<hson:schema:data <array minl|', ["minlen"]],
-    ["<hson:schema:data <object <'name' opt|", ["optional"]],
-    ['<hson:schema:data <array unique={|', []],
-    ['<hson:schema:data <exact "|">>', []],
+    ["<hson:schema:data <root <one|", ["oneof"]],
+    ['<hson:schema:data <root <array minl|', ["minlen"]],
+    ["<hson:schema:data <root <'name' opt|", ["optional"]],
+    ['<hson:schema:data <root <array unique={|', []],
+    ['<hson:schema:data <root "|">>', []],
   ] as const) {
     const cursor = marked.indexOf("|"), source = marked.replace("|", "");
     const completion = observe_hson_schema_source(source, cursor).completion;
@@ -103,7 +103,7 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
     if (completion) assert.ok(completion.range.start <= cursor && cursor <= completion.range.end);
   }
 
-  const union = compile_hson_schema_declaration('<hson:schema:data <defs <\'U\' <union [<object <\'kind\' <exact "left"> \'shared\' <string> \'left\' <number>>>, <object <\'kind\' <exact "right"> \'shared\' <string> \'right\' <number>>>]>>> <ref "U">>');
+  const union = compile_hson_schema_declaration('<hson:schema:data <def:U <oneof [<\'kind\' "left" \'shared\' <string> \'left\' <number>>, <\'kind\' "right" \'shared\' <string> \'right\' <number>>]> root ^{U}>>');
   assert.equal(union.ok, true);
   if (union.ok) assert.deepEqual(query_hson_editor_context({ mode: "data", source: "<", cursor: 1, schema: union.value }).candidates.map(candidate => candidate.label), ["kind", "shared"]);
 
@@ -114,7 +114,7 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
     const result = query_hson_editor_context({ mode: "data", source: body.replace("|", ""), cursor: body.indexOf("|"), schema: contextualSchema.value });
     assert.deepEqual(result.candidates.map(candidate => candidate.label), expected, name);
   }
-  const optionalTuple = compile_hson_schema_declaration('<hson:schema:data <object <\'pair\' <tuple [<number>, <optional>]>>>>');
+  const optionalTuple = compile_hson_schema_declaration('<hson:schema:data <root <\'pair\' <tuple [<number>, <optional>]>>>>');
   assert.ok(!optionalTuple.ok && optionalTuple.issues.some(issue => issue.code === "INVALID_SCHEMA_EXPRESSION"), "Optional tuple entries are not accepted grammar");
 
   const roles = query_hson_editor_context({ mode: "document", source: '<main "" />', slots: [{ offset: 7, substitution: 0 }] }).interpolationRoles;

@@ -32,7 +32,7 @@ await test("packed LiveHost Action declarations preserve generated Schema types 
   write("authoring/forms.ts", `
 import { Hson } from "hson-live/hson";
 import type { LiveHostGovernedActionDefinition } from "hson-live/livehost";
-export const Form = Hson.schema\`<hson:schema:data <object <'label' <string>>>>\`;
+export const Form = Hson.schema\`<hson:schema:data <root <'label' <string>>>>\`;
 export const save: LiveHostGovernedActionDefinition<typeof Form, true> = {
   target: "host", authority: "locus", args: { schema: Form, required: true },
   authorize(context, args) { return context.connection?.principalId === args.materialize().label; },
@@ -47,7 +47,7 @@ export const save: LiveHostGovernedActionDefinition<typeof Form, true> = {
   write("authoring/status.ts", `
 import { Hson } from "hson-live/hson";
 import type { LiveHostActionDefinition } from "hson-live/livehost";
-export const Status = Hson.schema\`<hson:schema:data <object <'count' <number>>>>\`;
+export const Status = Hson.schema\`<hson:schema:data <root <'count' <number>>>>\`;
 export const status: LiveHostActionDefinition<typeof Status, "host", false, Promise<number | undefined>> = {
   target: "host", args: { schema: Status },
   async handler(context, args) {

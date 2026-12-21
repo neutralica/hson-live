@@ -196,7 +196,7 @@ export async function livemap_setter_exact_order_cases(check: Check): Promise<vo
   });
 
   await check("changing descriptors are read once and the captured candidate governs Schema", () => {
-    const schema = Hson.schema`<hson:schema:data <object <'value' <array <number>> 'spare' <number>>>>`;
+    const schema = Hson.schema`<hson:schema:data <root <'value' <array <number>> 'spare' <number>>>>`;
     for (const staged of [false, true]) for (const first of [1, "invalid"]) {
       const map = hsonLiveMap.create({ state: { json: { value: [0], spare: 0 }, schema } });
       const before = map.capture(); let reads = 0, publications = 0;
@@ -248,7 +248,7 @@ export async function livemap_setter_exact_order_cases(check: Check): Promise<vo
   });
 
   await check("late staged Schema failure rolls back exact Data and Document candidates together", () => {
-    const schema = Hson.schema`<hson:schema:data <object <'value' <any> 'spare' <number>>>>`;
+    const schema = Hson.schema`<hson:schema:data <root <'value' <any> 'spare' <number>>>>`;
     const map = hsonLiveMap.create({ state: { json: { value: {}, spare: 0 }, schema }, page: { document: '<main title="old"/>' } });
     const owner = internal_livemap_aggregate_authority(map), before = capture_semantic_state(owner), ledger = owner.identityEpoch().issued();
     let publications = 0; map.commits.observe(() => { publications++; });

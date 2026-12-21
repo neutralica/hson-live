@@ -127,7 +127,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
 
   await check("installed Parts reject direct, widened, replayed, and reconstructed Schema attachment atomically", () => {
     const definitions = { collection: { parts: { p: { document: "<p hson:part/>" } } }, state: { json: 1 } } as const;
-    const schema = Hson.schema`<hson:schema:data <object <'p' <object <'document' <string>>>>>>` as HsonSchema<unknown, "data">;
+    const schema = Hson.schema`<hson:schema:data <root <'p' <'document' <string>>>>>` as HsonSchema<unknown, "data">;
     const ordinary = hsonLiveMap.create({ collection: { json: definitions.collection.parts }, state: { json: 1 } });
     const replay = { kind: "map" as const, changed: true, prevRev: 0, rev: 1,
       operations: [{ library: "collection", operation: { kind: "library-schema-use" as const,
@@ -187,7 +187,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
 
   await check("reconstructed and hosted contracts cannot claim Parts plus a supplemental Schema", () => {
-    const schema = Hson.schema`<hson:schema:data <object <'p' <object <'document' <string>>>>>>` as HsonSchema<unknown, "data">;
+    const schema = Hson.schema`<hson:schema:data <root <'p' <'document' <string>>>>>` as HsonSchema<unknown, "data">;
     const ordinary = hsonLiveMap.create({ collection: { json: { p: { document: "<p hson:part/>" } }, schema } });
     const snapshot = ordinary.capture();
     const entries = snapshot.registry.libraries.map(entry => entry.scope === undefined ? { ...entry, validation } : entry);
@@ -202,7 +202,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
   });
 
   await check("ordinary data and document Schemas fixed at admission retain governance", () => {
-    const dataSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+    const dataSchema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
     const pageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     const map = hsonLiveMap.create({ state: { json: { count: 1 }, schema: dataSchema }, page: { document: "<main/>", schema: pageSchema } });
     const state = map.data.must("state"), page = map.doc.must("page");

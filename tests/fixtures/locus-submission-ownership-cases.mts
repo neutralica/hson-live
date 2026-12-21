@@ -104,7 +104,7 @@ function action_result_echo(locus: object) {
 }
 
 async function action_result_admission_cases(check: Check): Promise<void> {
-  const schema = Hson.schema`<hson:schema:data <object <'saved' <boolean>>>>`;
+  const schema = Hson.schema`<hson:schema:data <root <'saved' <boolean>>>>`;
   const exact = Hson.data.parse`<'10' -0 '2' <__proto__ true>>`;
   type ResultFactory = (lateWrite: () => void) => unknown;
   for (const route of ["direct", "Echo"] as const) {
@@ -505,7 +505,7 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
   });
 
   await check("Schema failures remain atomic and a semantic cut retains captured values", async () => {
-    const schema = Hson.schema`<hson:schema:data <object <'n' <number>>>>`;
+    const schema = Hson.schema`<hson:schema:data <root <'n' <number>>>>`;
     const definitions = { state: { json: { n: 0 }, schema } };
     const options = { logicalMapId: "d4b-ownership" };
     const locus = hsonLiveMap.locus.create(definitions, options);
@@ -583,7 +583,7 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
   });
 
   await check("direct ordered Schema evaluation matches graph diagnostics, qualification and certification identity", () => {
-    const schema = Hson.schema`<hson:schema:data <object <'10' <exact -0> '2' <number> 'note' optional <string>>>>`;
+    const schema = Hson.schema`<hson:schema:data <root <'10' -0 '2' <number> 'note' optional <string>>>>`;
     const good = ordered_projected_object([["10", -0], ["2", Number.MAX_VALUE]]);
     const exact = hson_data_from_value(good), identity = hson_schema_digest(schema);
     assert.strictEqual(schema.certify(exact), exact); assert.equal(hson_data_value(exact), good);

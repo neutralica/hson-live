@@ -25,10 +25,10 @@ import { install_fake_document } from "./helpers/fake-document.mts";
 import { test } from "node:test";
 
 await test("Projected bootstrap and current replacement recover the expected state", async () => {
-  const VisibleSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
-  const PrivateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'PRIVATE_SCHEMA_SENTINEL' <string>>>>`;
-  const UnselectedSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'UNSELECTED_SCHEMA_SENTINEL' <string>>>>`;
-  const LocalSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+  const VisibleSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
+  const PrivateSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'PRIVATE_SCHEMA_SENTINEL' <string>>>>`;
+  const UnselectedSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'UNSELECTED_SCHEMA_SENTINEL' <string>>>>`;
+  const LocalSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
 
   for (const kind of ["empty metadata", "nested empty metadata", "permuted array"] as const) {
     const authority = hsonLiveMap.create({ state: { json: { items: ["a", "b"] } } });

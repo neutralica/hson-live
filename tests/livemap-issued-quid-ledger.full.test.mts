@@ -22,7 +22,7 @@ function check(name: string, run: () => void): void {
 }
 const Q1 = "000005a01";
 const Q2 = "000005a02";
-const DataSchema = Hson.schema`<hson:schema:data <object <'a' optional <any> 'b' optional <any>>>>`;
+const DataSchema = Hson.schema`<hson:schema:data <root <'a' optional <any> 'b' optional <any>>>>`;
 const data = () => hsonLiveMap.create({ state: { json: { a: {}, b: {} }, schema: DataSchema } }).data.must("state");
 const target = (...parts: number[]) => ({ kind: "path" as const, path: [0, 0, 1, 0, 0, ...parts] });
 

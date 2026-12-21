@@ -11,7 +11,7 @@ import { set_livemap_projected_quid_candidate_source_for_tests } from "../src/ap
 import { acquire_projected_identity } from "./helpers/livemap-identity-internal.mts";
 
 test("public Data construction and editing need neither hosted randomness nor the interaction domain", () => {
-  const governing = Hson.schema`<hson:schema:data <object <'count' <number> 'rows' <array <any>>>>>`;
+  const governing = Hson.schema`<hson:schema:data <root <'count' <number> 'rows' <array <any>>>>>`;
   const crypto = Object.getOwnPropertyDescriptor(globalThis, "crypto")!;
   const compile = HsonSchema.fromHson;
   Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });
@@ -104,7 +104,7 @@ test("portable Data capture and restore require no authority incarnation", () =>
 });
 
 test("canonical in-place restore reuses its authenticated Schema definitions", () => {
-  const schema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+  const schema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
   const map = hsonLiveMap.create({ state: { json: { count: -0 }, schema } });
   const snapshot = structuredClone(map.capture());
   map.data.state.at(["count"]).set(1);
@@ -205,7 +205,7 @@ test("a native LiveMap admits authored Libraries into its existing owner", () =>
   assert.throws(() => map.admit({ page: { document: "<main/>" } }), /authoring capability/);
   const before = map.capture();
   assert.throws(() => map.admit({ page: { document: "<main/>" }, bad: { json: { count: "bad" },
-    schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` } }, documentAuthoring));
+    schema: Hson.schema`<hson:schema:data <root <'count' <number>>>>` } }, documentAuthoring));
   assert.deepEqual(map.capture(), before);
   assert.deepEqual(commits, [1]);
   const admitted = map.admit({

@@ -1,15 +1,13 @@
 // @hson-diagnostics-ignore-file
-<hson:schema:data
-  <defs <
-    'Timestamp' <number int min=0>
-    'Temperature' <union [<number min=-80 max=80>, <null>]>
-    'Sample' <tuple [<ref "Timestamp">, <ref "Temperature">]>
-  >>
-  <object <
+<hson:schema:data <
+  def:Timestamp <number int min=0>
+  def:Temperature <oneof [<number min=-80 max=80>, <null>]>
+  def:Sample <tuple [^{Timestamp}, ^{Temperature}]>
+  root <
     'deviceId' <string prefix="env-">
     'location' <tuple [<number min=-90 max=90>, <number min=-180 max=180>]>
     'calibration' <tuple [<number>, <number>, <number>]>
-    'quarterHourReadings' <array len=4 <ref "Temperature">>
-    'samples' <array minlen=1 maxlen=96 <ref "Sample">>
-  >>
->
+    'quarterHourReadings' <array len=4 ^{Temperature}>
+    'samples' <array minlen=1 maxlen=96 ^{Sample}>
+  >
+>>

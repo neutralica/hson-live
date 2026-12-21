@@ -628,7 +628,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
   await write("package.json", '{"type":"module"}');
   await write("tsconfig.json", '{"compilerOptions":{"target":"ES2022","module":"NodeNext","strict":true,"types":[]},"include":["*.ts"]}');
   const schema = (type: string, after = "") =>
-    'import { Hson } from "hson-live"; export const Args = Hson.schema`<hson:schema:data <object <\'a\' <' + type + '> \'note\' <string>' + after + '>>>`;';
+    'import { Hson } from "hson-live"; export const Args = Hson.schema`<hson:schema:data <root <\'a\' <' + type + '> \'note\' <string>' + after + '>>>`;';
   await write("args.ts", schema("string"));
   const schemaEditor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri("args.ts")));
   const edit = async (editor: vscode.TextEditor, text: string) => {
@@ -706,7 +706,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
   const probe = ':probe:str="checked"';
   const reused = (shape: string, operand: string, parts: readonly string[], calls: string) => [
     'import { Hson, hsonLiveMap } from "hson-live"; declare const unknownValue: string;',
-    'const Args = Hson.schema`<hson:schema:data <object <\'a\' <string> \'probe\' <boolean>' + shape + '>>>`;',
+    'const Args = Hson.schema`<hson:schema:data <root <\'a\' <string> \'probe\' <boolean>\' + shape + \'>>>`;',
     'const shared = Hson.event`<hson:event on:click :a:str="ok" ' + probe + ' ' + operand + ' {local:save}>`;',
     'const owner = hsonLiveMap.create({cards:{parts:{' + parts.join(",") + '}},page:{document:Hson.document`<main ' + calls + '/>`}});',
     'owner.actions.define("save", () => {}, {args:{required:true,schema:Args}});',
@@ -1320,7 +1320,7 @@ async function runConfiguredSchemaProject(workspace: string): Promise<void> {
   await write("tsconfig.json", JSON.stringify({ compilerOptions: { module: "NodeNext", target: "ES2022", types: [], strict: true } }));
   await write("package.json", '{"type":"module"}');
   const dependency = (type: string) => 'import { Hson } from "hson-live";'
-    + "export const S = Hson.schema`<hson:schema:data <object <'count' <" + type + ">>>>`;";
+    + "export const S = Hson.schema`<hson:schema:data <root <'count' <" + type + ">>>>`;";
   await write("part.ts", dependency("number"));
   const source = 'import {hsonLiveMap} from "hson-live";import {S} from "./part.js";\n'
     + 'hsonLiveMap.create({state:{json:{count:"value"},schema:S}});\nexport function sum(){ return 11 + 22; }';

@@ -15,8 +15,28 @@ const documentDefinition = ordered_projected_object([["type", "document"]]);
 
 function compile_data(read: ReadSchemaSource, source: string): HsonSchemaCompilation {
   const lowered = lower_schema_definition(read.root);
-  return compile_hson_schema_definition(lowered.orderedDefinition,
+  const result = compile_hson_schema_definition(lowered.orderedDefinition,
     schema_authored_definition_source(read, lowered, source.length));
+  if (!result.ok) return {
+    ...result, issues: result.issues.map(issue => issue.code !== "INVALID_UNION" ? issue :
+      { ...issue, message: issue.message.replace(/\bunion\b/gi, "oneof") }),
+  };
+  const byName = new Map(result.value.symbols.definitions.map(definition => [definition.name, definition]));
+  const usesByName = new Map<string, ReturnType<typeof schema_source_span>[]>();
+  const references = read.references.map(use => {
+    const range = schema_source_span(use.range, "exact");
+    const ranges = usesByName.get(use.name);
+    if (ranges) ranges.push(range);
+    else usesByName.set(use.name, [range]);
+    return Object.freeze({
+      name: use.name, requiredCapability: "data" as const, targetId: byName.get(use.name)?.id, range,
+    });
+  });
+  const definitions = [...byName.values()].map(definition => Object.freeze({
+    ...definition, referenceRanges: Object.freeze(usesByName.get(definition.name) ?? []),
+  }));
+  const symbols = Object.freeze({ definitions: Object.freeze(definitions), references: Object.freeze(references) });
+  return Object.freeze({ ...result, value: Object.freeze({ ...result.value, symbols }) });
 }
 
 function compile_document(read: ReadSchemaSource, source: string): HsonSchemaCompilation {
@@ -40,6 +60,13 @@ function compile_recognized(source: string, mode: "data" | "document"): HsonSche
     return mode === "data" ? compile_data(read, source) : compile_document(read, source);
   } catch (error) {
     if (!(error instanceof SchemaLoweringError)) throw error;
+    if (error.related !== undefined) {
+      return { ok: false, issues: [{
+        code: "INVALID_SCHEMA_EXPRESSION", path: [], message: error.message,
+        range: schema_source_span(read.rangeOf(error.origin)!, "exact"),
+        related: [schema_source_span(read.rangeOf(error.related)!, "exact")],
+      }] };
+    }
     throw new SchemaSourceError(source, read.rangeOf(error.origin)!, "SCHEMA_LOWERING",
       error.message, error.origin, error, error.accuracy);
   }

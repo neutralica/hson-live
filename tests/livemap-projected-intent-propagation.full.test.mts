@@ -19,7 +19,8 @@ function check(name: string, run: () => void): void {
   }
   process.stdout.write(`ok ${++checks} - ${name}\n`);
 }
-const Schema = Hson.schema`<hson:schema:data <object <
+const Schema = Hson.schema`<hson:schema:data <
+  root <
     'source' optional <any>
     'destination' optional <any>
     'items' optional <any>
@@ -31,7 +32,8 @@ const Schema = Hson.schema`<hson:schema:data <object <
     'value' optional <any>
     'a' optional <any>
     'z' optional <any>
-  >>>`;
+  >
+>>`;
 const registry = (data: string | JsonValue) => hsonLiveMap.create({ state: { json: data, schema: Schema } });
 const state = (map: ReturnType<typeof registry>) => map.data.must("state");
 

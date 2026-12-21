@@ -72,7 +72,11 @@ export function diagnose_hson_tag(source: HsonTaggedTemplateSource, literal = hs
           range: start === undefined || end === undefined ? source.bodyRange : { start, end },
           source: "Hson Schema", code: issue.sourceCode ?? issue.code,
           message: exact ? issue.message : issue.message + " (source anchor)",
-          precision: exact ? "exact" : "anchor", related: [],
+          precision: exact ? "exact" : "anchor", related: issue.related?.flatMap(related => {
+            const from = literal.boundaries[related.start], to = literal.boundaries[related.end];
+            return from === undefined || to === undefined ? [] :
+              [{ message: "Related Schema declaration or constraint", range: { start: from, end: to } }];
+          }) ?? [],
         };
       });
     }

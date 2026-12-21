@@ -86,7 +86,7 @@ test("authoritative executable publication owns only the precise accepted snapsh
 });
 
 test("a valid returned value still has to satisfy the destination Schema", async () => {
-  const schema = Hson.schema`<hson:schema:data <object <'answer' <number>>>>`;
+  const schema = Hson.schema`<hson:schema:data <root <'answer' <number>>>>`;
   const map = hsonLiveMap.create({ output: {json: {answer: 7}, schema} });
   const host = create_locus_hosted_aggregate_internal({map});
   const producer = host.beginResultInternal({

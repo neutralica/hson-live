@@ -200,7 +200,7 @@ with_program(mvpConfig, new Map([[mvpConsumer, consumerText.replace(
 const escapeSpellings = ["\\8", "\\9", "\\unicode", "\\xG0", "\\u{110000}"];
 const adversarialText = '\uFEFF' + [
   'import { Hson, type HsonData, type HsonDocument, type JsonFromSchema } from "hson-live";',
-  'const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;',
+  'const S = Hson.schema`<hson:schema:data <root <\'name\' <string>>>>`;',
   'const Doc = Hson.schema`<hson:schema:document any>`;',
   'declare const dynamic: string;',
   'const unused: HsonData<typeof S> = Hson.data`<name ${(() => {\r\n// @hson-expect-error HSON_NUMBER_LEADING_PLUS\r\nreturn "Ada";\r\n})()}>`;',
@@ -243,7 +243,7 @@ with_program(mvpConfig, new Map([[mvpConsumer,
 // producers. Parentheses around the expression preserve the syntax violation;
 // parentheses around only the tag end the chain and are valid JS syntax.
 for (const member of ["data", "schema"]) for (const tag of [`Hson?.${member}`, `Hson.${member}?.`]) for (const parenthesized of [false, true]) {
-  const schema = '<hson:schema:data <object <\'name\' <string>>>>';
+  const schema = '<hson:schema:data <root <\'name\' <string>>>>';
   const template = `${tag}\`${member === "schema" ? schema : '<name "Ada">'}\``;
   const initializer = parenthesized ? `(${template})` : template;
   const source = 'import { Hson, type HsonData } from "hson-live";\r\n'
@@ -262,8 +262,8 @@ for (const member of ["data", "schema"]) for (const tag of [`Hson?.${member}`, `
   });
 }
 for (const parenthesizedTag of [
-  'import { Hson, type HsonData } from "hson-live";\r\nconst S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;\r\nconst value: HsonData<typeof S> = (Hson?.data)`<name "Ada">`;',
-  'import { Hson, type HsonData } from "hson-live";\r\nconst S = (Hson?.schema)`<hson:schema:data <object <\'name\' <string>>>>`;\r\nconst value: HsonData<typeof S> = Hson.data`<name "Ada">`;',
+  'import { Hson, type HsonData } from "hson-live";\r\nconst S = Hson.schema`<hson:schema:data <root <\'name\' <string>>>>`;\r\nconst value: HsonData<typeof S> = (Hson?.data)`<name "Ada">`;',
+  'import { Hson, type HsonData } from "hson-live";\r\nconst S = (Hson?.schema)`<hson:schema:data <root <\'name\' <string>>>>`;\r\nconst value: HsonData<typeof S> = Hson.data`<name "Ada">`;',
 ]) {
   with_program(mvpConfig, new Map([[mvpConsumer, parenthesizedTag]]), (validParenthesizedTag) => {
     assert.equal(validParenthesizedTag.getSemanticDiagnostics(validParenthesizedTag.getSourceFile(mvpConsumer)).filter(error => error.code === 1358).length, 0);
@@ -276,7 +276,7 @@ for (const parenthesizedTag of [
 {
   const source = [
     'import { Hson, hsonLiveMap } from "hson-live";',
-    'const NumberValue = Hson.schema`<hson:schema:data <defs <\'Value\' <number>>> <ref "Value">>`;',
+    'const NumberValue = Hson.schema`<hson:schema:data <def:Value <number> root ^{Value}>>`;',
     'NumberValue.certify("42");',
     'NumberValue.certify(Hson.data.from("42"));',
     'NumberValue.certify(Hson.data.fromSource("42"));',
@@ -302,8 +302,8 @@ for (const parenthesizedTag of [
 {
   const source = [
     'import { Hson } from "hson-live";',
-    'const S = Hson.schema`<hson:schema:data <object <\'n\' <number>>>>`;',
-    'const A = Hson.schema`<hson:schema:data <defs <\'Numbers\' <array <number>>>> <ref "Numbers">>`;',
+    'const S = Hson.schema`<hson:schema:data <root <\'n\' <number>>>>`;',
+    'const A = Hson.schema`<hson:schema:data <def:Numbers <array <number>> root ^{Numbers}>>`;',
     'const value: { n: string | number } = { n: "before" }; value.n = 1;',
     'S.certify(Hson.data.from(value));',
     'const array: (string | number)[] = ["before"]; array[0] = 1;',
@@ -333,7 +333,7 @@ for (const parenthesizedTag of [
 const failedRange = [{ start: 10, end: 15, failed: true as const }];
 with_program(mvpConfig, new Map([[mvpConsumer, [
   'import { Hson, type HsonData, type HsonDataValue } from "hson-live";',
-  'const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;',
+  'const S = Hson.schema`<hson:schema:data <root <\'name\' <string>>>>`;',
   'const source: HsonData<typeof S> = Hson.data`<name "Ada">`;',
   'const exact: HsonDataValue<typeof S> = Hson.data.parse`<name "Ada">`;',
   'const wrongValue: HsonDataValue<typeof S> = Hson.data`<name "Ada">`;',
@@ -347,7 +347,7 @@ with_program(mvpConfig, new Map([[mvpConsumer, [
 
 with_program(mvpConfig, new Map([[mvpConsumer, [
   'import { Hson, type JsonFromSchema } from "hson-live";',
-  'const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;',
+  'const S = Hson.schema`<hson:schema:data <root <\'name\' <string>>>>`;',
   'const projected: JsonFromSchema<typeof S> = Hson.data.parse`<name "Ada">`;',
 ].join('\n')]]), (program) => {
   const diagnostics = static_schema_candidate_diagnostics(ts, authoredPrograms.get(program)!).filter(entry => entry.file === mvpConsumer);

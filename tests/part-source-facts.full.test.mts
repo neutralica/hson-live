@@ -272,7 +272,7 @@ check("only configurations that can restore suppress initial Schema and Part pla
   const create = (name: string, configuration: string) =>
     `const ${name} = maps.locus.create({ state: { json: { count: "${name}" }, schema: S }, page: { document: Text.document\`<aside/>\` } }, ${configuration});`;
   const text = imports + [
-    "const S = Text.schema`<hson:schema:data <object <'count' <number>>>>`;",
+    "const S = Text.schema`<hson:schema:data <root <'count' <number>>>>`;",
     'const saved = maps.locus.create({}).cut();',
     '{ const options = {}; const alias = options; ' + create("aliasWithoutRestore", "alias") + '}',
     create("explicitUndefined", "{ restore: undefined }"),
@@ -557,7 +557,7 @@ check("complete member enumeration agrees with collection validation for static 
 check("receiving admission provenance rejects Pick impostors and preserves genuine aliases", () => {
   const text = imports + [
     'import { receiver as importedReceiver } from "./owners.js";',
-    "const S = Text.schema`<hson:schema:data <object <'count' <number>>>>`;",
+    "const S = Text.schema`<hson:schema:data <root <'count' <number>>>>`;",
     'const real = kit.liveMap.locus.create({}); const alias = real; const alias2 = alias;',
     'const fake: Pick<typeof real, "admit"> = { admit: (...args) => real.admit(...args) };',
     'const impostor = fake.admit({ state: { json: { count: "bad" }, schema: S }, components: { parts: {} } });',
@@ -643,7 +643,7 @@ check("nested source queries choose the innermost authored segment and exclude e
 });
 check("malformed constructor and alias dependencies withdraw admission authority locally", () => {
   const text = imports + [
-    "const S = Text.schema`<hson:schema:data <object <'count' <number>>>>`;",
+    "const S = Text.schema`<hson:schema:data <root <'count' <number>>>>`;",
     'const observed = Text.document`<aside <hson-part lib="bits" at="heading"/>/>`;',
     'const brokenOwner = kit.liveMap.locus.create({ broken: });',
     'const brokenAlias = brokenOwner; const brokenAlias2 = brokenAlias;',
@@ -689,7 +689,7 @@ check("malformed official imports retain observations but cannot authorize Part 
     'const badDocument = maps.create({ page: { document: nextAlias, schema: S }, bits: { parts: { heading: { document: observed } } } });',
     'const badContract = maps.create({ page: { document: "<aside/>", schema: RecoveredSchema } });',
     'const badAnnotation: BrokenDocument<typeof S> = Text.document`<aside/>`;',
-    "const Data = Text.schema`<hson:schema:data <object <'count' <number>>>>`;",
+    "const Data = Text.schema`<hson:schema:data <root <'count' <number>>>>`;",
     'const validSibling = maps.create({ page: { document: Text.document`<aside/>`, schema: S }, state: { json: { count: "bad" }, schema: Data }, bits: { parts: {} } });',
   ].join("\r\n");
   const badMaps = imports + [
@@ -896,7 +896,7 @@ check('C1 multiple forwarding edges accumulate paths and qualified transitions c
 });
 check('C1 shared connectors retain independent roots, argument correlations and batch Library authority', () => {
   const source = forwarding_fixture().replace('const page=',
-    'const T=Hson.schema`<hson:schema:data <object <\'title\' <boolean>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
+    'const T=Hson.schema`<hson:schema:data <root <\'title\' <boolean>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
     .replace('<hson-part at="components/A" :incoming:data="${input.toHson()}"/>',
       '<main <hson-part at="components/A" :incoming:data="${input.toHson()}"/> <hson-part at="components/A" :incoming:data="${other.toHson()}"/>/>');
   const test = evidenceProject('c1-independent', { 'index.ts': source });
@@ -913,7 +913,7 @@ check('C1 shared connectors retain independent roots, argument correlations and 
   assert.deepEqual(children.map(context => context.library.name), ['components', 'components', 'other']);
   const correlated = evidenceProject('c1-correlations', { 'index.ts': forwarding_fixture({
     intermediate: '<section hson:part data:outer="%{incoming}" data:second="%{extra}" <hson-part at="B" :payload:data=^{second}/>/>'
-  }).replace('const page=', 'const T=Hson.schema`<hson:schema:data <object <\'title\' <boolean>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
+  }).replace('const page=', 'const T=Hson.schema`<hson:schema:data <root <\'title\' <boolean>>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<title true>`;const page=')
     .replace(':incoming:data="${input.toHson()}"', ':incoming:data="${input.toHson()}" :extra:data="${other.toHson()}"') });
   const child = part_data_contexts(correlated.facts, correlated.document('B'), 'payload');
   assert.equal(child.length, 1, 'one frame per invocation, not per receiving argument');

@@ -25,8 +25,8 @@ import { capture_selected_authority_projection_snapshot } from "../src/api/locus
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../src/api/locus/locus.projection.ts";
 import { create_locus_hosted_aggregate_authority_internal } from "../src/api/locus/locus.aggregate.authority.ts";
 
-const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'theme' <string> 'count' <number int min=0>>>>`;
-const ColorsSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'theme' <string> 'accent' <string>>>>`;
+const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'theme' <string> 'count' <number int min=0>>>>`;
+const ColorsSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'theme' <string> 'accent' <string>>>>`;
 const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "item" content "empty">>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const QUID = "000008205";
 const RECOVERY_QUID = "000008207";

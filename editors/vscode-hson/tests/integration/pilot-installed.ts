@@ -84,7 +84,7 @@ export async function run() {
     await assert.rejects(fetch(url, { signal: AbortSignal.timeout(1_000) }));
 
     const source = 'import { Hson, type HsonFromSchema } from "hson-live";\n'
-      + 'const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;\n'
+      + 'const S = Hson.schema`<hson:schema:data <root <\'name\' <string>>>>`;\n'
       + 'const value: HsonFromSchema<typeof S> = Hson.data`<na`;\n';
     const accepted = source.replace("<na", "<name");
     assert.ok(await editor.edit(edit => edit.replace(new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)), source)));

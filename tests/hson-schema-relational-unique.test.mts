@@ -23,7 +23,7 @@ const check = (name: string, run: () => void): void => {
   console.log(`ok ${++checks} - ${name}`);
 };
 
-const DecksSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'cells' <array unique={<by "position" cases ««"top-left",«"TL"»»,«"top-right",«"TR"»»,«"bottom-left",«"BL"»»,«"bottom-right",«"BR"»»,«"top-half",«"TL","TR"»»,«"bottom-half",«"BL","BR"»»,«"left-half",«"TL","BL"»»,«"right-half",«"TR","BR"»»,«"full",«"TL","TR","BL","BR"»»,«"decorative",«»»»>} <object <'position' optional <any> 'body' <string>>>>>>>`;
+const DecksSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'cells' <array unique={<by "position" cases ««"top-left",«"TL"»»,«"top-right",«"TR"»»,«"bottom-left",«"BL"»»,«"bottom-right",«"BR"»»,«"top-half",«"TL","TR"»»,«"bottom-half",«"BL","BR"»»,«"left-half",«"TL","BL"»»,«"right-half",«"TR","BR"»»,«"full",«"TL","TR","BL","BR"»»,«"decorative",«»»»>} <'position' optional <any> 'body' <string>>>>>>`;
 
 function cells(positions: readonly string[]): ReturnType<typeof Hson.canonical> {
   return hsonTransform.fromJson({ cells: positions.map((position, index) => ({ position, body: `body-${index}` })) }).toHson().serialize();
@@ -89,14 +89,14 @@ check("HsonData and runtime-origin canonical ingress use the identical evaluator
 });
 
 check("selector and derived-key equality distinguish positive and negative zero", () => {
-  const selectors: HsonSchema = Hson.schema`<hson:schema:data <object <'cells' <array unique={<by "position" cases ««0,«"positive"»»,«-0,«"negative"»»»>} <object <'position' <any>>>>>>>`;
+  const selectors: HsonSchema = Hson.schema`<hson:schema:data <root <'cells' <array unique={<by "position" cases ««0,«"positive"»»,«-0,«"negative"»»»>} <'position' <any>>>>>>`;
   assert.equal(accepts(selectors, Hson.canonical`<cells [<position 0>, <position -0>]>`), true);
-  const keys: HsonSchema = Hson.schema`<hson:schema:data <object <'cells' <array unique={<by "position" cases ««"a",«0»»,«"b",«-0»»»>} <object <'position' <string>>>>>>>`;
+  const keys: HsonSchema = Hson.schema`<hson:schema:data <root <'cells' <array unique={<by "position" cases ««"a",«0»»,«"b",«-0»»»>} <'position' <string>>>>>>`;
   assert.equal(accepts(keys, Hson.canonical`<cells [<position "a">, <position "b">]>`), true);
 });
 
 check("ordinary and configured unique remain independent at different array locations", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'cells' <array unique={<by "position" cases ««"a",«"A"»»,«"b",«"B"»»»>} <object <'position' <string>>>> 'ids' <array unique <number>>>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'cells' <array unique={<by "position" cases ««"a",«"A"»»,«"b",«"B"»»»>} <'position' <string>>> 'ids' <array unique <number>>>>>`;
   const valid = Hson.canonical`<cells [<position "a">, <position "b">] ids [0, -0]>`;
   assert.equal((schema.certify(Hson.data.fromSource(valid))).toHson(), valid);
   assert.throws(() => schema.certify(Hson.data.fromSource(Hson.canonical`<cells [<position "a">, <position "b">] ids [1, 1]>`)));
@@ -104,10 +104,10 @@ check("ordinary and configured unique remain independent at different array loca
 });
 
 check("generic scheduling and hardware relations are not domain-specific", () => {
-  const scheduling: HsonSchema = Hson.schema`<hson:schema:data <object <'items' <array unique={<by "kind" cases ««"morning-hour",«"09:00","09:30"»»,«"single-0930",«"09:30"»»,«"single-1000",«"10:00"»»»>} <object <'kind' <string>>>>>>>`;
+  const scheduling: HsonSchema = Hson.schema`<hson:schema:data <root <'items' <array unique={<by "kind" cases ««"morning-hour",«"09:00","09:30"»»,«"single-0930",«"09:30"»»,«"single-1000",«"10:00"»»»>} <'kind' <string>>>>>>`;
   assert.equal(accepts(scheduling, Hson.canonical`<items [<kind "morning-hour">, <kind "single-0930">]>`), false);
   assert.equal(accepts(scheduling, Hson.canonical`<items [<kind "morning-hour">, <kind "single-1000">]>`), true);
-  const hardware: HsonSchema = Hson.schema`<hson:schema:data <object <'items' <array unique={<by "kind" cases ««"video-call",«"camera","microphone","encoder"»»,«"recording",«"camera","encoder"»»,«"speaker",«"speaker"»»»>} <object <'kind' <string>>>>>>>`;
+  const hardware: HsonSchema = Hson.schema`<hson:schema:data <root <'items' <array unique={<by "kind" cases ««"video-call",«"camera","microphone","encoder"»»,«"recording",«"camera","encoder"»»,«"speaker",«"speaker"»»»>} <'kind' <string>>>>>>`;
   assert.equal(accepts(hardware, Hson.canonical`<items [<kind "video-call">, <kind "recording">]>`), false);
   assert.equal(accepts(hardware, Hson.canonical`<items [<kind "video-call">, <kind "speaker">]>`), true);
 });
@@ -162,8 +162,8 @@ check("canonical verifier and round-trip close the rule", () => {
 });
 
 check("case-row order is canonical identity but cannot change acceptance", () => {
-  const left: HsonSchema = Hson.schema`<hson:schema:data <object <'items' <array unique={<by "kind" cases ««"a",«"A"»»,«"b",«"B"»»»>} <object <'kind' <string>>>>>>>`;
-  const right: HsonSchema = Hson.schema`<hson:schema:data <object <'items' <array unique={<by "kind" cases ««"b",«"B"»»,«"a",«"A"»»»>} <object <'kind' <string>>>>>>>`;
+  const left: HsonSchema = Hson.schema`<hson:schema:data <root <'items' <array unique={<by "kind" cases ««"a",«"A"»»,«"b",«"B"»»»>} <'kind' <string>>>>>>`;
+  const right: HsonSchema = Hson.schema`<hson:schema:data <root <'items' <array unique={<by "kind" cases ««"b",«"B"»»,«"a",«"A"»»»>} <'kind' <string>>>>>>`;
   const candidate = Hson.canonical`<items [<kind "a">, <kind "b">]>`;
   assert.equal(accepts(left, candidate), accepts(right, candidate));
   const a = compile_portable_schema_definition(left.toHson()), b = compile_portable_schema_definition(right.toHson());

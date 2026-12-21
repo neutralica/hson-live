@@ -213,7 +213,7 @@ check("LiveMap exposes only detached canonical root copies", () => {
 });
 
 check("detached public observations cannot mutate canonical ownership", () => {
-  const map = hson.liveMap.create({ state: { json: { a: { b: 1 } }, schema: Hson.schema`<hson:schema:data <object <'a' <object <'b' <number>>>>>>` } });
+  const map = hson.liveMap.create({ state: { json: { a: { b: 1 } }, schema: Hson.schema`<hson:schema:data <root <'a' <'b' <number>>>>>` } });
   const state = map.data.must("state");
   const baseline = state.snap();
   const beforeRev = map.rev;
@@ -240,7 +240,7 @@ check("document operations stay on the named library while restore stays on the 
   assert.equal(Object.isFrozen(page.document.attrs.must), true);
   assert.equal(typeof page.document.content.insert, "function");
   assert.equal(typeof page.document.content.move, "function");
-  const data = hson.liveMap.create({ state: { json: { value: 1 }, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>` } }).data.must("state");
+  const data = hson.liveMap.create({ state: { json: { value: 1 }, schema: Hson.schema`<hson:schema:data <root <'value' <number>>>>` } }).data.must("state");
   assert.equal("attrs" in data.at([]), false);
 });
 

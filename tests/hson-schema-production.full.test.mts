@@ -43,7 +43,7 @@ function assert_span(source: string, range: HsonSchemaSourceRange | undefined, s
 }
 
 test("literal heads dispatch raw source before Data, with existing Event and template admission", () => {
-  const data = '<hson:schema:data <number int min=0>>';
+  const data = '<hson:schema:data <root <number int min=0>>>';
   const document = "<hson:schema:document any>";
   for (const [body, domain] of [[data, "hson:schema:data"], [document, "hson:schema:document"]] as const) {
     const source = "// 🧭\r\n " + body;
@@ -54,13 +54,14 @@ test("literal heads dispatch raw source before Data, with existing Event and tem
     assert.throws(() => parse_canonical_hson_data(source));
     assert.ok(admitted(source).schema instanceof HsonSchema);
   }
-  const escaped = Hson.schema`<hson:schema:data <defs <'Sc\u006fre' <number>>> <ref "Score">>`;
+  const escaped = Hson.schema`<hson:schema:data <def:Score <number> root ^{Score}>>`;
   const compiled = compiled_hson_schema_of(escaped);
   assert.equal(compiled.symbols.definitions[0]?.name, "Score");
-  const spelling = String.raw`Sc\u006fre`;
-  const rawSource = `<hson:schema:data <defs <'${spelling}' <number>>> <ref "Score">>`;
+  const spelling = "Score";
+  const rawSource = `<hson:schema:data <def:${spelling} <number> root ^{Score}>>`;
   assert_span(rawSource, compiled.symbols.definitions[0]?.declarationRange, spelling);
-  assert.equal(Hson.schema`<hson:schema:data <number int min=0>>`.certify(3).scalar(), 3);
+  rejected(rawSource.replace("def:Score", String.raw`def:Sc\u006fre`));
+  assert.equal(Hson.schema`<hson:schema:data <root <number int min=0>>>`.certify(3).scalar(), 3);
   assert.throws(() => Hson.schema`<type "data" root "any">`, TypeError);
   assert.throws(() => Hson.schema`<type "document">`, TypeError);
   const event = Hson.event`<hson:event on:click {local:RUN()}>`;
@@ -119,12 +120,12 @@ test("direct Data expressions reuse the existing verified graphs and runtime adm
     ['<number int min=0>', "<number <int true min 0>>", "0", "-1"],
     ["<boolean>", '"boolean"', "false", "0"],
     ["<null>", '"null"', "null", "false"],
-    ['<exact "ready">', '<exact "ready">', '"ready"', '"later"'],
+    ['"ready"', '<exact "ready">', '"ready"', '"later"'],
     ["<array <string>>", '<array "string">', '["x"]', "[1]"],
     ["<tuple [<string>, <number>]>", '<tuple ["string", "number"]>', '["x",1]', '["x"]'],
-    ["<union [<string>, <number>]>", '<union ["string", "number"]>', "2", "false"],
+    ["<oneof [<string>, <number>]>", '<union ["string", "number"]>', "2", "false"],
   ]) {
-    const result = admitted(`<hson:schema:data ${expression}>`);
+    const result = admitted(`<hson:schema:data <root ${expression}>>`);
     const control = HsonSchema.fromHson(`<schema "hson:schema" type "data" root ${definition}>`);
     assert.deepEqual(result.value.graph, compiled_hson_schema_of(control).graph);
     assert.equal(hson_schema_digest(result.schema), hson_schema_digest(control));
@@ -135,62 +136,61 @@ test("direct Data expressions reuse the existing verified graphs and runtime adm
 });
 
 test("definitions, names, members, wildcards and repeated references carry distinct authored intervals", () => {
-  const score = `<hson:schema:data <defs <'Score' <number>>> <ref "Score">>`;
+  const score = `<hson:schema:data <def:Score <number> root ^{Score}>>`;
   const { value } = admitted(score);
   assert_span(score, value.symbols.definitions[0]?.declarationRange, "Score");
   assert_span(score, value.symbols.references[0]?.range, "Score", score.lastIndexOf("Score"));
   assert.equal(value.symbols.references[0]?.targetId, value.symbols.definitions[0]?.id);
-  assert_span(score, value.source.range(["defs", "Score"], "declaration"), "'Score' <number>");
-  assert_span(score, value.source.range(["root", "ref"], "value"), '"Score"');
+  assert_span(score, value.source.range(["defs", "Score"], "declaration"), "def:Score <number>");
+  assert_span(score, value.source.range(["root", "ref"], "value"), '^{Score}');
 
   const source = String.raw`// 🧭
-<hson:schema:data
-  <defs <'A\u002dB' <number min=-0> 'Outer' <object <
-    '10' <ref "A-B"> '2' optional <ref "A-B"> 'any' <string> any <ref "A-B">
-  >>>>
-  <ref "Outer">
->`.replaceAll("\n", "\r\n");
+<hson:schema:data <
+  def:A-B <number min=-0>
+  def:Outer <
+    '10' ^{A-B} '2' optional ^{A-B} 'any' <string> any ^{A-B}
+  >
+  root ^{Outer}
+>>`.replaceAll("\n", "\r\n");
   const nested = admitted(source).value;
-  assert_span(source, nested.symbols.definitions[0]?.declarationRange, String.raw`A\u002dB`);
-  const illegal = source.replace(String.raw`A\u002dB`, String.raw`A\u0020B`).replaceAll("A-B", "A B");
+  assert_span(source, nested.symbols.definitions[0]?.declarationRange, "A-B");
+  const illegal = source.replace("def:A-B", "def:A.B");
   const [invalidName] = rejected(illegal).issues;
-  assert.equal(invalidName?.message, 'Invalid governed Schema definition name "A B".');
-  assert.equal(invalidName?.code, "INVALID_REFERENCE");
-  assert.deepEqual(invalidName?.path, ["defs", "A B"]);
-  assert_span(illegal, invalidName?.range, "<number min=-0>");
-  const refOffsets = [...source.matchAll(/"A-B"/g)].map(match => match.index + 1);
+  assert.match(invalidName?.message ?? "", /governed name/);
+  assert_span(illegal, invalidName?.range, "A", illegal.indexOf("A.B"));
+  const refOffsets = [...source.matchAll(/\^\{A-B\}/g)].map(match => match.index + 2);
   const references = nested.symbols.references.filter(ref => ref.name === "A-B");
   assert.equal(references.length, 3);
   references.forEach((ref, i) => assert_span(source, ref.range, "A-B", refOffsets[i]));
   assert.equal(nested.symbols.definitions[0]?.referenceRanges.length, 3);
   assert_span(source, nested.source.range(["defs", "Outer", "object", "10"], "name"), "10");
-  assert_span(source, nested.source.range(["defs", "Outer", "object", "2"], "declaration"), `'2' optional <ref "A-B">`);
+  assert_span(source, nested.source.range(["defs", "Outer", "object", "2"], "declaration"), `'2' optional ^{A-B}`);
   assert_span(source, nested.source.range(["defs", "Outer", "object", "any"], "declaration"), "'any' <string>");
-  assert_span(source, nested.source.range(["defs", "Outer", "any"], "declaration"), 'any <ref "A-B">');
+  assert_span(source, nested.source.range(["defs", "Outer", "any"], "declaration"), 'any ^{A-B}');
   assert_span(source, nested.source.range(["defs", "A-B", "number", "min"], "name"), "min");
   assert_span(source, nested.source.range(["defs", "A-B", "number", "min"], "value"), "-0");
   const { semantic, definitions } = nested;
   assert.equal(semantic.kind, "ref");
   assert.ok(definitions[1]?.schema.kind === "object");
   assert.deepEqual(definitions[1].schema.members.map(member => member.name), ["10", "2", "any"]);
-  const defaultRoot = "<hson:schema:data>";
+  const defaultRoot = "<hson:schema:data <root <any>>>";
   const broad = admitted(defaultRoot).value;
-  assert.equal(broad.source.range(["root"], "coverage"), undefined);
-  assert_span(defaultRoot, broad.semanticRanges.get(broad.semantic), defaultRoot, 0, "anchor");
+  assert_span(defaultRoot, broad.source.range(["root"], "coverage"), "<any>");
+  assert_span(defaultRoot, broad.semanticRanges.get(broad.semantic), "<any>");
 });
 
 test("invalid declarations preserve original ranges and never issue a handle", () => {
   const invalid = [
     ['<hson:schema:document any="true">', "INVALID_SCHEMA_EXPRESSION", 'any="true"'],
-    ['<hson:schema:data <exact []>>', "INVALID_SCHEMA_EXPRESSION", "<exact []>"],
-    ['<hson:schema:data <array null>>', "INVALID_SCHEMA_EXPRESSION", "null"],
-    ['<hson:schema:data <string len=-1>>', "INVALID_SCHEMA_EXPRESSION", "-1"],
-    ['<hson:schema:data <object <any optional <number>>>>', "INVALID_SCHEMA_EXPRESSION", "optional"],
-    ['<hson:schema:data <defs <any <number>>> <any>>', "INVALID_ROOT", "any", "first"],
-    ['<hson:schema:data <tuple [<ref "Missing">, <number>]>>', "INVALID_REFERENCE", '"Missing"'],
-    ['<hson:schema:data <defs <\'Unused\' <ref "Unused">>> <number>>', "INVALID_SCHEMA_GRAPH", '<ref "Unused">'],
-    ['<hson:schema:data <object any <union [<number>, <number>]>>>', "INVALID_UNION", "<union [<number>, <number>]>"],
-    ['<hson:schema:data <array unique={<by "slot" cases [["x", [false, false]]]>} <any>>>', "INVALID_SCHEMA_EXPRESSION", "false"],
+    ['<hson:schema:data <root <exact []>>>', "INVALID_ROOT", "e"],
+    ['<hson:schema:data <root <array "auto" <number>>>>', "INVALID_ROOT", "<"],
+    ['<hson:schema:data <root <string len=-1>>>', "INVALID_SCHEMA_EXPRESSION", "-1"],
+    ['<hson:schema:data <root <any optional <number>>>>', "INVALID_SCHEMA_EXPRESSION", "optional"],
+    ['<hson:schema:data <defs <any <number>>> <any>>', "INVALID_ROOT", "d"],
+    ['<hson:schema:data <root <tuple [^{Missing}, <number>]>>>', "INVALID_REFERENCE", '^{Missing}'],
+    ['<hson:schema:data <def:Unused ^{Unused} root <number>>>', "INVALID_SCHEMA_GRAPH", '^{Unused}'],
+    ['<hson:schema:data <root <any <oneof [<number>, <number>]>>>>', "INVALID_UNION", "<oneof [<number>, <number>]>"],
+    ['<hson:schema:data <root <array unique={<by "slot" cases [["x", [false, false]]]>} <any>>>>', "INVALID_SCHEMA_EXPRESSION", "false"],
   ] as const;
   for (const [body, code, spelling, occurrence] of invalid) {
     const source = "// 🧭\r\n  " + body;
@@ -200,17 +200,20 @@ test("invalid declarations preserve original ranges and never issue a handle", (
   }
   const missingMarker = "<hson:schema:document>";
   assert_span(missingMarker, rejected(missingMarker).issues[0]?.range, missingMarker, 0, "anchor");
-  for (const expression of ["<ref>", "<exact>", "<array>", "<tuple>", "<union>", "<defs>", "<object <'name'>>"]) {
-    const source = `<hson:schema:data ${expression}>`;
-    const owner = expression.startsWith("<object") ? "'name'" : expression;
-    assert_span(source, rejected(source).issues[0]?.range, owner, undefined, "anchor");
+  for (const retired of ["ref", "exact", "union", "defs", "object"]) {
+    const source = `<hson:schema:data <root <${retired}>>>`;
+    assert.match(rejected(source).issues[0]!.message, /Retired authored Schema operation/);
   }
-  const source = "// 🧭\r\n<hson:schema:data <array unique={<by false>} <any>>>";
+  for (const expression of ["<array>", "<tuple>", "<oneof>", "<'name'>"]) {
+    const source = `<hson:schema:data <root ${expression}>>`;
+    assert_span(source, rejected(source).issues[0]?.range, expression === "<'name'>" ? "'name'" : expression, undefined, "anchor");
+  }
+  const source = "// 🧭\r\n<hson:schema:data <root <array unique={<by false>} <any>>>>";
   const [wrongBy, missingCases] = rejected(source).issues;
   assert_span(source, wrongBy?.range, "false");
   assert_span(source, missingCases?.range, "unique={<by false>}", undefined, "anchor");
   const missingClose = "// 🧭\r\n<hson:schema:data";
-  assert_span(missingClose, rejected(missingClose).issues[0]?.range, "<", undefined, "anchor");
+  assert_span(missingClose, rejected(missingClose).issues[0]?.range, "", missingClose.length, "anchor");
 });
 
 test("permissive Document uses the existing detached and governed qualification contexts", () => {
@@ -220,7 +223,7 @@ test("permissive Document uses the existing detached and governed qualification 
   assert.deepEqual(value.graph, compiled_hson_schema_of(ANY_DOCUMENT).graph);
   const detached = Hson.document`<main <p "hello"/>/>`;
   assert.equal(schema.certify(detached), detached);
-  const data = admitted("<hson:schema:data>").schema;
+  const data = admitted("<hson:schema:data <root <any>>>").schema;
   const interpretedAsData = data.certify(detached);
   assert.ok(interpretedAsData instanceof HsonDataValue);
   assert.equal(interpretedAsData.scalar(), detached);
@@ -248,7 +251,7 @@ test("permissive Document uses the existing detached and governed qualification 
 });
 
 test("named any shadows typed wildcards and productive recursive wildcards retain canonical execution", () => {
-  const mixed = Hson.schema`<hson:schema:data <object <'any' <string> 'id' optional <boolean> any <number>>>>`;
+  const mixed = Hson.schema`<hson:schema:data <root <'any' <string> 'id' optional <boolean> any <number>>>>`;
   assert.doesNotThrow(() => mixed.certify({ any: "x", rest: 2 }));
   for (const input of [{ any: 2, rest: 2 }, { any: "x", rest: false }, { any: "x", id: 2 }]) {
     assert.throws(() => mixed.certify(input), HsonSchemaError);
@@ -260,11 +263,11 @@ test("named any shadows typed wildcards and productive recursive wildcards retai
   assert.throws(() => state.at(["rest"]).set(false), HsonSchemaError);
   assert.equal(state.snap(["rest"]), 3);
   assert.equal(map.rev, revision);
-  const closed = admitted("<hson:schema:data <object <'any' <string>>>>");
+  const closed = admitted("<hson:schema:data <root <'any' <string>>>>");
   assert.throws(() => closed.schema.certify({ any: "x", rest: 2 }), HsonSchemaError);
-  const open = admitted("<hson:schema:data <object <'any' <string> any>>>");
+  const open = admitted("<hson:schema:data <root <'any' <string> any <any>>>>");
   assert.doesNotThrow(() => open.schema.certify({ any: "x", rest: [false] }));
-  const record = admitted('<hson:schema:data <defs <\'Tree\' <object any <ref "Tree">>>> <ref "Tree">>');
+  const record = admitted('<hson:schema:data <def:Tree <any ^{Tree}> root ^{Tree}>>');
   assert.equal(record.value.recursiveSccCount, 1);
   record.schema.certify({ a: { b: {} } });
   assert.throws(() => record.schema.certify({ a: { b: 1 } }), (error: unknown) =>
@@ -272,7 +275,7 @@ test("named any shadows typed wildcards and productive recursive wildcards retai
 });
 
 test("portable Data round-trips signed zero, ordered and unused definitions in a fresh process", () => {
-  const input = `<hson:schema:data <defs <'Unused' <string> 'Score' <exact -0>>> <ref "Score">>`;
+  const input = `<hson:schema:data <def:Unused <string> def:Score -0 root ^{Score}>>`;
   const score = admitted(input);
   const wire = score.schema.toHson();
   const ordinary: HsonData = wire;
@@ -306,23 +309,23 @@ test("portable Data round-trips signed zero, ordered and unused definitions in a
   assert.equal(processResult.status, 0, processResult.stderr || processResult.error?.message);
   for (const other of [
     input.replace("-0", "0"),
-    input.replace(`'Unused' <string> 'Score' <exact -0>`, `'Score' <exact -0> 'Unused' <string>`),
-    input.replace(`'Unused' <string> `, ""),
+    input.replace('def:Unused <string> def:Score -0', 'def:Score -0 def:Unused <string>'),
+    input.replace('def:Unused <string> ', ''),
     input.replace("<string>", "<boolean>"),
   ]) assert.notEqual(hson_schema_digest(admitted(other).schema), digest);
-  assert.equal(hson_schema_digest(admitted("// trivia\n" + input.replace("<ref", "\n<ref")).schema), digest);
+  assert.equal(hson_schema_digest(admitted("// trivia\n" + input.replace("root ^{", "\nroot ^{")).schema), digest);
   assert.deepEqual(admitted(input.replace("<string>", "<boolean>")).value.graph, score.value.graph);
   for (const [left, right] of [
     ["<number min=-0 int>", "<number int min=-0>"],
-    ["<object <'10' <string> '2' <number>>>", "<object <'2' <number> '10' <string>>>"],
-  ]) assert.notEqual(hson_schema_digest(admitted(`<hson:schema:data ${left}>`).schema),
-    hson_schema_digest(admitted(`<hson:schema:data ${right}>`).schema));
+    ["<'10' <string> '2' <number>>", "<'2' <number> '10' <string>>"],
+  ]) assert.notEqual(hson_schema_digest(admitted(`<hson:schema:data <root ${left}>>`).schema),
+    hson_schema_digest(admitted(`<hson:schema:data <root ${right}>>`).schema));
   for (const wrong of [input, '<type "data" root "any">', '<type "data" schema "hson:schema" root "any">',
     '<schema "other" type "data" root "any">',
     '<schema "hson:schema" type "data" defs <Unused <ref "Unused">> root "any">']) {
     assert.throws(() => Hson.schema.fromHson(wrong as HsonSchemaData));
   }
-  const refined = Hson.schema`<hson:schema:data <object <'10' <number min=-0 int> '2' <string prefix="a">>>>`;
+  const refined = Hson.schema`<hson:schema:data <root <'10' <number min=-0 int> '2' <string prefix="a">>>>`;
   const reconstructed = Hson.schema.fromHson(refined.toHson());
   assert.equal(reconstructed.toHson(), refined.toHson());
   assert.equal(hson_schema_digest(reconstructed), hson_schema_digest(refined));
@@ -340,7 +343,7 @@ test("structured portable definitions retain existing rich internal Document con
 
 test("built-in Schema definitions retain canonical text, digests and authentic handle semantics", () => {
   for (const [fixed, authored, digest] of [
-    [ANY_DATA, Hson.schema`<hson:schema:data>`, "062837ac47e3a04f70c34b46f21f062498fc819f0f307165bf2ba557a8480950"],
+    [ANY_DATA, Hson.schema`<hson:schema:data <root <any>>>`, "062837ac47e3a04f70c34b46f21f062498fc819f0f307165bf2ba557a8480950"],
     [ANY_DOCUMENT, Hson.schema`<hson:schema:document any>`, "34bca931cddaad9f438444e4589345295ca52ce3a34d5a17adcdf4399cc7e6b0"],
   ] as const) {
     assert.ok(fixed instanceof HsonSchema);

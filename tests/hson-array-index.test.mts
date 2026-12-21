@@ -242,7 +242,7 @@ check("canonical equality and exact array admission both retain physical index o
 });
 
 check("LiveMap projection and every numeric path follow canonical physical order", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <defs <'Root' <array <string>>>> <ref "Root">>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <def:Root <array <string>> root ^{Root}>>`;
   const source = array_root([
     scalar_item("0", "a"),
     scalar_item("1", "b"),
@@ -261,7 +261,7 @@ check("LiveMap projection and every numeric path follow canonical physical order
 });
 
 check("LiveMap splice and move regenerate dense indexes and preserve addressability", () => {
-  const schema: HsonSchema = Hson.schema`<hson:schema:data <object <'items' <array <string>>>>>`;
+  const schema: HsonSchema = Hson.schema`<hson:schema:data <root <'items' <array <string>>>>>`;
   const map = hson.liveMap.create({ data: {
     json: { items: ["a", "b", "c"] },
     schema,

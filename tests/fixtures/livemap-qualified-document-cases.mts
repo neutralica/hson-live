@@ -24,7 +24,7 @@ function fixture() {
       events: { open: "<hson:event on:click {local:OPEN()}>" },
     } } },
     page: { document: '<main @:row <hson-part @:left lib="parts" at="item"/> <hson-part @:right lib="parts" at="item"/>/>' },
-    state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <object <'count' <number>>>>` },
+    state: { json: { count: 0 }, schema: Hson.schema`<hson:schema:data <root <'count' <number>>>>` },
   });
   const page = map.doc.must("page");
   const aggregate = internal_livemap_aggregate_authority(map);

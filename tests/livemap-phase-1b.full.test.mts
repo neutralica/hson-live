@@ -104,7 +104,7 @@ check("empty map admits a document and data atomically with top Schemas", () => 
 });
 
 check("existing handles survive unrelated admission and explicit Schema governs", () => {
-  const schema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+  const schema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
   const map = hsonLiveMap.create({ state: { json: { count: 2 } } });
   const state = map.data.must("state");
   const root = state.at([]);

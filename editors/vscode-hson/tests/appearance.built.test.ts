@@ -28,12 +28,12 @@ async function run() {
     .some(span => bare.slice(span.range.start, span.range.end) === "div"));
   console.log("ok - Event Appearance survives moving the literal and removing the direct import");
 
-  const schemaText = 'import { Hson } from "hson-live"; Hson.schema`<hson:schema:data <exact "schema operand">>`;';
+  const schemaText = 'import { Hson } from "hson-live"; Hson.schema`<hson:schema:data <root "schema operand">>`;';
   const operand = schemaText.indexOf('schema operand');
   const schemaSpans = appearance.get(grammar, { ...eventDocument, text: schemaText, version: 4 });
   assert.ok(schemaSpans.some(span => span.role === 'value.string' && span.family === 'data'
     && span.range.start === operand && span.range.end === operand + 'schema operand'.length));
-  const headerText = 'import { Hson } from "hson-live"; Hson.schema`<hson:schema:data <string prefix="schema operand">>`;';
+  const headerText = 'import { Hson } from "hson-live"; Hson.schema`<hson:schema:data <root <string prefix="schema operand">>>`;';
   const headerValue = '"schema operand"';
   const headerStart = headerText.indexOf(headerValue);
   const operandToken = hson_highlights(grammar, eventDocument.fileName, headerText)
@@ -41,7 +41,7 @@ async function run() {
   assert.equal(operandToken?.type, 'hsonString');
   assert.deepEqual(operandToken.modifiers, [], 'semantic highlighting uses the same shared string role');
   console.log('ok - Schema operand uses the shared value.string control');
-  const declarationText = "import { Hson } from \"hson-live\"; Hson.schema`<hson:schema:data <string>>`; Hson.schema`<hson:schema:document any>`; Hson.event`<hson:event on:click {local:go()}>`; Hson.document`<button hson:part/>`;";
+  const declarationText = "import { Hson } from \"hson-live\"; Hson.schema`<hson:schema:data <root <string>>>`; Hson.schema`<hson:schema:document any>`; Hson.event`<hson:event on:click {local:go()}>`; Hson.document`<button hson:part/>`;";
   const declarationSpans = appearance.get(grammar, { ...eventDocument, text: declarationText, version: 40 });
   for (const [head, marker, colon] of [
     ['hson:schema:data', 'schema.declaration', 'schema.declarationColon'],

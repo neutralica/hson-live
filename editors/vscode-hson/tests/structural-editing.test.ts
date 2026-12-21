@@ -565,7 +565,7 @@ check("all four semantic member tags share structural regions and formatting", (
     + 'const a=Hson.canonical`<a  1>`;\n'
     + 'const b=Hson.data`<b  2>`;\n'
     + 'const c=Hson.document`<main/>`;\n'
-    + 'const d=Hson.schema`<hson:schema:data <object <\'count\' <number>>>>`;\n';
+    + 'const d=Hson.schema`<hson:schema:data <root <\'count\' <number>>>>`;\n';
   assert.equal(structural_regions("/workspace/source.ts", "typescript", text).length, 4);
   const formatted = format(text);
   assert.ok(formatted.includes('Hson.canonical`<a 1>`'));
@@ -577,41 +577,37 @@ check("all four semantic member tags share structural regions and formatting", (
 });
 check("Schema formatting preserves its compiled definition and structural literals", () => {
   const body = [
-    '<hson:schema:data',
-    '<defs <',
-    "'Label' <string>",
-    '>>',
-    '<object <',
-    "'profile' <object <",
-    "'name' <ref \"Label\">",
+    '<hson:schema:data <',
+    "def:Label <string>",
+    'root <',
+    "'profile' <",
+    "'name' ^{Label}",
     "'tags' optional <array <string>>",
-    "'choice' <union [",
-    '<exact "[literal]">, // [comment]',
+    "'choice' <oneof [",
+    '"[literal]", // [comment]',
     '<number>',
     ']>',
-    '>>',
-    '>>',
     '>',
+    '>',
+    '>>',
   ].join('\n');
   const before = compile_hson_schema_declaration(body);
   assert.ok(before.ok, JSON.stringify(before));
   const input = authored('\n' + body + '\n', 'schema') + '\nconst outside = [1, 2];';
   const expectedBody = [
-    '<hson:schema:data',
-    '  <defs <',
-    "      'Label' <string>",
-    '  >>',
-    '  <object <',
-    "      'profile' <object <",
-    "          'name' <ref \"Label\">",
-    "          'tags' optional <array <string>>",
-    "          'choice' <union «",
-    '              <exact "[literal]">, // [comment]',
-    '              <number>',
-    '          »>',
-    '      >>',
-    '  >>',
-    '>',
+    '<hson:schema:data <',
+    "    def:Label <string>",
+    '    root <',
+    "      'profile' <",
+    "        'name' ^{Label}",
+    "        'tags' optional <array <string>>",
+    "        'choice' <oneof «",
+    '            "[literal]", // [comment]',
+    '            <number>',
+    '        »>',
+    '      >',
+    '    >',
+    '>>',
   ].join('\n');
   const output = format(input);
   assert.equal(output, authored('\n' + expectedBody + '\n', 'schema') + '\nconst outside = [1, 2];');
@@ -620,7 +616,7 @@ check("Schema formatting preserves its compiled definition and structural litera
   assert.deepEqual(after.value.orderedDefinition, before.value.orderedDefinition);
   assert.equal(format(output), output);
   for (const [source, expected] of [
-    ['<hson:schema:data <tuple [<string>, <number>]>>', '<hson:schema:data <tuple «<string>, <number>»>>'],
+    ['<hson:schema:data <root <tuple [<string>, <number>]>>>', '<hson:schema:data <root <tuple «<string>, <number>»>>>'],
   ]) {
     const original = compile_hson_schema_declaration(source), converted = compile_hson_schema_declaration(expected);
     assert.ok(original.ok && converted.ok);
@@ -630,8 +626,8 @@ check("Schema formatting preserves its compiled definition and structural litera
   const open = input.indexOf('[\n');
   assert.equal(applyEdits(input, structural_formatting_edits('/workspace/source.ts', 'typescript', input,
     { insertSpaces: true, tabSize: 2 }, { start: open, end: open + 1 })), input);
-  assert.equal(format(authored('\n<hson:schema:data <union [<number>,\n', 'schema')), authored('\n<hson:schema:data <union [<number>,\n', 'schema'));
-  const marked = authored('<hson:schema:data <union |>>', 'schema');
+  assert.equal(format(authored('\n<hson:schema:data <root <oneof [<number>,\n', 'schema')), authored('\n<hson:schema:data <root <oneof [<number>,\n', 'schema'));
+  const marked = authored('<hson:schema:data <root <oneof |>>>', 'schema');
   assert.equal(arrayPair(marked), true);
   const offset = marked.indexOf('|');
   const unmarked = marked.replace('|', '');
@@ -1185,7 +1181,7 @@ check("bare member/value opener adjacency normalizes to one space through all fo
   for (const [body, expected] of [
     ['<content<id "intro"> blocks«1, 2»>', '<content <id "intro"> blocks «1,2»>'],
     ['<content<> blocks[1, 2]>', '<content <> blocks «1,2»>'],
-    ['<hson:schema:data <object <\'array\' <ref "Item">>>>', '<hson:schema:data <object <\'array\' <ref "Item">>>>'],
+    ['<types<root <array <ref "Item">>>>', '<types <root <array <ref "Item">>>>'],
   ]) {
     assert.equal(format(template(body)), template(expected));
     const standalone = applyEdits(body, structural_formatting_edits('/workspace/a.hson', 'hson', body, { tabSize: 8, insertSpaces: false }));
@@ -1321,9 +1317,9 @@ check("template scaffolding uses official bindings, including aliases and JavaSc
 });
 
 check("Schema closer groups and complete Query indentation preserve structure", () => {
-  const schema = authored("<hson:schema:data <defs <\n'User' <object <\n'name' <string>\n'age' <number>\n     >>\n >>>", "schema");
+  const schema = authored("<hson:schema:data <\ndef:User <\n'name' <string>\n'age' <number>\n     >\n root ^{User} >>", "schema");
   const aligned = format(schema);
-  assert.ok(aligned.includes("\n      >>\n>>>"), aligned);
+  assert.ok(aligned.includes("\n    >\n    root ^{User} >>"), aligned);
   assert.equal(format(aligned), aligned);
   const raw = '<hson:query\ndata:rows=?{store «rows»}\nnum:current=?{state «index»}\n<pick for::ix=^{rows}\nwhere={^{ix} IS ^{current}}\n   >>';
   const expected = '<hson:query\n  data:rows=?{store «rows»}\n  num:current=?{state «index»}\n  <pick for::ix=^{rows}\n    where={^{ix} IS ^{current}}\n>>';

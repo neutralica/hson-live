@@ -21,7 +21,7 @@ function check(name: string, run: () => void): void {
 }
 const Empty = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const Paragraph = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "p" content "string">]>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-const Data = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+const Data = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
 const ordinary = (source = "<main/>") => hsonLiveMap.create({ page: { document: source, schema: Empty } });
 const exact = (source: string, schema = Empty) => admit_exact_runtime_livemap_libraries({
   page: { document: parse_hson_exact_runtime(`<html <head/> <body ${source}/>/>`, { allowTopLevelDocumentText: true }), schema },

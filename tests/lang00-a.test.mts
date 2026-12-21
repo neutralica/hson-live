@@ -18,7 +18,7 @@ function literal<T>(tag: (source: TemplateStringsArray) => T, source: string): T
 }
 
 const part = (source: string) => literal(Hson.part, source);
-const schema = (members: string) => literal(Hson.schema, "<hson:schema:data <object <" + members + ">>>");
+const schema = (members: string) => literal(Hson.schema, "<hson:schema:data <root <" + members + ">>>");
 const eventSource = (body: string) => "<hson:event on:click " + body + ">";
 const event = (body: string) => literal(Hson.event, eventSource(body));
 const page = (p: ReturnType<typeof Hson.part>, json: Record<string, string | number> = {}) => hsonLiveMap.create({
@@ -33,29 +33,31 @@ const encoded = (value: string) => JSON.stringify(value).slice(1, -1);
 
 test("contentless Schema clauses keep ordered names, header associations and portable identity", () => {
   const gaps = [" ", "\t", "\n", "\r", "\r\n", "//x\n", "//x\r", "//x\r\n"];
-  const implicit = schema("any 'x' <number int min=0>");
+  const implicit = schema("any <any> 'x' <number int min=0>");
   const digest = hson_schema_digest(implicit);
   for (const left of gaps) for (const right of gaps) {
-    const marked = schema("any" + left + ".." + right + "'x' <number int min=0 ..>");
+    const marked = schema("any" + left + "<any ..>" + right + "'x' <number int min=0 ..>");
     assert.equal(marked.toHson(), implicit.toHson());
     assert.equal(hson_schema_digest(marked), digest);
     assert.ok(event("{host:GO()}" + left + ".." + right + "fail {local:SHOW()}"));
   }
   assert.equal(hson_schema_digest(Hson.schema.fromHson(implicit.toHson())), digest);
   assert.notEqual(hson_schema_digest(schema("'a' <number> 'b' <string>")), hson_schema_digest(schema("'b' <string> 'a' <number>")));
-  const source = "<hson:schema:data <object <any .. 'any' <string ..>>>>";
+  const source = "<hson:schema:data <root <any <any ..> 'any' <string ..>>>>";
   const terminators: string[] = [];
   const read = read_schema_source(source, "data", { span(role, range) {
     if (role === "terminator") terminators.push(source.slice(range.start, range.end));
   } });
   assert.deepEqual(terminators, ["..", ".."]);
-  const members = read.root.body;
+  const group = read.root.body;
+  assert.equal(group?.kind, "members");
+  const members = group?.kind === "members" ? group.entries[0]?.body : undefined;
   assert.equal(members?.kind, "operation");
   if (members?.kind !== "operation" || members.body?.kind !== "members") assert.fail("Missing Schema object clauses.");
   const [wildcard, member] = members.body.entries;
   assert.ok(wildcard && member);
-  assert.equal(Object.hasOwn(wildcard, "body"), false);
-  assert.equal(source.slice(read.rangeOf(wildcard)!.start, read.rangeOf(wildcard)!.end), "any ..");
+  assert.equal(Object.hasOwn(wildcard, "body"), true);
+  assert.equal(source.slice(read.rangeOf(wildcard)!.start, read.rangeOf(wildcard)!.end), "any <any ..>");
   assert.equal(member.kind, "name");
   assert.equal(source.slice(read.nameRangeOf(member)!.start, read.nameRangeOf(member)!.end), "'any'");
   assert.equal(member.body?.kind, "operation");
@@ -64,13 +66,13 @@ test("contentless Schema clauses keep ordered names, header associations and por
 
 test("contentless framing does not supply required operands or alter ordinary syntax", () => {
   for (const bad of ["..>", " ...>", " ..x>", " ..'x'>", " . .>", " .. ..>", " ../>", " ..0>", " .5>", " …>", ' min= ..>']) {
-    assert.throws(() => literal(Hson.schema, "<hson:schema:data <number" + bad + ">"), bad);
+    assert.throws(() => literal(Hson.schema, "<hson:schema:data <root <number" + bad + ">>"), bad);
   }
   for (const bad of ["..", "any .. x <string>", "'x' optional ..", "any <number> ..", "'x' <exact ..>"]) {
     assert.throws(() => schema(bad), bad);
   }
-  assert.throws(() => Hson.schema`<hson:schema:data <defs <'A' ..>> <ref "A">>`);
-  assert.throws(() => Hson.schema`<hson:schema:data <string ..`, /Missing >/);
+  assert.throws(() => Hson.schema`<hson:schema:data <def:A  root ^{A}>>`);
+  assert.throws(() => Hson.schema`<hson:schema:data <root <string ..`, /Missing >/);
   for (const [source, message] of [
     ["<hson:query ..>", /requires a result/],
     ["<hson:query num:n=?{red} ..>", /requires a result/],
@@ -94,9 +96,9 @@ test("contentless framing does not supply required operands or alter ordinary sy
   assert.deepEqual(Hson.data.parse("<'first name' \"Bob\">").materialize(), { "first name": "Bob" });
   assert.equal(recognize_hson_declaration("<'hson:event' 1>").kind, "ordinary");
   assert.throws(() => literal(Hson.event, "<'hson:event' on:click preventDefault>"));
-  assert.throws(() => schema("name <string>"), /single-quoted/);
+  assert.throws(() => schema("name <string>"), /Unsupported Data Schema operation/);
   assert.throws(() => schema("'x' <string> 'x\\u002e' <string> 'x.' <string>"), /duplicat/i);
-  assert.throws(() => Hson.schema`<hson:schema:data <defs <'x.y' <string>>> <ref "x.y">>`, /governed/);
+  assert.throws(() => Hson.schema`<hson:schema:data <def:x.y <string> root ^{x.y}>>`, /governed/);
   assert.equal(part("<'div' hson:part/>").document, "<div hson:part/>");
   assert.equal(Hson.document`<'hson-part' at=ui/p/>`, '<hson-part at="ui/p"/>');
   const authored = Hson.document`<'first name'/>`;
@@ -255,7 +257,7 @@ test("multiline attributes preserve value whitespace and physical Event position
   assert.throws(() => document("<'bad\nname'/>"), /control/);
   assert.throws(() => event(':v:num="1\n" {local:F()}'), /literals and typed references bare/);
   assert.throws(() => event('throttle="10\n" {local:F()}'), /milliseconds/);
-  assert.throws(() => literal(Hson.schema, '<hson:schema:data <number min="0\n">>'), /numeric|number|finite/);
+  assert.throws(() => literal(Hson.schema, '<hson:schema:data <root <number min="0\n">>>'), /numeric|number|finite/);
   const quotedForm = '<hson:event on:formdata :v:str="^{formdata:get("x>y")}" ..>';
   const observedForm = observe_authored_event(quotedForm);
   assert.equal(quotedForm.slice(observedForm.quotedOperands[0]!.embedded[0]!.start,

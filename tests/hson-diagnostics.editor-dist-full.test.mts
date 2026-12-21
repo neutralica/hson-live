@@ -72,9 +72,9 @@ await test("Repository Hson checker reports maintained diagnostics and intention
     check("non-leading standalone directive does not suppress", 1,
       [/^future\.hson:.*HSON_NUMBER_LEADING_PLUS/], [entry, future, ordinary]);
 
-    writeFileSync(entry, prefix + 'export const Schema = Hson.schema`<hson:schema:data <unknown>>`;\n');
+    writeFileSync(entry, prefix + 'export const Schema = Hson.schema`<hson:schema:data <root <unknown>>>`;\n');
     check("local Schema authoring producer", 1, [/entry\.ts:2:\d+-2:\d+ \[SCHEMA_LOWERING\].*Unsupported Data Schema operation "unknown"/]);
-    writeFileSync(entry, prefix + 'export const Schema = Hson.sche\\u006da`<hson:schema:data <unknown>>`;\n');
+    writeFileSync(entry, prefix + 'export const Schema = Hson.sche\\u006da`<hson:schema:data <root <unknown>>>`;\n');
     check("Schema discovery uses the TypeScript binding for escaped spelling", 1, [/entry\.ts:2:\d+-2:\d+ \[SCHEMA_LOWERING\].*Unsupported Data Schema operation "unknown"/]);
 
     writeFileSync(entry, 'export { value } from "./dependency.mjs";\n');
@@ -84,7 +84,7 @@ await test("Repository Hson checker reports maintained diagnostics and intention
     check("source correction clears the dependency diagnostic", 0, [], [entry, dependency]);
 
     writeFileSync(entry, prefix + 'import { Profile } from "./dependency.mjs";\nProfile.certify(Hson.data`<name 42>`);\n');
-    writeFileSync(dependency, prefix + 'export const Profile = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;\n');
+    writeFileSync(dependency, prefix + 'export const Profile = Hson.schema`<hson:schema:data <root <\'name\' <string>>>>`;\n');
     check("project Schema diagnostics use a declaration from a source dependency", 1, [/Static Hson does not satisfy Profile/], [entry, dependency]);
     writeFileSync(entry, prefix + 'import { Missing } from "./dependency.mjs";\nMissing.certify(Hson.data`<name 42>`);\n');
     check("missing export evidence cannot hide a project diagnostic", 1, [/HSON_ANALYSIS_IMPORT.*Missing/], [entry, dependency]);

@@ -59,7 +59,7 @@ const invocation = map.parts.components.submit.write();
 assert.equal(invocation, map.parts.components.at(['submit']).write());
 map.admit({page: {document: invocation}});
 assert.match(JSON.stringify(map.doc.must('page').root()), /button/);
-const RecordSchema = Hson.schema\`<hson:schema:data <object <'count' <number> 'label' <string>>>>\`;
+const RecordSchema = Hson.schema\`<hson:schema:data <root <'count' <number> 'label' <string>>>>\`;
 const direct = hsonLiveMap.create({components: {parts: {
   record: {document: '<p hson:part data:d="%{incoming}" "^{d.label}:^{d.count}"/>'}
 }}});

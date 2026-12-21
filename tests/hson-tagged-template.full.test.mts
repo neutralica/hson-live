@@ -263,7 +263,7 @@ check("Hson.event admits native lookups, FormData operations and unresolved Part
 
 check("Hson.event rejects incorrect roots and preserves the Event parser's body diagnostics", () => {
   assert.throws(() => Hson.event`<person/>`, { operation: "HsonDeclarative", code: "HSON_DECLARATIVE_ROOT_REQUIRED" });
-  assert.throws(() => Hson.event`<hson:schema:data>`, { operation: "HsonDeclarative", code: "HSON_DECLARATIVE_DOMAIN_MISMATCH" });
+  assert.throws(() => Hson.event`<hson:schema:data <root <any>>>`, { operation: "HsonDeclarative", code: "HSON_DECLARATIVE_DOMAIN_MISMATCH" });
   assert.throws(() => Hson.event`<hson:query>`, { operation: "HsonDeclarative", code: "HSON_DECLARATIVE_DOMAIN_MISMATCH" });
   for (const [run, message] of [
     [() => Hson.event`<hson:event on:click>`, /requires outgoing information/],

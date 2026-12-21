@@ -5,7 +5,7 @@ import type { Locus, LocusClientActionMessage, LocusConnectionContext } from "..
 import { attach_locus_semantic_transport_internal } from "../src/api/locus/locus.transport.internal.ts";
 import { create_test_event_emitter } from "./test-events.mjs";
 
-const ValueSchema = Hson.schema`<hson:schema:data <object <'value' <number int min=0>>>>`;
+const ValueSchema = Hson.schema`<hson:schema:data <root <'value' <number int min=0>>>>`;
 const events = create_test_event_emitter("locus.aggregate-admission", undefined, import.meta.url);
 let checks = 0;
 

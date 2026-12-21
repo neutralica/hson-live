@@ -10,8 +10,12 @@ type Completion = Readonly<{ range: HsonSourceRange } & ({ kind: "syntax"; names
 /** Observe the same reader used for admission without repairing or replacing authored source. */
 export function observe_hson_schema_source(source: string, cursor?: number): Readonly<{
   spans: readonly SchemaSpan[];
+  definitions?: readonly Readonly<{ name: string; range: HsonSourceRange }>[];
+  frames?: readonly { role: string; open: number; close?: number }[];
   completion?: Completion;
 }> {
+  const frames = new Map<number, { role: string; open: number; close?: number }>();
+  const definitions = new Map<string, HsonSourceRange | undefined>();
   const spans: SchemaSpan[] = [];
   if (source.length > 128_000) return { spans };
   let completion: Completion | undefined;
@@ -39,6 +43,8 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
       const mode = head.domain === DATA_SCHEMA_DECLARATION ? "data" : "document";
       try {
         read_schema_source(source, mode, {
+          definition(name, range) { definitions.set(name, definitions.has(name) ? undefined : range); },
+          frame(role, open, close) { frames.set(open, { role, open, close }); },
           span(role, range) { if (role !== "head") spans.push({ role, ...range }); },
           complete(site, range, owner, used = []) {
             if (site === "terminator") {
@@ -46,9 +52,10 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
               return;
             }
             if (mode === "document" && (site !== "header" || owner !== "document")) return;
+            if (site === "clause") { offer(range, ["def:", "root"]); return; }
             if (site === "reference") { offer(range); return; }
             if (site === "operation") {
-              offer(range, owner === "data" ? ["defs", ...schema_expression_names] : schema_expression_names);
+              offer(range, schema_expression_names);
               return;
             }
             const names = owner === "number" || owner === "string" || owner === "array" || owner === "tuple"
@@ -61,5 +68,5 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
       }
     }
   }
-  return { spans, completion };
+  return { spans, completion, frames: [...frames.values()], definitions: [...definitions].flatMap(([name, range]) => range === undefined ? [] : [{ name, range }]) };
 }

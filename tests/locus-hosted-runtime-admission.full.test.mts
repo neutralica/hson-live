@@ -128,7 +128,7 @@ await test("Hosted runtime admission captures immutable inputs before queueing",
   await assert.rejects(locus.admit(new Proxy({ invalid: { json: 1 } }, { ownKeys: () => ["invalid", "invalid"] })), /duplicat/i);
   assert.equal(locus.rev, beforeInvalid);
   assert.throws(() => locus.data.must("invalid"), /Unknown/);
-  const NumberSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+  const NumberSchema = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
   await assert.rejects(locus.admit({ "valid": { json: { value: 1 }, access: "private" }, "invalidSchema": { json: { value: "wrong" }, schema: NumberSchema, access: "private" } }), /Schema|schema|number/i);
   assert.equal(locus.rev, beforeInvalid);
   assert.throws(() => locus.data.must("valid"), /Unknown/);

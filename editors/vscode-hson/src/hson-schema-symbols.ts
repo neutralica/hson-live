@@ -38,7 +38,7 @@ export function local_hson_schema_symbols(fileName: string, text: string): Local
   for (const declaration of declarations) {
     const schemaId = `${fileName}:${declaration.start}:${declaration.end}`;
     const result = compile_hson_schema_declaration(declaration.template);
-    const facts = result.ok ? result.value.symbols : result.symbols;
+    const facts = result.ok ? result.value.symbols : undefined;
     if (facts === undefined) continue;
     append_symbols(facts, declaration, schemaId, definitions, references);
   }
@@ -50,12 +50,17 @@ export function schema_reference_completion(source: string, cursor: number): Rea
   range: Readonly<{ start: number; end: number }>;
   definitions: readonly HsonSchemaDefinitionSymbol[];
 }> | undefined {
-  const checkpoint = observe_hson_schema_source(source, cursor).completion;
+  const observed = observe_hson_schema_source(source, cursor);
+  const checkpoint = observed.completion;
   if (checkpoint?.kind !== "reference") return undefined;
   const compiled = compile_hson_schema_declaration(source);
   const symbols = compiled.ok ? compiled.value.symbols : compiled.symbols;
-  if (symbols === undefined) return undefined;
-  return { range: checkpoint.range, definitions: symbols.definitions.filter(definition => definition.capability === "data") };
+  const definitions = symbols?.definitions.filter(definition => definition.capability === "data") ??
+    observed.definitions?.map(({ name, range }) => ({
+      id: `prefix:${range.start}:${range.end}`, name, declarationRange: range,
+      capability: "data" as const, referenceRanges: [],
+    })) ?? [];
+  return { range: checkpoint.range, definitions };
 }
 
 export function local_hson_schema_reference_completion(fileName: string, text: string, offset: number): Readonly<{

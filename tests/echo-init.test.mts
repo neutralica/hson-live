@@ -186,7 +186,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
 
   // Content equality does not establish the retained session that produced now().
   {
-    const LocalSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+    const LocalSchema = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
     const map = hsonLiveMap.create({ state: { json: { value: 0 } } });
     const locus = create_registry_locus_internal({ map, libraries: [
       { name: "state", ownership: "shared" },
@@ -250,7 +250,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
 
   // Ordinary hosted startup and later authorized cuts accept only local Data seeds.
   {
-    const Draft = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+    const Draft = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
     const locus = hsonLiveMap.locus.create({
       page: { document: '<main title="before"/>', access: "shared" },
       withdrawn: { document: "<article/>", access: "shared" },
@@ -321,7 +321,7 @@ await test("Echo admits and transports initial state, preserving ownership and C
   // A shared Part grant is valid for explicit Echo. Ordinary delivery only receives assembled content.
   {
     const Markup = "<aside hson:part/>";
-    const Draft = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+    const Draft = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
     const locus = hsonLiveMap.locus.create({
       page: { document: "<main/>", access: "shared" },
       catalog: { parts: { row: { document: Markup } }, access: "shared" },
@@ -613,8 +613,8 @@ await test("Echo admits and transports initial state, preserving ownership and C
   // Local definitions are session-authorized initializers. Missing instances are
   // installed once; existing client-owned state survives scope and sync changes.
   {
-    const StateSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
-    const LocalSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+    const StateSchema = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
+    const LocalSchema = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
     const PanelSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "aside" content "empty">]>>]>>`);
     const cssSource = hsonLiveMap.create({ panel: { document: "<aside/>", schema: PanelSchema } });
     cssSource.doc.must("panel").css.sel("aside").set.color("red");

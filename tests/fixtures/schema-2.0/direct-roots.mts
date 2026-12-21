@@ -42,12 +42,12 @@ const roots = [
     issue: { code: "MISSING_REQUIRED", path: [1], expected: "number", received: "missing" },
   },
   {
-    expression: "<union [<string>, <number>]>", operand: '<union ["string", "number"]>', type: "(string) | (number)",
+    expression: "<oneof [<string>, <number>]>", operand: '<union ["string", "number"]>', type: "(string) | (number)",
     accept: "2", reject: "false", digest: "bfe9b82f5ca25d8106a29d2530bd2daa8787033dcbcc08838ce76c26952f4c93",
     issue: { code: "TYPE_MISMATCH", path: [], expected: "string | number", received: "boolean" },
   },
   {
-    expression: '<exact "ready">', operand: '<exact "ready">', type: '"ready"', accept: '"ready"', reject: '"later"',
+    expression: '"ready"', operand: '<exact "ready">', type: '"ready"', accept: '"ready"', reject: '"later"',
     digest: "c58e89ba926d5758e8b1d326ed0421d6bbeb2b662bc6f1210ced01fbbcb09432",
     issue: { code: "INVALID_LITERAL", path: [], expected: '"ready"', received: '"later"' },
   },
@@ -55,7 +55,7 @@ const roots = [
 
 for (const { expression, operand, digest, type, accept, reject, issue } of roots) {
   test(`direct ${expression} retains its contract through Schema transport and evidence generation`, () => {
-    const source = `<hson:schema:data ${expression}>`;
+    const source = `<hson:schema:data <root ${expression}>>`;
     const handle = admit_authored_hson_schema(source);
     const authored = compiled_hson_schema_of(handle);
     const definition = parse_canonical_hson_data(`<schema "hson:schema" type "data" root ${operand}>`);
@@ -86,8 +86,8 @@ for (const { expression, operand, digest, type, accept, reject, issue } of roots
 }
 
 test("signed exact values and ordered root refinements survive re-admission", () => {
-  const restored = (expr: string) => Hson.schema.fromHson(admit_authored_hson_schema(`<hson:schema:data ${expr}>`).toHson());
-  const positive = restored("<exact 0>"), negative = restored("<exact -0>");
+  const restored = (expr: string) => Hson.schema.fromHson(admit_authored_hson_schema(`<hson:schema:data <root ${expr}>>`).toHson());
+  const positive = restored("0"), negative = restored("-0");
   assert.notEqual(hson_schema_digest(positive), hson_schema_digest(negative));
   assert.ok(Object.is(negative.certify(-0).scalar(), -0));
   assert.ok(Object.is(positive.certify(0).scalar(), 0));
@@ -102,10 +102,11 @@ test("signed exact values and ordered root refinements survive re-admission", ()
 });
 
 test("a direct tuple resolves authored forward and productive recursive references", () => {
-  const handle = Hson.schema`<hson:schema:data
-    <defs <'A' <ref "B"> 'B' <object <'next' optional <ref "A">>>>>
-    <tuple [<ref "A">]>
-  >`;
+  const handle = Hson.schema`<hson:schema:data <
+  def:A ^{B}
+  def:B <'next' optional ^{A}>
+  root <tuple [^{A}]>
+>>`;
   const authored = compiled_hson_schema_of(handle);
   assert.deepEqual(authored.definitions.map(definition => definition.name), ["A", "B"]);
   assert.deepEqual(authored.referenceUses.map(use => use.name), ["B", "A", "A"]);

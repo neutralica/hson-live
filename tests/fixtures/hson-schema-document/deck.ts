@@ -2,40 +2,38 @@
 import { Hson, type HsonFromSchema } from "hson-live";
 
 export const DeckSchema = Hson.schema`
-<hson:schema:data
-  <defs <
-    'Paragraph' <object <
-      'kind' <exact "paragraph">
+<hson:schema:data <
+  def:Paragraph <
+      'kind' "paragraph"
       'content' <string>
-    >>
-    'Heading' <object <
-      'kind' <exact "heading">
+    >
+  def:Heading <
+      'kind' "heading"
       'content' <string>
-    >>
-    'Code' <object <
-      'kind' <exact "code">
-      'language' optional <union [<exact "json">, <exact "html">, <exact "hson">]>
+    >
+  def:Code <
+      'kind' "code"
+      'language' optional <oneof ["json", "html", "hson"]>
       'content' <string>
-    >>
-    'List' <object <
-      'kind' <exact "list">
+    >
+  def:List <
+      'kind' "list"
       'language' optional <string>
       'content' <string>
-    >>
-    'Block' <union [<ref "Paragraph">, <ref "Heading">, <ref "Code">, <ref "List">]>
-    'Column' <array <ref "Block">>
-    'Slide' <object <
+    >
+  def:Block <oneof [^{Paragraph}, ^{Heading}, ^{Code}, ^{List}]>
+  def:Column <array ^{Block}>
+  def:Slide <
       'id' <string>
       'title' optional <string>
       'subtitle' optional <string>
-      'column1' <ref "Column">
-      'column2' optional <ref "Column">
-      'column3' optional <ref "Column">
+      'column1' ^{Column}
+      'column2' optional ^{Column}
+      'column3' optional ^{Column}
       'footer' optional <string>
-    >>
-  >>
-  <object <'slides' <array <ref "Slide">>>>
->
+    >
+  root <'slides' <array ^{Slide}>>
+>>
 `;
 
 

@@ -34,7 +34,8 @@ function check(name: string, run: () => void): void {
   checks += 1; process.stdout.write(`ok ${checks} - ${name}\n`);
 }
 
-const WideSchema = Hson.schema`<hson:schema:data <object <
+const WideSchema = Hson.schema`<hson:schema:data <
+  root <
     'value' optional <any>
     'items' optional <any>
     'nested' optional <any>
@@ -48,7 +49,8 @@ const WideSchema = Hson.schema`<hson:schema:data <object <
     '__proto__' optional <any>
     'constructor' optional <any>
     'prototype' optional <any>
-  >>>`;
+  >
+>>`;
 const registry = (data: string | Record<string, unknown>) => hsonLiveMap.create({ state: { json: typeof data === "string" ? Hson.data.fromSource(data) : data as JsonValue, schema: WideSchema } });
 const dataLibrary = (map: ReturnType<typeof registry>): LiveMapDataLibrary<unknown> => map.data.must("state");
 const root = (map: ReturnType<typeof registry>) => dataLibrary(map).root();

@@ -24,11 +24,11 @@ writeFileSync(file("tsconfig.json"), JSON.stringify({ compilerOptions: {
   strict: true, target: "ESNext", module: "NodeNext", types: [],
 }, include: ["*.ts"] }));
 const proof = 'import { Hson, type HsonData } from "hson-live";\r\n'
-  + 'const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`;\r\n'
+  + 'const S = Hson.schema`<hson:schema:data <root <\'name\' <string>>>>`;\r\n'
   + 'const ordinary: number = "ordinary";\r\n'
   + 'const bad: HsonData<typeof S> = Hson.data`<name "Ada">`;';
 const completion = 'import { Hson, type HsonFromSchema } from "hson-live"; '
-  + 'const S = Hson.schema`<hson:schema:data <object <\'name\' <string>>>>`; '
+  + 'const S = Hson.schema`<hson:schema:data <root <\'name\' <string>>>>`; '
   + 'const value: HsonFromSchema<typeof S> = Hson.data`<na`;';
 const lookalike = 'const Hson = { data: (parts: TemplateStringsArray) => parts };'
   + completion.slice(completion.indexOf("const value:")).replace("value: HsonFromSchema<typeof S>", "value");

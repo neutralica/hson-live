@@ -95,7 +95,7 @@ check("watch and observer failures remain isolated after acceptance", () => {
 });
 
 check("data maps deliver watches before ordinary commit observers", () => {
-  const map = hsonLiveMap.create({ state: { json: { value: 0 }, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>` } });
+  const map = hsonLiveMap.create({ state: { json: { value: 0 }, schema: Hson.schema`<hson:schema:data <root <'value' <number>>>>` } });
   const state = map.data.must("state");
   const order: string[] = [];
   state.at(["value"]).watch((value) => order.push(`watch:${String(value)}:${map.rev}`));

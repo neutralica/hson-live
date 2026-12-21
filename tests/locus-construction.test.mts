@@ -8,8 +8,8 @@ import { ruleFixture, structured_css_fixture } from "./helpers/structured-css-fi
 import { test } from "node:test";
 
 await test("Flat Locus construction, local initializers, CSS and interactions", async () => {
-  const Count = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
-  const Secret = Hson.schema`<hson:schema:data <object <'token' <string>>>>`;
+  const Count = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
+  const Secret = Hson.schema`<hson:schema:data <root <'token' <string>>>>`;
   const listener = { event: "click", target: "element", capture: false, once: false, passive: false,
     missingTarget: "ignore", preventDefault: false, stopPropagation: false, stopImmediatePropagation: false } as const;
   const descriptor: InteractionDescriptor = { id: "save", kind: "browser", key: "save", args: null,

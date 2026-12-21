@@ -154,7 +154,7 @@ async function checkAcceptance() {
 
   const ButtonSchema: HsonSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "button" content "empty">]>>]>>`);
 
-  const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+  const StateSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
 
   function socketPair(observeSend?: (raw: string) => void): Readonly<{
     client: LocusWebSocketLike;
@@ -214,7 +214,7 @@ async function checkAcceptance() {
       id: key, subject, kind: "locus", key, listener: descriptor.listener, ...(key === "null" ? { payload: { selection: null } } : {}),
     });
     let handled: HsonDataValue | undefined;
-    const optionalInput = Hson.schema`<hson:schema:data <object <'selection' <null>>>>`;
+    const optionalInput = Hson.schema`<hson:schema:data <root <'selection' <null>>>>`;
     const inputs = new Map<string, HsonDataValue | undefined>();
     const locus = create_locus_fixture({ ...authority_definitions_from_map_fixture(authority, [...test_application_catalog(authority),
         { name: "ui", ownership: "local", initializer: { json: { value: 0 } } }]), defaultProjection: { libraries: ["page", "ui"], systemFeatures: ["interactions"] }, authorizeProjection: () => ({ libraries: ["page", "ui"], systemFeatures: ["interactions"] }),

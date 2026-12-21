@@ -6,11 +6,13 @@ The public Hson Schema tag compiles a Schema 2.0 declaration into a frozen, nomi
 import { Hson, type HsonFromSchema, type JsonFromSchema } from "hson-live";
 
 export const UserSchema = Hson.schema`
-  <hson:schema:data <object <
+  <hson:schema:data <
+  root <
       'name' <string>
       'nickname' optional <string>
       'score' <number>
-    >>>
+    >
+>>
 `;
 
 export type UserHson = HsonFromSchema<typeof UserSchema>;
@@ -29,7 +31,7 @@ LiveMap write proposals retain the declared types of required and optional named
 For example, a data Schema can use this representation pair:
 
 ```ts
-const DeckSchema = Hson.schema`<hson:schema:data <object <'title' <string>>>>`;
+const DeckSchema = Hson.schema`<hson:schema:data <root <'title' <string>>>>`;
 type DeckHson = HsonFromSchema<typeof DeckSchema>;
 type DeckJson = JsonFromSchema<typeof DeckSchema>;
 const deck: DeckHson = Hson.data`<title "Introduction">`;
@@ -52,24 +54,22 @@ The Data tag body starts with the literal head \`hson:schema:data\`. An optional
 An authored `union` takes an ordered array of at least two branches. Every pair must be distinguishable. For closed objects, a shared required member with different direct exact-string values establishes distinction, including when the branches are local refs:
 
 ```hson
-<hson:schema:data
-  <defs <
-    'Paragraph' <object <
-      'kind' <exact "paragraph">
+<hson:schema:data <
+  def:Paragraph <
+      'kind' "paragraph"
       'text' <string>
-    >>
-    'Heading' <object <
-      'kind' <exact "heading">
+    >
+  def:Heading <
+      'kind' "heading"
       'text' <string>
-    >>
-    'Code' <object <
-      'kind' <exact "code">
+    >
+  def:Code <
+      'kind' "code"
       'source' <string>
-    >>
-    'Block' <union [<ref "Paragraph">, <ref "Heading">, <ref "Code">]>
-  >>
-  <object <'block' <ref "Block">>>
->
+    >
+  def:Block <oneof [^{Paragraph}, ^{Heading}, ^{Code}]>
+  root <'block' ^{Block}>
+>>
 ```
 
 Generated data projections are structural and readonly as API discipline, without runtime freezing or certification. Ordinary objects, reconstruction, collection transforms, and arithmetic may inhabit those projections when structurally valid. Schema handles and Schema-bound Hson retain certification identity; runtime admission validates refinements and whole-value invariants before publishing state. Static authored Hson tags with substitutions do not receive Schema-specific certification.

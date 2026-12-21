@@ -14,9 +14,9 @@ import { make_echo_document_authority } from "../src/api/echo/echo.document-auth
 import { test } from "node:test";
 
 await test("Live authority projection updates connected replicas", async () => {
-  const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+  const DataSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
   const PageSchema: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
-  const LocalSchema: HsonSchema = Hson.schema`<hson:schema:data <object <'value' <string>>>>`;
+  const LocalSchema: HsonSchema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
   const authority = hsonLiveMap.create({
     visibleA: { json: { value: "A0" }, schema: DataSchema },
     visibleB: { json: { value: "B0" }, schema: DataSchema },

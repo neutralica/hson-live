@@ -29,7 +29,7 @@ check("family tops use ordinary canonical Schema and generated evidence", () => 
     assert.match(generated.declarations, source.includes('"data"') ? /\$SchemaDataRead/ : /HsonNode/);
     if (source.includes('"document"')) assert.ok(generated.proofNodeCount > 0);
   }
-  assert.match(Hson.schema`<hson:schema:data <any>>`.toHson(), /root "any"/);
+  assert.match(Hson.schema`<hson:schema:data <root <any>>>`.toHson(), /root "any"/);
 });
 
 check("data top certifies every supported data family and rejects invalid material", () => {

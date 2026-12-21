@@ -41,7 +41,7 @@
 
     const QUID = "000008398";
     const PageSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence [<tag "button" content "empty">]>>]>>]>>`);
-    const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+    const StateSchema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
     const page = hsonLiveMap.create({ page: { document: "<main <button/>/>", schema: PageSchema } }).doc.must("page").root();
     page.$_content[0].$_content[0].$_content[1].$_content[0].$_content[0].$_content[0].$_content[0].$_meta = { quid: QUID };
     const map = admit_exact_runtime_livemap_libraries({
@@ -395,7 +395,7 @@
       const standalone = graft(container, { unsafe: false });
       const target = standalone.find.must.byId("native");
       const native = target.dom.must.el();
-      const schema = Hson.schema`<hson:schema:data <object <'x' <number min=0> 'dx' <number> 'y' <number> 'dy' <number> 'offset' <exact -0>>>>`;
+      const schema = Hson.schema`<hson:schema:data <root <'x' <number min=0> 'dx' <number> 'y' <number> 'dy' <number> 'offset' -0>>>`;
       const onError = event => {
         if (event.error?.message.startsWith("LiveTree action ")) { errors.push(event.error.cause); event.preventDefault(); }
       };
@@ -879,7 +879,7 @@
       map.actions.define("OPTIONAL_SUBMIT", (_, args) => { optionalSubmits.push(args); });
       map.actions.define("FILE", () => { throw new Error("A selected File reached an Action."); });
       map.actions.define("STRICT", () => { throw new Error("Null bypassed the local Action Schema."); },
-        { args: { required: true, schema: Hson.schema`<hson:schema:data <object <'value' <string>>>>` } });
+        { args: { required: true, schema: Hson.schema`<hson:schema:data <root <'value' <string>>>>` } });
       const frame = document.createElement("iframe");
       let continued;
       try {
@@ -1052,7 +1052,7 @@
               calls.push(args);
             } },
           STRICT: { target: "host", authority: "locus", authorize: () => true,
-            args: { required: true, schema: Hson.schema`<hson:schema:data <object <'email' <string>>>>` },
+            args: { required: true, schema: Hson.schema`<hson:schema:data <root <'email' <string>>>>` },
             handler() { throw new Error("Native null bypassed the hosted Action Schema."); } },
           FILE: { target: "host", authority: "locus", authorize: () => true, args: { required: true, schema: ANY_DATA },
             handler() { throw new Error("File crossed hosted transport."); } },
@@ -1214,10 +1214,10 @@
       const coordinate = keys ? "key.location" : "pointer.clientX";
       const keyboardFields = keys ? " str:keyName=^{key.key} str:code=^{key.code} bool:repeat=^{key.repeat} bool:composing=^{key.isComposing} bool:ctrl=^{key.ctrlKey}" : "";
       const keyboardArgs = keys ? " 'key' ^{keyName} 'code' ^{code} 'repeat' ^{repeat} 'composing' ^{composing} 'ctrl' ^{ctrl}" : "";
-      const stateSchema = Hson.schema`<hson:schema:data <object <'x' <number> 'offset' <number>>>>`;
+      const stateSchema = Hson.schema`<hson:schema:data <root <'x' <number> 'offset' <number>>>>`;
       const schema = keys
-        ? Hson.schema`<hson:schema:data <object <'x' <number min=1> 'slide' <any> 'offset' <exact -0> 'key' <string> 'code' <string> 'repeat' <boolean> 'composing' <boolean> 'ctrl' <boolean>>>>`
-        : Hson.schema`<hson:schema:data <object <'x' <number min=1> 'slide' <any> 'offset' <exact -0>>>>`;
+        ? Hson.schema`<hson:schema:data <root <'x' <number min=1> 'slide' <any> 'offset' -0 'key' <string> 'code' <string> 'repeat' <boolean> 'composing' <boolean> 'ctrl' <boolean>>>>`
+        : Hson.schema`<hson:schema:data <root <'x' <number min=1> 'slide' <any> 'offset' -0>>>`;
       const calls = [], authorizations = [], failures = [], requests = [], wire = [];
       const locus = hsonLiveMap.locus.create({
         state: { json: { x: 0, offset: 0 }, schema: stateSchema, access: "shared" },
@@ -2160,7 +2160,7 @@
           "deck-advance": {
             target: "host", authority: "locus",
             authorize: () => true,
-            args: { required: true, schema: Hson.schema`<hson:schema:data <object <'step' <number> 'offset' <number> 'title' <string> 'settings' <any>>>>` },
+            args: { required: true, schema: Hson.schema`<hson:schema:data <root <'step' <number> 'offset' <number> 'title' <string> 'settings' <any>>>>` },
             handler: (_context, payload) => { payloads.push(payload); },
           },
           "deck-reset": { target: "host", authority: "locus", authorize: () => true, args: { schema: ANY_DATA },

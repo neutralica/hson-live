@@ -95,8 +95,8 @@ const MainP = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "h
 const MainTwoP = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "p" content "string"> count 2>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const EmptyDocument = Hson.schema.fromHson(`<schema "hson:schema" type "document" content <sequence []>>` as Parameters<typeof Hson.schema.fromHson>[0]);
 const TextDocument = Hson.schema.fromHson(`<schema "hson:schema" type "document" content "string">` as Parameters<typeof Hson.schema.fromHson>[0]);
-const NumberData = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
-const NumberArray = Hson.schema`<hson:schema:data <defs <'Root' <array <number>>>> <ref "Root">>`;
+const NumberData = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
+const NumberArray = Hson.schema`<hson:schema:data <def:Root <array <number>> root ^{Root}>>`;
 
 check("registry construction stays canonical and DOM-free", () => {
   for (const removed of ["fromNode", "fromHson", "fromJson", "fromData", "fromDocument", "fromTrustedHtml", "fromUntrustedHtml"]) {

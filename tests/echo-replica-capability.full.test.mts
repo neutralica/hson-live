@@ -4,7 +4,7 @@ import { create_echo_aggregate_replica_capability_internal } from "../src/api/ec
 import { test } from "node:test";
 
 await test("Echo admits the active registry capability and rejects invalid capabilities", async () => {
-  const StateSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+  const StateSchema = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
   const registry = () => hsonLiveMap.create({ state: { json: { value: 0 }, schema: StateSchema } });
 
   {

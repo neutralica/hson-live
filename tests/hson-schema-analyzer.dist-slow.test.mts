@@ -33,9 +33,9 @@ const hsonLiveTypes = join(project, "index.d.ts");
 const hsonAuthoringTypes = join(project, "hson-authoring.d.ts");
 const config = join(project, "tsconfig.json");
 
-writeFileSync(producer, `import { Hson } from "hson-live";\nexport const UserSchema = Hson.schema\`<hson:schema:data <object <'name' <string> 'age' <number int min=0 under=130> 'code' <string len=4 prefix="ID" suffix="7" contains="-"> 'key' <string len=3 alphabet="abc"> 'values' <array unique minlen=1 maxlen=2 <number>>>>>\`;\nexport const FiniteSchema = Hson.schema\`<hson:schema:data <object <'phase' <union [<exact "lobby">, <union [<exact "ready">, <union [<exact "playing">, <exact "finished">]>]>]> 'turn' <union [<exact "player1">, <union [<exact "player2">, <null>]>]> 'signedZero' <union [<exact 0>, <exact -0>]>>>>\`;\nexport const TreeSchema = Hson.schema\`<hson:schema:data <defs <'Age' <number int min=0> 'Leaf' <object <'value' <string> 'age' <ref "Age"> 'children' <tuple []>>> 'Tree' <object <'value' <string> 'age' <ref "Age"> 'children' <array <ref "Tree">>>>>> <ref "Tree">>\`;\nthrow new Error("the analyzer must never execute this module");\n`);
+writeFileSync(producer, `import { Hson } from "hson-live";\nexport const UserSchema = Hson.schema\`<hson:schema:data <root <'name' <string> 'age' <number int min=0 under=130> 'code' <string len=4 prefix="ID" suffix="7" contains="-"> 'key' <string len=3 alphabet="abc"> 'values' <array unique minlen=1 maxlen=2 <number>>>>>\`;\nexport const FiniteSchema = Hson.schema\`<hson:schema:data <root <'phase' <oneof ["lobby", <oneof ["ready", <oneof ["playing", "finished"]>]>]> 'turn' <oneof ["player1", <oneof ["player2", <null>]>]> 'signedZero' <oneof [0, -0]>>>>\`;\nexport const TreeSchema = Hson.schema\`<hson:schema:data <def:Age <number int min=0> def:Leaf <'value' <string> 'age' ^{Age} 'children' <tuple []>> def:Tree <'value' <string> 'age' ^{Age} 'children' <array ^{Tree}>> root ^{Tree}>>\`;\nthrow new Error("the analyzer must never execute this module");\n`);
 writeFileSync(consumer, `import { Hson, type HsonData, type JsonFromSchema } from "hson-live"; import { FiniteSchema, TreeSchema, UserSchema } from "./producer.js";\nconst user: HsonData<typeof UserSchema> = Hson.data\`<name "Ada" age 37 code "ID-7" key "abc" values [0, -0]>\`; void user;\nconst finite: HsonData<typeof FiniteSchema> = Hson.data\`<phase "playing" turn null signedZero -0>\`; void finite;\ndeclare const finiteValue: JsonFromSchema<typeof FiniteSchema>; const phase: "lobby" | "ready" | "playing" | "finished" = finiteValue.phase; const turn: "player1" | "player2" | null = finiteValue.turn; void phase; void turn;\nconst tree: HsonData<typeof TreeSchema> = Hson.data\`<value "root" age 2 children [<value "leaf" age 0 children []>]>\`; void tree;\ndeclare const recursive: JsonFromSchema<typeof TreeSchema>; const child: JsonFromSchema<typeof TreeSchema> | undefined = recursive.children[0]; const recursiveAge: JsonFromSchema<typeof TreeSchema>["age"] = recursive.age; void child; void recursiveAge;\ndeclare const value: JsonFromSchema<typeof UserSchema>; const age: JsonFromSchema<typeof UserSchema>["age"] = value.age; const code: JsonFromSchema<typeof UserSchema>["code"] = value.code; const key: JsonFromSchema<typeof UserSchema>["key"] = value.key; const values: JsonFromSchema<typeof UserSchema>["values"] = value.values; void age; void code; void key; void values;\nconst changedAge: JsonFromSchema<typeof UserSchema>["age"] = value.age + 1;\nconst changedCode: JsonFromSchema<typeof UserSchema>["code"] = value.code.slice(0);\nconst changedKey: JsonFromSchema<typeof UserSchema>["key"] = "abc";\nconst changedValues: JsonFromSchema<typeof UserSchema>["values"] = [...value.values];\nconst plainRecursiveAge: JsonFromSchema<typeof TreeSchema>["age"] = value.age;\nvoid changedAge; void changedCode; void changedKey; void changedValues; void plainRecursiveAge;\n`);
-writeFileSync(aliasSchema, `import { Hson as Author } from "hson-live";\nexport const AliasSchema = Author.schema\`<hson:schema:data <object <'ok' <boolean>>>>\`;\n`);
+writeFileSync(aliasSchema, `import { Hson as Author } from "hson-live";\nexport const AliasSchema = Author.schema\`<hson:schema:data <root <'ok' <boolean>>>>\`;\n`);
 writeFileSync(documentSchema, `import { Hson } from "hson-live";
 export const PageSchema = Hson.schema\`<hson:schema:document any>\`;
 `);
@@ -44,7 +44,7 @@ import { PageSchema } from "./document-schema.js";
 export const page: HsonDocument<typeof PageSchema> = PageSchema.certify(Hson.document\`<main id="hero" <header/> <section "body"/>/>\`);
 export const sequence: HsonDocument<typeof PageSchema> = PageSchema.certify(Hson.document\`<item/><item/>\`);
 `);
-writeFileSync(localStatic, `import { Hson, type HsonData, type JsonFromSchema } from "hson-live";\nconst SchemaTest = Hson.schema\`<hson:schema:data <object <'name' <string> 'score' <number>>>>\`;\nconst testData: HsonData<typeof SchemaTest> = Hson.data\`<name "Ada" score 37>\`;\ndeclare const typed: JsonFromSchema<typeof SchemaTest>; const score: number = typed.score; void SchemaTest; void testData; void score;\n`);
+writeFileSync(localStatic, `import { Hson, type HsonData, type JsonFromSchema } from "hson-live";\nconst SchemaTest = Hson.schema\`<hson:schema:data <root <'name' <string> 'score' <number>>>>\`;\nconst testData: HsonData<typeof SchemaTest> = Hson.data\`<name "Ada" score 37>\`;\ndeclare const typed: JsonFromSchema<typeof SchemaTest>; const score: number = typed.score; void SchemaTest; void testData; void score;\n`);
 const aliasTypes = join(project, "alias-types.ts");
 writeFileSync(aliasTypes, `import type { HsonData, HsonDocument, HsonSchema, HsonFromSchema } from "hson-live";
 import { UserSchema } from "./producer.js";
@@ -153,10 +153,10 @@ check("plain local static form gains real Type and Hson symbols without certific
 });
 check("syntax and semantic issues map to authored source and withdraw evidence", () => {
   const original = readFileSync(localStatic, "utf8");
-  const valid = "<hson:schema:data <object <'name' <string> 'score' <number>>>>";
+  const valid = "<hson:schema:data <root <'name' <string> 'score' <number>>>>";
   for (const [body, spelling, code] of [
-    ["<hson:schema:data <object <name <string>>>>", "name", "SCHEMA_SOURCE_SYNTAX"],
-    ['<hson:schema:data <number min="oops">>', '"oops"', "SCHEMA_SOURCE_SYNTAX"],
+    ["<hson:schema:data <root <name <string>>>>", "name", "SCHEMA_SOURCE_SYNTAX"],
+    ['<hson:schema:data <root <number min="oops">>>', '"oops"', "SCHEMA_SOURCE_SYNTAX"],
   ] as const) {
     const changed = original.replace(valid, body);
     assert.notEqual(changed, original);
@@ -176,7 +176,7 @@ check("local files with official-looking basenames cannot generate Schema proof"
   const fakeConsumer = join(project, "lookalike.ts");
   writeFileSync(fakeIndex, "export const Hson = { schema: String.raw, json: String.raw };\n");
   writeFileSync(fakeAuthoring, "export const Hson = { schema: String.raw, json: String.raw };\n");
-  writeFileSync(fakeConsumer, 'import { Hson as A } from "./index.js"; import { Hson as B } from "./hson-authoring.js"; export const FakeA = A.schema`<hson:schema:data <number>>`; export const FakeB = B.schema`<hson:schema:data <number>>`;\n');
+  writeFileSync(fakeConsumer, 'import { Hson as A } from "./index.js"; import { Hson as B } from "./hson-authoring.js"; export const FakeA = A.schema`<hson:schema:data <root <number>>>`; export const FakeB = B.schema`<hson:schema:data <root <number>>>`;\n');
   const result = run("generate");
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(existsSync(evidence("lookalike.FakeA.hson-schema.generated.ts")), false);
@@ -340,7 +340,7 @@ check("deletion and rename remove stale artifacts and managed bindings", () => {
 });
 check("physical producer deletion, file rename, exclusion, and restoration reconcile only owned evidence", () => {
   const lifecycle = join(project, "lifecycle.ts"), renamedLifecycle = join(project, "lifecycle-renamed.ts");
-  const authored = 'import { Hson, type HsonSchema } from "hson-live";\nexport const LifecycleSchema: HsonSchema = Hson.schema`<hson:schema:data <object <\'ok\' <boolean>>>>`;\n';
+  const authored = 'import { Hson, type HsonSchema } from "hson-live";\nexport const LifecycleSchema: HsonSchema = Hson.schema`<hson:schema:data <root <\'ok\' <boolean>>>>`;\n';
   const artifact = evidence("lifecycle.LifecycleSchema.hson-schema.generated.ts");
   const metadata = evidence("lifecycle.LifecycleSchema.hson-schema.generated.json");
   writeFileSync(lifecycle, authored); assert.equal(run("generate").status, 0); assert.ok(existsSync(evidence("lifecycle.LifecycleSchema.hson-schema.generated.ts")) && existsSync(evidence("lifecycle.LifecycleSchema.hson-schema.generated.json")));

@@ -34,7 +34,7 @@ async function connect_feed(locus: Locus, session: LocusSession) {
 }
 
 async function checkAcceptance() {
-  const Count = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+  const Count = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
   const map = hsonLiveMap.create({ a: { json: { count: 0 }, schema: Count }, b: { json: { count: 0 }, schema: Count },
     page: { document: "<main/>" } });
   enable_interactions(map);

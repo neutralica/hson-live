@@ -176,8 +176,8 @@ test("independent edit conflicts abort the whole batch even for equal values", (
 });
 
 test("invalid source, receiver or Document candidates publish no partial state", () => {
-  const sourceSchema=Hson.schema`<hson:schema:data <object <'x' <number min=0> 'y' <any>>>>`;
-  const receiverSchema=Hson.schema`<hson:schema:data <object <'x' <number max=100> 'y' <any>>>>`;
+  const sourceSchema=Hson.schema`<hson:schema:data <root <'x' <number min=0> 'y' <any>>>>`;
+  const receiverSchema=Hson.schema`<hson:schema:data <root <'x' <number max=100> 'y' <any>>>>`;
   const map=hsonLiveMap.create({ pos:{...pos,schema:sourceSchema},view:{hson:"<x ?{pos «x»} y ?{pos «y»}>",schema:receiverSchema},
     calc,output,page:{document:"<hson-part at=output/xy/>"} });
   const baseline=map.capture();

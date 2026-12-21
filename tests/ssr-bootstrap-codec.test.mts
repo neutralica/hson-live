@@ -42,7 +42,7 @@ await test("SSR bootstrap codec round trips and rejects malformed or unsupported
       && cause.phase === "decode" && cause.code === code);
   };
 
-  const DataSchema = Hson.schema`<hson:schema:data <object <'value' <number>>>>`;
+  const DataSchema = Hson.schema`<hson:schema:data <root <'value' <number>>>>`;
   const PageSchema = SchemaHandle.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "string">]>>]>>`);
   const map = hsonLiveMap.create({
     state: { json: { value: -0 }, schema: DataSchema },
@@ -69,7 +69,7 @@ await test("SSR bootstrap codec round trips and rejects malformed or unsupported
   assert.deepEqual(decode_ssr_bootstrap(encode_ssr_bootstrap(equivalentSource)), decoded);
   assert.throws(() => encode_ssr_bootstrap({ ...bootstrap,
     libraries: bootstrap.libraries.map(entry => entry.name === "state"
-      ? { ...entry, schema: '<hson:schema:data <object <\'value\' <number>>>>' as typeof entry.schema } : entry) }),
+      ? { ...entry, schema: '<hson:schema:data <root <\'value\' <number>>>>' as typeof entry.schema } : entry) }),
     { code: "SSR_BOOTSTRAP_INPUT_INVALID" });
   assert.throws(() => encode_ssr_bootstrap({ ...equivalentSource,
     libraries: equivalentSource.libraries.map(entry => ({ ...entry, schemaDigest: "0".repeat(64) })) }),

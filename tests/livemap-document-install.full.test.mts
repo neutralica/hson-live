@@ -111,7 +111,7 @@ check("restored state is detached from later source changes", () => {
 
 check("data libraries have no document snapshot method", () => {
   const map = hsonLiveMap.create({ state: {
-    json: { value: 1 }, schema: Hson.schema`<hson:schema:data <object <'value' <number>>>>`,
+    json: { value: 1 }, schema: Hson.schema`<hson:schema:data <root <'value' <number>>>>`,
   } });
   assert.equal(Reflect.get(map.data.must("state"), "install"), undefined);
   assert.equal(Reflect.get(map.data.must("state"), "restore"), undefined);

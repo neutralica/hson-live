@@ -17,7 +17,7 @@ import { locus_map_internal as mapFor } from "../../dist/internal/governor-maps.
 
 const identity = (locus, name) => lookup(mapFor(locus).doc.must("page"), name).quid;
 
-const schema = Hson.schema`<hson:schema:data <object <'value' <number int min=0>>>>`;
+const schema = Hson.schema`<hson:schema:data <root <'value' <number int min=0>>>>`;
 const definitions = {
   left: { json: { value: 0 }, schema, access: "shared" },
   right: { json: { value: 0 }, schema, access: "shared" },

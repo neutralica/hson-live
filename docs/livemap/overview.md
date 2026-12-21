@@ -55,7 +55,7 @@ the [completed page](api-livemap.md#complete-governed-documents), not only its a
 body content; the API reference includes a complete-page Schema example.
 
 ```ts
-const StateSchema = Hson.schema`<hson:schema:data <object <'count' <number>>>>`;
+const StateSchema = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
 
 const map = hsonLiveMap.create({
   state: { json: { count: 0 }, schema: StateSchema },
