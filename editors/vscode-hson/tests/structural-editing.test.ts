@@ -1880,7 +1880,7 @@ check("recoverable child and sibling layout survives damaged enclosing source", 
 check("partially read applications retain exact closed arguments and independent siblings", () => {
   const cases = [
     ["query", '<hson:query ?{\nlocal:READ(\n<\n        name "label"\n          >\n?{draft OR ',
-      '<hson:query ?{\nlocal:READ(\n<\n      name "label"\n    >\n?{draft OR '],
+      '<hson:query ?{\nlocal:READ(\n    <\n      name "label"\n    >\n?{draft OR '],
     ["part", "<section hson:part\n  num:d=?{\n  local:COUNT(\n1\n  ) OR 0\n           }",
       "<section hson:part\n  num:d=?{\n    local:COUNT(\n      1\n    ) OR 0\n  }"],
     ["document", '<main\n <broken id=oops />\n  <strong title="ok"\n      <b\n"fine"\n          />\n   />\n            />',
@@ -1893,4 +1893,26 @@ check("partially read applications retain exact closed arguments and independent
     assert.equal(format(authored(after, kind)), authored(after, kind));
   }
   assert.equal(parse_named_document_event(cases[3][1]).args.length, parse_named_document_event(cases[3][2]).args.length);
+});
+
+check("independently admitted Document siblings normalize their reached opener and return anchors", () => {
+  const root = '<broken id=oops/>\n    <b\n  "ok"\n    />';
+  const expectedRoot = '<broken id=oops/>\n<b\n  "ok"\n/>';
+  assert.equal(format(authored(root, "document")), authored(expectedRoot, "document"));
+  const nested = '<main\n  <broken id=oops/>\n      <b\n"ok"\n      />\n          />';
+  const expectedNested = '<main\n  <broken id=oops/>\n  <b\n    "ok"\n  />\n          />';
+  assert.equal(format(authored(nested, "document")), authored(expectedNested, "document"));
+  assert.equal(format(authored(expectedNested, "document")), authored(expectedNested, "document"));
+});
+
+check("a wider selection retains formatting of a fully selected array beside a partial pair", () => {
+  const source = "<a [ 1 , 2 ] b [ 3 , 4 ]>";
+  const start = source.indexOf("["), first = source.indexOf("]") + 1, next = source.lastIndexOf("[") + 1;
+  for (const end of [first, next]) {
+    const edits = structural_formatting_edits("/range.hson", "hson", source, {insertSpaces: true, tabSize: 2}, {start, end});
+    assert.ok(edits.every(edit => edit.start >= start && edit.end <= end));
+    const output = applyEdits(source, edits);
+    assert.equal(output, "<a «1,2» b [ 3 , 4 ]>");
+    assert.deepEqual(parse_hson(output), parse_hson(source));
+  }
 });

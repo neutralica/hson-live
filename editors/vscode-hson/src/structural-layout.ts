@@ -186,10 +186,6 @@ export class StructuralLayout {
     return this.formattingRuns = Object.freeze(runs);
   }
 
-  frameClosingAt(offset: number): LayoutFrame | undefined {
-    return this.closes.get(offset);
-  }
-
   /** A scanner-proven multiline object places its first member below the
    * opener and gives a single closing delimiter its own return line. */
   multilineObject(open: number, firstMember: number) {

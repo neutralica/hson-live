@@ -369,11 +369,13 @@ function typography(text: string, source: EditingLayout, layout: StructuralLayou
         if (adjacentMember && (text[at] === "<" || text[at] === "«" || text[at] === "[")) {
           edits.push({start: at, end: at, text: " "});
         }
-        if (token.kind === "ARR_OPEN" && text[at] === "[" && layout.frame(at)?.authoredCloser) {
-          edits.push({start: at, end: at + 1, text: "«"});
-        }
-        if (token.kind === "ARR_CLOSE" && text[at] === "]" && layout.frameClosingAt(at)?.authoredCloser) {
-          edits.push({start: at, end: at + 1, text: "»"});
+        if (token.kind === "ARR_OPEN" && text[at] === "[") {
+          const array = layout.frame(at);
+          const close = array?.source.end;
+          if (array?.authoredCloser && close !== undefined && array.source.closer === "]"
+            && (requested === undefined || contains(requested, {start: at, end: close + 1}))) {
+            edits.push({start: at, end: at + 1, text: "«"}, {start: close, end: close + 1, text: "»"});
+          }
         }
       }
       previous = token;
@@ -475,6 +477,15 @@ export function formatStructuralRegion(text: string, region: StructuralRegion, s
   return edits;
 }
 
+function recoveredPrefixEdit(text: string, body: StructuralRange, layout: StructuralLayout,
+  content: number, options: StructuralIndentation): StructuralEdit | undefined {
+  const start = lineStart(text, content);
+  const prefix = text.slice(start, content);
+  if (start < body.start || !/^[ \t]*$/.test(prefix)) return;
+  const indentation = layout.indentation(layout.position(content).level, options);
+  if (prefix !== indentation) return {start, end: content, text: indentation};
+}
+
 function recoverFormatting(text: string, region: StructuralRegion, source: EditingLayout, layout: StructuralLayout,
   options: StructuralIndentation, requested: StructuralRange | undefined, opaque: readonly StructuralRange[]): StructuralEdit[] {
   const edits: StructuralEdit[] = [];
@@ -505,6 +516,12 @@ function recoverFormatting(text: string, region: StructuralRegion, source: Editi
     if (input === undefined || before === undefined) continue;
     edits.push(...admittedEdits(text, island, source, layout, range, options, requested, opaque, input, before, true, readIsland)
       .filter(edit => edit.end > frame.start));
+    const header = source.elementHeaders.get(frame.start);
+    if (event?.attachment === undefined && (frame.closeEvidence === "reader"
+      || header?.contentStart !== undefined && !header.interrupted)) {
+      const prefix = recoveredPrefixEdit(text, region.bodyRange, layout, range.start, options);
+      if (prefix) edits.push(prefix);
+    }
     if (event?.attachment !== undefined) {
       const attachment = layout.frame(event.attachment);
       if (attachment?.confidence === "reader" && attachment.authoredCloser) {
@@ -520,10 +537,8 @@ function recoverFormatting(text: string, region: StructuralRegion, source: Editi
           && attachment.source.parent! + item.value.start === event.attachment);
         for (const content of [frame.start, item === undefined ? undefined : attachment.source.parent! + item.range.start]) {
           if (content === undefined) continue;
-          const start = lineStart(text, content);
-          if (start < region.bodyRange.start || !/^[ \t]*$/.test(text.slice(start, content))) continue;
-          const indentation = layout.indentation(layout.position(content).level, options);
-          if (text.slice(start, content) !== indentation) edits.push({start, end: content, text: indentation});
+          const prefix = recoveredPrefixEdit(text, region.bodyRange, layout, content, options);
+          if (prefix) edits.push(prefix);
         }
       }
     }
