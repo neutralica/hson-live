@@ -5,8 +5,8 @@ import { escape_cross_slot_part_references } from "../../../src/internal/part-sc
 import { decode_hson_quoted_source } from "../../../src/internal/hson-quoted-source.js";
 import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
-import { hson_next_non_trivia, hson_quoted_source, observe_authored_event, observe_element_header, part_attribute_presentation,
-  type HsonQuotedSource, type ExecutableSource, type ExecutableApplicationTokens, type ObservedDelimiter } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { hson_next_non_trivia, hson_quoted_source, observe_authored_event, observe_element_header, observe_data_value_sites, part_attribute_presentation,
+  type DataValueSite, type HsonQuotedSource, type ExecutableSource, type ExecutableApplicationTokens, type ObservedDelimiter } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import { maintained_path_start, maintained_reference_address, scan_maintained_reference } from "../../../src/internal/maintained-reference.js";
 import { tokenize_maintained_choice } from "../../../src/api/transform/parsers/tokenize-hson.js";
@@ -70,6 +70,8 @@ export type EditingLayout = Readonly<{ frames: readonly Readonly<EditingFrame>[]
   applications: readonly Readonly<{origin: number; source: ExecutableSource}>[];
   tokens: readonly LexicalToken[];
   trivia: readonly Readonly<StructuralRange & {kind: "whitespace" | "comment"}>[];
+  valueSites: readonly DataValueSite[];
+  attachmentSites: readonly Readonly<StructuralRange & {kind: "event" | "event-brace" | "style" | "data"}>[];
   checkpoints: readonly Readonly<{offset: number; expected: "operand" | "argument" | "closer"; owner: number}>[];
 }>;
 
@@ -112,7 +114,8 @@ function editingReference(text: string, start: number, limit: number): EditingRe
 }
 
 /** Project each branch as it is recognized, even if a later operand fails. */
-function editingReferences(text: string, start: number, limit: number): readonly EditingReference[] {
+function editingReferences(text: string, start: number, limit: number,
+  data?: {valueSites: DataValueSite[]; delimiters: ObservedDelimiter[]}): readonly EditingReference[] {
   const direct = editingReference(text, start, limit);
   if (direct.closingStart !== undefined) return [direct];
   const branches = new Map<number, EditingReference>();
@@ -127,7 +130,7 @@ function editingReferences(text: string, start: number, limit: number): readonly
       branches.set(branch, role === "operator"
         ? {...reference, end: Math.max(reference.end, at + 2), alternativeStart: at, pathEvidence: "reader"}
         : {...reference, end: at + 1, closingStart: at, pathEvidence: "reader", closeEvidence: "reader"});
-    });
+    }, data);
   } catch { /* Branches observed before failure still belong to this operand. */ }
   return [...branches.values()];
 }
@@ -251,9 +254,29 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       tokens[tokens.length - 1] = {start: previous.start, end, kind};
     } else tokens.push({start, end, kind});
   };
+  const valueSites: DataValueSite[] = [];
+  const attachmentSites: Array<EditingLayout["attachmentSites"][number]> = [];
+  const projectValues = (sites: readonly DataValueSite[], origin: number, limit: number) => {
+    for (const site of sites) {
+      const end = origin + site.end;
+      if (end <= limit && !(end === limit && region.protectedRanges.some(hole => hole.start === limit))) {
+        valueSites.push({start: origin + site.start, end, occupied: site.occupied});
+      }
+    }
+  };
   const checkpoints: Array<EditingLayout["checkpoints"][number]> = [];
   const localReferences: LocalReference[] = [];
   const unmatched: SourcePair[] = [];
+  const choiceDelimiters: SourcePair[] = [];
+  const projectChoiceDelimiters = (delimiters: readonly ObservedDelimiter[], origin: number, end: number, owner: number) => {
+    for (const {open, close} of delimiters) {
+      const start = origin + open;
+      const closer = close === undefined ? undefined : origin + close;
+      if (start >= end || closer !== undefined && closer >= end || !"«[<".includes(text[start])) continue;
+      choiceDelimiters.push({open: {start, end: start + 1}, close: closer === undefined ? undefined : {start: closer, end: closer + 1},
+        role: text[start] === "<" ? "angle" : "array", owner, depth: 0, evidence: closer === undefined ? "expected" : "reader"});
+    }
+  };
   const events: SourceEvent[] = [];
   const eventDataSites: Array<EditingLayout["eventDataSites"][number]> = [];
   const headerNames: DocumentHeaderName[] = [];
@@ -310,6 +333,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   };
   const projectApplication = (site: ExecutableSource, origin: number, limit: number, action = false) => {
     applications.push({origin, source: site});
+    projectValues(site.valueSites, origin, limit);
     projectDelimiters(site.delimiters, origin, limit);
     const at = (offset: number | undefined) => offset === undefined || origin + offset >= limit ? undefined : origin + offset;
     const open = origin + site.open;
@@ -378,6 +402,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
           ? "unknown" : site.occupancy, open, uncertainClose});
       if (open !== undefined) registerPair(open, "eventData", close);
       projectDelimiters(site.delimiters, start, limit);
+      projectValues(site.valueSites, start, limit);
     }
     projectPredicates(observation.predicates, offset => cutoff === undefined || start + offset < limit ? start + offset : undefined);
     for (const application of observation.applications) projectApplication(application, start, limit, true);
@@ -411,6 +436,11 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   const literalOrigin = literalView === undefined ? 0 : region.bodyRange.start;
   const quoteSource = literalView ?? text;
   const quoteSlots = region.protectedRanges.map((range, substitution) => ({ offset: range.start - literalOrigin, substitution }));
+  if (region.authoringKind === "data" || region.authoringKind !== "document" && region.authoringKind !== "schema"
+    && region.authoringKind !== "query" && !region.event && !region.authoredDocument) {
+    const start = region.bodyRange.start;
+    projectValues(observe_data_value_sites(literalView ?? text.slice(start, end), quoteSlots), start, end);
+  }
   // Preserve reader claims. Unconfirmed frames after a hole can only use
   // ordered literal matching, with a distinct Document closer as a boundary.
   let interruptedFrames = 0;
@@ -481,7 +511,14 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   if (region.authoringKind === "schema") {
     const stop = region.protectedRanges[0]?.start ?? end;
     const literal = literalFor({ start: region.bodyRange.start, end: stop });
-    for (const fact of observe_hson_schema_source(literal.raw).frames ?? []) {
+    const schema = observe_hson_schema_source(literal.raw);
+    for (const site of schema.arraySites ?? []) {
+      const start = literal.boundaries[site.start], end = literal.boundaries[site.end];
+      if (start !== undefined && end !== undefined && (end < stop || !region.protectedRanges.length)) {
+        valueSites.push({...site, start, end});
+      }
+    }
+    for (const fact of schema.frames ?? []) {
       const open = literal.boundaries[fact.open];
       const close = fact.close === undefined ? undefined : literal.boundaries[fact.close];
       if (open === undefined || open >= stop) continue;
@@ -575,7 +612,10 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     if (maintained || reference !== undefined) {
       maintainedSigils.add(offset);
       if (next === "{" && offset + 1 < limit) {
-        const qualified = reference === undefined ? editingReferences(text, offset, limit) : [reference];
+        const data = {valueSites: [], delimiters: []};
+        const qualified = reference === undefined ? editingReferences(text, offset, limit, data) : [reference];
+        projectValues(data.valueSites, offset, limit);
+        projectChoiceDelimiters(data.delimiters, offset, limit, offset);
         if (reference === undefined) for (const branch of qualified) recordReference(branch);
         const start = offset;
         offset = Math.max(...qualified.map(branch => branch.end));
@@ -639,6 +679,10 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
             if (value === undefined) continue;
             frame.attributeSyntax = true;
             const start = offset + value.start;
+            const expected = value.expected;
+            if (value.empty && expected !== undefined && (expected !== "event" || governed)) {
+              attachmentSites.push({start: offset + value.gapStart!, end: start, kind: expected === "event" ? "event-brace" : expected});
+            }
             attributes.set(start, field);
             if (value.quote !== undefined) projectQuote(offset, value.quote);
             checkpoints.push({offset: start, expected: "operand", owner: offset});
@@ -648,9 +692,15 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
             const limit = region.protectedRanges.find(range => range.start >= start)?.start ?? end;
             if (value.application !== undefined) projectApplication(value.application, offset, limit);
             if (value.delimiters !== undefined) projectDelimiters(value.delimiters, offset, limit);
+            if (value.valueSites !== undefined) projectValues(value.valueSites, offset, limit);
             if (value.attachment !== undefined) {
               const {eventStart, close, observation, recovery} = value.attachment;
-              registerPair(start, "attachment", close === undefined ? undefined : offset + close);
+              const operand = offset + eventStart;
+              const empty = governed && observation.spans.length === 0
+                && (operand === end || text[operand] === "}") && operand <= limit
+                && !region.protectedRanges.some(hole => hole.start === operand);
+              if (empty) attachmentSites.push({start: start + 1, end: operand, kind: "event"});
+              registerPair(start, "attachment", empty && text[operand] === "}" ? operand : close === undefined ? undefined : offset + close);
               if (observation.spans.some(span => span.role === "head")) {
                 projectEvent(offset + eventStart, scope(), observation, start);
                 if (recovery !== undefined) {
@@ -779,7 +829,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     events.push(Object.freeze({range: Object.freeze(range), attachment, scope, complete,
       confidence: complete ? "framed" : "prefix", literal: literalFor(range), observation}));
   }
-  const pairs: SourcePair[] = [...unmatched];
+  const pairs: SourcePair[] = [...unmatched, ...choiceDelimiters];
   for (const frame of frames) {
     if (frame.closer === undefined && (uncertainElementCloses.has(frame.start) || interruptedHeaderSuffix.has(frame.start))) {
       frame.closeEvidence = "unknown";
@@ -824,6 +874,8 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     elementHeaders: headers, applications: Object.freeze(applications.map(application => Object.freeze(application))),
     tokens: Object.freeze(tokens.map(span => Object.freeze(span))),
     trivia: Object.freeze(trivia.map(span => Object.freeze(span))),
+    valueSites: Object.freeze(valueSites.map(site => Object.freeze(site))),
+    attachmentSites: Object.freeze(attachmentSites.map(site => Object.freeze(site))),
     checkpoints: Object.freeze(checkpoints.map(checkpoint => Object.freeze(checkpoint))) });
 }
 

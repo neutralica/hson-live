@@ -23,6 +23,18 @@ export function structuralInputSnippet(plans: readonly StructuralInputPlan[]): v
     + atEachCursor(plans.map(plan => plan.afterCursor)));
 }
 
+/** Sort in original document coordinates and reject overlapping insertions too. */
+export function orderedStructuralInputs(plans: readonly StructuralInputPlan[], length: number): StructuralInputPlan[] | undefined {
+  const ordered = [...plans].sort((left, right) => left.start - right.start || left.end - right.end);
+  for (const [index, plan] of ordered.entries()) {
+    const previous = ordered[index - 1];
+    if (!Number.isInteger(plan.start) || !Number.isInteger(plan.end) || plan.start < 0
+      || plan.end < plan.start || plan.end > length
+      || previous !== undefined && (previous.start === plan.start || previous.end > plan.start)) return undefined;
+  }
+  return ordered;
+}
+
 type OwnedInput = GeneratedDelimiters & Readonly<{ open: number; close: number }>;
 type ContentChange = Readonly<{ rangeOffset: number; rangeLength: number; text: string }>;
 
@@ -79,15 +91,16 @@ export class StructuralInputOwnership {
     this.redo.length = 0;
   }
 
-  public prepare(version: number, source: string, plans: readonly StructuralInputPlan[]): symbol {
+  public prepare(version: number, source: string, plans: readonly StructuralInputPlan[]): symbol | undefined {
+    const ordered = orderedStructuralInputs(plans, source.length);
+    if (version < this.version || this.pending !== undefined || ordered === undefined) return undefined;
     if (version !== this.version) {
       this.version = version;
       this.owned = [];
       this.clearHistory();
     }
-    if (this.pending !== undefined) this.clearHistory();
     const token = Symbol();
-    this.pending = { token, version, changes: plans.map(plan => ({
+    this.pending = { token, version, changes: ordered.map(plan => ({
       rangeOffset: plan.start,
       rangeLength: plan.end - plan.start,
       text: plan.beforeCursor + plan.afterCursor,
@@ -139,43 +152,45 @@ export class StructuralInputOwnership {
     const changes = [...event.contentChanges].sort((left, right) => left.rangeOffset - right.rangeOffset);
     if (event.reason !== undefined && pending === undefined && this.restore(event.reason, changes)) return;
     const before = this.owned;
+    const planned = event.reason === undefined && pending?.version === version - 1 ? pending.changes : undefined;
+    const effective = planned?.filter(change => change.removed !== change.text);
+    const acknowledged = planned !== undefined && effective !== undefined
+      && (sameChanges(planned, changes) || sameChanges(effective, changes));
+    const mutations = acknowledged ? effective : changes;
     const translated = before.flatMap(pair => {
-      const open = translate(pair.open, pair.opener.length, changes);
+      const open = translate(pair.open, pair.opener.length, mutations);
       const close = pair.closer === "" && open !== undefined
-        ? open + pair.opener.length : translate(pair.close, pair.closer.length, changes);
+        ? open + pair.opener.length : translate(pair.close, pair.closer.length, mutations);
       return open === undefined || close === undefined ? [] : [{ ...pair, open, close }];
     });
     this.owned = translated;
 
-    if (event.reason === undefined && pending?.version === version - 1) {
-      // VS Code can omit replacements that leave the original spelling in place.
-      const planned = sameChanges(pending.changes, changes) ? pending.changes
-        : pending.changes.filter(change => change.removed !== change.text);
-      if (sameChanges(planned, changes)) {
-        let shift = 0;
-        const after = [...translated];
-        const backward = planned.map(change => {
-          const start = change.rangeOffset + shift;
-          const generated = change.generated;
-          if (generated !== undefined && change.removed !== change.text) {
-            const close = start + change.beforeCursorLength;
-            after.push({ ...generated, open: close - generated.opener.length, close });
-          }
-          shift += change.text.length - change.rangeLength;
-          return { rangeOffset: start, rangeLength: change.text.length, text: change.removed };
-        });
-        this.pending = { ...pending, entry: { forward: changes, backward, before, after } };
-        return;
-      }
+    if (acknowledged && pending !== undefined) {
+      let shift = 0;
+      const after = [...translated];
+      const backward = effective.map(change => {
+        const start = change.rangeOffset + shift;
+        const generated = change.generated;
+        if (generated !== undefined) {
+          const close = start + change.beforeCursorLength;
+          after.push({ ...generated, open: close - generated.opener.length, close });
+        }
+        shift += change.text.length - change.rangeLength;
+        return { rangeOffset: start, rangeLength: change.text.length, text: change.removed };
+      });
+      this.pending = { ...pending, entry: { forward: effective, backward, before, after } };
+      return;
     }
     this.clearHistory();
   }
 
-  public at(cursor: number): OwnedInput | undefined {
+  public at(cursor: number, version = this.version): OwnedInput | undefined {
+    if (version !== this.version) return undefined;
     return this.owned.find(pair => pair.close === cursor && pair.open + pair.opener.length === cursor);
   }
 
-  public atCloser(cursor: number): OwnedInput | undefined {
+  public atCloser(cursor: number, version = this.version): OwnedInput | undefined {
+    if (version !== this.version) return undefined;
     return this.owned.find(pair => pair.close === cursor && pair.closer !== "");
   }
 }
@@ -196,7 +211,22 @@ export function mixedHostInput(
   const position = document.positionAt(cursor);
   const line = document.lineAt(position.line).text;
   const right = line.slice(position.character);
-  if (typed === "[" && /^(?:[ \t;]|$)/.test(right)) {
+  if (typed === "[" && hostSource !== undefined && /^(?:[ \t;]|$)/.test(right)) {
+    // This host fallback is limited to ordinary TypeScript/JavaScript tokens.
+    // In strings, comments and templates the native command owns the gesture.
+    const lexicalPosition = (node: ts.Node): boolean => {
+      if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || ts.isRegularExpressionLiteral(node)) return false;
+      for (const child of node.getChildren(hostSource)) {
+        if (child.getFullStart() <= cursor && cursor < child.end) {
+          if (cursor < child.getStart(hostSource)) {
+            return /^[ \t\r\n]*$/.test(hostSource.text.slice(child.getFullStart(), child.getStart(hostSource)));
+          }
+          return lexicalPosition(child);
+        }
+      }
+      return true;
+    };
+    if (!lexicalPosition(hostSource)) return undefined;
     const setting = settings.get<string>("autoClosingBrackets", "languageDefined");
     const closer = setting === "never" || setting === "beforeWhitespace" && right.startsWith(";") ? "" : "]";
     return { start: cursor, end: cursor, beforeCursor: "[", afterCursor: closer,

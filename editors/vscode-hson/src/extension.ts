@@ -59,7 +59,7 @@ import {
   type StructuralInputPlan,
   type StructuralLanguage,
 } from "./structural-editing.js";
-import { mixedHostInput, structuralInputSnippet, StructuralInputOwnership } from "./structural-transactions.js";
+import { mixedHostInput, orderedStructuralInputs, structuralInputSnippet, StructuralInputOwnership } from "./structural-transactions.js";
 
 let localHostManager: LocalHostExtensionManager | undefined;
 let appearanceScratchpads: AppearanceScratchpads | undefined;
@@ -152,11 +152,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const applyStructuralInput = async (editor: vscode.TextEditor, plans: readonly (StructuralInputPlan | undefined)[]): Promise<boolean> => {
     const edits = plans.filter(plan => plan !== undefined);
     if (edits.length === 0 || edits.length !== plans.length) return false;
-    const ordered = [...edits].sort((left, right) => left.start - right.start);
-    if (ordered.some((edit, index) => index > 0 && ordered[index - 1].end > edit.start)) return false;
-
     const { document } = editor;
     const source = document.getText();
+    const ordered = orderedStructuralInputs(edits, source.length);
+    if (ordered === undefined) return false;
     if (edits.every(edit => source.slice(edit.start, edit.end) === edit.beforeCursor + edit.afterCursor)) {
       editor.selections = edits.map(edit => {
         const position = document.positionAt(edit.start + edit.beforeCursor.length);
@@ -170,6 +169,7 @@ export function activate(context: vscode.ExtensionContext): void {
       generatedInputs.set(document, ownership);
     }
     const input = ownership?.prepare(document.version, source, ordered);
+    if (ownership !== undefined && input === undefined) return false;
     const locations = edits.map(edit => new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)));
     let applied = false;
     try {
@@ -188,14 +188,14 @@ export function activate(context: vscode.ExtensionContext): void {
     const autoClosingDelete = vscode.workspace.getConfiguration("editor", document).get<string>("autoClosingDelete", "auto");
     return editor.selections.map(selection => {
       if (!selection.isEmpty) return undefined;
-      const pair = ownership.at(document.offsetAt(selection.active));
+      const pair = ownership.at(document.offsetAt(selection.active), document.version);
       if (pair === undefined) return undefined;
       const deleteCloser = pair.closer !== "" && (pair.host ? autoClosingDelete !== "never"
         : structural_generated_pair_at(evidenceFor(document, language), pair.close, pair));
       return { start: pair.open, end: pair.close + (deleteCloser ? pair.closer.length : 0), beforeCursor: "", afterCursor: "" };
     });
   };
-  const pendingEventInput = new WeakMap<vscode.TextEditor, Promise<void>>();
+  const pendingStructuralInput = new WeakMap<vscode.TextEditor, Promise<void>>();
   const updateStructuralContext = (): void => {
     const editor = vscode.window.activeTextEditor;
     const language = editor === undefined ? undefined : structuralLanguage(editor.document);
@@ -207,7 +207,7 @@ export function activate(context: vscode.ExtensionContext): void {
     // A document change can precede its caret update. Keep Event Backspace
     // routed through the pending gesture until both have been acknowledged.
     const eventDeletion = editor !== undefined && language !== undefined
-      && (pendingEventInput.has(editor) || inEventInput(editor, language));
+      && (pendingStructuralInput.has(editor) || inEventInput(editor, language));
     void vscode.commands.executeCommand("setContext", "hson.structuralPairDeletion", pairDeletion || eventDeletion);
   };
   const inEventInput = (editor: vscode.TextEditor, language: StructuralLanguage): boolean => {
@@ -219,17 +219,16 @@ export function activate(context: vscode.ExtensionContext): void {
     const editor = vscode.window.activeTextEditor;
     const language = editor === undefined ? undefined : structuralLanguage(editor.document);
     if (editor === undefined || language === undefined) return run(editor);
-    const pending = pendingEventInput.get(editor);
-    if (pending === undefined && !inEventInput(editor, language)) return run(editor);
-    // Plan the next Event gesture after VS Code has acknowledged text and caret.
+    const pending = pendingStructuralInput.get(editor);
+    // Plan the next gesture after VS Code has acknowledged text and caret.
     const resume = async () => {
       if (vscode.window.activeTextEditor === editor) await run(editor);
     };
     const next = pending === undefined ? run(editor) : pending.then(resume, resume);
-    pendingEventInput.set(editor, next);
+    pendingStructuralInput.set(editor, next);
     return next.finally(() => {
-      if (pendingEventInput.get(editor) !== next) return;
-      pendingEventInput.delete(editor);
+      if (pendingStructuralInput.get(editor) !== next) return;
+      pendingStructuralInput.delete(editor);
       if (vscode.window.activeTextEditor === editor && !inEventInput(editor, language)) updateStructuralContext();
     });
   };
@@ -244,7 +243,7 @@ export function activate(context: vscode.ExtensionContext): void {
     if (plans.some(plan => plan !== undefined)) {
       const { document } = editor;
       const hostSource = plans.some(plan => plan === undefined)
-        ? ts.createSourceFile(document.fileName, document.getText(), ts.ScriptTarget.Latest, true)
+        ? evidenceFor(document, language).revision.program?.getSourceFile(document.fileName)
         : undefined;
       const indentation = editorIndentation(editor);
       const complete = plans.map((plan, index) => plan ?? mixedHostInput(editor,
@@ -262,7 +261,7 @@ export function activate(context: vscode.ExtensionContext): void {
         // Native Enter can arrive through type while the snippet keybinding is active.
         return insertLineBreak(editor);
       }
-      if (typed === undefined || typed.length !== 1 || !"`<[«/>]»})={".includes(typed)
+      if (typed === undefined || typed.length !== 1 || !'`<[«/>]»})={("'.includes(typed)
         || editor === undefined || language === undefined || editor.selections.some(selection => !selection.isEmpty)) {
         await native();
         return;
@@ -273,13 +272,14 @@ export function activate(context: vscode.ExtensionContext): void {
         const snippet = editor.selections.length === 1
           ? structural_typing_snippet(evidence, document.offsetAt(editor.selection.active), typed) : undefined;
         if (snippet !== undefined) {
-          if (snippet === "{$0") {
+          if (snippet === "{$0" || snippet === "{$0}" || snippet === '="$0"') {
             const offset = document.offsetAt(editor.selection.active);
-            await applyStructuralInput(editor, [{ start: offset, end: offset, beforeCursor: "{", afterCursor: "",
-              generated: { opener: "{", closer: "" } }]);
-            return;
-          }
-          await editor.insertSnippet(new vscode.SnippetString(snippet), editor.selection, { undoStopBefore: true, undoStopAfter: true });
+            const [beforeCursor, afterCursor] = snippet.split("$0");
+            const generated = {opener: snippet.startsWith("{") ? "{" : '"', closer: afterCursor};
+            if (await applyStructuralInput(editor, [{start: offset, end: offset, beforeCursor, afterCursor, generated}])) return;
+          } else if (await editor.insertSnippet(new vscode.SnippetString(snippet), editor.selection,
+            { undoStopBefore: true, undoStopAfter: true })) return;
+          await native();
           return;
         }
         if (typed === "=") { await native(); return; }
@@ -289,15 +289,26 @@ export function activate(context: vscode.ExtensionContext): void {
       const ownership = generatedInputs.get(document);
       const overtype = typed === "]" && vscode.workspace.getConfiguration("editor", document).get<string>("autoClosingOvertype", "auto") !== "never";
       const plans = offsets.map(offset => {
-        const pair = typed === "]" ? ownership?.atCloser(offset) : undefined;
+        const pair = typed === "]" ? ownership?.atCloser(offset, document.version) : undefined;
         if (pair?.closer === "»") return structural_input_plan(evidence, offset, "»", indentation);
         if (pair?.host && overtype && pair.closer === typed) {
           return { start: offset, end: offset + 1, beforeCursor: pair.closer, afterCursor: "" };
         }
         return structural_input_plan(evidence, offset, typed, indentation);
       });
-      if (plans.some(plan => plan !== undefined) && await applyStructuralInput(editor, plans.map((plan, index) =>
-        plan ?? mixedHostInput(editor, offsets[index], typed, indentation)))) return;
+      if (plans.some(plan => plan !== undefined)) {
+        const complete = plans.map((plan, index) => {
+          if (plan !== undefined) return plan;
+          const offset = offsets[index];
+          const region = structural_region_at_evidence(evidence, offset);
+          if (region !== undefined) {
+            if (region.protectedRanges.some(range => range.start <= offset && offset < range.end)) return undefined;
+            return {start: offset, end: offset, beforeCursor: typed, afterCursor: ""};
+          }
+          return mixedHostInput(editor, offset, typed, indentation, evidence.revision.program?.getSourceFile(document.fileName));
+        });
+        if (await applyStructuralInput(editor, complete)) return;
+      }
       await native();
     })),
     vscode.commands.registerCommand("hson.insertLineBreak", () => runInput(insertLineBreak)),

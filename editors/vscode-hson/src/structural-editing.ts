@@ -16,7 +16,6 @@ import { lineStart, structuralLayout, type StructuralIndentation } from "./struc
 import { formatStructuralRegion } from "./structural-formatting.js";
 import { source_revision, type SourceRevision } from "./source-revision.js";
 import type { StandaloneAuthoringMode } from './authoring-mode.js';
-import { mixed_source_revision } from "./source-revision.js";
 type StructuralAuthoringMode = StandaloneAuthoringMode | 'mixed';
 
 export type StructuralHostLanguage = "typescript" | "typescriptreact" | "markdown";
@@ -107,13 +106,17 @@ function discoverStructuralRegions(
     return editing ? withInlineEvents(text, regions) : regions;
   }
   if (languageId === "hson") {
-    const query = authoringMode !== "document" && authoringMode !== "data" && isQuery(text);
+    const head = authoringMode === "document" || authoringMode === "data" ? undefined : recognize_hson_declaration(text);
+    const query = head?.kind === "recognized" && head.domain === QUERY_DECLARATION;
+    const event = head?.kind === "recognized" && head.domain === AUTHORED_EVENT_TAG;
+    const schema = head?.kind === "recognized" && !query && !event;
     const applications = query || authoringMode === "document" ? undefined : revision.standaloneApplications;
     return Object.freeze([Object.freeze({
       kind: "standalone", revision,
       ...(authoringMode === "document" || authoringMode === "data"
         ? {authoredDocument: authoringMode === "document", authoringKind: authoringMode}
-        : query ? {authoringKind: "query" as const} : {}),
+        : query ? {authoringKind: "query" as const} : schema ? {authoringKind: "schema" as const}
+          : event ? {event: {rootStart: head?.openingOffset, hostIndentation: ""}} : {}),
       ...(applications?.length ? {executableData: applications} : {}),
       bodyRange: Object.freeze({ start: 0, end: text.length }),
       protectedRanges: Object.freeze([]),
@@ -209,6 +212,8 @@ export function editingLayout(text: string, region: StructuralRegion): EditingLa
     pairs: Object.freeze([]), // The parent is the sole physical owner.
     tokens: Object.freeze(parent.tokens.filter(within)),
     trivia: Object.freeze(parent.trivia.filter(within)),
+    valueSites: Object.freeze(parent.valueSites.filter(within)),
+    attachmentSites: Object.freeze(parent.attachmentSites.filter(within)),
     checkpoints: Object.freeze(parent.checkpoints.filter(checkpoint => within({start: checkpoint.offset, end: checkpoint.offset}))),
   });
   editingLayouts.set(region, layout);
@@ -621,52 +626,52 @@ function openingPlan(evidence: StructuralDocumentEvidence, region: StructuralReg
   const { text } = evidence;
   const layout = editingLayout(text, region);
   const frames = openFrames(layout, offset);
-  const suffix = text.slice(offset, region.bodyRange.end);
-  const right = suffix.slice(0, 2);
-  const path = typed === "[" || typed === "«" ? layout.references.find(reference =>
+  const root = region.parentRegion ?? region;
+  const source = editingLayout(text, root);
+  const right = text.slice(offset, offset + Math.min(2, region.bodyRange.end - offset));
+  const following = afterEditingTrivia(text, offset, region.bodyRange.end);
+  const existing = text.startsWith("/>", following) ? "/>" : text[following];
+  const owned = source.frames.some(frame => frame.end === following && frame.closer !== undefined)
+    || source.pairs.some(pair => pair.close?.start === following && pair.open !== undefined);
+  const path = typed !== "<" ? layout.references.find(reference =>
     reference.addressEnd > reference.addressStart && reference.pathStart === offset) : undefined;
-  if (path?.pathEvidence === "provisional") return undefined;
-  if (frames.some(frame => frame.interrupted || frame.recoveredOpen)) return undefined;
-  if (path !== undefined && !/^[«\[]/.test(right) && /^(?:[ \t\r\n>}"»\]]|\/?>|$)/.test(right)) {
-    return openingInput(offset, "«", right.startsWith("»") ? "" : "»");
+  if (path !== undefined && path.pathEvidence !== "provisional"
+    && /^(?:[ \t\r\n>}"»\]]|\/?>|$)/.test(right)
+    && (existing === "»" || following === region.bodyRange.end || /^[>}"]/.test(existing ?? "") || existing === "/>")) {
+    return openingInput(offset, "«", existing === "»" ? "" : "»");
   }
-  // Leave typing inside an existing word and before the start of an opaque span alone.
-  if (!lexicalPosition(text, region, layout, offset)) return openingInput(offset, typed);
-  const mode = angleMode(region, frames);
-  const beforeDocumentSibling = typed === "<" && mode === "/>" && right.startsWith("<");
-  if (right !== "" && !beforeDocumentSibling && !/^[ \t\r\n>»\],}]/.test(right) && !right.startsWith("/>")) return undefined;
-  if (typed !== "<" && (mode === "/>" || region.authoringKind === "query" || region.event && !frames.some(frame =>
-    frame.role === "eventData" && layout.eventDataSites.some(site => site.open === frame.start && site.qualifier === "data")))) return undefined;
-  if (typed === "<" && region.event && frames.length === 0) return undefined;
-  const following = suffix.replace(/^[ \t\r\n]*/, "");
-  const existing = following.startsWith("/>") ? "/>" : following[0];
-  const existingOffset = region.bodyRange.end - following.length;
-  const familyMatches = typed === "<" ? existing === ">" || existing === "/>"
-    : typed === "[" ? existing === "]" || existing === "»" : existing === "»";
-  // An unmatched closer after optional trivia can close this opener. A closer that already
-  // owns an enclosing frame remains that frame's closer.
-  if (familyMatches && !frames.some(frame => frame.end === existingOffset && frame.closer === existing)
-    && (typed !== "<" || mode === undefined || mode === existing)) {
-    return openingInput(offset, existing === "»" ? "«" : typed);
-  }
-  if (typed === "<") {
-    const close = mode ?? (region.kind === "standalone" ? ">" : undefined);
-    return close === undefined ? undefined : openingInput(offset, "<", close);
-  }
-  if (typed === "[" && region.kind === "standalone") {
-    if (region.mixedScratchpad && (region.authoringKind === "data" || region.event !== undefined)) {
-      return openingInput(offset, "«", "»");
+  const atSite = (site: StructuralRange) => site.start <= offset && offset <= site.end;
+  const attachment = source.attachmentSites.find(atSite);
+  const atDataValue = source.valueSites.some(site => !site.occupied && atSite(site));
+  const inChoiceValue = atDataValue && layout.references.some(reference =>
+    reference.alternativeStart !== undefined && offset > reference.alternativeStart + 1 && offset < reference.end);
+  if (!inChoiceValue && !lexicalPosition(text, region, layout, offset)) return openingInput(offset, typed);
+  const certain = atDataValue || attachment?.kind === "event" || attachment?.kind === "style";
+  if (!certain && frames.some(frame => frame.interrupted || frame.recoveredOpen)) return undefined;
+  if (typed !== "<") {
+    if (attachment !== undefined || !atDataValue) return undefined;
+    if (!owned && (existing === "»" || existing === "]" && typed === "[")) {
+      return openingInput(offset, existing === "»" ? "«" : "[");
     }
-    if (region.mixedOrdinary) {
-      // An empty element can belong to either family until it has an operand.
-      // Admit only this candidate with its proposed array, independently of its siblings.
-      const candidate = text.slice(region.bodyRange.start, offset) + "«»" + suffix;
-      const [first] = mixed_source_revision(candidate).regions;
-      if (first?.kind === "data" && first.closed && first.end === candidate.length) return openingInput(offset, "«", "»");
-    }
-    return openingInput(offset, "[", "]");
+    // An untyped standalone root is also a canonical authoring surface.
+    // Fresh empty roots there keep the traditional bracket spelling.
+    const neutralRoot = typed === "[" && region.kind === "standalone" && region.authoringKind === undefined
+      && !region.event && frames.length === 0 && existing !== "»";
+    return neutralRoot ? openingInput(offset, "[", "]") : openingInput(offset, "«", "»");
   }
-  return openingInput(offset, "«", "»");
+  const mode = attachment?.kind === "event" || attachment?.kind === "style" || atDataValue && (frames.length > 0 || region.authoringKind === "data") ? ">" : angleMode(region, frames);
+  const documentSibling = mode === "/>" && right.startsWith("<");
+  if (attachment?.kind === "data" || attachment?.kind === "event-brace") return undefined;
+  if (right !== "" && !documentSibling && !/^[ \t\r\n>»\],}]/.test(right) && !right.startsWith("/>")) {
+    return right === "/" ? openingInput(offset, typed) : undefined;
+  }
+  if (!certain && !documentSibling && following < region.bodyRange.end && !"»],}>".includes(existing ?? "") && existing !== "/>") return undefined;
+  if (region.event && frames.length === 0 && attachment?.kind !== "event") return undefined;
+  if (!owned && (existing === ">" || existing === "/>") && (mode === undefined || existing === mode)) {
+    return openingInput(offset, "<");
+  }
+  const close = mode ?? (region.kind === "standalone" ? ">" : undefined);
+  return close === undefined ? undefined : openingInput(offset, "<", close);
 }
 
 /** Compatibility helpers retain their pair-only result for existing callers. */
@@ -767,8 +772,15 @@ export function structural_generated_pair_at(evidence: StructuralDocumentEvidenc
   { opener, closer }: GeneratedDelimiters): boolean {
   const region = structural_region_at_evidence(evidence, offset);
   if (region === undefined) return false;
-  const layout = editingLayout(evidence.text, region);
-  return layout.frames.some(frame => frame.start === offset - opener.length && frame.end === offset && frame.closer === closer)
+  const start = offset - opener.length;
+  const {text} = evidence;
+  const layout = editingLayout(text, region.parentRegion ?? region);
+  if (!text.startsWith(opener, start) || !text.startsWith(closer, offset)) return false;
+  return layout.frames.some(frame => frame.start === start && frame.end === offset && frame.closer === closer
+      && frame.authoredCloser)
+    || layout.pairs.some(pair => (pair.role === "array" || pair.role === "angle") && pair.evidence === "reader"
+      && pair.open?.start === start && pair.close?.start === offset)
+    || opener === '"' && closer === '"' && layout.quotes.some(quote => quote.start === start && quote.closed && quote.end === offset + 1)
     || opener === "«" && closer === "»" && layout.references.some(reference => reference.pathStart === offset - 1 && reference.pathClose === offset)
     || opener === "{" && closer === "}" && layout.references.some(reference => reference.start === offset - 2 && reference.closingStart === offset);
 }
@@ -807,16 +819,45 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
       generated: { opener: "<", closer: close },
     };
   }
-  if (region === undefined) return undefined;
+  if (region === undefined || (region.parentRegion ?? region).protectedRanges.some(range => range.start === offset)) return undefined;
   if (typed === "<" || typed === "[" || typed === "«") return openingPlan(evidence, region, offset, typed);
-  if (typed !== "{" && typed !== "/" && typed !== ">" && typed !== "]" && typed !== "»" && typed !== "}" && typed !== ")") return undefined;
+  if (typed !== '"' && typed !== "(" && typed !== "{" && typed !== "/" && typed !== ">" && typed !== "]" && typed !== "»" && typed !== "}" && typed !== ")") return undefined;
   const layout = editingLayout(text, region);
+  const root = region.parentRegion ?? region;
+  const source = editingLayout(text, root);
+  if (typed === '"') {
+    if (source.quotes.some(quote => quote.closed && quote.end === offset + 1 && text[offset] === '"')
+      && !region.protectedRanges.some(range => range.start <= offset && offset < range.end)) {
+      return inputPlan(offset, '"', "", offset + 1);
+    }
+    if (!lexicalPosition(text, region, layout, offset)) return undefined;
+    if (source.valueSites.some(site => !site.occupied && site.start <= offset && offset <= site.end)) {
+      return openingInput(offset, '"', '"');
+    }
+    return undefined;
+  }
+  if (typed === "(") {
+    if (!lexicalPosition(text, region, layout, offset)) return undefined;
+    if (!source.applications.some(({origin, source: application}) => application.name !== undefined
+      && origin + application.name.end === offset && application.argumentsOpen === undefined)) return undefined;
+    const right = afterEditingTrivia(text, offset, root.bodyRange.end);
+    if (right !== root.bodyRange.end && !")}>".includes(text[right])) return undefined;
+    return openingInput(offset, "(", text[right] === ")" && !source.frames.some(frame => frame.end === right && frame.closer === ")") ? "" : ")");
+  }
   if ((typed === "]" || typed === "»") && text[offset] === "»") {
     const reference = layout.references.find(candidate => candidate.pathClose === offset);
     if (reference !== undefined) return usableCloser(reference.pathEvidence) ? inputPlan(offset, "»", "", offset + 1) : undefined;
+    if (source.pairs.some(pair => pair.role === "array" && pair.evidence === "reader" && pair.close?.start === offset)) {
+      return inputPlan(offset, "»", "", offset + 1);
+    }
   }
   if (typed === "{" && layout.maintainedSigils.has(offset - 1) && text[offset] !== "{") {
     return openingInput(offset, "{", text[offset] === "}" ? "" : "}");
+  }
+  if ((typed === "]" || typed === ">") && text[offset] === typed
+    && source.pairs.some(pair => pair.evidence === "reader" && pair.close?.start === offset
+      && !source.frames.some(frame => frame.start === pair.open?.start))) {
+    return inputPlan(offset, typed, "", offset + 1);
   }
   if (typed === "}" && text[offset] === "}") {
     const reference = layout.references.find(candidate => candidate.closingStart === offset);
@@ -824,15 +865,16 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   }
   if ((offset >= region.bodyRange.end && typed === "/") || !lexicalPosition(text, region, layout, offset)) return undefined;
   if (typed === "{") {
+    const attachment = source.attachmentSites.some(site => (site.kind === "event-brace" || site.kind === "data")
+      && site.start <= offset && offset <= site.end);
     const queryPredicate = region.authoringKind === "query" && /\bwhere[ \t\r\n]*=[ \t\r\n]*$/
       .test(text.slice(region.bodyRange.start, offset));
     const dataOperand = layout.eventDataSites.some(site => site.qualifier === "data" && site.occupancy === "empty"
       && site.start <= offset && offset <= site.end);
-    if ((!queryPredicate && !dataOperand) || offset < region.bodyRange.end
-      && !/[ \t\r\n}>]/.test(text[offset])) return undefined;
-    if (dataOperand && text[offset] === "}") {
-      const root = editingLayout(text, region.parentRegion ?? region);
-      if (root.pairs.some(pair => pair.close?.start === offset)) return undefined;
+    if ((!queryPredicate && !dataOperand && !attachment) || offset < region.bodyRange.end
+      && !/[ \t\r\n}>]/.test(text[offset]) && !(attachment && text.startsWith("/>", offset))) return undefined;
+    if (text[offset] === "}" && source.pairs.some(pair => pair.close?.start === offset)) {
+      return dataOperand ? undefined : openingInput(offset, "{", "}");
     }
     return openingInput(offset, "{", text[offset] === "}" ? "" : "}");
   }
@@ -840,21 +882,30 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   const policy = editingStructuralLayout(text, region);
   const group = policy.closerGroup(closerStart);
   const member = group?.members.find(frame => frame.source.end === closerStart);
-  const sameToken = text[offset] === typed && offset < (region.parentRegion ?? region).bodyRange.end;
+  const effective = typed === "]" && text[offset] === "»" ? "»" : typed;
+  const sameToken = text[offset] === effective && offset < (region.parentRegion ?? region).bodyRange.end;
   const existing = sameToken && member?.authoredCloser
-    && (member.source.closer === typed || member.source.closer === "/>" && (typed === "/" || closerStart < offset));
-  const overtype = existing ? inputPlan(offset, typed, "", offset + 1) : undefined;
+    && (member.source.closer === effective || member.source.closer === "/>" && (typed === "/" || closerStart < offset));
+  const overtype = existing ? inputPlan(offset, effective, "", offset + 1) : undefined;
   if (sameToken && !existing || typed === "/" && !existing) return undefined;
-  const groupStart = existing && group?.authoredCloser ? group.range.start : closerStart;
-  const start = lineStart(text, groupStart);
-  if (start < (region.parentRegion ?? region).bodyRange.start || !/^[ \t]*$/.test(text.slice(start, groupStart))) return overtype;
   if (existing) {
-    if (!group?.authoredCloser) return overtype;
-    return inputPlan(start, policy.indentation(group.returnTo, options) + text.slice(groupStart, offset) + typed, "", offset + 1);
+    const groupStart = group?.authoredCloser ? group.range.start : closerStart;
+    const start = lineStart(text, groupStart);
+    if (!group?.authoredCloser || start < root.bodyRange.start || !/^[ \t]*$/.test(text.slice(start, groupStart))) return overtype;
+    return inputPlan(start, policy.indentation(group.returnTo, options) + text.slice(groupStart, offset) + effective, "", offset + 1);
   }
 
-  const next = policy.enclosing(offset);
-  if (next === undefined || next.confidence === "unknown" || next.confidence === "provisional") return undefined;
-  const opener = typed === "]" ? "[" : typed === "»" ? "«" : typed === "}" ? "{" : typed === ")" ? "(" : "<";
-  return next.source.opener === opener ? inputPlan(start, policy.indentation(next.returnTo, options) + typed, "", offset) : undefined;
+  const next = policy.enclosing(closerStart);
+  if (next === undefined || next.source.closer !== undefined || next.confidence === "unknown" || next.confidence === "provisional") return undefined;
+  const actual = typed === "]" && next.source.opener === "«" ? "»" : typed;
+  const opener = actual === "]" ? "[" : actual === "»" ? "«" : actual === "}" ? "{" : actual === ")" ? "(" : "<";
+  if (next.source.opener !== opener) return undefined;
+  const extension = policy.extendingCloserGroup(closerStart, next);
+  const start = lineStart(text, extension?.range.start ?? closerStart);
+  const first = extension?.range.start ?? closerStart;
+  if (start < root.bodyRange.start || !/^[ \t]*$/.test(text.slice(start, first))) {
+    return actual !== typed ? inputPlan(offset, actual) : undefined;
+  }
+  const prefix = extension === undefined ? "" : text.slice(first, extension.range.end);
+  return inputPlan(start, policy.indentation(next.returnTo, options) + prefix + text.slice(closerStart, offset) + actual, "", offset);
 }

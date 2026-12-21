@@ -1,4 +1,4 @@
-import { hson_lexical_cursor } from "../../../api/transform/parsers/tokenize-hson.js";
+import { hson_lexical_cursor, type DataValueSite } from "../../../api/transform/parsers/tokenize-hson.js";
 import { HSON_MAX_NESTING } from "../../../core/constants.js";
 import { read_transform_error_details } from "../../../core/errors.js";
 import { canonical_hson_data_from_node, parse_canonical_hson_data_source } from "../../../core/hson-data-canonical-codec.js";
@@ -37,6 +37,7 @@ export type ReadSchemaSource = Readonly<{
 
 export type SchemaAuthoringRole = "head" | "operation" | "member" | "definition" | "reference" | "modifier" | "constraint" | "operand" | "bodyOperand" | "terminator";
 export type SchemaSourceObserver = Readonly<{
+  arraySite?(site: DataValueSite): void;
   definition?(name: string, range: HsonSourceRange): void;
   span(role: SchemaAuthoringRole, range: HsonSourceRange): void;
   frame?(role: "declaration" | "declarations" | "object" | "reference" | "group", open: number, close?: number): void;
@@ -62,6 +63,13 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
 
   function invalid(message: string, at = cursor.offset(), accuracy: "exact" | "anchor" = "exact"): never {
     throw new SchemaSourceError(source, source_point_range_at(source, at)!, "SCHEMA_SOURCE_SYNTAX", message, undefined, undefined, accuracy);
+  }
+
+  function arraySite(start: number, occupied: boolean) {
+    const end = cursor.offset();
+    let boundary = end;
+    while (boundary > start && /[ \t\r\n]/.test(source[boundary - 1]!)) boundary--;
+    observe?.arraySite?.({start: boundary, end, occupied});
   }
 
   function dataValue() {
@@ -243,9 +251,11 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
   // bodyDepth counts authored containers. The unwrapped name itself adds no level.
   function contents(name: string, bodyDepth: number, role: "operation" | "member" | "wildcard") {
     const headEnd = cursor.offset();
+    const group = role === "operation" && (name === "tuple" || name === "oneof" || name === "join");
     const headers: SchemaHeader[] = [];
     let body: SchemaBody | undefined;
     let separated = cursor.skipTrivia();
+    let gap = headEnd;
     const hintHeader = (start: number, end: number) => {
       const owner = role === "operation" ? name : role === "member" ? "member" : undefined;
       if (owner !== undefined) observe?.complete?.("header", { start, end }, owner, headers.map(item => item.name));
@@ -264,6 +274,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
         observe?.complete?.("terminator", { start: itemStart, end: itemStart + 1 }, role === "wildcard" ? "any" : name);
       }
       if (!is_hson_bare_name_start(cursor.peek())) {
+        if (group) arraySite(gap, !"]»".includes(cursor.peek()));
         body = readBody(role === "operation" ? name : undefined, bodyDepth);
         break;
       }
@@ -274,6 +285,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       }
       const word = cursor.bareName();
       const wordEnd = cursor.offset();
+      gap = wordEnd;
       separated = cursor.skipTrivia();
       const highlight = role === "member" || name === "document" ? "modifier" : "constraint";
       hintHeader(itemStart, wordEnd);
@@ -304,7 +316,9 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
         observe?.span("operand", operandRange);
       } else if (cursor.peek() === "{") {
         cursor.consume("{");
+        const start = cursor.offset();
         cursor.skipTrivia();
+        arraySite(start, !!cursor.peek() && cursor.peek() !== "}");
         operand = dataValue();
         operandRange = ranges.get(operand)!;
         cursor.skipTrivia();
@@ -317,10 +331,12 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       names.set(record, Object.freeze({ start: itemStart, end: wordEnd }));
       operands.set(record, operandRange);
       headers.push(record);
+      gap = cursor.offset();
       separated = cursor.skipTrivia();
     }
     if (body === undefined && separated) {
       const at = cursor.offset(), range = { start: at, end: at };
+      if (group) arraySite(gap, false);
       hintHeader(at, at);
       observe?.complete?.("terminator", range, role === "wildcard" || role === "operation" ? name : undefined);
     }

@@ -135,9 +135,9 @@ check("mixed Scratchpad editing recovers local Document, Part and Query paths", 
     ['<hson:query "?{store |}">', "[", ""],
     ['<bad [\n"<hson:query ?{store|}>"', "[", ""],
     ['<hson:query // ?{store|\n>', "[", ""],
-    ['[1 |]', "«", "»"],
+    ['[1 |]', undefined, undefined],
     ['<entry | >', "«", "»"],
-  ]) {
+  ] as const) {
     const plan = input(body).plan("[");
     assert.deepEqual([plan?.beforeCursor, plan?.afterCursor], [before, after], body);
   }
@@ -636,7 +636,7 @@ check("Schema formatting preserves its compiled definition and structural litera
   assert.deepEqual(structural_newline_plan('/workspace/source.ts', 'typescript', unmarked, offset, { insertSpaces: true, tabSize: 2 }, '\n'),
     { beforeCursor: '\n      ', afterCursor: '\n' });
 });
-check("Event templates stay outside canonical formatting and canonical typing helpers", () => {
+check("Event templates keep Event-specific typing and formatting authority", () => {
   const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
   const plain = authored("<hson:event  on:click {local:go()}>", "event");
   const forbiddenHole = authored('<hson:event  on:click ${expr} {local:go}>', "event");
@@ -645,7 +645,7 @@ check("Event templates stay outside canonical formatting and canonical typing he
     assert.deepEqual(structural_formatting_edits(file, "typescript", text, { insertSpaces: true, tabSize: 2 }), []);
   }
   assert.equal(typingSnippet(authored('<hson:event on:click n:num| {local:go}>', "event"), "="), undefined);
-  assert.equal(arrayPair(authored('<hson:event on:click :n:arr={|} {local:go}>', "event")), false);
+  assert.equal(arrayPair(authored('<hson:event on:click :n:arr={|} {local:go}>', "event")), true);
   assert.equal(format(plain + '\nconst data = Hson.data`<a  1>`;'), plain + '\nconst data = Hson.data`<a 1>`;');
 });
 check("Event Enter uses the tag line until the root is present and returns to it for the backtick", () => {
@@ -1262,7 +1262,7 @@ check("local structural gestures survive independent malformed regions", () => {
     [authored('<bad a "bad\\q"/>\n<parent |/>', 'document'), '<', '<|/>'],
     [authored('<main |<aside/>/>', 'document'), '<', '<|/>'],
     [authored('<main <broken attr=\n|<also-broken attr=???\n/>', 'document'), '<', '<|/>'],
-    [authored('<bad «1] items |>', 'data'), '[', '«|»'],
+    [authored('<bad «1] items |>', 'data'), '[', undefined],
     [authored('<a |] broken', 'data'), '[', '[|'],
     [authored('<a ${fn({key: [1]})} items |>', 'data'), '<', '<|>'],
     [authored('<a ${fn({key: [1|]})}>', 'data'), '<', undefined],
@@ -1270,7 +1270,7 @@ check("local structural gestures survive independent malformed regions", () => {
     [authored('<a 1 // comment|\nb 2>', 'data'), '[', '[|'],
     [authored('<a \\|>', 'data'), '[', '[|'],
     [authored('<hson:event on:click :value:data={ <row |}>', 'event'), '<', '<|>'],
-    [authored('<hson:event on:click :value:data={ <row items |}>', 'event'), '[', '«|»'],
+    [authored('<hson:event on:click :value:data={ <row items |}>', 'event'), '[', undefined],
     [authored('<hson:event on:click |>', 'event'), '<', '<|>'],
     [authored('<hson:event on:click :value:data=\n|>', 'event'), '{', '{|}'],
     [authored('|   >', 'data'), '<', '<|'],
@@ -1914,5 +1914,76 @@ check("a wider selection retains formatting of a fully selected array beside a p
     const output = applyEdits(source, edits);
     assert.equal(output, "<a «1,2» b [ 3 , 4 ]>");
     assert.deepEqual(parse_hson(output), parse_hson(source));
+  }
+});
+
+check("typing uses reached array and attachment sites with independently occupied operands", () => {
+  const options = { insertSpaces: true, tabSize: 2 };
+  for (const [kind, marked, typed, expected] of [
+    ["data", "<row [1,|]>", "[", "<row [1,«|»]>"],
+    ["data", "<row |]>", "[", "<row [|]>"],
+    ["data", "<row |»>", "[", "<row «|»>"],
+    ["data", "<row «1|", "]", "<row «1»|"],
+    ["data", "<row |1 broken", "[", undefined],
+    ["data", "<first | second \"unfinished", "[", undefined],
+    ["data", "<row |   ${fn('[]')}>", "[", undefined],
+    ["data", "<row |>", '"', '<row "|">'],
+    ["data", '<row "|">', '"', '<row ""|>'],
+    ["part", "<main hson:part event:go={|}/>", "<", "<main hson:part event:go={<|>}/>"],
+    ["part", "<main hson:part event:go={|", "<", "<main hson:part event:go={<|>"],
+    ["part", "<main hson:part event:go={|<hson:event on:click {local:f()}>}/>", "<", undefined],
+    ["part", "<main hson:part event:go=|/>", "{", "<main hson:part event:go={|}/>"],
+    ["part", "<main hson:part <hson-part :items:arr={|}/>", "[", "<main hson:part <hson-part :items:arr={«|»}/>"],
+    ["document", "<main style=|/>", "<", "<main style=<|>/>"],
+    ["schema", "<hson:schema:data <root <join |>>>", "[", "<hson:schema:data <root <join «|»>>>"],
+    ["schema", "<hson:schema:data <root <join |[<string>, <number>]>>>", "[", undefined],
+    ["schema", "<hson:schema:data <root <number |>>>", "[", undefined],
+    ["event", "<hson:event on:click :n:data={|} :m:num=broken", "[", "<hson:event on:click :n:data={«|»} :m:num=broken"],
+    ["event", "<hson:event on:click {local:f|}>", "(", "<hson:event on:click {local:f(|)}>"],
+    ["event", "<hson:event on:click {local:f(|)}>","[", "<hson:event on:click {local:f(«|»)}>"],
+    ["event", "<hson:event on:click {local:f(|false)}>","[", undefined],
+    ["query", "<hson:query ?{local:f(?{store |}) OR 0}>", "[", "<hson:query ?{local:f(?{store «|»}) OR 0}>"],
+    ["query", "<hson:query ?{local:f(0) OR |}>", "[", "<hson:query ?{local:f(0) OR «|»}>"],
+    ["query", "<hson:query ?{store OR |}>", "[", "<hson:query ?{store OR «|»}>"],
+    ["query", "<hson:query ?{store OR «1|»}>", "]", "<hson:query ?{store OR «1»|}>"],
+    ["part", '<main hson:part "^{a.\"some|key\"}"/>', "[", '<main hson:part "^{a.\"some[|key\"}"/>'],
+  ] as const) {
+    const input = authored(marked, kind);
+    const offset = input.indexOf("|");
+    const text = input.replace("|", "");
+    const evidence = structural_editing_evidence("/workspace/input.ts", "typescript", text);
+    const plan = structural_input_plan(evidence, offset, typed, options);
+    const result = plan === undefined ? undefined : text.slice(0, plan.start) + plan.beforeCursor + "|" + plan.afterCursor + text.slice(plan.end);
+    assert.equal(result, expected === undefined ? undefined : authored(expected, kind), marked);
+  }
+
+  for (const [mode, before, expected] of [
+    ["data", "<row |", "<row «|»"],
+    ["mixed", "<broken [\n\n<main hson:part event:go={|}/>", "<broken [\n\n<main hson:part event:go={<|>}/>"],
+    ["mixed", "<hson:schema:data <root <tuple |>>>", "<hson:schema:data <root <tuple «|»>>>"],
+  ] as const) {
+    const offset = before.indexOf("|"), text = before.replace("|", "");
+    const evidence = structural_editing_evidence("input.hson", "hson", text, mode);
+    const plan = structural_input_plan(evidence, offset, mode === "mixed" && before.includes("event:") ? "<" : "[", options);
+    assert.ok(plan, before);
+    assert.equal(text.slice(0, plan.start) + plan.beforeCursor + "|" + plan.afterCursor + text.slice(plan.end), expected);
+  }
+});
+
+check("typing the last close returns an entire compact group to its outer anchor", () => {
+  const options = { insertSpaces: true, tabSize: 2 };
+  for (const [body, kind, key, expected] of [
+    ["<row «\r\n  »|", "data", ">", "<row «\r\n»>|"],
+    ["<row «\n  »\n  |", "data", ">", "<row «\n»>|"],
+    ["<row «\n  » // keep\n  |", "data", ">", "<row «\n  » // keep\n>|"],
+    ["<main\n  <child\n  />/|", "document", ">", "<main\n  <child\n/>/>|"],
+    ["<hson:event\n  on:click\n  {local:f(\n  )}|", "event", ">", "<hson:event\n  on:click\n  {local:f(\n)}>|"],
+  ] as const) {
+    const marked = authored(body + "\n", kind);
+    const text = marked.replace("|", "");
+    const evidence = structural_editing_evidence("/workspace/input.ts", "typescript", text);
+    const result = structural_input_plan(evidence, marked.indexOf("|"), key, options);
+    assert.ok(result, body);
+    assert.equal(text.slice(0, result.start) + result.beforeCursor + "|" + result.afterCursor + text.slice(result.end), authored(expected + "\n", kind));
   }
 });

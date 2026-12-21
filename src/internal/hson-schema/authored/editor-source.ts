@@ -1,3 +1,4 @@
+import type { DataValueSite } from "../../../api/transform/parsers/tokenize-hson.js";
 import { DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION, recognize_hson_declaration } from "../../hson-declarative.js";
 import type { HsonSourceRange } from "../../hson-source-provenance/hson-source-provenance.js";
 import { schema_constraint_names, schema_expression_names } from "./lower-definition.js";
@@ -13,10 +14,12 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
   definitions?: readonly Readonly<{ name: string; range: HsonSourceRange }>[];
   frames?: readonly { role: string; open: number; close?: number }[];
   completion?: Completion;
+  arraySites?: readonly DataValueSite[];
 }> {
   const frames = new Map<number, { role: string; open: number; close?: number }>();
   const definitions = new Map<string, HsonSourceRange | undefined>();
   const spans: SchemaSpan[] = [];
+  const arraySites: DataValueSite[] = [];
   if (source.length > 128_000) return { spans };
   let completion: Completion | undefined;
   function offer(range: HsonSourceRange, names?: readonly string[]): void {
@@ -43,6 +46,7 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
       const mode = head.domain === DATA_SCHEMA_DECLARATION ? "data" : "document";
       try {
         read_schema_source(source, mode, {
+          arraySite(site) { arraySites.push(site); },
           definition(name, range) { definitions.set(name, definitions.has(name) ? undefined : range); },
           frame(role, open, close) { frames.set(open, { role, open, close }); },
           span(role, range) { if (role !== "head") spans.push({ role, ...range }); },
@@ -68,5 +72,5 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
       }
     }
   }
-  return { spans, completion, frames: [...frames.values()], definitions: [...definitions].flatMap(([name, range]) => range === undefined ? [] : [{ name, range }]) };
+  return { spans, completion, arraySites, frames: [...frames.values()], definitions: [...definitions].flatMap(([name, range]) => range === undefined ? [] : [{ name, range }]) };
 }

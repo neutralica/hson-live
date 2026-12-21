@@ -152,6 +152,23 @@ export class StructuralLayout {
       authoredCloser: members.every(member => member.authoredCloser) };
   }
 
+  /** A new close can extend the immediately preceding proven owner chain. */
+  extendingCloserGroup(at: number, parent: LayoutFrame): CloserGroup | undefined {
+    let before = at;
+    while (this.text[before - 1] === " " || this.text[before - 1] === "\t") before--;
+    if (this.text[before - 1] === "\n") {
+      before -= this.text[before - 2] === "\r" ? 2 : 1;
+      while (this.text[before - 1] === " " || this.text[before - 1] === "\t") before--;
+    }
+    const last = this.closeEnds.get(before);
+    if (last === undefined) return undefined;
+    const group = this.closerGroup(last);
+    if (!group?.authoredCloser || group.range.end !== before
+      || group.members.at(-1)?.source.parent !== parent.source.start) return undefined;
+    if (!/^[ \t]*$/.test(this.text.slice(lineStart(this.text, group.range.start), group.range.start))) return undefined;
+    return group;
+  }
+
   /** Formatting may cross one reader-visible line break at a time. A blank
    * line, comment or opaque host slot ends the run. Editing commands keep
    * using closerGroup, which only sees the current horizontal run. */

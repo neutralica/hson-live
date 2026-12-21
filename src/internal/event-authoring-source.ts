@@ -1,5 +1,5 @@
 import type { PredicateSource } from "./authored-predicate.js";
-import type { ExecutableSource, ObservedDelimiter } from "../api/transform/parsers/tokenize-hson.js";
+import type { DataValueSite, ExecutableSource, ObservedDelimiter } from "../api/transform/parsers/tokenize-hson.js";
 import { AUTHORED_EVENT_FLAGS, type AuthoredEventOutcomeName } from "../core/authored-event-names.js";
 import { native_event_root, type EventArgumentQualifier, type NativeEventFamily } from "./event-argument-plan.js";
 import { authored_event_selector } from "./authored-event-selectors.js";
@@ -57,6 +57,7 @@ export type EventDataSite = {
   close?: number;
   uncertainClose?: number;
   delimiters: ObservedDelimiter[];
+  valueSites: DataValueSite[];
 };
 
 export type EventAuthoringObservation = Readonly<{
