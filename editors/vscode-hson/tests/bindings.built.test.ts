@@ -93,9 +93,9 @@ check("Part Event literals receive exact cooked-to-host roles only at project-pr
     const current = cache.get(document);
     assert.equal(binding_definition_at(current, uses[0]!), undefined);
     for (const [index, use] of uses.slice(1).entries()) {
-      const target = source.indexOf("num:x", starts[index]) + 4;
-      assert.deepEqual(binding_definition_at(current, use)?.target, {start: target, end: target + 1});
-      assert.equal(spans.find(span => span.range.start === use)?.foregroundFrom, "argument.name");
+      assert.equal(binding_definition_at(current, use), undefined);
+      assert.equal(spans.find(span => span.range.start === use)?.foregroundFrom, undefined);
+      assert.ok(starts[index]! < use);
     }
     const pieces = (role: string) => spans.filter(span => span.role === role)
       .map(span => source.slice(span.range.start, span.range.end));

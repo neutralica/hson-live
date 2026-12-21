@@ -1,14 +1,14 @@
 import { observed_event_local_reads } from "../../../src/internal/authored-events.js";
 import { query_binding_definition } from "../../../src/internal/editor-introspection/predicate.js";
-import { authored_event_completion_checkpoint, recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
+import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import ts from "typescript";
 import { discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
-import { map_static_hson_range, static_hson_literal_correspondence } from "../../../src/internal/embedded-hson/static-hson-source.js";
+import { map_static_hson_range } from "../../../src/internal/embedded-hson/static-hson-source.js";
 import { hson_interpolation_roles, type HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { analyze_part_definition } from "../../../src/internal/part-definition.js";
 import { is_ordinary_element_node } from "../../../src/core/node-guards.js";
-import { PART_DECLARATION } from "../../../src/internal/part-placeholder.js";
+import { is_part_receiving_attribute, part_iterator_declaration, PART_DECLARATION } from "../../../src/internal/part-placeholder.js";
 import { project_part_bindings, parse_part_binding_source, type PartBindingSources, type PartBindingDeclaration } from "../../../src/internal/editor-introspection/part-bindings.js";
 import type { PartSourceLocation } from "../../../src/internal/hson-schema/part-source.js";
 import { source_region, source_revision, type SourceInput, type SourceRevision } from "./source-revision.js";
@@ -20,6 +20,54 @@ import type { HsonHighlight } from "./highlighting.js";
 
 export type BindingDocument = Readonly<{ uri: string; fileName: string; languageId: string; version: number; text: string }> & Pick<SourceInput, "authoringMode"> & Readonly<{mixedScratchpad?: true}>;
 export type EventConflicts = ReadonlyMap<number, ReadonlySet<string>>;
+
+function record_event_conflict(conflicts: Map<number, Set<string>>, start: number, name: string): void {
+  let names = conflicts.get(start);
+  if (names === undefined) conflicts.set(start, names = new Set());
+  names.add(name);
+}
+
+/** Header observations can rule out a unique target before a Part has enough
+ * source for binding analysis. They never establish a target themselves. */
+function withhold_incomplete_event_conflicts(layout: EditingLayout, conflicts: Map<number, Set<string>>): void {
+  const attached = layout.events.filter(event => event.attachment !== undefined);
+  if (attached.length === 0) return;
+  const frames = new Map(layout.frames.map(frame => [frame.start, frame]));
+  const namesAt = new Map<number, ReadonlySet<string>>();
+  const names = (start: number) => {
+    const cached = namesAt.get(start);
+    if (cached !== undefined) return cached;
+    const result = new Set<string>();
+    const header = layout.elementHeaders.get(start);
+    for (const item of header?.items ?? []) {
+      if (item.value?.form === undefined || item.value.form === "invalid") continue;
+      if (header?.partDefinition && is_part_receiving_attribute(header.name ?? "", item.name)) {
+        result.add(item.name.slice(item.name.indexOf(":") + 1));
+      }
+      if (item.name.startsWith("for:") || item.name.startsWith("per:")) {
+        try {
+          const {value, index, key} = part_iterator_declaration(item.name, item.value.text);
+          for (const alias of [value, index, key]) if (alias !== undefined) result.add(alias);
+        } catch { /* A rejected iterator is insufficient scope evidence. */ }
+      }
+    }
+    namesAt.set(start, result);
+    return result;
+  };
+  for (const event of attached) {
+    const root = frames.get(event.scope);
+    if (event.attachment === undefined || root === undefined || root.authoredCloser) continue;
+    const visible = new Set(names(root.start));
+    let at = frames.get(event.attachment)?.parent;
+    while (at !== undefined && at !== root.start) {
+      for (const name of names(at)) visible.add(name);
+      at = frames.get(at)?.parent;
+    }
+    for (const local of event.observation.locals) {
+      if (local.argument !== undefined && visible.has(local.argument)) record_event_conflict(conflicts, event.range.start, local.argument);
+    }
+  }
+}
 
 export type BindingSnapshot = Readonly<{
   document: BindingDocument;
@@ -58,10 +106,7 @@ function standalone(source: string, map: (range: { start: number; end: number })
         if (head.kind !== "recognized") return;
         const open = event.start + head.openingOffset;
         const mapped = location({start: open, end: open + 1});
-        if (mapped === undefined) return;
-        let names = eventConflicts.get(mapped.start);
-        if (names === undefined) eventConflicts.set(mapped.start, names = new Set());
-        names.add(name);
+        if (mapped !== undefined) record_event_conflict(eventConflicts, mapped.start, name);
       });
       parts.push(project_part_bindings(root, analysis, provenance, element, location, (reference, role) => {
         const event = eventReferences.get(reference);
@@ -108,7 +153,9 @@ export class HsonBindingCache {
         : revision.mode === "mixed" ? revision.regions.map(region => ({bodyRange: region, kind: region.kind}))
         : [{bodyRange: {start: 0, end: text.length}, kind: "common"}];
       for (const {bodyRange, kind} of regions) {
-        const ranges = partRanges(revision.structure(source_region(bodyRange, kind))).map(range => ({
+        const layout = revision.structure(source_region(bodyRange, kind));
+        withhold_incomplete_event_conflicts(layout, eventConflicts);
+        const ranges = partRanges(layout).map(range => ({
           start: range.start - bodyRange.start, end: range.end - bodyRange.start,
         }));
         if (ranges.length > 0) sources.push(standalone(text.slice(bodyRange.start, bodyRange.end),
@@ -121,8 +168,9 @@ export class HsonBindingCache {
         if (tag.authoringKind !== "document" && tag.authoringKind !== "canonical" && tag.authoringKind !== "part") continue;
         const template = revision.template(tag);
         const holes = tags.interpolated.find(source => source === tag)?.substitutionRanges;
-        const ranges = partRanges(revision.structure(source_region(tag.bodyRange,
-          tag.authoringKind === "canonical" ? "common" : tag.authoringKind, holes))).flatMap(range => {
+        const layout = revision.structure(source_region(tag.bodyRange, tag.authoringKind === "canonical" ? "common" : tag.authoringKind, holes));
+        withhold_incomplete_event_conflicts(layout, eventConflicts);
+        const ranges = partRanges(layout).flatMap(range => {
           const start = template.generatedOffset(range.start), end = template.generatedOffset(range.end);
           return start === undefined || end === undefined ? [] : [{start, end}];
         });
@@ -131,6 +179,11 @@ export class HsonBindingCache {
           const mapped = template.toHost(range);
           return mapped.kind !== "literal-exact" ? undefined : { file: fileName, ...mapped.range, precision: "exact" };
         }, ranges, eventConflicts, template.slots));
+      }
+      for (const tag of tags.incompleteContainers) {
+        if (tag.authoringKind === "part" || tag.authoringKind === "document") {
+          withhold_incomplete_event_conflicts(revision.structure(source_region(tag.bodyRange, tag.authoringKind)), eventConflicts);
+        }
       }
       for (const call of calls.sources) {
         if (call.literalRange.start < call.callRange.start || call.literalRange.end > call.callRange.end) continue;
@@ -163,23 +216,6 @@ export class HsonBindingCache {
   }
 }
 
-type ContextualEvent = Readonly<{
-  source: NonNullable<ReturnType<typeof static_hson_literal_correspondence>>;
-  observation: ReturnType<typeof authored_event_completion_checkpoint>;
-}>;
-const contextualEvents = new WeakMap<SourceRevision, Map<number, ContextualEvent | undefined>>();
-
-export function contextual_event_source(snapshot: BindingSnapshot, start: number): ContextualEvent | undefined {
-  let cache = contextualEvents.get(snapshot.revision);
-  if (cache === undefined) contextualEvents.set(snapshot.revision, cache = new Map());
-  if (!cache.has(start)) {
-    const literal = snapshot.eventCandidates?.get(start);
-    const source = literal && static_hson_literal_correspondence(snapshot.document.text, literal.getSourceFile(), literal);
-    cache.set(start, source && {source, observation: authored_event_completion_checkpoint(source.runtimeText)});
-  }
-  return cache.get(start);
-}
-
 function regional_definition_at(snapshot: BindingSnapshot, offset: number) {
   const { revision, document } = snapshot;
   const tagged = revision.host?.editing.reduce<typeof revision.host.editing[number]["source"] | undefined>((owner, {source}) => {
@@ -187,20 +223,6 @@ function regional_definition_at(snapshot: BindingSnapshot, offset: number) {
       && source.substitutionRanges.some(hole => hole.start <= offset && offset < hole.end)) return owner;
     return owner === undefined || source.bodyRange.end - source.bodyRange.start < owner.bodyRange.end - owner.bodyRange.start ? source : owner;
   }, undefined);
-  if (tagged === undefined && revision.host !== undefined) {
-    for (const start of snapshot.partEventStarts ?? []) {
-      if (start >= offset || (snapshot.eventCandidates?.get(start)?.end ?? 0) <= offset) continue;
-      const event = contextual_event_source(snapshot, start);
-      if (event?.observation === undefined) continue;
-      const {source, observation} = event;
-      for (const read of observed_event_local_reads(source.runtimeText, observation)) {
-        const origin = map_static_hson_range(source, read.origin);
-        if (origin === undefined || offset < origin.start || origin.end <= offset) continue;
-        const target = map_static_hson_range(source, read.target);
-        if (target !== undefined) return {uri: document.uri, origin, target};
-      }
-    }
-  }
   const rawRegion = document.languageId === "hson" ? revision.regions.find(region => region.start <= offset && offset < region.end) : undefined;
   const region = tagged?.bodyRange ?? (document.languageId === "markdown"
     ? revision.markdownFences.find(fence => fence.bodyRange.start <= offset && offset < fence.bodyRange.end)?.bodyRange

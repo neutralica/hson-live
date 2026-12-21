@@ -128,8 +128,8 @@ test("nested Event and executable roles survive in mixed, tagged, explicit Docum
     if (hole >= 0) assert.ok(spans.every(({range}) => range.end <= hole || range.start >= hole + 8));
   }
   const collision = '<section hson:part num:x=%{wire} event:go={ <hson:event on:click num:x=1 :out:num=^{x}> }/>';
-  for (const tag of [undefined, "part", "document"]) {
-    const input = document(collision, tag);
+  for (const tag of [undefined, "part", "document"]) for (const body of [collision, collision.slice(0, -2)]) {
+    const input = document(body, tag);
     const at = input.text.indexOf("^{x}") + 2;
     const root = cache.getConstructs(grammar, input).find(span => span.range.start === at);
     assert.equal(root?.construct, "reference.local.content");
