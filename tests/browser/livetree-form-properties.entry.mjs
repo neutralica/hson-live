@@ -331,7 +331,10 @@ try {
       const el = realize(tree, true, frame.contentDocument);
       must(!(el instanceof HTMLElement), "fixture is not foreign realm");
       tree.attrs.setMany({title: false, "data-null": null, "data-zero": 0, "data-empty": "", enabled: true});
-      equal([tree.attrs.get("title"), tree.attrs.get("data-null"), tree.attrs.get("data-zero"), tree.attrs.get("data-empty")], [false, null, 0, ""]);
+      equal(tree.attrs.get("title"), false);
+      must(tree.attrs.get("data-null") === null, "canonical null must remain present");
+      must(Object.is(tree.attrs.get("data-zero"), 0), "canonical positive zero must remain exact");
+      equal(tree.attrs.get("data-empty"), "");
       equal([el.getAttribute("title"), el.getAttribute("data-null"), el.getAttribute("data-zero"), el.getAttribute("data-empty"), el.getAttribute("enabled")], [null, null, "0", "", ""]);
       const before = canonical(tree);
       rejects(() => tree.attrs.set("data-missing", undefined));
