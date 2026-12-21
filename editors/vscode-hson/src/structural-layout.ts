@@ -38,8 +38,13 @@ export class StructuralLayout {
   private readonly closes = new Map<number, LayoutFrame>();
   private readonly closeEnds = new Map<number, number>();
   private readonly unownedCloses = new Set<number>();
+  private readonly whitespace = new Map<number, number>();
+  private formattingRuns?: readonly Readonly<CloserGroup & {followingLines?: CloserGroup}>[];
 
   constructor(readonly text: string, readonly hostMargin: string, source: EditingLayout) {
+    for (const span of source.trivia) {
+      if (span.kind === "whitespace") this.whitespace.set(span.start, span.end);
+    }
     for (const pair of source.pairs) {
       if (pair.open === undefined && pair.close !== undefined) this.unownedCloses.add(pair.close.start);
     }
@@ -145,6 +150,54 @@ export class StructuralLayout {
     }
     return { members, range: { start, end }, returnTo: last.returnTo,
       authoredCloser: members.every(member => member.authoredCloser) };
+  }
+
+  /** Formatting may cross one reader-visible line break at a time. A blank
+   * line, comment or opaque host slot ends the run. Editing commands keep
+   * using closerGroup, which only sees the current horizontal run. */
+  formattingCloserRuns(): NonNullable<StructuralLayout["formattingRuns"]> {
+    if (this.formattingRuns !== undefined) return this.formattingRuns;
+    const runs: Array<Readonly<CloserGroup & {followingLines?: CloserGroup}>> = [];
+    let consumed = -1;
+    for (const [start, first] of [...this.closes].sort(([left], [right]) => left - right)) {
+      if (start < consumed || !first.authoredCloser) continue;
+      const members = [first];
+      let last = first;
+      let end = start + first.source.closer!.length;
+      let following = -1;
+      for (;;) {
+        const next = this.whitespace.get(end) ?? end;
+        const parent = this.closes.get(next);
+        const gap = this.text.slice(end, next);
+        if (parent === undefined || !parent.authoredCloser || last.source.parent !== parent.source.start
+          || !/^[ \t]*(?:(?:\r\n|\n)[ \t]*)?$/.test(gap)) break;
+        if (following === -1 && gap.includes("\n")) following = members.length;
+        members.push(parent);
+        last = parent;
+        end = next + parent.source.closer!.length;
+      }
+      if (members.length < 2) continue;
+      consumed = end;
+      const followingLines = following < 0 || following === members.length - 1 ? undefined
+        : {members: members.slice(following), range: {start: members[following]!.source.end!, end},
+          returnTo: last.returnTo, authoredCloser: true};
+      runs.push({members, range: {start, end}, returnTo: last.returnTo, authoredCloser: true, followingLines});
+    }
+    return this.formattingRuns = Object.freeze(runs);
+  }
+
+  frameClosingAt(offset: number): LayoutFrame | undefined {
+    return this.closes.get(offset);
+  }
+
+  /** A scanner-proven multiline object places its first member below the
+   * opener and gives a single closing delimiter its own return line. */
+  multilineObject(open: number, firstMember: number) {
+    const frame = this.openings.get(open);
+    const close = frame?.source.end;
+    if (frame === undefined || !frame.authoredCloser || close === undefined || frame.openerLine === lineStart(this.text, close)) return;
+    return {close, firstMemberInline: lineStart(this.text, firstMember) === frame.openerLine,
+      continuation: frame.continuation, returnTo: frame.returnTo};
   }
 
   lineLevel(content: number): number | undefined {

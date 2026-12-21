@@ -61,7 +61,7 @@ type LexicalToken = Readonly<StructuralRange & {kind: "word" | "quoted" | "refer
 export type EditingLayout = Readonly<{ frames: readonly Readonly<EditingFrame>[];
   protectedRanges: readonly Readonly<StructuralRange & {openEnd?: true}>[];
   references: readonly EditingReference[]; maintainedSigils: ReadonlySet<number>;
-  quotes: readonly Readonly<StructuralRange & {embedded: readonly StructuralRange[]}>[];
+  quotes: readonly Readonly<StructuralRange & {closed: boolean; embedded: readonly StructuralRange[]}>[];
   localReferences: readonly LocalReference[]; events: readonly SourceEvent[]; pairs: readonly SourcePair[];
   eventDataSites: readonly Readonly<{start: number; end: number; qualifier: string;
     occupancy: "empty" | "occupied" | "unknown"; open?: number; uncertainClose?: number}>[];
@@ -526,7 +526,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         : framed === undefined ? end : literalOrigin + framed.end;
       const embedded = framed === undefined ? projected?.embedded ?? []
         : framed.embedded.map(range => ({ start: literalOrigin + range.start, end: literalOrigin + range.end }));
-      if (!comment && char === '"') quotes.push({start, end: quoteEnd, embedded});
+      if (!comment && char === '"') quotes.push({start, end: quoteEnd, embedded, closed: framed?.closed ?? projected?.closed ?? false});
       offset += comment ? 2 : 1;
       const quoteFrames = char === '"' && (region.authoredDocument || region.mixedOrdinary) ? [...stack] : undefined;
       let fragment = offset;

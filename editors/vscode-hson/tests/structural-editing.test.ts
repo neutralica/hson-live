@@ -9,6 +9,9 @@ import { tokenize_authored_document_library } from "../../../src/api/transform/p
 import { parse_hson } from "../../../src/api/transform/parsers/parse-hson.js";
 import { parse_authored_document_library } from "../../../src/api/livemap/livemap.document.quad-authoring.js";
 import { hsonLiveMap } from "../../../src/api/livemap/livemap.public.js";
+import { parse_named_document_event } from "../../../src/internal/authored-events.js";
+import { parse_authored_query } from "../../../src/internal/authored-queries.js";
+import { read_executable_application } from "../../../src/internal/executable-application.js";
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import { formatting_target_is_current } from "../src/formatting-target.js";
 import { scratchpadCompletions } from "../src/scratchpad-completion.js";
@@ -606,10 +609,7 @@ check("Schema formatting preserves its compiled definition and structural litera
     "        'choice' <oneof «",
     '            "[literal]", // [comment]',
     '            <number>',
-    '        »>',
-    '      >',
-    '    >',
-    '>>',
+    '»>>>>>',
   ].join('\n');
   const output = format(input);
   assert.equal(output, authored('\n' + expectedBody + '\n', 'schema') + '\nconst outside = [1, 2];');
@@ -808,7 +808,7 @@ check("quoted document interpolation does not suppress formatting of the enclosi
     + '<body\n<iframe\nsrc="${pulsePage}"\ntitle="Pulse diagnostics"\n/>\n/>\n/>\n`;\nconst ordinary =  1;\nconst unrelated = `  untouched`;\n';
   const expected = input.replace(
     '\n<html\n<head\n<style ".pulse-mount{position:fixed;left:0;bottom:0}"/>\n/>\n<body\n<iframe\nsrc="${pulsePage}"\ntitle="Pulse diagnostics"\n/>\n/>\n/>\n',
-    '\n<html\n  <head\n    <style ".pulse-mount{position:fixed;left:0;bottom:0}"/>\n  />\n  <body\n    <iframe\n      src="${pulsePage}"\n      title="Pulse diagnostics"\n    />\n  />\n/>\n',
+    '\n<html\n  <head\n    <style ".pulse-mount{position:fixed;left:0;bottom:0}"/>\n  />\n  <body\n    <iframe\n      src="${pulsePage}"\n      title="Pulse diagnostics"\n/>/>/>\n',
   );
   assert.equal(structural_regions("/workspace/source.ts", "typescript", input).length, 1);
   assert.equal(format(input), expected);
@@ -817,13 +817,13 @@ check("quoted document interpolation does not suppress formatting of the enclosi
 
 check("document formatting repairs nesting without rewriting tokens", () => {
   const input = template('\n   <main\n<section\n       <p "hello"/>\n />\n      />\n');
-  const expected = template('\n<main\n  <section\n    <p "hello"/>\n  />\n/>\n');
+  const expected = template('\n<main\n  <section\n    <p "hello"/>\n/>/>\n');
   assert.equal(format(input), expected);
   assert.equal(format(expected), expected);
 });
 check("data formatting follows object and array structure", () => {
   const input = template('\n <\nuser <\nname "Ada"\nitems [\n1,\n2\n]\n>\n>\n');
-  const expected = template('\n<\n  user <\n    name "Ada"\n    items «\n      1,\n      2\n    »\n  >\n>\n');
+  const expected = template('\n<\n  user <\n    name "Ada"\n    items «\n      1,\n      2\n»>>\n');
   assert.equal(format(input), expected);
 });
 check("inline, multiline, nested, and object-member arrays use guillemets without changing layout", () => {
@@ -853,7 +853,7 @@ check("TypeScript substitutions and Markdown prose keep their brackets", () => {
 });
 check("object sibling indentation follows containers rather than member sequence", () => {
   const input = template('\n<data 1\n       data2 2\n data3 <\n           data4 4\n  data5 5\n >\n>\n');
-  const expected = template('\n<\n  data 1\n  data2 2\n  data3 <\n    data4 4\n    data5 5\n  >\n>\n');
+  const expected = template('\n<\n  data 1\n  data2 2\n  data3 <\n    data4 4\n    data5 5\n>>\n');
   assert.equal(format(input), expected);
 });
 check("multiline data objects move the first member below the opener and are idempotent", () => {
@@ -870,14 +870,14 @@ check("single-line data objects and document element heads remain inline", () =>
 });
 check("nested multiline objects move only their own first member", () => {
   const input = template("\n<data 1\n  nested <a 1\n    b 2\n  >\n>\n");
-  const expected = template("\n<\n  data 1\n  nested <\n    a 1\n    b 2\n  >\n>\n");
+  const expected = template("\n<\n  data 1\n  nested <\n    a 1\n    b 2\n>>\n");
   assert.equal(format(input), expected);
 });
 check("nested inline objects stay inline while multiline nested siblings normalize independently", () => {
   const inline = template("\n<data 1\n  nested <a 1>\n>\n");
   assert.equal(format(inline), template("\n<\n  data 1\n  nested <a 1>\n>\n"));
   const siblings = template("\n<left <  a 1\n b 2\n>\nright < c 3\n d 4\n>\n>\n");
-  const expected = template("\n<\n  left <\n    a 1\n    b 2\n  >\n  right <\n    c 3\n    d 4\n  >\n>\n");
+  const expected = template("\n<\n  left <\n    a 1\n    b 2\n  >\n  right <\n    c 3\n    d 4\n>>\n");
   assert.equal(format(siblings), expected);
 });
 check("balanced inline objects use the enclosing depth active at the line's first content", () => {
@@ -950,11 +950,11 @@ check("host base margins are preserved while selections and Markdown use the sel
   const options = { insertSpaces: false, tabSize: 8 };
   const edits = structural_formatting_edits('/workspace/source.ts', 'typescript', input, options, { start, end });
   const output = applyEdits(input, edits);
-  assert.ok(output.includes('\n\t<\n\t\ta <\n\t\t\tb 1\n\t\t>\n\t>'));
+  assert.ok(output.includes('\n\t<\n\t\ta <\n\t\t\tb 1\n\t>>'));
   assert.ok(output.includes('\n\tconst value='));
   const markdown = '   ```hson\n<\na <\nb 1\n>\n>\n   ```';
   const formatted = applyEdits(markdown, structural_formatting_edits('/workspace/source.md', 'markdown', markdown, options));
-  assert.equal(formatted, '   ```hson\n   <\n   \ta <\n   \t\tb 1\n   \t>\n   >\n   ```');
+  assert.equal(formatted, '   ```hson\n   <\n   \ta <\n   \t\tb 1\n   >>\n   ```');
 });
 check("comments, strings, escapes, and member order remain byte-stable", () => {
   const input = template('\n<\nsecond "a\\n\\\"b"\n// retained exactly\nfirst true\n>\n');
@@ -1012,7 +1012,7 @@ check("range formatting changes only intersecting Hson regions", () => {
   const firstEnd = input.indexOf("`;", firstStart);
   const output = applyEdits(input, structural_formatting_edits("/workspace/source.ts", "typescript", input,
     { insertSpaces: true, tabSize: 2 }, { start: firstStart, end: firstEnd }));
-  assert.ok(output.includes("\n<a\n  <b/>\n/>"));
+  assert.ok(output.includes("\n <a\n  <b/>\n/>"));
   assert.ok(output.includes("\n <b\n<c/>\n/>"));
 });
 check("range formatting canonicalizes only array delimiters inside the selected Hson region", () => {
@@ -1056,7 +1056,7 @@ check("smart newline uses recovered depth and protects non-structural cursor con
 check("canonical Markdown fences use the same formatter and auto-close authority", () => {
   const input = "Before\n```hson\n <main\n<section\n/>\n />\n```\nAfter\n```json\n  untouched\n```";
   const output = applyEdits(input, structural_formatting_edits("/workspace/readme.md", "markdown", input, { insertSpaces: true, tabSize: 2 }));
-  assert.equal(output, "Before\n```hson\n<main\n  <section\n  />\n/>\n```\nAfter\n```json\n  untouched\n```");
+  assert.equal(output, "Before\n```hson\n<main\n  <section\n/>/>\n```\nAfter\n```json\n  untouched\n```");
   const marked = "```hson\n<main |/>\n```";
   const cursor = marked.indexOf("|");
   const clean = marked.replace("|", "");
@@ -1113,19 +1113,21 @@ check("unchanged large-document position queries reuse bounded binding evidence 
   assert.equal(analyses, 4);
 });
 
-check("multiline literals preserve every interior byte while surrounding structure formats", () => {
+check("multiline literals preserve content bytes while closing framing and surrounding structure format", () => {
   for (const eol of ["\n", "\r\n"]) for (const insertSpaces of [true, false]) for (const tabSize of [2, 4, 8]) {
     const literal = '"' + eol + '    a' + eol + '  ' + eol + '\t  b // « [ >' + eol + '      "';
     const text = template('<' + eol + 'value   ' + literal + eol + 'list [1,  2]' + eol + '>');
     const output = format(text, insertSpaces, tabSize);
     assert.notEqual(output, text);
-    assert.ok(output.includes(literal));
+    const compact = literal.slice(0, literal.lastIndexOf(eol)) + '"';
+    assert.ok(output.includes(compact));
     const edits = structural_formatting_edits("/workspace/source.ts", "typescript", text, { insertSpaces, tabSize });
     const start = text.indexOf(literal), end = start + literal.length;
-    assert.ok(edits.every(edit => edit.end <= start || edit.start >= end));
+    assert.deepEqual(edits.filter(edit => edit.end > start && edit.start < end),
+      [{start: start + literal.lastIndexOf(eol), end: end - 1, text: ""}]);
     const selected = structural_formatting_edits("/workspace/source.ts", "typescript", text,
       { insertSpaces, tabSize }, { start, end });
-    assert.ok(applyEdits(text, selected).includes(literal));
+    assert.ok(applyEdits(text, selected).includes(compact));
     assert.deepEqual(parse_hson(output.slice(prefix.length, -2)), parse_hson(text.slice(prefix.length, -2)));
     assert.equal(format(output, insertSpaces, tabSize), output);
   }
@@ -1147,19 +1149,20 @@ check("standalone Hson uses the selected unit at its empty host margin", () => {
     const output = applyEdits(input, structural_formatting_edits('/workspace/slides.hson', 'hson', input, options));
     const unit = insertSpaces ? " ".repeat(tabSize) : "\t";
     assert.equal(output, ['<', unit + 'slides «', unit.repeat(2) + '<', unit.repeat(3) + 'id "intro"',
-      unit.repeat(2) + '>', unit + '»', '>'].join('\n'));
+      '>»>'].join('\n'));
     assert.deepEqual(structural_formatting_edits('/workspace/slides.hson', 'hson', output, options), []);
     assert.equal(template(output), format(template(input), insertSpaces, tabSize));
     assert.deepEqual(parse_hson(output), parse_hson(input));
   }
 });
-check("standalone literal bytes, comments, selection boundaries, and invalid input retain shared protections", () => {
+check("standalone literal content, comments, selection boundaries, and invalid input retain shared protections", () => {
   const options = { tabSize: 8, insertSpaces: false };
   for (const eol of ['\n', '\r\n']) {
     const literal = '"' + eol + '        first' + eol + '            nested' + eol + '  ' + eol + '        third' + eol + '    "';
     const input = ['<', '// keep this comment', 'text ' + literal, 'child <', 'id 1', '>', '>'].join(eol);
     const output = applyEdits(input, structural_formatting_edits('/workspace/source.hson', 'hson', input, options));
-    assert.ok(output.includes(literal));
+    const compact = literal.slice(0, literal.lastIndexOf(eol)) + '"';
+    assert.ok(output.includes(compact));
     assert.ok(output.includes('// keep this comment'));
     assert.deepEqual(parse_hson(output), parse_hson(input));
     const start = input.indexOf('child <'), end = input.lastIndexOf('>');
@@ -1173,7 +1176,7 @@ check("standalone literal bytes, comments, selection boundaries, and invalid inp
     const literalStart = input.indexOf(literal);
     const literalEdits = structural_formatting_edits('/workspace/source.hson', 'hson', input, options,
       { start: literalStart, end: literalStart + literal.length });
-    assert.ok(applyEdits(input, literalEdits).includes(literal));
+    assert.ok(applyEdits(input, literalEdits).includes(compact));
   }
   for (const invalid of ['<a 1', '<a "\n unclosed', '<a «1>', '<a 1> garbage']) {
     assert.deepEqual(structural_formatting_edits('/workspace/source.hson', 'hson', invalid, options), []);
@@ -1197,7 +1200,7 @@ check("bare member/value opener adjacency normalizes to one space through all fo
   }
   const literal = '"\ncontent<\n  blocks«\n    "';
   const body = '<text ' + literal + ' content<id 1>>';
-  assert.ok(format(template(body)).includes(literal));
+  assert.ok(format(template(body)).includes(literal.slice(0, literal.lastIndexOf('\n')) + '"'));
   const comments = '<content<> // content< blocks«\nnext 1>';
   assert.ok(format(template(comments)).includes('// content< blocks«'));
   const input = '<first<> second«1»>';
@@ -1240,12 +1243,13 @@ check("inserting a closer uses its anchor and overtyping a compact group uses th
   }
 });
 
-check("framed strings retain their source and decoded values across LF, CRLF and interpolation", () => {
+check("framed strings close on the final content line across LF, CRLF and interpolation", () => {
   for (const newline of ["\n", "\r\n"]) for (const hole of ["", "${word}"]) {
     const body = ['"', "    alpha", "      beta" + hole, '  "'].join(newline);
     const source = authored(body, "data");
     const formatted = format(source);
-    assert.equal(formatted, source);
+    assert.equal(formatted, authored(body.slice(0, body.lastIndexOf(newline)) + '"', "data"));
+    assert.equal(format(formatted), formatted);
     const literal = formatted.slice(formatted.indexOf("`"), formatted.lastIndexOf("`") + 1);
     const value = runInNewContext("Hson.data.parse" + literal + ".materialize()", { Hson, word: "!" });
     assert.equal(value, "alpha\n  beta" + (hole ? "!" : ""));
@@ -1607,8 +1611,11 @@ check("audit E uses one argument continuation in standalone and attached Events"
     const nesting = attached ? 2 : 0;
     const levels = [...(attached ? [0, 1] : []), ...[0, 1, 1, 2, 1, 0].map(level => level + nesting),
       ...(attached ? [0, 1, 0] : [])];
-    const expected = host + sourceLines.map((line, index) => index === 0 ? line : margin + unit.repeat(levels[index]!) + line)
-      .join(newline) + "`;";
+    const expectedLines = sourceLines.slice(0, left.length + 4).map((line, index) =>
+      index === 0 ? line : margin + unit.repeat(levels[index]!) + line);
+    expectedLines.push(margin + (attached ? ")}>}" : ")}>"));
+    if (attached) expectedLines.push(margin + unit + '<span "sibling"/>', margin + "/>");
+    const expected = host + expectedLines.join(newline) + "`;";
     assert.equal(formatted, expected);
     assert.doesNotThrow(() => admission(formatted.slice(host.length, -2)));
     assert.equal(format(formatted, options.insertSpaces, options.tabSize), formatted);
@@ -1648,7 +1655,7 @@ check("audit P keeps the compact Event and attachment returns at the Part header
     { start, end: closer + 2, beforeCursor: ">}", afterCursor: "" });
   assert.equal(format(damaged, true, 4), aligned);
   // The outer syntax is deliberately incomplete. Completing it leaves the run compact.
-  assert.equal(format(source.replace(">}`", ">}\n/>`"), true, 4), aligned.replace(">}`", ">}\n/>`"));
+  assert.equal(format(source.replace(">}`", ">}\n/>`"), true, 4), aligned.replace(">}`", ">}/>`"));
 });
 
 check("executable Query arguments, structured operands and fallback share return anchors", () => {
@@ -1735,11 +1742,155 @@ check("Part layout keeps maintained HTML, SVG and CSS and forwarded operands thr
   assert.equal(structural_newline_plan_from_evidence(evidence, hole + 3, { insertSpaces: true, tabSize: 4 }, "\r\n"), undefined);
 });
 
-check("mixed Scratchpad uses the same compact return without joining split closers", () => {
+check("mixed Scratchpad joins split closers at the final return anchor", () => {
   const body = '<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n        >}\n/>';
   const options = { insertSpaces: true, tabSize: 2 };
   const align = (source: string) => applyEdits(source,
     structural_formatting_edits("/workspace/mixed.hson", "hson", source, options, undefined, "mixed"));
-  assert.equal(align(body), body.replace("        >}", ">}"));
-  assert.equal(align(body.replace(">}", ">\n}")), body.replace("        >}", "    >\n}"));
+  const compact = body.replace("        >}\n/>", ">}/>");
+  assert.equal(align(body), compact);
+  assert.equal(align(body.replace(">}", ">\n}")), compact);
+  assert.equal(align(compact), compact);
+});
+
+check("the audit indentation matrix converges to the intended layout under each indentation policy", () => {
+  const fixtures = [
+    ["M", "event", ["<hson:event on:pointer:move", "throttle=16", ":x:num=^{pointer.clientX}", ":y:num=^{pointer.clientY}", ">"],
+      [0, 1, 1, 1, 0]],
+    ["E", "event", ["<hson:event on:key:down", "str:keypress=^{key.key} num:keycode=1 bool:isShift=false",
+      "{local:LOG_KEYSTROKES(", "^{keypress} ^{keycode} ^{isShift}", ")}", ">"], [0, 1, 1, 2, 0],
+      ["<hson:event on:key:down", "str:keypress=^{key.key} num:keycode=1 bool:isShift=false",
+        "{local:LOG_KEYSTROKES(", "^{keypress} ^{keycode} ^{isShift}", ")}>"]],
+    ["P", "part", ["<section hson:part", "event:edit={", "<hson:event on:input", ":text:str=^{input.target.value}", ">", "}", "/>"],
+      [0, 1, 2, 3, 0], ["<section hson:part", "event:edit={", "<hson:event on:input", ":text:str=^{input.target.value}", ">}/>"]],
+    ["X", "part", ["<output hson:part", "event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>}", "num:d=?{",
+      "local:DISTANCE(", "?{move «x»}", ") OR 0", "}", '"^{d}"', "/>"], [0, 1, 1, 2, 3, 2, 1, 1, 0]],
+    ["Query", "query", ["<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide»}",
+      "<pick for::ix=^{slides} where={^{ix} IS ^{current}}>", ">"], [0, 1, 0]],
+    ["Schema", "schema", ["<hson:schema:data <", "def:A <'age' <number int min=0 ..>>", "def:B <'name' <string minlen=2>>",
+       "def:Joined <join [^{A}, ^{B}]>", "def:Refined ref=^{Joined} <'age' <number min=2>>", "root ^{Refined}", ">", ">"],
+      [0, 2, 2, 2, 2, 2, 0], ["<hson:schema:data <", "def:A <'age' <number int min=0 ..>>", "def:B <'name' <string minlen=2>>",
+        "def:Joined <join «^{A}, ^{B}»>", "def:Refined ref=^{Joined} <'age' <number min=2>>", "root ^{Refined}", ">>"]],
+    ["Data", "data", ["<a [1,", "2] b <c 1", "d 2>>"], [0, 1, 2, 2, 2], ["<", "a «1,", "2» b <", "c 1", "d 2>>"]],
+    ["Document", "document", ["<p", 'title="Hello"', '<b "hi"/>', "/>"], [0, 1, 1, 0]],
+  ] as const;
+  const meaning = (body: string, kind: string) => {
+    const key = (value: unknown) => JSON.stringify(value, (name, item) => {
+      const at = typeof item === "number" || item && typeof item.index === "number";
+      if (at && ["header", "start", "end", "actionStart", "keyStart", "keyEnd", "closeArguments"].includes(name)) return;
+      return item instanceof Map ? [...item] : item;
+    });
+    switch (kind) {
+      case "event": return key(parse_named_document_event(body));
+      case "query": return key(parse_authored_query(body));
+      case "schema": {
+        const result = compile_hson_schema_declaration(body);
+        assert.ok(result.ok, body);
+        return key(result.value.orderedDefinition);
+      }
+      case "part": {
+        const {root, events} = parse_authored_document_library(body);
+        const part = root.$_content[0];
+        assert.ok(part && typeof part === "object" && "$_attrs" in part);
+        const attrs = {...part.$_attrs};
+        const application = attrs["num:d"];
+        if (typeof application === "string") attrs["num:d"] = key(read_executable_application(application, true));
+        return key([{...root, $_content: [{...part, $_attrs: attrs}]}, events]);
+      }
+      case "document": return key(parse_authored_document_library(body).root);
+      default: return key(parse_hson(body));
+    }
+  };
+  let total = 0;
+  for (const [name, kind, lines, levels, layout = lines] of fixtures) for (const eol of ["\n", "\r\n"]) for (const unit of ["  ", "    ", "\t"]) {
+    for (const tagged of [false, true]) for (let variant = 0; variant < 12; variant++) {
+      const source = lines.map((line, j) => j === 0 ? line : " ".repeat((11 * variant + 5 * j) % 13) + line).join(eol);
+      const margin = tagged ? unit === "  " ? "" : "\t " : "";
+      const host = tagged ? 'import { Hson } from "hson-live";' + eol + margin + "const value = Hson." + kind + "`" : "";
+      const tail = tagged ? "`;" : "";
+      const expected = layout.map((line, j) => (j ? margin : "") + unit.repeat(levels[j]!) + line).join(eol);
+      const options = {insertSpaces: unit !== "\t", tabSize: unit === "\t" ? 8 : unit.length};
+      const formatEdits = (text: string) => structural_formatting_edits(tagged ? "/audit.ts" : "/audit.hson",
+        tagged ? "typescript" : "hson", text, options, undefined, tagged ? undefined : "mixed");
+      const original = host + source + tail;
+      const edits = formatEdits(original);
+      assert.ok(edits.every((edit, index) => index === 0 || edits[index - 1]!.end <= edit.start));
+      const actual = applyEdits(original, edits);
+      const label = [name, tagged, JSON.stringify(eol), JSON.stringify(unit), variant].join(" ");
+      assert.equal(actual, host + expected + tail, label);
+      assert.equal(meaning(source, kind), meaning(expected, kind), label);
+      assert.deepEqual(formatEdits(actual), [], label);
+      total++;
+    }
+  }
+  assert.equal(total, 1152);
+});
+
+check("safe closer chains respect comments, blank lines, range and atomic closes", () => {
+  const body = '<main\n<section\n<p\n"title"\n />\n       />\n\n       />';
+  const expected = '<main\n  <section\n    <p\n      "title"\n  />/>\n\n/>';
+  assert.equal(format(authored(body, "document")), authored(expected, "document"));
+  const commented = body.replace(" />\n       />", " /> // separate\n       />");
+  assert.equal(format(authored(commented, "document")),
+    authored(expected.replace("  />/>", "    /> // separate\n  />"), "document"));
+  const text = authored(body, "document");
+  const start = text.indexOf("       />");
+  const edits = structural_formatting_edits("/range.ts", "typescript", text, {insertSpaces: true, tabSize: 2}, {start, end: start + 9});
+  assert.deepEqual(edits, [{start, end: start + 7, text: "  "}]);
+  assert.equal(applyEdits(text, edits).slice(0, start), text.slice(0, start));
+});
+
+check("framing is verified across host slots and independent inner quotes", () => {
+  const slots = "$" + "{first} $" + "{second}";
+  for (const eol of ["\n", "\r\n"]) {
+    const content = '    typed ^{field."quote"} and \\"escape\\"  ';
+    const body = ['<section hson:part obj:field=%{field}', '<p title="', '    exact attribute  ', '  "',
+      '"', content, "    " + slots, '  "', '/>', '/>'].join(eol);
+    const expected = ['<section hson:part obj:field=%{field}', '  <p title="', '    exact attribute  ', '  "',
+      '    "', content, "    " + slots + '"', '/>/>'].join(eol);
+    const text = authored(body, "part");
+    assert.equal(format(text), authored(expected, "part"));
+    assert.equal(format(authored(expected, "part")), authored(expected, "part"));
+    for (const [first, second] of [["", ""], ["  ", "\n"], ["😀", '^{fake."name"}']]) {
+      const evaluate = (value: string) => runInNewContext("Hson.part`" + value + "`", {Hson, first, second}).document;
+      assert.equal(evaluate(body), evaluate(expected));
+    }
+    for (const literal of ['"first' + eol + '  "', '"' + eol + '    first\\n' + eol + ' ' + eol + '  "',
+      '"' + eol + '  "', '"' + eol + '  ' + eol + '  "']) {
+      const source = ["<", "value " + literal, "other 1", ">"].join(eol);
+      assert.equal(format(authored(source, "data")), authored(["<", "  value " + literal, "  other 1", ">"].join(eol), "data"));
+    }
+  }
+});
+
+check("recoverable child and sibling layout survives damaged enclosing source", () => {
+  const partial = '<section hson:part\n event:edit={\n   <hson:event on:input\n    :text:str=^{input.target.value}\n        >\n  }';
+  const formatted = '<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}';
+  assert.equal(format(authored(partial, "part")), authored(formatted, "part"));
+  assert.equal(format(authored(formatted, "part")), authored(formatted, "part"));
+  const child = '<a [1,\n       2] b <c 1\n       d 2>';
+  assert.equal(format(authored(child, "data")), authored("<a [1,\n    2] b <c 1\n    d 2>", "data"));
+  const broken = '<main <middle <span title=${OPAQUE} />\n          />';
+  assert.equal(format(authored(broken, "document")), authored(broken, "document"));
+  const mixed = '<oops\n\n<hson:event on:click\n  {local:OK(\n1 false\n )}\n  >';
+  const edits = structural_formatting_edits("/mixed.hson", "hson", mixed, {insertSpaces: true, tabSize: 2}, undefined, "mixed");
+  assert.equal(applyEdits(mixed, edits), '<oops\n\n<hson:event on:click\n  {local:OK(\n    1 false\n)}>');
+});
+
+check("partially read applications retain exact closed arguments and independent siblings", () => {
+  const cases = [
+    ["query", '<hson:query ?{\nlocal:READ(\n<\n        name "label"\n          >\n?{draft OR ',
+      '<hson:query ?{\nlocal:READ(\n<\n      name "label"\n    >\n?{draft OR '],
+    ["part", "<section hson:part\n  num:d=?{\n  local:COUNT(\n1\n  ) OR 0\n           }",
+      "<section hson:part\n  num:d=?{\n    local:COUNT(\n      1\n    ) OR 0\n  }"],
+    ["document", '<main\n <broken id=oops />\n  <strong title="ok"\n      <b\n"fine"\n          />\n   />\n            />',
+      '<main\n <broken id=oops />\n  <strong title="ok"\n    <b\n      "fine"\n  />/>\n            />'],
+    ["event", '<hson:event on:change\n  {local:REPORT(\n"\n    alpha\n    beta\n  "\n)\n}\n>',
+      '<hson:event on:change\n  {local:REPORT(\n    "\n    alpha\n    beta"\n)}>'],
+  ] as const;
+  for (const [kind, before, after] of cases) {
+    assert.equal(format(authored(before, kind)), authored(after, kind));
+    assert.equal(format(authored(after, kind)), authored(after, kind));
+  }
+  assert.equal(parse_named_document_event(cases[3][1]).args.length, parse_named_document_event(cases[3][2]).args.length);
 });

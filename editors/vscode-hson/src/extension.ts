@@ -373,8 +373,18 @@ export function activate(context: vscode.ExtensionContext): void {
     const currentSelections = editor.selections;
     if (selections !== undefined && (selections.length !== currentSelections.length
       || document.version === version && selections.some((selection, index) => !selection.isEqual(currentSelections[index])))) return;
-    const ranges = selections === undefined ? [undefined] : currentSelections.map((selection, index) =>
-      selections[index].isEmpty ? document.lineAt(selection.active.line).range : selection);
+    const selectedRanges = selections === undefined ? [] : currentSelections.map((selection, index) => {
+      const range = selections[index].isEmpty ? document.lineAt(selection.active.line).range : selection;
+      return {start: document.offsetAt(range.start), end: document.offsetAt(range.end)};
+    }).sort((left, right) => left.start - right.start || left.end - right.end);
+    const merged: Array<{start: number; end: number}> = [];
+    for (const range of selectedRanges) {
+      const previous = merged.at(-1);
+      if (previous && range.start < previous.end) previous.end = Math.max(previous.end, range.end);
+      else merged.push(range);
+    }
+    const ranges = selections === undefined ? [undefined]
+      : merged.map(range => new vscode.Range(document.positionAt(range.start), document.positionAt(range.end)));
     const edits = new Map<string, vscode.TextEdit>();
     for (const range of ranges) {
       for (const edit of structuralFormattingEdits(document, options, range)) {
