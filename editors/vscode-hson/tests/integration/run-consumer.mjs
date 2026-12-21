@@ -38,7 +38,7 @@ await test("VS Code and packed Schema consumer", () => withEditorRun(async () =>
       include: ["src/**/*.ts"],
     }));
     for (const [file, name, schema] of [
-      ["state/shell.schema.ts", "DEMO_LIVEMAP_SCHEMA", `<defs <'Kind' <exact "color-sudoku">>> <ref "Kind">`],
+      ["state/shell.schema.ts", "DEMO_LIVEMAP_SCHEMA", `<def:Kind "color-sudoku" root ^{Kind}>`],
       ["demos/cellsheet/cellsheet.state.ts", "CELL_SCHEMA", `<def:Cell <'row' <number> 'column' <number>> root <array ^{Cell}>>`],
       ["demos/oklch/oklch.state.ts", "COLOR_SCHEMA", `<def:Channel <number> root <'lightness' ^{Channel}>>`],
       ["demos/towl/towl.schema.ts", "TOWL_SCHEMA", `<def:State <oneof ["edit", "read"]> root ^{State}>`],

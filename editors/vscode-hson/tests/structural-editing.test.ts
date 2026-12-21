@@ -632,7 +632,7 @@ check("Schema formatting preserves its compiled definition and structural litera
   const offset = marked.indexOf('|');
   const unmarked = marked.replace('|', '');
   assert.deepEqual(structural_newline_plan('/workspace/source.ts', 'typescript', unmarked, offset, { insertSpaces: true, tabSize: 2 }, '\n'),
-    { beforeCursor: '\n    ', afterCursor: '\n  ' });
+    { beforeCursor: '\n      ', afterCursor: '\n    ' });
 });
 check("Event templates stay outside canonical formatting and canonical typing helpers", () => {
   const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");

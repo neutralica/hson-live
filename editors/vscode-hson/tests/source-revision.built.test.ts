@@ -834,11 +834,11 @@ test("formatting preserves physical attribute interiors, authored endings and co
     assert.ok(text.includes(read));
     assert.deepEqual(produce_document_diagnostics({...doc, text, version:2}), []);
   }
-  const schema = "<hson:schema:data\r\n    <object <any .. // catch all\r\n         'x' <string ..>>>\r\n>";
+  const schema = "<hson:schema:data <\r\n    root <any <any> // catch all\r\n         'x' <string ..>>\r\n>>";
   const doc = input(schema, true, "schema");
   const edits = structural_formatting_edits(doc.fileName, doc.languageId, doc.text, {insertSpaces:true, tabSize:2});
   const text = [...edits].reverse().reduce((source, edit) => source.slice(0, edit.start) + edit.text + source.slice(edit.end), doc.text);
-  assert.ok(text.includes("any .. // catch all"));
+  assert.ok(text.includes("any <any> // catch all"));
   assert.ok(text.includes("<string ..>"));
   assert.deepEqual(produce_document_diagnostics({...doc, text, version:2}), []);
 });

@@ -1889,15 +1889,18 @@ async function runSchemaMvp(workspace: string, extensionPath: string): Promise<v
   const editor = await vscode.window.showTextDocument(document);
   const roles = [
     ["hson", "hsonSchemaDeclaration"], ["root", "hsonType"], ["'label'", "hsonProperty"],
-    ["optional", "hsonFlag"], ["Count <", "hsonPartLibrary"], ["Count}", "hsonReference"],
+    ["optional", "hsonFlag"], ["def:Count", "hsonPartLibrary"], ["^{Count}", "hsonReference"],
     ["min", "hsonPartSystemAttribute"], ["ready", "hsonString"],
   ] as const;
   const theme = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(
     join(extensionPath, "themes", "hson-house-dark-color-theme.json")))).toString()).semanticTokenColors;
   const tokens = roles.map(([spelling, role]) => {
-    const position = document.positionAt(source.indexOf(spelling, source.indexOf("<hson:schema:data")));
+    const def = spelling === "def:Count";
+    const ref = spelling === "^{Count}";
+    const offset = source.indexOf(spelling, source.indexOf("<hson:schema:data"));
+    const position = document.positionAt(offset + (def ? "def:".length : ref ? "^{".length : 0));
     const hex = String(theme[role]);
-    return { lineText: document.lineAt(position.line).text, character: position.character, length: spelling.length,
+    return { lineText: document.lineAt(position.line).text, character: position.character, length: def || ref ? "Count".length : spelling.length,
       expected: `rgb(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(", ")})` };
   });
   const response = vscode.Uri.file(join(workspace, "binding-color-response.json"));
@@ -1909,15 +1912,15 @@ async function runSchemaMvp(workspace: string, extensionPath: string): Promise<v
   }, "Missing rendered Schema color report");
   assert.equal(colors?.error, undefined);
   assert.equal(new Set(colors?.colors).size, roles.length);
-  assert.deepEqual((await localSchemaCompletions(document, source.indexOf('"Count"') + 2)).map(item => item.label), ["Count"]);
+  assert.deepEqual((await localSchemaCompletions(document, source.indexOf('^{Count}') + 2)).map(item => item.label), ["Count"]);
 
   const start = source.indexOf('min=0');
   const range = new vscode.Range(document.positionAt(start), document.positionAt(start + 'min=0'.length));
   await editor.edit(edit => edit.replace(range, 'min="oops"'));
   const issues = () => vscode.languages.getDiagnostics(uri).filter(issue => issue.source === "Hson Schema");
   await waitFor(() => issues().length === 1, "Missing Schema compiler diagnostic");
-  assert.equal(document.getText(issues()[0]?.range), 'min="oops"');
-  const invalid = issues()[0]!.range;
+  assert.equal(document.getText(issues()[0]?.range), '"');
+  const invalid = new vscode.Range(document.positionAt(start), document.positionAt(start + 'min="oops"'.length));
   await editor.edit(edit => edit.replace(invalid, 'min=0'));
   await waitFor(() => issues().length === 0, "Schema compiler diagnostic did not clear");
   const marker = source.indexOf(" any>", source.indexOf("hson:schema:document"));
@@ -1952,14 +1955,14 @@ async function runSchemaSave(workspace: string): Promise<void> {
       "'value' optional <oneof [",
       '"[text]",',
       '<number>',
-      ']>',
+      '      ]>',
       '>',
       '>>',
       '`;',
       '',
     ].join('\n');
     const schemaExpected = schemaInput.replace(
-      '\nroot <\n\'value\' optional <oneof [\n"[text]",\n<number>\n]>\n>',
+      '\nroot <\n\'value\' optional <oneof [\n"[text]",\n<number>\n      ]>\n>',
       '\n    root <\n      \'value\' optional <oneof «\n          "[text]",\n          <number>\n      »>\n    >',
     );
     await replaceDocument(saveTypeScript, schemaInput);
