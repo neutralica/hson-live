@@ -5,7 +5,7 @@ import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
 import { decode_hson_content_string } from "../../../src/core/hson-content-string.js";
 import { is_hson_bare_name_char } from "../../../src/core/hson-name.js";
 import { scan_maintained_reference_head } from "../../../src/internal/maintained-reference.js";
-import { observe_authored_query, parse_authored_query } from "../../../src/internal/authored-queries.js";
+import { parse_authored_query } from "../../../src/internal/authored-queries.js";
 import { parse_named_document_event } from "../../../src/internal/authored-events.js";
 import { QUERY_DECLARATION, recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { is_part_maintained_operand, is_part_maintained_attribute, is_part_receiving_attribute, part_argument_name, part_placeholder_matches, part_reference_checkpoint, part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
@@ -18,7 +18,7 @@ import { parse_authored_document_library } from "../../../src/api/livemap/livema
 import type { Tokens } from "../../../src/api/transform/token.types.js";
 import { discover_hson_tagged_templates, type HsonAuthoringKind } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { compile_hson_schema_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
-import { executableDataApplications } from "./executable-data-source.js";
+import { lineStart, structuralLayout, type StructuralIndentation } from "./structural-layout.js";
 import { source_revision, type SourceRevision } from "./source-revision.js";
 import type { StandaloneAuthoringMode } from './authoring-mode.js';
 import { mixed_source_revision } from "./source-revision.js";
@@ -43,16 +43,16 @@ export type StructuralRegion = Readonly<{
   closedTemplate?: boolean;
   openSubstitution?: boolean;
   executableData?: readonly ExecutableApplicationTokens[];
-  executablePart?: readonly ExecutableApplicationTokens[];
 }>;
 export type StructuralDocumentEvidence = Readonly<{
   fileName: string;
   languageId: StructuralLanguage;
   text: string;
+  revision: SourceRevision;
   regions: readonly StructuralRegion[];
 }>;
 export type StructuralEdit = Readonly<{ start: number; end: number; text: string }>;
-export type StructuralIndentation = Readonly<{ insertSpaces: boolean; tabSize: number }>;
+export type { StructuralIndentation } from "./structural-layout.js";
 export type StructuralNewlinePlan = Readonly<{ beforeCursor: string; afterCursor: string }>;
 
 type StructuralPair = Readonly<{
@@ -69,10 +69,6 @@ type StructuralStackEntry = {
   index: number;
   firstMember?: number;
 };
-
-function lineStart(text: string, offset: number): number {
-  return offset === 0 ? 0 : text.lastIndexOf("\n", offset - 1) + 1;
-}
 
 function leadingWhitespaceAt(text: string, offset: number): string {
   const start = lineStart(text, offset);
@@ -93,14 +89,19 @@ function eventRootStart(text: string, { start, end }: StructuralRange): number |
     && !is_hson_bare_name_char(body[tag + AUTHORED_EVENT_TAG.length] ?? "") ? start + root : undefined;
 }
 
+function structuralSourceRevision(fileName: string, languageId: StructuralLanguage, text: string,
+  authoringMode?: StructuralAuthoringMode): SourceRevision {
+  return source_revision({ fileName, languageId, text, mixedScratchpad: authoringMode === "mixed",
+    authoringMode: authoringMode === "mixed" ? undefined : authoringMode });
+}
+
 function discoverStructuralRegions(
   fileName: string,
   languageId: StructuralLanguage,
   text: string,
   authoringMode?: StructuralAuthoringMode,
   purpose: "complete" | "editing" | "formatting" = "complete",
-  revision = source_revision({fileName, languageId, text, mixedScratchpad: authoringMode === "mixed",
-    authoringMode: authoringMode === "mixed" ? undefined : authoringMode}),
+  revision = structuralSourceRevision(fileName, languageId, text, authoringMode),
 ): readonly StructuralRegion[] {
   if (languageId === "hson" && authoringMode === "mixed") {
     const regions: StructuralRegion[] = [];
@@ -117,7 +118,7 @@ function discoverStructuralRegions(
     const formatting = purpose === "formatting";
     for (const region of revision.regions) {
       if (formatting) {
-        if (!region.closed || region.kind === "common") continue;
+        if ((!region.closed && region.kind !== "part") || region.kind === "common") continue;
         if (region.kind === "event") {
           try { parse_named_document_event(text.slice(region.start, region.end)); }
           catch { continue; }
@@ -130,22 +131,27 @@ function discoverStructuralRegions(
     if (!formatting && (!regions.length || previous < text.length)) push(previous, text.length);
     return editing ? withInlineEvents(text, regions) : regions;
   }
-  if (languageId === "hson") return Object.freeze([Object.freeze({
-    kind: "standalone", revision,
-    ...(authoringMode === 'document' || authoringMode === 'data'
-      ? {authoredDocument: authoringMode === 'document', authoringKind: authoringMode}
-      : purpose === "formatting" && isQuery(text) ? { authoringKind: "query" as const } : {}),
-    bodyRange: Object.freeze({ start: 0, end: text.length }),
-    protectedRanges: Object.freeze([]),
-    baseIndentation: "",
-    bodyStartsAtLineStart: true,
-  })]);
+  if (languageId === "hson") {
+    const query = authoringMode !== "document" && authoringMode !== "data" && isQuery(text);
+    const applications = query || authoringMode === "document" ? undefined : revision.standaloneApplications;
+    return Object.freeze([Object.freeze({
+      kind: "standalone", revision,
+      ...(authoringMode === "document" || authoringMode === "data"
+        ? {authoredDocument: authoringMode === "document", authoringKind: authoringMode}
+        : query ? {authoringKind: "query" as const} : {}),
+      ...(applications?.length ? {executableData: applications} : {}),
+      bodyRange: Object.freeze({ start: 0, end: text.length }),
+      protectedRanges: Object.freeze([]),
+      baseIndentation: "",
+      bodyStartsAtLineStart: true,
+    })]);
+  }
   if (languageId === "markdown") return revision.markdownFences.map(region => Object.freeze({
     kind: "markdown-fence" as const, revision,
     bodyRange: region.bodyRange,
     protectedRanges: Object.freeze([]),
     baseIndentation: region.indentation,
-    ...(purpose === "formatting" && isQuery(text.slice(region.bodyRange.start, region.bodyRange.end))
+    ...(isQuery(text.slice(region.bodyRange.start, region.bodyRange.end))
       ? { authoringKind: "query" as const } : {}),
     bodyStartsAtLineStart: true,
   }));
@@ -166,7 +172,7 @@ function discoverStructuralRegions(
     const hostIndentation = /^[ \t]*/.exec(text.slice(lineStart(text, hostStart)))?.[0] ?? "";
     const closingLine = lineStart(text, bodyRange.end);
     const closingIndentation = text.slice(closingLine, bodyRange.end);
-    const baseIndentation = closed && closingLine >= bodyRange.start && /^[ \t]*$/.test(closingIndentation)
+    const baseIndentation = closed !== false && closingLine >= bodyRange.start && /^[ \t]*$/.test(closingIndentation)
       ? closingIndentation : hostIndentation;
     const rootStart = authoringKind === "event" ? eventRootStart(text, bodyRange) : undefined;
     const rootIndentation = rootStart !== undefined && lineStart(text, rootStart) >= bodyRange.start
@@ -178,17 +184,9 @@ function discoverStructuralRegions(
       ...(closed === undefined ? {} : { closedTemplate: closed, openSubstitution }),
       bodyRange,
       protectedRanges: Object.freeze(source.substitutionRanges ?? []),
-      baseIndentation: authoringKind === "event" ? rootIndentation
-        : editing ? baseIndentation : leadingWhitespaceAt(text, bodyRange.end),
+      baseIndentation: authoringKind === "event" ? rootIndentation : baseIndentation,
       bodyStartsAtLineStart: bodyRange.start === lineStart(text, bodyRange.start),
     };
-    if (source.authoringKind === "part" && !source.substitutionRanges?.length) {
-      // Existing editing and formatting plans request exact offsets on demand.
-      Object.defineProperty(region, "executablePart", {
-        enumerable: true,
-        get: () => revision.qualifiedPartApplications(bodyRange),
-      });
-    }
     regions.push(Object.freeze(region));
   };
   for (const { start, end, applications } of revision.host?.receiving ?? []) {
@@ -259,12 +257,13 @@ export function structural_document_evidence(
   languageId: StructuralLanguage,
   text: string,
   authoringMode?: StructuralAuthoringMode,
-  revision?: SourceRevision,
+  revision = structuralSourceRevision(fileName, languageId, text, authoringMode),
 ): StructuralDocumentEvidence {
   return Object.freeze({
     fileName,
     languageId,
     text,
+    revision,
     regions: discoverStructuralRegions(fileName, languageId, text, authoringMode, "complete", revision),
   });
 }
@@ -275,9 +274,9 @@ export function structural_editing_evidence(
   languageId: StructuralLanguage,
   text: string,
   authoringMode?: StructuralAuthoringMode,
-  revision?: SourceRevision,
+  revision = structuralSourceRevision(fileName, languageId, text, authoringMode),
 ): StructuralDocumentEvidence {
-  return { fileName, languageId, text, regions: discoverStructuralRegions(fileName, languageId, text, authoringMode, "editing", revision) };
+  return { fileName, languageId, text, revision, regions: discoverStructuralRegions(fileName, languageId, text, authoringMode, "editing", revision) };
 }
 
 type StructuralEvidenceAnalyzer = (
@@ -604,11 +603,6 @@ function usableCloser(evidence: DelimiterEvidence | undefined): boolean {
   return evidence === "reader" || evidence === "physical";
 }
 
-function usableFrameCloser(frame: EditingFrame, frames: readonly EditingFrame[]): boolean {
-  return frame.closeEvidence === "reader" || frame.closeEvidence === "physical"
-    && !frames.some(candidate => candidate.start >= frame.start && (candidate.interrupted || candidate.recoveredOpen));
-}
-
 function lexicalPosition(text: string, region: StructuralRegion, layout: EditingLayout, offset: number): boolean {
   if (layout.protectedRanges.some(range => offset > range.start && (offset < range.end || range.openEnd && offset === range.end))) return false;
   let left = offset;
@@ -775,12 +769,13 @@ function structuralPairs(tokens: readonly Tokens[]): readonly StructuralPair[] {
 function analyzedStructure(source: string, authoredDocument = false): Readonly<{
   pairs: readonly StructuralPair[];
   tokens: readonly Tokens[];
+  meaning: string;
 }> | undefined {
+  const meaning = canonicalMeaning(source, authoredDocument);
+  if (meaning === undefined) return undefined;
   try {
-    if (authoredDocument) parse_authored_document_library(source);
-    else parse_hson(source);
     const tokens = authoredDocument ? tokenize_authored_part(source).tokens : tokenize_hson(source);
-    return { pairs: structuralPairs(tokens), tokens };
+    return { pairs: structuralPairs(tokens), tokens, meaning };
   } catch {
     return undefined;
   }
@@ -788,9 +783,11 @@ function analyzedStructure(source: string, authoredDocument = false): Readonly<{
 
 function lexicalRanges(source: string, authoredDocument = false): Readonly<{
   literals: readonly StructuralRange[];
+  attachments: readonly StructuralRange[];
   comments: readonly StructuralRange[];
 }> {
   const literals: StructuralRange[] = [];
+  const attachments: StructuralRange[] = [];
   const attributeValues: StructuralRange[] = [];
   try {
     const collector: import("../../../src/internal/hson-source-provenance/hson-source-provenance.js").HsonSourceLexicalCollector = {
@@ -805,12 +802,13 @@ function lexicalRanges(source: string, authoredDocument = false): Readonly<{
       recordAttribute(attribute, roles) {
         if (roles.value === undefined) return;
         attributeValues.push(roles.value);
-        if (attribute.inlineEvent !== undefined || attribute.name.startsWith("^{") || source[roles.value.start] === '"') literals.push(roles.value);
+        if (attribute.inlineEvent !== undefined) attachments.push(roles.value);
+        else if (attribute.name.startsWith("^{") || source[roles.value.start] === '"') literals.push(roles.value);
       },
     };
     if (authoredDocument) tokenize_authored_part(source, collector);
     else tokenize_hson(source, 0, collector);
-  } catch { return Object.freeze({ literals: Object.freeze([]), comments: Object.freeze([]) }); }
+  } catch { return Object.freeze({ literals: Object.freeze([]), attachments: Object.freeze([]), comments: Object.freeze([]) }); }
   const comments: StructuralRange[] = [];
   for (let index = 0; index < source.length;) {
     const lexical = [...literals, ...attributeValues].find(range => index >= range.start && index < range.end);
@@ -829,11 +827,10 @@ function lexicalRanges(source: string, authoredDocument = false): Readonly<{
   }
   return Object.freeze({
     literals: Object.freeze(literals),
+    attachments: Object.freeze(attachments),
     comments: Object.freeze(comments),
   });
 }
-
-const STRUCTURAL_INDENTATION = "  ";
 
 function overlaps(left: StructuralRange, right: StructuralRange): boolean {
   return left.start < right.end && right.start < left.end;
@@ -888,109 +885,72 @@ function horizontalTriviaEdits(
   return Object.freeze(edits);
 }
 
-function eventIndentationEdits(
-  text: string,
-  region: StructuralRegion,
-  options: StructuralIndentation,
-  requested?: StructuralRange,
-): StructuralEdit[] {
-  const { start: bodyStart, end: bodyEnd } = region.bodyRange;
-  const event = region.event;
-  if (event?.rootStart === undefined) return [];
-  const { rootStart } = event;
+/** Nested editor regions borrow the root's layout, including header and host anchors. */
+export function editingStructuralLayout(text: string, region: StructuralRegion) {
+  const root = region.parentRegion ?? region;
+  return structuralLayout(text, root.baseIndentation, editingLayout(text, root));
+}
 
-  const { frames, protectedRanges } = editingLayout(text, region);
-  const root = frames[0];
-  if (root?.start !== rootStart) return [];
+function sharedIndentationEdits(text: string, region: StructuralRegion, options: StructuralIndentation,
+  requested?: StructuralRange, protectedRanges = editingLayout(text, region).protectedRanges,
+  includeIntersecting = false, bodyEnd = region.bodyRange.end): StructuralEdit[] {
+  const layout = editingStructuralLayout(text, region);
   const edits: StructuralEdit[] = [];
-  const indent = (start: number, content: number, replacement: string): void => {
-    if (requested !== undefined && (start < requested.start || content >= requested.end)) return;
-    if (text.slice(start, content) !== replacement) edits.push({ start, end: content, text: replacement });
-  };
-
-  const lastLine = lineStart(text, root.end ?? bodyEnd);
-  const active: EditingFrame[] = [];
-  let frameIndex = 0;
+  const bodyStart = region.bodyRange.start;
   let protectedIndex = 0;
-  for (let start = lineStart(text, rootStart); start <= lastLine;) {
+  for (let start = lineStart(text, bodyStart); start < bodyEnd;) {
     const newline = text.indexOf("\n", start);
     const end = newline === -1 ? bodyEnd : Math.min(newline, bodyEnd);
-    const leading = /^[ \t]*/.exec(text.slice(start, end))?.[0].length ?? 0;
-    const content = start + leading;
-    while (active.length > 0 && (active.at(-1)?.end ?? Infinity) <= content) active.pop();
-    while (frameIndex < frames.length && frames[frameIndex].start < content) {
-      const frame = frames[frameIndex++];
-      if (frame.end === undefined || frame.end > content) active.push(frame);
-    }
-    while (protectedIndex < protectedRanges.length && protectedRanges[protectedIndex].end <= start) protectedIndex++;
+    const content = start + (/^[ \t]*/.exec(text.slice(start, end))?.[0].length ?? 0);
+    while (protectedRanges[protectedIndex]?.end <= start) protectedIndex++;
     const opaque = protectedRanges[protectedIndex];
-    if (start >= bodyStart && content >= rootStart && content < end && text[content] !== "\r"
-      && !text.startsWith("//", content) && !text.startsWith("${", content)
-      && (opaque === undefined || opaque.start >= content || opaque.end <= start)) {
-      indent(start, content, editingIndentation(region, options, active.length));
+    if (start >= bodyStart && content < end && text[content] !== "\r"
+      && (!opaque || opaque.start >= content)
+      && (!requested || (includeIntersecting
+        ? content >= requested.start && start < requested.end
+        : start >= requested.start && content < requested.end))) {
+      const level = layout.lineLevel(content);
+      if (level !== undefined) {
+        const indentation = layout.indentation(level, options);
+        if (text.slice(start, content) !== indentation) edits.push({ start, end: content, text: indentation });
+      }
     }
     if (newline === -1) break;
     start = newline + 1;
   }
-
-  const closingLine = lineStart(text, bodyEnd);
-  if (closingLine > rootStart && /^[ \t]*$/.test(text.slice(closingLine, bodyEnd))
-    && !protectedRanges.some(span => span.start < bodyEnd && span.end > closingLine)
-    && (root.end === undefined || /^[ \t\r\n]*$/.test(text.slice(root.end + (root.closer?.length ?? 0), bodyEnd)))) {
-    indent(closingLine, bodyEnd, event.hostIndentation);
-  }
-  const body = text.slice(bodyStart, bodyEnd);
-  let admitted = false;
-  try {
-    parse_named_document_event(body);
-    admitted = true;
-  } catch { /* Existing partial-source indentation still uses the reached structure. */ }
-  if (admitted) {
-    // These edits change only leading trivia outside the observed literal
-    // ranges. Re-admit the edited body with the same ordered source tokens.
-    let candidate = body;
-    for (const edit of [...edits].reverse()) {
-      if (edit.start < bodyStart || edit.end > bodyEnd) continue;
-      candidate = candidate.slice(0, edit.start - bodyStart) + edit.text + candidate.slice(edit.end - bodyStart);
-    }
-    try { parse_named_document_event(candidate); }
-    catch { return []; }
-  }
   return edits;
+}
+
+function eventIndentationEdits(text: string, region: StructuralRegion, options: StructuralIndentation,
+  requested?: StructuralRange): StructuralEdit[] {
+  const { start, end } = region.bodyRange;
+  const event = region.event;
+  if (event?.rootStart === undefined) return [];
+  const source = editingLayout(text, region);
+  const root = source.frames[0];
+  if (root?.start !== event.rootStart) return [];
+  const edits = sharedIndentationEdits(text, region, options, requested, source.protectedRanges, false,
+    root.end === undefined ? end : root.end + (root.closer?.length ?? 0))
+    .filter(edit => !text.startsWith("//", edit.end) && !region.protectedRanges.some(hole => hole.start === edit.end));
+  const closingLine = lineStart(text, end);
+  if (region.kind === "template" && closingLine > event.rootStart && /^[ \t]*$/.test(text.slice(closingLine, end))
+    && !source.protectedRanges.some(span => span.start < end && span.end > closingLine)
+    && (root.end === undefined || /^[ \t\r\n]*$/.test(text.slice(root.end + (root.closer?.length ?? 0), end)))
+    && (!requested || closingLine >= requested.start && end < requested.end)
+    && text.slice(closingLine, end) !== event.hostIndentation) {
+    edits.push({ start: closingLine, end, text: event.hostIndentation });
+  }
+  const admission = (body: string) => {
+    try { parse_named_document_event(body); return "admitted"; }
+    catch { return undefined; }
+  };
+  const body = text.slice(start, end);
+  return admission(body) === undefined || declarationMeaningPreserved(body, start, edits, admission, "admitted") ? edits : [];
 }
 
 function isQuery(source: string): boolean {
   const head = recognize_hson_declaration(source);
   return head.kind === "recognized" && head.domain === QUERY_DECLARATION;
-}
-
-function declarationIndentationEdits(text: string, region: StructuralRegion, frames: readonly EditingFrame[],
-  protectedRanges: readonly StructuralRange[], requested?: StructuralRange): StructuralEdit[] {
-  const edits: StructuralEdit[] = [];
-  const closes = new Map(frames.flatMap(frame => frame.end !== undefined && frame.closer
-    ? [[frame.end, frame.closer.length] as const] : []));
-  for (let start = lineStart(text, region.bodyRange.start); start < region.bodyRange.end;) {
-    const newline = text.indexOf("\n", start);
-    const end = newline === -1 ? region.bodyRange.end : Math.min(newline, region.bodyRange.end);
-    const content = start + (/^[ \t]*/.exec(text.slice(start, end))?.[0].length ?? 0);
-    if (start >= region.bodyRange.start && content < end && text[content] !== "\r"
-      && !text.startsWith("//", content)
-      && !protectedRanges.some(span => span.start < content && span.end > start)
-      && (!requested || start >= requested.start && content < requested.end)) {
-      let anchor = content, next = content;
-      while (closes.has(next) && next < end) {
-        anchor = next;
-        next += closes.get(next)!;
-        while (text[next] === " " || text[next] === "\t") next++;
-      }
-      const depth = frames.filter(frame => frame.start < content && (frame.end === undefined || frame.end > anchor)).length;
-      const indentation = region.baseIndentation + STRUCTURAL_INDENTATION.repeat(depth);
-      if (text.slice(start, content) !== indentation) edits.push({ start, end: content, text: indentation });
-    }
-    if (newline === -1 || newline >= region.bodyRange.end) break;
-    start = newline + 1;
-  }
-  return edits;
 }
 
 function declarationMeaningPreserved(body: string, startOffset: number, edits: readonly StructuralEdit[],
@@ -1002,27 +962,30 @@ function declarationMeaningPreserved(body: string, startOffset: number, edits: r
   return meaning(candidate) === original;
 }
 
-function queryFormattingEdits(text: string, region: StructuralRegion, requested?: StructuralRange): StructuralEdit[] {
+function queryFormattingEdits(text: string, region: StructuralRegion, options: StructuralIndentation, requested?: StructuralRange): StructuralEdit[] {
   if (region.protectedRanges.length !== 0) return [];
   const { start, end } = region.bodyRange;
   const body = text.slice(start, end);
   const meaning = (source: string): string | undefined => {
-    try { return JSON.stringify(parse_authored_query(source), (key, value) => key === "start" || key === "end" ? undefined : value); }
+    try {
+      return JSON.stringify(parse_authored_query(source), (key, value) =>
+        ["start", "end", "keyStart", "keyEnd", "closeArguments"].includes(key) ? undefined : value);
+    }
     catch { return undefined; }
   };
   const before = meaning(body);
   if (before === undefined) return [];
   const { frames, protectedRanges } = editingLayout(text, region);
-  const predicate = observe_authored_query(body, "construct").filter(span => span.role === "predicate");
-  const ranges = predicate.length === 2
-    ? [...protectedRanges, { start: start + predicate[0]!.start, end: start + predicate[1]!.end }]
-    : protectedRanges;
-  const edits = declarationIndentationEdits(text, region, frames, ranges, requested);
+  // Preserve predicate interiors until their formatting is migrated.
+  const predicates = frames.flatMap(frame => frame.role === "predicate" && frame.end !== undefined
+    ? [{ start: frame.start, end: frame.end + 1 }] : []);
+  const opaque = [...protectedRanges, ...predicates].sort((left, right) => left.start - right.start);
+  const edits = sharedIndentationEdits(text, region, options, requested, opaque);
   return declarationMeaningPreserved(body, start, edits, meaning, before) ? edits : [];
 }
 
 /** Schema uses its production compiler to guard edits to its distinct grammar. */
-function schemaFormattingEdits(text: string, region: StructuralRegion, fileName: string, requested?: StructuralRange): StructuralEdit[] {
+function schemaFormattingEdits(text: string, region: StructuralRegion, fileName: string, options: StructuralIndentation, requested?: StructuralRange): StructuralEdit[] {
   if (region.protectedRanges.length !== 0) return [];
   const meaning = (body: string): string | undefined => {
     try {
@@ -1039,44 +1002,13 @@ function schemaFormattingEdits(text: string, region: StructuralRegion, fileName:
   const { frames, protectedRanges } = editingLayout(text, region);
   const edits: StructuralEdit[] = [];
   for (const frame of frames) {
-    if (frame.opener !== "[" || frame.closer !== "]" || frame.end === undefined) continue;
+    if (frame.opener !== "[" || frame.closer !== "]" || frame.end === undefined || !frame.authoredCloser) continue;
     if (requested && (frame.start < requested.start || frame.end >= requested.end)) continue;
     edits.push({ start: frame.start, end: frame.start + 1, text: "«" },
       { start: frame.end, end: frame.end + 1, text: "»" });
   }
-  edits.push(...declarationIndentationEdits(text, region, frames, protectedRanges, requested));
+  edits.push(...sharedIndentationEdits(text, region, options, requested, protectedRanges));
   return declarationMeaningPreserved(body, region.bodyRange.start, edits, meaning, before) ? edits : [];
-}
-
-/** Indent complete receiving Data without interpreting the enclosed program. */
-function executableIndentationEdits(text: string, baseOffset: number, applications: readonly ExecutableApplicationTokens[],
-  requested?: StructuralRange): readonly StructuralEdit[] {
-  const edits = new Map<number, StructuralEdit>();
-  for (const application of applications) {
-    const openerLine = lineStart(text, baseOffset + application.start);
-    const base = /^[ \t]*/.exec(text.slice(openerLine))![0];
-    const indent = (offset: number, depth: number) => {
-      const content = baseOffset + offset;
-      const start = lineStart(text, content);
-      if (start <= openerLine || requested !== undefined && (start < requested.start || content >= requested.end)) return;
-      const original = text.slice(start, content);
-      if (!/^[ \t]*$/.test(original)) return;
-      const replacement = base + STRUCTURAL_INDENTATION.repeat(depth);
-      if (original !== replacement) edits.set(start, { start, end: content, text: replacement });
-    };
-    indent(application.keyStart - "local:".length, 1);
-    for (const operand of application.operands) indent(operand.start, 2);
-    indent(application.closeArguments, 1);
-    if (application.fallback !== undefined) {
-      const afterArguments = application.closeArguments + 1;
-      const cursor = hson_lexical_cursor(text.slice(baseOffset + afterArguments, baseOffset + application.fallback.start));
-      cursor.skipTrivia();
-      indent(afterArguments + cursor.offset(), 1);
-      indent(application.fallback.start, 2);
-    }
-    indent(application.end - 1, 0);
-  }
-  return [...edits.values()].sort((left, right) => left.start - right.start);
 }
 
 export function structural_formatting_edits(
@@ -1086,15 +1018,11 @@ export function structural_formatting_edits(
   options: StructuralIndentation,
   requestedRange?: StructuralRange,
   authoringMode?: StructuralAuthoringMode,
+  revision?: SourceRevision,
 ): readonly StructuralEdit[] {
   const edits: StructuralEdit[] = [];
   if (requestedRange !== undefined && requestedRange.start >= requestedRange.end) return [];
-  if (languageId === "hson" && authoringMode !== "document") {
-    const applications = executableDataApplications(text);
-    if (applications.length !== 0) return executableIndentationEdits(text, 0, applications, requestedRange);
-  }
-  const unit = STRUCTURAL_INDENTATION;
-  const regions = discoverStructuralRegions(fileName, languageId, text, authoringMode, "formatting");
+  const regions = discoverStructuralRegions(fileName, languageId, text, authoringMode, "formatting", revision);
   const eventSubstitutions = regions.filter(region => region.event).flatMap(region => region.protectedRanges);
   for (const region of regions) {
     // The Event formatter can also indent the line containing its closing backtick.
@@ -1102,29 +1030,38 @@ export function structural_formatting_edits(
     if (requestedRange !== undefined && (regionEnd <= requestedRange.start || region.bodyRange.start >= requestedRange.end)) continue;
     if (eventSubstitutions.some(hole => region.bodyRange.start > hole.start && region.bodyRange.start < hole.end)) continue;
     if (region.executableData !== undefined) {
-      edits.push(...executableIndentationEdits(text, region.bodyRange.start, region.executableData, requestedRange));
+      edits.push(...sharedIndentationEdits(text, region, options, requestedRange));
       continue;
-    }
-    if (region.executablePart?.length) {
-      edits.push(...executableIndentationEdits(text, region.bodyRange.start, region.executablePart, requestedRange));
     }
     if (region.event) {
       edits.push(...eventIndentationEdits(text, region, options, requestedRange));
       continue;
     }
     if (region.authoringKind === "schema") {
-      edits.push(...schemaFormattingEdits(text, region, fileName, requestedRange));
+      edits.push(...schemaFormattingEdits(text, region, fileName, options, requestedRange));
       continue;
     }
     if (region.authoringKind === "query") {
-      edits.push(...queryFormattingEdits(text, region, requestedRange));
+      edits.push(...queryFormattingEdits(text, region, options, requestedRange));
       continue;
     }
     const body = maskProtectedSource(text, region);
     if (body === undefined) continue;
     const regionEditStart = edits.length;
     const structure = analyzedStructure(body, region.authoredDocument);
-    if (structure === undefined) continue;
+    const layout = editingStructuralLayout(text, region);
+    const source = editingLayout(text, region);
+    if (structure === undefined) {
+      // An incomplete outer declaration can still contain an independently
+      // confirmed compact attachment or action. Keep its existing group.
+      if (region.authoredDocument) edits.push(...sharedIndentationEdits(text, region, options, requestedRange)
+        .filter(edit => {
+          const group = layout.closerGroup(edit.end);
+          return group !== undefined && group.members.length > 1
+            && group.members.every(member => member.confidence === "reader");
+        }));
+      continue;
+    }
     const { pairs, tokens } = structure;
     const lexical = lexicalRanges(body, region.authoredDocument);
     const comments = lexical.comments;
@@ -1149,6 +1086,9 @@ export function structural_formatting_edits(
       const replacement = token.kind === "ARR_OPEN" ? "«" : "»";
       if (body[arrayOffset] !== (token.kind === "ARR_OPEN" ? "[" : "]")) continue;
       const start = region.bodyRange.start + arrayOffset;
+      const array = token.kind === "ARR_OPEN" ? layout.frame(start)
+        : layout.closerGroup(start)?.members.find(member => member.source.end === start);
+      if (!array?.authoredCloser) continue;
       if (requestedRange !== undefined && (start < requestedRange.start || start >= requestedRange.end)) continue;
       edits.push(Object.freeze({ start, end: start + 1, text: (missingMemberSpace ? " " : "") + replacement }));
     }
@@ -1159,7 +1099,8 @@ export function structural_formatting_edits(
         const hostClose = region.bodyRange.start + pair.close + 1;
         if (hostOpen < requestedRange.start || hostClose > requestedRange.end) continue;
       }
-      const depth = pairs.filter(container => container.open <= pair.open && container.close > pair.open).length;
+      const frame = layout.frame(region.bodyRange.start + pair.open);
+      if (frame === undefined || !frame.authoredCloser) continue;
       if (pair.firstMember !== undefined && lineOf(body, pair.firstMember) === pair.openLine) {
         const openingLineEnd = body.indexOf("\n", pair.open);
         const commentOnOpeningLine = comments.some(comment =>
@@ -1169,13 +1110,14 @@ export function structural_formatting_edits(
           edits.push(Object.freeze({
             start: region.bodyRange.start + pair.open + 1,
             end: region.bodyRange.start + pair.firstMember,
-            text: newline + region.baseIndentation + unit.repeat(depth),
+            text: newline + layout.indentation(frame.continuation, options),
           }));
         }
       }
       const closerLineStart = lineStart(body, pair.close);
       const beforeCloser = body.slice(closerLineStart, pair.close);
-      if (!/^[ \t]*$/.test(beforeCloser)) {
+      const group = layout.closerGroup(region.bodyRange.start + pair.close);
+      if (!/^[ \t]*$/.test(beforeCloser) && (group?.members.length ?? 0) < 2) {
         const newline = newlineNear(body, pair.close);
         let closerStart = pair.close;
         // Mask padding proves grammar, not authored whitespace. Trim only the
@@ -1184,40 +1126,20 @@ export function structural_formatting_edits(
         edits.push(Object.freeze({
           start: region.bodyRange.start + closerStart,
           end: region.bodyRange.start + pair.close,
-          text: newline + region.baseIndentation + unit.repeat(Math.max(0, depth - 1)),
+          text: newline + layout.indentation(frame.returnTo, options),
         }));
       }
     }
-    let localStart = 0;
-    let line = 0;
-    while (localStart <= body.length) {
-      const newline = body.indexOf("\n", localStart);
-      const rawEnd = newline === -1 ? body.length : newline;
-      const contentEnd = rawEnd > localStart && body.charCodeAt(rawEnd - 1) === 13 ? rawEnd - 1 : rawEnd;
-      const rawLine = body.slice(localStart, contentEnd);
-      const leading = /^[ \t]*/.exec(rawLine)?.[0] ?? "";
-      const content = rawLine.slice(leading.length);
-      const editableFirstLine = line > 0 || region.bodyStartsAtLineStart;
-      if (editableFirstLine && content !== "") {
-        // Indentation belongs to the structural state at the first content on
-        // the line. A closer later on this line cannot retroactively dedent
-        // that content, while a closer at this exact offset still dedents.
-        const contentOffset = localStart + leading.length;
-        const depth = pairs.filter(pair => pair.open < contentOffset && pair.close > contentOffset).length;
-        const replacement = region.baseIndentation + unit.repeat(depth);
-        const start = region.bodyRange.start + localStart;
-        const end = start + leading.length;
-        if (leading !== replacement
-          && !lexical.literals.some(literal => overlaps({ start: localStart, end: contentOffset }, literal)
-            || localStart > literal.start && localStart < literal.end)
-          && (requestedRange === undefined || (end >= requestedRange.start && start <= requestedRange.end))) {
-          edits.push(Object.freeze({ start, end, text: replacement }));
-        }
-      }
-      if (newline === -1) break;
-      localStart = newline + 1;
-      line += 1;
-    }
+    const protectedRanges = [...source.protectedRanges,
+      ...lexical.literals.map(literal => ({
+        start: region.bodyRange.start + literal.start, end: region.bodyRange.start + literal.end,
+      }))].sort((left, right) => left.start - right.start);
+    const indentationEdits = sharedIndentationEdits(text, region, options, requestedRange, protectedRanges, true);
+    const applications = source.applications.flatMap(({origin, source}) =>
+      source.close === undefined ? [] : [{ start: origin + source.open, end: origin + source.close + 1 }]);
+    const insideApplication = (edit: StructuralEdit) =>
+      applications.some(range => range.start < edit.start && edit.end < range.end);
+    edits.push(...indentationEdits.filter(edit => !insideApplication(edit)));
     const occupied = edits
       .filter(edit => edit.start >= region.bodyRange.start && edit.end <= region.bodyRange.end)
       .map(edit => ({ start: edit.start - region.bodyRange.start, end: edit.end - region.bodyRange.start }));
@@ -1225,9 +1147,20 @@ export function structural_formatting_edits(
       start: range.start - region.bodyRange.start,
       end: range.end - region.bodyRange.start,
     }));
+    const unsafeCloserTrivia = source.pairs.flatMap(pair => {
+      if (pair.close === undefined || pair.open !== undefined && layout.frame(pair.open.start)?.authoredCloser
+        || pair.role === "path" && usableCloser(pair.evidence) || pair.role === "reference" && usableCloser(pair.evidence)) return [];
+      const end = pair.close.end - region.bodyRange.start;
+      let start = pair.close.start - region.bodyRange.start;
+      while (body[start - 1] === " " || body[start - 1] === "\t") start--;
+      return [{ start, end }];
+    });
+    const applicationRanges = applications.map(range => ({
+      start: range.start - region.bodyRange.start, end: range.end - region.bodyRange.start,
+    }));
     for (const edit of horizontalTriviaEdits(
       body,
-      [...lexical.literals, ...interpolationRanges],
+      [...lexical.literals, ...lexical.attachments, ...applicationRanges, ...interpolationRanges, ...unsafeCloserTrivia],
       comments,
       occupied,
     )) {
@@ -1254,8 +1187,18 @@ export function structural_formatting_edits(
     for (const edit of [...regionEdits].sort((left, right) => right.start - left.start || right.end - left.end)) {
       candidate = candidate.slice(0, edit.start) + edit.text + candidate.slice(edit.end);
     }
-    const beforeMeaning = canonicalMeaning(body, region.authoredDocument);
-    if (beforeMeaning === undefined || canonicalMeaning(candidate, region.authoredDocument) !== beforeMeaning) edits.splice(regionEditStart);
+    if (canonicalMeaning(candidate, region.authoredDocument) !== structure.meaning) {
+      edits.splice(regionEditStart);
+    }
+    // Executable initializer source is stored as an attribute string. Its
+    // leading trivia changes the stored spelling while the admitted program
+    // is preserved. Check admission after the shared, literal-safe edits.
+    const applicationEdits = indentationEdits.filter(insideApplication);
+    if (applicationEdits.length !== 0) {
+      const combined = [...edits.slice(regionEditStart), ...applicationEdits];
+      const admitted = (source: string) => canonicalMeaning(source, region.authoredDocument) === undefined ? undefined : "admitted";
+      if (declarationMeaningPreserved(body, region.bodyRange.start, combined, admitted, "admitted")) edits.push(...applicationEdits);
+    }
   }
   return Object.freeze(edits.sort((left, right) => left.start - right.start || left.end - right.end));
 }
@@ -1285,34 +1228,17 @@ export function structural_newline_plan_from_evidence(
   const region = structural_region_at_evidence(evidence, offset);
   if (region === undefined) return undefined;
   const { text } = evidence;
-  if (text.startsWith("?{", offset - 2) || text[offset - 1] === "(") {
-    const embedded = region.executableData ?? region.executablePart;
-    const baseOffset = embedded === undefined ? 0 : region.bodyRange.start;
-    const applications = embedded
-      ?? (evidence.languageId === "hson" && !region.authoredDocument ? executableDataApplications(text) : []);
-    for (const application of applications) {
-      const afterApplicationOpen = baseOffset + application.start + 2 === offset;
-      const afterArgumentOpen = baseOffset + application.keyEnd + 1 === offset;
-      if (!afterApplicationOpen && !afterArgumentOpen) continue;
-      const base = /^[ \t]*/.exec(text.slice(lineStart(text, baseOffset + application.start)))![0];
-      const unit = options.insertSpaces ? " ".repeat(Math.max(1, options.tabSize)) : "\t";
-      return {
-        beforeCursor: newline + base + unit.repeat(afterApplicationOpen ? 1 : 2),
-        afterCursor: afterArgumentOpen && baseOffset + application.closeArguments === offset ? newline + base + unit : "",
-      };
-    }
-  }
-  const layout = editingLayout(text, region);
-  if (!lexicalPosition(text, region, layout, offset)) return undefined;
-  const frames = openFrames(layout, offset);
-  const inner = frames.length === 0 && region.event !== undefined
-    ? region.event.hostIndentation : editingIndentation(region, options, frames.length);
-  const paired = frames.at(-1);
-  const split = paired?.end === offset && paired.closer !== undefined && usableFrameCloser(paired, frames)
-    && lineStart(text, paired.start) === lineStart(text, offset);
+  if (!lexicalPosition(text, region, editingLayout(text, region), offset)) return undefined;
+  const layout = editingStructuralLayout(text, region);
+  const group = layout.closerGroup(offset);
+  const opener = group?.members.find(member => member.source.end === offset)?.source.start;
+  const split = group?.authoredCloser && opener !== undefined
+    && lineStart(text, opener) === lineStart(text, offset);
+  const inner = layout.enclosing(offset) === undefined && region.event !== undefined
+    ? region.event.hostIndentation : layout.indentation(layout.position(offset).level, options);
   return {
     beforeCursor: newline + inner,
-    afterCursor: split ? newline + editingIndentation(region, options, frames.length - 1) : "",
+    afterCursor: split ? newline + layout.indentation(group.returnTo, options) : "",
   };
 }
 
@@ -1324,11 +1250,6 @@ export function structural_generated_pair_at(evidence: StructuralDocumentEvidenc
   return layout.frames.some(frame => frame.start === offset - opener.length && frame.end === offset && frame.closer === closer)
     || opener === "«" && closer === "»" && layout.references.some(reference => reference.pathStart === offset - 1 && reference.pathClose === offset)
     || opener === "{" && closer === "}" && layout.references.some(reference => reference.start === offset - 2 && reference.closingStart === offset);
-}
-
-function editingIndentation(region: StructuralRegion, options: StructuralIndentation, depth: number): string {
-  const unit = options.insertSpaces ? " ".repeat(Math.max(1, options.tabSize)) : "\t";
-  return region.baseIndentation + unit.repeat(depth);
 }
 
 export function structural_input_plan(evidence: StructuralDocumentEvidence, offset: number, typed: string,
@@ -1367,7 +1288,7 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
   }
   if (region === undefined) return undefined;
   if (typed === "<" || typed === "[" || typed === "«") return openingPlan(evidence, region, offset, typed);
-  if (typed !== "{" && typed !== "/" && typed !== ">" && typed !== "]" && typed !== "»" && typed !== "}") return undefined;
+  if (typed !== "{" && typed !== "/" && typed !== ">" && typed !== "]" && typed !== "»" && typed !== "}" && typed !== ")") return undefined;
   const layout = editingLayout(text, region);
   if ((typed === "]" || typed === "»") && text[offset] === "»") {
     const reference = layout.references.find(candidate => candidate.pathClose === offset);
@@ -1395,19 +1316,24 @@ export function structural_input_plan(evidence: StructuralDocumentEvidence, offs
     return openingInput(offset, "{", text[offset] === "}" ? "" : "}");
   }
   const closerStart = typed === ">" && text[offset - 1] === "/" ? offset - 1 : offset;
-  const frames = openFrames(layout, closerStart);
-  const existing = text[offset] === typed && offset < region.bodyRange.end
-    ? frames.find(frame => frame.end === closerStart && usableFrameCloser(frame, frames)
-      && (frame.closer === typed || frame.closer === "/>" && (typed === "/" || closerStart < offset)))
-    : undefined;
-  const end = existing ? offset + 1 : offset;
-  const overtype = existing ? inputPlan(offset, typed, "", end) : undefined;
-  if (typed === "/" && !existing) return undefined;
-  const start = lineStart(text, closerStart);
-  if (start < region.bodyRange.start || !/^[ \t]*$/.test(text.slice(start, closerStart))) return overtype;
-  if (frames.some(frame => frame.interrupted || frame.recoveredOpen)) return overtype;
-  const opener = typed === "]" ? "[" : typed === "»" ? "«" : typed === "}" ? "{" : "<";
-  let depth = existing ? frames.indexOf(existing) : frames.length - 1;
-  while (depth >= 0 && frames[depth].opener !== opener) depth--;
-  return depth < 0 ? overtype : inputPlan(start, editingIndentation(region, options, depth) + text.slice(closerStart, offset) + typed, "", end);
+  const policy = editingStructuralLayout(text, region);
+  const group = policy.closerGroup(closerStart);
+  const member = group?.members.find(frame => frame.source.end === closerStart);
+  const sameToken = text[offset] === typed && offset < (region.parentRegion ?? region).bodyRange.end;
+  const existing = sameToken && member?.authoredCloser
+    && (member.source.closer === typed || member.source.closer === "/>" && (typed === "/" || closerStart < offset));
+  const overtype = existing ? inputPlan(offset, typed, "", offset + 1) : undefined;
+  if (sameToken && !existing || typed === "/" && !existing) return undefined;
+  const groupStart = existing && group?.authoredCloser ? group.range.start : closerStart;
+  const start = lineStart(text, groupStart);
+  if (start < (region.parentRegion ?? region).bodyRange.start || !/^[ \t]*$/.test(text.slice(start, groupStart))) return overtype;
+  if (existing) {
+    if (!group?.authoredCloser) return overtype;
+    return inputPlan(start, policy.indentation(group.returnTo, options) + text.slice(groupStart, offset) + typed, "", offset + 1);
+  }
+
+  const next = policy.enclosing(offset);
+  if (next === undefined || next.confidence === "unknown" || next.confidence === "provisional") return undefined;
+  const opener = typed === "]" ? "[" : typed === "»" ? "«" : typed === "}" ? "{" : typed === ")" ? "(" : "<";
+  return next.source.opener === opener ? inputPlan(start, policy.indentation(next.returnTo, options) + typed, "", offset) : undefined;
 }

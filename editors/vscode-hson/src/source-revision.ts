@@ -7,7 +7,7 @@ import {
 } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
 import { interpolation_site, map_interpolation_range, raw_hson_template_literal, type GeneratedSegment } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
 import type { HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
-import { executableDataSources, executablePartApplications } from "./executable-data-source.js";
+import { executableDataApplications, executableDataSources } from "./executable-data-source.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 import { rawRegions } from "./raw-regions.js";
 import { scan_source_structure, type SourceRegionInput, type StructuralRange } from "./source-structure.js";
@@ -93,7 +93,7 @@ export class SourceRevision {
   private fences?: ReturnType<typeof markdown_hson_fence_regions>;
   private readonly structures = new Map<string, ReturnType<typeof scan_source_structure>>();
   private readonly templates = new WeakMap<TemplateSite, ReturnType<typeof templateCorrespondence>>();
-  private readonly applications = new Map<string, ReturnType<typeof executablePartApplications>>();
+  private receiving?: ReturnType<typeof executableDataApplications>;
   private readonly literals = new Map<string, ReturnType<typeof raw_hson_template_literal>>();
 
   constructor(readonly input: SourceInput, readonly languageId: string, readonly mode: SourceMode,
@@ -134,15 +134,9 @@ export class SourceRevision {
     return correspondence;
   }
 
-  /** Formatting/Enter retain their complete-source application preflight. */
-  qualifiedPartApplications(range: StructuralRange) {
-    const key = String(range.start) + ":" + range.end;
-    let applications = this.applications.get(key);
-    if (applications === undefined) {
-      applications = Object.freeze(executablePartApplications(this.input.text.slice(range.start, range.end)));
-      this.applications.set(key, applications);
-    }
-    return applications.length === 0 ? undefined : applications;
+  get standaloneApplications() {
+    return this.receiving ??= Object.freeze(this.input.text.includes("local:")
+      ? executableDataApplications(this.input.text) : []);
   }
 
   /** A lexical view of a host island, with stable character offsets. */
@@ -163,7 +157,7 @@ export class SourceRevision {
 
   structure(region: SourceRegionInput) {
     const key = JSON.stringify([region.bodyRange.start, region.bodyRange.end, region.authoringKind,
-      !!region.authoredDocument, !!region.mixedOrdinary, !!region.event, region.protectedRanges.map(({start, end}) => [start, end])]);
+      !!region.authoredDocument, !!region.mixedOrdinary, !!region.event, !!region.executableData, region.protectedRanges.map(({start, end}) => [start, end])]);
     let structure = this.structures.get(key);
     if (structure === undefined) {
       structure = scan_source_structure(this.input.text, region, range => this.literal(range));

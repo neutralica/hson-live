@@ -20,6 +20,8 @@ import {
   structural_editing_evidence,
   structural_input_plan,
   structural_generated_pair_at,
+  editingLayout,
+  editingStructuralLayout,
   structural_formatting_edits,
   structural_newline_plan,
   structural_newline_plan_from_evidence,
@@ -632,7 +634,7 @@ check("Schema formatting preserves its compiled definition and structural litera
   const offset = marked.indexOf('|');
   const unmarked = marked.replace('|', '');
   assert.deepEqual(structural_newline_plan('/workspace/source.ts', 'typescript', unmarked, offset, { insertSpaces: true, tabSize: 2 }, '\n'),
-    { beforeCursor: '\n      ', afterCursor: '\n    ' });
+    { beforeCursor: '\n      ', afterCursor: '\n' });
 });
 check("Event templates stay outside canonical formatting and canonical typing helpers", () => {
   const file = join(hson_event_host_fixture(resolve("../..")), "events.ts");
@@ -697,7 +699,7 @@ check("Event formatting only indents frame-owned lines and uses editor settings"
     '${(() => {', '   return Hson.data`<a  1>`;', '})()}', '    >', '  `;'];
   const indented = ['<hson:event ', '\ton:pointer:down', ' // keep < >',
     '\t:name:str="a  <', '   keep >"', '\t:value:data={', '\t\t<row', '\t\t\tname "  value  "',
-    '\t\t>', '\t}', '\t{host:ANYTHING}', '${(() => {', '   return Hson.data`<a  1>`;', '})()}', '>', '\t`;'];
+    '\t\t>', '\t}', '\t{host:ANYTHING}', '${(() => {', '   return Hson.data`<a  1>`;', '})()}', '    >', '\t`;'];
   const input = [host, ...lines].join('\r\n');
   const expected = [host, ...indented].join('\r\n');
   assert.equal(format(input, options.insertSpaces, options.tabSize), expected);
@@ -880,7 +882,7 @@ check("nested inline objects stay inline while multiline nested siblings normali
 });
 check("balanced inline objects use the enclosing depth active at the line's first content", () => {
   const input = template("\n <\n a <\nb    <c   1>>\nd 2\n>\n");
-  const expected = template("\n<\n  a <\n    b <c 1>\n  >\n  d 2\n>\n");
+  const expected = template("\n<\n  a <\n    b <c 1>>\n  d 2\n>\n");
   const output = format(input);
   assert.equal(output, expected);
   assert.equal(format(output), output);
@@ -893,20 +895,20 @@ check("later inline closers do not dedent earlier content and nested siblings st
 });
 check("multiple trailing closers update the depth only for following lines", () => {
   const input = template("\n<\na <\nb <c <d 1>>>\nf 4\n>\n");
-  const expected = template("\n<\n  a <\n    b <c <d 1>>\n  >\n  f 4\n>\n");
+  const expected = template("\n<\n  a <\n    b <c <d 1>>>\n  f 4\n>\n");
   assert.equal(format(input), expected);
 });
-check("each parser-owned multiline object closer receives its own structural line", () => {
+check("parser-owned compact closer groups stay together on a content line", () => {
   const input = template("\n<\n  a <\n    b <\n      c <\n        value 1>>>\n  d 2\n>\n");
-  const expected = template("\n<\n  a <\n    b <\n      c <\n        value 1\n      >\n    >\n  >\n  d 2\n>\n");
+  const expected = template("\n<\n  a <\n    b <\n      c <\n        value 1>>>\n  d 2\n>\n");
   const output = format(input);
   assert.equal(output, expected);
   assert.equal(format(output), output);
   assert.deepEqual(parse_hson(output.slice(prefix.length, -2)), parse_hson(input.slice(prefix.length, -2)));
 });
-check("single-line nested objects stay compact while multiline owners detach only their closers", () => {
+check("nested compact closer groups stay intact across multiline objects", () => {
   const input = template('\n<\n  data <no "way" jose "!">\n  nested <\n    no "way" jose "!">>\n');
-  const expected = template('\n<\n  data <no "way" jose "!">\n  nested <\n    no "way" jose "!"\n  >\n>\n');
+  const expected = template('\n<\n  data <no "way" jose "!">\n  nested <\n    no "way" jose "!">>\n');
   assert.equal(format(input), expected);
 });
 check("a leading closer still dedents at its own token position", () => {
@@ -930,29 +932,29 @@ check("layout preserves the authored line-ending convention", () => {
   const input = template("\r\n<data 1\r\ndata2 2\r\n>\r\n");
   assert.equal(format(input), template("\r\n<\r\n  data 1\r\n  data2 2\r\n>\r\n"));
 });
-check("live Enter follows editor indentation while formatting keeps canonical levels", () => {
+check("live Enter and formatting follow the same editor indentation", () => {
   const input = template('\n<main\n<section\n<p/>\n/>\n/>\n');
   for (const insertSpaces of [true, false]) for (const tabSize of [2, 4, 8]) {
     const output = format(input, insertSpaces, tabSize);
-    assert.ok(output.includes("\n  <section\n    <p/>"));
+    const indent = insertSpaces ? " ".repeat(tabSize) : "\t";
+    assert.ok(output.includes("\n" + indent + "<section\n" + indent.repeat(2) + "<p/>"));
     assert.equal(format(output, insertSpaces, tabSize), output);
     const close = input.indexOf('<p') + 2;
-    const indent = insertSpaces ? " ".repeat(tabSize) : "\t";
     assert.deepEqual(structural_newline_plan('/workspace/source.ts', 'typescript', input, close,
       { insertSpaces, tabSize }, '\n'), { beforeCursor: "\n" + indent.repeat(3), afterCursor: "\n" + indent.repeat(2) });
   }
 });
-check("host base tabs are preserved while selections and Markdown levels use spaces", () => {
+check("host base margins are preserved while selections and Markdown use the selected unit", () => {
   const input = 'import { Hson } from "hson-live/hson";\nfunction f() {\n\tconst value=Hson.data`\n<\na <\nb 1\n>\n>\n\t`;\n}';
   const start = input.indexOf('\n<') + 1, end = input.lastIndexOf('`');
   const options = { insertSpaces: false, tabSize: 8 };
   const edits = structural_formatting_edits('/workspace/source.ts', 'typescript', input, options, { start, end });
   const output = applyEdits(input, edits);
-  assert.ok(output.includes('\n\t<\n\t  a <\n\t    b 1\n\t  >\n\t>'));
+  assert.ok(output.includes('\n\t<\n\t\ta <\n\t\t\tb 1\n\t\t>\n\t>'));
   assert.ok(output.includes('\n\tconst value='));
   const markdown = '   ```hson\n<\na <\nb 1\n>\n>\n   ```';
   const formatted = applyEdits(markdown, structural_formatting_edits('/workspace/source.md', 'markdown', markdown, options));
-  assert.equal(formatted, '   ```hson\n   <\n     a <\n       b 1\n     >\n   >\n   ```');
+  assert.equal(formatted, '   ```hson\n   <\n   \ta <\n   \t\tb 1\n   \t>\n   >\n   ```');
 });
 check("comments, strings, escapes, and member order remain byte-stable", () => {
   const input = template('\n<\nsecond "a\\n\\\"b"\n// retained exactly\nfirst true\n>\n');
@@ -1030,7 +1032,7 @@ check("newline between a pair creates an inner line and dedented closer", () => 
   const objectOffset = objectText.indexOf(">", objectText.indexOf("child <"));
   assert.deepEqual(structural_newline_plan("/workspace/a.ts", "typescript", objectText, objectOffset,
     { insertSpaces: true, tabSize: 2 }, "\n"), {
-    beforeCursor: "\n    ", afterCursor: "\n  ",
+    beforeCursor: "\n    ", afterCursor: "\n",
   });
 });
 check("smart newline uses recovered depth and protects non-structural cursor contexts", () => {
@@ -1134,9 +1136,8 @@ check("multiline literals preserve every interior byte while surrounding structu
   assert.equal(format(template('<a "\n unterminated >')), template('<a "\n unterminated >'));
 });
 
-check("standalone Hson is one empty-base region using the existing two-space formatter", () => {
+check("standalone Hson uses the selected unit at its empty host margin", () => {
   const input = '<\nslides «\n<\nid "intro"\n>\n»\n>';
-  const expected = '<\n  slides «\n    <\n      id "intro"\n    >\n  »\n>';
   assert.deepEqual(structural_regions('/workspace/slides.hson', 'hson', input), [{
     kind: 'standalone', bodyRange: { start: 0, end: input.length },
     protectedRanges: [], baseIndentation: '', bodyStartsAtLineStart: true,
@@ -1144,7 +1145,9 @@ check("standalone Hson is one empty-base region using the existing two-space for
   for (const tabSize of [2, 4, 8]) for (const insertSpaces of [true, false]) {
     const options = { tabSize, insertSpaces };
     const output = applyEdits(input, structural_formatting_edits('/workspace/slides.hson', 'hson', input, options));
-    assert.equal(output, expected);
+    const unit = insertSpaces ? " ".repeat(tabSize) : "\t";
+    assert.equal(output, ['<', unit + 'slides «', unit.repeat(2) + '<', unit.repeat(3) + 'id "intro"',
+      unit.repeat(2) + '>', unit + '»', '>'].join('\n'));
     assert.deepEqual(structural_formatting_edits('/workspace/slides.hson', 'hson', output, options), []);
     assert.equal(template(output), format(template(input), insertSpaces, tabSize));
     assert.deepEqual(parse_hson(output), parse_hson(input));
@@ -1223,7 +1226,7 @@ check("local Part references pair through the production checkpoint and preserve
   assert.equal(format(formatted), formatted);
 });
 
-check("inserting and overtyping a line-leading closer use the same local indentation", () => {
+check("inserting a closer uses its anchor and overtyping a compact group uses the last anchor", () => {
   for (const [prefix, key, suffix] of [
     ["<a [", "]", "]>"], ["<a <", ">", ">>"], ["<a «", "»", "»>"],
   ] as const) for (const existing of [false, true]) {
@@ -1233,7 +1236,7 @@ check("inserting and overtyping a line-leading closer use the same local indenta
       line.length, key, { insertSpaces: true, tabSize: 2 });
     assert.ok(plan);
     assert.equal(text.slice(0, plan.start) + plan.beforeCursor + "|" + plan.afterCursor + text.slice(plan.end),
-      prefix + "\r\n  " + key + "|" + (existing ? suffix.slice(1) : ""));
+      prefix + "\r\n" + (existing ? "" : "  ") + key + "|" + (existing ? suffix.slice(1) : ""));
   }
 });
 
@@ -1419,9 +1422,324 @@ check("Part-local executables use the same checked application indentation", () 
   const file = "/workspace/standing.ts";
   const options = {insertSpaces: true, tabSize: 2};
   const evidence = structural_editing_evidence(file, "typescript", text);
-  assert.equal(evidence.regions[0]?.executablePart?.length, 1);
+  assert.equal(editingLayout(text, evidence.regions[0]!).applications.length, 1);
   assert.deepEqual(structural_newline_plan_from_evidence(evidence, text.indexOf("FORMAT(") + 7, options, "\r\n"),
     {beforeCursor: "\r\n    ", afterCursor: ""});
   const formatted = applyEdits(text, structural_formatting_edits(file, "typescript", text, options));
   assert.match(formatted, /\r\n    \^\{label\}\r\n  \) OR "waiting"/u);
+});
+
+check("ED10-C1 retains all twelve Document and Part recovery witnesses", () => {
+  const shapes = [
+    ['bare same line', 'title=${OPAQUE} /> />', 'HSON_INTERPOLATION_POSITION_INVALID', 36, 39],
+    ['bare with all closes', 'title=${OPAQUE} /> /> />', 'HSON_INTERPOLATION_POSITION_INVALID', 36, 39],
+    ['quoted missing outer', 'title="${OPAQUE}" /> />', 'HSON_CONTAINER_UNTERMINATED', 38, 41],
+    ['quoted with all closes', 'title="${OPAQUE}" /> /> />', 'admitted', 38, 41],
+    ['quoted then invalid attribute', 'title="${OPAQUE}" id=oops /> />', 'HSON_ATTRIBUTE_QUOTES_REQUIRED', 46, 49],
+    ['line-leading closer', 'title=${OPAQUE} />\n          />', 'HSON_INTERPOLATION_POSITION_INVALID', 36, 49],
+  ] as const;
+  const options = { insertSpaces: true, tabSize: 2 };
+  const file = "/workspace/recovery.ts";
+  for (const kind of ["document", "part"] as const) for (const [name, suffix, verdict, innerClose, middleClose] of shapes) {
+    const marker = kind === "part" ? " hson:part" : "";
+    const body = '<main' + marker + ' <middle <span ' + suffix;
+    const text = authored(body, kind);
+    const label = kind + " " + name;
+    const admission = () => runInNewContext("Hson." + kind + "`" + body + "`", { Hson, OPAQUE: 123 });
+    if (verdict === "admitted") assert.doesNotThrow(admission, label);
+    else assert.throws(admission, { code: verdict }, label);
+    const evidence = structural_editing_evidence(file, "typescript", text);
+    const region = evidence.regions[0]!;
+    const source = editingLayout(text, region);
+    const hole = text.indexOf('${OPAQUE}');
+    assert.deepEqual(region.protectedRanges, [{ start: hole, end: hole + '${OPAQUE}'.length }], label);
+    assert.equal(structural_input_plan(evidence, hole + 3, ">", options), undefined, label);
+    const confirmed = name === "quoted with all closes" || name === "quoted missing outer";
+    const pairs = [text.indexOf("<span"), text.indexOf("<middle")].map(open =>
+      source.pairs.find(pair => pair.open?.start === open)!);
+    assert.deepEqual(pairs.map(pair => pair.close?.start),
+      [innerClose, middleClose].map(offset => region.bodyRange.start + marker.length + offset), label);
+    assert.deepEqual(pairs.map(pair => pair.evidence), confirmed ? ["reader", "physical"] : ["provisional", "provisional"], label);
+    for (const { close } of pairs) for (const [index, typed] of ["/", ">"].entries()) {
+      assert.ok(close, label);
+      const at = close.start + index;
+      assert.deepEqual(structural_input_plan(evidence, at, typed, options),
+        confirmed ? { start: at, end: at + 1, beforeCursor: typed, afterCursor: "" } : undefined, label);
+    }
+    if (!confirmed) {
+      assert.deepEqual(structural_formatting_edits(file, "typescript", text, options), [], label);
+      const at = pairs[1]!.close!.start;
+      assert.deepEqual(structural_newline_plan_from_evidence(evidence, at, options, "\n"),
+        { beforeCursor: "\n    ", afterCursor: "" }, label);
+      assert.equal(source.frames.find(frame => frame.start === region.bodyRange.start)?.authoredCloser, undefined, label);
+    }
+  }
+});
+
+check("independently observed Document siblings retain closer authority after a malformed child", () => {
+  const text = authored('<main <span title="${OPAQUE}" id=oops /> <strong title="ok"/> />');
+  const evidence = structural_editing_evidence("/workspace/recovery.ts", "typescript", text);
+  const later = text.indexOf("/>", text.indexOf("<strong"));
+  const earlier = text.indexOf("/>", text.indexOf("<span"));
+  const options = { insertSpaces: true, tabSize: 2 };
+  assert.equal(structural_input_plan(evidence, earlier, "/", options), undefined);
+  assert.deepEqual(structural_input_plan(evidence, later, "/", options),
+    { start: later, end: later + 1, beforeCursor: "/", afterCursor: "" });
+});
+
+check("interrupted element endings keep subsequent edits tentative across nested recovery", () => {
+  const file = "/workspace/interrupted-headers.ts";
+  const options = { insertSpaces: true, tabSize: 2 };
+  const sibling = '<strong title="ok"/>';
+  const ambiguous = [
+    'title=${OPAQUE} (oops />',
+    'title=${OPAQUE} [oops />',
+    'title=${OPAQUE} {([oops />',
+    'title=${OPAQUE} «oops />',
+    'title="${OPAQUE}" id=oops (oops />',
+    'title="${OPAQUE}" id=oops [1] />',
+    'id=oops >',
+    'id=oops />',
+    'id=oops <em title="unread"/> >',
+  ];
+  const exactOvertype = (at: number, typed: string) =>
+    ({ start: at, end: at + 1, beforeCursor: typed, afterCursor: "" });
+
+  for (const kind of ["document", "part"] as const) for (const header of ambiguous) {
+    const marker = kind === "part" ? " hson:part" : "";
+    // Exercise a neighboring reader-owned sibling and two dependent closes.
+    const body = '<main' + marker + ' <middle <span ' + header + ' ' + sibling
+      + '\n          />\n        />';
+    const text = authored(body, kind);
+    const evidence = structural_editing_evidence(file, "typescript", text);
+    const span = text.indexOf("<span");
+    const siblingStart = text.indexOf(sibling);
+    const siblingClose = siblingStart + sibling.length - 2;
+    const middleClose = text.indexOf("/>", siblingClose + 2);
+    const outerClose = text.indexOf("/>", middleClose + 2);
+    for (let at = span; at < siblingStart; at++) {
+      const typed = text[at]!;
+      if ("/>]»})".includes(typed)) assert.equal(structural_input_plan(evidence, at, typed, options), undefined, body);
+    }
+    for (const [index, typed] of ["/", ">"].entries()) {
+      assert.deepEqual(structural_input_plan(evidence, siblingClose + index, typed, options),
+        exactOvertype(siblingClose + index, typed), body);
+      for (const at of [middleClose, outerClose]) {
+        assert.equal(structural_input_plan(evidence, at + index, typed, options), undefined, body);
+      }
+    }
+    assert.deepEqual(structural_newline_plan_from_evidence(evidence, middleClose, options, "\n"),
+      { beforeCursor: "\n    ", afterCursor: "" }, body);
+    assert.deepEqual(structural_newline_plan_from_evidence(evidence, outerClose, options, "\n"),
+      { beforeCursor: "\n  ", afterCursor: "" }, body);
+    const hole = text.indexOf('${OPAQUE}');
+    if (hole >= 0) {
+      assert.deepEqual(evidence.regions[0]!.protectedRanges, [{ start: hole, end: hole + '${OPAQUE}'.length }], body);
+      assert.equal(structural_input_plan(evidence, hole + 3, ">", options), undefined, body);
+    }
+    assert.deepEqual(structural_formatting_edits(file, "typescript", text, options, undefined, undefined, evidence.revision),
+      [], body);
+  }
+
+  // A Part can own a compound closer even though the tentative child was
+  // popped by a lone greater-than. Its unresolved position still guides Enter.
+  const incomplete = authored("<main hson:part <span id=oops >\n          ", "part").slice(0, -2);
+  const evidence = structural_editing_evidence(file, "typescript", incomplete);
+  const at = incomplete.length;
+  assert.equal(structural_input_plan(evidence, at, ">", options), undefined);
+  assert.deepEqual(structural_newline_plan_from_evidence(evidence, at, options, "\n"),
+    { beforeCursor: "\n  ", afterCursor: "" });
+
+  const valid = authored('<main hson:part <span id="ok"/>\n          />', "part");
+  const validEvidence = structural_editing_evidence(file, "typescript", valid);
+  const close = valid.lastIndexOf("/>");
+  assert.deepEqual(structural_input_plan(validEvidence, close, "/", options),
+    { start: close - 10, end: close + 1, beforeCursor: "/", afterCursor: "" });
+});
+
+check("empty structural editing evidence retains the versioned formatting revision", () => {
+  const cache = new StructuralDocumentEvidenceCache(8, structural_editing_evidence);
+  const fileName = "/workspace/empty-structure.ts";
+  const plain = 'export const value = "ordinary";';
+  const tagged = 'import { Hson } from "hson-live";\nconst value = Hson.event`<hson:event on:input\n:text:str=^{input.target.value}\n>`;';
+  const get = (version: number, text: string) =>
+    cache.get("file://" + fileName, version, fileName, "typescript", text);
+  const old = get(1, plain);
+  assert.equal(old.revision.input.version, 1);
+  assert.deepEqual(old.regions, []);
+  assert.equal(get(1, plain), old);
+  assert.deepEqual(structural_formatting_edits(fileName, "typescript", plain,
+    { insertSpaces: true, tabSize: 2 }, undefined, undefined, old.revision), []);
+  const current = get(2, tagged);
+  assert.notEqual(current.revision, old.revision);
+  assert.equal(current.regions[0]?.revision, current.revision);
+  assert.deepEqual(get(1, plain).regions, []);
+  assert.equal(get(2, tagged), current);
+  const field = tagged.indexOf(":text");
+  assert.deepEqual(structural_formatting_edits(fileName, "typescript", tagged,
+    { insertSpaces: true, tabSize: 2 }, undefined, undefined, current.revision),
+    [{ start: field, end: field, text: "  " }]);
+});
+
+check("audit E uses one argument continuation in standalone and attached Events", () => {
+  const event = [
+    "<hson:event on:key:down",
+    "str:keypress=^{key.key} num:keycode=1 bool:isShift=true",
+    "{local:LOG_KEYSTROKES(",
+    "^{keypress} <'details' [^{keycode},^{isShift}]>",
+    ")}",
+    ">",
+  ];
+  const file = "/workspace/layout.ts";
+  for (const newline of ["\n", "\r\n"]) for (const unit of ["  ", "    ", "\t"]) for (const attached of [false, true]) {
+    const options = { insertSpaces: unit !== "\t", tabSize: unit === "\t" ? 8 : unit.length };
+    const margin = "\t ";
+    const kind = attached ? "part" : "event";
+    const left = attached ? ["<section hson:part", "event:edit={"] : [];
+    const right = attached ? ["}", "<span \"sibling\"/>", "/>"] : [];
+    const sourceLines = [...left, ...event, ...right];
+    const source = sourceLines.join(newline);
+    const admission = (body: string) => runInNewContext("Hson." + kind + "`" + body + "`", { Hson });
+    assert.doesNotThrow(() => admission(source), source);
+    const host = 'import { Hson } from "hson-live";' + newline + margin + "const value = Hson." + kind + "`";
+    const unformatted = host + source + "`;";
+    const formatted = format(unformatted, options.insertSpaces, options.tabSize);
+    const nesting = attached ? 2 : 0;
+    const levels = [...(attached ? [0, 1] : []), ...[0, 1, 1, 2, 1, 0].map(level => level + nesting),
+      ...(attached ? [0, 1, 0] : [])];
+    const expected = host + sourceLines.map((line, index) => index === 0 ? line : margin + unit.repeat(levels[index]!) + line)
+      .join(newline) + "`;";
+    assert.equal(formatted, expected);
+    assert.doesNotThrow(() => admission(formatted.slice(host.length, -2)));
+    assert.equal(format(formatted, options.insertSpaces, options.tabSize), formatted);
+    const evidence = structural_editing_evidence(file, "typescript", unformatted);
+    const afterOpen = unformatted.indexOf("LOG_KEYSTROKES(") + "LOG_KEYSTROKES(".length;
+    assert.deepEqual(structural_newline_plan_from_evidence(evidence, afterOpen, options, newline),
+      { beforeCursor: newline + margin + unit.repeat(nesting + 2), afterCursor: "" });
+    const closer = unformatted.indexOf(")}");
+    assert.deepEqual(structural_input_plan(evidence, closer, ")", options),
+      { start: closer, end: closer + 1, beforeCursor: margin + unit.repeat(nesting + 1) + ")", afterCursor: "" });
+    // Prefix the next line with incomplete arguments and use the reached argument site.
+    const partial = unformatted.slice(0, afterOpen) + "`;";
+    assert.deepEqual(structural_newline_plan_from_evidence(structural_editing_evidence(file, "typescript", partial),
+      afterOpen, options, newline), { beforeCursor: newline + margin + unit.repeat(nesting + 2), afterCursor: "" });
+  }
+});
+
+check("audit P keeps the compact Event and attachment returns at the Part header base", () => {
+  const options = { insertSpaces: true, tabSize: 4 };
+  const file = "/workspace/layout.ts";
+  const lines = ["<section hson:part", "event:edit={", "<hson:event on:input", ":text:str=^{input.target.value}", ">}"];
+  const source = authored(lines.join("\n"), "part");
+  const aligned = authored(lines.map((line, index) => "    ".repeat([0, 1, 2, 3, 0][index]!) + line).join("\n"), "part");
+  assert.equal(format(aligned, true, 4), aligned);
+  const damaged = aligned.replace("\n>}", "\n       >}");
+  const evidence = structural_editing_evidence(file, "typescript", damaged);
+  const root = evidence.regions[0]!;
+  const layout = editingStructuralLayout(damaged, root);
+  const closer = damaged.indexOf(">}");
+  const group = layout.closerGroup(closer);
+  assert.equal(group?.returnTo, 0);
+  assert.equal(group?.authoredCloser, true);
+  assert.deepEqual(group?.members.map(member => member.role), ["header", "attachment"]);
+  assert.equal(layout.position(damaged.indexOf("event:edit")).role, "header");
+  const start = closer - 7;
+  assert.deepEqual(structural_input_plan(evidence, closer + 1, "}", options),
+    { start, end: closer + 2, beforeCursor: ">}", afterCursor: "" });
+  assert.equal(format(damaged, true, 4), aligned);
+  // The outer syntax is deliberately incomplete. Completing it leaves the run compact.
+  assert.equal(format(source.replace(">}`", ">}\n/>`"), true, 4), aligned.replace(">}`", ">}\n/>`"));
+});
+
+check("executable Query arguments, structured operands and fallback share return anchors", () => {
+  const options = { insertSpaces: true, tabSize: 4 };
+  const source = [
+    "<hson:query ?{", "local:READ(", "<", "x 1", "y false", ">",
+    "?{calibration «label»}", ") OR", "<value 0>", "}>",
+  ].join("\r\n");
+  const expected = source.split("\r\n").map((line, index) =>
+    "    ".repeat([0, 1, 2, 3, 3, 2, 2, 1, 2, 0][index]!) + line).join("\r\n");
+  assert.doesNotThrow(() => runInNewContext("Hson.query`" + source + "`", { Hson }));
+  const text = authored(source, "query");
+  assert.equal(format(text, true, 4), authored(expected, "query"));
+  const evidence = structural_editing_evidence("/workspace/query.ts", "typescript", text);
+  for (const [token, depth] of [["?{", 1], ["READ(", 2], [") OR", 2]] as const) {
+    const at = text.indexOf(token) + token.length;
+    assert.deepEqual(structural_newline_plan_from_evidence(evidence, at, options, "\r\n"),
+      { beforeCursor: "\r\n" + "    ".repeat(depth), afterCursor: "" });
+  }
+  const partial = text.slice(0, text.indexOf("READ(") + "READ(".length);
+  assert.deepEqual(structural_newline_plan_from_evidence(
+    structural_editing_evidence("/workspace/partial.ts", "typescript", partial), partial.length, options, "\r\n"),
+    { beforeCursor: "\r\n        ", afterCursor: "" });
+});
+
+check("current Schema definitions, joins, refinements and terminators keep their compiled meaning", () => {
+  const source = [
+    "<hson:schema:data <",
+    "def:A <",
+    "'name' <string minlen=1 ..>",
+    ">",
+    "def:B <",
+    "'age' <number int min=0 ..>",
+    ">",
+    "root <join [^{A}, ^{B}]>",
+    ">>",
+  ].join("\n");
+  const admit = (value: string) => runInNewContext("Hson.schema`" + value + "`", { Hson }).toHson();
+  const original = admit(source);
+  const expected = [
+    "<hson:schema:data <",
+    "\t\tdef:A <",
+    "\t\t\t'name' <string minlen=1 ..>",
+    "\t\t>",
+    "\t\tdef:B <",
+    "\t\t\t'age' <number int min=0 ..>",
+    "\t\t>",
+    "\t\troot <join «^{A}, ^{B}»>",
+    ">>",
+  ].join("\n");
+  const formatted = format(authored(source, "schema"), false, 4);
+  assert.equal(formatted, authored(expected, "schema"));
+  assert.equal(admit(expected), original);
+  assert.equal(format(formatted, false, 4), formatted);
+  assert.throws(() => admit(source.replace("min=0 ..>", "min=0 ...>")));
+});
+
+check("Part layout keeps maintained HTML, SVG and CSS and forwarded operands through quoted host content", () => {
+  const source = [
+    "<'section' hson:part obj:settings=?{settings} obj:packet=?{packet OR <x 0>} num:rate=%{rate}",
+    '<div #meter .panel aria-label="?{settings «label» OR "unavailable"}"',
+    'title="first',
+    '   exact ${OPAQUE}',
+    '   last"',
+    '--distance="?{settings «width» OR 0}px"',
+    '/>',
+    '<svg .meter aria-label="?{settings «label»}" --distance="?{settings «width» OR 0}px"/>',
+    '<hson-part at=leaf :packet:obj=^{packet} :rate:num=^{rate}/>',
+    '/>',
+  ].join("\r\n");
+  const admit = (value: string) => runInNewContext("Hson.part`" + value + "`", { Hson, OPAQUE: "< > }" }).document;
+  const original = admit(source);
+  const text = authored(source, "part");
+  const formatted = format(text, true, 4);
+  assert.ok(formatted.includes("\r\n    <div #meter .panel"));
+  assert.ok(formatted.includes('\r\n        title="first\r\n   exact ${OPAQUE}\r\n   last"'));
+  assert.ok(formatted.includes("\r\n    <svg .meter"));
+  assert.ok(formatted.includes("\r\n    <hson-part at=leaf :packet:obj=^{packet} :rate:num=^{rate}/>"));
+  const start = formatted.indexOf("<'section'");
+  assert.equal(admit(formatted.slice(start, -2)), original);
+  assert.equal(format(formatted, true, 4), formatted);
+  const evidence = structural_editing_evidence("/workspace/layout.ts", "typescript", formatted);
+  const hole = formatted.indexOf('${OPAQUE}');
+  assert.equal(structural_newline_plan_from_evidence(evidence, hole + 3, { insertSpaces: true, tabSize: 4 }, "\r\n"), undefined);
+});
+
+check("mixed Scratchpad uses the same compact return without joining split closers", () => {
+  const body = '<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n        >}\n/>';
+  const options = { insertSpaces: true, tabSize: 2 };
+  const align = (source: string) => applyEdits(source,
+    structural_formatting_edits("/workspace/mixed.hson", "hson", source, options, undefined, "mixed"));
+  assert.equal(align(body), body.replace("        >}", ">}"));
+  assert.equal(align(body.replace(">}", ">\n}")), body.replace("        >}", "    >\n}"));
 });

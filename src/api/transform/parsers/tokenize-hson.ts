@@ -404,9 +404,12 @@ export function starts_executable_application(source: string, start = 0): boolea
 
 /** A separate reader for established application sites. It never invokes a function. */
 /** Read a parser-proven Part attribute operand with original source coordinates. */
-export function tokenize_part_executable_initializer(source: string, start: number): ExecutableApplicationTokens | undefined {
+export function tokenize_part_executable_initializer(source: string, start: number,
+  observe?: (application: ExecutableSource) => void): ExecutableApplicationTokens | undefined {
   if (!starts_executable_application(source, start)) return;
-  return new HsonScanner(source, 0).readPartExecutable(start);
+  const observation = observe === undefined ? undefined : executableSource(start + 1);
+  if (observation !== undefined) observe?.(observation);
+  return new HsonScanner(source, 0).readPartExecutable(start, false, observation);
 }
 
 export function tokenize_executable_application(source: string, part = false) {
@@ -487,6 +490,7 @@ type ElementHeaderSource = {
   contentStart?: number;
   close?: number;
   recoveredClose?: number;
+  interrupted?: true;
 };
 
 /** Enter the same element header as admission, stopping at its first content or close. @internal */
@@ -2184,6 +2188,7 @@ class HsonScanner {
       this.scanElementAfterOpen(open, root ? this.initialDepth : this.initialDepth + 1);
     } catch (error) {
       if (read_transform_error_details(error) === undefined && !(error instanceof TypeError || error instanceof SyntaxError)) throw error;
+      if (result.name !== undefined && this.index < this.source.length) result.interrupted = true;
     }
     return result;
   }

@@ -127,14 +127,14 @@ export function activate(context: vscode.ExtensionContext): void {
       tabSize: typeof indentSize === "number" ? indentSize : typeof tabSize === "number" ? tabSize : 2,
     };
   };
-  const documentIndentation = (document: vscode.TextDocument) => {
+  const documentIndentation = (document: vscode.TextDocument, fallback?: vscode.FormattingOptions) => {
     const visibleEditor = vscode.window.visibleTextEditors.find(editor => editor.document === document);
     if (visibleEditor !== undefined) return editorIndentation(visibleEditor);
     const editor = vscode.workspace.getConfiguration("editor", document);
     const indentSize = editor.get<number | "tabSize">("indentSize");
     return Object.freeze({
-      insertSpaces: editor.get<boolean>("insertSpaces", true),
-      tabSize: typeof indentSize === "number" ? indentSize : editor.get<number>("tabSize", 2),
+      insertSpaces: fallback?.insertSpaces ?? editor.get<boolean>("insertSpaces", true),
+      tabSize: typeof indentSize === "number" ? indentSize : fallback?.tabSize ?? editor.get<number>("tabSize", 2),
     });
   };
   const newlinePlans = (editor: vscode.TextEditor, language: StructuralLanguage): (StructuralInputPlan | undefined)[] => {
@@ -262,7 +262,7 @@ export function activate(context: vscode.ExtensionContext): void {
         // Native Enter can arrive through type while the snippet keybinding is active.
         return insertLineBreak(editor);
       }
-      if (typed === undefined || typed.length !== 1 || !"`<[«/>]»}={".includes(typed)
+      if (typed === undefined || typed.length !== 1 || !"`<[«/>]»})={".includes(typed)
         || editor === undefined || language === undefined || editor.selections.some(selection => !selection.isEmpty)) {
         await native();
         return;
@@ -337,7 +337,9 @@ export function activate(context: vscode.ExtensionContext): void {
     if (language === undefined) return [];
     const sourceRange = range && { start: document.offsetAt(range.start), end: document.offsetAt(range.end) };
     const mode = language === "hson" ? scratchpads.isMixed(document) ? "mixed" : authoringMode(document) : undefined;
-    return structural_formatting_edits(document.fileName, language, document.getText(), options, sourceRange, mode)
+    const evidence = evidenceFor(document, language);
+    return structural_formatting_edits(document.fileName, language, evidence.text, options, sourceRange, mode,
+      evidence.revision)
       .map(edit => vscode.TextEdit.replace(
         new vscode.Range(document.positionAt(edit.start), document.positionAt(edit.end)), edit.text,
       ));
@@ -348,10 +350,12 @@ export function activate(context: vscode.ExtensionContext): void {
   ];
   context.subscriptions.push(
     vscode.languages.registerDocumentFormattingEditProvider(formattingSelector, {
-      provideDocumentFormattingEdits: (document, options) => formattingSaves.formattingAllowed(document.uri.toString()) ? structuralFormattingEdits(document, options) : [],
+      provideDocumentFormattingEdits: (document, options) => formattingSaves.formattingAllowed(document.uri.toString())
+        ? structuralFormattingEdits(document, documentIndentation(document, options)) : [],
     }),
     vscode.languages.registerDocumentRangeFormattingEditProvider(formattingSelector, {
-      provideDocumentRangeFormattingEdits: (document, range, options) => formattingSaves.formattingAllowed(document.uri.toString()) ? structuralFormattingEdits(document, options, range) : [],
+      provideDocumentRangeFormattingEdits: (document, range, options) => formattingSaves.formattingAllowed(document.uri.toString())
+        ? structuralFormattingEdits(document, documentIndentation(document, options), range) : [],
     }),
   );
   const formatStructuralRegions = async (scope: "document" | "selection"): Promise<void> => {
