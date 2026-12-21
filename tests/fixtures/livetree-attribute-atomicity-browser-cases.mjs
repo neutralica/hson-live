@@ -189,10 +189,13 @@ export async function attribute_atomicity_browser_cases(check) {
       must(tree.attrs.replace({ a: "accepted", b: "accepted" }) === tree, "accepted delegate returned rejection");
       equal(map.rev, 1); equal(commits, 1); equal(binding.realization.status, "failed"); equal(binding.realization.realizedRevision, 0);
       must(map.doc.must("page").render().includes('b="accepted"'), "authority rolled back");
+      equal(el.getAttribute("a"), "before"); equal(el.getAttribute("b"), "before");
       rejected(() => tree.attrs.set("later", "rejected")); equal(map.rev, 1);
+      rejected(() => tree.dom.el());
       map.doc.must("page").document.attrs.set({ kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) }, "later", "authority");
       equal(map.rev, 2); equal(commits, 2); equal(binding.realization.status, "failed"); equal(binding.realization.realizedRevision, 0);
       rejected(() => tree.attrs.get("later"));
+      equal(el.getAttribute("later"), null);
       delete el.setAttribute; binding.disposeAttachment();
       const resumed = hsonLiveTree.attach(map.doc.must("page"));
       equal(resumed.find.must.byTag("button").attrs.get("b"), "accepted"); equal(resumed.realization.realizedRevision, 2); equal(resumed.realization.status, "active");

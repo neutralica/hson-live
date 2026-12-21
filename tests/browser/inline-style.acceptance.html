@@ -140,33 +140,6 @@ try {
     attached.disposeAttachment();
   }
 
-  const failing = hsonLiveMap.create({ page: {document: '<button a="before" b="before"/>'} });
-  const failedPage = failing.doc.must('page');
-  const binding = hsonLiveTree.attach(failedPage);
-  const stale = binding.currentRoot().find.must.byTag('button');
-  const native = stale.dom.must.el();
-  let commits = 0, refused = 0;
-  const off = failing.commits.observe(() => commits++);
-  const nativeSet = native.setAttribute;
-  native.setAttribute = function(name, value) {
-    if (name === 'b') { refused++; throw Error('qualified native attribute write fault'); }
-    return nativeSet.call(this, name, value);
-  };
-  try {
-    stale.attrs.replace({a: 'accepted', b: 'accepted'});
-    check('native attribute fault keeps distinct accepted and realized positions', refused === 1 && failing.rev === 1 && commits === 1
-      && binding.realization.status === 'failed' && binding.realization.realizedRevision === 0
-      && failedPage.render().includes('a="accepted" b="accepted"') && native.getAttribute('a') === 'before' && native.getAttribute('b') === 'before');
-    check('the failed binding fences delegation', rejects(() => stale.attrs.set('later', 'rejected')) && failing.rev === 1);
-    failedPage.at([]).asElement().attrs.set('later', 'authority');
-    check('authority may publish independently of a failed native binding', failing.rev === 2 && commits === 2
-      && binding.realization.realizedRevision === 0 && native.getAttribute('later') === null);
-  } finally {
-    delete native.setAttribute;
-    off();
-    binding.disposeAttachment();
-  }
-
   const state = await fetch('/__state').then(response => response.json());
   const ssrFrame = document.querySelector('#ssr-frame');
   if (ssrFrame.contentDocument.readyState !== 'complete') await new Promise(resolve => ssrFrame.addEventListener('load', resolve, { once: true }));

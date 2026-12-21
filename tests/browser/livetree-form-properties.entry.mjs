@@ -324,6 +324,22 @@ try {
     tree.remove(); frame.remove();
   });
 
+  await check("foreign native attributes preserve exact values and reject undefined", () => {
+    const frame = document.createElement("iframe"); document.body.append(frame);
+    const tree = hson.liveTree.fromHson('<main title="before"/>', {isolated: true});
+    try {
+      const el = realize(tree, true, frame.contentDocument);
+      must(!(el instanceof HTMLElement), "fixture is not foreign realm");
+      tree.attrs.setMany({title: false, "data-null": null, "data-zero": 0, "data-empty": "", enabled: true});
+      equal([tree.attrs.get("title"), tree.attrs.get("data-null"), tree.attrs.get("data-zero"), tree.attrs.get("data-empty")], [false, null, 0, ""]);
+      equal([el.getAttribute("title"), el.getAttribute("data-null"), el.getAttribute("data-zero"), el.getAttribute("data-empty"), el.getAttribute("enabled")], [null, null, "0", "", ""]);
+      const before = canonical(tree);
+      rejects(() => tree.attrs.set("data-missing", undefined));
+      equal(canonical(tree), before);
+      equal(el.hasAttribute("data-missing"), false);
+    } finally { tree.remove(); frame.remove(); }
+  });
+
   await check("bound scalar updates change native defaults and preserve dirty current values", async () => {
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "input" content "empty">]>>]>>`);
     for (const dirty of [false, true]) {
