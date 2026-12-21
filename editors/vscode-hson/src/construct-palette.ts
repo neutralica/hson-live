@@ -6,7 +6,12 @@ export const modes = ['light', 'dark'] as const;
 export type Foreground = string | { follow: Construct };
 export type Recipe = { color?: Foreground };
 export type ConstructRecipes = Partial<Record<Context, Partial<Record<Mode, Recipe>>>>;
-export type Palette = { id: string; name: string; constructs: Partial<Record<Construct, ConstructRecipes>> };
+export type Palette = {
+  id: string;
+  name: string;
+  constructs: Partial<Record<Construct, ConstructRecipes>>;
+  previewBackgrounds?: Partial<Record<Mode, string>>;
+};
 export type PaletteState = { version: 3; active: string; palettes: Palette[] };
 export const factoryHouse: Palette = { id: 'house', name: 'House', constructs: {} };
 export function initialPaletteState(): PaletteState { return { version: 3, active: 'native', palettes: [] }; }
@@ -30,7 +35,7 @@ export function editablePalette(state: PaletteState, id: string): Palette {
 
 export function duplicatePalette(state: PaletteState, source: Palette, id: string, name: string): void {
   if (paletteById(state, id)) throw new Error('Palette ID already exists.');
-  const copy: Palette = { id, name, constructs: structuredClone(source.constructs) };
+  const copy: Palette = { ...structuredClone(source), id, name };
   // A named copy of House is self-contained. Future factory edits belong to House.
   if (source.id === 'house') for (const construct of constructIds) {
     const recipes = copy.constructs[construct] ??= {};
@@ -54,7 +59,10 @@ export function replacePalette(state: PaletteState, source: Palette, destination
       dark: { color: copiedBaseRecipe(source, id, 'dark').color ?? 'theme' },
     };
   }
-  editablePalette(state, destination).constructs = recipes;
+  const target = editablePalette(state, destination);
+  target.constructs = recipes;
+  if (source.previewBackgrounds) target.previewBackgrounds = { ...source.previewBackgrounds };
+  else delete target.previewBackgrounds;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -70,6 +78,13 @@ function keys(record: Record<string, unknown>, allowed: readonly string[]): void
 export function normalizeHex(value: unknown): string | undefined {
   if (typeof value !== 'string' || !/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)) return;
   return (value.length < 6 ? '#' + [...value.slice(1)].map(digit => digit + digit).join('') : value).toUpperCase();
+}
+
+export function readPreviewBackground(value: unknown): string {
+  if (typeof value !== 'string' || !/^#[\da-f]{6}$/i.test(value)) {
+    throw new Error('Enter an opaque hexadecimal preview background (#RRGGBB).');
+  }
+  return value;
 }
 
 export function readForeground(value: unknown): Foreground {
@@ -183,12 +198,20 @@ function migrateArgumentRecipes(entries: Record<string, unknown>, house: boolean
 
 function readPalette(value: unknown, previous: boolean): Palette {
   if (!isRecord(value)) throw new Error('Expected a palette.');
-  keys(value, ['id', 'name', 'constructs']);
+  keys(value, ['id', 'name', 'constructs', 'previewBackgrounds']);
   const { id, name } = value;
   if (typeof id !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id) || id === 'native') throw new Error('Invalid palette ID.');
   if (typeof name !== 'string' || !name.trim()) throw new Error('Enter a palette name.');
   if (!isRecord(value.constructs)) throw new Error('Expected construct recipes.');
   const palette: Palette = { id, name, constructs: {} };
+  if (Object.hasOwn(value, 'previewBackgrounds')) {
+    const backgrounds = value.previewBackgrounds;
+    if (!isRecord(backgrounds)) throw new Error('Expected Light and Dark preview backgrounds.');
+    keys(backgrounds, modes);
+    for (const mode of modes) {
+      if (Object.hasOwn(backgrounds, mode)) (palette.previewBackgrounds ??= {})[mode] = readPreviewBackground(backgrounds[mode]);
+    }
+  }
   // Older settings used one recipe for both words. Split it before validation
   // and let an explicitly authored recipe for the new construct take priority.
   const { 'query.clause': queryClause, ...entries } = structuredClone(value.constructs);

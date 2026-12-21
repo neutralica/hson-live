@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from 'node:assert/strict';
 import Module from 'node:module';
+import { resolveConstruct, paletteById } from '../src/construct-palette.js';
 import type { PaletteState } from '../src/construct-palette.js';
 import type { AppearanceScratchpads as Pads } from '../src/scratchpads.js';
 
@@ -26,7 +27,7 @@ async function run() {
     dispose() {this.listeners.clear();}
   }
   let choose: (items: readonly any[], options: {title:string}) => Promise<any>;
-  let configuration: { inspect: (key: string) => unknown; update: (key: string, value: PaletteState, target: number) => Promise<void> };
+  let configuration: { get?: (key: string, fallback?: unknown) => unknown; inspect: (key: string) => unknown; update: (key: string, value: PaletteState, target: number) => Promise<void> };
   const api = {EventEmitter:Emitter,ConfigurationTarget: {Global: 1, Workspace: 2}, workspace: {textDocuments: [], getConfiguration: () => configuration,
     onDidChangeTextDocument: (fn: any) => { listeners.change = fn; return {dispose() {}}; },
     onDidOpenTextDocument: (fn: any) => { listeners.open = fn; return {dispose() {}}; },
@@ -226,6 +227,120 @@ async function run() {
         {key: 'hson.appearance.blue', value: undefined, target},
       ]);
     }
+    retained.pads.dispose();
+  });
+  await check('draft preview backgrounds and recipes round-trip independently across modes, scopes and palettes', async () => {
+    const retained = fixture([]);
+    const initial: PaletteState = {version: 3, active: 'sample', palettes: [
+      {id: 'sample', name: 'Sample Palette', previewBackgrounds: {light: '#FAF5e9', dark: '#122131'}, constructs: {
+        'punctuation.qualifier': {base: {light: {color: '#116633'}, dark: {color: '#55CC99'}}, document: {dark: {color: '#441122'}}},
+        'part.directive': {base: {light: {color: {follow: 'punctuation.qualifier'}}, dark: {color: '#556677'}}},
+        'structure.angle': {base: {light: {color: '#660099'}, dark: {color: 'theme'}}},
+      }},
+      {id: 'neighbor', name: 'Neighbor', previewBackgrounds: {dark: '#213243'}, constructs: {}},
+    ]};
+    const {value: live} = controller(retained.pads, initial);
+    const windows = {user: structuredClone(initial), workspace: structuredClone(initial)};
+    const ownerTheme = {globalValue: {'editor.background': '#020304'}, workspaceValue: {'editor.background': '#030405'}};
+    const writes: unknown[] = [], states: any[] = [];
+    configuration.inspect = key => key === 'hson.appearance.state'
+      ? {globalValue: windows.user, workspaceValue: windows.workspace}
+      : key === 'workbench.colorCustomizations' ? ownerTheme : undefined;
+    configuration.get = (_key, fallback) => fallback;
+    configuration.update = async (key, value, target) => {
+      assert.equal(key, 'hson.appearance.state');
+      writes.push([key, target]);
+      windows[target === 1 ? 'user' : 'workspace'] = structuredClone(value);
+    };
+    live.load(windows.user);
+    live.panel = {webview: {postMessage: (message: unknown) => states.push(message)}};
+    live.ready = true;
+    live.renderer.setPreview = () => {};
+    live.workspaceAvailable = () => true;
+    const send = (type: string, value?: unknown, details = {}) => live.receive({type, value, ...details});
+    const background = () => states.at(-1).exampleSurface.background;
+    const selection = {scope: 'user', palette: 'sample', mode: 'light'};
+    await send('ready');
+    assert.equal(background(), '#122131');
+    await send('mode', 'light');
+    assert.equal(background(), '#FAF5e9');
+    await assert.rejects(send('preview-background', '#AABBCC', {...selection, scope: 'workspace'}), /current palette and mode/);
+    await assert.rejects(send('preview-background', 'var(--theme)', selection), /opaque hexadecimal/);
+    await send('preview-background', '#EFEFEF', selection);
+    assert.equal(background(), '#EFEFEF');
+    assert.deepEqual(writes, []);
+    await send('mode', 'dark');
+    assert.equal(background(), '#122131');
+    await send('select-palette', 'neighbor');
+    assert.equal(background(), '#213243');
+    await send('select-palette', 'sample');
+    await send('mode', 'light');
+    await send('undo');
+    assert.equal(background(), '#FAF5e9');
+    await send('redo');
+    assert.equal(background(), '#EFEFEF');
+    await send('preview-background', null, selection);
+    assert.equal(background(), '#FAF9F6');
+    await send('undo');
+    assert.equal(background(), '#EFEFEF');
+    await send('edit', '#005544', {...selection, construct: 'punctuation.qualifier', context: 'base'});
+    await send('save');
+    assert.deepEqual(writes, [['hson.appearance.state', 1]]);
+    assert.deepEqual(windows.workspace, initial);
+    assert.deepEqual(windows.user.palettes[1], initial.palettes[1]);
+    assert.equal(windows.user.palettes[0]!.name, initial.palettes[0]!.name);
+    live.load(windows.user);
+    await send('ready');
+    assert.equal(background(), '#EFEFEF');
+    const saved = paletteById(windows.user, 'sample');
+    assert.equal(resolveConstruct(saved, 'part.directivePrefix', 'base', 'light').color, '#005544');
+    assert.equal(resolveConstruct(saved, 'part.directivePrefix', 'base', 'dark').color, '#556677');
+    assert.equal(resolveConstruct(saved, 'punctuation.qualifier', 'document', 'dark').color, '#441122');
+    assert.equal(resolveConstruct(saved, 'structure.angle', 'base', 'light').color, '#660099');
+    assert.equal(resolveConstruct(saved, 'structure.angle', 'base', 'dark').color, undefined);
+    await send('scope', 'workspace');
+    assert.equal(background(), '#FAF5e9');
+    await send('preview-background', '#CBDCEF', {...selection, scope: 'workspace'});
+    await send('save');
+    assert.deepEqual(writes, [['hson.appearance.state', 1], ['hson.appearance.state', 2]]);
+    assert.equal(windows.workspace.palettes[0]!.previewBackgrounds?.light, '#CBDCEF');
+    assert.equal(windows.user.palettes[0]!.previewBackgrounds?.light, '#EFEFEF');
+    assert.deepEqual(ownerTheme, {globalValue: {'editor.background': '#020304'}, workspaceValue: {'editor.background': '#030405'}});
+    retained.pads.dispose();
+  });
+  await check('branding samples follow effective letter, period and strength settings without palette writes', async () => {
+    const retained = fixture([]), {value: live} = controller(retained.pads);
+    const settings = new Map<string, {globalValue?: unknown; workspaceValue?: unknown}>([
+      ['blue', {globalValue: '#2211AA', workspaceValue: '#9933EC80'}],
+      ['yellow', {globalValue: '#AB9533'}],
+      ['green', {globalValue: '#2BC133'}],
+      ['libraryMarkerStrength', {globalValue: 0.35}],
+      ['authoringMarkerStrength', {workspaceValue: 0}],
+      ['colorLibraryMarker', {workspaceValue: false}],
+    ]);
+    configuration.inspect = key => settings.get(key);
+    configuration.get = (key, fallback) => settings.get(key)?.workspaceValue ?? settings.get(key)?.globalValue ?? fallback;
+    let writes: unknown[] = [];
+    configuration.update = async (key, value, target) => { writes.push([key, value, target]); };
+    const display = live.brandingPresentation();
+    assert.equal(display.libraryEnabled, false);
+    assert.equal(display.colors.find(({key}: {key: string}) => key === 'blue').color, '#2211AA');
+    assert.deepEqual(display.library.map(({letter, color, opacity}: any) => [letter, color, opacity]), [
+      ['h', '#9933EC80', 0.35], ['s', '#AB9533', 0.35], ['o', undefined, 0.35], ['n', '#2BC133', 0.35], ['.', undefined, 0.35],
+    ]);
+    assert.deepEqual(display.authoring.map(({letter, color, opacity}: any) => [letter, color, opacity]), [
+      ['H', '#9933EC80', 0], ['s', '#AB9533', 0], ['o', undefined, 0], ['n', '#2BC133', 0],
+    ]);
+    assert.equal(display.authoring[2].colorId, 'hson.authoringMarker.o');
+    assert.equal(display.library[4].colorId, 'hson.libraryMarker.separator');
+    settings.set('librarySeparatorColor', {globalValue: '#123ABC'});
+    assert.equal(live.brandingPresentation().library[4].color, '#123ABC');
+    settings.delete('colorLibraryMarker');
+    assert.equal(live.brandingPresentation().libraryEnabled, true);
+    await live.receive({type: 'branding-color', scope: 'user', key: 'librarySeparatorColor', value: '#9988AC'});
+    await live.receive({type: 'branding-color', scope: 'user', key: 'librarySeparatorColor'});
+    assert.deepEqual(writes, [['hson.appearance.librarySeparatorColor', '#9988AC', 1],
+      ['hson.appearance.librarySeparatorColor', undefined, 1]]);
     retained.pads.dispose();
   });
   await check('legacy colors edit and undo normally; Save first verifies the original backup', async () => {

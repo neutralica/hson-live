@@ -277,11 +277,16 @@ during periodic qualification. The editor benchmark is a developer command.
 Editor appearance and source updates
 
 Hson: Open Appearance keeps syntax palettes independent of the active VS Code
-theme. The Light and Dark selector previews syntax foregrounds over the current
-VS Code background. Existing editor background customizations remain in VS Code
-settings. House Dark defaults to #0F141A and House Light defaults to #FAF9F6.
-HSON Colors edits the existing four letter settings in the same scope. Resetting
-a letter removes the selected override and restores normal theme resolution.
+theme. Appearance examples use the selected palette and mode for foreground
+recipes and their background. Example backgrounds default to #0F141A in Dark
+and #FAF9F6 in Light. Edit a palette's example background and use the palette
+Save command to keep it. Theme recipes continue to use the active VS Code
+theme where applicable. The native Scratchpad keeps the VS Code editor
+background. Existing editor background customizations remain in VS Code settings.
+HSON Colors edits the four shared letter settings and the library period in the
+selected settings scope. Its sample follows the active VS Code theme and effective
+branding settings. Reset removes the selected override and lets normal settings
+and theme resolution apply.
 
 Use Hson: Update Toolkit from a trusted, local Hson toolkit checkout. Its first
 confirmation authorizes the existing extension check, build, validation and VSIX

@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import type { IGrammar } from 'vscode-textmate';
+import house from '../palettes/house.json';
 import type { HsonBindingCache } from './binding-intelligence.js';
 import { appearanceHtml } from './appearance-webview.js';
 import { appearanceExampleForegrounds, paletteForegrounds } from './appearance-foreground.js';
@@ -13,15 +14,17 @@ import { proposeConversion } from './appearance-conversion.js';
 import { AppearanceBackups } from './appearance-backups.js';
 import { allowsOverride, constructIds, constructs, isConstruct, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
 import { duplicatePalette, editablePalette, initialPaletteState, isRecord, linkChoices, localRecipe, paletteById, palettes,
-  readForeground, readPaletteState, readPreviousPaletteState, replacePalette, resolveConstruct, usesFormerArgumentNames, type Foreground, type Mode, type PaletteState } from './construct-palette.js';
+  readForeground, readPaletteState, readPreviousPaletteState, readPreviewBackground, replacePalette, resolveConstruct, usesFormerArgumentNames, type Foreground, type Mode, type PaletteState } from './construct-palette.js';
 import { type AppearanceScratchpads } from './scratchpads.js';
-import { APPEARANCE_COLOR_KEYS, appearance_color } from './settings.js';
+import { HSON_BRANDING, hsonIdentityMarkers } from './appearance-branding.generated.js';
+import { APPEARANCE_COLOR_KEYS, BRANDING_SETTINGS, appearance_color, marker_color, marker_options } from './settings.js';
 
 type Scope = 'user' | 'workspace';
 type History = { state: PaletteState; palette: string; newCollection: boolean; replacements: ReadonlyMap<string, string> };
 type EditSelection = { palette: string; construct: Construct; context: Context; mode: Mode };
 const setting = 'hson.appearance.state';
 const scopeLabel = { user: 'User', workspace: 'Workspace' } as const;
+const brandingColorKeys = [...APPEARANCE_COLOR_KEYS, HSON_BRANDING.librarySeparator.colorSetting] as const;
 
 function atScope(configuration: vscode.WorkspaceConfiguration, key: string, scope: Scope): unknown {
   const levels = configuration.inspect(key);
@@ -91,7 +94,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       vscode.workspace.onDidChangeConfiguration(event => {
         if (event.affectsConfiguration(setting)) this.configurationChanged();
         else if (event.affectsConfiguration('editor.bracketPairColorization')
-          || APPEARANCE_COLOR_KEYS.some(key => event.affectsConfiguration('hson.appearance.' + key))) this.present();
+          || BRANDING_SETTINGS.some(key => event.affectsConfiguration('hson.appearance.' + key))) this.present();
       }),
       vscode.window.onDidChangeActiveColorTheme(() => {
         if (this.followsTheme) this.mode = currentMode();
@@ -269,17 +272,27 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     };
   }
 
-  private brandingColors() {
-    const configuration = vscode.workspace.getConfiguration();
-    return APPEARANCE_COLOR_KEYS.map(key => {
-      const stored = atScope(configuration, 'hson.appearance.' + key, this.scope);
-      return { key, color: typeof stored === 'string' ? stored : undefined };
+  private brandingPresentation() {
+    const configuration = vscode.workspace.getConfiguration('hson.appearance');
+    const options = marker_options(configuration);
+    const colors = brandingColorKeys.map(key => {
+      const stored = atScope(configuration, key, this.scope);
+      return { key, color: typeof stored === 'string' ? stored : undefined,
+        effective: marker_color(configuration, {colorSetting: key}, undefined) };
     });
+    const sample = (marker: {colorSetting: string; colorId: string; letter: string; strength: 'strong' | 'soft'}) => ({
+      letter: marker.letter, colorId: marker.colorId,
+      color: marker_color(configuration, marker, undefined), opacity: options[marker.strength],
+    });
+    const separator = { ...HSON_BRANDING.librarySeparator, letter: '.', strength: 'strong' as const };
+    return { colors, libraryEnabled: options.colorLibraryMarker,
+      library: [...hsonIdentityMarkers.filter(marker => marker.publicName === 'hson'), separator].map(sample),
+      authoring: hsonIdentityMarkers.filter(marker => marker.publicName === 'Hson').map(sample) };
   }
 
   private async updateBrandingColor(message: Record<string, unknown>): Promise<void> {
     if (message.scope !== this.scope || this.scope === 'workspace' && !this.workspaceAvailable()) return;
-    const key = APPEARANCE_COLOR_KEYS.find(key => key === message.key);
+    const key = brandingColorKeys.find(key => key === message.key);
     if (!key) return;
     const configuration = vscode.workspace.getConfiguration();
     const target = this.scope === 'user' ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace;
@@ -364,6 +377,20 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     if (type === 'select-palette' && typeof value === 'string' && paletteById(this.draft, value)) {
       if (this.draftError) throw new Error('Correct or discard the rejected input before changing palettes.');
       this.palette = value;
+    } else if (type === 'preview-background') {
+      if (message.palette !== this.palette || message.mode !== this.mode || message.scope !== this.scope || this.draftError) {
+        throw new Error('Select the current palette and mode before editing the preview background.');
+      }
+      const color = value === null ? undefined : readPreviewBackground(value);
+      const current = paletteById(this.draft, this.palette)?.previewBackgrounds?.[this.mode];
+      if (color === current) return;
+      this.edit(next => {
+        const palette = editablePalette(next, this.palette);
+        const backgrounds = palette.previewBackgrounds ??= {};
+        if (color === undefined) delete backgrounds[this.mode];
+        else backgrounds[this.mode] = color;
+        if (!Object.keys(backgrounds).length) delete palette.previewBackgrounds;
+      });
     } else if (type === 'link-options') {
       const selected = this.editSelection(message);
       void this.panel?.webview.postMessage({ type: 'links', selection: selected, scope: this.scope,
@@ -619,6 +646,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     this.renderer.setPreview({ state: this.comparison ? this.saved : draft, palette: this.palette, mode: this.mode });
     const nesting = vscode.workspace.getConfiguration('editor', {languageId: 'hson'}).get('bracketPairColorization.enabled', true);
     const paint = paletteForegrounds(focused, this.mode, nesting);
+    const previewBackground = focused?.previewBackgrounds?.[this.mode];
     const rows = constructIds.map(id => {
       const definition: ConstructDefinition = constructs[id];
       const cells = (['base', ...definition.overrides] as const).map(context => {
@@ -635,6 +663,11 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     const settings = configured();
     void this.panel.webview.postMessage({
       type: 'state', rows, palette: this.palette, mode: this.mode, comparison: this.comparison,
+      exampleSurface: {
+        background: previewBackground ?? house.blendBackground[this.mode],
+        foreground: house.fullTheme.ui.palette.foreground.house[this.mode].foreground,
+        customized: previewBackground !== undefined,
+      },
       palettes: palettes(draft).map(({ id, name }) => ({id, name})), active: draft.active, scope: this.scope,
       masked: this.scope === 'user' && settings.workspace !== undefined, workspaceAvailable: this.workspaceAvailable(),
       hasWorkspace: settings.workspace !== undefined, canCopyUser: this.scope === 'workspace' && settings.workspace === undefined,
@@ -642,7 +675,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
       error: this.error, draftError: this.draftError, configurationError: this.configurationError, status: this.status,
       scratchpadError: this.scratchpads.error || this.retentionError,
       canSave: this.dirty || this.hasOriginal, backupError: this.backupError,
-      argumentConversion: usesFormerArgumentNames(this.raw), brandingColors: this.brandingColors(),
+      argumentConversion: usesFormerArgumentNames(this.raw), branding: this.brandingPresentation(),
       replacementPending: this.replacementInvolves(this.palette),
     });
   }

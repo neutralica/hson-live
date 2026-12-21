@@ -35,7 +35,7 @@ import {
   hsonIdentityMarkers,
 } from "./authoring-marker.js";
 import { markdown_hson_fence_marker_parts } from "./markdown-fence-marker.js";
-import { HSON_SETTINGS_QUERY, marker_strength, marker_color } from "./settings.js";
+import { BRANDING_SETTINGS, HSON_SETTINGS_QUERY, marker_options, marker_color } from "./settings.js";
 import { document_semantic_tokens, hsonSemanticLegend, NativeSemanticRefresh } from "./semantic-tokens.js";
 import { HsonBindingCache, binding_definition_at } from "./binding-intelligence.js";
 import { HSON_BRANDING } from "./appearance-branding.generated.js";
@@ -697,20 +697,19 @@ export function activate(context: vscode.ExtensionContext): void {
   const replaceMarkerDecorations = (): void => {
     for (const decoration of markerDecorations.values()) decoration.dispose();
     const appearance = vscode.workspace.getConfiguration("hson.appearance");
-    const libraryStrength = marker_strength(appearance.get<number>("libraryMarkerStrength"), HSON_BRANDING.libraryOpacity);
-    const authoringStrength = marker_strength(appearance.get<number>("authoringMarkerStrength"), HSON_BRANDING.authoringOpacity);
-    colorLibraryMarker = appearance.get<boolean>("colorLibraryMarker", HSON_BRANDING.colorLibraryMarker);
+    const options = marker_options(appearance);
+    colorLibraryMarker = options.colorLibraryMarker;
     markerDecorations = new Map(hsonIdentityMarkers.map((marker): [string, vscode.TextEditorDecorationType] => {
       return [marker.colorId,
         vscode.window.createTextEditorDecorationType({
           color: marker_color(appearance, marker, new vscode.ThemeColor(marker.colorId)),
-          opacity: String(marker.strength === "strong" ? libraryStrength : authoringStrength),
+          opacity: String(options[marker.strength]),
         })];
     }).concat([[
       HSON_LIBRARY_SEPARATOR_COLOR_ID,
       vscode.window.createTextEditorDecorationType({
         color: marker_color(appearance, HSON_BRANDING.librarySeparator, new vscode.ThemeColor(HSON_LIBRARY_SEPARATOR_COLOR_ID)),
-        opacity: String(libraryStrength),
+        opacity: String(options.strong),
       }),
     ]]));
   };
@@ -746,7 +745,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (!event.affectsConfiguration("hson.appearance")) return;
+      if (!BRANDING_SETTINGS.some(key => event.affectsConfiguration("hson.appearance." + key))) return;
       replaceMarkerDecorations();
       presentVisibleMarkers();
     }));

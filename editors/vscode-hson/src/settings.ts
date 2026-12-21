@@ -10,6 +10,19 @@ export const APPEARANCE_COLOR_KEYS: readonly AppearanceColorKey[] = Object.freez
   Object.keys(HSON_BRANDING.colors).filter(isAppearanceColorKey),
 );
 
+export const BRANDING_SETTINGS = [
+  ...APPEARANCE_COLOR_KEYS, HSON_BRANDING.librarySeparator.colorSetting,
+  "libraryMarkerStrength", "authoringMarkerStrength", "colorLibraryMarker",
+] as const;
+
+export function marker_options(appearance: Pick<WorkspaceConfiguration, "get">) {
+  return {
+    strong: marker_strength(appearance.get<number>("libraryMarkerStrength"), HSON_BRANDING.libraryOpacity),
+    soft: marker_strength(appearance.get<number>("authoringMarkerStrength"), HSON_BRANDING.authoringOpacity),
+    colorLibraryMarker: appearance.get<boolean>("colorLibraryMarker", HSON_BRANDING.colorLibraryMarker),
+  };
+}
+
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
 export function marker_strength(value: number | undefined, fallback: number): number {

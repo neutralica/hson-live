@@ -1,6 +1,6 @@
 import { allowsOverride, constructIds, constructs, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
 import { legacyDisposition, legacyOrigins } from './appearance-legacy-origins.js';
-import { housePalette, initialAppearance, readAppearance, legacyForeground, type AppearanceState, type Family, type RoleStyle } from './appearance-model.js';
+import { housePalette, initialAppearance, readAppearance, legacyForeground, paletteById as legacyPaletteById, type AppearanceState, type Family, type RoleStyle } from './appearance-model.js';
 import { factoryHouse, initialPaletteState, modes, normalizeHex, paletteById,
   readPaletteState, readPreviousPaletteState, resolveConstruct, validateForegrounds, type Mode, type Palette, type PaletteState, type Recipe } from './construct-palette.js';
 
@@ -108,6 +108,7 @@ export function proposeConversion(input: unknown): AppearanceConversion {
     if (isFactory) continue;
     const isolated: AppearanceState = { palettes: legacy.palettes, assignments: { all: palette.id }, overrides: {} };
     const result = convert(palette.id, palette.name, isolated);
+    result.previewBackgrounds = { ...palette.blendBackground };
     preservePaletteLinks(isolated, palette.roles, result, conflicts, disclosures);
     recordLegacyPreferences(palette.roles, palette.name, disclosures, palette.id === 'house' ? housePalette.roles : {});
     if (palette.id === 'house') sparsifyHouse(result, conflicts);
@@ -119,6 +120,17 @@ export function proposeConversion(input: unknown): AppearanceConversion {
     let id = 'converted-active', suffix = 2;
     while (paletteById(state, id)) id = 'converted-active-' + suffix++;
     const composite = convert(id, 'Current Colors', legacy);
+    // A mixed preview has one background. Only carry forward a shared value
+    // when all contributing palettes agree in that mode.
+    for (const mode of modes) {
+      const [first, ...others] = assignments.map(id =>
+        legacyPaletteById(legacy, id)?.blendBackground[mode] ?? housePalette.blendBackground[mode]);
+      if (first && others.every(color => color.toUpperCase() === first.toUpperCase())) {
+        (composite.previewBackgrounds ??= {})[mode] = first;
+      } else {
+        disclosures.push('Current Colors uses the default ' + mode + ' preview background. The previous backgrounds remain in their individual palettes.');
+      }
+    }
     preservePaletteLinks(legacy, legacy.overrides.all ?? {}, composite, conflicts, disclosures);
     for (const context of ['document', 'data'] as const) preservePaletteLinks(legacy, legacy.overrides[context] ?? {}, composite, conflicts, disclosures, context);
     state.active = id;

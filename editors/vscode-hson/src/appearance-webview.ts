@@ -98,6 +98,8 @@ input[type=color].theme::-webkit-color-swatch { background: transparent !importa
   .add-word { display: none; }
   .details > td { padding-inline: 6px; }
 }
+#preview-background-form { padding: 5px 0; }
+#branding-preview { color: var(--vscode-editor-foreground, var(--strong)); }
 .editor-colors { padding: 5px 0; border-bottom: 1px solid var(--rule); }
 .editor-colors summary { width: fit-content; padding-inline: 0; }
 .editor-colors summary::before { content: '▸ '; }
@@ -147,9 +149,21 @@ input[type=color].theme::-webkit-color-swatch { background: transparent !importa
   <div class="notice bar" id="conflict" hidden><span>Settings changed elsewhere.</span><button id="preview-external">Export External Settings</button><button id="reload">Reload Settings</button></div>
 </header>
 <p class="notice" id="argument-conversion" hidden>Action and Part arguments now share the Argument name control. Existing Part colors can appear in its Document column. Saving retains the original settings in the backup.</p>
+<form class="bar" id="preview-background-form">
+  <label for="preview-background">Example Background</label>
+  <input class="hex" id="preview-background" maxlength="7" spellcheck="false" aria-describedby="preview-background-help">
+  <button id="apply-preview-background" type="submit">Apply</button>
+  <button id="reset-preview-background" type="button">Reset</button>
+</form>
+<p class="line" id="preview-background-help">Applies to examples in the selected palette and mode. The Scratchpad uses the VS Code editor background.</p>
 <details class="editor-colors" id="hson-colors">
   <summary>HSON Colors</summary>
   <p class="line">Letter colors apply across Hson palettes. Changes apply immediately in the selected settings scope.</p>
+  <p class="line">Preview in the active VS Code theme</p>
+  <div class="bar" id="branding-preview">
+    <code id="library-branding"></code>
+    <code id="authoring-branding"></code>
+  </div>
   <div id="branding-colors"></div>
 </details>
 <table aria-label="Appearance colors">
@@ -322,6 +336,8 @@ function paintDetail(entry) {
   append.disabled = !item.example || !!item.example.authoringMode;
   append.title = item.example?.authoringMode ? 'This example uses explicit Data authoring mode.' : '';
   copyLink.hidden = !linked; copyLink.disabled = unavailable();
+  example.style.backgroundColor = state.exampleSurface.background;
+  example.style.color = state.exampleSurface.foreground;
   example.replaceChildren();
   const sample = item.example;
   exampleNote.textContent = [sample?.authoringMode ? 'Example in Data authoring mode.' : '', sample?.note].filter(Boolean).join(' ');
@@ -368,16 +384,33 @@ function brandingColorControl(id, label, cssVariable) {
   el('branding-colors').append(row);
   brandingControls.set(id, {hex, swatch, apply, reset, cssVariable});
 }
-for (const [key, label, letter] of [['blue','Blue','h'],['yellow','Yellow','s'],['pink','Pink','o'],['green','Green','n']]) {
-  brandingColorControl(key, label, '--vscode-hson-libraryMarker-' + letter);
+for (const [key, label, suffix] of [
+  ['blue','H/h','h'], ['yellow','s','s'], ['pink','o','o'], ['green','n','n'],
+  ['librarySeparatorColor','Library period','separator'],
+]) {
+  brandingColorControl(key, label, '--vscode-hson-libraryMarker-' + suffix);
+}
+function paintMarkerSample(id, parts, enabled, suffix) {
+  const sample = el(id);
+  sample.replaceChildren(...parts.map(part => {
+    const letter = node('span', part.letter);
+    if (enabled) {
+      letter.style.color = part.color ?? 'var(--vscode-' + part.colorId.replaceAll('.', '-') + ')';
+      letter.style.opacity = String(part.opacity);
+    }
+    return letter;
+  }), document.createTextNode(suffix));
 }
 function paintBrandingColors() {
-  for (const {key,color} of state.brandingColors) {
+  const {colors, libraryEnabled, library, authoring} = state.branding;
+  paintMarkerSample('library-branding', library, libraryEnabled, 'fromHson(…)');
+  paintMarkerSample('authoring-branding', authoring, true, '.document…');
+  for (const {key,color,effective: override} of colors) {
     const {hex,swatch,apply,reset,cssVariable} = brandingControls.get(key);
     const fallback = getComputedStyle(document.body).getPropertyValue(cssVariable).trim();
     const rgb = fallback.match(/^rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/)?.slice(1,4);
     const effective = rgb ? '#' + rgb.map(digit => Number(digit).toString(16).padStart(2,'0')).join('') : fallback;
-    const value = color ?? effective;
+    const value = color ?? override ?? effective;
     if (!hex.dataset.pending && document.activeElement !== hex) hex.value = value;
     const digits = value.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i)?.[1];
     swatch.value = digits && (digits.length > 4 ? '#' + digits.slice(0,6) : '#' + [...digits.slice(0,3)].map(digit => digit + digit).join('')) || '#808080';
@@ -396,6 +429,23 @@ new MutationObserver(() => {
 }).observe(document.body, {
   attributes: true, attributeFilter: ['class','style','data-vscode-theme-id'],
 });
+
+const previewBackground = el('preview-background');
+function editPreviewBackground(value) {
+  send('preview-background', value, {palette: state.palette, mode: state.mode, scope: state.scope});
+}
+el('preview-background-form').onsubmit = event => {
+  event.preventDefault();
+  editPreviewBackground(previewBackground.value.trim());
+};
+el('reset-preview-background').onclick = () => editPreviewBackground(null);
+function paintPreviewBackground(changed) {
+  if (changed || document.activeElement !== previewBackground) previewBackground.value = state.exampleSurface.background;
+  for (const id of ['preview-background', 'apply-preview-background', 'reset-preview-background']) {
+    el(id).disabled = unavailable() || !!state.draftError;
+  }
+  el('reset-preview-background').disabled ||= !state.exampleSurface.customized;
+}
 
 function paintRows() {
   for (const data of state.rows) {
@@ -510,6 +560,7 @@ window.addEventListener('message', ({data}) => {
   el('replace-palette').disabled ||= state.palettes.length < 2 || state.conflict || !!state.draftError;
   el('delete').disabled ||= state.palette === 'house' || state.palette === state.active || state.replacementPending;
   el('argument-conversion').hidden = !state.argumentConversion;
+  paintPreviewBackground(changed);
   paintBrandingColors();
   paintRows();
 });

@@ -29,6 +29,7 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   ]);
   if (reloaded) {
     assert.equal(active().active, "house");
+    assert.deepEqual(paletteById(active(), "house")?.previewBackgrounds, {light: "#EAF3DD", dark: "#222C39"});
     await checkColors("saved foregrounds after new extension host");
     return;
   }
@@ -110,10 +111,33 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   assert.deepEqual(workbenchState(), beforeAppearanceEdits);
   assert.ok(await editorHasOwnerBackground(), "Appearance mode changed an ordinary editor background");
   await input("scope", "user");
-  await input("mode", "dark");
+  await click("row-event.head");
+  for (const [mode, fallback, background] of [
+    ["light", "#FAF9F6", "#EAF3DD"], ["dark", "#0F141A", "#222C39"],
+  ] as const) {
+    await input("mode", mode);
+    await eventually(async () => (await inspect()).exampleBackground === rgb(fallback), "Example mode background");
+    await input("preview-background", background);
+    await click("apply-preview-background");
+    await eventually(async () => (await inspect()).exampleBackground === rgb(background), "Working example background");
+    assert.equal(paletteById(active(), "house")?.previewBackgrounds, undefined);
+    assert.ok(await editorHasOwnerBackground(), "Working example background reached the native editor");
+  }
+  await click("row-event.head");
+  assert.deepEqual(workbenchState(), beforeAppearanceEdits);
   await ui(workspace, {action:"type-field", control:"hex-blue", value:"#38A1D4"});
   await click("apply-blue");
-  await eventually(async () => settings.inspect("blue")?.globalValue === "#38A1D4", "HSON blue did not persist");
+  await eventually(async () => {
+    const {library, authoring} = (await inspect()).branding;
+    return settings.inspect("blue")?.globalValue === "#38A1D4"
+      && library[0]?.color === rgb("#38A1D4") && authoring[0]?.color === rgb("#38A1D4")
+      && library[0]?.opacity === "1" && authoring[0]?.opacity === "0.7";
+  }, "H/h branding color and strength");
+  await ui(workspace, {action:"type-field", control:"hex-librarySeparatorColor", value:"#AA4499"});
+  await click("apply-librarySeparatorColor");
+  await eventually(async () => (await inspect()).branding.library[4]?.color === rgb("#AA4499"), "Library period preview");
+  await click("reset-librarySeparatorColor");
+  await eventually(async () => settings.inspect("librarySeparatorColor")?.globalValue === undefined, "Library period reset");
   await click("reset-blue");
   await eventually(async () => settings.inspect("blue")?.globalValue === undefined, "HSON blue reset did not restore theme inheritance");
   await paint("value.string", "#990044", "data");
@@ -157,6 +181,7 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
     light: { color: "#AA5511" }, dark: { color: "#006655" },
   });
   assert.equal(paletteById(active(), "house")?.constructs["value.attributeString"]?.base?.dark?.color instanceof Object, true);
+  assert.deepEqual(paletteById(active(), "house")?.previewBackgrounds, {light: "#EAF3DD", dark: "#222C39"});
   await vscode.window.showTextDocument(document, vscode.ViewColumn.Two);
   await checkColors("saved distinct construct foregrounds and effective links");
   assert.deepEqual(workbenchState(), beforeAppearanceEdits);

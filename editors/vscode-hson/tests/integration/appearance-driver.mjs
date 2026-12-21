@@ -180,7 +180,14 @@ export function monitor_appearance_ui(workspace, renderer) {
         reveal(control);
         control.click();
       }
+      const markerStyles = id => [...document.querySelectorAll('#' + id + ' span')].map(span => {
+        const {color, opacity} = getComputedStyle(span);
+        return {color, opacity};
+      });
+      const example = document.querySelector("#roles tr.details:not([hidden]) .example");
       return {
+        exampleBackground: example && getComputedStyle(example).backgroundColor,
+        branding: {library: markerStyles("library-branding"), authoring: markerStyles("authoring-branding")},
         rows: [...document.querySelectorAll("#roles tr.construct")].map(row => ({
           id: row.dataset.construct,
           label: row.querySelector(".row-title").lastChild.textContent,

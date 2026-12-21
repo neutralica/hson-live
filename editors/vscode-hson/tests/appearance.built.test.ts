@@ -10,6 +10,38 @@ import { hson_highlights, load_hson_grammar } from "../src/highlighting.js";
 import { initialAppearance, readAppearance, housePalette, duplicatePalette, deletePalette, resolveStyle, blend, roleCatalog } from "../src/appearance-model.js";
 import { AppearanceSpanCache, appearanceColor, type AppearanceRole } from "../src/appearance-spans.js";
 import { HsonBindingCache } from "../src/binding-intelligence.js";
+import { proposeConversion } from "../src/appearance-conversion.js";
+import { duplicatePalette as duplicateConstructPalette, paletteById, readPaletteState, replacePalette } from "../src/construct-palette.js";
+
+test("legacy conversion, duplication and replacement retain independent preview backgrounds", () => {
+  const legacy = {
+    palettes: [
+      {id: "base", name: "Previous Base", blendBackground: {light: "#FAE8CF", dark: "#231A14"}, roles: {}},
+      {id: "doc", name: "Previous Document", blendBackground: {light: "#E8EAF5", dark: "#231a14"}, roles: {}},
+    ],
+    assignments: {all: "base", document: "doc"}, overrides: {},
+  };
+  const original = structuredClone(legacy);
+  const {state, disclosures} = proposeConversion(legacy);
+  assert.deepEqual(legacy, original);
+  const base = paletteById(state, "base")!;
+  assert.deepEqual(base.previewBackgrounds, legacy.palettes[0]!.blendBackground);
+  assert.deepEqual(paletteById(state, "doc")?.previewBackgrounds, legacy.palettes[1]!.blendBackground);
+  assert.deepEqual(paletteById(state, state.active)?.previewBackgrounds, {dark: "#231A14"});
+  assert.ok(disclosures.some(message => message.includes("default light preview background")));
+  duplicateConstructPalette(state, base, "copy", "Copy");
+  const copy = paletteById(state, "copy")!;
+  copy.previewBackgrounds!.light = "#EADCCB";
+  assert.equal(base.previewBackgrounds?.light, "#FAE8CF");
+  replacePalette(state, copy, "doc");
+  assert.deepEqual(paletteById(state, "doc")?.previewBackgrounds, {dark: "#231A14", light: "#EADCCB"});
+  assert.equal(paletteById(state, "doc")?.name, "Previous Document");
+  assert.deepEqual(readPaletteState(JSON.parse(JSON.stringify(state))), state);
+  for (const invalid of [{light: "#ABC"}, {dark: "#AABBCC00"}, {dark: "var(--other)"}, {other: "#AABBCC"}]) {
+    assert.throws(() => readPaletteState({...state, palettes: [{...base, previewBackgrounds: invalid}]}));
+  }
+});
+
 
 async function run() {
   const grammar = await load_hson_grammar(resolve(__dirname, ".."));
