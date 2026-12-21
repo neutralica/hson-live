@@ -717,13 +717,13 @@ async function composition_provenance_cases(check: Check): Promise<void> {
         for (const scenario of ["same descriptor", "independent descriptors", "carried replacement"] as const) {
           const independent = scenario === "independent descriptors";
           const f = expanded_fixture(2, undefined, true, true), base = route === "hosted" ? f.commit : f.expanded;
-          const operations = [...base.operations, entry({ kind: "set", path: ["descriptors", 0, "key"], prev: "run", next: 42 }, systemName),
-            entry(independent ? { kind: "set", path: ["descriptors", 1, "key"], prev: "second", next: 43 }
+          const operations = [...base.operations, entry({ kind: "set", path: ["descriptors", 0, "listener", "passive"], prev: false, next: 42 }, systemName),
+            entry(independent ? { kind: "set", path: ["descriptors", 1, "listener", "passive"], prev: false, next: 43 }
               : { kind: "set", path: ["descriptors", 0, "listener", "capture"], prev: false, next: "invalid" }, systemName),
             entry({ kind: "set", path: ["descriptors", 1, "args"], prev: null, next: true }, systemName)];
           if (scenario === "carried replacement") {
             const before = ordered_projected_value_replace(ordered_projected_value_replace(
-              ordered_projected_value_replace(f.system, ["descriptors", 0, "key"], 42),
+              ordered_projected_value_replace(f.system, ["descriptors", 0, "listener", "passive"], 42),
               ["descriptors", 0, "listener", "capture"], "invalid"), ["descriptors", 1, "args"], true);
             const after = ordered_projected_value_replace(before, ["descriptors", 0, "args"], true);
             // This real submitted replacement also carries both invalid fields.
@@ -747,7 +747,7 @@ async function composition_provenance_cases(check: Check): Promise<void> {
         try {
           r.a.acquireLocalProjectedIdentity(r.id, ["rows"], "000008901");
           rejects_atomically(r, { ...base, operations: [...base.operations,
-            entry({ kind: "set", path: ["descriptors", 0, "key"], prev: "run", next: 42 }, systemName),
+            entry({ kind: "set", path: ["descriptors", 0, "listener", "passive"], prev: false, next: 42 }, systemName),
             entry({ kind: "set", path: ["descriptors", 1, "key"], prev: "second", next: "changed" }, systemName)] }, error => {
             assert.ok(error instanceof HsonSchemaError); assert.equal(error.code, "SCHEMA_VALIDATION");
             assert.equal(error.opIndex, index); assert.equal(error.cause, undefined); return true;

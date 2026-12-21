@@ -121,11 +121,11 @@ await test("matched hosted receivers deliver native focus, storage, CSS, click a
   const entrySource = securitySource + `import { hsonLiveHost, hsonLiveMap } from "hson-live";
 const locus = hsonLiveMap.locus.create({
   page: { document: '<main <button id="point" "Point"/>/>', access: "shared", events: {
-    css: '<hson:event on:animation:end str:argument_label=^{animation.name} {host:NOTE(<'label' ^{argument_label}>)}>',
-    focus: '<hson:event on:focus:gain capture str:argument_id=^{focus.target.id} bool:argument_trusted=^{focus.isTrusted} {host:NOTE(<'id' ^{argument_id} 'trusted' ^{argument_trusted}>)}>',
-    storage: '<hson:event on:storage data:argument_value=^{storage.newValue} {host:NOTE(<'value' ^{argument_value}>)}>',
-    click: '<hson:event on:click num:argument_x=^{click.clientX} str:argument_node=^{click.composedPath.0.id} {host:NOTE(<'x' ^{argument_x} 'node' ^{argument_node}>)}>',
-    custom: '<hson:event on="Deck:Ready" once obj:row=^{event.detail.rows.0} str:argument_id=^{row.id} {host:NOTE(<'id' ^{argument_id}>)}>',
+    css: ${JSON.stringify(`<hson:event on:animation:end str:argument_label=^{animation.name} {host:NOTE(<'label' ^{argument_label}>)}>`)},
+    focus: ${JSON.stringify(`<hson:event on:focus:gain capture str:argument_id=^{focus.target.id} bool:argument_trusted=^{focus.isTrusted} {host:NOTE(<'id' ^{argument_id} 'trusted' ^{argument_trusted}>)}>`)},
+    storage: ${JSON.stringify(`<hson:event on:storage data:argument_value=^{storage.newValue} {host:NOTE(<'value' ^{argument_value}>)}>`)},
+    click: ${JSON.stringify(`<hson:event on:click num:argument_x=^{click.clientX} str:argument_node=^{click.composedPath.0.id} {host:NOTE(<'x' ^{argument_x} 'node' ^{argument_node}>)}>`)},
+    custom: ${JSON.stringify(`<hson:event on="Deck:Ready" once obj:row=^{event.detail.rows.0} str:argument_id=^{row.id} {host:NOTE(<'id' ^{argument_id}>)}>`)},
   } },
 }, { authorizeProjection: ({ requested }) => requested });
 const samples = [];
