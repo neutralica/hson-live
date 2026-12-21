@@ -53,6 +53,7 @@ check("document self-closing slash belongs to the theme", () => {
   assert.equal(hsonGrammarScopes.selfClosingSlash, "punctuation.definition.tag.self-closing.hson");
 });
 check("native bracket-pair declarations mirror the appearance authority", () => {
+  assert.deepEqual(languageConfiguration.brackets, [["[", "]"], ["«", "»"], ["<", ">"]]);
   assert.deepEqual(languageConfiguration.colorizedBracketPairs, []);
 });
 check("standalone Hson contributes ordinary overridable two-space editor defaults", () => {

@@ -23,8 +23,8 @@ export function depthColor(pair: DelimiterDepth): string {
 
 const depths = new WeakMap<EditingLayout, ReadonlyMap<number, DelimiterEndpoint>>();
 
-/** Project shared physical pairs once per layout. Only a pair with both
- * endpoints can provide a containment interval for a different family. */
+/** Project shared physical pairs once per layout. An interrupted or
+ * unfinished pair contributes nesting only within its reached interior. */
 export function delimiterDepths(layout: EditingLayout): ReadonlyMap<number, DelimiterEndpoint> {
   const cached = depths.get(layout);
   if (cached) return cached;
@@ -33,22 +33,26 @@ export function delimiterDepths(layout: EditingLayout): ReadonlyMap<number, Deli
   const pairs = [...layout.pairs].sort((a, b) =>
     (a.open ?? a.close)!.start - (b.open ?? b.close)!.start || strength[b.evidence] - strength[a.evidence]);
   const parents = new Map(layout.frames.map(frame => [frame.start, frame.parent]));
-  const stack: {end: number; depth: number}[] = [];
-  for (const {open, close, role, evidence, depth: scanDepth} of pairs) {
+  const stack: {end: number; depth: number; provisional: boolean}[] = [];
+  for (const {open, close, role, evidence, reachedEnd, depth: scanDepth} of pairs) {
     const first = (open ?? close)!;
     while (stack.length && stack.at(-1)!.end <= first.start) stack.pop();
     const last = close && (role === "angle" && close.end - close.start === 2
       ? {start: close.end - 1, end: close.end} : close);
     if (open && result.has(open.start) || last && result.has(last.start)) continue;
     const parent = stack.at(-1);
-    const nested = parent !== undefined && (last === undefined || last.end < parent.end);
+    const nested = parent !== undefined && (last === undefined || last.end < parent.end
+      || last.end === parent.end && parent.provisional);
     const frameParent = open === undefined ? undefined : parents.get(open.start);
     const frameDepth = frameParent === undefined ? 1 : (result.get(frameParent)?.depth ?? 0) + 1;
     const depth = Math.max(nested ? parent.depth + 1 : 1, scanDepth, frameDepth);
     const unmatched = open === undefined || close === undefined;
     if (open) result.set(open.start, {range: open, role, evidence, depth, unmatched});
     if (last) result.set(last.start, {range: last, role, evidence, depth, unmatched});
-    if (open && last && (parent === undefined || nested)) stack.push({end: last.end, depth});
+    if (open && (parent === undefined || nested)) {
+      const end = last?.end ?? Math.min(reachedEnd ?? open.end, parent?.end ?? Infinity);
+      if (end > open.end) stack.push({end, depth, provisional: last === undefined});
+    }
   }
   depths.set(layout, result);
   return result;

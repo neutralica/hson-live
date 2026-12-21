@@ -251,6 +251,7 @@ function createRow(data) {
   const description = node('p', data.help); description.className = 'description';
   const contents = node('div'); contents.className = 'details-content';
   const example = node('pre'); example.className = 'example';
+  const exampleNote = node('small');
   const controls = node('div');
   const sources = node('div'); sources.className = 'bar source-controls';
   const chosenContext = node('select');
@@ -289,9 +290,9 @@ function createRow(data) {
   const copyLink = button('Link Both Modes', () => edit('copy-link', id, context));
   restore.id = 'restore-' + id; append.id = 'example-' + id;
   actions.append(restore,append,copyLink);
-  controls.append(sources,actions); contents.append(example,controls); cell.append(description,contents); details.append(cell);
+  controls.append(sources,actions); contents.append(example,exampleNote,controls); cell.append(description,contents); details.append(cell);
   el('roles').append(row,details);
-  return {data,row,toggle,cells,details,example,chosenContext,source,links,restore,append,copyLink,changeLink};
+  return {data,row,toggle,cells,details,example,exampleNote,chosenContext,source,links,restore,append,copyLink,changeLink};
 }
 function paintDetail(entry) {
   if (!entry) return;
@@ -300,7 +301,7 @@ function paintDetail(entry) {
   entry.toggle.setAttribute('aria-expanded', String(open));
   entry.details.hidden = !open || entry.row.hidden;
   if (!open) return;
-  const {example, chosenContext,source,links,restore,append,copyLink,changeLink} = entry;
+  const {example, exampleNote, chosenContext,source,links,restore,append,copyLink,changeLink} = entry;
   const item = entry.data.cells.find(item => item.context === context) ?? entry.data.cells[0];
   const label = entry.data.label;
   chosenContext.hidden = entry.data.cells.length === 1;
@@ -323,6 +324,8 @@ function paintDetail(entry) {
   copyLink.hidden = !linked; copyLink.disabled = unavailable();
   example.replaceChildren();
   const sample = item.example;
+  exampleNote.textContent = [sample?.authoringMode ? 'Example in Data authoring mode.' : '', sample?.note].filter(Boolean).join(' ');
+  exampleNote.hidden = !exampleNote.textContent;
   if (sample) {
     let cursor = 0;
     for (const {range,color,themeColor,affected} of sample.colors) {
@@ -335,9 +338,6 @@ function paintDetail(entry) {
       cursor = range.end;
     }
     example.append(document.createTextNode(sample.text.slice(cursor)));
-    if (!sample.colors.some(fragment => fragment.affected)) {
-      example.title = 'The sample uses a context override. Base applies where that override is absent.';
-    } else example.removeAttribute('title');
   }
 }
 function unavailable() { return !!state.configurationError || state.saving; }

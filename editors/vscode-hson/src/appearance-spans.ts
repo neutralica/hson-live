@@ -13,7 +13,7 @@ export { appearanceColor } from "./appearance-model.js";
 export const appearanceRoles = Object.keys(roleCatalog);
 export type AppearanceRole = string;
 export type AppearanceColors = Record<string,string>;
-export type AppearanceSpan = Readonly<{delimiter?: DelimiterDepth; role: string; family: Family; range: {start:number;end:number}; construct?: Construct; foregroundFrom?: Construct; context?: Context}>;
+export type AppearanceSpan = Readonly<{inspection?: Omit<ConstructSpan, "range">; role: string; family: Family; range: {start:number;end:number}; construct?: Construct; foregroundFrom?: Construct; context?: Context}>;
 export function isAppearanceRole(value: unknown): value is string {return typeof value === 'string' && Object.hasOwn(roleCatalog,value);}
 function roleFor(token: HsonHighlight): string | undefined {
   if (token.type === 'hsonDeclaration') return 'part.declaration';
@@ -50,7 +50,16 @@ export class AppearanceSpanCache {
     const tokens = typescript ? embedded_binding_highlights(grammar, snapshot)
       : overlay_binding_highlights(lexical, binding_highlights(snapshot));
     const regions = [...snapshot.tags?.sources ?? [], ...snapshot.tags?.interpolated ?? [], ...snapshot.tags?.incompleteSchemas ?? []];
+    const inspected = this.getConstructs(grammar, document, family);
+    let inspectedAt = 0;
     const spans: AppearanceSpan[] = tokens.flatMap(token => {
+      while (inspected[inspectedAt] && inspected[inspectedAt]!.range.end <= token.range.start) inspectedAt++;
+      const candidate = inspected[inspectedAt];
+      let inspection: AppearanceSpan["inspection"];
+      if (candidate?.range.start === token.range.start && candidate.range.end === token.range.end) {
+        const {range, ...description} = candidate;
+        inspection = description;
+      }
       const construct = token.queryBinding || token.bindingDeclaration || token.foregroundFrom ? token.construct : undefined;
       const foregroundFrom = token.foregroundFrom;
       const role = construct ? legacyOrigins[foregroundFrom ?? construct].preferred : roleFor(token);
@@ -59,7 +68,7 @@ export class AppearanceSpanCache {
       const selected: Family = region?.authoringKind === 'document' ? 'document' : region?.authoringKind === 'data' || region?.authoringKind === 'schema' ? 'data' : family;
       const context = foregroundFrom === "schema.definition" ? undefined : token.foregroundContext ?? token.context;
       const foregroundFamily = context === "base" ? "all" : context;
-      return role ? [{ role, range: token.range, family: (construct && foregroundFamily) || selected, construct, foregroundFrom, delimiter: token.delimiter,
+      return role ? [{ role, range: token.range, family: (construct && foregroundFamily) || selected, construct, foregroundFrom, inspection,
         ...(foregroundFrom === undefined ? {} : {context: token.context ?? "base"}) }] : [];
     });
     this.entries.set(document.uri, { snapshot, family, spans });

@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import type { IGrammar } from 'vscode-textmate';
 import type { HsonBindingCache } from './binding-intelligence.js';
 import { appearanceHtml } from './appearance-webview.js';
-import { paletteForegrounds } from './appearance-foreground.js';
+import { appearanceExampleForegrounds, paletteForegrounds } from './appearance-foreground.js';
 import { buildAppearanceExamples } from './appearance-examples.js';
 import { AppearanceSpanCache } from './appearance-spans.js';
 import { AppearanceRenderer, currentMode, type SavedAppearance } from './appearance-renderer.js';
@@ -617,7 +617,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     const draft = this.draft;
     const focused = paletteById(draft, this.palette);
     this.renderer.setPreview({ state: this.comparison ? this.saved : draft, palette: this.palette, mode: this.mode });
-    const nesting = vscode.workspace.getConfiguration('editor').get('bracketPairColorization.enabled', true);
+    const nesting = vscode.workspace.getConfiguration('editor', {languageId: 'hson'}).get('bracketPairColorization.enabled', true);
     const paint = paletteForegrounds(focused, this.mode, nesting);
     const rows = constructIds.map(id => {
       const definition: ConstructDefinition = constructs[id];
@@ -626,11 +626,8 @@ export class HsonAppearanceEditor implements vscode.Disposable {
         const resolved = resolveConstruct(focused, id, context, this.mode);
         const saved = localRecipe(paletteById(this.saved, this.palette), id, context, this.mode).color;
         const sample = this.examples?.(id, context);
-        const example = sample && {text: sample.text, authoringMode: sample.authoringMode, colors: sample.spans.map(span => {
-          const decision = paint(span);
-          const affected = decision.resolution.recipes.some(recipe => recipe.id === id && recipe.context === context);
-          return {range: span.range, affected, color: decision.color, themeColor: decision.themeColor};
-        })};
+        const example = sample && {text: sample.text, authoringMode: sample.authoringMode,
+          ...appearanceExampleForegrounds(sample.spans, paint, id, context)};
         return { context, color, resolved, changed: signature(color) !== signature(saved), example };
       });
       return { id, label: definition.label, help: definition.help.split(/(?<=[.!?])\s+/, 1)[0], cells };

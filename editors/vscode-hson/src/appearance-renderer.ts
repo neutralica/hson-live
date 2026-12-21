@@ -102,10 +102,14 @@ export class AppearanceRenderer implements vscode.Disposable {
       for (const span of this.cache.get(grammar, description, family)) {
         if (!contains(span.range)) continue;
         const definition = roleCatalog[span.role];
-        yield { range: span.range, label: span.construct ? constructs[span.construct].label : definition?.label ?? span.role,
-          context: span.context ?? (span.family === 'all' ? 'base' : span.family), delimiter: span.delimiter,
+        const inspection = span.inspection;
+        const construct = inspection?.construct ?? span.construct;
+        yield { range: span.range, label: construct ? constructs[construct].label : definition?.label ?? span.role,
+          context: inspection?.context ?? span.context ?? (span.family === 'all' ? 'base' : span.family),
+          paletteContext: span.family === 'all' ? 'base' : span.family,
+          delimiter: inspection?.delimiter, colonRole: inspection?.colonRole, semanticRole: inspection?.semanticRole,
           foregroundFrom: span.foregroundFrom && constructs[span.foregroundFrom].label,
-          ...foregroundPaint(legacyForeground(predecessor, span.family, span.role, mode), span.delimiter, nesting) };
+          ...foregroundPaint(legacyForeground(predecessor, span.family, span.role, mode), inspection?.delimiter, nesting) };
       }
     }
   }

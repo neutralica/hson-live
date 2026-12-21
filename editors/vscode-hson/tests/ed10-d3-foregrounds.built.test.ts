@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import Module from "node:module";
 import { resolve } from "node:path";
 import { test } from "node:test";
+import { initialAppearance } from "../src/appearance-model.js";
 import { buildAppearanceExamples } from "../src/appearance-examples.js";
-import { paletteForegrounds } from "../src/appearance-foreground.js";
+import { appearanceExampleForegrounds, paletteForegrounds } from "../src/appearance-foreground.js";
 import { AppearanceSpanCache, type ConstructSpan } from "../src/appearance-spans.js";
 import { constructIds, constructs } from "../src/appearance-constructs.js";
 import { type Mode, type Palette, type PaletteState } from "../src/construct-palette.js";
@@ -18,6 +19,7 @@ test("119 Appearance cells reach the editor and inspection in both modes with na
   assert.equal(cells.length, 119);
   const makeColor = (n: number) => "#" + (0x100000 + n * 301).toString(16).toUpperCase();
   let authoringMode: "data" | undefined;
+  let languageId = "hson", legacy = false;
   let text = "", version = 0, mode: Mode = "dark", nesting = true;
   const settingsWrites: unknown[] = [];
   const colors = new Map<string, Range[]>();
@@ -30,7 +32,7 @@ test("119 Appearance cells reach the editor and inspection in both modes with na
     appendMarkdown(text: string) { this.value += text; }
   }
   class Hover { constructor(readonly contents: MarkdownString, readonly range: Range) {} }
-  const document = {languageId: "hson", fileName: "/matrix.hson", uri: "untitled:matrix",
+  const document = {get languageId() { return languageId; }, fileName: "/matrix.hson", uri: "untitled:matrix",
     get version() { return version; }, getText: () => text, positionAt: (number: number) => number, offsetAt: (number: number) => number};
   const editor = {document, setDecorations: (type: {key: string}, ranges: Range[]) => colors.set(type.key, ranges)};
   const theme = {kind: 2};
@@ -52,7 +54,8 @@ test("119 Appearance cells reach the editor and inspection in both modes with na
   const palette: Palette = {id: "matrix", name: "Matrix", constructs: {}};
   const saved: PaletteState = {version: 3, active: palette.id, palettes: [palette]};
   const cache = new AppearanceSpanCache();
-  const renderer = new AppearanceRenderer(Promise.resolve(grammar), cache, () => saved,
+  const predecessor = initialAppearance();
+  const renderer = new AppearanceRenderer(Promise.resolve(grammar), cache, () => legacy ? predecessor : saved,
     () => authoringMode ? undefined : {example: "Mixed", family: "all", mode, target: "active"}, () => authoringMode ?? "all");
   const inspect = (offset: number) => hover!.provideHover(document, offset, {isCancellationRequested: false});
   const emitted = () => [...colors].flatMap(([key, ranges]) => ranges.map(range => ({key, range})));
@@ -79,6 +82,8 @@ test("119 Appearance cells reach the editor and inspection in both modes with na
           recipe.color = original;
           await renderer.refresh();
           const resolve = paletteForegrounds(palette, mode, nesting);
+          const example = appearanceExampleForegrounds(sample.spans, resolve, id, context);
+          assert.equal(example.note, undefined, id + "/" + context);
           const affected: readonly ConstructSpan[] = sample.spans.filter(span => resolve(span).color === original);
           assert.ok(affected.some(span => span.construct === id && span.foregroundFrom === undefined), id + "/" + context);
           for (const span of affected) {
@@ -151,8 +156,54 @@ test("119 Appearance cells reach the editor and inspection in both modes with na
       SourceRevision.prototype.structure = structure;
       HsonBindingCache.prototype.get = get;
     }
+    const documentAngles = examples("structure.angle", "document")!;
+    palette.constructs = {"structure.angle": {base: {dark: {color: "#123456"}}}};
+    const inherited = appearanceExampleForegrounds(documentAngles.spans, paletteForegrounds(palette, "dark", true), "structure.angle", "document");
+    assert.equal(inherited.note, "The highlighted construct uses Angle delimiters (Base).");
+    assert.ok(inherited.colors.some(part => part.affected && part.color === "#123456"));
+    const documentAttachment = examples("structure.attachment", "base")!;
+    palette.constructs = {"structure.attachment": {document: {dark: {color: "#456789"}}}};
+    const masked = appearanceExampleForegrounds(documentAttachment.spans, paletteForegrounds(palette, "dark", true), "structure.attachment", "base");
+    assert.equal(masked.note, "The highlighted construct uses Attachment braces (Document).");
+    assert.ok(masked.colors.some(part => part.affected && part.color === "#456789"));
+
+    legacy = true;
+    nesting = true;
+    for (const host of ["hson", "markdown"]) {
+      languageId = host;
+      text = host === "hson" ? "<catalog «1,2»>" : "```hson\n<catalog «1,2»>\n```";
+      version++;
+      await renderer.refresh();
+      assert.deepEqual(emitted().find(({range}) => range.start === text.indexOf("«")),
+        {key: "editorBracketHighlight.foreground2", range: new Range(text.indexOf("«"), text.indexOf("«") + 1)});
+      assert.match((await inspect(text.indexOf("«")))?.contents.value ?? "", /Array delimiters.*HSON nesting color/);
+    }
     assert.deepEqual(settingsWrites, []);
   } finally {
     renderer.dispose();
+  }
+});
+
+test("protected substitutions bound provisional depth without dropping reached grammatical parents", async () => {
+  const grammar = await load_hson_grammar(resolve(__dirname, ".."));
+  const cache = new AppearanceSpanCache();
+  const prefix = 'import { Hson } from "hson-live"; const x = Hson.part`';
+  const hole = '${["<", "«", "}"]}';
+  const bodies = [
+    '<div hson:part event:go={<hson:event on:formdata str:f=^{formdata:get("em' + hole + 'ail")} ..>} <b/>/>',
+    '<div hson:part num:d=?{local:DISTANCE(?{state «x' + hole + '»}) OR 0} <b/>/>',
+  ];
+  for (const [index, body] of bodies.entries()) {
+    const fileName = "/protected.ts";
+    const text = prefix + body + "`;";
+    const start = text.indexOf(hole);
+    const spans = cache.getConstructs(grammar, {fileName, text, languageId: "typescript", uri: "untitled:protected", version: index + 1});
+    assert.ok(spans.every(({range}) => range.end <= start || range.start >= start + hole.length));
+    const before = spans.filter(span => span.range.end <= start && span.delimiter);
+    assert.deepEqual(before.map(span => span.delimiter!.depth), [1, 2, 3, 4, 5]);
+    assert.deepEqual(before.map(span => span.construct), index === 0
+      ? ["structure.angle", "structure.attachment", "structure.angle", "reference.braces", "structure.application"]
+      : ["structure.angle", "reference.braces", "structure.application", "reference.braces", "reference.pathDelimiters"]);
+    assert.ok(before.slice(-2).every(span => span.delimiter?.unmatched && span.delimiter.evidence === "expected"));
   }
 });

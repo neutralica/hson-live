@@ -33,7 +33,7 @@ export type EditingFrame = { start: number; opener: "<" | "[" | "«" | "{" | "("
   role?: "attachment" | "application" | "arguments" | "action" | "eventData" | "predicate" | "reference";
   owner?: number; parent?: number; depth?: number;
   nameRange?: StructuralRange; alternativeStart?: number; observedEnd?: number;
-  interrupted?: true; recoveredOpen?: true; closeEvidence?: DelimiterEvidence;
+  interrupted?: true; interruptionAt?: number; recoveredOpen?: true; closeEvidence?: DelimiterEvidence;
   authoredCloser?: true;
 };
 type PathSegment = StructuralRange & {role: "path" | "index" | "dot" | "quote" | "escape" | "key"};
@@ -49,6 +49,8 @@ export type SourcePair = Readonly<{
   open?: StructuralRange; close?: StructuralRange;
   role: "angle" | "array" | "brace" | "attachment" | "application" | "arguments" | "action" | "eventData" | "predicate" | "path" | "reference";
   owner: number; depth: number;
+  /** Reached interior before a recovery boundary. This supplies no closer. */
+  reachedEnd?: number;
   evidence: DelimiterEvidence;
 }>;
 export type SourceEvent = Readonly<{
@@ -322,7 +324,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       }
       if (!"«[<".includes(text[start])) continue;
       choiceDelimiters.push({open: {start, end: start + 1}, close: closer === undefined ? undefined : {start: closer, end: closer + 1},
-        role: text[start] === "<" ? "angle" : "array", owner, depth: 0, evidence: closer === undefined ? "expected" : "reader"});
+        role: text[start] === "<" ? "angle" : "array", owner, depth: 0, reachedEnd: closer === undefined ? end : undefined, evidence: closer === undefined ? "expected" : "reader"});
     }
   };
   const events: SourceEvent[] = [];
@@ -461,15 +463,16 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     projectPredicates(observation.predicates, offset => cutoff === undefined || start + offset < limit ? start + offset : undefined);
     for (const application of observation.applications) projectApplication(application, start, limit, true);
     let reference: StructuralRange | undefined, application: StructuralRange | undefined;
-    const publish = (role: "reference" | "arguments", open: StructuralRange | undefined, close?: StructuralRange) => {
+    const publish = (role: "reference" | "arguments", open: StructuralRange | undefined, close?: StructuralRange,
+      reachedEnd = Math.min(start + observation.end, limit)) => {
       if (open) eventReferencePairs.set(open.start, {open, close, role, owner: open.start, depth: 0,
-        evidence: close ? "reader" : "expected"});
+        evidence: close ? "reader" : "expected", reachedEnd: close ? undefined : reachedEnd});
     };
     for (const span of observation.spans) {
       if (start + span.end > limit) break;
       if (span.role === "localSigil" || span.role === "incomingSigil") {
-        publish("reference", reference);
-        publish("arguments", application);
+        publish("reference", reference, undefined, start + span.start);
+        publish("arguments", application, undefined, start + span.start);
         reference = application = undefined;
       }
       if (span.role !== "referencePunctuation") continue;
@@ -531,7 +534,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     && (frame.interrupted || frame.recoveredOpen || headers.get(frame.start)?.interrupted);
 
   const competingCloses: {frame: EditingFrame; alternative: EditingFrame}[] = [];
-  const interruptOpenFrames = () => {
+  const interruptOpenFrames = (offset: number) => {
     let withinInterruptedScope = false;
     for (const frame of stack) {
       const header = headers.get(frame.start);
@@ -541,6 +544,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       if (!confirmed.has(frame.start) && !frame.interrupted
         && (withinInterruptedScope || registered.has(frame.start) || unfinishedHeader)) {
         frame.interrupted = true;
+        frame.interruptionAt = offset;
         interruptedFrames++;
       }
       if (frame.interrupted) withinInterruptedScope = true;
@@ -614,7 +618,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     const hole = region.protectedRanges[holeIndex];
     if (hole?.start === offset) {
       protectedRanges.push(hole);
-      interruptOpenFrames();
+      interruptOpenFrames(offset);
       holeIndex++;
       offset = hole.end;
       continue;
@@ -669,7 +673,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
         if (substitution?.start === offset) {
           recordFragment(offset);
           recordQuoteOrComment(offset);
-          interruptOpenFrames();
+          interruptOpenFrames(offset);
           holeIndex++;
           offset = fragment = fragmentToken = substitution.end;
           continue;
@@ -931,6 +935,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     }
     pairs.push({ open: pairRange(frame.start), close: frame.closer === undefined ? undefined : pairRange(frame.end!, frame.closer.length),
       owner: frame.owner!, depth: frame.depth ?? 0,
+      reachedEnd: frame.closer === undefined ? Math.min(frame.interruptionAt ?? frame.observedEnd ?? end, frame.end ?? end) : undefined,
       evidence: frame.closeEvidence ?? (frame.interrupted || frame.recoveredOpen ? "unknown" : "expected"),
       role: frame.role ?? (frame.opener === "<" ? "angle" : frame.opener === "{" ? "brace" : "array") });
     if (frame.closer === undefined) checkpoints.push({offset: frame.observedEnd ?? frame.end ?? end, expected: "closer", owner: frame.start});
@@ -939,11 +944,13 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     pairs.push({open: {start: reference.start + 1, end: reference.openEnd ?? reference.start + 2},
       close: reference.closingStart === undefined ? undefined : {start: reference.closingStart, end: reference.end},
       role: "reference", owner: reference.start, depth: 0,
+      reachedEnd: reference.closingStart === undefined ? reference.end : undefined,
       evidence: reference.closingStart === undefined ? "expected" : reference.closeEvidence ?? "provisional"});
     if (reference.pathOpenEnd !== undefined) pairs.push({
       open: {start: reference.pathStart, end: reference.pathOpenEnd},
       close: reference.pathCloseEnd === undefined ? undefined : {start: reference.pathClose!, end: reference.pathCloseEnd},
       role: "path", owner: reference.start, depth: 0,
+      reachedEnd: reference.pathCloseEnd === undefined ? reference.alternativeStart ?? reference.closingStart ?? reference.end : undefined,
       evidence: reference.pathCloseEnd === undefined ? "expected" : reference.pathEvidence ?? "provisional",
     });
   }
