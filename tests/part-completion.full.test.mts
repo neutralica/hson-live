@@ -766,7 +766,7 @@ check("object iterator property evidence preserves keys and conservative heterog
     + 'import type { HsonDataValue } from "hson-live"; const Records=Hson.schema`<hson:schema:data <root ' + shape + '>>`;'
     + 'const records: HsonDataValue<typeof Records> = Hson.data.parse`<>`; const loc=maps.create({' + definition(body)
     + ',page:{document:Hson.document`<hson-part lib="components" at="list" :items:data="' + input + '"/>`}});';
-  const shape = "<'first' <object <'title' <string> 'count' <number> 'children' <array <object <'caption' <string>>>>>> 'second' <object <'title' <string> 'active' <boolean> 'children' <array <object <'caption' <string>>>>>>>";
+  const shape = "<'first' <'title' <string> 'count' <number> 'children' <array <'caption' <string>>>> 'second' <'title' <string> 'active' <boolean> 'children' <array <'caption' <string>>>>>";
   const result = complete(application(body, shape));
   assert.deepEqual(result.labels, ['record.children', 'record.title']);
   assert.ok(result.entries.every(entry => entry.candidate.certainty === 'possible'));
@@ -775,7 +775,7 @@ check("object iterator property evidence preserves keys and conservative heterog
   assert.deepEqual(complete(application(body.replace('^{record.|}', '^{record.children.0.|}'), shape)).labels, ['record.children.0.caption']);
   const nested = '<ul hson:part data:items="%{items}" <li per:name:record="^{items}" <b for:record="^{record.children}" "^{record.|}"/>/>/>';
   assert.deepEqual(complete(application(nested, shape)).labels, ['record.caption']);
-  assert.deepEqual(complete(application(body, "<'first' <object <'title' <string>>> 'second' <number>>")).labels, []);
+  assert.deepEqual(complete(application(body, "<'first' <'title' <string>> 'second' <number>>")).labels, []);
   assert.deepEqual(complete(application(body, shape, '${dynamic}')).labels, []);
   assert.deepEqual(complete(application(body, shape.replaceAll("'title' <string>", "'name' <string>"))).labels, ['record.children', 'record.name']);
 });
@@ -840,7 +840,7 @@ check("structured outgoing on-names complete their declared kinds before handler
   const bare = complete(imports + 'const loc=maps.create({components:{parts:' + definition + '},page:{document:Hson.document`<hson-part at=components/x |/>`}});');
   assert.deepEqual(bare.labels, [':for:str', ':per:str']);
 });
-const typedShape = "<'title' <string> 'note' optional <number> 'kind' <exact \"card\"> 'state' <union [<exact \"ready\">, <exact \"done\">]> 'nested' <object <'caption' <string>>>>";
+const typedShape = "<'title' <string> 'note' optional <number> 'kind' \"card\" 'state' <oneof [\"ready\", \"done\"]> 'nested' <'caption' <string>>>";
 const typedValue = '<title "hello" kind "card" state "ready" nested <caption "nested">>';
 function typedPart(body: string, shape = typedShape, value = typedValue): string {
   return imports + 'import type {HsonDataValue} from "hson-live"; const S=Hson.schema`<hson:schema:data <root ' + shape + '>>`;'
@@ -849,7 +849,7 @@ function typedPart(body: string, shape = typedShape, value = typedValue): string
 }
 const hoverText = (program: ts.Program, text: string, spelling: string) => part_data_hover(collect_part_source_facts(ts, program), file('app.ts'), text.indexOf(spelling) + 3)?.text;
 check('a wildcard key may be absent and its declared children complete under that optional ancestor', () => {
-  const shape = "<'title' <string> any <object <'count' <number>>>>";
+  const shape = "<'title' <string> any <'count' <number>>>";
   const body = '<p hson:part data:record="%{incoming}" "^{record.extra.co|unt}"/>';
   const result = complete(typedPart(body, shape, '<title "a">'));
   assert.match(hoverText(result.program, result.text, '^{record.extra.count}')!, /number \(optional\); validated/);
@@ -958,7 +958,7 @@ check('integrated completion keeps single shared advisory and unknown caller evi
   assert.equal(absent.detail, undefined);
 });
 check('typed iterator hover follows lexical identity and receiving origin through shadowing', () => {
-  const shape = "<'title' <string> 'children' <array <object <'title' <number>>>>>";
+  const shape = "<'title' <string> 'children' <array <'title' <number>>>>";
   const value = '<title "outer" children «<title 3>»>';
   const result = complete(typedPart('<main hson:part data:record="%{incoming}" <b for:record="^{record.children}" "^{record.title|}"/> <i "^{record.title}"/>/>', shape, value));
   const inner = hoverText(result.program, result.text, '^{record.title}')!;
@@ -969,7 +969,7 @@ check('typed iterator hover follows lexical identity and receiving origin throug
   assert.deepEqual(completion.labels, ['record.title']); assert.match(completion.entries[0]!.candidate.detail, /number/);
 });
 check('union-dependent suggestions retain alternatives and TSX hover uses authored coordinates', () => {
-  const shape = "<'choice' <union [<object <'kind' <exact \"a\"> 'title' <string>>>, <object <'kind' <exact \"b\"> 'count' <number>>>]>>";
+  const shape = "<'choice' <oneof [<'kind' \"a\" 'title' <string>>, <'kind' \"b\" 'count' <number>>]>>";
   const source = typedPart('<p hson:part data:record="%{incoming}" "^{record.choice.|}"/>', shape, '<choice <kind "a" title "ok">>');
   const result = complete(source);
   assert.deepEqual(result.labels, ['record.choice.count', 'record.choice.kind', 'record.choice.title']);
@@ -1005,7 +1005,7 @@ const selectorImports = 'import {Hson,hsonLiveMap as maps,type HsonDataValue} fr
 const leaf = '{document:Hson.document`<p hson:part/>`}';
 const destinations = ['heading', 'quote', 'image', 'code'].map(name => name + ':' + leaf).join(',');
 const invocation = '<hson-part at="components/dispatch" :incoming:data="${input.toHson()}"/>';
-function selectorFixture(node = '<exact "heading">', value = '<kind "heading">', attributes = 'at="^{block.kind}"', shape = '<\'kind\' ' + node + '>'): string {
+function selectorFixture(node = "\"heading\"", value = '<kind "heading">', attributes = 'at="^{block.kind}"', shape = '<\'kind\' ' + node + '>'): string {
   return selectorImports + 'const S=Hson.schema`<hson:schema:data <root ' + shape + '>>`;\n'
     + 'const input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`;\n'
     + 'const dispatch=Hson.document`<section hson:part data:block="%{incoming}" <hson-part ' + attributes + ' :block:data=^{block}/>/>`;\n'
@@ -1036,9 +1036,9 @@ function select(source: string, spelling = 'block.kind', name = 'app.ts') {
   return { source, offset, program, facts, result, definitions, bound, text, names: definitions.map(definition => definition.name) };
 }
 check('finite selectors navigate exact singleton and four-way union definitions with lexical/static precedence', () => {
-  for (const node of ['<exact "heading">', '<union [<exact "heading">,<exact "quote">,<exact "image">,<exact "code">]>']) {
+  for (const node of ["\"heading\"", "<oneof [\"heading\",\"quote\",\"image\",\"code\"]>"]) {
     const test = select(selectorFixture(node));
-    assert.deepEqual(test.names, node.startsWith('<exact') ? ['heading'] : ['heading', 'quote', 'image', 'code']);
+    assert.deepEqual(test.names, node.startsWith('"') ? ['heading'] : ['heading', 'quote', 'image', 'code']);
     assert.match(test.text, /validated/); assert.match(test.text, /no guaranteed runtime destination/);
     assert.match(test.text, /known Schema candidate.*in this context/);
     const connector = test.facts.documents.find(document => document.receivingDeclarations.length)!.connectors[0]!;
@@ -1056,13 +1056,13 @@ check('runtime coordinate forms qualify inherited, explicit, prefix and whole-qu
   for (const [attributes, value] of [
     ['at="^{block.kind}"', 'heading'], ['lib="components" at="^{block.kind}"', 'heading'],
     ['at="components/^{block.kind}"', 'heading'], ['at="^{block.kind}"', 'components/heading'],
-  ]) assert.deepEqual(select(selectorFixture('<exact ' + JSON.stringify(value) + '>', '<kind ' + JSON.stringify(value) + '>', attributes)).names, ['heading']);
+  ]) assert.deepEqual(select(selectorFixture(JSON.stringify(value), '<kind ' + JSON.stringify(value) + '>', attributes)).names, ['heading']);
   const rejected: readonly [string, string, RegExp][] = [
     ['lib="components" at="^{block.kind}"', 'components/heading', /cannot combine lib/],
     ['at="components/^{block.kind}"', 'other/heading', /exactly one/],
   ];
   for (const [attributes, value, issue] of rejected) {
-    const test = select(selectorFixture('<exact ' + JSON.stringify(value) + '>', '<kind ' + JSON.stringify(value) + '>', attributes));
+    const test = select(selectorFixture(JSON.stringify(value), '<kind ' + JSON.stringify(value) + '>', attributes));
     assert.deepEqual(test.names, []); assert.match(test.text, issue);
   }
   const test = select(selectorFixture());
@@ -1103,20 +1103,20 @@ check('Schema strength and unknown/open/optional/variant alternatives remain inf
   assert.deepEqual(unknown.names, []); assert.match(unknown.text, /unknown.*Schema evidence/);
   const alternatives: readonly [string, RegExp, readonly string[]][] = [
     ['<string>', /open string alternatives/, []],
-    ['<exact "heading">', /optional path/, ['heading']],
+    ["\"heading\"", /optional path/, ['heading']],
   ];
   for (const [node, match, names] of alternatives) {
     const shape = names.length === 0 ? undefined : "<'kind' optional " + node + ">";
     const test = select(selectorFixture(node, undefined, undefined, shape)); assert.deepEqual(test.names, names); assert.match(test.text, match); assert.match(test.text, /incomplete.*not exhaustive/);
   }
   const mixed = select(selectorFixture(undefined, '<choice <type "finite" kind "heading">>', 'at="^{block.choice.kind}"',
-    "<'choice' <union [<object <'type' <exact \"finite\"> 'kind' <exact \"heading\">>>, <object <'type' <exact \"open\"> 'kind' <string>>>]>>"), 'block.choice.kind');
+    "<'choice' <oneof [<'type' \"finite\" 'kind' \"heading\">, <'type' \"open\" 'kind' <string>>]>>"), 'block.choice.kind');
   assert.deepEqual(mixed.names, ['heading']); assert.match(mixed.text, /open string alternatives/); assert.match(mixed.text, /not exhaustive/);
-  const variant = select(selectorFixture(undefined, undefined, 'at="^{block.choice.kind}"', "<'choice' <union [<object <'type' <exact \"finite\"> 'kind' <exact \"heading\">>>, <object <'type' <exact \"missing\"> 'other' <string>>>]>>"), 'block.choice.kind');
+  const variant = select(selectorFixture(undefined, undefined, 'at="^{block.choice.kind}"', "<'choice' <oneof [<'type' \"finite\" 'kind' \"heading\">, <'type' \"missing\" 'other' <string>>]>>"), 'block.choice.kind');
   assert.deepEqual(variant.names, ['heading']); assert.match(variant.text, /variant-dependent or absent/);
 });
 check('partial/open source inventories preserve qualified targets and withhold absence claims', () => {
-  const source = selectorFixture('<union [<exact "heading">,<exact "missing">]>', '<kind "heading">');
+  const source = selectorFixture("<oneof [\"heading\",\"missing\"]>", '<kind "heading">');
   const complete = select(source); assert.deepEqual(complete.names, ['heading']); assert.match(complete.text, /no definition in this complete source inventory/);
   const partial = select(source.replace('const map=', 'declare const unknownParts:any; const map=').replace('parts:{dispatch:', 'parts:{...unknownParts,dispatch:'));
   assert.deepEqual(partial.names, ['heading']); assert.match(partial.text, /runtime existence is unknown/); assert.doesNotMatch(partial.text, /no definition in this complete/);
@@ -1127,7 +1127,7 @@ check('partial/open source inventories preserve qualified targets and withhold a
 });
 check('candidate cap retains sound targets and explicitly marks omitted alternatives', () => {
   const values = ['heading', ...Array.from({length: PART_SELECTOR_CANDIDATE_CAP + 3}, (_, index) => 'candidate' + index)];
-  const test = select(selectorFixture('<union [' + values.map(value => '<exact ' + JSON.stringify(value) + '>').join(',') + ']>'));
+  const test = select(selectorFixture('<oneof [' + values.map(value => JSON.stringify(value)).join(',') + ']>'));
   assert.deepEqual(test.names, ['heading']); assert.equal(test.result!.contexts[0]!.candidates.length, PART_SELECTOR_CANDIDATE_CAP);
   assert.match(test.text, /candidate cap \(16\) exceeded/); assert.match(test.text, /incomplete.*not exhaustive/);
 });
@@ -1143,13 +1143,13 @@ check('unsupported expansions and later-only inventories remain unresolved witho
   assert.deepEqual(later.names, []); assert.match(later.text, /runtime existence is unknown/);
   const optional = select(selectorFixture().replace('block.kind}', 'block.kind?}'));
   assert.deepEqual(optional.names, ['heading']); assert.match(optional.text, /optional reference/);
-  const invalid = select(selectorFixture('<union [<exact "heading">,<exact "bad/coordinate/extra">]>'));
+  const invalid = select(selectorFixture("<oneof [\"heading\",\"bad/coordinate/extra\"]>"));
   assert.deepEqual(invalid.names, ['heading']); assert.match(invalid.text, /unresolved coordinate/);
   assert.deepEqual(static_part_reference_diagnostics(invalid.facts), []);
 });
 check('quoted slash members, escaped source roots and TSX strings retain exact source correspondence', () => {
   const body = '<section hson:part data:block="%{incoming}" <hson-part at=' + JSON.stringify('^{block."kind/odd"}') + '/>/>';
-  let source = selectorFixture(undefined, "<'kind/odd' \"heading\">", undefined, "<'kind/odd' <exact \"heading\">>")
+  let source = selectorFixture(undefined, "<'kind/odd' \"heading\">", undefined, "<'kind/odd' \"heading\">")
     .replace(/Hson\.document`<section[^`]*`/, JSON.stringify(body));
   source = source.replace('^{block', String.raw`^{\u0062lock`);
   const test = select(source, 'kind/odd', 'selector.tsx');
@@ -1161,7 +1161,7 @@ check('quoted slash members, escaped source roots and TSX strings retain exact s
   edit('selector.tsx', 'export {};');
 });
 check('iterator-origin identity projects array members before finite selection', () => {
-  const source = selectorFixture(undefined, '<rows [<kind "heading">]>', undefined, "<'rows' <array <object <'kind' <exact \"heading\">>>>>")
+  const source = selectorFixture(undefined, '<rows [<kind "heading">]>', undefined, "<'rows' <array <'kind' \"heading\">>>")
     .replace('data:block=', 'data:blocks=').replace('<hson-part at="^{block.kind}"', '<hson-part for:block="^{blocks.rows}" at="^{block.kind}"');
   const test = select(source); assert.deepEqual(test.names, ['heading']);
   const root = selectorService.getDefinitionAtPosition(file('app.ts'), source.indexOf('block.kind'))![0]!;
@@ -1191,7 +1191,7 @@ check('unsaved upstream Schema and Part edits withdraw and restore exact destina
 check('representative cold and warm navigation measures single/multiple callers and upstream invalidation', () => {
   const measurements = [];
   for (const callers of [1, 2]) {
-    const node = '<union [<exact "heading">,<exact "quote">,<exact "image">,<exact "code">]>';
+    const node = "<oneof [\"heading\",\"quote\",\"image\",\"code\"]>";
     const schema = selectorImports + 'export const S=Hson.schema`<hson:schema:data <root <\'kind\' \' + node + \'>>>`;';
     edit('selector-perf-schema.ts', schema);
     const source = selectorFixture(node).replace(/const S=Hson\.schema`[^`]*`;/, 'import {S} from "./selector-perf-schema.js";')
@@ -1206,7 +1206,7 @@ check('representative cold and warm navigation measures single/multiple callers 
       for (let index = 0; index < 100; index++) {
         const start = performance.now(); assert.equal(bench.getDefinitionAtPosition(file('app.ts'), offset)?.length, 4); warm.push(performance.now() - start);
       }
-      edit('selector-perf-schema.ts', schema.replace(node, '<exact "quote">'));
+      edit('selector-perf-schema.ts', schema.replace(node, "\"quote\""));
       const start = performance.now(); assert.deepEqual(bench.getDefinitionAtPosition(file('app.ts'), offset)?.map(definition => definition.name), ['quote']);
       const invalidationMs = performance.now() - start;
       warm.sort((left, right) => left - right);
@@ -1230,7 +1230,7 @@ check('C1 integrated child completion and hover project whole values, subtrees a
   assert.equal(applied(optional, 'record.note'), optional.text);
 });
 check('C1 integrated grandchild consumers accumulate paths across two forwarding edges', () => {
-  const source = forwarding_fixture({ shape: "<'nested' <object <'deep' <object <'title' <number>>>>>>", value: '<nested <deep <title 8>>>', forward: '^{outer.nested}',
+  const source = forwarding_fixture({ shape: "<'nested' <'deep' <'title' <number>>>>", value: '<nested <deep <title 8>>>', forward: '^{outer.nested}',
     body: '<section hson:part data:record="%{payload}" <hson-part at="C" :final:data=^{record.deep}/>/>' })
     .replace('const page=', 'const C=Hson.document`<p hson:part data:record="%{final}" "^{record.ti|tle}"/>`;const page=')
     .replace('B:{document:B}', 'B:{document:B},C:{document:C}');
@@ -1258,8 +1258,8 @@ check('C1 two independent callers through immutable A keep child alternatives, s
 });
 check('C1 child editor projections preserve iteration selectors and lexical shadowing', () => {
   for (const [shape, value, directive] of [
-    ["<'rows' <array <object <'title' <number>>>>>", '<rows «»>', 'for:outer="^{outer.rows}"'],
-    ["<'rows' <object <'one' <object <'title' <number>>>>>>", '<rows <one <title 1>>>', 'per:key:outer="^{outer.rows}"'],
+    ["<'rows' <array <'title' <number>>>>", '<rows «»>', 'for:outer="^{outer.rows}"'],
+    ["<'rows' <'one' <'title' <number>>>>", '<rows <one <title 1>>>', 'per:key:outer="^{outer.rows}"'],
   ]) {
     const actual = integratedTypedDetails(forwarding_fixture({ shape, value,
       intermediate: '<section hson:part data:outer="%{incoming}" <hson-part ' + directive + ' at="B" :payload:data=^{outer}/>/>',
@@ -1267,7 +1267,7 @@ check('C1 child editor projections preserve iteration selectors and lexical shad
     assert.match(actual.detail!, /number \(required\); validated/); assert.match(actual.hover!, /number \(required\); validated/);
     assert.deepEqual(actual.errors, [], 'empty iteration remains informational');
   }
-  const source = forwarding_fixture({ shape: "<'title' <string> 'rows' <array <object <'children' <array <object <'title' <number>>>>>>>>",
+  const source = forwarding_fixture({ shape: "<'title' <string> 'rows' <array <'children' <array <'title' <number>>>>>>",
     value: '<title "outer" rows «»>',
     intermediate: '<section hson:part data:outer="%{incoming}" <i for:outer="^{outer.rows}" <hson-part for:outer="^{outer.children}" at="B" :payload:data=^{outer}/>/> <hson-part at="B" :payload:data=^{outer}/>/>',
     body: '<p hson:part data:record="%{payload}" "^{record.ti|tle}"/>' });

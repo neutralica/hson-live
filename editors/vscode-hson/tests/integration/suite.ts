@@ -87,7 +87,7 @@ async function runSchemaConsumer(workspace: string): Promise<void> {
     const openArtifact = await vscode.workspace.openTextDocument(artifact);
     await vscode.commands.executeCommand("hson.startSchemaWatch", source);
     await vscode.commands.executeCommand("hson.startSchemaWatch", source);
-    const validProbe = originalSource.replace('<exact "color-sudoku">', '<union [<exact "color-sudoku">, <exact "watch-probe">]>');
+    const validProbe = originalSource.replace("\"color-sudoku\"", "<oneof [\"color-sudoku\", \"watch-probe\"]>");
     assert.notEqual(validProbe, originalSource);
     await write(source, validProbe);
     await waitFor(async () => (await read(artifact)).includes("watch-probe") && openArtifact.getText().includes("watch-probe"), "extension watch did not refresh generated evidence in the open editor");
@@ -2487,7 +2487,7 @@ const loc = hsonLiveMap.locus.create({
   async function checkSchemaAgeNavigation(document: vscode.TextDocument): Promise<{ definition: number; reference: number }> {
     const text = document.getText();
     const definitionAnchor = "'Age' <number";
-    const referenceAnchor = '<ref "Age">';
+    const referenceAnchor = "^{Age}";
     const definitionStart = text.indexOf(definitionAnchor);
     const referenceStart = text.indexOf(referenceAnchor);
     assert.ok(definitionStart >= 0 && definitionStart === text.lastIndexOf(definitionAnchor), "Unique quoted Age definition");

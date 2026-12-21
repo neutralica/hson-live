@@ -485,7 +485,7 @@ S.certify(Hson.data.parse\`<name 43>\`);
     const completionSource = 'import { Hson, type HsonData } from "hson-live"; const S = Hson.schema`<hson:schema:data <def:Age <number> def:User <\'age\' ^{Age}> root ^{User}>>`; const value: HsonData<typeof S> = Hson.data`<ag`;';
     test.edit("index.ts", completionSource);
     const complete = (offset: number) => test.service.getCompletionsAtPosition(test.file("index.ts"), offset, {})?.entries.map(entry => entry.name) ?? [];
-    assert.deepEqual(complete(completionSource.indexOf('<ref "Age"') + 6), ["Age", "User"], `${host.version}: Schema reference completion`);
+    assert.deepEqual(complete(completionSource.indexOf("^{Age}") + 2), ["Age", "User"], `${host.version}: Schema reference completion`);
     assert.deepEqual(complete(completionSource.indexOf('<ag`') + 3), ["age"], `${host.version}: governed data completion`);
     test.service.dispose();
   }

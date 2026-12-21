@@ -758,7 +758,7 @@ check("collection source diagnostics belong to proven invocations, never a unive
     assert.deepEqual(result.codes, ['HSON_PART_REFERENCE_INVALID']);
     assert.deepEqual(result.slices, [':items:data'], 'dynamic values use the exact sending attribute name');
   }
-  for (const shape of ["<object <'first' <string> 'second' <number>>>", '<any>']) assert.deepEqual(inspect(annotated(shape)).codes, []);
+  for (const shape of ["<'first' <string> 'second' <number>>", '<any>']) assert.deepEqual(inspect(annotated(shape)).codes, []);
   assert.deepEqual(inspect(annotated('<number>', '${dynamic}')).codes, []);
   const nested = '<ul hson:part data:items="%{items}" <li per::value="^{items}" <b per:key="^{value}" "^{key}"/>/>/>';
   assert.deepEqual(inspect(annotated("<'first' optional <number>>", '${records.toHson()}', nested)).codes, [], 'possibly empty outer iteration cannot prove execution');
@@ -1205,10 +1205,10 @@ check("attached host and local Action contracts validate exact payloads and auth
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST ', false)).codes, []);
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :note:str="ok"')).codes, ['HSON_EVENT_ARGUMENT_MISSING']);
     assert.deepEqual(inspect(schema + attachedAction(domain, 'click DEST :a:str="ok" :extra:bool=false')).slices, ['bool:extra=false']);
-    const nullable = actionContract("'a' <union [<string>, <null>]> 'note' optional <string>");
+    const nullable = actionContract("'a' <oneof [<string>, <null>]> 'note' optional <string>");
     assert.deepEqual(inspect(nullable + attachedAction(domain, 'click DEST :a:data={null}')).codes, []);
     assert.deepEqual(inspect(nullable + attachedAction(domain, 'click DEST :a:data={null} :note:data={null}')).codes, ['HSON_EVENT_ARGUMENT_INVALID']);
-    const exact = actionContract("'a' <exact \"ready\"> 'note' optional <string minlen=1>");
+    const exact = actionContract("'a' \"ready\" 'note' optional <string minlen=1>");
     assert.deepEqual(inspect(exact + attachedAction(domain, 'click DEST :a:str="ready" :note:str=""')).slices, ['str:note=""']);
     assert.deepEqual(inspect(exact + attachedAction(domain, 'click DEST :a:str="other"')).slices, ['str:a="other"']);
   }
@@ -1280,8 +1280,8 @@ check("Part Event fields follow receiving absence at the definition and at concr
   assert.match(nil.diagnostics[0]?.message ?? "", /expected number; received null/);
   assert.deepEqual(data(withOptionalNumber, optional, ' :model:data="<>"').codes, []);
   assert.deepEqual(data(withOptionalNumber, optional, ' :model:data="<label 7>"').codes, []);
-  assert.deepEqual(data(closed + " 'extra' optional <union [<number>, <null>]>", optional, ' :model:data="<label null>"').codes, []);
-  assert.deepEqual(data(closed + " 'extra' optional <exact 8>", optional, ' :model:data="<label 7>"').slices, [optional.replace(":extra:data=", "data:extra=")]);
+  assert.deepEqual(data(closed + " 'extra' optional <oneof [<number>, <null>]>", optional, ' :model:data="<label null>"').codes, []);
+  assert.deepEqual(data(closed + " 'extra' optional 8", optional, ' :model:data="<label 7>"').slices, [optional.replace(":extra:data=", "data:extra=")]);
   assert.deepEqual(data(withOptionalNumber, optional, ' :model:data="${dynamic}"').codes, []);
   assert.deepEqual(inspect(fixture("local", withOptionalNumber, ':a:num=12 ' + optional,
     ' :model:data="${dynamic}"', 'data:model=%{model?}')).slices, ['num:a=12']);
@@ -2540,10 +2540,10 @@ check('unknown inputs advisory annotations and variant-dependent members remain 
     schemaApplication('^{record.typo}').replace('const input:HsonDataValue<typeof S>=Hson.data.parse`<title "ok">`', 'declare const input:HsonDataValue<typeof S>'),
     schemaApplication('^{record.typo}').replace('HsonDataValue<typeof S>', 'HsonDataValue'),
     schemaApplication('^{record.typo}').replace('Hson.data.parse`<title "ok">`', 'Hson.data.from(dynamic)'),
-    schemaApplication('^{record.choice.title}', "<'choice' <union [<object <'kind' <exact \"a\"> 'title' <string>>>, <object <'kind' <exact \"b\"> 'name' <string>>>]>>", '<choice <kind "a" title "ok">>'),
-    schemaApplication('^{record.title.typo}', "<'title' optional <object <'caption' <string>>>>", '<>'),
+    schemaApplication('^{record.choice.title}', "<'choice' <oneof [<'kind' \"a\" 'title' <string>>, <'kind' \"b\" 'name' <string>>]>>", '<choice <kind "a" title "ok">>'),
+    schemaApplication('^{record.title.typo}', "<'title' optional <'caption' <string>>>", '<>'),
   ]) assert.equal(memberErrors(inspect(source)).length, 0, source);
-  assert.equal(memberErrors(inspect(schemaApplication('^{record.choice.typo}', "<'choice' <union [<object <'kind' <exact \"a\"> 'title' <string>>>, <object <'kind' <exact \"b\"> 'name' <string>>>]>>", '<choice <kind "a" title "ok">>'))).length, 1);
+  assert.equal(memberErrors(inspect(schemaApplication('^{record.choice.typo}', "<'choice' <oneof [<'kind' \"a\" 'title' <string>>, <'kind' \"b\" 'name' <string>>]>>", '<choice <kind "a" title "ok">>'))).length, 1);
 });
 check('potentially empty iteration conditional structures and nested forwarding do not manufacture execution', () => {
   const shape = "<'title' <string> 'rows' <array <number>>>", value = '<title "ok" rows «»>';
@@ -2616,7 +2616,7 @@ check('incomplete cross-file inputs and exhausted projection budgets cannot prod
   assert.equal(memberErrors(inspect(imported)).length, 1);
   assert.equal(memberErrors(inspect(imported.replace('import {input}', 'import type {input}'))).length, 0, 'a type-only value alias supplies no runtime evidence');
   let shape = "<'title' <string>>", value = '<title "ok">';
-  for (let depth = 0; depth < 70; depth++) { shape = "<'next' <object " + shape + '>>'; value = '<next ' + value + '>'; }
+  for (let depth = 0; depth < 70; depth++) { shape = "<'next' " + shape + '>'; value = '<next ' + value + '>'; }
   const path = [...Array<string>(70).fill('next'), 'typo'];
   const result = inspect(schemaApplication('^{record.' + path.join('.') + '}', shape, value));
   const evidence = result.facts.documents.flatMap(document => document.connectors.flatMap(connector => connector.attributes.flatMap(attribute => attribute.dataEvidence ?? [])))[0]!;
@@ -2631,7 +2631,7 @@ check('C1 forwarding never extends direct member diagnostics or borrows guarante
     '<section hson:part data:outer="%{incoming}" <hson-part part:optional at="B" :payload:data=^{outer}/>/>',
     '<section hson:part data:outer="%{incoming}" <hson-part for:outer="^{outer.rows}" at="B" :payload:data=^{outer}/>/>',
   ]) {
-    const result = inspect(forwarding_fixture({ shape: "<'rows' <array <object <'title' <string>>>>>", value: '<rows «»>', intermediate,
+    const result = inspect(forwarding_fixture({ shape: "<'rows' <array <'title' <string>>>>", value: '<rows «»>', intermediate,
       body: '<p hson:part data:record="%{payload}" "^{record.typo}"/>' }));
     const child = result.facts.documents.find(document => document.receivingDeclarations.some(binding => binding.name === 'record'))!;
     assert.ok(part_data_contexts(result.facts, child, 'payload').length);
