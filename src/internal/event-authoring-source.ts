@@ -78,6 +78,7 @@ export type EventAuthoringObservation = Readonly<{
   dataRanges: readonly EventRange[];
   dataOperandSites: readonly Readonly<EventDataSite>[];
   applications: readonly ExecutableSource[];
+  referenceDelimiters: readonly Readonly<{role: "reference" | "arguments"; open: EventRange; close?: EventRange; reachedEnd: number}>[];
   quotedOperands: readonly (EventRange & { closed: boolean; embedded: readonly EventRange[] })[];
   close?: number;
   attachmentClose?: number;
@@ -95,6 +96,7 @@ export class EventAuthoringObserver {
   private readonly dataSites: EventDataSite[] = [];
   readonly applications: ExecutableSource[] = [];
   private readonly operands: Operand[] = [];
+  private readonly referenceDelimiters: Array<EventAuthoringObservation["referenceDelimiters"][number]> = [];
   private readonly quotedOperands: Array<EventAuthoringObservation["quotedOperands"][number]> = [];
   private readonly predicates: PredicateSource[] = [];
   private readonly predicateSlots: Array<Extract<EventCompletionSlot, { kind: "predicate" }>> = [];
@@ -353,7 +355,7 @@ export class EventAuthoringObserver {
     return { spans: this.spans.sort((a, b) => a.start - b.start), flags, selectors, arguments: arguments_, locals: this.headers.filter(header => header.local), timing, conditions, predicates: this.predicates, family, slot,
       applicationEnd: this.applicationEnd, outcomeNames: this.outcomeNames, outcomes: this.outcomeNames.flatMap(({ name }) => name === undefined ? [] : [name]),
       ...(this.primaryActionDomain !== undefined ? { primaryActionDomain: this.primaryActionDomain } : {}),
-      dataOperandSites: this.dataSites, applications: this.applications, quotedOperands: this.quotedOperands, close, attachmentClose, end,
+      dataOperandSites: this.dataSites, applications: this.applications, referenceDelimiters: this.referenceDelimiters, quotedOperands: this.quotedOperands, close, attachmentClose, end,
       dataRanges: this.operands.filter(operand => operand.form === 'data').map(({start, end}) => ({start, end})) };
   }
 
@@ -382,9 +384,32 @@ export class EventAuthoringObserver {
       split_hson_quoted_token(value, a, b, closed, (kind, start, end) =>
         emit(kind === "text" ? role : kind, start, end));
     };
-    const sigil = (a: number, b: number) => emit(value[a] === "%" ? "incomingSigil" : "localSigil", a, b);
+    let referenceOpen: EventRange | undefined, argumentsOpen: EventRange | undefined;
+    const publish = (role: "reference" | "arguments", open: EventRange | undefined, reachedEnd: number, close?: EventRange) => {
+      if (open) this.referenceDelimiters.push({role, open, close, reachedEnd});
+    };
+    const flush = (reachedEnd: number) => {
+      publish("reference", referenceOpen, reachedEnd);
+      publish("arguments", argumentsOpen, reachedEnd);
+      referenceOpen = argumentsOpen = undefined;
+    };
+    const sigil = (a: number, b: number) => {
+      flush(map({start: a, end: b})?.start ?? to);
+      emit(value[a] === "%" ? "incomingSigil" : "localSigil", a, b);
+    };
     const punctuate = (a: number, b: number) => {
       const punctuation = value[a];
+      const range = map({start: a, end: b});
+      switch (punctuation) {
+        case "{": referenceOpen = range; break;
+        case "(": argumentsOpen = range; break;
+        case ")": publish("arguments", argumentsOpen, range?.end ?? to, range); argumentsOpen = undefined; break;
+        case "}":
+          publish("arguments", argumentsOpen, range?.start ?? to);
+          publish("reference", referenceOpen, range?.end ?? to, range);
+          referenceOpen = argumentsOpen = undefined;
+          break;
+      }
       emit(punctuation === "." ? "referenceSeparator" : punctuation === ":" ? "operationColon"
         : punctuation === "?" ? "referenceOptional" : "referencePunctuation", a, b);
     };
@@ -430,6 +455,7 @@ export class EventAuthoringObserver {
       else if (!quoted || qualifier !== "str") break;
       else if (consumed > at) at = consumed - 1;
     }
+    flush(to);
     if (quoted) {
       // Escapes own their bytes even when the decoded character is part of a reference.
       for (const escape of decoded!.escapes) parts.push({ start: from + escape.start, end: from + escape.end, role: "escape" });

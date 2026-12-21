@@ -207,3 +207,18 @@ test("protected substitutions bound provisional depth without dropping reached g
     assert.ok(before.slice(-2).every(span => span.delimiter?.unmatched && span.delimiter.evidence === "expected"));
   }
 });
+
+
+test("an unfinished Event reference ends at its own operand before a framed sibling Action", async () => {
+  const grammar = await load_hson_grammar(resolve(__dirname, ".."));
+  const cache = new AppearanceSpanCache();
+  for (const [i, operand] of ['"start ^{row"', '^{row'].entries()) {
+    const text = '<hson:event on:click :f:str=' + operand + ' :g:str="ready" {local:go()}>';
+    const spans = cache.getConstructs(grammar, {fileName: "/event.hson", languageId: "hson", uri: "untitled:event",
+      text, version: i + 1, mixedScratchpad: true});
+    const at = (needle: string, offset = 0) => spans.find(span => span.range.start === text.indexOf(needle) + offset)?.delimiter;
+    assert.equal(at("^{row", 1)?.unmatched, true);
+    assert.equal(at("{local")?.depth, 2);
+    assert.equal(at("go(", 2)?.depth, 3);
+  }
+});

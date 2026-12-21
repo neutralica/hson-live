@@ -462,30 +462,14 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     }
     projectPredicates(observation.predicates, offset => cutoff === undefined || start + offset < limit ? start + offset : undefined);
     for (const application of observation.applications) projectApplication(application, start, limit, true);
-    let reference: StructuralRange | undefined, application: StructuralRange | undefined;
-    const publish = (role: "reference" | "arguments", open: StructuralRange | undefined, close?: StructuralRange,
-      reachedEnd = Math.min(start + observation.end, limit)) => {
-      if (open) eventReferencePairs.set(open.start, {open, close, role, owner: open.start, depth: 0,
-        evidence: close ? "reader" : "expected", reachedEnd: close ? undefined : reachedEnd});
-    };
-    for (const span of observation.spans) {
-      if (start + span.end > limit) break;
-      if (span.role === "localSigil" || span.role === "incomingSigil") {
-        publish("reference", reference, undefined, start + span.start);
-        publish("arguments", application, undefined, start + span.start);
-        reference = application = undefined;
-      }
-      if (span.role !== "referencePunctuation") continue;
-      const range = {start: start + span.start, end: start + span.end};
-      switch (text.slice(range.start, range.end)) {
-        case "{": reference = range; break;
-        case "(": application = range; break;
-        case ")": publish("arguments", application, range); application = undefined; break;
-        case "}": publish("reference", reference, range); reference = undefined; break;
-      }
+    const physical = ({start: from, end}: StructuralRange) => ({start: start + from, end: start + end});
+    for (const {role, open, close, reachedEnd} of observation.referenceDelimiters) {
+      const opening = physical(open);
+      if (opening.end > limit) continue;
+      const closing = close !== undefined && start + close.end <= limit ? physical(close) : undefined;
+      eventReferencePairs.set(opening.start, {open: opening, close: closing, role, owner: opening.start, depth: 0,
+        evidence: closing ? "reader" : "expected", reachedEnd: closing ? undefined : Math.min(start + reachedEnd, limit)});
     }
-    publish("reference", reference);
-    publish("arguments", application);
     for (const quote of observation.quotedOperands) projectQuote(start, quote);
   };
   let structuralDepth = 0;
