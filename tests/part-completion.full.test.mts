@@ -1192,7 +1192,7 @@ check('representative cold and warm navigation measures single/multiple callers 
   const measurements = [];
   for (const callers of [1, 2]) {
     const node = "<oneof [\"heading\",\"quote\",\"image\",\"code\"]>";
-    const schema = selectorImports + 'export const S=Hson.schema`<hson:schema:data <root <\'kind\' \' + node + \'>>>`;';
+    const schema = selectorImports + 'export const S=Hson.schema`<hson:schema:data <root <\'kind\' ' + node + '>>>`;';
     edit('selector-perf-schema.ts', schema);
     const source = selectorFixture(node).replace(/const S=Hson\.schema`[^`]*`;/, 'import {S} from "./selector-perf-schema.js";')
       .replace(invocation, callers === 1 ? invocation : '<main ' + invocation + ' ' + invocation + '/>');

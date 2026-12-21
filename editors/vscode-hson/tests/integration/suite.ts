@@ -706,7 +706,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
   const probe = ':probe:str="checked"';
   const reused = (shape: string, operand: string, parts: readonly string[], calls: string) => [
     'import { Hson, hsonLiveMap } from "hson-live"; declare const unknownValue: string;',
-    'const Args = Hson.schema`<hson:schema:data <root <\'a\' <string> \'probe\' <boolean>\' + shape + \'>>>`;',
+    'const Args = Hson.schema`<hson:schema:data <root <\'a\' <string> \'probe\' <boolean>' + shape + '>>>`;',
     'const shared = Hson.event`<hson:event on:click :a:str="ok" ' + probe + ' ' + operand + ' {local:save}>`;',
     'const owner = hsonLiveMap.create({cards:{parts:{' + parts.join(",") + '}},page:{document:Hson.document`<main ' + calls + '/>`}});',
     'owner.actions.define("save", () => {}, {args:{required:true,schema:Args}});',
