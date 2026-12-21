@@ -880,7 +880,7 @@ check('C1 whole and subtree forwarding retain original evidence and exact invoca
   }
 });
 check('C1 multiple forwarding edges accumulate paths and qualified transitions change the enclosing Library', () => {
-  const source = forwarding_fixture({ shape: "<'nested' <object <'deep' <object <'title' <number>>>>>>", value: '<nested <deep <title 8>>>', forward: '^{outer.nested}',
+  const source = forwarding_fixture({ shape: "<'nested' <'deep' <'title' <number>>>>", value: '<nested <deep <title 8>>>', forward: '^{outer.nested}',
     body: '<section hson:part data:record="%{payload}" <hson-part at="C" :final:data=^{record.deep}/>/>' })
     .replace('const page=', 'const C=Hson.document`<p hson:part data:leaf="%{final}" "^{leaf.title}"/>`;const page=')
     .replace('at="B"', 'at="other/B"')
@@ -921,8 +921,8 @@ check('C1 shared connectors retain independent roots, argument correlations and 
 });
 check('C1 existing iterator origins preserve array/object selectors, shadowing and optional uncertainty', () => {
   const cases = [
-    { shape: "<'rows' <array <object <'title' <number>>>>>", value: '<rows «»>', directive: 'for:outer="^{outer.rows}"', path: ['rows', null] },
-    { shape: "<'rows' <object <'one' <object <'title' <number>>>>>>", value: '<rows <one <title 1>>>', directive: 'per:key:outer="^{outer.rows}"', path: ['rows', OBJECT_VALUE] },
+    { shape: "<'rows' <array <'title' <number>>>>", value: '<rows «»>', directive: 'for:outer="^{outer.rows}"', path: ['rows', null] },
+    { shape: "<'rows' <'one' <'title' <number>>>>", value: '<rows <one <title 1>>>', directive: 'per:key:outer="^{outer.rows}"', path: ['rows', OBJECT_VALUE] },
   ];
   for (const [index, item] of cases.entries()) {
     const source = forwarding_fixture({ shape: item.shape, value: item.value,

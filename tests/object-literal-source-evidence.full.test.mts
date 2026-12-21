@@ -142,7 +142,7 @@ check("Schema candidates ignore phantom Libraries but retain real own-property f
     const result = inspect(valid);
     assert.deepEqual(result.facts.batches[0]!.libraries.map(library => library.name), ['page']);
     assert.deepEqual(result.schemas, []); assert.deepEqual(result.published, []);
-    const rootMismatch = inspect(valid.replace('<exact "article">', '<exact "other">'));
+    const rootMismatch = inspect(valid.replace(schema, schema.replace('"article"', '"other"')));
     assert.deepEqual(rootMismatch.schemas.map(diagnostic => diagnostic.code), ['INVALID_LITERAL']);
     assert.equal(rootMismatch.published.length, 1);
     assert.match(String(rootMismatch.published[0]!.messageText), /received.*article/);

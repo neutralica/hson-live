@@ -254,24 +254,24 @@ check("nested recursive and referenced-refinement failures map through the stati
 });
 check("stale and renamed local refs fail immediately", () => {
   const original = readFileSync(producer, "utf8");
-  writeFileSync(producer, original.replace(`'children' <array <ref "Tree">>`, `'children' <array <ref "Missing">>`));
+  writeFileSync(producer, original.replace(`'children' <array ^{Tree}>`, `'children' <array ^{Missing}>`));
   const stale = run("generate"); assert.notEqual(stale.status, 0); assert.match(stale.stdout + stale.stderr, /Unknown local Schema definition/);
-  writeFileSync(producer, original.replace("'Tree' <object", "'Branch' <object"));
+  writeFileSync(producer, original.replace("def:Tree <", "def:Branch <"));
   const renamed = run("generate"); assert.notEqual(renamed.status, 0); assert.match(renamed.stdout + renamed.stderr, /Unknown local Schema definition/);
   writeFileSync(producer, original); assert.equal(run("generate").status, 0);
 });
 check("source freshness detects a definition rename even when all refs preserve graph semantics", () => {
   const original = readFileSync(producer, "utf8");
-  writeFileSync(producer, original.replace("'Tree' <object", "'Branch' <object").replaceAll('ref "Tree"', 'ref "Branch"'));
+  writeFileSync(producer, original.replace("def:Tree <", "def:Branch <").replaceAll('^{Tree}', '^{Branch}'));
   const result = run("verify"); assert.notEqual(result.status, 0); assert.match(result.stdout + result.stderr, /Stale generated/);
   writeFileSync(producer, original); assert.equal(run("generate").status, 0);
 });
 check("definition bodies, ref targets, recursion topology, and root refs all participate in freshness", () => {
   const original = readFileSync(producer, "utf8");
   for (const changed of [
-    original.replace(`'Age' <number int min=0>`, `'Age' <number int min=1>`),
-    original.replace(`'children' <array <ref "Tree">>`, `'children' <array <ref "Leaf">>`),
-    original.replace('<ref "Tree">', '<ref "Leaf">'),
+    original.replace(`def:Age <number int min=0>`, `def:Age <number int min=1>`),
+    original.replace(`'children' <array ^{Tree}>`, `'children' <array ^{Leaf}>`),
+    original.replace('root ^{Tree}', 'root ^{Leaf}'),
   ]) {
     assert.notEqual(changed, original);
     writeFileSync(producer, changed);

@@ -1174,7 +1174,7 @@ check("production completion refreshes imported and local Schemas after unsaved 
   const app = project("completion-refresh", { "schema.ts": producer, "app.ts": source });
   const complete = (text = source) => app.service.getCompletionsAtPosition(app.file("app.ts"), text.lastIndexOf('`'), {})?.entries.map(entry => entry.name) ?? [];
   assert.deepEqual(complete(), ["count", "color"]);
-  for (const invalid of [producer.replace("<number>", "<broken>"), producer.slice(0, producer.indexOf("<object <")), producer + producer.replace('import { Hson } from "hson-live";', ''), producer.replace('const S', 'let S')]) {
+  for (const invalid of [producer.replace("<number>", "<broken>"), producer.slice(0, producer.indexOf("<root <")), producer + producer.replace('import { Hson } from "hson-live";', ''), producer.replace('const S', 'let S')]) {
     app.edit("schema.ts", invalid);
     assert.deepEqual(complete(), []);
     app.edit("schema.ts", producer);
@@ -1387,12 +1387,12 @@ check("contextual completion refreshes branches and literals while reusing progr
     const before: unknown = counters.getCount("beforeProgram");
     for (let i = 0; i < 30; i++) assert.deepEqual(complete(), ['"ts"', '"tsx"']);
     assert.equal(counters.getCount("beforeProgram"), before);
-    app.edit("schema.ts", producer.replace('<exact "tsx">', '<exact "js">'));
+    app.edit("schema.ts", producer.replace('"tsx"', '"js"'));
     assert.deepEqual(complete(), ['"ts"', '"js"']);
     const refreshed: unknown = counters.getCount("beforeProgram");
     for (let i = 0; i < 30; i++) assert.deepEqual(complete(), ['"ts"', '"js"']);
     assert.equal(counters.getCount("beforeProgram"), refreshed);
-    app.edit("schema.ts", producer.replace('<exact "code">', '<exact "program">'));
+    app.edit("schema.ts", producer.replace('"code"', '"program"'));
     assert.deepEqual(complete(), [], "The old discriminator cannot retain a stale branch");
     app.edit("schema.ts", producer.replace("hson:schema:data", "hson:schema:broken"));
     assert.deepEqual(complete(), [], "Unresolved Schema values cannot fall back to generic suggestions");

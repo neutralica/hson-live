@@ -322,8 +322,8 @@ try {
     await request("open", { file: file("contextual-schema.ts") });
     let previous = contextualProducer;
     for (const [next, expected] of [
-      [contextualProducer.replace('<exact "tsx">', '<exact "js">'), ['"ts"', '"js"']],
-      [contextualProducer.replace('<exact "code">', '<exact "program">'), []],
+      [contextualProducer.replace('"tsx"', '"js"'), ['"ts"', '"js"']],
+      [contextualProducer.replace('"code"', '"program"'), []],
       [contextualProducer.replace("hson:schema:data", "hson:schema:broken"), []],
       [contextualProducer, ['"ts"', '"tsx"']],
     ]) {
