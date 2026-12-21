@@ -100,7 +100,10 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   assert.equal(clientMap.rev, startingClientRev + 1);
   assert.equal(clientMap.doc.must("page"), page);
   assert.equal(clientMap.data.must("preferences"), preferences);
-  assert.equal(mirror.dom.el(), tree);
+  assert.throws(() => mirror.dom.el(), /Attached LiveTree subject is unavailable/);
+  const recoveredTree = mirror.currentRoot()!.dom.must.el();
+  assert.equal(recoveredTree, tree);
+  assert.match(page.render(), /<p>Existing<\/p>/);
   const local = preferences;
   if (!("snap" in local)) throw new Error("Expected local data Library.");
   assert.equal(local.snap(["theme"]), "dark");
@@ -351,7 +354,8 @@ await test("Hosted runtime replacement preserves ownership and fences revoked de
   assert.equal((await interactionEcho.connect()).outcome, "reconcile");
   assert.equal(interactionEcho.map, interactionMap);
   assert.equal(interactionMap.doc.must("basePage"), basePage);
-  assert.equal(baseMirror.dom.el(), baseTree);
+  assert.throws(() => baseMirror.dom.el(), /Attached LiveTree subject is unavailable/);
+  assert.equal(baseMirror.currentRoot()!.dom.must.el(), baseTree);
   const nextPage = interactionMap.doc.must("nextPage");
   if (nextPage.mode !== "document") throw new Error("Expected recovered document Library.");
   const nextMirror = hsonLiveTree.attach(nextPage);

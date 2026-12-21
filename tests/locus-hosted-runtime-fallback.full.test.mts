@@ -76,7 +76,10 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.equal(echo.map, map);
   assert.equal(map.doc.must("page"), page);
   assert.equal(map.data.must("preferences"), local);
-  assert.equal(mirror.dom.el(), tree);
+  assert.throws(() => mirror.dom.el(), /Attached LiveTree subject is unavailable/);
+  const recoveredTree = mirror.currentRoot()!.dom.must.el();
+  assert.equal(recoveredTree, tree);
+  assert.match(page.render(), /<p>Original<\/p>/);
   assert.equal(echo.lastAppliedRev, server.rev);
   const added = map.data.must("added");
   if (!("snap" in added) || !("snap" in local)) throw new Error("Expected data Libraries.");
@@ -127,7 +130,7 @@ await test("Hosted runtime fallback reconciles large retained roots within snaps
   assert.throws(() => oldAdded.snap(["value"]), /authority|map/i);
   assert.equal(map.doc.must("page"), page);
   assert.equal(map.data.must("preferences"), local);
-  assert.equal(mirror.dom.el(), tree);
+  assert.equal(mirror.currentRoot()!.dom.must.el(), recoveredTree);
   process.stdout.write("ok - live contraction removes only projected authority state\n");
 
   consequences.inspect(value => {

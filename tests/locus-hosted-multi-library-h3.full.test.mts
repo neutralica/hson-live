@@ -326,7 +326,7 @@ await check("aggregate reconcile restores the retained LiveMap and qualifies the
   server.dispose();
 });
 
-await check("a state-only snapshot preserves Document identity and qualifies native realization", async () => {
+await check("a state-only gap snapshot retires the old Document claim and qualifies its fresh realization", async () => {
   install_fake_document();
   const map = make_map();
   const server = create_locus_hosted_aggregate_authority_internal({ ...test_public_projection(map), map });
@@ -334,15 +334,21 @@ await check("a state-only snapshot preserves Document identity and qualifies nat
   set_livemap_document_quid_candidate_source_for_tests(page_library(stale).document, () => "000008299");
   const oldSubject = acquire_document_identity(page_library(stale).document, { kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) });
   const oldEpoch = livemap_identity_epoch_accounting(page_library(stale).document).epoch;
+  const oldRoot = encode_hosted_root(page_library(stale).root());
   assert.throws(() => hsonLiveTree.attach(page_library(stale)), /no current realization authority/);
   await server.stage((draft) => data(draft, "state").at(["theme"]).set("dark"));
   const attached = await attach(server, { map: stale });
   assert.equal(attached.recovery.outcome, "reconcile");
   const reflected = hsonLiveTree.attach(page_library(stale));
   assert.equal(reflected.realization?.realizedRevision, 1);
-  assert.equal(oldSubject.active, true);
+  assert.equal(oldSubject.active, false);
   assert.equal(livemap_identity_epoch_accounting(page_library(stale).document).epoch, oldEpoch);
-  assert.ok(page_library(stale).document.byQuid("000008299"));
+  assert.deepEqual(encode_hosted_root(page_library(stale).root()), oldRoot);
+  assert.equal(page_library(stale).document.byQuid("000008299"), undefined);
+  set_livemap_document_quid_candidate_source_for_tests(page_library(stale).document, () => "000008300");
+  const fresh = acquire_document_identity(page_library(stale).document, { kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) });
+  assert.equal(fresh.active, true);
+  assert.ok(page_library(stale).document.byQuid("000008300"));
   assert.equal(reflected.realization?.status, "active");
   reflected.disposeAttachment();
   server.dispose();

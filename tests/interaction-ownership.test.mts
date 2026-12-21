@@ -252,8 +252,15 @@ await test("Interaction ownership survives graph edits, replay and local element
     assert.equal(panel.css.snapshot(), css);
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
+    assert.deepEqual(calls, ["local"]);
+    const freshRoot = pageMirror.currentRoot()!;
+    const freshTarget = freshRoot.find.must.byTag("button").dom.must.el();
+    assert.notEqual(freshTarget, pageTarget);
+    disposePage();
+    const disposeFresh = activate_interactions({ map: client, tree: freshRoot, document: "page" });
+    freshTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["local", "next"]);
-    disposePanel(); disposePage(); panelMirror.disposeAttachment(); pageMirror.disposeAttachment(); replica.dispose();
+    disposePanel(); disposeFresh(); panelMirror.disposeAttachment(); pageMirror.disposeAttachment(); replica.dispose();
     process.stdout.write("ok - reconcile replaces S and retains L, local CSS, identity and once\n");
   }
 
@@ -286,8 +293,15 @@ await test("Interaction ownership survives graph edits, replay and local element
     assert.equal(replica.clientProjection()?.registry.libraries.some((entry) => entry.scope === "hson-internal"), true);
     pageTarget.dispatchEvent(new Event("click"));
     panelTarget.dispatchEvent(new Event("click"));
+    assert.deepEqual(calls, ["shared", "local", "local-next"]);
+    const freshRoot = pageMirror.currentRoot()!;
+    const freshTarget = freshRoot.find.must.byTag("button").dom.must.el();
+    assert.notEqual(freshTarget, pageTarget);
+    disposePage();
+    const disposeFresh = activate_interactions({ map: client, tree: freshRoot, document: "page" });
+    freshTarget.dispatchEvent(new Event("click"));
     assert.deepEqual(calls, ["shared", "local", "local-next", "next"]);
-    disposePanel(); disposePage(); panelMirror.disposeAttachment(); pageMirror.disposeAttachment(); replica.dispose();
+    disposePanel(); disposeFresh(); panelMirror.disposeAttachment(); pageMirror.disposeAttachment(); replica.dispose();
     process.stdout.write("ok - feature revocation and regrant retain local capability and listeners\n");
   }
 

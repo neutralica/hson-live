@@ -239,11 +239,12 @@ check("bound accepted revisions survive native failure and Mirror fences subsequ
     assert.equal(tree.attrs.replace({ a: "accepted", b: "accepted" }), tree);
     assert.equal(map.rev, 1); assert.equal(commits, 1); assert.equal(binding.realization!.status, "failed"); assert.equal(binding.realization!.realizedRevision, 0);
     assert.equal(map.doc.must("page").render(), complete_html('<button a="accepted" b="accepted"></button>'));
-    assert.throws(() => tree.attrs.set("later", "rejected"), /failed|active/i); assert.equal(map.rev, 1);
-    assert.equal(tree.dom.el(), el); assert.equal(retained_subject(tree), subject);
+    assert.throws(() => tree.attrs.set("later", "rejected"), /Attached LiveTree subject is unavailable/); assert.equal(map.rev, 1);
+    assert.throws(() => tree.dom.el(), /Attached LiveTree subject is unavailable/);
+    assert.equal(el.getAttribute("later"), null);
     map.doc.must("page").document.attrs.set({ kind: "path", path: validate_document_path([0, 0, 1, 0, 0]) }, "later", "authority");
     assert.equal(map.rev, 2); assert.equal(commits, 2); assert.equal(binding.realization!.realizedRevision, 0); assert.equal(binding.realization!.status, "failed");
-    assert.equal(tree.attrs.get("later"), undefined);
-  } finally { stop(); binding.disposeAttachment(); unlinkNode(subject); binding.currentRoot()!.remove(); }
+    assert.equal(el.getAttribute("later"), null);
+  } finally { stop(); binding.disposeAttachment(); unlinkNode(subject); }
 });
 events.terminal("pass"); console.log(`# ${checks} attribute-atomicity checks passed`);
