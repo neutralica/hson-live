@@ -12,6 +12,11 @@ import { analyze_part_definition } from "../../../src/internal/part-definition.j
 async function run() {
   const grammar = await load_hson_grammar(resolve(__dirname, '..'));
   const observedModifiers = new Set<string>();
+  const event = 'import { Hson } from "hson-live"; Hson.event`<hson:event on:click num:x=1 :value:num=^{x}>`;';
+  const read = hson_highlights(grammar, "/workspace/read.ts", event)
+    .find(token => token.range.start === event.indexOf("^{x}") + 2);
+  assert.deepEqual(read?.modifiers, ["hsonRead"]);
+  for (const modifier of read.modifiers) observedModifiers.add(modifier);
   for (const extension of ['ts', 'tsx']) {
     const wrap = (body: string) => 'import { Hson } from "hson-live";\r\nexport const parts = { card: Hson.document`' + body + '` };';
     for (const [name, type] of [
