@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript";
 import { tmpdir } from "node:os";
-import { Hson } from "../src/hson-authoring.ts";
+import { parse_authored_document_library } from "../src/api/livemap/livemap.document.quad-authoring.ts";
 import { read_transform_error_details } from "../src/core/errors.ts";
 import { collect_part_source_facts, part_write_context, static_part_inventory, type PartSourceLocation } from "../src/internal/hson-schema/part-source.ts";
 import { static_part_reference_diagnostics, static_schema_candidate_diagnostics } from "../src/internal/hson-schema/candidate-diagnostics.ts";
@@ -840,7 +840,7 @@ check("a bare historical structural hash is invalid rather than a local use", ()
   assert.equal(definition.parameterCompleteness, 'unknown');
   assert.deepEqual(definition.parameterSpellings, []);
   assert.deepEqual(definition.referenceIssues, []);
-  assert.throws(() => Hson.document.fromHson(template), error => {
+  assert.throws(() => parse_authored_document_library(template), error => {
     const details = read_transform_error_details(error);
     assert.equal(details?.code, 'HSON_PART_REFERENCE_INVALID');
     assert.equal(details?.source?.index, template.indexOf('#'));
