@@ -318,21 +318,26 @@ function paintDetail(entry) {
   changeLink.hidden = !linked || linkMenu; changeLink.disabled = unavailable();
   restore.disabled = unavailable() || !item.changed;
   restore.setAttribute('aria-label','Restore ' + label + ' · ' + scopes[item.context]);
-  append.disabled = !item.example;
+  append.disabled = !item.example || !!item.example.authoringMode;
+  append.title = item.example?.authoringMode ? 'This example uses explicit Data authoring mode.' : '';
   copyLink.hidden = !linked; copyLink.disabled = unavailable();
   example.replaceChildren();
   const sample = item.example;
   if (sample) {
     let cursor = 0;
-    for (const {range,color,affected} of sample.colors) {
+    for (const {range,color,themeColor,affected} of sample.colors) {
       if (range.start < cursor) continue;
       const fragment = node('span',sample.text.slice(range.start,range.end));
-      fragment.style.color = color ?? '';
+      fragment.style.color = color ?? (themeColor ? 'var(--vscode-' + themeColor.replaceAll('.', '-') + ')' : '');
+      if (themeColor) fragment.title = 'HSON nesting color · ' + themeColor;
       if (affected) fragment.className = 'affected';
       example.append(document.createTextNode(sample.text.slice(cursor,range.start)),fragment);
       cursor = range.end;
     }
     example.append(document.createTextNode(sample.text.slice(cursor)));
+    if (!sample.colors.some(fragment => fragment.affected)) {
+      example.title = 'The sample uses a context override. Base applies where that override is absent.';
+    } else example.removeAttribute('title');
   }
 }
 function unavailable() { return !!state.configurationError || state.saving; }

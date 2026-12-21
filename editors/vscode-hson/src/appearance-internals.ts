@@ -57,23 +57,6 @@ export const hsonGrammarScopes = {
   "invalid": "invalid.illegal.hson"
 } as const;
 
-export const hsonNativeBrackets = {
-  "colorizedBracketPairs": [
-    [
-      "[",
-      "]"
-    ],
-    [
-      "«",
-      "»"
-    ],
-    [
-      "<",
-      ">"
-    ]
-  ]
-} as const;
-
 const scope = hsonGrammarScopes;
 
 /** Maps grammar scopes to semantic-token classifications and stable role names,

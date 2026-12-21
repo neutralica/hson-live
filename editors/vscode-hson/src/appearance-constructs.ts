@@ -9,7 +9,6 @@ export type ConstructDefinition = Readonly<{
   help: string;
   family?: Exclude<Context, 'base'>;
   overrides: readonly Exclude<Context, 'base'>[];
-  nativeBrackets?: true;
 }>;
 
 export const constructs = {
@@ -28,9 +27,9 @@ export const constructs = {
   "escape.character": {"label":"String escape","example":"backslash and n","help":"An escape inside a supported string. Use mapped HSON source, leave host escapes to the host.","overrides":["document","data"]},
   "invalid.character": {"label":"Invalid escape","example":"backslash and q","help":"A recognized malformed escape during editing. Keep independent of the diagnostic underline.","overrides":["document","data"]},
   "comment.line": {"label":"Line comment","example":"// note","help":"Marker and comment text together in HSON regions where comments are legal.","overrides":["document","data"]},
-  "structure.angle": {"label":"Angle delimiters","example":"< >","help":"Structural pair across objects, elements and declarations. Excludes literal angle text.","overrides":["document","data"],"nativeBrackets":true},
+  "structure.angle": {"label":"Angle delimiters","example":"< >","help":"Structural pair across objects, elements and declarations. Excludes literal angle text.","overrides":["document","data"]},
   "structure.elementEnd": {"label":"Element closing slash","example":"/>","help":"The slash signals Document closure and helps distinguish the two completion forms. The angle stays with the pair.","family":"document","overrides":[]},
-  "structure.array": {"label":"Array delimiters","example":"[ ] or « »","help":"Same Data sequence, either spelling. A maintained path is not an array.","family":"data","overrides":[],"nativeBrackets":true},
+  "structure.array": {"label":"Array delimiters","example":"[ ] or « »","help":"Same Data sequence, either spelling. A maintained path is not an array.","family":"data","overrides":[]},
   "structure.application": {"label":"Application parentheses","example":"( )","help":"The parentheses introducing executable or native operation arguments.","overrides":[]},
   "structure.attachment": {"label":"Attachment braces","example":"{ }","help":"The braces attaching a governed operand to an element header.","overrides":["document"]},
   "structure.emptyContent": {"label":"Empty-content marker","example":"..","help":"An explicit end to a declaration header with empty content.","overrides":[]},
@@ -45,7 +44,7 @@ export const constructs = {
   "schema.operation": {"label":"Schema operation","example":"number, oneof, join","help":"Schema operations and declaration keywords.","overrides":[]},
   "schema.definitionQualifier": {"label":"Schema Definition Qualifier","example":"def","help":"Introduces a named Schema definition. Initially follows Attribute qualifier.","overrides":[]},
   "schema.definition": {"label":"Schema definition name","example":"Age in def:Age","help":"The governed name in a definition clause. Distinguish definitions from uses and Part Library names.","overrides":[]},
-  "schema.reference": {"label":"Schema reference","example":"^{Age}","help":"Schema definition reference. A resolved name borrows the definition foreground.","overrides":[]},
+  "schema.reference": {"label":"Schema reference","example":"^{Age}","help":"An unresolved Schema reference uses this color. A resolved use follows the Schema definition name.","overrides":[]},
   "schema.member": {"label":"Schema member name","example":"'age'","help":"The member being described by a Schema. Does not style the actual Data or an attribute.","overrides":[]},
   "schema.constraint": {"label":"Schema constraint","example":"min, int","help":"Constraint names including bare ones. Excludes Part control attributes.","overrides":[]},
   "schema.modifier": {"label":"Schema modifier","example":"any","help":"Schema modifiers such as the Document any form. Excludes Document flags.","overrides":[]},

@@ -40,7 +40,6 @@ import { document_semantic_tokens, hsonSemanticLegend, NativeSemanticRefresh } f
 import { HsonBindingCache, binding_definition_at } from "./binding-intelligence.js";
 import { HSON_BRANDING } from "./appearance-branding.generated.js";
 import { formatting_target_is_current } from "./formatting-target.js";
-import { HsonDelimiterDepthCache, HsonDepthDecorationSet } from "./delimiter-depth.js";
 import { LocalHostExtensionManager } from "./local-host-extension.js";
 import { ManualSaveTracker } from "./manual-save.js";
 import type { LocalHostState } from "./local-host-controller.js";
@@ -690,49 +689,6 @@ export function activate(context: vscode.ExtensionContext): void {
         provideDocumentSemanticTokens: (document, cancellation) => document_semantic_tokens(document, cancellation, grammar, bindingCache,
           semanticRefresh, () => { void appearanceEditor.refreshDecorations(document); }),
       }, hsonSemanticLegend));
-  // TS/TSX islands retain host string metadata, so native bracket colors cannot
-  // see them. Standalone Hson and Markdown continue using native colorization.
-  const depthCache = new HsonDelimiterDepthCache();
-  const depthDecorations = new HsonDepthDecorationSet(colorId =>
-    vscode.window.createTextEditorDecorationType({ color: new vscode.ThemeColor(colorId) }));
-  const presentDepth = async (editor: vscode.TextEditor): Promise<void> => {
-    const document = editor.document;
-    const language = document.languageId;
-    const set = (decoration: vscode.TextEditorDecorationType, ranges: readonly { start: number; end: number }[]) =>
-      editor.setDecorations(decoration, ranges.map(range => new vscode.Range(document.positionAt(range.start), document.positionAt(range.end))));
-    const enabled = vscode.workspace.getConfiguration("editor", document).get<boolean>("bracketPairColorization.enabled", true);
-    if (!enabled || language !== "typescript" && language !== "typescriptreact") {
-      depthDecorations.apply(set, [], false);
-      return;
-    }
-    const version = document.version;
-    const loaded = await grammar;
-    if (document.isClosed || document.version !== version || editor.document !== document) return;
-    // Recheck enablement after the asynchronous grammar load.
-    if (!vscode.workspace.getConfiguration("editor", document).get<boolean>("bracketPairColorization.enabled", true)) {
-      depthDecorations.apply(set, [], false);
-      return;
-    }
-    depthDecorations.apply(set, depthCache.get(loaded, evidenceFor(document, language)), true);
-  };
-  const presentVisibleDepth = (): void => {
-    for (const editor of vscode.window.visibleTextEditors) void presentDepth(editor);
-  };
-  presentVisibleDepth();
-  context.subscriptions.push(depthDecorations,
-    vscode.window.onDidChangeVisibleTextEditors(presentVisibleDepth),
-    vscode.workspace.onDidChangeTextDocument(event => {
-      for (const editor of vscode.window.visibleTextEditors) {
-        if (editor.document === event.document) void presentDepth(editor);
-      }
-    }),
-    vscode.workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration("editor.bracketPairColorization")) presentVisibleDepth();
-    }),
-    vscode.window.onDidChangeActiveColorTheme(() => {
-      depthDecorations.refresh();
-      presentVisibleDepth();
-    }));
   // Exact h/s/o/n and H/S/O/N identity colors are presentation-only. Binding
   // discovery and canonical Markdown fence structure are the authorities;
   // decoration never participates in admission.

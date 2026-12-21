@@ -1,13 +1,15 @@
 import type { IGrammar } from 'vscode-textmate';
 import { produce_document_diagnostics } from './document-diagnostics.js';
 import { AppearanceSpanCache, type ConstructSpan } from './appearance-spans.js';
-import type { Construct, Context } from './appearance-constructs.js';
+import { allowsOverride, type Construct, type Context } from './appearance-constructs.js';
 
-export type AppearanceExample = { text: string; context: Context; spans: readonly ConstructSpan[] };
+export type AppearanceExample = { text: string; context: Context; authoringMode?: "data"; spans: readonly ConstructSpan[] };
 
 const sources = [
   '<article "Hello"/>',
   '<a meta:title="Intro" disabled/>',
+  '<article hson:part num:x=%{amount} --scale=?{state «scale» OR 0} <hson-part at=lib/card :scale:num=^{x}/>/>',
+  "<hson:schema:data <def:Id <'id' <number min=0>> def:Strict ref=^{Id} <'id' <number min=1>> root <join [^{Strict}, ^{Id}]>>>",
   '<catalog <title "Book" colors «1,2» enabled true nothing null>>',
   '<hson:event on:click :qty:num=42 {local:save()}>',
   '<hson:event on:pointer:down once :x:num=^{pointer.clientX} :y:str=%{label} :z:data={<label null>} {local:deck-move()}>',
@@ -15,6 +17,7 @@ const sources = [
   '<hson:event on:formdata :field:str=^{formdata:get("email")} {host:save()}>',
   `<hson:schema:data <def:Age <number int min=0> def:User <'age' ^{Age}> root ^{User}>>`,
   '<hson:schema:document any ..>',
+  '<hson:schema:data <root ^{Missing}>>',
   '<p hson:part data:r=%{r} "^{r.\"exact key\"}"/>',
   '<p hson:part num:d=?{local:measure() OR 0} "^{d}"/>',
   '<p hson:part event:go={<hson:event on:key:down {local:go()}>}/>',
@@ -25,6 +28,7 @@ const sources = [
   '<ul hson:part data:items=%{items} <li for:item=^{items} "^{item}"/>/>',
   '<a "one\\ntwo"/>',
   '<a "one\\qtwo"/>',
+  '<a hson:part "one\\qtwo"/>',
   '// A note',
   '<a title="one\\ntwo"/>',
   '<a title="one\\qtwo"/>',
@@ -38,25 +42,26 @@ const sources = [
 export function buildAppearanceExamples(grammar: IGrammar) {
   const cache = new AppearanceSpanCache();
   const examples = new Map<string, AppearanceExample>();
-  const resolvedUses = new Map<Construct, AppearanceExample>();
-  for (const text of sources) {
+  const dataRecovery = '<entry "one\\qtwo">';
+  for (const [text, authoringMode] of [...sources.map(text => [text, undefined] as const), [dataRecovery, 'data'] as const]) {
     const uri = 'untitled:Hson Appearance Example.hson';
-    const document = {text, fileName: 'sample.hson', languageId: 'hson'};
-    const invalid = produce_document_diagnostics({...document, mixedScratchpad: true}).length > 0;
-    const spans = cache.getConstructs(grammar, {...document, languageId: 'hson', uri, fileName: 'sample.hson', version: 1});
+    const document = {text, fileName: 'sample.hson', languageId: 'hson', authoringMode,
+      mixedScratchpad: authoringMode === undefined ? true as const : undefined};
+    const invalid = produce_document_diagnostics(document).length > 0;
+    const spans = cache.getConstructs(grammar, {...document, languageId: 'hson', uri, fileName: 'sample.hson', version: 1}, authoringMode ?? 'all');
     cache.clear();
     for (const span of spans) {
       const context = span.foregroundContext ?? span.context;
       const construct = span.foregroundFrom ?? span.construct;
-      if (invalid !== (construct === 'invalid.character')) continue;
-      const example = {text, context, spans};
-      if (span.foregroundFrom !== undefined && !resolvedUses.has(span.construct)) {
-        resolvedUses.set(span.construct, example);
-      }
-      const key = construct + '/' + context;
+      const recovery = construct === 'invalid.character' || construct === 'schema.reference';
+      if (invalid !== recovery || authoringMode && context !== authoringMode) continue;
+      const example = {text, context, authoringMode, spans};
+      if (span.foregroundFrom !== undefined) continue;
+      const key = construct + '/' + (allowsOverride(construct, context) ? context : 'base');
       if (!examples.has(key)) examples.set(key, example);
-      if (!examples.has(construct)) examples.set(construct, example);
+      const fallback = construct + '/fallback';
+      if (!examples.has(fallback)) examples.set(fallback, example);
     }
   }
-  return (id: Construct, context: Context) => examples.get(id + '/' + context) ?? examples.get(id) ?? resolvedUses.get(id);
+  return (id: Construct, context: Context) => examples.get(id + '/' + context) ?? (context === 'base' ? examples.get(id + '/fallback') : undefined);
 }

@@ -1,75 +1,70 @@
-import type { IGrammar } from "vscode-textmate";
-import { editingLayout, type StructuralDocumentEvidence, type StructuralRange } from "./structural-editing.js";
+import type { Construct } from "./appearance-constructs.js";
+import type { DelimiterEvidence, EditingLayout, SourcePair, StructuralRange } from "./source-structure.js";
 
-export type HsonDelimiterDepth = Readonly<{
-  range: StructuralRange;
+export type DelimiterDepth = Readonly<{
+  role: SourcePair["role"];
   depth: number;
-  unexpected: boolean;
+  evidence: DelimiterEvidence;
+  unmatched: boolean;
 }>;
 
-/** Source delimiters only; implicit parser member nodes never advance depth. */
-export function hson_delimiter_depths(_grammar: IGrammar, evidence: StructuralDocumentEvidence): readonly HsonDelimiterDepth[] {
-  if (evidence.languageId === "markdown") return Object.freeze([]);
-  const result: HsonDelimiterDepth[] = [];
-  for (const region of evidence.regions) {
-    if (region.parentRegion !== undefined) continue; // The parent owns the physical pairs.
-    const local: HsonDelimiterDepth[] = [];
-    for (const pair of editingLayout(evidence.text, region).pairs) {
-      if (pair.role !== "angle" && pair.role !== "array") continue;
-      const add = (range: StructuralRange, unexpected: boolean) => {
-        local.push(Object.freeze({range, depth: pair.depth, unexpected}));
-      };
-      if (pair.open) add(pair.open, pair.close === undefined);
-      if (pair.close) add(pair.close.end - pair.close.start === 1 ? pair.close
-        : Object.freeze({start: pair.close.end - 1, end: pair.close.end}), pair.open === undefined);
-    }
-    for (const item of local.sort((a, b) => a.range.start - b.range.start)) result.push(item);
-  }
-  return Object.freeze(result);
-}
-
-/** Evidence is retained by the existing bounded document/version cache. */
-export class HsonDelimiterDepthCache {
-  private readonly entries = new WeakMap<StructuralDocumentEvidence, readonly HsonDelimiterDepth[]>();
-  get(grammar: IGrammar, evidence: StructuralDocumentEvidence): readonly HsonDelimiterDepth[] {
-    const cached = this.entries.get(evidence);
-    if (cached !== undefined) return cached;
-    const delimiters = hson_delimiter_depths(grammar, evidence);
-    this.entries.set(evidence, delimiters);
-    return delimiters;
-  }
-}
-
-// Native defaults leave slots 4–6 transparent. Use the three visible standard
-// slots rather than making delimiters disappear or resolving theme files ourselves.
-export const HSON_DEPTH_COLOR_IDS = Object.freeze([
+export const HSON_DEPTH_COLOR_IDS = [
   "editorBracketHighlight.foreground1",
   "editorBracketHighlight.foreground2",
   "editorBracketHighlight.foreground3",
   "editorBracketHighlight.unexpectedBracket.foreground",
-]);
+] as const;
 
-/** Small theme-referenced decoration set, shared by the adapter and lifecycle tests. */
-export class HsonDepthDecorationSet<Decoration extends { dispose(): void }> {
-  private decorations: Decoration[] = [];
-  constructor(private readonly create: (colorId: string) => Decoration) { this.refresh(); }
+type DelimiterEndpoint = DelimiterDepth & Readonly<{ range: StructuralRange }>;
 
-  refresh(): void {
-    this.dispose();
-    this.decorations = HSON_DEPTH_COLOR_IDS.map(this.create);
+export function depthColor(pair: DelimiterDepth): string {
+  return HSON_DEPTH_COLOR_IDS[pair.unmatched ? 3 : (pair.depth - 1) % 3]!;
+}
+
+const depths = new WeakMap<EditingLayout, ReadonlyMap<number, DelimiterEndpoint>>();
+
+/** Project shared physical pairs once per layout. Only a pair with both
+ * endpoints can provide a containment interval for a different family. */
+export function delimiterDepths(layout: EditingLayout): ReadonlyMap<number, DelimiterEndpoint> {
+  const cached = depths.get(layout);
+  if (cached) return cached;
+  const result = new Map<number, DelimiterEndpoint>();
+  const strength: Record<DelimiterEvidence, number> = {reader: 4, physical: 3, provisional: 2, expected: 1, unknown: 0};
+  const pairs = [...layout.pairs].sort((a, b) =>
+    (a.open ?? a.close)!.start - (b.open ?? b.close)!.start || strength[b.evidence] - strength[a.evidence]);
+  const parents = new Map(layout.frames.map(frame => [frame.start, frame.parent]));
+  const stack: {end: number; depth: number}[] = [];
+  for (const {open, close, role, evidence, depth: scanDepth} of pairs) {
+    const first = (open ?? close)!;
+    while (stack.length && stack.at(-1)!.end <= first.start) stack.pop();
+    const last = close && (role === "angle" && close.end - close.start === 2
+      ? {start: close.end - 1, end: close.end} : close);
+    if (open && result.has(open.start) || last && result.has(last.start)) continue;
+    const parent = stack.at(-1);
+    const nested = parent !== undefined && (last === undefined || last.end < parent.end);
+    const frameParent = open === undefined ? undefined : parents.get(open.start);
+    const frameDepth = frameParent === undefined ? 1 : (result.get(frameParent)?.depth ?? 0) + 1;
+    const depth = Math.max(nested ? parent.depth + 1 : 1, scanDepth, frameDepth);
+    const unmatched = open === undefined || close === undefined;
+    if (open) result.set(open.start, {range: open, role, evidence, depth, unmatched});
+    if (last) result.set(last.start, {range: last, role, evidence, depth, unmatched});
+    if (open && last && (parent === undefined || nested)) stack.push({end: last.end, depth});
   }
+  depths.set(layout, result);
+  return result;
+}
 
-  apply(set: (decoration: Decoration, ranges: readonly StructuralRange[]) => void,
-    delimiters: readonly HsonDelimiterDepth[], enabled: boolean): void {
-    const ranges: StructuralRange[][] = HSON_DEPTH_COLOR_IDS.map(() => []);
-    if (enabled) for (const delimiter of delimiters) {
-      ranges[delimiter.unexpected ? 3 : (delimiter.depth - 1) % 3].push(delimiter.range);
-    }
-    this.decorations.forEach((decoration, index) => set(decoration, ranges[index]));
-  }
-
-  dispose(): void {
-    for (const decoration of this.decorations) decoration.dispose();
-    this.decorations = [];
+export function delimiterConstruct(role: SourcePair["role"], glyph: string): Construct | undefined {
+  switch (role) {
+    case "angle": return "structure.angle";
+    case "array": return "structure.array";
+    case "attachment": return "structure.attachment";
+    case "arguments": return "structure.application";
+    case "application": return glyph === "(" || glyph === ")" ? "structure.application" : "reference.braces";
+    case "action": return "event.actionDelimiter";
+    case "eventData": return "event.dataPunctuation";
+    case "predicate": return "query.predicate";
+    case "path": return "reference.pathDelimiters";
+    case "reference": return "reference.braces";
   }
 }

@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 import { AppearanceSpanCache } from "../../src/appearance-spans.js";
 import { AppearanceRenderer } from "../../src/appearance-renderer.js";
 import { load_hson_grammar } from "../../src/highlighting.js";
+import type { PaletteState } from "../../src/construct-palette.js";
 import { initialAppearance } from "../../src/appearance-model.js";
 import { document_semantic_tokens, hsonSemanticLegend } from "../../src/semantic-tokens.js";
 import { checkScratchpads } from "./scratchpads.js";
@@ -90,6 +91,51 @@ async function checkEventAppearance(workspace: string): Promise<void> {
   console.log("ok - visible local Event decorations survive dependency changes on unchanged source");
 }
 
+/** TK's hidden renderer checks composited foregrounds from the active extension. */
+async function checkStructuralForegrounds(workspace: string): Promise<void> {
+  const source = ['<hson:event on:click {local:go()}>', '<section title="title" <span/>/>', '<catalog «1,2»>'].join("\n");
+  const settings = vscode.workspace.getConfiguration("hson.appearance");
+  const editorSettings = vscode.workspace.getConfiguration("editor");
+  const previous = settings.inspect("state")?.workspaceValue;
+  const previousEnabled = editorSettings.inspect("bracketPairColorization.enabled")?.workspaceValue;
+  const theme = vscode.workspace.getConfiguration("workbench");
+  const previousTheme = theme.inspect("colorTheme")?.workspaceValue;
+  const document = await vscode.workspace.openTextDocument({language: "hson", content: source});
+  await vscode.window.showTextDocument(document);
+  const state: PaletteState = { version: 3, active: "witness", palettes: [{ id: "witness", name: "Witness", constructs: {
+    "structure.angle": {base: {dark: {color: "#EA294B"}, light: {color: "#AB1E3F"}},
+      document: {dark: {color: {follow: "attribute.qualifier"}}, light: {color: {follow: "attribute.qualifier"}}},
+      data: {dark: {color: "#31E2AA"}, light: {color: "#137740"}}},
+    "attribute.qualifier": {base: {dark: {color: "#6190EB"}, light: {color: "#2E49A4"}}},
+    "structure.array": {base: {dark: {color: "#DFB283"}, light: {color: "#8F5016"}}},
+  }}]};
+  try {
+    await settings.update("state", state, vscode.ConfigurationTarget.Workspace);
+    for (const mode of ["Dark", "Light"] as const) {
+      await theme.update("colorTheme", "Hson House " + mode, vscode.ConfigurationTarget.Workspace);
+      const modeColors = mode === "Dark" ? ["#EA294B", "#6190EB", "#31E2AA", "#DFB283"] : ["#AB1E3F", "#2E49A4", "#137740", "#8F5016"];
+      for (const enabled of [false, true]) {
+        await editorSettings.update("bracketPairColorization.enabled", enabled, vscode.ConfigurationTarget.Workspace);
+        for (const [language, body] of [["hson", source], ["markdown", "```hson\n" + source + "\n```"]] as const) {
+          const sample = language === "hson" ? document : await vscode.workspace.openTextDocument({language, content: body});
+          await vscode.window.showTextDocument(sample);
+          await rendered(workspace, sample, [mode, language, enabled].join(" "), [
+            {needle: "<hson:event", length: 1, expected: rgb(modeColors[0]!)},
+            {needle: "<section", length: 1, expected: rgb(modeColors[1]!)},
+            {needle: "<span", length: 1, expected: rgb(modeColors[1]!)},
+            {needle: "<catalog", length: 1, expected: rgb(modeColors[2]!)},
+            {needle: "«", expected: rgb(modeColors[3]!)}, {needle: "»", expected: rgb(modeColors[3]!)},
+          ]);
+        }
+      }
+    }
+  } finally {
+    await settings.update("state", previous, vscode.ConfigurationTarget.Workspace);
+    await editorSettings.update("bracketPairColorization.enabled", previousEnabled, vscode.ConfigurationTarget.Workspace);
+    await theme.update("colorTheme", previousTheme, vscode.ConfigurationTarget.Workspace);
+  }
+}
+
 async function checkNativeCompatibility(workspace: string, extension: vscode.Extension<unknown>): Promise<void> {
   const grammar = load_hson_grammar(extension.extensionPath);
   const document = await vscode.workspace.openTextDocument(vscode.Uri.file(join(workspace, "proof.ts")));
@@ -172,6 +218,7 @@ export async function run(scratchpadStorage?: vscode.Memento): Promise<void> {
   }
   const reloaded = process.env.HSON_APPEARANCE_RELOAD === "1";
   if (!reloaded) {
+    await checkStructuralForegrounds(workspace);
     await checkEventAppearance(workspace);
     await checkNativeCompatibility(workspace, extension);
   }

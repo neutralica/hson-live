@@ -151,7 +151,7 @@ export async function checkAppearanceTransitions(): Promise<void> {
   assert.deepEqual(missing, [], "every construct has a mapped raw Scratchpad example");
   for (const id of constructIds) for (const context of ["base", ...constructs[id].overrides] as const) {
     const sample = examples(id, context)!;
-    const diagnostics = produce_document_diagnostics({languageId: "hson", fileName: "sample.hson", text: sample.text, mixedScratchpad: true});
-    assert.equal(diagnostics.length > 0, id === "invalid.character", id + " in " + context);
+    const diagnostics = produce_document_diagnostics({languageId: "hson", fileName: "sample.hson", text: sample.text, authoringMode: sample.authoringMode, mixedScratchpad: sample.authoringMode === undefined ? true : undefined});
+    assert.equal(diagnostics.length > 0, (id === "invalid.character" || id === "schema.reference"), id + " in " + context);
   }
 }

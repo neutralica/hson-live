@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { hsonGrammarScopes, hsonNativeBrackets } from "../src/appearance-internals.js";
+import { hsonGrammarScopes } from "../src/appearance-internals.js";
 import { HSON_BRANDING } from "../src/appearance-branding.generated.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -53,7 +53,7 @@ check("document self-closing slash belongs to the theme", () => {
   assert.equal(hsonGrammarScopes.selfClosingSlash, "punctuation.definition.tag.self-closing.hson");
 });
 check("native bracket-pair declarations mirror the appearance authority", () => {
-  assert.deepEqual(languageConfiguration.colorizedBracketPairs, hsonNativeBrackets.colorizedBracketPairs);
+  assert.deepEqual(languageConfiguration.colorizedBracketPairs, []);
 });
 check("standalone Hson contributes ordinary overridable two-space editor defaults", () => {
   assert.deepEqual(manifest.contributes.configurationDefaults, {

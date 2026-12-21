@@ -310,6 +310,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   const localReferences: LocalReference[] = [];
   const unmatched: SourcePair[] = [];
   const choiceDelimiters: SourcePair[] = [];
+  const eventReferencePairs = new Map<number, SourcePair>();
   const projectChoiceDelimiters = (delimiters: readonly ObservedDelimiter[], origin: number, end: number, owner: number) => {
     for (const {open, close} of delimiters) {
       const start = origin + open;
@@ -459,6 +460,29 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     }
     projectPredicates(observation.predicates, offset => cutoff === undefined || start + offset < limit ? start + offset : undefined);
     for (const application of observation.applications) projectApplication(application, start, limit, true);
+    let reference: StructuralRange | undefined, application: StructuralRange | undefined;
+    const publish = (role: "reference" | "arguments", open: StructuralRange | undefined, close?: StructuralRange) => {
+      if (open) eventReferencePairs.set(open.start, {open, close, role, owner: open.start, depth: 0,
+        evidence: close ? "reader" : "expected"});
+    };
+    for (const span of observation.spans) {
+      if (start + span.end > limit) break;
+      if (span.role === "localSigil" || span.role === "incomingSigil") {
+        publish("reference", reference);
+        publish("arguments", application);
+        reference = application = undefined;
+      }
+      if (span.role !== "referencePunctuation") continue;
+      const range = {start: start + span.start, end: start + span.end};
+      switch (text.slice(range.start, range.end)) {
+        case "{": reference = range; break;
+        case "(": application = range; break;
+        case ")": publish("arguments", application, range); application = undefined; break;
+        case "}": publish("reference", reference, range); reference = undefined; break;
+      }
+    }
+    publish("reference", reference);
+    publish("arguments", application);
     for (const quote of observation.quotedOperands) projectQuote(start, quote);
   };
   let structuralDepth = 0;
@@ -900,7 +924,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     events.push(Object.freeze({range: Object.freeze(range), attachment, scope, complete,
       confidence: complete ? "framed" : "prefix", literal: literalFor(range), observation}));
   }
-  const pairs: SourcePair[] = [...unmatched, ...choiceDelimiters];
+  const pairs: SourcePair[] = [...unmatched, ...choiceDelimiters, ...eventReferencePairs.values()];
   for (const frame of frames) {
     if (frame.closer === undefined && (uncertainElementCloses.has(frame.start) || interruptedHeaderSuffix.has(frame.start))) {
       frame.closeEvidence = "unknown";
@@ -928,7 +952,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   localReferences.sort((a, b) => a.start - b.start);
   for (const reference of localReferences) {
     const open = reference.segments[1], close = reference.segments.at(-1);
-    if (open === undefined || open.role !== "punctuation") continue;
+    if (open === undefined || open.role !== "punctuation" || eventReferencePairs.has(open.start)) continue;
     pairs.push({open: {start: open.start, end: open.end}, close: close?.role === "close" ? {start: close.start, end: close.end} : undefined,
       role: "reference", owner: reference.start, depth: 0, evidence: close?.role === "close" ? "provisional" : "expected"});
   }

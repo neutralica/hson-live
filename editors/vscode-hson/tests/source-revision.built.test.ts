@@ -3,13 +3,13 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { produce_document_diagnostics } from "../src/document-diagnostics.js";
 import { HsonBindingCache, binding_definition_at } from "../src/binding-intelligence.js";
-import { hson_delimiter_depths } from "../src/delimiter-depth.js";
+import { delimiterDepths } from "../src/delimiter-depth.js";
 import { HsonEditorCompletionCache } from "../src/editor-completion.js";
 import { hson_highlights, load_hson_grammar } from "../src/highlighting.js";
 import { AppearanceSpanCache, regionalTokens } from "../src/appearance-spans.js";
 import { scratchpadCompletions } from "../src/scratchpad-completion.js";
 import { forget_source_revision, source_region, source_revision, type SourceRevision } from "../src/source-revision.js";
-import { StructuralDocumentEvidenceCache, structural_editing_evidence, structural_formatting_edits, structural_input_plan } from "../src/structural-editing.js";
+import { StructuralDocumentEvidenceCache, editingLayout, structural_editing_evidence, structural_formatting_edits, structural_input_plan } from "../src/structural-editing.js";
 import { create_hson_source_program } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { Hson } from "../../../src/hson-authoring.js";
 
@@ -112,7 +112,8 @@ test("attachment, application, and path survive a neighboring hole and missing P
     for (const hole of holes) assert.ok(highlights.every(({range}) => range.end <= hole.start || hole.end <= range.start));
     const evidence = structural_editing_evidence(document.fileName, document.languageId, document.text, tagged ? undefined : "mixed", revision);
     assert.equal(evidence.regions.filter(region => region.parentRegion !== undefined).length, 1);
-    assert.equal(hson_delimiter_depths(grammar, evidence).filter(item => item.range.start === event.range.start).length, 1);
+    assert.equal(evidence.regions.filter(region => region.parentRegion === undefined)
+      .flatMap(region => [...delimiterDepths(editingLayout(evidence.text, region)).values()]).filter(item => item.range.start === event.range.start).length, 1);
     assertPairs(revision);
   }
 });
@@ -289,7 +290,8 @@ test("an Event Data operand closes locally in Event, Part and Document frames", 
           body!.endsWith("/>") ? doc.text.indexOf("/>") : undefined);
       }
       const evidence = structural_editing_evidence(doc.fileName, doc.languageId, doc.text, tagged ? undefined : "mixed", revision);
-      const depth = hson_delimiter_depths(grammar, evidence);
+      const depth = evidence.regions.filter(region => region.parentRegion === undefined)
+      .flatMap(region => [...delimiterDepths(editingLayout(evidence.text, region)).values()]);
       for (const [spelling, closing, delta, level] of [
         ["<hson:event", "}>", 1, 1], ["<object", "]>", 1, 2], ["[", ",2]", 2, 3], ["<inner", ">,2", 0, 4],
       ] as const) {
@@ -297,8 +299,8 @@ test("an Event Data operand closes locally in Event, Part and Document frames", 
         const close = doc.text.indexOf(closing, open) + delta;
         assert.equal(layout.pairs.find(pair => pair.open?.start === open)?.close?.start, close);
         for (const at of [open, close]) {
-          assert.deepEqual(depth.filter(item => item.range.start === at).map(item => [item.depth, item.unexpected]),
-            [[level + Number(attachment >= 0), false]]);
+          assert.deepEqual(depth.filter(item => item.range.start === at).map(item => [item.depth, item.unmatched]),
+            [[level + 2 * Number(attachment >= 0) + Number(level > 1), false]], JSON.stringify({tagged, body, spelling}));
         }
       }
     }
@@ -661,7 +663,7 @@ test("nested executable endpoints upgrade after repair while provisional guides 
     const tokens = tagged ? hson_highlights(grammar, doc.fileName, doc.text) : regionalTokens(grammar, doc.text, "all");
     assert.ok(tokens.some(token => token.construct === "reference.pathDelimiters" && token.range.start === pair.open!.start));
     const evidence = structural_editing_evidence(doc.fileName, doc.languageId, doc.text, tagged ? undefined : "mixed", revision);
-    assert.ok(hson_delimiter_depths(grammar, evidence).every(item => item.range.start !== pair.open!.start));
+    assert.equal(delimiterDepths(layout).get(pair.open.start)?.role, "path");
     if (key === "") continue;
     for (const [at, typed] of [[pair.close!.start, "»"], [reference.close!.start, "}"]] as const) {
       const plan = structural_input_plan(evidence, at, typed, {insertSpaces: true, tabSize: 2});

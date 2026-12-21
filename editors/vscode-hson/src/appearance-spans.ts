@@ -4,6 +4,7 @@ import { HsonBindingCache, binding_highlights, overlay_binding_highlights, type 
 import { mixed_source_revision, type SourceRevision } from "./source-revision.js";
 import { isConstruct, type ColonRole, type Construct, type Context } from "./appearance-constructs.js";
 import { legacyOrigins } from "./appearance-legacy-origins.js";
+import { delimiterConstruct, type DelimiterDepth } from "./delimiter-depth.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 
 import { roleCatalog, type Family } from "./appearance-model.js";
@@ -12,7 +13,7 @@ export { appearanceColor } from "./appearance-model.js";
 export const appearanceRoles = Object.keys(roleCatalog);
 export type AppearanceRole = string;
 export type AppearanceColors = Record<string,string>;
-export type AppearanceSpan = Readonly<{role: string; family: Family; range: {start:number;end:number}; construct?: Construct; foregroundFrom?: Construct; context?: Context}>;
+export type AppearanceSpan = Readonly<{delimiter?: DelimiterDepth; role: string; family: Family; range: {start:number;end:number}; construct?: Construct; foregroundFrom?: Construct; context?: Context}>;
 export function isAppearanceRole(value: unknown): value is string {return typeof value === 'string' && Object.hasOwn(roleCatalog,value);}
 function roleFor(token: HsonHighlight): string | undefined {
   if (token.type === 'hsonDeclaration') return 'part.declaration';
@@ -58,7 +59,7 @@ export class AppearanceSpanCache {
       const selected: Family = region?.authoringKind === 'document' ? 'document' : region?.authoringKind === 'data' || region?.authoringKind === 'schema' ? 'data' : family;
       const context = foregroundFrom === "schema.definition" ? undefined : token.foregroundContext ?? token.context;
       const foregroundFamily = context === "base" ? "all" : context;
-      return role ? [{ role, range: token.range, family: (construct && foregroundFamily) || selected, construct, foregroundFrom,
+      return role ? [{ role, range: token.range, family: (construct && foregroundFamily) || selected, construct, foregroundFrom, delimiter: token.delimiter,
         ...(foregroundFrom === undefined ? {} : {context: token.context ?? "base"}) }] : [];
     });
     this.entries.set(document.uri, { snapshot, family, spans });
@@ -83,6 +84,13 @@ export class AppearanceSpanCache {
       if (!construct) continue;
       const context = token.context ?? "base";
       const { foregroundFrom, foregroundContext } = token;
+      const delimiter = token.delimiter && delimiterConstruct(token.delimiter.role, text.slice(token.range.start, token.range.end)) === construct
+        ? token.delimiter : undefined;
+      const semanticRole = token.semanticRole ?? (token.modifiers.includes("hsonRead") || foregroundFrom !== undefined
+        || construct === "reference.local.content" || construct === "reference.incoming.content" || construct === "schema.reference" ? "use"
+        : token.bindingDeclaration || token.queryBinding || construct === "schema.definition" || construct === "iteration.name"
+          || construct === "part.receivingArgument" || construct === "query.binding" ? "declaration"
+        : construct === "argument.name" ? "argument" : undefined);
       const colonRole = token.colonRole ?? (construct === "punctuation.qualifier"
         ? token.type === "hsonPartDeclarationColon" ? "namespace"
           : token.scopes.includes("punctuation.separator.identity.hson") ? "identity" : "attributeQualifier"
@@ -94,7 +102,7 @@ export class AppearanceSpanCache {
       if (payload && last?.construct === construct && last.context === context && last.range.end === token.range.start) {
         spans[spans.length - 1] = {...last, range: {start: last.range.start, end: token.range.end}};
       } else {
-        spans.push({ construct, context, range: token.range, ...(colonRole === undefined ? {} : {colonRole}),
+        spans.push({ construct, context, delimiter, semanticRole, range: token.range, ...(colonRole === undefined ? {} : {colonRole}),
           ...(foregroundFrom === undefined ? {} : { foregroundFrom, foregroundContext }) });
       }
     }
@@ -109,6 +117,8 @@ export class AppearanceSpanCache {
 export type ConstructSpan = Readonly<{
   construct: Construct;
   colonRole?: ColonRole;
+  delimiter?: DelimiterDepth;
+  semanticRole?: "use" | "declaration" | "argument" | HsonHighlight["semanticRole"];
   foregroundFrom?: Construct;
   foregroundContext?: Context;
   context: Context;

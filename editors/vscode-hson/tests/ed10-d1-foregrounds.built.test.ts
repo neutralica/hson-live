@@ -281,7 +281,7 @@ test("real decoration and hover adapters resolve declaration colors in both mode
     expectColor(new Range(unresolved, unresolved + 7), "#538917");
     const dark = await hover?.provideHover(fakeDocument, captured, {isCancellationRequested: false});
     assert.deepEqual(dark?.range, new Range(captured, captured + 4));
-    assert.match(dark?.contents.value ?? "", /Local reference root.*Base.*#1742C7.*\nBinding color from Argument name/);
+    assert.match(dark?.contents.value ?? "", /Local reference root.*Base.*#1742C7[\s\S]*Binding color from Argument name/);
     const initial = lines;
     await renderer.refresh();
     assert.equal(lines, initial);

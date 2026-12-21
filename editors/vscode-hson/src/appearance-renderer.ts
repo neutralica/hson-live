@@ -1,9 +1,11 @@
 import * as vscode from 'vscode';
 import type { IGrammar } from 'vscode-textmate';
-import { AppearanceSpanCache } from './appearance-spans.js';
+import { AppearanceSpanCache, type ConstructSpan } from './appearance-spans.js';
 import { initialAppearance, legacyForeground, roleCatalog, type AppearanceState, type Family } from './appearance-model.js';
-import { constructContext, constructs, type Construct, type ConstructDefinition, type Context } from './appearance-constructs.js';
-import { initialPaletteState, paletteById, resolveConstruct, type Mode, type PaletteState } from './construct-palette.js';
+import { constructs, type ColonRole, type Context } from './appearance-constructs.js';
+import { initialPaletteState, paletteById, type ForegroundRecipe, type Mode, type PaletteState } from './construct-palette.js';
+import { foregroundPaint, paletteForegrounds } from './appearance-foreground.js';
+import type { DelimiterDepth } from './delimiter-depth.js';
 import { mixedScratchpadScheme, type ScratchpadContext } from './scratchpads.js';
 
 export type SavedAppearance = PaletteState | AppearanceState;
@@ -13,7 +15,7 @@ export function currentMode(): Mode {
   return theme === vscode.ColorThemeKind.Light || theme === vscode.ColorThemeKind.HighContrastLight ? 'light' : 'dark';
 }
 
-function renderColor(color: string | undefined): vscode.DecorationRenderOptions {
+function renderColor(color: string | vscode.ThemeColor): vscode.DecorationRenderOptions {
   return {color, rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed};
 }
 
@@ -23,7 +25,12 @@ type AppearancePaint = Readonly<{
   context: Context;
   color?: string;
   foregroundFrom?: string;
-  nativeBrackets?: boolean;
+  themeColor?: string;
+  paletteContext?: Context;
+  recipes?: readonly ForegroundRecipe[];
+  colonRole?: ColonRole;
+  semanticRole?: ConstructSpan['semanticRole'];
+  delimiter?: DelimiterDepth;
 }>;
 const contextLabels: Record<Context, string> = { base: 'Base', document: 'Document', data: 'Data' };
 
@@ -42,8 +49,7 @@ export class AppearanceRenderer implements vscode.Disposable {
     this.subscriptions = [
       vscode.languages.registerHoverProvider([
         { language: 'hson', scheme: mixedScratchpadScheme },
-        { language: 'hson', scheme: 'untitled' },
-        { language: 'typescript', scheme: 'untitled' },
+        'hson', 'markdown', 'typescript', 'typescriptreact',
       ], { provideHover: (document, position, cancellation) => this.hover(document, position, cancellation) }),
       vscode.window.onDidChangeVisibleTextEditors(() => { void this.refresh(); }),
       vscode.workspace.onDidChangeTextDocument(event => { if (event.contentChanges.length) void this.refresh(event.document); }),
@@ -71,7 +77,7 @@ export class AppearanceRenderer implements vscode.Disposable {
     const state = preview?.state ?? this.saved();
     const mode = preview?.mode ?? retained?.mode ?? currentMode();
     const pinned = retained?.target.startsWith('palette:') ? retained.target.slice(8) : undefined;
-    const nativeBrackets = vscode.workspace.getConfiguration('editor', document).get('bracketPairColorization.enabled', true);
+    const nesting = vscode.workspace.getConfiguration('editor', document).get('bracketPairColorization.enabled', true);
     const family = retained?.family ?? this.family(document);
     const description = { uri: document.uri.toString(), fileName: document.fileName, languageId: document.languageId,
       version: document.version, text: document.getText(),
@@ -81,17 +87,14 @@ export class AppearanceRenderer implements vscode.Disposable {
 
     if ('version' in state) {
       const palette = paletteById(state, preview?.palette ?? pinned ?? state.active);
-      const resolved = new Map<string, string | undefined>();
+      const resolve = paletteForegrounds(palette, mode, nesting);
       for (const span of this.cache.getConstructs(grammar, description, family)) {
         if (!contains(span.range)) continue;
-        const definition: ConstructDefinition = constructs[span.construct];
-        const owner: Construct = span.foregroundFrom ?? span.construct;
-        const foregroundContext = span.foregroundContext ?? span.context;
-        const bracket = nativeBrackets && definition.nativeBrackets === true;
-        const key = owner + '/' + foregroundContext;
-        if (!bracket && !resolved.has(key)) resolved.set(key, resolveConstruct(palette, owner, foregroundContext, mode).color);
-        yield { range: span.range, label: definition.label, context: constructContext(span.construct, span.context), color: bracket ? undefined : resolved.get(key),
-          nativeBrackets: bracket, foregroundFrom: span.foregroundFrom && constructs[span.foregroundFrom].label };
+        const paint = resolve(span);
+        yield { range: span.range, label: constructs[span.construct].label, context: span.context, paletteContext: paint.context,
+          color: paint.color, themeColor: paint.themeColor, recipes: paint.resolution.recipes,
+          delimiter: span.delimiter, colonRole: span.colonRole, semanticRole: span.semanticRole,
+          foregroundFrom: span.foregroundFrom && constructs[span.foregroundFrom].label };
       }
     } else {
       const selected = preview?.palette || pinned;
@@ -99,31 +102,45 @@ export class AppearanceRenderer implements vscode.Disposable {
       for (const span of this.cache.get(grammar, description, family)) {
         if (!contains(span.range)) continue;
         const definition = roleCatalog[span.role];
-        const bracket = nativeBrackets && definition?.nativeBrackets === true;
         yield { range: span.range, label: span.construct ? constructs[span.construct].label : definition?.label ?? span.role,
-          context: span.context ?? (span.family === 'all' ? 'base' : span.family), nativeBrackets: bracket,
+          context: span.context ?? (span.family === 'all' ? 'base' : span.family), delimiter: span.delimiter,
           foregroundFrom: span.foregroundFrom && constructs[span.foregroundFrom].label,
-          color: bracket ? undefined : legacyForeground(predecessor, span.family, span.role, mode) };
+          ...foregroundPaint(legacyForeground(predecessor, span.family, span.role, mode), span.delimiter, nesting) };
       }
     }
   }
 
   private async hover(document: vscode.TextDocument, position: vscode.Position, cancellation: vscode.CancellationToken): Promise<vscode.Hover | undefined> {
-    if (!this.scratchpad(document)) return;
     const version = document.version;
     const grammar = await this.grammar;
     if (this.disposed || cancellation.isCancellationRequested || document.isClosed || document.version !== version) return;
     const paint = this.paints(document, grammar, document.offsetAt(position)).next().value;
     if (!paint) return;
-    const foreground = paint.color ?? (paint.nativeBrackets ? 'VS Code bracket colors' : 'VS Code theme');
+    const foreground = paint.color ?? (paint.themeColor ? 'HSON nesting color (' + paint.themeColor + ')' : 'VS Code theme');
     const details = new vscode.MarkdownString();
     details.appendMarkdown('**');
     details.appendText(paint.label);
     details.appendMarkdown('** · ');
     details.appendText(contextLabels[paint.context] + ' · ' + foreground);
+    if (paint.colonRole || paint.semanticRole) {
+      details.appendMarkdown('  \n');
+      details.appendText('Role · ' + (paint.colonRole?.replace(/[A-Z]/g, letter => ' ' + letter.toLowerCase()) ?? paint.semanticRole));
+    }
     if (paint.foregroundFrom) {
       details.appendMarkdown('  \n');
       details.appendText('Binding color from ' + paint.foregroundFrom);
+    }
+    if (paint.paletteContext) {
+      details.appendMarkdown('  \n');
+      details.appendText('Palette context · ' + contextLabels[paint.paletteContext]);
+      if (paint.recipes?.length) {
+        details.appendText(' · ' + paint.recipes.map(({id, context}) => constructs[id].label + ' (' + contextLabels[context] + ')').join(' → '));
+      }
+    }
+    if (paint.delimiter) {
+      details.appendMarkdown('  \n');
+      const {depth, evidence, unmatched} = paint.delimiter;
+      details.appendText('Structural depth ' + depth + ' · ' + (unmatched ? 'unmatched, ' : '') + evidence);
     }
     return new vscode.Hover(details, new vscode.Range(document.positionAt(paint.range.start), document.positionAt(paint.range.end)));
   }
@@ -137,15 +154,16 @@ export class AppearanceRenderer implements vscode.Disposable {
       if (changed !== undefined && changed !== document || document.isClosed
         || !['hson', 'markdown', 'typescript', 'typescriptreact'].includes(document.languageId)) continue;
       const ranges = new Map<string, vscode.Range[]>();
-      for (const { range, color } of this.paints(document, grammar)) {
-        if (color === undefined) continue;
-        const group = ranges.get(color) ?? [];
+      for (const { range, color, themeColor } of this.paints(document, grammar)) {
+        const key = color ?? themeColor;
+        if (key === undefined) continue;
+        const group = ranges.get(key) ?? [];
         group.push(new vscode.Range(document.positionAt(range.start), document.positionAt(range.end)));
-        ranges.set(color, group);
-        used.add(color);
+        ranges.set(key, group);
+        used.add(key);
       }
       for (const color of ranges.keys()) if (!this.decorations.has(color)) {
-        this.decorations.set(color, vscode.window.createTextEditorDecorationType(renderColor(color)));
+        this.decorations.set(color, vscode.window.createTextEditorDecorationType(renderColor(color.startsWith('#') ? color : new vscode.ThemeColor(color))));
       }
       for (const [key, group] of ranges) editor.setDecorations(this.decorations.get(key)!, group);
       for (const key of this.applied.get(editor) ?? []) if (!ranges.has(key)) {

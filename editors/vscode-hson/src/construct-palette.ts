@@ -279,22 +279,32 @@ function savedRecipe(palette: Palette | undefined, id: Construct, context: Conte
   return override.color === undefined ? localRecipe(palette, id, 'base', mode) : override;
 }
 
-function effectiveRecipe(palette: Palette | undefined, id: Construct, context: Context, mode: Mode): Recipe {
-  const own = savedRecipe(palette, id, context, mode);
-  if (own.color !== undefined) return own;
-  if (id === 'schema.definitionQualifier' && palette !== undefined) return houseRecipes[id][mode];
+function recipeSelection(palette: Palette | undefined, id: Construct, context: Context, mode: Mode) {
+  const own = allowsOverride(id, context) ? localRecipe(palette, id, context, mode) : {};
+  if (own.color !== undefined) return { recipe: own, id, context };
+  const base = localRecipe(palette, id, 'base', mode);
+  if (base.color !== undefined) return { recipe: base, id, context: 'base' as const };
   const source = splitRecipeSource[id];
-  const inherited = source === undefined ? {} : savedRecipe(palette, source, constructContext(source, context), mode);
-  return inherited.color !== undefined ? inherited : palette?.id === 'house' ? houseRecipes[id][mode] : {};
+  if (id !== 'schema.definitionQualifier' && source !== undefined) {
+    const inheritedContext = constructContext(source, context);
+    const override = allowsOverride(source, inheritedContext) ? localRecipe(palette, source, inheritedContext, mode) : {};
+    if (override.color !== undefined) return { recipe: override, id: source, context: inheritedContext };
+    const inherited = localRecipe(palette, source, 'base', mode);
+    if (inherited.color !== undefined) return { recipe: inherited, id: source, context: 'base' as const };
+  }
+  const recipe = (id === 'schema.definitionQualifier' && palette !== undefined || palette?.id === 'house') ? houseRecipes[id][mode] : {};
+  return { recipe, id, context: 'base' as const };
 }
 
 function copiedBaseRecipe(source: Palette, id: Construct, mode: Mode): Recipe {
-  const recipe = effectiveRecipe(source, id, 'base', mode);
+  const {recipe} = recipeSelection(source, id, 'base', mode);
   return id === 'schema.definitionQualifier' && resolveConstruct(source, id, 'base', mode).color === undefined
     ? {color: 'theme'} : structuredClone(recipe);
 }
 
-export type ForegroundResolution = Readonly<{ color?: string; source: Construct; context: Context }>;
+export type ForegroundRecipe = Readonly<{ id: Construct; context: Context }>;
+export type ForegroundResolution = Readonly<{ color?: string; source: Construct; context: Context;
+  recipes: readonly ForegroundRecipe[] }>;
 
 export function resolveConstruct(palette: Palette | undefined, id: Construct, context: Context, mode: Mode,
   path: readonly { id: Construct; context: Context }[] = []): ForegroundResolution {
@@ -304,18 +314,22 @@ export function resolveConstruct(palette: Palette | undefined, id: Construct, co
     const cycle = [...path.slice(index), { id, context }].map(step => constructs[step.id].label + ' (' + step.context + ')');
     throw new Error(mode + ' foreground cycle: ' + cycle.join(' → '));
   }
-  const selected = effectiveRecipe(palette, id, context, mode).color;
-  if (!selected || selected === 'theme') return { source: id, context };
-  if (typeof selected === 'string') return { color: normalizeHex(selected), source: id, context };
+  const {recipe, id: recipeId, context: recipeContext} = recipeSelection(palette, id, context, mode);
+  const selected = recipe.color;
+  const recipes = [{id: recipeId, context: recipeContext}];
+  if (!selected || selected === 'theme') return { source: id, context, recipes };
+  if (typeof selected === 'string') return { color: normalizeHex(selected), source: id, context, recipes };
   const resolved = resolveConstruct(palette, selected.follow, context, mode, [...path, {id, context}]);
   if (resolved.color === undefined) {
     // An unconfigured qualifier follows the existing qualifier, including its
     // theme delegation. A user-authored link still requires concrete color.
-    if (id === 'schema.definitionQualifier' && savedRecipe(palette, id, context, mode).color === undefined) return resolved;
+    if (id === 'schema.definitionQualifier' && savedRecipe(palette, id, context, mode).color === undefined) {
+      return { ...resolved, recipes: [...recipes, ...resolved.recipes] };
+    }
     throw new Error(constructs[id].label + ' follows ' + constructs[selected.follow].label
       + ' in ' + mode + ' (' + context + '). The source delegates its color to VS Code.');
   }
-  return resolved;
+  return { ...resolved, recipes: [...recipes, ...resolved.recipes] };
 }
 
 export function validateForegrounds(palette: Palette): void {

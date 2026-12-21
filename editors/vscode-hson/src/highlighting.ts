@@ -1,5 +1,6 @@
 import { observed_event_local_reads } from "../../../src/internal/authored-events.js";
 import { mixed_source_revision, source_region, source_revision, type SourceRevision } from "./source-revision.js";
+import { delimiterDepths, type DelimiterDepth } from "./delimiter-depth.js";
 import type { DocumentHeaderName, EditingLayout, SourceEvent } from "./source-structure.js";
 import { scan_part_reference, part_argument_name, part_iterator_declaration, is_part_receiving_attribute, is_part_parameter_name } from "../../../src/internal/part-placeholder.js";
 import type { ColonRole, Construct, Context } from "./appearance-constructs.js";
@@ -22,7 +23,7 @@ import { event_token_type, schema_token_classification, hsonTypeForScope, hsonMo
 import { binding_highlights, overlay_binding_highlights, type BindingSnapshot, type EventConflicts } from "./binding-intelligence.js";
 
 export { hsonTokenScopes } from "./appearance-internals.js";
-export type HsonHighlight = Readonly<{ range: HostSourceRange; type: HsonTokenType; scannerName?: true; uncertainText?: true; construct?: Construct; colonRole?: ColonRole; foregroundFrom?: Construct; foregroundContext?: Context; bindingDeclaration?: true; queryBinding?: true; context?: Context; scopes: readonly string[]; modifiers: readonly string[] }>;
+export type HsonHighlight = Readonly<{ range: HostSourceRange; type: HsonTokenType; scannerName?: true; uncertainText?: true; construct?: Construct; colonRole?: ColonRole; semanticRole?: "outgoing argument" | "Event argument"; delimiter?: DelimiterDepth; foregroundFrom?: Construct; foregroundContext?: Context; bindingDeclaration?: true; queryBinding?: true; context?: Context; scopes: readonly string[]; modifiers: readonly string[] }>;
 
 let wasm: Promise<void> | undefined;
 export async function load_hson_grammar(extensionRoot: string): Promise<IGrammar> {
@@ -88,9 +89,9 @@ export function hson_literal_highlights(grammar: IGrammar, text: string, refineC
  * An ordinary attribute can have exactly the same spelling as Part syntax. */
 function documentOwnership(tokens: readonly HsonHighlight[], names: readonly DocumentHeaderName[]): readonly HsonHighlight[] {
   const owners: HsonHighlight[] = [];
-  const assign = (start: number, end: number, construct: Construct, colonRole?: ColonRole) => {
+  const assign = (start: number, end: number, construct: Construct, colonRole?: ColonRole, semanticRole?: HsonHighlight["semanticRole"]) => {
     if (start >= end) return;
-    owners.push({range: {start, end}, construct, colonRole, type: colonRole ? "hsonColon" : "hsonProperty", scopes: [], modifiers: []});
+    owners.push({range: {start, end}, construct, colonRole, semanticRole, type: colonRole ? "hsonColon" : "hsonProperty", scopes: [], modifiers: []});
   };
   const assignColon = (start: number, role: ColonRole) => assign(start, start + 1, "punctuation.qualifier", role);
   for (const {name, start, value, definition, connector, governed} of names) {
@@ -113,7 +114,7 @@ function documentOwnership(tokens: readonly HsonHighlight[], names: readonly Doc
     } else if (connector && part_argument_name(name)) {
       const qualifier = start + name.indexOf(":", 1);
       assignColon(start, "bindingDirection");
-      assign(start + 1, qualifier, "argument.name");
+      assign(start + 1, qualifier, "argument.name", undefined, "outgoing argument");
       assignColon(qualifier, "bindingKind");
       assign(qualifier + 1, end, "binding.kind");
     } else if (definition && is_part_receiving_attribute("", name) && is_part_parameter_name(name.slice(colon + 1))) {
@@ -128,7 +129,7 @@ function documentOwnership(tokens: readonly HsonHighlight[], names: readonly Doc
     while (tokens[index] !== undefined && tokens[index]!.range.end <= owner.range.start) index++;
     const lexical = tokens[index];
     return lexical?.range.start === owner.range.start && lexical.range.end === owner.range.end
-      ? {...lexical, construct: owner.construct, colonRole: owner.colonRole} : owner;
+      ? {...lexical, construct: owner.construct, colonRole: owner.colonRole, semanticRole: owner.semanticRole} : owner;
   }));
 }
 
@@ -207,7 +208,8 @@ function event_highlights(grammar: IGrammar, body: string, prefixLength: number,
       : role === "quote" ? "string.quotes" : undefined;
     return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({
       range, type, construct, colonRole, context, scopes: [], modifiers: [],
-      ...(role === "argument" && locals.has(start) ? {construct: "argument.name", bindingDeclaration: true as const} : {}),
+      ...(role !== "argument" ? {} : locals.has(start) ? {construct: "argument.name", bindingDeclaration: true as const}
+        : {semanticRole: "Event argument" as const}),
     }));
   });
   const islands = observed?.quotedOperands.flatMap(quote => quote.embedded.map(range => ({
@@ -537,14 +539,15 @@ function region_highlights(grammar: IGrammar, revision: SourceRevision, range: H
   const layout = revision.structure(region);
   const body = revision.lexicalBody(range, holes);
   const prefixLength = (holes[0]?.start ?? range.end) - origin;
+  const withDepth = (tokens: readonly HsonHighlight[]) => projectDelimiterDepth(tokens, layout, origin);
   if (kind === "event") {
     const event = layout.events[0];
     const compute = () => overlay_binding_highlights(
       event_highlights(grammar, body, prefixLength, {event, origin}),
       grammatical_highlights(body, layout, origin));
-    return reuseEvent === undefined ? compute() : reuseEvent(JSON.stringify([prefixLength, body]), compute);
+    return withDepth(reuseEvent === undefined ? compute() : reuseEvent(JSON.stringify([prefixLength, body]), compute));
   }
-  if (kind === "schema") return schema_highlights(grammar, body, prefixLength, layout.schema);
+  if (kind === "schema") return withDepth(schema_highlights(grammar, body, prefixLength, layout.schema));
   const governed = kind === "part" || kind === "document" || layout.frames.some(frame => frame.partDefinition);
   let tokens = governed ? document_lexical_highlights(grammar, body, layout, origin, true, false)
     : hson_literal_highlights(grammar, body, kind !== "query");
@@ -560,7 +563,18 @@ function region_highlights(grammar: IGrammar, revision: SourceRevision, range: H
     });
     tokens = overlay_binding_highlights(tokens, nested);
   }
-  return governed || kind === "query" ? overlay_binding_highlights(tokens, grammatical_highlights(body, layout, origin, tokens)) : tokens;
+  return withDepth(governed || kind === "query"
+    ? overlay_binding_highlights(tokens, grammatical_highlights(body, layout, origin, tokens)) : tokens);
+}
+
+function projectDelimiterDepth(tokens: readonly HsonHighlight[], layout: EditingLayout, origin: number): readonly HsonHighlight[] {
+  const pairs = delimiterDepths(layout);
+  return tokens.map(token => {
+    const delimiter = pairs.get(origin + token.range.start);
+    if (!delimiter || delimiter.range.end !== origin + token.range.end) return token;
+    const {role, depth, evidence, unmatched} = delimiter;
+    return {...token, delimiter: {role, depth, evidence, unmatched}};
+  });
 }
 
 /** Scratchpad and mapped islands share the same grammatical overlays. */
@@ -612,8 +626,9 @@ function scan_highlights(grammar: IGrammar, revision: SourceRevision,
     // Followed constants may support diagnostics without owning an editor island.
     if (source.literalRange.start < source.callRange.start || source.literalRange.end > source.callRange.end) continue;
     const body = source.runtimeText;
-    const tokens = /[\r\n]/.test(body) ? document_lexical_highlights(grammar, body, revision.staticStructure(source), 0, false, true)
-      : hson_literal_highlights(grammar, body);
+    const layout = revision.staticStructure(source);
+    const tokens = projectDelimiterDepth(/[\r\n]/.test(body) ? document_lexical_highlights(grammar, body, layout, 0, false, true)
+      : hson_literal_highlights(grammar, body), layout, 0);
     for (const token of tokens) {
       const range = map_static_hson_range(source, token.range);
       if (range !== undefined) for (const piece of physical_line_ranges(text, range)) result.push({ ...token, range: piece });

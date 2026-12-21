@@ -1,20 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-import { load_hson_grammar } from "../src/highlighting.js";
-import { HSON_DEPTH_COLOR_IDS, HsonDelimiterDepthCache, HsonDepthDecorationSet, hson_delimiter_depths } from "../src/delimiter-depth.js";
-import { StructuralDocumentEvidenceCache, structural_document_evidence } from "../src/structural-editing.js";
+import { HSON_DEPTH_COLOR_IDS, depthColor, delimiterDepths } from "../src/delimiter-depth.js";
+import { StructuralDocumentEvidenceCache, structural_document_evidence, editingLayout, type StructuralDocumentEvidence } from "../src/structural-editing.js";
 
 async function run(): Promise<void> {
-  const grammar = await load_hson_grammar(resolve(__dirname, ".."));
   let checks = 0;
   const check = (name: string, body: () => void) => { body(); console.log(`ok ${++checks} - ${name}`); };
   const prefix = 'import { Hson } from "hson-live/hson";\n';
   const template = (body: string) => prefix + 'const value=Hson.canonical`' + body + '`;';
+  const pairs = (evidence: StructuralDocumentEvidence) => evidence.languageId === "markdown" ? [] : evidence.regions
+    .filter(region => region.parentRegion === undefined)
+    .flatMap(region => [...delimiterDepths(editingLayout(evidence.text, region)).values()].sort((a, b) => a.range.start - b.range.start));
   const depths = (text: string, language: "typescript" | "typescriptreact" | "markdown" = "typescript") =>
-    hson_delimiter_depths(grammar, structural_document_evidence(`/workspace/source.${language === "typescriptreact" ? "tsx" : "ts"}`, language, text));
+    pairs(structural_document_evidence(`/workspace/source.${language === "typescriptreact" ? "tsx" : "ts"}`, language, text));
   const shape = (text: string, language: "typescript" | "typescriptreact" = "typescript") => depths(text, language)
-    .map(token => [text.slice(token.range.start, token.range.end), token.depth, token.unexpected]);
+    .map(token => [text.slice(token.range.start, token.range.end), token.depth, token.unmatched]);
 
   check("angles, guillemets, and legacy arrays share explicit source depth", () => {
     assert.deepEqual(shape(template('<\n x «\n <\n y [\n ]\n >\n »\n>')),
@@ -27,15 +27,14 @@ async function run(): Promise<void> {
     assert.deepEqual(shape(text).map(token => token[1]), [1, 2, 3, 4, 4, 3, 2, 1]);
     assert.ok(depths(text).every(token => text[token.range.start] !== '/'));
   });
-  check("defs, union, ref, and array schema delimiters share the same stack", () => {
-    const text = prefix + 'const schema=Hson.schema`<hson:schema:data <def:Text <string> def:Block <oneof [^{Text}, <array ^{Text}>]> root ^{Block}>>`;';
+  check("current Schema definition, refinement, array, join and reference pairs have authored depth", () => {
+    const text = prefix + "const schema=Hson.schema`<hson:schema:data <def:Id <'id' <number>> def:Strict ref=^{Id} <'id' <number min=1>> root <join [^{Strict}, ^{Id}]>>>`;";
     assert.deepEqual(shape(text).map(([symbol, depth]) => [symbol, depth]), [
-      ["<", 1], ["<", 2], ["<", 3], ["<", 4], [">", 4], // root, defs, definition container, string
-      ["<", 4], ["[", 5], ["<", 6], [">", 6],         // union, its list and first ref
-      ["<", 6], ["<", 7], [">", 7], [">", 6], ["]", 5], [">", 4], // array containing a ref
-      [">", 3], [">", 2], ["<", 2], [">", 2], [">", 1], // outer ref and root close
+      ["<", 1], ["<", 2], ["<", 3], ["<", 4], [">", 4], [">", 3],
+      ["{", 3], ["}", 3], ["<", 3], ["<", 4], [">", 4], [">", 3],
+      ["<", 3], ["[", 4], ["{", 5], ["}", 5], ["{", 5], ["}", 5], ["]", 4], [">", 3], [">", 2], [">", 1],
     ]);
-    assert.ok(depths(text).every(token => !token.unexpected));
+    assert.ok(depths(text).every(token => !token.unmatched));
   });
   check("strings, escapes, comments, and quoted names never contribute depth", () => {
     const text = template('<\n\'name < « [ > » ]\' "string < « > »"\n// < « [ > » ]\nreal «"escaped \\\" <", 1»\n>');
@@ -80,13 +79,13 @@ async function run(): Promise<void> {
   });
   check("depth results reuse bounded document/version evidence and disappear with the region", () => {
     const documents = new StructuralDocumentEvidenceCache(2);
-    const cache = new HsonDelimiterDepthCache();
     const text = template('<a 1>');
     const evidence = documents.get('file:///source.ts', 1, '/workspace/source.ts', 'typescript', text);
-    const first = cache.get(grammar, evidence);
-    assert.equal(cache.get(grammar, documents.get('file:///source.ts', 1, '/workspace/source.ts', 'typescript', text)), first);
+    const first = delimiterDepths(editingLayout(text, evidence.regions[0]!));
+    const repeated = documents.get('file:///source.ts', 1, '/workspace/source.ts', 'typescript', text);
+    assert.equal(delimiterDepths(editingLayout(text, repeated.regions[0]!)), first);
     const next = documents.get('file:///source.ts', 2, '/workspace/source.ts', 'typescript', 'const ordinary=1;');
-    assert.deepEqual(cache.get(grammar, next), []);
+    assert.deepEqual(pairs(next), []);
   });
   check("nested templates keep independent depth, protected JavaScript and exact CRLF/astral offsets", () => {
     const text = prefix + 'const page=Hson.document`<main ${\r\n fn("😀", Hson.data`<items «1»>`, `<ordinary [0]/>`)\r\n} <span/>/>`;';
@@ -94,7 +93,7 @@ async function run(): Promise<void> {
     assert.deepEqual(result.map(item => text.slice(item.range.start, item.range.end)), ['<', '<', '>', '>', '<', '«', '»', '>']);
     const inner = text.indexOf('<items');
     assert.deepEqual(result.filter(item => item.range.start >= inner && item.range.start < inner + '<items «1»>'.length).map(item => item.depth), [1, 2, 2, 1]);
-    assert.ok(result.every(item => !item.unexpected));
+    assert.ok(result.every(item => !item.unmatched));
     const ordinary = text.indexOf('<ordinary');
     assert.ok(result.every(item => item.range.end <= ordinary || item.range.start >= ordinary + '<ordinary [0]/>'.length));
   });
@@ -105,37 +104,12 @@ async function run(): Promise<void> {
     assert.equal(result[1999].depth, 2000);
     assert.equal(result[2000].depth, 2000);
     assert.equal(result[4000].depth, 1);
-    assert.ok(result.every(token => !token.unexpected));
+    assert.ok(result.every(token => !token.unmatched));
   });
-  check("theme-referenced decorations share a cycle, clear on disable, and rebuild on high contrast", () => {
-    let theme = 'dark';
-    const created: { colorId: string; theme: string; disposed: boolean; dispose(): void }[] = [];
-    const decorations = new HsonDepthDecorationSet(colorId => {
-      const decoration = { colorId, theme, disposed: false, dispose() { this.disposed = true; } };
-      created.push(decoration);
-      return decoration;
-    });
-    const presented = new Map<string, readonly { start: number; end: number }[]>();
-    const set = (decoration: typeof created[number], ranges: readonly { start: number; end: number }[]) => presented.set(decoration.colorId, ranges);
+  check("depth delegates to the established three slots and unexpected color", () => {
     const tokens = depths(template('<a «<b [1]>»>'));
-    decorations.apply(set, tokens, true);
-    assert.deepEqual([...presented.keys()], HSON_DEPTH_COLOR_IDS);
-    assert.equal(presented.get(HSON_DEPTH_COLOR_IDS[0])?.length, 4); // depths 1 and 4, both endpoints
-    assert.equal(presented.get(HSON_DEPTH_COLOR_IDS[1])?.length, 2);
-    assert.equal(presented.get(HSON_DEPTH_COLOR_IDS[2])?.length, 2);
-    decorations.apply(set, tokens, false);
-    assert.ok([...presented.values()].every(ranges => ranges.length === 0));
-    theme = 'high contrast';
-    decorations.refresh();
-    assert.ok(created.slice(0, 4).every(decoration => decoration.disposed));
-    assert.deepEqual(created.slice(4).map(decoration => decoration.colorId), HSON_DEPTH_COLOR_IDS);
-    assert.ok(created.slice(4).every(decoration => decoration.theme === theme));
-    decorations.apply(set, tokens, true);
-    assert.equal(presented.get(HSON_DEPTH_COLOR_IDS[0])?.length, 4);
-    decorations.apply(set, [], true);
-    assert.ok([...presented.values()].every(ranges => ranges.length === 0));
-    decorations.dispose();
-    assert.ok(created.every(decoration => decoration.disposed));
+    assert.deepEqual(tokens.slice(0, 4).map(depthColor), [...HSON_DEPTH_COLOR_IDS.slice(0, 3), HSON_DEPTH_COLOR_IDS[0]]);
+    assert.equal(depthColor(depths(template('<a'))[0]!), HSON_DEPTH_COLOR_IDS[3]);
   });
 }
 void test("Delimiter depth decorations", run);

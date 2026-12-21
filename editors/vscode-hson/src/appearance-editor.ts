@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import type { IGrammar } from 'vscode-textmate';
 import type { HsonBindingCache } from './binding-intelligence.js';
 import { appearanceHtml } from './appearance-webview.js';
+import { paletteForegrounds } from './appearance-foreground.js';
 import { buildAppearanceExamples } from './appearance-examples.js';
 import { AppearanceSpanCache } from './appearance-spans.js';
 import { AppearanceRenderer, currentMode, type SavedAppearance } from './appearance-renderer.js';
@@ -315,7 +316,7 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     else if (type === 'add-example' && isConstruct(value)) {
       const context = message.context === 'document' || message.context === 'data' ? message.context : 'base';
       const example = this.examples?.(value, context);
-      if (example) await this.appendExample(example.text);
+      if (example && example.authoringMode === undefined) await this.appendExample(example.text);
     } else if (type === 'mode' && (value === 'light' || value === 'dark')) {
       if (this.draftError) throw new Error('Correct or discard the rejected input before changing modes.');
       this.mode = value;
@@ -616,28 +617,19 @@ export class HsonAppearanceEditor implements vscode.Disposable {
     const draft = this.draft;
     const focused = paletteById(draft, this.palette);
     this.renderer.setPreview({ state: this.comparison ? this.saved : draft, palette: this.palette, mode: this.mode });
-    const colors = new Map<string, ReturnType<typeof resolveConstruct>>();
-    const resolve = (id: Construct, context: Context) => {
-      const key = id + '/' + context;
-      const previous = colors.get(key);
-      if (previous) return previous;
-      const color = resolveConstruct(focused, id, context, this.mode);
-      colors.set(key, color);
-      return color;
-    };
+    const nesting = vscode.workspace.getConfiguration('editor').get('bracketPairColorization.enabled', true);
+    const paint = paletteForegrounds(focused, this.mode, nesting);
     const rows = constructIds.map(id => {
       const definition: ConstructDefinition = constructs[id];
       const cells = (['base', ...definition.overrides] as const).map(context => {
         const color = localRecipe(focused, id, context, this.mode).color;
-        const resolved = resolve(id, context);
+        const resolved = resolveConstruct(focused, id, context, this.mode);
         const saved = localRecipe(paletteById(this.saved, this.palette), id, context, this.mode).color;
         const sample = this.examples?.(id, context);
-        const example = sample && {text: sample.text, colors: sample.spans.map(span => {
-          const owner = span.foregroundFrom ?? span.construct;
-          const ownerContext = span.foregroundContext ?? span.context;
-          const affected = owner === id && ownerContext === sample.context;
-          return {range: span.range, affected,
-            color: (affected ? resolved : resolve(owner, ownerContext)).color};
+        const example = sample && {text: sample.text, authoringMode: sample.authoringMode, colors: sample.spans.map(span => {
+          const decision = paint(span);
+          const affected = decision.resolution.recipes.some(recipe => recipe.id === id && recipe.context === context);
+          return {range: span.range, affected, color: decision.color, themeColor: decision.themeColor};
         })};
         return { context, color, resolved, changed: signature(color) !== signature(saved), example };
       });
