@@ -5,14 +5,14 @@ import { native_event_root, type EventArgumentQualifier, type NativeEventFamily 
 import { authored_event_selector } from "./authored-event-selectors.js";
 import { scan_native_event_operation, starts_native_event_operation } from "./event-operation-source.js";
 import { part_reference_checkpoint, scan_part_reference, type PartReference } from "./part-placeholder.js";
-import { decode_hson_quoted_source } from "./hson-quoted-source.js";
+import { decode_hson_quoted_source, split_hson_quoted_token } from "./hson-quoted-source.js";
 
 export type EventRange = Readonly<{ start: number; end: number }>;
 export type EventSourceRole =
-  | "head" | "structural" | "declarationClose" | "selectorDomain" | "selectorName" | "destinationDomain" | "action" | "actionDelimiter"
-  | "option" | "terminator" | "outcomeName" | "argument" | "qualifier" | "assignment" | "separator"
-  | "predicateOperator" | "nativeRoot" | "nativeProperty" | "operation" | "field"
-  | "localSigil" | "incomingSigil" | "referenceRoot" | "referencePath" | "referencePunctuation" | "referenceSeparator" | "referenceIndex" | "referenceOptional"
+  | "head" | "structural" | "declarationClose" | "selectorDomain" | "selectorFamily" | "selectorName" | "destinationDomain" | "action" | "actionDelimiter" | "applicationParenthesis"
+  | "option" | "terminator" | "outcomeName" | "argument" | "qualifier" | "assignment" | "separator" | "direction" | "destinationColon" | "selectorFamilyColon" | "selectorNameColon" | "operationColon"
+  | "predicateBrace" | "predicateOperator" | "nativeRoot" | "nativeProperty" | "operation" | "field"
+  | "localSigil" | "incomingSigil" | "referenceRoot" | "referencePath" | "referenceKey" | "referencePunctuation" | "referenceSeparator" | "referenceIndex" | "referenceOptional"
   | "dataPunctuation" | "dataMember" | "dataValue" | "string" | "quote" | "escape" | "number" | "boolean" | "comment";
 export type EventSourceSpan = EventRange & Readonly<{ role: EventSourceRole }>;
 
@@ -120,13 +120,13 @@ export class EventAuthoringObserver {
     if (start < end) this.spans.push({ role, start, end });
   }
 
-  public quotedString(start: number, end: number, closed: boolean, embedded: readonly EventRange[] = []): void {
+  public quotedString(start: number, end: number, closed: boolean, embedded: readonly EventRange[] = [], payload: EventSourceRole = "string"): void {
     this.quotedOperands.push({ start, end, closed, embedded });
     this.role("quote", start);
     const from = start + 1, to = end - Number(closed);
     const parts = decode_hson_quoted_source(this.source.slice(from, to)).escapes.map(
       escape => ({ start: from + escape.start, end: from + escape.end, role: "escape" as const }));
-    this.fillOperand(from, to, "string", parts);
+    this.fillOperand(from, to, payload, parts);
     if (closed) this.role("quote", end - 1);
   }
 
@@ -157,9 +157,12 @@ export class EventAuthoringObserver {
     else if (!outcome && (valued ? raw === "on" : raw.startsWith("on:"))) {
       this.role("selectorDomain", start, start + 2);
       let part = start + 2;
-      for (const segment of raw.slice(2).split(":").slice(1)) {
-        this.role("separator", part++);
-        this.role("selectorName", part, part + segment.length);
+      const segments = raw.slice(3).split(":");
+      for (const [index, segment] of segments.entries()) {
+        if (part >= end) break;
+        const last = index === segments.length - 1;
+        this.role(last ? "selectorNameColon" : "selectorFamilyColon", part++);
+        this.role(last ? "selectorName" : "selectorFamily", part, part + segment.length);
         part += segment.length;
       }
     } else if (local && argument !== undefined) {
@@ -169,7 +172,7 @@ export class EventAuthoringObserver {
       this.role("argument", colon + 1, end);
     } else if (domain === undefined && argument !== undefined) {
       const argumentAt = start + Number(raw.startsWith(":"));
-      if (argumentAt > start) this.role("separator", start);
+      if (argumentAt > start) this.role("direction", start);
       const colon = argumentAt + argument.length;
       this.role("argument", argumentAt, colon);
       if (colon < end) {
@@ -191,7 +194,7 @@ export class EventAuthoringObserver {
     if (domain !== undefined && (!localOnly || domain === "local")) {
       const colon = start + domain.length;
       this.role("destinationDomain", start, colon);
-      this.role("separator", colon);
+      this.role("destinationColon", colon);
       this.role("action", colon + 1, end);
     }
   }
@@ -207,7 +210,10 @@ export class EventAuthoringObserver {
     this.outcomeNames.push({ start, end, name, quoted });
     this.inOutcome = true;
     this.outcomePhase = name;
-    this.role("outcomeName", start, end);
+    if (quoted) {
+      split_hson_quoted_token(this.source, start, end, true, (role, start, end) =>
+        this.role(role === "text" ? "outcomeName" : role, start, end));
+    } else this.role("outcomeName", start, end);
   }
 
   public completedApplication(end: number, outcome: boolean): void {
@@ -246,7 +252,7 @@ export class EventAuthoringObserver {
     this.predicates.push(fact);
     const { role, start, end } = fact;
     if (role === "open" || role === "close") {
-      this.role("dataPunctuation", start, end);
+      this.role("predicateBrace", start, end);
     } else if (role === "operator") {
       if (fact.confirmed) this.role("predicateOperator", start, end);
       else this.predicateSlots.push({ kind: "predicate", part: "operator", range: { start, end } });
@@ -373,22 +379,13 @@ export class EventAuthoringObserver {
       if (range !== undefined && range.start < range.end) parts.push({ ...range, role });
     };
     const literal = (role: EventSourceRole, a: number, b: number, closed: boolean): void => {
-      emit("quote", a, a + 1);
-      const end = b - Number(closed);
-      let next = a + 1;
-      for (const escape of decode_hson_quoted_source(value.slice(next, end)).escapes) {
-        const from = a + 1 + escape.start, to = a + 1 + escape.end;
-        emit(role, next, from);
-        emit("escape", from, to);
-        next = to;
-      }
-      emit(role, next, end);
-      if (closed) emit("quote", end, b);
+      split_hson_quoted_token(value, a, b, closed, (kind, start, end) =>
+        emit(kind === "text" ? role : kind, start, end));
     };
     const sigil = (a: number, b: number) => emit(value[a] === "%" ? "incomingSigil" : "localSigil", a, b);
     const punctuate = (a: number, b: number) => {
       const punctuation = value[a];
-      emit(punctuation === "." || punctuation === ":" ? "referenceSeparator"
+      emit(punctuation === "." ? "referenceSeparator" : punctuation === ":" ? "operationColon"
         : punctuation === "?" ? "referenceOptional" : "referencePunctuation", a, b);
     };
     let parsed: PartReference | undefined;
@@ -424,7 +421,7 @@ export class EventAuthoringObserver {
         if (segment === "sigil") sigil(a, b);
         else if (segment === "punctuation" || segment === "close") punctuate(a, b);
         else if (segment === "root") emit(native ? "nativeRoot" : "referenceRoot", a, b);
-        else if (segment === "key") literal(native ? "nativeProperty" : "referencePath", a, b, closed === true);
+        else if (segment === "key") literal(native ? "nativeProperty" : "referenceKey", a, b, closed === true);
         else if (segment === "index") emit("referenceIndex", a, b);
         else emit(native ? "nativeProperty" : "referencePath", a, b);
       });
@@ -459,8 +456,8 @@ export class EventAuthoringObserver {
       const a = points[i - 1]!, b = points[i]!;
       while (semantic[active] !== undefined && semantic[active]!.end <= a) active++;
       while (escapes[escape] !== undefined && escapes[escape]!.end <= a) escape++;
-      const role = escapes[escape]?.start !== undefined && escapes[escape]!.start <= a ? "escape"
-        : semantic[active]?.start !== undefined && semantic[active]!.start <= a ? semantic[active]!.role : base;
+      const projected = semantic[active]?.start !== undefined && semantic[active]!.start <= a ? semantic[active]!.role : base;
+      const role = projected !== "quote" && escapes[escape]?.start !== undefined && escapes[escape]!.start <= a ? "escape" : projected;
       this.role(role, a, b);
     }
   }

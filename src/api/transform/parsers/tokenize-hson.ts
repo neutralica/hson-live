@@ -620,7 +620,14 @@ export function observe_authored_event(source: string, cursor?: number, incomple
       for (const range of [roles.open, roles.close]) {
         if (range !== undefined) observer.role("dataPunctuation", range.start, range.end);
       }
-      if (roles.name !== undefined) observer.role("dataMember", roles.name.start, roles.name.end);
+      if (roles.name !== undefined) {
+        const {start, end} = roles.name;
+        if (source[start] === "'") {
+          observer.role("quote", start);
+          observer.role("dataMember", start + 1, end - 1);
+          observer.role("quote", end - 1);
+        } else observer.role("dataMember", start, end);
+      }
       if (token.kind === "TEXT" && roles.value !== undefined) {
         const { start, end } = roles.value;
         if (source[start] === '"') observer.quotedString(start, end, true);
@@ -926,7 +933,7 @@ class HsonScanner {
           continue;
         }
         const text = this.scanAttributeString(raw).text;
-        observer?.quotedString(value.index, this.index, true);
+        observer?.quotedString(value.index, this.index, true, [], "selectorName");
         custom = { name: JSON.parse('"' + text + '"'), start: at, value };
         separated = headerTrivia();
         continue;
@@ -1923,7 +1930,7 @@ class HsonScanner {
     if (this.executableSource !== undefined) this.executableSource.argumentsAt = this.index;
     if (this.peek() !== "(") invalid("The argument list must start immediately after the executable identifier.");
     if (this.executableSource !== undefined) this.executableSource.argumentsOpen = this.index;
-    observer?.role("dataPunctuation", this.index);
+    observer?.role("applicationParenthesis", this.index);
     this.consumeExpected("(");
     this.executableTrivia();
     const operands: ExecutableValueTokens[] = [];
@@ -1945,7 +1952,7 @@ class HsonScanner {
       if (separated) this.observeValueSite(")");
     }
     const closeArguments = this.index;
-    observer?.role("dataPunctuation", this.index);
+    observer?.role("applicationParenthesis", this.index);
     this.consumeExpected(")");
     if (this.executableSource !== undefined) this.executableSource.argumentsClose = closeArguments;
     return { operands, closeArguments };
@@ -2060,8 +2067,11 @@ class HsonScanner {
       if (this.partExecutable || this.authoredApplication !== undefined) return {
         kind: "maintained", reference: this.scanMaintainedChoice(0, this.executableSource === undefined ? undefined : this.observeChoice),
       };
-      const reference = scan_maintained_reference(this.source, this.index);
+      const start = this.index;
+      if (this.executableSource !== undefined) this.observeChoice("open", start, start);
+      const reference = scan_maintained_reference(this.source, start);
       if (reference === undefined) this.fail("Expected a maintained read in executable arguments.", this.position(), "HSON_EXECUTABLE_APPLICATION_INVALID");
+      if (this.executableSource !== undefined) this.observeChoice("close", start, reference.end - 1);
       return { kind: "maintained", reference };
     }
     if (this.startsWith("^{") || this.startsWith("%{")) {

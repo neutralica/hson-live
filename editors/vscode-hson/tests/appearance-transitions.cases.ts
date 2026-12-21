@@ -11,12 +11,12 @@ import { resolve } from "node:path";
 import { editablePalette as legacyEditablePalette, initialAppearance, roleCatalog } from "../src/appearance-model.js";
 
 export async function checkAppearanceTransitions(): Promise<void> {
-  assert.equal(constructIds.length, 76);
-  assert.equal(new Set(Object.values(constructs).map(item => item.label)).size, 76);
+  assert.equal(constructIds.length, 84);
+  assert.equal(new Set(Object.values(constructs).map(item => item.label)).size, 84);
   assert.deepEqual(Object.keys(legacyDisposition).sort(), Object.keys(roleCatalog).sort());
   const definitions: readonly ConstructDefinition[] = Object.values(constructs);
   assert.equal(definitions.filter(item => item.overrides.length === 2).length, 6);
-  assert.equal(definitions.filter(item => item.overrides.length === 1 && item.overrides[0] === "document").length, 19);
+  assert.equal(definitions.filter(item => item.overrides.length === 1 && item.overrides[0] === "document").length, 21);
   assert.equal(definitions.filter(item => item.overrides.length === 1 && item.overrides[0] === "data").length, 2);
   const predecessor = {version: 3, active: "house", palettes: [{id:"house", name:"House", constructs: {
     "event.argument": {base: {dark: {color: "#102030"}}},

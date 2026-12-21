@@ -151,7 +151,10 @@ test("effective GFX classification follows exact keys and multiple maintained ch
       : regionalTokens(grammar, document.text, "all", revision);
     const spelling = (start: number, end: number) => document.text.slice(start, end);
     if (body === bare) {
-      assert.ok(tokens.some(({range, construct}) => construct === "reference.member" && spelling(range.start, range.end) === '"x}y"'));
+      const key = document.text.indexOf('"x}y"');
+      assert.deepEqual(tokens.filter(({range}) => range.start >= key && range.end <= key + 5)
+        .map(({range, construct}) => [spelling(range.start, range.end), construct]),
+      [['"', "string.quotes"], ["x}y", "reference.selector"], ['"', "string.quotes"]]);
       assert.ok(tokens.some(({range, type}) => type === "hsonComment" && spelling(range.start, range.end).includes("trailing")));
       for (const name of ["meter", "panel", "--next"]) assert.ok(tokens.some(({range, type}) =>
         type !== "hsonString" && spelling(range.start, range.end) === name), name);

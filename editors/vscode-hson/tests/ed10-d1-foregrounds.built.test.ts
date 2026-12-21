@@ -112,8 +112,8 @@ test("nested Event and executable roles survive in mixed, tagged, explicit Docum
     assert.equal(captured?.context, "base");
     assert.equal(captured?.foregroundContext, closed ? "document" : undefined);
     assert.equal(binding_definition_at(snapshot, capture)?.target.start, closed ? text.indexOf("num:seed") + 4 : undefined);
-    check(absolute("DISTANCE"), 8, "query.operation");
-    check(absolute("DISTANCE(", 8), 1, "event.operation");
+    check(absolute("DISTANCE"), 8, "executable.name");
+    check(absolute("DISTANCE(", 8), 1, "structure.application");
     check(absolute("«move»"), 1, "reference.pathDelimiters");
     check(absolute("?{move", 2), 4, "reference.address");
     check(absolute("«move»", 1), 4, "reference.path");

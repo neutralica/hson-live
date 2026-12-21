@@ -36,15 +36,15 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
   for (const [body, name, id] of [[event, "event", "event.head"], [query, "query", "query.head"],
     [schema, "schema", "schema.declaration"], [documentSchema, "schema", "schema.declaration"]] as const) {
     const at = text.indexOf(body);
-    has("hson:", "declaration.prefix", "base", at);
+    has("hson", "declaration.prefix", "base", at);
     has(name, id, "base", at);
   }
 
-  has(":data", "schema.subject", "base", text.indexOf(schema));
-  has(":document", "schema.subject", "base");
+  has("data", "schema.subject", "base", text.indexOf(schema) + "<hson:schema:".length);
+  has("document", "schema.subject", "base");
   has("number", "schema.operation", "base");
   has("Age", "schema.definition", "base");
-  has("'age'", "schema.member", "base");
+  has("age", "schema.member", "base");
   has("Age", "schema.reference", "base", text.indexOf("^{Age}"));
   has("min", "schema.constraint", "base");
   has("0", "schema.operand", "base", text.indexOf("min="));
@@ -63,11 +63,12 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
   has("IS", "query.operator", "base");
   has("}", "query.predicate", "base", text.indexOf("^{current}") + "^{current}".length);
   has("section", "element.name", "document");
-  has("@:", "identity.prefix", "document");
+  has("@", "identity.prefix", "document");
   has("deck", "identity.quad", "document", text.indexOf("@:"));
-  has("hson:", "declaration.prefix", "document", text.indexOf("section"));
+  has("hson", "declaration.prefix", "document", text.indexOf("section"));
   has("part", "part.declaration", "document", text.indexOf("section"));
-  has("part:optional", "part.directive", "document");
+  has("part", "part.directivePrefix", "document", text.indexOf("part:optional"));
+  has("optional", "part.directive", "document");
   has("user", "part.receivingArgument", "document", text.indexOf("data:user"));
   has("hson-part", "part.invocation", "document");
   has("cards", "part.selector.library", "document");
@@ -161,7 +162,7 @@ test("Query reads map to visible declaration colors without taking over referenc
     check(input, '.items', 0, 1, 'reference.separator');
     check(input, '.items', 1, 5, 'reference.member');
     check(input, '.0}', 0, 1, 'reference.separator');
-    check(input, '.0}', 1, 1, 'reference.member');
+    check(input, '.0}', 1, 1, 'reference.index');
     check(input, '.0}', 2, 1, 'reference.braces');
     assert.equal(input.legacy.find(span => span.range.start === explicitRoot.start)?.role, 'part.receivingArgument');
     assert.equal(input.legacy.find(span => span.range.start === predicateRoot.start)?.role, 'iteration.name');

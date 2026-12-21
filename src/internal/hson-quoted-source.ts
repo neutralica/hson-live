@@ -36,3 +36,19 @@ export function decode_hson_quoted_source(raw: string, embedded: readonly Range[
   }
   return { boundaries, value, escapes, literalSigils, complete };
 }
+
+/** Divide a reader-bounded quoted token without rediscovering its boundaries. */
+export function split_hson_quoted_token(source: string, start: number, end: number, closed: boolean,
+  emit: (role: "quote" | "text" | "escape", start: number, end: number) => void): void {
+  emit("quote", start, start + 1);
+  const stop = end - Number(closed);
+  let next = start + 1;
+  for (const escape of decode_hson_quoted_source(source.slice(next, stop)).escapes) {
+    const from = start + 1 + escape.start, to = start + 1 + escape.end;
+    if (next < from) emit("text", next, from);
+    emit("escape", from, to);
+    next = to;
+  }
+  if (next < stop) emit("text", next, stop);
+  if (closed) emit("quote", stop, end);
+}

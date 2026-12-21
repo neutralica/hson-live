@@ -35,7 +35,7 @@ export type ReadSchemaSource = Readonly<{
   dataSourceOf(operand: DataOperand): HsonSchemaDefinitionSource | undefined;
 }>;
 
-export type SchemaAuthoringRole = "head" | "operation" | "member" | "definition" | "reference" | "modifier" | "constraint" | "operand" | "bodyOperand" | "terminator";
+export type SchemaAuthoringRole = "head" | "operation" | "member" | "definition" | "definitionQualifier" | "reference" | "modifier" | "constraint" | "operand" | "bodyOperand" | "terminator" | "quote" | "colon" | "assignment";
 export type SchemaSourceObserver = Readonly<{
   arraySite?(site: DataValueSite): void;
   definition?(name: string, range: HsonSourceRange): void;
@@ -123,11 +123,20 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     return located(operation("$reference", operand), start);
   }
 
+  // These ranges come from the corresponding reader after it consumes the
+  // closing quote. Keep its payload distinct from either boundary.
+  function quotedSpan(role: "member" | "operand" | "bodyOperand", start: number, end: number): void {
+    observe?.span("quote", {start, end: start + 1});
+    if (start + 1 < end - 1) observe?.span(role, {start: start + 1, end: end - 1});
+    observe?.span("quote", {start: end - 1, end});
+  }
+
   function scalar(): SchemaOccurrence {
     const start = cursor.offset();
     const operand = dataValue();
     if (operand.value !== null && typeof operand.value === "object") invalid("Expected a scalar Schema literal.", start);
-    observe?.span("bodyOperand", { start, end: cursor.offset() });
+    if (source[start] === '"') quotedSpan("bodyOperand", start, cursor.offset());
+    else observe?.span("bodyOperand", { start, end: cursor.offset() });
     return located(operation("$literal", operand), start);
   }
 
@@ -157,7 +166,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
         if (cursor.peek() !== "'") invalid("Expected a single-quoted member name, bare any, or >.");
         const name = cursor.quotedName();
         const headEnd = cursor.offset();
-        observe?.span("member", { start: memberStart, end: headEnd });
+        quotedSpan("member", memberStart, headEnd);
         const { headers, body, end } = contents(name, depth + 1, "member");
         const member = located(application_name(name, body, headers), memberStart, end);
         names.set(member, { start: memberStart, end: headEnd });
@@ -187,7 +196,8 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     if (!spelling.startsWith("def:")) invalid("Expected def:Name or root.", start);
     const name = spelling.slice(4);
     const nameRange = { start: start + 4, end: headEnd };
-    observe?.span("operation", { start, end: start + 4 });
+    observe?.span("definitionQualifier", { start, end: start + 3 });
+    observe?.span("colon", { start: start + 3, end: start + 4 });
     if (name.length) observe?.span("definition", nameRange);
     if (!is_hson_identifier(name)) invalid("Expected one governed name after def:.", nameRange.start);
     if (!cursor.skipTrivia()) invalid("Expected a Schema expression after the definition.");
@@ -198,7 +208,9 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       const modifierEnd = cursor.offset();
       observe?.span("modifier", { start: modifierStart, end: modifierEnd });
       cursor.skipTrivia();
+      const assignment = cursor.offset();
       cursor.consume("=");
+      observe?.span("assignment", {start: assignment, end: assignment + 1});
       cursor.skipTrivia();
       const reference = lexicalReference();
       if (reference.body?.kind !== "value") return invalid("Expected a single Schema reference.");
@@ -296,7 +308,9 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
         headers.push(flag);
         continue;
       }
+      const assignment = cursor.offset();
       cursor.consume("=");
+      observe?.span("assignment", {start: assignment, end: assignment + 1});
       cursor.skipTrivia();
       let operand: SchemaHeader["operand"];
       let operandRange: HsonSourceRange;
@@ -313,7 +327,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
         const start = cursor.offset();
         operand = cursor.headerText(word);
         operandRange = Object.freeze({ start, end: cursor.offset() });
-        observe?.span("operand", operandRange);
+        quotedSpan("operand", start, operandRange.end);
       } else if (cursor.peek() === "{") {
         cursor.consume("{");
         const start = cursor.offset();

@@ -23,7 +23,7 @@ export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<Autho
   result: QueryResult<AuthoredQueryOperand> | Readonly<{ kind: "executable"; application: ExecutableApplication }> }>;
 
 type QueryBindingOrigin = "binding" | "iterationName";
-export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "predicateScalar" | "predicateSlot" | "read" | "terminator"; start: number; end: number; binding?: QueryBindingOrigin; declaration?: Readonly<{start: number; end: number}>; predicate?: PredicateSource }>;
+export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "iteratorFirst" | "iteratorSecond" | "omittedIteratorSlot" | "assignment" | "predicate" | "predicateScalar" | "predicateSlot" | "read" | "terminator"; start: number; end: number; binding?: QueryBindingOrigin; declaration?: Readonly<{start: number; end: number}>; predicate?: PredicateSource }>;
 
 type QueryPredicateSite = Readonly<{start: number; end: number}>;
 export function observe_authored_query(source: string, detail: "authoring" | "construct" = "authoring",
@@ -87,8 +87,10 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
   };
   const assigned = () => {
     cursor.skipTrivia();
+    const start = cursor.offset();
     consume("=");
     const gap = cursor.offset();
+    observe?.({role: "assignment", start, end: gap});
     cursor.skipTrivia();
     return gap;
   };
@@ -163,8 +165,8 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
       const start = iteratorPosition.index;
       let offset = start + 3;
       observe({ role: "iterator", start, end: offset });
-      for (const part of attribute.slice(4).split(":")) {
-        observe({ role: "qualifier", start: offset, end: ++offset });
+      for (const [slot, part] of attribute.slice(4).split(":").entries()) {
+        observe({ role: part ? slot === 0 ? "iteratorFirst" : "iteratorSecond" : "omittedIteratorSlot", start: offset, end: ++offset });
         if (part) {
           const declaration = {start: offset, end: offset + part.length};
           observe({ role: "iterationName", ...declaration });

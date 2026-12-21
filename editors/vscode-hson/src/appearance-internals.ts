@@ -153,7 +153,19 @@ for (const { binding } of Object.values(catalog.roles)) {
 
 export function event_token_type(role: EventSourceRole): HsonTokenType | undefined {
   if (role === "terminator") return "hsonOperator";
-  return eventTypes.get(role === "predicateOperator" ? "operation" : role);
+  switch (role) {
+    case "predicateOperator": return eventTypes.get("operation");
+    case "predicateBrace":
+    case "applicationParenthesis": return eventTypes.get("dataPunctuation");
+    case "selectorFamily": return eventTypes.get("selectorName");
+    case "direction":
+    case "destinationColon":
+    case "selectorFamilyColon":
+    case "selectorNameColon": return eventTypes.get("separator");
+    case "operationColon": return eventTypes.get("referenceSeparator");
+    case "referenceKey": return eventTypes.get("referencePath");
+    default: return eventTypes.get(role);
+  }
 }
 
 export function schema_token_classification(role: SchemaAuthoringRole): Readonly<{ type: HsonTokenType; modifiers: readonly string[] }> | undefined {

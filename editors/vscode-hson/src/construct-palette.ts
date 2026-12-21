@@ -34,9 +34,10 @@ export function duplicatePalette(state: PaletteState, source: Palette, id: strin
   // A named copy of House is self-contained. Future factory edits belong to House.
   if (source.id === 'house') for (const construct of constructIds) {
     const recipes = copy.constructs[construct] ??= {};
+    preserveSplitOverrides(source, construct, recipes);
     recipes.base = {
-      light: { ...houseRecipes[construct].light, ...recipes.base?.light },
-      dark: { ...houseRecipes[construct].dark, ...recipes.base?.dark },
+      light: copiedBaseRecipe(source, construct, 'light'),
+      dark: copiedBaseRecipe(source, construct, 'dark'),
     };
   }
   state.palettes.push(copy);
@@ -47,9 +48,10 @@ export function replacePalette(state: PaletteState, source: Palette, destination
   const recipes = structuredClone(source.constructs);
   if (source.id === 'house' || destination === 'house') for (const id of constructIds) {
     const row = recipes[id] ??= {};
+    preserveSplitOverrides(source, id, row);
     row.base = {
-      light: { color: effectiveRecipe(source, id, 'base', 'light').color ?? 'theme' },
-      dark: { color: effectiveRecipe(source, id, 'base', 'dark').color ?? 'theme' },
+      light: { color: copiedBaseRecipe(source, id, 'light').color ?? 'theme' },
+      dark: { color: copiedBaseRecipe(source, id, 'dark').color ?? 'theme' },
     };
   }
   editablePalette(state, destination).constructs = recipes;
@@ -248,12 +250,48 @@ export function localRecipe(palette: Palette | undefined, id: Construct, context
   return palette?.constructs[id]?.[context]?.[mode] ?? {};
 }
 
+/** A saved predecessor recipe seeds an unconfigured split cell. Keep the
+ * original cell and its links intact. Explicit colors or Theme on the split
+ * control take precedence, without rewriting the saved state. */
+const splitRecipeSource: Readonly<Partial<Record<Construct, Construct>>> = {
+  'part.directivePrefix': 'part.directive',
+  'event.selectorFamily': 'event.selectorName',
+  'executable.name': 'query.operation',
+  'structure.application': 'event.operation',
+  'structure.attachment': 'reference.braces',
+  'structure.emptyContent': 'structure.angle',
+  'reference.index': 'reference.selector',
+};
+
+function preserveSplitOverrides(source: Palette, id: Construct, row: ConstructRecipes): void {
+  const predecessor = splitRecipeSource[id];
+  if (predecessor === undefined) return;
+  for (const context of constructs[id].overrides) for (const mode of modes) {
+    const inherited = localRecipe(source, predecessor, context, mode);
+    if (inherited.color === undefined || savedRecipe(source, id, context, mode).color !== undefined) continue;
+    const values = row[context] ??= {};
+    values[mode] = structuredClone(inherited);
+  }
+}
+
+function savedRecipe(palette: Palette | undefined, id: Construct, context: Context, mode: Mode): Recipe {
+  const override = allowsOverride(id, context) ? localRecipe(palette, id, context, mode) : {};
+  return override.color === undefined ? localRecipe(palette, id, 'base', mode) : override;
+}
+
 function effectiveRecipe(palette: Palette | undefined, id: Construct, context: Context, mode: Mode): Recipe {
-  return {
-    ...(palette?.id === 'house' ? houseRecipes[id][mode] : undefined),
-    ...localRecipe(palette, id, 'base', mode),
-    ...(allowsOverride(id, context) ? localRecipe(palette, id, context, mode) : undefined),
-  };
+  const own = savedRecipe(palette, id, context, mode);
+  if (own.color !== undefined) return own;
+  if (id === 'schema.definitionQualifier' && palette !== undefined) return houseRecipes[id][mode];
+  const source = splitRecipeSource[id];
+  const inherited = source === undefined ? {} : savedRecipe(palette, source, constructContext(source, context), mode);
+  return inherited.color !== undefined ? inherited : palette?.id === 'house' ? houseRecipes[id][mode] : {};
+}
+
+function copiedBaseRecipe(source: Palette, id: Construct, mode: Mode): Recipe {
+  const recipe = effectiveRecipe(source, id, 'base', mode);
+  return id === 'schema.definitionQualifier' && resolveConstruct(source, id, 'base', mode).color === undefined
+    ? {color: 'theme'} : structuredClone(recipe);
 }
 
 export type ForegroundResolution = Readonly<{ color?: string; source: Construct; context: Context }>;
@@ -271,6 +309,9 @@ export function resolveConstruct(palette: Palette | undefined, id: Construct, co
   if (typeof selected === 'string') return { color: normalizeHex(selected), source: id, context };
   const resolved = resolveConstruct(palette, selected.follow, context, mode, [...path, {id, context}]);
   if (resolved.color === undefined) {
+    // An unconfigured qualifier follows the existing qualifier, including its
+    // theme delegation. A user-authored link still requires concrete color.
+    if (id === 'schema.definitionQualifier' && savedRecipe(palette, id, context, mode).color === undefined) return resolved;
     throw new Error(constructs[id].label + ' follows ' + constructs[selected.follow].label
       + ' in ' + mode + ' (' + context + '). The source delegates its color to VS Code.');
   }

@@ -2,7 +2,7 @@ import type { IGrammar } from "vscode-textmate";
 import { embedded_binding_highlights, hson_literal_highlights, raw_regional_highlights, type HsonHighlight } from "./highlighting.js";
 import { HsonBindingCache, binding_highlights, overlay_binding_highlights, type BindingDocument, type BindingSnapshot, type EventConflicts } from "./binding-intelligence.js";
 import { mixed_source_revision, type SourceRevision } from "./source-revision.js";
-import { isConstruct, type Construct, type Context } from "./appearance-constructs.js";
+import { isConstruct, type ColonRole, type Construct, type Context } from "./appearance-constructs.js";
 import { legacyOrigins } from "./appearance-legacy-origins.js";
 import { markdown_hson_fence_regions } from "./markdown-fence-marker.js";
 
@@ -83,12 +83,20 @@ export class AppearanceSpanCache {
       if (!construct) continue;
       const context = token.context ?? "base";
       const { foregroundFrom, foregroundContext } = token;
-      const previous = spans.at(-1);
-      if (previous?.construct === construct && previous.context === context && previous.foregroundFrom === foregroundFrom
-        && previous.foregroundContext === foregroundContext
-        && previous.range.end === token.range.start) {
-        spans[spans.length - 1] = { ...previous, range: { start: previous.range.start, end: token.range.end } };
-      } else spans.push({ construct, context, range: token.range, ...(foregroundFrom === undefined ? {} : { foregroundFrom, foregroundContext }) });
+      const colonRole = token.colonRole ?? (construct === "punctuation.qualifier"
+        ? token.type === "hsonPartDeclarationColon" ? "namespace"
+          : token.scopes.includes("punctuation.separator.identity.hson") ? "identity" : "attributeQualifier"
+        : undefined);
+      const last = spans.at(-1);
+      // TextMate may divide one inert payload or comment into several scopes.
+      // Punctuation and grammar-bearing ranges stay individually addressable.
+      const payload = construct === "value.string" || construct === "value.attributeString" || construct === "comment.line";
+      if (payload && last?.construct === construct && last.context === context && last.range.end === token.range.start) {
+        spans[spans.length - 1] = {...last, range: {start: last.range.start, end: token.range.end}};
+      } else {
+        spans.push({ construct, context, range: token.range, ...(colonRole === undefined ? {} : {colonRole}),
+          ...(foregroundFrom === undefined ? {} : { foregroundFrom, foregroundContext }) });
+      }
     }
     this.constructs.set(document.uri, { snapshot, family, spans });
     if (this.constructs.size > 8) this.constructs.delete(this.constructs.keys().next().value!);
@@ -100,6 +108,7 @@ export class AppearanceSpanCache {
 
 export type ConstructSpan = Readonly<{
   construct: Construct;
+  colonRole?: ColonRole;
   foregroundFrom?: Construct;
   foregroundContext?: Context;
   context: Context;
@@ -108,10 +117,11 @@ export type ConstructSpan = Readonly<{
 
 const formerOwners: Readonly<Record<string, Construct>> = {
   "part.receivingKind": "binding.kind",
-  "reference.selectorOpen": "reference.selector",
-  "reference.selectorClose": "reference.selector",
+  "reference.selectorOpen": "string.quotes",
+  "reference.selectorClose": "string.quotes",
+  "part.declarationColon": "punctuation.qualifier",
   "identity.punctuation.marker": "identity.prefix",
-  "identity.punctuation.colon": "identity.prefix",
+  "identity.punctuation.colon": "punctuation.qualifier",
   "punctuation.colon": "punctuation.qualifier",
   "punctuation.tagOpen": "structure.angle",
   "punctuation.tagClose": "structure.angle",
@@ -136,7 +146,7 @@ const formerOwners: Readonly<Record<string, Construct>> = {
   "event.referencePath": "reference.member",
   "event.referencePunctuation": "reference.braces",
   "event.referenceSeparator": "reference.separator",
-  "event.referenceBracket": "reference.selector",
+  "event.referenceBracket": "reference.index",
   "event.referenceOptional": "reference.optional",
   "event.string": "value.string",
   "event.quote": "string.quotes",
@@ -159,6 +169,11 @@ function constructFor(token: HsonHighlight, text: string): Construct | undefined
     return token.type === "hsonQuote" ? "string.quotes" : "value.string";
   }
   if (token.construct !== undefined) return token.construct;
+  if (token.type === "hsonPartDeclarationColon") return "punctuation.qualifier";
+  if (token.type === "hsonQuote") return role === "punctuation.attributeQuotes" ? "attribute.quotes" : "string.quotes";
+  if (scoped("constant.numeric.index.hson") && !token.uncertainText) return "reference.index";
+  if (scoped("punctuation.definition.attribute.shorthand.hson") || scoped("entity.other.attribute-name.shorthand.hson")
+    || scoped("entity.other.attribute-name.custom-property.hson")) return "attribute.name";
   if (scoped("keyword.declaration.part.hson") && context !== "data") return value === "part" ? "part.declaration" : "declaration.prefix";
   if (role === "element.name") return context === "data" ? "data.member"
     : context === "document" && value.replace(/^'|'$/g, "").toLowerCase() === "hson-part" ? "part.invocation" : "element.name";
@@ -168,7 +183,8 @@ function constructFor(token: HsonHighlight, text: string): Construct | undefined
     return;
   }
   if (role === "identity.punctuation.marker" || role === "identity.punctuation.colon") {
-    if (value === "@" && text[end] === ":" || value === ":" && text[start - 1] === "@") return "identity.prefix";
+    if (value === "@" && text[end] === ":") return "identity.prefix";
+    if (value === ":" && text[start - 1] === "@") return "punctuation.qualifier";
     return;
   }
   if (context === "document" && (scoped("keyword.other.directive.hson") || scoped("keyword.control.iteration.hson")

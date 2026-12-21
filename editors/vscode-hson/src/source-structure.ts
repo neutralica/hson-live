@@ -2,15 +2,15 @@ import type { PredicateSource } from "../../../src/internal/authored-predicate.j
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import { observe_authored_query, type AuthoredQuerySpan } from "../../../src/internal/authored-queries.js";
 import { escape_cross_slot_part_references } from "../../../src/internal/part-scalar-source.js";
-import { decode_hson_quoted_source } from "../../../src/internal/hson-quoted-source.js";
+import { decode_hson_quoted_source, split_hson_quoted_token } from "../../../src/internal/hson-quoted-source.js";
 import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
 import { hson_next_non_trivia, hson_quoted_source, observe_authored_event, observe_element_header, observe_data_value_sites, part_attribute_presentation,
   type DataValueSite, type HsonQuotedSource, type ExecutableSource, type ExecutableApplicationTokens, type ObservedDelimiter } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { raw_hson_template_literal } from "../../../src/internal/trusted-schema-diagnostics/interpolation-source.js";
-import { maintained_path_start, maintained_reference_address, scan_maintained_reference } from "../../../src/internal/maintained-reference.js";
+import { maintained_path_start, maintained_reference_address, scan_maintained_reference_head } from "../../../src/internal/maintained-reference.js";
 import { tokenize_maintained_choice } from "../../../src/api/transform/parsers/tokenize-hson.js";
-import { part_placeholder_placement_issue, scan_part_reference } from "../../../src/internal/part-placeholder.js";
+import { part_placeholder_placement_issue, scan_part_reference, type ReferenceSegment } from "../../../src/internal/part-placeholder.js";
 import type { HsonEditorMode } from "../../../src/api/transform/parsers/tokenize-hson.js";
 
 export type StructuralRange = Readonly<{start: number; end: number}>;
@@ -35,10 +35,14 @@ export type EditingFrame = { start: number; opener: "<" | "[" | "«" | "{" | "("
   interrupted?: true; recoveredOpen?: true; closeEvidence?: DelimiterEvidence;
   authoredCloser?: true;
 };
+type PathSegment = StructuralRange & {role: "path" | "index" | "dot" | "quote" | "escape" | "key"};
+
 export type EditingReference = Readonly<{
   start: number; end: number; addressStart: number; addressEnd: number; pathStart: number;
   openEnd?: number; pathOpenEnd?: number; pathClose?: number; pathCloseEnd?: number; closingStart?: number; alternativeStart?: number;
   pathEvidence?: DelimiterEvidence; closeEvidence?: DelimiterEvidence;
+  pathSegments?: readonly PathSegment[];
+  fallbackStrings?: readonly (StructuralRange & {closed: boolean})[];
 }>;
 export type SourcePair = Readonly<{
   open?: StructuralRange; close?: StructuralRange;
@@ -55,7 +59,7 @@ export type SourceEvent = Readonly<{
 }>;
 type LocalReference = Readonly<StructuralRange & {
   quoted?: true;
-  segments: readonly Readonly<StructuralRange & {role: string}>[];
+  segments: readonly Readonly<StructuralRange & {role: ReferenceSegment | "quote" | "escape"}>[];
 }>;
 type LexicalToken = Readonly<StructuralRange & {kind: "word" | "quoted" | "reference" | "punctuation"}>;
 export type EditingLayout = Readonly<{ frames: readonly Readonly<EditingFrame>[];
@@ -83,14 +87,21 @@ function editingReference(text: string, start: number, limit: number): EditingRe
   const address = maintained_reference_address(text, start, limit);
   const addressEnd = address?.end ?? start + 2;
   const pathStart = maintained_path_start(text, addressEnd, limit);
-  const reference = scan_maintained_reference(text, start, limit);
-  if (reference !== undefined) {
+  const pathSegments: PathSegment[] = [];
+  const collect = (role: PathSegment["role"], start: number, end: number) => pathSegments.push({role, start, end});
+  const head = scan_maintained_reference_head(text, start, limit, (from, to, closed) =>
+    split_hson_quoted_token(text, from, to, closed, (part, a, b) => collect(part === "text" ? "key" : part, a, b)),
+  (from, to) => {
+    if (text[from] !== '"') collect(/[0-9]/.test(text[from]!) ? "index" : "path", from, to);
+    if (text[to] === ".") collect("dot", to, to + 1);
+  });
+  if (head !== undefined && text[head.end] === "}") {
     const addressStart = maintained_path_start(text, start + 2, addressEnd);
-    let pathCloseEnd = reference.end - 1;
+    let pathCloseEnd = head.end;
     while (pathCloseEnd > pathStart && /[ \t\r\n]/.test(text[pathCloseEnd - 1]!)) pathCloseEnd--;
-    return { start, end: reference.end, addressStart, addressEnd, pathStart,
-      ...(text[pathStart] === "«" ? { pathOpenEnd: pathStart + 1, pathClose: pathCloseEnd - 1, pathCloseEnd, pathEvidence: "reader" as const } : {}),
-      closingStart: reference.end - 1, closeEvidence: "reader" };
+    return { start, end: head.end + 1, addressStart, addressEnd, pathStart,
+      ...(text[pathStart] === "«" ? { pathOpenEnd: pathStart + 1, pathClose: pathCloseEnd - 1, pathCloseEnd, pathEvidence: "reader" as const, pathSegments } : {}),
+      closingStart: head.end, closeEvidence: "reader" };
   }
   const opener = text[pathStart];
   let end = addressEnd, pathClose: number | undefined;
@@ -110,7 +121,7 @@ function editingReference(text: string, start: number, limit: number): EditingRe
   const closingStart = text[end] === "}" && end < limit ? end++ : undefined;
   return { start, end, addressStart: start + 2, addressEnd, pathStart,
     ...(closingStart === undefined ? {} : { closingStart, closeEvidence: "provisional" as const }),
-    ...(opener !== "«" ? {} : { pathOpenEnd: pathStart + 1 }),
+    ...(opener !== "«" ? {} : { pathOpenEnd: pathStart + 1, pathSegments }),
     ...(pathClose === undefined ? {} : { pathClose }),
     ...(opener !== "«" || pathClose === undefined ? {} : { pathCloseEnd: pathClose + 1, pathEvidence: pathClose === pathStart + 1 ? "physical" as const : "provisional" as const }) };
 }
@@ -172,8 +183,11 @@ function quotedEditingReferences(text: string, from: number, to: number, embedde
     if (decoded[at] === "%" || decoded[at] === "^") {
       if (text[boundaries[at]!] !== decoded[at] || decoded[at + 1] !== "{") continue;
       const segments: Array<LocalReference["segments"][number]> = [];
-      const match = scan_part_reference(decoded, at, true, (role, start, end) =>
-        segments.push({role, start: boundaries[start]!, end: boundaries[end]!}));
+      const append = (role: LocalReference["segments"][number]["role"], start: number, end: number) =>
+        segments.push({role, start: boundaries[start]!, end: boundaries[end]!});
+      const match = scan_part_reference(decoded, at, true, (role, start, end, closed) =>
+        role === "key" ? split_hson_quoted_token(decoded, start, end, closed === true, (part, from, to) =>
+          append(part === "text" ? "key" : part, from, to)) : append(role, start, end));
       if (match !== undefined) {
         locals.push({start: boundaries[at]!, end: boundaries[match.end]!, segments, quoted: true});
         at = match.end - 1;
@@ -185,13 +199,23 @@ function quotedEditingReferences(text: string, from: number, to: number, embedde
     if (text[start] !== "?") continue;
     sigils.add(start);
     if (decoded[at + 1] !== "{") continue;
-    const decodedReferences = editingReferences(decoded, at, decoded.length);
-    for (const reference of decodedReferences) {
+    const sites: {valueSites: DataValueSite[]; delimiters: ObservedDelimiter[]} = {valueSites: [], delimiters: []};
+    const decodedReferences = editingReferences(decoded, at, decoded.length, sites);
+    // The choice observer reports its Data delimiters relative to the read.
+    // The enclosing presentation still owns the source correspondence.
+    const fallbackStrings = sites.delimiters.flatMap(({open, close}) => {
+      const from = at + open, to = close === undefined ? undefined : at + close + 1;
+      return decoded[from] === '"' && to !== undefined
+        ? [{start: boundaries[from]!, end: boundaries[to]!, closed: true}] : [];
+    });
+    for (const [index, reference] of decodedReferences.entries()) {
       const start = boundaries[reference.start]!;
       if (text[start] !== "?") continue;
       sigils.add(start);
       references.push({ start, end: boundaries[reference.end]!, openEnd: boundaries[reference.start + 2]!, addressStart: boundaries[reference.addressStart]!,
         addressEnd: boundaries[reference.addressEnd]!, pathStart: boundaries[reference.pathStart]!,
+        pathSegments: reference.pathSegments?.map(({role, start, end}) => ({role, start: boundaries[start]!, end: boundaries[end]!})),
+        ...(index === 0 && fallbackStrings.length ? {fallbackStrings} : {}),
         ...(reference.pathClose === undefined ? {} : { pathClose: boundaries[reference.pathClose]!, pathEvidence: reference.pathEvidence }),
         ...(reference.pathOpenEnd === undefined ? {} : { pathOpenEnd: boundaries[reference.pathOpenEnd]! }),
         ...(reference.pathCloseEnd === undefined ? {} : { pathCloseEnd: boundaries[reference.pathCloseEnd]! }),
@@ -650,8 +674,11 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     }
     if (region.authoringKind !== "schema" && (char === "%" || char === "^") && next === "{") {
       const segments: Array<LocalReference["segments"][number]> = [];
-      const reference = scan_part_reference(limit === text.length ? text : text.slice(0, limit), offset, true,
-        (role, start, end) => segments.push({ role, start, end }));
+      const source = limit === text.length ? text : text.slice(0, limit);
+      const append = (role: LocalReference["segments"][number]["role"], start: number, end: number) => segments.push({role, start, end});
+      const reference = scan_part_reference(source, offset, true, (role, start, end, closed) =>
+        role === "key" ? split_hson_quoted_token(source, start, end, closed === true, (part, from, to) =>
+          append(part === "text" ? "key" : part, from, to)) : append(role, start, end));
       if (reference !== undefined) {
         if (segments.length > 0) localReferences.push({ start: offset, end: reference.end, segments });
         const start = offset;
@@ -891,7 +918,10 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
   }
   return Object.freeze({ frames: Object.freeze(frames.map(frame => Object.freeze({...frame, nameRange: frame.nameRange && Object.freeze(frame.nameRange)}))),
     protectedRanges: Object.freeze(protectedRanges.map(range => Object.freeze(range))),
-    references: Object.freeze(references.map(reference => Object.freeze(reference))), maintainedSigils,
+    references: Object.freeze(references.map(reference => Object.freeze({...reference,
+      pathSegments: reference.pathSegments && Object.freeze(reference.pathSegments.map(segment => Object.freeze(segment))),
+      fallbackStrings: reference.fallbackStrings && Object.freeze(reference.fallbackStrings.map(range => Object.freeze(range))),
+    }))), maintainedSigils,
     quotes: Object.freeze(quotes.map(range => Object.freeze(range))),
     localReferences: Object.freeze(localReferences.map(reference => Object.freeze({...reference,
       segments: Object.freeze(reference.segments.map(segment => Object.freeze(segment)))}))),
