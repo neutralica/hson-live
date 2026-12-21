@@ -42,10 +42,10 @@ test("ED01 construct ranges, contexts and protected host text", async () => {
 
   has(":data", "schema.subject", "base", text.indexOf(schema));
   has(":document", "schema.subject", "base");
-  has("object", "schema.operation", "base");
-  has("'Age'", "schema.definition", "base");
+  has("number", "schema.operation", "base");
+  has("Age", "schema.definition", "base");
   has("'age'", "schema.member", "base");
-  has('"Age"', "schema.reference", "base");
+  has("Age", "schema.reference", "base", text.indexOf("^{Age}"));
   has("min", "schema.constraint", "base");
   has("0", "schema.operand", "base", text.indexOf("min="));
   has("any", "schema.modifier", "base");

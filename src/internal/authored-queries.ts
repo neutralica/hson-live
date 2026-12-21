@@ -23,7 +23,7 @@ export type AuthoredQuery = Readonly<{ locals: readonly AuthoredQueryLocal<Autho
   result: QueryResult<AuthoredQueryOperand> | Readonly<{ kind: "executable"; application: ExecutableApplication }> }>;
 
 type QueryBindingOrigin = "binding" | "iterationName";
-export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "predicateScalar" | "predicateSlot" | "read" | "terminator"; start: number; end: number; binding?: QueryBindingOrigin; predicate?: PredicateSource }>;
+export type AuthoredQuerySpan = Readonly<{ role: "head" | "reference" | "local" | "operator" | "operation" | "condition" | "iterator" | "iterationName" | "kind" | "binding" | "qualifier" | "predicate" | "predicateScalar" | "predicateSlot" | "read" | "terminator"; start: number; end: number; binding?: QueryBindingOrigin; declaration?: Readonly<{start: number; end: number}>; predicate?: PredicateSource }>;
 
 type QueryPredicateSite = Readonly<{start: number; end: number}>;
 export function observe_authored_query(source: string, detail: "authoring" | "construct" = "authoring",
@@ -39,7 +39,7 @@ export function observe_authored_query(source: string, detail: "authoring" | "co
     catch { /* Literal prefixes remain available in an incomplete Query. */ }
   }
   if (detail === "construct") return spans.sort((left, right) => left.start - right.start);
-  return spans.flatMap(({ binding: _binding, ...span }): AuthoredQuerySpan[] => {
+  return spans.flatMap(({ binding: _binding, declaration: _declaration, ...span }): AuthoredQuerySpan[] => {
     if (span.role === "read") return [{ ...span, role: "local" }];
     if (span.role === "operation") return [{ ...span, role: "operator" }];
     return span.role === "head" || span.role === "operator" || span.role === "local" || span.role === "reference" ? [span] : [];
@@ -97,7 +97,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
   consume("<");
   cursor.skipTrivia();
   if (name() !== QUERY_DECLARATION) fail("Expected the literal hson:query declaration head.");
-  const declared = new Set<string>();
+  const declared = new Map<string, Readonly<{start: number; end: number}>>();
   const locals: AuthoredQueryLocal<AuthoredQueryOperand>[] = [];
   const requireBody = (separated: boolean, message: string) => {
     const position = cursor.position();
@@ -119,7 +119,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     const local = scan_part_reference(source, at);
     if (local?.namespace === "local" && !local.optional && declared.has(local.name)) {
       advance(local.end);
-      observe?.({ role: "read", start: at, end: local.end, binding: "binding" });
+      observe?.({ role: "read", start: at, end: local.end, binding: "binding", declaration: declared.get(local.name) });
       return { kind: "local", name: local.name, path: local.path };
     }
     if (constructEvidence && observe && source.startsWith("^{", at)) {
@@ -127,7 +127,7 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
       if (unfinished) {
         const binding = !unfinished.optional && declared.has(unfinished.name)
           && unfinished.reference.length > unfinished.name.length ? "binding" : undefined;
-        observe({ role: "read", start: at, end: unfinished.end, binding });
+        observe({ role: "read", start: at, end: unfinished.end, binding, declaration: binding === undefined ? undefined : declared.get(unfinished.name) });
       }
       if (header && local !== undefined) {
         if (iterator !== undefined) {
@@ -158,13 +158,18 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
       try { return part_iterator_declaration(attribute, source.slice(at, cursor.offset())); }
       catch (error) { return fail(error instanceof Error ? error.message : "Invalid Query iterator.", iteratorPosition); }
     })();
+    const aliases = new Map<string, Readonly<{start: number; end: number}>>();
     if (observe !== undefined) {
       const start = iteratorPosition.index;
       let offset = start + 3;
       observe({ role: "iterator", start, end: offset });
       for (const part of attribute.slice(4).split(":")) {
         observe({ role: "qualifier", start: offset, end: ++offset });
-        if (part) observe({ role: "iterationName", start: offset, end: offset + part.length });
+        if (part) {
+          const declaration = {start: offset, end: offset + part.length};
+          observe({ role: "iterationName", ...declaration });
+          aliases.set(part, declaration);
+        }
         offset += part.length;
       }
     }
@@ -190,9 +195,11 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
         else if (role === "open" || role === "close") observe({ role: "predicate", start, end, predicate });
         else if ("operand" in predicate) {
           const reference = predicate.operand?.kind === "reference" ? predicate.operand.reference : undefined;
+          const binding = reference === undefined || reference.optional ? undefined : origin(reference.name);
           observe({ role: reference !== undefined || predicate.segments?.length ? "read"
             : predicate.operand?.kind === "scalar" ? "predicateScalar" : "predicateSlot", start, end, predicate,
-            binding: reference === undefined || reference.optional ? undefined : origin(reference.name) });
+            binding, declaration: binding === undefined || reference === undefined ? undefined
+              : (binding === "iterationName" ? aliases : declared).get(reference.name) });
         }
       });
     if (!constructEvidence) {
@@ -235,10 +242,11 @@ function parse_body(source: string, observe?: (span: AuthoredQuerySpan) => void,
     const kindEnd = position.index + type.length;
     observe?.({ role: "kind", start: position.index, end: kindEnd });
     observe?.({ role: "qualifier", start: kindEnd, end: kindEnd + 1 });
-    observe?.({ role: "binding", start: kindEnd + 1, end: cursor.offset() });
+    const declaration = {start: kindEnd + 1, end: cursor.offset()};
+    observe?.({ role: "binding", ...declaration });
     assigned();
     locals.push({ type: qualifier, name: local, operand: operand(true) });
-    declared.add(local);
+    declared.set(local, declaration);
     if (!cursor.skipTrivia()) fail("Expected a separator before the next Query operand.");
     requireBody(true, "A Query requires a result.");
     if (duplicate) fail("Query local is duplicated.", position);

@@ -599,6 +599,13 @@ function event_argument_header(raw: string) {
   return { argument: validName(name) ? name : undefined, qualifier, type, alias, local: !outward && qualifier !== undefined };
 }
 
+const observedEventTokens = new WeakMap<EventAuthoringObservation, ReturnType<typeof tokenize_authored_event>>();
+
+/** Tokens from an observed envelope that did not require header recovery. */
+export function observed_event_tokens(observation: EventAuthoringObservation) {
+  return observedEventTokens.get(observation);
+}
+
 /** Observe source roles and a single editable slot without admitting an Event. @internal */
 export function observe_authored_event(source: string, cursor?: number, incompleteHead?: Readonly<{
   openingOffset: number; nameRange: Readonly<{ start: number; end: number }>;
@@ -745,8 +752,9 @@ class HsonScanner {
 
   public observeEvent(observer: EventAuthoringObserver, embedded: boolean, attached: boolean): EventAuthoringObservation {
     let closed = false;
+    let tokens: ReturnType<typeof tokenize_authored_event> | undefined;
     try {
-      this.scanEventDeclaration(observer.standardSelector, observer, embedded, attached);
+      tokens = this.scanEventDeclaration(observer.standardSelector, observer, embedded, attached);
       closed = true;
     } catch { /* Keep the scanner's proven prefix while a declaration is under edit. */ }
     const end = this.index;
@@ -763,11 +771,14 @@ class HsonScanner {
         if (brace !== undefined && this.nextNonTrivia(brace + 1) === next) attachmentClose = brace;
       }
     }
-    return observer.finish(end, attachmentClose);
+    const observation = observer.finish(end, attachmentClose);
+    if (tokens !== undefined && !tokens.recovered) observedEventTokens.set(observation, tokens);
+    return observation;
   }
 
   public scanEventDeclaration(standardSelector: (word: string) => unknown, observer?: EventAuthoringObserver, embedded = false, attachmentProbe = false): Readonly<{
     start: Position;
+    recovered?: true;
     flags: ReadonlyMap<string, Position>;
     custom?: Readonly<{ name: string; start: Position; value: Position }>;
     args: readonly EventArgumentToken[];
@@ -803,6 +814,7 @@ class HsonScanner {
     let outcome: Omit<EventOutcomeToken, "action" | "args"> & { args: EventArgumentToken[] } | undefined;
     let primaryEnded = false;
     let incompleteHeader = false;
+    let recoveredHeader = false;
     const names = new Map<string, Position>(), localNames = new Map<string, Position>();
     const outcomeNames = new Map<string, Position>();
     const completing = observer !== undefined;
@@ -900,6 +912,7 @@ class HsonScanner {
         continue;
       }
       if (outcome === undefined && raw === "on" && hasValue) {
+        if (custom !== undefined) recoveredHeader = true;
         if (custom !== undefined && !completing) this.fail("An authored event requires exactly one Event selector.",
           at, code, [{ role: "first-declaration", pos: custom.start }]);
         observer?.role("assignment", this.index);
@@ -940,6 +953,7 @@ class HsonScanner {
           if (!completing) invalid(`Expected ${raw}=milliseconds.`, at);
           continue;
         }
+        if (timingPosition !== undefined) recoveredHeader = true;
         if (timingPosition !== undefined && !completing) this.fail("An Event accepts one timing attribute.",
           at, code, [{ role: "first-declaration", pos: timingPosition }]);
         observer?.role("assignment", this.index);
@@ -974,6 +988,7 @@ class HsonScanner {
       }
       if (outcome === undefined && !hasValue && (AUTHORED_EVENT_FLAGS.has(raw) || raw.startsWith("on:"))) {
         const first = flags.get(raw);
+        if (first !== undefined) recoveredHeader = true;
         if (first !== undefined && !completing) this.fail(`Duplicate authored event header item ${JSON.stringify(raw)}.`, at, code,
           [{ role: "first-declaration", pos: first }]);
         flags.set(raw, at);
@@ -984,10 +999,12 @@ class HsonScanner {
         if (!hasValue && qualifierText !== "doc") invalid(`Unsupported authored event header item ${JSON.stringify(raw)}. Named arguments use :name:type=value.`, at);
         return invalid(`Invalid Event argument ${JSON.stringify(raw)}. Use :name:type followed by a value. Event qualifiers are str, num, bool, arr, obj and data.`, at);
       }
+      if (!namedArgument || local && outcome !== undefined) recoveredHeader = true;
       if (namedArgument) {
         if (local && outcome !== undefined && !completing) invalid("Event-local bindings belong to the primary occurrence.", at);
         const scope = outcome !== undefined ? outcomeNames : local ? localNames : names;
         const first = scope.get(argument);
+        if (first !== undefined) recoveredHeader = true;
         if (first !== undefined && !completing) this.fail(`Duplicate Event ${local ? "local binding" : "argument"} ${JSON.stringify(argument)}.`, at, code,
           [{ role: "first-declaration", pos: first }]);
         scope.set(argument, at);
@@ -1206,6 +1223,7 @@ class HsonScanner {
       if (!this.atEnd()) invalid("Expected exactly one authored event declaration.");
     }
     return { start, flags, custom, args, action, conditions, outcomes,
+      ...(incompleteHeader || recoveredHeader ? {recovered: true as const} : {}),
       ...(timing === undefined || timingPosition === undefined ? {} : { timing: { header: timingPosition, policy: timing } }) };
   }
 

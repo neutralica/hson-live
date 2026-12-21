@@ -54,8 +54,8 @@ function compile_document(read: ReadSchemaSource, source: string): HsonSchemaCom
   }, source.length));
 }
 
-function compile_recognized(source: string, mode: "data" | "document"): HsonSchemaCompilation {
-  const read = read_schema_source(source, mode);
+/** Compile an already observed, complete source read. */
+export function compile_read_schema_source(read: ReadSchemaSource, source: string, mode: "data" | "document"): HsonSchemaCompilation {
   try {
     return mode === "data" ? compile_data(read, source) : compile_document(read, source);
   } catch (error) {
@@ -80,8 +80,8 @@ export function compile_hson_schema_declaration(source: string): HsonSchemaCompi
     ? DOCUMENT_SCHEMA_DECLARATION : DATA_SCHEMA_DECLARATION;
   try {
     return dispatch_hson_declaration(head, {
-      [DATA_SCHEMA_DECLARATION]: text => compile_recognized(text, "data"),
-      [DOCUMENT_SCHEMA_DECLARATION]: text => compile_recognized(text, "document"),
+      [DATA_SCHEMA_DECLARATION]: text => compile_read_schema_source(read_schema_source(text, "data"), text, "data"),
+      [DOCUMENT_SCHEMA_DECLARATION]: text => compile_read_schema_source(read_schema_source(text, "document"), text, "document"),
     }, domain);
   } catch (error) {
     const details = read_transform_error_details(error);

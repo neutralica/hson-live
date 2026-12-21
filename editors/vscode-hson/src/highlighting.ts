@@ -1,9 +1,10 @@
+import { observed_event_local_reads } from "../../../src/internal/authored-events.js";
 import { mixed_source_revision, source_region, source_revision, type SourceRevision } from "./source-revision.js";
 import type { DocumentHeaderName, EditingLayout, SourceEvent } from "./source-structure.js";
 import { scan_part_reference, part_argument_name, part_iterator_declaration, is_part_receiving_attribute, is_part_parameter_name } from "../../../src/internal/part-placeholder.js";
 import type { Construct, Context } from "./appearance-constructs.js";
 import { tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
-import { observe_authored_query } from "../../../src/internal/authored-queries.js";
+import type { AuthoredQuerySpan } from "../../../src/internal/authored-queries.js";
 import { authored_event_completion_checkpoint } from "../../../src/internal/hson-declarative.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import * as messages from "./diagnostic-messages.js";
@@ -20,7 +21,7 @@ import { event_token_type, schema_token_classification, hsonTypeForScope, hsonMo
 import { binding_highlights, overlay_binding_highlights, type BindingSnapshot } from "./binding-intelligence.js";
 
 export { hsonTokenScopes } from "./appearance-internals.js";
-export type HsonHighlight = Readonly<{ range: HostSourceRange; type: HsonTokenType; scannerName?: true; uncertainText?: true; construct?: Construct; foregroundFrom?: Construct; queryBinding?: true; context?: Context; scopes: readonly string[]; modifiers: readonly string[] }>;
+export type HsonHighlight = Readonly<{ range: HostSourceRange; type: HsonTokenType; scannerName?: true; uncertainText?: true; construct?: Construct; foregroundFrom?: Construct; foregroundContext?: Context; queryBinding?: true; context?: Context; scopes: readonly string[]; modifiers: readonly string[] }>;
 
 let wasm: Promise<void> | undefined;
 export async function load_hson_grammar(extensionRoot: string): Promise<IGrammar> {
@@ -156,16 +157,19 @@ function declarationPieces(body: string, boundaries: readonly number[], start: n
   return pieces;
 }
 
-export function event_highlights(grammar: IGrammar, body: string, prefixLength = body.length, event?: SourceEvent): readonly HsonHighlight[] {
-  const prefix = event === undefined ? raw_hson_template_literal(body, { start: 0, end: prefixLength })
-    : {raw: body, boundaries: Array.from({length: body.length + 1}, (_, offset) => offset)};
+export function event_highlights(grammar: IGrammar, body: string, prefixLength = body.length, event?: SourceEvent, origin = 0): readonly HsonHighlight[] {
+  const start = event === undefined ? 0 : event.range.start - origin;
+  const end = event === undefined ? prefixLength : event.range.end - origin;
+  const prefix = event === undefined ? raw_hson_template_literal(body, { start, end })
+    : {raw: body.slice(start, end), boundaries: Array.from({length: end - start + 1}, (_, offset) => start + offset)};
   const observed = event?.observation ?? authored_event_completion_checkpoint(prefix.raw);
   let root: Construct = "reference.local.content";
   let dataAt = 0;
   const overlay: HsonHighlight[] = (observed?.spans ?? []).flatMap(({ role, start, end }) => {
     const type = event_token_type(role);
     if (type === undefined) return [];
-    if (role === "head") return declarationPieces(prefix.raw, prefix.boundaries, start, end, type, "hsonEventDeclarationColon", "event.head");
+    if (role === "head") return declarationPieces(prefix.raw, prefix.boundaries, start, end, type, "hsonEventDeclarationColon", "event.head")
+      .map(token => ({...token, context: "base" as const}));
     const a = prefix.boundaries[start], b = prefix.boundaries[end];
     if (a === undefined || b === undefined) return [];
     if (role === "localSigil" || role === "incomingSigil") root = role === "localSigil" ? "reference.local.content" : "reference.incoming.content";
@@ -174,6 +178,7 @@ export function event_highlights(grammar: IGrammar, body: string, prefixLength =
     const context: Context = data && data.start < start && (end < data.end || prefix.raw[data.end - 1] !== "}" && end === data.end) ? "data" : "base";
     const tokenText = prefix.raw.slice(start, end);
     const construct: Construct | undefined = role === "terminator" ? "structure.angle" : role === "referenceRoot" ? root
+      : role === "predicateOperator" ? "query.operator"
       : role === "referencePunctuation" && (tokenText === "(" || tokenText === ")") ? "event.operation"
       : role === "dataPunctuation" ? tokenText === "{" || tokenText === "}" ? "event.dataPunctuation"
         : tokenText === "<" || tokenText === ">" ? "structure.angle" : "structure.array"
@@ -195,7 +200,12 @@ export function event_highlights(grammar: IGrammar, body: string, prefixLength =
       ...token, context: "data" as const, range: {start: from + token.range.start, end: from + token.range.end},
     }));
   });
-  const tokens = overlay_binding_highlights(overlay_binding_highlights(lexical, inner), overlay);
+  const classified = overlay_binding_highlights(overlay_binding_highlights(lexical, inner), overlay);
+  const reads: HsonHighlight[] = (observed === undefined ? [] : observed_event_local_reads(prefix.raw, observed))
+    .flatMap(({origin}) => [...physical_line_ranges(body, {start: prefix.boundaries[origin.start]!, end: prefix.boundaries[origin.end]!})]
+      .map(range => ({range, type: "hsonEventReferenceRoot", construct: "reference.local.content",
+        context: "base", foregroundFrom: "argument.name", foregroundContext: "base", scopes: [], modifiers: ["hsonRead"]})));
+  const tokens = overlay_binding_highlights(classified, reads.sort((a, b) => a.range.start - b.range.start));
   return overlay_binding_highlights(tokens, [...lexical, ...inner].filter(token => token.type === "hsonInvalid")
     .sort((a, b) => a.range.start - b.range.start).filter((token, index, tokens) => index === 0
       || token.range.start >= tokens[index - 1]!.range.end));
@@ -217,9 +227,10 @@ export function contextual_event_highlights(grammar: IGrammar, snapshot: Binding
   return tokens.sort((a, b) => a.range.start - b.range.start);
 }
 
-export function schema_highlights(grammar: IGrammar, body: string, prefixLength = body.length): readonly HsonHighlight[] {
+export function schema_highlights(grammar: IGrammar, body: string, prefixLength = body.length, evidence?: EditingLayout["schema"]): readonly HsonHighlight[] {
   const prefix = raw_hson_template_literal(body, { start: 0, end: prefixLength });
-  const observed = observe_hson_schema_source(prefix.raw).spans;
+  const schema = evidence ?? observe_hson_schema_source(prefix.raw);
+  const observed = schema.spans;
   const literalOperands = observed.filter(span => span.role === "bodyOperand");
   const overlay: HsonHighlight[] = observed.flatMap(({ role, start, end }) => {
     if (role === "bodyOperand") return [];
@@ -239,7 +250,14 @@ export function schema_highlights(grammar: IGrammar, body: string, prefixLength 
       && token.range.end <= prefix.boundaries[range.end]!);
     return operand ? { ...token, construct: "schema.operand" } : token;
   });
-  const refined = overlay_binding_highlights(overlay, lexical.filter(token =>
+  const reads: HsonHighlight[] = (schema.symbols?.()?.references ?? []).flatMap(reference => {
+    if (reference.targetId === undefined) return [];
+    const {start, end} = reference.range;
+    return [...physical_line_ranges(body, {start: prefix.boundaries[start]!, end: prefix.boundaries[end]!})]
+      .map(range => ({range, ...schema_token_classification("reference")!, construct: "schema.reference",
+        foregroundFrom: "schema.definition", scopes: [], modifiers: ["hsonRead"]}));
+  });
+  const refined = overlay_binding_highlights(overlay_binding_highlights(overlay, reads), lexical.filter(token =>
     token.type === "hsonEscape" || token.type === "hsonInvalid"));
   return overlay_binding_highlights(lexical, refined);
 }
@@ -250,9 +268,10 @@ const queryRoles = {
   operator: "query.operator", predicate: "query.predicate", local: "reference.local.content",
 } as const satisfies Record<string, Construct>;
 
-function query_highlights(body: string, prefixLength: number): readonly HsonHighlight[] {
-  const { raw, boundaries } = raw_hson_template_literal(body, { start: 0, end: prefixLength });
-  return observe_authored_query(raw, "construct").flatMap(({ role, start, end, binding, predicate }) => {
+function query_highlights(body: string, spans: readonly AuthoredQuerySpan[]): readonly HsonHighlight[] {
+  const raw = body;
+  const boundaries = Array.from({length: raw.length + 1}, (_, offset) => offset);
+  return spans.flatMap(({ role, start, end, binding, predicate }) => {
     if (role === "reference" || role === "predicateSlot") return [];
     const foregroundFrom = binding === undefined ? undefined : queryRoles[binding];
     if (role === "head") return declarationPieces(raw, boundaries, start, end, "hsonKeyword", "hsonKeyword", "query.head");
@@ -278,7 +297,7 @@ function query_highlights(body: string, prefixLength: number): readonly HsonHigh
           : "reference.member";
         const range = { start: boundaries[from]!, end: boundaries[to]! };
         for (const piece of physical_line_ranges(body, range)) {
-          tokens.push({ range: piece, type: "hsonProperty", construct, scopes: [], modifiers: [],
+          tokens.push({ range: piece, type: "hsonProperty", construct, scopes: [], modifiers: segment === "root" ? ["hsonRead"] : [],
             ...(segment === "root" ? { queryBinding: true, foregroundFrom } : {}) });
         }
       };
@@ -289,7 +308,7 @@ function query_highlights(body: string, prefixLength: number): readonly HsonHigh
     }
     const type: HsonTokenType = role === "operator" || role === "operation" ? "hsonOperator"
       : role === "predicate" ? "hsonString" : role === "kind" ? "hsonReceiving" : "hsonProperty";
-    return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, construct: queryRoles[role], scopes: [], modifiers: [],
+    return [...physical_line_ranges(body, { start: a, end: b })].map(range => ({ range, type, construct: queryRoles[role], scopes: [], modifiers: role === "local" ? ["hsonRead"] : [],
       ...(role === "local" || role === "binding" || role === "iterationName" ? { queryBinding: true, foregroundFrom } : {}) }));
   });
 }
@@ -301,14 +320,14 @@ function reference_punctuation(character: string): Construct {
   return "reference.braces";
 }
 
-function grammatical_highlights(body: string, layout: EditingLayout, origin: number): HsonHighlight[] {
+function grammatical_highlights(body: string, layout: EditingLayout, origin: number, event = false): HsonHighlight[] {
   const tokens: HsonHighlight[] = [];
   const add = (start: number, end: number, type: HsonTokenType, construct: Construct) => {
     for (const range of physical_line_ranges(body, { start: start - origin, end: end - origin })) {
       tokens.push({ range, type, construct, scopes: [], modifiers: [] });
     }
   };
-  for (const [offset, header] of layout.elementHeaders) for (const {value} of header.items) {
+  if (!event) for (const [offset, header] of layout.elementHeaders) for (const {value} of header.items) {
     if (value?.scalar === undefined || value.end === undefined) continue;
     add(offset + value.start, offset + value.end, value.scalar === "number" ? "hsonNumber" : "hsonKeyword", `value.${value.scalar}`);
   }
@@ -325,8 +344,14 @@ function grammatical_highlights(body: string, layout: EditingLayout, origin: num
     if (alternativeStart !== undefined) add(alternativeStart, alternativeStart + 2, "hsonOperator", "query.operator");
     if (closingStart !== undefined) add(closingStart, end, "hsonDelimiter", "reference.braces");
   }
-  for (const reference of layout.localReferences) {
-    if (reference.quoted || !reference.segments.some(segment => segment.role === "key")) continue;
+  const applications = layout.frames.filter(frame => frame.role === "application");
+  let application = 0;
+  if (!event) for (const reference of layout.localReferences) {
+    while (applications[application]?.end !== undefined && applications[application]!.end! < reference.start) application++;
+    const frame = applications[application];
+    const insideApplication = frame !== undefined && frame.start < reference.start
+      && reference.end <= (frame.end ?? frame.observedEnd ?? frame.start);
+    if (reference.quoted || !insideApplication && !reference.segments.some(segment => segment.role === "key")) continue;
     const local = body[reference.start - origin] === "^";
     for (const {role, start, end} of reference.segments) {
       const value = body[start - origin]!;
@@ -340,7 +365,7 @@ function grammatical_highlights(body: string, layout: EditingLayout, origin: num
     if (frame.nameRange) add(frame.nameRange.start, frame.nameRange.end, "hsonType", "query.operation");
     if (frame.alternativeStart !== undefined) add(frame.alternativeStart, frame.alternativeStart + 2, "hsonOperator", "query.operator");
   }
-  for (const pair of layout.pairs) if ((pair.role === "arguments" || pair.role === "application") && pair.open) {
+  for (const pair of layout.pairs) if ((pair.role === "arguments" || pair.role === "application" || pair.role === "attachment") && pair.open) {
     const {open, close} = pair;
     if (pair.role === "application") add(open.start - 1, open.start, "hsonOperator", "reference.maintained.marker");
     add(open.start, open.end, "hsonDelimiter", pair.role === "arguments" ? "event.operation" : "reference.braces");
@@ -378,24 +403,27 @@ function region_highlights(grammar: IGrammar, revision: SourceRevision, range: H
   const prefixLength = (holes[0]?.start ?? range.end) - origin;
   if (kind === "event") {
     const event = layout.events[0];
-    const compute = () => event_highlights(grammar, body, prefixLength, event?.range.start === origin ? event : undefined);
+    const compute = () => overlay_binding_highlights(
+      event_highlights(grammar, body, prefixLength, event, origin),
+      grammatical_highlights(body, layout, origin, true));
     return reuseEvent === undefined ? compute() : reuseEvent(JSON.stringify([prefixLength, body]), compute);
   }
-  if (kind === "schema") return schema_highlights(grammar, body, prefixLength);
-  const governed = kind === "part" || kind === "document";
+  if (kind === "schema") return schema_highlights(grammar, body, prefixLength, layout.schema);
+  const governed = kind === "part" || kind === "document" || layout.frames.some(frame => frame.partDefinition);
   let tokens = hson_literal_highlights(grammar, governed ? lexical_body(body, layout, origin) : body,
     kind !== "query" && !governed);
-  if (kind === "query") tokens = overlay_binding_highlights(tokens, query_highlights(body, prefixLength));
+  if (kind === "query") tokens = overlay_binding_highlights(tokens, query_highlights(body, layout.querySpans ?? []));
   if (governed && body.includes(":")) tokens = documentOwnership(tokens, layout.headers);
   if (governed || kind === "query") tokens = overlay_binding_highlights(tokens, grammatical_highlights(body, layout, origin));
   if (governed) {
     const nested = layout.events.flatMap(event => {
       const start = event.range.start - origin, end = event.range.end - origin;
-      return event_highlights(grammar, body.slice(start, end), end - start, event).map(token => ({
+      return event_highlights(grammar, body.slice(start, end), end - start, event, event.range.start).map(token => ({
         ...token, range: {start: start + token.range.start, end: start + token.range.end},
       }));
     });
     tokens = overlay_binding_highlights(tokens, nested);
+    if (nested.length) tokens = overlay_binding_highlights(tokens, grammatical_highlights(body, layout, origin, true));
   }
   return tokens;
 }

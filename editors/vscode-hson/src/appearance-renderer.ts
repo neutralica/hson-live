@@ -86,11 +86,11 @@ export class AppearanceRenderer implements vscode.Disposable {
         if (!contains(span.range)) continue;
         const definition: ConstructDefinition = constructs[span.construct];
         const owner: Construct = span.foregroundFrom ?? span.construct;
-        const context = constructContext(owner, span.context);
+        const foregroundContext = span.foregroundContext ?? span.context;
         const bracket = nativeBrackets && definition.nativeBrackets === true;
-        const key = owner + '/' + context;
-        if (!bracket && !resolved.has(key)) resolved.set(key, resolveConstruct(palette, owner, context, mode).color);
-        yield { range: span.range, label: definition.label, context, color: bracket ? undefined : resolved.get(key),
+        const key = owner + '/' + foregroundContext;
+        if (!bracket && !resolved.has(key)) resolved.set(key, resolveConstruct(palette, owner, foregroundContext, mode).color);
+        yield { range: span.range, label: definition.label, context: constructContext(span.construct, span.context), color: bracket ? undefined : resolved.get(key),
           nativeBrackets: bracket, foregroundFrom: span.foregroundFrom && constructs[span.foregroundFrom].label };
       }
     } else {
@@ -101,7 +101,7 @@ export class AppearanceRenderer implements vscode.Disposable {
         const definition = roleCatalog[span.role];
         const bracket = nativeBrackets && definition?.nativeBrackets === true;
         yield { range: span.range, label: span.construct ? constructs[span.construct].label : definition?.label ?? span.role,
-          context: span.family === 'all' ? 'base' : span.family, nativeBrackets: bracket,
+          context: span.context ?? (span.family === 'all' ? 'base' : span.family), nativeBrackets: bracket,
           foregroundFrom: span.foregroundFrom && constructs[span.foregroundFrom].label,
           color: bracket ? undefined : legacyForeground(predecessor, span.family, span.role, mode) };
       }

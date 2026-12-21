@@ -1,6 +1,6 @@
 import type { PredicateSource } from "../../../src/internal/authored-predicate.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
-import { observe_authored_query } from "../../../src/internal/authored-queries.js";
+import { observe_authored_query, type AuthoredQuerySpan } from "../../../src/internal/authored-queries.js";
 import { escape_cross_slot_part_references } from "../../../src/internal/part-scalar-source.js";
 import { decode_hson_quoted_source } from "../../../src/internal/hson-quoted-source.js";
 import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
@@ -62,6 +62,8 @@ export type EditingLayout = Readonly<{ frames: readonly Readonly<EditingFrame>[]
   protectedRanges: readonly Readonly<StructuralRange & {openEnd?: true}>[];
   references: readonly EditingReference[]; maintainedSigils: ReadonlySet<number>;
   quotes: readonly Readonly<StructuralRange & {closed: boolean; embedded: readonly StructuralRange[]}>[];
+  querySpans?: readonly AuthoredQuerySpan[];
+  schema?: ReturnType<typeof observe_hson_schema_source>;
   localReferences: readonly LocalReference[]; events: readonly SourceEvent[]; pairs: readonly SourcePair[];
   eventDataSites: readonly Readonly<{start: number; end: number; qualifier: string;
     occupancy: "empty" | "occupied" | "unknown"; open?: number; uncertainClose?: number}>[];
@@ -510,23 +512,25 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
       executableReferences.set(origin + operand.start, editingReference(text, origin + operand.start, origin + operand.end));
     }
   }
+  let querySpans: readonly AuthoredQuerySpan[] = [];
   if (region.authoringKind === "query") {
     const start = region.bodyRange.start;
     const stop = region.protectedRanges[0]?.start ?? end;
     const calls: ExecutableSource[] = [];
-    const facts = observe_authored_query(text.slice(start, stop), "construct", call => calls.push(call), site => {
+    querySpans = observe_authored_query(text.slice(start, stop), "construct", call => calls.push(call), site => {
       if (start + site.end < stop || !region.protectedRanges.length) {
         attachmentSites.push({start: start + site.start, end: start + site.end, kind: "predicate"});
       }
-    })
-      .flatMap(span => span.predicate === undefined ? [] : [span.predicate]);
+    });
+    const facts = querySpans.flatMap(span => span.predicate === undefined ? [] : [span.predicate]);
     projectPredicates(facts, offset => start + offset < stop ? start + offset : undefined, true);
     for (const call of calls) projectApplication(call, start, stop);
   }
+  let schema: ReturnType<typeof observe_hson_schema_source> | undefined;
   if (region.authoringKind === "schema") {
     const stop = region.protectedRanges[0]?.start ?? end;
     const literal = literalFor({ start: region.bodyRange.start, end: stop });
-    const schema = observe_hson_schema_source(literal.raw);
+    schema = observe_hson_schema_source(literal.raw);
     for (const site of schema.arraySites ?? []) {
       const start = literal.boundaries[site.start], end = literal.boundaries[site.end];
       if (start !== undefined && end !== undefined && (end < stop || !region.protectedRanges.length)) {
@@ -891,7 +895,7 @@ export function scan_source_structure(text: string, region: SourceRegionInput,
     quotes: Object.freeze(quotes.map(range => Object.freeze(range))),
     localReferences: Object.freeze(localReferences.map(reference => Object.freeze({...reference,
       segments: Object.freeze(reference.segments.map(segment => Object.freeze(segment)))}))),
-    events: Object.freeze(events), pairs: Object.freeze(pairs.map(pair => Object.freeze({...pair,
+    querySpans: Object.freeze(querySpans), schema, events: Object.freeze(events), pairs: Object.freeze(pairs.map(pair => Object.freeze({...pair,
       open: pair.open && Object.freeze(pair.open), close: pair.close && Object.freeze(pair.close)}))),
     eventDataSites: Object.freeze(eventDataSites.map(site => Object.freeze(site))),
     headers: Object.freeze(headerNames.map(header => Object.freeze(header))),

@@ -127,7 +127,7 @@ for (const language of ["hson", "markdown", "typescript", "typescriptreact"]) {
       const use = roots.find(t => t.range.start === ref.root.start)!;
       const declaration = roots.find(t => t.range.start === ref.declaration!.location.start)!;
       assert.equal(use.type, declaration.type);
-      assert.deepEqual(use.modifiers, declaration.modifiers);
+      assert.deepEqual(use.modifiers, [...declaration.modifiers, "hsonRead"]);
     }
     assert.ok(roots.every(token => ['blocks', 'each'].includes(text.slice(token.range.start, token.range.end))));
     if (language.startsWith('typescript')) {
@@ -175,7 +175,7 @@ check('iterator declaration, roots and member retain independent appearance in a
         for (const start of [at, target]) {
           const token = tokens.find(token => token.range.start === start);
           assert.equal(token?.type, iteration ? 'hsonIteration' : 'hsonReceiving');
-          assert.deepEqual(token.modifiers, ['hsonLocalName']);
+          assert.deepEqual(token.modifiers, start === at ? ['hsonLocalName', 'hsonRead'] : ['hsonLocalName']);
           assert.equal(roleAt(start), iteration ? 'iteration.name' : 'part.receivingArgument');
         }
       };
@@ -256,7 +256,7 @@ check('definitions and Appearance follow the proven operand and content boundari
       const start = text.indexOf(gap) + gap.length - receivingPart.length;
       const target = start + 21, use = start + 39;
       assert.deepEqual(binding_highlights(result).map(t => [t.range.start, t.range.end, t.type, t.modifiers]), [
-        [target, target + 1, 'hsonReceiving', ['hsonLocalName']], [use, use + 1, 'hsonReceiving', ['hsonLocalName']],
+        [target, target + 1, 'hsonReceiving', ['hsonLocalName']], [use, use + 1, 'hsonReceiving', ['hsonLocalName', 'hsonRead']],
       ]);
       for (const match of text.matchAll(/\^\{x\}/g)) {
         const at = match.index + 2, definition = binding_definition_at(result, at);
@@ -336,7 +336,7 @@ check('bounded lexical errors preserve only the identities of independently admi
       assert.deepEqual(result.sources[0]!.declarations.map(d => d.location.start), targets);
       const tokens = binding_highlights(result);
       assert.deepEqual(tokens.map(t => [t.range.start, t.range.end, t.type, t.modifiers]),
-        starts.flatMap((_, i) => [targets[i]!, uses[i]!].map(at => [at, at + 1, 'hsonReceiving', ['hsonLocalName']])));
+        starts.flatMap((_, i) => [targets[i]!, uses[i]!].map(at => [at, at + 1, 'hsonReceiving', at === uses[i] ? ['hsonLocalName', 'hsonRead'] : ['hsonLocalName']])));
       for (const match of text.matchAll(/\^\{x\}/g)) {
         const at = match.index + 2, target = targets[uses.indexOf(at)];
         const definition = binding_definition_at(result, at);

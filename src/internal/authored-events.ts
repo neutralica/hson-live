@@ -1,3 +1,5 @@
+import { observed_event_tokens } from "../api/transform/parsers/tokenize-hson.js";
+import type { EventAuthoringObservation, EventRange } from "./event-authoring-source.js";
 import { create_host_source_locator } from "./embedded-hson/embedded-hson-source.js";
 import { decode_hson_quoted_source } from "./hson-quoted-source.js";
 import { read_data_construction } from "./data-construction-source.js";
@@ -95,11 +97,38 @@ export function parse_named_document_event(source: string, operation = "Document
   throw new TypeError("Event source requires the authoring entry.");
 }
 
+type EventLocalRead = Readonly<{origin: EventRange; target: EventRange}>;
+const observedLocalReads = new WeakMap<EventAuthoringObservation, readonly EventLocalRead[]>();
+
+/** Use the same occurrence binder as admission on the already observed tokens. */
+export function observed_event_local_reads(source: string, observation: EventAuthoringObservation): readonly EventLocalRead[] {
+  const cached = observedLocalReads.get(observation);
+  if (cached !== undefined) return cached;
+  let reads: EventLocalRead[] = [];
+  const tokens = observed_event_tokens(observation);
+  if (tokens !== undefined) {
+    try {
+      read_event(source, "Event binding evidence", true, tokens, (site, declaration) => {
+        const start = source.indexOf(":", declaration.header.index) + 1;
+        reads.push({origin: site.root, target: {start, end: start + declaration.name.length}});
+      });
+    } catch {
+      reads = [];
+    }
+  }
+  observedLocalReads.set(observation, reads);
+  return reads;
+}
+
 function read_event(source: string, operation: string, allowInformational: false): AuthoredEvent;
-function read_event(source: string, operation: string, allowInformational: true): AuthoredEvent | InformationalDocumentEvent;
-function read_event(source: string, operation: string, allowInformational: boolean): AuthoredEvent | InformationalDocumentEvent {
+function read_event(source: string, operation: string, allowInformational: true,
+  observed?: ReturnType<typeof tokenize_authored_event>,
+  observeLocal?: (site: AuthoredEventReference, declaration: AuthoredEventArgument) => void): AuthoredEvent | InformationalDocumentEvent;
+function read_event(source: string, operation: string, allowInformational: boolean,
+  observed?: ReturnType<typeof tokenize_authored_event>,
+  observeLocal?: (site: AuthoredEventReference, declaration: AuthoredEventArgument) => void): AuthoredEvent | InformationalDocumentEvent {
   if (typeof source !== "string") throw new TypeError(`${operation} requires Hson source text.`);
-  const { start, flags, custom, args, action, timing, conditions, outcomes } = tokenize_authored_event(source, authored_event_selector);
+  const { start, flags, custom, args, action, timing, conditions, outcomes } = observed ?? tokenize_authored_event(source, authored_event_selector);
   let family: NativeEventFamily | undefined;
   let eventPosition: Position | undefined;
   let event: string | undefined;
@@ -169,6 +198,7 @@ function read_event(source: string, operation: string, allowInformational: boole
   const bindings: AuthoredEventArgument[] = [], outgoing: AuthoredEventArgument[] = [];
   const visible = new Map<string, EventArgumentQualifier>();
   const aliases = new Map<string, EventNativeAlias>();
+  const localDeclarations = observeLocal === undefined ? undefined : new Map<string, AuthoredEventArgument>();
   const declared = new Set(args.filter(arg => arg.local).map(arg => arg.name));
   const nativeRoot = family === undefined ? undefined : native_event_root(family);
   const bind = (leaf: AuthoredEventArgument): AuthoredEventArgument => {
@@ -180,6 +210,7 @@ function read_event(source: string, operation: string, allowInformational: boole
       const member = leaf.operand.kind === "reference" && !reference.reference.includes('."')
         ? event_alias_lookup(alias, reference.path, reference.optional, leaf.qualifier) : undefined;
       if (member === undefined) return fail_event_reference("A native alias can only supply a qualified member value.", site, operation);
+      observeLocal?.(site, localDeclarations!.get(site.reference.name)!);
       return { ...leaf, operand: { kind: "alias-member", site, ...member } };
     }
     const qualifier = visible.get(site.reference.name);
@@ -190,6 +221,7 @@ function read_event(source: string, operation: string, allowInformational: boole
     if (!event_local_path_possible(qualifier, leaf.qualifier, site.reference.path)) {
       return fail_event_reference(`An Event-local ${qualifier} binding cannot supply this ${leaf.qualifier} path.`, site, operation);
     }
+    observeLocal?.(site, localDeclarations!.get(site.reference.name)!);
     return { ...leaf, operand: { kind: "binding", site, lookup: event_local_lookup(site.reference.name, site.reference.path, site.reference.optional) } };
   };
   const lowerApplication = (token: NonNullable<typeof action>) => token.application === undefined
@@ -271,6 +303,7 @@ function read_event(source: string, operation: string, allowInformational: boole
         ? event_native_alias(arg.name, family, reference.path, reference.optional) : undefined;
       if (alias === undefined) return fail_event_reference("A native alias requires a relationship with a qualified native interface.", site, operation);
       aliases.set(arg.name, alias);
+      localDeclarations?.set(arg.name, arg);
       bindings.push({ ...arg, operand: { kind: "alias-declaration", plan: alias } });
       continue;
     }
@@ -285,7 +318,11 @@ function read_event(source: string, operation: string, allowInformational: boole
       });
       arg = { ...arg, operand: { kind: "projection", construction: { shape, slots: bound } } };
     } else arg = bind(arg);
-    if (arg.local) { bindings.push(arg); visible.set(arg.name, arg.qualifier); }
+    if (arg.local) {
+      bindings.push(arg);
+      visible.set(arg.name, arg.qualifier);
+      if ("token" in entry) localDeclarations?.set(arg.name, arg);
+    }
     else outgoing.push(arg);
   }
   if (timing?.policy.kind === "debounce") {

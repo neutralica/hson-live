@@ -1,3 +1,5 @@
+import { compile_read_schema_source } from "./compile-source.js";
+import type { HsonSchemaSymbolTable } from "../compiler.js";
 import type { DataValueSite } from "../../../api/transform/parsers/tokenize-hson.js";
 import { DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION, recognize_hson_declaration } from "../../hson-declarative.js";
 import type { HsonSourceRange } from "../../hson-source-provenance/hson-source-provenance.js";
@@ -15,6 +17,7 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
   frames?: readonly { role: string; open: number; close?: number }[];
   completion?: Completion;
   arraySites?: readonly DataValueSite[];
+  symbols?: () => HsonSchemaSymbolTable | undefined;
 }> {
   const frames = new Map<number, { role: string; open: number; close?: number }>();
   const definitions = new Map<string, HsonSourceRange | undefined>();
@@ -22,6 +25,7 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
   const arraySites: DataValueSite[] = [];
   if (source.length > 128_000) return { spans };
   let completion: Completion | undefined;
+  let symbols: (() => HsonSchemaSymbolTable | undefined) | undefined;
   function offer(range: HsonSourceRange, names?: readonly string[]): void {
     if (cursor === undefined || cursor < range.start || cursor > range.end) return;
     if (names === undefined) { completion = { kind: "reference", range }; return; }
@@ -45,7 +49,7 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
     if (head.kind === "recognized") {
       const mode = head.domain === DATA_SCHEMA_DECLARATION ? "data" : "document";
       try {
-        read_schema_source(source, mode, {
+        const read = read_schema_source(source, mode, {
           arraySite(site) { arraySites.push(site); },
           definition(name, range) { definitions.set(name, definitions.has(name) ? undefined : range); },
           frame(role, open, close) { frames.set(open, { role, open, close }); },
@@ -67,10 +71,24 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
             offer(range, names.filter(name => !used.includes(name)));
           },
         });
+        let compiled = false;
+        let table: HsonSchemaSymbolTable | undefined;
+        symbols = () => {
+          if (!compiled) {
+            compiled = true;
+            try {
+              const result = compile_read_schema_source(read, source, mode);
+              if (result.ok) table = result.value.symbols;
+            } catch (error) {
+              if (!(error instanceof SchemaSourceError)) throw error;
+            }
+          }
+          return table;
+        };
       } catch (error) {
         if (!(error instanceof SchemaSourceError)) throw error;
       }
     }
   }
-  return { spans, completion, arraySites, frames: [...frames.values()], definitions: [...definitions].flatMap(([name, range]) => range === undefined ? [] : [{ name, range }]) };
+  return { spans, completion, arraySites, symbols, frames: [...frames.values()], definitions: [...definitions].flatMap(([name, range]) => range === undefined ? [] : [{ name, range }]) };
 }

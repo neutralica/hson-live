@@ -41,7 +41,7 @@ export function parse_part_binding_source(source: string, slots: readonly HsonTe
 export type PartBindingDeclaration = Readonly<{
   name: string;
   kind: PartLocalDeclaration["kind"];
-  origin: "receiving" | "iteration-value" | "iteration-index" | "iteration-key";
+  origin: "receiving" | "initialized" | "iteration-value" | "iteration-index" | "iteration-key";
   location: PartSourceLocation;
   scope?: PartSourceLocation;
   incoming?: string;
@@ -131,7 +131,7 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
     const start = where.start + fields.slice(0, index).reduce((size, field) => size + field.length + 1, 0);
     const location = mapped({ start, end: start + binding.name.length });
     if (location === undefined) return undefined;
-    const origin = rootLocal ? "receiving" : iterator?.value === binding.name ? "iteration-value"
+    const origin = rootLocal ? binding.receiving === undefined ? "initialized" : "receiving" : iterator?.value === binding.name ? "iteration-value"
       : iterator?.kind === "array" ? "iteration-index" : "iteration-key";
     const elementOf = binding.elementOf === undefined ? undefined : reference(binding.elementOf);
     const result: PartBindingDeclaration = { name: binding.name, kind: binding.kind, origin, location,

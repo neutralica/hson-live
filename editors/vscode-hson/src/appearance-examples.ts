@@ -35,6 +35,7 @@ const sources = [
 export function buildAppearanceExamples(grammar: IGrammar) {
   const cache = new AppearanceSpanCache();
   const examples = new Map<string, AppearanceExample>();
+  const resolvedUses = new Map<Construct, AppearanceExample>();
   for (const text of sources) {
     const uri = 'untitled:Hson Appearance Example.hson';
     const document = {text, fileName: 'sample.hson', languageId: 'hson'};
@@ -42,14 +43,17 @@ export function buildAppearanceExamples(grammar: IGrammar) {
     const spans = cache.getConstructs(grammar, {...document, languageId: 'hson', uri, fileName: 'sample.hson', version: 1});
     cache.clear();
     for (const span of spans) {
-      const { context } = span;
+      const context = span.foregroundContext ?? span.context;
       const construct = span.foregroundFrom ?? span.construct;
       if (invalid !== (construct === 'invalid.character')) continue;
       const example = {text, context, spans};
+      if (span.foregroundFrom !== undefined && !resolvedUses.has(span.construct)) {
+        resolvedUses.set(span.construct, example);
+      }
       const key = construct + '/' + context;
       if (!examples.has(key)) examples.set(key, example);
       if (!examples.has(construct)) examples.set(construct, example);
     }
   }
-  return (id: Construct, context: Context) => examples.get(id + '/' + context) ?? examples.get(id);
+  return (id: Construct, context: Context) => examples.get(id + '/' + context) ?? examples.get(id) ?? resolvedUses.get(id);
 }

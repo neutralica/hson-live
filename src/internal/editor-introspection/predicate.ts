@@ -1,5 +1,4 @@
-import { observe_authored_query } from "../authored-queries.js";
-import type { EventAuthoringObservation } from "../event-authoring-source.js";
+import { observe_authored_query, type AuthoredQuerySpan } from "../authored-queries.js";
 import type { PredicateRange, PredicateSource } from "../authored-predicate.js";
 import type { HsonEditorCandidate } from "./query.js";
 
@@ -61,28 +60,15 @@ function predicate_root(fact: PredicateSource, cursor: number) {
   return fact.segments?.find(segment => segment.kind === "root" && segment.start <= cursor && cursor < segment.end);
 }
 
-export function query_predicate_definition(source: string, cursor: number) {
-  const spans = observe_authored_query(source, "construct");
-  for (const {predicate, binding} of spans) {
-    if (predicate === undefined || binding === undefined) continue;
-    const origin = predicate_root(predicate, cursor);
-    if (origin === undefined) continue;
-    const name = source.slice(origin.start, origin.end);
-    const target = spans.find(span => span.role === binding && span.end <= predicate.owner.start
-      && source.slice(span.start, span.end) === name);
-    if (target !== undefined) return {origin, target};
-  }
-  return undefined;
-}
-
-export function event_predicate_definition(source: string, cursor: number, observation: EventAuthoringObservation) {
-  for (const fact of observation.predicates) {
-    const origin = predicate_root(fact, cursor);
-    if (origin === undefined) continue;
-    const name = source.slice(origin.start, origin.end);
-    const header = observation.locals.find(local => local.argument === name && local.assignment !== undefined
-      && local.end < fact.owner.start);
-    if (header !== undefined) return {origin, target: {start: header.end - name.length, end: header.end}};
+export function query_binding_definition(source: string, spans: readonly AuthoredQuerySpan[], cursor: number) {
+  for (const {role, start, predicate, declaration} of spans) {
+    if (role !== "read" || declaration === undefined) continue;
+    const origin = predicate !== undefined ? predicate_root(predicate, cursor) : (() => {
+      const root = start + 2; // The Query reader accepted a caret reference.
+      const end = root + declaration.end - declaration.start;
+      return root <= cursor && cursor < end && end <= source.length ? {start: root, end} : undefined;
+    })();
+    if (origin !== undefined) return {origin, target: declaration};
   }
   return undefined;
 }

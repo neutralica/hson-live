@@ -2166,6 +2166,10 @@
     }
   },
   "modifiers": {
+    "hsonRead": {
+      "scopes": [],
+      "description": "Reference to a lexical or Schema definition"
+    },
     "hsonQualifier": {
       "scopes": [
         "meta.attribute.qualifier.hson"

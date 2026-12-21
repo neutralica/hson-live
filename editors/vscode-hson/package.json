@@ -2260,6 +2260,10 @@
     ],
     "semanticTokenModifiers": [
       {
+        "id": "hsonRead",
+        "description": "Reference to a lexical or Schema definition"
+      },
+      {
         "id": "hsonQualifier",
         "description": "Qualifier before the first attribute colon"
       },
