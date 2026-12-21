@@ -155,7 +155,7 @@ check("syntax and semantic issues map to authored source and withdraw evidence",
   const original = readFileSync(localStatic, "utf8");
   const valid = "<hson:schema:data <root <'name' <string> 'score' <number>>>>";
   for (const [body, spelling, code] of [
-    ["<hson:schema:data <root <name <string>>>>", "name", "SCHEMA_SOURCE_SYNTAX"],
+    ["<hson:schema:data <root <name <string>>>>", "<name", "SCHEMA_LOWERING"],
     ['<hson:schema:data <root <number min="oops">>>', '"oops"', "SCHEMA_SOURCE_SYNTAX"],
   ] as const) {
     const changed = original.replace(valid, body);

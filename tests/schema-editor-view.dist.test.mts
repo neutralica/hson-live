@@ -1223,9 +1223,9 @@ check("production completion ignores comments, strings, expressions and unreliab
 });
 
 check("reference completion retains forward definitions and their authored ranges", () => {
-  const data = '<hson:schema:data <def:Title <string> root ^{|}>>';
+  const data = '<hson:schema:data <def:Before <number> def:First ^{|} def:Title <string> root ^{First}>>';
   const app = project("completion-forward-definitions", { "app.ts": '' });
-  const contexts: readonly (readonly [string, readonly string[]])[] = [[data, ["Title"]]];
+  const contexts: readonly (readonly [string, readonly string[]])[] = [[data, ["Before", "First", "Title"]]];
   for (const [body, expected] of contexts) {
     for (const name of ["", "Missing", expected.at(-1)!]) {
       const marked = 'import { Hson } from "hson-live"; const S = Hson.schema`' + body + '`;\nconst after = "untouched";';
@@ -1233,10 +1233,10 @@ check("reference completion retains forward definitions and their authored range
       const source = marked.replace('|', name);
       app.edit("app.ts", source);
       const entries = app.service.getCompletionsAtPosition(app.file("app.ts"), offset + name.length, {})?.entries ?? [];
-      assert.deepEqual(entries.map(entry => entry.name), name === "" ? ["Title"] : expected);
+      assert.deepEqual(entries.map(entry => entry.name), name === "" ? ["Before"] : expected);
       for (const entry of entries) assert.deepEqual(entry.replacementSpan, { start: offset, length: name.length });
       const local = local_hson_schema_completion(app.file("app.ts"), source, offset + name.length);
-      assert.deepEqual(local.map(entry => entry.name), name === "" ? ["Title"] : expected);
+      assert.deepEqual(local.map(entry => entry.name), name === "" ? ["Before"] : expected);
       for (const definition of local) assert.equal(source.slice(definition.range.start, definition.range.end), definition.name,
         "The compiler reports original authored definition ranges");
       if (name !== expected.at(-1)!) assert.ok(local_hson_schema_diagnostics(app.file("app.ts"), source).some(issue => /ref|definition/i.test(issue.message)));
@@ -1285,7 +1285,7 @@ check("reference insertions round trip through TypeScript raw templates and the 
   }
   const invalid = compile_hson_schema_declaration('<hson:schema:data <def:tick\u0060name <string> root <string>>>');
   assert.ok(!invalid.ok);
-  assert.ok(invalid.issues.some(issue => issue.code === "SCHEMA_SOURCE_SYNTAX"));
+  assert.ok(invalid.issues.some(issue => issue.sourceCode === "SCHEMA_SOURCE_SYNTAX"));
   app.service.dispose();
 });
 

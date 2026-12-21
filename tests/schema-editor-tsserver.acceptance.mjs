@@ -347,16 +347,16 @@ try {
     }
     await editConsumer(consumer);
   });
-  await check("bundled reference completion retains empty and nonempty forward definitions", async () => {
+  await check("bundled reference completion uses proven prefix and forward definitions", async () => {
     for (const [body, expected] of [
-      ['<hson:schema:data <def:First ^{|} def:Title <string> root ^{First}>>', ["First", "Title"]],
+      ['<hson:schema:data <def:Before <number> def:First ^{|} def:Title <string> root ^{First}>>', ["Before", "First", "Title"]],
     ]) {
       for (const name of ["", "Missing"]) {
         const marked = 'import { Hson } from "hson-live"; const S = Hson.schema`' + body + '`;\nconst after = "untouched";';
         const offset = marked.indexOf('|'), source = marked.replace('|', name);
         await editConsumer(source);
         const result = await request("completionInfo", { file: file("consumer.ts"), ...location(source, offset + name.length) });
-        assert.deepEqual(result.entries.map(entry => entry.name), name === "" ? ["Title"] : expected);
+        assert.deepEqual(result.entries.map(entry => entry.name), name === "" ? ["Before"] : expected);
         for (const entry of result.entries) assert.deepEqual(entry.replacementSpan, { start: location(source, offset), end: location(source, offset + name.length) });
         // Schema declaration diagnostics belong to the existing authoring
         // provider; tsserver separately owns candidate/TypeScript diagnostics.
