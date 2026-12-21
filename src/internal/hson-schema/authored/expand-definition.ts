@@ -290,6 +290,12 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
     }
     const lower = bound(merged, ["min", "over"], true);
     const upper = bound(merged, ["max", "under"], false);
+    if (lower?.exclusive && lower.value === Number.MAX_VALUE) {
+      reject(lower.name, "Numeric refinement has no finite value above the bound.");
+    }
+    if (upper?.exclusive && upper.value === -Number.MAX_VALUE) {
+      reject(upper.name, "Numeric refinement has no finite value below the bound.");
+    }
     if (lower && upper) {
       if (lower.value > upper.value || lower.value === upper.value && (lower.exclusive || upper.exclusive)) {
         contradiction(lower.name, upper.name, "Numeric refinement bounds admit no value.");
@@ -367,7 +373,12 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
             break;
           }
         }
-        if (!fitsLength) contradiction("prefix", "suffix", "Required prefix and suffix cannot fit within the refined maximum length.");
+        if (!fitsLength) {
+          const message = "Required prefix and suffix cannot fit within the refined maximum length.";
+          const maximum = typeof len === "number" ? "len" : "maxlen";
+          if (authored.has(maximum)) reject(maximum, message, basePaths.has("prefix") ? "prefix" : "suffix");
+          contradiction("prefix", "suffix", message);
+        }
       }
     }
     if (allowed !== undefined) {
@@ -409,12 +420,25 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
   }
 
   function checkLocalPatch(patch: Value, path: Path): void {
+    const visited = new Set<string>();
+    const pending = [{ patch, path }];
+    for (const entry of pending) scanPatch(entry.patch, entry.path, visited, pending);
+  }
+
+  function scanPatch(patch: Value, path: Path, visited: Set<string>, pending: { patch: Value; path: Path }[]): void {
     charge(path);
     const head = entriesOf(patch)[0];
     if (head === undefined) return;
     const [kind, body] = head;
     const basePath = source(patch, path);
     const rulePath = [...basePath, kind];
+    if (kind === "ref" && typeof body === "string" && !active.has(body) && !visited.has(body)) {
+      // Walk definition edges once. A productive reference back to an
+      // active definition will be checked by that definition's own pass.
+      visited.add(body);
+      pending.push({ patch: named(body, rulePath), path: rulePath });
+      return;
+    }
     if (kind === "number" || kind === "string") mergeRules([], entriesOf(body), new Map(), rulePath);
     if (kind === "array" || kind === "tuple") {
       const inside = field(body, "content");
@@ -424,14 +448,14 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
           kind === "tuple" ? itemsOf(content).length : undefined);
       }
       const site = inside === undefined ? rulePath : [...rulePath, "content"];
-      if (kind === "array") checkLocalPatch(content, site);
-      else itemsOf(content).forEach((child, i) => checkLocalPatch(child, [...site, i]));
+      if (kind === "array") scanPatch(content, site, visited, pending);
+      else itemsOf(content).forEach((child, i) => scanPatch(child, [...site, i], visited, pending));
     } else if (kind === "object") {
-      for (const [name, child] of entriesOf(body)) checkLocalPatch(child, [...rulePath, name]);
+      for (const [name, child] of entriesOf(body)) scanPatch(child, [...rulePath, name], visited, pending);
       const extra = field(patch, "any");
-      if (extra !== undefined) checkLocalPatch(extra, [...basePath, "any"]);
-    } else if (kind === "optional") checkLocalPatch(body, rulePath);
-    else if (kind === "union") itemsOf(body).forEach((child, i) => checkLocalPatch(child, [...rulePath, i]));
+      if (extra !== undefined) scanPatch(extra, [...basePath, "any"], visited, pending);
+    } else if (kind === "optional") scanPatch(body, rulePath, visited, pending);
+    else if (kind === "union") itemsOf(body).forEach((child, i) => scanPatch(child, [...rulePath, i], visited, pending));
   }
 
   function narrow(baseValue: Value, patch: Value, path: Path): Value {
@@ -440,7 +464,10 @@ export function expand_schema_authoring(defs: Entry[], root: Value, provenance: 
     const patchOrigin = source(patch, path);
     const baseRef = field(baseValue, "ref"), proposedRef = field(patch, "ref");
     if (typeof baseRef === "string" && typeof proposedRef === "string"
-      && (baseRef === proposedRef || compatibleReference(baseRef, proposedRef, path))) return patch;
+      && (baseRef === proposedRef || compatibleReference(baseRef, proposedRef, path))) {
+      checkLocalPatch(patch, patchOrigin);
+      return patch;
+    }
     const base = resolve(baseValue, path);
     if (base === "any") {
       checkLocalPatch(patch, patchOrigin);

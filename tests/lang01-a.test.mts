@@ -175,3 +175,17 @@ test("whole named expressions can prove an equal or narrower specialization", ()
   assert.ok(!cycle.ok);
   assert.match(cycle.issues[0]!.message, /expansion cycle/);
 });
+
+test("named refinement patches are checked for local contradictions and report the conflicting bound", () => {
+  const named = compile_hson_schema_declaration(
+    '<hson:schema:data <def:A <any> def:C <string len=0 prefix="x"> def:B ref=^{A} ^{C} root ^{B}>>',
+  );
+  assert.ok(!named.ok);
+  assert.match(named.issues[0]!.message, /maximum length/);
+  const text = context('<string prefix="ab" suffix="cd">', '<string maxlen=2>');
+  const checked = compile_hson_schema_declaration(text);
+  assert.ok(!checked.ok);
+  const { range, related } = checked.issues[0]!;
+  assert.equal(text.slice(range!.start, range!.end), "maxlen=2");
+  assert.match(text.slice(related![0]!.start, related![0]!.end), /prefix|suffix/);
+});
