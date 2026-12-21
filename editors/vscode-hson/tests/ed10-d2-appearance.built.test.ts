@@ -127,6 +127,11 @@ test("escaped fallback boundaries, bare fallback values and cooked multiline sou
   expectSegments(incomplete, await classified(incomplete), [["tail", "attribute.name"], ["=", "punctuation.assignment"],
     ['"', "attribute.quotes"], ["OK", "value.attributeString"], ['"', "attribute.quotes"]]);
 
+  for (const trivia of ["", " ", "\r\n", " // comment\n"]) {
+    const trailing = document('<a title="line\ntext"' + trivia, "ts", "document");
+    expectSegments(trailing, await classified(trailing), [["text", "value.attributeString"], ['"', "attribute.quotes"]]);
+  }
+
   const cooked: BindingDocument = {fileName: "/cooked.ts", uri: "untitled:cooked.ts", languageId: "typescript", version: 1,
     text: 'import { hson } from "hson-live"; hson.fromHson(' + JSON.stringify(multiline) + ');'};
   const spans = await classified(cooked);

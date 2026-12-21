@@ -4,7 +4,7 @@ import type { DocumentHeaderName, EditingLayout, SourceEvent } from "./source-st
 import { scan_part_reference, part_argument_name, part_iterator_declaration, is_part_receiving_attribute, is_part_parameter_name } from "../../../src/internal/part-placeholder.js";
 import type { ColonRole, Construct, Context } from "./appearance-constructs.js";
 import { split_hson_quoted_token } from "../../../src/internal/hson-quoted-source.js";
-import { tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
+import { hson_next_non_trivia, tokenize_hson } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import type { AuthoredQuerySpan } from "../../../src/internal/authored-queries.js";
 import { authored_event_completion_checkpoint } from "../../../src/internal/hson-declarative.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
@@ -513,7 +513,7 @@ function document_lexical_body(body: string, layout: EditingLayout, origin: numb
       // A subsequent reader-reached attribute or the literal end is also
       // sufficient when the author has yet to type the element closer.
       if (header.close === undefined && !closedHeaders.has(offset)
-        && header.items[index + 1]?.value === undefined && end !== masked.length) continue;
+        && header.items[index + 1]?.value === undefined && hson_next_non_trivia(body, end, body.length) !== body.length) continue;
       pieces.push(masked.slice(cursor, start), literal.replace(/[\r\n]/g, " "));
       cursor = end;
     }
