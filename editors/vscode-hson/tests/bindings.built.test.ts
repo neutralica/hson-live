@@ -65,7 +65,7 @@ check("complete Part inline Event captures navigate to their lexical declaration
   assert.equal(binding_definition_at(bound, source.indexOf("^{click") + 2), undefined);
 });
 check("Part Event literals receive exact cooked-to-host roles only at project-proven occurrences", () => {
-  const event = "<hson:event on:pointer:down {local:go()}>";
+  const event = "<hson:event on:pointer:down num:x=1 {local:go(^{x})}>";
   const quoted = JSON.stringify(event).replace("hson:", "hson\\u003a");
   const backtick = "`" + event.replace(" on:", "\r\n  on:") + "`";
   const source = 'import { hsonLiveMap } from "hson-live";\r\n'
@@ -89,6 +89,14 @@ check("Part Event literals receive exact cooked-to-host roles only at project-pr
     const document = { uri: file, fileName: file, text: source, languageId: "typescript", version: 1 };
     cache.withPartEvents(cache.get(document), starts);
     const spans = new AppearanceSpanCache(cache).get(grammar, document);
+    const uses = [...source.matchAll(/\^\{x\}/g)].map(match => match.index + 2);
+    const current = cache.get(document);
+    assert.equal(binding_definition_at(current, uses[0]!), undefined);
+    for (const [index, use] of uses.slice(1).entries()) {
+      const target = source.indexOf("num:x", starts[index]) + 4;
+      assert.deepEqual(binding_definition_at(current, use)?.target, {start: target, end: target + 1});
+      assert.equal(spans.find(span => span.range.start === use)?.foregroundFrom, "argument.name");
+    }
     const pieces = (role: string) => spans.filter(span => span.role === role)
       .map(span => source.slice(span.range.start, span.range.end));
     assert.deepEqual(pieces("event.head"), ["hson", "event", "hson", "event"]);

@@ -1,10 +1,10 @@
 import { observed_event_local_reads } from "../../../src/internal/authored-events.js";
 import { query_binding_definition } from "../../../src/internal/editor-introspection/predicate.js";
-import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
+import { authored_event_completion_checkpoint, recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import ts from "typescript";
 import { discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { discover_static_from_hson_sources } from "../../../src/internal/embedded-hson/discover-static-from-hson-sources.js";
-import { map_static_hson_range } from "../../../src/internal/embedded-hson/static-hson-source.js";
+import { map_static_hson_range, static_hson_literal_correspondence } from "../../../src/internal/embedded-hson/static-hson-source.js";
 import { hson_interpolation_roles, type HsonTemplateSlot } from "../../../src/api/transform/parsers/tokenize-hson.js";
 import { analyze_part_definition } from "../../../src/internal/part-definition.js";
 import { is_ordinary_element_node } from "../../../src/core/node-guards.js";
@@ -19,10 +19,13 @@ import type { EventBodyCache } from "./event-body-cache.js";
 import type { HsonHighlight } from "./highlighting.js";
 
 export type BindingDocument = Readonly<{ uri: string; fileName: string; languageId: string; version: number; text: string }> & Pick<SourceInput, "authoringMode"> & Readonly<{mixedScratchpad?: true}>;
+export type EventConflicts = ReadonlyMap<number, ReadonlySet<string>>;
+
 export type BindingSnapshot = Readonly<{
   document: BindingDocument;
   sources: readonly PartBindingSources[];
   revision: SourceRevision;
+  eventConflicts: EventConflicts;
   tags?: ReturnType<typeof discover_hson_tagged_templates>;
   calls?: ReturnType<typeof discover_static_from_hson_sources>;
   partEventStarts?: readonly number[];
@@ -30,7 +33,7 @@ export type BindingSnapshot = Readonly<{
   eventHighlights?: WeakMap<IGrammar, EventBodyCache<readonly HsonHighlight[]>>;
 }>;
 function standalone(source: string, map: (range: { start: number; end: number }) => PartSourceLocation | undefined,
-  ranges: readonly StructuralRange[], slots: readonly HsonTemplateSlot[] = []): PartBindingSources {
+  ranges: readonly StructuralRange[], eventConflicts: Map<number, Set<string>>, slots: readonly HsonTemplateSlot[] = []): PartBindingSources {
   const parts: PartBindingSources[] = [];
   let nextSlot = 0;
   for (const { start, end } of ranges) {
@@ -44,12 +47,22 @@ function standalone(source: string, map: (range: { start: number; end: number })
     const element = source.slice(start, end);
     try {
       if (localSlots.length && !hson_interpolation_roles(element, "document", localSlots).every(role => role === "quoted-string")) continue;
-      const { root, provenance, events, eventReferences } = parse_part_binding_source(element, localSlots, true);
+      const { root, provenance, events, eventReferences, eventRanges } = parse_part_binding_source(element, localSlots, true);
       const node = root.$_content[0];
       if (root.$_content.length !== 1 || !is_ordinary_element_node(node) || !Object.hasOwn(node.$_attrs ?? {}, PART_DECLARATION)) continue;
-      const analysis = analyze_part_definition(root, () => {}, events);
-      const location = (range: {start: number; end: number}) =>
-        map({ start: start + range.start, end: start + range.end });
+      const location = (range: StructuralRange) => map({ start: start + range.start, end: start + range.end });
+      const analysis = analyze_part_definition(root, () => {}, events, undefined, (attribute, name) => {
+        const event = eventRanges?.get(attribute.slice("event:".length));
+        if (event === undefined) return;
+        const head = recognize_hson_declaration(element.slice(event.start, event.end));
+        if (head.kind !== "recognized") return;
+        const open = event.start + head.openingOffset;
+        const mapped = location({start: open, end: open + 1});
+        if (mapped === undefined) return;
+        let names = eventConflicts.get(mapped.start);
+        if (names === undefined) eventConflicts.set(mapped.start, names = new Set());
+        names.add(name);
+      });
       parts.push(project_part_bindings(root, analysis, provenance, element, location, (reference, role) => {
         const event = eventReferences.get(reference);
         if (event === undefined) return undefined;
@@ -88,7 +101,8 @@ export class HsonBindingCache {
     if (previous?.revision === revision) return previous;
     const { text, fileName, languageId } = document;
     const sources: PartBindingSources[] = [];
-    let snapshot: BindingSnapshot = { document: Object.freeze({...document}), sources, revision };
+    const eventConflicts = new Map<number, Set<string>>();
+    let snapshot: BindingSnapshot = { document: Object.freeze({...document}), sources, revision, eventConflicts };
     if (languageId === "hson" || languageId === "markdown") {
       const regions = languageId === "markdown" ? revision.markdownFences.map(({bodyRange}) => ({bodyRange, kind: "common"}))
         : revision.mode === "mixed" ? revision.regions.map(region => ({bodyRange: region, kind: region.kind}))
@@ -99,7 +113,7 @@ export class HsonBindingCache {
         }));
         if (ranges.length > 0) sources.push(standalone(text.slice(bodyRange.start, bodyRange.end),
           range => ({ file: fileName, start: range.start + bodyRange.start, end: range.end + bodyRange.start, precision: "exact" }),
-          ranges));
+          ranges, eventConflicts));
       }
     } else if (revision.host !== undefined && revision.program !== undefined) {
       const {program, host: {tags, calls}} = revision;
@@ -116,7 +130,7 @@ export class HsonBindingCache {
         sources.push(standalone(template.text, range => {
           const mapped = template.toHost(range);
           return mapped.kind !== "literal-exact" ? undefined : { file: fileName, ...mapped.range, precision: "exact" };
-        }, ranges, template.slots));
+        }, ranges, eventConflicts, template.slots));
       }
       for (const call of calls.sources) {
         if (call.literalRange.start < call.callRange.start || call.literalRange.end > call.callRange.end) continue;
@@ -126,7 +140,7 @@ export class HsonBindingCache {
         sources.push(standalone(call.runtimeText, range => {
           const mapped = map_static_hson_range(call, range);
           return mapped === undefined ? undefined : { file: fileName, ...mapped, precision: "exact" };
-        }, ranges));
+        }, ranges, eventConflicts));
       }
       // The local AST supplies cooked text and host coordinates. Only the
       // authored project's same-revision Part facts can select a literal.
@@ -149,9 +163,44 @@ export class HsonBindingCache {
   }
 }
 
-function predicate_definition_at(snapshot: BindingSnapshot, offset: number) {
+type ContextualEvent = Readonly<{
+  source: NonNullable<ReturnType<typeof static_hson_literal_correspondence>>;
+  observation: ReturnType<typeof authored_event_completion_checkpoint>;
+}>;
+const contextualEvents = new WeakMap<SourceRevision, Map<number, ContextualEvent | undefined>>();
+
+export function contextual_event_source(snapshot: BindingSnapshot, start: number): ContextualEvent | undefined {
+  let cache = contextualEvents.get(snapshot.revision);
+  if (cache === undefined) contextualEvents.set(snapshot.revision, cache = new Map());
+  if (!cache.has(start)) {
+    const literal = snapshot.eventCandidates?.get(start);
+    const source = literal && static_hson_literal_correspondence(snapshot.document.text, literal.getSourceFile(), literal);
+    cache.set(start, source && {source, observation: authored_event_completion_checkpoint(source.runtimeText)});
+  }
+  return cache.get(start);
+}
+
+function regional_definition_at(snapshot: BindingSnapshot, offset: number) {
   const { revision, document } = snapshot;
-  const tagged = revision.host?.editing.find(({source}) => source.bodyRange.start <= offset && offset < source.bodyRange.end)?.source;
+  const tagged = revision.host?.editing.reduce<typeof revision.host.editing[number]["source"] | undefined>((owner, {source}) => {
+    if (offset < source.bodyRange.start || offset >= source.bodyRange.end || "substitutionRanges" in source
+      && source.substitutionRanges.some(hole => hole.start <= offset && offset < hole.end)) return owner;
+    return owner === undefined || source.bodyRange.end - source.bodyRange.start < owner.bodyRange.end - owner.bodyRange.start ? source : owner;
+  }, undefined);
+  if (tagged === undefined && revision.host !== undefined) {
+    for (const start of snapshot.partEventStarts ?? []) {
+      if (start >= offset || (snapshot.eventCandidates?.get(start)?.end ?? 0) <= offset) continue;
+      const event = contextual_event_source(snapshot, start);
+      if (event?.observation === undefined) continue;
+      const {source, observation} = event;
+      for (const read of observed_event_local_reads(source.runtimeText, observation)) {
+        const origin = map_static_hson_range(source, read.origin);
+        if (origin === undefined || offset < origin.start || origin.end <= offset) continue;
+        const target = map_static_hson_range(source, read.target);
+        if (target !== undefined) return {uri: document.uri, origin, target};
+      }
+    }
+  }
   const rawRegion = document.languageId === "hson" ? revision.regions.find(region => region.start <= offset && offset < region.end) : undefined;
   const region = tagged?.bodyRange ?? (document.languageId === "markdown"
     ? revision.markdownFences.find(fence => fence.bodyRange.start <= offset && offset < fence.bodyRange.end)?.bodyRange
@@ -180,8 +229,11 @@ function predicate_definition_at(snapshot: BindingSnapshot, offset: number) {
     if (event !== undefined) {
       // Event observation coordinates are physical offsets from its opener.
       const start = event.range.start;
-      const read = observed_event_local_reads(document.text.slice(start, event.range.end), event.observation)
-        .find(({origin}) => start + origin.start <= offset && offset < start + origin.end);
+      const body = document.text.slice(start, event.range.end);
+      const conflicts = event.attachment === undefined ? undefined : snapshot.eventConflicts.get(start);
+      const read = observed_event_local_reads(body, event.observation)
+        .find(({origin, target}) => start + origin.start <= offset && offset < start + origin.end
+          && !conflicts?.has(body.slice(target.start, target.end)));
       if (read !== undefined) {
         const map = (range: StructuralRange) => ({start: start + range.start, end: start + range.end});
         return {uri: document.uri, origin: map(read.origin), target: map(read.target)};
@@ -197,7 +249,7 @@ export function binding_definition_at(snapshot: BindingSnapshot, offset: number)
       return { uri: snapshot.document.uri, origin: reference.root, target: reference.declaration.location };
     }
   }
-  return predicate_definition_at(snapshot, offset);
+  return regional_definition_at(snapshot, offset);
 }
 
 function binding_token(binding: PartBindingDeclaration, range: PartSourceLocation, read = false, event = false): HsonHighlight {
@@ -207,6 +259,7 @@ function binding_token(binding: PartBindingDeclaration, range: PartSourceLocatio
     : construct === "argument.name" ? "hsonProperty" : "hsonReceiving", scopes: [],
     construct: read ? "reference.local.content" : construct, context: event ? "base" : "document",
     modifiers: read ? ["hsonLocalName", "hsonRead"] : ["hsonLocalName"],
+    ...(read ? {} : {bindingDeclaration: true as const}),
     ...(read ? {foregroundFrom: construct, foregroundContext: "document"} : {}) };
 }
 const partHighlights = new WeakMap<SourceRevision, readonly HsonHighlight[]>();

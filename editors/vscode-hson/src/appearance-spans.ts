@@ -1,6 +1,6 @@
 import type { IGrammar } from "vscode-textmate";
 import { embedded_binding_highlights, hson_literal_highlights, raw_regional_highlights, type HsonHighlight } from "./highlighting.js";
-import { HsonBindingCache, binding_highlights, overlay_binding_highlights, type BindingDocument, type BindingSnapshot } from "./binding-intelligence.js";
+import { HsonBindingCache, binding_highlights, overlay_binding_highlights, type BindingDocument, type BindingSnapshot, type EventConflicts } from "./binding-intelligence.js";
 import { mixed_source_revision, type SourceRevision } from "./source-revision.js";
 import { isConstruct, type Construct, type Context } from "./appearance-constructs.js";
 import { legacyOrigins } from "./appearance-legacy-origins.js";
@@ -34,29 +34,29 @@ export class AppearanceSpanCache {
     const previous = this.entries.get(document.uri);
     if (previous?.snapshot === snapshot && previous.family === family) return previous.spans;
     const { text, languageId } = document;
-    const legacyTokens = (source: string, revision?: SourceRevision) => {
+    const legacyTokens = (source: string, revision?: SourceRevision, hostOffset = 0) => {
       const lexical = hson_literal_highlights(grammar, source);
       if (!source.includes("hson:")) return lexical;
-      return overlay_binding_highlights(lexical, regionalTokens(grammar, source, family, revision)
-        .filter(token => token.queryBinding || token.foregroundFrom !== undefined));
+      return overlay_binding_highlights(lexical, regionalTokens(grammar, source, family, revision, snapshot.eventConflicts, hostOffset)
+        .filter(token => token.queryBinding || token.bindingDeclaration || token.foregroundFrom !== undefined));
     };
     let lexical: readonly HsonHighlight[] = [];
     if (languageId === "hson") lexical = legacyTokens(text, snapshot.revision);
     else if (languageId === "markdown") lexical = markdown_hson_fence_regions(text).flatMap(({ bodyRange }) =>
-      legacyTokens(text.slice(bodyRange.start, bodyRange.end)).map(token => ({ ...token,
+      legacyTokens(text.slice(bodyRange.start, bodyRange.end), undefined, bodyRange.start).map(token => ({ ...token,
         range: { start: token.range.start + bodyRange.start, end: token.range.end + bodyRange.start } })));
     const typescript = languageId === "typescript" || languageId === "typescriptreact";
     const tokens = typescript ? embedded_binding_highlights(grammar, snapshot)
       : overlay_binding_highlights(lexical, binding_highlights(snapshot));
     const regions = [...snapshot.tags?.sources ?? [], ...snapshot.tags?.interpolated ?? [], ...snapshot.tags?.incompleteSchemas ?? []];
     const spans: AppearanceSpan[] = tokens.flatMap(token => {
-      const construct = token.queryBinding || token.foregroundFrom ? token.construct : undefined;
+      const construct = token.queryBinding || token.bindingDeclaration || token.foregroundFrom ? token.construct : undefined;
       const foregroundFrom = token.foregroundFrom;
       const role = construct ? legacyOrigins[foregroundFrom ?? construct].preferred : roleFor(token);
       const region = regions.filter(source => source.bodyRange.start <= token.range.start && source.bodyRange.end >= token.range.end)
         .sort((a,b)=>(a.bodyRange.end-a.bodyRange.start)-(b.bodyRange.end-b.bodyRange.start))[0];
       const selected: Family = region?.authoringKind === 'document' ? 'document' : region?.authoringKind === 'data' || region?.authoringKind === 'schema' ? 'data' : family;
-      const context = token.foregroundContext ?? token.context;
+      const context = foregroundFrom === "schema.definition" ? undefined : token.foregroundContext ?? token.context;
       const foregroundFamily = context === "base" ? "all" : context;
       return role ? [{ role, range: token.range, family: (construct && foregroundFamily) || selected, construct, foregroundFrom,
         ...(foregroundFrom === undefined ? {} : {context: token.context ?? "base"}) }] : [];
@@ -72,9 +72,9 @@ export class AppearanceSpanCache {
     if (cached?.snapshot === snapshot && cached.family === family) return cached.spans;
     const { text, languageId } = document;
     const tokens = languageId === "typescript" || languageId === "typescriptreact" ? embedded_binding_highlights(grammar, snapshot)
-      : overlay_binding_highlights(languageId === "hson" ? regionalTokens(grammar, text, family, snapshot.revision)
+      : overlay_binding_highlights(languageId === "hson" ? regionalTokens(grammar, text, family, snapshot.revision, snapshot.eventConflicts)
         : languageId === "markdown" ? markdown_hson_fence_regions(text).flatMap(({bodyRange}) =>
-          regionalTokens(grammar, text.slice(bodyRange.start, bodyRange.end), family).map(token => ({...token,
+          regionalTokens(grammar, text.slice(bodyRange.start, bodyRange.end), family, undefined, snapshot.eventConflicts, bodyRange.start).map(token => ({...token,
             range: {start: token.range.start + bodyRange.start, end: token.range.end + bodyRange.start}}))) : [],
       binding_highlights(snapshot));
     const spans: ConstructSpan[] = [];
@@ -180,15 +180,16 @@ function constructFor(token: HsonHighlight, text: string): Construct | undefined
   return formerOwners[role ?? ""] ?? (isConstruct(role) ? role : undefined);
 }
 
-const regionalHighlights = new WeakMap<SourceRevision, WeakMap<IGrammar, Map<Family, readonly HsonHighlight[]>>>();
+const regionalHighlights = new WeakMap<SourceRevision, WeakMap<IGrammar, Map<string, readonly HsonHighlight[]>>>();
 
 export function regionalTokens(grammar: IGrammar, text: string, family: Family,
-  revision = mixed_source_revision(text)): readonly HsonHighlight[] {
+  revision = mixed_source_revision(text), eventConflicts?: EventConflicts, hostOffset = 0): readonly HsonHighlight[] {
   let byGrammar = regionalHighlights.get(revision);
   if (byGrammar === undefined) regionalHighlights.set(revision, byGrammar = new WeakMap());
   let byFamily = byGrammar.get(grammar);
   if (byFamily === undefined) byGrammar.set(grammar, byFamily = new Map());
-  const cached = byFamily.get(family);
+  const key = eventConflicts?.size ? family + "/" + hostOffset : family;
+  const cached = byFamily.get(key);
   if (cached !== undefined) return cached;
   const baseline: Context = family === "all" ? "base" : family;
   const regions = revision.regions;
@@ -197,7 +198,7 @@ export function regionalTokens(grammar: IGrammar, text: string, family: Family,
   const append = (start: number, stop: number, kind: Parameters<typeof raw_regional_highlights>[2], context: Context, trivia = false) => {
     const body = text.slice(start, stop);
     const local = trivia ? hson_literal_highlights(grammar, body, false)
-      : raw_regional_highlights(grammar, body, kind, revision, {start, end: stop});
+      : raw_regional_highlights(grammar, body, kind, revision, {start, end: stop}, eventConflicts, hostOffset);
     for (const sourceToken of local) {
       const inertString = (context === "data" || kind === "common" && context === "base")
         && sourceToken.scopes.includes("string.quoted.double.hson")
@@ -215,6 +216,6 @@ export function regionalTokens(grammar: IGrammar, text: string, family: Family,
   }
   if (end < text.length) append(end, text.length, "common", baseline, true);
   const result = Object.freeze(tokens);
-  byFamily.set(family, result);
+  byFamily.set(key, result);
   return result;
 }

@@ -127,6 +127,24 @@ test("nested Event and executable roles survive in mixed, tagged, explicit Docum
     const hole = text.indexOf("${");
     if (hole >= 0) assert.ok(spans.every(({range}) => range.end <= hole || range.start >= hole + 8));
   }
+  const collision = '<section hson:part num:x=%{wire} event:go={ <hson:event on:click num:x=1 :out:num=^{x}> }/>';
+  for (const tag of [undefined, "part", "document"]) {
+    const input = document(collision, tag);
+    const at = input.text.indexOf("^{x}") + 2;
+    const root = cache.getConstructs(grammar, input).find(span => span.range.start === at);
+    assert.equal(root?.construct, "reference.local.content");
+    assert.equal(root.foregroundFrom, undefined);
+    assert.equal(binding_definition_at(bindings.get(input), at), undefined);
+  }
+  const native = document("<hson:event on:click num:x=1 {local:RUN(<'x' ^{x} 'native' ^{click.clientX}>)}>", "event");
+  const nativeSpans = cache.getConstructs(grammar, native);
+  for (const [word, construct, skip] of [["^{click", "event.nativeRoot", 2], ["clientX", "event.nativeProperty", 0]] as const) {
+    const at = native.text.indexOf(word) + skip;
+    const span = nativeSpans.find(span => span.range.start === at);
+    assert.equal(span?.construct, construct);
+    assert.equal(span.foregroundFrom, undefined);
+    assert.equal(binding_definition_at(bindings.get(native), at), undefined);
+  }
   for (const body of [
     "<hson:event on:click num:x=1 num:x=2 :out:num=^{x}>",
     "<hson:event on:click :out:num=^{x} num:x=1>",
@@ -160,6 +178,31 @@ test("current Query and Schema references retain their use and target identities
     if (resolved) assert.equal(schema_reference_at(symbols, at)?.name, "Age");
     assert.equal(schema_target_at(symbols, at)?.range.start, resolved ? input.text.indexOf("def:Age") + 4 : undefined);
     assert.equal(spans.find(span => span.range.start === at - 2)?.foregroundFrom, undefined);
+  }
+});
+
+test("legacy declarations and uses share recipes, and protected substitutions retain independent tagged navigation", async () => {
+  const grammar = await grammarPromise, bindings = new HsonBindingCache(), cache = new AppearanceSpanCache(bindings);
+  for (const tag of [undefined, "part", "document"]) {
+    const input = document(outer, tag);
+    for (const [use, declaration, declarationSkip] of [["^{seed}", "num:seed", 4], ["^{y}", "num:y", 4], ["^{input}", "num:input", 4]] as const) {
+      const spans = cache.get(grammar, input);
+      const root = spans.find(span => span.range.start === input.text.indexOf(use) + 2);
+      const target = spans.find(span => span.range.start === input.text.indexOf(declaration) + declarationSkip);
+      assert.ok(root && target);
+      assert.equal(root.construct, "reference.local.content");
+      assert.deepEqual([root.role, root.family], [target.role, target.family]);
+    }
+  }
+  for (const [tag, body, header, skip, owner] of [
+    ["event", "<hson:event on:click num:x=1 :v:num=^{x}>", "num:x", 4, "argument.name"],
+    ["query", "<hson:query data:x=?{state} ^{x}>", "data:x", 5, "query.binding"],
+  ] as const) {
+    const nested = document('<div "${Hson.' + tag + '`' + body + '`}"/>', "document");
+    const snapshot = bindings.get(nested);
+    const at = nested.text.indexOf("^{x}") + 2;
+    assert.equal(cache.getConstructs(grammar, nested).find(span => span.range.start === at)?.foregroundFrom, owner);
+    assert.equal(binding_definition_at(snapshot, at)?.target.start, nested.text.indexOf(header) + skip);
   }
 });
 

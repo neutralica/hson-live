@@ -253,7 +253,8 @@ const opaqueEventCollection: PartEventEvidence = { get: () => ["opaque"] };
 /** Shared semantic analysis for receiving interfaces, execution and source facts.
  * Reporting consumers can retain precise local issues; execution fails closed. */
 export function analyze_part_definition(root: HsonNode, report?: (issue: PartDefinitionIssue) => void, events?: PartEventEvidence | null,
-  observeEvent?: (node: HsonNode, attribute: string, alternatives: readonly PartEventAlternative[]) => void): PartDefinitionAnalysis {
+  observeEvent?: (node: HsonNode, attribute: string, alternatives: readonly PartEventAlternative[]) => void,
+  observeEventLocalConflict?: (attribute: string, name: string) => void): PartDefinitionAnalysis {
   const parameters = new Map<string, PartArgumentKind>();
   const rootLocals: PartRootLocal[] = [];
   const receiving: PartReceivingLocal[] = [], uses: PartReferenceUse[] = [];
@@ -464,6 +465,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
         };
         for (const binding of event.bindings) {
           const conflict = locals.get(binding.name);
+          if (conflict !== undefined || ambiguousReceiving.has(binding.name)) observeEventLocalConflict?.(attribute, binding.name);
           if (conflict !== undefined) issue(node,
             `Event-local declaration ${JSON.stringify(binding.name)} conflicts with a Part lexical binding at this attachment.`,
             attribute, undefined, undefined, conflict);

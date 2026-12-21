@@ -37,7 +37,7 @@ export async function document_semantic_tokens(
     if (document.languageId === "hson" || document.languageId === "markdown") {
       const builder = new vscode.SemanticTokensBuilder(hsonSemanticLegend);
       if (mixedScratchpad) {
-        for (const token of overlay_binding_highlights(regionalTokens(loaded, text, "all", snapshot.revision), binding_highlights(snapshot))) {
+        for (const token of overlay_binding_highlights(regionalTokens(loaded, text, "all", snapshot.revision, snapshot.eventConflicts), binding_highlights(snapshot))) {
           builder.push(new vscode.Range(document.positionAt(token.range.start), document.positionAt(token.range.end)),
             token.type, [...token.modifiers]);
         }

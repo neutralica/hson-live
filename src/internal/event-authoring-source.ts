@@ -182,10 +182,12 @@ export class EventAuthoringObserver {
   public actionValue(start: number, raw: string, closed: boolean, localOnly: boolean): void {
     const end = start + raw.length;
     this.actions.push({ start, end, closed, localOnly });
-    this.inOutcome = false;
-    this.outcomePhase = undefined;
     const domain = event_destination_domain(raw);
-    if (!localOnly) this.primaryActionDomain = domain;
+    if (!localOnly) {
+      this.inOutcome = false;
+      this.outcomePhase = undefined;
+      this.primaryActionDomain = domain;
+    }
     if (domain !== undefined && (!localOnly || domain === "local")) {
       const colon = start + domain.length;
       this.role("destinationDomain", start, colon);

@@ -2148,6 +2148,9 @@ class HsonScanner {
         if (operand.kind === "lexical" && operand.reference.optional && typeof path.at(-1) === "number") {
           this.fail("An optional reference requires a named object member to preserve array indices.", start);
         }
+        if (operand.kind === "lexical") {
+          this.eventObserver?.operand("data", "bare", start.index, operand.reference.end, true, true, true);
+        }
         while (this.index < operand.reference.end) this.consume();
         executable.push({ path, operand });
         this.emit(CREATE_TEXT_TOKEN("null", undefined, start));
