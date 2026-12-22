@@ -930,10 +930,10 @@ check("canonical diagnostic details and collision provenance reach authored edit
   const all = test.errors("index.ts");
   assert.equal(all.filter(error => error.code === 2322).length, 0, messages(all));
   const errors = all.filter(error => error.code === 95002);
-  assert.equal(errors.length, 3, messages(all));
-  const union = errors.find(error => String(error.messageText).includes("satisfy Union"))!;
-  assert.match(String(union.messageText), /missing required.*value.language; expected string; received missing/);
-  assert.equal(source.slice(union.start, union.start! + union.length!), ">");
+  assert.equal(errors.length, 4, messages(all));
+  const union = errors.filter(error => String(error.messageText).includes("satisfy Union"));
+  assert.deepEqual(union.map(error => String(error.messageText).match(/value\.(\w+); expected string; received missing/)?.[1]), ["language", "body"]);
+  for (const error of union) assert.equal(source.slice(error.start, error.start! + error.length!), ">");
   const attr = errors.find(error => String(error.messageText).includes("satisfy Locale"))!;
   assert.match(String(attr.messageText), /at lang; expected "en"; received "fr"/);
   assert.equal(source.slice(attr.start, attr.start! + attr.length!), '"fr"');
@@ -946,6 +946,11 @@ check("canonical diagnostic details and collision provenance reach authored edit
   assert.equal(earlier.file?.text, source);
   assert.equal(source.slice(earlier.start, earlier.start! + earlier.length!), '"a"');
   assert.match(String(earlier.messageText), /items.0.kind.*"K"/);
+  test.edit("index.ts", source.replace('<value <kind "code">>', '<value <>>'));
+  const ambiguous = test.errors("index.ts").filter(error => error.code === 95002 && String(error.messageText).includes("satisfy Union"));
+  assert.equal(ambiguous.length, 1, messages(ambiguous));
+  assert.match(String(ambiguous[0]!.messageText), /type mismatch at value;/);
+  assert.doesNotMatch(String(ambiguous[0]!.messageText), /value\.(kind|language|body|url)/);
   test.service.dispose();
   const values = 'import { Hson } from "hson-live";\r\nexport const collision = Hson.data`<items [\r\n<kind "a">, <kind "b">]>`;\r\n';
   const consumer = 'import { Hson } from "hson-live";\r\nimport { collision } from "./values.js";\r\n'

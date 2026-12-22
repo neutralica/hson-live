@@ -34,7 +34,7 @@ type EvaluationState = {
   unionWork: number;
   diagnosticWork: number;
   exhausted: boolean;
-  independentDocumentIssues?: true;
+  independentIssues?: true;
   partialObject?: OrderedProjectedObject;
   unknownRootFields?: ReadonlyMap<string, boolean>;
 };
@@ -43,10 +43,12 @@ export function evaluate_canonical_projected_schema(
   graph: VerifiedCanonicalSchemaGraph,
   candidate: OrderedProjectedValue,
   limits?: CanonicalEvaluationLimits,
+  independentIssues?: true,
 ): CanonicalGraphEvaluation {
   const root = graph.capabilities.projectedRoot;
   if (root === undefined) return invalid([make_issue("INVALID_SCHEMA", [], 0, "invalid graph", "missing projected root", { kind: "invalid-graph" })]);
-  const state: EvaluationState = { steps: 0, limits: resolved_limits(limits), unionWork: 0, diagnosticWork: 0, exhausted: false };
+  const state: EvaluationState = { steps: 0, limits: resolved_limits(limits), unionWork: 0, diagnosticWork: 0, exhausted: false,
+    ...(independentIssues ? {independentIssues: true} : {}) };
   return projected(graph, root, candidate, [], state);
 }
 
@@ -56,10 +58,12 @@ export function evaluate_canonical_projected_fields(
   graph: VerifiedCanonicalSchemaGraph,
   fields: OrderedProjectedObject,
   unknownRootFields?: ReadonlyMap<string, boolean>,
+  independentIssues?: true,
 ): CanonicalGraphEvaluation {
   const root = graph.capabilities.projectedRoot;
   if (root === undefined) return invalid([make_issue("INVALID_SCHEMA", [], 0, "invalid graph", "missing projected root", { kind: "invalid-graph" })]);
-  const state: EvaluationState = { steps: 0, limits: resolved_limits(), unionWork: 0, diagnosticWork: 0, exhausted: false, partialObject: fields, unknownRootFields };
+  const state: EvaluationState = { steps: 0, limits: resolved_limits(), unionWork: 0, diagnosticWork: 0, exhausted: false, partialObject: fields, unknownRootFields,
+    ...(independentIssues ? {independentIssues: true} : {}) };
   return projected(graph, root, fields, [], state);
 }
 
@@ -71,7 +75,7 @@ export function evaluate_canonical_document_schema(
 ): CanonicalGraphEvaluation {
   const ref = graph.capabilities.documentRoot;
   if (ref === undefined) return invalid([make_issue("INVALID_SCHEMA", [], 0, "document root", "missing document root", { kind: "invalid-graph" })]);
-  const state: EvaluationState = { steps: 0, limits: resolved_limits(limits), unionWork: 0, diagnosticWork: 0, exhausted: false, ...(independentIssues ? {independentDocumentIssues: true} : {}) };
+  const state: EvaluationState = { steps: 0, limits: resolved_limits(limits), unionWork: 0, diagnosticWork: 0, exhausted: false, ...(independentIssues ? {independentIssues: true} : {}) };
   const children = logical_root_children(root);
   if (children === undefined) return invalid([make_issue("TYPE_MISMATCH", [], ref, "document root", describe_root(root), { kind: "type-mismatch" })]);
   const node = graph.nodes[ref];
@@ -102,7 +106,10 @@ function projected(graph: VerifiedCanonicalSchemaGraph, ref: number, value: Proj
       const intended = discriminated_branch(graph, node.choices, value, state);
       if (intended !== undefined) return branches[intended]!;
     }
-    if (is_ordered_projected_object(value) && node.choices.some((choice) => graph.nodes[unwrap(graph, choice)]?.kind === "projected-object")) {
+    // A closest branch can explain a rejected value. Without a discriminator,
+    // its missing fields are not independently established requirements.
+    if (!state.independentIssues && is_ordered_projected_object(value)
+      && node.choices.some((choice) => graph.nodes[unwrap(graph, choice)]?.kind === "projected-object")) {
       let closest = branches[0];
       for (const branch of branches.slice(1)) if ((branch.issues.length < (closest?.issues.length ?? Infinity))) closest = branch;
       if (closest !== undefined && closest.issues.length > 0) return closest;
@@ -318,7 +325,7 @@ function document_item(graph: VerifiedCanonicalSchemaGraph, ref: number, value: 
     if (!add_union_work(state, node.choices.length)) return resource(ref, path);
     const branches = node.choices.map((choice) => document_item(graph, choice, value, path, state, depth + 1));
     if (branches.some((branch) => branch.ok)) return valid();
-    return document_union_failure(ref, node.choices, branches, path, "an allowed document item", describe_item(value), state.independentDocumentIssues);
+    return document_union_failure(ref, node.choices, branches, path, "an allowed document item", describe_item(value), state.independentIssues);
   }
   if (node?.kind === /* @schema-node */ "document-text") return value.$_tag === STR_TAG && value.$_content.length === 1 && typeof value.$_content[0] === "string"
     ? valid() : invalid([make_issue("TYPE_MISMATCH", path, ref, "text", describe_item(value), { kind: "type-mismatch" })]);
@@ -375,7 +382,7 @@ function document_content(graph: VerifiedCanonicalSchemaGraph, ref: number, chil
     if (!add_union_work(state, node.choices.length)) return resource(ref, path);
     const branches = node.choices.map((choice) => document_content(graph, choice, children, path, state, depth + 1));
     if (branches.some((branch) => branch.ok)) return valid();
-    return document_union_failure(ref, node.choices, branches, path, "an allowed complete content layout", `content length ${children.length}`, state.independentDocumentIssues);
+    return document_union_failure(ref, node.choices, branches, path, "an allowed complete content layout", `content length ${children.length}`, state.independentIssues);
   }
   if (node?.kind === /* @schema-node */ "document-repeat") {
     if (node.count !== undefined && children.length !== node.count) {

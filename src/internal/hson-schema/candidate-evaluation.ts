@@ -55,11 +55,11 @@ export function evaluate_static_schema_candidate(compiled: CompiledHsonSchema, c
     } else if ("json" in candidate || "data" in candidate) {
       const value = "json" in candidate ? admit_projected_value(candidate.json) : candidate.data;
       assert_canonical_hson_data_value(value);
-      result = evaluate_canonical_projected_schema(compiled.graph, value);
+      result = evaluate_canonical_projected_schema(compiled.graph, value, undefined, includeIndependent || undefined);
     } else {
       if (candidate.family === "document") return { kind: "unknown" };
       parsed = parse_hson_with_provenance(candidate.source);
-      result = evaluate_canonical_projected_schema(compiled.graph, canonical_hson_data_from_node(parsed.value));
+      result = evaluate_canonical_projected_schema(compiled.graph, canonical_hson_data_from_node(parsed.value), undefined, includeIndependent || undefined);
     }
     if (result.ok) return { kind: "valid" };
     const issue = result.issues[0];

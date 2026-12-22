@@ -205,8 +205,8 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         else if (state !== "absent") unknown.set(name, state === "present");
       }
       const fields = ordered_projected_object(known);
-      const evaluation = unknown.size === 0 ? evaluate_canonical_projected_schema(schema.value.graph, fields)
-        : evaluate_canonical_projected_fields(schema.value.graph, fields, unknown);
+      const evaluation = unknown.size === 0 ? evaluate_canonical_projected_schema(schema.value.graph, fields, undefined, true)
+        : evaluate_canonical_projected_fields(schema.value.graph, fields, unknown, true);
       const commonMissing = new Set<string>();
       const firstRoot = roots[0];
       if (ambiguous && firstRoot?.kind === "supported" && firstRoot.node.kind === "object") {
