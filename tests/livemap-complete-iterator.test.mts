@@ -1451,7 +1451,7 @@ test("reviewed Event cut rejects displaced, obsolete and invalid placements", as
   const compiled = compileBrowserQueries(aggregate, "page")!;
   const query = reviewIteratorQuery(aggregate, "page", compiled, []);
   assert.notEqual(query, compiled);
-  const plan = browserLocalPlan({abi: 2, receiver: "b".repeat(64), application: "c".repeat(64),
+  const plan = browserLocalPlan({abi: 3, receiver: "b".repeat(64), application: "c".repeat(64),
     route: "/", document: "page", maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []], query, definitions: []});
   const requested = {libraries: ["page"], systemFeatures: ["interactions" as const]};
   const policy = make_locus_hosted_projection_policy(aggregate.hostedRegistry(), aggregate.hostedPosition().authority,
@@ -1464,7 +1464,7 @@ test("reviewed Event cut rejects displaced, obsolete and invalid placements", as
   });
   const ordinary = {document:"page", eventActions:undefined, onLocalActionOmitted:undefined, onEventOmitted:undefined};
   const cut = () => publishClosedCut(aggregate,grant,ordinary,projected_registry_digest(grant),"reviewed",0,undefined,"compact",plan);
-  const local = provisionBrowserLocal(plan, {}, undefined, undefined, undefined, "a".repeat(64), undefined, undefined);
+  const local = provisionBrowserLocal(plan, {}, undefined, "a".repeat(64), undefined, undefined);
   const initial = cut();
   assert.doesNotMatch(initial.cut, /WITHHELD|source/);
   assert.equal(query.events.length, 1, "the shared plan has one authored recipe for both occurrences");
@@ -1535,7 +1535,7 @@ test("reviewed lexical slice changes publish as qualified placement-only progres
   const aggregate = authority(map);
   const query = reviewIteratorQuery(aggregate, "page", compileBrowserQueries(aggregate, "page")!, []);
   assert.equal(query.events.length, 1, "heterogeneous rows use one authored recipe");
-  const plan = browserLocalPlan({abi: 2, receiver: "b".repeat(64), application: "c".repeat(64), route: "/", document: "page",
+  const plan = browserLocalPlan({abi: 3, receiver: "b".repeat(64), application: "c".repeat(64), route: "/", document: "page",
     maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []], query, definitions: []});
   const requested = {libraries: ["page"], systemFeatures: ["interactions" as const]};
   const policy = make_locus_hosted_projection_policy(aggregate.hostedRegistry(), aggregate.hostedPosition().authority,
@@ -1549,7 +1549,7 @@ test("reviewed lexical slice changes publish as qualified placement-only progres
   const ordinary = {document: "page", eventActions: undefined, onLocalActionOmitted: undefined, onEventOmitted: undefined};
   const registryDigest = projected_registry_digest(grant);
   const initial = publishClosedCut(aggregate, grant, ordinary, registryDigest, "reviewed-slices", 0, undefined, "compact", plan);
-  const local = provisionBrowserLocal(plan, {}, undefined, undefined, undefined, "a".repeat(64), undefined, undefined);
+  const local = provisionBrowserLocal(plan, {}, undefined, "a".repeat(64), undefined, undefined);
   const options = {browserLocal: local.qualify};
   const receiver = openCanonical(initial.cut, initial.grant, initial.opening, undefined, undefined, options);
   const previous = receiver.read();

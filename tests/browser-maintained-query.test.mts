@@ -6,6 +6,7 @@ import { browserMaintainedProgram, evaluateBrowserQueries } from "../src/interna
 import { admit_projected_value } from "../src/core/projected-value-admission.js";
 import { ordered_projected_value_equal } from "../src/core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../src/core/ordered-projected-value-mutation.js";
+import { qualifyBrowserExecutableGraph } from "../src/internal/browser-executable-graph.js";
 import { browserMaintained } from "../src/api/continuation/closed/browser-maintained.js";
 import { document_authoring } from "../src/api/livemap/livemap.document.authoring.js";
 import { document_path_effect_for_graph_operation, map_document_operation_path, validate_document_path } from "../src/api/livemap/livemap.document.path.js";
@@ -34,6 +35,54 @@ test("compiled Queries agree with rich HSON for structured values, typed paths a
       assert.ok(result !== undefined && ordered_projected_value_equal(result, hson_data_value(richValue)), name);
     }
   }
+});
+
+test("an independently owned preference survives unavailable results and can be read for a later edit", () => {
+  const rows = [{payload: "Amber"}, {payload: "Blue"}, {payload: "Coral"}];
+  const makeRecipient = () => hsonLiveMap.create({visitor: {json: {rows, offset: 0}}});
+  const {program, querySlot} = compileBrowserMaintained(composition, {local: "visitor", uses: [],
+    queries: {selection: {chosen: queries.chosen,
+      label: Hson.query`<hson:query ?{selection/chosen «payload» OR "Unavailable"}>`,
+    }}});
+  const label = (recipient: ReturnType<typeof makeRecipient>) => evaluateBrowserQueries(program, [],
+    admit_projected_value(recipient.data.must("visitor").snap())).results[querySlot("selection/label")];
+  const first = makeRecipient(), second = makeRecipient();
+  const preference = first.data.must("visitor").at(["offset"]);
+  const ordinal = () => Number(preference.snap());
+  const setIfAvailable = (index: number) => {
+    if (index === ordinal()) return;
+    const currentRows = first.data.must("visitor").at(["rows"]).snap();
+    if (Array.isArray(currentRows) && Number.isSafeInteger(index) && index >= 0 && !Object.is(index, -0)
+      && index < currentRows.length) preference.set(index);
+  };
+  setIfAvailable(ordinal() + 1);
+  assert.equal(label(first), "Blue");
+  setIfAvailable(ordinal() + 1);
+  assert.equal(label(first), "Coral");
+  second.data.must("visitor").at(["offset"]).set(1);
+  assert.equal(label(second), "Blue");
+  first.data.must("visitor").at(["rows"]).replace(rows.slice(0, 1));
+  assert.equal(label(first), "Unavailable");
+  assert.equal(ordinal(), 2);
+  const revision = first.rev;
+  for (const index of [2, 1, -0, NaN, 0.5]) setIfAvailable(index);
+  assert.equal(first.rev, revision);
+  assert.equal(ordinal(), 2);
+  first.data.must("visitor").at(["rows"]).replace(rows);
+  assert.equal(label(first), "Coral");
+  assert.equal(label(second), "Blue");
+});
+
+test("a closed maintained writer cannot sample its own accepted preference as an input", () => {
+  const {program} = compileBrowserMaintained(composition, {local: "visitor", queries: {}, uses: [], currentLocalData: true});
+  const step = {library: "visitor", key: "ordinal", name: "STEP", fallback: "0", signature: {
+    parameters: [{name: "previous", type: "num" as const}], result: "num" as const, successive: false,
+  }};
+  const graph = {library: "visitor", libraries: [{name: "visitor", members: ["ordinal"], initial: "{}"}],
+    copies: [], sites: [{...step, operands: ["0"]}]};
+  assert.doesNotThrow(() => qualifyBrowserExecutableGraph(structuredClone(graph), program));
+  assert.throws(() => qualifyBrowserExecutableGraph({...graph, sites: [{...step, operands: [[0, ["visitor", "ordinal"]]]}]}, program),
+    /dependency cycle/i);
 });
 
 test("shared pick operands select nested members identically in rich and residual Queries", () => {
@@ -175,9 +224,12 @@ test("a covered replacement cannot transfer a receiving binding through native e
   const {program} = compileBrowserMaintained({root, textRecipes: []}, {
     local: "visitor", projectedText: {remote: "source"}, queries: {part: {title: "<hson:query ?{remote}>"}}, uses: [],
   });
-  const binding = browserMaintained(program, {});
-  binding.present({doc: {root}}, false);
-  assert.equal(binding.query(0)?.scalar(), "first");
+  const graph = {library: "visitor", libraries: [{name: "visitor", members: ["title"], initial: '{"title":"initial"}'}],
+    sites: [], copies: [{library: "visitor", key: "title", from: [0, []]}]};
+  const binding = browserMaintained(program, {}, graph, undefined, "page", undefined);
+  const title = [1, ["visitor", "title"]];
+  binding.present({doc: {root}}, false, true);
+  assert.equal(binding.select(title, "str")?.value, "first");
   const empty = validate_document_path([]);
   const op: DocumentGraphReplaceContentOp = {domain: "graph", op: "replace-content", target: {kind: "path", path: empty},
     index: 0, replacement: next.$_content[0]!, lineage: [{source: empty, destination: empty}]};
@@ -186,8 +238,8 @@ test("a covered replacement cannot transfer a receiving binding through native e
   binding.advance([{mapPath(path: readonly number[], reverse: boolean, lineage: boolean) {
     return map_document_operation_path(validate_document_path(path), effect, lineage ? op.lineage : undefined, reverse);
   }}], false);
-  binding.present({doc: {root: next}}, false);
-  assert.equal(binding.query(0), undefined);
+  binding.present({doc: {root: next}}, false, true);
+  assert.equal(binding.select(title, "str")?.value, undefined);
 });
 
 test("authored maintained Data copies agree with LiveMap and close unavailable ancestor reads", () => {

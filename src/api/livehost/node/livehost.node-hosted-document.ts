@@ -162,7 +162,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
         "Ordinary delivery omitted an eligible Event. Check recipient Event disclosure and the operand-free Event contract."));
     }
     const reviewedPlan = approval?.browserLocal?.plan;
-    const query = reviewedPlan?.abi === 2 ? reviewedPlan.query : undefined;
+    const query = reviewedPlan?.query;
     const localExecution = approval?.execution && reviewedPlan ? Object.freeze({
       offer: Object.freeze({
         document: reviewedPlan.document, route: reviewedPlan.route,

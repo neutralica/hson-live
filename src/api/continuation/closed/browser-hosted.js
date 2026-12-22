@@ -594,12 +594,11 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
           ? provision.plan.query.outputs.map(({path}) => path)
           : owner?.read()?.eventPlacements?.map(([, , , path]) => path) ?? []).map(path => native.realizedText(path)),
       });
-      Object.assign(m, { localRevision: 0, localAttempts: 0, localInvocationMs: 0, localAcceptanceMs: 0, localPlanMs: 0, localVerifyMs: 0, nativePlanningMs: 0, nativeQualificationMs: 0 });
+      Object.assign(m, { localRevision: 0, localAttempts: 0, localInvocationMs: 0, nativePlanningMs: 0, nativeQualificationMs: 0 });
       const settlements = [];
       Object.defineProperty(status, "local", {get: () => settlements.slice(), enumerable: true});
       local = provision.attach({ current: () => owner?.read(), ready: canInvokeLocal, publicationReady,
-/* browser-observation:start */        informationReady: publicationReady,
-/* browser-observation:end */        native, report, metrics: m, record(name, settlement) {
+        native, report, metrics: m, record(name, settlement) {
           settlements.push({name, ...settlement});
           if (settlements.length > 32) settlements.shift();
         }, publish(state, fence, failed, projection) {

@@ -22,9 +22,21 @@ export function PREVIEW(snapshot: string): Promise<string> {
 
 export function CONDITION(x: number): number { return x; }
 
-export function PACKET(packet: { title: string; empty: null; count: number }): string {
-  if (packet.empty !== null || !Object.is(packet.count, -0)) throw new Error("Exact named Data was lost.");
-  return packet.title + " " + Object.keys(packet).join(",");
+type Frame = {title: string; empty: null; count: number | null};
+
+export function PACKET(packet: Frame, x: number): Frame | null {
+  if (packet.empty !== null || !Object.is(packet.count, -0)) throw new Error("Exact positional Data was lost.");
+  if (x === 1) return Object.assign({}, packet, {"$_reserved": "invalid"});
+  if (x === 2) return {...packet, title: "x".repeat(4_000_001)};
+  if (x === 3) return {...packet, title: "Replacement"};
+  if (x === 4) return {...packet, title: "Explicit null", count: null};
+  if (x === 5) return null;
+  return packet;
+}
+
+export function PACKET_SUMMARY(frame: Frame): string {
+  if (frame.empty !== null) throw new Error("Exact accepted frame was lost.");
+  return frame.title + " " + Object.keys(frame).join(",") + " " + (Object.is(frame.count, -0) ? "-0" : frame.count);
 }
 
 export function STANDALONE(key: string): string { return "document " + key; }

@@ -10,7 +10,6 @@ const positions = new WeakMap<BrowserLocalPlan, Position>();
 
 /** A reviewed route follows only installed graph operations in its original Document. */
 export function trackHostedDocumentRoles(plan: BrowserLocalPlan, owner: object, aggregate: InternalLiveMapAggregateAuthority) {
-  if (plan.abi !== 2) return;
   const holders = plan.graph?.regions?.map(region => region.holder) ?? [];
   const roles = new Set((plan.graph?.returns ?? []).flatMap(({document}) =>
     document === undefined ? [] : [document.target, ...(document.input === undefined ? [] : [document.input.role])]));

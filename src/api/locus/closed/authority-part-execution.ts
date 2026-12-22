@@ -9,7 +9,7 @@ const positions = new WeakMap<BrowserLocalPlan, Position>();
 
 /** Bind reviewed declarations to the accepted authored occurrences before delivery. */
 export function trackHostedPartExecutions(plan: BrowserLocalPlan, owner: object, aggregate: InternalLiveMapAggregateAuthority) {
-  if (plan.abi !== 2 || !plan.graph?.parts?.length) return;
+  if (!plan.graph?.parts?.length) return;
   const library = aggregate.libraryBindings().find(binding => binding.name === plan.document && binding.mode === "document");
   if (library === undefined) throw new Error("Reviewed Part execution needs an installed Document.");
   const sites = installed_part_execution_sites(owner, plan.document);

@@ -117,19 +117,6 @@ export function prepareBrowserQueries(program) {
       return evaluateBrowserQueries(program, projected, local, localSlots, previous);
     },
     dependsOnLocal([slot]) { return dependent[slot]; },
-    projectedSources(indices) {
-      const projected = new Set(), seen = new Set();
-      const visit = index => {
-        if (seen.has(index)) return;
-        seen.add(index);
-        for (const slot of reads[index]) {
-          if (slot < inputs.length) projected.add(slot);
-          else if (slot >= start && slot < start + index) visit(slot - start);
-        }
-      };
-      for (const index of indices) visit(index);
-      return projected;
-    },
   };
 }
 

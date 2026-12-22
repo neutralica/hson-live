@@ -85,15 +85,15 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       bindings: {local: "answers", queries: {}, uses: [
         {id: "left", from: "?{answers «left»}"}, {id: "right", from: "?{answers «right»}"},
         {id: "left-x", from: "?{answers «leftX»}"}, {id: "right-x", from: "?{answers «rightX»}"},
-        {id: "condition-result", from: "?{answers «condition»}"}, {id: "packet-result", from: "?{answers «packet»}"},
+        {id: "condition-result", from: "?{answers «condition»}"}, {id: "packet-result", from: "?{answers «packetSummary»}"},
         {id: "standalone-result", from: "?{answers «standalone»}"}, {id: "window-result", from: "?{answers «windowKey»}"},
         {id: "viewport-result", from: "?{answers «viewport»}"},
         {id: "left-first", from: "?{answers «leftFirst»}"}, {id: "left-second", from: "?{answers «leftSecond»}"},
       ]},
-      authoring: {source: `<left "Waiting" right "Waiting" leftX 0 rightX 0 leftFirst 0 leftSecond 0 rightFirst 0 condition 0 packet "Waiting" standalone "Waiting" windowKey "Waiting" viewport 0 document ${JSON.stringify(term(specimen.initial.document))}>`, typescript: ts, project, entry: project.getSourceFile(executable),
+      authoring: {source: `<left "Waiting" right "Waiting" leftX 0 rightX 0 leftFirst 0 leftSecond 0 rightFirst 0 condition 0 packetSummary ?{local:PACKET_SUMMARY(?{answers «packet»}) OR "Waiting"} standalone "Waiting" windowKey "Waiting" viewport 0 document ${JSON.stringify(term(specimen.initial.document))}>`, typescript: ts, project, entry: project.getSourceFile(executable),
         returns: specs.map((spec, index) => ({
           name: spec.key, binding: authoredOccurrenceBinding(spec), library: "answers", key: ["standalone", "left", "leftX", "leftFirst", "leftSecond", "right", "rightX", "rightFirst", "rightSecond", "document", "condition", "packet", "windowKey", "viewport"][index],
-          ...(index === 8 ? {absent: true} : {}),
+          ...([8, 11].includes(index) ? {absent: true} : {}),
           ...(spec.key === "PREVIEW" ? {document: {result: "document-result", input: {name: "snapshot", id: "document-input"}}} : {}),
         }))},
     });
@@ -203,8 +203,25 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       assert.equal(await browser.evaluate('document.querySelector("#condition-result").textContent'), "0");
       await browser.evaluate('document.querySelector("#predicate").dispatchEvent(new MouseEvent("click",{clientX:7}))');
       await browser.until('document.querySelector("#condition-result").textContent === "7"', "matching native predicate publishes");
-      await browser.evaluate('document.querySelector("#packet").click()');
-      await browser.until('document.querySelector("#packet-result").textContent === "Reviewed packet title,empty,count"', "whole named packet preserves exact values and order");
+      const packetResult = 'document.querySelector("#packet-result").textContent';
+      assert.equal(await browser.evaluate(packetResult), "Waiting");
+      const firePacket = x => browser.evaluate(`document.querySelector("#packet").dispatchEvent(new MouseEvent("click", {clientX:${x}}))`);
+      await firePacket(0);
+      await browser.until(packetResult + ' === "Reviewed packet title,empty,count -0"', "maintained consumer reads the exact accepted frame");
+      const errors = await browser.evaluate("__p14.errors.length");
+      for (const x of [1, 2]) {
+        await firePacket(x);
+        await browser.until(`__p14.errors.length >= ${errors + x}`, "inadmissible structured return is rejected");
+        assert.equal(await browser.evaluate(packetResult), "Reviewed packet title,empty,count -0");
+      }
+      await firePacket(3);
+      await browser.until(packetResult + ' === "Replacement title,empty,count -0"', "qualified replacement reaches the dependent");
+      await firePacket(4);
+      await browser.until(packetResult + ' === "Explicit null title,empty,count null"', "explicit null remains distinct from initial absence");
+      await firePacket(5);
+      await browser.until(packetResult + ' === "Waiting"', "explicit clear restores the authored fallback");
+      await firePacket(0);
+      await browser.until(packetResult + ' === "Reviewed packet title,empty,count -0"', "new accepted frame qualifies after clear");
       await browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keyup", {key: "A"}));
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "B"}));
         visualViewport.dispatchEvent(new Event("resize"))`);
@@ -318,6 +335,37 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       await browser.evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted: false})); jobs[5].finish("obsolete")');
       await browser.until('__p14.phase === "disposed"', "disposed");
       assert.equal(await browser.evaluate('document.querySelector("#left")?.textContent'), "Waiting");
+    });
+    await withChrome(async browser => {
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": "writer"}});
+      await browser.command("Page.navigate", {url});
+      await browser.until('globalThis.__p14?.phase === "ready"', "native failure witness ready");
+      const beforeFault = await browser.evaluate('({revision: __p14.metrics.localRevision, errors: __p14.errors.length})');
+      assert.equal(await browser.evaluate(`(() => {
+        const descriptor = Object.getOwnPropertyDescriptor(CharacterData.prototype, "data");
+        let faulted = false;
+        Object.defineProperty(CharacterData.prototype, "data", {...descriptor, set(value) {
+          descriptor.set.call(this, value);
+          if (!faulted && value === "document accepted before native fault") {
+            faulted = true;
+            throw new Error("Occurrence result native fault");
+          }
+        }});
+        try {
+          document.dispatchEvent(new KeyboardEvent("keyup", {key: "accepted before native fault"}));
+        } finally {
+          Object.defineProperty(CharacterData.prototype, "data", descriptor);
+        }
+        return faulted;
+      })()`), true);
+      assert.equal(await browser.evaluate("__p14.metrics.localRevision"), beforeFault.revision + 1);
+      await browser.until(`__p14.errors.length > ${beforeFault.errors}`, "native failure is reported separately from semantic acceptance");
+      await browser.until('__p14.phase === "ready"', "receiver requalifies after failed native realization");
+      assert.equal(await browser.evaluate('document.querySelector("#standalone-result").textContent'), "Waiting");
+      await browser.evaluate('document.dispatchEvent(new KeyboardEvent("keyup", {key: "fresh after native fault"}))');
+      await browser.until('document.querySelector("#standalone-result").textContent === "document fresh after native fault"',
+        "new occurrence work realizes normally after recovery");
     });
   } finally {
     await host?.dispose();

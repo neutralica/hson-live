@@ -36,13 +36,13 @@ function review(locus, receiver, application) {
   visit(locus.doc.must("page").root());
   const descriptors = interaction_descriptors_from_root(projected_value_from_hson_node(aggregate.systemRoot(aggregate.interactionSystem())))
     .map(fromEventCarrier);
-  const focus = descriptors.filter(spec => spec.kind === "browser" && spec.key === "FOCUS");
-  assert.deepEqual(focus.map(spec => spec.subject.path), ["slot-0", "slot-1"].map(id => byId.get(id).path));
+  const focus = descriptors.filter(spec => spec.kind === "browser" && ["FOCUSED", "BLURRED"].includes(spec.key));
+  assert.deepEqual(focus.map(spec => spec.subject.path), ["slot-0", "slot-0", "slot-1", "slot-1"].map(id => byId.get(id).path));
   assert.equal(descriptors.filter(spec => spec.kind === "locus" && spec.key === "OPEN").length, 4);
-  return { abi: 1, receiver, application, route: "/linked", document: "page",
-    collection: { ...byId.get("preview"), member: [] },
-    outputs: [{ ...byId.get("selection"), kind: "index" }],
-    definitions: [{ name: "FOCUS", version: "v1", capabilities: ["focus"], bindings: focus.map(browserLocalBinding) }],
+  return { abi: 3, receiver, application, route: "/linked", document: "page",
+    maintained: [[], [], [], [], false, []],
+    definitions: ["FOCUSED", "BLURRED"].map(name => ({name, version: "v1",
+      bindings: focus.filter(spec => spec.key === name).map(browserLocalBinding)})),
   };
 }
 
@@ -142,8 +142,15 @@ test("review desk keeps a fixed slot and follows a disclosed item using the same
     };
     await withChrome(async a => {
       await open(a, origin, "/linked", reviewer, "visitor-A");
-      assert.equal(await a.evaluate("__p14.metrics.registeredEvents"), 8);
-      await a.evaluate(dispatch("slot-0", "Review:Focus"));
+      assert.equal(await a.evaluate("__p14.metrics.registeredEvents"), 10);
+      await a.command("Emulation.setFocusEmulationEnabled", {enabled: true});
+      await a.evaluate("firstSlot.focus()");
+      await a.until('globalThis.focusEvents?.length === 1', "native focus Action");
+      await a.evaluate("firstSlot.blur()");
+      await a.until('focusEvents.length === 2', "native blur Action");
+      await a.evaluate("firstSlot.focus()");
+      await a.until('focusEvents.length === 3', "native focus Action after blur");
+      assert.deepEqual(await a.evaluate("focusEvents"), ["focus", "blur", "focus"]);
       assert.equal(await a.evaluate("document.activeElement === firstSlot"), true);
       await withChrome(async b => {
         await open(b, origin, "/withheld", "withheld", "visitor-B");
@@ -154,15 +161,13 @@ test("review desk keeps a fixed slot and follows a disclosed item using the same
         const streams = await Promise.all([a, b].map(captureClosedUpdates));
         const initialDocument = b.events.get("Network.responseReceived").find(event => event.type === "Document");
         const {body: initialHTML} = await b.command("Network.getResponseBody", {requestId: initialDocument.requestId});
-        await a.command("HeapProfiler.startSampling", {samplingInterval: 32768,
-          includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true});
         const initial = await a.evaluate("({ ...__p14.metrics })");
         await a.evaluate(dispatch("slot-0", "Review:Pin"));
         await a.until("__p14.settlements.some(x => x.name === 'PIN' && x.state === 'succeeded')", "consumed slot once");
         for (const turn of ["hidden-noise", "hidden-move"]) {
           if (turn === "hidden-move") await a.evaluate(dispatch("slot-0", "click"));
           await ready(await advance(turn));
-          assert.equal(await a.evaluate("firstSlot === document.querySelector('#slot-0')"), true);
+          assert.equal(await a.evaluate("firstSlot === document.querySelector('#slot-0') && document.activeElement === firstSlot"), true);
           assert.equal(await a.evaluate("__p14.metrics.listenerAdds"), initial.listenerAdds);
           assert.equal(await b.evaluate("__p14.metrics.registeredEvents"), 0);
         }
@@ -190,12 +195,11 @@ test("review desk keeps a fixed slot and follows a disclosed item using the same
         await ready(await advance("remove-amber"));
         await ready(await advance("visible-suffix"));
         assert.equal(await a.evaluate("!amberCard.isConnected && firstSlot.isConnected"), true);
-        assert.equal(await a.evaluate("__p14.metrics.registeredEvents"), 7);
+        assert.equal(await a.evaluate("__p14.metrics.registeredEvents"), 9);
         assert.equal(await b.evaluate("__p14.metrics.registeredEvents"), 0);
         assert.deepEqual(await Promise.all([a, b].map(browser => browser.evaluate("document.querySelector('#draft').value"))),
           ["visitor-A", "visitor-B"]);
         const metrics = await a.evaluate("({ ...__p14.metrics })");
-        const {profile} = await a.command("HeapProfiler.stopSampling");
         const wireBytes = streams.map(read => {
           const updates = read().filter(record => record.type === "closed-update");
           assert.equal(updates.length, 7);
@@ -237,7 +241,6 @@ test("review desk keeps a fixed slot and follows a disclosed item using the same
         replay.withdraw();
         t.diagnostic(JSON.stringify({assets: review.assets, authorityAndProjectionCpuUs, wireBytes,
           semanticMs: metrics.semanticMs, nativeMs: metrics.nativeMs, nativeAllocations: metrics.nativeAllocations,
-          heapSampleBytes: profile.samples.reduce((total, sample) => total + sample.size, 0),
           listeners: [metrics.listenerAdds, metrics.listenerRemoves], cuts: metrics.cuts, updates: metrics.updates}));
         const revision = await a.evaluate("__p14.realizedRev");
         await open(b, origin, "/closed", reviewer, "fresh");
@@ -256,7 +259,7 @@ test("review desk keeps a fixed slot and follows a disclosed item using the same
         await a.evaluate(suspend);
         const regrant = await advance("regrant-events");
         await a.evaluate(resume);
-        await a.until(`__p14.phase === 'ready' && __p14.realizedRev === ${regrant} && __p14.metrics.registeredEvents === 7`,
+        await a.until(`__p14.phase === 'ready' && __p14.realizedRev === ${regrant} && __p14.metrics.registeredEvents === 9`,
           "regrant opens fresh native lifetimes after the gap");
         await a.evaluate(dispatch("slot-0", "Review:Pin"));
         await a.until("__p14.settlements.filter(x => x.name === 'PIN').length === 2", "new grant gets its own once state");

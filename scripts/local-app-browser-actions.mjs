@@ -119,12 +119,12 @@ export async function provision_local_app_browser_actions(options, applicationEn
         parts: [[], []]}
       : query;
     const plan = browserLocalPlan({
-      abi: 2, receiver: installed.id, application: id, route: route.path, document: document.name,
+      abi: 3, receiver: installed.id, application: id, route: route.path, document: document.name,
       maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []],
       ...(linkedQuery === undefined ? {} : {query: linkedQuery}),
       definitions: [...definitions].map(([name, bindings]) => {
         const signature = bindings.size || partExecution ? signatures.get(name) : undefined;
-        return { name, version: "v1", capabilities: [], reads: [], bindings: [...bindings],
+        return { name, version: "v1", bindings: [...bindings],
           ...(signature === undefined ? {} : { signature }) };
       }),
     });

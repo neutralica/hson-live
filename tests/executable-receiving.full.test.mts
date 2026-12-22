@@ -133,6 +133,33 @@ test("successive results keep accepted intermediate answers and retire an outsta
   assert.equal(closed, 1);
 });
 
+test("the successive result bound refuses an extra value and closes the iterator", {timeout: 2000}, async () => {
+  const source = parse_authored_data_library("<count ?{local:STREAM(1) OR 0}>", "executable");
+  const reported = Promise.withResolvers<unknown>();
+  const values: OrderedProjectedValue[] = [];
+  let closed = 0;
+  const graph = executable_receiving(source.applications.map(site => ({library: "out", ...site})), () => ({
+    signature: {...signature, successive: true},
+    async *invoke() {
+      try {
+        for (let value = 1; value <= 1025; value++) yield value;
+      } finally { closed++; }
+    },
+  }), {
+    resolve() { assert.fail("No maintained inputs are required"); },
+    publish(_site, value, assertCurrent, installed) { assertCurrent(); values.push(value); installed(); },
+    withdraw() {},
+    report(_site, cause) { reported.resolve(cause); },
+  });
+  try {
+    graph.refresh();
+    await tick();
+    assert.match(String(await reported.promise), /result sequence exceeds its bound/);
+    assert.deepEqual(values, Array.from({length: 1024}, (_, index) => index + 1));
+    assert.equal(closed, 1);
+  } finally { graph.dispose(); }
+});
+
 test("a whole receiving-member dependency cycle is refused before any invocation", () => {
   const source = parse_authored_data_library("<count ?{local:COUNT(?{out}) OR 0}>", "executable");
   assert.throws(() => executable_receiving(source.applications.map(site => ({library: "out", ...site})), () => ({

@@ -238,18 +238,6 @@ export function maintainedText(root, site) {
   return text(maintainedRole(root, site));
 }
 
-export function browserLocalCollection(plan, root) {
-  return content(role(root, plan.collection));
-}
-
-export function browserLocalLabel(plan, rows, index) {
-  return text(at(rows?.[index], plan.collection.member));
-}
-
-export function browserLocalOutput(root, output) {
-  return text(role(root, output));
-}
-
 export function maintainedInput(root, [site, exact]) {
   const value = maintainedText(root, site);
   if (value === undefined || !exact) return value;
@@ -291,37 +279,30 @@ export function maintainedPresentation(root, [site, attr, ref, optional, qualifi
 }
 
 export function qualifyBrowserLocalRoles(plan, root, coordinates, subjects = []) {
-  if (plan.abi === 2) {
-    const [inputs, , uses, , , proofs] = plan.maintained;
-    const projected = inputs.map(input => maintainedInput(root, input));
-    const initial = plan.graph === undefined ? undefined : prepareBrowserGraph(plan.graph, inputs.length).sample(projected, new Map()).data;
-    const sample = evaluateBrowserQueries(plan.maintained, projected, initial);
-    let nextProof = 0;
-    for (const use of uses) {
-      const [site, name, , , , omission] = use;
-      if (name === null) {
-        if (omission === "omit" && (maintainedText(root, site) === undefined
-          || subjects.some(subject => site[0].every((part, index) => part === subject.path[index])))) {
-          throw new Error("Browser-local omission requires a present Part leaf without an external stylesheet subject.");
-        }
-        const path = JSON.stringify([...site[0], 0, 0]);
-        const actual = coordinates?.textProofs?.find(proof => JSON.stringify(proof.path) === path
-          && Boolean(proof.optionalLeaf) === (omission === "omit"))?.direct;
-        if (actual === undefined || maintainedTextProof(actual, omission === "omit") !== proofs[nextProof++]) {
-          throw new Error("Browser-local text no longer owns the reviewed Part consequence.");
-        }
+  const [inputs, , uses, , , proofs] = plan.maintained;
+  const projected = inputs.map(input => maintainedInput(root, input));
+  const initial = plan.graph === undefined ? undefined : prepareBrowserGraph(plan.graph, inputs.length).sample(projected, new Map()).data;
+  const sample = evaluateBrowserQueries(plan.maintained, projected, initial);
+  let nextProof = 0;
+  for (const use of uses) {
+    const [site, name, , , , omission] = use;
+    if (name === null) {
+      if (omission === "omit" && (maintainedText(root, site) === undefined
+        || subjects.some(subject => site[0].every((part, index) => part === subject.path[index])))) {
+        throw new Error("Browser-local omission requires a present Part leaf without an external stylesheet subject.");
       }
-      const {previous, replacement, unavailable} = maintainedPresentation(root, use, sample.presentation);
-      // The text recipe proves ownership while the authorized alternative can
-      // change before a fresh cut.
-      if ((plan.graph === undefined || name !== null) && (unavailable || previous !== replacement)) {
-        throw new Error("Browser-local initial presentation differs from the authoritative Document.");
+      const path = JSON.stringify([...site[0], 0, 0]);
+      const actual = coordinates?.textProofs?.find(proof => JSON.stringify(proof.path) === path
+        && Boolean(proof.optionalLeaf) === (omission === "omit"))?.direct;
+      if (actual === undefined || maintainedTextProof(actual, omission === "omit") !== proofs[nextProof++]) {
+        throw new Error("Browser-local text no longer owns the reviewed Part consequence.");
       }
     }
-    return;
-  }
-  if (browserLocalCollection(plan, root) === undefined
-    || plan.outputs.some(output => browserLocalOutput(root, output) === undefined)) {
-    throw new Error("Unavailable browser-local projected collection or presentation role.");
+    const {previous, replacement, unavailable} = maintainedPresentation(root, use, sample.presentation);
+    // The text recipe proves ownership while the authorized alternative can
+    // change before a fresh cut.
+    if ((plan.graph === undefined || name !== null) && (unavailable || previous !== replacement)) {
+      throw new Error("Browser-local initial presentation differs from the authoritative Document.");
+    }
   }
 }

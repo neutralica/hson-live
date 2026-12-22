@@ -78,30 +78,6 @@ function stripBrowserLocal(source, path) {
   return contents;
 }
 
-// Strip this separately, including for existing configured plans. When both
-// specializations apply they use the same loader (esbuild uses the first result).
-const observationHooks = /\/\* browser-observation:start \*\/[\s\S]*?\/\* browser-observation:end \*\//gu;
-function omit_browser_observation() {
-  return {
-    name: "omit-browser-observation",
-    setup(builder) {
-      builder.onLoad({filter: /\/browser-hosted\.js$/}, async ({path}) => {
-        const contents = stripObservation(await readFile(path, "utf8"), path);
-        if (!builder.initialOptions.stdin) return {contents: stripBrowserLocal(contents, path), loader: "js"};
-        return {contents, loader: "js"};
-      });
-    },
-  };
-}
-
-function stripObservation(source, path) {
-  const contents = source.replace(observationHooks, "");
-  if (source === contents || contents.includes("/* browser-observation:")) {
-    throw new Error("Unmatched browser observation build hook in " + path);
-  }
-  return contents;
-}
-
 function pathInside(directory, file) {
   const local = relative(directory, file);
   return local !== ".." && !local.startsWith(".." + sep) && !local.split(sep).includes("node_modules");
@@ -187,7 +163,7 @@ export async function build_hosted_executable({application, path, applicationByt
   const authority = document?.authority?.();
   if (authority === undefined || document === undefined) throw new Error("Hosted executable linking requires a direct authoritative GET Document route.");
   const plan = JSON.stringify({
-    abi: 2, receiver: load_installed_hosted_generation().id,
+    abi: 3, receiver: load_installed_hosted_generation().id,
     application: createHash("sha256").update(applicationBytes).digest("hex"),
     route: path, document: document.name, extraction: envelope,
     ...compileBrowserExecutable(composition, bindings, authoring, envelope, {authority, document: document.name}),
@@ -201,13 +177,11 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
   const ordinary = profile === "ordinary";
   const configured = profile === "browser-local";
   const closed = configured || profile === "closed";
-  let applicationDirectories, linkedEntry, footer, extraction, observations;
+  let applicationDirectories, linkedEntry, footer, extraction;
   if (configured) {
     const { browserLocalPlan } = await import(new URL("../dist/internal/browser-local-plan.js", import.meta.url).href);
     const plan = browserLocalPlan(JSON.parse(deployment.plan));
     extraction = plan.extraction;
-    observations = plan.abi === 2 && plan.observations !== undefined;
-    const maintained = plan.abi === 2;
     const planId = createHash("sha256").update(deployment.plan).digest("hex");
     // The namespace is closed by the build. Explicit imports diagnose missing
     // exports before browser startup, including re-exports through helpers.
@@ -226,11 +200,11 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
         const source = deployment.exports.get(name);
         return entryImport(source.entry, JSON.stringify(source.name) + " as " + binding);
       }).join("\n");
-    const linkedPlan = plan.abi === 2 ? {...plan, maintained: maintained ? plan.maintained.slice(0, -1) : undefined,
+    const linkedPlan = {...plan, maintained: plan.maintained.slice(0, -1),
       ...(plan.query?.parts === undefined ? {} : {query: {inputs: [], events: [], sites: [], outputs: [], parts: [[], []]}}),
-    } : plan;
-    const authored = plan.abi === 2 && plan.graph !== undefined;
-    const queried = plan.abi === 2 && plan.query !== undefined;
+    };
+    const authored = plan.graph !== undefined;
+    const queried = plan.query !== undefined;
     const planSource = queried
       ? (await import(new URL("../dist/internal/browser-query-plan.js", import.meta.url).href)).emitBrowserQueryData(linkedPlan)
       : JSON.stringify(linkedPlan);
@@ -240,13 +214,11 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
       contents: `import {bootstrap} from "./dist/api/continuation/closed/browser-hosted.js";
 import {openCanonical} from "./dist/api/livemap/closed/canonical-receiver.js";
 import {provisionBrowserLocal} from "./dist/api/continuation/closed/browser-local.js";
-${maintained ? 'import {browserMaintained} from "./dist/api/continuation/closed/browser-maintained.js";' : ''}
-${plan.abi === 2 && plan.assignment ? 'import {browserExecutableResult} from "./dist/api/continuation/closed/browser-executable-result.js";' : ''}
-${observations ? 'import {browserObservations} from "./dist/api/continuation/closed/browser-observations.js";' : ''}
+import {browserMaintained} from "./dist/api/continuation/closed/browser-maintained.js";
 ${authored ? 'import {browserExecutableGraph} from "./dist/api/continuation/closed/browser-executable-graph.js";' : ''}
 ${queried ? 'import {browserQueryResults} from "./dist/api/continuation/closed/browser-query-results.js";' : ''}
 ${imports}
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${planSource}, {${handlers}}${maintained ? ", browserMaintained" : ", undefined"}${plan.abi === 2 && plan.assignment ? ", browserExecutableResult" : ", undefined"}${observations ? ", browserObservations" : ", undefined"}, ${JSON.stringify(planId)}${authored ? ", browserExecutableGraph" : queried ? ", undefined, browserQueryResults" : ""}));`,
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${planSource}, {${handlers}}, browserMaintained, ${JSON.stringify(planId)}${authored ? ", browserExecutableGraph" : queried ? ", undefined, browserQueryResults" : ""}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }
@@ -259,7 +231,6 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
   }
   const plugins = closed ? [closed_hosted_profile()] : [hosted_receiver_profile(ordinary)];
   if (extraction !== undefined) plugins.push(extraction_profile(extraction));
-  if (closed && !observations) plugins.push(omit_browser_observation());
   if (closed) {
     const { closedSchemaImageProfile } = await import("./closed-schema-images.mjs");
     if (!configured) plugins.push(stock_closed_profile());

@@ -266,5 +266,5 @@ export function compileBrowserExecutable(
   const program = maintained.program;
   qualifyBrowserExecutableGraph(graph, program);
   return { maintained: program, graph, definitions: [...signatures.keys()]
-    .map(name => ({ name, version: "authored", capabilities: [], bindings: [], reads: [] })) };
+    .map(name => ({ name, version: "authored", bindings: [] })) };
 }
