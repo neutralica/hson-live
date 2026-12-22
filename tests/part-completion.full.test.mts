@@ -1282,7 +1282,10 @@ check('C1 optional forwarding and optional receiving retain possible-context qua
   assert.match(actual.hover!, /optional receiving argument/); assert.deepEqual(actual.errors, []);
   const absent = integratedTypedDetails(forwarding_fixture({ body: '<p hson:part data:record="%{payload?}" "^{record.ti|tle}"/>' })
     .replace(' :incoming:data="${input.toHson()}"', '').replace('%{incoming}', '%{incoming?}'));
-  assert.doesNotMatch(absent.detail ?? '', /Contextual Schema/); assert.equal(absent.hover, undefined);
+  assert.doesNotMatch(absent.detail ?? '', /Contextual Schema/);
+  assert.doesNotMatch(absent.hover ?? '', /Contextual Schema/);
+  assert.match(absent.hover ?? '', /Absent in the established occurrence.*omitted at this invocation/);
+  assert.deepEqual(absent.errors, []);
 });
 check('C1 nested finite navigation uses accumulated paths and each batch enclosing Library', () => {
   const body = '<section hson:part data:record="%{payload}" <hson-part at="^{record.kind}"/>/>';
