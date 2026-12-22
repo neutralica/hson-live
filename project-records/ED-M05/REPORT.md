@@ -26,4 +26,4 @@ This replay changed no production source. The conflict came from the final integ
 
 ## Accounting
 
-The qualification ledger now includes one additional positive reproduction (`M05.event-role-current-main`). Cumulative results are **436**; the **111** obligations remain **89 closed, 15 open and 7 deferred**. No other ED10 or programme disposition is changed.
+The qualification ledger retains its **435 historical results** and adds one positive current-main reproduction (`M05.event-role-current-main`). The **111** obligations remain **89 closed, 15 open and 7 deferred**. No other ED10 or programme disposition is changed.
