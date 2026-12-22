@@ -13,8 +13,8 @@ import type { LiveMapCssOp, LiveMapDocumentPath } from "../../types/livemap.type
 import type { DocumentCompositionStyle } from "./livemap.document.composition.js";
 import { document_scoped_quads_equal, materialize_document_scoped_record, prepare_scoped_graph_operation, type DocumentScopedIdentityAuthority } from "./livemap.document.scoped-composition.js";
 import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
-import { assert_runtime_scoped_stylesheet, borrow_document_scoped_library, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
-import { decode_document_scoped_quads, DOCUMENT_SCOPED_QUAD_LIMITS, scoped_disposable_subject_label, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
+import { assert_runtime_scoped_stylesheet, borrow_document_scoped_library, prepare_document_scoped_companion_qualification, qualify_document_scoped_companions, restore_document_scoped_library_styles, type PortableDocumentScopedLibrary } from "./livemap.document.scoped-portable.js";
+import { DOCUMENT_SCOPED_QUAD_LIMITS, scoped_disposable_subject_label, type DocumentScopedQuadRecord, type ScopedQuadBindingRecord, type ScopedQuadOccurrenceRecord } from "./livemap.document.scoped-quad-codec.js";
 import { append_document_path, resolve_document_path, compare_document_paths, document_path_effect_for_graph_operation, document_path_is_prefix, map_document_operation_path, validate_document_path } from "./livemap.document.path.js";
 import { canonical_graph_equal } from "./livemap.document.install.js";
 import { replace_livemap_document_identity_overlay_effects, livemap_document_identity_overlay_equal, livemap_document_identity_quids } from "./livemap.document.identity.js";
@@ -64,40 +64,50 @@ function fingerprint_companions(value: PortableDocumentScopedLibrary) {
 
 /** Canonical graph movement; replacement survival is precisely the existing
  * private relative lineage, never a synthetic label or a caller QUID claim. */
-function movePath(path: LiveMapDocumentPath, operation: DocumentGraphOp, subject: boolean): LiveMapDocumentPath | undefined {
-  return map_document_operation_path(path, document_path_effect_for_graph_operation(operation),
-    subject && operation.op === "replace-content" ? operation.lineage : undefined);
+function graphPathProjection(operation: DocumentGraphOp) {
+  const effect = document_path_effect_for_graph_operation(operation);
+  const lineage = operation.op === "replace-content" ? operation.lineage : undefined;
+  return (path: LiveMapDocumentPath, subject: boolean) => map_document_operation_path(path, effect, subject ? lineage : undefined);
 }
 
 /** Pure coordinate projection shared by evidence capture and preflight. It does
  * not mutate graphs or create subject/occurrence identity. */
 function retained(scopes: DocumentScopedQuadRecord, operation: DocumentGraphOp) {
-  const retired = scopes.occurrences.filter(scope => movePath(scope.root, operation, false) === undefined);
+  const movePath = graphPathProjection(operation);
+  const retired: ScopedQuadOccurrenceRecord[] = [];
+  const surviving: { scope: ScopedQuadOccurrenceRecord; root: LiveMapDocumentPath }[] = [];
+  for (const scope of scopes.occurrences) {
+    const root = movePath(scope.root, false);
+    if (root === undefined) retired.push(scope);
+    else surviving.push({ scope, root });
+  }
   const roots = new Set(retired.map(scope => key(scope.root)));
   const removed: BindingEffect[] = [];
   const bindings = (entries: readonly ScopedQuadBindingRecord[], owner: LiveMapDocumentPath | null) => entries.flatMap(binding => {
-    const path = movePath(binding.path, operation, true);
+    const path = movePath(binding.path, true);
     if (path === undefined || binding.kind === "part" && roots.has(key(binding.path))) {
       removed.push({ owner, binding }); return [];
     }
     return [{ ...binding, path }];
   });
   const document = bindings(scopes.document, null);
-  const occurrences = sortScopes(scopes.occurrences.filter(scope => !roots.has(key(scope.root))).map(scope => ({
-    root: movePath(scope.root, operation, false)!, parent: scope.parent === null ? null : movePath(scope.parent, operation, false)!,
+  const occurrences = sortScopes(surviving.filter(({ scope }) => roots.size === 0 || !roots.has(key(scope.root))).map(({ scope, root }) => ({
+    root, parent: scope.parent === null ? null : movePath(scope.parent, false)!,
     bindings: bindings(scope.bindings, scope.root),
   })));
-  return { retired, removed, document, occurrences };
+  return { retired, removed, document, occurrences, movePath };
 }
 
 function stylesForStep(styles: readonly DocumentCompositionStyle[], next: PreparedDocumentScopedLibrary): readonly StyleEffect[] {
   return styles.map(style => {
+    const names = new Map<string, string>();
     const subjects = style.subjects.map(subject => {
       const path = validate_document_path(subject.path), quid = next.overlay.quidAtPath(path);
       if (quid === undefined || !next.issued.has(quid)) fail();
-      return { name: `_${quid}`, path, disposition: "disposable" as const };
+      const name = `_${quid}`;
+      names.set(subject.name, name);
+      return { name, path, disposition: "disposable" as const };
     }).sort((a, b) => compare_document_paths(a.path, b.path));
-    const names = new Map(style.subjects.map(subject => [subject.name, `_${next.overlay.quidAtPath(validate_document_path(subject.path))!}`]));
     return { subjects, css: remap_portable_document_css_identities(style.css, names) };
   });
 }
@@ -119,12 +129,29 @@ export function capture_document_scoped_effect(before: PreparedDocumentScopedLib
   const collect = (entries: readonly ScopedQuadBindingRecord[], old: readonly ScopedQuadBindingRecord[], owner: LiveMapDocumentPath | null) => {
     // Existing bindings may move or retire. Arbitrary editing of a surviving
     // binding is not currently a private composition operation.
-    if (old.some(binding => !entries.some(entry => same(entry, binding)))) fail();
-    for (const binding of entries) if (!old.some(entry => same(entry, binding))) added.push({ owner, binding });
+    if (old.length === 0) {
+      for (const binding of entries) added.push({ owner, binding });
+      return;
+    }
+    if (entries.length === 0) fail();
+    const offered = entries.map(key);
+    const offeredKeys = new Set(offered);
+    const previousKeys = new Set(old.map(key));
+    for (const binding of previousKeys) if (!offeredKeys.has(binding)) fail();
+    for (const [index, binding] of entries.entries()) {
+      if (!previousKeys.has(offered[index]!)) added.push({ owner, binding });
+    }
   };
   collect(b.scopes.document, baseline.document, null);
-  for (const scope of b.scopes.occurrences) if (!newRoots.has(key(scope.root))) {
-    const old = baseline.occurrences.find(s => same(s.root, scope.root));
+  const occurrencesByRoot = new Map<string, ScopedQuadOccurrenceRecord>();
+  for (const scope of baseline.occurrences) {
+    const root = key(scope.root);
+    if (!occurrencesByRoot.has(root)) occurrencesByRoot.set(root, scope);
+  }
+  for (const scope of b.scopes.occurrences) {
+    const root = key(scope.root);
+    if (newRoots.has(root)) continue;
+    const old = occurrencesByRoot.get(root);
     if (old === undefined || !same(old.parent, scope.parent)) fail();
     collect(scope.bindings, old.bindings, scope.root);
   }
@@ -210,19 +237,38 @@ function project_graph_companions(before: PortableDocumentScopedLibrary, effect:
   const incoming = (path: LiveMapDocumentPath) => { if (prefix === undefined || !document_path_is_prefix(prefix, path)) fail(); };
   for (const scope of effect.created) incoming(scope.root);
   for (const entry of effect.added) incoming(entry.binding.path);
-  const additions = (owner: LiveMapDocumentPath | null) => effect.added.filter(entry => same(owner, entry.owner)).map(entry => entry.binding);
-  const scopes = decode_document_scoped_quads({ document: sortBindings([...baseline.document, ...additions(null)]),
-    occurrences: sortScopes([...baseline.occurrences.map(scope => ({ ...scope, bindings: sortBindings([...scope.bindings, ...additions(scope.root)]) })), ...effect.created]), subjects: [],
-  }, root);
-  if (effect.added.some(entry => entry.owner !== null && !baseline.occurrences.some(scope => same(scope.root, entry.owner)))) fail();
+  const additions = new Map<string, ScopedQuadBindingRecord[]>();
+  const pendingOwners = new Set<string>();
+  for (const { owner, binding } of effect.added) {
+    const ownerKey = key(owner);
+    if (owner !== null) pendingOwners.add(ownerKey);
+    const entries = additions.get(ownerKey) ?? [];
+    entries.push(binding);
+    additions.set(ownerKey, entries);
+  }
+  const extendBindings = (bindings: readonly ScopedQuadBindingRecord[], owner: string) => {
+    const incoming = additions.get(owner);
+    if (incoming === undefined) return bindings;
+    return sortBindings([...bindings, ...incoming]);
+  };
+  const document = extendBindings(baseline.document, key(null));
+  const occurrences = additions.size === 0 ? baseline.occurrences : baseline.occurrences.map(scope => {
+    const owner = key(scope.root);
+    pendingOwners.delete(owner);
+    const bindings = extendBindings(scope.bindings, owner);
+    return bindings === scope.bindings ? scope : { ...scope, bindings };
+  });
+  const qualifyCompanions = prepare_document_scoped_companion_qualification(root, document,
+    effect.created.length === 0 ? occurrences : sortScopes([...occurrences, ...effect.created]));
+  if (pendingOwners.size !== 0) fail();
 
   const retiredRoots = new Set(effect.retired.map(scope => key(scope.root)));
   const activeOwners = new Set(before.scopes.subjects.filter(subject => !retiredRoots.has(key(subject.path))
-    && movePath(subject.path, operation, true) !== undefined).map(subject => subject.name));
+    && baseline.movePath(subject.path, true) !== undefined).map(subject => subject.name));
   const css = encode_portable_document_stylesheet(retire_part_styles_by_owner(decode_portable_document_stylesheet(before.css), owner => activeOwners.has(owner)));
   const needed = new Set(document_css_subject_identities(css, "inbound"));
   const oldSubjects = before.scopes.subjects.filter(subject => needed.has(subject.name)).map(subject => {
-    const path = movePath(subject.path, operation, true); if (path === undefined) fail();
+    const path = baseline.movePath(subject.path, true); if (path === undefined) fail();
     return { ...subject, path };
   });
   const contributions: StyleEffect[] = [{ css, subjects: oldSubjects }];
@@ -230,7 +276,7 @@ function project_graph_companions(before: PortableDocumentScopedLibrary, effect:
   for (const style of effect.styles) {
     // The existing complete codec validates exact CSS demands and ownership;
     // it is used here only to validate an incremental contribution.
-    qualify_document_scoped_companions(root, { ...scopes, subjects: style.subjects }, style.css);
+    qualifyCompanions(style.subjects, style.css);
     const owners = new Set(style.subjects.filter(subject => createdRoots.has(key(subject.path))).map(subject => subject.name));
     if (style.css.entries.some(entry => entry.owner === undefined || !owners.has(entry.owner.name))) fail();
     contributions.push(style);
@@ -240,7 +286,7 @@ function project_graph_companions(before: PortableDocumentScopedLibrary, effect:
   const labels = new Map(subjects.map(subject => [key(subject.path), subject.name]));
   const merged = merge_part_stylesheets(contributions.map(style => remap_portable_document_css_identities(style.css,
     new Map(style.subjects.map(subject => [subject.name, labels.get(key(subject.path))!])))));
-  return qualify_document_scoped_companions(root, { ...scopes, subjects }, encode_portable_document_stylesheet(merged));
+  return qualifyCompanions(subjects, encode_portable_document_stylesheet(merged));
 }
 
 /** Entire-batch preflight precedes the shared sparse issuer. No prefix is

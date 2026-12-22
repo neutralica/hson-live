@@ -6,7 +6,7 @@ import { decode_portable_document_stylesheet, encode_portable_document_styleshee
 import { clone_hson_graph_without_quids } from "../../core/hson-node-quid.js";
 import { canonical_hson_graph_equal as canonical_graph_equal } from "../../core/canonical-hson-equal.js";
 import { admit_public_livemap_root } from "./livemap.node-admission.js";
-import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, scoped_disposable_subject_label,
+import { decode_document_scoped_quads, document_scoped_quads_semantically_equal, prepare_document_scoped_quad_namespaces, scoped_disposable_subject_label,
   type DocumentScopedQuadRecord } from "./livemap.document.scoped-quad-codec.js";
 import { encode_document_scoped_quads } from "./livemap.document.scoped-quad.js";
 import type { PreparedDocumentScopedLibrary } from "./livemap.document.scoped-library.js";
@@ -42,7 +42,17 @@ export function decode_document_scoped_library(input: unknown): PortableDocument
 
 /** Qualify correspondence against a canonical root already owned by admission. @internal */
 export function qualify_document_scoped_companions(root: HsonNode, scopeInput: unknown, cssInput: unknown): PortableDocumentScopedLibrary {
-  const scopes = decode_document_scoped_quads(scopeInput, root);
+  return qualify_scoped_css(root, decode_document_scoped_quads(scopeInput, root), cssInput);
+}
+
+/** Reuse only the operation-local namespace qualification. Subjects and CSS
+ * remain independently checked for each contribution and the merged result. @internal */
+export function prepare_document_scoped_companion_qualification(root: HsonNode, document: unknown, occurrences: unknown) {
+  const qualifySubjects = prepare_document_scoped_quad_namespaces(root, document, occurrences);
+  return (subjects: unknown, css: unknown) => qualify_scoped_css(root, qualifySubjects(subjects), css);
+}
+
+function qualify_scoped_css(root: HsonNode, scopes: DocumentScopedQuadRecord, cssInput: unknown): PortableDocumentScopedLibrary {
   const css = decode_portable_document_stylesheet(cssInput);
   const demanded = new Set(document_css_subject_identities(css, "inbound"));
   if (demanded.size !== scopes.subjects.length || scopes.subjects.some(subject => !demanded.has(subject.name))) {
@@ -110,7 +120,7 @@ export function borrow_document_scoped_library(candidate: Pick<PreparedDocumentS
     return { ...subject, quid };
   });
   const css = translate_document_css_identities(runtimeCss, "outbound", { associations, assertCurrent: candidate.assertCurrent }, true);
-  const result = qualify_document_scoped_companions(candidate.root, scopes, css);
+  const result = qualify_scoped_css(candidate.root, scopes, css);
   candidate.assertCurrent();
   return result;
 }

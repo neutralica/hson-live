@@ -89,22 +89,30 @@ function array(input: unknown, limit: number): readonly unknown[] {
  */
 export function decode_document_scoped_quads(input: unknown, root: HsonNode): DocumentScopedQuadRecord {
   const record = fields(input, ["document", "occurrences", "subjects"]);
+  return prepare_document_scoped_quad_namespaces(root, record.get("document"), record.get("occurrences"))(record.get("subjects"));
+}
+
+/** Qualify common namespaces once for competing subject tables in a single
+ * operation. Each table still checks the combined coordinate budget and
+ * ambiguity against those namespaces on the same canonical root. @internal */
+export function prepare_document_scoped_quad_namespaces(root: HsonNode, documentInput: unknown, occurrenceInput: unknown):
+  (subjectInput: unknown) => DocumentScopedQuadRecord {
   qualify_livemap_document(root, "LiveMap.scoped-quad-codec");
   let remainingBindings = DOCUMENT_SCOPED_QUAD_LIMITS.bindings;
-  let remainingSegments = DOCUMENT_SCOPED_QUAD_LIMITS.pathSegments;
-  const subjectPaths = new WeakMap<HsonNode, string>();
-  const path = (value: unknown): LiveMapDocumentPath => {
+  const namespaceBudget = { remaining: DOCUMENT_SCOPED_QUAD_LIMITS.pathSegments };
+  const path = (value: unknown, budget: { remaining: number }): LiveMapDocumentPath => {
     const segments = array(value, DOCUMENT_SCOPED_QUAD_LIMITS.pathDepth);
-    remainingSegments -= segments.length;
-    if (remainingSegments < 0 || segments.some(segment => Object.is(segment, -0))) fail("path resource bound or noncanonical index");
+    budget.remaining -= segments.length;
+    if (budget.remaining < 0 || segments.some(segment => Object.is(segment, -0))) fail("path resource bound or noncanonical index");
     return validate_document_path(segments);
   };
-  const subject = (coordinate: LiveMapDocumentPath): void => {
+  const namespacePaths = new WeakMap<HsonNode, string>();
+  const identify = (coordinate: LiveMapDocumentPath, paths: WeakMap<HsonNode, string>): void => {
     const node = resolve_document_path(root, "document", coordinate);
     if (!is_ordinary_element_node(node)) fail("subject is not an ordinary element");
-    const key = JSON.stringify(coordinate), previous = subjectPaths.get(node);
+    const key = JSON.stringify(coordinate), previous = namespacePaths.get(node) ?? paths.get(node);
     if (previous !== undefined && previous !== key) fail("one subject has ambiguous canonical coordinates");
-    subjectPaths.set(node, key);
+    paths.set(node, key);
   };
   const bindings = (value: unknown): readonly ScopedQuadBindingRecord[] => {
     const entries = array(value, remainingBindings);
@@ -115,21 +123,21 @@ export function decode_document_scoped_quads(input: unknown, root: HsonNode): Do
       const name = data.get("name"), kind = data.get("kind");
       if (!is_document_quad_name(name) || previous !== undefined && previous >= name) fail("local name or canonical name order");
       if (kind !== "element" && kind !== "part") fail("binding role");
-      const coordinate = path(data.get("path"));
-      subject(coordinate);
+      const coordinate = path(data.get("path"), namespaceBudget);
+      identify(coordinate, namespacePaths);
       previous = name;
       return Object.freeze({ name, kind, path: coordinate });
     }));
   };
-  const document = bindings(record.get("document"));
+  const document = bindings(documentInput);
   let previousRoot: LiveMapDocumentPath | undefined;
-  const occurrences = Object.freeze(array(record.get("occurrences"), DOCUMENT_SCOPED_QUAD_LIMITS.occurrences).map(entry => {
+  const occurrences = Object.freeze(array(occurrenceInput, DOCUMENT_SCOPED_QUAD_LIMITS.occurrences).map(entry => {
     const data = fields(entry, ["root", "parent", "bindings"]);
-    const coordinate = path(data.get("root"));
-    subject(coordinate);
+    const coordinate = path(data.get("root"), namespaceBudget);
+    identify(coordinate, namespacePaths);
     if (previousRoot !== undefined && compare_document_paths(previousRoot, coordinate) >= 0) fail("duplicate occurrence root or canonical root order");
     previousRoot = coordinate;
-    return Object.freeze({ root: coordinate, parent: data.get("parent") === null ? null : path(data.get("parent")), bindings: bindings(data.get("bindings")) });
+    return Object.freeze({ root: coordinate, parent: data.get("parent") === null ? null : path(data.get("parent"), namespaceBudget), bindings: bindings(data.get("bindings")) });
   }));
   const byRoot = new Map(occurrences.map(occurrence => [JSON.stringify(occurrence.root), occurrence]));
   // Only explicitly declared occurrence roots establish ownership. Ordinary
@@ -165,21 +173,25 @@ export function decode_document_scoped_quads(input: unknown, root: HsonNode): Do
   checkBindings(document, undefined);
   for (const occurrence of occurrences) checkBindings(occurrence.bindings, occurrence);
 
-  const labels = new Set<string>();
-  let previousSubject: LiveMapDocumentPath | undefined;
-  const subjects = Object.freeze(array(record.get("subjects"), DOCUMENT_SCOPED_QUAD_LIMITS.subjects).map(entry => {
-    const data = fields(entry, ["name", "path", "disposition"]);
-    const name = data.get("name");
-    if (data.get("disposition") !== "disposable" || typeof name !== "string" || name[0] !== "_"
-      || !is_persisted_quid(name.slice(1)) || labels.has(name)) fail("disposable transport label or duplicate label");
-    const coordinate = path(data.get("path"));
-    subject(coordinate);
-    if (previousSubject !== undefined && compare_document_paths(previousSubject, coordinate) >= 0) fail("duplicate transport subject or canonical subject order");
-    previousSubject = coordinate;
-    labels.add(name);
-    return Object.freeze({ name, path: coordinate, disposition: "disposable" as const });
-  }));
-  return Object.freeze({ document, occurrences, subjects });
+  return subjectInput => {
+    const budget = { ...namespaceBudget };
+    const subjectPaths = new WeakMap<HsonNode, string>();
+    const labels = new Set<string>();
+    let previousSubject: LiveMapDocumentPath | undefined;
+    const subjects = Object.freeze(array(subjectInput, DOCUMENT_SCOPED_QUAD_LIMITS.subjects).map(entry => {
+      const data = fields(entry, ["name", "path", "disposition"]);
+      const name = data.get("name");
+      if (data.get("disposition") !== "disposable" || typeof name !== "string" || name[0] !== "_"
+        || !is_persisted_quid(name.slice(1)) || labels.has(name)) fail("disposable transport label or duplicate label");
+      const coordinate = path(data.get("path"), budget);
+      identify(coordinate, subjectPaths);
+      if (previousSubject !== undefined && compare_document_paths(previousSubject, coordinate) >= 0) fail("duplicate transport subject or canonical subject order");
+      previousSubject = coordinate;
+      labels.add(name);
+      return Object.freeze({ name, path: coordinate, disposition: "disposable" as const });
+    }));
+    return Object.freeze({ document, occurrences, subjects });
+  };
 }
 
 /**

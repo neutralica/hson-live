@@ -104,6 +104,14 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     assert.deepEqual(effect.added.map(entry => entry.binding.path), [[0, 0, 1, 0, 0, 0, 0]]);
     const initial = scoped_candidate_fixture(f.a).capture(f.before), r = receiver(initial), peer = receiver(initial);
     const wire = encode_document_scoped_effects([effect]);
+    const duplicate = { ...effect, added: [...effect.added, ...effect.added] };
+    let calls = 0;
+    allocator(r.a.identityEpoch().owner, () => { calls++; return "y00000001"; });
+    try {
+      unchanged(r, () => assert.throws(() => scoped_candidate_fixture(r.a)
+        .receive(r.before, encode_document_scoped_effects([duplicate])), /canonical name order/));
+      assert.equal(calls, 0);
+    } finally { allocator(r.a.identityEpoch().owner, undefined); }
     const result = scoped_candidate_fixture(r.a).receive(r.before, wire), other = scoped_candidate_fixture(peer.a).receive(peer.before, wire);
     assert.equal(result.scopes.document.find(binding => binding.name === "introduced")?.kind, "part");
     const retired = scoped_candidate_fixture(r.a).edit(result, [move([0, 0, 1, 0, 0, 0], 0, 2), remove([0, 0, 1, 0, 0, 0], 2)]);
@@ -195,6 +203,10 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     ["missing CSS contribution", w => w.effects[0].styles = []],
     ["mismatched CSS label", w => w.effects[0].styles[0].subjects[0].name = "_x00000001"],
     ["forged occurrence parent", w => w.effects[0].created[0].parent = [0, 0, 1, 0, 0]],
+    ["binding added to a new occurrence after a valid prefix", w => {
+      const effect = w.effects[3], root = effect.created[0].root;
+      effect.added.push({ owner: root, binding: { name: "stray", kind: "element", path: root } });
+    }],
     ["generated graph identity claim", w => { const op = JSON.parse(w.effects[0].graph), content = node('<em/>'); assign_hson_node_quid(content, "x00000001"); op.content = encode_exact_hson_value(content); w.effects[0].graph = JSON.stringify(op); }],
     ["runtime witness", w => { const op = JSON.parse(w.effects[0].graph); op.target.witness = "a00000001"; w.effects[0].graph = JSON.stringify(op); }],
     ["forged receiving ledger", w => w.effects[0].issued = ["a00000001"]],
