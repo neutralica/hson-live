@@ -26,13 +26,13 @@ await test("VS Code trusted and Restricted baseline", () => withEditorRun(async 
   for (const [name, eol] of [["lf", "\n"], ["crlf", "\r\n"], ["cr", "\r"]]) {
     await writeFile(join(workspace, `event-${name}.ts`), [
       'import { Hson } from "hson-live";',
-      'const event = Hson.event`<hson:event on:click once {host:s}',
-      ' once>`;',
+      'const event = Hson.event`<hson:event on:click once',
+      ' once {host:s()}>`;',
     ].join(eol));
   }
   await writeFile(join(workspace, "event-astral.ts"), [
     'import { Hson } from "hson-live/hson";',
-    'const event = Hson.event`<hson:event on:click :note:str="🧪" once once {local:s}>`;',
+    'const event = Hson.event`<hson:event on:click str:argument_note="🧪" once once {local:s()}>`;',
   ].join("\r"));
   await mkdir(join(workspace, "events"));
   const eventConfig = {

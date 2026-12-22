@@ -24,17 +24,19 @@ async function runAssertions(): Promise<void> {
     assert.equal(await vscode.workspace.applyEdit(edits), true);
   };
   const body = '\n<\na <\nb 1\n>\n>\n';
-  const formatted = '\n<\n  a <\n    b 1\n  >\n>\n';
+  const formatted = (indent: string) => '\n<\n' + indent + 'a <\n' + indent.repeat(2) + 'b 1\n>>\n';
   const literal = '"\n        first\n            nested\n  \n        third\n    "';
+  const compactLiteral = '"\n        first\n            nested\n  \n        third"';
   const input = prefix + 'const value=Hson.data`' + body + '`;\nconst literal=Hson.data`<text ' + literal + '>`;\n';
   for (const language of ['ts', 'tsx']) {
     const { document, editor } = await open('authoring.' + language, input);
     for (const tabSize of [2, 4, 8]) for (const insertSpaces of [true, false]) {
-      editor.options = { ...editor.options, tabSize, insertSpaces };
+      editor.options = { ...editor.options, tabSize, indentSize: tabSize, insertSpaces };
       await replace(document, input);
       assert.equal(await document.save(), true);
-      assert.ok(document.getText().includes('Hson.data`' + formatted + '`'), `${language} manual save: ${tabSize}/${insertSpaces}`);
-      assert.ok(document.getText().includes(literal), 'manual save preserves literal and closing quote bytes');
+      assert.ok(document.getText().includes('Hson.data`' + formatted(insertSpaces ? ' '.repeat(tabSize) : '\t') + '`'),
+        `${language} manual save: ${tabSize}/${insertSpaces}`);
+      assert.ok(document.getText().includes(compactLiteral), 'manual save preserves content and joins the closing quote');
       const once = document.getText();
       assert.equal(await document.save(), true);
       assert.equal(document.getText(), once);
@@ -42,13 +44,13 @@ async function runAssertions(): Promise<void> {
     editor.options = { ...editor.options, tabSize: 4, indentSize: 4, insertSpaces: true };
     await replace(document, input);
     await vscode.commands.executeCommand('hson.formatDocument');
-    assert.ok(document.getText().includes('Hson.data`' + formatted + '`'), 'Format Document uses two-space structure');
-    assert.ok(document.getText().includes(literal));
+    assert.ok(document.getText().includes('Hson.data`' + formatted('    ') + '`'), 'Format Document uses the shared four-space structure');
+    assert.ok(document.getText().includes(compactLiteral));
     await replace(document, input);
     const start = input.indexOf(body), end = start + body.length;
     editor.selection = new vscode.Selection(document.positionAt(start), document.positionAt(end));
     await vscode.commands.executeCommand('hson.formatSelection');
-    assert.ok(document.getText().includes('Hson.data`' + formatted + '`'), 'Format Selection uses two-space structure');
+    assert.ok(document.getText().includes('Hson.data`' + formatted('    ') + '`'), 'Format Selection uses the shared four-space structure');
     assert.ok(document.getText().includes(literal));
     const inline = prefix + 'const value=Hson.document`<main/>`;';
     await replace(document, inline);
@@ -57,23 +59,23 @@ async function runAssertions(): Promise<void> {
     await vscode.commands.executeCommand('hson.insertLineBreak');
     assert.ok(document.getText().includes('<main\n    \n/>'), 'smart Enter follows configured indentation width');
     const tabs = prefix + 'function f() {\n\tconst value=Hson.data`' + body + '\t`;\n}';
-    editor.options = { ...editor.options, tabSize: 8, insertSpaces: false };
+    editor.options = { ...editor.options, tabSize: 8, indentSize: 8, insertSpaces: false };
     await replace(document, tabs);
     assert.equal(await document.save(), true);
-    assert.ok(document.getText().includes('\n\t<\n\t  a <\n\t    b 1\n\t  >\n\t>'), 'save preserves host tabs and adds spaces');
+    assert.ok(document.getText().includes('\n\t<\n\t\ta <\n\t\t\tb 1\n\t>>'), 'save retains the host margin and adds configured tabs');
   }
   const markdown = '   ```hson' + body + '   ```\n';
   const { document: md, editor: mdEditor } = await open('authoring.md', markdown);
-  mdEditor.options = { ...mdEditor.options, tabSize: 8, insertSpaces: false };
+  mdEditor.options = { ...mdEditor.options, tabSize: 8, indentSize: 8, insertSpaces: false };
   await replace(md, markdown);
   assert.equal(await md.save(), true);
-  assert.equal(md.getText(), '   ```hson\n   <\n     a <\n       b 1\n     >\n   >\n   ```\n');
+  assert.equal(md.getText(), '   ```hson\n   <\n   \ta <\n   \t\tb 1\n   >>\n   ```\n');
   await replace(md, markdown);
   const mdEdits = await vscode.commands.executeCommand<vscode.TextEdit[]>('vscode.executeFormatDocumentProvider', md.uri, { tabSize: 8, insertSpaces: false });
   const mdChange = new vscode.WorkspaceEdit();
   for (const edit of mdEdits ?? []) mdChange.replace(md.uri, edit.range, edit.newText);
   assert.equal(await vscode.workspace.applyEdit(mdChange), true);
-  assert.ok(md.getText().includes('\n     a <\n       b 1\n'));
+  assert.ok(md.getText().includes('\n   \ta <\n   \t\tb 1\n   >>'));
 
   const editorConfiguration = vscode.workspace.getConfiguration('editor');
   await editorConfiguration.update('detectIndentation', false, vscode.ConfigurationTarget.Workspace);
@@ -86,10 +88,10 @@ async function runAssertions(): Promise<void> {
   assert.equal(vscode.workspace.getConfiguration('editor', standalone).get('insertSpaces'), false);
 
   const standaloneInput = '<\nslides «\n<\nid "intro"\n>\n»\n>\n';
-  const standaloneExpected = '<\n  slides «\n    <\n      id "intro"\n    >\n  »\n>\n';
+  const standaloneExpected = '<\n\tslides «\n\t\t<\n\t\t\tid "intro"\n>»>\n';
   await replace(standalone, standaloneInput);
   assert.equal(await standalone.save(), true);
-  assert.equal(standalone.getText(), standaloneExpected, 'standalone manual save ignores eight-space/tab editor overrides');
+  assert.equal(standalone.getText(), standaloneExpected, 'standalone manual save honors eight-space/tab editor overrides');
   const applyProvider = async (range?: vscode.Range) => {
     const edits = range === undefined
       ? await vscode.commands.executeCommand<vscode.TextEdit[]>('vscode.executeFormatDocumentProvider', standalone.uri, { tabSize: 8, insertSpaces: false })
@@ -117,7 +119,7 @@ async function runAssertions(): Promise<void> {
   assert.equal(standalone.getText(), standaloneExpected, 'Hson selection command accepts standalone Hson');
   await replace(standalone, '<\ntext ' + literal + '\n>');
   await standalone.save();
-  assert.ok(standalone.getText().includes(literal), 'standalone save protects literal body, blank whitespace, and closing quote');
+  assert.ok(standalone.getText().includes(compactLiteral), 'standalone save preserves literal body and blank whitespace');
   const invalidStandalone = '<\nslides «\n<id "intro">';
   await replace(standalone, invalidStandalone);
   assert.deepEqual(await applyProvider(), []);

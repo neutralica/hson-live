@@ -170,8 +170,8 @@ async function runAssertions(): Promise<void> {
         primary: coords(issue!.range),
         related: issue!.relatedInformation?.map(item => [item.location.uri.toString(), coords(item.location.range)]),
       }, {
-        primary: name === "astral" ? [2, 74, 2, 75] : [3, 2, 3, 3],
-        related: [[uri.toString(), name === "astral" ? [2, 69, 2, 70] : [2, 54, 2, 55]]],
+        primary: name === "astral" ? [2, 75, 2, 76] : [3, 2, 3, 3],
+        related: [[uri.toString(), name === "astral" ? [2, 70, 2, 71] : [2, 47, 2, 48]]],
       }, name);
     }
     console.log("ok - closed Event files publish primary and related UTF-16 ranges under LF, CRLF, and lone CR");

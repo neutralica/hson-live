@@ -110,7 +110,8 @@ export async function run_binding_intelligence(workspace: string, extensionPath:
         if (nativeCompositionSupported || !name!.match(/\.tsx?$/)) for (const { at, target } of expected) {
           const ref = tokens.find(token => token.start === at), declaration = tokens.find(token => token.start === target);
           assert.ok(ref && declaration, `${theme}/${name} active semantic binding overlay`);
-          assert.equal(ref.type, declaration.type); assert.deepEqual(ref.modifiers, declaration.modifiers);
+          assert.equal(ref.type, declaration.type);
+          assert.deepEqual(new Set(ref.modifiers), new Set([...declaration.modifiers, 'hsonRead']));
         }
         if (nativeCompositionSupported || !name!.match(/\.tsx?$/)) await rendered_colors(workspace, document, theme, extensionPath, expected);
         if (name!.endsWith('.md')) assert.ok(tokens.every(token => token.start >= text!.indexOf('<div') && token.end <= text!.indexOf('\n```', text!.indexOf('<div'))));

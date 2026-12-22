@@ -406,6 +406,21 @@ function templateInterpolationRole(text: string, region: StructuralRegion, targe
   return target >= 0 && roles[target] !== undefined && roles.every(role => role !== undefined);
 }
 
+function typingSigil(text: string, region: StructuralRegion, cursor: number): "$" | "%" | "^" | undefined {
+  const sigil = text[cursor - 1];
+  if (sigil !== "$" && sigil !== "%" && sigil !== "^") return undefined;
+  let escapeStart = cursor - 2;
+  while (escapeStart >= region.bodyRange.start && text[escapeStart] === "\\") escapeStart--;
+  return (cursor - 2 - escapeStart) % 2 === 0 ? sigil : undefined;
+}
+
+export function structural_generated_reference_at(evidence: StructuralDocumentEvidence, open: number, sigil: "%" | "^"): boolean {
+  const region = structural_region_at_evidence(evidence, open);
+  if (region === undefined || region.closedTemplate === false || typingSigil(evidence.text, region, open) !== sigil) return false;
+  return region.authoredDocument === true || region.mixedOrdinary === true
+    && angleMode(region, openFrames(editingLayout(evidence.text, region), open)) === "/>";
+}
+
 /** Bounded snippets use the production checkpoints for the local authored region. */
 export function structural_typing_snippet(
   evidence: StructuralDocumentEvidence,
@@ -445,11 +460,8 @@ export function structural_typing_snippet(
     if (!parses(body.slice(0, local) + '=""' + body.slice(local), true)) return undefined;
     return '="$0"';
   }
-  const sigil = text[cursor - 1];
-  if (sigil !== "$" && sigil !== "%" && sigil !== "^") return undefined;
-  let escapeStart = cursor - 2;
-  while (escapeStart >= region.bodyRange.start && text[escapeStart] === "\\") escapeStart--;
-  if ((cursor - 2 - escapeStart) % 2 !== 0) return undefined;
+  const sigil = typingSigil(text, region, cursor);
+  if (sigil === undefined) return undefined;
   if (sigil === "%" || sigil === "^") {
     if (!document) return undefined;
     const body = maskProtectedSource(text, region);
@@ -604,7 +616,7 @@ function angleMode(region: StructuralRegion, frames: readonly EditingFrame[]): "
 }
 
 type StructuralOpening = "<" | "[" | "«";
-export type GeneratedDelimiters = Readonly<{ opener: string; closer: string; host?: true }>;
+export type GeneratedDelimiters = Readonly<{ opener: string; closer: string; host?: true; referenceSigil?: "%" | "^" }>;
 export type StructuralInputPlan = Readonly<{
   start: number;
   end: number;
@@ -772,13 +784,14 @@ export function structural_newline_plan_from_evidence(
 }
 
 export function structural_generated_pair_at(evidence: StructuralDocumentEvidence, offset: number,
-  { opener, closer }: GeneratedDelimiters): boolean {
+  { opener, closer, referenceSigil }: GeneratedDelimiters): boolean {
   const region = structural_region_at_evidence(evidence, offset);
   if (region === undefined) return false;
   const start = offset - opener.length;
   const {text} = evidence;
-  const layout = editingLayout(text, region.parentRegion ?? region);
   if (!text.startsWith(opener, start) || !text.startsWith(closer, offset)) return false;
+  if (referenceSigil !== undefined && structural_generated_reference_at(evidence, start, referenceSigil)) return true;
+  const layout = editingLayout(text, region.parentRegion ?? region);
   return layout.frames.some(frame => frame.start === start && frame.end === offset && frame.closer === closer
       && frame.authoredCloser)
     || layout.pairs.some(pair => (pair.role === "array" || pair.role === "angle") && pair.evidence === "reader"

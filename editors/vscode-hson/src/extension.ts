@@ -51,6 +51,7 @@ import {
   structural_editing_evidence,
   structural_formatting_edits,
   structural_generated_pair_at,
+  structural_generated_reference_at,
   structural_input_plan,
   structural_newline_plan_from_evidence,
   structural_region_at_evidence,
@@ -274,7 +275,14 @@ export function activate(context: vscode.ExtensionContext): void {
           if (snippet === "{$0" || snippet === "{$0}" || snippet === '="$0"') {
             const offset = document.offsetAt(editor.selection.active);
             const [beforeCursor, afterCursor] = snippet.split("$0");
-            const generated = {opener: snippet.startsWith("{") ? "{" : '"', closer: afterCursor};
+            // After insertion an empty interpolation is protected host source.
+            // Its acknowledged transaction retains custody of generated braces.
+            const sigil = typed === "{" ? evidence.text[offset - 1] : undefined;
+            const hostInterpolation = sigil === "$"
+              && structural_region_at_evidence(evidence, offset)?.kind === "template";
+            const generated: StructuralInputPlan["generated"] = {opener: snippet.startsWith("{") ? "{" : '"', closer: afterCursor,
+              ...(hostInterpolation ? {host: true} : {}),
+              ...(sigil === "%" || sigil === "^" ? {referenceSigil: sigil} : {})};
             if (await applyStructuralInput(editor, [{start: offset, end: offset, beforeCursor, afterCursor, generated}])) return;
           } else if (await editor.insertSnippet(new vscode.SnippetString(snippet), editor.selection,
             { undoStopBefore: true, undoStopAfter: true })) return;
@@ -286,10 +294,23 @@ export function activate(context: vscode.ExtensionContext): void {
       const indentation = editorIndentation(editor);
       const offsets = editor.selections.map(selection => document.offsetAt(selection.active));
       const ownership = generatedInputs.get(document);
-      const overtype = typed === "]" && vscode.workspace.getConfiguration("editor", document).get<string>("autoClosingOvertype", "auto") !== "never";
+      const hostCloser = typed === "]" || typed === "}";
+      const overtype = hostCloser && vscode.workspace.getConfiguration("editor", document).get<string>("autoClosingOvertype", "auto") !== "never";
       const plans = offsets.map(offset => {
-        const pair = typed === "]" ? ownership?.atCloser(offset, document.version) : undefined;
-        if (pair?.closer === "»") return structural_input_plan(evidence, offset, "»", indentation);
+        const pair = hostCloser ? ownership?.atCloser(offset, document.version) : undefined;
+        if (typed === "]" && pair?.closer === "»") {
+          const plan = structural_input_plan(evidence, offset, "»", indentation);
+          if (plan !== undefined) return plan;
+          const region = structural_region_at_evidence(evidence, offset);
+          if (overtype && evidence.text[offset] === "»" && region !== undefined
+            && region === structural_region_at_evidence(evidence, pair.open)) {
+            return { start: offset, end: offset + 1, beforeCursor: "»", afterCursor: "" };
+          }
+        }
+        if (typed === "}" && pair?.closer === "}" && pair.referenceSigil !== undefined && overtype
+          && structural_generated_reference_at(evidence, pair.open, pair.referenceSigil)) {
+          return { start: offset, end: offset + 1, beforeCursor: typed, afterCursor: "" };
+        }
         if (pair?.host && overtype && pair.closer === typed) {
           return { start: offset, end: offset + 1, beforeCursor: pair.closer, afterCursor: "" };
         }

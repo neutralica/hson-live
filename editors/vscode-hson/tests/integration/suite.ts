@@ -181,7 +181,9 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     editor.selection = new vscode.Selection(document.positionAt(offset), document.positionAt(offset));
     return { text, offset };
   };
-  const selectionAt = (offset: number): void => {
+  const selectionAt = async (offset: number): Promise<void> => {
+    await waitFor(() => editor.selection.isEmpty && document.offsetAt(editor.selection.active) === offset,
+      "Native cursor did not settle at " + offset, 2_000);
     assert.ok(editor.selection.isEmpty);
     assert.equal(document.offsetAt(editor.selection.anchor), offset);
     assert.equal(document.offsetAt(editor.selection.active), offset);
@@ -211,7 +213,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
   await setup('const probe = "|";');
   await type('z');
   assert.equal(document.getText(), 'const probe = "z";', 'renderer input reaches the intended document');
-  selectionAt('const probe = "z'.length);
+  await selectionAt('const probe = "z'.length);
   process.stdout.write('HSON_RENDERER_INPUT passed - intended editor, exact text and caret\n');
   const cases = [
     { label: 'attribute', body: 'document`<span title|/>`;', typed: '=', inserted: '=""', delta: 2, close: '"' },
@@ -230,10 +232,10 @@ async function runTypingConveniences(workspace: string): Promise<void> {
   for (const sigil of ['%', '^']) {
     for (const name of ['style', 'hson:part']) {
       const before = await setup(prefix + 'document`<span ' + name + '=' + sigil + '|/>`;');
-      selectionAt(before.offset);
+      await selectionAt(before.offset);
       await type('{');
       assert.equal(document.getText(), before.text.slice(0, before.offset) + '{' + before.text.slice(before.offset), `${name}=${sigil}: native typing inserts one literal brace and preserves surrounding source`);
-      selectionAt(before.offset + 1);
+      await selectionAt(before.offset + 1);
       assert.ok(!document.getText().includes('hson_editor_probe'));
       process.stdout.write(`ok - ${name}=${sigil}: native literal fallback source and cursor\n`);
     }
@@ -243,11 +245,11 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     await type(fixture.typed);
     const expected = before.text.slice(0, before.offset) + fixture.inserted + before.text.slice(before.offset);
     assert.equal(document.getText(), expected, fixture.label + ' exact snippet source');
-    selectionAt(before.offset + fixture.delta);
+    await selectionAt(before.offset + fixture.delta);
     // Insertion at the snippet cursor is observable without graphical focus.
     await editor.insertSnippet(new vscode.SnippetString('value'), editor.selection);
     assert.equal(document.getText(), expected.slice(0, before.offset + fixture.delta) + 'value' + expected.slice(before.offset + fixture.delta));
-    selectionAt(before.offset + fixture.delta + 5);
+    await selectionAt(before.offset + fixture.delta + 5);
     process.stdout.write(`ok - ${fixture.label}: native SnippetString source and collapsed cursor, including interior insertion\n`);
   }
   for (const [body, typed, inserted, delta] of [
@@ -262,7 +264,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     const before = await setup(prefix + body);
     await type(typed);
     assert.equal(document.getText(), before.text.slice(0, before.offset) + inserted + before.text.slice(before.offset), body);
-    selectionAt(before.offset + delta);
+    await selectionAt(before.offset + delta);
   }
   const multilineHole = '${\r\n fragment("😀")\r\n}';
   for (const [body, typed, inserted, delta] of [
@@ -273,7 +275,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     const before = await setup(prefix + 'document`' + body + '`;');
     await type(typed);
     assert.equal(document.getText(), before.text.slice(0, before.offset) + inserted + before.text.slice(before.offset));
-    selectionAt(before.offset + delta);
+    await selectionAt(before.offset + delta);
     assert.ok(document.getText().includes(multilineHole));
   }
   for (const [inner, typed, inserted, delta] of [
@@ -285,7 +287,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     const before = await setup(prefix + 'document`<main ${Hson.document`<div ${' + inner + '}/>`}/>`;');
     await type(typed);
     assert.equal(document.getText(), before.text.slice(0, before.offset) + inserted + before.text.slice(before.offset));
-    selectionAt(before.offset + delta);
+    await selectionAt(before.offset + delta);
   }
   process.stdout.write('ok - current host: multiline CRLF/astral and nested template source/cursor regressions\n');
   process.stdout.write('ok - current host: QUAD/hyphenated/Part attributes, Data and quoted interpolation, text placeholders, existing structural and «» snippets\n');
@@ -295,39 +297,61 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     const before = await setup(prefix + body);
     await type('{');
     assert.equal(document.getText(), before.text.slice(0, before.offset) + '{' + before.text.slice(before.offset));
-    selectionAt(before.offset + 1);
+    await selectionAt(before.offset + 1);
   }
   await setup('abc|');
   await backspace();
   assert.equal(document.getText(), 'ab');
-  selectionAt(2);
+  await selectionAt(2);
 
   const undoBefore = await setup('abc|');
   await editor.insertSnippet(new vscode.SnippetString('x'), editor.selection, { undoStopBefore: true, undoStopAfter: true });
   assert.equal(document.getText(), 'abcx');
-  selectionAt(4);
+  await selectionAt(4);
   await undo();
   assert.equal(document.getText(), undoBefore.text);
-  selectionAt(undoBefore.offset);
+  await selectionAt(undoBefore.offset);
   await redo();
   assert.equal(document.getText(), 'abcx');
-  selectionAt(4);
+  await selectionAt(4);
 
   // Exercise the production gesture with an authored brace in the buffer.
   const reused = await setup(prefix + 'data`$|}`;');
   await type('{');
   const paired = reused.text.slice(0, reused.offset) + '{' + reused.text.slice(reused.offset);
   assert.equal(document.getText(), paired);
-  selectionAt(reused.offset + 1);
+  await selectionAt(reused.offset + 1);
   await backspace();
   assert.equal(document.getText(), reused.text);
-  selectionAt(reused.offset);
+  await selectionAt(reused.offset);
   await undo();
   assert.equal(document.getText(), paired);
-  selectionAt(reused.offset + 1);
+  await selectionAt(reused.offset + 1);
   await undo();
   assert.equal(document.getText(), reused.text);
-  selectionAt(reused.offset);
+  await selectionAt(reused.offset);
+
+  const editorSettings = vscode.workspace.getConfiguration("editor", document);
+  const scope = vscode.ConfigurationTarget.Workspace;
+  const previousDelete = editorSettings.inspect("autoClosingDelete")?.workspaceValue;
+  const previousOvertype = editorSettings.inspect("autoClosingOvertype")?.workspaceValue;
+  try {
+    await editorSettings.update("autoClosingDelete", "never", scope);
+    await editorSettings.update("autoClosingOvertype", "never", scope);
+    const host = await setup(prefix + 'data`$|`;');
+    await type("{");
+    await selectionAt(host.offset + 1);
+    await backspace();
+    assert.equal(document.getText(), host.text.slice(0, host.offset) + "}" + host.text.slice(host.offset));
+    await setup(prefix + 'data`$|`;');
+    await type("{");
+    await selectionAt(host.offset + 1);
+    await type("}");
+    assert.equal(document.getText(), host.text.slice(0, host.offset) + "{}}" + host.text.slice(host.offset));
+  } finally {
+    await editorSettings.update("autoClosingDelete", previousDelete, scope);
+    await editorSettings.update("autoClosingOvertype", previousOvertype, scope);
+  }
 
   const lifecycleCases = [
     ...cases,
@@ -343,27 +367,27 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     await type(fixture.typed);
     const paired = document.getText();
     assert.equal(paired, before.text.slice(0, before.offset) + fixture.inserted + before.text.slice(before.offset));
-    selectionAt(before.offset + fixture.delta);
+    await selectionAt(before.offset + fixture.delta);
     await backspace();
     assert.equal(document.getText(), paired.slice(0, before.offset + fixture.delta - 1) + paired.slice(before.offset + fixture.delta + 1), fixture.label + ' deletes untouched native pair');
-    selectionAt(before.offset + fixture.delta - 1);
+    await selectionAt(before.offset + fixture.delta - 1);
     await setup(prefix + fixture.body);
     await type(fixture.typed);
     await editor.insertSnippet(new vscode.SnippetString('x'), editor.selection);
     await backspace();
     assert.equal(document.getText(), paired, fixture.label + ' native Backspace deletes inserted interior content');
-    selectionAt(before.offset + fixture.delta);
+    await selectionAt(before.offset + fixture.delta);
     await backspace();
     assert.equal(document.getText(), paired.slice(0, before.offset + fixture.delta - 1) + paired.slice(before.offset + fixture.delta + 1), fixture.label + ' pair deletion after interior edit');
-    selectionAt(before.offset + fixture.delta - 1);
+    await selectionAt(before.offset + fixture.delta - 1);
     await setup(prefix + fixture.body);
     await type(fixture.typed);
     await undo();
     assert.equal(document.getText(), before.text, fixture.label + ' one undo restores preceding source');
-    selectionAt(before.offset);
+    await selectionAt(before.offset);
     await redo();
     assert.equal(document.getText(), paired, fixture.label + ' redo restores pair');
-    selectionAt(before.offset + fixture.delta);
+    await selectionAt(before.offset + fixture.delta);
   }
   // Nest and adjoin real snippet pairs; assert their native deletion boundaries.
   for (const marked of ['const x=Hson.data`$|`;', 'const x=Hson.document`<span "%{first}%|"/>`;']) {
@@ -372,10 +396,10 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     const outer = document.getText();
     await editor.insertSnippet(new vscode.SnippetString('{$0}'), editor.selection);
     assert.equal(document.getText(), outer.slice(0, before.offset + 1) + '{}' + outer.slice(before.offset + 1));
-    selectionAt(before.offset + 2);
+    await selectionAt(before.offset + 2);
     await backspace();
     assert.equal(document.getText(), outer);
-    selectionAt(before.offset + 1);
+    await selectionAt(before.offset + 1);
   }
   for (const fixture of lifecycleCases) {
     const before = await setup(prefix + fixture.body);
@@ -384,10 +408,10 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     await type('x');
     const content = paired.slice(0, before.offset + fixture.delta) + 'x' + paired.slice(before.offset + fixture.delta);
     assert.equal(document.getText(), content, fixture.label + ' native interior typing');
-    selectionAt(before.offset + fixture.delta + 1);
+    await selectionAt(before.offset + fixture.delta + 1);
     await type(fixture.close);
     assert.equal(document.getText(), content, fixture.label + ' native closing-delimiter overtype');
-    selectionAt(before.offset + fixture.delta + 2);
+    await selectionAt(before.offset + fixture.delta + 2);
   }
   process.stdout.write('HSON_TYPING_ACCEPTANCE ' + JSON.stringify({ sourceCursor: 'passed',
     nativeDelete: true, nativeUndoRedo: true, nativeTyping: true, reusedCloserLifecycle: 'passed',
@@ -864,10 +888,13 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
   await waitFor(() => hsonIssues().length === 0, "Event syntax diagnostics did not clear");
   const definitions = (offset: number) => vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>(
     "vscode.executeDefinitionProvider", uri, document.positionAt(offset));
-  const partDefinition = async () => (await definitions(offsetAfter(":selection:data=^{")))?.some(definition => {
+  const partLocalRead = "data:argument_selection=^{";
+  assert.ok(document.getText().includes(partLocalRead));
+  const partDefinition = async () => (await definitions(offsetAfter(partLocalRead)))?.some(definition => {
     const range = "targetUri" in definition ? definition.targetSelectionRange ?? definition.targetRange : definition.range;
     const target = "targetUri" in definition ? definition.targetUri : definition.uri;
-    return target.toString() === uri.toString() && document.offsetAt(range.start) === offsetAfter("data:row") - "row".length;
+    return target.toString() === uri.toString() && document.offsetAt(range.start) === offsetAfter("data:row") - "row".length
+      && document.offsetAt(range.end) === offsetAfter("data:row");
   }) ?? false;
   await waitFor(partDefinition, "Missing proven Event Part-local definition");
   console.log("ok - Event suggestion widget accepts a selector and mid-token native path with exact source/cursor and definition");
@@ -919,17 +946,27 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
       });
     }, "Missing exact Event semantic roles");
     const theme = JSON.parse(Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.file(
-      join(extensionPath, "themes", "hson-house-dark-color-theme.json")))).toString()).semanticTokenColors;
-    const houseColors = roles.map(([, role]) => String(theme[role]));
+      join(extensionPath, "themes", "hson-house-dark-color-theme.json")))).toString());
+    const houseColors = roles.map(([, role]) => String(theme.semanticTokenColors[role]));
     assert.equal(new Set(await report("event-house", houseColors)).size, roles.length);
     console.log("ok - rendered selector, Action key, qualifier and native property are distinct in the same Event");
-    const actionStart = document.getText().indexOf("{local:deck-move}");
-    const braceSamples = [actionStart, actionStart + "{local:deck-move}".length - 1].map(offset => ({ offset, length: 1 }));
+    const actionStart = document.getText().indexOf("{local:deck-move(");
+    const actionEnd = document.getText().indexOf(")}>", actionStart);
+    assert.ok(actionStart >= 0 && actionEnd > actionStart);
+    const braceSamples = [actionStart, actionEnd + 1].map(offset => ({ offset, length: 1 }));
     const tokens = await semantic();
     for (const { offset, length } of braceSamples) {
       assert.deepEqual(tokens.get(offset), { type: "hsonEventActionDelimiter", length });
     }
-    await report("event-action-braces-house", braceSamples.map(() => String(theme.hsonEventActionDelimiter)), braceSamples);
+    await report("event-action-braces-nested-theme",
+      braceSamples.map(() => String(theme.colors["editorBracketHighlight.foreground2"])), braceSamples);
+    const editorSettings = vscode.workspace.getConfiguration("editor", document);
+    const previousNesting = editorSettings.inspect("bracketPairColorization.enabled")?.workspaceValue;
+    try {
+      await editorSettings.update("bracketPairColorization.enabled", false, vscode.ConfigurationTarget.Workspace);
+      await report("event-action-braces-lexical-theme",
+        braceSamples.map(() => String(theme.semanticTokenColors.hsonEventActionDelimiter)), braceSamples);
+    } finally { await editorSettings.update("bracketPairColorization.enabled", previousNesting, vscode.ConfigurationTarget.Workspace); }
     const appearance = vscode.workspace.getConfiguration("hson.appearance", document);
     const overrides = {
       "event.selectorName": { dark: { foreground: "#272829" } },
@@ -950,14 +987,14 @@ async function runEventAuthoring(workspace: string, extensionPath: string, rende
     console.log("ok - rendered Event Appearance honors identical and low-contrast overrides");
   }
 
-  const rawOperation = '<hson:event on:formdata :field:str=^{formdata:ge} {host:save}>';
+  const rawOperation = "<hson:event on:formdata str:argument_field=^{formdata:ge} {host:save(<'field' ^{argument_field}>)}>";
   const line = 'const form = Hson.event`' + rawOperation + '`;';
   assert.equal(await editor.edit(edit => edit.insert(document.positionAt(document.getText().length), '\r\n' + line)), true);
   const operationAt = offsetAfter("formdata:ge");
   const withOperation = document.getText().replace("formdata:ge}", 'formdata:get("")}');
   await accept(operationAt, "formdata:get", withOperation, withOperation.indexOf('formdata:get("') + 'formdata:get("'.length);
   await vscode.commands.executeCommand("type", { text: "email" });
-  assert.ok(document.getText().includes('^{formdata:get("email")} {host:save}>`;'));
+  assert.equal(document.getText(), withOperation.replace('formdata:get("")', 'formdata:get("email")'));
   await waitFor(() => hsonIssues().length === 0, "Inserted FormData operation was rejected");
   console.log("ok - raw FormData operation snippet retains quotes, brace, field cursor and native typing");
 
@@ -1644,11 +1681,11 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
     [{ text: "pick" }, queryBody + '<pick|>\n>`;'],
     [enter, queryBody + '<pick\n    |\n  >\n>`;'],
   ]);
-  await check("Incomplete Query dedents pick and root closers", "query-keys.ts",
+  await check("Incomplete Query compacts its last closer at the root anchor", "query-keys.ts",
     queryBody + '<pick\n    for::ix=^{slides}\n    where={^{ix} IS ^{current}}\n    |', [
       [">", queryBody + '<pick\n    for::ix=^{slides}\n    where={^{ix} IS ^{current}}\n  >|'],
       [enter, queryBody + '<pick\n    for::ix=^{slides}\n    where={^{ix} IS ^{current}}\n  >\n  |'],
-      [">", queryBody + '<pick\n    for::ix=^{slides}\n    where={^{ix} IS ^{current}}\n  >\n>|'],
+      [">", queryBody + '<pick\n    for::ix=^{slides}\n    where={^{ix} IS ^{current}}\n>>|'],
     ]);
   for (const [label, before, after] of [
     ["Complete Query, space", query + '`<hson:query ?{deckData ', '}>`;'],
@@ -1888,7 +1925,7 @@ async function runSchemaMvp(workspace: string, extensionPath: string): Promise<v
   const document = await vscode.workspace.openTextDocument(uri);
   const editor = await vscode.window.showTextDocument(document);
   const roles = [
-    ["hson", "hsonSchemaDeclaration"], ["root", "hsonType"], ["'label'", "hsonProperty"],
+    ["hson", "hsonSchemaDeclaration"], ["root", "hsonType"], ["label", "hsonProperty"],
     ["optional", "hsonFlag"], ["def:Count", "hsonPartLibrary"], ["^{Count}", "hsonReference"],
     ["min", "hsonPartSystemAttribute"], ["ready", "hsonString"],
   ] as const;
@@ -1962,8 +1999,8 @@ async function runSchemaSave(workspace: string): Promise<void> {
       '',
     ].join('\n');
     const schemaExpected = schemaInput.replace(
-      '\nroot <\n\'value\' optional <oneof [\n"[text]",\n<number>\n      ]>\n>',
-      '\n    root <\n      \'value\' optional <oneof «\n          "[text]",\n          <number>\n      »>\n    >',
+      '\nroot <\n\'value\' optional <oneof [\n"[text]",\n<number>\n      ]>\n>\n>>',
+      '\n    root <\n      \'value\' optional <oneof «\n          "[text]",\n          <number>\n»>>>>',
     );
     await replaceDocument(saveTypeScript, schemaInput);
     assert.equal(await saveTypeScript.save(), true);
