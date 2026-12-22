@@ -572,30 +572,43 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     for (const batch of alternatives(input)) for (const library of values(batch)) {
       for (const node of alternatives(library)) {
         const own = possibleRecord(node);
-        const body = own.get("document"), hson = own.get("hson"), parts = own.get("parts");
-        if (body !== undefined && [...own.keys()].every(key => ["document", "events", "schema", "stylesheet", "access"].includes(key))) {
+        const direct = directFields(node);
+        // Alternative spreads may expose incompatible keys on different
+        // branches. Exclude contradictory roles only for a complete record.
+        const permits = (keys: readonly string[]) => direct === undefined || [...direct.keys()].every(key => keys.includes(key));
+        const body = own.get("document"), hson = own.get("hson"), queries = own.get("queries"), parts = own.get("parts");
+        if (body !== undefined && permits(["document", "events", "schema", "stylesheet", "access"])) {
           for (const value of body) note(value);
           for (const table of own.get("events") ?? []) events(table);
-        } else if (hson !== undefined && [...own.keys()].every(key => ["hson", "schema", "access"].includes(key))) {
+        }
+        if (hson !== undefined && permits(["hson", "schema", "access"])) {
           for (const value of hson) note(value);
-        } else if (own.size === 1 && own.has("queries")) {
-          for (const entry of own.get("queries")!) for (const table of alternatives(entry)) for (const query of values(table)) note(query);
-        } else if (parts !== undefined && [...own.keys()].every(key => key === "parts" || key === "access")) {
+        }
+        if (queries !== undefined && permits(["queries"])) {
+          for (const entry of queries) for (const table of alternatives(entry)) for (const query of values(table)) note(query);
+        }
+        if (parts !== undefined && permits(["parts", "access"])) {
           for (const entry of parts) for (const collection of alternatives(entry)) for (const member of values(collection)) {
             for (const candidate of alternatives(member)) {
               const fields = possibleRecord(candidate);
-              if (!fields.has("document")) record(possibleSourceOwners, candidate);
-              else if (fields.has("document") && [...fields.keys()].every(key => ["document", "events", "css", "stylesheet"].includes(key))) {
-                const bodies = fields.get("document")!.map(inspect);
-                const variants = bodies.flatMap(body => body.nodes);
-                for (const body of variants) record(possibleSourceOwners, body);
-                const documents = variants.map(body => observed.get(body));
-                const attachments = bodies.every(body => body.complete) && documents.length > 0 && documents.every(variants => variants?.length && variants.every(variant =>
-                  variant.admission === "qualified" && variant.partDeclarations.some(declaration => declaration.root && !declaration.issue)))
-                  ? new Set(documents.flatMap(variants => variants?.flatMap(variant => [...variant.localEventNames]) ?? []))
-                  : undefined;
-                for (const table of fields.get("events") ?? []) events(table, attachments);
+              const document = fields.get("document");
+              if (document === undefined) {
+                record(possibleSourceOwners, candidate);
+                continue;
               }
+              const directMember = directFields(candidate);
+              if (directMember !== undefined && [...directMember.keys()].some(key => !["document", "events", "css", "stylesheet"].includes(key))) continue;
+              const bodies = document.map(inspect);
+              const variants = bodies.flatMap(body => body.nodes);
+              for (const body of variants) record(possibleSourceOwners, body);
+              const documents = variants.map(body => observed.get(body));
+              const attachments = directMember !== undefined && bodies.every(body => body.complete)
+                && documents.length > 0 && documents.every(variants =>
+                variants?.length && variants.every(variant => variant.admission === "qualified"
+                  && variant.partDeclarations.some(declaration => declaration.root && !declaration.issue)))
+                ? new Set(documents.flatMap(variants => variants?.flatMap(variant => [...variant.localEventNames]) ?? []))
+                : undefined;
+              for (const table of fields.get("events") ?? []) events(table, attachments);
             }
           }
         }

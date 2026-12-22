@@ -1259,6 +1259,10 @@ const loc = hsonLiveMap.locus.create({
     assert.deepEqual(exact.map(entry => entry.start), [location(unused, unused.indexOf('"SAVE",()=>{}'))]);
     await editConsumer(unused.replace('<button hson:part/>', '<button hson:part event:idle/>'));
     assert.deepEqual(await request("definition", {file:file("consumer.ts"), ...location(unused, cursor)}) ?? [], []);
+    const partialMember = unused.replace('document:"<button hson:part/>",events:{idle:ev}',
+      'document:"<button hson:part/>",...override,events:{idle:ev}') + '\r\ndeclare const override: object;';
+    await editConsumer(partialMember);
+    assert.deepEqual(await request("definition", {file:file("consumer.ts"), ...location(partialMember, cursor)}) ?? [], []);
     const branches = [...Array(16).fill('"<button hson:part/>"'), '"<button hson:part event:idle/>"'];
     const balanced = expressions => {
       if (expressions.length === 1) return expressions[0];
@@ -1484,10 +1488,13 @@ const loc = hsonLiveMap.locus.create({
       await editConsumer(source.replace('events:{motion, click, second:click}', 'events:{motion:conditional ? motion : click, click}'));
       assert.deepEqual(await packet(), []);
       const owner = '\nconst good = Hson.event`<hson:event on:pointer:move :x:num=1 :y:data={<child 1>}>`;';
-      for (const receiving of ['...{receiving:{hson:output}}', 'receiving:{...{hson:output}}']) {
+      for (const receiving of ['...{receiving:{hson:output}}', 'receiving:{...{hson:output}}',
+        'receiving:{...(conditional ? {hson:output} : {json:{one:1}})}']) {
         await editConsumer(source + owner + '\nhsonLiveMap.create({board:{document:"<p/>",events:{motion:good}},' + receiving + '});');
         assert.deepEqual(await packet(), []);
       }
+      await editConsumer(source + owner + '\nhsonLiveMap.create({board:{document:"<p/>",events:{motion:good}},receiving:{...(false ? {hson:output} : {json:{one:1}})}});');
+      assert.deepEqual(await packet(), failed);
       await editConsumer(source.replace('map.actions.define', 'if (conditional) map.actions.define'));
       assert.deepEqual(await errors("part-producer.ts"), []);
       await change(saved);
