@@ -2714,12 +2714,25 @@ check("bounded and cyclic Query presence never becomes a fallback guarantee", ()
     + ['q0:Hson.query`<hson:query ' + first + '>`', ...Array.from({length: count}, (_, index) =>
       'q' + (index + 1) + ':Hson.query`<hson:query ?{q/q' + index + '}>`')].join(",")
     + '}}, out:{hson:"<value ?{q/q' + count + ' OR 0}>"}});';
+  const unreachableCycle = project(2, '?{board/motion «x» OR 0}').replace('q2:Hson.query`<hson:query ?{q/q1}>`',
+    'q2:Hson.query`<hson:query ?{q/q1 OR ?{q/q2}}>`');
+  assert.throws(() => hsonLiveMap.create({
+    board: {document:"<p/>", events:{motion: Hson.event`<hson:event on:focus:in :x:num=1>`}},
+    occurrence: {hson:"<x ?{board/motion «x»}>"},
+    q: {queries:{q0:Hson.query`<hson:query ?{board/motion «x» OR 0}>`,
+      q2:Hson.query`<hson:query ?{q/q0 OR ?{q/q2}}>`}},
+  }), /Query dependency cycle/);
+  const unreachableUnknown = inspect(unreachableCycle.replace(
+    'q1:Hson.query`<hson:query ?{q/q0}>`', 'q1:Hson.query`<hson:query ?{unknown/name}>`'));
+  assert.deepEqual(absence(unreachableUnknown), []);
+  assert.doesNotMatch(presenceAt(unreachableUnknown, "q2 OR"), /Present/);
   const shallow = inspect(project(6, '?{board/motion «x»}'));
   assert.deepEqual(absence(shallow), []);
   assert.match(presenceAt(shallow, "q6 OR"), /Present with the authored OR fallback/);
   for (const [fixture, marker] of [
     [project(36, '?{board/motion «x»}'), "q36 OR"],
     [project(2, '?{q/q2}'), "q2 OR"],
+    [unreachableCycle, "q2 OR"],
   ] as const) {
     const result = inspect(fixture);
     assert.deepEqual(absence(result), []);

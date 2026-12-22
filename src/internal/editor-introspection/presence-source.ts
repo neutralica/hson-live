@@ -4,7 +4,7 @@ import type { StaticSchemaDiagnostic } from "../hson-schema/candidate-diagnostic
 import { is_part_scalar_qualifier, part_argument_name } from "../part-placeholder.js";
 import { part_invocation_occurrences, type PartDataInvocation } from "./part-data-evidence.js";
 import { project_maintained_destinations, type MaintainedDestination } from "./maintained-source.js";
-import { choice_presence, maintained_address_known, maintained_presence_reader, receiving_data_choice, type MaintainedPresenceWork } from "./maintained-presence.js";
+import { choice_presence, maintained_presence_reader, receiving_data_choice, type MaintainedPresenceWork } from "./maintained-presence.js";
 import { part_presence_qualifies, part_presence_reader, same_location } from "./part-presence.js";
 import type { PartBindingReference } from "./part-bindings.js";
 import { has_additional_document_owner, project_action_declarations } from "./project-evidence.js";
@@ -106,7 +106,7 @@ function maintained_requirement(entry: MaintainedDestination, initialized: Initi
 function snapshot(facts: PartSourceFacts): Snapshot {
   const old = snapshots.get(facts);
   if (old !== undefined) return old;
-  const work = {reads: 0, evaluations: 0, reuses: 0, limits: 0, sites: 0, projections: 0, indexedSends: 0};
+  const work = {reads: 0, evaluations: 0, reuses: 0, limits: 0, queryNodes: 0, sites: 0, projections: 0, indexedSends: 0};
   const maintained = maintained_presence_reader(facts, work);
   const part = part_presence_reader(facts, maintained, work);
   const occurrences = new Map<PartDataInvocation, Map<number, Send[]>>();
@@ -235,7 +235,7 @@ function snapshot(facts: PartSourceFacts): Snapshot {
         }
         return qualify_presence(choice_presence(entry.address.choice!, suffix, (reference, rest) => maintained(entry.batch, reference, rest),
           entry.address.library, {qualifies: value => part_presence_qualifies(initialized?.kind, value),
-            qualifiesAddress: reference => maintained_address_known(entry.batch, reference)}), initialized?.kind === "doc" ? undefined : initialized?.kind);
+            qualifyAddress: reference => maintained.qualify(entry.batch, reference)}), initialized?.kind === "doc" ? undefined : initialized?.kind);
       };
       const proof = merge_presence(group.map(entry => evaluate(entry, [])));
       work.sites++;

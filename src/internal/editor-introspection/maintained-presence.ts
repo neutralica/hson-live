@@ -1,3 +1,4 @@
+import { establish_authored_queries, query_sources, type AuthoredQueryMember } from "../../api/livemap/livemap.queries.js";
 import { classify_event_packet_path } from "../event-packet-path.js";
 import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import type { OrderedProjectedPath } from "../../core/ordered-projected-value-mutation.js";
@@ -15,19 +16,24 @@ import {
   BOUNDED, INVALID, PRESENT, UNKNOWN, can_be_absent, literal_presence, merge_presence, presence_after_prefix, presence_in_member, presence_origin, presence_via, present_kind, qualify_presence, type Presence,
 } from "./presence.js";
 
-export type MaintainedPresenceWork = {reads: number; evaluations: number; reuses: number; limits: number};
+export type MaintainedPresenceWork = {reads: number; evaluations: number; reuses: number; limits: number; queryNodes: number};
 export type ReadMaintainedPresence = (reference: AuthoredReference, suffix: OrderedProjectedPath) => Presence;
 
 /** Absence selects the next arm. Analyze the selected value's suffix only
  * after making that choice. Invalid or opaque earlier arms cannot prove OR. */
 export function choice_presence(choice: MaintainedChoice, suffix: OrderedProjectedPath, read: ReadMaintainedPresence,
   where: PartSourceLocation, policy: Readonly<{relative?: boolean; qualifies?: (value: OrderedProjectedValue) => boolean;
-    qualifiesAddress?: (reference: AuthoredReference) => boolean}> = {}): Presence {
-  const {relative, qualifies, qualifiesAddress} = policy;
-  if (qualifiesAddress !== undefined && [choice, ...choice.alternatives ?? []].some(arm => !("value" in arm) && !qualifiesAddress(arm))) return UNKNOWN;
+    qualifyAddress?: (reference: AuthoredReference) => Presence | undefined}> = {}): Presence {
+  const {relative, qualifies, qualifyAddress} = policy;
+  const arms = [choice, ...choice.alternatives ?? []];
+  for (const arm of arms) {
+    if ("value" in arm) continue;
+    const rejection = qualifyAddress?.(arm);
+    if (rejection !== undefined) return rejection;
+  }
   const branches: Presence[] = [];
   let skipped: Presence | undefined;
-  for (const arm of [choice, ...choice.alternatives ?? []]) {
+  for (const arm of arms) {
     const literal = "value" in arm;
     const root = literal ? qualifies?.(arm.value) === false ? INVALID : literal_presence(arm.value, [], where) : read(arm, []);
     if (root.state === "unknown" || root.state === "invalid") return root;
@@ -112,7 +118,8 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     active: Set<string>;
     stack: {depth: number}[];
     fields: Map<string, MaintainedSourceUse | undefined>;
-    queries: Map<string, NonNullable<PartSourceBatch["libraries"][number]["initialQueries"]>[number]>;
+    queries: Map<string, AuthoredQueryMember>;
+    queryProof: Map<string, Presence | undefined>;
   }>();
   const packets = new WeakMap<object, ReturnType<typeof event_presence>>();
   const MAX_EDGES = 32;
@@ -127,20 +134,65 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
       const key = addressKey(use.destination.library, use.destination.member);
       fields.set(key, fields.has(key) ? undefined : use);
     }
-    const queries = new Map<string, NonNullable<PartSourceBatch["libraries"][number]["initialQueries"]>[number]>();
-    for (const library of batch.libraries) if (library.name !== undefined) for (const query of library.initialQueries ?? []) {
-      queries.set(addressKey(library.name, query.name.slice(library.name.length + 1)), query);
-    }
+    const queries = new Map<string, AuthoredQueryMember>();
+    for (const library of batch.libraries) for (const query of library.initialQueries ?? []) queries.set(query.name, query);
     const snapshot = {cache: new Map<string, Readonly<{proof: Presence; depth: number}>>(), active: new Set<string>(),
-      stack: [] as {depth: number}[], fields, queries};
+      stack: [] as {depth: number}[], fields, queries, queryProof: new Map<string, Presence | undefined>()};
     byBatch.set(batch, snapshot);
     return snapshot;
+  }
+
+  /** Query admission qualifies every configured source edge, including an
+   * OR arm which cannot be selected at the current occurrence. The production
+   * planner supplies those edges. This walk reads no Query or Action values. */
+  function qualify(batch: PartSourceBatch | undefined, reference: AuthoredReference): Presence | undefined {
+    if (batch === undefined || !maintained_address_known(batch, reference)) return UNKNOWN;
+    if (reference.member === undefined) return;
+    const state = index(batch);
+    const name = reference.library + "/" + reference.member;
+    if (!state.queries.has(name)) return;
+    const active = new Set<string>();
+    function walk(name: string): Presence | undefined {
+      if (state.queryProof.has(name)) return state.queryProof.get(name);
+      if (active.has(name) || active.size >= 256) {
+        work.limits++;
+        return BOUNDED;
+      }
+      const query = state.queries.get(name);
+      if (query === undefined) return;
+      active.add(name);
+      work.queryNodes++;
+      let rejection: Presence | undefined;
+      try {
+        for (const change of establish_authored_queries([query], library => {
+          const source = maintained_library(batch, library);
+          return source?.family === "data" ? source : undefined;
+        })) if (change.kind === "establish") {
+          for (const source of query_sources(change.plan)) {
+            if (source.kind !== "query") continue;
+            const [library, member] = source.name.split("/");
+            if (library === undefined || !maintained_address_known(batch, {...source, library, member, start: 0, end: 0})) {
+              rejection = UNKNOWN;
+              break;
+            }
+            rejection = walk(source.name);
+            if (rejection !== undefined) break;
+          }
+        }
+      } catch { rejection = UNKNOWN; }
+      active.delete(name);
+      state.queryProof.set(name, rejection);
+      return rejection;
+    }
+    return walk(name);
   }
 
   function reader(batch: PartSourceBatch | undefined, reference: AuthoredReference, suffix: OrderedProjectedPath = []): Presence {
     work.reads++;
     if (batch === undefined || !batch.eligible || batch.inventoryCompleteness !== "complete"
       || batch.receivingInventory !== "candidate-only") return UNKNOWN;
+    const rejection = qualify(batch, reference);
+    if (rejection !== undefined) return rejection;
     const state = index(batch);
     const path = suffix.length === 0 ? reference.path : [...reference.path, ...suffix];
     const key = JSON.stringify([reference.library, reference.member, path]);
@@ -178,14 +230,14 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     const read = (next: AuthoredReference, suffix: OrderedProjectedPath) => reader(batch, next, suffix);
     const library = maintained_library(batch, reference.library);
     if (library === undefined) return UNKNOWN;
-    const qualifiesAddress = (reference: AuthoredReference) => maintained_address_known(batch, reference);
+    const qualifyAddress = (reference: AuthoredReference) => qualify(batch, reference);
     if (reference.member === undefined) {
       if (library.family !== "data") return UNKNOWN;
       const [first, ...tail] = path;
       const target = typeof first === "string" ? index(batch).fields.get(addressKey(reference.library, first)) : undefined;
       if (target?.choice !== undefined) {
         if (receiving_data_choice(batch, target.choice) === "invalid") return INVALID;
-        return presence_via(presence_in_member(choice_presence(target.choice, tail, read, target.library, {relative: true, qualifiesAddress}), 1),
+        return presence_via(presence_in_member(choice_presence(target.choice, tail, read, target.library, {relative: true, qualifyAddress}), 1),
           target.segments[0] ?? target.library, "Forwarded by a receiving Data field.");
       }
       return UNKNOWN;
@@ -205,7 +257,7 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
       entry.attachment, "Document Event attachment.");
     }
 
-    const query = index(batch).queries.get(addressKey(reference.library, reference.member));
+    const query = index(batch).queries.get(reference.library + "/" + reference.member);
     const where = library.querySources?.get(reference.member);
     if (query === undefined || where === undefined || !("declaration" in query)) return UNKNOWN;
     const {result, locals} = query.declaration;
@@ -225,7 +277,7 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
 
     const values = new Map<string, (path: OrderedProjectedPath) => Presence>();
     const operand = (input: AuthoredQueryOperand, suffix: OrderedProjectedPath, qualifier?: DeclarativeDataQualifier): Presence => input.kind === "source"
-      ? choice_presence(input.reference, suffix, read, where, {relative: true, qualifiesAddress,
+      ? choice_presence(input.reference, suffix, read, where, {relative: true, qualifyAddress,
         qualifies: value => qualifier === undefined || is_declarative_data_value(qualifier, value)})
       : presence_after_prefix(values.get(input.name)?.([...input.path, ...suffix]) ?? UNKNOWN, input.path.length);
     const gates: Presence[] = [];
@@ -256,5 +308,5 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     return presence_via(merge_presence([resultProof, ...gates]), where, "Forwarded through this Query result.");
   }
 
-  return reader;
+  return Object.assign(reader, {qualify});
 }

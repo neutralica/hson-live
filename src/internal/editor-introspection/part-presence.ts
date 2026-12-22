@@ -6,12 +6,12 @@ import { is_part_data_qualifier, is_part_scalar_qualifier, part_argument_name, p
 import { is_part_scalar_value, part_data_shape_matches } from "../part-scalar.js";
 import { optional_schema_member_range } from "../hson-schema/compiler.js";
 import { is_executable_data } from "../executable-signature.js";
-import type { PartDataSchemaEvidence, PartDocumentSource, PartSourceBatch, PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
+import type { PartDataSchemaEvidence, PartDocumentSource, PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
 import { project_action_declarations } from "./project-evidence.js";
 import { part_data_projection, type PartDataInvocation } from "./part-data-evidence.js";
 import type { PartBindingDeclaration, PartBindingReference } from "./part-bindings.js";
 import type { AuthoredReference } from "../maintained-reference.js";
-import { choice_presence, declared_result_presence, maintained_address_known, type MaintainedPresenceWork } from "./maintained-presence.js";
+import { choice_presence, declared_result_presence, type maintained_presence_reader, type MaintainedPresenceWork } from "./maintained-presence.js";
 import { event_presence } from "./event-presence.js";
 import {
   BOUNDED, INVALID, PRESENT, UNKNOWN, can_be_absent, constructed_presence, literal_presence, merge_presence,
@@ -55,7 +55,7 @@ function schema_occurrence(evidence: PartDataSchemaEvidence, path: OrderedProjec
   }));
 }
 
-type MaintainedReader = (batch: PartSourceBatch | undefined, reference: AuthoredReference, suffix?: OrderedProjectedPath) => Presence;
+type MaintainedReader = ReturnType<typeof maintained_presence_reader>;
 
 export function part_presence_reader(facts: PartSourceFacts, maintained: MaintainedReader, work: MaintainedPresenceWork) {
   const frames = new WeakMap<PartDataInvocation, Map<string, Presence>>();
@@ -186,10 +186,10 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
         attachment, "Occurrence-local Part Event attachment.");
       }
       return maintained(frame?.batch, reference, suffix);
-    }, where, {relative, qualifies: value => part_presence_qualifies(kind, value), qualifiesAddress: reference => {
-      if (!local(reference)) return maintained_address_known(frame?.batch, reference);
+    }, where, {relative, qualifies: value => part_presence_qualifies(kind, value), qualifyAddress: reference => {
+      if (!local(reference)) return maintained.qualify(frame?.batch, reference);
       const read = source(reference);
-      return read?.outgoing !== undefined && read.proof.kind !== "invalid" && read.proof.kind !== "missing";
+      return read?.outgoing !== undefined && read.proof.kind !== "invalid" && read.proof.kind !== "missing" ? undefined : UNKNOWN;
     }});
     const qualifier = kind === "doc" || kind === "scalar" ? undefined : kind;
     const root = qualify_presence(project([]), qualifier);

@@ -136,6 +136,6 @@ export function presence_text(proof: Presence): string {
     case "possible": return "May be absent.";
     case "absent": return "Absent in the established occurrence.";
     case "invalid": return "This value fails traversal or qualification.";
-    case "unknown": return proof.bounded ? "Presence is unknown at the analysis limit." : "Presence is unknown.";
+    case "unknown": return proof.bounded ? "Presence is unknown at an analysis limit or dependency cycle." : "Presence is unknown.";
   }
 }
