@@ -1,5 +1,5 @@
 import type { SourceEvent } from "./source-structure.js";
-import { parse_named_document_event } from "../../../src/internal/authored-events.js";
+import { independent_event_operand_issues, parse_named_document_event } from "../../../src/internal/authored-events.js";
 import * as messages from "./diagnostic-messages.js";
 import { qualify_mixed_part_literal, admit_hson_tagged_source, compile_hson_schema_tagged_source, hson_tagged_escape_ranges, hson_tagged_literal, parse_hson_event_tagged_source } from "../../../src/internal/embedded-hson/hson-tagged-source-admission.js";
 import { tokenize_authored_part } from "../../../src/internal/authored-part-source.js";
@@ -91,8 +91,22 @@ export function diagnose_hson_tag(source: HsonTaggedTemplateSource, literal = hs
       && source.authoringKind !== "document" && source.authoringKind !== "data" && source.authoringKind !== "canonical") {
       return escapeRanges.map(range => ({ ...failure, range, precision: "exact" }));
     }
-    return [failure];
+    return source.authoringKind === "event" ? merge_event_operand_issues(failure, literal, "Hson.event") : [failure];
   }
+}
+
+function merge_event_operand_issues(first: DocumentDiagnosticSpec, literal: Literal, operation: string): readonly DocumentDiagnosticSpec[] {
+  const issues = [first];
+  const seen = new Set([JSON.stringify([first.code, first.range.start, first.range.end])]);
+  for (const cause of independent_event_operand_issues(literal.raw, operation)) {
+    const issue = diagnostic(cause, literal, literal.range, "event");
+    const key = JSON.stringify([issue.code, issue.range.start, issue.range.end]);
+    if (!seen.has(key)) {
+      seen.add(key);
+      issues.push(issue);
+    }
+  }
+  return issues;
 }
 
 export function diagnose_inline_event_bodies(events: readonly SourceEvent[], operation: string): readonly DocumentDiagnosticSpec[] {
@@ -105,7 +119,8 @@ export function diagnose_inline_event_bodies(events: readonly SourceEvent[], ope
       const valueEnd = details?.related?.find(item => item.role === "value-end")?.source.index;
       // Only a framed declaration or an independently completed operand can certify an error.
       if (details?.source === undefined || !complete && (valueEnd === undefined || valueEnd >= raw.length)) continue;
-      results.push(diagnostic(cause, literal, literal.range, "event"));
+      const first = diagnostic(cause, literal, literal.range, "event");
+      results.push(...(complete ? merge_event_operand_issues(first, literal, operation) : [first]));
     }
   }
   return results;

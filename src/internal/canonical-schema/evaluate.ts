@@ -34,6 +34,7 @@ type EvaluationState = {
   unionWork: number;
   diagnosticWork: number;
   exhausted: boolean;
+  independentDocumentIssues?: true;
   partialObject?: OrderedProjectedObject;
   unknownRootFields?: ReadonlyMap<string, boolean>;
 };
@@ -66,10 +67,11 @@ export function evaluate_canonical_document_schema(
   graph: VerifiedCanonicalSchemaGraph,
   root: HsonNode,
   limits?: CanonicalEvaluationLimits,
+  independentIssues?: true,
 ): CanonicalGraphEvaluation {
   const ref = graph.capabilities.documentRoot;
   if (ref === undefined) return invalid([make_issue("INVALID_SCHEMA", [], 0, "document root", "missing document root", { kind: "invalid-graph" })]);
-  const state: EvaluationState = { steps: 0, limits: resolved_limits(limits), unionWork: 0, diagnosticWork: 0, exhausted: false };
+  const state: EvaluationState = { steps: 0, limits: resolved_limits(limits), unionWork: 0, diagnosticWork: 0, exhausted: false, ...(independentIssues ? {independentDocumentIssues: true} : {}) };
   const children = logical_root_children(root);
   if (children === undefined) return invalid([make_issue("TYPE_MISMATCH", [], ref, "document root", describe_root(root), { kind: "type-mismatch" })]);
   const node = graph.nodes[ref];
@@ -316,7 +318,7 @@ function document_item(graph: VerifiedCanonicalSchemaGraph, ref: number, value: 
     if (!add_union_work(state, node.choices.length)) return resource(ref, path);
     const branches = node.choices.map((choice) => document_item(graph, choice, value, path, state, depth + 1));
     if (branches.some((branch) => branch.ok)) return valid();
-    return document_union_failure(ref, node.choices, branches, path, "an allowed document item", describe_item(value));
+    return document_union_failure(ref, node.choices, branches, path, "an allowed document item", describe_item(value), state.independentDocumentIssues);
   }
   if (node?.kind === /* @schema-node */ "document-text") return value.$_tag === STR_TAG && value.$_content.length === 1 && typeof value.$_content[0] === "string"
     ? valid() : invalid([make_issue("TYPE_MISMATCH", path, ref, "text", describe_item(value), { kind: "type-mismatch" })]);
@@ -373,7 +375,7 @@ function document_content(graph: VerifiedCanonicalSchemaGraph, ref: number, chil
     if (!add_union_work(state, node.choices.length)) return resource(ref, path);
     const branches = node.choices.map((choice) => document_content(graph, choice, children, path, state, depth + 1));
     if (branches.some((branch) => branch.ok)) return valid();
-    return document_union_failure(ref, node.choices, branches, path, "an allowed complete content layout", `content length ${children.length}`);
+    return document_union_failure(ref, node.choices, branches, path, "an allowed complete content layout", `content length ${children.length}`, state.independentDocumentIssues);
   }
   if (node?.kind === /* @schema-node */ "document-repeat") {
     if (node.count !== undefined && children.length !== node.count) {
@@ -390,16 +392,18 @@ function document_content(graph: VerifiedCanonicalSchemaGraph, ref: number, chil
   return merge(node.items.map((item, index) => document_item(graph, item, children[index] as HsonNode, [...path, index], state, depth + 1)), state);
 }
 
-function document_union_failure(ref: number, choices: readonly number[], branches: readonly CanonicalGraphEvaluation[], path: readonly number[], expected: string, received: string): CanonicalGraphEvaluation {
+function document_union_failure(ref: number, choices: readonly number[], branches: readonly CanonicalGraphEvaluation[], path: readonly number[], expected: string, received: string, independentIssues?: true): CanonicalGraphEvaluation {
   for (const branch of branches) {
     const exhausted = branch.issues.find(issue => issue.evidence.kind === "resource-limit");
     if (exhausted) return invalid([exhausted]);
   }
+  const overall = make_issue("TYPE_MISMATCH", path, ref, expected, received, { kind: "union-failure", branches: choices });
+  if (independentIssues) return invalid([overall]);
   const closest = [...branches].sort((left, right) => {
     const leftDepth = left.issues[0]?.path.length ?? 0; const rightDepth = right.issues[0]?.path.length ?? 0;
     return leftDepth !== rightDepth ? rightDepth - leftDepth : left.issues.length - right.issues.length;
   })[0];
-  return invalid([make_issue("TYPE_MISMATCH", path, ref, expected, received, { kind: "union-failure", branches: choices }), ...(closest?.issues ?? [])]);
+  return invalid([overall, ...(closest?.issues ?? [])]);
 }
 
 const projectedNames: Record<string, string> = { "projected-any": "unknown", "projected-string": "string", "projected-number": "number", "projected-boolean": "boolean", "projected-null": "null", "projected-object": "object", "projected-array": "array", "projected-tuple": "tuple", "projected-record": "record" };

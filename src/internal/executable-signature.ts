@@ -87,23 +87,31 @@ export function is_executable_data(type: ExecutableDataType, value: OrderedProje
 }
 
 export function qualify_executable_application(application: ExecutableApplication, signature: ExecutableSignature): void {
-  if (application.operands.length > signature.parameters.length) {
-    throw new TypeError(`Extra argument for ${application.key} at offset ${application.operands[signature.parameters.length].start}.`);
+  report_executable_application_issues(application, signature, message => { throw new TypeError(message); });
+}
+
+/** Shared application checks. Admission stops at its first reported failure. */
+export function report_executable_application_issues(application: ExecutableApplication, signature: ExecutableSignature,
+  report: (message: string, range: Readonly<{start: number; end: number}>) => void): void {
+  for (let index = signature.parameters.length; index < application.operands.length; index++) {
+    const operand = application.operands[index]!;
+    report(`Extra argument for ${application.key} at offset ${operand.start}.`, operand);
   }
   for (const [index, parameter] of signature.parameters.entries()) {
     const operand = application.operands[index];
     if (operand === undefined && !parameter.optional) {
-      throw new TypeError(`Missing argument ${parameter.name} for ${application.key} at offset ${application.closeArguments}.`);
+      report(`Missing argument ${parameter.name} for ${application.key} at offset ${application.closeArguments}.`,
+        {start: application.closeArguments, end: application.closeArguments + 1});
     }
     if (operand?.kind === "lexical" && operand.reference.optional && !parameter.optional) {
-      throw new TypeError(`Optional read requires an optional parameter at offset ${operand.start}.`);
+      report(`Optional read requires an optional parameter at offset ${operand.start}.`, operand);
     }
     if (operand?.kind === "value" && operand.value.slots.length === 0 && !is_executable_data(parameter.type, operand.value.shape)) {
-      throw new TypeError(`Invalid argument ${parameter.name} for ${application.key} at offset ${operand.start}.`);
+      report(`Invalid argument ${parameter.name} for ${application.key} at offset ${operand.start}.`, operand);
     }
   }
   if (application.fallback !== undefined && !is_executable_data(signature.result, application.fallback)) {
-    throw new TypeError(`The OR fallback does not satisfy the return type of ${application.key}.`);
+    report(`The OR fallback does not satisfy the return type of ${application.key}.`, application);
   }
 }
 

@@ -10,7 +10,6 @@ import type { CompiledHsonSchema } from "../../../src/internal/hson-schema/compi
 import { query_hson_editor_context, query_hson_part_source, type HsonEditorCandidate } from "../../../src/internal/editor-introspection/query.js";
 import { complete_project_application, complete_authored_event, map_event_completions, query_hson_event_completion, tagged_event_completion_context, part_event_completion_context } from "../../../src/internal/editor-introspection/event-completion.js";
 import { annotated_data_schema_source, resolve_hson_schema_annotation } from "../../../src/internal/hson-schema/schema-annotation.js";
-import type { DiscoveredHsonSchemaDeclaration } from "../../../src/internal/hson-schema/schema-discovery.js";
 import { schema_reference_completion } from "./hson-schema-symbols.js";
 import { query_header_checkpoint } from "./structural-editing.js";
 import { collect_part_source_facts, part_source_bindings_at, part_write_context, type PartSourceFacts } from "../../../src/internal/hson-schema/part-source.js";
@@ -18,7 +17,6 @@ import { collect_part_source_facts, part_source_bindings_at, part_write_context,
 export type HostCompletion = Readonly<{ candidate: HsonEditorCandidate; range: Readonly<{ start: number; end: number }>; isSnippet?: true; cursorInInsert?: number }>;
 type CachedDocument = Readonly<{
   version: number; text: string; program: ts.Program; file: ts.SourceFile; checker: ts.TypeChecker; revision: SourceRevision; discovery: HsonTaggedTemplateDiscoveryResult;
-  schemaDeclarations: Map<ts.SourceFile, readonly DiscoveredHsonSchemaDeclaration[]>;
   eligible: (node: ts.Node) => boolean;
   completions: Map<number, readonly HostCompletion[]>;
 }>;
@@ -51,7 +49,7 @@ export class HsonEditorCompletionCache {
       const file = program.getSourceFile(fileName);
       if (file === undefined || file.text !== text) return [];
       cached = { version, text, program, file, checker: program.getTypeChecker(), revision, discovery: host.tags,
-        schemaDeclarations: new Map(), completions: new Map(), eligible: hson_source_syntactic_eligibility(this.typescript, program) };
+        completions: new Map(), eligible: hson_source_syntactic_eligibility(this.typescript, program) };
       this.documents.set(fileName, cached);
       if (this.documents.size > 8) {
         const oldest = this.documents.keys().next().value;
@@ -219,7 +217,7 @@ export class HsonEditorCompletionCache {
     if (annotation.schema === undefined || annotation.kind !== "data" && annotation.kind !== "hson" && annotation.kind !== "value") return null;
     const exact = tagged !== undefined && ts.isPropertyAccessExpression(tagged.tag) && tagged.tag.name.text === "parse";
     if (exact !== (annotation.kind === "value")) return null;
-    const source = annotated_data_schema_source(ts, document.program, document.checker, declaration.type, document.eligible, document.schemaDeclarations);
+    const source = annotated_data_schema_source(ts, document.program, document.checker, declaration.type, document.eligible);
     if (source === undefined) return null;
     const raw = source;
     if (!this.schemas.has(raw)) {

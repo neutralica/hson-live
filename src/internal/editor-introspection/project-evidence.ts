@@ -83,6 +83,10 @@ export function event_action_owners(facts: PartSourceFacts, literal: EventLitera
   return new Set([...proven, ...facts.possibleEventOwners.get(literal) ?? []]);
 }
 
+export function project_action_declarations(facts: PartSourceFacts, owner: ActionOwner, name: string): readonly ActionDeclarationSource[] {
+  return evidence(facts).actions.get(owner)?.get(name) ?? [];
+}
+
 /** Completion intersects registrations across the reached owners. Duplicate
  * keys within a receiver do not establish a single registration there. */
 export function common_action_names(facts: PartSourceFacts, owners: ReadonlySet<ActionOwner> | undefined): readonly string[] {

@@ -1,7 +1,6 @@
-import { qualify_executable_application } from "../executable-signature.js";
+import { report_executable_application_issues } from "../executable-signature.js";
 import type ts from "typescript";
-import { discover_hson_schema_declarations } from "./schema-discovery.js";
-import { compile_hson_schema_declaration } from "./authored/compile-source.js";
+import { project_schema_declarations } from "./schema-discovery.js";
 import type { CompiledHsonSchema } from "./compiler.js";
 import { is_official_hson_package_binding, read_supported_hson_import_symbols } from "../embedded-hson/discover-hson-tagged-templates.js";
 import { evaluate_static_schema_candidate, type StaticDocumentLibraryContext } from "./candidate-evaluation.js";
@@ -24,6 +23,8 @@ import { is_ordinary_element_node } from "../../core/node-guards.js";
 import { admit_data_source } from "../../core/data-source-admission.js";
 import { certain_part_invocations, part_data_contexts, part_data_projection } from "../editor-introspection/part-data-evidence.js";
 import type { PartBindingReference } from "../editor-introspection/part-bindings.js";
+import { project_action_declarations } from "../editor-introspection/project-evidence.js";
+import { maintained_packet_issues, maintained_value_provenance } from "../editor-introspection/maintained-source.js";
 import { native_event_lookup_optional } from "../event-argument-plan.js";
 import { event_argument_references, type AuthoredEventArgument } from "../authored-events.js";
 import { maintained_value_reader, preview_maintained_values } from "../../api/livemap/livemap.queries.js";
@@ -98,29 +99,39 @@ function event_reference_evidence(definition: PartDocumentSource | undefined, us
 export function static_part_reference_diagnostics(facts: PartSourceFacts, typescript?: typeof ts, checker?: ts.TypeChecker): readonly StaticSchemaDiagnostic[] {
   const output: StaticSchemaDiagnostic[] = [];
   const reported = new Set<string>();
-  const memberInvocations = new Set<object>();
+  const memberFailures = new Map<object, Map<string, StaticSchemaDiagnosticLocation[]>>();
+  const definitions = new Set(facts.batches.flatMap(batch => batch.eligible ? batch.libraries.flatMap(library =>
+    library.family === "parts" ? library.members.flatMap(member => member.documents) : []) : []));
+  const batches = new Map(facts.batches.map(batch => [batch.call, batch]));
   const report = (where: PartSourceLocation | undefined, code: string, message: string,
-    declaration?: PartSourceLocation, attachment?: PartSourceLocation, declarationMessage = "Relevant Part declaration.", attachmentMessage = "Part event attachment."): void => {
+    declaration?: PartSourceLocation, attachment?: PartSourceLocation, declarationMessage = "Relevant Part declaration.", attachmentMessage = "Part event attachment.",
+    otherAttachments: readonly PartSourceLocation[] = []): void => {
     if (where?.precision !== "exact") return;
-    const key = JSON.stringify([where.file, where.start, where.end, code, message, attachment, declaration]);
+    const key = JSON.stringify([where.file, where.start, where.end, code, message, attachment, declaration, otherAttachments]);
     if (reported.has(key)) return;
     reported.add(key);
     const related: StaticSchemaDiagnosticLocation[] = [];
     if (declaration?.precision === "exact") related.push({ file: declaration.file, start: declaration.start, end: declaration.end,
       message: declarationMessage });
-    if (attachment?.precision === "exact") related.push({ file: attachment.file, start: attachment.start, end: attachment.end,
-      message: attachmentMessage });
+    for (const site of [attachment, ...otherAttachments]) if (site?.precision === "exact") {
+      related.push({ file: site.file, start: site.start, end: site.end, message: attachmentMessage });
+    }
     output.push({ file: where.file, start: where.start, end: where.end, code, message, ...(related.length === 0 ? {} : { related }) });
   };
+  for (const {location, message, related} of maintained_packet_issues(facts)) output.push({
+    ...location, code: "HSON_EVENT_REFERENCE_INVALID", message,
+    related: related.map(({location, message}) => ({...location, message})),
+  });
   for (const issue of facts.eventIssues) report(issue.location, issue.code, issue.message, issue.declaration, issue.attachment, "First declaration.", "Document Event metadata.");
   for (const [literal, owners] of facts.eventOwners) for (const owner of owners) {
     const source = facts.parsedEvents.get(literal);
     if (source === undefined) continue;
     const { event, location, map } = source;
     const domain = event.kind === "locus" ? "host" : "local";
-    const matches = facts.actionDeclarations.filter(action => action.owner === owner && action.domain === domain && action.name === event.key);
+    const matches = project_action_declarations(facts, owner, domain + ":" + event.key);
     if (matches.length !== 1) continue;
     const action = matches[0]!;
+    if (action.directSite === false) continue;
     const attachments = (facts.eventAttachments.get(literal) ?? []).filter(attachment => attachment.owner === owner);
     const label = JSON.stringify(event.key);
     if (event.kind === "informational") continue;
@@ -129,13 +140,9 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       report(map({ start, end }) ?? location, "HSON_EVENT_ARGUMENT_INVALID", message,
         action.location, attachment, "Action declaration.", "Event attachment.");
     if (action.signature !== undefined) {
-      try { qualify_executable_application(application, action.signature); }
-      catch (cause) {
-        const message = cause instanceof Error ? cause.message : String(cause);
-        const offset = Number(/ at offset (\d+)\./u.exec(message)?.[1]);
-        const operand = application.operands.find(operand => operand.start === offset);
-        for (const { location: attachment } of attachments) rejectApplication(attachment, message, operand?.start, operand?.end);
-      }
+      report_executable_application_issues(application, action.signature, (message, {start, end}) => {
+        for (const {location: attachment} of attachments) rejectApplication(attachment, message, start, end);
+      });
       continue;
     }
     if (application.operands.length === 0) {
@@ -294,8 +301,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
   }
   for (const document of facts.documents) {
     // Grammar and declared-name conflicts are local facts; they require no receiver shape.
-    const isDefinition = facts.batches.some(batch => batch.eligible && batch.libraries.some(library => library.family === "parts"
-      && library.members.some(member => member.documents.includes(document))));
+    const isDefinition = definitions.has(document);
     const ordinaryReceiver = !isDefinition && document.receivers.some(receiver => receiver.library?.family === "document"
       && (receiver.certainty === "certain" || receiver.placementCertain));
     for (const flag of document.partDeclarations) {
@@ -318,7 +324,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         iterator.issue ?? "Part iteration is only allowed within a governed Part definition.");
     }
     if (isDefinition) for (const issue of document.referenceIssues) report(issue.location, issue.code ?? "HSON_PART_REFERENCE_INVALID", issue.message, issue.declaration, issue.attachment,
-      issue.code === "HSON_ELEMENT_DUPLICATE_ATTRIBUTE" ? "First declaration." : undefined);
+      issue.code === "HSON_ELEMENT_DUPLICATE_ATTRIBUTE" ? "First declaration." : issue.declarationMessage, undefined, issue.otherAttachments);
     if (isDefinition) for (const use of document.bindingSources?.references ?? []) {
       const binding = use.declaration;
       // Initial proof boundary: exact, unconditional reads of a directly
@@ -330,7 +336,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         || use.reference.path.length === 0) continue;
       for (const context of part_data_contexts(facts, document, binding.incoming)) {
         if (context.receiving !== binding || !context.executionCertain || context.evidence?.strength !== "validated"
-          || context.argument === undefined || context.connector === undefined || (!event && memberInvocations.has(context.connector))) continue;
+          || context.argument === undefined || context.connector === undefined) continue;
         const alternatives = part_data_projection(context.evidence, use.reference.path).alternatives;
         const invalid = alternatives.length > 0 && alternatives.every(alternative => alternative.presence === "required"
           && (alternative.kind === "invalid-traversal" || !use.reference.optional && alternative.kind === "absent"));
@@ -338,24 +344,38 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         const selector = context.connector.attributes.find(attribute => attribute.name === "at")?.valueLocation;
         const where = selector?.precision === "exact" ? selector : context.argument.nameLocation;
         if (where.precision !== "exact" || use.location.precision !== "exact" || binding.location.precision !== "exact") continue;
-        if (!event) memberInvocations.add(context.connector);
+        const occurrence = { ...use.location, message: "Authored Part reference." };
+        const related = [occurrence, { ...binding.location, message: `Receiving local ${binding.name} from incoming ${binding.incoming}.` },
+          { ...context.evidence.schemaLocation, message: "Validated input Schema." },
+          ...(use.attachment === undefined ? [] : [{ ...use.attachment, message: "Part event attachment." }])];
+        if (!event) {
+          let failures = memberFailures.get(context.invocation);
+          if (failures === undefined) memberFailures.set(context.invocation, failures = new Map());
+          // One failed traversal per receiving identity and path. Keep each
+          // authored occurrence, and keep distinct paths independently visible.
+          const key = JSON.stringify([binding.location.start, use.reference.path]);
+          const group = failures.get(key);
+          if (group !== undefined) {
+            group.push(occurrence);
+            continue;
+          }
+          failures.set(key, related);
+        }
         output.push({ ...where, code: "HSON_PART_DATA_MEMBER_INVALID",
           message: `Part reference ^{${use.reference.reference}} cannot succeed for this invocation's validated Data Schema.`,
-          related: [{ ...use.location, message: "Authored Part reference." }, { ...binding.location, message: `Receiving local ${binding.name} from incoming ${binding.incoming}.` },
-            { ...context.evidence.schemaLocation, message: "Validated input Schema." },
-            ...(use.attachment === undefined ? [] : [{ ...use.attachment, message: "Part event attachment." }])] });
+          related });
       }
     }
     const receiver = document.receivers.length === 1 ? document.receivers[0] : undefined;
-    const initialBatch = (ordinaryReceiver || isDefinition) && receiver !== undefined
-      ? facts.batches.find(batch => batch.call === receiver.batch && batch.eligible && batch.receivingInventory === "candidate-only"
-        && batch.operation === "create" && batch.inventoryCompleteness === "complete") : undefined;
+    const owningBatch = receiver === undefined ? undefined : batches.get(receiver.batch);
+    const initialBatch = (ordinaryReceiver || isDefinition) && owningBatch?.eligible && owningBatch.receivingInventory === "candidate-only"
+      && owningBatch.operation === "create" && owningBatch.inventoryCompleteness === "complete" ? owningBatch : undefined;
     const readInitial = initialBatch === undefined ? undefined : initial_maintained_reader(initialBatch);
     // A known invocation can disprove its own collection input. It never supplies
     // a universal Schema for the reusable definition. Nested value checks also
     // require evidence that every enclosing iterator reaches the checked source.
     if (ordinaryReceiver && document.receivers.length === 1) {
-      const batch = facts.batches.find(batch => batch.call === document.receivers[0]!.batch);
+      const batch = owningBatch;
       for (const connector of document.connectors) {
         if (!batch?.eligible || !connector.headerComplete) continue;
         const coordinates = part_source_coordinates(connector);
@@ -435,7 +455,8 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", attribute.scalarIssue);
       }
     }
-    if (document.admission === "qualified") for (const connector of document.connectors) {
+    for (const connector of document.connectors) {
+      if (!connector.headerComplete) continue;
       const supplied = new Set<string>();
       for (const attribute of connector.attributes.filter(attribute => is_part_argument_attribute(attribute.name))) {
         const argument = part_argument_name(attribute.name);
@@ -462,7 +483,9 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
           } else if (value !== undefined && (is_part_scalar_qualifier(kind) && !is_part_scalar_value(kind, value)
             || is_part_data_qualifier(kind) && !part_data_shape_matches(kind, value)
             || kind === "scalar" && typeof value === "object" && value !== null)) {
-            report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", `Maintained Part argument ${JSON.stringify(argument.name)} requires ${kind}.`);
+            const source = initialBatch === undefined ? undefined : maintained_value_provenance(initialBatch, attribute.maintainedReference);
+            report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", `Maintained Part argument ${JSON.stringify(argument.name)} requires ${kind}.`,
+              source?.location, undefined, source?.message);
           }
         }
         const source = part_serialized_argument(attribute);
@@ -487,7 +510,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
     // A stored Part can be composed after later admissions or governed writes.
     // Its collection relationship alone does not establish an initial execution context.
     if ((receiver.certainty !== "certain" && !receiver.placementCertain) || receiver.library?.family !== "document") continue;
-    const batch = facts.batches.find(batch => batch.call === receiver.batch);
+    const batch = owningBatch;
     if (batch === undefined || !batch.eligible || batch.receivingInventory !== "candidate-only"
       || batch.inventoryCompleteness !== "complete") continue;
     const inventoryCertain = batch.libraries.every(library => library === receiver.library || library.certainty === "certain");
@@ -507,10 +530,10 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         return name === undefined || attribute.value === undefined && !attribute.dynamicValue
           ? [] : [{ name, kind: explicit?.kind, attribute }];
       });
-      if (suppliedArguments.length !== arguments_.length) continue;
       const libraries = batch.libraries.filter(library => library.name === libraryName);
       if (libraries.length === 0 || libraries.length === 1 && libraries[0]!.family !== "parts") {
-        if (inventoryCertain) report(libraryLocation, "HSON_PART_LIBRARY_UNKNOWN", `Unknown Parts Library ${JSON.stringify(libraryName)}.`);
+        if (inventoryCertain) report(libraryLocation, "HSON_PART_LIBRARY_UNKNOWN", `Unknown Parts Library ${JSON.stringify(libraryName)}.`,
+          libraries[0]?.nameLocation, undefined, "This Library has a different family.");
         continue;
       }
       const library = libraries.length === 1 ? libraries[0] : undefined;
@@ -518,7 +541,8 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       const members = library.members.filter(member => member.name === memberName);
       if (members.length === 0) {
         if (inventoryCertain && library.memberCompleteness === "complete") {
-          report(memberLocation, "HSON_PART_MEMBER_UNKNOWN", `Unknown Part member ${JSON.stringify(memberName)} in Parts Library ${JSON.stringify(libraryName)}.`);
+          report(memberLocation, "HSON_PART_MEMBER_UNKNOWN", `Unknown Part member ${JSON.stringify(memberName)} in Parts Library ${JSON.stringify(libraryName)}.`,
+            library.nameLocation, undefined, "Parts Library.");
         }
         continue;
       }
@@ -530,7 +554,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       const contractLocation = (name: string) => definition.bindingSources?.declarations.find(binding => binding.incoming === name)?.location
         ?? definition.bindingSources?.references.find(use => use.reference.namespace === "incoming" && use.reference.name === name)?.root
         ?? member.declaration;
-      for (const [name, requiredness] of contract.requiredness) if (!supplied.has(name) && requiredness === "required") {
+      for (const [name, requiredness] of contract.requiredness) if (suppliedArguments.length === arguments_.length && !supplied.has(name) && requiredness === "required") {
         report(connector.location.precision === "exact" ? connector.location : at?.nameLocation ?? lib?.nameLocation,
           "HSON_PART_ARGUMENT_MISSING", `Missing Part parameter ${JSON.stringify(name)} for ${JSON.stringify(`${libraryName}/${memberName}`)}.`, contractLocation(name));
       }
@@ -549,7 +573,9 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
           if (kind === "doc" || value !== undefined && (is_part_scalar_qualifier(kind) && !is_part_scalar_value(kind, value)
             || is_part_data_qualifier(kind) && !part_data_shape_matches(kind, value)
             || kind === "scalar" && typeof value === "object" && value !== null)) {
-            report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", `Maintained Part argument ${JSON.stringify(name)} requires ${kind}.`, contractLocation(name));
+            const source = initialBatch === undefined ? undefined : maintained_value_provenance(initialBatch, attribute.maintainedReference);
+            report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", `Maintained Part argument ${JSON.stringify(name)} requires ${kind}.`, contractLocation(name),
+              source?.location, "Receiving Part declaration.", source?.message);
           }
         }
       }
@@ -559,15 +585,16 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
 }
 
 /** Pure preflight over authored ASTs. Unknown expressions withdraw the entire proof. */
-export function static_schema_candidate_diagnostics(typescript: typeof ts, program: ts.Program, parseEvent = static_event_parser()): readonly StaticSchemaDiagnostic[] {
+export function static_schema_candidate_diagnostics(typescript: typeof ts, program: ts.Program, parseEvent = static_event_parser(),
+  includeIndependent = false): readonly StaticSchemaDiagnostic[] {
   const checker = program.getTypeChecker();
   const schemas = new Map<ts.Declaration, Schema>();
   const sources = program.getSourceFiles().filter(source => !source.isDeclarationFile && !program.isSourceFileFromExternalLibrary(source)
     && !source.fileName.replaceAll("\\", "/").split("/").includes(".hson"));
   const sourceCandidates = static_source_candidates(typescript, checker, program, parseEvent);
-  for (const source of sources) for (const found of discover_hson_schema_declarations(typescript, source, checker, sourceCandidates.eligible)) {
-    if (!found.eligible || found.source === undefined) continue;
-    const compiled = compile_hson_schema_declaration(found.source);
+  for (const source of sources) for (const found of project_schema_declarations(typescript, program, source)) {
+    if (!found.eligible || found.compilation === undefined) continue;
+    const compiled = found.compilation;
     if (compiled.ok) schemas.set(found.declaration, { declaration: found.declaration, name: found.name, compiled: compiled.value });
   }
   const schema = (input: ts.Expression, work: PartOwnershipWork, depth: number, use: "value" | "type-query" = "value"): Schema | undefined =>
@@ -595,7 +622,7 @@ export function static_schema_candidate_diagnostics(typescript: typeof ts, progr
     const context = typeof operation !== "string" ? operation : family === "document" ? "detached-document" : "data";
     const possible = sourceCandidates.candidates(input, family, work, depth);
     if (possible === undefined || possible.length === 0) return;
-    const failures = possible.map(candidate => evaluate_static_schema_candidate(contract.compiled, candidate, context));
+    const failures = possible.map(candidate => evaluate_static_schema_candidate(contract.compiled, candidate, context, includeIndependent && possible.length === 1));
     // A valid branch, opaque branch or malformed Hson belongs to runtime/authoring diagnostics.
     if (work.exhausted || failures.some(failure => failure.kind !== "invalid")) return;
     const first = failures[0];
@@ -603,43 +630,51 @@ export function static_schema_candidate_diagnostics(typescript: typeof ts, progr
     const candidate = possible[0]!;
     const local = possible.length === 1 && candidate.node.getSourceFile() === input.getSourceFile();
     const node = local ? candidate.node : input;
-    const range = local && "source" in candidate && candidate.bodyStart !== undefined && candidate.bodyStart >= 0 && first.range !== undefined
-      ? { start: candidate.bodyOffsets?.[first.range.start] ?? candidate.bodyStart + first.range.start,
-        end: candidate.bodyOffsets?.[first.range.end] ?? candidate.bodyStart + first.range.end }
-      : { start: node.getStart(), end: node.getEnd() };
     const location = (entry: ts.Node) => ({ file: entry.getSourceFile().fileName, start: entry.getStart(), end: entry.getEnd() });
-    const attribution = { file: node.getSourceFile().fileName, ...range };
-    // Repeated detached checks can share the same authored proof and range.
-    // Library evaluation belongs to an admission site and a Library within it.
-    const documentOperation = family === "document"
-      ? [typeof operation === "string" ? operation : [operation.kind, operation.name, location(owner)], attribution]
-      : undefined;
-    const key = JSON.stringify([location(contract.declaration), possible.map(entry => location(entry.node)), documentOperation,
-      first.issue.code, first.issue.schemaNode, first.issue.path, first.issue.attributeName,
-      first.issue.expected, first.issue.received, first.issue.evidence]);
-    const operationLocation = documentOperation === undefined ? undefined : { ...location(owner), message:
+    const candidateRange = (range: Readonly<{start: number; end: number}> | undefined) => {
+      const {bodyStart, bodyOffsets} = candidate;
+      if (range === undefined || bodyStart === undefined || bodyStart < 0) return undefined;
+      const start = bodyOffsets === undefined ? bodyStart + range.start : bodyOffsets[range.start];
+      const end = bodyOffsets === undefined ? bodyStart + range.end : bodyOffsets[range.end];
+      return start === undefined || end === undefined ? undefined : {start, end};
+    };
+    const operationLocation = family !== "document" ? undefined : { ...location(owner), message:
       typeof operation !== "string" ? `Document Schema admission for Library ${JSON.stringify(operation.name)}.`
         : operation === "certify" ? "Detached Document Schema certification." : "Detached Document Schema annotation." };
-    const existing = reported.get(key);
-    if (existing !== undefined) {
-      const diagnostic = output[existing]!;
-      if (operationLocation !== undefined && diagnostic.related !== undefined
-        && !diagnostic.related.some(entry => entry.file === operationLocation.file
-          && entry.start === operationLocation.start && entry.end === operationLocation.end)) {
-        output[existing] = { ...diagnostic, related: [...diagnostic.related, operationLocation].sort((a, b) => a.start - b.start) };
+    for (const failure of [first, ...first.additional ?? []]) {
+      const authored = local && "source" in candidate ? candidateRange(failure.range) : undefined;
+      const attribution = authored === undefined ? location(node) : {file: node.getSourceFile().fileName, ...authored};
+      // Repeated detached checks can share the same authored proof and range.
+      // Library evaluation belongs to an admission site and a Library within it.
+      const documentOperation = family === "document"
+        ? [typeof operation === "string" ? operation : [operation.kind, operation.name, location(owner)], attribution]
+        : undefined;
+      const {issue} = failure;
+      const key = JSON.stringify([location(contract.declaration), possible.map(entry => location(entry.node)), documentOperation,
+        issue.code, issue.schemaNode, issue.path, issue.attributeName, issue.expected, issue.received, issue.evidence]);
+      const existing = reported.get(key);
+      if (existing !== undefined) {
+        const diagnostic = output[existing]!;
+        if (operationLocation !== undefined && diagnostic.related !== undefined
+          && !diagnostic.related.some(entry => entry.file === operationLocation.file
+            && entry.start === operationLocation.start && entry.end === operationLocation.end)) {
+          output[existing] = { ...diagnostic, related: [...diagnostic.related, operationLocation].sort((a, b) => a.start - b.start) };
+        }
+        continue;
       }
-      return;
+      reported.set(key, output.length);
+      const related: StaticSchemaDiagnosticLocation[] = operationLocation === undefined ? [] : [operationLocation];
+      const other = candidateRange(failure.relatedRange);
+      if (possible.length === 1 && other !== undefined) {
+        related.push({file: candidate.node.getSourceFile().fileName, ...other,
+          message: `Conflicting value at ${issue.evidence.relatedPath?.join(".")}; derived key ${issue.received}.`});
+      }
+      const detail = includeIndependent && possible.length > 1 && !failures.every(other =>
+        other.kind === "invalid" && issue_detail(other.issue) === issue_detail(issue))
+        ? "no static alternative satisfies the Schema" : issue_detail(issue);
+      output.push({ ...attribution, code: issue.code, ...(related.length === 0 ? {} : { related }),
+        message: `Static Hson does not satisfy ${contract.name}: ${detail}${possible.length > 1 ? " (all static alternatives fail)." : "."}` });
     }
-    reported.set(key, output.length);
-    const related: StaticSchemaDiagnosticLocation[] = operationLocation === undefined ? [] : [operationLocation];
-    if (possible.length === 1 && candidate.bodyStart !== undefined && candidate.bodyStart >= 0 && first.relatedRange !== undefined) {
-      related.push({
-        file: candidate.node.getSourceFile().fileName, start: candidate.bodyStart + first.relatedRange.start, end: candidate.bodyStart + first.relatedRange.end,
-        message: `Conflicting value at ${first.issue.evidence.relatedPath?.join(".")}; derived key ${first.issue.received}.`,
-      });
-    }
-    output.push({ ...attribution, code: first.issue.code, ...(related.length === 0 ? {} : { related }),
-      message: `Static Hson does not satisfy ${contract.name}: ${issue_detail(first.issue)}${possible.length > 1 ? " (all static alternatives fail)." : "."}` });
   };
   for (const source of sources) {
     const mapSymbols = read_supported_hson_import_symbols(source, checker, [], "hsonLiveMap", typescript);

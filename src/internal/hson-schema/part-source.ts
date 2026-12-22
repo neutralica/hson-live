@@ -7,12 +7,12 @@ import { recognize_hson_declaration } from "../hson-declarative.js";
 import { lower_maintained_choice, whole_maintained_choice, type MaintainedChoice } from "../maintained-choice.js";
 import { scan_maintained_reference_head, type AuthoredReference } from "../maintained-reference.js";
 import { capture_query_collection, QUERY_MAX_MEMBERS, type AuthoredQueryMember } from "../../api/livemap/livemap.queries.js";
-import { parse_canonical_hson_data } from "../../core/hson-data-canonical-codec.js";
+import { canonical_hson_data_from_node, parse_canonical_hson_data_source } from "../../core/hson-data-canonical-codec.js";
 import { projected_value_to_hson_root } from "../../core/projected-value-graph.js";
 import { part_scalar_argument_operand } from "../part-scalar.js";
 import { decode_part_string_sigils, part_bare_operand, part_literal_sigils } from "../part-scalar-source.js";
 import { event_outcome_root } from "../event-outcomes.js";
-import { authored_event_args, event_argument_references, fail_event_reference, missing_native_event_binding,
+import { authored_event_args, event_argument_references, independent_event_operand_issues, fail_event_reference, missing_native_event_binding,
   standalone_event_reference_issue, type AuthoredEventArgument, type AuthoredEventReference } from "../authored-events.js";
 import type { PartEvent } from "../part-events.js";
 import { is_event_attachment_attribute } from "../../core/authored-event-names.js";
@@ -27,7 +27,7 @@ import { selected_hson_value_declaration, hson_package_declaration_path, package
 import { hson_tagged_source, admit_hson_tagged_source, admit_hson_tagged_template, hson_tagged_interpolation_site, hson_tagged_literal } from "../embedded-hson/hson-tagged-source-admission.js";
 import { map_interpolation_range, type GeneratedSegment } from "../trusted-schema-diagnostics/interpolation-source.js";
 import { static_hson_literal_correspondence, map_static_hson_range } from "../embedded-hson/static-hson-source.js";
-import type { HsonSourceLexicalCollector, HsonSourceRange } from "../hson-source-provenance/hson-source-provenance.js";
+import { HsonSourceProvenanceBuilder, type HsonSourceLexicalCollector, type HsonSourceRange } from "../hson-source-provenance/hson-source-provenance.js";
 import { tokenize_authored_data_library, tokenize_authored_document_library, scan_hson_template_segments,
   hson_grammar_checkpoint, hson_interpolation_roles, type AuthoredDataFallback, type HsonTemplateSlot } from "../../api/transform/parsers/tokenize-hson.js";
 import { split_attrs_meta } from "../../api/transform/utils/hson-utils/split-attrs-meta.js";
@@ -45,18 +45,19 @@ import { is_event_const_declaration, PartOwnershipWork, static_source_candidates
 import { annotated_data_schema_provenance, resolve_hson_schema_annotation } from "./schema-annotation.js";
 import { evaluate_static_schema_candidate } from "./candidate-evaluation.js";
 import { immutable_source_declaration } from "./schema-identity.js";
-import type { DiscoveredHsonSchemaDeclaration } from "./schema-discovery.js";
 import { compile_hson_schema_declaration } from "./authored/compile-source.js";
 import type { CompiledHsonSchema } from "./compiler.js";
 import { static_event_parser } from "./static-event-parser.js";
 import { OBJECT_VALUE, type SchemaDataPath } from "./data-projection.js";
 import { authored_outgoing_fields, type EventFieldSource } from "../editor-introspection/event-fields.js";
+import type { AuthoredDataSource } from "../editor-introspection/maintained-data-evidence.js";
 import { maintained_source_use, type MaintainedSourceUse } from "../editor-introspection/maintained-source.js";
 import { project_part_bindings, parse_part_binding_source, part_value_boundaries, type PartBindingSources } from "../editor-introspection/part-bindings.js";
 
 type Completeness = "complete" | "partial" | "unknown";
 export type PartSourceLocation = HsonSourceRange & Readonly<{ file: string; precision: "exact" | "anchor" }>;
-type PartReferenceIssueSource = { code?: string; location: PartSourceLocation; message: string; declaration?: PartSourceLocation; attachment?: PartSourceLocation };
+type PartReferenceIssueSource = { code?: string; location: PartSourceLocation; message: string; declaration?: PartSourceLocation; attachment?: PartSourceLocation;
+  declarationMessage?: string; otherAttachments?: readonly PartSourceLocation[] };
 export type EventSource = Readonly<{
   event: PartEvent;
   text: string;
@@ -173,6 +174,7 @@ export type PartMaintainedEventSource = Readonly<{
   inline: boolean;
   attachments: readonly PartSourceLocation[];
   declaration?: PartSourceLocation;
+  eventDeclaration?: PartSourceLocation;
 }>;
 export type PartDocumentSource = Readonly<{
   producer: ts.Expression;
@@ -230,9 +232,10 @@ export type PartLibrarySource = Readonly<{
     contractSource?: PartDocumentSource }>[];
   memberCompleteness: Completeness;
   initialRoot?: HsonNode;
+  authoredData?: AuthoredDataSource;
   initialQueries?: readonly AuthoredQueryMember[];
   querySources?: ReadonlyMap<string, PartSourceLocation>;
-  documentEvents?: ReadonlyMap<string, EventSource>;
+  documentEvents?: ReadonlyMap<string, Readonly<{source: EventSource; attachment: PartSourceLocation}>>;
 }>;
 export type PartSourceBatch = Readonly<{
   call: ts.CallExpression;
@@ -413,7 +416,6 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
   if (cached !== undefined) return cached;
   const checker = program.getTypeChecker(), sources = static_source_candidates(typescript, checker, program, parseEvent);
   const schemas = new Map<string, CompiledHsonSchema | undefined>();
-  const schemaDeclarations = new Map<ts.SourceFile, readonly DiscoveredHsonSchemaDeclaration[]>();
   const evidence = new Map<ts.Declaration, PartDataSchemaEvidence | undefined>();
   const dataSchema = (expression: ts.Expression | undefined, serialized = false): PartDataSchemaEvidence | undefined => {
     let input = expression;
@@ -442,14 +444,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     if (serialized && !serializedCarrier ? !sourceRepresentation : annotation?.kind !== "value") return undefined;
     if (evidence.has(declaration)) return evidence.get(declaration);
     evidence.set(declaration, undefined);
-    const provenance = annotated_data_schema_provenance(typescript, program, checker, declaration.type, sources.eligible, schemaDeclarations);
+    const provenance = annotated_data_schema_provenance(typescript, program, checker, declaration.type, sources.eligible);
     if (provenance === undefined) return undefined;
-    const { source } = provenance;
-    if (!schemas.has(source)) {
-      const compiled = compile_hson_schema_declaration(source);
-      schemas.set(source, compiled.ok ? compiled.value : undefined);
-    }
-    const schema = schemas.get(source);
+    const schema = provenance.compilation?.ok ? provenance.compilation.value : undefined;
     if (schema === undefined || schema.semantic.kind === "document" || schema.semantic.kind === "document-element") return undefined;
     // A type annotation supplies context only. Validation uses the existing
     // bounded static Hson candidate admission and production Schema evaluator.
@@ -494,12 +491,13 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     ranges: ReadonlyMap<PartReference, Readonly<{ map: SourceRangeMap; site: AuthoredEventReference }>>;
     declarations: ReadonlyMap<PartEvent, EventSource>;
     issues: readonly PartReferenceIssueSource[];
-    issuesByName: ReadonlyMap<string, PartReferenceIssueSource>;
+    issuesByName: ReadonlyMap<string, readonly PartReferenceIssueSource[]>;
     literals: ReadonlySet<EventLiteral>;
     literalsByName: ReadonlyMap<string, EventLiteral>;
+    keys: ReadonlyMap<string, PartSourceLocation>;
   }>;
   const missingEvents: EventSources = { events: null, ranges: new Map(), declarations: new Map(),
-    issues: [], issuesByName: new Map(), literals: new Set(), literalsByName: new Map() };
+    issues: [], issuesByName: new Map(), literals: new Set(), literalsByName: new Map(), keys: new Map() };
   const adjacent = new Map<ts.Expression, EventSources>();
   const contextual = new Map<ts.Expression, Map<EventSources, PartDocumentSource>>();
   const attachedLiterals = new Map<PartDocumentSource, readonly [EventLiteral, PartSourceLocation][]>();
@@ -530,6 +528,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const work = new PartOwnershipWork();
     const inspect = (value: ts.Expression) => sources.alternatives(value, "part-record", {reachableOnly: true, work, recordContents: "expression"});
     const alternatives = (value: ts.Expression) => inspect(value).nodes;
+    const possibleFields = (node: ts.Expression) => typescript.isObjectLiteralExpression(node)
+      ? library_source_field_candidates(node, typescript, undefined, depth => work.charge(1, depth)).fields : [];
+    const values = (node: ts.Expression) => possibleFields(node).flatMap(field => field.value === undefined ? [] : [field.value]);
+    const possibleRecord = (node: ts.Expression) => new Map(possibleFields(node).flatMap(({name, value}) =>
+      name === undefined || value === undefined ? [] : [[name, value] as const]));
     const record = <T extends ts.Expression>(owners: Map<T, Set<ts.CallExpression>>, producer: T) => {
       let found = owners.get(producer);
       if (found === undefined) owners.set(producer, found = new Set());
@@ -541,18 +544,17 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     };
     const events = (value: ts.Expression | undefined, attachments?: ReadonlySet<string>) => {
       if (value === undefined) return;
-      for (const table of alternatives(value)) for (const [name, initializer] of directFields(table) ?? []) {
-        if (attachments !== undefined && !attachments.has(name)) continue;
+      for (const table of alternatives(value)) for (const {name, value: initializer} of possibleFields(table)) {
+        if (initializer === undefined || name !== undefined && attachments !== undefined && !attachments.has(name)) continue;
         for (const producer of alternatives(initializer)) {
           const candidate = event_producer(typescript, sources, producer);
           if (candidate !== undefined) record(possibleEventOwners, candidate.literal);
         }
       }
     };
-    for (const batch of alternatives(input)) for (const library of directFields(batch)?.values() ?? []) {
+    for (const batch of alternatives(input)) for (const library of values(batch)) {
       for (const node of alternatives(library)) {
-        const own = directFields(node);
-        if (own === undefined) continue;
+        const own = possibleRecord(node);
         const body = own.get("document"), hson = own.get("hson"), parts = own.get("parts");
         if (body !== undefined && [...own.keys()].every(key => ["document", "events", "schema", "stylesheet", "access"].includes(key))) {
           note(body);
@@ -560,12 +562,12 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
         } else if (hson !== undefined && [...own.keys()].every(key => ["hson", "schema", "access"].includes(key))) {
           note(hson);
         } else if (own.size === 1 && own.has("queries")) {
-          for (const table of alternatives(own.get("queries")!)) for (const query of directFields(table)?.values() ?? []) note(query);
+          for (const table of alternatives(own.get("queries")!)) for (const query of values(table)) note(query);
         } else if (parts !== undefined && [...own.keys()].every(key => key === "parts" || key === "access")) {
-          for (const collection of alternatives(parts)) for (const member of directFields(collection)?.values() ?? []) {
+          for (const collection of alternatives(parts)) for (const member of values(collection)) {
             for (const candidate of alternatives(member)) {
-              const fields = directFields(candidate);
-              if (fields === undefined) record(possibleSourceOwners, candidate);
+              const fields = possibleRecord(candidate);
+              if (!fields.has("document")) record(possibleSourceOwners, candidate);
               else if (fields.has("document") && [...fields.keys()].every(key => ["document", "events", "css", "stylesheet"].includes(key))) {
                 const bodies = inspect(fields.get("document")!);
                 for (const body of bodies.nodes) record(possibleSourceOwners, body);
@@ -760,8 +762,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     if (cached !== undefined) return cached;
     const ranges = new Map<PartReference, { map: SourceRangeMap; site: AuthoredEventReference }>();
     const declarations = new Map<PartEvent, EventSource>();
-    const issues = new Map<ts.Expression, PartReferenceIssueSource>();
-    const issuesByName = new Map<string, PartReferenceIssueSource>();
+    const issues = new Map<ts.Expression, readonly PartReferenceIssueSource[]>();
+    const issuesByName = new Map<string, readonly PartReferenceIssueSource[]>();
     const literals = new Set<EventLiteral>();
     const producers = new Map<ts.Expression, EventLiteral>();
     const literalsByName = new Map<string, EventLiteral>();
@@ -816,7 +818,15 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       } catch (cause) {
         // Preserve the attachment identity for editing through parser failures.
         parsed.set(node, "opaque");
-        if (!producer.tagged || admittedTag) issues.set(node, event_declaration_issue(literal, map, cause));
+        if (!producer.tagged || admittedTag) {
+          const distinct = new Map<string, PartReferenceIssueSource>();
+          for (const failure of [cause, ...(!producer.tagged && !admittedTag
+            ? independent_event_operand_issues(producer.text, "Document Event declaration") : [])]) {
+            const issue = event_declaration_issue(literal, map, failure);
+            distinct.set(JSON.stringify([issue.code, issue.location.start, issue.location.end]), issue);
+          }
+          issues.set(node, [...distinct.values()]);
+        }
         return "opaque";
       }
     };
@@ -841,7 +851,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
         return value === undefined ? fields === undefined ? ["opaque"] : undefined : [value];
       },
     };
-    const result = { events, ranges, declarations, issues: [...issues.values()], issuesByName, literals, literalsByName };
+    const keys = new Map<string, PartSourceLocation>();
+    if (table !== undefined && fields !== undefined) for (const {name, declaration} of library_source_field_candidates(table, typescript).fields) {
+      if (name !== undefined && declaration.name !== undefined) keys.set(name, location(declaration.name));
+    }
+    const result = { events, ranges, declarations, issues: [...issues.values()].flat(), issuesByName, literals, literalsByName, keys };
     if (informationalNames === undefined) adjacent.set(input, result);
     return result;
   };
@@ -1172,8 +1186,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           };
           return {value, map: operandMap};
         };
-        const outgoingFields = new Map<PartEvent, readonly EventFieldSource[]>();
+        const eventProvenance = new Map<PartEvent, {fields: readonly EventFieldSource[]; head?: PartSourceLocation; map?: SourceRangeMap}>();
+        const maintainedSources = new Map<PartMaintainedEventRead, PartMaintainedEventSource>();
         const maintainedSource = (read: PartMaintainedEventRead): PartMaintainedEventSource => {
+          const known = maintainedSources.get(read);
+          if (known !== undefined) return known;
           const {node, attribute, reference, choice, ordinal, proof, field, event} = read;
           const operand = maintainedOperand(node, attribute);
           const site = operand === undefined ? undefined : maintained_source_use(operand.value, reference, operand.map);
@@ -1183,19 +1200,24 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const sourceLocation = site?.library;
           const inline = eventRanges?.get(reference.library);
           const external = event === undefined ? undefined : adjacentEvents?.declarations.get(event);
-          const eventText = inline === undefined ? external?.text : text.slice(inline.start, inline.end);
-          const eventMap = inline === undefined ? external?.map
-            : (range: HsonSourceRange) => map({start: inline.start + range.start, end: inline.start + range.end});
-          let fields = event === undefined ? [] : outgoingFields.get(event);
-          if (fields === undefined) {
-            fields = eventMap === undefined || eventText === undefined ? [] : authored_outgoing_fields(event, eventText, eventMap);
-            if (event !== undefined) outgoingFields.set(event, fields);
+          let observed = event === undefined ? undefined : eventProvenance.get(event);
+          if (observed === undefined && event !== undefined) {
+            const eventText = inline === undefined ? external?.text : text.slice(inline.start, inline.end);
+            const eventMap = inline === undefined ? external?.map
+              : (range: HsonSourceRange) => map({start: inline.start + range.start, end: inline.start + range.end});
+            const head = eventText === undefined ? undefined : recognize_hson_declaration(eventText);
+            observed = {fields: eventText === undefined || eventMap === undefined ? [] : authored_outgoing_fields(event, eventText, eventMap),
+              head: head?.kind === "recognized" ? eventMap?.(head.nameRange) : undefined, map: eventMap};
+            eventProvenance.set(event, observed);
           }
-          const declaration = field === undefined ? undefined : eventMap?.({start: field.header.index, end: field.end.index});
-          return {source: reference.library, path: reference.path, ordinal, proof,
+          const fields = observed?.fields ?? [];
+          const declaration = field === undefined ? undefined : observed?.map?.({start: field.header.index, end: field.end.index});
+          const result = {source: reference.library, path: reference.path, ordinal, proof,
             hasAlternative: (choice.alternatives?.length ?? 0) > ordinal,
-            sourceQualifier: field?.qualifier, location, sourceLocation, segments, declaration, fields, inline: inline !== undefined,
+            sourceQualifier: field?.qualifier, location, sourceLocation, segments, declaration, eventDeclaration: observed?.head, fields, inline: inline !== undefined,
             attachments: read.attachments.map(attachment => nodeLocation(attachment, `event:${reference.library}`))};
+          maintainedSources.set(read, result);
+          return result;
         };
         if (analysisText === text && spellingEligible) {
           for (const [name, event] of events ?? []) {
@@ -1217,8 +1239,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const evidence = maintainedSource(issue.maintainedEventRead);
             const step = "step" in evidence.proof ? evidence.proof.step : undefined;
             referenceIssues.push({location: step === undefined ? evidence.location : evidence.segments[step] ?? evidence.location,
-              message: issue.message, declaration: evidence.declaration,
-              attachment: evidence.attachments.length === 1 ? evidence.attachments[0] : undefined});
+              message: issue.message, declaration: evidence.declaration ?? evidence.eventDeclaration,
+              declarationMessage: evidence.declaration === undefined ? "Authored Event declaration." : "Authored outgoing field.",
+              attachment: evidence.attachments[0], otherAttachments: evidence.attachments.slice(1)});
             return;
           }
           if (issue.conflictingEventLocal !== undefined) {
@@ -1248,8 +1271,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const origin = attributeRange === undefined ? undefined
             : map({start: attributeRange.start + "event:".length, end: attributeRange.end});
           if (target?.precision === "exact" && origin?.precision === "exact") eventLinks.push({name, attachment: origin, target, inline: inline !== undefined});
-          const issue = adjacentEvents?.issuesByName.get(name);
-          if (issue !== undefined) {
+          for (const issue of adjacentEvents?.issuesByName.get(name) ?? []) {
             attachedEventIssues.add(issue);
             referenceIssues.push({ ...issue, attachment });
           }
@@ -1575,7 +1597,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             } catch { continue; }
             for (const ref of refs) {
               const site = maintained_source_use(literal.text, ref, map);
-              if (site !== undefined) maintainedUses.push({...site, producer: literal});
+              if (site !== undefined) maintainedUses.push({...site, producer: literal, receivingData: true});
             }
             dataActions.push(...actions);
           }
@@ -1606,7 +1628,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               const direct = eventSources(directEvents, hosted || (entry.name === undefined ? undefined : receivingEvents.get(entry.name)));
               documentEvents = new Map([...direct.literalsByName].flatMap(([name, literal]) => {
                 const source = parsedEvents.get(literal);
-                return source === undefined ? [] : [[name, source] as const];
+                const attachment = direct.keys.get(name);
+                return source === undefined || attachment === undefined ? [] : [[name, {source, attachment}] as const];
               }));
               for (const literal of direct.literals) { noteEventLiteral(literal, "document"); associate(literal, owner, { location: location(directEvents) }); }
               eventIssues.push(...direct.issues.map(issue => ({ ...issue, code: issue.code ?? "HSON_EVENT_DECLARATION_INVALID" })));
@@ -1724,6 +1747,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               ? sources.candidates((own.get("json") ?? own.get("hson"))!, own.has("json") ? "json" : "data", libraryWork, definition.depth + 2) : undefined;
             const producerCertain = family === "parts" ? memberCompleteness === "complete" : family === "document" ? documentEvidence?.certain === true
               : data !== undefined;
+            let authoredData: AuthoredDataSource | undefined;
             let initialRoot: HsonNode | undefined, initialQueries: readonly AuthoredQueryMember[] | undefined;
             const querySources = new Map<string, PartSourceLocation>();
             if (shapeCertain && !incremental && !mayRestore) {
@@ -1731,9 +1755,20 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               const querySource = own.size === 1 ? own.get("queries") : undefined;
               try {
                 if (exact !== undefined) {
-                  const value = "source" in exact ? parse_canonical_hson_data(exact.source)
-                    : "json" in exact ? admit_projected_value(exact.json) : exact.data;
-                  initialRoot = projected_value_to_hson_root(value);
+                  if ("source" in exact) {
+                    const builder = new HsonSourceProvenanceBuilder();
+                    const root = parse_canonical_hson_data_source(exact.source, builder);
+                    initialRoot = projected_value_to_hson_root(canonical_hson_data_from_node(root));
+                    const {node, bodyStart, bodyOffsets} = exact;
+                    const map: SourceRangeMap | undefined = bodyStart !== undefined && bodyStart >= 0
+                      ? ({start, end}) => ({file: node.getSourceFile().fileName, start: bodyOffsets?.[start] ?? bodyStart + start,
+                        end: bodyOffsets?.[end] ?? bodyStart + end, precision: "exact"})
+                      : typescript.isStringLiteralLike(node) && node.text === exact.source ? event_range_map(node) : undefined;
+                    if (map !== undefined) authoredData = {root, provenance: builder.finalize(root, exact.source.length), map};
+                  } else {
+                    const value = "json" in exact ? admit_projected_value(exact.json) : exact.data;
+                    initialRoot = projected_value_to_hson_root(value);
+                  }
                 }
                 if (querySource !== undefined && entry.name !== undefined) {
                   const work = libraryWork.fork();
@@ -1796,6 +1831,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               ...(entry.declaration.name === undefined ? {} : { nameLocation: location(entry.declaration.name) }), family,
               certainty: shapeCertain && producerCertain ? "certain" : "possible",
               ...(initialRoot === undefined ? {} : { initialRoot }),
+              ...(authoredData === undefined ? {} : { authoredData }),
               ...(initialQueries === undefined ? {} : { initialQueries, querySources }),
               ...(documentEvents === undefined ? {} : {documentEvents}),
               members: observedMembers.map(member => ({ name: member.name, declaration: member.declaration, nameLocation: member.nameLocation,

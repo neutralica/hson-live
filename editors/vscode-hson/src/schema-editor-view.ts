@@ -6,7 +6,7 @@ import { static_event_parser, type StaticEventParse } from "../../../src/interna
 import { generate_hson_schema_evidence } from "../../../src/internal/hson-schema/generated-evidence.js";
 import { schema_source_plan } from "../../../src/internal/hson-schema/source-transformation.js";
 import { SchemaSourceMapping } from "../../../src/internal/hson-schema/source-mapping.js";
-import { discover_hson_schema_declarations } from "../../../src/internal/hson-schema/schema-discovery.js";
+import { project_schema_declarations } from "../../../src/internal/hson-schema/schema-discovery.js";
 import { static_part_reference_diagnostics, static_schema_candidate_diagnostics, type StaticSchemaDiagnostic } from "../../../src/internal/hson-schema/candidate-diagnostics.js";
 import { collect_part_source_facts } from "../../../src/internal/hson-schema/part-source.js";
 
@@ -15,7 +15,7 @@ type SourceView = Snapshot & Readonly<{ mapping: SchemaSourceMapping; source: ts
 type ResolutionAwareHost = ts.LanguageServiceHost & Pick<ts.CompilerHost, "hasInvalidatedResolutions">;
 
 export function produce_project_diagnostics(typescript: typeof ts, program: ts.Program): readonly StaticSchemaDiagnostic[] {
-  return [...static_schema_candidate_diagnostics(typescript, program),
+  return [...static_schema_candidate_diagnostics(typescript, program, undefined, true),
     ...static_part_reference_diagnostics(collect_part_source_facts(typescript, program), typescript, program.getTypeChecker())];
 }
 
@@ -67,6 +67,7 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
   let evidenceByDeclaration = new Map<string, string>();
   let evidenceLabels = new Map<string, string>();
   let grouped = new Map<string, StaticSchemaDiagnostic[]>();
+  const projectedDiagnostics = new Map<string, ts.Diagnostic[]>();
   let signatures = new Map<string, string>();
   const intermediateReads = new Set<string>();
   let observed = new Map<string, string>();
@@ -85,6 +86,7 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
   const refresh = (): void => {
     const program = authoredService.getProgram();
     if (program === previous) return;
+    projectedDiagnostics.clear();
     if (program === undefined) {
       previous = undefined;
       grouped.clear();
@@ -92,7 +94,7 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
       return;
     }
     const candidateDiagnostics = [
-      ...schemaEventBodies.scan(reuse => static_schema_candidate_diagnostics(typescript, program, static_event_parser(reuse))),
+      ...schemaEventBodies.scan(reuse => static_schema_candidate_diagnostics(typescript, program, static_event_parser(reuse), true)),
       ...static_part_reference_diagnostics(part_facts(program), typescript, program.getTypeChecker()),
     ];
     grouped = new Map();
@@ -107,20 +109,11 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
     const nextEvidence = new Map<string, Snapshot>();
     const nextDeclarations = new Map<string, string>();
     const nextLabels = new Map<string, string>();
-    const checker = program.getTypeChecker();
-    const discoveries = new Map<string, ReturnType<typeof discover_hson_schema_declarations>>();
-    for (const candidate of program.getSourceFiles()) {
-      if (candidate.isDeclarationFile || program.isSourceFileFromExternalLibrary(candidate)
-        || !/\.[cm]?tsx?$/.test(candidate.fileName) || candidate.fileName.split(sep).includes(".hson")) continue;
-      const found = discover_hson_schema_declarations(typescript, candidate, checker);
-      discoveries.set(canonical(candidate.fileName), found);
-
-    }
     for (const source of program.getSourceFiles()) {
       if (source.isDeclarationFile || program.isSourceFileFromExternalLibrary(source)
         || !/\.[cm]?tsx?$/.test(source.fileName) || source.fileName.split(sep).includes(".hson")) continue;
       const schemas: { declaration: ts.VariableDeclaration; name: string; specifier: string }[] = [];
-      const eligible = new Map((discoveries.get(canonical(source.fileName)) ?? [])
+      const eligible = new Map(project_schema_declarations(typescript, program, source)
         .filter(item => item.eligible).map(item => [item.declaration, item]));
       for (const statement of source.statements) {
         if (!typescript.isVariableStatement(statement)) continue;
@@ -208,7 +201,9 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
       if (source === undefined) return [];
       const key = source.fileName;
       if (signatures.get(key) !== observed.get(key)) intermediateReads.add(key);
-      return (grouped.get(key) ?? []).map(diagnostic => ({
+      const cached = projectedDiagnostics.get(key);
+      if (cached !== undefined) return cached;
+      const diagnostics = (grouped.get(key) ?? []).map(diagnostic => ({
         file: source, start: diagnostic.start, length: Math.max(1, diagnostic.end - diagnostic.start),
         category: typescript.DiagnosticCategory.Error, code: 95002, source: "hson-schema", messageText: diagnostic.message,
         ...(diagnostic.related === undefined ? {} : { relatedInformation: diagnostic.related.map(related => ({
@@ -216,6 +211,8 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
           category: typescript.DiagnosticCategory.Message, code: 95002, messageText: related.message,
         })) }),
       }));
+      projectedDiagnostics.set(key, diagnostics);
+      return diagnostics;
     },
     dispose: () => { for (const file of evidence.keys()) registerEvidence?.(file, undefined); authoredService.dispose(); },
     authoredService,

@@ -55,7 +55,10 @@ export function classify_event_packet_path(fields: readonly Field[], path: Order
 }
 
 export function event_packet_path_issue(name: string, fields: readonly Field[], path: OrderedProjectedPath, part = false): string | undefined {
-  const proof = classify_event_packet_path(fields, path);
+  return described_event_packet_issue(name, path, classify_event_packet_path(fields, path), part);
+}
+
+export function described_event_packet_issue(name: string, path: OrderedProjectedPath, proof: PacketPath, part = false): string | undefined {
   const source = `${part ? "Part " : ""}Event ${name}`;
   if (proof.kind === "missing") {
     return proof.step === 0 ? `${source} has no outgoing field ${String(path[0])}.`

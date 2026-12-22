@@ -67,3 +67,23 @@ export function discover_hson_schema_declarations(
   }
   return Object.freeze(output);
 }
+
+const projectDeclarations = new WeakMap<ts.Program, {
+  readonly eligible: ReturnType<typeof hson_source_syntactic_eligibility>;
+  readonly files: Map<ts.SourceFile, readonly DiscoveredHsonSchemaDeclaration[]>;
+}>();
+
+/** All project consumers use the same admitted Schema compilation for a Program. */
+export function project_schema_declarations(typescript: typeof ts, program: ts.Program, file: ts.SourceFile): readonly DiscoveredHsonSchemaDeclaration[] {
+  let project = projectDeclarations.get(program);
+  if (project === undefined) {
+    project = {eligible: hson_source_syntactic_eligibility(typescript, program), files: new Map()};
+    projectDeclarations.set(program, project);
+  }
+  let entries = project.files.get(file);
+  if (entries === undefined) {
+    entries = discover_hson_schema_declarations(typescript, file, program.getTypeChecker(), project.eligible);
+    project.files.set(file, entries);
+  }
+  return entries;
+}

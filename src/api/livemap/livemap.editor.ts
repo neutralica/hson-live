@@ -85,11 +85,11 @@ export function project_live_path(root: HsonNode, path: LivePath): OrderedProjec
   return valueNode === undefined ? undefined : projected_value_from_hson_node(valueNode);
 }
 
-/** Read a governed path from admitted Data. Collapse canonical primitive carriers
- * before traversing, and account for path lookup and projection before allocation. */
-export function project_bounded_data_path(root: HsonNode, path: readonly (LivePathPart | AuthoredPathPart)[],
-  charge: (work: number) => void, chargeValue = charge): OrderedProjectedValue | undefined {
+/** Resolve an admitted maintained path, optionally retaining its authored wrapper coordinates. @internal */
+export function maintained_data_path_node(root: HsonNode, path: readonly (LivePathPart | AuthoredPathPart)[],
+  charge: (work: number) => void, observe?: (part: LivePathPart | AuthoredPathPart, wrapper: HsonNode, physical: readonly number[]) => void): HsonNode | undefined {
   let wrapper = root;
+  const physical: number[] = [];
   for (const part of path) {
     const payload = unwrap_value_payload(wrapper);
     if (payload === undefined) return undefined;
@@ -100,11 +100,34 @@ export function project_bounded_data_path(root: HsonNode, path: readonly (LivePa
     }
     charge(1 + (value.$_tag === OBJ_TAG && typeof part === "string"
       ? value.$_content.length * (part.length + 1) : 0));
-    const child = find_child_wrapper(value, part);
-    if (child === undefined) return undefined;
+    if (observe === undefined) {
+      const child = find_child_wrapper(value, part);
+      if (child === undefined) return undefined;
+      wrapper = child;
+      continue;
+    }
+    const index = child_wrapper_index(value, part);
+    if (index === undefined) return undefined;
+    const child = value.$_content[index];
+    if (!is_Node(child)) return undefined;
+    physical.push(...payload_path_from_wrapper(wrapper));
+    for (let current = payload; current !== value;) {
+      const nested = current.$_content[0];
+      if (!is_Node(nested)) return undefined;
+      current = nested;
+      physical.push(0);
+    }
+    physical.push(index);
+    observe(part, child, physical);
     wrapper = child;
   }
-  const value = unwrap_value_payload(wrapper);
+  return unwrap_value_payload(wrapper);
+}
+
+/** Read a governed path from admitted Data. Account for lookup and projection before allocation. */
+export function project_bounded_data_path(root: HsonNode, path: readonly (LivePathPart | AuthoredPathPart)[],
+  charge: (work: number) => void, chargeValue = charge): OrderedProjectedValue | undefined {
+  const value = maintained_data_path_node(root, path, charge);
   if (value === undefined) return undefined;
   const measure = (node: HsonNode): void => {
     chargeValue(1 + node.$_tag.length);

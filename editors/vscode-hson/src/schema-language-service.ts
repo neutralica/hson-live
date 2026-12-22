@@ -5,6 +5,7 @@ import { authoring_tag_at, query_definition_in_region, source_revision } from ".
 import { schema_definition_in_revision } from "./hson-schema-symbols.js";
 import { HsonEditorCompletionCache } from "./editor-completion.js";
 import { part_definition_targets } from "../../../src/internal/editor-introspection/part-definition-target.js";
+import { maintained_data_hover } from "../../../src/internal/editor-introspection/maintained-source.js";
 import { part_data_hover } from "../../../src/internal/editor-introspection/part-data-evidence.js";
 import { part_selector_resolution, part_selector_hover } from "../../../src/internal/editor-introspection/part-selector-resolution.js";
 
@@ -115,7 +116,7 @@ export function create_schema_language_service(typescript: typeof ts, service: t
     const program = view.authoredService.getProgram();
     const facts = program === undefined ? undefined : view.part_facts(program);
     const selector = facts === undefined ? undefined : part_selector_resolution(facts, file, offset);
-    const hover = selector === undefined ? facts === undefined ? undefined : part_data_hover(facts, file, offset)
+    const hover = selector === undefined ? facts === undefined ? undefined : part_data_hover(facts, file, offset) ?? maintained_data_hover(facts, file, offset)
       : { location: selector.location, text: part_selector_hover(selector) };
     if (hover !== undefined) return { kind: typescript.ScriptElementKind.variableElement, kindModifiers: "",
       textSpan: { start: hover.location.start, length: hover.location.end - hover.location.start }, displayParts: [{ text: hover.text, kind: "text" }] };

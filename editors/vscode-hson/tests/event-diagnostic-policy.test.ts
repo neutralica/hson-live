@@ -103,3 +103,27 @@ test("a tagged Document reports each invalid inline Event operand once", () => {
     ...input, text: input.text.replace("\nHson.", "\n// @hson-expect-error HSON_EVENT_REFERENCE_INVALID\nHson."),
   }), []);
 });
+
+test("independent outgoing operands and recovered sibling Events retain their own failures", () => {
+  const invalid = '<hson:event on:pointer:move :x:num=^{pointer.badX} :y:num=^{pointer.badY}>';
+  const sibling = '<hson:event on:input :x:str=^{input.bad}>';
+  const complete = invalid.replace("badX", "clientX").replace("badY", "clientY");
+  for (const kind of [undefined, "event", "part", "document"] as const) {
+    const wrap = (body: string) => kind === "part" || kind === "document"
+      ? '<article hson:part event:one={' + body + '} event:two={' + sibling + '}/>' : body;
+    const count = kind === "part" || kind === "document" ? 3 : 2;
+    for (const newline of ["\n", "\r\n"]) {
+      const input = source(wrap(invalid.replace(" :y", newline + " :y")), kind);
+      const errors = produce_document_diagnostics(input);
+      assert.deepEqual(errors.map(error => error.code), Array(count).fill("HSON_EVENT_REFERENCE_INVALID"), input.text);
+      assert.equal(new Set(errors.map(error => error.range.start)).size, count);
+      assert.ok(errors.every(error => input.text[error.range.start] === "^"));
+      assert.equal(produce_document_diagnostics(source(wrap(complete), kind)).length, count - 2);
+    }
+  }
+  const mixed = source(invalid + "\n" + sibling);
+  assert.equal(produce_document_diagnostics(mixed).length, 3);
+  const unrelated = source(invalid).text;
+  const protectedSource = 'import {Hson} from "hson-live";\nconst prose = ' + JSON.stringify(unrelated) + ';';
+  assert.deepEqual(produce_document_diagnostics({ ...source("", "part"), text: protectedSource }), []);
+});

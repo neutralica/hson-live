@@ -28,12 +28,13 @@ export type StaticDocumentLibraryContext = Readonly<{
   parts?: Pick<ReadonlyMap<string, unknown>, "get">;
 }>;
 export type StaticSchemaEvaluationContext = "data" | "detached-document" | StaticDocumentLibraryContext;
+type StaticSchemaFailure = Readonly<{ issue: CanonicalGraphIssue; range?: HsonSourceRange; relatedRange?: HsonSourceRange }>;
 export type StaticSchemaEvaluation = Readonly<{ kind: "valid" }> | Readonly<{ kind: "unknown"; error?: string }>
-  | Readonly<{ kind: "invalid"; issue: CanonicalGraphIssue; range?: HsonSourceRange; relatedRange?: HsonSourceRange }>;
+  | Readonly<{ kind: "invalid"; additional?: readonly StaticSchemaFailure[] }> & StaticSchemaFailure;
 
 /** One context-aware canonical evaluation for annotation proof and relationships. */
 export function evaluate_static_schema_candidate(compiled: CompiledHsonSchema, candidate: StaticSchemaCandidate,
-  context: StaticSchemaEvaluationContext): StaticSchemaEvaluation {
+  context: StaticSchemaEvaluationContext, includeIndependent = false): StaticSchemaEvaluation {
   try {
     const document = compiled.semantic.kind === "document" || compiled.semantic.kind === "document-element";
     if (document !== (context !== "data")) return { kind: "unknown" };
@@ -43,14 +44,14 @@ export function evaluate_static_schema_candidate(compiled: CompiledHsonSchema, c
     if (context === "detached-document") {
       if (!("source" in candidate) || candidate.family === "data") return { kind: "unknown" };
       parsed = parse_hson_with_provenance(candidate.source, { allowTopLevelDocumentText: true });
-      result = evaluate_canonical_document_schema(compiled.graph, qualify_hson_document_root(parsed.value));
+      result = evaluate_canonical_document_schema(compiled.graph, qualify_hson_document_root(parsed.value), undefined, includeIndependent || undefined);
     } else if (context !== "data") {
       if (!("source" in candidate) || candidate.family === "data") return { kind: "unknown" };
       library = complete_static_document_library(candidate.source, context);
       if (library === undefined) return { kind: "unknown" };
       qualify_livemap_document(library.root, "Static completed Document Library");
       classify_live_root_mode(library.root, "document");
-      result = evaluate_canonical_document_schema(compiled.graph, library.root);
+      result = evaluate_canonical_document_schema(compiled.graph, library.root, undefined, includeIndependent || undefined);
     } else if ("json" in candidate || "data" in candidate) {
       const value = "json" in candidate ? admit_projected_value(candidate.json) : candidate.data;
       assert_canonical_hson_data_value(value);
@@ -67,15 +68,19 @@ export function evaluate_static_schema_candidate(compiled: CompiledHsonSchema, c
       const { root, provenance } = library.authored;
       parsed = { value: library.root, provenance: completed_document_source_provenance(root, library.root, provenance) };
     }
-    const resolution = parsed === undefined ? undefined : document
-      ? resolve_document_schema_issue_source(parsed.value, "document", parsed.provenance, issue)
-      : resolve_projected_schema_issue_source(parsed.value, parsed.provenance, issue);
-    const related = parsed === undefined || document || issue.evidence.relatedPath === undefined ? undefined
-      : resolve_projected_schema_issue_source(parsed.value, parsed.provenance, { code: issue.code, path: issue.evidence.relatedPath });
-    return { kind: "invalid", issue,
-      ...(resolution === undefined || resolution.kind === "unresolved" ? {} : { range: resolution.range }),
-      ...(related === undefined || related.kind === "unresolved" ? {} : { relatedRange: related.range }),
+    const resolve = (issue: CanonicalGraphIssue): StaticSchemaFailure => {
+      const resolution = parsed === undefined ? undefined : document
+        ? resolve_document_schema_issue_source(parsed.value, "document", parsed.provenance, issue)
+        : resolve_projected_schema_issue_source(parsed.value, parsed.provenance, issue);
+      const related = parsed === undefined || document || issue.evidence.relatedPath === undefined ? undefined
+        : resolve_projected_schema_issue_source(parsed.value, parsed.provenance, { code: issue.code, path: issue.evidence.relatedPath });
+      return { issue,
+        ...(resolution === undefined || resolution.kind === "unresolved" ? {} : { range: resolution.range }),
+        ...(related === undefined || related.kind === "unresolved" ? {} : { relatedRange: related.range }) };
     };
+    const additional = includeIndependent ? result.issues.slice(1)
+      .filter(issue => issue.evidence.kind !== "resource-limit" && issue.code !== "INVALID_SCHEMA").map(resolve) : undefined;
+    return { kind: "invalid", ...resolve(issue), ...(additional === undefined ? {} : { additional }) };
   } catch (error) { return { kind: "unknown", ...(error instanceof Error ? { error: error.message } : {}) }; }
 }
 

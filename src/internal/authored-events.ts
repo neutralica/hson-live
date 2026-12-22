@@ -120,13 +120,24 @@ export function observed_event_local_reads(source: string, observation: EventAut
   return reads;
 }
 
+/** Recover independent operand failures only inside a production-framed Event.
+ * A failed local declaration is a boundary because later reads may depend on it. */
+export function independent_event_operand_issues(source: string, operation: string): readonly unknown[] {
+  const issues: unknown[] = [];
+  try { read_event(source, operation, true, undefined, undefined, cause => issues.push(cause)); }
+  catch { /* Header, local binding and whole-declaration admission remain fail-fast. */ }
+  return issues;
+}
+
 function read_event(source: string, operation: string, allowInformational: false): AuthoredEvent;
 function read_event(source: string, operation: string, allowInformational: true,
   observed?: ReturnType<typeof tokenize_authored_event>,
-  observeLocal?: (site: AuthoredEventReference, declaration: AuthoredEventArgument) => void): AuthoredEvent | InformationalDocumentEvent;
+  observeLocal?: (site: AuthoredEventReference, declaration: AuthoredEventArgument) => void,
+  reportOperand?: (cause: unknown) => void): AuthoredEvent | InformationalDocumentEvent;
 function read_event(source: string, operation: string, allowInformational: boolean,
   observed?: ReturnType<typeof tokenize_authored_event>,
-  observeLocal?: (site: AuthoredEventReference, declaration: AuthoredEventArgument) => void): AuthoredEvent | InformationalDocumentEvent {
+  observeLocal?: (site: AuthoredEventReference, declaration: AuthoredEventArgument) => void,
+  reportOperand?: (cause: unknown) => void): AuthoredEvent | InformationalDocumentEvent {
   if (typeof source !== "string") throw new TypeError(`${operation} requires Hson source text.`);
   const { start, flags, custom, args, action, timing, conditions, outcomes } = observed ?? tokenize_authored_event(source, authored_event_selector);
   let family: NativeEventFamily | undefined;
@@ -269,7 +280,7 @@ function read_event(source: string, operation: string, allowInformational: boole
   const reads = [...args.map(token => ({ header: token.header, token })),
     ...conditions.map(condition => ({ header: condition.header, condition })), ...inputs.map(input => ({ header: input.header, input }))]
     .sort((a, b) => a.header.index - b.header.index);
-  for (const entry of reads) {
+  const qualifyRead = (entry: typeof reads[number]): void => {
     if ("condition" in entry) {
       const { header, left, right } = entry.condition;
       const qualify = (operand: PredicateOperand): Primitive | EventLookup => {
@@ -289,7 +300,7 @@ function read_event(source: string, operation: string, allowInformational: boole
         return bound.lookup;
       };
       steps.push({ header, step: event_condition(qualify(left), qualify(right)) });
-      continue;
+      return;
     }
     let arg = "input" in entry ? entry.input : read_event_argument(entry.token, operation, source, sourcePosition);
     if (arg.local && arg.name === nativeRoot) {
@@ -305,17 +316,26 @@ function read_event(source: string, operation: string, allowInformational: boole
       aliases.set(arg.name, alias);
       localDeclarations?.set(arg.name, arg);
       bindings.push({ ...arg, operand: { kind: "alias-declaration", plan: alias } });
-      continue;
+      return;
     }
     if (arg.operand.kind === "projection") {
       const { shape, slots } = arg.operand.construction;
-      const bound = slots.map(({ path, operand }) => {
-        const leaf = bind({ ...arg, qualifier: "data", operand }).operand;
+      let invalid = false;
+      const bound = slots.flatMap(({ path, operand }) => {
+        let leaf: EventOperand;
+        try { leaf = bind({ ...arg, qualifier: "data", operand }).operand; }
+        catch (cause) {
+          if (reportOperand === undefined || arg.local && !("input" in entry)) throw cause;
+          reportOperand(cause);
+          invalid = true;
+          return [];
+        }
         if (leaf.kind !== "reference" && leaf.kind !== "binding" && leaf.kind !== "native" && leaf.kind !== "alias-member") {
           throw new TypeError("Invalid structured Event reference.");
         }
-        return { path, operand: leaf };
+        return [{ path, operand: leaf }];
       });
+      if (invalid) return;
       arg = { ...arg, operand: { kind: "projection", construction: { shape, slots: bound } } };
     } else arg = bind(arg);
     if (arg.local) {
@@ -324,6 +344,13 @@ function read_event(source: string, operation: string, allowInformational: boole
       if ("token" in entry) localDeclarations?.set(arg.name, arg);
     }
     else outgoing.push(arg);
+  };
+  for (const entry of reads) {
+    try { qualifyRead(entry); }
+    catch (cause) {
+      if (reportOperand === undefined || "condition" in entry || "token" in entry && entry.token.local) throw cause;
+      reportOperand(cause);
+    }
   }
   if (timing?.policy.kind === "debounce") {
     const after = ({ header }: { header: Position }) => header.index > timing.header.index;

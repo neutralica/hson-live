@@ -1,5 +1,5 @@
 import type { AuthoredReference } from "./maintained-reference.js";
-import { classify_event_packet_path, event_packet_path_issue } from "./event-packet-path.js";
+import { classify_event_packet_path, described_event_packet_issue } from "./event-packet-path.js";
 import { with_inline_custom_property } from "./css/inline-custom-property.js";
 import { executable_application_reads } from "./executable-application.js";
 import type { DataConstructionSlot } from "../api/transform/parsers/tokenize-hson.js";
@@ -513,7 +513,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
         && (event === first || JSON.stringify(classify_event_packet_path(event.args, reference.path)) === proofKey))) continue;
       const event = candidates.every(candidate => candidate === first) ? first : undefined;
       const field = event?.args.find(arg => arg.name === reference.path[0]);
-      const message = event_packet_path_issue(reference.library, first.args, reference.path, true);
+      const message = described_event_packet_issue(reference.library, reference.path, proof, true);
       const maintainedEventRead = {node, attribute, reference, choice, ordinal, proof, field, event, message,
         attachments: eventAttachments.get(reference.library) ?? []};
       if (report !== undefined) {

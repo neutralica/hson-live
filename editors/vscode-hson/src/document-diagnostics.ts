@@ -3,7 +3,7 @@ import { source_region, source_revision, type SourceRevision } from "./source-re
 import type ts from "typescript";
 import type { InterpolatedEmbeddedHsonTemplate } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
 import { parse_authored_query } from "../../../src/internal/authored-queries.js";
-import { parse_named_document_event } from "../../../src/internal/authored-events.js";
+import { independent_event_operand_issues, parse_named_document_event } from "../../../src/internal/authored-events.js";
 import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import * as messages from "./diagnostic-messages.js";
@@ -191,8 +191,14 @@ function independentEventIssues(
   ordinary: readonly DocumentDiagnosticSpec[], recovered: readonly DocumentDiagnosticSpec[],
 ): readonly DocumentDiagnosticSpec[] {
   // Admission can report a point where recovery maps the complete operand.
-  return recovered.filter(issue => !ordinary.some(known =>
-    known.code === issue.code && known.range.start === issue.range.start));
+  const key = (issue: DocumentDiagnosticSpec) => JSON.stringify([issue.code, issue.range.start]);
+  const seen = new Set(ordinary.map(key));
+  return recovered.filter(issue => {
+    const id = key(issue);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 
 function validateEmbedded(input: DocumentDiagnosticInput, ignoreDiagnostics: boolean,
@@ -316,7 +322,15 @@ function validateRegion(text: string, kind: RegionalKind): readonly DocumentDiag
       return [];
     } catch (error) {
       const diagnostic = transform_error_to_standalone_diagnostic(error, text);
-      if (diagnostic) return [scratchpadIssue(text, diagnostic)];
+      if (diagnostic !== undefined) {
+        const ordinary = [scratchpadIssue(text, diagnostic)];
+        if (kind === "query") return ordinary;
+        const operands = independent_event_operand_issues(text, "Hson.event").flatMap(cause => {
+          const issue = transform_error_to_standalone_diagnostic(cause, text);
+          return issue === undefined ? [] : [scratchpadIssue(text, issue)];
+        });
+        return [...ordinary, ...independentEventIssues(ordinary, operands)];
+      }
       throw error;
     }
   }

@@ -2532,7 +2532,17 @@ check('two distinct caller Schemas produce an error only for the proven failing 
   const result = inspect(source), errors = memberErrors(result);
   assert.equal(errors.length, 1); assert.equal(errors[0]!.start, result.text.indexOf('"components/card"'));
   assert.equal(result.text.slice(errors[0]!.start, errors[0]!.end), '"components/card"');
-  assert.equal(memberErrors(inspect(schemaApplication('^{record.typo} ^{record.otherTypo}'))).length, 1, 'one member error per failing invocation');
+  for (const count of [1, 2, 16, 64]) {
+    const names = Array.from({length: count}, (_, index) => `^{record.bad${index}}`);
+    const many = inspect(schemaApplication([...names, names[0]].join(" ")));
+    const failures = memberErrors(many);
+    assert.equal(failures.length, count);
+    assert.deepEqual(failures.map(error => {
+      const [use] = error.related!;
+      return many.text.slice(use!.start, use!.end);
+    }), names);
+    assert.equal(failures[0]!.related!.filter(site => site.message === "Authored Part reference.").length, 2);
+  }
 });
 check('unknown inputs advisory annotations and variant-dependent members remain member-diagnostic silent', () => {
   for (const source of [

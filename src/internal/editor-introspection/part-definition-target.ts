@@ -130,14 +130,17 @@ export function part_definition_targets(facts: PartSourceFacts, file: string, of
     const targets = index.get(file)?.filter(entry => at(entry.origin, file, offset));
     if (targets?.length) return distinct(targets);
   }
-  const maintained = maintained_destinations(facts, file).flatMap(({address, library, member, fields}): (PartDefinitionTarget | undefined)[] => {
+  const maintained = maintained_destinations(facts, file).flatMap(({address, library, member, fields, data}): (PartDefinitionTarget | undefined)[] => {
     if (at(address.library, file, offset)) return [library?.precision === "exact"
       ? {name: address.reference.library, origin: address.library, target: library} : undefined];
     if (at(address.member, file, offset)) return [member?.precision === "exact"
       ? {name: address.reference.member!, origin: address.member, target: member} : undefined];
-    const origin = address.segments[0];
-    if (!at(origin, file, offset)) return [];
-    const field = fields.find(field => field.name === address.reference.path[0]);
+    const step = address.segments.findIndex(origin => at(origin, file, offset));
+    if (step < 0) return [];
+    const origin = address.segments[step]!;
+    const dataMember = data[step];
+    if (dataMember?.authored?.precision === "exact") return [{name: String(dataMember.selector), origin, target: dataMember.authored}];
+    const field = step === 0 ? fields.find(field => field.name === address.reference.path[0]) : undefined;
     return [field === undefined ? undefined : {name: field.name, origin, target: field.location}];
   });
   if (maintained.length && maintained.every(target => target !== undefined)) return distinct(maintained);
