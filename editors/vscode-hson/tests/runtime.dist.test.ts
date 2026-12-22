@@ -647,22 +647,40 @@ check("Event scanner roles stay exact in partial and complete UTF-16 source", ()
   const spans = authored_event_completion_checkpoint(source)?.spans ?? [];
   assert.ok(spans.every((range, index) => range.start < range.end && (!index || spans[index - 1]!.end <= range.start)));
   const text = (role: string) => spans.filter(span => span.role === role).map(span => source.slice(span.start, span.end));
+  const selectorSpans = (spans: readonly {role: string; start: number; end: number}[]) =>
+    spans.filter(span => span.role.startsWith("selector")).map(({role, start, end}) => [role, start, end]);
+  const qualifiedSelector = [
+    ["selectorDomain", 12, 14],
+    ["selectorFamilyColon", 14, 15],
+    ["selectorFamily", 15, 22],
+    ["selectorNameColon", 22, 23],
+    ["selectorName", 23, 27],
+  ];
   assert.deepEqual(text("action"), ["deck-next"]);
   assert.deepEqual(text("argument"), ["argument_host", "argument_x", "argument_d", "argument_label"]);
-  assert.deepEqual(text("selectorName"), ["pointer", "down"]);
+  assert.deepEqual(selectorSpans(spans), qualifiedSelector);
   assert.deepEqual(text("nativeProperty"), ["clientX"]);
-  assert.deepEqual(text("referenceRoot"), ["from"]);
-  assert.deepEqual(text("referencePath"), ["key}"]);
+  assert.deepEqual(text("referenceRoot"), ["from", "argument_host", "argument_x", "argument_d", "argument_label"]);
+  assert.deepEqual(text("referencePath"), []);
+  assert.deepEqual(text("referenceKey"), ["key}"]);
   assert.deepEqual(text("boolean"), ["true"]);
   assert.deepEqual(text("dataValue"), ["null"]);
+  assert.deepEqual(text("applicationParenthesis"), ["(", ")"]);
   assert.deepEqual(["structural", "actionDelimiter", "declarationClose"].flatMap(text), ["<", "{", "}", ">"]);
   assert.ok(text("escape").includes('\\"'));
   assert.ok(parse_authored_event(source));
   const partial = '<hson:event on:pointer:down\r\n //note\r\n :x:num="🧪\\u12\r';
   assert.throws(() => parse_authored_event(partial));
   const partialSpans = authored_event_completion_checkpoint(partial)?.spans ?? [];
+  assert.deepEqual(selectorSpans(partialSpans), qualifiedSelector);
   assert.ok(partialSpans.some(span => span.role === "comment" && partial.slice(span.start, span.end) === "//note"));
   assert.ok(partialSpans.some(span => span.role === "escape" && partial.slice(span.start, span.end) === '\\u12'));
+  const single = '<hson:event on:click {local:go()}>';
+  assert.deepEqual(selectorSpans(authored_event_completion_checkpoint(single)?.spans ?? []), [
+    ["selectorDomain", 12, 14],
+    ["selectorNameColon", 14, 15],
+    ["selectorName", 15, 20],
+  ]);
 });
 
 check("genuine Event tags preserve normalized raw coordinates and recover incomplete regions", () => {
