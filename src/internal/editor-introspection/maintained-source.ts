@@ -1,10 +1,12 @@
+import type ts from "typescript";
 import { maintained_path_start, scan_maintained_reference_head, type AuthoredReference } from "../maintained-reference.js";
 import type { EventSource, PartSourceBatch, PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
 import { authored_outgoing_fields, type EventFieldSource } from "./event-fields.js";
-import { project_batch } from "./project-evidence.js";
+import { has_additional_document_owner, project_batch } from "./project-evidence.js";
 
 export type MaintainedSourceUse = Readonly<{
   reference: AuthoredReference;
+  producer?: ts.Expression;
   library: PartSourceLocation;
   member?: PartSourceLocation;
   segments: readonly PartSourceLocation[];
@@ -61,11 +63,24 @@ export function maintained_destinations(facts: PartSourceFacts, file: string): r
       if (list === undefined) byFile.set(address.library.file, list = []);
       list.push(destination);
     };
-    for (const batch of facts.batches) for (const address of batch.maintainedUses) add(address, batch, false);
+    const receivingOwners = new Map<ts.Expression, Set<ts.CallExpression>>();
+    for (const batch of facts.batches) for (const address of batch.maintainedUses) {
+      add(address, batch, false);
+      if (address.producer === undefined || batch.actionOwner === undefined) continue;
+      let owners = receivingOwners.get(address.producer);
+      if (owners === undefined) receivingOwners.set(address.producer, owners = new Set());
+      owners.add(batch.actionOwner);
+    }
+    for (const batch of facts.batches) for (const address of batch.maintainedUses) {
+      if (address.producer === undefined) continue;
+      const known = receivingOwners.get(address.producer);
+      if ([...facts.possibleSourceOwners.get(address.producer) ?? []].some(owner => !known?.has(owner))) add(address, undefined, false);
+    }
     for (const document of facts.documents) for (const address of document.maintainedUses) {
       // An unqualified local Event name takes precedence inside the Part. Its
       // attachment is resolved from lexical evidence even when its value is opaque.
       const local = address.reference.member === undefined && document.localEventNames.has(address.reference.library);
+      if (has_additional_document_owner(facts, document)) add(address, undefined, local);
       for (const receiver of document.receivers) add(address, receiver.authoredOwnerCertain || receiver.certainty === "certain"
         ? project_batch(facts, receiver.batch) : undefined, local);
     }

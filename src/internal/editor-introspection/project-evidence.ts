@@ -51,11 +51,18 @@ export function project_batch(facts: PartSourceFacts, call: ts.CallExpression) {
   return evidence(facts).batches.get(call);
 }
 
+export function has_additional_document_owner(facts: PartSourceFacts, document: PartDocumentSource): boolean {
+  const possible = facts.possibleSourceOwners.get(document.producer);
+  return possible !== undefined && [...possible].some(owner => !document.receivers.some(receiver =>
+    receiver.library !== undefined && project_batch(facts, receiver.batch)?.actionOwner === owner));
+}
+
 /** A complete occurrence can contribute its receiver. Speculative template
  * associations and conditional producer selection cannot establish ownership. */
 export function document_action_owners(facts: PartSourceFacts, file: string, offset: number): ReadonlySet<ActionOwner> {
   const owners = new Set<ActionOwner>();
-  for (const document of project_documents_at(facts, file, offset)) {
+  const candidates = project_documents_at(facts, file, offset);
+  for (const document of candidates) {
     for (const receiver of document.receivers) {
       if (receiver.library === undefined) continue;
       const batch = project_batch(facts, receiver.batch);
@@ -63,6 +70,9 @@ export function document_action_owners(facts: PartSourceFacts, file: string, off
       if (receiver.certainty !== "certain" && !receiver.authoredOwnerCertain) return new Set();
       owners.add(batch.actionOwner);
     }
+  }
+  if (owners.size) for (const document of candidates) {
+    for (const owner of facts.possibleSourceOwners.get(document.producer) ?? []) owners.add(owner);
   }
   return owners;
 }
@@ -113,7 +123,10 @@ export function project_application_uses(facts: PartSourceFacts, file: string): 
       if (site === undefined) occurrences.set(key, site = {action, owners: new Set()});
       for (const owner of owners) site.owners.add(owner);
     };
-    for (const batch of facts.batches) if (batch.actionOwner !== undefined) for (const action of batch.dataActions) add(action, [batch.actionOwner]);
+    for (const batch of facts.batches) if (batch.actionOwner !== undefined) for (const action of batch.dataActions) {
+      const possible = action.producer === undefined ? undefined : facts.possibleSourceOwners.get(action.producer);
+      add(action, [batch.actionOwner, ...possible ?? []]);
+    }
     for (const document of facts.documents) for (const action of document.inlineActions) {
       add(action, document_action_owners(facts, action.location.file, action.location.start));
     }

@@ -1240,6 +1240,18 @@ const loc = hsonLiveMap.locus.create({
     const offered = await request("completionInfo", {file:file("consumer.ts"), ...location(source, cursor)});
     assert.ok(offered.entries.some(entry => entry.name === "local:SAVE"));
     assert.ok(!offered.entries.some(entry => entry.name === "local:SAVE.extra"));
+    for (const second of [
+      'const second = hsonLiveMap.create({page:conditional ? {document:"<button/>",events:{go:ev}} : {document:"<button/>",events:{go:other}}});',
+      'const second = hsonLiveMap.create(conditional ? {page:{document:"<button/>",events:{go:ev}}} : {page:{document:"<button/>",events:{go:other}}});',
+    ]) {
+      const changed = source.replace(/^const second = .*;/m, () => second)
+        .replace('hsonLiveMap.locus.create({page:{document:"<button/>", events:{go:conditional ? movement : alternate}}, state:{hson:data}});',
+          'hsonLiveMap.locus.create(conditional ? {page:{document:"<button/>",events:{go:movement}}, state:{hson:data}} : {page:{document:"<button/>",events:{go:alternate}}, state:{hson:data}});');
+      await editConsumer(changed);
+      for (const offset of [changed.indexOf("local:SAVE") + 7, changed.indexOf("«x»") + 1]) {
+        assert.deepEqual(await request("definition", {file:file("consumer.ts"), ...location(changed, offset)}) ?? [], []);
+      }
+    }
     await editConsumer(consumer);
   });
   await check("E1 preserves maintained suffix validity and filters Schema composition edits", async () => {

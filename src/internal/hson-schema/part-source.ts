@@ -67,6 +67,7 @@ export type EventSource = Readonly<{
 type SourceRangeMap = (range: HsonSourceRange) => PartSourceLocation | undefined;
 type EventIssueSource = PartReferenceIssueSource & Readonly<{ code: string }>;
 export type EventActionUse = Readonly<{
+  producer?: ts.Expression;
   domain: ActionDeclarationSource["domain"];
   name: string;
   location: PartSourceLocation;
@@ -169,6 +170,7 @@ export type PartMaintainedEventSource = Readonly<{
   segments: readonly PartSourceLocation[];
   fields: readonly EventFieldSource[];
   sourceLocation?: PartSourceLocation;
+  inline: boolean;
   attachments: readonly PartSourceLocation[];
   declaration?: PartSourceLocation;
 }>;
@@ -204,7 +206,7 @@ export type PartDocumentSource = Readonly<{
   optionalStructures: readonly Readonly<{ location: PartSourceLocation; root: boolean; issue?: string; references?: number }>[];
   referenceIssues: readonly Readonly<PartReferenceIssueSource>[];
   maintainedEventSources?: readonly PartMaintainedEventSource[];
-  eventLinks: readonly Readonly<{name: string; attachment: PartSourceLocation; target: PartSourceLocation}>[];
+  eventLinks: readonly Readonly<{name: string; attachment: PartSourceLocation; target: PartSourceLocation; inline: boolean}>[];
   inlineActions: readonly EventActionUse[];
   localEventNames: ReadonlySet<string>;
   maintainedUses: readonly MaintainedSourceUse[];
@@ -271,6 +273,7 @@ export type PartSourceFacts = Readonly<{
   informationalEventLiterals: ReadonlySet<EventLiteral>;
   eventOwners: ReadonlyMap<EventLiteral, ReadonlySet<ts.CallExpression>>;
   possibleEventOwners: ReadonlyMap<EventLiteral, ReadonlySet<ts.CallExpression>>;
+  possibleSourceOwners: ReadonlyMap<ts.Expression, ReadonlySet<ts.CallExpression>>;
   parsedEvents: ReadonlyMap<EventLiteral, EventSource>;
   eventAttachments: ReadonlyMap<EventLiteral, readonly EventAttachmentSource[]>;
   eventIssues: readonly EventIssueSource[];
@@ -505,6 +508,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
   const informationalEventLiterals = new Set<EventLiteral>();
   const eventOwners = new Map<EventLiteral, Set<ts.CallExpression>>();
   const possibleEventOwners = new Map<EventLiteral, Set<ts.CallExpression>>();
+  const possibleSourceOwners = new Map<ts.Expression, Set<ts.CallExpression>>();
   const actionDeclarations: ActionDeclarationSource[] = [];
   const actionCalls: ts.CallExpression[] = [];
   const hostBindings = new Map<ts.CallExpression, ts.CallExpression | undefined>();
@@ -519,21 +523,53 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     attachments.push({...attachment, owner});
     eventAttachments.set(literal, attachments);
   };
-  const possibleEventAttachments = (table: ts.Expression, owner: ts.CallExpression, names?: ReadonlySet<string>) => {
+  /** Only reachable authored records at the existing Library roles can
+   * contribute uncertainty. These edges supply no positive declaration proof. */
+  const possibleOwnedSources = (input: ts.Expression, owner: ts.CallExpression) => {
     const work = new PartOwnershipWork();
-    const tables = sources.alternatives(table, "part-record", {reachableOnly: true, work, recordContents: "expression"});
-    for (const node of tables.nodes) {
-      const record = directRecord(node);
-      const fields = record === undefined ? undefined : library_source_fields(record, typescript);
-      for (const [name, value] of fields ?? []) {
-        if (names !== undefined && !names.has(name)) continue;
-        const variants = sources.alternatives(value, "part-record", {reachableOnly: true, work, recordContents: "expression"});
-        for (const variant of variants.nodes) {
-          const candidate = event_producer(typescript, sources, variant);
-          if (candidate === undefined) continue;
-          let owners = possibleEventOwners.get(candidate.literal);
-          if (owners === undefined) possibleEventOwners.set(candidate.literal, owners = new Set());
-          owners.add(owner);
+    const alternatives = (value: ts.Expression) =>
+      sources.alternatives(value, "part-record", {reachableOnly: true, work, recordContents: "expression"}).nodes;
+    const record = <T extends ts.Expression>(owners: Map<T, Set<ts.CallExpression>>, producer: T) => {
+      let found = owners.get(producer);
+      if (found === undefined) owners.set(producer, found = new Set());
+      found.add(owner);
+    };
+    const note = (value: ts.Expression | undefined) => {
+      if (value === undefined) return;
+      for (const producer of alternatives(value)) record(possibleSourceOwners, producer);
+    };
+    const events = (value: ts.Expression | undefined) => {
+      if (value === undefined) return;
+      for (const table of alternatives(value)) for (const initializer of directFields(table)?.values() ?? []) {
+        for (const producer of alternatives(initializer)) {
+          const candidate = event_producer(typescript, sources, producer);
+          if (candidate !== undefined) record(possibleEventOwners, candidate.literal);
+        }
+      }
+    };
+    for (const batch of alternatives(input)) for (const library of directFields(batch)?.values() ?? []) {
+      for (const node of alternatives(library)) {
+        const own = directFields(node);
+        if (own === undefined) continue;
+        const body = own.get("document"), hson = own.get("hson"), parts = own.get("parts");
+        if (body !== undefined && [...own.keys()].every(key => ["document", "events", "schema", "stylesheet", "access"].includes(key))) {
+          note(body);
+          events(own.get("events"));
+        } else if (hson !== undefined && [...own.keys()].every(key => ["hson", "schema", "access"].includes(key))) {
+          note(hson);
+        } else if (own.size === 1 && own.has("queries")) {
+          for (const table of alternatives(own.get("queries")!)) for (const query of directFields(table)?.values() ?? []) note(query);
+        } else if (parts !== undefined && [...own.keys()].every(key => key === "parts" || key === "access")) {
+          for (const collection of alternatives(parts)) for (const member of directFields(collection)?.values() ?? []) {
+            for (const candidate of alternatives(member)) {
+              const fields = directFields(candidate);
+              if (fields === undefined) record(possibleSourceOwners, candidate);
+              else if (fields.has("document") && [...fields.keys()].every(key => ["document", "events", "css", "stylesheet"].includes(key))) {
+                note(fields.get("document"));
+                events(fields.get("events"));
+              }
+            }
+          }
         }
       }
     }
@@ -1150,7 +1186,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const declaration = field === undefined ? undefined : eventMap?.({start: field.header.index, end: field.end.index});
           return {source: reference.library, path: reference.path, ordinal, proof,
             hasAlternative: (choice.alternatives?.length ?? 0) > ordinal,
-            sourceQualifier: field?.qualifier, location, sourceLocation, segments, declaration, fields,
+            sourceQualifier: field?.qualifier, location, sourceLocation, segments, declaration, fields, inline: inline !== undefined,
             attachments: read.attachments.map(attachment => nodeLocation(attachment, `event:${reference.library}`))};
         };
         if (analysisText === text && spellingEligible) {
@@ -1203,7 +1239,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const attributeRange = provenance.range({kind: "attribute", owner: paths.get(node) ?? [], name: attribute, role: "name"});
           const origin = attributeRange === undefined ? undefined
             : map({start: attributeRange.start + "event:".length, end: attributeRange.end});
-          if (target?.precision === "exact" && origin?.precision === "exact") eventLinks.push({name, attachment: origin, target});
+          if (target?.precision === "exact" && origin?.precision === "exact") eventLinks.push({name, attachment: origin, target, inline: inline !== undefined});
           const issue = adjacentEvents?.issuesByName.get(name);
           if (issue !== undefined) {
             attachedEventIssues.add(issue);
@@ -1483,6 +1519,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const incremental = admission.operation === "admit";
           const owner = eligible && declarationSite(node) && !node.arguments.some(typescript.isSpreadElement) && (!incremental || sources.declarationSource(admission.receiver) === admission.owner)
             && eventOwnerDomain(admission.owner) ? admission.owner : undefined;
+          if (owner !== undefined) possibleOwnedSources(admission.definitions, owner);
           const hosted = admission.family === "locus";
           const mayRestore = hosted && admission.operation === "create" && sources.locusMayRestore(node.arguments[1]);
           const literalBatch = owner !== undefined && fields?.complete === true && directRecord(admission.definitions) !== undefined;
@@ -1520,7 +1557,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             try {
               tokenize_authored_data_library(literal.text, (_key, ref, fallback) => record(ref, fallback), undefined, (_key, application) => {
                 const location = map({start: application.keyStart, end: application.keyEnd});
-                if (location !== undefined) actions.push({domain: "local", name: application.key, location});
+                if (location !== undefined) actions.push({domain: "local", name: application.key, location, producer: literal});
                 for (const value of application.operands) for (const operand of value.kind === "value" ? value.slots.map(slot => slot.operand) : [value]) {
                   if (operand.kind === "maintained") record(operand.reference, operand.reference.alternative);
                 }
@@ -1529,7 +1566,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             } catch { continue; }
             for (const ref of refs) {
               const site = maintained_source_use(literal.text, ref, map);
-              if (site !== undefined) maintainedUses.push(site);
+              if (site !== undefined) maintainedUses.push({...site, producer: literal});
             }
             dataActions.push(...actions);
           }
@@ -1557,7 +1594,6 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const directEvents = family === "document" && !mayRestore && documentShape && directMetadata ? own.get("events") : undefined;
             let documentEvents: PartLibrarySource["documentEvents"];
             if (directEvents !== undefined && owner !== undefined) {
-              possibleEventAttachments(directEvents, owner);
               const direct = eventSources(directEvents, hosted || (entry.name === undefined ? undefined : receivingEvents.get(entry.name)));
               documentEvents = new Map([...direct.literalsByName].flatMap(([name, literal]) => {
                 const source = parsedEvents.get(literal);
@@ -1635,10 +1671,6 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 if (source !== undefined && (evidence === undefined || work.exhausted)) {
                   evidence = alternatives(source, partOptions, new PartOwnershipWork(), 0, link);
                 }
-                if (owner !== undefined && partShape && events !== undefined && evidence !== undefined) {
-                  const attachments = new Set(evidence.documents.flatMap(document => [...document.localEventNames]));
-                  if (attachments.size) possibleEventAttachments(events, owner, attachments);
-                }
                 if (family === "parts" && link && evidence?.lexicalCertain) {
                   const document = evidence.documents[0];
                   if (document?.producer === link.producer && document.definitionRoot
@@ -1699,7 +1731,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                   const queryFields = coordinateFields(coordinateRecord(querySource, work, definition.depth + 2), work);
                   if (queryFields?.complete && queryFields.fields.length <= QUERY_MAX_MEMBERS) {
                     const declarations: [string, string][] = [];
-                    const queryBodies = new Map<string, {text: string; map: SourceRangeMap}>();
+                    const queryBodies = new Map<string, {text: string; map: SourceRangeMap; producer: ts.Expression}>();
                     for (const member of queryFields.fields) {
                       if (member.name === undefined || member.value === undefined) break;
                       const node = sources.declarationSource(member.value, undefined, work, definition.depth + 4);
@@ -1717,7 +1749,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                       const head = recognize_hson_declaration(literal.raw);
                       const target = head.kind === "recognized" ? map(head.nameRange) : undefined;
                       if (target !== undefined) querySources.set(member.name, target);
-                      queryBodies.set(entry.name + "/" + member.name, {text: literal.raw, map});
+                      queryBodies.set(entry.name + "/" + member.name, {text: literal.raw, map, producer: node});
                     }
                     if (!work.exhausted && declarations.length === queryFields.fields.length) {
                       const captured = capture_query_collection(entry.name, Object.fromEntries(declarations), QUERY_MAX_MEMBERS);
@@ -1727,7 +1759,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                         if (body === undefined) continue;
                         const record = (reference: AuthoredReference) => {
                           const use = maintained_source_use(body.text, reference, body.map);
-                          if (use !== undefined) maintainedUses.push(use);
+                          if (use !== undefined) maintainedUses.push({...use, producer: body.producer});
                         };
                         const readChoice = (choice: MaintainedChoice) => {
                           for (const ref of [choice, ...choice.alternatives ?? []]) if (!("value" in ref)) record(ref);
@@ -1738,7 +1770,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                         if (result.kind === "executable") {
                           const app = result.application;
                           const location = body.map({start: app.keyStart, end: app.keyEnd});
-                          if (location !== undefined) dataActions.push({domain: "local", name: app.key, location});
+                          if (location !== undefined) dataActions.push({domain: "local", name: app.key, location, producer: body.producer});
                           for (const read of executable_application_reads(app)) if (read.kind === "maintained") {
                             readChoice(lower_maintained_choice(read.reference));
                           }
@@ -1852,7 +1884,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       directSite: declarationSite(call), signature: actionSignature(options?.get("signature")),
       ...actionContract(options && action_args_keys_valid([...options.keys()], "options") ? options.get("args") : undefined) });
   }
-  const facts: PartSourceFacts = { batches, documents: observedDocuments, writes, actionDeclarations, eventOwners, possibleEventOwners, partEventLiterals,
+  const facts: PartSourceFacts = { batches, documents: observedDocuments, writes, actionDeclarations, eventOwners, possibleEventOwners, possibleSourceOwners, partEventLiterals,
     inlineEventLiterals, informationalEventLiterals, eventIssues, eventLiterals, parsedEvents, eventAttachments };
   sourceFacts.set(program, facts);
   return facts;

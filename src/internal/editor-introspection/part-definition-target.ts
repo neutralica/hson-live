@@ -3,7 +3,7 @@ import { observed_event_local_reads } from "../authored-events.js";
 import { maintained_destinations } from "./maintained-source.js";
 import { event_action_uses, part_source_bindings_at, type PartConnectorSource, type PartDocumentSource, type PartSourceFacts, type PartSourceLocation } from "../hson-schema/part-source.js";
 import { part_argument_name, inferred_part_argument_name } from "../part-placeholder.js";
-import { action_destination, event_action_owners, project_application_uses, project_documents_at } from "./project-evidence.js";
+import { action_destination, event_action_owners, has_additional_document_owner, project_application_uses, project_documents_at } from "./project-evidence.js";
 import { part_selector_resolution, static_part_selections } from "./part-selector-resolution.js";
 
 export type PartDefinitionTarget = Readonly<{ name: string; origin: PartSourceLocation; target: PartSourceLocation }>;
@@ -21,18 +21,21 @@ function indexed_targets(facts: PartSourceFacts): readonly Index[] {
     entries.push({name, origin, target});
   };
   for (const document of facts.documents) {
+    const hasMoreOwners = has_additional_document_owner(facts, document);
     for (const use of document.bindingSources?.references ?? []) {
       if (use.resolution !== "resolved") continue;
       if (use.context === "event" && (use.conditional || use.attachment?.precision !== "exact")) continue;
       append(use.context === "event" ? eventBindings : lexical, use.reference.name, use.root, use.declaration?.location);
     }
     for (const event of document.eventLinks) {
+      if (hasMoreOwners && !event.inline) continue;
       const contexts = project_documents_at(facts, event.attachment.file, event.attachment.start);
       if (contexts.every(context => context.eventLinks.some(link => link.attachment.start === event.attachment.start))) {
         append(relationships, event.name, event.attachment, event.target);
       }
     }
     for (const read of document.maintainedEventSources ?? []) {
+      if (hasMoreOwners && !read.inline) continue;
       const segment = read.segments[0], name = read.path[0];
       const contexts = project_documents_at(facts, document.location.file, read.sourceLocation?.start ?? read.location.start);
       if (typeof name === "string" && segment !== undefined && contexts.every(context =>

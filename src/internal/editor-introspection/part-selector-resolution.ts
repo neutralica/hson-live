@@ -1,5 +1,5 @@
 import { part_source_coordinates } from "../hson-schema/part-source.js";
-import { project_batch, project_documents } from "./project-evidence.js";
+import { has_additional_document_owner, project_batch, project_documents } from "./project-evidence.js";
 import type { PartConnectorSource, PartDocumentSource, PartLibrarySource, PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
 import { part_coordinates } from "../part-coordinates.js";
 import { part_binding_data_origin, part_data_context_description, part_data_contexts, part_data_projection, type PartDataContext } from "./part-data-evidence.js";
@@ -93,7 +93,7 @@ export function static_part_selections(facts: PartSourceFacts, document: PartDoc
 }
 
 function resolve_static(facts: PartSourceFacts, document: PartDocumentSource, connector: PartConnectorSource): readonly StaticSelection[] | undefined {
-  if (!connector.headerComplete || document.receivers.length === 0) return undefined;
+  if (!connector.headerComplete || document.receivers.length === 0 || has_additional_document_owner(facts, document)) return undefined;
   const selections: StaticSelection[] = [];
   for (const receiver of document.receivers) {
     if (receiver.library === undefined || receiver.certainty !== "certain" && !receiver.placementCertain) return undefined;

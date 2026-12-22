@@ -11,6 +11,7 @@ import { part_serialized_argument, part_source_bindings_at, type PartSourceFacts
 import { OBJECT_VALUE, project_ordered_data, schema_object_member, type SchemaDataPath } from "../hson-schema/data-projection.js";
 import type { PartDataSchemaEvidence } from "../hson-schema/part-source.js";
 import { part_data_contexts, part_data_projection, part_data_context_description } from "./part-data-evidence.js";
+import { has_additional_document_owner } from "./project-evidence.js";
 import type { HsonEditorCandidate } from "./query.js";
 
 /** Advisory projections of compiler evidence; never infer an owner from a name. */
@@ -53,7 +54,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
     if (previous === undefined) suggestions.set(name, { contexts: new Set([context]), certain });
     else { previous.contexts.add(context); previous.certain &&= certain; }
   };
-  let contextCount = document.receivers.length;
+  let contextCount = document.receivers.length + Number(has_additional_document_owner(facts, document));
   let detail: string;
   let selectorPrefix = "", selectorSuffix = "";
   const implicitMembers = new Set<string>();

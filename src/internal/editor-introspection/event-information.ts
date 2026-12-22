@@ -3,14 +3,15 @@ import { is_maintained_definition_name } from "../maintained-reference.js";
 import type { PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
 import type { HsonEditorCandidate } from "./query.js";
 import { maintained_destinations } from "./maintained-source.js";
-import { project_documents_at } from "./project-evidence.js";
+import { has_additional_document_owner, project_documents_at } from "./project-evidence.js";
 
 export function complete_event_fields(facts: PartSourceFacts, file: string, offset: number, text: string,
   encode: (value: string) => string = value => value): readonly {range: PartSourceLocation; candidate: HsonEditorCandidate}[] {
   const at = (range: PartSourceLocation | undefined) => range?.precision === "exact"
     && range.start <= offset && offset <= range.end;
   const local = project_documents_at(facts, file, offset, true)
-    .map(document => document.maintainedEventSources?.find(read => at(read.segments[0])));
+    .map(document => document.maintainedEventSources?.find(read => at(read.segments[0])
+      && (read.inline || !has_additional_document_owner(facts, document))));
   const project = maintained_destinations(facts, file).filter(found => at(found.address.segments[0]))
     .map(found => ({source: found.address.reference.library, path: found.address.reference.path,
       segments: found.address.segments, fields: found.fields}));
