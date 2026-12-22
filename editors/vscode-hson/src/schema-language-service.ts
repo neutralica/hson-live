@@ -126,7 +126,7 @@ export function create_schema_language_service(typescript: typeof ts, service: t
     const contextual = selector === undefined && facts !== undefined
       ? part_data_hover(facts, file, offset) ?? maintained_data_hover(facts, file, offset) : undefined;
     const hover = selector !== undefined ? {location: selector.location, text: part_selector_hover(selector)}
-      : presence === undefined ? contextual : {location: presence.location,
+      : presence === undefined ? contextual : {location: contextual?.location ?? presence.location,
         text: (contextual === undefined ? "" : contextual.text + "\n") + presence.text + originText};
     if (hover !== undefined) return { kind: typescript.ScriptElementKind.variableElement, kindModifiers: "",
       textSpan: { start: hover.location.start, length: hover.location.end - hover.location.start }, displayParts: [{ text: hover.text, kind: "text" }] };
