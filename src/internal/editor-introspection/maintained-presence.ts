@@ -12,7 +12,7 @@ import { event_presence } from "./event-presence.js";
 import { maintained_library, type MaintainedSourceUse } from "./maintained-source.js";
 import { action_destination } from "./project-evidence.js";
 import {
-  BOUNDED, INVALID, PRESENT, UNKNOWN, can_be_absent, literal_presence, merge_presence, presence_after_prefix, presence_in_member, presence_origin, presence_via, type Presence,
+  BOUNDED, INVALID, PRESENT, UNKNOWN, can_be_absent, literal_presence, merge_presence, presence_after_prefix, presence_in_member, presence_origin, presence_via, present_kind, qualify_presence, type Presence,
 } from "./presence.js";
 
 export type MaintainedPresenceWork = {reads: number; evaluations: number; reuses: number; limits: number};
@@ -29,7 +29,7 @@ export function choice_presence(choice: MaintainedChoice, suffix: OrderedProject
   let skipped: Presence | undefined;
   for (const arm of [choice, ...choice.alternatives ?? []]) {
     const literal = "value" in arm;
-    const root = literal ? qualifies?.(arm.value) === false ? INVALID : PRESENT : read(arm, []);
+    const root = literal ? qualifies?.(arm.value) === false ? INVALID : literal_presence(arm.value, [], where) : read(arm, []);
     if (root.state === "unknown" || root.state === "invalid") return root;
     if (root.state !== "absent") {
       if (literal) branches.push(literal_presence(arm.value, suffix, where));
@@ -63,12 +63,15 @@ export function choice_presence(choice: MaintainedChoice, suffix: OrderedProject
   return merge_presence([...branches, {...skipped!, state: "absent"}]);
 }
 
-function declared_result_presence(type: ExecutableDataType, path: OrderedProjectedPath, where: PartSourceLocation,
+export function declared_result_presence(type: ExecutableDataType, path: OrderedProjectedPath, where: PartSourceLocation,
   budget = {remaining: 256}): Presence {
   if (--budget.remaining < 0 || path.length > 64) return BOUNDED;
-  if (path.length === 0) return PRESENT;
-  if (typeof type === "string" || "exact" in type) return UNKNOWN;
-  if ("union" in type) return merge_presence(type.union.map(item => declared_result_presence(item, path, where, budget)));
+  if (typeof type !== "string" && "union" in type) {
+    return merge_presence(type.union.map(item => declared_result_presence(item, path, where, budget)));
+  }
+  if (path.length === 0) return typeof type === "string" ? type === "data" ? PRESENT : present_kind(type)
+    : "exact" in type ? literal_presence(type.exact, [], where) : present_kind("object" in type ? "obj" : "arr");
+  if (typeof type === "string" || "exact" in type || "union" in type) return UNKNOWN;
   const [key, ...tail] = path;
   const member = "object" in type ? type.object.find(member => member.name === key)
     : "tuple" in type && typeof key === "number" ? type.tuple[key] : undefined;
@@ -105,8 +108,9 @@ export function receiving_data_choice(batch: PartSourceBatch | undefined, choice
 
 export function maintained_presence_reader(facts: PartSourceFacts, work: MaintainedPresenceWork) {
   const byBatch = new WeakMap<PartSourceBatch, {
-    cache: Map<string, Presence>;
+    cache: Map<string, Readonly<{proof: Presence; depth: number}>>;
     active: Set<string>;
+    stack: {depth: number}[];
     fields: Map<string, MaintainedSourceUse | undefined>;
     queries: Map<string, NonNullable<PartSourceBatch["libraries"][number]["initialQueries"]>[number]>;
   }>();
@@ -127,7 +131,8 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     for (const library of batch.libraries) if (library.name !== undefined) for (const query of library.initialQueries ?? []) {
       queries.set(addressKey(library.name, query.name.slice(library.name.length + 1)), query);
     }
-    const snapshot = {cache: new Map<string, Presence>(), active: new Set<string>(), fields, queries};
+    const snapshot = {cache: new Map<string, Readonly<{proof: Presence; depth: number}>>(), active: new Set<string>(),
+      stack: [] as {depth: number}[], fields, queries};
     byBatch.set(batch, snapshot);
     return snapshot;
   }
@@ -143,22 +148,31 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
       work.limits++;
       return BOUNDED;
     }
-    // Cache by remaining depth as well as address. A shallow cache entry must
-    // never bypass a deep request's limit, or vice versa.
-    const cacheKey = state.active.size + ":" + key;
-    const cached = state.cache.get(cacheKey);
+    const parent = state.stack.at(-1);
+    const cached = state.cache.get(key);
     if (cached !== undefined) {
+      if (state.stack.length + cached.depth > MAX_EDGES) {
+        work.limits++;
+        return BOUNDED;
+      }
+      if (parent !== undefined) parent.depth = Math.max(parent.depth, cached.depth + 1);
       work.reuses++;
-      return cached;
+      return cached.proof;
     }
+    const measured = {depth: 1};
+    state.stack.push(measured);
     state.active.add(key);
     work.evaluations++;
     let proof: Presence;
     try { proof = evaluate(batch, reference, path); }
-    finally { state.active.delete(key); }
-    if (!proof.bounded && state.cache.size < MAX_CACHE) state.cache.set(cacheKey, proof);
+    finally {
+      state.stack.pop();
+      state.active.delete(key);
+    }
+    if (parent !== undefined) parent.depth = Math.max(parent.depth, measured.depth + 1);
+    if (!proof.bounded && state.cache.size < MAX_CACHE) state.cache.set(key, {...measured, proof});
     return proof;
-  };
+  }
 
   function evaluate(batch: PartSourceBatch, reference: AuthoredReference, path: OrderedProjectedPath): Presence {
     const read = (next: AuthoredReference, suffix: OrderedProjectedPath) => reader(batch, next, suffix);
@@ -222,11 +236,13 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     for (const local of locals) {
       // The admitted lexical graph refers only to earlier declarations.
       const memo = new Map<string, Presence>();
-      const project = (path: OrderedProjectedPath) => {
+      const project = (path: OrderedProjectedPath): Presence => {
         const key = JSON.stringify(path);
         const old = memo.get(key);
         if (old !== undefined) return old;
-        const value = operand(local.operand, path, local.type);
+        const selected = path.length === 0 ? undefined : project([]);
+        const value = selected !== undefined && selected.state !== "present" && selected.state !== "possible" ? selected
+          : path.length === 0 ? qualify_presence(operand(local.operand, [], local.type), local.type) : operand(local.operand, path, local.type);
         memo.set(key, value);
         return value;
       };

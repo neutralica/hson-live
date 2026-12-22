@@ -2654,7 +2654,7 @@ check('C1 forwarding never extends direct member diagnostics or borrows guarante
   assert.equal(memberErrors(direct).length, 1); assert.deepEqual(direct.slices.filter(slice => slice === '"components/A"'), ['"components/A"']);
 });
 
-service.dispose();
+
 
 const absence = (result: ReturnType<typeof inspect>) => result.diagnostics.filter(issue => issue.code === "HSON_PRESENCE_REQUIRED");
 const presenceAt = (result: ReturnType<typeof inspect>, marker: string) =>
@@ -2728,4 +2728,38 @@ check("bounded and cyclic Query presence never becomes a fallback guarantee", ()
   }
 });
 
+
+check("typed Query forwarding keeps presence separate from admissible kind", () => {
+  const source = imports + [
+    'const motion=Hson.event`<hson:event on:focus:in :label:str=^{focus.relatedTarget.id?}>`;',
+    'const seed=Hson.query`<hson:query ?{board/motion «label» OR ""}>`;',
+    'const typed=Hson.query`<hson:query num:n=?{q/seed} ^{n}>`;',
+    'maps.create({board:{document:"<p/>",events:{motion}}, q:{queries:{seed,typed}},',
+    ' direct:{hson:"<in ?{board/motion «label»}>"}, out:{hson:"<value ?{q/typed}>"} });',
+  ].join("\n");
+  const invalid = inspect(source);
+  assert.deepEqual(absence(invalid), []);
+  assert.doesNotMatch(presenceAt(invalid, "typed}>"), /Present/);
+  const valid = inspect(source.replace("num:n", "str:n"));
+  assert.deepEqual(absence(valid), []);
+  assert.match(presenceAt(valid, "typed}>"), /Present/);
+});
+
+
+check("presence follows a composed Schema to an escaped optional array member", () => {
+  const reference = String.raw`^{record.rows.0.\"dot\\u002ekey\"}`;
+  const basic = schemaApplication(reference, "<'rows' <array <'dot.key' optional <string>>>>", '<rows «<>» fixed 0>');
+  const source = basic.replace(/Hson.schema`[^`]*`/, () =>
+    "Hson.schema`<hson:schema:data <root ^{Combined} def:Combined <join [^{Rows}, ^{Fixed}]> "
+    + "def:Rows <'rows' <array minlen=1 <'dot.key' optional <string>>>> def:Fixed <'fixed' <number>>>>`");
+  const result = inspect(source);
+  assert.equal(absence(result).length, 1, JSON.stringify(result.diagnostics));
+  const [issue] = absence(result);
+  assert.equal(result.text.slice(issue!.start, issue!.end), String.raw`\"dot\\u002ekey\"`);
+  assert.ok(issue!.related?.some(site => result.text.slice(site.start, site.end) === "'dot.key' optional <string>"));
+  const narrowed = source.replace('^{Combined} def:Combined', '^{FixedRows} def:FixedRows ref=^{Combined} <\'rows\' <array minlen=1 <\'dot.key\' <string>>>> def:Combined')
+    .replace('<rows «<>» fixed 0>', "<rows «<'dot.key' \"\">» fixed 0>");
+  assert.deepEqual(absence(inspect(narrowed)), []);
+});
+service.dispose();
 events.terminal("pass");

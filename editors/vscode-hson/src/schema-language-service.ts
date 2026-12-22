@@ -121,13 +121,13 @@ export function create_schema_language_service(typescript: typeof ts, service: t
     const origin = presence?.origin;
     const originFile = origin === undefined ? undefined : program?.getSourceFile(origin.file);
     const originLine = origin === undefined ? undefined : originFile?.getLineAndCharacterOfPosition(origin.start).line;
-    const presenceText = origin === undefined || originLine === undefined ? presence?.text
-      : `${presence?.text} See ${origin.file.split(/[\\/]/).at(-1)}:${originLine + 1}.`;
+    const originText = origin === undefined || originLine === undefined ? ""
+      : ` See ${origin.file.split(/[\\/]/).at(-1)}:${originLine + 1}.`;
     const contextual = selector === undefined && facts !== undefined
       ? part_data_hover(facts, file, offset) ?? maintained_data_hover(facts, file, offset) : undefined;
     const hover = selector !== undefined ? {location: selector.location, text: part_selector_hover(selector)}
       : presence === undefined ? contextual : {location: presence.location,
-        text: contextual === undefined ? presenceText! : contextual.text + "\n" + presenceText};
+        text: (contextual === undefined ? "" : contextual.text + "\n") + presence.text + originText};
     if (hover !== undefined) return { kind: typescript.ScriptElementKind.variableElement, kindModifiers: "",
       textSpan: { start: hover.location.start, length: hover.location.end - hover.location.start }, displayParts: [{ text: hover.text, kind: "text" }] };
     const result = service.getQuickInfoAtPosition(file, position(file, offset), maximumLength);

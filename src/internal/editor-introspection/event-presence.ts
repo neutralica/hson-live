@@ -2,18 +2,31 @@ import type { OrderedProjectedPath } from "../../core/ordered-projected-value-mu
 import type { AuthoredEventArgument } from "../authored-events.js";
 import { classify_event_packet_path } from "../event-packet-path.js";
 import { native_event_lookup_optional } from "../event-argument-plan.js";
-import { native_scalar_receiver_may_be_absent } from "../native-event-profiles.js";
+import { native_scalar_receiver_may_be_absent, type NativeEventValueKind } from "../native-event-profiles.js";
 import type { EventSource, PartSourceLocation } from "../hson-schema/part-source.js";
 import type { PartReference } from "../part-placeholder.js";
 import {
   BOUNDED, INVALID, PRESENT, UNKNOWN, can_be_absent, constructed_presence, literal_presence,
-  presence_after_prefix, presence_in_member, presence_origin, presence_via, type Presence,
+  presence_after_prefix, presence_in_member, presence_origin, presence_via, present_kind, qualify_presence, type Presence, type PresenceKind,
 } from "./presence.js";
 
 type Origin = Pick<EventSource, "event" | "map">;
 type Capture = (reference: PartReference, path: OrderedProjectedPath) => Presence;
 type Operand = AuthoredEventArgument["operand"];
 type LocalRead = Extract<Operand, {kind: "binding"}>;
+
+function native_presence_kinds(kind: NativeEventValueKind): readonly PresenceKind[] | undefined {
+  switch (kind) {
+    case "number": return ["num"];
+    case "number or null": return ["num", "null"];
+    case "string": return ["str"];
+    case "string or null": return ["str", "null"];
+    case "boolean": return ["bool"];
+    case "boolean or null": return ["bool", "null"];
+    case "array": return ["arr"];
+    case "object": return ["obj"];
+  }
+}
 
 /** Only local captures are stable across a filter. A native value sampled on
  * either side of a timing boundary need not be the same value. */
@@ -43,7 +56,9 @@ export function event_presence(source: Origin, fallbackSite: PartSourceLocation,
     const key = JSON.stringify([depth, suffix]);
     const old = cached.get(key);
     if (old !== undefined) return old;
-    const proof = evaluate(argument, suffix, depth);
+    const raw = suffix.length === 0 ? evaluate(argument, [], depth) : resolve(argument, [], depth);
+    const root = qualify_presence(raw, argument.qualifier);
+    const proof = suffix.length === 0 || root.state !== "present" && root.state !== "possible" ? root : evaluate(argument, suffix, depth);
     if (cached.size < 128) cached.set(key, proof);
     return proof;
   };
@@ -52,8 +67,11 @@ export function event_presence(source: Origin, fallbackSite: PartSourceLocation,
     const local = bindings.get(name);
     if (local === undefined || local.header.index >= argument.header.index) return UNKNOWN;
     const guarded = filter_proves(source, name, path, local.header.index, argument.header.index);
-    if (guarded !== undefined) return tail.length === 0
-      ? presence_via(PRESENT, guarded, "This Event predicate requires the captured value.") : INVALID;
+    if (guarded !== undefined) {
+      if (tail.length !== 0) return INVALID;
+      const kinds = resolve(local, path, depth + 1).kinds?.filter(kind => kind !== "arr" && kind !== "obj");
+      return presence_via({...PRESENT, kinds}, guarded, "This Event predicate requires the captured value.");
+    }
     return presence_after_prefix(resolve(local, [...path, ...tail], depth + 1), path.length);
   }
   function evaluate(argument: AuthoredEventArgument, suffix: OrderedProjectedPath, depth: number): Presence {
@@ -62,23 +80,25 @@ export function event_presence(source: Origin, fallbackSite: PartSourceLocation,
       switch (read.kind) {
         case "literal": return literal_presence(read.value, tail, where);
         case "projection": return constructed_presence(read.construction, tail, where, operand);
-        case "interpolation": return tail.length === 0 ? PRESENT : INVALID;
+        case "interpolation": return tail.length === 0 ? present_kind("str") : INVALID;
         case "native": {
           if (tail.length !== 0) return UNKNOWN;
-          if (!native_event_lookup_optional(read.lookup)) return PRESENT;
+          const kinds = native_presence_kinds(read.valueKind);
+          if (!native_event_lookup_optional(read.lookup)) return {...PRESENT, kinds};
           const absence = read.lookup[1] === "read" && Array.isArray(read.lookup[2])
             ? native_scalar_receiver_may_be_absent(read.lookup[0], read.lookup[2].join(".")) : read.lookup.length === 6 ? true : undefined;
-          if (absence === false) return PRESENT;
+          if (absence === false) return {...PRESENT, kinds};
           if (absence === undefined) return UNKNOWN;
           const site = map({start: read.site.start.index, end: read.site.end.index}) ?? where;
-          return presence_origin("possible", site, "Optional native Event capture can omit this value.", "member");
+          return {...presence_origin("possible", site, "Optional native Event capture can omit this value.", "member"), kinds};
         }
         case "alias-declaration": return UNKNOWN;
         case "alias-member": {
           const alias = bindings.get(read.lookup[1]);
           if (tail.length !== 0 || !read.site.reference.optional || alias?.operand.kind !== "alias-declaration"
             || alias.header.index >= argument.header.index || !alias.operand.plan[4]) return UNKNOWN;
-          return presence_origin("possible", map(read.site.root) ?? where, "Optional native Event alias read.", "member");
+          return {...presence_origin("possible", map(read.site.root) ?? where, "Optional native Event alias read.", "member"),
+            kinds: native_presence_kinds(read.valueKind)};
         }
         case "binding": {
           const root = selected(argument, read, depth);
@@ -106,7 +126,7 @@ export function event_presence(source: Origin, fallbackSite: PartSourceLocation,
     if (stop !== undefined) return presence_origin("absent",
       map({start: stop.header.index, end: stop.header.index + "when".length}) ?? fallbackSite,
       "This Event predicate stops publication.", "sample");
-    if (path.length === 0) return PRESENT;
+    if (path.length === 0) return present_kind("obj");
     const argument = event.args.find(field => field.name === path[0]);
     if (argument === undefined) return UNKNOWN;
     const where = map({start: argument.header.index + 1, end: argument.header.index + 1 + argument.name.length}) ?? fallbackSite;

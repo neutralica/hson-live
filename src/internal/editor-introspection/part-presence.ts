@@ -11,11 +11,11 @@ import { project_action_declarations } from "./project-evidence.js";
 import { part_data_projection, type PartDataInvocation } from "./part-data-evidence.js";
 import type { PartBindingDeclaration, PartBindingReference } from "./part-bindings.js";
 import type { AuthoredReference } from "../maintained-reference.js";
-import { choice_presence, maintained_address_known, type MaintainedPresenceWork } from "./maintained-presence.js";
+import { choice_presence, declared_result_presence, maintained_address_known, type MaintainedPresenceWork } from "./maintained-presence.js";
 import { event_presence } from "./event-presence.js";
 import {
   BOUNDED, INVALID, PRESENT, UNKNOWN, can_be_absent, constructed_presence, literal_presence, merge_presence,
-  presence_after_prefix, presence_origin, presence_via, type Presence,
+  presence_after_prefix, presence_origin, presence_via, present_kind, qualify_presence, type Presence,
 } from "./presence.js";
 
 export function part_presence_qualifies(kind: PartArgumentKind | undefined, value: OrderedProjectedValue): boolean {
@@ -114,7 +114,12 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
       }
       const where = attribute?.valueLocation ?? write?.valueLocation;
       if (where === undefined || attribute?.scalarIssue !== undefined) return UNKNOWN;
-      if (attribute?.maintainedReference !== undefined) return read_maintained(document, frame, attribute.maintainedReference, path, where, true, use.kind);
+      if (attribute?.maintainedReference !== undefined) {
+        const choice = attribute.maintainedReference;
+        const local = [choice, ...choice.alternatives ?? []].some(arm => !("value" in arm) && arm.member === undefined
+          && frame.source?.localEventNames.has(arm.library));
+        return local ? UNKNOWN : read_maintained(frame.source ?? document, frame, choice, path, where, true, use.kind);
+      }
       const declared = part_argument_name(attribute?.name ?? "");
       if (declared !== undefined && !part_argument_matches_receiver(declared.kind, use.kind)) return UNKNOWN;
       if (attribute !== undefined && frame.source !== undefined && frame.parent !== undefined) {
@@ -142,9 +147,13 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
       }
 
       const evidence = attribute?.dataEvidence ?? write?.dataEvidence;
-      if (evidence !== undefined) return schema_occurrence(evidence, path);
+      if (evidence !== undefined) {
+        const kind = is_part_data_qualifier(use.kind) ? use.kind : undefined;
+        const root = qualify_presence(schema_occurrence(evidence, []), kind);
+        return path.length === 0 || root.state !== "present" && root.state !== "possible" ? root : schema_occurrence(evidence, path);
+      }
       if (attribute?.dynamicValue !== undefined || attribute?.value === undefined) return UNKNOWN;
-      if (path.length === 0 && is_part_scalar_qualifier(use.kind)) return PRESENT;
+      if (path.length === 0 && is_part_scalar_qualifier(use.kind)) return present_kind(use.kind);
       if (!is_part_data_qualifier(use.kind)) return UNKNOWN;
       let value: OrderedProjectedValue;
       try { value = admit_data_source(attribute.value); }
@@ -160,7 +169,7 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
       const authored = document.maintainedUses.find(use => use.reference === reference);
       return authored === undefined ? undefined : document.maintainedEventSources?.find(site => same_location(site.sourceLocation, authored.library));
     };
-    return choice_presence(choice, path, (reference, suffix) => {
+    const project = (path: OrderedProjectedPath) => choice_presence(choice, path, (reference, suffix) => {
       if (local(reference)) {
         const read = source(reference);
         if (read?.outgoing === undefined || read.attachments.length !== 1 || !read.inline) return UNKNOWN;
@@ -182,6 +191,9 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
       const read = source(reference);
       return read?.outgoing !== undefined && read.proof.kind !== "invalid" && read.proof.kind !== "missing";
     }});
+    const qualifier = kind === "doc" || kind === "scalar" ? undefined : kind;
+    const root = qualify_presence(project([]), qualifier);
+    return path.length === 0 || root.state !== "present" && root.state !== "possible" ? root : project(path);
   }
 
   function lexical(document: PartDocumentSource, use: PartBindingReference,
@@ -195,7 +207,8 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
       return BOUNDED;
     }
     if (binding === undefined) return UNKNOWN;
-    if (binding.origin === "iteration-index" || binding.origin === "iteration-key") return path.length === 0 ? PRESENT : INVALID;
+    if (binding.origin === "iteration-index" || binding.origin === "iteration-key") return path.length === 0
+      ? present_kind(binding.origin === "iteration-index" ? "num" : "str") : INVALID;
     if (binding.origin === "iteration-value") return path.length === 0 ? PRESENT : UNKNOWN;
     if (binding.origin === "receiving" && binding.incoming !== undefined) {
       const proof = input(document, binding.incoming, binding, path, frame);
@@ -228,8 +241,13 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
         const owner = frame?.batch.actionOwner;
         const matches = owner === undefined ? [] : project_action_declarations(facts, owner, "local:" + value.key);
         const signature = matches.length === 1 ? matches[0]?.signature : undefined;
-        proof = path.length === 0 && value.fallback !== undefined && signature !== undefined && is_executable_data(signature.result, value.fallback)
-          ? {...PRESENT, fallback: true} : UNKNOWN;
+        proof = UNKNOWN;
+        if (value.fallback !== undefined && signature !== undefined && is_executable_data(signature.result, value.fallback)) {
+          const initial = literal_presence(value.fallback, path, initializer.location);
+          const output = declared_result_presence(signature.result, path, initializer.location);
+          const qualifier = binding.kind === "doc" || binding.kind === "scalar" ? undefined : binding.kind;
+          proof = {...qualify_presence(merge_presence([initial, output]), path.length === 0 ? qualifier : undefined), fallback: true};
+        }
       } else {
         proof = read_maintained(document, frame, value, path, initializer.location, true, binding.kind);
       }

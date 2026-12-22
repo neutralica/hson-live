@@ -8,7 +8,7 @@ import { choice_presence, maintained_address_known, maintained_presence_reader, 
 import { part_presence_qualifies, part_presence_reader, same_location } from "./part-presence.js";
 import type { PartBindingReference } from "./part-bindings.js";
 import { has_additional_document_owner, project_action_declarations } from "./project-evidence.js";
-import { INVALID, UNKNOWN, can_be_absent, merge_presence, presence_related, presence_text, presence_via, type Presence } from "./presence.js";
+import { INVALID, UNKNOWN, can_be_absent, merge_presence, presence_related, presence_text, presence_via, qualify_presence, type Presence } from "./presence.js";
 
 type Presentation = Readonly<{location: PartSourceLocation; proof: Presence; requirement?: string}>;
 type Snapshot = Readonly<{
@@ -233,9 +233,9 @@ function snapshot(facts: PartSourceFacts): Snapshot {
           return merge_presence((frames.length ? frames : [undefined]).map(frame =>
             part.read_maintained(entry.document!, frame, entry.address.choice!, suffix, entry.address.library, false, initialized?.kind)));
         }
-        return choice_presence(entry.address.choice!, suffix, (reference, rest) => maintained(entry.batch, reference, rest),
+        return qualify_presence(choice_presence(entry.address.choice!, suffix, (reference, rest) => maintained(entry.batch, reference, rest),
           entry.address.library, {qualifies: value => part_presence_qualifies(initialized?.kind, value),
-            qualifiesAddress: reference => maintained_address_known(entry.batch, reference)});
+            qualifiesAddress: reference => maintained_address_known(entry.batch, reference)}), initialized?.kind === "doc" ? undefined : initialized?.kind);
       };
       const proof = merge_presence(group.map(entry => evaluate(entry, [])));
       work.sites++;

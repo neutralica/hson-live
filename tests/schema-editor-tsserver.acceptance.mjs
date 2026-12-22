@@ -1637,6 +1637,44 @@ const loc = hsonLiveMap.locus.create({
       await editConsumer(consumer);
     }
   });
+  await check("receiving optionality and an explicit Action contract refresh unrelated authored buffers", async () => {
+    const source = [
+      'import {Hson} from "hson-live";',
+      'export const relay=Hson.part`<main hson:part data:row=%{row?} <hson-part at=ui/leaf :taken:data=^{row?}/>/>`;',
+      'export const executable=Hson.part`<p hson:part num:input=%{input?} num:label=?{local:SCORE(^{input?}) OR 0} "^{label}"/>`;',
+    ].join("\n");
+    const producer = [
+      'import {Hson,hsonLiveMap} from "hson-live"; import {relay,executable} from "./consumer.js";',
+      'const leaf=Hson.part`<p hson:part data:item=%{taken} "^{item.label?}"/>`;',
+      'const map=hsonLiveMap.create({ui:{parts:{relay,leaf,executable}}, page:{document:"<main <hson-part at=ui/relay/> <hson-part at=ui/executable/>/>"}});',
+      'map.actions.define("SCORE", () => 0, {signature:{parameters:[{name:"value",type:"num"}],result:"num",successive:false}});',
+    ].join("\n");
+    await request("open", {file:file("part-producer.ts"), fileContent:producer, projectRootPath:directory});
+    await editConsumer(source);
+    let dependency = producer;
+    const change = async next => {
+      await request("updateOpen", {changedFiles:[{fileName:file("part-producer.ts"), textChanges:[
+        {start:{line:1,offset:1}, end:location(dependency, dependency.length), newText:next},
+      ]}]});
+      dependency = next;
+    };
+    const errors = async () => (await diagnostics("consumer.ts")).filter(error => /Value (?:is|may be) absent/.test(error.text));
+    try {
+      const initial = await errors();
+      assert.equal(initial.length, 2, JSON.stringify(initial));
+      assert.ok(initial.some(error => /receiving Part argument taken/.test(error.text)));
+      assert.ok(initial.some(error => /Action parameter value requires a present value/.test(error.text)));
+      await change(producer.replace('%{taken}', '%{taken?}'));
+      assert.deepEqual((await errors()).map(issue => issue.text), [initial.find(error => /Action parameter/.test(error.text)).text]);
+      await change(dependency.replace('name:"value",type:"num"', 'name:"value",type:"num",optional:true'));
+      assert.deepEqual(await errors(), []);
+      await change(producer);
+      assert.deepEqual(await errors(), initial);
+    } finally {
+      await request("close", {file:file("part-producer.ts")});
+      await editConsumer(consumer);
+    }
+  });
   await check("real tsserver never writes authored source or generated evidence to disk", async () => {
     for (const [name, original] of originals) assert.deepEqual(readFileSync(file(name)), original);
     assert.equal(existsSync(file(".hson")), false);

@@ -1,4 +1,5 @@
 import type { OrderedProjectedPath } from "../../core/ordered-projected-value-mutation.js";
+import type { DeclarativeDataQualifier } from "../declarative-data-qualifier.js";
 import { strict_maintained_path } from "../event-packet-path.js";
 import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import type { PartSourceLocation } from "../hson-schema/part-source.js";
@@ -6,8 +7,10 @@ import type { DataConstruction } from "../data-construction.js";
 
 export type PresenceSite = Readonly<{location: PartSourceLocation; message: string}>;
 type AbsenceCause = PresenceSite & Readonly<{kind: "input" | "member" | "sample"; step?: number}>;
+export type PresenceKind = Exclude<DeclarativeDataQualifier, "data"> | "null";
 export type Presence = Readonly<{
   state: "present" | "absent" | "possible" | "unknown" | "invalid";
+  kinds?: readonly PresenceKind[];
   origins?: readonly AbsenceCause[];
   through?: readonly PresenceSite[];
   fallback?: true;
@@ -20,6 +23,25 @@ export const UNKNOWN: Presence = {state: "unknown"};
 export const INVALID: Presence = {state: "invalid"};
 export const BOUNDED: Presence = {state: "unknown", bounded: true};
 const RELATED_LIMIT = 12;
+
+export function present_kind(kind: PresenceKind): Presence {
+  return {state: "present", kinds: [kind]};
+}
+
+export function qualify_presence(proof: Presence, qualifier: DeclarativeDataQualifier | undefined): Presence {
+  if (qualifier === undefined || qualifier === "data" || proof.state !== "present" && proof.state !== "possible") return proof;
+  if (proof.kinds === undefined) return UNKNOWN;
+  if (proof.kinds.length !== 0 && proof.kinds.every(kind => kind === qualifier)) return proof;
+  return proof.kinds.includes(qualifier) ? UNKNOWN : INVALID;
+}
+
+function value_kind(value: OrderedProjectedValue): PresenceKind {
+  if (value === null) return "null";
+  if (typeof value === "number") return "num";
+  if (typeof value === "string") return "str";
+  if (typeof value === "boolean") return "bool";
+  return Array.isArray(value) ? "arr" : "obj";
+}
 
 export function can_be_absent(proof: Presence): boolean {
   return proof.state === "absent" || proof.state === "possible";
@@ -53,7 +75,10 @@ export function merge_presence(proofs: readonly Presence[]): Presence {
   if (proofs.some(proof => proof.state === "invalid")) return proofs.every(proof => proof.state === "invalid") ? INVALID : UNKNOWN;
   const states = new Set(proofs.map(proof => proof.state));
   const state = states.size === 1 ? proofs[0]!.state : "possible";
-  return {state, origins: distinct(proofs.flatMap(proof => proof.origins ?? [])),
+  const supplied = proofs.filter(proof => proof.state !== "absent");
+  const kinds = supplied.length !== 0 && supplied.every(proof => proof.kinds !== undefined)
+    ? [...new Set(supplied.flatMap(proof => proof.kinds ?? []))] : undefined;
+  return {state, kinds, origins: distinct(proofs.flatMap(proof => proof.origins ?? [])),
     through: distinct(proofs.flatMap(proof => proof.through ?? [])),
     ...(proofs.every(proof => proof.fallback) ? {fallback: true} : {})};
 }
@@ -86,7 +111,7 @@ export function literal_presence(value: OrderedProjectedValue, path: OrderedProj
     catch { return INVALID; }
     if (current === undefined) return presence_origin("absent", origin, "This authored value omits the selected member.", "member", step);
   }
-  return PRESENT;
+  return present_kind(value_kind(current));
 }
 
 /** Read a successfully constructed container independently of its slots.
