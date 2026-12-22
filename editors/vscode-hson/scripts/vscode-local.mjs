@@ -9,6 +9,7 @@ import {
   discoverVsCodeCli,
   inspectStatus,
   installCurrentSource,
+  listPayload,
   packageBuiltExtension,
   packageCurrentSource,
 } from "./vscode-local-lib.mjs";
@@ -46,6 +47,10 @@ function printStatus(result) {
 }
 
 async function main(command) {
+  if (command === "package-list") {
+    process.stdout.write((await listPayload(extensionRoot)).join("\n") + "\n");
+    return;
+  }
   if (command === "package" || command === "package-built") {
     const packageExtension = command === "package" ? packageCurrentSource : packageBuiltExtension;
     const result = await packageExtension({ extensionRoot, repositoryRoot });
@@ -85,7 +90,7 @@ async function main(command) {
     ].join("\n"));
     return;
   }
-  throw new Error("usage: vscode-local.mjs package|package-built|install|status");
+  throw new Error("usage: vscode-local.mjs package|package-built|package-list|install|status");
 }
 
 main(process.argv[2]).catch(error => {

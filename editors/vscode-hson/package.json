@@ -62,7 +62,7 @@
     "test:baseline:integration": "node ./tests/integration/run-baseline.mjs",
     "test:baseline:installed": "HSON_BASELINE_VSIX=hson-language.vsix node ./tests/integration/run-baseline.mjs",
     "benchmark": "node ./.test-dist/benchmark.cjs",
-    "package:dry-run": "vsce ls --tree --no-yarn --follow-symlinks",
+    "package:dry-run": "node ./scripts/vscode-local.mjs package-list",
     "package:built": "node ./scripts/vscode-local.mjs package-built",
     "package:vsix": "node ./scripts/vscode-local.mjs package",
     "vscode:install": "node ./scripts/vscode-local.mjs install",
@@ -2356,6 +2356,7 @@
     "jszip": "^3.10.1",
     "typescript": "^5.9.3",
     "vscode-oniguruma": "2.0.1",
-    "vscode-textmate": "9.3.2"
+    "vscode-textmate": "9.3.2",
+    "yauzl": "2.10.0"
   }
 }

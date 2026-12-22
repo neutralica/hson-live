@@ -53,20 +53,20 @@ export function uncoveredBundlePackages(sources) {
   return [...uncovered].sort();
 }
 
-export async function readThirdPartyNotices(extensionRoot) {
+export async function readThirdPartyNotices(extensionRoot, readText = path => readFile(path, "utf8")) {
   const sections = [
     "HSON for VS Code — Third-party notices",
     "HSON transforms the JavaScript listed below by bundling it for the extension. The source maps include upstream source material. TypeScript standard library declarations and the Oniguruma WASM file are copied unchanged.",
   ];
   for (const { name, root, files, description } of materials) {
     const installed = resolve(extensionRoot, root);
-    const manifest = JSON.parse(await readFile(resolve(installed, "package.json"), "utf8"));
+    const manifest = JSON.parse(await readText(resolve(installed, "package.json")));
     if (manifest.name !== name || typeof manifest.version !== "string") {
       throw new Error(`Cannot identify the installed notice source for ${name}`);
     }
     sections.push(`${name} ${manifest.version}\n${description}`);
     for (const file of files) {
-      const content = await readFile(resolve(installed, file), "utf8");
+      const content = await readText(resolve(installed, file));
       if (!content.trim()) throw new Error(`Upstream notice is empty: ${name}/${file}`);
       sections.push(`--- ${name}/${file} ---\n${content}`);
     }

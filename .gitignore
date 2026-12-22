@@ -43,3 +43,5 @@ tests/fixtures/hson-schema-document/out/
 
 # system audits
 audit-reports/
+# Private build provenance and production lock
+/.hson-build/

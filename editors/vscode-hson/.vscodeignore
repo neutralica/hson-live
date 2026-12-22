@@ -1,14 +1,3 @@
-src/**
-scripts/**
-tests/**
-node_modules/**
-!node_modules/hson-schema-typescript-plugin/**
-typescript-plugin/**
-.gitignore
-.test-dist/**
-.vscode-test/**
-.hson-vsix-*/**
-hson-language.authority.json
-package-lock.json
-tsconfig.json
-*.vsix
+# Package from the verified staging payload via npm run package:built.
+# Direct VSCE runs in the source directory must never collect the checkout.
+**

@@ -296,9 +296,40 @@ the installation leaves the packaged artifact in the source checkout. Ordinary
 published extension updates and application package dependencies use their
 respective update workflows.
 
+Build generations and local packaging
+
+Run npm run build before npm run build:editor. The root build records source,
+configuration, resolved dependency bytes, Node identity and the complete dist
+inventory in .hson-build after both compiler generations and all emitted assets
+succeed. The editor build verifies that exact root generation and records the
+extension, Local Host runner and TypeScript plugin outputs together. New editor
+generations stamp their executables, so even repeated builds of identical inputs
+have distinct editor and VSIX bytes. Keep the originating generation when
+inspecting or qualifying a particular archive.
+
+npm run vscode:package:built verifies these records and stages the explicit
+payload listed by npm --prefix editors/vscode-hson run package:dry-run. The
+packager verifies the complete archive inventory and bytes before replacing
+the local VSIX and its private authority sidecar. The installed verifier checks
+the full extracted payload and permits the installer's top-level __metadata in
+package.json. Changes to sources, dependencies, output, or the upstream
+generation require a matching rebuild before packaging. npm run pack:validation
+also verifies the root distribution before and after packaging and checks the
+distribution bytes in the tarball.
+
+The ordinary builders and packagers share a checkout-local lock. An editor
+build needs a checkout-local plugin destination. The normal npm link to
+typescript-plugin and read-only links to individual tools can stay in place.
+A dependency tree that sends plugin writes to another checkout is refused
+before generated artifacts are touched. Install the editor lockfile locally
+when that destination is refused. If a producer was killed and left an active
+lock, confirm the owner and all its writer processes have exited before removing
+only .hson-build/active. Then rerun the affected producer. A partial dist or a
+torn VSIX and authority pair cannot be used as valid evidence.
+
 Separate distribution qualification
 
-Use a reviewed build to produce the artifact and pass its exact archive to
+Use the originating reviewed build and pass its exact archive to
 its qualification procedure:
 
     npm run pack:validation
