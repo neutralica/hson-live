@@ -148,6 +148,7 @@ import {
   qualify_snapshot_schema,
   own_portable_aggregate_snapshot,
   type HostedAggregateCommit,
+  type HostedTopologyPreparation,
   type HostedAuthorityFence,
   type HostedRegistry,
   type HostedRegistryBinding,
@@ -544,7 +545,8 @@ function make_livemap_registry_engine(
   }> | undefined;
   const aggregateObservers: Array<(commit: LiveMapAggregateCommit) => void> = [];
   const preparedSystemRoots = new WeakMap<PreparedLiveMapAuthorityTransition, HsonNode>();
-  const pendingHostedPublication = new WeakMap<PreparedLiveMapAuthorityTransition, () => HostedAggregateCommit>();
+  const pendingHostedPublication = new WeakMap<PreparedLiveMapAuthorityTransition,
+    (prepareTopology?: HostedTopologyPreparation) => HostedAggregateCommit>();
   const aggregatePositionObservers: Array<Readonly<{
     listener: (revision: number) => void;
     phase: "published" | "installed";
@@ -4207,10 +4209,13 @@ function make_livemap_registry_engine(
 
 
     /** Read the stable candidate only while its original preparation is current. */
-    function prepare_hosted_publication(transition: PreparedLiveMapAuthorityTransition): HostedAggregateCommit {
-      transitionController.assertPreparedAuthority(transition);
+    function prepare_hosted_publication(transition: PreparedLiveMapAuthorityTransition,
+      receiveTopology?: HostedTopologyPreparation["receive"]): HostedAggregateCommit {
+      const assertCurrent = () => transitionController.assertPreparedAuthority(transition);
+      assertCurrent();
       if (clientComposition !== undefined) throw new Error("Receiving transitions cannot publish Locus authority evidence.");
-      const hosted = pendingHostedPublication.get(transition)?.();
+      const hosted = pendingHostedPublication.get(transition)?.(receiveTopology === undefined ? undefined
+        : { assertCurrent, receive: receiveTopology });
       if (hosted === undefined) throw new Error("Prepared Locus publication evidence is unavailable.");
       transitionController.assertPreparedAuthority(transition);
       return hosted;
@@ -4682,10 +4687,10 @@ function make_livemap_registry_engine(
           ...(interactionAdds === undefined ? {} : { interactionAdds }),
         }),
       });
-      const buildTopology = (): HostedAggregateCommit => {
+      const buildTopology = (prepareTopology?: HostedTopologyPreparation): HostedAggregateCommit => {
         const hosted = require_hosted_state();
         const registry = make_hosted_registry([...application, system_binding(nextSystem ?? interaction_state())]);
-        const result = make_hosted_topology_commit(hosted.fence, hosted.registry, registry, topology, prevRev);
+        const result = make_hosted_topology_commit(hosted.fence, hosted.registry, registry, topology, prevRev, prepareTopology);
         nextRegistry = registry;
         return result;
       };
@@ -4754,10 +4759,10 @@ function make_livemap_registry_engine(
       if (nextSystemRoot !== undefined) preparedSystemRoots.set(transition, nextSystemRoot);
       if (executionOwner !== undefined && clientComposition === undefined) {
         let hosted: HostedAggregateCommit | undefined;
-        pendingHostedPublication.set(transition, () => {
+        pendingHostedPublication.set(transition, prepareTopology => {
           if (hosted === undefined) {
             if (nextSystemRoot !== undefined && nextSystemRoot !== systemState?.root) encode_hosted_root(nextSystemRoot);
-            hosted = buildTopology();
+            hosted = buildTopology(prepareTopology);
           }
           return hosted;
         });

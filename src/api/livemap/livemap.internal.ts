@@ -26,6 +26,7 @@ import type { LiveMapRuntimeIdentityParticipant } from "./livemap.runtime-identi
 import type { LiveMapDocumentPath } from "../../types/livemap.types.js";
 import type {
   HostedAggregateCommit,
+  PortableAggregateCommit,
   HostedRegistry,
   HostedRegistryBinding,
   HostedAuthorityFence,
@@ -416,8 +417,9 @@ export type InternalLiveMapAggregateAuthority = Readonly<{
   ) => PreparedLiveMapAuthorityTransition;
   /** Private inspection; unavailable through public snapshots until coordinated recovery. */
   scopedDocumentState: (library: LiveMapLibraryIdentity) => import("./livemap.document.scoped-portable.js").PortableDocumentScopedLibrary;
-  /** Bounded representation for an explicitly requested, still-pending hosted publication. @internal */
-  prepareHostedPublication: (transition: PreparedLiveMapAuthorityTransition) => HostedAggregateCommit;
+  /** Bounded representation for a still-pending publication. The accepting turn may request fresh topology encoding. @internal */
+  prepareHostedPublication: (transition: PreparedLiveMapAuthorityTransition,
+    receiveTopology?: (representation: Omit<PortableAggregateCommit, "format">) => void) => HostedAggregateCommit;
   /** Borrowed immutable system root of one prepared transition, before acceptance. @internal */
   preparedSystemRoot: (transition: PreparedLiveMapAuthorityTransition) => HsonNode;
   accept: LiveMapTransitionController["acceptAuthority"];

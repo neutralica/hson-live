@@ -16,7 +16,11 @@ import { prepare_hosted_livemap_library_add_internal } from "../../src/api/livem
 import { create_registry_locus_internal } from "../../src/api/locus/locus.registry.ts";
 import { make_locus_hosted_projection_policy, normalize_locus_effective_projection } from "../../src/api/locus/locus.projection.ts";
 import { capture_selected_authority_projection_snapshot as capture, capture_locus_session_authority_projection_snapshot as captureSession, authority_projection_as_client_composition_internal as composition } from "../../src/api/locus/locus.authority-projection-snapshot.ts";
-import { projected_registry_digest } from "../../src/api/locus/locus.live-projection.ts";
+import { create_locus_hosted_aggregate_internal } from "../../src/api/locus/locus.aggregate.ts";
+import { encode_authoritative_topology_commit, make_hosted_topology_commit } from "../../src/api/livemap/livemap.hosted.ts";
+import { open_test_projected_replica } from "../helpers/authority-current.mts";
+import { decode_locus_live_projected_envelope_internal, LOCUS_LIVE_PROJECTED_WIRE_FORMAT,
+  projected_registry_digest, project_prepared_locus_live_transition } from "../../src/api/locus/locus.live-projection.ts";
 
 import { compose_client_projection_internal } from "../helpers/client-projection.mts";
 import { make_locus_session_manager, qualify_locus_session_options } from "../../src/api/locus/locus.session.ts";
@@ -60,6 +64,146 @@ async function projection(map: LiveMap, names: readonly string[] = ["initial", "
 }
 export async function topology_cases(check: (name: string, run: () => Promise<void>) => Promise<void>) {
   await topology_repair_cases(check);
+  await check("fresh authoritative capture emits exact topology once and survives independent replay", async () => {
+    const map = initial(), a = authority(map);
+    const beforePolicy = make_locus_hosted_projection_policy(a.hostedRegistry(), a.hostedPosition().authority,
+      initialCatalog, undefined, () => ({ libraries: ["initial"] }));
+    const before = await normalize_locus_effective_projection(beforePolicy, { libraries: ["initial"] });
+    const client = open_test_projected_replica(capture(map, before, true));
+    const order: string[] = [];
+    let representation: Parameters<typeof project_prepared_locus_live_transition>[1];
+    let laterOffer = false;
+    const locus = create_locus_hosted_aggregate_internal({
+      map,
+      scopedDocuments: true,
+      beforeInstall(transition, hosted) {
+        order.push("before-install:" + map.rev);
+        assert.equal(a.prepareHostedPublication(transition, () => { laterOffer = true; }), hosted);
+      },
+    });
+    const stopAuthority = a.observe(() => order.push("installed:" + map.rev));
+    const stop = locus.on_commit((_hosted, complete) => {
+      representation = complete;
+      order.push("published:" + map.rev);
+    });
+    try {
+      const accepted = await locus.add_libraries_internal({ page, data: { json: 7 } });
+      assert.deepEqual(order, ["before-install:0", "installed:1", "published:1"]);
+      assert.equal(laterOffer, false);
+      assert.ok(accepted.topology);
+      assert.ok(representation && "topology" in representation);
+      assert.equal(representation.topology, accepted.topology);
+      const independent = encode_authoritative_topology_commit(accepted);
+      const detached = encode_authoritative_topology_commit(structuredClone(accepted));
+      assert.notEqual(independent.topology, accepted.topology);
+      assert.notEqual(detached.topology, accepted.topology);
+      assert.equal(JSON.stringify(independent), JSON.stringify(representation));
+      assert.deepEqual(detached, independent);
+
+      const effective = await projection(map);
+      const event = project_prepared_locus_live_transition(accepted, representation, effective);
+      assert.equal(event.kind, "commit");
+      const envelope = {
+        format: LOCUS_LIVE_PROJECTED_WIRE_FORMAT,
+        logicalMapId: effective.authority.logicalMapId,
+        incarnationId: effective.authority.incarnationId,
+        registryDigest: event.commit.registryDigest,
+        commit: event.commit,
+      };
+      const expected = {
+        logicalMapId: envelope.logicalMapId, incarnationId: envelope.incarnationId,
+        registryDigest: projected_registry_digest(before),
+      };
+      const decoded = decode_locus_live_projected_envelope_internal(JSON.parse(JSON.stringify(envelope)), expected);
+      assert.ok(decoded.topology);
+      assert.ok(client.map);
+      const verify = preserved(client.map);
+      const libraries = decoded.topology.operation.libraries;
+      const last = libraries.at(-1)!;
+      const corrupt = { ...decoded.topology, operation: { ...decoded.topology.operation,
+        libraries: [...libraries.slice(0, -1), { ...last, root: { ...last.root, payload: "<broken" } }] } };
+      assert.throws(() => client.installProjectedTopology(corrupt, decoded.registryDigest));
+      verify();
+      const replay = client.installProjectedTopology(decoded.topology, decoded.registryDigest);
+      client.advanceHostedProgress({ ...decoded.authority, registryDigest: decoded.registryDigest,
+        prevRev: decoded.prevRev, rev: decoded.rev }, undefined, undefined, replay);
+      assert.equal(client.clientProjection()?.revision, 1);
+      assert.ok(equal(state(map), state(client.map)));
+      assert.equal(data(client.map, "data"), 7);
+      assert.throws(() => client.map!.data.must("parts"));
+    } finally { stop(); stopAuthority(); locus.dispose(); client.dispose(); }
+  });
+  await check("a malformed final scoped payload prevents the complete topology offer", async () => {
+    const map = initial(), a = authority(map), owner = {};
+    a.claimManagement(owner);
+    try {
+      const pending = prepare_hosted_livemap_library_add_internal(map, owner, { first: page, last: page });
+      const verify = preserved(map);
+      try {
+        const hosted = a.prepareHostedPublication(pending.transition);
+        let offered = false;
+        assert.equal(a.prepareHostedPublication(pending.transition, () => { offered = true; }), hosted);
+        assert.equal(offered, false);
+        assert.ok(hosted.topology);
+        const [first, last] = hosted.topology.operation.libraries;
+        assert.ok(first && last?.scopes);
+        const invalid = {
+          ...hosted.topology, operation: { ...hosted.topology.operation,
+            libraries: [first, { ...last, root: { ...last.root, payload: "<broken" } }] },
+        };
+        const preparation = { assertCurrent() { assert.fail("incomplete topology reached the publication gate"); },
+          receive() { assert.fail("incomplete topology was offered"); } };
+        assert.throws(() => make_hosted_topology_commit(hosted.authority, a.hostedRegistry(),
+          a.hostedRegistry(), invalid, hosted.prevRev, preparation), /Exact Hson value payload/);
+        assert.throws(() => encode_authoritative_topology_commit({ ...hosted, topology: invalid }), /Exact Hson value payload/);
+        verify();
+      } finally { a.discard(pending.transition); }
+    } finally { a.releaseManagement(owner); }
+  });
+  await check("competing acceptance during either topology encoding phase prevents a stale offer", async () => {
+    for (const phase of ["capture", "representation"] as const) {
+      const map = initial(), a = authority(map), owner = {};
+      a.claimManagement(owner);
+      try {
+        const outer = prepare_hosted_livemap_library_add_internal(map, owner, { page });
+        const inner = prepare_hosted_livemap_library_add_internal(map, owner, { independent: { json: 7 } });
+        a.prepareHostedPublication(inner.transition);
+        const originalClone = globalThis.structuredClone;
+        const stringify = Object.getOwnPropertyDescriptor(JSON, "stringify")!;
+        let competed = false, offered = false;
+        const compete = () => {
+          if (competed) return;
+          competed = true;
+          a.accept(inner.transition, inner.afterInstall);
+        };
+        if (phase === "capture") {
+          globalThis.structuredClone = (value, options) => {
+            if (value === outer.transition.commit.topology) compete();
+            return originalClone(value, options);
+          };
+        } else {
+          Object.defineProperty(JSON, "stringify", { ...stringify, value(...args: unknown[]) {
+            const value = args[0];
+            if (typeof value === "object" && value !== null && Object.hasOwn(value, "topology")
+              && !Object.hasOwn(value, "format")) compete();
+            return Reflect.apply(stringify.value, JSON, args);
+          } });
+        }
+        try {
+          assert.throws(() => a.prepareHostedPublication(outer.transition, () => { offered = true; }), /stale/);
+        } finally {
+          globalThis.structuredClone = originalClone;
+          Object.defineProperty(JSON, "stringify", stringify);
+        }
+        assert.equal(competed, true, phase);
+        assert.equal(offered, false, phase);
+        assert.equal(map.rev, 1);
+        assert.equal(data(map, "independent"), 7);
+        assert.throws(() => map.doc.must("page"));
+        assert.throws(() => a.accept(outer.transition, outer.afterInstall), /stale/);
+      } finally { a.releaseManagement(owner); }
+    }
+  });
   await check("H0b public Locus uses private/shared and same-batch Parts without publishing their definitions", async () => {
     for (const ownership of ["private", "shared"] as const) for (const batch of [false, true]) {
       const map = batch ? hsonLiveMap.create({ initial: { json: 0 } }) : hsonLiveMap.create({ parts, initial: { json: 0 } });

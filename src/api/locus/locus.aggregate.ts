@@ -179,11 +179,11 @@ export function create_locus_hosted_aggregate_internal(
       }
     }
     try {
-      hosted = aggregate.prepareHostedPublication(transition);
+      hosted = aggregate.prepareHostedPublication(transition, topology => { representation = topology; });
       if (options.scopedDocuments === undefined && hosted.replay.operations.some(entry => entry.scoped !== undefined)) {
         throw new Error("Scoped document publication requires Echo support.");
       }
-      representation = prepare_locus_live_representation(hosted);
+      representation ??= prepare_locus_live_representation(hosted);
       if (transition.commit.changed || transition.privateChanged) {
         releaseReservation = aggregate.reserve(transition);
         reservedDecision = true;

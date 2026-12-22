@@ -420,6 +420,12 @@ function capture_part_topology(topology: LiveMapLibraryAddOperation): LiveMapLib
   return detached;
 }
 
+/** A synchronous consumer in the accepting turn. Only the completed representation leaves the capture. */
+export type HostedTopologyPreparation = Readonly<{
+  assertCurrent: () => void;
+  receive: (representation: Omit<PortableAggregateCommit, "format">) => void;
+}>;
+
 /** Wrap the ordinary LiveMap library-add semantic operation in hosted revision fences. */
 export function make_hosted_topology_commit(
   fence: HostedAuthorityFence,
@@ -427,6 +433,7 @@ export function make_hosted_topology_commit(
   resulting: HostedRegistry,
   topology: LiveMapLibraryAddOperation,
   prevRev: number,
+  prepareTopology?: HostedTopologyPreparation,
 ): HostedAggregateCommit {
   if (topology.operation.kind !== "library-add" || topology.operation.libraries.length === 0
     || topology.operation.libraries[0]?.name !== topology.library
@@ -447,6 +454,13 @@ export function make_hosted_topology_commit(
     replay: Object.freeze({ operations: Object.freeze([]) }),
   });
   assert_encoded_bound(commit, HOSTED_MAX_COMMIT_BYTES, "Hosted topology commit");
+  if (prepareTopology !== undefined) {
+    prepareTopology.assertCurrent();
+    // The encoder borrows only this call's fully admitted, frozen topology.
+    const representation = encode_captured_authoritative_topology(commit, topology);
+    prepareTopology.assertCurrent();
+    prepareTopology.receive(representation);
+  }
   return commit;
 }
 
@@ -514,7 +528,11 @@ export function encode_authoritative_scoped_commit(authority: HostedAggregateCom
 /** Canonical topology evidence for projection and portable operation admission. @internal */
 export function encode_authoritative_topology_commit(authority: HostedAggregateCommit): Omit<PortableAggregateCommit, "format"> {
   if (authority.topology === undefined) throw new HostedAggregateRepresentationError("Missing topology evidence.");
-  const topology = capture_part_topology(authority.topology);
+  return encode_captured_authoritative_topology(authority, capture_part_topology(authority.topology));
+}
+
+function encode_captured_authoritative_topology(authority: HostedAggregateCommit,
+  topology: LiveMapLibraryAddOperation): Omit<PortableAggregateCommit, "format"> {
   for (const entry of topology.operation.libraries) {
     if (own_topology_document_scopes(entry) === undefined && entry.css !== undefined) {
       assert_portable_document_css_correspondence(decode_hosted_root(entry.root), entry.mode, own_document_quads(entry), entry.css);
