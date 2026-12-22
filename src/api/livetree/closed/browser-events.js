@@ -5,7 +5,7 @@ import {encode_hson_data_internal} from "../../data/hson-data-state.js";
 import { make_event_timing } from "../../../internal/event-timing.js";
 
 export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:start */, browserLocal/* browser-local:end */) {
-  let installed=[],active=false;
+  let installed=[],active=false,settledEvents;
 /* browser-local:start */  const consumedVisitors = new WeakMap();
 /* browser-local:end */
   const retiring = new Set();
@@ -51,6 +51,7 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
   }
   function release(){
     active=false;
+    settledEvents = undefined;
     const old=installed;installed=[];
     const failures = [];
     for (const r of new Set([...retiring, ...old])) {
@@ -59,6 +60,14 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
     if (failures.length) throw new AggregateError(failures, "Listener withdrawal did not finish.");
   }
   function reconcile(events,fence) {
+    // Only fixed placements can reuse the registration. Related targets
+    // must resolve against the live browser even for the same Event records.
+    if (events === settledEvents && active && retiring.size === 0 && installed.every(r => {
+      const {subject} = r.rec.spec;
+      return r.live && (r.bound || r.consumed)
+        && (subject.kind === "document" || native.at(subject.path) === r.subject);
+    })) return false;
+    settledEvents = undefined;
     const desired=[];
     for(const rec of events.records){
       const {spec}=rec;
@@ -216,6 +225,9 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
     }
     installed=desired.map(item=>item.registration);
     active=true;
+    if (Object.isFrozen(events) && Object.isFrozen(events.records) && installed.length === events.records.length
+      && installed.every(r => !is_related_listener_target(r.listener.target))) settledEvents = events;
+    return true;
   }
   return {reconcile,release, cancelHosted() {
     for (const r of installed) if (r.rec.spec.kind === "locus") r.timing?.cancel();

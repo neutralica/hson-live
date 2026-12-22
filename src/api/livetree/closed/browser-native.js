@@ -1,3 +1,4 @@
+import { is_sealed_livemap_graph } from "../../livemap/livemap.node-admission.js";
 import { get_node_for_dom } from "../utils/node-map-helpers.js";
 /* browser-local:start */import { STR_TAG } from "../../../core/constants.js";
 /* browser-local:end */
@@ -14,12 +15,6 @@ import {is_document_quad_name, PORTABLE_DOCUMENT_QUAD_ATTRIBUTE as marker} from 
 
 const check=(ok,why)=>{if(!ok)throw Error(why);};
 const key=JSON.stringify;
-function canonicalPath(plan) {
-  if (!plan.canonicalNode) return undefined;
-  const parts=plan.path.split(".").slice(1).filter(part=>part!=="c").map(Number);
-  check(parts.every(Number.isSafeInteger),"unavailable planned canonical coordinate");
-  return parts;
-}
 const target = child_target;
 function kind(plan, node, document = node?.ownerDocument) {
   return node !== undefined && node !== null && matches_native_kind(plan, node, document);
@@ -43,12 +38,10 @@ function branchCustody(entries, editableOwners = entries, canRetire = () => true
 function getSubjects(doc){return doc.scopes?.subjects??doc.subjects??[];}
 // Placement is temporary to this native transaction. Reentrant DOM hooks can
 // invalidate an ancestor without changing the accepted semantic generation.
-function custody(mount,entries,checkSemantic,ownsMount) {
-  const topology=new Map(),parents=new Map(),documents=new Map(),attributes=new Map(),characters=new Map(),tables=new Map(),peers=new Map();
+function custody(mount,peers,checkSemantic,ownsMount) {
+  const topology=new Map(),parents=new Map(),documents=new Map(),attributes=new Map(),characters=new Map(),tables=new Map();
   const childrenOf=n=>Array.from(n.childNodes);
-  for(const entry of entries){
-    const {peer,plan}=entry;
-    peers.set(peer,entry);
+  for(const {peer,plan} of peers.values()){
     if(peer.nodeType===1){
       const t=target(peer,plan);
       topology.set(t,childrenOf(t));
@@ -127,17 +120,40 @@ export function nativeOwner(dom,m) {
   const mount=dom.documentElement;
   let model,pending,qualifying,labelsIssued=0,masked=false,withdrawalMask;
   const unresolved = new Map();
+  const coordinates = new WeakMap();
+  function coordinateOf(plan) {
+    if (!plan.canonicalNode) return undefined;
+    let coordinate = coordinates.get(plan);
+    if (coordinate === undefined) {
+      const parts = plan.path.split(".").slice(1).filter(part => part !== "c").map(Number);
+      check(parts.every(Number.isSafeInteger), "unavailable planned canonical coordinate");
+      coordinate = key(parts);
+      coordinates.set(plan, coordinate);
+    }
+    return coordinate;
+  }
+
+  function assertDocumentMount() {
+    check(ownsMount() && dom.doctype?.name === "html", "displaced Document mount or doctype");
+  }
 
   function ownsMount(){return dom.documentElement===mount && mount.isConnected && mount.parentNode===dom
     && get_node_for_dom(mount)===undefined;}
   function make(state,old,steps,adopting,staticReuse=false) {
 /* browser-local:start */    const start = performance.now();
     try {
-/* browser-local:end */    check(ownsMount() && dom.doctype?.name==="html","displaced Document mount or doctype");
-    const plan=plan_browser_realization(state.doc.root);
+/* browser-local:end */    m.nativePlanningPasses++;
+    assertDocumentMount();
+    const sealed = is_sealed_livemap_graph(state.doc.root);
+    // Keep the undecorated SSR plans separate from CSS labels and native peers.
+    // The planner checks coordinate and namespace before reusing a fragment,
+    // and still validates parser closure in the successor's ancestor context.
+    const plan = plan_browser_realization(state.doc.root, {priorElements: sealed ? old?.elements : undefined});
+    const elements = sealed ? new Map() : undefined;
     check(plan.roots.length===1 && plan.roots[0].localName==="html","full hosted Document required");
-    const from=new Map();
-    if(old && steps) for(const [coordinate,entry] of old.byPath) {
+    const samePaths = old !== undefined && steps?.length === 0;
+    const from = samePaths ? old.byPath : new Map();
+    if(old && steps && !samePaths) for(const [coordinate,entry] of old.byPath) {
       let path=JSON.parse(coordinate);
       for(const step of steps){if(path===undefined)break;path=step.mapPath(path);}
       if(path!==undefined){const k=key(path);check(!from.has(k),"native correspondence collision");from.set(k,entry);}
@@ -150,21 +166,23 @@ export function nativeOwner(dom,m) {
     if(staticReuse && old && key(resourceNames(old.state.doc))===key(resourceNames(state.doc)) &&
       key(old.state.doc.css)===key(state.doc.css)){
       function find(p,certified=false) {
-        const path=canonicalPath(p), coord=path && key(path), prior=old.byPath.get(coord);
+        const coord=coordinateOf(p), prior=old.byPath.get(coord);
         const same=prior && (certified || canonical_hson_graph_equal(prior.plan.canonicalNode,p.canonicalNode));
         if(same)staticPeers.set(coord,prior);
         for(const child of p.children??[])find(child,Boolean(same));
       }
       find(plan.roots[0]);
     }
-    const labelInputs=new Map(getSubjects(state.doc).map(s=>[key(s.path),s]));
-    const labels=new Map(), used=new Set(), byPath=new Map(), peers=new Map(), parents=new Map();
+    const subjects = getSubjects(state.doc);
+    const subjectSignature = key(subjects);
+    const labelInputs=new Map(subjects.map(s=>[key(s.path),s]));
+    const labels=new Map(), used=new Set(), byPath=new Map(), peers=new Map();
     // Establish all declared names before issuing one for a newly introduced
     // disposable subject. Previously bound peers keep their SSR name across moves.
     const reserved=new Set([...labelInputs.values()].filter(s=>s.disposition!=="disposable").map(s=>s.name));
     if(old) for(const entry of old.byPath.values()) if(entry.label)reserved.add(entry.label);
     function decorate(p,native) {
-      const path=canonicalPath(p), coord=path && key(path), subject=labelInputs.get(coord);
+      const coord=coordinateOf(p), subject=labelInputs.get(coord);
       let attrs=p.attrs;
       if(subject) {
         check(p.kind==="element" && !attrs.some(a=>a.name===marker),"invalid native CSS subject");
@@ -179,7 +197,17 @@ export function nativeOwner(dom,m) {
       }
       if(!p.children)return p;
       const children=adopting && native && kind(p,native)?[...target(native,p).childNodes]:[];
-      return {...p,attrs,children:p.children.map((c,i)=>decorate(c,children[i]))};
+      if (p.kind === "element") elements?.set(p.canonicalNode, p);
+      let changed = attrs !== p.attrs;
+      const decorated = p.children.map((child, index) => {
+        const next = decorate(child, children[index]);
+        changed ||= next !== child;
+        return next;
+      });
+      if (!changed) return p;
+      const result = {...p, attrs, children: decorated};
+      if (coord !== undefined) coordinates.set(result, coord);
+      return result;
     }
     const decorated=decorate(plan.roots[0],adopting?mount:undefined);
     check(labels.size===labelInputs.size,"missing rendered subject");
@@ -191,8 +219,8 @@ export function nativeOwner(dom,m) {
     const taken=new Set();
     // Derived wrappers own no semantic subject. A compatible text carrier may
     // accept replacement character data without inheriting its old semantic life.
-    function build(p,parent,index,oldAtPosition,actual) {
-      const path=canonicalPath(p),coordinate=path && key(path);
+    function build(p,parent,oldAtPosition,actual) {
+      const coordinate=coordinateOf(p);
       let peer=adopting?actual:(from.get(coordinate)??staticPeers.get(coordinate))?.peer;
       if(!peer && !adopting && parent===null)peer=mount;
       const reusableText=p.kind==="text" && oldAtPosition?.plan.kind==="text" &&
@@ -206,47 +234,56 @@ export function nativeOwner(dom,m) {
         m.nativeAllocations++;
       }
       taken.add(peer);
-      const entry={plan:p,peer,parent,index,children:[]};
+      const entry={plan:p,peer,parent,children:[]};
       peers.set(peer,entry);
-      if(parent)parents.set(peer,parent);
-      if(path){
+      if(coordinate !== undefined){
         const s=labelInputs.get(coordinate);if(s)entry.label=labels.get(s.name);
         byPath.set(coordinate,entry);
       }
       const prior=old?.peers.get(peer);
 
-      if(p.children)entry.children=p.children.map((c,i)=>build(c,entry,i,prior?.children[i],
+      if(p.children)entry.children=p.children.map((c,i)=>build(c,entry,prior?.children[i],
         adopting?target(peer,p).childNodes[i]:undefined));
       return entry;
     }
-    const mappedPeers=new Set([...from.values(),...staticPeers.values()].map(e=>e.peer));
-    function fromHasPeer(peer){return mappedPeers.has(peer);}
-    const rootEntry=build(root,null,0,old?.root,mount);
-    return {root:rootEntry,byPath,peers,parents,state,css};
+    const mappedPeers = samePaths ? undefined : new Set([...from.values(),...staticPeers.values()].map(e=>e.peer));
+    function fromHasPeer(peer) {
+      return samePaths ? old.peers.get(peer)?.plan.canonicalNode !== undefined : mappedPeers.has(peer);
+    }
+    const rootEntry=build(root,null,old?.root,mount);
+    return {root:rootEntry,byPath,peers,elements,state,subjectSignature};
 /* browser-local:start */    } finally { m.nativePlanningMs += performance.now() - start; }
 /* browser-local:end */  }
   function qualify(next,initial=false) {
 /* browser-local:start */    const start = performance.now();
     try {
-/* browser-local:end */    check(ownsMount() && next.root.peer===mount,"native mount custody");
+/* browser-local:end */    m.nativeVerificationPasses++;
+    check(ownsMount() && next.root.peer===mount,"native mount custody");
     const independent = node => get_node_for_dom(node) === undefined && [...nativeChildren(node)].every(independent);
     function visit(e) {
       const {plan:p,peer:n}=e;m.nativeQualifications++;
       const expectedDocument = e.parent === null ? dom : target(e.parent.peer, e.parent.plan).ownerDocument;
-      check(kind(p,n,expectedDocument) && get_node_for_dom(n) === undefined,"native kind or custody at "+p.path);
-      if(!p.children){check(n.data===p.value,"native data at "+p.path);return;}
+      if (!kind(p,n,expectedDocument) || get_node_for_dom(n) !== undefined) throw Error("native kind or custody at "+p.path);
+      if(!p.children){
+        if (n.data !== p.value) throw Error("native data at "+p.path);
+        return;
+      }
       const attrs=n===mount && masked ? maskedAttrs(p) : p.attrs;
-      check(n.attributes.length===attrs.length && attrs.every(a=>n.getAttribute(a.name)===a.value),"native attributes at "+p.path);
+      if (n.attributes.length !== attrs.length || !attrs.every(a=>n.getAttribute(a.name)===a.value)) {
+        throw Error("native attributes at "+p.path);
+      }
       if(!initial && localEditable(p)){
         check([...nativeChildren(n)].every(independent),"foreign custody inside editable peer");
         return;
       }
       const content=target(n,p);
-      check(content.childNodes.length===e.children.length,"native child count at "+p.path);
+      if (content.childNodes.length !== e.children.length) throw Error("native child count at "+p.path);
       for(let i=0;i<e.children.length;i++){
-        const child=e.children[i];check(content.childNodes[i]===child.peer,"native peer displaced at "+child.plan.path);visit(child);
+        const child=e.children[i];
+        if (content.childNodes[i] !== child.peer) throw Error("native peer displaced at "+child.plan.path);
+        visit(child);
       }
-      if(n.hasAttribute(MANAGED_DOCUMENT_CSS_MARKER) && p.kind==="wrapper"){
+      if(p.kind==="wrapper" && n.hasAttribute(MANAGED_DOCUMENT_CSS_MARKER)){
         check(n.sheet && !n.sheet.disabled,"inactive managed CSS");
         const want=new CSSStyleSheet();want.replaceSync(n.textContent);
         const seen=[...n.sheet.cssRules].map(r=>r.cssText);
@@ -266,15 +303,37 @@ export function nativeOwner(dom,m) {
     fence();
     if(!model){const next=make(state,undefined,undefined,true);qualify(next,true);fence();model=next;return;}
     const prior=model;if(!recover)qualify(prior);fence();
+    if (!recover && !masked /* browser-local:start */ && !holdMask /* browser-local:end */
+      && !staticReuse && pending === undefined && unresolved.size === 0
+      && steps?.length === 0 && state.doc === prior.state.doc
+      && Object.isFrozen(state.doc) && Object.isFrozen(state.doc.css)
+      && prior.elements !== undefined && key(getSubjects(state.doc)) === prior.subjectSignature) {
+      // Same accepted Document and explicit identity correspondence. No DOM
+      // writes or planning happen between the predecessor and resource entry.
+      // The pre-resource check still observes any interference from the fence.
+      assertDocumentMount();
+      qualify(prior);
+      fence();
+      qualifyResources?.();
+      qualify(prior);
+      fence();
+      model = {...prior, state};
+      m.nativeReusedModels++;
+      return;
+    }
     const previousPending=pending;
     const next=make(state,prior,steps,false,staticReuse);pending=next;
     if(!recover)qualify(prior);
     masked=recover/* browser-local:start */||holdMask/* browser-local:end */;
     const previousPeers=new Map([...prior.peers,...(previousPending?.peers??[]),...unresolved]);
-    const writes=custody(mount,[...previousPeers.values(),...next.peers.values()],fence,ownsMount);
+    // Retiring peers need their own snapshot. A continuing peer's transaction
+    // snapshot uses the successor entry, as it does during placement.
+    const retiringPeers = [...previousPeers].filter(([peer]) => !next.peers.has(peer));
+    const writes=custody(mount,new Map([...retiringPeers,...next.peers]),fence,ownsMount);
     const removals=[];
     const safeRemoval=branchCustody(previousPeers,prior.peers,node=>!next.peers.has(node));
     function write(e){
+      m.nativeApplicationVisits++;
       fence();
       const {plan:p,peer:n}=e,old=prior.peers.get(n);
       if(!p.children){

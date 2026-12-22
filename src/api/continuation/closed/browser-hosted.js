@@ -25,7 +25,8 @@ function localPath(value) {
 /* browser-local:start */import { echo_action_started_waiting } from "../../echo/echo.endpoint.js";
 /* browser-local:end */
 export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provision/* browser-local:end */) {
-  const m = { ...createDocumentMetrics(), nativeQualifications: 0, nativePlacements: 0, nativeAllocations: 0,
+  const m = { ...createDocumentMetrics(), nativeQualifications: 0, nativeVerificationPasses: 0, nativePlanningPasses: 0, nativeReusedModels: 0,
+    nativeApplicationVisits: 0, nativeResourceReconciliations: 0, nativePlacements: 0, nativeAllocations: 0,
     nativeAttributeWrites: 0, nativeCharacterWrites: 0, listenerAdds: 0, listenerRemoves: 0, cuts: 0, updates: 0,
     nativeMs: 0, semanticMs: 0, admittedPeers: 0, registeredEvents: 0, scopeIds: 0, ledgerIds: 0 };
   // Only the opt-in qualification asset exposes the instrumentation.
@@ -298,7 +299,9 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
             steps = provision.projectVisitorSteps(formerVisitor ?? [], nextVisitor ?? [], steps);
           }
         }
-/* browser-local:end */        native.install(state, steps, fence, failedNative, staticReuse, () => events.reconcile(state.events, fence)/* browser-local:start */, holdMask/* browser-local:end */);
+/* browser-local:end */        native.install(state, steps, fence, failedNative, staticReuse, () => {
+          if (events.reconcile(state.events, fence)) m.nativeResourceReconciliations++;
+        }/* browser-local:start */, holdMask/* browser-local:end */);
         fence();
         if (/* browser-local:start */!blockedLocal && (holdMask || /* browser-local:end */failedNative/* browser-local:start */)/* browser-local:end */) native.reveal(visibility.reveal, fence);
       });
