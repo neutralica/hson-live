@@ -21,23 +21,28 @@ const restore = await readFile(new URL("./saved-cut.json", import.meta.url), "ut
 export const policySeed = JSON.stringify({policy: {prefix: ""}}, null, 2);
 const approved = new Set(["writer"]);
 export const locus = hsonLiveMap.locus.create({
-  page: {document: page, access: "shared"},
+  page: {document: page, access: "shared", events: {notice: '<hson:event on="PartNotice" {host:NOTICE()}>'}},
   ui: {parts: {row, output, policy}},
   seed: {json: {policy: {prefix: ""}, serialized: policySeed}, access: "private"},
 }, {restore, authorizeProjection({requested, connection, localActions}) {
   return {libraries: requested.libraries, systemFeatures: requested.systemFeatures,
     localActions: localActions?.names.includes("FORMAT") === true && approved.has(connection?.principalId)};
 }});
-export const application = hsonLiveHost.create({name: "standing-parts", dispose: () => locus.dispose()});
+let notices = 0;
+export const application = hsonLiveHost.create({name: "standing-parts", dispose: () => locus.dispose(),
+  actions: {NOTICE: {target: "host", authority: "locus", authorize: () => true, handler() { notices++; }}},
+});
 application.bind(locus);
 application.GET("/", locus.doc.must("page"));
+application.GET("/withheld", locus.doc.must("page"));
+application.GET("/notices", () => Response.json(notices));
 application.GET("/sessions", () => Response.json(locus.session.debug().sessions
   .filter(session => session.state === "attached").map(session => session.sessionId)));
 application.POST("/rights", async request => {
-  const {id, grant} = await request.json();
+  const {id, grant, disclose = true} = await request.json();
   if (grant) approved.add("late-writer");
   else approved.delete("late-writer");
-  await locus.session.get(id).update({libraries: ["page"], systemFeatures: ["interactions"]});
+  await locus.session.get(id).update({libraries: ["page"], systemFeatures: disclose ? ["interactions"] : []});
   return Response.json({rev: locus.rev});
 });
 application.POST("/policy", async request => {

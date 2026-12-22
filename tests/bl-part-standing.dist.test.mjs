@@ -10,6 +10,7 @@ import ts from "typescript";
 import { build_hosted_executable } from "../scripts/hosted-bootstrap-build.mjs";
 import { withChrome } from "../scripts/pilot/chrome.mjs";
 import { encode_hosted_release, start_node_hosted_release } from "../dist/api/livehost/node/livehost.node-hosted-release.js";
+import { openCanonical } from "../dist/api/livemap/closed/canonical-receiver.js";
 import { load_installed_hosted_generation } from "../dist/api/livehost/node/livehost.node-hosted-generation.js";
 import { admit_projected_value } from "../dist/core/projected-value-admission.js";
 import { document_authoring } from "../dist/api/livemap/livemap.document.authoring.js";
@@ -60,11 +61,13 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       module: ts.ModuleKind.NodeNext, skipLibCheck: true, types: []});
     assert.deepEqual(ts.getPreEmitDiagnostics(project), []);
     const applicationBytes = await readFile(fixture);
-    const {document, plan, asset} = await build_hosted_executable({
-      application: specimen.application, path: "/", applicationBytes, composition,
+    const linking = {
+      application: specimen.application, applicationBytes, composition,
       bindings: {local: "results", queries: {}, projectedData: {seed: "policy"}, uses: []},
       authoring: {source: '<untouched "visitor Data">', typescript: ts, project, entry: project.getSourceFile(entry)},
-    });
+    };
+    const {document, plan, asset} = await build_hosted_executable({...linking, path: "/"});
+    const withheld = await build_hosted_executable({...linking, path: "/withheld"});
     assert.equal(plan.includes("private first"), false);
     assert.equal(asset.includes("private first"), false);
     assert.deepEqual(JSON.parse(plan).graph.parts.map(site => site.name), ["FORMAT", "FINISH", "FORMAT", "FINISH"]);
@@ -73,37 +76,56 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
     await specimen.application.dispose();
 
     const application = digest(applicationBytes), receiver = load_installed_hosted_generation().id;
-    const execution = {plan: digest(plan), asset: digest(asset)};
-    const evidence = JSON.stringify({format: 1, receiver, application, path: "/", document, events: "authorized",
-      execution, ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
+    async function reviewRoute(path, events, {document, plan, asset}) {
+      const execution = {plan: digest(plan), asset: digest(asset)};
+      const evidence = JSON.stringify({format: 1, receiver, application, path, document, events,
+        execution, ordinaryCpuMsPerSecond: 2, economicalCpuMsPerSecond: 1, cpuBudgetMsPerSecond: 2});
+      await Promise.all([
+        writeFile(join(directory, execution.plan + ".json"), plan),
+        writeFile(join(directory, digest(evidence) + ".json"), evidence),
+        writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset),
+      ]);
+      return {path, document, events, evidence: digest(evidence), execution};
+    }
+    const authorizedRoute = await reviewRoute("/", "authorized", {document, plan, asset});
+    const withheldRoute = await reviewRoute("/withheld", "withheld", withheld);
     const release = encode_hosted_release(receiver, [{name: "standing-parts", entry: "application.mjs", digest: application,
-      routes: [{path: "/", document, events: "authorized", evidence: digest(evidence), execution}]}]);
+      routes: [authorizedRoute, withheldRoute]}]);
     const manifest = join(directory, "release.json");
-    await Promise.all([
-      writeFile(join(directory, "application.mjs"), applicationBytes),
-      writeFile(join(directory, execution.plan + ".json"), plan),
-      writeFile(join(directory, digest(evidence) + ".json"), evidence),
-      writeFile(join(directory, "bootstrap-" + execution.asset + ".js"), asset),
-      writeFile(manifest, release),
-    ]);
+    await Promise.all([writeFile(join(directory, "application.mjs"), applicationBytes), writeFile(manifest, release)]);
     host = await start_node_hosted_release(manifest, digest(release), {port: 0});
     const url = host.httpUrl;
-    const ignition = async headers => {
-      const response = await fetch(url, {headers});
+    const ignition = async (headers, path = "/") => {
+      const response = await fetch(url + path, {headers});
       assert.equal(response.status, 200);
       const html = await response.text();
       assert.equal(html.includes("private first"), false);
       const carrier = html.match(/data-hson-ignition="([^"]+)"/);
       assert.ok(carrier);
-      return JSON.parse(Buffer.from(carrier[1], "base64url")).grant;
+      return JSON.parse(Buffer.from(carrier[1], "base64url"));
     };
-    const denied = await ignition({});
+    const writer = {"x-writer": "writer"};
+    const denied = (await ignition({})).grant;
+    const allowed = (await ignition(writer)).grant;
+    assert.equal(denied.disclose, true);
     assert.equal(denied.standingExecution, undefined);
     assert.equal(denied.partExecution, undefined);
-    const allowed = await ignition({"x-writer": "writer"});
-    assert.equal(allowed.standingExecution, execution.plan);
+    assert.equal(allowed.disclose, true);
+    assert.equal(allowed.standingExecution, authorizedRoute.execution.plan);
     assert.equal(allowed.partExecution.length, 4);
     assert.equal(new Set(allowed.partExecution.map(opening => opening[3])).size, 4);
+    const withheldDenied = await ignition({}, "/withheld");
+    const withheldAllowed = await ignition(writer, "/withheld");
+    assert.equal(withheldDenied.grant.disclose, false);
+    assert.equal(withheldDenied.grant.standingExecution, undefined);
+    assert.equal(withheldDenied.grant.partExecution, undefined);
+    assert.equal(withheldAllowed.grant.disclose, false);
+    assert.equal(withheldAllowed.grant.standingExecution, withheldRoute.execution.plan);
+    assert.throws(() => openCanonical(withheldDenied.cut, {
+      ...withheldDenied.grant,
+      standingExecution: withheldAllowed.grant.standingExecution,
+      partExecution: withheldAllowed.grant.partExecution,
+    }, withheldDenied.opening), /cut position/);
 
     async function mutation(path, body) {
       const response = await fetch(url + path, {method: "POST", body: JSON.stringify(body)});
@@ -111,6 +133,44 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       return (await response.json()).rev;
     }
     const sessions = async () => (await fetch(url + "/sessions")).json();
+    const activeWithoutEvents = '__p14.phase === "ready" && __p14.metrics.registeredEvents === 0';
+    const withheldUrl = url + "/withheld";
+    async function openWithheld(browser, recipient) {
+      await browser.command("Network.enable");
+      await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": recipient}});
+      await browser.command("Page.navigate", {url: withheldUrl});
+      await browser.until("globalThis.__p14 && " + activeWithoutEvents, "withheld route ready");
+    }
+    const previousSessions = new Set(await sessions());
+    await withChrome(async a => {
+      await openWithheld(a, "late-writer");
+      const [id] = (await sessions()).filter(id => !previousSessions.has(id));
+      assert.ok(id);
+      assert.equal(await a.evaluate("globalThis.partJobs?.length ?? 0"), 0);
+      assert.deepEqual(await a.evaluate(output), [fallback, fallback]);
+      const rights = grant => mutation("/rights", {id, grant, disclose: false});
+      await withChrome(async b => {
+        await openWithheld(b, "writer");
+        const firstText = 'document.querySelector("article output").textContent';
+        await b.until(activeWithoutEvents + ' && globalThis.partJobs?.length === 2', "granted standing Part starts without Events");
+        await b.evaluate('partJobs[0].finish("B only"); document.dispatchEvent(new Event("PartNotice"))');
+        await b.until(firstText + ' === "B only"', "B accepts an independent Part result");
+        await rights(true);
+        await a.until(activeWithoutEvents + ' && globalThis.partJobs?.length === 2', "execution grant admits A without Events");
+        await a.evaluate('partJobs[0].finish("A only")');
+        await a.until(firstText + ' === "A only"', "A accepts an independent Part result");
+        await rights(false);
+        await a.until(activeWithoutEvents + ' && ' + firstText + ' === "waiting"', "withdrawal restores A fallback");
+        await rights(true);
+        await a.until(activeWithoutEvents + ' && globalThis.partJobs?.length === 4', "same inputs requalify under a fresh grant");
+        await a.evaluate('partJobs[1].finish("obsolete"); partJobs[2].finish("A only")');
+        await a.until(firstText + ' === "A only"', "fresh A result is accepted");
+        assert.deepEqual(await a.evaluate(output), [["A only", "[A only]"], fallback]);
+        assert.equal(await b.evaluate(firstText), "B only");
+        assert.equal(await (await fetch(url + "/notices")).json(), 0);
+        await rights(false);
+      });
+    });
     const earlierSessions = new Set(await sessions());
     await withChrome(async browser => {
       await browser.command("Network.enable");
@@ -120,6 +180,10 @@ test("Reviewed Part declarations activate independently, preserve moves and reti
       await browser.until('globalThis.__p14?.phase === "ready"', "guest fallback ready");
       assert.deepEqual(await browser.evaluate(output), [fallback, fallback]);
       assert.equal(await browser.evaluate("globalThis.partJobs?.length ?? 0"), 0);
+      assert.equal(await browser.evaluate("__p14.metrics.registeredEvents"), 1);
+      await browser.evaluate('document.dispatchEvent(new Event("PartNotice"))');
+      await browser.until('__p14.settlements.some(row => row.name === "NOTICE" && row.state === "succeeded")',
+        "withholding execution leaves the independently disclosed hosted Event available");
       const [id] = (await sessions()).filter(id => !earlierSessions.has(id));
       assert.ok(id);
       await mutation("/rights", {id, grant: true});

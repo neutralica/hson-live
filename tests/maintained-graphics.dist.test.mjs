@@ -28,6 +28,17 @@ async function withGraphics(run) {
   }
 }
 
+test("an unsigned hosted executable Query keeps the documented string and successive result contract", {timeout: 30000}, () =>
+  withGraphics(async (specimen, host, {command, evaluate, until}) => {
+    await command("Page.navigate", {url: host.httpUrl + "/unsigned"});
+    const text = 'document.querySelector("#unsigned")?.textContent';
+    await until(`globalThis.__p14?.phase === "ready" && ${text} === "[FIRST]"`, "unsigned Query realizes its successive string result");
+    await evaluate('globalThis.unsignedPeer = document.querySelector("#unsigned").firstChild');
+    await specimen.update({caption: "next unsigned"});
+    await until(text + ' === "[NEXT UNSIGNED]"', "unsigned Query reads the current qualified string input");
+    assert.equal(await evaluate('unsignedPeer === document.querySelector("#unsigned").firstChild'), true);
+  }));
+
 test("ordinary hosted HTML and SVG maintain occurrence-local attributes and text", {timeout: 60_000}, () =>
   withGraphics(async (specimen, host, {command, evaluate, until, events}) => {
       await command("Network.enable");

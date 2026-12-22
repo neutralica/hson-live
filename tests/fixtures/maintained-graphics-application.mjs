@@ -1,5 +1,5 @@
 import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
-import { ROUND, DETAIL, SIZED, DEFERRED } from "./maintained-graphics-handler.mjs";
+import { ROUND, DETAIL, SIZED, DEFERRED, UNSIGNED } from "./maintained-graphics-handler.mjs";
 
 const label = Hson.part`<output hson:part num:x=%{x} data-x=^{x} "Nested X: ^{x}"/>`;
 const panel = Hson.part`<section hson:part class="panel"
@@ -104,7 +104,12 @@ export async function create() {
     settings: {access: "shared", json: {start: 10, radius: 5, fill: "red", shift: 0, caption: "first", lang: "en",
       link: "#legacy", fixed: {label: "Public"}, rows: [0], shown: "Before"}},
     fallbackValues: {json: {text: "q".repeat(540000)}},
-    ui: {parts: {panel, label, scalar, fixed, target, fallback, dynamic, readout, pointerMeter}},
+    unsignedView: {queries: {
+      label: Hson.query`<hson:query ?{local:UNSIGNED(?{settings «caption»}) OR "Unsigned fallback"}>`,
+    }},
+    ui: {parts: {panel, label, scalar, fixed, target, fallback, dynamic, readout, pointerMeter,
+      unsigned: Hson.part`<output hson:part id="unsigned" "?{unsignedView/label}"/>`,
+    }},
     page: {access: "shared", document: Hson.document`<html
       <head <style "${css}"/>/>
       <body <main <hson-part @:left at=ui/panel/> <hson-part @:right at=ui/panel/>/>/>
@@ -115,6 +120,7 @@ export async function create() {
     />`},
     budget: {access: "shared", document: Hson.document`<div <hson-part at=ui/scalar/> <hson-part @:fixed at=ui/fixed/>/>`},
     continuity: {access: "shared", document: Hson.document`<div <hson-part @:left at=ui/dynamic/> <hson-part @:right at=ui/dynamic/>/>`},
+    unsigned: {access: "shared", document: "<main <hson-part at=ui/unsigned/>/>"},
     fallback: {access: "shared", document: Hson.document`<main <hson-part at=ui/fallback/>/>`},
   }, {authorizeProjection: ({requested, localActions}) => ({
     libraries: requested.libraries, systemFeatures: requested.systemFeatures,
@@ -135,6 +141,7 @@ export async function create() {
       DEFERRED: {target: "local", handler: DEFERRED, signature: {
         parameters: [{name: "n", type: "num"}], result: "str", successive: false,
       }},
+      UNSIGNED: {target: "local", handler: UNSIGNED},
       CHECK: {target: "host", authority: "locus", authorize: () => true, handler() { checks++; }},
     },
   });
@@ -142,6 +149,7 @@ export async function create() {
   application.GET("/", locus.doc.must("page"));
   application.GET("/pointer", locus.doc.must("pointer"));
   application.GET("/budget", locus.doc.must("budget"));
+  application.GET("/unsigned", locus.doc.must("unsigned"));
   application.GET("/fallback", locus.doc.must("fallback"));
   application.GET("/continuity", locus.doc.must("continuity"));
   async function replaceLeft(name, part) {

@@ -21,3 +21,8 @@ export function DEFERRED(n) {
     globalThis.graphicsPending.set(n, () => resolve(`answer-${n}`));
   });
 }
+
+export async function* UNSIGNED(text) {
+  yield text;
+  yield "[" + text.toUpperCase() + "]";
+}

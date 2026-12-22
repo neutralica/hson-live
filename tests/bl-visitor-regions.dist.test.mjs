@@ -18,7 +18,9 @@ import {admit_projected_value} from "../dist/core/projected-value-admission.js";
 import {document_authoring} from "../dist/api/livemap/livemap.document.authoring.js";
 import {validate_part_member} from "../dist/api/livemap/livemap.parts.js";
 import {composed_interaction_value} from "../dist/api/interactions/interactions.descriptor.js";
-import {authoredOccurrenceBinding, browserLocalBinding} from "../dist/api/livemap/closed/browser-local-binding.js";
+import {authoredOccurrenceBinding, browserLocalBinding, qualifyBrowserLocalRoles} from "../dist/api/livemap/closed/browser-local-binding.js";
+import {internal_livemap_aggregate_authority} from "../dist/api/livemap/livemap.internal.js";
+import {locus_map_internal} from "../dist/internal/governor-maps.js";
 import {fromEventCarrier} from "../dist/api/livemap/closed/events-core.js";
 
 const fixture = new URL("./fixtures/bl-visitor-region-application.mjs", import.meta.url);
@@ -87,6 +89,20 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
           children: {primary: [childRegion], secondary: [childRegion]}}],
       },
     });
+    const reviewed = JSON.parse(plan);
+    const authority = internal_livemap_aggregate_authority(locus_map_internal(specimen.locus));
+    const coordinates = authority.maintainedCoordinates("page");
+    const root = specimen.locus.doc.must("page").root();
+    qualifyBrowserLocalRoles(reviewed, root, coordinates);
+    assert.ok(coordinates.textProofs.some(proof => proof.optionalLeaf));
+    assert.throws(() => qualifyBrowserLocalRoles(reviewed, root, {
+      ...coordinates, textProofs: coordinates.textProofs.filter(proof => !proof.optionalLeaf),
+    }), /reviewed Part consequence/i);
+    assert.throws(() => qualifyBrowserLocalRoles(reviewed, root, {
+      ...coordinates, textProofs: coordinates.textProofs.map(proof => ({...proof, direct: proof.direct && {
+        ...proof.direct, reference: {...proof.direct.reference, member: "differentMember"},
+      }})),
+    }), /reviewed Part consequence/i);
     await specimen.application.dispose();
     const application = digest(applicationBytes), receiver = load_installed_hosted_generation().id;
     const execution = {plan: digest(plan), asset: digest(asset)};
