@@ -3,7 +3,7 @@ import type { OrdinaryDocumentScope } from "../../internal/ordinary-hosted-locus
 import type { ClosedCut, ClosedRulePin, ClosedProfile, BrowserLocalPlan } from "./closed/closed-publication.types.js";
 
 /** Synchronous publication supplied by the hosted delivery that selects the scope. */
-type ClosedPublication = Pick<typeof import("./closed/authority-publication.js"),
+export type ClosedPublication = Pick<typeof import("./closed/authority-publication.js"),
   "publishClosedCut" | "publishClosedTransition" | "exceedsCompactDocumentProfile">;
 
 type ClosedDelivery = Readonly<{ cut: ClosedCut; select: () => void }> | "SCOPE" | "SCHEMA" | "ENVELOPE" | "REPRESENTATION" | "REVISION";

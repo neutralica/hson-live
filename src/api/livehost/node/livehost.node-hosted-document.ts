@@ -1,4 +1,5 @@
 import { browserInformationInputs } from "../../../internal/browser-query-plan.js";
+import * as closedPublication from "../../locus/closed/authority-publication.js";
 import { locus_publication_byte_limit_internal } from "../../locus/locus.transport.internal.js";
 import { hosted_digest, type InstalledHostedGeneration } from "./livehost.node-hosted-generation.js";
 import type { InstalledRouteApproval } from "./livehost.node-hosted-approval.js";
@@ -133,6 +134,7 @@ export function create_node_document_host(application: LiveHostApplication, auth
         hosted_economical_delivery.set(paths, {
           module: prefix + economical.filename, document: approval.document, events: approval.events,
           liveRecordLimit: locus_publication_byte_limit_internal(locus), browserLocal: approval.browserLocal?.plan,
+          publication: closedPublication,
           selected: () => reportSelection("ECONOMICAL"),
           ordinary: reason => reportSelection("ORDINARY_" + reason),
         });
