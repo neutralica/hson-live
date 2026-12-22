@@ -1,4 +1,5 @@
 import type { ClosedRulePin } from "../locus/closed/closed-publication.types.js";
+import * as closedPublication from "../locus/closed/authority-publication.js";
 import { closedDelivery } from "../locus/locus.closed-delivery.js";
 import { hosted_economical_delivery } from "../../internal/hosted-deployment.js";
 import { closedIgnition } from "../echo/closed/closed-recovery.js";
@@ -25,7 +26,7 @@ export function deliver_hosted_document(
     const candidate = deployment === undefined ? undefined
       : deployment.document !== now.document || capture === undefined ? "SCOPE"
       : deployment.liveRecordLimit > DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES ? "ENVELOPE"
-      : capture(deployment.events === "authorized", deployment.browserLocal);
+      : capture(closedPublication, deployment.events === "authorized", deployment.browserLocal);
     owner.begin(() => { claimed = true; });
     if (!owner.baseVerified) {
       throw new Error("Hosted delivery cannot verify an absolute or foreign HTML base; use a relative base href.");

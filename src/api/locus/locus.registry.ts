@@ -1,11 +1,9 @@
 import { resolve_livemap_library_internal } from "../livemap/livemap.libraries.js";
 import { DOCUMENT_DEFINITION } from "../livemap/closed/schema-program.js";
 import { isClosedGrantText } from "../livemap/closed/closed-grant.js";
-import { exceedsCompactDocumentProfile } from "./closed/authority-publication.js";
 import {closedDelivery, select_closed_delivery} from "./locus.closed-delivery.js";
 import {internal_livemap_aggregate_authority} from "../livemap/livemap.internal.js";
 import {projected_registry_digest} from "./locus.live-projection.js";
-import {publishClosedCut} from "./closed/authority-publication.js";
 import { register_hosted_delivery_capture } from "../../internal/hosted-delivery-session.js";
 import { await_hosted_authorization, ordinary_event_projection, register_ordinary_hosted_locus,
   type OrdinaryDocumentAcquisition } from "../../internal/ordinary-hosted-locus.js";
@@ -176,7 +174,7 @@ export function create_registry_locus_internal<
         const deliveryScope = authority.ordinary_scope(sessionId);
         const selected = effective.libraries.length===1 ? effective.libraries[0] : undefined;
         if (deliveryScope !== undefined && selected?.mode === "document") {
-          closedDelivery.set(captured, (discloseEvents, browserLocal) => {
+          closedDelivery.set(captured, (publication, discloseEvents, browserLocal) => {
             if (authority.sessions.key(sessionId) !== key || authority.sessions.projection(sessionId) !== effective
               || resolve_livemap_library_internal(map, selected.name)?.handle !== deliveryScope.documentBinding) {
               throw new LocusProjectionUnavailableError();
@@ -189,12 +187,12 @@ export function create_registry_locus_internal<
             }
             const aggregate = internal_livemap_aggregate_authority(map);
             try {
-              const cut = publishClosedCut(aggregate, effective, ordinary_event_projection(deliveryScope),
+              const cut = publication.publishClosedCut(aggregate, effective, ordinary_event_projection(deliveryScope),
                 projected_registry_digest(effective), crypto.randomUUID(), 0, undefined, "compact", browserLocal, true);
               if (cut.grant.revision !== snapshot.revision) return "REVISION";
-              return { cut, select: () => select_closed_delivery(deliveryScope, discloseEvents, browserLocal) };
+              return { cut, select: () => select_closed_delivery(deliveryScope, publication, discloseEvents, browserLocal) };
             } catch (cause) {
-              if (exceedsCompactDocumentProfile(cause)) return "REPRESENTATION";
+              if (publication.exceedsCompactDocumentProfile(cause)) return "REPRESENTATION";
               throw cause;
             }
           });

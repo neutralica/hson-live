@@ -3,7 +3,6 @@ import { prepare_closed_graph_record } from "./locus.semantic-codec.internal.js"
 import { closed_delivery, uses_closed_delivery } from "./locus.closed-delivery.js";
 import type { ClosedCut, ClosedPosition, ClosedTransition } from "./closed/closed-publication.types.js";
 import {closedPublicationGraphs} from "../livemap/livemap.closed-publication.js";
-import {exceedsCompactDocumentProfile,publishClosedCut,publishClosedTransition} from "./closed/authority-publication.js";
 import { standingRecoveryFingerprint } from "../livemap/closed/closed-grant.js";
 import { assert_shareable_authored_part_source, assert_shareable_part_collection, assert_shareable_part_definition, PART_COLLECTION_VALIDATION } from "../livemap/livemap.parts.js";
 import { ordered_projected_array, ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
@@ -596,9 +595,10 @@ export function create_locus_hosted_aggregate_authority_internal<
         let output: LocusOrderedSynchronizationOutput;
         let bytes: number;
         if (prior !== undefined) {
+          if (closed === undefined) { close_failed_publication(connection, subscription); continue; }
           const projectionSequence=sessions().projection_sequence(connection.sessionId) ?? 0;
-          const canonical = publishClosedTransition({aggregate,effective,ordinary:ordinary_events(connection.sessionId),
-            browserLocal: closed?.browserLocal, registryDigest:projected_registry_digest(effective),id:subscription.recoveryId,sequence:projectionSequence,
+          const canonical = closed.publication.publishClosedTransition({aggregate,effective,ordinary:ordinary_events(connection.sessionId),
+            browserLocal: closed.browserLocal, registryDigest:projected_registry_digest(effective),id:subscription.recoveryId,sequence:projectionSequence,
             prior,commit,beforeSystem:roots.before,afterSystem:roots.after,graphSteps:roots.graphSteps});
           output = Object.freeze({ type: "closed-update", id: subscription.recoveryId, projectionSequence,
             projectionDigest: effective.digest, frame: canonical.frame });
@@ -622,7 +622,7 @@ export function create_locus_hosted_aggregate_authority_internal<
           subscription.pendingLive.push(Object.freeze({ output, bytes }));
         } else enqueue_sync(connection, output, bytes);
       } catch (cause) {
-        if (prior?.profile === "compact" && exceedsCompactDocumentProfile(cause)) recoverClosed();
+        if (prior?.profile === "compact" && closed?.publication.exceedsCompactDocumentProfile(cause)) recoverClosed();
         else close_failed_publication(connection, subscription);
       }
     }
@@ -1134,7 +1134,7 @@ export function create_locus_hosted_aggregate_authority_internal<
     let profile = closed?.profile;
     if (scope !== undefined && closed !== undefined && document_binding_current(scope.document, scope.documentBinding)) {
       const makeCut = (candidate: NonNullable<typeof profile>) => {
-        const cut = publishClosedCut(aggregate, effective, ordinary_events(sessionId), digest, request.id, sequence,
+        const cut = closed.publication.publishClosedCut(aggregate, effective, ordinary_events(sessionId), digest, request.id, sequence,
           closed.pin, candidate, closed.browserLocal);
         const eventSource = aggregate.iteratorEventSources()?.get(scope.document);
         const continuous = untouched(scope.document) && (!cut.grant.disclose || eventsUntouched(scope.document))
@@ -1154,7 +1154,7 @@ export function create_locus_hosted_aggregate_authority_internal<
       try { makeCut(preferred); profile = preferred; }
       catch (cause) {
         const alternate = preferred === "exact" && closed.profile === "compact" ? "compact"
-          : preferred === "compact" && exceedsCompactDocumentProfile(cause) ? "exact" : undefined;
+          : preferred === "compact" && closed.publication.exceedsCompactDocumentProfile(cause) ? "exact" : undefined;
         if (alternate !== undefined) {
           try { makeCut(alternate); profile = alternate; } catch { /* Qualify the incompatibility below. */ }
         }
