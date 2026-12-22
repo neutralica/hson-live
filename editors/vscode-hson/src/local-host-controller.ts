@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 
 import { capture_local_host_error, local_host_stop_request, parse_local_host_child_message, type LocalHostChildMessage, type LocalHostErrorEvidence } from "./local-host-protocol.js";
+import { local_process, own_local_process } from "./local-host-process.js";
 import type { ResolvedLocalHostProject } from "./local-host-project.js";
 
 export type LocalHostState = "stopped" | "starting" | "running" | "stopping" | "failed";
@@ -48,6 +49,9 @@ export class LocalHostController {
   #options: Required<Pick<LocalHostControllerOptions, "startupTimeoutMs" | "shutdownTimeoutMs" | "forceExitTimeoutMs" | "launch" | "setTimer" | "clearTimer" | "output" | "onState" | "onFailure">> & Pick<LocalHostControllerOptions, "runnerPath">;
   #snapshot: LocalHostSnapshot;
   #child: ChildProcess | undefined;
+  #process: ReturnType<typeof local_process> | undefined;
+  #cleanup: Promise<void> | undefined;
+  #disposed = false;
   #generation = 0;
   #handshakePhase: LocalHostHandshakePhase = "launched";
   #startPromise: Promise<LocalHostSnapshot> | undefined;
@@ -79,12 +83,12 @@ export class LocalHostController {
   }
 
   start(project: ResolvedLocalHostProject): Promise<LocalHostSnapshot> {
+    if (this.#disposed) return Promise.reject(new Error("Local App controller has been disposed."));
     if (project.projectId !== this.projectId) return Promise.reject(new Error(`Local-host controller ${this.projectId} cannot start project ${project.projectId}.`));
     if (this.#snapshot.state === "running") return Promise.resolve(this.#snapshot);
     if (this.#snapshot.state === "starting" && this.#startPromise !== undefined) return this.#startPromise;
     if (this.#snapshot.state === "stopping") return (this.#stopPromise ?? Promise.resolve()).then(() => this.start(project));
-    if (this.#snapshot.state === "failed" && this.#child !== undefined
-      && this.#child.exitCode === null && this.#child.signalCode === null) {
+    if (this.#child !== undefined) {
       return this.stop().then(() => this.start(project));
     }
 
@@ -98,6 +102,7 @@ export class LocalHostController {
     } catch (error) {
       return Promise.reject(this.#recordFailure(capture_local_host_error(error), "launch"));
     }
+    const owned = this.#process = local_process(child);
     this.#child = child;
     this.#routeOutput(child);
 
@@ -107,13 +112,16 @@ export class LocalHostController {
         if (settled) return;
         settled = true;
         this.#options.clearTimer(startupTimer);
-        rejectStart(failure);
+        if (owned.managed) {
+          // Keep the original startup error and any secondary cleanup evidence.
+          void this.#terminateCurrent(child, generation).then(() => rejectStart(failure), () => rejectStart(failure));
+        } else rejectStart(failure);
       };
       const startupTimer = this.#options.setTimer(() => {
         if (!this.#isCurrent(child, generation) || this.#snapshot.state !== "starting") return;
         const message = `Local host startup exceeded ${this.#options.startupTimeoutMs}ms.`;
         settleFailure(this.#recordFailure(capture_local_host_error(new Error(message)), "startup"));
-        void this.#terminateCurrent(child, generation);
+        void this.#terminateCurrent(child, generation).catch(() => undefined);
       }, this.#options.startupTimeoutMs);
 
       child.on("message", value => {
@@ -136,29 +144,30 @@ export class LocalHostController {
           }
         } else if (accepted === "failure" && message.type === "failure") {
           settleFailure(this.#snapshot.failure ?? new Error("Local host startup was stopped before readiness."));
+          void this.#terminateCurrent(child, generation).catch(() => undefined);
         }
       });
       child.once("error", error => {
         if (!this.#isCurrent(child, generation)) return;
         settleFailure(this.#recordFailure(capture_local_host_error(error), "process"));
+        void this.#terminateCurrent(child, generation).catch(() => undefined);
       });
       child.once("disconnect", () => {
         if (!this.#isCurrent(child, generation)) return;
         if (this.#snapshot.state === "stopping" || this.#snapshot.state === "stopped" || this.#snapshot.state === "failed") return;
         const message = "Local host IPC disconnected unexpectedly.";
         settleFailure(this.#recordFailure(capture_local_host_error(new Error(message)), "process"));
+        void this.#terminateCurrent(child, generation).catch(() => undefined);
       });
-      child.once("close", (code, signal) => {
+      void owned.exit.then(({ code, signal }) => {
         if (!this.#isCurrent(child, generation)) return;
-        this.#child = undefined;
-        const wasStopping = this.#snapshot.state === "stopping";
-        if (wasStopping) {
-          this.#setSnapshot({ state: "stopped", projectId: this.projectId });
+        if (this.#snapshot.state === "stopping") {
           settleFailure(new Error("Local host startup was stopped before readiness."));
         } else if (this.#snapshot.state !== "failed") {
           const message = `Local host exited unexpectedly (${signal === null ? `code ${code ?? "unknown"}` : `signal ${signal}`}).`;
           settleFailure(this.#recordFailure(capture_local_host_error(new Error(message)), "process"));
         }
+        void this.#terminateCurrent(child, generation).catch(() => undefined);
       });
     }).finally(() => {
       if (generation === this.#generation) this.#startPromise = undefined;
@@ -171,20 +180,19 @@ export class LocalHostController {
     if (this.#snapshot.state === "stopping" && this.#stopPromise !== undefined) return this.#stopPromise;
     const child = this.#child;
     const generation = this.#generation;
-    if (child === undefined || child.exitCode !== null || child.signalCode !== null) {
+    if (child === undefined) {
       this.#child = undefined;
       this.#setSnapshot({ state: "stopped", projectId: this.projectId });
       return Promise.resolve();
     }
     this.#setSnapshot({ ...this.#snapshot, state: "stopping" });
     this.#options.output("lifecycle", `Stopping ${this.projectId}.\n`);
-    this.#stopPromise = this.#terminateCurrent(child, generation).finally(() => {
-      if (generation === this.#generation) {
-        this.#child = undefined;
-        this.#setSnapshot({ state: "stopped", projectId: this.projectId });
-        this.#stopPromise = undefined;
-      }
-    });
+    this.#stopPromise = this.#terminateCurrent(child, generation).then(() => {
+      this.#setSnapshot({ state: "stopped", projectId: this.projectId });
+    }, error => {
+      this.#setSnapshot({ ...this.#snapshot, state: "failed" });
+      throw error;
+    }).finally(() => { this.#stopPromise = undefined; });
     return this.#stopPromise;
   }
 
@@ -194,6 +202,7 @@ export class LocalHostController {
   }
 
   dispose(): Promise<void> {
+    this.#disposed = true;
     return this.stop();
   }
 
@@ -248,33 +257,27 @@ export class LocalHostController {
   }
 
   #terminateCurrent(child: ChildProcess, generation: number): Promise<void> {
-    return new Promise(resolveStop => {
-      if (!this.#isCurrent(child, generation) || child.exitCode !== null || child.signalCode !== null) return resolveStop();
-      let settled = false;
-      let forceTimer: Timer | undefined;
-      let finalTimer: Timer | undefined;
-      const finish = (): void => {
-        if (settled) return;
-        settled = true;
-        if (forceTimer !== undefined) this.#options.clearTimer(forceTimer);
-        if (finalTimer !== undefined) this.#options.clearTimer(finalTimer);
-        resolveStop();
-      };
-      child.once("close", finish);
-      try {
-        child.send?.(local_host_stop_request(), error => {
-          if (error !== null && this.#isCurrent(child, generation)) this.#recordFailure(capture_local_host_error(error), "shutdown");
-        });
-      } catch (error) {
-        this.#recordFailure(capture_local_host_error(error), "shutdown");
-      }
-      forceTimer = this.#options.setTimer(() => {
-        if (child.exitCode !== null || child.signalCode !== null) return finish();
-        this.#options.output("lifecycle", `Graceful shutdown exceeded ${this.#options.shutdownTimeoutMs}ms; forcing termination.\n`);
-        child.kill("SIGKILL");
-        finalTimer = this.#options.setTimer(finish, this.#options.forceExitTimeoutMs);
-      }, this.#options.shutdownTimeoutMs);
-    });
+    const owned = this.#process;
+    if (!this.#isCurrent(child, generation) || owned === undefined) return Promise.resolve();
+    if (this.#cleanup !== undefined) return this.#cleanup;
+    this.#cleanup = Promise.resolve().then(async () => {
+      await owned.terminate(this.#options.shutdownTimeoutMs, this.#options.forceExitTimeoutMs, () => {
+        this.#options.output("lifecycle", "Graceful shutdown exceeded its deadline; forcing termination.\n");
+      });
+      this.#child = undefined;
+      this.#process = undefined;
+    }).catch(error => {
+      this.#recordFailure(capture_local_host_error(error), "shutdown");
+      throw error;
+    }).finally(() => { this.#cleanup = undefined; });
+    try {
+      if (child.connected !== false) child.send?.(local_host_stop_request(), error => {
+        if (error !== null && this.#isCurrent(child, generation)) this.#recordFailure(capture_local_host_error(error), "shutdown");
+      });
+    } catch (error) {
+      this.#recordFailure(capture_local_host_error(error), "shutdown");
+    }
+    return this.#cleanup;
   }
 
   #isCurrent(child: ChildProcess, generation: number): boolean {
@@ -298,9 +301,10 @@ export function launch_local_host_child(project: ResolvedLocalHostProject, runne
     hsonLiveVersion: project.hsonLiveVersion,
     port: project.port,
   });
-  return spawn(project.nodeExecutable, [runnerPath, config], {
+  return own_local_process(spawn(project.nodeExecutable, [runnerPath, config], {
     cwd: project.workspaceFolder,
     stdio: ["ignore", "pipe", "pipe", "ipc"],
     windowsHide: true,
-  });
+    detached: process.platform !== "win32",
+  }));
 }

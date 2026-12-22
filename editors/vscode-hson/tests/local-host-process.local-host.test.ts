@@ -423,6 +423,79 @@ process.on("message", message => { if (message === "trigger-failure") throw new 
 
 void test("Isolated local host process", main);
 
+void test("Local App waits for its process group across restart, failure, and disposal", { timeout: 15_000 }, async () => {
+  if (process.platform === "win32") return;
+  const root = mkdtempSync(join(tmpdir(), "hson-local-host-custody-"));
+  mkdirSync(join(root, "dist"));
+  mkdirSync(join(root, "node_modules"));
+  symlinkSync(repositoryRoot, join(root, "node_modules", "hson-live"), "dir");
+  const leafProgram = 'process.on("SIGTERM", () => {}); setTimeout(() => {}, 10000); process.send("ready", () => process.disconnect());';
+  const sentinel = spawn(process.execPath, ["-e", "setTimeout(() => {}, 15000)"], { detached: true, stdio: "ignore" });
+  const entry = join(root, "dist", "app.mjs");
+  const pids = join(root, "pids");
+  const controller = new LocalHostController(root, { runnerPath });
+  function fixture(fail = false): void {
+    writeFileSync(entry, `
+      import { spawn } from "node:child_process";
+      import { appendFileSync } from "node:fs";
+      const leaf = spawn(process.execPath, ["-e", ${JSON.stringify(leafProgram)}], {
+        stdio: ["ignore", "inherit", "inherit", "ipc"]
+      });
+      await new Promise(resolve => leaf.once("message", resolve));
+      leaf.unref();
+      appendFileSync(${JSON.stringify(pids)}, process.pid + "\\n");
+      ${fail ? 'throw new Error("partial application startup");' : ''}
+      export const application = { name: "custody", dispose() {} };
+    `);
+  }
+  function lastGroup(): number {
+    const pid = Number(lines(pids).at(-1));
+    assert.ok(pid > 0);
+    return pid;
+  }
+  function groupGone(pid: number): void {
+    assert.throws(() => process.kill(-pid, 0), { code: "ESRCH" });
+    assert.ok(sentinel.pid && alive(sentinel.pid), "Unrelated process was affected");
+  }
+  try {
+    const project = await resolved(root);
+    fixture(true);
+    await assert.rejects(controller.start(project), /partial application startup/);
+    assert.equal(controller.hasChild, false);
+    groupGone(lastGroup());
+
+    fixture();
+    assert.equal((await controller.start(project)).state, "running");
+    const first = lastGroup();
+    assert.equal((await controller.restart(project)).state, "running");
+    groupGone(first);
+
+    const crashed = lastGroup();
+    process.kill(crashed, "SIGKILL");
+    await waitFor(() => controller.snapshot.state === "failed" && !controller.hasChild, "Unexpected exit failed to drain its group");
+    groupGone(crashed);
+
+    await controller.start(project);
+    const stopped = lastGroup();
+    await controller.stop();
+    assert.equal(controller.snapshot.state, "stopped");
+    groupGone(stopped);
+
+    await controller.start(project);
+    const disposed = lastGroup();
+    await controller.dispose();
+    assert.equal(controller.snapshot.state, "stopped");
+    groupGone(disposed);
+    await assert.rejects(controller.restart(project), /disposed/);
+  } finally {
+    try { await controller.dispose(); }
+    finally {
+      sentinel.kill("SIGKILL");
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 void test("Local App links a statically imported local Action after an ordinary TypeScript build", async () => {
   const root = mkdtempSync(join(tmpdir(), "hson-local-action-"));
   const controller = new LocalHostController(root, { runnerPath });

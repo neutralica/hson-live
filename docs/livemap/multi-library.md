@@ -191,3 +191,62 @@ export default {
 A second inlined copy has independent runtime identity. Its Schema handles
 remain valid inside that copy and fail authenticity checks when passed into
 the host copy. Keep root and subpath imports tied to the same package instance.
+
+### Vite output for Local App browser executables
+
+Local App starts the built JavaScript entry from disk. When a route needs a
+browser Action, Query executable, or Part executable, register the demanded
+key on the application and import the handler from a browser-compatible
+module. The linker follows static relative imports and re-exports in emitted
+`.js` and `.mjs` files inside the workspace. It matches the registered
+function to a named export in a reachable module beside the application
+entry. Export aliases work. Dynamic imports, CommonJS `require`, default-only
+exports and exports on the entry itself cannot supply a handler origin.
+
+Vite 8 can preserve the emitted modules. For example, run
+`vite build --ssr src/main.ts` with the following configuration.
+
+```ts
+export default {
+  ssr: { external: ["hson-live"] },
+  build: {
+    rolldownOptions: {
+      output: { preserveModules: true, preserveModulesRoot: "src" },
+    },
+  },
+};
+```
+
+A dedicated handler entry also works when the resulting application module
+statically imports the emitted handler. Run `vite build` with the SSR entries
+in configuration so a positional `--ssr src/main.ts` does not replace them.
+
+```ts
+export default {
+  ssr: { external: ["hson-live"] },
+  build: {
+    ssr: true,
+    rolldownOptions: {
+      input: { main: "src/main.ts", actions: "src/actions.ts" },
+    },
+  },
+};
+```
+
+Keep your existing linked dependency, rebuild the application output, and
+restart Local App. Apps without browser executable demand can use ordinary SSR
+bundling. Check that the browser actually runs a handler when validating a
+layout.
+
+- **`HSON_LOCAL_APP_RUNTIME_IDENTITY`** means the host could not see the
+  application's runtime registration. Check externalization and the physical
+  package resolved by the built application and the host.
+- **`HSON_LOCAL_APP_REGISTRATION`** identifies demanded Action keys missing
+  from the application's local registrations.
+- **`HSON_LOCAL_APP_HANDLER_ORIGIN`** identifies registered functions for which
+  discovery could not find an eligible named export. Inspect the emitted graph
+  and confirm the handler survived as the same function object.
+
+These build arrangements apply to loopback development hosting. Reviewed
+production delivery uses its separate application entry and browser asset
+admission requirements. [Production delivery policy](../tooling-validation.txt)

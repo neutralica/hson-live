@@ -4,7 +4,7 @@ const pause = ms => new Promise(done => setTimeout(done, ms));
 
 // A stage owns its POSIX process group. Verify that group is gone before another
 // stage inherits the workspace, including after a naturally successful exit.
-export async function runChild(command, args, { cwd, env, log, native, timeout, supervise, onSpawn }) {
+export async function runChild(command, args, { cwd, env, log, native, timeout, supervise, onSpawn, exitDrainMs = 0 }) {
   const child = spawn(command, args, {
     cwd, env, detached: true,
     stdio: ["ignore", log, log, ...(native ? ["ipc"] : [])],
@@ -16,38 +16,56 @@ export async function runChild(command, args, { cwd, env, log, native, timeout, 
     try { onSpawn?.(child.pid); }
     catch (error) { launchError = error.message; stop(); }
   });
+  let groupGone = false;
   const signal = name => {
-    if (!child.pid) return;
+    if (!child.pid || groupGone) return;
     try { process.kill(-child.pid, name); }
-    catch (error) { if (error.code !== "ESRCH") cleanupError ??= error.message; }
+    catch (error) {
+      if (error.code === "ESRCH") groupGone = true;
+      else cleanupError ??= error.message;
+    }
   };
   const stop = () => {
     if (escalation || !child.pid) return;
     signal("SIGTERM");
-    escalation = pause(1000).then(() => signal("SIGKILL"));
+    escalation = (async () => {
+      for (let i = 0; i < 100 && groupExists(); i++) await pause(10);
+      if (groupExists()) signal("SIGKILL");
+    })();
   };
   const groupExists = () => {
-    if (!child.pid) return false;
+    if (!child.pid || groupGone) return false;
     try { process.kill(-child.pid, 0); return true; }
     catch (error) {
-      if (error.code === "ESRCH") return false;
+      if (error.code === "ESRCH") { groupGone = true; return false; }
       if (error.code !== "EPERM") cleanupError ??= error.message;
       return true;
     }
   };
   const deadline = timeout && setTimeout(() => { timedOut = true; stop(); }, timeout);
   let leftover = false;
+  let exitDrain;
   const closed = new Promise(done => {
     child.once("error", error => { launchError = error.message; stop(); });
     child.once("exit", (code, signalName) => {
-      leftover = groupExists();
-      if (code !== 0 || signalName || leftover) stop();
+      if (code === 0 && signalName === null && !escalation && exitDrainMs > 0) {
+        exitDrain = (async () => {
+          const until = Date.now() + exitDrainMs;
+          while (!escalation && groupExists() && Date.now() < until) await pause(10);
+          leftover = groupExists();
+          if (leftover) stop();
+        })();
+      } else {
+        leftover = groupExists();
+        if (code !== 0 || signalName || leftover) stop();
+      }
     });
     child.once("close", (code, signalName) => done({ code, signal: signalName }));
   });
   supervise(stop);
   try {
     const result = await closed;
+    await exitDrain;
     clearTimeout(deadline);
     if (escalation) await escalation;
     for (let i = 0; i < 100 && groupExists(); i++) await pause(10);

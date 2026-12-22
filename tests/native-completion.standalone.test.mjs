@@ -129,6 +129,37 @@ test("process supervision distinguishes absent IPC, positive completion and inte
   assert.throws(() => process.kill(slow.processId, 0), { code: "ESRCH" });
 });
 
+test("workbench drain distinguishes natural group exit from forced cleanup", { timeout: 8_000 }, async () => {
+  if (process.platform === "win32") return;
+  for (const [exitDrainMs, stubborn, leftover] of [[0, false, true], [750, false, false], [750, true, true]]) {
+    const leaf = `
+      ${stubborn ? 'process.on("SIGTERM", () => {});' : ''}
+      setTimeout(() => {}, ${stubborn ? 3000 : 300});
+      process.send("ready", () => process.disconnect());
+    `;
+    const leader = `
+      const { fork } = require("node:child_process");
+      const child = fork("./tests/leaf.cjs", [], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
+      child.once("message", () => process.exit(0));
+    `;
+    const root = mkdtempSync(resolve(tmpdir(), "hson-workbench-drain-"));
+    try {
+      mkdirSync(resolve(root, "tests"));
+      writeFileSync(resolve(root, "tests/leaf.cjs"), leaf);
+      const result = await runChild(process.execPath, ["-e", leader], {
+        cwd: root, env: environment, log: "ignore", timeout: 4000, supervise() {}, exitDrainMs,
+      });
+      assert.equal(result.code, 0);
+      assert.equal(result.signal, null);
+      assert.equal(result.leftover, leftover);
+      assert.equal(result.cleanupError, undefined);
+      assert.throws(() => process.kill(-result.processId, 0), { code: "ESRCH" });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 function gitFixture(context) {
   const root = mkdtempSync(resolve(tmpdir(), "hson-exact-control-"));
   context.after(() => rmSync(root, { recursive: true, force: true }));

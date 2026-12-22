@@ -1,11 +1,12 @@
 import * as vscode from "vscode";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { isAbsolute, relative, resolve } from "node:path";
 
 import { LocalHostController, LocalHostFailure, type LocalHostSnapshot, type LocalHostState } from "./local-host-controller.js";
 import { local_app_quick_pick_actions, local_host_command_availability, type LocalAppAction, type LocalHostProjectPresentation } from "./local-host-presentation.js";
 import { local_host_start_blocker, resolve_local_host_project, type LocalHostProjectSettings } from "./local-host-project.js";
 import { capture_local_host_error, local_host_error_details, local_host_error_summary } from "./local-host-protocol.js";
+import { local_process, own_local_process } from "./local-host-process.js";
 import { ManualSaveTracker } from "./manual-save.js";
 
 type ManagedProject = Readonly<{
@@ -13,7 +14,7 @@ type ManagedProject = Readonly<{
   controller: LocalHostController;
 }>;
 
-type BuildWork = { revision: number; processed: number; cancelledRevision: number; enabled: boolean; failed: boolean; timer?: ReturnType<typeof setTimeout>; child?: ChildProcess; active?: Promise<void> };
+type BuildWork = { revision: number; processed: number; cancelledRevision: number; enabled: boolean; failed: boolean; timer?: ReturnType<typeof setTimeout>; process?: ReturnType<typeof local_process>; active?: Promise<void> };
 
 export class LocalHostExtensionManager implements vscode.Disposable {
   readonly #context: vscode.ExtensionContext;
@@ -45,13 +46,13 @@ export class LocalHostExtensionManager implements vscode.Disposable {
         if (event.affectsConfiguration("hson.localHost")) this.#updatePresentation();
       }),
       vscode.workspace.onDidChangeWorkspaceFolders(event => {
-        for (const folder of event.removed) void this.#removeFolder(folder);
+        for (const folder of event.removed) void this.#removeFolder(folder).catch(error => this.#reportError(error, folder));
         this.#updatePresentation();
       }),
       vscode.workspace.onWillSaveTextDocument(event => this.#saves.willSave(event.document.uri.toString(), event.reason === vscode.TextDocumentSaveReason.Manual)),
       vscode.workspace.onDidSaveTextDocument(document => { if (this.#saves.didSave(document.uri.toString())) this.#onSave(document); }),
       vscode.workspace.onDidCloseTextDocument(document => this.#saves.forget(document.uri.toString())),
-      { dispose: () => { void this.disposeAsync(); } },
+      { dispose: () => { void this.disposeAsync().catch(error => console.error(error)); } },
     );
     this.#updatePresentation();
   }
@@ -77,7 +78,7 @@ export class LocalHostExtensionManager implements vscode.Disposable {
   }
 
   async #run(folder: vscode.WorkspaceFolder, replace: boolean, followSaves = false): Promise<boolean> {
-    if (this.#disposed) return false;
+    if (!this.#canExecute(folder)) return false;
     const controller = this.#managed(folder).controller;
     const work = this.#work(folder);
     const pending = work.enabled
@@ -163,8 +164,8 @@ export class LocalHostExtensionManager implements vscode.Disposable {
   hasConfiguredApp(folder: vscode.WorkspaceFolder): boolean { return this.#isConfigured(folder); }
 
   async stopRunning(folder: vscode.WorkspaceFolder): Promise<void> {
-    this.#cancelBuild(folder);
-    await this.#projects.get(folder.uri.toString())?.controller.stop();
+    const build = this.#cancelBuild(folder);
+    await Promise.all([build, this.#projects.get(folder.uri.toString())?.controller.stop()]);
     this.#updatePresentation();
   }
 
@@ -204,6 +205,11 @@ export class LocalHostExtensionManager implements vscode.Disposable {
     this.#updatePresentation();
   }
 
+  #canExecute(folder: vscode.WorkspaceFolder): boolean {
+    return !this.#disposed && (vscode.workspace.workspaceFolders ?? []).some(candidate => candidate.uri.toString() === folder.uri.toString())
+      && local_host_start_blocker(vscode.workspace.isTrusted, vscode.env.remoteName) === undefined;
+  }
+
   #current(work: BuildWork, revision: number): boolean {
     return !this.#disposed && work.enabled && work.revision === revision;
   }
@@ -214,13 +220,17 @@ export class LocalHostExtensionManager implements vscode.Disposable {
       if (work.timer !== undefined) clearTimeout(work.timer);
       work.timer = undefined;
       try {
-        await this.#build(folder, work);
+        if (!this.#canExecute(folder)) { work.processed = revision; return; }
+        await this.#build(folder, work, revision);
         if (!this.#current(work, revision)) continue;
+        if (!this.#canExecute(folder)) { work.processed = revision; return; }
         const project = await resolve_local_host_project(folder.uri.fsPath, folder.uri.toString(), this.#settings(folder));
         if (!this.#current(work, revision)) continue;
+        if (!this.#canExecute(folder)) { work.processed = revision; return; }
         const controller = this.#managed(folder).controller;
         await controller.stop();
         if (!this.#current(work, revision)) continue;
+        if (!this.#canExecute(folder)) { work.processed = revision; return; }
         this.#finishApplicationOutput();
         this.#output.appendLine(`[${folder.name}:launch] ${project.entry} · export ${project.applicationExport}`);
         this.#output.appendLine(`Node ${project.nodeExecutable} · hson-live ${project.hsonLiveVersion} · ${project.hsonLiveNodeEntry}`);
@@ -237,30 +247,36 @@ export class LocalHostExtensionManager implements vscode.Disposable {
     }
   }
 
-  async #build(folder: vscode.WorkspaceFolder, work: BuildWork): Promise<void> {
+  async #build(folder: vscode.WorkspaceFolder, work: BuildWork, revision: number): Promise<void> {
     const command = vscode.workspace.getConfiguration("hson.localHost", folder.uri).get<string>("buildCommand", "").trim();
-    if (command === "") return;
+    await this.#drainBuild(work);
+    if (command === "" || !this.#current(work, revision) || !this.#canExecute(folder)) return;
     this.#finishApplicationOutput();
     this.#output.appendLine(`[${folder.name}:build] ${command}`);
-    await new Promise<void>((resolveBuild, rejectBuild) => {
-      const child = spawn(command, { cwd: folder.uri.fsPath, shell: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-      work.child = child;
-      const output = (chunk: Buffer) => {
-        this.#finishApplicationOutput();
-        this.#output.append(String(chunk));
-      };
-      child.stdout?.on("data", output);
-      child.stderr?.on("data", output);
-      let settled = false;
-      const finish = (error?: Error): void => {
-        if (settled) return;
-        settled = true;
-        if (work.child === child) work.child = undefined;
-        if (error === undefined) resolveBuild(); else rejectBuild(error);
-      };
-      child.once("error", error => finish(new Error(`Local App build failed to start: ${error.message}`, { cause: error })));
-      child.once("close", code => finish(code === 0 ? undefined : new Error(`Local App build failed (exit ${code ?? "unknown"}). See Hson Local App Output.`)));
-    });
+    const child = own_local_process(spawn(command, {
+      cwd: folder.uri.fsPath, shell: true, detached: process.platform !== "win32",
+      stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+    }));
+    const owned = work.process = local_process(child);
+    const output = (chunk: Buffer) => {
+      this.#finishApplicationOutput();
+      this.#output.append(String(chunk));
+    };
+    child.stdout?.on("data", output);
+    child.stderr?.on("data", output);
+    const { code, error } = await owned.exit;
+    const interrupted = await owned.terminate(0, 1_000, undefined, code === 0 ? 250 : 0);
+    if (work.process === owned) work.process = undefined;
+    if (error !== undefined) throw new Error(`Local App build failed to start: ${error.message}`, { cause: error });
+    if (code !== 0) throw new Error(`Local App build failed (exit ${code ?? "unknown"}). See Hson Local App Output.`);
+    if (interrupted) throw new Error("Local App build left active processes after the build command exited. Make the build command wait for its workers to finish.");
+  }
+
+  async #drainBuild(work: BuildWork): Promise<void> {
+    const owned = work.process;
+    if (owned === undefined) return;
+    await owned.terminate(0, 1_000);
+    if (work.process === owned) work.process = undefined;
   }
 
   #work(folder: vscode.WorkspaceFolder): BuildWork {
@@ -270,7 +286,7 @@ export class LocalHostExtensionManager implements vscode.Disposable {
     return work;
   }
 
-  #cancelBuild(folder: vscode.WorkspaceFolder): void {
+  #cancelBuild(folder: vscode.WorkspaceFolder): Promise<void> | undefined {
     const work = this.#builds.get(folder.uri.toString());
     if (work === undefined) return;
     work.revision++;
@@ -281,30 +297,20 @@ export class LocalHostExtensionManager implements vscode.Disposable {
     if (work.timer !== undefined) clearTimeout(work.timer);
     work.timer = undefined;
     this.#updatePresentation();
-    const child = work.child;
-    if (child?.pid !== undefined) {
-      if (process.platform === "win32") {
-        const taskkill = spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
-        taskkill.once("error", () => child.kill());
-        return;
-      }
-      try { process.kill(-child.pid, "SIGTERM"); }
-      catch { child.kill(); }
-      const force = setTimeout(() => {
-        if (child.exitCode === null && child.signalCode === null) {
-          try { process.kill(-child.pid!, "SIGKILL"); } catch { child.kill("SIGKILL"); }
-        }
-      }, 1_000);
-      force.unref?.();
-      child.once("close", () => clearTimeout(force));
-    }
+    return this.#drainBuild(work).catch(error => {
+      if (!work.enabled) work.failed = true;
+      this.#updatePresentation();
+      throw error;
+    });
   }
 
   #snapshot(folder: vscode.WorkspaceFolder, presentation = false): LocalHostSnapshot {
     const projectId = folder.uri.toString();
     const snapshot = this.#projects.get(projectId)?.controller.snapshot ?? Object.freeze({ state: "stopped", projectId });
     const work = this.#builds.get(projectId);
-    if (!presentation || !work?.enabled) return snapshot;
+    if (!presentation || work === undefined) return snapshot;
+    if (!work.enabled) return work.process === undefined ? snapshot
+      : Object.freeze({ ...snapshot, state: work.failed ? "failed" : "stopping" });
     if (work.failed) return Object.freeze({ ...snapshot, state: "failed" });
     if (work.active !== undefined || work.timer !== undefined || work.revision !== work.processed) return Object.freeze({ ...snapshot, state: "starting" });
     return snapshot;
@@ -315,18 +321,21 @@ export class LocalHostExtensionManager implements vscode.Disposable {
   }
 
   dispose(): void {
-    void this.disposeAsync();
+    void this.disposeAsync().catch(error => console.error(error));
   }
 
   async disposeAsync(): Promise<void> {
     if (this.#disposePromise === undefined) {
       this.#disposed = true;
-      for (const project of this.#projects.values()) this.#cancelBuild(project.folder);
+      const builds = [...this.#projects.values()].map(project => this.#cancelBuild(project.folder));
       const pending = [...this.#builds.values()].flatMap(work => [work.active].filter((task): task is Promise<void> => task !== undefined));
-      this.#disposePromise = Promise.allSettled([...this.#projects.values()].map(project => project.controller.dispose()).concat(pending)).then(() => {
+      this.#disposePromise = Promise.allSettled([...this.#projects.values()].map(project => project.controller.dispose()).concat(builds.flatMap(build => build ?? []))).then(async results => {
+        const failures = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+        if (failures.length) throw new AggregateError(failures, "Local App launcher disposal did not complete.");
+        await Promise.all(pending);
         this.#projects.clear();
         this.#builds.clear();
-      });
+      }).catch(error => { this.#disposePromise = undefined; throw error; });
     }
     await this.#disposePromise;
   }
@@ -492,12 +501,11 @@ export class LocalHostExtensionManager implements vscode.Disposable {
   }
 
   async #removeFolder(folder: vscode.WorkspaceFolder): Promise<void> {
-    this.#cancelBuild(folder);
+    const build = this.#cancelBuild(folder);
     const key = folder.uri.toString();
     const managed = this.#projects.get(key);
-    if (managed === undefined) return;
-    await managed.controller.dispose();
-    this.#projects.delete(key);
+    await Promise.all([build, managed?.controller.dispose()]);
+    if (this.#projects.get(key) === managed) this.#projects.delete(key);
   }
 
   #reportError(error: unknown, folder: vscode.WorkspaceFolder): void {

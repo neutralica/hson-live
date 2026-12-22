@@ -214,7 +214,7 @@ async function supervised(command, args, { root, env, timeout, logPath, onSpawn,
   let outcome;
   try {
     outcome = await runChild(command, args, {
-      cwd: root, env, log, timeout,
+      cwd: root, env, log, timeout, exitDrainMs: 750,
       supervise(callback) { run.stop = callback; if (run.interruption) run.stop?.(); },
       onSpawn(pid) {
         const collect = () => {

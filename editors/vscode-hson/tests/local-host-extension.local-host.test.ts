@@ -108,6 +108,11 @@ async function main(): Promise<void> {
       api.workspace.isTrusted = false;
       assert.equal(await manager.start(folder.uri), false);
       assert.equal(await manager.runAndOpen(folder.uri), false);
+      await manager.restart(folder.uri);
+      await manager.stop(folder.uri);
+      await manager.disposeAsync();
+      assert.equal(await manager.start(folder.uri), false);
+      await manager.restart(folder.uri);
       assert.deepEqual(opened, []);
       assert.ok(warnings.some(message => message.includes("Restricted Mode")));
       assert.equal(buildCommandReads, 0, "Restricted Mode read the workspace build command");

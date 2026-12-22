@@ -15,6 +15,16 @@ import { browserLocalPlan } from "../dist/internal/browser-local-plan.js";
 import { emitBrowserQueryData } from "../dist/internal/browser-query-plan.js";
 import { compileBrowserQueries, captureBrowserQueryInputs, reviewIteratorQuery, iteratorQueryPlacements } from "../dist/api/locus/closed/compile-browser-queries.js";
 
+// An unregistered structural Application remains admissible. Recognize the
+// facade's own methods for a diagnostic without evaluating optional getters.
+function has_application_facade(application) {
+  try {
+    return ["GET", "bind", "add"].every(name => typeof Object.getOwnPropertyDescriptor(application, name)?.value === "function");
+  } catch {
+    return false;
+  }
+}
+
 export async function provision_local_app_browser_actions(options, applicationEntry, workspace) {
   if (options.host !== "127.0.0.1" || options.deployment?.mode === "production" || hosted_release_approval.has(options)) {
     throw new Error("Local App browser linking requires loopback development hosting.");
@@ -23,8 +33,13 @@ export async function provision_local_app_browser_actions(options, applicationEn
   const routes = [];
   for (const application of options.applications) {
     const owner = application_hosting(application);
-    const handlers = owner?.localActions();
-    if (handlers === undefined) continue;
+    if (owner === undefined) {
+      if (has_application_facade(application)) {
+        console.warn(`[HSON_LOCAL_APP_RUNTIME_IDENTITY] ${application.name} at ${applicationEntry}: the host cannot find this application's HSON runtime registration. With linked Vite SSR, set ssr.external: ["hson-live"] and verify the application and host resolve the same physical hson-live package. Rebuild and restart Local App.`);
+      }
+      continue;
+    }
+    const handlers = owner.localActions();
     for (const route of owner.requests() ?? []) {
       if (route.method.toUpperCase() !== "GET" || ordinary_route_access(route) !== undefined) continue;
       const document = direct_ordinary_document(route);
@@ -44,17 +59,26 @@ export async function provision_local_app_browser_actions(options, applicationEn
   if (!routes.length) return;
 
   const origin = await realpath(applicationEntry);
-  const built = await readFile(origin);
-  const id = hosted_digest(built);
-  const installed = load_installed_hosted_generation();
   const needed = new Set();
-  for (const {application, route, handlers, events, query} of routes) {
-    for (const key of [...events.map(event => event.key), ...query?.sites.map(site => site.name) ?? [], ...query?.parts?.[0].map(site => site.name) ?? []]) {
-      if (!handlers.has(key)) throw new Error(`${application.name} GET ${route.path}: unresolved local Action "${key}".`);
-      needed.add(handlers.get(key));
-    }
+  function location({ application, route, document }) {
+    return `${application.name} GET ${route.path} (Document ${document.name}, entry ${origin})`;
   }
-  const exports = await imported_handlers(origin, await realpath(workspace), needed, options.signal);
+  for (const demand of routes) {
+    const {handlers, events, query} = demand;
+    demand.keys = new Set([...events.map(event => event.key), ...query?.sites.map(site => site.name) ?? [],
+      ...query?.parts?.[0].map(site => site.name) ?? []]);
+    const missing = [...demand.keys].filter(key => !handlers.has(key));
+    if (missing.length) throw new Error(`[HSON_LOCAL_APP_REGISTRATION] ${location(demand)}: unresolved local Action ${missing.map(key => JSON.stringify(key)).join(", ")}. Register each demanded key as a local Action on this application.`);
+    for (const key of demand.keys) needed.add(handlers.get(key));
+  }
+  const { found: exports, searched } = needed.size === 0 ? { found: new Map(), searched: 0 }
+    : await imported_handlers(origin, await realpath(workspace), needed, options.signal);
+  for (const demand of routes) {
+    const missing = [...demand.keys].filter(key => !exports.has(demand.handlers.get(key)));
+    if (missing.length) throw new Error(`[HSON_LOCAL_APP_HANDLER_ORIGIN] ${location(demand)}: no eligible emitted origin for ${missing.map(key => JSON.stringify(key)).join(", ")} after checking ${searched} reachable modules besides the application entry. Export the registered function by name from a browser-compatible .js or .mjs module reached through a static relative import or re-export. Use a separate build entry or preserve modules, then rebuild and restart Local App.`);
+  }
+  const id = hosted_digest(await readFile(origin));
+  const installed = load_installed_hosted_generation();
   const { build_hosted_bootstrap } = await import("./hosted-bootstrap-build.mjs");
   const approvals = new Map();
   for (const {application, route, document, aggregate, handlers, events, query: compiled} of routes) {
@@ -71,7 +95,7 @@ export async function provision_local_app_browser_actions(options, applicationEn
       if (existing !== undefined) return existing;
       const bindings = new Set();
       const source = exports.get(handlers.get(name));
-      if (!source) throw new Error(`${application.name} GET ${route.path}: local Action "${name}" must be a named export of a statically imported browser module in the built workspace.`);
+      if (!source) throw new Error(`Missing linked origin for local Action "${name}".`);
       definitions.set(name, bindings);
       modules.set(name, source);
       return bindings;
@@ -127,9 +151,11 @@ async function imported_handlers(entry, workspace, needed, signal) {
   const found = new Map();
   const seen = new Set([entry]);
   const pending = [entry];
+  let searched = 0;
   for (const source of pending) {
     signal?.throwIfAborted();
     if (source !== entry) {
+      searched++;
       const namespace = await import(pathToFileURL(source).href);
       for (const [name, value] of Object.entries(namespace)) {
         if (name !== "default" && needed.has(value) && !found.has(value)) found.set(value, {entry: source, name});
@@ -152,5 +178,5 @@ async function imported_handlers(entry, workspace, needed, signal) {
       pending.push(candidate);
     }
   }
-  return found;
+  return { found, searched };
 }

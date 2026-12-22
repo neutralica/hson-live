@@ -343,7 +343,7 @@ await check("controller transitions through starting, running, and idempotent st
   assert.deepEqual(child.sent, [local_host_stop_request()]);
   child.close();
   await stopOne;
-  assert.deepEqual(states, ["starting", "starting", "running", "stopping", "stopped", "stopped"]);
+  assert.deepEqual(states, ["starting", "starting", "running", "stopping", "stopped"]);
 });
 
 await check("restart uses a fresh child and stale child messages are ignored", async () => {
@@ -373,6 +373,7 @@ await check("crashes fail only their own project controller", async () => {
   handshake(childA, "a", 42001); handshake(childB, "b", 42002);
   await Promise.all([startedA, startedB]);
   childA.close(7);
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(a.snapshot.state, "failed");
   assert.equal(b.snapshot.state, "running");
   const stop = b.stop(); childB.close(); await stop;
