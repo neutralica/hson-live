@@ -217,7 +217,7 @@ export async function start_node_hosted_release(
           throw new Error("Hosted release route is absent or ineligible.");
         }
         const plan = approved.browserLocal?.plan;
-        if (plan?.abi === 2 && plan.graph?.returns?.length) {
+        if (plan?.graph?.returns?.length) {
           const issuer = selected.authority?.();
           if (issuer === undefined || issuer.session.debug().sessions.length) {
             throw new Error("One-shot Event review requires an undelivered hosted authority.");
@@ -228,7 +228,7 @@ export async function start_node_hosted_release(
           pinHostedOccurrences(plan, interaction_descriptors_from_root(root).map(fromEventCarrier), restored_event_origins(map),
             authored_document_events(map));
         }
-        if (plan?.abi === 2 && (plan.graph?.returns?.some(site => site.document !== undefined) || plan.graph?.regions?.length)) {
+        if (plan?.graph?.returns?.some(site => site.document !== undefined) || plan?.graph?.regions?.length) {
           const issuer = selected.authority?.();
           if (issuer === undefined || issuer.session.debug().sessions.length) {
             throw new Error("Document role review requires an undelivered hosted authority.");
@@ -237,7 +237,7 @@ export async function start_node_hosted_release(
           const stop = trackHostedDocumentRoles(plan, map, internal_livemap_aggregate_authority(map));
           if (stop !== undefined) stopRoleTracking.push(stop);
         }
-        if (plan?.abi === 2 && plan.graph?.parts?.length) {
+        if (plan?.graph?.parts?.length) {
           const issuer = selected.authority?.();
           if (issuer === undefined || issuer.session.debug().sessions.length) {
             throw new Error("Part standing execution review requires an undelivered hosted authority.");

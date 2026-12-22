@@ -19,6 +19,8 @@ import { projected_value_from_hson_node } from "../dist/core/projected-value-gra
 import { admit_projected_value } from "../dist/core/projected-value-admission.js";
 import { interaction_descriptors_from_root } from "../dist/internal/interaction-partitions.js";
 import { fromEventCarrier } from "../dist/api/livemap/closed/events-core.js";
+import { admit_data_input } from "../dist/api/data/hson-data.js";
+import { action_event_arguments } from "../dist/internal/action-args.js";
 import { browserLocalPlan } from "../dist/internal/browser-local-plan.js";
 import { authoredOccurrenceBinding, pinHostedOccurrences } from "../dist/api/livemap/closed/browser-local-binding.js";
 import { document_authoring } from "../dist/api/livemap/livemap.document.authoring.js";
@@ -57,6 +59,22 @@ async function restartHostedRelease(manifest, reviewed) {
   }
 }
 
+test("reviewed Event argument decoding retains exact positional and named Data", () => {
+  const signature = {parameters: [
+    {name: "value", type: {object: [{name: "zero", type: "num"}, {name: "label", type: "str"}]}},
+    {name: "note", type: {union: ["null", "str"]}, optional: true},
+  ]};
+  const value = {zero: -0, label: ""};
+  const read = payload => action_event_arguments(admit_data_input(payload), signature)?.materialize();
+  assert.deepEqual(read([[value], []]), {value});
+  assert.deepEqual(read([[value], [null]]), {value, note: null});
+  assert.deepEqual(read({value, note: "named"}), {value, note: "named"});
+  assert.throws(() => read([[], []]), /Missing Action argument value/);
+  assert.throws(() => read([[value, value]]), /Invalid positional Action argument packet/);
+  assert.throws(() => read([[value], [false]]), /Invalid Action argument note/);
+  assert.throws(() => read({value, undeclared: 1}), /Extra Action argument/);
+});
+
 test("Complete Parts lower inline Events into separate one-shot hosted destinations", {timeout: 45_000}, async () => {
   assert.throws(() => Hson.part`<section hson:part
     <button event:pick={<hson:event on:click {local:SELECT()}>}/>
@@ -85,15 +103,15 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       bindings: {local: "answers", queries: {}, uses: [
         {id: "left", from: "?{answers «left»}"}, {id: "right", from: "?{answers «right»}"},
         {id: "left-x", from: "?{answers «leftX»}"}, {id: "right-x", from: "?{answers «rightX»}"},
-        {id: "condition-result", from: "?{answers «condition»}"}, {id: "packet-result", from: "?{answers «packet»}"},
+        {id: "condition-result", from: "?{answers «condition»}"}, {id: "packet-result", from: "?{answers «packetSummary»}"},
         {id: "standalone-result", from: "?{answers «standalone»}"}, {id: "window-result", from: "?{answers «windowKey»}"},
         {id: "viewport-result", from: "?{answers «viewport»}"},
         {id: "left-first", from: "?{answers «leftFirst»}"}, {id: "left-second", from: "?{answers «leftSecond»}"},
       ]},
-      authoring: {source: `<left "Waiting" right "Waiting" leftX 0 rightX 0 leftFirst 0 leftSecond 0 rightFirst 0 condition 0 packet "Waiting" standalone "Waiting" windowKey "Waiting" viewport 0 document ${JSON.stringify(term(specimen.initial.document))}>`, typescript: ts, project, entry: project.getSourceFile(executable),
+      authoring: {source: `<left "Waiting" right "Waiting" leftX 0 rightX 0 leftFirst 0 leftSecond 0 rightFirst 0 condition 0 packetSummary ?{local:PACKET_SUMMARY(?{answers «packet»}) OR "Waiting"} standalone "Waiting" windowKey "Waiting" viewport 0 document ${JSON.stringify(term(specimen.initial.document))}>`, typescript: ts, project, entry: project.getSourceFile(executable),
         returns: specs.map((spec, index) => ({
           name: spec.key, binding: authoredOccurrenceBinding(spec), library: "answers", key: ["standalone", "left", "leftX", "leftFirst", "leftSecond", "right", "rightX", "rightFirst", "rightSecond", "document", "condition", "packet", "windowKey", "viewport"][index],
-          ...(index === 8 ? {absent: true} : {}),
+          ...([8, 11].includes(index) ? {absent: true} : {}),
           ...(spec.key === "PREVIEW" ? {document: {result: "document-result", input: {name: "snapshot", id: "document-input"}}} : {}),
         }))},
     });
@@ -105,7 +123,16 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
     await specimen.locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().move(0, 1));
     const savedAfterMove = JSON.stringify(specimen.locus.cut());
     await specimen.application.dispose();
-    assert.equal(JSON.parse(plan).graph.returns.length, 14);
+    const reviewed = JSON.parse(plan);
+    assert.equal(reviewed.graph.returns.length, 14);
+    const duplicate = structuredClone(reviewed);
+    duplicate.graph.returns[1].key = duplicate.graph.returns[5].key;
+    assert.throws(() => browserLocalPlan(duplicate), /invalid authored browser executable graph/i);
+    const overlapping = structuredClone(reviewed);
+    const previewReturn = overlapping.graph.returns.find(site => site.name === "PREVIEW");
+    const [, tag, id] = previewReturn.document.target;
+    previewReturn.document.target = [[...previewReturn.document.input.role[0], 0, 0], tag, id];
+    assert.throws(() => browserLocalPlan(overlapping), /invalid authored browser executable graph/i);
     assert.ok(!plan.includes("Left") && !plan.includes("Right"));
     const execution = {plan: digest(plan), asset: digest(asset)};
     const evidence = JSON.stringify({format: 1, receiver, application, path: "/", document, events: "authorized",
@@ -203,8 +230,25 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
       assert.equal(await browser.evaluate('document.querySelector("#condition-result").textContent'), "0");
       await browser.evaluate('document.querySelector("#predicate").dispatchEvent(new MouseEvent("click",{clientX:7}))');
       await browser.until('document.querySelector("#condition-result").textContent === "7"', "matching native predicate publishes");
-      await browser.evaluate('document.querySelector("#packet").click()');
-      await browser.until('document.querySelector("#packet-result").textContent === "Reviewed packet title,empty,count"', "whole named packet preserves exact values and order");
+      const packetResult = 'document.querySelector("#packet-result").textContent';
+      assert.equal(await browser.evaluate(packetResult), "Waiting");
+      const firePacket = x => browser.evaluate(`document.querySelector("#packet").dispatchEvent(new MouseEvent("click", {clientX:${x}}))`);
+      await firePacket(0);
+      await browser.until(packetResult + ' === "Reviewed packet title,empty,count -0"', "maintained consumer reads the exact accepted frame");
+      const errors = await browser.evaluate("__p14.errors.length");
+      for (const x of [1, 2]) {
+        await firePacket(x);
+        await browser.until(`__p14.errors.length >= ${errors + x}`, "inadmissible structured return is rejected");
+        assert.equal(await browser.evaluate(packetResult), "Reviewed packet title,empty,count -0");
+      }
+      await firePacket(3);
+      await browser.until(packetResult + ' === "Replacement title,empty,count -0"', "qualified replacement reaches the dependent");
+      await firePacket(4);
+      await browser.until(packetResult + ' === "Explicit null title,empty,count null"', "explicit null remains distinct from initial absence");
+      await firePacket(5);
+      await browser.until(packetResult + ' === "Waiting"', "explicit clear restores the authored fallback");
+      await firePacket(0);
+      await browser.until(packetResult + ' === "Reviewed packet title,empty,count -0"', "new accepted frame qualifies after clear");
       await browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keyup", {key: "A"}));
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "B"}));
         visualViewport.dispatchEvent(new Event("resize"))`);
@@ -293,6 +337,33 @@ test("Complete Parts lower inline Events into separate one-shot hosted destinati
         await fresh.command("Page.navigate", {url});
         await fresh.until('globalThis.__p14?.phase === "ready"', "fresh cut after Document fallback changed");
         assert.equal(await fresh.evaluate('document.querySelector("#document-result").textContent'), "Authority fallback");
+        const beforeFault = await fresh.evaluate('({revision: __p14.metrics.localRevision, errors: __p14.errors.length})');
+        const failedNative = await fresh.evaluate(`(() => {
+          const descriptor = Object.getOwnPropertyDescriptor(CharacterData.prototype, "data");
+          let faulted = false;
+          Object.defineProperty(CharacterData.prototype, "data", {...descriptor, set(value) {
+            descriptor.set.call(this, value);
+            if (!faulted && value === "document accepted before native fault") {
+              faulted = true;
+              document.dispatchEvent(new KeyboardEvent("keyup", {key: "unqualified native reentry"}));
+              throw new Error("Occurrence result native fault");
+            }
+          }});
+          try {
+            document.dispatchEvent(new KeyboardEvent("keyup", {key: "accepted before native fault"}));
+          } finally {
+            Object.defineProperty(CharacterData.prototype, "data", descriptor);
+          }
+          return {faulted, phase: __p14.phase, hidden: getComputedStyle(document.documentElement).display === "none",
+            revision: __p14.metrics.localRevision};
+        })()`);
+        assert.deepEqual(failedNative, {faulted: true, phase: "failed", hidden: true, revision: beforeFault.revision + 1});
+        await fresh.until(`__p14.errors.length > ${beforeFault.errors}`, "native failure is reported separately from semantic acceptance");
+        await fresh.until('__p14.phase === "ready"', "receiver requalifies after failed native realization");
+        assert.equal(await fresh.evaluate('document.querySelector("#standalone-result").textContent'), "Waiting");
+        await fresh.evaluate('document.dispatchEvent(new KeyboardEvent("keyup", {key: "fresh after native fault"}))');
+        await fresh.until('document.querySelector("#standalone-result").textContent === "document fresh after native fault"',
+          "new occurrence work realizes normally after recovery");
         await fresh.evaluate('document.querySelector("section button").click(); document.querySelector("#preview").click()');
         await fresh.until('globalThis.jobs?.length === 1 && globalThis.documents?.length === 1', "independent scalar and Document lanes on a fresh cut");
         await fresh.evaluate(`jobs[0].finish("fresh scalar"); documents[0].finish(${JSON.stringify(term('<p "fresh Document"/>'))})`);

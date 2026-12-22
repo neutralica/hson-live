@@ -76,15 +76,15 @@ function capture(aggregate,effective,ordinary,registryDigest,system,browserLocal
   const information = disclosure ? effective.informationLibraries : undefined;
   const reviewedIterator = browserLocal?.query?.events.some(event => event.subject !== undefined);
   if (!execute && information === undefined || reviewedIterator && !disclosure) browserLocal = undefined;
-  const ownedExecution = isBrowserStandingPlan(browserLocal) || browserLocal?.observations !== undefined;
+  const ownedExecution = isBrowserStandingPlan(browserLocal);
   const eventSource = aggregate.iteratorEventSources()?.get(entry.name);
   const registrationsVisible = eventSource === undefined || effective.includesLibrary(eventSource);
   let heldBrowserLocal;
   let queryInputs, placements, queryLayout, currentQuery;
   const qualifyRoles = ownedExecution || disclosure && registrationsVisible;
-  if (qualifyRoles && browserLocal && (strict || cut && browserLocal.abi === 2 || browserLocal.query !== undefined)) {
+  if (qualifyRoles && browserLocal && (strict || cut || browserLocal.query !== undefined)) {
     try {
-      qualifyBrowserLocalRoles(browserLocal, doc.root, browserLocal.abi === 2 && !reviewedIterator ? aggregate.maintainedCoordinates(entry.name) : undefined,
+      qualifyBrowserLocalRoles(browserLocal, doc.root, !reviewedIterator ? aggregate.maintainedCoordinates(entry.name) : undefined,
         doc.scopes?.subjects ?? doc.subjects);
       if (browserLocal.query !== undefined) {
         const signatures = new Map(browserLocal.query.sites.map(site => [site.name, site.signature]));

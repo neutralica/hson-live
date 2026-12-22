@@ -5,7 +5,7 @@ const cards = Hson.document`<section hson:part str:item=%{item}
   <button id="item-^{item}" event:open "Open ^{item}"/>
 />`;
 const slots = Hson.document`<section hson:part data:seating=?{model «seating»}
-  <button for:entry:ordinal=^{seating} id="slot-^{ordinal}" event:open event:pin event:focus "Open slot ^{ordinal}"/>
+  <button for:entry:ordinal=^{seating} id="slot-^{ordinal}" event:open event:pin event:focus event:blur "Open slot ^{ordinal}"/>
 />`;
 const preview = Hson.document`<ul hson:part id="preview" data:seating=?{model «seating»}
   <li for:entry=^{seating} "^{entry.label}"/>
@@ -32,7 +32,8 @@ export const locus = hsonLiveMap.locus.create({
     slots: { document: slots, events: {
       open: "<hson:event on:click num:argument_slot=^{ordinal} debounce=750 {host:OPEN(<'slot' ^{argument_slot}>)}>",
       pin: "<hson:event on=\"Review:Pin\" once {host:PIN()}>",
-      focus: "<hson:event on=\"Review:Focus\" {local:FOCUS()}>",
+      focus: "<hson:event on:focus:gain {local:FOCUSED()}>",
+      blur: "<hson:event on:focus:loss {local:BLURRED()}>",
     } },
     card: { document: cards, events: {
       open: "<hson:event on:click str:argument_itemId=^{item} debounce=750 {host:OPEN(<'itemId' ^{argument_itemId}>)}>",
@@ -46,7 +47,7 @@ export const locus = hsonLiveMap.locus.create({
     noise: 0,
   } },
 }, { authorizeProjection: ({ requested, connection, localActions }) => ({
-  localActions: localActions?.names.includes("FOCUS") === true,
+  localActions: localActions?.names.includes("FOCUSED") === true,
   libraries: requested.libraries,
   systemFeatures: !discloseEvents || connection?.principalId === "withheld" ? [] : requested.systemFeatures,
 }) });

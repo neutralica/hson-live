@@ -32,9 +32,9 @@ export const preview = Hson.part`<aside hson:part
   >} "Condition"/>
   <output id="condition-result" "?{answers «condition»}"/>
   <button id="packet" event:packet={<hson:event on:click
-    obj:argument_packet={<title "Reviewed packet" empty null count -0>} {local:PACKET(^{argument_packet})}
+    obj:argument_packet={<title "Reviewed packet" empty null count -0>} num:argument_x=^{click.clientX} {local:PACKET(^{argument_packet} ^{argument_x})}
   >} "Packet"/>
-  <output id="packet-result" "?{answers «packet»}"/>
+  <output id="packet-result" "?{answers «packetSummary»}"/>
   <span event:window={<hson:event on:key:down window str:argument_key=^{key.key} {local:WINDOW_KEY(^{argument_key})}>}
     event:viewport={<hson:event on:viewport:resize viewport num:argument_width=^{viewport.currentTarget.width} {local:VIEWPORT(^{argument_width})}>}/>
   <output id="standalone-result" "?{answers «standalone»}"/>
@@ -42,7 +42,7 @@ export const preview = Hson.part`<aside hson:part
   <output id="viewport-result" "?{answers «viewport»}"/>
 />`;
 export const page = Hson.document`<html <head <title "Part results"/>/> <body <hson-part @:panel at=ui/panel/> <hson-part at=ui/preview/>/>/>`;
-export const initial = {left: "Waiting", right: "Waiting", leftX: 0, rightX: 0, leftFirst: 0, leftSecond: 0, rightFirst: 0, rightSecond: 0, condition: 0, packet: "Waiting", standalone: "Waiting", windowKey: "Waiting", viewport: 0, document: '<p "Document waiting"/>'};
+export const initial = {left: "Waiting", right: "Waiting", leftX: 0, rightX: 0, leftFirst: 0, leftSecond: 0, rightFirst: 0, rightSecond: 0, condition: 0, packetSummary: "Waiting", standalone: "Waiting", windowKey: "Waiting", viewport: 0, document: '<p "Document waiting"/>'};
 const restore = await readFile(new URL("./saved-fixture-cut.json", import.meta.url), "utf8")
   .then(text => JSON.parse(text), error => { if (error.code !== "ENOENT") throw error; });
 export const locus = hsonLiveMap.locus.create({
