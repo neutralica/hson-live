@@ -1,5 +1,5 @@
 import { complete_query_predicate } from "../../../src/internal/editor-introspection/predicate.js";
-import { complete_authored_event, map_event_completions } from "../../../src/internal/editor-introspection/event-completion.js";
+import { complete_authored_event, map_event_completions, part_event_completion_context } from "../../../src/internal/editor-introspection/event-completion.js";
 import { query_hson_editor_context, type HsonEditorCandidate } from "../../../src/internal/editor-introspection/query.js";
 import { observe_hson_schema_source } from "../../../src/internal/hson-schema/authored/editor-source.js";
 import { recognize_hson_declaration, DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION, QUERY_DECLARATION } from "../../../src/internal/hson-declarative.js";
@@ -7,19 +7,31 @@ import { AUTHORED_EVENT_TAG } from "../../../src/core/authored-event-names.js";
 import { schema_reference_completion } from "./hson-schema-symbols.js";
 import { query_header_checkpoint } from "./structural-editing.js";
 import { mixed_source_revision, source_region } from "./source-revision.js";
+import { part_source_bindings_at } from "../../../src/internal/hson-schema/part-source.js";
+import { event_field_completions } from "../../../src/internal/editor-introspection/event-information.js";
+import type { BindingSnapshot } from "./binding-intelligence.js";
 import type { HostCompletion } from "./editor-completion.js";
 
 const heads = [AUTHORED_EVENT_TAG, QUERY_DECLARATION, DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION];
 
 export function scratchpadCompletions(text: string, offset: number,
-  revision = mixed_source_revision(text)): readonly HostCompletion[] {
+  revision = mixed_source_revision(text), bindings?: BindingSnapshot): readonly HostCompletion[] {
   const region = revision.regions.find(item => item.start <= offset && offset <= item.end);
   if (!region) return [];
+  const fields = bindings?.sources.flatMap(source => (source.localEventFields ?? []).filter(read => {
+    const segment = read.segments[0];
+    return segment !== undefined && segment.start <= offset && offset <= segment.end;
+  }));
+  if (fields?.length) {
+    const candidates = event_field_completions(fields, offset, text);
+    if (candidates.length) return candidates;
+  }
   const event = revision.structure(source_region(region, region.kind)).events
     .find(event => event.attachment !== undefined && event.range.start <= offset && offset <= event.range.end);
   if (event !== undefined) {
     const {literal} = event;
-    return map_event_completions(complete_authored_event(literal.raw, literal.boundaries.indexOf(offset)), ({start, end}) => {
+    const scope = part_source_bindings_at(bindings?.sources.flatMap(source => source.scopes ?? []) ?? [], offset);
+    return map_event_completions(complete_authored_event(literal.raw, literal.boundaries.indexOf(offset), part_event_completion_context(scope)), ({start, end}) => {
       const from = literal.boundaries[start], to = literal.boundaries[end];
       return from === undefined || to === undefined ? undefined : {start: from, end: to};
     });
@@ -34,11 +46,12 @@ export function scratchpadCompletions(text: string, offset: number,
 
   if (region.kind === "event") return map_event_completions(complete_authored_event(source, cursor), move);
   if (region.kind === "schema") {
-    const item = observe_hson_schema_source(source, cursor).completion;
+    const observed = observe_hson_schema_source(source, cursor);
+    const item = observed.completion;
     if (!item) return [];
     if (item.kind === "syntax") return item.names.map((name, index) => offer(name, item.range, "Hson Schema", index));
-    return schema_reference_completion(source, cursor)?.definitions.map(({name}, index) =>
-      offer(name, item.range, "Hson Schema definition", index, JSON.stringify(name).slice(1, -1), "reference")) ?? [];
+    return schema_reference_completion(source, cursor, observed)?.definitions.map(({name}, index) =>
+      offer(name, item.range, "Hson Schema definition", index, JSON.stringify(name).slice(1, -1) + (source[item.range.end] === "}" ? "" : "}"), "reference")) ?? [];
   }
   if (region.kind === "query") {
     const predicate = complete_query_predicate(source, cursor);

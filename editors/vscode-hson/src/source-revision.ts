@@ -178,24 +178,38 @@ export class SourceRevision {
   }
 }
 
+const projectRevisions = new WeakMap<ts.Program, Map<string, SourceRevision>>();
+
+export function authoring_tag_at(revision: SourceRevision, offset: number) {
+  return revision.host?.editing.reduce<typeof revision.host.editing[number]["source"] | undefined>((owner, {source}) => {
+    if (offset < source.bodyRange.start || offset >= source.bodyRange.end) return owner;
+    return owner === undefined || source.bodyRange.end - source.bodyRange.start < owner.bodyRange.end - owner.bodyRange.start ? source : owner;
+  }, undefined);
+}
+
 export function source_revision(input: SourceInput, program?: ts.Program, typescript = ts): SourceRevision {
   const languageId = input.languageId ?? (/\.tsx$/i.test(input.fileName) ? "typescriptreact" : "typescript");
   const mode = input.mixedScratchpad ? "mixed" : input.authoringMode ?? "canonical";
   // A project-supplied program has different dependencies and ownership proof.
-  if (program !== undefined || typescript !== ts) return new SourceRevision(Object.freeze({...input}), languageId, mode, program, typescript);
-
+  if (program === undefined && typescript !== ts) return new SourceRevision(Object.freeze({...input}), languageId, mode, undefined, typescript);
+  let cache = revisions;
+  if (program !== undefined) {
+    let documents = projectRevisions.get(program);
+    if (documents === undefined) projectRevisions.set(program, documents = new Map());
+    cache = documents;
+  }
   const key = JSON.stringify([input.uri ?? input.fileName, input.fileName, languageId, mode]);
-  const previous = revisions.get(key);
+  const previous = cache.get(key);
   if (previous !== undefined && previous.input.version === input.version && previous.input.text === input.text) {
-    revisions.delete(key);
-    revisions.set(key, previous);
+    cache.delete(key);
+    cache.set(key, previous);
     return previous;
   }
-  const revision = new SourceRevision(Object.freeze({...input}), languageId, mode);
+  const revision = new SourceRevision(Object.freeze({...input}), languageId, mode, program, typescript);
   if (previous?.input.version !== undefined && input.version !== undefined && input.version < previous.input.version) return revision;
-  revisions.delete(key);
-  revisions.set(key, revision);
-  if (revisions.size > 8) revisions.delete(revisions.keys().next().value!);
+  cache.delete(key);
+  cache.set(key, revision);
+  if (cache.size > 8) cache.delete(cache.keys().next().value!);
   return revision;
 }
 

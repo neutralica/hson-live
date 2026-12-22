@@ -157,6 +157,20 @@ export function map_static_hson_point(source: StaticHsonSource, index: number): 
 }
 
 /** Map one half-open runtime range to the smallest truthful host range. */
+/** Only literal boundaries can accept an edit in cooked source. */
+export function static_hson_cursor(source: Pick<StaticHsonSource, "runtimeText" | "bodyRange" | "spans">, offset: number) {
+  return offset === source.bodyRange.end ? source.runtimeText.length
+    : source.spans.find(span => span.hostRange.start === offset)?.runtimeRange.start;
+}
+
+export function encode_static_hson_insert(value: string, quote: string | undefined): string {
+  if (quote === '"') return JSON.stringify(value).slice(1, -1);
+  let escaped = value.replace(/./gsu, char => char === '"' ? char : JSON.stringify(char).slice(1, -1));
+  if (quote === "'") escaped = escaped.replace(/'/g, "\\'");
+  if (quote === String.fromCharCode(96)) escaped = escaped.replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
+  return escaped;
+}
+
 export function map_static_hson_range(source: Pick<StaticHsonSource, "runtimeText" | "bodyRange" | "spans">, runtimeRange: HostSourceRange): HostSourceRange | undefined {
   const { start, end } = runtimeRange;
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > source.runtimeText.length) return undefined;

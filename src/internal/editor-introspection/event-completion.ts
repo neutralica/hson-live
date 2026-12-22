@@ -6,7 +6,7 @@ import { native_alias_paths, native_relationship_paths } from "../native-event-s
 import { authored_event_completion_checkpoint } from "../hson-declarative.js";
 import { AUTHORED_EVENT_FLAGS, AUTHORED_EVENT_OUTCOMES, AUTHORED_EVENT_TAG, EVENT_OCCURRENCE_EFFECTS } from "../../core/authored-event-names.js";
 import { is_hson_bare_name_char, is_valid_hson_attribute_name } from "../../core/hson-name.js";
-import { map_static_hson_range, static_hson_literal_correspondence } from "../embedded-hson/static-hson-source.js";
+import { encode_static_hson_insert, map_static_hson_range, static_hson_cursor, static_hson_literal_correspondence } from "../embedded-hson/static-hson-source.js";
 import { EVENT_OUTCOME_ROOTS } from "../event-outcomes.js";
 import { event_destination_domain, type EventRange } from "../event-authoring-source.js";
 import {
@@ -17,6 +17,7 @@ import { authored_event_selector, authored_event_selectors } from "../authored-e
 import { scan_native_event_operation } from "../event-operation-source.js";
 import { part_source_bindings_at, type EventLiteral, type PartLocalSource, type PartSourceFacts } from "../hson-schema/part-source.js";
 import { scan_part_reference } from "../part-placeholder.js";
+import { common_action_names, document_action_owners, project_application_uses } from "./project-evidence.js";
 import type { HsonEditorCandidate } from "./query.js";
 
 export type EventCompletion = Readonly<{ candidate: HsonEditorCandidate; range: EventRange; cursorInInsert?: number }>;
@@ -37,27 +38,24 @@ type EventCompletionContext = Readonly<{
 // establishes no binding or destination key at a future attachment.
 const tagContext: EventCompletionContext = { destinations: actionDestinations, partReferences: true };
 
-export function part_event_completion_context(bindings: readonly PartLocalSource[] | undefined): EventCompletionContext {
-  return {...tagContext, partBindings: bindings};
+export function part_event_completion_context(bindings: readonly PartLocalSource[] | undefined,
+  project?: Readonly<{facts: PartSourceFacts; file: string; offset: number}>): EventCompletionContext {
+  const actionNames = project === undefined ? undefined
+    : common_action_names(project.facts, document_action_owners(project.facts, project.file, project.offset));
+  return {...tagContext, partBindings: bindings, actionNames};
 }
 
 function event_completion_context(facts: PartSourceFacts, literal: EventLiteral): EventCompletionContext {
   const uses = facts.eventLiterals.get(literal);
   const owners = facts.eventOwners.get(literal);
   const onlyDocument = facts.informationalEventLiterals.has(literal) && owners?.size === 1 && uses?.size === 1 && uses.has("document");
-  const actionNames = new Set<string>();
-  // A reusable producer can have several owners. Only an unambiguous owner
-  // supplies declaration-specific suggestions for a braced destination.
-  if (owners?.size === 1) for (const action of facts.actionDeclarations) {
-    const name = action.domain + ":" + action.name;
-    if (owners.has(action.owner) && is_valid_hson_attribute_name(name)) actionNames.add(name);
-  }
+  const actionNames = common_action_names(facts, owners).filter(is_valid_hson_attribute_name);
   const attachments = facts.eventAttachments.get(literal) ?? [];
   const scopes = attachments.map(({part, location}) => part === undefined ? undefined
     : part_source_bindings_at(part.lexicalScopes, location.start));
   const partBindings = scopes[0]?.filter(binding => scopes.every(scope => scope?.some(candidate =>
     candidate.name === binding.name && candidate.kind === binding.kind && candidate.incoming === binding.incoming)));
-  return { destinations: actionDestinations, actionNames: [...actionNames], partBindings,
+  return { destinations: actionDestinations, actionNames, partBindings,
     partReferences: !onlyDocument && (!uses?.has("document") || uses.has("part") || !facts.inlineEventLiterals.has(literal)) };
 }
 
@@ -76,19 +74,24 @@ export function query_hson_event_completion(facts: PartSourceFacts, file: string
   const host = literal.getSourceFile();
   const correspondence = static_hson_literal_correspondence(host.text, host, literal);
   if (correspondence === undefined) return [];
-  const cursor = offset === correspondence.bodyRange.end ? literal.text.length
-    : correspondence.spans.find(span => span.hostRange.start === offset)?.runtimeRange.start;
+  const cursor = static_hson_cursor(correspondence, offset);
   if (cursor === undefined) return [];
   const quote = host.text[correspondence.bodyRange.start - 1];
-  const encode = (value: string): string => {
-    if (quote === '"') return JSON.stringify(value).slice(1, -1);
-    let escaped = value.replace(/./gsu, char => char === '"' ? char : JSON.stringify(char).slice(1, -1));
-    if (quote === "'") escaped = escaped.replace(/'/g, "\\'");
-    if (quote === "`") escaped = escaped.replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
-    return escaped;
-  };
   return map_event_completions(complete_authored_event(literal.text, cursor, event_completion_context(facts, literal)),
-    range => map_static_hson_range(correspondence, range), encode);
+    range => map_static_hson_range(correspondence, range), text => encode_static_hson_insert(text, quote));
+}
+
+export function complete_project_application(facts: PartSourceFacts, file: string, offset: number, text: string): readonly EventCompletion[] {
+  const site = project_application_uses(facts, file).find(({action}) => action.location.start <= offset && offset <= action.location.end);
+  if (site === undefined) return [];
+  const {location: range, domain} = site.action;
+  const prefix = text.slice(range.start, offset);
+  return common_action_names(facts, site.owners).flatMap((qualified, index) => {
+    if (!qualified.startsWith(domain + ":")) return [];
+    const name = qualified.slice(domain.length + 1);
+    if (!is_valid_hson_attribute_name(qualified) || !name.startsWith(prefix)) return [];
+    return [{range, candidate: {label: name, insertText: name, kind: "reference", detail: "Registered Action", sortText: String(index).padStart(4, "0")}}];
+  });
 }
 
 /** Source and insertion encodings are independent. Map the requested cursor through the same encoding as the edit. */

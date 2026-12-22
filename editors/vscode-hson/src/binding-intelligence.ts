@@ -11,7 +11,8 @@ import { is_ordinary_element_node } from "../../../src/core/node-guards.js";
 import { is_part_receiving_attribute, part_iterator_declaration, PART_DECLARATION } from "../../../src/internal/part-placeholder.js";
 import { project_part_bindings, parse_part_binding_source, type PartBindingSources, type PartBindingDeclaration } from "../../../src/internal/editor-introspection/part-bindings.js";
 import type { PartSourceLocation } from "../../../src/internal/hson-schema/part-source.js";
-import { source_region, source_revision, type SourceInput, type SourceRevision } from "./source-revision.js";
+import { schema_definition_in_revision } from "./hson-schema-symbols.js";
+import { authoring_tag_at, source_region, source_revision, type SourceInput, type SourceRevision } from "./source-revision.js";
 import type { EditingLayout } from "./source-structure.js";
 import type { StructuralRange } from "./structural-editing.js";
 import type { IGrammar } from "vscode-textmate";
@@ -113,12 +114,13 @@ function standalone(source: string, map: (range: { start: number; end: number })
         if (event === undefined) return undefined;
         const range = role === "root" ? event.site.root : {start: event.site.start.index, end: event.site.end.index};
         return location({start: event.start + range.start, end: event.start + range.end});
-      }).sources);
+      }, eventRanges ?? new Map()).sources);
     } catch {
       // A framed but invalid element retains lexical highlighting.
     }
   }
-  return { declarations: parts.flatMap(part => part.declarations), references: parts.flatMap(part => part.references) };
+  return { declarations: parts.flatMap(part => part.declarations), references: parts.flatMap(part => part.references),
+    scopes: parts.flatMap(part => part.scopes ?? []), localEventFields: parts.flatMap(part => part.localEventFields ?? []) };
 }
 
 function partRanges(structure: EditingLayout): StructuralRange[] {
@@ -217,11 +219,7 @@ export class HsonBindingCache {
 
 function regional_definition_at(snapshot: BindingSnapshot, offset: number) {
   const { revision, document } = snapshot;
-  const tagged = revision.host?.editing.reduce<typeof revision.host.editing[number]["source"] | undefined>((owner, {source}) => {
-    if (offset < source.bodyRange.start || offset >= source.bodyRange.end || "substitutionRanges" in source
-      && source.substitutionRanges.some(hole => hole.start <= offset && offset < hole.end)) return owner;
-    return owner === undefined || source.bodyRange.end - source.bodyRange.start < owner.bodyRange.end - owner.bodyRange.start ? source : owner;
-  }, undefined);
+  const tagged = authoring_tag_at(revision, offset);
   const rawRegion = document.languageId === "hson" ? revision.regions.find(region => region.start <= offset && offset < region.end) : undefined;
   const region = tagged?.bodyRange ?? (document.languageId === "markdown"
     ? revision.markdownFences.find(fence => fence.bodyRange.start <= offset && offset < fence.bodyRange.end)?.bodyRange
@@ -236,13 +234,8 @@ function regional_definition_at(snapshot: BindingSnapshot, offset: number) {
       : head.domain === "hson:query" ? "query" : head.domain === "hson:event" ? "event" : "document";
   })();
   if (kind === "query" && holes.length === 0) {
-    const spans = revision.structure(source_region(region, kind)).querySpans ?? [];
-    const start = region.start;
-    const read = query_binding_definition(document.text.slice(start, region.end), spans, offset - start);
-    if (read !== undefined) {
-      const map = (range: StructuralRange) => ({start: start + range.start, end: start + range.end});
-      return {uri: document.uri, origin: map(read.origin), target: map(read.target)};
-    }
+    const read = query_definition_in_region(revision, region, offset);
+    if (read !== undefined) return {...read, uri: document.uri};
   }
   if (kind === "document" || kind === "part" || kind === "canonical" || kind === "event") {
     const event = revision.structure(source_region(region, kind === "canonical" ? "common" : kind, holes)).events
@@ -264,13 +257,29 @@ function regional_definition_at(snapshot: BindingSnapshot, offset: number) {
   return undefined;
 }
 
+export function query_definition_in_region(revision: SourceRevision, region: StructuralRange, offset: number) {
+  const spans = revision.structure(source_region(region, "query")).querySpans ?? [];
+  const source = revision.input.text.slice(region.start, region.end);
+  const definition = query_binding_definition(source, spans, offset - region.start);
+  if (definition === undefined) return undefined;
+  const map = (range: StructuralRange) => ({start: range.start + region.start, end: range.end + region.start});
+  return {name: source.slice(definition.target.start, definition.target.end), origin: map(definition.origin), target: map(definition.target)};
+}
+
 export function binding_definition_at(snapshot: BindingSnapshot, offset: number) {
   for (const source of snapshot.sources) for (const reference of source.references) {
     if (reference.resolution === "resolved" && reference.root.start <= offset && offset < reference.root.end && reference.declaration !== undefined) {
       return { uri: snapshot.document.uri, origin: reference.root, target: reference.declaration.location };
     }
   }
-  return regional_definition_at(snapshot, offset);
+  for (const source of snapshot.sources) for (const read of source.localEventFields ?? []) {
+    const origin = read.segments[0];
+    if (origin === undefined || offset < origin.start || offset >= origin.end) continue;
+    const field = read.fields.find(candidate => candidate.name === read.path[0]);
+    if (field !== undefined) return {uri: snapshot.document.uri, origin, target: field.location};
+  }
+  const schema = schema_definition_in_revision(snapshot.revision, offset);
+  return schema === undefined ? regional_definition_at(snapshot, offset) : {...schema, uri: snapshot.document.uri};
 }
 
 function binding_token(binding: PartBindingDeclaration, range: PartSourceLocation, read = false, event = false): HsonHighlight {

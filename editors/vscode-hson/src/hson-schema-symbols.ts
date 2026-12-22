@@ -2,6 +2,7 @@ import { observe_hson_schema_source } from "../../../src/internal/hson-schema/au
 import { compile_hson_schema_declaration } from "../../../src/internal/hson-schema/authored/compile-source.js";
 import type { HsonSchemaSymbolTable, HsonSchemaDefinitionSymbol } from "../../../src/internal/hson-schema/compiler.js";
 import { is_hson_identifier, quote_hson_name } from "../../../src/core/hson-name.js";
+import { authoring_tag_at, source_region, type SourceRevision } from "./source-revision.js";
 import { local_hson_schema_declarations, type LocalHsonSchemaDeclaration } from "./hson-schema-local.js";
 
 export type SchemaDefinitionSymbol = Readonly<{
@@ -46,21 +47,38 @@ export function local_hson_schema_symbols(fileName: string, text: string): Local
 }
 
 /** Source-only query: the provider already owns host discovery and its program. */
-export function schema_reference_completion(source: string, cursor: number): Readonly<{
+export function schema_reference_completion(source: string, cursor: number,
+  observed = observe_hson_schema_source(source, cursor)): Readonly<{
   range: Readonly<{ start: number; end: number }>;
   definitions: readonly HsonSchemaDefinitionSymbol[];
 }> | undefined {
-  const observed = observe_hson_schema_source(source, cursor);
   const checkpoint = observed.completion;
   if (checkpoint?.kind !== "reference") return undefined;
-  const compiled = compile_hson_schema_declaration(source);
-  const symbols = compiled.ok ? compiled.value.symbols : compiled.symbols;
-  const definitions = symbols?.definitions.filter(definition => definition.capability === "data") ??
+  const definitions = observed.lexicalSymbols?.definitions ??
     observed.definitions?.map(({ name, range }) => ({
       id: `prefix:${range.start}:${range.end}`, name, declarationRange: range,
       capability: "data" as const, referenceRanges: [],
     })) ?? [];
   return { range: checkpoint.range, definitions };
+}
+
+/** Revision-scoped lexical navigation for tagged and raw Schema declarations.
+ * The compiler remains the authority for project Schema identity and rename. */
+export function schema_definition_in_revision(revision: SourceRevision, offset: number) {
+  const contains = (range: {start: number; end: number}) => range.start <= offset && offset < range.end;
+  const tagged = authoring_tag_at(revision, offset);
+  const raw = revision.host === undefined ? revision.regions.find(region => region.kind === "schema" && contains(region)) : undefined;
+  const range = tagged?.authoringKind === "schema" && !("substitutionRanges" in tagged) ? tagged.bodyRange : raw;
+  if (range === undefined) return undefined;
+  const symbols = revision.structure(source_region(range, "schema")).schema?.lexicalSymbols;
+  if (symbols === undefined) return undefined;
+  const {boundaries} = revision.literal(range);
+  const map = ({start, end}: {start: number; end: number}) => ({start: boundaries[start]!, end: boundaries[end]!});
+  const use = symbols.references.find(reference => reference.targetId !== undefined && contains(map(reference.range)));
+  const definition = use === undefined ? symbols.definitions.find(candidate => contains(map(candidate.declarationRange)))
+    : symbols.definitions.find(candidate => candidate.id === use.targetId);
+  return definition === undefined ? undefined : {name: definition.name, target: map(definition.declarationRange),
+    origin: map(use?.range ?? definition.declarationRange)};
 }
 
 export function local_hson_schema_reference_completion(fileName: string, text: string, offset: number): Readonly<{

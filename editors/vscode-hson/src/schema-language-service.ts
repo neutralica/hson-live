@@ -1,6 +1,9 @@
 import type ts from "typescript";
 import { install_live_schema_view } from "./schema-editor-view.js";
 import { filter_verified_schema_assignment_diagnostics, verified_schema_assignment_ranges } from "./schema-editor-proof.js";
+import { authoring_tag_at, source_revision } from "./source-revision.js";
+import { query_definition_in_region } from "./binding-intelligence.js";
+import { schema_definition_in_revision } from "./hson-schema-symbols.js";
 import { HsonEditorCompletionCache } from "./editor-completion.js";
 import { part_definition_targets } from "../../../src/internal/editor-introspection/part-definition-target.js";
 import { part_data_hover } from "../../../src/internal/editor-introspection/part-data-evidence.js";
@@ -16,6 +19,20 @@ export function create_schema_language_service(typescript: typeof ts, service: t
   const hsonDefinition = (file: string, offset: number): ts.DefinitionInfoAndBoundSpan | undefined => {
     const program = view.authoredService.getProgram();
     const targets = program === undefined ? [] : part_definition_targets(view.part_facts(program), file, offset);
+    const source = program?.getSourceFile(file);
+    if (targets.length === 0 && source !== undefined && /hson:(?:schema|query)/.test(source.text) && program !== undefined) {
+      const revision = source_revision({fileName: file, text: source.text, version: 0}, program, typescript);
+      const tagged = authoring_tag_at(revision, offset);
+      const definition = tagged?.authoringKind === "query" && !("substitutionRanges" in tagged)
+        ? query_definition_in_region(revision, tagged.bodyRange, offset) : schema_definition_in_revision(revision, offset);
+      if (definition !== undefined) {
+        const {origin, target, name} = definition;
+        return {textSpan: {start: origin.start, length: origin.end - origin.start}, definitions: [{
+          fileName: file, textSpan: {start: target.start, length: target.end - target.start},
+          kind: typescript.ScriptElementKind.variableElement, name, containerKind: typescript.ScriptElementKind.unknown, containerName: "",
+        }]};
+      }
+    }
     const origin = targets[0]?.origin;
     return origin === undefined ? undefined : { textSpan: { start: origin.start, length: origin.end - origin.start }, definitions: targets.map(target => ({
       fileName: target.target.file, textSpan: { start: target.target.start, length: target.target.end - target.target.start },

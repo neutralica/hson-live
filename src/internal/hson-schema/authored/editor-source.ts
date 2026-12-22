@@ -18,6 +18,7 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
   completion?: Completion;
   arraySites?: readonly DataValueSite[];
   symbols?: () => HsonSchemaSymbolTable | undefined;
+  lexicalSymbols?: HsonSchemaSymbolTable;
 }> {
   const frames = new Map<number, { role: string; open: number; close?: number }>();
   const definitions = new Map<string, HsonSourceRange | undefined>();
@@ -26,6 +27,7 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
   if (source.length > 128_000) return { spans };
   let completion: Completion | undefined;
   let symbols: (() => HsonSchemaSymbolTable | undefined) | undefined;
+  let lexicalSymbols: HsonSchemaSymbolTable | undefined;
   function offer(range: HsonSourceRange, names?: readonly string[]): void {
     if (cursor === undefined || cursor < range.start || cursor > range.end) return;
     if (names === undefined) { completion = { kind: "reference", range }; return; }
@@ -71,6 +73,22 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
             offer(range, names.filter(name => !used.includes(name)));
           },
         });
+        // The full authored read establishes visibility even when composition
+        // lowering fails. A duplicate declaration has no unique lexical identity.
+        const identities = new Map([...definitions].flatMap(([name, range]) =>
+          range === undefined ? [] : [[name, {id: String(range.start), range}] as const]));
+        const uses = new Map<string, HsonSourceRange[]>();
+        const references = read.references.map(({name, range}) => {
+          const targetId = identities.get(name)?.id;
+          if (targetId !== undefined) {
+            let ranges = uses.get(name);
+            if (ranges === undefined) uses.set(name, ranges = []);
+            ranges.push(range);
+          }
+          return {name, range, targetId, requiredCapability: "data" as const};
+        });
+        lexicalSymbols = {references, definitions: [...identities].map(([name, {id, range}]) =>
+          ({name, id, declarationRange: range, capability: "data", referenceRanges: uses.get(name) ?? []}))};
         let compiled = false;
         let table: HsonSchemaSymbolTable | undefined;
         symbols = () => {
@@ -90,5 +108,5 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
       }
     }
   }
-  return { spans, completion, arraySites, symbols, frames: [...frames.values()], definitions: [...definitions].flatMap(([name, range]) => range === undefined ? [] : [{ name, range }]) };
+  return { spans, completion, arraySites, symbols, lexicalSymbols, frames: [...frames.values()], definitions: [...definitions].flatMap(([name, range]) => range === undefined ? [] : [{ name, range }]) };
 }

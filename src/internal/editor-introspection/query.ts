@@ -4,6 +4,7 @@ import { serialize_primitive_hson } from "../../api/transform/utils/primitive-ut
 import { decode_hson_content_string } from "../../core/hson-content-string.js";
 import type { CompiledHsonSchema, HsonSchemaDataSemanticNode } from "../hson-schema/compiler.js";
 import type { PartSourceFacts, PartDocumentSource, PartConnectorSource } from "../hson-schema/part-source.js";
+import { project_documents_at } from "./project-evidence.js";
 import { part_candidates } from "./part-completion.js";
 import { project_schema_data, schema_object_member, type SchemaDataPath } from "../hson-schema/data-projection.js";
 
@@ -12,10 +13,7 @@ export function query_hson_part_source(facts: PartSourceFacts, file: string, off
   document: PartDocumentSource; connector?: PartConnectorSource;
 }> | undefined {
   if (!Number.isInteger(offset) || offset < 0) return undefined;
-  const document = facts.documents.filter(found => found.location.file === file
-    && found.authoredRanges.some(range => range.start <= offset && (offset < range.end || includeLiteralEnd && offset === range.end)))
-    .reduce<PartDocumentSource | undefined>((inner, found) => inner === undefined
-      || found.location.end - found.location.start < inner.location.end - inner.location.start ? found : inner, undefined);
+  const [document] = project_documents_at(facts, file, offset, includeLiteralEnd);
   if (document === undefined) return undefined;
   const connector = document.connectors.find(found => found.location.start <= offset && offset <= found.location.end);
   return { document, ...(connector === undefined ? {} : { connector }) };
@@ -50,9 +48,15 @@ export function query_hson_editor_context(input: Readonly<{
   const interpolationRoles = slots.length === 0 ? [] : hson_interpolation_roles(input.source, input.mode, slots);
   if (checkpoint === undefined) return { candidates: [], interpolationRoles, expectedKinds: [] };
   if (input.mode === "document" && input.parts !== undefined) {
-    const source = query_hson_part_source(input.parts.facts, input.parts.file, input.parts.offset, true);
-    return { checkpoint, candidates: source === undefined ? [] : part_candidates(input.source, input.cursor!, checkpoint, input.parts.facts, source.document, input.parts.offset),
-      interpolationRoles, expectedKinds: expected_kinds(checkpoint) };
+    const {facts, file, offset} = input.parts;
+    const contexts = project_documents_at(facts, file, offset, true);
+    const inventories = contexts.map(document => part_candidates(input.source, input.cursor!, checkpoint, facts, document, offset));
+    const candidates = inventories[0]?.flatMap(candidate => {
+      if (!inventories.every(inventory => inventory.some(other => other.label === candidate.label
+        && other.insertText === candidate.insertText && other.kind === candidate.kind))) return [];
+      return [inventories.length === 1 ? candidate : {...candidate, certainty: "possible" as const}];
+    }) ?? [];
+    return {checkpoint, candidates, interpolationRoles, expectedKinds: expected_kinds(checkpoint)};
   }
   const candidates = input.mode === "data" && input.schema !== undefined ? data_candidates(input.schema, checkpoint)
     : input.mode === "data" || input.mode === "canonical" ? grammar_candidates(checkpoint) : [];

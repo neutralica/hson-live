@@ -1,10 +1,12 @@
 import * as vscode from "vscode";
 import { scratchpadCompletions } from "./scratchpad-completion.js";
 import { source_revision } from "./source-revision.js";
+import type { BindingSnapshot } from "./binding-intelligence.js";
 import { validateStandalone } from "./document-diagnostics.js";
 import { mixedScratchpadScheme, type AppearanceScratchpads } from "./scratchpads.js";
 
-export function registerScratchpadAssistance(context: vscode.ExtensionContext, scratchpads: AppearanceScratchpads): void {
+export function registerScratchpadAssistance(context: vscode.ExtensionContext, scratchpads: AppearanceScratchpads,
+  snapshot: (document: vscode.TextDocument) => BindingSnapshot): void {
   const revision = (document: vscode.TextDocument, text: string) => source_revision({uri: document.uri.toString(),
     version: document.version, fileName: document.fileName, languageId: document.languageId, text, mixedScratchpad: true});
   const checks = vscode.languages.createDiagnosticCollection("hson-scratchpad-selection");
@@ -45,7 +47,7 @@ export function registerScratchpadAssistance(context: vscode.ExtensionContext, s
       provideCompletionItems(document, position) {
         if (!scratchpads.isMixed(document)) return [];
         const text = document.getText();
-        return scratchpadCompletions(text, document.offsetAt(position), revision(document, text)).map(({candidate, range, cursorInInsert}) => {
+        return scratchpadCompletions(text, document.offsetAt(position), revision(document, text), snapshot(document)).map(({candidate, range, cursorInInsert}) => {
           const kind = candidate.kind === "member" ? vscode.CompletionItemKind.Field
             : candidate.kind === "reference" ? vscode.CompletionItemKind.Variable : vscode.CompletionItemKind.Keyword;
           const item = new vscode.CompletionItem(candidate.label, kind);

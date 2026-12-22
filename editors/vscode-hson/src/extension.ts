@@ -78,7 +78,6 @@ function diagnosticDocument(document: vscode.TextDocument, authoringMode?: Stand
 export function activate(context: vscode.ExtensionContext): void {
   const scratchpads = appearanceScratchpads = new AppearanceScratchpads(context.workspaceState, true);
   context.subscriptions.push(scratchpads);
-  registerScratchpadAssistance(context, scratchpads);
   const authoringMode = (document: vscode.TextDocument): StandaloneAuthoringMode => {
     const family = scratchpads.context(document)?.family;
     return family === 'document' || family === 'data' ? family
@@ -87,6 +86,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const adaptDocument = (document: vscode.TextDocument) => diagnosticDocument(document,
     document.languageId === 'hson' ? authoringMode(document) : undefined, scratchpads.isMixed(document));
   const bindingCache = new HsonBindingCache();
+  registerScratchpadAssistance(context, scratchpads, document => bindingCache.get(adaptDocument(document)));
   context.subscriptions.push({ dispose: () => { bindingCache.clear(); clear_source_revisions(); } },
     vscode.workspace.onDidCloseTextDocument(document => {
       const uri = document.uri.toString();
@@ -457,12 +457,6 @@ export function activate(context: vscode.ExtensionContext): void {
         } catch { return []; }
       },
     }, ":"),
-    vscode.languages.registerDefinitionProvider(localSchemaSelector, {
-      provideDefinition(document, position) {
-        const target = schema_target_at(localSymbols(document), document.offsetAt(position));
-        return target === undefined ? undefined : new vscode.Location(document.uri, new vscode.Range(document.positionAt(target.range.start), document.positionAt(target.range.end)));
-      },
-    }),
     vscode.languages.registerReferenceProvider(localSchemaSelector, {
       provideReferences(document, position, referenceContext) {
         const symbols = localSymbols(document);

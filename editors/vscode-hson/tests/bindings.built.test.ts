@@ -7,6 +7,7 @@ import { HsonBindingCache, binding_definition_at, binding_highlights, overlay_bi
 import { hson_highlights, load_hson_grammar } from "../src/highlighting.js";
 import { hsonTokenDefinitions } from "../src/appearance-internals.js";
 import { produce_document_diagnostics } from "../src/document-diagnostics.js";
+import { scratchpadCompletions } from "../src/scratchpad-completion.js";
 import { AppearanceSpanCache } from "../src/appearance-spans.js";
 
 import { canonical, iteratorColumn, ordinarySibling, invalidSibling, malformedQuotedSibling, escapedControlSibling, receivingPart,
@@ -505,6 +506,28 @@ check('executable operands and results share lexical declarations in a complete 
     assert.equal(definition?.origin.start, value);
     assert.equal(definition?.target.start, text.indexOf(`str:${name}`) + 4);
   }
+});
+check("mixed source reuses lexical and outgoing field evidence for navigation and completion", () => {
+  const text = [
+    '<hson:query data:rows=?{external} <pick for::ix=^{rows} where={^{ix} IS 0}>>',
+    '<p hson:part str:label=%{wire} event:click={<hson:event on:click str:captured=^{label} {local:GO(^{captured})}>}/>',
+    '<output hson:part event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX?}>}',
+    ' num:n=?{move «x» OR 0} "🧪 ^{n}"/>',
+    "<hson:schema:data <root ^{Joined} def:Joined <join [^{Base}, <'other' <number>>]> def:Base <'key' <string>>>>",
+  ].join("\r\n");
+  const result = cache.get({uri: "untitled:mixed-e1", fileName: "/workspace/mixed.hson", text, version: 1,
+    languageId: "hson", mixedScratchpad: true});
+  const field = text.indexOf("«x»") + 1;
+  const expected = text.indexOf(":x:num") + 1;
+  const target = binding_definition_at(result, field);
+  assert.deepEqual([target?.target.start, target?.target.end], [expected, expected + 1]);
+  const item = scratchpadCompletions(text, field + 1, result.revision, result).find(entry => entry.candidate.label === "x");
+  assert.deepEqual([item?.range.start, item?.range.end, item?.candidate.insertText], [field, field + 1, "x"]);
+  const lexical = text.indexOf("^{label}") + 4;
+  const binding = scratchpadCompletions(text, lexical, result.revision, result).find(entry => entry.candidate.label === "label");
+  assert.ok(binding);
+  const targetInSchema = binding_definition_at(result, text.indexOf("^{Base}") + 2);
+  assert.equal(targetInSchema?.target.start, text.indexOf("def:Base") + 4);
 });
 check('active themes receive standard categories without a House palette override', () => {
   assert.equal(hsonTokenDefinitions.hsonReceiving.superType, 'parameter');

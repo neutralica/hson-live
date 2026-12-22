@@ -231,6 +231,7 @@ export type PartDefinitionAnalysis = Readonly<{
   used: ReadonlySet<PartLocalDeclaration>;
   opaqueEvents: ReadonlyMap<HsonNode, ReadonlySet<string>>;
   maintainedEventReads: readonly PartMaintainedEventRead[];
+  maintainedReads: readonly Readonly<{choice: MaintainedChoice; node: HsonNode; attribute?: string}>[];
 }>;
 export type PartMaintainedEventRead = Readonly<{
   node: HsonNode;
@@ -241,6 +242,7 @@ export type PartMaintainedEventRead = Readonly<{
   proof: ReturnType<typeof classify_event_packet_path>;
   attachments: readonly HsonNode[];
   field?: AuthoredEventArgument;
+  event?: PartEvent;
   message?: string;
 }>;
 export type PartDefinitionIssue = Readonly<{ node: HsonNode; use?: PartReferenceUse; attribute?: string; message: string;
@@ -509,9 +511,10 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
       const proofKey = JSON.stringify(proof);
       if (!candidates.every(event => typeof event !== "string"
         && (event === first || JSON.stringify(classify_event_packet_path(event.args, reference.path)) === proofKey))) continue;
-      const field = candidates.every(event => event === first) ? first.args.find(arg => arg.name === reference.path[0]) : undefined;
+      const event = candidates.every(candidate => candidate === first) ? first : undefined;
+      const field = event?.args.find(arg => arg.name === reference.path[0]);
       const message = event_packet_path_issue(reference.library, first.args, reference.path, true);
-      const maintainedEventRead = {node, attribute, reference, choice, ordinal, proof, field, message,
+      const maintainedEventRead = {node, attribute, reference, choice, ordinal, proof, field, event, message,
         attachments: eventAttachments.get(reference.library) ?? []};
       if (report !== undefined) {
         maintainedEventReads.push(maintainedEventRead);
@@ -536,7 +539,7 @@ export function analyze_part_definition(root: HsonNode, report?: (issue: PartDef
       || uses.some(use => declarations.some(local => local === use.binding)
         && use.iterators.length === 0 && !use.reference.optional && definite(use)) ? "required" : "conditional");
   }
-  return { parameters, requiredness, receiving, rootLocals, scopes, iterators, uses, used, opaqueEvents, maintainedEventReads };
+  return { parameters, requiredness, receiving, rootLocals, scopes, iterators, uses, used, opaqueEvents, maintainedEventReads, maintainedReads };
 }
 
 /** One receiving interface normalizer, used by governed write and composition. */

@@ -5,7 +5,10 @@ import { is_Node } from "../../core/node-guards.js";
 import type { PartDefinitionAnalysis, PartLocalDeclaration, PartReferenceUse } from "../part-definition.js";
 import { is_part_iterator_attribute, is_part_receiving_attribute, PART_DECLARATION, PART_OPTIONAL, type PartReference } from "../part-placeholder.js";
 import { HsonSourceProvenanceBuilder, type HsonSourceProvenance, type HsonSourceRange } from "../hson-source-provenance/hson-source-provenance.js";
-import type { PartSourceLocation } from "../hson-schema/part-source.js";
+import { authored_outgoing_fields } from "./event-fields.js";
+import { maintained_source_use } from "./maintained-source.js";
+import type { PartEvent } from "../part-events.js";
+import type { PartSourceLocation, PartLexicalScopeSource } from "../hson-schema/part-source.js";
 import { tokenize_authored_document_library, type HsonTemplateSlot } from "../../api/transform/parsers/tokenize-hson.js";
 import { assemble_authored_document } from "../../api/document/hson-authored.js";
 
@@ -65,6 +68,15 @@ export type PartBindingReference = Readonly<{
 export type PartBindingSources = Readonly<{
   declarations: readonly PartBindingDeclaration[];
   references: readonly PartBindingReference[];
+  scopes?: readonly PartLexicalScopeSource[];
+  localEventFields?: readonly LocalEventFieldUse[];
+}>;
+
+type LocalEventFieldUse = Readonly<{
+  source: string;
+  path: readonly (string | number)[];
+  segments: readonly PartSourceLocation[];
+  fields: ReturnType<typeof authored_outgoing_fields>;
 }>;
 
 /** Correspondence only: decoded values and reference grammar come from Hson.
@@ -89,7 +101,8 @@ export function part_value_boundaries(source: string, range: HsonSourceRange, de
 /** Reuse one completed authoritative analysis and its parser provenance. */
 export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAnalysis, provenance: HsonSourceProvenance,
   source: string, map: (range: HsonSourceRange) => PartSourceLocation | undefined,
-  eventRange?: (reference: PartReference, role: "reference" | "root") => PartSourceLocation | undefined) {
+  eventRange?: (reference: PartReference, role: "reference" | "root") => PartSourceLocation | undefined,
+  inlineEvents?: ReadonlyMap<string, HsonSourceRange>) {
   const occurrences = new Map<HsonNode, { path: readonly number[]; withinOptionalStructure: boolean }>();
   const visit = (node: HsonNode, path: readonly number[], optionalAncestor: boolean): void => {
     const withinOptionalStructure = optionalAncestor || Object.hasOwn(node.$_attrs ?? {}, PART_OPTIONAL);
@@ -187,8 +200,44 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
     const ref = projectReference(binding.receiving.reference, binding.node, `${binding.kind}:${binding.name}`, "receiving");
     return ref === undefined ? [] : [ref];
   });
+  const localEventFields: LocalEventFieldUse[] = [];
+  const fieldsByEvent = new Map<PartEvent, ReturnType<typeof authored_outgoing_fields>>();
+  if (inlineEvents !== undefined) for (const read of analysis.maintainedEventReads) {
+    const {node, attribute, reference, event} = read;
+    const eventRange = inlineEvents.get(reference.library);
+    if (event === undefined || eventRange === undefined) continue;
+    const where = range(node, attribute);
+    const value = attribute === undefined ? node.$_content[0] : node.$_attrs?.[attribute];
+    if (where === undefined || typeof value !== "string") continue;
+    if (!valueBoundaries.has(where)) valueBoundaries.set(where, part_value_boundaries(source, where, value));
+    const boundaries = valueBoundaries.get(where);
+    if (boundaries === undefined) continue;
+    const use = maintained_source_use(value, reference, ({start, end}) => mapped({start: boundaries[start]!, end: boundaries[end]!}));
+    if (use === undefined) continue;
+    let fields = fieldsByEvent.get(event);
+    if (fields === undefined) {
+      fields = authored_outgoing_fields(event, source.slice(eventRange.start, eventRange.end),
+        ({start, end}) => mapped({start: eventRange.start + start, end: eventRange.start + end}));
+      fieldsByEvent.set(event, fields);
+    }
+    localEventFields.push({source: reference.library, path: reference.path, segments: use.segments, fields});
+  }
+  const scopes: PartLexicalScopeSource[] = [];
+  if (inlineEvents !== undefined) for (const [node, bindings] of analysis.scopes) {
+    const location = scopeLocation(node);
+    if (location === undefined) continue;
+    const visible = [...bindings.values()].flatMap(binding => {
+      const projected = declaration(binding);
+      if (projected === undefined) return [];
+      const iterator = analysis.iterators.get(binding.node);
+      const iteratorScalar = projected.origin === "iteration-index" ? "num" : projected.origin === "iteration-key" ? "str" : undefined;
+      return [{name: projected.name, kind: projected.kind, location: projected.location, incoming: projected.incoming,
+        ...(iterator === undefined || iteratorScalar === undefined ? {} : {iteratorScalar: iteratorScalar as "num" | "str"})}];
+    });
+    scopes.push({location, bindings: visible});
+  }
   const sources: PartBindingSources = {
-    declarations: [...declarations.values()],
+    declarations: [...declarations.values()], scopes, localEventFields,
     references: [...references.values(), ...incoming].sort((a, b) => a.root.file.localeCompare(b.root.file) || a.root.start - b.root.start),
   };
   return { sources, byUse: references };

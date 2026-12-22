@@ -1019,6 +1019,201 @@ const loc = hsonLiveMap.locus.create({
     assert.deepEqual(await hsonErrors(source), omitted);
     await editConsumer(consumer);
   });
+  await check("E1 resolves Part coordinates and receiving inputs in owner scope", async () => {
+    const src = [
+      'import { Hson, hsonLiveMap } from "hson-live";',
+      'import { card as imported } from "./part-producer.js";',
+      'const shared = Hson.part`<section hson:part <hson-part at=child/>/>`;',
+      'const map = hsonLiveMap.create({ ui: { parts: { landing: shared, child: imported } },',
+      '  page: { document: "<main \\"🧪\\" <hson-part at=ui/child :title:str=\\"ok\\"/>/>" } });',
+    ].join("\r\n");
+    const producer = originals.get("part-producer.ts").toString();
+    const assertTarget = async (name, offset, expectedSource, targetFile, expectedStart, length) => {
+      const result = await request("definition", { file: file("consumer.ts"), ...location(name, offset) });
+      assert.ok(result?.some(target => target.file === file(targetFile)
+        && JSON.stringify(target.start) === JSON.stringify(location(expectedSource, expectedStart))
+        && JSON.stringify(target.end) === JSON.stringify(location(expectedSource, expectedStart + length))), JSON.stringify(result));
+    };
+    await editConsumer(src);
+    const at = src.lastIndexOf("at=ui/child") + 3;
+    const entry = src.indexOf("child: imported");
+    await assertTarget(src, at, src, "consumer.ts", src.indexOf("ui: { parts"), 2);
+    await assertTarget(src, at + 3, src, "consumer.ts", entry, 5);
+    await assertTarget(src, at + 3, producer, "part-producer.ts", producer.indexOf("hson:part"), 9);
+    await assertTarget(src, src.indexOf("at=child") + 3, src, "consumer.ts", entry, 5);
+    await assertTarget(src, src.lastIndexOf(":title:str") + 1, producer, "part-producer.ts", producer.indexOf("%{title}") + 2, 5);
+    const ambiguous = src + '\r\nconst second = hsonLiveMap.create({ next: { parts: { landing: shared, child: Hson.part`<p hson:part "second"/>` } } });';
+    await editConsumer(ambiguous);
+    const targets = await request("definition", {file: file("consumer.ts"), ...location(ambiguous, src.indexOf("at=child") + 3)});
+    assert.deepEqual(targets.filter(target => target.file === file("consumer.ts")).map(target => target.start), [location(ambiguous, entry), location(ambiguous, ambiguous.lastIndexOf("child: Hson"))]);
+    await editConsumer(consumer);
+  });
+  await check("E1 Action destinations use current registrations and retain owner ambiguity", async () => {
+    const literal = '<hson:event on:click num:row=1 {local:SAVE(^{row})}>';
+    const src = [
+      'import { Hson, hsonLiveMap } from "hson-live";',
+      'import { save as handler } from "./part-producer.js";',
+      'const go = ' + JSON.stringify(literal.replace("SAVE", "\\u0053AVE")).replace("\\\\u0053", "\\u0053") + ';',
+      'const inPart = Hson.part`<button hson:part event:go={'+literal+'}/>\u0060;',
+      'const map = hsonLiveMap.create({ ui: { parts: { row: {document: "<button hson:part event:go/>", events:{go}}, inPart } } });',
+      'map.actions.define("SAVE", handler);',
+      'const prose = ' + JSON.stringify(literal) + ';',
+    ].join("\r\n");
+    const producer = originals.get("part-producer.ts").toString();
+    const dependency = producer + '\nexport function save() {}\n';
+    const dep = async (before, after) => request("updateOpen", {changedFiles: [{fileName: file("part-producer.ts"),
+      textChanges: [{start: {line: 1, offset: 1}, end: location(before, before.length), newText: after}]}]});
+    await request("open", {file: file("part-producer.ts"), fileContent: producer, projectRootPath: directory});
+    const action = src.indexOf("\\u0053AVE") + 6, inline = src.indexOf("local:SAVE") + 6;
+    const defs = async (text, offset) => await request("definition", {file: file("consumer.ts"), ...location(text, offset)}) ?? [];
+    const suggestions = async (text, offset) => {
+      try { return (await request("completionInfo", {file: file("consumer.ts"), ...location(text, offset)}))?.entries ?? []; }
+      catch (error) { if (/No content available/.test(error.message)) return []; throw error; }
+    };
+    await editConsumer(src);
+    try {
+      assert.deepEqual(await defs(src, action), []);
+      await dep(producer, dependency);
+      for (const offset of [action, inline]) {
+        const matches = await defs(src, offset);
+        assert.deepEqual(matches.map(target => [target.start, target.end]), [[location(src, src.indexOf('"SAVE", handler')),
+          location(src, src.indexOf('"SAVE", handler') + 6)]]);
+      }
+      assert.ok((await suggestions(src, inline + 2)).some(entry => entry.name === "local:SAVE"));
+      assert.deepEqual(await defs(src, src.lastIndexOf("local:SAVE") + 6), []);
+      const other = src + '\r\nconst second = hsonLiveMap.create({ other: { parts: { a: {document: "<button hson:part event:go/>", events:{go}}, inPart } } });\r\nsecond.actions.define("SAVE", handler);';
+      await editConsumer(other);
+      assert.deepEqual(await defs(other, action), []);
+      assert.deepEqual(await defs(other, inline), []);
+      assert.ok((await suggestions(other, inline + 2)).some(entry => entry.name === "local:SAVE"));
+      await editConsumer(src);
+      await dep(dependency, dependency.replace("function save()", "function renamed()"));
+      assert.deepEqual(await defs(src, action), []);
+      assert.ok(!(await suggestions(src, inline + 2)).some(entry => entry.name === "local:SAVE"));
+      await dep(dependency.replace("function save()", "function renamed()"), dependency);
+      assert.equal((await defs(src, action)).length, 1);
+      await dep(dependency, producer);
+    } finally {
+      await request("close", {file: file("part-producer.ts")});
+      await editConsumer(consumer);
+    }
+  });
+  await check("E1 outgoing Event fields and Schema composition retain authored ranges", async () => {
+    const source = [
+      'import { Hson, hsonLiveMap } from "hson-live";',
+      'const body = Hson.part`<p hson:part event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX?} :y:num=^{pointer.clientY}>}',
+      ' num:n=?{local:F(?{move «x»}) OR 0} <span "?{move «y» OR 0}"/>/>`;',
+      'const S = Hson.schema`<hson:schema:data <root ^{Combined} def:Combined <join [^{Left}, ^{Right}]>',
+      " def:Left <'key' <number>> def:Right <'other' <string>> def:Reduced ref=^{Combined} <'key' <number min=0>>",
+      " def:Nested ref=^{Reduced} <'key' <number min=1>>>>`;",
+    ].join("\r\n");
+    await editConsumer(source);
+    for (const [use, declaration, length] of [
+      ['«x»', ':x:num', 1], ['«y»', ':y:num', 1], ['{Combined}', 'def:Combined', 8], ['{Left}', 'def:Left', 4], ['{Right}', 'def:Right', 5], ['{Reduced}', 'def:Reduced', 7],
+    ]) {
+      const from = source.indexOf(use) + 1;
+      const expected = source.indexOf(declaration) + declaration.indexOf(":") + 1;
+      const result = await request("definition", {file: file("consumer.ts"), ...location(source, from)});
+      assert.deepEqual(result?.map(item => [item.start, item.end]), [[location(source, expected), location(source, expected + length)]], use);
+    }
+    const field = source.indexOf("«x»") + 2;
+    const result = await request("completionInfo", {file: file("consumer.ts"), ...location(source, field)});
+    const x = result.entries.find(entry => entry.name === "x");
+    assert.equal(x.insertText, "x");
+    assert.deepEqual(x.replacementSpan, {start: location(source, field - 1), end: location(source, field)});
+    const unknown = source.replace("«x»", "«z»");
+    await editConsumer(unknown);
+    assert.deepEqual(await request("definition", {file: file("consumer.ts"), ...location(unknown, field - 1)}) ?? [], []);
+    await editConsumer(consumer);
+  });
+  await check("E1 resolves maintained Query and Document Event addresses and preserves their paths", async () => {
+    const read = '<value ?{view/active}>', receiving = '<value ?{controls/move «x» OR 0}>';
+    const source = [
+      'import { Hson, hsonLiveMap, hsonLiveHost } from "hson-live";',
+      'const active = Hson.query`<hson:query data:n=?{input} ^{n}>`;',
+      'const motion = Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>`;',
+      'const go = Hson.event`<hson:event on:click {host:save()} ok {local:record()}>`;',
+      'const map = hsonLiveMap.locus.create({ input:{json:{title:"A"}}, view:{queries:{active}},',
+      '  display: {hson:' + JSON.stringify(read) + '}, info: {hson:' + JSON.stringify(receiving) + '},',
+      '  controls:{document:"<button/>", events:{move:motion, go}} });',
+      'const app = hsonLiveHost.create({name:"receiver", actions:{save:{target:"host", authority:"locus", handler(){}}, record:{target:"local", handler(){}}}});',
+      'app.bind(map);',
+    ].join("\r\n");
+    await editConsumer(source);
+    for (const [use, target, length] of [
+      ["?{input}", "input:{json", 5],
+      ["^{n}", "n=?{input}", 1],
+      ["view/active", "view:{queries", 4],
+      ["/active}", "query`<hson:query", "hson:query".length],
+      ["«x»", "x:num", 1],
+      ["host:save", "save:{target", 4],
+      ["local:record", "record:{target", 6],
+    ]) {
+      const from = source.indexOf(use) + (use.startsWith("?") || use.startsWith("^") ? 2 : use.startsWith("host:") ? 5 : use.startsWith("local:") ? 6 : use === "view/active" ? 0 : 1);
+      const to = source.indexOf(target) + (target.startsWith("query`") ? "query`<".length : 0);
+      const result = await request("definition", {file: file("consumer.ts"), ...location(source, from)});
+      assert.deepEqual(result?.map(item => [item.start, item.end]), [[location(source, to), location(source, to + length)]], use);
+    }
+    await editConsumer(consumer);
+  });
+  await check("E1 updates outgoing and destination evidence on dependency-only changes", async () => {
+    const saved = originals.get("part-producer.ts").toString();
+    const controls = (fields, attachments) => [
+      saved,
+      'export const move = Hson.event`<hson:event on:pointer:move ' + fields + '>`;',
+      'export const other = Hson.event`<hson:event on:pointer:move :z:num=^{pointer.clientX}>`;',
+      'export const events = ' + attachments + ';',
+      'export const parts = { card };',
+    ].join("\r\n");
+    const original = controls(':x:num=^{pointer.clientX?}', '{direction:move}');
+    const variant = controls(':x:num=^{pointer.clientX?}', '{direction:other}');
+    const ambiguity = controls(':x:num=^{pointer.clientX?}', 'Math.random() ? {direction:move} : {direction:other}');
+    const renamed = original.replace("parts = { card }", "parts = { renamed: card }");
+    const fieldRenamed = controls(':y:num=^{pointer.clientY}', '{direction:move}');
+    const consumerSource = [
+      'import { hsonLiveMap } from "hson-live";',
+      'import { parts, events as attached } from "./part-producer.js";',
+      'const map = hsonLiveMap.locus.create({ ui: {parts}, board: {document:"<button/>", events:attached},',
+      ' page:{document:"<hson-part at=ui/card :title:str=\\"hello\\"/>"},',
+      ' receiving:{hson:"<direction ?{board/direction «x» OR 0}>"} });',
+    ].join("\r\n");
+    const at = consumerSource.indexOf("ui/card") + 3, field = consumerSource.indexOf("«x»") + 1;
+    await request("open", {file: file("part-producer.ts"), fileContent: original, projectRootPath: directory});
+    await editConsumer(consumerSource);
+    let dependency = original;
+    const update = async next => {
+      await request("updateOpen", {changedFiles: [{fileName: file("part-producer.ts"),
+        textChanges: [{start: {line: 1, offset: 1}, end: location(dependency, dependency.length), newText: next}]}]});
+      dependency = next;
+    };
+    const definitions = async offset => await request("definition", {file: file("consumer.ts"), ...location(consumerSource, offset)}) ?? [];
+    const fieldNames = async offset => {
+      try { return (await request("completionInfo", {file: file("consumer.ts"), ...location(consumerSource, offset)}))?.entries.map(entry => entry.name) ?? []; }
+      catch (error) { if (/No content available/.test(error.message)) return []; throw error; }
+    };
+    try {
+      assert.ok((await definitions(at)).length > 0);
+      assert.deepEqual((await definitions(field)).map(entry => [entry.file, entry.start]), [[file("part-producer.ts"), location(original, original.indexOf(":x:num") + 1)]]);
+      assert.ok((await fieldNames(field)).includes("x"));
+      for (const next of [variant, ambiguity, fieldRenamed]) {
+        await update(next);
+        assert.deepEqual(await definitions(field), []);
+        assert.ok(!(await fieldNames(field)).includes("x"));
+      }
+      await update(renamed);
+      assert.deepEqual(await definitions(at), []);
+      assert.ok(!(await fieldNames(at + 1)).includes("card"));
+      await update(original);
+      assert.ok((await definitions(at)).length > 0);
+      assert.ok((await fieldNames(at + 1)).includes("card"));
+      assert.equal((await definitions(field)).length, 1);
+      assert.ok((await fieldNames(field)).includes("x"));
+      await update(saved);
+    } finally {
+      await request("close", {file: file("part-producer.ts")});
+      await editConsumer(consumer);
+    }
+  });
   await check("real tsserver never writes authored source or generated evidence to disk", async () => {
     for (const [name, original] of originals) assert.deepEqual(readFileSync(file(name)), original);
     assert.equal(existsSync(file(".hson")), false);

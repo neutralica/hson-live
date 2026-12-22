@@ -1,3 +1,5 @@
+import { part_source_coordinates } from "../hson-schema/part-source.js";
+import { project_batch, project_documents } from "./project-evidence.js";
 import type { PartConnectorSource, PartDocumentSource, PartLibrarySource, PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
 import { part_coordinates } from "../part-coordinates.js";
 import { part_binding_data_origin, part_data_context_description, part_data_contexts, part_data_projection, type PartDataContext } from "./part-data-evidence.js";
@@ -80,10 +82,39 @@ function resolve(facts: PartSourceFacts, document: PartDocumentSource, connector
   return { location, contexts };
 }
 
+type StaticSelection = Readonly<{library: PartLibrarySource; member?: PartLibrarySource["members"][number]}>;
+const staticSelections = new WeakMap<PartDocumentSource, WeakMap<PartConnectorSource, readonly StaticSelection[] | null>>();
+
+export function static_part_selections(facts: PartSourceFacts, document: PartDocumentSource, connector: PartConnectorSource) {
+  let cache = staticSelections.get(document);
+  if (cache === undefined) staticSelections.set(document, cache = new WeakMap());
+  if (!cache.has(connector)) cache.set(connector, resolve_static(facts, document, connector) ?? null);
+  return cache.get(connector) ?? undefined;
+}
+
+function resolve_static(facts: PartSourceFacts, document: PartDocumentSource, connector: PartConnectorSource): readonly StaticSelection[] | undefined {
+  if (!connector.headerComplete || document.receivers.length === 0) return undefined;
+  const selections: StaticSelection[] = [];
+  for (const receiver of document.receivers) {
+    if (receiver.library === undefined || receiver.certainty !== "certain" && !receiver.placementCertain) return undefined;
+    const batch = project_batch(facts, receiver.batch);
+    if (!batch?.eligible || batch.receivingInventory !== "candidate-only" || batch.inventoryCompleteness !== "complete") return undefined;
+    const coordinates = part_source_coordinates(connector, receiver.library.family === "parts" ? receiver.library.name : undefined);
+    if (coordinates === undefined || coordinates.issue !== undefined) return undefined;
+    const libraries = batch.libraries.filter(library => library.name === coordinates.library);
+    const library = libraries.length === 1 ? libraries[0] : undefined;
+    if (library?.family !== "parts" || library.certainty !== "certain" || library.memberCompleteness !== "complete") return undefined;
+    const members = library.members.filter(member => member.name === coordinates.member);
+    const member = members.length === 1 ? members[0] : undefined;
+    selections.push({library, member: member?.certainty === "certain" && member.admission === "qualified"
+      && member.declaration.precision === "exact" ? member : undefined});
+  }
+  return selections;
+}
+
 /** Both editor consumers share one result per connector in the Program snapshot. */
 export function part_selector_resolution(facts: PartSourceFacts, file: string, offset: number): PartSelectorResolution | undefined {
-  for (const document of facts.documents) {
-    if (document.location.file !== file) continue;
+  for (const document of project_documents(facts, file)) {
     for (const connector of document.connectors) {
       const at = connector.attributes.find(attribute => attribute.name === "at")?.valueLocation;
       if (at === undefined || offset < at.start || offset >= at.end) continue;
