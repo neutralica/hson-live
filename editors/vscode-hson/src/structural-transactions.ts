@@ -161,7 +161,15 @@ export class StructuralInputOwnership {
       const open = translate(pair.open, pair.opener.length, mutations);
       const close = pair.closer === "" && open !== undefined
         ? open + pair.opener.length : translate(pair.close, pair.closer.length, mutations);
-      return open === undefined || close === undefined ? [] : [{ ...pair, open, close }];
+      if (open === undefined || close === undefined) return [];
+      // A snippet's original placement can support an empty operand while the
+      // reader is incomplete. An edit outside its contents ends that proof.
+      if (pair.snippetSigil === undefined || mutations.every(change =>
+        change.rangeOffset >= pair.open + pair.opener.length && change.rangeOffset + change.rangeLength <= pair.close)) {
+        return [{ ...pair, open, close }];
+      }
+      const {snippetSigil: _withdrawn, ...delimiters} = pair;
+      return [{ ...delimiters, open, close }];
     });
     this.owned = translated;
 

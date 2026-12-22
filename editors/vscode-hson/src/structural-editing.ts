@@ -616,7 +616,7 @@ function angleMode(region: StructuralRegion, frames: readonly EditingFrame[]): "
 }
 
 type StructuralOpening = "<" | "[" | "«";
-export type GeneratedDelimiters = Readonly<{ opener: string; closer: string; host?: true; referenceSigil?: "%" | "^" }>;
+export type GeneratedDelimiters = Readonly<{ opener: string; closer: string; host?: true; snippetSigil?: "$" | "%" | "^" }>;
 export type StructuralInputPlan = Readonly<{
   start: number;
   end: number;
@@ -784,13 +784,13 @@ export function structural_newline_plan_from_evidence(
 }
 
 export function structural_generated_pair_at(evidence: StructuralDocumentEvidence, offset: number,
-  { opener, closer, referenceSigil }: GeneratedDelimiters): boolean {
+  { opener, closer, snippetSigil }: GeneratedDelimiters): boolean {
   const region = structural_region_at_evidence(evidence, offset);
   if (region === undefined) return false;
   const start = offset - opener.length;
   const {text} = evidence;
   if (!text.startsWith(opener, start) || !text.startsWith(closer, offset)) return false;
-  if (referenceSigil !== undefined && structural_generated_reference_at(evidence, start, referenceSigil)) return true;
+  if ((snippetSigil === "%" || snippetSigil === "^") && structural_generated_reference_at(evidence, start, snippetSigil)) return true;
   const layout = editingLayout(text, region.parentRegion ?? region);
   return layout.frames.some(frame => frame.start === start && frame.end === offset && frame.closer === closer
       && frame.authoredCloser)

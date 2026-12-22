@@ -353,6 +353,17 @@ async function runTypingConveniences(workspace: string): Promise<void> {
     await editorSettings.update("autoClosingOvertype", previousOvertype, scope);
   }
 
+  const changedAttribute = await setup(prefix + 'document`<span title="%|"/>`;');
+  await type("{");
+  await selectionAt(changedAttribute.offset + 1);
+  const attribute = changedAttribute.text.indexOf("title");
+  assert.ok(await editor.edit(edit => edit.replace(
+    new vscode.Range(document.positionAt(attribute), document.positionAt(attribute + "title".length)), "style")));
+  await selectionAt(changedAttribute.offset + 1);
+  await backspace();
+  assert.equal(document.getText(), changedAttribute.text.replace("title", "style").replace('%"', '%}"'),
+    "changing the attribute to a prohibited placeholder site withdraws generated closer authority");
+
   const lifecycleCases = [
     ...cases,
     { label: 'adjacent attribute', body: 'document`<span first="one" next|/>`;', typed: '=', inserted: '=""', delta: 2, close: '"' },
@@ -1773,7 +1784,7 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
     [enter, splitEnter, 1], [undo, mixedEnter, 1], [redo, splitEnter, 1],
   ]);
   const differentDepths = data + '`<one | two «|»>`;';
-  const splitDepths = data + '`<one \n  | two «\n    |\n  »>`;';
+  const splitDepths = data + '`<one \n  | two «\n    |\n»>`;';
   await check("Different Hson depths preserve both redo carets", "structural-keys.ts", differentDepths, [
     [enter, splitDepths, 1], [undo, differentDepths, 1], [redo, splitDepths, 1],
   ]);

@@ -190,7 +190,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!selection.isEmpty) return undefined;
       const pair = ownership.at(document.offsetAt(selection.active), document.version);
       if (pair === undefined) return undefined;
-      const deleteCloser = pair.closer !== "" && (pair.host ? autoClosingDelete !== "never"
+      const deleteCloser = pair.closer !== "" && (pair.host || pair.snippetSigil === "$" ? autoClosingDelete !== "never"
         : structural_generated_pair_at(evidenceFor(document, language), pair.close, pair));
       return { start: pair.open, end: pair.close + (deleteCloser ? pair.closer.length : 0), beforeCursor: "", afterCursor: "" };
     });
@@ -281,8 +281,7 @@ export function activate(context: vscode.ExtensionContext): void {
             const hostInterpolation = sigil === "$"
               && structural_region_at_evidence(evidence, offset)?.kind === "template";
             const generated: StructuralInputPlan["generated"] = {opener: snippet.startsWith("{") ? "{" : '"', closer: afterCursor,
-              ...(hostInterpolation ? {host: true} : {}),
-              ...(sigil === "%" || sigil === "^" ? {referenceSigil: sigil} : {})};
+              ...(hostInterpolation || sigil === "%" || sigil === "^" ? {snippetSigil: sigil} : {})};
             if (await applyStructuralInput(editor, [{start: offset, end: offset, beforeCursor, afterCursor, generated}])) return;
           } else if (await editor.insertSnippet(new vscode.SnippetString(snippet), editor.selection,
             { undoStopBefore: true, undoStopAfter: true })) return;
@@ -307,11 +306,12 @@ export function activate(context: vscode.ExtensionContext): void {
             return { start: offset, end: offset + 1, beforeCursor: "»", afterCursor: "" };
           }
         }
-        if (typed === "}" && pair?.closer === "}" && pair.referenceSigil !== undefined && overtype
-          && structural_generated_reference_at(evidence, pair.open, pair.referenceSigil)) {
+        if (typed === "}" && pair?.closer === "}" && overtype
+          && (pair.snippetSigil === "%" || pair.snippetSigil === "^")
+          && structural_generated_reference_at(evidence, pair.open, pair.snippetSigil)) {
           return { start: offset, end: offset + 1, beforeCursor: typed, afterCursor: "" };
         }
-        if (pair?.host && overtype && pair.closer === typed) {
+        if ((pair?.host || pair?.snippetSigil === "$") && overtype && pair.closer === typed) {
           return { start: offset, end: offset + 1, beforeCursor: pair.closer, afterCursor: "" };
         }
         return structural_input_plan(evidence, offset, typed, indentation);
