@@ -1,6 +1,7 @@
+import type { MaintainedChoice } from "../maintained-choice.js";
 import type ts from "typescript";
 import { maintained_path_start, scan_maintained_reference_head, type AuthoredReference } from "../maintained-reference.js";
-import type { EventSource, PartSourceBatch, PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
+import type { EventSource, PartDocumentSource, PartSourceBatch, PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
 import { classify_event_packet_path, described_event_packet_issue } from "../event-packet-path.js";
 import { authored_outgoing_fields, type EventFieldSource } from "./event-fields.js";
 import { maintained_data_path, type MaintainedDataMember } from "./maintained-data-evidence.js";
@@ -8,6 +9,10 @@ import { has_additional_document_owner, project_batch } from "./project-evidence
 
 export type MaintainedSourceUse = Readonly<{
   reference: AuthoredReference;
+  choice?: MaintainedChoice;
+  subject?: PartSourceLocation;
+  terminal?: "part-value" | "data-value" | "query-value";
+  destination?: Readonly<{library: string; member: string}>;
   producer?: ts.Expression;
   receivingData?: true;
   library: PartSourceLocation;
@@ -48,7 +53,7 @@ export function maintained_value_provenance(batch: PartSourceBatch, reference: A
 }
 
 const librariesByBatch = new WeakMap<PartSourceBatch, ReadonlyMap<string, PartSourceBatch["libraries"][number] | undefined>>();
-function maintained_library(batch: PartSourceBatch | undefined, name: string) {
+export function maintained_library(batch: PartSourceBatch | undefined, name: string) {
   if (!batch?.eligible) return undefined;
   let libraries = librariesByBatch.get(batch);
   if (libraries === undefined) {
@@ -63,6 +68,9 @@ function maintained_library(batch: PartSourceBatch | undefined, name: string) {
 
 export type MaintainedDestination = Readonly<{
   address: MaintainedSourceUse;
+  batch?: PartSourceBatch;
+  local: boolean;
+  document?: PartDocumentSource;
   library?: PartSourceLocation;
   member?: PartSourceLocation;
   fields: readonly EventFieldSource[];
@@ -76,7 +84,7 @@ function destination_index(facts: PartSourceFacts): ReadonlyMap<string, readonly
   if (index === undefined) {
     const byFile = new Map<string, MaintainedDestination[]>();
     const cachedFields = new WeakMap<EventSource, readonly EventFieldSource[]>();
-    const add = (address: MaintainedSourceUse, batch: PartSourceBatch | undefined, local: boolean) => {
+    const add = (address: MaintainedSourceUse, batch: PartSourceBatch | undefined, local: boolean, document?: PartDocumentSource) => {
       const library = local ? undefined : maintained_library(batch, address.reference.library);
       const name = address.reference.member;
       const entry = name === undefined ? undefined : library?.documentEvents?.get(name);
@@ -93,7 +101,7 @@ function destination_index(facts: PartSourceFacts): ReadonlyMap<string, readonly
         ? maintained_data_path(library, address.reference.path) : [];
       const packet = address.receivingData && entry !== undefined && event?.event.kind === "informational"
         ? {proof: classify_event_packet_path(event.event.args, address.reference.path), attachment: entry.attachment} : undefined;
-      const destination = {address, library: target, member: event?.head ?? query, fields: fields ?? [], data, packet};
+      const destination = {address, batch, local, document, library: target, member: event?.head ?? query, fields: fields ?? [], data, packet};
       let list = byFile.get(address.library.file);
       if (list === undefined) byFile.set(address.library.file, list = []);
       list.push(destination);
@@ -123,15 +131,19 @@ function destination_index(facts: PartSourceFacts): ReadonlyMap<string, readonly
         // An unqualified local Event name takes precedence inside the Part. Its
         // attachment is resolved from lexical evidence even when its value is opaque.
         const local = address.reference.member === undefined && document.localEventNames.has(address.reference.library);
-        if (uncovered) add(address, undefined, local);
+        if (uncovered || document.receivers.length === 0) add(address, undefined, local, document);
         for (const receiver of document.receivers) add(address, receiver.authoredOwnerCertain || receiver.certainty === "certain"
-          ? project_batch(facts, receiver.batch) : undefined, local);
+          ? project_batch(facts, receiver.batch) : undefined, local, document);
       }
     }
     index = byFile;
     projectUses.set(facts, index);
   }
   return index;
+}
+
+export function project_maintained_destinations(facts: PartSourceFacts) {
+  return destination_index(facts);
 }
 
 export function maintained_destinations(facts: PartSourceFacts, file: string): readonly MaintainedDestination[] {

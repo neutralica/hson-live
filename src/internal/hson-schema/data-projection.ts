@@ -9,10 +9,11 @@ export const OBJECT_VALUE = Symbol("object-value");
  * This is authoring evidence only, never a portable selector or identity. */
 export type SchemaDataPath = readonly (string | number | null | typeof OBJECT_VALUE)[];
 
-export type SchemaDataAlternative = Readonly<{ presence: "required" | "optional" } & (
+export type SchemaDataAlternative = Readonly<{ presence: "required" | "optional"; omissions?: readonly SchemaOmission[] } & (
   { kind: "supported"; node: HsonSchemaDataSemanticNode }
   | { kind: "absent" | "invalid-traversal" | "unavailable" | "budget-exhausted"; at: number }
 )>;
+export type SchemaOmission = Readonly<{ at: number; source: HsonSchemaDataSemanticNode }>;
 export type SchemaDataProjection = Readonly<{ alternatives: readonly SchemaDataAlternative[] }>;
 
 /** A wildcard constrains an existing own entry. A concrete wildcard key may be missing. */
@@ -60,26 +61,31 @@ export function inspect_schema_data(schema: CompiledHsonSchema, selectors: Schem
     const selector = selectors[at]!;
     alternatives = alternatives.flatMap((alternative): SchemaDataAlternative[] => {
       if (alternative.kind !== "supported") return [alternative];
-      const { node, presence } = alternative;
+      const { node, presence, omissions = [] } = alternative;
       if (--budget < 0) return [{ kind: "budget-exhausted", presence, at }];
+      const carry = (next: SchemaDataAlternative[], source?: HsonSchemaDataSemanticNode) =>
+        source === undefined && omissions.length === 0 ? next
+          : next.map(branch => ({...branch, omissions: source === undefined ? omissions : [...omissions, {at, source}]}));
       if (node.kind === "any") return [{ kind: "unavailable", presence, at }];
       if (typeof selector === "string" || selector === OBJECT_VALUE) {
         if (node.kind !== "object") return [{ kind: "invalid-traversal", presence, at }];
         if (selector === OBJECT_VALUE) {
           const values = object_values(node);
-          return values.length === 0 ? [{ kind: "absent", presence, at }] : branches(values, value => expand(value, presence, at + 1));
+          return values.length === 0 ? [{ kind: "absent", presence, at }] : carry(branches(values, value => expand(value, presence, at + 1)));
         }
         const member = schema_object_member(node, selector);
-        return member === undefined ? [{ kind: "absent", presence, at }]
-          : expand(member.schema, member.optional ? "optional" : presence, at + 1);
+        return member === undefined ? carry([{ kind: "absent", presence, at }])
+          : carry(expand(member.schema, member.optional ? "optional" : presence, at + 1), member.optional ? member.schema : undefined);
       }
       if (node.kind !== "array" && node.kind !== "tuple") return [{ kind: "invalid-traversal", presence, at }];
       if (selector !== null && node.refinements.some(({ rule }) => rule.kind === "collection-length" && rule.maximum !== undefined && selector >= rule.maximum)) return [{ kind: "absent", presence, at }];
       // Wildcards describe each selected value, never collection cardinality or
       // guaranteed execution. Numeric indices additionally allow absence.
-      if (node.kind === "array") return expand(node.item, selector === null ? presence : "optional", at + 1);
+      const minimum = Math.max(0, ...node.refinements.flatMap(({rule}) => rule.kind === "collection-length" && rule.minimum !== undefined ? [rule.minimum] : []));
+      const optionalIndex = selector !== null && selector >= minimum && node.kind === "array";
+      if (node.kind === "array") return carry(expand(node.item, optionalIndex ? "optional" : presence, at + 1), optionalIndex ? node : undefined);
       const items = selector === null ? node.items : node.items.slice(selector, selector + 1);
-      return items.length === 0 ? [{ kind: "absent", presence, at }] : branches(items, item => expand(item, presence, at + 1));
+      return items.length === 0 ? [{ kind: "absent", presence, at }] : carry(branches(items, item => expand(item, presence, at + 1)));
     });
   }
   return { alternatives };

@@ -440,6 +440,13 @@ function read_native_scalar([kind, steps]: NativeRead, lookup: string, receiver:
 const nullable_relationships = new Set(["view", "relatedTarget", "submitter", "fullscreenElement", "pointerLockElement",
   "source", "snapTargetBlock", "snapTargetInline", "dataTransfer", "acceleration", "accelerationIncludingGravity", "rotationRate"]);
 
+/** The optional scalar read can omit a value only through a nullable receiver.
+ * A nullable final value is still a scalar in its own right. */
+export function native_scalar_receiver_may_be_absent(family: NativeEventFamily, path: string): boolean | undefined {
+  const read = native_event_reads(family).get(path);
+  return read?.[1].slice(0, -1).some(step => nullable_relationships.has(step.property));
+}
+
 export function is_native_event_scalar(kind: NativeEventValueKind, value: unknown): value is string | number | boolean | null {
   if (value === null) return kind.endsWith(" or null");
   const type = typeof value;

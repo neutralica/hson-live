@@ -3,7 +3,7 @@ import { event_argument_references, type AuthoredEventReference } from "../autho
 import type { HsonNode } from "../../core/types.js";
 import { is_Node } from "../../core/node-guards.js";
 import type { PartDefinitionAnalysis, PartLocalDeclaration, PartReferenceUse } from "../part-definition.js";
-import { is_part_iterator_attribute, is_part_receiving_attribute, PART_DECLARATION, PART_OPTIONAL, type PartReference } from "../part-placeholder.js";
+import { is_part_iterator_attribute, is_part_receiving_attribute, PART_DECLARATION, PART_OPTIONAL, scan_part_reference, type PartReference } from "../part-placeholder.js";
 import { HsonSourceProvenanceBuilder, type HsonSourceProvenance, type HsonSourceRange } from "../hson-source-provenance/hson-source-provenance.js";
 import { authored_outgoing_fields } from "./event-fields.js";
 import { maintained_source_use } from "./maintained-source.js";
@@ -56,6 +56,9 @@ export type PartBindingReference = Readonly<{
   reference: PartReference;
   location: PartSourceLocation;
   root: PartSourceLocation;
+  segments: readonly PartSourceLocation[];
+  attribute?: PartSourceLocation;
+  eventArraySlot?: true;
   scope?: PartSourceLocation;
   iterators: readonly PartSourceLocation[];
   withinOptionalStructure: boolean;
@@ -101,7 +104,7 @@ export function part_value_boundaries(source: string, range: HsonSourceRange, de
 /** Reuse one completed authoritative analysis and its parser provenance. */
 export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAnalysis, provenance: HsonSourceProvenance,
   source: string, map: (range: HsonSourceRange) => PartSourceLocation | undefined,
-  eventRange?: (reference: PartReference, role: "reference" | "root") => PartSourceLocation | undefined,
+  eventRange?: (reference: PartReference, role: "reference" | "root" | HsonSourceRange) => PartSourceLocation | undefined,
   inlineEvents?: ReadonlyMap<string, HsonSourceRange>) {
   const occurrences = new Map<HsonNode, { path: readonly number[]; withinOptionalStructure: boolean }>();
   const visit = (node: HsonNode, path: readonly number[], optionalAncestor: boolean): void => {
@@ -159,11 +162,18 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
     // For an event operand, this node is the attachment subject, even when the operand is shared.
     const occurrence = occurrences.get(node);
     if (occurrence === undefined) return undefined;
+    const segments: PartSourceLocation[] = [];
     let location: PartSourceLocation | undefined, root: PartSourceLocation | undefined, attachment: PartSourceLocation | undefined;
     if (context === "event") {
       location = eventRange?.(parsed, "reference");
       root = eventRange?.(parsed, "root");
       attachment = mapped(range(node, attribute, "name"));
+      const spelling = (parsed.namespace === "incoming" ? "%{" : "^{") + parsed.reference + "}";
+      scan_part_reference(spelling, 0, false, (role, start, end) => {
+        if (role !== "member" && role !== "key" && role !== "index") return;
+        const segment = eventRange?.(parsed, {start, end});
+        if (segment !== undefined) segments.push(segment);
+      });
     } else {
       const structural = context === "structure";
       const where = range(node, attribute, structural ? "name" : "value");
@@ -176,10 +186,17 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
       const rootStart = boundaries[parsed.start + 2], rootEnd = boundaries[parsed.start + 2 + parsed.name.length];
       if (start === undefined || end === undefined || rootStart === undefined || rootEnd === undefined) return undefined;
       location = mapped({ start, end }); root = mapped({ start: rootStart, end: rootEnd });
+      scan_part_reference(value, parsed.start, false, (role, start, end) => {
+        if (role !== "member" && role !== "key" && role !== "index") return;
+        const from = boundaries[start], to = boundaries[end];
+        const segment = from === undefined || to === undefined ? undefined : mapped({start: from, end: to});
+        if (segment !== undefined) segments.push(segment);
+      });
     }
     if (location === undefined || root === undefined) return undefined;
     const target = binding === undefined ? undefined : declaration(binding);
-    return { reference: parsed, location, root, scope: scopeLocation(iterators.at(-1) ?? rootElement),
+    return { reference: parsed, location, root, segments: segments.length === parsed.path.length ? segments : [],
+      attribute: mapped(range(node, attribute, "name")), scope: scopeLocation(iterators.at(-1) ?? rootElement),
       iterators: iterators.flatMap(node => { const where = scopeLocation(node); return where === undefined ? [] : [where]; }), context,
       withinOptionalStructure: occurrence.withinOptionalStructure,
       resolution: parsed.namespace === "incoming" || binding !== undefined && target === undefined ? "unavailable" : target === undefined ? "unresolved" : "resolved",
@@ -191,8 +208,12 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
     const existing = references.get(use);
     if (existing !== undefined) return existing;
     const result = projectReference(use.reference, use.node, use.attribute, use.context, use.binding, use.iterators, use.conditional);
-    if (result !== undefined) references.set(use, result);
-    return result;
+    if (result === undefined) return;
+    const operand = use.eventArgument?.operand;
+    const slot = operand?.kind === "projection" ? operand.construction.slots.find(slot => slot.operand.site.reference === use.reference) : undefined;
+    const projected = typeof slot?.path.at(-1) === "number" ? {...result, eventArraySlot: true as const} : result;
+    references.set(use, projected);
+    return projected;
   };
   for (const scope of analysis.scopes.values()) for (const binding of scope.values()) declaration(binding);
   for (const use of analysis.uses) reference(use);

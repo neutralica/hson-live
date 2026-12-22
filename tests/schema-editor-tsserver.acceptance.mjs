@@ -975,10 +975,16 @@ const loc = hsonLiveMap.locus.create({
     assert.equal((await hsonErrors(source.replace('^{args.missing}', '^{args.title.nested?}'))).length, 4);
     for (const valid of [
       sibling.replace('^{args.missing}', '^{args.title}'),
-      sibling.replace("'title' <string>", "'title' <string> 'missing' optional <string>"),
-      sibling.replace('<hson:schema:data <root <\'title\' <string>>>>', '<hson:schema:data <root <any>>>'),
       sibling.replace('HsonDataValue<typeof Shape>', 'HsonDataValue'),
     ]) assert.deepEqual(await hsonErrors(valid), []);
+    for (const shape of [
+      sibling.replace("'title' <string>", "'title' <string> 'missing' optional <string>"),
+      sibling.replace("<root <'title' <string>>>", "<root <any>>"),
+    ]) {
+      const absence = await hsonErrors(shape);
+      assert.equal(absence.length, 2);
+      assert.ok(absence.every(error => /Value is absent.*Event capture/.test(error.text)));
+    }
     await editConsumer(consumer);
   });
   await check("omitted optional Event captures project an empty input separately from Part diagnostics", async () => {
@@ -1502,6 +1508,87 @@ const loc = hsonLiveMap.locus.create({
       await request("close", {file:file("part-producer.ts")});
       await editConsumer(consumer);
     }
+  });
+  await check("presence diagnostics and hover follow unchanged cross-file Part consumers", async () => {
+    const producer = [
+      'import {Hson, type HsonDataValue} from "hson-live";',
+      "const astral = '😀'; export const Shape = Hson.schema`<hson:schema:data <root <'review' optional <'title' <string>> 'score' optional <number>>>>`;",
+      'export const row: HsonDataValue<typeof Shape> = Hson.data.parse`<>`;',
+    ].join("\r\n");
+    const source = [
+      'import { Hson, hsonLiveMap } from "hson-live"; import {row} from "./part-producer.js";',
+      'const Leaf = Hson.part`<span hson:part data:entry=%{renamed} "^{entry.review.title} ^{entry.score} ^{entry.score}"/>`;',
+      'const Relay = Hson.part`<main hson:part data:record=%{incoming} <hson-part at=ui/leaf :renamed:data=^{record}/>/>`;',
+      'hsonLiveMap.create({ui:{parts:{leaf:Leaf,relay:Relay}}, page:{document:Hson.document`<hson-part at=ui/relay :incoming:data="${row.toHson()}"/>`}});',
+    ].join("\r\n");
+    await request("open", {file:file("part-producer.ts"), fileContent:producer, projectRootPath:directory});
+    await editConsumer(source);
+    let dependency = producer;
+    const change = async next => {
+      await request("updateOpen", {changedFiles:[{fileName:file("part-producer.ts"), textChanges:[
+        {start:{line:1,offset:1}, end:location(dependency, dependency.length), newText:next},
+      ]}]});
+      dependency = next;
+    };
+    const errors = async () => (await diagnostics("consumer.ts")).filter(error => /Value (?:is|may be) absent/.test(error.text));
+    const hover = () => request("quickinfo", {file:file("consumer.ts"), ...location(source, source.indexOf("review.title") + 1)});
+    try {
+      const failures = await errors();
+      assert.equal(failures.length, 2, JSON.stringify(failures));
+      for (const [index, member] of ["review", "score"].entries()) {
+        const at = source.indexOf("entry." + member) + "entry.".length;
+        assert.deepEqual([failures[index].start, failures[index].end], [location(source, at), location(source, at + member.length)]);
+        assert.ok(failures[index].relatedInformation.some(info => /Forwarded to incoming renamed/.test(info.message)));
+      }
+      const start = producer.indexOf("'review' optional");
+      const end = producer.indexOf(" 'score' optional");
+      assert.deepEqual(failures[0].relatedInformation[1].span, {file:file("part-producer.ts"), start:location(producer, start), end:location(producer, end)});
+      assert.ok(failures[1].relatedInformation.some(info => /Another authored use/.test(info.message)));
+      assert.match((await hover()).displayString, /Absent in the established occurrence/);
+      const present = producer.replace('parse`<>`','parse`<review <title ""> score 0>`').replaceAll(" optional", "");
+      await change(present);
+      assert.deepEqual(await errors(), []);
+      assert.match((await hover()).displayString, /Present in the established occurrence/);
+      await change(producer.replace("const astral", "// moved\r\nconst astral"));
+      const moved = (await errors())[0].relatedInformation[1].span;
+      assert.equal(moved.start.line, failures[0].relatedInformation[1].span.start.line + 1);
+      await change(producer.replace('Hson.data.parse`<>`','Hson.data.from(dynamic)').replace('const astral', 'declare const dynamic:any; const astral'));
+      assert.deepEqual(await errors(), []);
+      assert.doesNotMatch((await hover())?.displayString ?? "", /Absent in the established occurrence/);
+    } finally {
+      await request("close", {file:file("part-producer.ts")});
+      await editConsumer(consumer);
+    }
+  });
+  await check("maintained presence follows Event packets, Query chains and exact falsy fallbacks", async () => {
+    const source = [
+      'import { Hson, hsonLiveMap } from "hson-live";',
+      'const motion=Hson.event`<hson:event on:focus:in str:origin=^{focus.relatedTarget.id?} :renamed:str=^{origin?}>`;',
+      'const seed=Hson.query`<hson:query ?{board/motion «renamed»}>`;',
+      'const relay=Hson.query`<hson:query data:captured=?{read/seed} ^{captured}>`;',
+      'hsonLiveMap.create({board:{document:"<p/>",events:{motion}}, read:{queries:{seed,relay}},',
+      ' out:{hson:`<unsafe ?{read/relay} first ?{read/relay OR 0} second ?{read/relay OR false} third ?{read/relay OR ""} fourth ?{read/relay OR null}>`}});',
+    ].join("\n");
+    try {
+      await editConsumer(source);
+      const errors = async () => (await diagnostics("consumer.ts")).filter(error => /Value (?:is|may be) absent/.test(error.text));
+      const failed = await errors();
+      const target = failed.find(error => /receiving Data/.test(error.text));
+      assert.ok(target, JSON.stringify(failed));
+      assert.deepEqual(target.start, location(source, source.indexOf("unsafe ?{read/relay}") + "unsafe ?{read/".length));
+      assert.ok(target.relatedInformation.some(info => /Optional native/.test(info.message)));
+      assert.equal(target.relatedInformation.filter(info => /Query result/.test(info.message)).length, 2);
+      assert.equal(failed.filter(error => /receiving Data/.test(error.text)).length, 1);
+      for (const literal of ['0', 'false', '""', 'null']) {
+        const at = source.indexOf("relay OR " + literal);
+        const hover = await request("quickinfo", {file:file("consumer.ts"), ...location(source, at)});
+        assert.match(hover.displayString, /Present with the authored OR fallback/);
+      }
+      await editConsumer(source.replace('unsafe ?{read/relay}', 'unsafe ?{read/relay OR ?{read/seed}}'));
+      assert.ok((await errors()).some(error => /receiving Data/.test(error.text)));
+      await editConsumer(source.replace('unsafe ?{read/relay}', 'unsafe ?{read/relay OR ?{missing/value}}'));
+      assert.equal((await errors()).filter(error => /receiving Data/.test(error.text)).length, 0);
+    } finally { await editConsumer(consumer); }
   });
   await check("real tsserver never writes authored source or generated evidence to disk", async () => {
     for (const [name, original] of originals) assert.deepEqual(readFileSync(file(name)), original);

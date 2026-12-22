@@ -1,0 +1,106 @@
+import type { OrderedProjectedPath } from "../../core/ordered-projected-value-mutation.js";
+import { strict_maintained_path } from "../event-packet-path.js";
+import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import type { PartSourceLocation } from "../hson-schema/part-source.js";
+import type { DataConstruction } from "../data-construction.js";
+
+export type PresenceSite = Readonly<{location: PartSourceLocation; message: string}>;
+type AbsenceCause = PresenceSite & Readonly<{kind: "input" | "member" | "sample"; step?: number}>;
+export type Presence = Readonly<{
+  state: "present" | "absent" | "possible" | "unknown" | "invalid";
+  origins?: readonly AbsenceCause[];
+  through?: readonly PresenceSite[];
+  fallback?: true;
+  bounded?: true;
+}>;
+export type PresenceReader = (path: OrderedProjectedPath) => Presence;
+
+export const PRESENT: Presence = {state: "present"};
+export const UNKNOWN: Presence = {state: "unknown"};
+export const INVALID: Presence = {state: "invalid"};
+export const BOUNDED: Presence = {state: "unknown", bounded: true};
+const RELATED_LIMIT = 12;
+
+export function can_be_absent(proof: Presence): boolean {
+  return proof.state === "absent" || proof.state === "possible";
+}
+
+export function presence_origin(state: "absent" | "possible", location: PartSourceLocation, message: string,
+  kind: AbsenceCause["kind"], step?: number): Presence {
+  return {state, origins: [{location, message, kind, step}]};
+}
+
+function distinct<T extends PresenceSite>(sites: readonly T[]): readonly T[] {
+  const unique = new Map<string, T>();
+  for (const site of sites) {
+    const {location, message} = site;
+    if (location.precision !== "exact") continue;
+    unique.set(JSON.stringify([location.file, location.start, location.end, message]), site);
+    if (unique.size === RELATED_LIMIT) break;
+  }
+  return [...unique.values()];
+}
+
+export function presence_related(proof: Presence): readonly PresenceSite[] {
+  return distinct([...proof.origins ?? [], ...proof.through ?? []]);
+}
+
+/** Alternative project or value occurrences are usable only with complete coverage. */
+export function merge_presence(proofs: readonly Presence[]): Presence {
+  if (proofs.length === 0 || proofs.some(proof => proof.state === "unknown")) {
+    return proofs.some(proof => proof.bounded) ? BOUNDED : UNKNOWN;
+  }
+  if (proofs.some(proof => proof.state === "invalid")) return proofs.every(proof => proof.state === "invalid") ? INVALID : UNKNOWN;
+  const states = new Set(proofs.map(proof => proof.state));
+  const state = states.size === 1 ? proofs[0]!.state : "possible";
+  return {state, origins: distinct(proofs.flatMap(proof => proof.origins ?? [])),
+    through: distinct(proofs.flatMap(proof => proof.through ?? [])),
+    ...(proofs.every(proof => proof.fallback) ? {fallback: true} : {})};
+}
+
+export function presence_via(proof: Presence, location: PartSourceLocation | undefined, message: string): Presence {
+  if (location?.precision !== "exact" || proof.state === "unknown" || proof.state === "invalid") return proof;
+  const through = proof.through ?? [];
+  // Keep both ends of long traces and the last transitions nearest the read.
+  return {...proof, through: distinct([...through.slice(0, 1), ...through.slice(Math.max(1, through.length - 7)), {location, message}])};
+}
+
+export function presence_after_prefix(proof: Presence, length: number): Presence {
+  if (length === 0 || proof.origins === undefined) return proof;
+  return {...proof, origins: proof.origins.map(origin => ({...origin,
+    step: origin.step !== undefined && origin.step >= length ? origin.step - length : undefined}))};
+}
+
+export function literal_presence(value: OrderedProjectedValue, path: OrderedProjectedPath,
+  origin: PartSourceLocation): Presence {
+  if (path.length > 64) return BOUNDED;
+  let current: OrderedProjectedValue | undefined = value;
+  for (const [step, part] of path.entries()) {
+    try { current = strict_maintained_path(current, [part]); }
+    catch { return INVALID; }
+    if (current === undefined) return presence_origin("absent", origin, "This authored value omits the selected member.", "member", step);
+  }
+  return PRESENT;
+}
+
+/** Read a successfully constructed container independently of its slots.
+ * An omitted object slot removes that member. An absent array slot rejects construction. */
+export function constructed_presence<T>(construction: DataConstruction<T>, path: OrderedProjectedPath, origin: PartSourceLocation,
+  read: (operand: T, path: OrderedProjectedPath) => Presence): Presence {
+  const slot = construction.slots.find(({path: slot}) => slot.length <= path.length && slot.every((key, index) => path[index] === key));
+  if (slot === undefined) return literal_presence(construction.shape, path, origin);
+  const proof = read(slot.operand, path.slice(slot.path.length));
+  return proof.origins === undefined ? proof : {...proof, origins: proof.origins.map(cause => ({
+    ...cause, kind: "member", step: cause.step === undefined ? slot.path.length - 1 : slot.path.length + cause.step,
+  }))};
+}
+
+export function presence_text(proof: Presence): string {
+  switch (proof.state) {
+    case "present": return proof.fallback ? "Present with the authored OR fallback." : "Present in the established occurrence.";
+    case "possible": return "May be absent.";
+    case "absent": return "Absent in the established occurrence.";
+    case "invalid": return "Invalid traversal.";
+    case "unknown": return proof.bounded ? "Presence is unknown at the analysis limit." : "Presence is unknown.";
+  }
+}

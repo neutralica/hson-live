@@ -34,13 +34,14 @@ export type StaticSchemaEvaluation = Readonly<{ kind: "valid" }> | Readonly<{ ki
 
 /** One context-aware canonical evaluation for annotation proof and relationships. */
 export function evaluate_static_schema_candidate(compiled: CompiledHsonSchema, candidate: StaticSchemaCandidate,
-  context: StaticSchemaEvaluationContext, includeIndependent = false): StaticSchemaEvaluation {
+  context: StaticSchemaEvaluationContext, includeIndependent = false, retainData?: (data: OrderedProjectedValue) => void): StaticSchemaEvaluation {
   try {
     const document = compiled.semantic.kind === "document" || compiled.semantic.kind === "document-element";
     if (document !== (context !== "data")) return { kind: "unknown" };
     let parsed: ParsedHsonWithProvenance | undefined;
     let library: ReturnType<typeof complete_static_document_library> | undefined;
     let result;
+    let data: OrderedProjectedValue | undefined;
     if (context === "detached-document") {
       if (!("source" in candidate) || candidate.family === "data") return { kind: "unknown" };
       parsed = parse_hson_with_provenance(candidate.source, { allowTopLevelDocumentText: true });
@@ -55,13 +56,18 @@ export function evaluate_static_schema_candidate(compiled: CompiledHsonSchema, c
     } else if ("json" in candidate || "data" in candidate) {
       const value = "json" in candidate ? admit_projected_value(candidate.json) : candidate.data;
       assert_canonical_hson_data_value(value);
+      data = value;
       result = evaluate_canonical_projected_schema(compiled.graph, value, undefined, includeIndependent || undefined);
     } else {
       if (candidate.family === "document") return { kind: "unknown" };
       parsed = parse_hson_with_provenance(candidate.source);
-      result = evaluate_canonical_projected_schema(compiled.graph, canonical_hson_data_from_node(parsed.value), undefined, includeIndependent || undefined);
+      data = canonical_hson_data_from_node(parsed.value);
+      result = evaluate_canonical_projected_schema(compiled.graph, data, undefined, includeIndependent || undefined);
     }
-    if (result.ok) return { kind: "valid" };
+    if (result.ok) {
+      if (data !== undefined) retainData?.(data);
+      return {kind: "valid"};
+    }
     const issue = result.issues[0];
     if (issue === undefined || issue.evidence.kind === "resource-limit" || issue.code === "INVALID_SCHEMA") return { kind: "unknown" };
     if (library?.authored !== undefined) {

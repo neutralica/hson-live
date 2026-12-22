@@ -1,10 +1,11 @@
+import { has_additional_document_owner } from "./project-evidence.js";
 import { part_data_argument_named } from "../hson-schema/part-source.js";
 import { part_source_coordinates, type PartSourceFacts, type PartDocumentSource, type PartConnectorSource, type PartDataSchemaEvidence, type PartSourceBatch, type PartLibrarySource, type PartWriteSource } from "../hson-schema/part-source.js";
 import { inspect_schema_data, schema_projection_description, OBJECT_VALUE, type SchemaDataPath, type SchemaDataProjection } from "../hson-schema/data-projection.js";
 import { is_part_data_qualifier, part_argument_matches_receiver, part_argument_name, whole_part_reference } from "../part-placeholder.js";
 import type { PartBindingDeclaration } from "./part-bindings.js";
 
-type PartDataInvocation = Readonly<{
+export type PartDataInvocation = Readonly<{
   source?: PartDocumentSource;
   connector?: PartConnectorSource;
   write?: PartWriteSource;
@@ -16,6 +17,7 @@ type PartDataInvocation = Readonly<{
   parent?: PartDataInvocation;
   depth: number;
   executionCertain: boolean;
+  reachable: boolean;
   /** Traversal boundaries remain visible on the invocation that encountered them. */
   incomplete: string[];
 }>;
@@ -35,6 +37,7 @@ export type PartDataContext = PartDataInvocation & Readonly<{
 type ContextIndex = Readonly<{
   contexts: ReadonlyMap<PartDocumentSource, ReadonlyMap<string, readonly PartDataContext[]>>;
   invocations: ReadonlyMap<PartDocumentSource, readonly PartDataInvocation[]>;
+  occurrences: ReadonlyMap<PartDocumentSource, readonly PartDataInvocation[]>;
 }>;
 const indexes = new WeakMap<PartSourceFacts, ContextIndex>();
 const FORWARDING_DEPTH = 16, FORWARDING_FRAMES = 256;
@@ -45,6 +48,7 @@ function context_index(facts: PartSourceFacts): ContextIndex {
   if (cached !== undefined) return cached;
   const result = new Map<PartDocumentSource, Map<string, PartDataContext[]>>();
   const invocations = new Map<PartDocumentSource, PartDataInvocation[]>();
+  const occurrences = new Map<PartDocumentSource, PartDataInvocation[]>();
   const definitions = new Set(facts.batches.flatMap(batch => batch.libraries.flatMap(library => library.family === "parts" ? library.members.flatMap(member => member.documents) : [])));
   for (const batch of facts.batches) {
     if (!batch.eligible) continue;
@@ -88,7 +92,13 @@ function context_index(facts: PartSourceFacts): ContextIndex {
           && [...contract.requiredness].every(([name, requiredness]) => requiredness !== "required" || arguments_.some(({ argument }) => argument.name === name));
         const executionCertain = parent === undefined && write === undefined && reached && certain && entries.length === 1
           && interfaceValid && connector?.headerComplete === true && definition.admission === "qualified";
-        const invocation: PartDataInvocation = { source, connector, write, definition, batch, library, root, parent, depth, incomplete, executionCertain };
+        const reachable = executionCertain || parent?.reachable === true && certain && entries.length === 1
+          && boundary === undefined && connector?.headerComplete === true && definition.signature !== undefined
+          && source?.admission === "qualified" && source.optionalStructures.length === 0 && source.iteratorDeclarations.length === 0;
+        const invocation: PartDataInvocation = { source, connector, write, definition, batch, library, root, parent, depth, incomplete, executionCertain, reachable };
+        const reachedDefinition = occurrences.get(definition) ?? [];
+        reachedDefinition.push(invocation);
+        occurrences.set(definition, reachedDefinition);
         if (executionCertain) {
           const existing = invocations.get(definition) ?? [];
           existing.push(invocation);
@@ -132,7 +142,7 @@ function context_index(facts: PartSourceFacts): ContextIndex {
       const receiver = source.receivers.find(receiver => receiver.batch === batch.call && receiver.library?.family === "document");
       if (receiver === undefined) continue;
       const ordinary = !definitions.has(source);
-      const reached = ordinary && source.receivers.length === 1 && (receiver.certainty === "certain" || receiver.placementCertain === true)
+      const reached = ordinary && !has_additional_document_owner(facts, source) && source.receivers.length === 1 && (receiver.certainty === "certain" || receiver.placementCertain === true)
         && (source.librarySourceAdmission === "qualified" || source.valueIndependentAdmission === true)
         && source.iteratorDeclarations.length === 0 && source.optionalStructures.length === 0 && source.partDeclarations.length === 0 && source.referenceIssues.length === 0
         && batch.receivingInventory === "candidate-only" && batch.inventoryCompleteness === "complete";
@@ -144,7 +154,7 @@ function context_index(facts: PartSourceFacts): ContextIndex {
       expand(undefined, undefined, { write, batch }, { frames: 0 }, false, undefined, [], write);
     }
   }
-  const index = { contexts: result, invocations };
+  const index = { contexts: result, invocations, occurrences };
   indexes.set(facts, index);
   return index;
 }
@@ -155,6 +165,10 @@ export function part_data_contexts(facts: PartSourceFacts, definition: PartDocum
 
 export function certain_part_invocations(facts: PartSourceFacts, definition: PartDocumentSource): readonly PartDataInvocation[] {
   return context_index(facts).invocations.get(definition) ?? [];
+}
+
+export function part_invocation_occurrences(facts: PartSourceFacts, definition: PartDocumentSource): readonly PartDataInvocation[] {
+  return context_index(facts).occurrences.get(definition) ?? [];
 }
 
 /** Resolve through declaration identity before appending member selectors. */

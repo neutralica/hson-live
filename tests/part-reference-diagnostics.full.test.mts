@@ -410,7 +410,7 @@ check("maintained Part input has its own role and preserves literal validation",
   assert.equal(operand.dynamicValue, true);
   assert.equal(operand.maintainedReference?.member, 'activeSlide');
   assert.deepEqual(inspect(fixture(canonical, undefined, 'dynamic')).codes, [], 'unknown maintained source must remain opaque');
-  assert.deepEqual(inspect(fixture(':slide:data="<>"')).codes, []);
+  assert.deepEqual(inspect(fixture(':slide:data="<>"')).codes, ['HSON_PRESENCE_REQUIRED']);
   for (const literal of [':slide:data="invalid"', ':slide:data="?{presentation/activeSlide}"']) {
     assert.deepEqual(inspect(fixture(literal)).codes, ['HSON_PART_DATA_INVALID']);
   }

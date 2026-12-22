@@ -517,6 +517,11 @@ function has_duplicate_string_units(value: string): boolean {
   return false;
 }
 
+const optionalMemberRanges = new WeakMap<HsonSchemaDataSemanticNode, HsonSchemaSourceRange>();
+export function optional_schema_member_range(schema: HsonSchemaDataSemanticNode): HsonSchemaSourceRange | undefined {
+  return optionalMemberRanges.get(schema);
+}
+
 function decode_object_descriptor(input: JsonObject, path: readonly (string | number)[], issues: HsonSchemaIssue[], ranges: Map<HsonSchemaRangedNode, HsonSchemaSourceRange>, source: HsonSchemaDefinitionSource, definitionNames: ReadonlySet<string>, referenceUses: HsonSchemaReferenceUse[]): HsonSchemaDataSemanticNode | undefined {
   const memberPath = [...path, "object"];
   if (!is_object(input.object)) {
@@ -526,7 +531,13 @@ function decode_object_descriptor(input: JsonObject, path: readonly (string | nu
   const members: { name: string; optional: boolean; schema: HsonSchemaDataSemanticNode }[] = [];
   for (const [name, value] of Object.entries(input.object)) {
     const decoded = decode_expression(value, [...memberPath, name], true, issues, ranges, source, definitionNames, referenceUses);
-    if (decoded !== undefined) members.push(Object.freeze({ name, optional: decoded.optional, schema: decoded.schema }));
+    if (decoded !== undefined) {
+      if (decoded.optional && source.kind === "authored") {
+        const range = source.range([...memberPath, name], "declaration");
+        if (range?.accuracy === "exact") optionalMemberRanges.set(decoded.schema, range);
+      }
+      members.push(Object.freeze({ name, optional: decoded.optional, schema: decoded.schema }));
+    }
   }
   const additional = "any" in input
     ? decode_expression(input.any, [...path, "any"], false, issues, ranges, source, definitionNames, referenceUses)?.schema

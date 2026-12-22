@@ -1,3 +1,4 @@
+import { presence_diagnostics } from "../editor-introspection/presence-source.js";
 import { report_executable_application_issues } from "../executable-signature.js";
 import type ts from "typescript";
 import { project_schema_declarations } from "./schema-discovery.js";
@@ -580,6 +581,14 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         }
       }
     }
+  }
+  const memberReferences = new Set(output.filter(issue => issue.code === "HSON_PART_DATA_MEMBER_INVALID")
+    .flatMap(issue => issue.related?.filter(site => site.message === "Authored Part reference.")
+      .map(site => JSON.stringify([site.file, site.start, site.end])) ?? []));
+  for (const issue of presence_diagnostics(facts)) {
+    if (issue.related?.some(site => site.message === "Authored consuming reference."
+      && memberReferences.has(JSON.stringify([site.file, site.start, site.end])))) continue;
+    output.push(issue);
   }
   return output;
 }
