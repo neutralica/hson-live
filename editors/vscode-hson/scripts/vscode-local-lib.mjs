@@ -15,8 +15,9 @@ import {
 } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
-import { GenerationError, guardDirectory, inventory, sha256, withGenerationLock } from "../../../scripts/build-generation.mjs";
-import { bundleMaps, packagePlan, pluginPath, verifyEditor } from "./editor-generation.mjs";
+import { assertInputs, GenerationError, guardDirectory, inventory, sha256, withGenerationLock } from "../../../scripts/build-generation.mjs";
+import { produceDistribution, verifyDistribution } from "../../../scripts/distribution-generation.mjs";
+import { bundleMaps, editorInputs, editorKind, packagePlan, pluginPath, verifyEditor } from "./editor-generation.mjs";
 import { payloadDirectories, readVerifiedVsix } from "./vsix-payload.mjs";
 import { uncoveredBundlePackages } from "./third-party-notices.mjs";
 
@@ -122,8 +123,8 @@ async function verifiedArtifact(vsixPath, expectedManifest, plan) {
   return artifact;
 }
 
-async function verifiedPlan(root, extensionRoot) {
-  const generation = await verifyEditor(root, extensionRoot);
+async function verifiedPlan(root, extensionRoot, generated) {
+  const generation = generated ?? await verifyEditor(root, extensionRoot);
   const manifest = JSON.parse(await readFile(join(extensionRoot, "package.json"), "utf8"));
   const plan = await packagePlan(extensionRoot, manifest, generation);
   return { ...generation, manifest, plan };
@@ -149,72 +150,96 @@ export async function listPayload(extensionRoot) {
 export async function packageCurrentSource(options) {
   const extensionRoot = await canonicalEditorPath(options.extensionRoot);
   const runner = options.runProcess ?? runProcess;
-  if (options.runCheck) await options.runCheck();
-  else await requireSuccessful("extension check failure", "npm", ["run", "check:source"], { cwd: extensionRoot, capture: false, runProcess: runner });
+  return withGenerationLock(resolve(extensionRoot, "../.."), "toolkit update", async root => {
+    try {
+      await verifyDistribution(root);
+    } catch (error) {
+      if (!(error instanceof GenerationError) || error.stage === "unsafe build destination") throw error;
+      process.stderr.write(`Rebuilding root distribution (${error.message}).\n`);
+      const previousDirectory = process.cwd();
+      try {
+        process.chdir(root);
+        await produceDistribution(root, "build");
+      } finally {
+        process.chdir(previousDirectory);
+      }
+    }
+    const checkedInputs = await editorInputs(extensionRoot);
+    if (options.runCheck) await options.runCheck();
+    else await requireSuccessful("extension check failure", "npm", ["run", "check:source"], { cwd: extensionRoot, capture: false, runProcess: runner });
 
-  if (options.runBuild) await options.runBuild();
-  else await requireSuccessful("extension build failure", "npm", ["run", "build"], { cwd: extensionRoot, capture: false, runProcess: runner });
-
-  return packageBuiltExtension(options);
+    assertInputs(checkedInputs, await editorInputs(extensionRoot), editorKind);
+    if (options.runBuild) await options.runBuild();
+    else {
+      const { buildEditor } = await import("./build.mjs");
+      await buildEditor(root, extensionRoot, checkedInputs);
+    }
+    return packageVerifiedEditor(root, extensionRoot, options);
+  });
 }
 
 export async function packageBuiltExtension(options) {
   const extensionRoot = await canonicalEditorPath(options.extensionRoot);
+  return withGenerationLock(resolve(extensionRoot, "../.."), "VSIX packaging", root =>
+    packageVerifiedEditor(root, extensionRoot, options));
+}
+
+async function packageVerifiedEditor(root, extensionRoot, options) {
   const canonicalVsix = join(extensionRoot, CANONICAL_VSIX_NAME);
   const canonicalAuthority = join(extensionRoot, AUTHORITY_NAME);
   const runner = options.runProcess ?? runProcess;
+  const { record, manifest, plan } = await verifiedPlan(root, extensionRoot);
+  if (options.runWorktreeValidation) await options.runWorktreeValidation();
+  else await requireSuccessful("artifact validation failure", "npm", ["run", "validate:artifact"], { cwd: extensionRoot, capture: false, runProcess: runner });
 
-  return await withGenerationLock(resolve(extensionRoot, "../.."), "VSIX packaging", async root => {
-    const { record, manifest, plan } = await verifiedPlan(root, extensionRoot);
-    if (options.runWorktreeValidation) await options.runWorktreeValidation();
-    else await requireSuccessful("artifact validation failure", "npm", ["run", "validate:artifact"], { cwd: extensionRoot, capture: false, runProcess: runner });
-
-    const temporary = await mkdtemp(join(extensionRoot, ".hson-vsix-"));
-    try {
-      const staging = join(temporary, "extension");
-      const temporaryVsix = join(temporary, CANONICAL_VSIX_NAME);
-      const temporaryAuthority = join(temporary, AUTHORITY_NAME);
-      for (const { source, path } of plan.values()) {
-        const stagedPath = path.startsWith(pluginPath + "/") ? "typescript-plugin" + path.slice(pluginPath.length) : path;
-        const destination = join(staging, stagedPath);
-        await mkdir(dirname(destination), { recursive: true });
-        await copyFile(source, destination);
-      }
-      await mkdir(join(staging, "node_modules"));
-      await symlink("../typescript-plugin", join(staging, pluginPath), "junction");
-      await writeFile(join(staging, ".vscodeignore"), "**\n" + [...plan.values()].map(({ path }) => `!${path}\n`).join(""));
-      if (options.runPackager) await options.runPackager(temporaryVsix, staging);
-      else {
-        const vsce = join(extensionRoot, "node_modules", ".bin", "vsce");
-        await requireSuccessful("packaging failure", vsce, ["package", "--no-yarn", "--follow-symlinks", "--out", temporaryVsix], {
-          cwd: staging,
-          capture: false,
-          runProcess: runner,
-        });
-      }
-      if (!await pathExists(temporaryVsix)) throw new StageError("packaging failure", "packager did not create the requested temporary VSIX");
-
-      const artifact = await verifiedArtifact(temporaryVsix, manifest, plan);
-      await verifyEditor(root, extensionRoot);
-      const authority = {
-        format: 2,
-        extension: { id: EXTENSION_ID, version: manifest.version },
-        source: { ...record.git, inputSha256: sha256(JSON.stringify(record.inputs)), inputCount: Object.keys(record.inputs.source).length },
-        generation: { editor: record.id, distribution: record.upstream },
-        package: { file: CANONICAL_VSIX_NAME, sha256: artifact.vsixSha256, payloadSha256: artifact.payloadHashes },
-        packagedAt: new Date().toISOString(),
-      };
-      await writeFile(temporaryAuthority, `${JSON.stringify(authority, null, 2)}\n`, { mode: 0o600 });
-
-      // Both canonical objects are replaced under the producer lock. If the
-      // pair is torn, archive and payload hashes make the old authority invalid.
-      await rename(temporaryVsix, canonicalVsix);
-      await rename(temporaryAuthority, canonicalAuthority);
-      return { artifact, authority, canonicalVsix, canonicalAuthority, manifest };
-    } finally {
-      await rm(temporary, { recursive: true, force: true });
+  const temporary = await mkdtemp(join(extensionRoot, ".hson-vsix-"));
+  try {
+    const staging = join(temporary, "extension");
+    const temporaryVsix = join(temporary, CANONICAL_VSIX_NAME);
+    const temporaryAuthority = join(temporary, AUTHORITY_NAME);
+    for (const { source, path } of plan.values()) {
+      const stagedPath = path.startsWith(pluginPath + "/") ? "typescript-plugin" + path.slice(pluginPath.length) : path;
+      const destination = join(staging, stagedPath);
+      await mkdir(dirname(destination), { recursive: true });
+      await copyFile(source, destination);
     }
-  });
+    await mkdir(join(staging, "node_modules"));
+    await symlink("../typescript-plugin", join(staging, pluginPath), "junction");
+    await writeFile(join(staging, ".vscodeignore"), "**\n" + [...plan.values()].map(({ path }) => `!${path}\n`).join(""));
+    if (options.runPackager) await options.runPackager(temporaryVsix, staging);
+    else {
+      const vsce = join(extensionRoot, "node_modules", ".bin", "vsce");
+      await requireSuccessful("packaging failure", vsce, ["package", "--no-yarn", "--follow-symlinks", "--out", temporaryVsix], {
+        cwd: staging,
+        capture: false,
+        runProcess: runner,
+      });
+    }
+    if (!await pathExists(temporaryVsix)) throw new StageError("packaging failure", "packager did not create the requested temporary VSIX");
+
+    const artifact = await verifiedArtifact(temporaryVsix, manifest, plan);
+    const current = await verifyEditor(root, extensionRoot);
+    if (current.record.id !== record.id) {
+      throw new GenerationError("mixed-generation output", "editor generation changed during VSIX packaging");
+    }
+    const authority = {
+      format: 2,
+      extension: { id: EXTENSION_ID, version: manifest.version },
+      source: { ...record.git, inputSha256: sha256(JSON.stringify(record.inputs)), inputCount: Object.keys(record.inputs.source).length },
+      generation: { editor: record.id, distribution: record.upstream },
+      package: { file: CANONICAL_VSIX_NAME, sha256: artifact.vsixSha256, payloadSha256: artifact.payloadHashes },
+      packagedAt: new Date().toISOString(),
+    };
+    await writeFile(temporaryAuthority, `${JSON.stringify(authority, null, 2)}\n`, { mode: 0o600 });
+
+    // Both canonical objects are replaced under the producer lock. If the
+    // pair is torn, archive and payload hashes make the old authority invalid.
+    await rename(temporaryVsix, canonicalVsix);
+    await rename(temporaryAuthority, canonicalAuthority);
+    return { artifact, authority, canonicalVsix, canonicalAuthority, manifest };
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
 }
 
 function executableCandidates(name, pathValue) {
@@ -328,7 +353,7 @@ export async function compareInstalledPayload(installedRoot, vsixPath, expectedM
   return comparePayload(installedRoot, await validateVsix(vsixPath, expectedManifest, extensionRoot));
 }
 
-export async function inspectPackageAuthority(extensionRoot) {
+export async function inspectPackageAuthority(extensionRoot, { includeGenerated = false } = {}) {
   extensionRoot = await canonicalEditorPath(extensionRoot);
   const manifest = JSON.parse(await readFile(join(extensionRoot, "package.json"), "utf8"));
   const vsixPath = join(extensionRoot, CANONICAL_VSIX_NAME);
@@ -336,16 +361,30 @@ export async function inspectPackageAuthority(extensionRoot) {
   const base = { manifest, vsixPath };
   try {
     return await withGenerationLock(resolve(extensionRoot, "../.."), "VSIX authority verification", async root => {
+      let generated;
+      if (includeGenerated) {
+        try {
+          const distribution = await verifyDistribution(root);
+          base.distribution = { id: distribution.id };
+          generated = await verifyEditor(root, extensionRoot, distribution);
+          base.editor = { id: generated.record.id };
+        } catch (error) {
+          if (base.distribution) base.editor = { reason: error.message };
+          else base.distribution = { reason: error.message };
+        }
+      }
       if (!await pathExists(vsixPath)) return { ...base, state: "missing", reason: "canonical VSIX is absent" };
       if (!await pathExists(authorityPath)) return { ...base, state: "unverified", reason: "missing provenance: canonical VSIX authority" };
+      if (includeGenerated && !generated) throw new Error(base.editor?.reason ?? base.distribution.reason);
 
-      const { record, plan } = await verifiedPlan(root, extensionRoot);
+      const { record, plan } = await verifiedPlan(root, extensionRoot, generated);
       let authority;
       try { authority = JSON.parse(await readFile(authorityPath, "utf8")); }
       catch { throw new GenerationError("incomplete generation", "VSIX authority is unreadable"); }
       if (authority.format !== 2 || authority.extension?.id !== EXTENSION_ID ||
           authority.extension?.version !== manifest.version ||
           authority.generation?.editor !== record.id || authority.generation?.distribution !== record.upstream ||
+          authority.source?.commit !== record.git?.commit || authority.source?.dirty !== record.git?.dirty ||
           authority.source?.inputSha256 !== sha256(JSON.stringify(record.inputs))) {
         throw new GenerationError("mixed-generation output", "VSIX authority does not belong to the current build");
       }
@@ -362,8 +401,13 @@ export async function inspectPackageAuthority(extensionRoot) {
 }
 
 export async function inspectStatus(options) {
-  const packageState = await inspectPackageAuthority(options.extensionRoot);
-  const cli = options.cli ?? await discoverVsCodeCli(options);
+  const packageState = await inspectPackageAuthority(options.extensionRoot, { includeGenerated: true });
+  let cli;
+  try {
+    cli = options.cli ?? await discoverVsCodeCli(options);
+  } catch (error) {
+    return { status: "unknown", buildMatch: false, packageState, reason: error.message };
+  }
   let installedVersion;
   try {
     installedVersion = await queryInstalledExtension(cli, options);
@@ -373,14 +417,17 @@ export async function inspectStatus(options) {
   if (!installedVersion) {
     return { status: "absent", buildMatch: false, cli, packageState, reason: `${EXTENSION_ID} is not installed` };
   }
+  let installedRoot;
+  let locationError;
+  try { installedRoot = await locateInstalledExtension(cli, options); }
+  catch (error) { locationError = error.message; }
   if (installedVersion !== packageState.manifest.version) {
-    return { status: "stale", buildMatch: false, cli, packageState, installedVersion, reason: `installed version ${installedVersion} differs from ${packageState.manifest.version}` };
+    return { status: "stale", buildMatch: false, cli, packageState, installedVersion, installedRoot, reason: `installed version ${installedVersion} differs from ${packageState.manifest.version}` };
   }
   if (packageState.state === "stale") {
-    return { status: "stale", buildMatch: false, cli, packageState, installedVersion, reason: packageState.reason };
+    return { status: "stale", buildMatch: false, cli, packageState, installedVersion, installedRoot, reason: packageState.reason };
   }
 
-  const installedRoot = await locateInstalledExtension(cli, options);
   if (!installedRoot || packageState.state !== "valid") {
     return {
       status: "version-match",
@@ -389,7 +436,7 @@ export async function inspectStatus(options) {
       packageState,
       installedVersion,
       installedRoot,
-      reason: !installedRoot ? "installed payload location is unavailable" : packageState.reason,
+      reason: !installedRoot ? locationError ?? "installed payload location is unavailable" : packageState.reason,
     };
   }
   let comparison;

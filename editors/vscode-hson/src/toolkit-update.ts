@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 
 const extensionId = "terminal-gothic.hson-language";
 const editorDirectory = "editors/vscode-hson";
@@ -24,18 +25,25 @@ async function isToolkitSource(folder: vscode.WorkspaceFolder): Promise<boolean>
   } catch { return false; }
 }
 
-function packageToolkit(root: string, output: vscode.OutputChannel): Promise<void> {
+function packageToolkit(root: string, output: vscode.OutputChannel): Promise<string> {
   return new Promise((resolve, reject) => {
     // The Windows command line is fixed. The selected folder is passed only as cwd.
     const windows = process.platform === "win32";
     const child = spawn(windows ? "cmd.exe" : "npm", windows ? ["/d", "/c", "npm run vscode:package"] : ["run", "vscode:package"],
       { cwd: root, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-    child.stdout.setEncoding("utf8").on("data", (text: string) => output.append(text));
+    const archiveDigests: string[] = [];
+    const lines = createInterface({ input: child.stdout });
+    lines.on("line", line => {
+      output.appendLine(line);
+      const digest = /^SHA-256:\s+([a-f0-9]{64})$/.exec(line)?.[1];
+      if (digest) archiveDigests.push(digest);
+    });
     child.stderr.setEncoding("utf8").on("data", (text: string) => output.append(text));
     child.once("error", reject);
     child.once("close", code => {
-      if (code === 0) resolve();
-      else reject(new Error("Toolkit packaging failed. See Hson Toolkit output."));
+      if (code !== 0) reject(new Error("Toolkit packaging failed. See Hson Toolkit output."));
+      else if (archiveDigests.length !== 1) reject(new Error("Toolkit packaging did not report a unique VSIX digest."));
+      else resolve(archiveDigests[0]);
     });
   });
 }
@@ -64,10 +72,10 @@ export function registerToolkitUpdate(context: vscode.ExtensionContext): void {
       if (!selected || !current(selected)) return;
       const root = selected.uri.fsPath;
       if (await vscode.window.showWarningMessage("Build the Hson toolkit from this checkout?", {
-        modal: true, detail: root + "\n\nThis runs npm run vscode:package from the workspace. The command checks, builds, and validates a local VSIX.",
+        modal: true, detail: root + "\n\nThis runs npm run vscode:package from the workspace. It rebuilds the library if needed, then checks, builds and validates a local VSIX.",
       }, "Build Toolkit") !== "Build Toolkit" || !current(selected) || !await isToolkitSource(selected) || !current(selected)) return;
 
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Building Hson toolkit" },
+      const expectedHash = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Building Hson toolkit" },
         () => packageToolkit(root, output));
       if (!current(selected)) return;
       const source = join(root, editorDirectory);
@@ -75,6 +83,7 @@ export function registerToolkitUpdate(context: vscode.ExtensionContext): void {
       const bytes = await readFile(join(source, archiveName));
       const hash = createHash("sha256").update(bytes).digest("hex");
       const version = authority.extension?.version;
+      if (hash !== expectedHash) throw new Error("The packaged VSIX changed after this update. Run Update Toolkit again.");
       if (authority.extension?.id !== extensionId || typeof version !== "string"
         || authority.package?.file !== archiveName || authority.package.sha256 !== hash) {
         throw new Error("The packaged VSIX does not match its build record.");
@@ -89,7 +98,7 @@ export function registerToolkitUpdate(context: vscode.ExtensionContext): void {
       if (approved !== hash) throw new Error("The approved VSIX changed before installation.");
       if (!current(selected)) return;
       await vscode.commands.executeCommand("workbench.extensions.installExtension", vscode.Uri.file(file));
-      void vscode.window.showInformationMessage("Hson toolkit installed. Reload the window when you are ready.");
+      void vscode.window.showInformationMessage("VS Code completed the Hson toolkit install command. Reload the window when you are ready to load it.");
     } catch (error) {
       output.appendLine(String(error));
       void vscode.window.showErrorMessage(String(error), "Show Hson Toolkit Output").then(action => {

@@ -1,13 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 import { generateThemes } from "./generate-themes.mjs";
 import { readThirdPartyNotices, THIRD_PARTY_NOTICE_PATH } from "./third-party-notices.mjs";
-
-await generateThemes({ check: true });
 
 const { assertInputs, coveredDigests, GenerationError, sha256, withGenerationLock, writeGeneration } = await import("../../../scripts/build-generation.mjs");
 const { verifyDistribution } = await import("../../../scripts/distribution-generation.mjs");
@@ -16,11 +15,12 @@ const {
   executablePaths, generationBanner, gitIdentity, libraryFiles,
 } = await import("./editor-generation.mjs");
 
-const extensionRoot = resolve(import.meta.dirname, "..");
-await withGenerationLock(resolve(extensionRoot, "../.."), "editor build", async root => {
+// Called only while the checkout generation lock is held.
+export async function buildEditor(root, extensionRoot, checkedInputs) {
+  await generateThemes({ check: true });
   const destinations = await editorDestinations(root, extensionRoot);
   const distribution = await verifyDistribution(root);
-  const inputs = await editorInputs(extensionRoot);
+  const inputs = checkedInputs ?? await editorInputs(extensionRoot);
   const libs = await libraryFiles(extensionRoot);
   const git = await gitIdentity(root);
   const id = randomUUID();
@@ -45,7 +45,7 @@ await withGenerationLock(resolve(extensionRoot, "../.."), "editor build", async 
     return contents;
   }
   const notices = await readThirdPartyNotices(extensionRoot, async path => (await readChecked(path)).toString("utf8"));
-  const checkedInputs = {
+  const verifiedLoader = {
     name: "hson-verified-inputs",
     setup(builder) {
       builder.onLoad({ filter: /\.(?:[cm]?[jt]s|[jt]sx|json|css)$/, namespace: "file" }, async ({ path }) => {
@@ -66,7 +66,7 @@ await withGenerationLock(resolve(extensionRoot, "../.."), "editor build", async 
       bundle: true,
       write: false,
       metafile: true,
-      plugins: [checkedInputs],
+      plugins: [verifiedLoader],
       tsconfig: configs[0],
       format: "cjs",
       platform: "node",
@@ -127,4 +127,9 @@ await withGenerationLock(resolve(extensionRoot, "../.."), "editor build", async 
     await stop();
     await rm(temporary, { recursive: true, force: true });
   }
-});
+}
+
+const invoked = process.argv[1] && await realpath(process.argv[1]).catch(() => undefined);
+if (invoked && pathToFileURL(invoked).href === import.meta.url) {
+  await withGenerationLock(resolve(import.meta.dirname, "../../.."), "editor build", root => buildEditor(root, join(root, "editors/vscode-hson")));
+}

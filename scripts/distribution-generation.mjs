@@ -3,7 +3,6 @@ import { spawn } from "node:child_process";
 import { lstat, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import ts from "typescript";
 import {
   assertInputs, assertInventory, coveredDigests, distributionKind as kind, GenerationError, guardDirectory, inventory, isWithin, nodeToolchain,
   readGeneration, withGenerationLock, writeGeneration,
@@ -61,7 +60,8 @@ async function guardCompilerState(root, directory, inPlace = false) {
   }
 }
 
-function guardCompilerConfig(root, dist) {
+async function guardCompilerConfig(root, dist) {
+  const { default: ts } = await import("typescript");
   const project = join(root, "tsconfig.json");
   const read = ts.readConfigFile(project, ts.sys.readFile);
   if (read.error) throw new GenerationError("changed source inputs", ts.flattenDiagnosticMessageText(read.error.messageText, "\n"));
@@ -85,43 +85,42 @@ async function verifyCompilerInputs(root, inputs) {
   return publication;
 }
 
-async function produce(mode) {
-  await withGenerationLock(resolve(import.meta.dirname, ".."), mode, async root => {
-    const dist = join(root, "dist");
-    const schemas = ["--import=tsx", "scripts/hson-schema.mts"];
-    await guardDirectory(root, dist);
-    if (mode !== "clean") guardCompilerConfig(root, dist);
-    if (mode === "build") await guardCompilerState(root, join(root, ".hson", "compiler-input", "tsconfig.json"));
-    if (mode === "schema-build") await guardCompilerState(root, dist, true);
-    // The compiler and bootstrap use the canonical dist path. Invalidate the
-    // old record before the first write and certify only after all stages.
-    const inputs = mode === "build" ? await rootInputs(root) : undefined;
-    await writeGeneration(root, kind, { status: "incomplete" });
-    if (mode !== "schema-build") await rm(dist, { recursive: true, force: true });
-    if (mode === "clean") return;
-    if (mode === "schema-build") {
-      await execute(root, ...schemas, "build", "--project", "tsconfig.json");
-      return;
-    }
-    await execute(root, ...schemas, "generate", "--project", "tsconfig.json");
-    const publication = await verifyCompilerInputs(root, inputs);
+// Called only while the checkout generation lock is held.
+export async function produceDistribution(root, mode) {
+  const dist = join(root, "dist");
+  const schemas = ["--import=tsx", "scripts/hson-schema.mts"];
+  await guardDirectory(root, dist);
+  if (mode !== "clean") await guardCompilerConfig(root, dist);
+  if (mode === "build") await guardCompilerState(root, join(root, ".hson", "compiler-input", "tsconfig.json"));
+  if (mode === "schema-build") await guardCompilerState(root, dist, true);
+  // The compiler and bootstrap use the canonical dist path. Invalidate the
+  // old record before the first write and certify only after all stages.
+  const inputs = mode === "build" ? await rootInputs(root) : undefined;
+  await writeGeneration(root, kind, { status: "incomplete" });
+  if (mode !== "schema-build") await rm(dist, { recursive: true, force: true });
+  if (mode === "clean") return;
+  if (mode === "schema-build") {
     await execute(root, ...schemas, "build", "--project", "tsconfig.json");
-    if (publication !== await verifyCompilerInputs(root, inputs)) {
-      throw new GenerationError("changed source or dependency inputs", "compiler publication changed during root emission");
-    }
-    const { buildSchemaCli } = await import("./build-hson-schema-cli.mjs");
-    await buildSchemaCli({ expectedSource: inputs.source["scripts/hson-schema.mts"][0] });
-    await execute(root, ...schemas, "generate", "--project", "tsconfig.json");
-    await verifyCompilerInputs(root, inputs);
-    const outputs = await inventory(root, ["dist"]);
-    assertInputs(inputs, await rootInputs(root), kind);
-    await writeGeneration(root, kind, { status: "complete", id: randomUUID(), inputs, outputs });
-  });
+    return;
+  }
+  await execute(root, ...schemas, "generate", "--project", "tsconfig.json");
+  const publication = await verifyCompilerInputs(root, inputs);
+  await execute(root, ...schemas, "build", "--project", "tsconfig.json");
+  if (publication !== await verifyCompilerInputs(root, inputs)) {
+    throw new GenerationError("changed source or dependency inputs", "compiler publication changed during root emission");
+  }
+  const { buildSchemaCli } = await import("./build-hson-schema-cli.mjs");
+  await buildSchemaCli({ expectedSource: inputs.source["scripts/hson-schema.mts"][0] });
+  await execute(root, ...schemas, "generate", "--project", "tsconfig.json");
+  await verifyCompilerInputs(root, inputs);
+  const outputs = await inventory(root, ["dist"]);
+  assertInputs(inputs, await rootInputs(root), kind);
+  await writeGeneration(root, kind, { status: "complete", id: randomUUID(), inputs, outputs });
 }
 
 const invoked = process.argv[1] && await realpath(process.argv[1]).catch(() => undefined);
 if (invoked && pathToFileURL(invoked).href === import.meta.url) {
   const mode = process.argv[2];
   if (!["build", "clean", "schema-build"].includes(mode)) throw new Error("Expected build, clean, or schema-build");
-  await produce(mode);
+  await withGenerationLock(resolve(import.meta.dirname, ".."), mode, root => produceDistribution(root, mode));
 }

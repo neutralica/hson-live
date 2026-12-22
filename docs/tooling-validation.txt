@@ -351,8 +351,8 @@ branding settings. Reset removes the selected override and lets normal settings
 and theme resolution apply.
 
 Use Hson: Update Toolkit from a trusted, local Hson toolkit checkout. Its first
-confirmation authorizes the existing extension check, build, validation and VSIX
-packaging workflow. Its second confirmation identifies the archive by version
+confirmation authorizes root build verification or rebuilding as needed, followed
+by the extension check, build, validation and VSIX packaging workflow. Its second confirmation identifies the archive by version
 and SHA-256 and authorizes installation in the current VS Code profile. Declining
 the installation leaves the packaged artifact in the source checkout. Ordinary
 published extension updates and application package dependencies use their
@@ -360,7 +360,7 @@ respective update workflows.
 
 Build generations and local packaging
 
-Run npm run build before npm run build:editor. The root build records source,
+Run npm run build before a standalone npm run build:editor. The root build records source,
 configuration, resolved dependency bytes, Node identity and the complete dist
 inventory in .hson-build after both compiler generations and all emitted assets
 succeed. The editor build verifies that exact root generation and records the
@@ -379,7 +379,11 @@ generation require a matching rebuild before packaging. npm run pack:validation
 also verifies the root distribution before and after packaging and checks the
 distribution bytes in the tarball.
 
-The editor development sequence is in editors/vscode-hson/DEVELOPMENT.md.
+The full packaging and update paths verify or rebuild the root before checking
+the editor, under the same checkout generation lock used for publication of
+local artifacts. The built-only path refuses stale outputs. See
+editors/vscode-hson/DEVELOPMENT.md for linked consumer diagnostics and when a
+rebuild, restart, install or reload is needed.
 The normal npm link to the checkout's typescript-plugin and read-only
 links to individual tools can stay in place. A dependency tree that sends
 plugin writes to another checkout is refused before generated artifacts

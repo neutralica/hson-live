@@ -130,7 +130,7 @@
     "vscode:package:built": "npm --prefix editors/vscode-hson run package:built",
     "vscode:package": "npm --prefix editors/vscode-hson run package:vsix",
     "vscode:install": "npm --prefix editors/vscode-hson run vscode:install",
-    "vscode:status": "npm --prefix editors/vscode-hson run vscode:status",
+    "vscode:status": "npm --prefix editors/vscode-hson run vscode:status --",
     "clean": "node scripts/distribution-generation.mjs clean",
     "build": "node scripts/distribution-generation.mjs build",
     "pack:validation": "node scripts/pack-validation.mjs",

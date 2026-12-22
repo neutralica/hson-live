@@ -172,6 +172,30 @@ await test("VSIX production evidence and closed archive membership", async t => 
   assert.deepEqual(await readFile(f.archive), previous);
 });
 
+await test("toolkit update holds the generation lock through checks and preserves the verified pair on failure", async t => {
+  const f = await fixture(t);
+  const good = await packageBuiltExtension(f.options);
+  await assert.rejects(packageCurrentSource({
+    ...f.options,
+    runCheck: async () => {
+      await assert.rejects(packageBuiltExtension(f.options), /lock contention|uncertain lock ownership/);
+      throw new Error("fixture source check failed");
+    },
+    runBuild: async () => assert.fail("editor build started after a failed source check"),
+  }), /fixture source check failed/);
+  const source = join(f.extensionRoot, "src/extension.ts");
+  const original = await readFile(source);
+  await assert.rejects(packageCurrentSource({
+    ...f.options,
+    runCheck: () => writeFile(source, "changed during source check"),
+    runBuild: async () => assert.fail("editor build started with unchecked source"),
+  }), /changed source inputs.*src\/extension.ts/);
+  await writeFile(source, original);
+  const state = await inspectPackageAuthority(f.extensionRoot);
+  assert.equal(state.state, "valid");
+  assert.equal(state.artifact.vsixSha256, good.artifact.vsixSha256);
+});
+
 await test("packaging refuses changed inputs and modified or absent artifacts", async t => {
   const f = await fixture(t);
   await packageBuiltExtension(f.options);
@@ -215,7 +239,15 @@ await test("toolkit status distinguishes verified match, stale bytes and CLI evi
   await packageBuiltExtension(f.options);
   await extractInstalled(f.archive, f.installRoot);
   const inspect = options => inspectStatus({ ...f.options, cli, runProcess: fakeCli(options) });
-  assert.equal((await inspect({ installedRoot: f.installRoot })).status, "current");
+  const match = await inspect({ installedRoot: f.installRoot });
+  assert.equal(match.status, "current");
+  assert.equal(match.packageState.distribution.id, "fixture-root");
+  assert.equal(match.packageState.editor.id, "fixture-editor");
+  assert.equal(match.packageState.authority.generation.editor, "fixture-editor");
+  const noCli = await inspectStatus({ extensionRoot: f.extensionRoot, env: { HSON_VSCODE_CLI: "/missing/code" } });
+  assert.equal(noCli.status, "unknown");
+  assert.equal(noCli.packageState.state, "valid");
+  assert.equal(noCli.packageState.editor.id, "fixture-editor");
   assert.equal((await inspect()).status, "version-match");
   assert.equal((await inspect({ list: "other.extension@1.0.0\n" })).status, "absent");
   assert.equal((await inspect({ queryCode: 2 })).status, "unknown");
@@ -263,8 +295,17 @@ await test("CLI and root script entry points retain their supported behavior", a
   assert.equal(scripts["toolkit:update"], "npm run vscode:install");
   assert.equal(scripts["vscode:package"], "npm --prefix editors/vscode-hson run package:vsix");
   assert.equal(scripts["vscode:install"], "npm --prefix editors/vscode-hson run vscode:install");
-  assert.equal(scripts["vscode:status"], "npm --prefix editors/vscode-hson run vscode:status");
+  assert.equal(scripts["vscode:status"], "npm --prefix editors/vscode-hson run vscode:status --");
   assert.match(await readFile(join(editor, "scripts/vscode-local.mjs"), "utf8"), /Developer: Reload Window/);
+  await write(dir, "relative-consumer/package.json", JSON.stringify({ dependencies: { "hson-live": "file:../pinned" } }));
+  await write(dir, "relative-consumer/node_modules/hson-live/package.json", JSON.stringify({ exports: "./index.mjs" }));
+  await write(dir, "relative-consumer/node_modules/hson-live/index.mjs", "export {};\n");
+  const status = spawnSync(process.execPath, [join(editor, "scripts/vscode-local.mjs"), "status", "--consumer", "relative-consumer"], {
+    cwd: editor, env: { ...process.env, INIT_CWD: dir }, encoding: "utf8",
+  });
+  assert.equal(status.status, 0, status.stderr);
+  assert.match(status.stdout, /Declared dependency:\s+file:\.\.\/pinned/);
+  assert.match(status.stdout, /relative-consumer\/node_modules\/hson-live\/index\.mjs/);
 });
 
 await test("the baseline launcher starts Trusted and Restricted workbenches with private state", async t => {

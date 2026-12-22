@@ -87,13 +87,16 @@ export function assertEditorMembership(outputs, libs) {
     Object.fromEntries(Object.keys(outputs).map(name => [name, true])), editorKind);
 }
 
-export async function verifyEditor(repositoryRoot, extensionRoot) {
+export async function verifyEditor(repositoryRoot, extensionRoot, distribution) {
   const record = await readGeneration(repositoryRoot, editorKind);
   if (typeof record.upstream !== "string" || !record.upstream) {
     throw new GenerationError("incomplete generation", "editor record is missing its root distribution generation");
   }
   const destinations = await editorDestinations(repositoryRoot, extensionRoot);
-  await verifyDistribution(repositoryRoot, record.upstream);
+  if (!distribution) distribution = await verifyDistribution(repositoryRoot, record.upstream);
+  if (distribution.id !== record.upstream) {
+    throw new GenerationError("stale upstream distribution", "rebuild the editor against the current root generation");
+  }
   assertInputs(record.inputs, await editorInputs(extensionRoot), editorKind);
   const outputs = await editorOutputs(extensionRoot, destinations);
   assertEditorMembership(record.outputs, await libraryFiles(extensionRoot));
