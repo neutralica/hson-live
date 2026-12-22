@@ -23,4 +23,3 @@ export function authored_outgoing_fields(event: PartEvent | undefined, text: str
     }}];
   });
 }
-

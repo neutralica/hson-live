@@ -525,7 +525,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
   };
   /** Only reachable authored records at the existing Library roles can
    * contribute uncertainty. These edges supply no positive declaration proof. */
-  const possibleOwnedSources = (input: ts.Expression, owner: ts.CallExpression) => {
+  const possibleOwnedSources = (input: ts.Expression, owner: ts.CallExpression,
+    observed: ReadonlyMap<ts.Expression, readonly PartDocumentSource[]>) => {
     const work = new PartOwnershipWork();
     const alternatives = (value: ts.Expression) =>
       sources.alternatives(value, "part-record", {reachableOnly: true, work, recordContents: "expression"}).nodes;
@@ -538,9 +539,10 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       if (value === undefined) return;
       for (const producer of alternatives(value)) record(possibleSourceOwners, producer);
     };
-    const events = (value: ts.Expression | undefined) => {
+    const events = (value: ts.Expression | undefined, attachments?: ReadonlySet<string>) => {
       if (value === undefined) return;
-      for (const table of alternatives(value)) for (const initializer of directFields(table)?.values() ?? []) {
+      for (const table of alternatives(value)) for (const [name, initializer] of directFields(table) ?? []) {
+        if (attachments !== undefined && !attachments.has(name)) continue;
         for (const producer of alternatives(initializer)) {
           const candidate = event_producer(typescript, sources, producer);
           if (candidate !== undefined) record(possibleEventOwners, candidate.literal);
@@ -565,8 +567,14 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               const fields = directFields(candidate);
               if (fields === undefined) record(possibleSourceOwners, candidate);
               else if (fields.has("document") && [...fields.keys()].every(key => ["document", "events", "css", "stylesheet"].includes(key))) {
-                note(fields.get("document"));
-                events(fields.get("events"));
+                const bodies = alternatives(fields.get("document")!);
+                for (const body of bodies) record(possibleSourceOwners, body);
+                const documents = bodies.map(body => observed.get(body));
+                const attachments = documents.length > 0 && documents.every(variants => variants?.length && variants.every(variant =>
+                  variant.admission === "qualified" && variant.partDeclarations.some(declaration => declaration.root && !declaration.issue)))
+                  ? new Set(documents.flatMap(variants => variants?.flatMap(variant => [...variant.localEventNames]) ?? []))
+                  : undefined;
+                events(fields.get("events"), attachments);
               }
             }
           }
@@ -1497,6 +1505,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     }
   };
   const batches: PartSourceBatch[] = [];
+  const possibleOwners: {definitions: ts.Expression; owner: ts.CallExpression}[] = [];
   const writeCalls: ts.CallExpression[] = [];
   for (const file of program.getSourceFiles()) {
     if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file) || file.fileName.replaceAll("\\", "/").split("/").includes(".hson")) continue;
@@ -1519,7 +1528,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const incremental = admission.operation === "admit";
           const owner = eligible && declarationSite(node) && !node.arguments.some(typescript.isSpreadElement) && (!incremental || sources.declarationSource(admission.receiver) === admission.owner)
             && eventOwnerDomain(admission.owner) ? admission.owner : undefined;
-          if (owner !== undefined) possibleOwnedSources(admission.definitions, owner);
+          if (owner !== undefined) possibleOwners.push({definitions: admission.definitions, owner});
           const hosted = admission.family === "locus";
           const mayRestore = hosted && admission.operation === "create" && sources.locusMayRestore(node.arguments[1]);
           const literalBatch = owner !== undefined && fields?.complete === true && directRecord(admission.definitions) !== undefined;
@@ -1820,6 +1829,13 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     ...[...documents].filter(([producer, found]) => !contextual.has(producer) || found.receivers.length > 0).map(([, found]) => found),
     ...[...contextual.values()].flatMap(contexts => [...contexts.values()]),
   ];
+  const byProducer = new Map<ts.Expression, PartDocumentSource[]>();
+  for (const found of observedDocuments) {
+    let variants = byProducer.get(found.producer);
+    if (variants === undefined) byProducer.set(found.producer, variants = []);
+    variants.push(found);
+  }
+  for (const {definitions, owner} of possibleOwners) possibleOwnedSources(definitions, owner, byProducer);
   for (const found of observedDocuments) {
     const receivers = relationships.get(found)!;
     if (receivers.length !== 0 || found.connectors.length === 0) continue;
