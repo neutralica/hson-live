@@ -115,3 +115,10 @@ export function write_exact_value_text(value: ExactRepresentation, depth = 0): s
 function exact_number_text(value: number): string {
   return Object.is(value, -0) ? "-0" : String(value);
 }
+
+const scalarEncoder = new TextEncoder();
+
+/** Byte contribution of an atom in the machine writer, including its escapes. */
+export function exact_scalar_atom_bytes(value: string | number | boolean): number {
+  return scalarEncoder.encode(write_exact_value_text(value)).byteLength;
+}

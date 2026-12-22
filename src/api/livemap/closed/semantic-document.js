@@ -1,5 +1,7 @@
 import { changes_equal_document_subjects } from "../livemap.document.lineage.js";
 import { prepareSharedGraph as prepareGraph } from "./shared-graph.js";
+import { scalarExactByteDelta } from "./document-charge.js";
+import { capture_parsed_hson_graph } from "../../../internal/exact-node-qualification.js";
 // Bounded successor verifier. The enclosing recipient owns cut/sequence/generation and publication.
 // Resource reconciliation and sparse issuance extend the retained P14-B verifier.
 import {createMetrics, requireFact as check} from "./verifier-core.js";
@@ -32,15 +34,29 @@ import { merge_part_stylesheets, retire_part_styles_by_owner } from "../../../in
 import { encode_closed_exact_hson_value } from "../livemap.document.view-state-codec.js";
 const key=JSON.stringify;
 const byteLength=text=>new TextEncoder().encode(text).length;
-function rootBudget(root,metrics,maxPayloadBytes){
-  const encoded=encode_closed_exact_hson_value(root,{maxPayloadBytes});
-  const length=byteLength(encoded);metrics.exactRootBytes=(metrics.exactRootBytes??0)+length;return length;
+function exactBudget(value,metrics,maxPayloadBytes,root=false) {
+  const length=byteLength(encode_closed_exact_hson_value(value,{maxPayloadBytes}));
+  metrics.exactRootBytes=(metrics.exactRootBytes??0)+length;
+  if (root) {
+    metrics.fullRootAccounting=(metrics.fullRootAccounting??0)+1;
+    metrics.fullRootAccountingBytes=(metrics.fullRootAccountingBytes??0)+length;
+  }
+  return length;
 }
 
 const equal=(a,b)=>key(a)===key(b);
 const sortNames=entries=>[...entries].sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
-const qualified=new WeakSet();
-export function createDocumentMetrics(){return {...createMetrics(),encodedNodeTerms:0,decodedNodeTerms:0,derivedOccurrenceRetirements:0,derivedBindingRemovals:0};}
+// A charge belongs to this accepted Document version. Uncharged versions
+// remain qualified, and a fresh cut earns its own full charge.
+const qualified=new WeakMap();
+function acceptVersion(state,bytes) {
+  Object.freeze(state);
+  qualified.set(state,bytes);
+  return state;
+}
+export function createDocumentMetrics(){return {...createMetrics(),encodedNodeTerms:0,decodedNodeTerms:0,
+  derivedOccurrenceRetirements:0,derivedBindingRemovals:0,exactRootBytes:0,
+  fullRootAccounting:0,fullRootAccountingBytes:0,incrementalRootAccounting:0};}
 function complete(state,validate,m) {
   m.completeChecks++;
   check(!has_part_connector(state.root),"canonical Document contains construction material");
@@ -76,7 +92,11 @@ function registerDemands(state,foreign,options,m,source) {
 }
 export function acceptPackedDocument(material, validateFinal, options={}) {
   const decodeValue = options.decodeValue ?? unpackTerm;
-  const root = seal_livemap_graph(decodeValue(material.term, options.metrics, options.limits));
+  const decoded = decodeValue(material.term, options.metrics, options.limits);
+  // The compact reader constructs private storage. An alternate reader's
+  // result must be detached even if its outer node is already frozen.
+  const root = seal_livemap_graph(decodeValue === unpackTerm ? decoded
+    : capture_parsed_hson_graph(decoded,"Closed Document cut",false));
   qualify_livemap_document(root,'Closed Document cut');
   const m=options.metrics??createDocumentMetrics();
   assert_invariants(root);
@@ -90,13 +110,12 @@ export function acceptPackedDocument(material, validateFinal, options={}) {
   const state = { ...publicState, ids: new Map(), ledger: new Set(options.issued), occurrenceLives: new Map(),
     identityEpoch: Object.freeze({}), validateFinal };
   complete(state,validateFinal,m);
-  state.exactRootBytes=rootBudget(state.root,m,options.exactBudget??HOSTED_MAX_SNAPSHOT_BYTES);
+  const bytes=exactBudget(state.root,m,options.exactBudget??HOSTED_MAX_SNAPSHOT_BYTES,true);
   const labels = [...(state.scopes?.subjects ?? state.subjects),...(material.scopes?.subjects??material.subjects??[])];
   registerDemands(state,new Set(labels.filter(s=>s.disposition === "disposable").map(s=>s.name.slice(1))),
     options,m);
   for (const occurrence of state.scopes?.occurrences ?? []) state.occurrenceLives.set(key(occurrence.root),Symbol());
-  qualified.add(state);
-  return state;
+  return acceptVersion(state,bytes);
 }
 
 function relabel(contributions) {
@@ -276,18 +295,23 @@ export function prepareDecodedDocument(before,records,options={}) {
   check(!options.validateFinal || options.validateFinal===before.validateFinal,"Schema binding changed");
   const m=options.metrics??createDocumentMetrics(), steps=[],candidate={...before};
   const foreign=new Set(records.flatMap(r=>(r.effect?.styles??[]).flatMap(s=>s.subjects.map(v=>v.name.slice(1)))));
+  const limit=options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES;
+  let chargedRoot=before.root, bytes=qualified.get(before), incremental=false;
   let scopedOrdinal=0, changed=false;
   for(const [index,r] of records.entries()) {
     if(r.type==="scoped" && !candidate.scopes)promote(candidate);
     if(r.type!=="plain" && options.finalRootBudget && (index===0 || records[index-1].type==="plain")){
       // Reuse only the size of an independently verified unchanged root. A
       // plain predecessor may have changed since the last charged root.
-      const limit=options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES;
-      candidate.exactRootBytes??=rootBudget(candidate.root,m,limit);
-      check(candidate.exactRootBytes<=limit,"predecessor exact root budget");
+      if (chargedRoot!==candidate.root || bytes===undefined) {
+        bytes=exactBudget(candidate.root,m,limit,true);
+        chargedRoot=candidate.root;
+        incremental=false;
+      }
+      check(bytes<=limit,"predecessor exact root budget");
     }
-    const priorRoot=candidate.root;
-    options.checkBefore?.(candidate,r,index);
+    const start=steps.length;
+    options.checkBefore?.(Object.freeze({...candidate}),r,index);
     if(r.type==="flat") {
       check(records.length===1,"flat effect requires one Document record");
       applyFlat(candidate,r,steps,options,before,m);changed=true;
@@ -326,10 +350,23 @@ export function prepareDecodedDocument(before,records,options={}) {
         Object.assign(candidate,scopedGraph(candidate,step,effect,scalarOnly,m));
         if(!(scalarOnly || op.op.endsWith("-attr") || op.op==="replace-attrs"))registerDemands(candidate,foreign,options,m,before);
       }
-      options.observeScopedPrefix?.(candidate,index,scopedOrdinal++);
+      options.observeScopedPrefix?.(Object.freeze({...candidate}),index,scopedOrdinal++);
     }
-    if(candidate.root!==priorRoot)candidate.exactRootBytes=undefined;
-    options.checkAfter?.(candidate,r,index);
+    if (candidate.root!==chargedRoot) {
+      if (!options.finalRootBudget || r.type==="plain") bytes=undefined;
+      for (let i=start; bytes!==undefined && i<steps.length; i++) {
+        const step=steps[i];
+        const delta=step.predecessor===chargedRoot ? scalarExactByteDelta(step) : undefined;
+        if (delta===undefined) {bytes=undefined;break;}
+        bytes+=delta;
+        incremental=true;
+        chargedRoot=step.root;
+        m.incrementalRootAccounting=(m.incrementalRootAccounting??0)+1;
+      }
+      if (candidate.root!==chargedRoot) bytes=undefined;
+      chargedRoot=candidate.root;
+    }
+    options.checkAfter?.(Object.freeze({...candidate}),r,index);
   }
   if(!changed)return {state:before,steps,changed:false};
   if(!candidate.scopes) {
@@ -338,11 +375,13 @@ export function prepareDecodedDocument(before,records,options={}) {
       document_css_subject_identities(css,"inbound").length),"subject-owned flat CSS requires flat correspondence");
   }
   complete(candidate,before.validateFinal,m);
-  // An A scoped/flat fingerprint already charged this exact root. Plain records
-  // have no digest. Their shipped stream does not charge the unencoded result.
-  if(options.finalRootBudget)candidate.exactRootBytes??=rootBudget(candidate.root,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES);
-  qualified.add(candidate);
-  return {state:candidate,steps,changed:true};
+  // Keep the original cap boundary. A flat batch may briefly grow and then
+  // shrink. On overflow the full codec supplies the established diagnostic.
+  if (options.finalRootBudget && (chargedRoot!==candidate.root || bytes===undefined
+    || incremental && (bytes>limit || !Number.isInteger(limit) || limit<0))) {
+    bytes=exactBudget(candidate.root,m,limit,true);
+  }
+  return {state:acceptVersion(candidate,bytes),steps,changed:true};
 }
 
 export function preparePackedDocument(before,records,options={}) {
@@ -351,7 +390,7 @@ export function preparePackedDocument(before,records,options={}) {
   function operation(term) {
     const op=unpackOperation(term,m,options.limits,options.decodeValue);
     const operand=op.op==="insert-content"?op.content:op.op==="replace-content"?op.replacement:op.op==="replace-root"?op.root:undefined;
-    if(operand!==undefined) rootBudget(operand,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES);
+    if(operand!==undefined) exactBudget(operand,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES);
     return op;
   }
   const decoded=records.map(wire=>{
@@ -365,7 +404,7 @@ export function preparePackedDocument(before,records,options={}) {
     const record=decodePackedScoped(wire,m,options.limits,options.decodeValue);
     const op=record.op;
     const operand=op.op==="insert-content"?op.content:op.op==="replace-content"?op.replacement:op.op==="replace-root"?op.root:undefined;
-    if(operand!==undefined)rootBudget(operand,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES);
+    if(operand!==undefined)exactBudget(operand,m,options.exactBudget??HOSTED_MAX_DOCUMENT_UPDATE_BYTES);
     return {type:"scoped",...record};
   });
   return prepareDecodedDocument(before,decoded,{...options,metrics:m,finalRootBudget:decoded.at(-1).type!=="plain"});
