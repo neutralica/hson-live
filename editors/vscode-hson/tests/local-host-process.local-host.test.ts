@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { LocalHostController, launch_local_host_child } from "../src/local-host-controller.js";
+import { local_process, own_local_process } from "../src/local-host-process.js";
 import { parse_local_host_child_message, type LocalHostChildMessage } from "../src/local-host-protocol.js";
 import { resolve_local_host_project, type ResolvedLocalHostProject } from "../src/local-host-project.js";
 
@@ -458,8 +459,8 @@ void test("Local App waits for its process group across restart, failure, and di
     assert.ok(sentinel.pid && alive(sentinel.pid), "Unrelated process was affected");
   }
   try {
-    const project = await resolved(root);
     fixture(true);
+    const project = await resolved(root);
     await assert.rejects(controller.start(project), /partial application startup/);
     assert.equal(controller.hasChild, false);
     groupGone(lastGroup());
@@ -494,6 +495,38 @@ void test("Local App waits for its process group across restart, failure, and di
       rmSync(root, { recursive: true, force: true });
     }
   }
+});
+
+void test("Darwin keeps group custody after a denied post-exit probe until ESRCH", async t => {
+  if (process.platform !== "darwin") return;
+  const child = own_local_process(spawn(process.execPath, ["-e", ""], { detached: true, stdio: "ignore" }));
+  const owned = local_process(child);
+  const pid = child.pid;
+  assert.ok(pid);
+  assert.equal((await owned.exit).code, 0);
+  const kill = process.kill;
+  const denied = Object.assign(new Error("permission denied"), { code: "EPERM" });
+  const gone = Object.assign(new Error("group absent"), { code: "ESRCH" });
+  let result: Error | undefined = denied;
+  let probes = 0;
+  t.mock.method(process, "kill", (target: number, signal?: NodeJS.Signals | number) => {
+    if (target !== -pid) return kill(target, signal);
+    assert.equal(signal, 0, "An unconfirmed group must not receive a signal");
+    probes++;
+    if (result) throw result;
+    return true;
+  });
+
+  await assert.rejects(owned.terminate(0, 20), error => error === denied);
+  assert.ok(probes > 1);
+  // A subsequently successful signal-zero probe still doesn't confirm absence.
+  result = undefined;
+  await assert.rejects(owned.terminate(0, 20), error => error === denied);
+  result = gone;
+  assert.equal(await owned.terminate(0, 20), false);
+  const settledProbes = probes;
+  assert.equal(await owned.terminate(0, 20), false);
+  assert.equal(probes, settledProbes);
 });
 
 void test("Local App links a statically imported local Action after an ordinary TypeScript build", async () => {

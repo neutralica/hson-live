@@ -14,6 +14,7 @@ export function local_process(child: ChildProcess) {
   const pid = child.pid;
   let group = process.platform !== "win32" && ownedChildren.has(child) && pid !== undefined ? -pid : undefined;
   let exited = false;
+  let inspectionError: unknown;
   const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null; error?: Error }>(resolve => {
     const finish = (code: number | null, signal: NodeJS.Signals | null, error?: Error): void => {
       if (exited) return;
@@ -45,6 +46,23 @@ export function local_process(child: ChildProcess) {
     while (pending() && performance.now() < until) await pause(Math.min(20, until - performance.now()));
   }
 
+  function inspect(): boolean {
+    try {
+      return remaining();
+    } catch (error) {
+      // Darwin can report EPERM while an exited member is still being reaped.
+      if (process.platform !== "darwin" || !exited || (error as NodeJS.ErrnoException).code !== "EPERM") throw error;
+      inspectionError ??= error;
+      return true;
+    }
+  }
+
+  async function confirm_absence(ms: number): Promise<void> {
+    // After a denied probe, only observe. ESRCH is required to release custody.
+    await wait(Math.min(ms, 250), inspect);
+    if (inspect()) throw inspectionError;
+  }
+
   let task: Promise<boolean> | undefined;
   return {
     managed: ownedChildren.has(child),
@@ -57,13 +75,21 @@ export function local_process(child: ChildProcess) {
             void exit.then(() => { clearTimeout(timer); resolve(); });
           });
         }
-        if (exited && drain > 0) await wait(drain, remaining);
-        if (!remaining()) return false;
+        if (exited && drain > 0) await wait(drain, inspect);
+        if (!inspect()) return false;
+        if (inspectionError !== undefined) {
+          await confirm_absence(forceDeadline);
+          return false;
+        }
         if (group !== undefined) {
           remaining("SIGTERM");
-          await wait(250, remaining);
+          await wait(250, inspect);
         }
-        if (!remaining()) return true;
+        if (!inspect()) return true;
+        if (inspectionError !== undefined) {
+          await confirm_absence(forceDeadline);
+          return true;
+        }
         forced?.();
         if (group !== undefined) remaining("SIGKILL");
         else if (!exited && process.platform === "win32" && ownedChildren.has(child) && pid !== undefined) {
@@ -74,8 +100,9 @@ export function local_process(child: ChildProcess) {
             });
           });
         } else if (!exited) child.kill("SIGKILL");
-        await wait(forceDeadline, remaining);
-        if (remaining()) throw new Error("Local App process cleanup incomplete after forced termination.");
+        await wait(forceDeadline, inspect);
+        if (inspectionError !== undefined) await confirm_absence(forceDeadline);
+        if (inspect()) throw new Error("Local App process cleanup incomplete after forced termination.");
         return true;
       })().catch(error => { task = undefined; throw error; });
     },

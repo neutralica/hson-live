@@ -54,6 +54,7 @@ export class LocalHostController {
   #disposed = false;
   #generation = 0;
   #handshakePhase: LocalHostHandshakePhase = "launched";
+  #runnerReportedFailure = false;
   #startPromise: Promise<LocalHostSnapshot> | undefined;
   #stopPromise: Promise<void> | undefined;
 
@@ -94,6 +95,7 @@ export class LocalHostController {
 
     const generation = ++this.#generation;
     this.#handshakePhase = "launched";
+    this.#runnerReportedFailure = false;
     this.#setSnapshot({ state: "starting", projectId: this.projectId });
     this.#options.output("lifecycle", `Starting ${this.projectId} with ${project.nodeExecutable}.\n`);
     let child: ChildProcess;
@@ -224,6 +226,8 @@ export class LocalHostController {
       this.#options.output("lifecycle", `Ready at ${message.httpUrl}.\n`);
       return "ready";
     } else if (message.type === "failure") {
+      // The managed runner initiates its own shutdown when it reports a failure.
+      this.#runnerReportedFailure = this.#process?.managed === true;
       this.#recordFailure(message.error, message.phase);
       return "failure";
     } else {
@@ -271,7 +275,7 @@ export class LocalHostController {
       throw error;
     }).finally(() => { this.#cleanup = undefined; });
     try {
-      if (child.connected !== false) child.send?.(local_host_stop_request(), error => {
+      if (!this.#runnerReportedFailure && child.connected !== false) child.send?.(local_host_stop_request(), error => {
         if (error !== null && this.#isCurrent(child, generation)) this.#recordFailure(capture_local_host_error(error), "shutdown");
       });
     } catch (error) {
