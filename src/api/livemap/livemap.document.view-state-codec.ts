@@ -478,11 +478,7 @@ function bounded_option(value: number | undefined, fallback: number): number {
 }
 
 function assert_payload_size(payload: string, limits: CodecLimits): void {
-  // Every UTF-16 unit costs at least one and at most three UTF-8 bytes.
-  // Reserve byte materialization for lengths whose bound is inconclusive.
-  const maximum = limits.maxPayloadBytes;
-  if (payload.length > maximum
-    || (payload.length * 3 > maximum && textEncoder.encode(payload).byteLength > maximum)) {
+  if (textEncoder.encode(payload).byteLength > limits.maxPayloadBytes) {
     throw codec_error(
       "VIEW_STATE_SNAPSHOT_PAYLOAD_TOO_LARGE",
       "View-state snapshot payload exceeds the UTF-8 byte limit.",
