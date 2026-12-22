@@ -126,6 +126,7 @@ async function extractInstalled(archive, installedRoot) {
     }
     await write(installedRoot, path, bytes);
   }
+  await write(installedRoot, ".vsixmanifest", await zip.file("extension.vsixmanifest").async("nodebuffer"));
 }
 
 function fakeCli({ install, installedRoot, queryCode = 0, list = `${EXTENSION_ID}@0.1.6\n` } = {}) {
@@ -222,6 +223,39 @@ await test("matching installed payload allows installer metadata and rejects oth
   await extractInstalled(f.archive, f.installRoot);
   const compare = () => compareInstalledPayload(f.installRoot, f.archive, f.manifest, f.extensionRoot);
   assert.deepEqual(await compare(), { match: true, mismatches: [] });
+  const manifestPath = join(f.installRoot, ".vsixmanifest");
+  const manifestBytes = await readFile(manifestPath);
+  await writeFile(manifestPath, Buffer.concat([manifestBytes, Buffer.from("\n")]));
+  assert.deepEqual(await compare(), { match: false, mismatches: ["modified artifact bytes: .vsixmanifest"] });
+  await rm(manifestPath);
+  assert.deepEqual(await compare(), { match: true, mismatches: [] });
+
+  const nested = "dist/.vsixmanifest";
+  await write(f.installRoot, nested, manifestBytes);
+  const nestedMismatch = { match: false, mismatches: [`unexpected artifact member: ${nested}`] };
+  assert.deepEqual(await compare(), nestedMismatch);
+  await writeFile(manifestPath, manifestBytes);
+  assert.deepEqual(await compare(), nestedMismatch);
+  await rm(join(f.installRoot, nested));
+
+  await rm(manifestPath);
+  const target = join(f.root, "matching manifest");
+  await writeFile(target, manifestBytes);
+  await symlink(target, manifestPath);
+  const linked = await compare();
+  assert.equal(linked.match, false);
+  assert.match(linked.mismatches[0], /unexpected artifact member or build input.*\.vsixmanifest$/);
+  await rm(manifestPath);
+  await mkdir(manifestPath);
+  assert.deepEqual(await compare(), { match: false, mismatches: ["modified artifact bytes: .vsixmanifest"] });
+  await rm(manifestPath, { recursive: true });
+  await writeFile(manifestPath, manifestBytes);
+
+  const installedPackage = join(f.installRoot, "package.json");
+  const packageBytes = await readFile(installedPackage);
+  await writeFile(installedPackage, JSON.stringify({ ...JSON.parse(packageBytes), version: "9.0.0" }));
+  assert.deepEqual(await compare(), { match: false, mismatches: ["modified artifact bytes: package.json"] });
+  await writeFile(installedPackage, packageBytes);
   const extra = "deep/history/hson-language.authority.json";
   await write(f.installRoot, extra, "{}");
   assert.ok((await compare()).mismatches.includes(`unexpected artifact member: ${extra}`));
@@ -268,6 +302,13 @@ await test("installer receives privately staged bytes verified against fresh can
   const execute = async options => installCurrentSource({ ...f.options, cli, runProcess: fakeCli(options) });
   assert.equal((await execute({ install })).status, "version-match");
   await assert.rejects(lstat(installedPath), { code: "ENOENT" });
+  assert.equal((await execute({
+    installedRoot: f.installRoot,
+    install: async args => {
+      await install(args);
+      await extractInstalled(args[1], f.installRoot);
+    },
+  })).status, "current");
   await assert.rejects(execute({ list: "" }), /installed extension absent afterward/);
   await assert.rejects(execute({ list: `${EXTENSION_ID}@0.1.0\n` }), /installed version mismatch/);
   await assert.rejects(installCurrentSource({

@@ -331,6 +331,8 @@ async function comparePayload(installedRoot, artifact) {
   } catch (error) {
     return { match: false, mismatches: [error.message] };
   }
+  // Some installers copy the archive's container manifest into the payload root.
+  if (Object.hasOwn(installed, ".vsixmanifest")) expected[".vsixmanifest"] = artifact.vsixManifestSha256;
   for (const path of Object.keys(expected)) {
     if (!Object.hasOwn(installed, path)) mismatches.push(`missing artifact member: ${path}`);
   }

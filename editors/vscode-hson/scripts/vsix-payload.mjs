@@ -4,7 +4,8 @@ import JSZip from "jszip";
 import yauzl from "yauzl";
 import { assertInventory, GenerationError, sha256 } from "../../../scripts/build-generation.mjs";
 
-const containerFiles = ["[Content_Types].xml", "extension.vsixmanifest"];
+const vsixManifest = "extension.vsixmanifest";
+const containerFiles = ["[Content_Types].xml", vsixManifest];
 
 export function payloadDirectories(paths) {
   const directories = new Set();
@@ -60,6 +61,7 @@ export async function readVerifiedVsix(vsixPath, plan) {
     throw new GenerationError("artifact validation failure", `malformed or unreadable VSIX: ${vsixPath} (${error.message})`);
   }
   const hashes = {};
+  let vsixManifestSha256;
   for (const [name, entry] of Object.entries(archive.files)) {
     if (entry.dir) continue;
     if (!zipFiles.delete(name) || entry.unsafeOriginalName !== name) {
@@ -68,6 +70,7 @@ export async function readVerifiedVsix(vsixPath, plan) {
     const content = await entry.async("nodebuffer");
     if (Object.hasOwn(expected, name)) hashes[name] = sha256(content);
     else if (content.length === 0) throw new GenerationError("incomplete generation", `empty VSIX metadata ${name}`);
+    else if (name === vsixManifest) vsixManifestSha256 = sha256(content);
   }
   if (zipFiles.size) throw new GenerationError("unexpected artifact member", `inconsistent ZIP name: ${[...zipFiles][0]}`);
   assertInventory(expected, hashes, "VSIX");
@@ -75,6 +78,7 @@ export async function readVerifiedVsix(vsixPath, plan) {
     archive,
     manifest: JSON.parse(await archive.file("extension/package.json").async("string")),
     payloadHashes: Object.fromEntries(Object.entries(hashes).map(([path, hash]) => [path.slice("extension/".length), hash])),
+    vsixManifestSha256,
     vsixSha256: sha256(bytes),
   };
 }
