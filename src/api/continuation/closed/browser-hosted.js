@@ -11,8 +11,7 @@ import { create_echo_endpoint_internal } from "../../echo/echo.endpoint.js";
 import { suspend_echo_transport_internal } from "../../echo/echo.transport-owner.internal.js";
 import { decode_hson_data_internal } from "../../data/hson-data.js";
 import { createClosedRecovery, closedIgnition, decodeClosedRecord } from "../../echo/closed/closed-recovery.js";
-/* browser-local:start */import { visitorNativeSteps } from "./browser-visitor-regions.js";
-import { standingRecoveryFingerprint } from "../../livemap/closed/closed-grant.js";
+/* browser-local:start */import { standingRecoveryFingerprint } from "../../livemap/closed/closed-grant.js";
 /* browser-local:end */
 
 const settlementDelays = [1_000, 3_000, 10_000, 30_000];
@@ -191,7 +190,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     const previousVisitor = realizedProjection.find(step => step.visitor)?.visitor;
     const inverse = authority === undefined || authority !== realizedAuthority || failedNative ? undefined
       : realizedProjection.filter(step => step.visitor === undefined).map(step => ({mapPath: path => step.mapPath(path, true)})).reverse();
-    const restore = previousVisitor && inverse ? visitorNativeSteps(previousVisitor, [], inverse) : inverse;
+    const restore = previousVisitor && inverse ? provision.projectVisitorSteps(previousVisitor, [], inverse) : inverse;
     local?.release();
     local = undefined;
     localReady = localAuthorized = false;
@@ -296,7 +295,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
           const forward = nextDocument.filter(next => !formerDocument.some(old => retained(old, next)));
           steps = [...undo, ...steps, ...forward];
           if (formerVisitor !== undefined || nextVisitor !== undefined) {
-            steps = visitorNativeSteps(formerVisitor ?? [], nextVisitor ?? [], steps);
+            steps = provision.projectVisitorSteps(formerVisitor ?? [], nextVisitor ?? [], steps);
           }
         }
 /* browser-local:end */        native.install(state, steps, fence, failedNative, staticReuse, () => events.reconcile(state.events, fence)/* browser-local:start */, holdMask/* browser-local:end */);
@@ -607,7 +606,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
           catch (cause) { failed(); retryFeed(turn, cause); throw cause; }
         } });
     }
-/* browser-local:end */    owner = measured("semanticMs", () => admit(cfg.cut, grant, position, m/* browser-local:start */, undefined, {browserLocal: provision?.qualify}/* browser-local:end */));
+/* browser-local:end */    owner = measured("semanticMs", () => admit(cfg.cut, grant, position, m/* browser-local:start */, undefined, {browserLocal: provision?.qualify, qualifyQuery: provision?.qualifyQuery}/* browser-local:end */));
     delete cfg.cut;
     m.cuts++;
     const first = owner.read();

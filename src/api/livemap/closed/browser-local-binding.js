@@ -145,9 +145,15 @@ export function matchBrowserLocal(plan, spec, placements) {
       return plan.graph.returns.find(site => site.name === spec.key && site.binding === wire[1] && site.contract === contract);
     }
   }
-  if (Object.hasOwn(spec, "args") || Object.hasOwn(spec, "eventOutcomes")) return undefined;
   const edit = plan.graph?.edit;
-  if (edit?.name === spec.key && edit.binding === browserLocalBinding(spec)) return edit;
+  if (!Object.hasOwn(spec, "args") && !Object.hasOwn(spec, "eventOutcomes")
+    && edit?.name === spec.key && edit.binding === browserLocalBinding(spec)) return edit;
+  return matchBrowserAction(plan, spec, placements);
+}
+
+export function matchBrowserAction(plan, spec, placements) {
+  if (plan === undefined || spec.kind !== "browser" || spec.subject.library !== plan.document
+    || Object.hasOwn(spec, "args") || Object.hasOwn(spec, "eventOutcomes")) return;
   const reviewed = plan.query?.events[0]?.subject !== undefined;
   if (reviewed && matchBrowserInformation(plan, spec, placements) === undefined) return;
   const definition = plan.definitions.find(item => item.name === spec.key);
@@ -279,6 +285,7 @@ export function maintainedPresentation(root, [site, attr, ref, optional, qualifi
 }
 
 export function qualifyBrowserLocalRoles(plan, root, coordinates, subjects = []) {
+  if (plan.maintained === undefined) return;
   const [inputs, , uses, , , proofs] = plan.maintained;
   const projected = inputs.map(input => maintainedInput(root, input));
   const initial = plan.graph === undefined ? undefined : prepareBrowserGraph(plan.graph, inputs.length).sample(projected, new Map()).data;

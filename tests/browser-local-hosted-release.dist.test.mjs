@@ -27,8 +27,7 @@ function discover({locus}, generation, applicationDigest) {
   const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));
   const specs = interaction_descriptors_from_root(projected_value_from_hson_node(authority.systemRoot(authority.interactionSystem())))
     .map(fromEventCarrier).filter(spec => spec.kind === "browser");
-  return {abi: 3, receiver: generation.id, application: applicationDigest, route: "/linked", document: "page",
-    maintained: [[], [], [], [], false, []],
+  return {abi: 4, receiver: generation.id, application: applicationDigest, route: "/linked", document: "page",
     definitions: specs.map(spec => ({name: spec.key, version: "v1", bindings: [browserLocalBinding(spec)]})),
     extraction: ["structured"]};
 }
@@ -102,6 +101,7 @@ await test("reviewed browser Actions and independent extraction use the qualifie
       maintained: [[], [[[], ["literal", "null"], null]], [], [], true, []]};
     const assignment = {name: pickDefinition.name, mode: "return", inputs: [], result: {kind: "data", fields: []}};
     const rejected = [
+      {label: "ABI 3 receiving plan", plan: {...plan, abi: 3}},
       {label: "ABI 1 selection", plan: {abi: 1, receiver: plan.receiver, application: plan.application, route: plan.route,
         document: plan.document, collection: {path: [1, 0, 8], tag: "ul", id: "rows", member: []},
         outputs: [{path: [1, 0, 4], tag: "output", id: "index", kind: "index"}],
@@ -140,6 +140,15 @@ await test("reviewed browser Actions and independent extraction use the qualifie
       await assert.rejects(start_node_hosted_release(invalidRelease, digest(review), {port: 0}), invalidPlan, specimen.label);
     }
     const linked = await link(plan);
+    const linkedModules = Object.values(linked.linked.metafile.outputs)[0].inputs;
+    const includes = module => Object.entries(linkedModules)
+      .some(([path, {bytesInOutput}]) => path.endsWith("/" + module + ".js") && bytesInOutput > 0);
+    assert.ok(includes("browser-action-bindings"));
+    for (const module of ["browser-maintained", "browser-scalar-presentation", "browser-query-results",
+      "browser-executable-graph", "browser-part-execution", "browser-visitor-regions", "browser-draft-edit",
+      "browser-occurrence-returns", "browser-reviewed-outcomes"]) {
+      assert.equal(includes(module), false, module);
+    }
     const selective = (await build_hosted_bootstrap("closed", {extraction: []})).outputFiles[0].contents;
     const extraction = {capabilities: [], asset: digest(selective)};
     await writeFile(join(dir, "bootstrap-" + extraction.asset + ".js"), selective);

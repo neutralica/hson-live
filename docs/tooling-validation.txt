@@ -230,6 +230,25 @@ as a sibling of the release record. The linked artifact serves that
 approved route. A compatible replacement uses a separately reviewed
 release generation and the existing delivery and Session drain rules.
 
+For configured receivers, private browser-local plan ABI 4 distinguishes
+direct Action links, scalar presentation linked to a checked Query plan,
+and reviewed maintained programs. Relink and review earlier plan artifacts
+against the installed generation. A scalar plan can carry a dynamic layout
+even when it has no executable definitions, for example when Elements with
+informational Event registrations move or are replaced. The executable
+definition catalog bounds late Query and Part destinations. A typed
+definition can qualify a late Part. Unsigned executable Queries retain
+their string parameter and successive string result contract. A review
+covers initially withheld, future and replacement grants independently of
+whether it allows Event disclosure or standing execution.
+
+The linker selects scheduler, Part occurrence, visitor, draft and return
+code from the reviewed plan and its allowed successors. Event extraction is
+a separate envelope. A missing extraction approval list retains the complete
+extraction vocabulary. An explicit empty list permits the built-in scalar
+and FormData reads. The same receiver prepares checked scalar operations and
+structural presentation through the existing Document and native owners.
+
 For ordinary-only rollback, run the generation writer with --ordinary-only
 after compiling in a clean release directory. Review a new release against
 that generation. Use an empty approved route set or retain withheld policies

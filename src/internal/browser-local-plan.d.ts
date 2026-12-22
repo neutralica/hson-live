@@ -2,7 +2,7 @@ import type { EventExtractionCapability } from "./event-extraction-capability.js
 import type { ExecutableSignature } from "./executable-signature.js";
 
 export type BrowserLocalPlan = Readonly<{
-  abi: 3;
+  abi: 4;
   receiver: string;
   application: string;
   route: string;
@@ -10,7 +10,8 @@ export type BrowserLocalPlan = Readonly<{
   extraction?: readonly EventExtractionCapability[];
   graph?: import("./browser-executable-graph.js").BrowserExecutableGraph;
   query?: import("./browser-query-plan.js").BrowserQueryPlan;
-  maintained: import("./browser-maintained-program.js").BrowserMaintainedProgram;
+  presentation?: "scalar";
+  maintained?: import("./browser-maintained-program.js").BrowserMaintainedProgram;
   definitions: readonly Readonly<{
     name: string;
     version: string;
@@ -19,6 +20,7 @@ export type BrowserLocalPlan = Readonly<{
   }>[];
 }>;
 
+export const BROWSER_LOCAL_PLAN_ABI: 4;
 export function browserLocalPlan(input: unknown): BrowserLocalPlan;
 export function browserLocalArgumentSignature(binding: string, name: string, extraction?: readonly EventExtractionCapability[],
   signature?: ExecutableSignature): string;

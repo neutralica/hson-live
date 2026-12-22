@@ -39,8 +39,7 @@ function review(locus, receiver, application) {
   const focus = descriptors.filter(spec => spec.kind === "browser" && ["FOCUSED", "BLURRED"].includes(spec.key));
   assert.deepEqual(focus.map(spec => spec.subject.path), ["slot-0", "slot-0", "slot-1", "slot-1"].map(id => byId.get(id).path));
   assert.equal(descriptors.filter(spec => spec.kind === "locus" && spec.key === "OPEN").length, 4);
-  return { abi: 3, receiver, application, route: "/linked", document: "page",
-    maintained: [[], [], [], [], false, []],
+  return { abi: 4, receiver, application, route: "/linked", document: "page",
     definitions: ["FOCUSED", "BLURRED"].map(name => ({name, version: "v1",
       bindings: focus.filter(spec => spec.key === name).map(browserLocalBinding)})),
   };

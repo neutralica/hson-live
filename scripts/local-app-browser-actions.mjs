@@ -11,7 +11,7 @@ import { projected_value_from_hson_node } from "../dist/core/projected-value-gra
 import { interaction_descriptors_from_root } from "../dist/internal/interaction-partitions.js";
 import { fromEventCarrier, isBrowserInformationEvent } from "../dist/api/livemap/closed/events-core.js";
 import { browserLocalBinding, iteratorBrowserBinding, matchBrowserLocal } from "../dist/api/livemap/closed/browser-local-binding.js";
-import { browserLocalPlan } from "../dist/internal/browser-local-plan.js";
+import { BROWSER_LOCAL_PLAN_ABI, browserLocalPlan } from "../dist/internal/browser-local-plan.js";
 import { emitBrowserQueryData } from "../dist/internal/browser-query-plan.js";
 import { compileBrowserQueries, captureBrowserQueryInputs, reviewIteratorQuery, iteratorQueryPlacements } from "../dist/api/locus/closed/compile-browser-queries.js";
 
@@ -119,9 +119,8 @@ export async function provision_local_app_browser_actions(options, applicationEn
         parts: [[], []]}
       : query;
     const plan = browserLocalPlan({
-      abi: 3, receiver: installed.id, application: id, route: route.path, document: document.name,
-      maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []],
-      ...(linkedQuery === undefined ? {} : {query: linkedQuery}),
+      abi: BROWSER_LOCAL_PLAN_ABI, receiver: installed.id, application: id, route: route.path, document: document.name,
+      ...(linkedQuery === undefined ? {} : {presentation: "scalar", query: linkedQuery}),
       definitions: [...definitions].map(([name, bindings]) => {
         const signature = bindings.size || partExecution ? signatures.get(name) : undefined;
         return { name, version: "v1", bindings: [...bindings],

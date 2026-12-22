@@ -12,7 +12,7 @@ import { admitEventCut, prepareEventDelta, relocateEvents, eventCarrier } from "
 import { ordered_projected_object, ordered_projected_array } from "../../../core/ordered-projected-value.js";
 import { projected_value_to_hson_root } from "../../../core/projected-value-graph.js";
 import { encode_closed_exact_hson_value } from "../livemap.document.view-state-codec.js";
-import { isBrowserQueryInputs, isBrowserQueryLayout } from "../../../internal/browser-query-plan.js";
+import { isBrowserQueryInputs } from "../../../internal/browser-query-plan.js";
 import { byteLength, check, tuple, parseFrame, position, readResources, resources,
   commitment, digest, safeOrdinal } from "./interchange.js";
 
@@ -84,6 +84,9 @@ function admitCut(text, external, opening, metrics, continuing, options) {
   const first = commitment(doc, events, grant.document, metrics, encodeRoot);
   check(first === expected, "wrong cut commitment");
   const queryInputs = external.queryInputs;
+  check(queryInputs === undefined && grant.queryLayout === undefined
+    /* browser-local:start */|| options.qualifyQuery?.(queryInputs, grant.queryLayout)/* browser-local:end */,
+    "Unlinked hosted Query cut");
   check(queryInputs === undefined || (grant.standingExecution !== undefined || grant.disclose) && isBrowserQueryInputs(queryInputs), "Invalid hosted Query input cut");
 /* browser-local:start */  if (placements !== undefined) {
     for (const placement of placements) {
@@ -100,7 +103,7 @@ function admitCut(text, external, opening, metrics, continuing, options) {
 }
 
 export function openCanonical(text, grant, opening, metrics = createDocumentMetrics(), previous = undefined, options = {}) {
-/* browser-local:start */  const browserLocal = options.browserLocal;
+/* browser-local:start */  const {browserLocal, qualifyQuery} = options;
 /* browser-local:end */  let installed = admitCut(text, grant, opening, metrics, previous?.read(), options);
   function at(state) { check(installed?.current === state && state !== undefined, "obsolete binding or predecessor"); }
   return Object.freeze({
@@ -116,7 +119,7 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
       at(prior?.current);
       check(grant.logicalMapId === prior.grant.logicalMapId && grant.incarnationId === prior.grant.incarnationId
         && grant.document === prior.grant.document && grant.schemaDigest === prior.grant.schemaDigest, "Displaced Document contract");
-      const next = admitCut(text, grant, opening, work, prior.current, options/* browser-local:start */ && {...options, browserLocal}/* browser-local:end */);
+      const next = admitCut(text, grant, opening, work, prior.current, options/* browser-local:start */ && {...options, browserLocal, qualifyQuery}/* browser-local:end */);
       at(prior.current);
       check(installed === prior, "obsolete cut owner");
       // Validate the offered cut in full before retaining a predecessor. Only
@@ -148,8 +151,8 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
 /* browser-local:start */      let offeredPlacements, queryLayout = base.queryLayout;
       if (packet[0] === 3 && packet.length === 6) {
         const [, revision, proof, inputs, placements, layout] = packet;
-        check(browserLocal && queryLayout !== undefined && placements === null && isBrowserQueryLayout(layout)
-          && isBrowserQueryInputs(inputs)
+        check(browserLocal && queryLayout !== undefined && placements === null
+          && isBrowserQueryInputs(inputs) && qualifyQuery?.(inputs, layout)
           && proof === digest([queryInputs, inputs, queryLayout, layout]), "Invalid hosted Query layout successor");
         queryLayout = layout;
         queryInputs = Object.freeze(inputs);

@@ -69,19 +69,26 @@ export function isBrowserStandingPlan(plan) {
   return plan?.query !== undefined || plan?.graph !== undefined;
 }
 
+export const BROWSER_LOCAL_PLAN_ABI = 4;
+
 export function browserLocalPlan(input) {
-  if (input?.abi !== 3) throw new TypeError("Invalid browser-local receiving plan.");
+  if (input?.abi !== BROWSER_LOCAL_PLAN_ABI) throw new TypeError("Invalid browser-local receiving plan.");
   const restricted = Object.hasOwn(input, "extraction");
   const graphed = Object.hasOwn(input, "graph");
   const queried = Object.hasOwn(input, "query");
-  const envelope = ["abi", "receiver", "application", "route", "document", "definitions", "maintained",
-    ...(restricted ? ["extraction"] : []), ...(graphed ? ["graph"] : []), ...(queried ? ["query"] : [])];
+  const maintained = Object.hasOwn(input, "maintained");
+  const envelope = ["abi", "receiver", "application", "route", "document", "definitions",
+    ...(restricted ? ["extraction"] : []), ...(graphed ? ["graph"] : []),
+    ...(maintained ? ["maintained"] : []), ...(queried ? ["query", "presentation"] : [])];
   if (!exact(input, envelope) || !digest(input.receiver) || !digest(input.application)
     || typeof input.route !== "string" || !input.route.startsWith("/") || input.route.length > 2048
     || !is_hson_identifier(input.document) || input.document.length > 2048) {
     throw new TypeError("Invalid browser-local receiving plan.");
   }
-  browserMaintainedProgram(input.maintained);
+  if (graphed && !maintained || queried && (maintained || input.presentation !== "scalar")) {
+    throw new TypeError("Incompatible hosted presentation plan.");
+  }
+  if (maintained) browserMaintainedProgram(input.maintained);
   if (!Array.isArray(input.definitions) || (input.definitions.length === 0 && !input.query?.events?.length) || input.definitions.length > 64) {
     throw new TypeError("Browser-local plan requires named definitions.");
   }
@@ -131,7 +138,6 @@ export function browserLocalPlan(input) {
     }
   }
   if (queried) {
-    if (graphed || input.maintained[2].length) throw new TypeError("Incompatible hosted Query realization plan.");
     qualifyBrowserQueryPlan(input.query);
     const names = new Set(input.query.sites.map(site => site.name));
     if (input.definitions.some(definition => names.has(definition.name)

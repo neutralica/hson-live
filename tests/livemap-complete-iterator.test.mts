@@ -1,6 +1,8 @@
 import { browserLocalPlan } from "../src/internal/browser-local-plan.js";
 import type { EventPlacements } from "../src/api/locus/closed/closed-publication.types.js";
 import { compileBrowserQueries, reviewIteratorQuery } from "../src/api/locus/closed/compile-browser-queries.js";
+import { matchBrowserInformation } from "../src/api/livemap/closed/browser-local-binding.js";
+import { matchesBrowserQueryFallback } from "../src/api/continuation/closed/browser-query-results.js";
 import { provisionBrowserLocal } from "../src/api/continuation/closed/browser-local.js";
 import { digest as closedDigest, position as closedBinding } from "../src/api/livemap/closed/interchange.js";
 import assert from "node:assert/strict";
@@ -1451,8 +1453,8 @@ test("reviewed Event cut rejects displaced, obsolete and invalid placements", as
   const compiled = compileBrowserQueries(aggregate, "page")!;
   const query = reviewIteratorQuery(aggregate, "page", compiled, []);
   assert.notEqual(query, compiled);
-  const plan = browserLocalPlan({abi: 3, receiver: "b".repeat(64), application: "c".repeat(64),
-    route: "/", document: "page", maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []], query, definitions: []});
+  const plan = browserLocalPlan({abi: 4, receiver: "b".repeat(64), application: "c".repeat(64),
+    route: "/", document: "page", presentation: "scalar", query, definitions: []});
   const requested = {libraries: ["page"], systemFeatures: ["interactions" as const]};
   const policy = make_locus_hosted_projection_policy(aggregate.hostedRegistry(), aggregate.hostedPosition().authority,
     [{name:"page",ownership:"shared"}, {name:"parts",ownership:"private"}, {name:"source",ownership:"private"}],
@@ -1464,14 +1466,14 @@ test("reviewed Event cut rejects displaced, obsolete and invalid placements", as
   });
   const ordinary = {document:"page", eventActions:undefined, onLocalActionOmitted:undefined, onEventOmitted:undefined};
   const cut = () => publishClosedCut(aggregate,grant,ordinary,projected_registry_digest(grant),"reviewed",0,undefined,"compact",plan);
-  const local = provisionBrowserLocal(plan, {}, undefined, "a".repeat(64), undefined, undefined);
+  const local = provisionBrowserLocal(plan, {}, "a".repeat(64), {matchInformation: matchBrowserInformation, matchesFallback: matchesBrowserQueryFallback});
   const initial = cut();
   assert.doesNotMatch(initial.cut, /WITHHELD|source/);
   assert.equal(query.events.length, 1, "the shared plan has one authored recipe for both occurrences");
   assert.equal(query.events[0]?.id, undefined, "the recipe carries no runtime registration");
   const first = initial.grant.eventPlacements!;
   assert.equal(first.length, 2);
-  const receiver = openCanonical(initial.cut, initial.grant, initial.opening, undefined, undefined, {browserLocal: local.qualify});
+  const receiver = openCanonical(initial.cut, initial.grant, initial.opening, undefined, undefined, {browserLocal: local.qualify, qualifyQuery: local.qualifyQuery});
   const page = aggregate.libraryBindings().find(binding => binding.name === "page")!.identity;
   const beforeSystem = aggregate.systemRoot(aggregate.interactionSystem()), before = aggregate.root(page);
   const {hosted} = publish_test_stage(map,w=>w.data.must("source").at(["rows"]).asArray().array.move(0,1),true);
@@ -1495,7 +1497,7 @@ test("reviewed Event cut rejects displaced, obsolete and invalid placements", as
     const envelope = {...moved.grant, eventPlacements};
     const frame = JSON.parse(moved.cut);
     if (rebind) frame[1] = closedBinding(envelope,moved.opening);
-    return openCanonical(JSON.stringify(frame),envelope,moved.opening,undefined,undefined,{browserLocal: local.qualify});
+    return openCanonical(JSON.stringify(frame),envelope,moved.opening,undefined,undefined,{browserLocal: local.qualify, qualifyQuery: local.qualifyQuery});
   };
   assert.throws(() => admit(first, false), /cut position/);
   assert.throws(() => admit(first, true), /invalid id or Action/);
@@ -1510,7 +1512,7 @@ test("reviewed Event cut rejects displaced, obsolete and invalid placements", as
   const replaced = cut();
   assert.equal(replaced.grant.eventPlacements?.length, 2);
   assert.ok(replaced.grant.eventPlacements?.every(([, id]) => !next.some(pair => pair[1] === id)));
-  openCanonical(replaced.cut,replaced.grant,replaced.opening,undefined,undefined,{browserLocal: local.qualify}).withdraw();
+  openCanonical(replaced.cut,replaced.grant,replaced.opening,undefined,undefined,{browserLocal: local.qualify, qualifyQuery: local.qualifyQuery}).withdraw();
 
   publish_test_stage(map,w => {
     w.doc.must("page").at([0]).asElement().attrs.set("title","mixed edit");
@@ -1519,7 +1521,7 @@ test("reviewed Event cut rejects displaced, obsolete and invalid placements", as
   const mixed = cut();
   assert.equal(mixed.grant.eventPlacements?.length, 2);
   assert.ok(mixed.grant.eventPlacements?.every(([, id]) => !replaced.grant.eventPlacements?.some(pair => pair[1] === id)));
-  openCanonical(mixed.cut,mixed.grant,mixed.opening,undefined,undefined,{browserLocal: local.qualify}).withdraw();
+  openCanonical(mixed.cut,mixed.grant,mixed.opening,undefined,undefined,{browserLocal: local.qualify, qualifyQuery: local.qualifyQuery}).withdraw();
 });
 
 test("reviewed lexical slice changes publish as qualified placement-only progress", async () => {
@@ -1535,8 +1537,8 @@ test("reviewed lexical slice changes publish as qualified placement-only progres
   const aggregate = authority(map);
   const query = reviewIteratorQuery(aggregate, "page", compileBrowserQueries(aggregate, "page")!, []);
   assert.equal(query.events.length, 1, "heterogeneous rows use one authored recipe");
-  const plan = browserLocalPlan({abi: 3, receiver: "b".repeat(64), application: "c".repeat(64), route: "/", document: "page",
-    maintained: [[], [[[], ["literal", "null"], null]], [], [], false, []], query, definitions: []});
+  const plan = browserLocalPlan({abi: 4, receiver: "b".repeat(64), application: "c".repeat(64), route: "/", document: "page",
+    presentation: "scalar", query, definitions: []});
   const requested = {libraries: ["page"], systemFeatures: ["interactions" as const]};
   const policy = make_locus_hosted_projection_policy(aggregate.hostedRegistry(), aggregate.hostedPosition().authority,
     [{name: "page", ownership: "shared"}, {name: "parts", ownership: "private"}, {name: "source", ownership: "private"}],
@@ -1549,8 +1551,8 @@ test("reviewed lexical slice changes publish as qualified placement-only progres
   const ordinary = {document: "page", eventActions: undefined, onLocalActionOmitted: undefined, onEventOmitted: undefined};
   const registryDigest = projected_registry_digest(grant);
   const initial = publishClosedCut(aggregate, grant, ordinary, registryDigest, "reviewed-slices", 0, undefined, "compact", plan);
-  const local = provisionBrowserLocal(plan, {}, undefined, "a".repeat(64), undefined, undefined);
-  const options = {browserLocal: local.qualify};
+  const local = provisionBrowserLocal(plan, {}, "a".repeat(64), {matchInformation: matchBrowserInformation, matchesFallback: matchesBrowserQueryFallback});
+  const options = {browserLocal: local.qualify, qualifyQuery: local.qualifyQuery};
   const receiver = openCanonical(initial.cut, initial.grant, initial.opening, undefined, undefined, options);
   const previous = receiver.read();
   const placements = initial.grant.eventPlacements!;

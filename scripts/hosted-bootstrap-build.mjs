@@ -162,8 +162,9 @@ export async function build_hosted_executable({application, path, applicationByt
   const document = route === undefined || ordinary_route_access(route) !== undefined ? undefined : direct_ordinary_document(route);
   const authority = document?.authority?.();
   if (authority === undefined || document === undefined) throw new Error("Hosted executable linking requires a direct authoritative GET Document route.");
+  const { BROWSER_LOCAL_PLAN_ABI } = await fromDist("internal/browser-local-plan.js");
   const plan = JSON.stringify({
-    abi: 3, receiver: load_installed_hosted_generation().id,
+    abi: BROWSER_LOCAL_PLAN_ABI, receiver: load_installed_hosted_generation().id,
     application: createHash("sha256").update(applicationBytes).digest("hex"),
     route: path, document: document.name, extraction: envelope,
     ...compileBrowserExecutable(composition, bindings, authoring, envelope, {authority, document: document.name}),
@@ -177,7 +178,7 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
   const ordinary = profile === "ordinary";
   const configured = profile === "browser-local";
   const closed = configured || profile === "closed";
-  let applicationDirectories, linkedEntry, footer, extraction;
+  let applicationDirectories, linkedEntry, footer, extraction, dynamicLayout;
   if (configured) {
     const { browserLocalPlan } = await import(new URL("../dist/internal/browser-local-plan.js", import.meta.url).href);
     const plan = browserLocalPlan(JSON.parse(deployment.plan));
@@ -194,31 +195,79 @@ export async function build_hosted_bootstrap(profile = "public", deployment) {
       applicationDirectories.add(dirname(path));
       return `import {${bindings}} from ${JSON.stringify(path)};`;
     }
-    const imports = deployment.exports === undefined
+    const imports = definitions.length === 0 ? "" : deployment.exports === undefined
       ? entryImport(deployment.entry, definitions.map(({name, binding}) => JSON.stringify(name) + " as " + binding).join(", "))
       : definitions.map(({name, binding}) => {
         const source = deployment.exports.get(name);
         return entryImport(source.entry, JSON.stringify(source.name) + " as " + binding);
       }).join("\n");
-    const linkedPlan = {...plan, maintained: plan.maintained.slice(0, -1),
-      ...(plan.query?.parts === undefined ? {} : {query: {inputs: [], events: [], sites: [], outputs: [], parts: [[], []]}}),
+    const linkedPlan = {...plan,
+      ...(plan.maintained === undefined ? {} : {maintained: plan.maintained.slice(0, -1)}),
+      ...(plan.query?.parts === undefined ? {} : {query: {inputs: [], events: [], sites: [], outputs: [], parts: [[], []]},
+        querySignatures: plan.query.sites.flatMap(({name, signature}) => signature === undefined ? [] : [[name, signature]])}),
     };
-    const authored = plan.graph !== undefined;
-    const queried = plan.query !== undefined;
+    const queried = plan.presentation === "scalar";
     const planSource = queried
       ? (await import(new URL("../dist/internal/browser-query-plan.js", import.meta.url).href)).emitBrowserQueryData(linkedPlan)
       : JSON.stringify(linkedPlan);
+
+    // All switches describe the reviewed plan, including capabilities that
+    // can first be used by a later authorized cut or layout.
+    dynamicLayout = plan.query?.parts !== undefined;
+    const hasPart = regions => regions?.some(region => region.branches.some(branch => branch.parts?.length || hasPart(branch.regions)));
+    const parts = (dynamicLayout && plan.definitions.some(definition => definition.signature !== undefined))
+      || plan.graph?.parts?.length || hasPart(plan.graph?.regions);
+    const graph = !!(plan.graph?.sites.length || plan.graph?.edit);
+    const queryScheduler = (dynamicLayout && plan.definitions.length > 0) || !!plan.query?.sites.length;
+    const actions = plan.definitions.some(definition => definition.bindings.length);
+    const visitor = !!plan.graph?.regions?.length;
+    const returns = !!plan.graph?.returns?.length;
+    const outcomes = !!plan.graph?.hostedOutcomes?.length;
+    const draft = plan.graph?.edit !== undefined;
+    const information = !!(dynamicLayout || plan.query?.events.length);
+    const placements = plan.query?.events[0]?.subject !== undefined;
+    const local = "./dist/api/continuation/closed/";
+    const bindings = "./dist/api/livemap/closed/browser-local-binding.js";
+    const modules = [], capabilities = [];
+    function link(key, name, from) {
+      modules.push(`import {${name}} from ${JSON.stringify(from)};`);
+      capabilities.push(`${key}: ${name}`);
+    }
+    if (queried) {
+      link("scalar", "browserScalarPresentation", local + "browser-scalar-presentation.js");
+      link("bindQueries", "browserQueryResults", local + "browser-query-results.js");
+    }
+    if (plan.maintained !== undefined) link("maintain", "browserMaintained", local + "browser-maintained.js");
+    if (graph) link("bindGraph", "browserExecutableGraph", local + "browser-executable-graph.js");
+    if (queryScheduler) link("bindScheduler", "browserExecutableGraph", local + "browser-executable-graph.js");
+    if (parts) link("bindParts", "browserPartExecution", local + "browser-part-execution.js");
+    if (actions) link("bindActions", "browserActionBindings", local + "browser-action-bindings.js");
+    if (visitor) {
+      link("bindVisitor", "browserVisitorRegions", local + "browser-visitor-regions.js");
+      link("projectVisitorSteps", "visitorNativeSteps", local + "browser-visitor-regions.js");
+    }
+    if (dynamicLayout) link("readLayout", "readBrowserQueryLayout", "./dist/internal/browser-query-plan.js");
+    if (returns) link("bindReturns", "browserOccurrenceReturns", local + "browser-occurrence-returns.js");
+    if (actions || returns || draft) link("matchAction", returns || draft ? "matchBrowserLocal" : "matchBrowserAction", bindings);
+    if (information) link("matchInformation", "matchBrowserInformation", bindings);
+    if (placements) link("matchesFallback", "matchesBrowserQueryFallback", local + "browser-query-results.js");
+    if (outcomes) {
+      link("matchOutcomes", "matchHostedOutcomes", bindings);
+      link("deliverOutcomes", "deliverReviewedOutcome", local + "browser-reviewed-outcomes.js");
+    }
+    if (draft) {
+      link("draftEdit", "draftEdit", local + "browser-draft-edit.js");
+      link("editArgument", "editArgument", local + "browser-draft-edit.js");
+    }
     const handlers = definitions.map(({name, binding}) => "[" + JSON.stringify(name) + "]: " + binding).join(", ");
     linkedEntry = {
       sourcefile: "browser-local-linked.js", resolveDir: libraryRoot, loader: "js",
       contents: `import {bootstrap} from "./dist/api/continuation/closed/browser-hosted.js";
 import {openCanonical} from "./dist/api/livemap/closed/canonical-receiver.js";
 import {provisionBrowserLocal} from "./dist/api/continuation/closed/browser-local.js";
-import {browserMaintained} from "./dist/api/continuation/closed/browser-maintained.js";
-${authored ? 'import {browserExecutableGraph} from "./dist/api/continuation/closed/browser-executable-graph.js";' : ''}
-${queried ? 'import {browserQueryResults} from "./dist/api/continuation/closed/browser-query-results.js";' : ''}
+${modules.join("\n")}
 ${imports}
-bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${planSource}, {${handlers}}, browserMaintained, ${JSON.stringify(planId)}${authored ? ", browserExecutableGraph" : queried ? ", undefined, browserQueryResults" : ""}));`,
+bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLocal(${planSource}, {${handlers}}, ${JSON.stringify(planId)}, {${capabilities.join(", ")}}));`,
     };
     footer = {js: "// hson-browser-local-plan:" + planId};
   }
@@ -238,9 +287,12 @@ bootstrap("canonical", import.meta.url, openCanonical, () => provisionBrowserLoc
   }
   const asset = await build({ absWorkingDir: libraryRoot, bundle: true, format: "esm", platform: "browser", target: "es2022",
     plugins,
-    ...(extraction !== undefined && {define: {__HSON_LINKED_EVENT_EXTRACTION__: JSON.stringify(extraction.join(",")),
-      __HSON_LINKED_NATIVE_PLACEMENT__: JSON.stringify(extraction.includes("native-placement")),
-      __HSON_LINKED_EVENT_PREDICATE__: JSON.stringify(extraction.includes("predicate"))}}),
+    define: {
+      ...(closed && {__HSON_LINKED_DYNAMIC_QUERY_LAYOUT__: JSON.stringify(dynamicLayout === true)}),
+      ...(extraction !== undefined && {__HSON_LINKED_EVENT_EXTRACTION__: JSON.stringify(extraction.join(",")),
+        __HSON_LINKED_NATIVE_PLACEMENT__: JSON.stringify(extraction.includes("native-placement")),
+        __HSON_LINKED_EVENT_PREDICATE__: JSON.stringify(extraction.includes("predicate"))}),
+    },
     ...(configured && {logLevel: "silent"}),
     minify: true, write: false, metafile: true, legalComments: "none",
     ...(footer !== undefined && {footer}),

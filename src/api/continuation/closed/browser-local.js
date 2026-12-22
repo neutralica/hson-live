@@ -1,23 +1,40 @@
-import { emitBrowserQueryData, readBrowserQueryLayout } from "../../../internal/browser-query-plan.js";
-import { action_event_arguments } from "../../../internal/action-args.js";
-import { deliverReviewedOutcome } from "./browser-reviewed-outcomes.js";
-import { matchHostedOutcomes } from "../../livemap/closed/browser-local-binding.js";
-import { matchesBrowserQueryFallback } from "./browser-query-results.js";
-import { browserPartExecution } from "./browser-part-execution.js";
-import { browserLocalArgumentSignature } from "../../../internal/browser-local-plan.js";
-import { make_local_actions } from "../../../internal/local-actions.js";
-import { browserOccurrenceReturns } from "./browser-occurrence-returns.js";
+import { emitBrowserQueryData } from "../../../internal/browser-query-plan.js";
 import { decode_hson_data_internal, hson_data_from_value } from "../../data/hson-data.js";
 import { hson_data_value } from "../../data/hson-data-state.js";
-import { matchBrowserInformation, matchBrowserLocal } from "../../livemap/closed/browser-local-binding.js";
 
 import { invocationDiagnostic, settleInvocation } from "./browser-invocation.js";
 
 const now = performance.now.bind(performance);
 
-/** The existing closed attachment owns the accepted position and sole native installation. */
-export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bindGraph, bindQueries) {
-  const standing = bindGraph !== undefined || bindQueries !== undefined;
+/**
+ * The existing closed attachment owns the accepted position and sole native installation.
+ * @param {object} capabilities
+ * @param {typeof import("./browser-maintained.js").browserMaintained} [capabilities.maintain]
+ * @param {typeof import("./browser-scalar-presentation.js").browserScalarPresentation} [capabilities.scalar]
+ * @param {typeof import("./browser-executable-graph.js").browserExecutableGraph} [capabilities.bindGraph]
+ * @param {typeof import("./browser-query-results.js").browserQueryResults} [capabilities.bindQueries]
+ * @param {typeof import("./browser-executable-graph.js").browserExecutableGraph} [capabilities.bindScheduler]
+ * @param {typeof import("./browser-part-execution.js").browserPartExecution} [capabilities.bindParts]
+ * @param {typeof import("./browser-action-bindings.js").browserActionBindings} [capabilities.bindActions]
+ * @param {typeof import("./browser-occurrence-returns.js").browserOccurrenceReturns} [capabilities.bindReturns]
+ * @param {typeof import("./browser-visitor-regions.js").browserVisitorRegions} [capabilities.bindVisitor]
+ * @param {typeof import("./browser-visitor-regions.js").visitorNativeSteps} [capabilities.projectVisitorSteps]
+ * @param {typeof import("./browser-draft-edit.js").draftEdit} [capabilities.draftEdit]
+ * @param {typeof import("./browser-draft-edit.js").editArgument} [capabilities.editArgument]
+ * @param {typeof import("../../livemap/closed/browser-local-binding.js").matchBrowserLocal} [capabilities.matchAction]
+ * @param {typeof import("../../livemap/closed/browser-local-binding.js").matchBrowserInformation} [capabilities.matchInformation]
+ * @param {typeof import("./browser-query-results.js").matchesBrowserQueryFallback} [capabilities.matchesFallback]
+ * @param {typeof import("../../livemap/closed/browser-local-binding.js").matchHostedOutcomes} [capabilities.matchOutcomes]
+ * @param {typeof import("./browser-reviewed-outcomes.js").deliverReviewedOutcome} [capabilities.deliverOutcomes]
+ * @param {typeof import("../../../internal/browser-query-plan.js").readBrowserQueryLayout} [capabilities.readLayout]
+ */
+export function provisionBrowserLocal(plan, handlers, standingPlan, capabilities) {
+  const {
+    maintain, scalar, bindGraph, bindQueries, bindScheduler, bindParts, bindActions, bindReturns, bindVisitor, draftEdit,
+    editArgument, matchAction, matchInformation, matchesFallback, matchOutcomes, deliverOutcomes, readLayout, projectVisitorSteps,
+  } = capabilities;
+  const authored = plan.graph !== undefined;
+  const standing = authored || plan.query !== undefined;
   if (typeof standingPlan !== "string") throw new TypeError("Missing reviewed local execution identity.");
   const catalog = [...plan.definitions].sort((a, b) => a.name < b.name ? -1 : 1);
   const definitions = new Map(catalog.map(definition => {
@@ -29,12 +46,18 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
   }));
   const ordinaryParts = plan.query?.parts !== undefined;
   const layouts = new Map();
+  const signatures = new Map(plan.querySignatures);
+  for (const {definition} of definitions.values()) {
+    if (definition.signature !== undefined) signatures.set(definition.name, definition.signature);
+  }
+  const signatureKey = signature => signature === undefined ? undefined : emitBrowserQueryData(signature);
   function layoutAt(text) {
     if (!ordinaryParts || text === undefined) return plan.query;
     const remembered = layouts.get(text);
     if (remembered !== undefined) return remembered;
-    const layout = readBrowserQueryLayout(text);
-    if (layout.sites.some(site => !definitions.has(site.name))
+    const layout = readLayout(text);
+    if (layout.sites.some(site => !definitions.has(site.name)
+      || signatureKey(site.signature) !== signatureKey(signatures.get(site.name)))
       || layout.parts[0].some(site => {
         const signature = definitions.get(site.name)?.definition.signature;
         return signature === undefined || emitBrowserQueryData(signature) !== emitBrowserQueryData(site.signature);
@@ -45,14 +68,19 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
     layouts.set(text, layout);
     return layout;
   }
-  const informationAt = (spec, state) => matchBrowserInformation(
+  const qualifyQuery = (inputs, text) => {
+    if (inputs === undefined && text === undefined) return true;
+    if (plan.query === undefined || ordinaryParts !== (text !== undefined)) return false;
+    return inputs?.length === layoutAt(text).inputs.length;
+  };
+  const informationAt = (spec, state) => matchInformation?.(
     ordinaryParts ? {...plan, query: layoutAt(state?.queryLayout)} : plan, spec, state?.eventPlacements);
   const qualify = (spec, placements, grant, placement, queryLayout) => {
-    const information = matchBrowserInformation(ordinaryParts ? {...plan, query: layoutAt(queryLayout)} : plan, spec, placements);
+    const information = matchInformation?.(ordinaryParts ? {...plan, query: layoutAt(queryLayout)} : plan, spec, placements);
     if (placement !== undefined) {
       const [[recipe, id, , , spans], fallback] = placement;
       if (information !== id) return false;
-      if (fallback !== undefined && spans !== undefined && !matchesBrowserQueryFallback(plan.query.outputs[recipe], fallback, spans)) {
+      if (fallback !== undefined && spans !== undefined && !matchesFallback?.(plan.query.outputs[recipe], fallback, spans)) {
         throw new TypeError("Unqualified hosted Event fallback text");
       }
       return true;
@@ -60,9 +88,9 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
     return (grant?.eventInformation !== false && information !== undefined
         && (grant === undefined || grant.queryInputs !== undefined))
       || (grant === undefined || !standing || grant.standingExecution === standingPlan)
-        && (matchBrowserLocal(plan, spec, placements) !== undefined || matchHostedOutcomes(plan, spec) !== undefined);
+        && (matchAction?.(plan, spec, placements) !== undefined || matchOutcomes?.(plan, spec) !== undefined);
   };
-  return { plan, qualify, attach({ current, ready, publicationReady, publish, native, report, metrics, record }) {
+  return { plan, qualify, qualifyQuery, projectVisitorSteps, attach({ current, ready, publicationReady, publish, native, report, metrics, record }) {
     let part;
     const query = bindQueries?.(plan.query, handlers, { ready: publicationReady, report,
       publish(pending, check, installed) {
@@ -72,32 +100,20 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
         try { acceptGraph(state, maintained.preparePart(state, pending), check, installed); }
         finally { accepting = false; }
       },
-    });
-    const maintained = maintain?.(plan.maintained, metrics, plan.graph,
-      query !== undefined || plan.graph?.parts !== undefined
-        ? (pending, root) => [...query?.text(pending?.lane === undefined ? pending : undefined, root,
-          index => part?.read(index, pending)) ?? [],
-          ...part?.textResults(pending) ?? []] : undefined, plan.document,
-      (id, pending) => part?.visitorText(id, pending) ?? []);
+    }, bindScheduler);
+    const readPresentation = query !== undefined || plan.graph?.parts !== undefined
+      ? (pending, root) => [...query?.text(pending?.lane === undefined ? pending : undefined, root,
+        index => part?.read(index, pending)) ?? [], ...part?.textResults(pending) ?? []] : undefined;
+    const maintained = scalar !== undefined ? scalar(metrics, readPresentation)
+      : maintain?.(plan.maintained, metrics, plan.graph, readPresentation, plan.document,
+        (id, pending) => part?.visitorText(id, pending) ?? [], bindVisitor, draftEdit);
     let active, localRevision = 0;
     let accepting = false, queryExecutionGranted = false, queryInformationGranted = false;
-    const executor = make_local_actions(source => source.context);
-    for (const [name, { definition, handler }] of definitions) {
-      const requiresArgs = definition.bindings.length === 0
-        || browserLocalArgumentSignature(definition.bindings[0], name, plan.extraction, definition.signature) !== "[]";
-      if (definition.signature === undefined) executor.registry.define(name, handler, { args: { required: requiresArgs } });
-      else executor.registry.define(name, (_context, data) => {
-        const args = definition.signature.parameters.map(parameter => {
-          const value = data?.entries()?.find(([key]) => key === parameter.name)?.[1];
-          return parameter.exactData ? value : value?.materialize();
-        });
-        return Reflect.apply(handler, undefined, args);
-      }, { signature: definition.signature });
-    }
+    const executor = bindActions?.(definitions, plan.extraction);
 
     let graph;
-    if (ordinaryParts || plan.graph?.parts !== undefined || plan.graph?.regions?.some(region => region.branches.some(branch => branch.parts?.length))) {
-      part = browserPartExecution(plan.graph?.parts ?? [], handlers, {
+    if (bindParts !== undefined) {
+      part = bindParts(plan.graph?.parts ?? [], handlers, {
       ready: () => publicationReady() && (!ordinaryParts || queryExecutionGranted), report,
       sourceLost: ordinaryParts ? query.sourceLost : maintained.sourceLost,
       select(operand, type) {
@@ -124,10 +140,10 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
     }
     function refreshParts() {
       if (part === undefined || !publicationReady()) return;
-      if (!ordinaryParts) part.visitor(maintained.visitorParts());
+      if (!ordinaryParts) part.visitor(maintained.visitorParts?.() ?? []);
       part.refresh();
     }
-    const returns = plan.graph?.returns?.length ? browserOccurrenceReturns(plan, handlers, {
+    const returns = bindReturns?.(plan, handlers, {
       discard: maintained.discard,
       report,
       materialize: value => hson_data_from_value(value).materialize(),
@@ -155,7 +171,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
         }, () => graph?.refresh()); }
         finally { accepting = false; }
       },
-    }) : undefined;
+    });
     function closeGraph() {
       graph?.dispose(false);
       graph = undefined;
@@ -196,20 +212,20 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
 
     // No handler, cleanup or native call runs while acceptance changes rights.
     function revoke(reason, compatibleCut = false, continuingExecution = false, continues) {
-      const pauseParts = part !== undefined && (reason === "connection" || continuingExecution);
-      const pauseGraph = bindGraph !== undefined && (reason === "connection" || continuingExecution && compatibleCut);
-      if (pauseParts) part.pause();
+      const pauseParts = (ordinaryParts || part !== undefined) && (reason === "connection" || continuingExecution);
+      const pauseGraph = authored && (reason === "connection" || continuingExecution && compatibleCut);
+      if (pauseParts) part?.pause();
       if (reason !== "settled" && reason !== "superseded") {
         if (reason !== "authority") {
           query?.clear();
-          maintained?.retireVisitorOutcomes();
+          maintained?.retireVisitorOutcomes?.();
           if (!pauseParts) part?.clear();
           returns?.clear();
           if (pauseGraph) graph?.pause();
           else closeGraph();
         }
         if (!((pauseParts || pauseGraph) && (reason === "connection" || compatibleCut))
-          && (!bindGraph || reason !== "authority")) maintained?.invalidate(reason);
+          && (!authored || reason !== "authority")) maintained?.invalidate(reason);
       }
       const previous = active;
       if (previous === undefined || previous.occurrence && continues?.(previous.occurrence)) return;
@@ -225,17 +241,17 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
 
     return {
       hostOutcomes(record, currentNative) {
-        const link = matchHostedOutcomes(plan, record.spec);
+        const link = matchOutcomes?.(plan, record.spec);
         if (link === undefined || !ready()) return;
         const currentOccurrence = () => ready() && currentNative()
           && current()?.events.records.some(item => item.token === record.token && item.spec.id === record.spec.id
-            && matchHostedOutcomes(plan, item.spec) === link);
+            && matchOutcomes?.(plan, item.spec) === link);
         return (status, args, result) =>
-          deliverReviewedOutcome(record, link.effects, handlers, args, status, result, currentOccurrence, report);
+          deliverOutcomes(record, link.effects, handlers, args, status, result, currentOccurrence, report);
       },
       get accepting() { return accepting; },
       schedule() { graph?.refresh(); graph?.resume(); query?.schedule(); refreshParts(); },
-      get ownsAuthoredExecution() { return bindGraph !== undefined || ordinaryParts; },
+      get ownsAuthoredExecution() { return authored || ordinaryParts; },
       get retainsDerivedDisplay() { return maintained !== undefined; },
       get restoresQueryFallback() { return query !== undefined; },
       revoke,
@@ -251,7 +267,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
         return continues;
       },
       release() { revoke("disposed"); localRevision = 0; },
-      advance(steps, cut, preserveVisitor) { maintained?.advance(steps, cut, preserveVisitor); part?.advance(steps, cut, preserveVisitor); },
+      advance(steps, cut, preserveVisitor) { maintained?.advance?.(steps, cut, preserveVisitor); part?.advance(steps, cut, preserveVisitor); },
       display(state, disclosed, fallbackOnly = false, standingExecution, documentRoles, partExecution, eventInformation = true) {
         const eventReady = disclosed && (!maintained || state.events.records.some(record => qualify(record.spec, state.eventPlacements, undefined, undefined, state.queryLayout)));
         const ownershipGranted = standingExecution === standingPlan;
@@ -276,8 +292,8 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
             returns?.clear();
             graph?.pause();
           } else {
-            maintained?.prepareDocumentRoles(state.generation, documentRoles);
-            if (ordinaryParts && state.queryLayout !== undefined) {
+            maintained?.prepareDocumentRoles?.(state.generation, documentRoles);
+            if (part && ordinaryParts && state.queryLayout !== undefined) {
               if (queryExecutionGranted) part.prepare(state, layout.parts[1], layout.parts[0]);
               else part.clear();
             }
@@ -293,17 +309,17 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
           query?.clear();
           returns?.clear();
           closeGraph();
-          if (bindGraph) maintained.invalidate("grant");
+          if (authored) maintained.invalidate("grant");
           report(cause);
           return { state, ready: false, blocked: maintained !== undefined };
         }
       },
       mayApply(rec) {
         if (!ready() || query !== undefined && !queryExecutionGranted) return false;
-        if (maintained?.visitorEvent(rec) !== undefined) return true;
+        if (maintained?.visitorEvent?.(rec) !== undefined) return true;
         const state = current();
         const record = state?.events.records.find(candidate => candidate.spec.id === rec.spec.id && candidate.token === rec.token);
-        return record !== undefined && (returns?.binding(record) ?? matchBrowserLocal(plan, record.spec, state.eventPlacements)) !== undefined;
+        return record !== undefined && (returns?.binding(record) ?? matchAction?.(plan, record.spec, state.eventPlacements)) !== undefined;
       },
       mayPublish(rec) {
         return queryInformationGranted && informationAt(rec.spec, current()) !== undefined;
@@ -325,7 +341,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
         const {spec} = rec;
         if (!ready()) return;
         const state = current();
-        const visitor = maintained?.visitorEvent(rec);
+        const visitor = maintained?.visitorEvent?.(rec);
         if (visitor !== undefined) {
           const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
           maintained.invokeVisitor(visitor, args, handlers, () => ready()
@@ -334,26 +350,25 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
         }
         const authorityRecord = state?.events.records.find(record => record.spec.id === spec.id);
         if (query !== undefined && !queryExecutionGranted) return;
-        const binding = authorityRecord === undefined ? undefined : returns?.binding(authorityRecord) ?? matchBrowserLocal(plan, authorityRecord.spec, state.eventPlacements);
+        const binding = authorityRecord === undefined ? undefined : returns?.binding(authorityRecord) ?? matchAction?.(plan, authorityRecord.spec, state.eventPlacements);
         if (binding === undefined) return;
         const args = payload === undefined ? undefined : decode_hson_data_internal(payload);
         if (returns && Object.hasOwn(binding, "signature")) {
           returns.invoke(binding, authorityRecord, args, currentNative);
           return;
         }
-        if (state && graph !== undefined && spec.key === plan.graph.edit?.name) {
+        if (editArgument !== undefined && state && graph !== undefined && spec.key === plan.graph.edit.name) {
           const activeGraph = graph;
           accepting = true;
           try {
-            const selected = action_event_arguments(args, { parameters: [{ name: "value", type: "str" }] });
-            acceptGraph(state, maintained.prepareEdit(state, selected?.materialize()?.value), () => {
+            acceptGraph(state, maintained.prepareEdit(state, editArgument(args)), () => {
             if (graph !== activeGraph || native.at(spec.subject.path) !== subject) throw new Error("Obsolete draft edit.");
           }, () => activeGraph.refresh()); }
           catch (cause) { report(cause); }
           finally { accepting = false; }
           return;
         }
-        const resolved = executor.resolve(spec.key);
+        const resolved = executor?.resolve(spec.key);
         if (!state || !resolved) return;
         const positional = Array.isArray(authorityRecord.operand) && authorityRecord.operand.some(row => row[0] === "@apply");
         revoke("superseded");
@@ -364,7 +379,7 @@ export function provisionBrowserLocal(plan, handlers, maintain, standingPlan, bi
         metrics.localAttempts = 1;
         slot.finish = outcome => {
           if (attempt.occurrence && (!ready() || !currentNative() || !current()?.events.records.some(item =>
-            item.token === authorityRecord.token && matchBrowserLocal(plan, item.spec, current().eventPlacements) === binding))) {
+            item.token === authorityRecord.token && matchAction?.(plan, item.spec, current().eventPlacements) === binding))) {
             revoke("authority");
             return;
           }

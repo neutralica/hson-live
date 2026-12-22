@@ -1,25 +1,22 @@
-import { is_css_custom_property } from "../../../core/css-custom-property.js";
-import { custom_property_at, custom_property_operation } from "../../../internal/css/inline-custom-property.js";
 import { ELEM_TAG } from "../../../core/constants.js";
-import { browserVisitorRegions } from "./browser-visitor-regions.js";
-import { STR_TAG } from "../../../core/constants.js";
-import { is_Node, is_ordinary_element_node } from "../../../core/node-guards.js";
+import { is_Node } from "../../../core/node-guards.js";
 import { canonical_hson_graph_equal } from "../../../core/canonical-hson-equal.js";
 import { browserDocumentResult, browserDocumentSnapshot, documentRoleChild, qualifyPresentation } from "../../livemap/closed/browser-document-operand.js";
 import { prepareBrowserGraph } from "../../../internal/browser-executable-graph.js";
-import { ordered_projected_value_at, ordered_projected_value_set } from "../../../core/ordered-projected-value-mutation.js";
-import { is_ordered_projected_object, optional_ordered_projected_value_equal } from "../../../core/ordered-projected-value.js";
+import { ordered_projected_value_at } from "../../../core/ordered-projected-value-mutation.js";
+import { optional_ordered_projected_value_equal } from "../../../core/ordered-projected-value.js";
 import { prepareBrowserQueries } from "../../../internal/browser-maintained-program.js";
 import { maintainedInput, maintainedPresentation } from "../../livemap/closed/browser-local-binding.js";
 import { compare_document_paths } from "../../livemap/livemap.document.path.js";
 import { relocateEvents } from "../../livemap/closed/events-core.js";
-import { prepareDecodedDocument } from "../../livemap/closed/semantic-document.js";
 
-export function browserMaintained(program, metrics, graph, partText, document, visitorText) {
+import { appendScalarPresentation, preparePresentationDocument } from "./browser-presentation-document.js";
+
+export function browserMaintained(program, metrics, graph, partText, document, visitorText, bindVisitor = undefined, draftEdit = undefined) {
   const [sources, , uses, writes, current] = program;
   const evaluator = prepareBrowserQueries(program);
   const documents = (graph?.returns ?? []).filter(site => site.document !== undefined);
-  const visitor = graph?.regions === undefined ? undefined : browserVisitorRegions(graph.regions, document, metrics, visitorText);
+  const visitor = graph?.regions === undefined ? undefined : bindVisitor(graph.regions, document, metrics, visitorText);
   let discloseVisitor = false;
   const structural = documents.length > 0 || uses.some(use => use[5] === "omit");
   const linked = graph === undefined ? undefined : prepareBrowserGraph(graph, sources.length);
@@ -101,42 +98,8 @@ export function browserMaintained(program, metrics, graph, partText, document, v
         else if (replacement === undefined) ops.push({domain: "graph", op: "remove-attr", target, name});
         else ops.push({domain: "graph", op: "set-attr", target, name, value: replacement});
       }
-      const propertyStyles = new Map();
-      for (const {path, value, attribute, remove, authoredStyle} of (fallbackOnly ? [] : partText?.(pendingPart, state.doc.root) ?? [])) {
-        let node = prior.doc.root;
-        for (const index of path) node = is_Node(node) ? node.$_content[index] : undefined;
-        if (attribute !== undefined) {
-          if (!is_ordinary_element_node(node)) throw new Error("Hosted attribute no longer owns its element.");
-          if (is_css_custom_property(attribute)) {
-            const style = propertyStyles.has(node) ? propertyStyles.get(node) : node.$_attrs?.style;
-            const replacement = value === undefined && !remove
-              ? custom_property_at(path.reduce((node, index) => node.$_content[index], state.doc.root), attribute) : value;
-            const operation = custom_property_operation(path, style, attribute, replacement, authoredStyle);
-            if (operation !== undefined) {
-              propertyStyles.set(node, operation.value);
-              ops.push(operation);
-            }
-            continue;
-          }
-          const owned = ({$_attrs}) => $_attrs !== undefined && Object.hasOwn($_attrs, attribute) ? $_attrs[attribute] : undefined;
-          const replacement = value === undefined && !remove
-            ? owned(path.reduce((node, index) => node.$_content[index], state.doc.root)) : value;
-          if (owned(node) !== replacement) {
-            const target = {kind: "path", path};
-            ops.push(replacement === undefined ? {domain: "graph", op: "remove-attr", target, name: attribute}
-              : {domain: "graph", op: "set-attr", target, name: attribute, value: replacement});
-          }
-          continue;
-        }
-        if (node?.$_tag !== STR_TAG || node.$_content.length !== 1) throw new Error("Part executable text no longer owns its consequence.");
-        let replacement = value;
-        if (replacement === undefined) {
-          let fallback = state.doc.root;
-          for (const index of path) fallback = is_Node(fallback) ? fallback.$_content[index] : undefined;
-          if (fallback?.$_tag !== STR_TAG || typeof fallback.$_content[0] !== "string") throw new Error("Unavailable Part fallback text.");
-          replacement = fallback.$_content[0];
-        }
-        if (node.$_content[0] !== replacement) ops.push({domain: "graph", op: "replace-content", target: {kind: "path", path}, index: 0, replacement});
+      if (!fallbackOnly && partText !== undefined) {
+        appendScalarPresentation(ops, prior.doc.root, state.doc.root, partText(pendingPart, state.doc.root));
       }
       const scalarCount = ops.length;
       for (const site of documents) {
@@ -173,11 +136,7 @@ export function browserMaintained(program, metrics, graph, partText, document, v
       for (const path of removals.sort((left, right) => compare_document_paths(right, left))) {
         ops.push({domain: "graph", op: "remove-content", target: {kind: "path", path: path.slice(0, -1)}, index: path.at(-1)});
       }
-      const changes = prior.doc.scopes
-        ? ops.map(op => ({type: "scoped", op, effect: {added: [], created: [], styles: []}}))
-        : [{type: "flat", operations: ops}];
-      const {state: doc, steps} = ops.length ? prepareDecodedDocument(prior.doc, changes, {metrics, finalRootBudget: true})
-        : {state: prior.doc, steps: []};
+      const {state: doc, steps} = preparePresentationDocument(prior.doc, ops, metrics);
       // Scalar consequences preserve native element paths. Structural steps alter the wire predecessor.
       const structuralCount = ops.length - scalarCount;
       const structuralSteps = structuralCount ? steps.slice(-structuralCount) : [];
@@ -271,16 +230,7 @@ export function browserMaintained(program, metrics, graph, partText, document, v
       return prepareValue(state, draft, new Map(accepted).set(site, result), value === undefined);
     },
     prepareEdit(state, value) {
-      const source = sources[graph.edit.source];
-      if (retired.has(source[0]) || typeof value !== "string" || value.length > 65536) {
-        throw new Error("Unavailable browser-local draft edit.");
-      }
-      const base = draft ?? maintainedInput(state.doc.root, source);
-      if (!source[1] && typeof base === "string") return prepareValue(state, value);
-      if (!is_ordered_projected_object(base) || typeof ordered_projected_value_at(base, [graph.edit.field]) !== "string") {
-        throw new Error("Unavailable browser-local draft source.");
-      }
-      return prepareValue(state, ordered_projected_value_set(base, [graph.edit.field], value));
+      return prepareValue(state, draftEdit(state, value, sources, graph, retired, draft));
     },
     advance(steps, cut, preserveVisitor) {
       if (!preserveVisitor) visitor?.advance(steps, cut);

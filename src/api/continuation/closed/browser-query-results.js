@@ -2,7 +2,6 @@ import { strict_maintained_path } from "../../../internal/event-packet-path.js";
 import { is_css_custom_property } from "../../../core/css-custom-property.js";
 import { custom_property_at } from "../../../internal/css/inline-custom-property.js";
 import { emitBrowserQueryData, legacyBrowserQuerySignature, visitBrowserQuerySources } from "../../../internal/browser-query-plan.js";
-import { browserExecutableGraph } from "./browser-executable-graph.js";
 import { parse_ordered_json_text } from "../../../core/exact-data-codec.js";
 import { optional_ordered_projected_value_equal } from "../../../core/ordered-projected-value.js";
 import { is_projected_scalar } from "../../../core/exact-scalar.js";
@@ -161,7 +160,7 @@ export function matchesBrowserQueryFallback(output, baseline, spans) {
 }
 
 /** The attachment owns samples and accepted answers. The shared scheduler owns attempts. */
-export function browserQueryResults(initialPlan, handlers, owner) {
+export function browserQueryResults(initialPlan, handlers, owner, bindScheduler) {
   let plan;
   let answers = new Map(), packets = new Map(), inputs, placements, graph, canExecute = false;
   const literals = new Map(), lostPackets = new WeakSet(), linked = Object.create(null);
@@ -367,8 +366,8 @@ export function browserQueryResults(initialPlan, handlers, owner) {
       install({answers: accepted, packets: captured}, check, () => graph?.refresh());
     },
     schedule() {
-      if (!canExecute || inputs === undefined) return;
-      graph ??= browserExecutableGraph({sites}, linked, {
+      if (!bindScheduler || !canExecute || inputs === undefined || sites.length === 0) return;
+      graph ??= bindScheduler({sites}, linked, {
         ready: owner.ready, report: owner.report, producers,
         select: operand => reading(wireOperands.get(operand)),
         publish(site, value, check, installed) {
