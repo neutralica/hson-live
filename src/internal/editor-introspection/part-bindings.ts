@@ -49,6 +49,7 @@ export type PartBindingDeclaration = Readonly<{
   scope?: PartSourceLocation;
   incoming?: string;
   optionalReceiving?: true;
+  incomingLocation?: PartSourceLocation;
   elementOf?: PartBindingReference;
   elementKind?: "array" | "object";
 }>;
@@ -152,7 +153,8 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
     const elementOf = binding.elementOf === undefined ? undefined : reference(binding.elementOf);
     const result: PartBindingDeclaration = { name: binding.name, kind: binding.kind, origin, location,
       scope: scopeLocation(binding.node), ...(binding.receiving === undefined ? {} : { incoming: binding.receiving.reference.name }),
-      ...(binding.receiving?.reference.optional ? { optionalReceiving: true } : {}),
+      ...(binding.receiving?.reference.optional ? { optionalReceiving: true,
+        incomingLocation: mapped(range(binding.node, `${binding.kind}:${binding.name}`, "value")) } : {}),
       ...(elementOf === undefined ? {} : { elementOf, elementKind: iterator?.kind }) };
     declarations.set(binding, result);
     return result;

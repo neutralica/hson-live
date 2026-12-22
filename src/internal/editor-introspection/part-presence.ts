@@ -2,8 +2,8 @@ import type { MaintainedChoice } from "../maintained-choice.js";
 import type { OrderedProjectedPath } from "../../core/ordered-projected-value-mutation.js";
 import { admit_data_source } from "../../core/data-source-admission.js";
 import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
-import { is_part_data_qualifier, is_part_scalar_qualifier, part_argument_name, part_argument_matches_receiver } from "../part-placeholder.js";
-import { part_data_shape_matches } from "../part-scalar.js";
+import { is_part_data_qualifier, is_part_scalar_qualifier, part_argument_name, part_argument_matches_receiver, type PartArgumentKind } from "../part-placeholder.js";
+import { is_part_scalar_value, part_data_shape_matches } from "../part-scalar.js";
 import { optional_schema_member_range } from "../hson-schema/compiler.js";
 import { is_executable_data } from "../executable-signature.js";
 import type { PartDataSchemaEvidence, PartDocumentSource, PartSourceBatch, PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
@@ -11,12 +11,17 @@ import { project_action_declarations } from "./project-evidence.js";
 import { part_data_projection, type PartDataInvocation } from "./part-data-evidence.js";
 import type { PartBindingDeclaration, PartBindingReference } from "./part-bindings.js";
 import type { AuthoredReference } from "../maintained-reference.js";
-import { choice_presence, type MaintainedPresenceWork } from "./maintained-presence.js";
-import { event_field_presence } from "./event-presence.js";
+import { choice_presence, maintained_address_known, type MaintainedPresenceWork } from "./maintained-presence.js";
+import { event_presence } from "./event-presence.js";
 import {
   BOUNDED, INVALID, PRESENT, UNKNOWN, can_be_absent, constructed_presence, literal_presence, merge_presence,
   presence_after_prefix, presence_origin, presence_via, type Presence,
 } from "./presence.js";
+
+export function part_presence_qualifies(kind: PartArgumentKind | undefined, value: OrderedProjectedValue): boolean {
+  return is_part_scalar_qualifier(kind) ? is_part_scalar_value(kind, value)
+    : is_part_data_qualifier(kind) ? part_data_shape_matches(kind, value) : true;
+}
 
 export function same_location(left: PartSourceLocation | undefined, right: PartSourceLocation | undefined): boolean {
   return left !== undefined && right !== undefined && left.file === right.file && left.start === right.start && left.end === right.end;
@@ -55,7 +60,7 @@ type MaintainedReader = (batch: PartSourceBatch | undefined, reference: Authored
 export function part_presence_reader(facts: PartSourceFacts, maintained: MaintainedReader, work: MaintainedPresenceWork) {
   const frames = new WeakMap<PartDataInvocation, Map<string, Presence>>();
   const references = new WeakMap<PartDocumentSource, ReadonlyMap<number, readonly PartBindingReference[]>>();
-  const signatures = new WeakMap<PartDocumentSource, Map<number, PartDocumentSource["initializedBindings"][number]>>();
+  const signatures = new WeakMap<PartDocumentSource, Map<string, PartDocumentSource["initializedBindings"][number]>>();
   const active = new Set<string>();
   function source_uses(document: PartDocumentSource, attribute: PartSourceLocation | undefined) {
     if (attribute === undefined) return [];
@@ -69,17 +74,20 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
       }
       references.set(document, known = index);
     }
-    return known.get(attribute.start) ?? [];
+    return known.get(attribute.start)?.filter(use => same_location(use.attribute, attribute)) ?? [];
   }
 
   function input(document: PartDocumentSource, incoming: string, use: PartBindingDeclaration,
     path: OrderedProjectedPath, frame: PartDataInvocation | undefined): Presence {
     if (frame === undefined) {
       if (use.optionalReceiving) return path.length !== 0 ? UNKNOWN
-        : presence_origin("possible", use.location, `Incoming ${incoming} is declared optional.`, "input");
-      return path.length === 0 && document.signature?.requiredness.get(incoming) === "required" ? PRESENT : UNKNOWN;
+        : presence_origin("possible", use.incomingLocation ?? use.location, `Incoming ${incoming} is declared optional.`, "input");
+      return UNKNOWN;
     }
-    if (frame.depth >= 16 || frame.incomplete.some(reason => reason.includes("cycle") || reason.includes("depth limit"))) return BOUNDED;
+    if (frame.depth >= 16 || frame.incomplete.some(reason => reason.includes("cycle") || reason.includes("depth limit"))) {
+      work.limits++;
+      return BOUNDED;
+    }
     let cached = frames.get(frame);
     if (cached === undefined) frames.set(frame, cached = new Map());
     const key = JSON.stringify([incoming, path]);
@@ -102,24 +110,30 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
       if (attributes.length > 1) return UNKNOWN;
       const attribute = attributes[0];
       if (attribute === undefined && write === undefined) {
-        return use.optionalReceiving ? presence_origin("absent", use.location, `Optional incoming ${incoming} is omitted at this invocation.`, "input") : UNKNOWN;
+        return use.optionalReceiving ? presence_origin("absent", use.incomingLocation ?? use.location, `Optional incoming ${incoming} is omitted at this invocation.`, "input") : UNKNOWN;
       }
       const where = attribute?.valueLocation ?? write?.valueLocation;
       if (where === undefined || attribute?.scalarIssue !== undefined) return UNKNOWN;
-      if (attribute?.maintainedReference !== undefined) return read_maintained(document, frame, attribute.maintainedReference, path, where);
+      if (attribute?.maintainedReference !== undefined) return read_maintained(document, frame, attribute.maintainedReference, path, where, true, use.kind);
       const declared = part_argument_name(attribute?.name ?? "");
       if (declared !== undefined && !part_argument_matches_receiver(declared.kind, use.kind)) return UNKNOWN;
       if (attribute !== undefined && frame.source !== undefined && frame.parent !== undefined) {
         const parent = frame.parent;
         const source = frame.source;
-        const references = source_uses(source, attribute.nameLocation).filter(use => use.context === "forwarding");
+        const references = source_uses(source, attribute.nameLocation);
         const read = (reference: PartBindingReference, suffix: OrderedProjectedPath) => lexical(source, reference, parent, suffix);
         if (attribute.construction !== undefined) return constructed_presence(attribute.construction, path, where, (slot, suffix) => {
           const reference = references.find(use => use.reference.start === slot.reference.start && use.reference.end === slot.reference.end);
-          return reference === undefined ? UNKNOWN : presence_after_prefix(read(reference, suffix), reference.reference.path.length);
+          if (reference === undefined) return UNKNOWN;
+          const supplied = read(reference, []);
+          if (can_be_absent(supplied) && !reference.reference.optional
+            && (!reference.declaration?.optionalReceiving || supplied.origins?.some(origin => origin.step !== undefined))) {
+            return supplied.state === "absent" ? INVALID : UNKNOWN;
+          }
+          return presence_after_prefix(suffix.length === 0 ? supplied : read(reference, suffix), reference.reference.path.length);
         });
         const [forwarded] = references;
-        if (references.length === 1 && forwarded !== undefined) {
+        if (references.length === 1 && forwarded?.context === "forwarding") {
           const root = read(forwarded, []);
           if (!use.optionalReceiving && can_be_absent(root)) return UNKNOWN;
           return presence_via(presence_after_prefix(path.length === 0 ? root : read(forwarded, path), forwarded.reference.path.length),
@@ -140,25 +154,34 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
   }
 
   function read_maintained(document: PartDocumentSource, frame: PartDataInvocation | undefined,
-    choice: MaintainedChoice, path: OrderedProjectedPath, where: PartSourceLocation): Presence {
+    choice: MaintainedChoice, path: OrderedProjectedPath, where: PartSourceLocation, relative = false, kind?: PartArgumentKind): Presence {
+    const local = (reference: AuthoredReference) => reference.member === undefined && document.localEventNames.has(reference.library);
+    const source = (reference: AuthoredReference) => {
+      const authored = document.maintainedUses.find(use => use.reference === reference);
+      return authored === undefined ? undefined : document.maintainedEventSources?.find(site => same_location(site.sourceLocation, authored.library));
+    };
     return choice_presence(choice, path, (reference, suffix) => {
-      if (reference.member === undefined && document.localEventNames.has(reference.library)) {
-        const authored = document.maintainedUses.find(use => use.reference === reference);
-        const read = authored === undefined ? undefined : document.maintainedEventSources?.find(site => same_location(site.sourceLocation, authored.library));
+      if (local(reference)) {
+        const read = source(reference);
         if (read?.outgoing === undefined || read.attachments.length !== 1 || !read.inline) return UNKNOWN;
         const attachment = read.attachments[0]!;
-        const proof = event_field_presence(read.outgoing, [...reference.path, ...suffix], attachment, (ref, tail) => {
+        const packet = event_presence(read.outgoing, attachment, (ref, tail) => {
           const use = document.bindingSources?.references.find(use => use.context === "event"
             && use.reference === ref && same_location(use.attachment, attachment));
           return use === undefined ? UNKNOWN : lexical(document, use, frame, tail);
         });
+        const proof = packet.field([...reference.path, ...suffix]);
         if (proof.state === "unknown" || proof.state === "invalid") return proof;
         return presence_via(merge_presence([proof,
           presence_origin("absent", attachment, "This Part Event may have published no packet for this occurrence.", "sample")]),
         attachment, "Occurrence-local Part Event attachment.");
       }
       return maintained(frame?.batch, reference, suffix);
-    }, where);
+    }, where, {relative, qualifies: value => part_presence_qualifies(kind, value), qualifiesAddress: reference => {
+      if (!local(reference)) return maintained_address_known(frame?.batch, reference);
+      const read = source(reference);
+      return read?.outgoing !== undefined && read.proof.kind !== "invalid" && read.proof.kind !== "missing";
+    }});
   }
 
   function lexical(document: PartDocumentSource, use: PartBindingReference,
@@ -182,14 +205,13 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
     }
     let declarations = signatures.get(document);
     if (declarations === undefined) {
-      declarations = new Map(document.initializedBindings.map(binding => [binding.location.start, binding]));
+      declarations = new Map(document.initializedBindings.map(binding => [binding.name, binding]));
       signatures.set(document, declarations);
     }
     // The declaration's name is inside its attribute. Match the full exact
     // attribute instead of choosing a same-named iterator alias.
-    const initializer = [...declarations.values()].find(entry => entry.name === binding.name
-      && entry.location.start <= binding.location.start && binding.location.end <= entry.location.end);
-    if (initializer === undefined) return UNKNOWN;
+    const initializer = declarations.get(binding.name);
+    if (initializer === undefined || initializer.location.start > binding.location.start || binding.location.end > initializer.location.end) return UNKNOWN;
     const key = JSON.stringify([initializer.location.file, initializer.location.start]);
     if (active.has(key)) {
       work.limits++;
@@ -209,7 +231,7 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
         proof = path.length === 0 && value.fallback !== undefined && signature !== undefined && is_executable_data(signature.result, value.fallback)
           ? {...PRESENT, fallback: true} : UNKNOWN;
       } else {
-        proof = read_maintained(document, frame, value, path, initializer.location);
+        proof = read_maintained(document, frame, value, path, initializer.location, true, binding.kind);
       }
     } finally { active.delete(key); }
     return presence_via(proof, initializer.location, `Initialized local ${binding.name}.`);

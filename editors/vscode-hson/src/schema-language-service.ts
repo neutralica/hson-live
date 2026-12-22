@@ -118,11 +118,16 @@ export function create_schema_language_service(typescript: typeof ts, service: t
     const facts = program === undefined ? undefined : view.part_facts(program);
     const selector = facts === undefined ? undefined : part_selector_resolution(facts, file, offset);
     const presence = facts === undefined || selector !== undefined ? undefined : presence_hover(facts, file, offset);
+    const origin = presence?.origin;
+    const originFile = origin === undefined ? undefined : program?.getSourceFile(origin.file);
+    const originLine = origin === undefined ? undefined : originFile?.getLineAndCharacterOfPosition(origin.start).line;
+    const presenceText = origin === undefined || originLine === undefined ? presence?.text
+      : `${presence?.text} See ${origin.file.split(/[\\/]/).at(-1)}:${originLine + 1}.`;
     const contextual = selector === undefined && facts !== undefined
       ? part_data_hover(facts, file, offset) ?? maintained_data_hover(facts, file, offset) : undefined;
     const hover = selector !== undefined ? {location: selector.location, text: part_selector_hover(selector)}
-      : presence === undefined ? contextual : contextual === undefined ? presence
-        : {location: presence.location, text: contextual.text + "\n" + presence.text};
+      : presence === undefined ? contextual : {location: presence.location,
+        text: contextual === undefined ? presenceText! : contextual.text + "\n" + presenceText};
     if (hover !== undefined) return { kind: typescript.ScriptElementKind.variableElement, kindModifiers: "",
       textSpan: { start: hover.location.start, length: hover.location.end - hover.location.start }, displayParts: [{ text: hover.text, kind: "text" }] };
     const result = service.getQuickInfoAtPosition(file, position(file, offset), maximumLength);

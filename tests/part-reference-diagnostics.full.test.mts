@@ -1,3 +1,4 @@
+import { presence_hover, presence_work } from "../src/internal/editor-introspection/presence-source.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -2470,10 +2471,10 @@ check('partial event opacity preserves each independently invalid caller Schema 
   for (const [text, count] of cases) {
     const result = inspect(text), caller = text.indexOf(selector);
     const sites = [...text.matchAll(/event:go/g)].slice(0, count).map(match => match.index);
-    assert.equal(result.diagnostics.length, count, text);
-    assert.deepEqual(result.diagnostics.map(error => [error.code, error.start, error.end, error.related?.at(-1)?.start, error.related?.at(-1)?.end]),
+    assert.equal(memberErrors(result).length, count, text);
+    assert.deepEqual(memberErrors(result).map(error => [error.code, error.start, error.end, error.related?.at(-1)?.start, error.related?.at(-1)?.end]),
       sites.map(start => ['HSON_PART_DATA_MEMBER_INVALID', caller, caller + selector.length, start, start + 'event:go'.length]));
-    for (const error of result.diagnostics) assert.equal(text.slice(error.related![0]!.start, error.related![0]!.end), missing);
+    for (const error of memberErrors(result)) assert.equal(text.slice(error.related![0]!.start, error.related![0]!.end), missing);
   }
 });
 check('validated direct input proves one invocation member error with exact reference and binding provenance', () => {
@@ -2654,4 +2655,77 @@ check('C1 forwarding never extends direct member diagnostics or borrows guarante
 });
 
 service.dispose();
+
+const absence = (result: ReturnType<typeof inspect>) => result.diagnostics.filter(issue => issue.code === "HSON_PRESENCE_REQUIRED");
+const presenceAt = (result: ReturnType<typeof inspect>, marker: string) =>
+  presence_hover(result.facts, file("app.ts"), result.text.lastIndexOf(marker))?.text ?? "";
+
+check("presence distinguishes an absent slot, a present container and an invalid array construction", () => {
+  const specimen = (construction: string, body: string, supplied = "") => imports
+    + 'const outer=Hson.part`<main hson:part data:r=%{r?} <hson-part at=ui/inner ' + construction + '/>/>`;'
+    + 'const inner=Hson.part`<b hson:part ' + body + '/>`;'
+    + 'maps.create({ui:{parts:{outer,inner}},page:{document:"<hson-part at=ui/outer' + supplied + '/>"}});';
+  const array = ':arg:arr={«^{r}»}', receiver = 'arr:x=%{arg} "^{x.0}"';
+  const rejected = inspect(specimen(array, receiver));
+  const [issue] = absence(rejected);
+  assert.equal(absence(rejected).length, 1);
+  assert.match(issue!.message, /array item requires a present value/);
+  assert.doesNotMatch(presenceAt(rejected, 'x.0'), /Present in the established occurrence/);
+  const valid = inspect(specimen(array, receiver, ' :r:data=\\"0\\"'));
+  assert.deepEqual(absence(valid), []);
+  assert.match(presenceAt(valid, "0}"), /Present in the established occurrence/);
+  const container = inspect(specimen(':arg:obj={<member ^{r?}>}', 'obj:x=%{arg} "^{x.member?}"'));
+  assert.deepEqual(absence(container), []);
+  assert.match(presenceAt(container, "x.member"), /Present in the established occurrence/);
+  assert.match(presenceAt(container, "member?}"), /Absent in the established occurrence/);
+});
+
+check("Event capture narrowing and direct occurrence Data keep their own consumption contracts", () => {
+  const event = (operands: string) => '<hson:event on:focus:in str:origin=^{focus.relatedTarget.id?} ' + operands + '>';
+  const read = (operands: string) => inspect(imports
+    + 'const event=Hson.event`' + event(operands) + '`;'
+    + 'maps.create({board:{document:"<p/>",events:{event}}, out:{hson:"<kept false item ?{board/event «renamed»}>"} });');
+  const unguarded = read(':renamed:str=^{origin}');
+  assert.equal(absence(unguarded).length, 1);
+  assert.match(absence(unguarded)[0]!.message, /Event-local read.*Add \?/);
+  const guarded = read('when={^{origin?} IS ""} :renamed:str=^{origin}');
+  assert.deepEqual(absence(guarded), []);
+  assert.match(presenceAt(guarded, '^{origin}'), /predicate requires the captured value/);
+  const later = read(':renamed:str=^{origin} when={^{origin?} IS ""}');
+  assert.equal(absence(later).length, 1);
+  const optional = read(':renamed:str=^{origin?}');
+  assert.deepEqual(absence(optional), []);
+  assert.match(presenceAt(optional, 'renamed»'), /May be absent/);
+  const map = hsonLiveMap.create({
+    board: {document:"<p/>", events:{event: event(':renamed:str=^{origin?}')}},
+    out: {hson:"<kept false item ?{board/event «renamed»}>"},
+  });
+  assert.deepEqual({...map.data.must("out").snap()}, {kept: false});
+  assert.throws(() => hsonLiveMap.create({
+    board: {document:"<p/>", events:{event: event(':renamed:str=^{origin?}')}},
+    out: {hson:'<kept false item ?{board/event «renamed» OR ""}>'},
+  }), /informational Event in an OR selection/);
+});
+
+check("bounded and cyclic Query presence never becomes a fallback guarantee", () => {
+  const prefix = imports + 'const motion=Hson.event`<hson:event on:focus:in :x:num=1>`;';
+  const start = 'maps.create({board:{document:"<p/>",events:{motion}}, occurrence:{hson:"<x ?{board/motion «x»}>"}, q:{queries:{';
+  const project = (count: number, first: string) => prefix + start
+    + ['q0:Hson.query`<hson:query ' + first + '>`', ...Array.from({length: count}, (_, index) =>
+      'q' + (index + 1) + ':Hson.query`<hson:query ?{q/q' + index + '}>`')].join(",")
+    + '}}, out:{hson:"<value ?{q/q' + count + ' OR 0}>"}});';
+  const shallow = inspect(project(6, '?{board/motion «x»}'));
+  assert.deepEqual(absence(shallow), []);
+  assert.match(presenceAt(shallow, "q6 OR"), /Present with the authored OR fallback/);
+  for (const [fixture, marker] of [
+    [project(36, '?{board/motion «x»}'), "q36 OR"],
+    [project(2, '?{q/q2}'), "q2 OR"],
+  ] as const) {
+    const result = inspect(fixture);
+    assert.deepEqual(absence(result), []);
+    assert.match(presenceAt(result, marker), /analysis limit/);
+    assert.ok(presence_work(result.facts).limits > 0);
+  }
+});
+
 events.terminal("pass");

@@ -1,15 +1,18 @@
+import { classify_event_packet_path } from "../event-packet-path.js";
+import type { OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import type { OrderedProjectedPath } from "../../core/ordered-projected-value-mutation.js";
+import { is_declarative_data_value, type DeclarativeDataQualifier } from "../declarative-data-qualifier.js";
 import type { AuthoredQueryOperand } from "../authored-queries.js";
 import type { ExecutableDataType } from "../executable-signature.js";
 import { is_executable_data } from "../executable-signature.js";
 import type { MaintainedChoice } from "../maintained-choice.js";
 import type { AuthoredReference } from "../maintained-reference.js";
 import type { PartSourceBatch, PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
-import { event_field_presence } from "./event-presence.js";
+import { event_presence } from "./event-presence.js";
 import { maintained_library, type MaintainedSourceUse } from "./maintained-source.js";
 import { action_destination } from "./project-evidence.js";
 import {
-  BOUNDED, PRESENT, UNKNOWN, can_be_absent, literal_presence, merge_presence, presence_origin, presence_via, type Presence,
+  BOUNDED, INVALID, PRESENT, UNKNOWN, can_be_absent, literal_presence, merge_presence, presence_after_prefix, presence_in_member, presence_origin, presence_via, type Presence,
 } from "./presence.js";
 
 export type MaintainedPresenceWork = {reads: number; evaluations: number; reuses: number; limits: number};
@@ -18,12 +21,15 @@ export type ReadMaintainedPresence = (reference: AuthoredReference, suffix: Orde
 /** Absence selects the next arm. Analyze the selected value's suffix only
  * after making that choice. Invalid or opaque earlier arms cannot prove OR. */
 export function choice_presence(choice: MaintainedChoice, suffix: OrderedProjectedPath, read: ReadMaintainedPresence,
-  where: PartSourceLocation): Presence {
+  where: PartSourceLocation, policy: Readonly<{relative?: boolean; qualifies?: (value: OrderedProjectedValue) => boolean;
+    qualifiesAddress?: (reference: AuthoredReference) => boolean}> = {}): Presence {
+  const {relative, qualifies, qualifiesAddress} = policy;
+  if (qualifiesAddress !== undefined && [choice, ...choice.alternatives ?? []].some(arm => !("value" in arm) && !qualifiesAddress(arm))) return UNKNOWN;
   const branches: Presence[] = [];
   let skipped: Presence | undefined;
   for (const arm of [choice, ...choice.alternatives ?? []]) {
     const literal = "value" in arm;
-    const root = literal ? PRESENT : read(arm, []);
+    const root = literal ? qualifies?.(arm.value) === false ? INVALID : PRESENT : read(arm, []);
     if (root.state === "unknown" || root.state === "invalid") return root;
     if (root.state !== "absent") {
       if (literal) branches.push(literal_presence(arm.value, suffix, where));
@@ -34,10 +40,16 @@ export function choice_presence(choice: MaintainedChoice, suffix: OrderedProject
         else {
           const origins = selected.origins?.filter(origin => !root.origins?.some(seed =>
             seed.kind === origin.kind && seed.step === origin.step && seed.message === origin.message
-            && seed.location === origin.location));
+            && seed.location.file === origin.location.file && seed.location.start === origin.location.start
+            && seed.location.end === origin.location.end));
           branches.push({...selected, origins, state: origins?.length === 0 ? "present" : "possible"});
         }
       }
+    }
+    if (!literal && (relative || arm !== choice) && branches.length !== 0 && root.state !== "absent") {
+      // The alternative's selector coordinates do not belong to the primary arm.
+      const last = branches.length - 1;
+      branches[last] = presence_after_prefix(branches[last]!, arm.path.length);
     }
     if (root.state === "present") {
       const result = merge_presence(branches);
@@ -45,27 +57,50 @@ export function choice_presence(choice: MaintainedChoice, suffix: OrderedProject
       return {...presence_via(result, where, "This OR arm supplies a replacement on absence."),
         fallback: true, origins: skipped.origins};
     }
-    skipped = skipped === undefined ? root : merge_presence([skipped, root]);
+    const omitted = {...(literal || arm === choice && !relative ? root : presence_after_prefix(root, arm.path.length)), state: "absent" as const};
+    skipped = skipped === undefined ? omitted : merge_presence([skipped, omitted]);
   }
   return merge_presence([...branches, {...skipped!, state: "absent"}]);
 }
 
-function declared_result_presence(type: ExecutableDataType, path: OrderedProjectedPath, where: PartSourceLocation): Presence {
+function declared_result_presence(type: ExecutableDataType, path: OrderedProjectedPath, where: PartSourceLocation,
+  budget = {remaining: 256}): Presence {
+  if (--budget.remaining < 0 || path.length > 64) return BOUNDED;
   if (path.length === 0) return PRESENT;
-  if (path.length > 64) return BOUNDED;
   if (typeof type === "string" || "exact" in type) return UNKNOWN;
-  if ("union" in type) return merge_presence(type.union.map(item => declared_result_presence(item, path, where)));
+  if ("union" in type) return merge_presence(type.union.map(item => declared_result_presence(item, path, where, budget)));
   const [key, ...tail] = path;
   const member = "object" in type ? type.object.find(member => member.name === key)
     : "tuple" in type && typeof key === "number" ? type.tuple[key] : undefined;
   const child = "array" in type && typeof key === "number" ? type.array : member?.type;
   if (child === undefined) return UNKNOWN;
-  const proof = declared_result_presence(child, tail, where);
+  const proof = declared_result_presence(child, tail, where, budget);
   const shifted = proof.origins === undefined ? proof : {...proof, origins: proof.origins.map(origin => ({
     ...origin, step: origin.step === undefined ? undefined : origin.step + 1,
   }))};
   return "array" in type || member?.optional ? merge_presence([shifted,
     presence_origin("absent", where, "The declared executable result can omit this member.", "member", 0)]) : shifted;
+}
+
+export function maintained_address_known(batch: PartSourceBatch | undefined, reference: AuthoredReference): boolean {
+  if (batch?.inventoryCompleteness !== "complete" || batch.receivingInventory !== "candidate-only") return false;
+  const library = maintained_library(batch, reference.library);
+  if (reference.member === undefined) return library?.family === "data";
+  if (library?.querySources?.has(reference.member) === true) return true;
+  const event = library?.documentEvents?.get(reference.member)?.source.event;
+  if (event?.kind !== "informational") return false;
+  const proof = classify_event_packet_path(event.args, reference.path);
+  return proof.kind === "declared" || proof.kind === "open";
+}
+
+/** Direct informational Event destinations are occurrence fields. Their
+ * establishment permits omission. The receiving Data OR form accepts only
+ * ordinary Data and Query addresses, even if an Event has a readable packet. */
+export function receiving_data_choice(batch: PartSourceBatch | undefined, choice: MaintainedChoice): "occurrence" | "invalid" | "ordinary" {
+  const isEvent = (read: AuthoredReference) => read.member !== undefined
+    && maintained_library(batch, read.library)?.documentEvents?.get(read.member)?.source.event.kind === "informational";
+  if (choice.alternatives !== undefined && (isEvent(choice) || choice.alternatives.some(arm => !("value" in arm) && isEvent(arm)))) return "invalid";
+  return isEvent(choice) ? "occurrence" : "ordinary";
 }
 
 export function maintained_presence_reader(facts: PartSourceFacts, work: MaintainedPresenceWork) {
@@ -75,6 +110,7 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     fields: Map<string, MaintainedSourceUse | undefined>;
     queries: Map<string, NonNullable<PartSourceBatch["libraries"][number]["initialQueries"]>[number]>;
   }>();
+  const packets = new WeakMap<object, ReturnType<typeof event_presence>>();
   const MAX_EDGES = 32;
   const MAX_CACHE = 4096;
   const addressKey = (library: string, member: string | undefined) => JSON.stringify([library, member]);
@@ -128,18 +164,27 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     const read = (next: AuthoredReference, suffix: OrderedProjectedPath) => reader(batch, next, suffix);
     const library = maintained_library(batch, reference.library);
     if (library === undefined) return UNKNOWN;
+    const qualifiesAddress = (reference: AuthoredReference) => maintained_address_known(batch, reference);
     if (reference.member === undefined) {
       if (library.family !== "data") return UNKNOWN;
       const [first, ...tail] = path;
       const target = typeof first === "string" ? index(batch).fields.get(addressKey(reference.library, first)) : undefined;
-      if (target?.choice !== undefined) return presence_via(choice_presence(target.choice, tail, read, target.library),
-        target.segments[0] ?? target.library, "Forwarded by a receiving Data field.");
+      if (target?.choice !== undefined) {
+        if (receiving_data_choice(batch, target.choice) === "invalid") return INVALID;
+        return presence_via(presence_in_member(choice_presence(target.choice, tail, read, target.library, {relative: true, qualifiesAddress}), 1),
+          target.segments[0] ?? target.library, "Forwarded by a receiving Data field.");
+      }
       return UNKNOWN;
     }
 
     const entry = library.documentEvents?.get(reference.member);
     if (entry !== undefined && library.certainty === "certain" && entry.source.event.kind === "informational") {
-      const proof = event_field_presence(entry.source, path, entry.attachment);
+      let packet = packets.get(entry.source);
+      if (packet === undefined) {
+        packet = event_presence(entry.source, entry.source.head ?? entry.source.location);
+        packets.set(entry.source, packet);
+      }
+      const proof = packet.field(path);
       if (proof.state === "invalid" || proof.state === "unknown") return proof;
       return presence_via(merge_presence([proof,
         presence_origin("absent", entry.attachment, "This Event attachment may have published no packet yet.", "sample")]),
@@ -165,9 +210,10 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     }
 
     const values = new Map<string, (path: OrderedProjectedPath) => Presence>();
-    const operand = (input: AuthoredQueryOperand, suffix: OrderedProjectedPath): Presence => input.kind === "source"
-      ? choice_presence(input.reference, suffix, read, where)
-      : values.get(input.name)?.([...input.path, ...suffix]) ?? UNKNOWN;
+    const operand = (input: AuthoredQueryOperand, suffix: OrderedProjectedPath, qualifier?: DeclarativeDataQualifier): Presence => input.kind === "source"
+      ? choice_presence(input.reference, suffix, read, where, {relative: true, qualifiesAddress,
+        qualifies: value => qualifier === undefined || is_declarative_data_value(qualifier, value)})
+      : presence_after_prefix(values.get(input.name)?.([...input.path, ...suffix]) ?? UNKNOWN, input.path.length);
     const gates: Presence[] = [];
     if (locals.length > 32) {
       work.limits++;
@@ -180,7 +226,7 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
         const key = JSON.stringify(path);
         const old = memo.get(key);
         if (old !== undefined) return old;
-        const value = operand(local.operand, path);
+        const value = operand(local.operand, path, local.type);
         memo.set(key, value);
         return value;
       };

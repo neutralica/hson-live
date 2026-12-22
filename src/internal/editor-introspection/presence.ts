@@ -71,6 +71,12 @@ export function presence_after_prefix(proof: Presence, length: number): Presence
     step: origin.step !== undefined && origin.step >= length ? origin.step - length : undefined}))};
 }
 
+export function presence_in_member(proof: Presence, depth: number): Presence {
+  return proof.origins === undefined ? proof : {...proof, origins: proof.origins.map(cause => ({
+    ...cause, kind: "member", step: cause.step === undefined ? depth - 1 : depth + cause.step,
+  }))};
+}
+
 export function literal_presence(value: OrderedProjectedValue, path: OrderedProjectedPath,
   origin: PartSourceLocation): Presence {
   if (path.length > 64) return BOUNDED;
@@ -87,12 +93,16 @@ export function literal_presence(value: OrderedProjectedValue, path: OrderedProj
  * An omitted object slot removes that member. An absent array slot rejects construction. */
 export function constructed_presence<T>(construction: DataConstruction<T>, path: OrderedProjectedPath, origin: PartSourceLocation,
   read: (operand: T, path: OrderedProjectedPath) => Presence): Presence {
+  for (const item of construction.slots) {
+    const supplied = read(item.operand, []);
+    if (supplied.state === "invalid" || supplied.state === "unknown") return supplied;
+    if (typeof item.path.at(-1) === "number" && supplied.state !== "present") {
+      return supplied.state === "absent" ? INVALID : UNKNOWN;
+    }
+  }
   const slot = construction.slots.find(({path: slot}) => slot.length <= path.length && slot.every((key, index) => path[index] === key));
   if (slot === undefined) return literal_presence(construction.shape, path, origin);
-  const proof = read(slot.operand, path.slice(slot.path.length));
-  return proof.origins === undefined ? proof : {...proof, origins: proof.origins.map(cause => ({
-    ...cause, kind: "member", step: cause.step === undefined ? slot.path.length - 1 : slot.path.length + cause.step,
-  }))};
+  return presence_in_member(read(slot.operand, path.slice(slot.path.length)), slot.path.length);
 }
 
 export function presence_text(proof: Presence): string {
@@ -100,7 +110,7 @@ export function presence_text(proof: Presence): string {
     case "present": return proof.fallback ? "Present with the authored OR fallback." : "Present in the established occurrence.";
     case "possible": return "May be absent.";
     case "absent": return "Absent in the established occurrence.";
-    case "invalid": return "Invalid traversal.";
+    case "invalid": return "This value fails traversal or qualification.";
     case "unknown": return proof.bounded ? "Presence is unknown at the analysis limit." : "Presence is unknown.";
   }
 }

@@ -1545,6 +1545,8 @@ const loc = hsonLiveMap.locus.create({
       assert.deepEqual(failures[0].relatedInformation[1].span, {file:file("part-producer.ts"), start:location(producer, start), end:location(producer, end)});
       assert.ok(failures[1].relatedInformation.some(info => /Another authored use/.test(info.message)));
       assert.match((await hover()).displayString, /Absent in the established occurrence/);
+      await change(producer.replaceAll(" optional", ""));
+      assert.deepEqual(await errors(), []);
       const present = producer.replace('parse`<>`','parse`<review <title ""> score 0>`').replaceAll(" optional", "");
       await change(present);
       assert.deepEqual(await errors(), []);
@@ -1567,7 +1569,7 @@ const loc = hsonLiveMap.locus.create({
       'const seed=Hson.query`<hson:query ?{board/motion «renamed»}>`;',
       'const relay=Hson.query`<hson:query data:captured=?{read/seed} ^{captured}>`;',
       'hsonLiveMap.create({board:{document:"<p/>",events:{motion}}, read:{queries:{seed,relay}},',
-      ' out:{hson:`<unsafe ?{read/relay} first ?{read/relay OR 0} second ?{read/relay OR false} third ?{read/relay OR ""} fourth ?{read/relay OR null}>`}});',
+      ' occurrence:{hson:`<kept false selected ?{board/motion «renamed»}>`}, out:{hson:`<unsafe ?{read/relay} first ?{read/relay OR 0} second ?{read/relay OR false} third ?{read/relay OR ""} fourth ?{read/relay OR null}>`}});',
     ].join("\n");
     try {
       await editConsumer(source);
@@ -1589,6 +1591,51 @@ const loc = hsonLiveMap.locus.create({
       await editConsumer(source.replace('unsafe ?{read/relay}', 'unsafe ?{read/relay OR ?{missing/value}}'));
       assert.equal((await errors()).filter(error => /receiving Data/.test(error.text)).length, 0);
     } finally { await editConsumer(consumer); }
+  });
+  await check("maintained presence refreshes after dependency-only fallback, outgoing and attachment edits", async () => {
+    const producer = [
+      'import {Hson} from "hson-live";',
+      'export const motion=Hson.event`<hson:event on:focus:in :x:str=^{focus.relatedTarget.id?}>`;',
+      'export const seed=Hson.query`<hson:query ?{board/motion «x»}>`;',
+    ].join("\r\n");
+    const source = [
+      'import {hsonLiveMap} from "hson-live"; import {motion, seed} from "./part-producer.js";',
+      'hsonLiveMap.create({board:{document:"<p/>",events:{motion}}, q:{queries:{seed}},',
+      ' direct:{hson:"<x ?{board/motion «x»}>"}, out:{hson:"<value ?{q/seed}>"} });',
+    ].join("\r\n");
+    await request("open", {file:file("part-producer.ts"), fileContent:producer, projectRootPath:directory});
+    await editConsumer(source);
+    let dependency = producer;
+    const change = async next => {
+      await request("updateOpen", {changedFiles:[{fileName:file("part-producer.ts"), textChanges:[
+        {start:{line:1,offset:1}, end:location(dependency, dependency.length), newText:next},
+      ]}]});
+      dependency = next;
+    };
+    const errors = async name => (await diagnostics(name)).filter(error => /Value (?:is|may be) absent/.test(error.text));
+    const hover = () => request("quickinfo", {file:file("consumer.ts"), ...location(source, source.indexOf("seed}>"))});
+    try {
+      const initial = await errors("consumer.ts");
+      assert.equal(initial.length, 1);
+      assert.ok(initial[0].relatedInformation.some(info => /Optional native/.test(info.message) && info.span.file === file("part-producer.ts")));
+      assert.equal((await errors("part-producer.ts")).length, 1);
+      await change(producer.replace('«x»}>', '«x» OR ""}>'));
+      assert.deepEqual(await errors("consumer.ts"), []);
+      assert.deepEqual(await errors("part-producer.ts"), []);
+      assert.match((await hover()).displayString, /Present/);
+      await change(producer.replace('^{focus.relatedTarget.id?}', '""'));
+      assert.equal((await errors("consumer.ts")).length, 1);
+      assert.ok(!(await errors("consumer.ts"))[0].relatedInformation.some(info => /Optional native/.test(info.message)));
+      assert.deepEqual(await errors("part-producer.ts"), []);
+      await change(producer.replace('export const motion=Hson.event', 'declare const flag:boolean; export const motion=flag ? Hson.event')
+        .replace('id?}>`;', 'id?}>` : Hson.event`<hson:event on:focus:in :other:str="ok">`;'));
+      assert.deepEqual(await errors("consumer.ts"), []);
+      await change(producer);
+      assert.deepEqual(await errors("consumer.ts"), initial);
+    } finally {
+      await request("close", {file:file("part-producer.ts")});
+      await editConsumer(consumer);
+    }
   });
   await check("real tsserver never writes authored source or generated evidence to disk", async () => {
     for (const [name, original] of originals) assert.deepEqual(readFileSync(file(name)), original);

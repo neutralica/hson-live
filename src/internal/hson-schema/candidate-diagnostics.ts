@@ -582,12 +582,15 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       }
     }
   }
+  const occurrenceKey = (call: StaticSchemaDiagnosticLocation, use: StaticSchemaDiagnosticLocation) =>
+    JSON.stringify([call.file, call.start, call.end, use.file, use.start, use.end]);
   const memberReferences = new Set(output.filter(issue => issue.code === "HSON_PART_DATA_MEMBER_INVALID")
     .flatMap(issue => issue.related?.filter(site => site.message === "Authored Part reference.")
-      .map(site => JSON.stringify([site.file, site.start, site.end])) ?? []));
+      .map(site => occurrenceKey(issue, site)) ?? []));
   for (const issue of presence_diagnostics(facts)) {
-    if (issue.related?.some(site => site.message === "Authored consuming reference."
-      && memberReferences.has(JSON.stringify([site.file, site.start, site.end])))) continue;
+    const use = issue.related?.find(site => site.message === "Authored consuming reference.");
+    const call = issue.related?.find(site => site.message === "Part invocation with this input.");
+    if (use !== undefined && call !== undefined && memberReferences.has(occurrenceKey(call, use))) continue;
     output.push(issue);
   }
   return output;

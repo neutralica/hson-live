@@ -85,15 +85,15 @@ function context_index(facts: PartSourceFacts): ContextIndex {
           return argument === undefined ? [] : [{ attribute, argument }];
         }) ?? [];
         const contract = definition.signature;
-        const interfaceValid = parent === undefined && contract !== undefined && connector !== undefined && connector.attributes.every(attribute => attribute.name === "lib" || attribute.name === "at" || part_argument_name(attribute.name) !== undefined)
+        const interfaceValid = contract !== undefined && connector !== undefined && connector.attributes.every(attribute => attribute.name === "lib" || attribute.name === "at" || part_argument_name(attribute.name) !== undefined)
           && arguments_.every(({ attribute, argument }) => contract.parameters.has(argument.name)
             && part_argument_matches_receiver(argument.kind, contract.parameters.get(argument.name)!) && (attribute.value !== undefined || attribute.dynamicValue === true))
           && new Set(arguments_.map(({ argument }) => argument.name)).size === arguments_.length
           && [...contract.requiredness].every(([name, requiredness]) => requiredness !== "required" || arguments_.some(({ argument }) => argument.name === name));
         const executionCertain = parent === undefined && write === undefined && reached && certain && entries.length === 1
           && interfaceValid && connector?.headerComplete === true && definition.admission === "qualified";
-        const reachable = executionCertain || parent?.reachable === true && certain && entries.length === 1
-          && boundary === undefined && connector?.headerComplete === true && definition.signature !== undefined
+        const reachable = executionCertain && source !== undefined && !has_additional_document_owner(facts, source) || parent?.reachable === true && certain && entries.length === 1
+          && boundary === undefined && connector?.headerComplete === true && interfaceValid
           && source?.admission === "qualified" && source.optionalStructures.length === 0 && source.iteratorDeclarations.length === 0;
         const invocation: PartDataInvocation = { source, connector, write, definition, batch, library, root, parent, depth, incomplete, executionCertain, reachable };
         const reachedDefinition = occurrences.get(definition) ?? [];
@@ -142,7 +142,7 @@ function context_index(facts: PartSourceFacts): ContextIndex {
       const receiver = source.receivers.find(receiver => receiver.batch === batch.call && receiver.library?.family === "document");
       if (receiver === undefined) continue;
       const ordinary = !definitions.has(source);
-      const reached = ordinary && !has_additional_document_owner(facts, source) && source.receivers.length === 1 && (receiver.certainty === "certain" || receiver.placementCertain === true)
+      const reached = ordinary && source.receivers.length === 1 && (receiver.certainty === "certain" || receiver.placementCertain === true)
         && (source.librarySourceAdmission === "qualified" || source.valueIndependentAdmission === true)
         && source.iteratorDeclarations.length === 0 && source.optionalStructures.length === 0 && source.partDeclarations.length === 0 && source.referenceIssues.length === 0
         && batch.receivingInventory === "candidate-only" && batch.inventoryCompleteness === "complete";

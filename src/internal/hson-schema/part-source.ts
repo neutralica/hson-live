@@ -215,7 +215,7 @@ export type PartDocumentSource = Readonly<{
   maintainedEventSources?: readonly PartMaintainedEventSource[];
   eventLinks: readonly Readonly<{name: string; attachment: PartSourceLocation; target: PartSourceLocation; inline: boolean}>[];
   inlineActions: readonly EventActionUse[];
-  initializedBindings: readonly Readonly<{ name: string; location: PartSourceLocation; initializer: PartLocalInitialization["initializer"] }>[];
+  initializedBindings: readonly Readonly<{ name: string; kind: PartQualifier; location: PartSourceLocation; initializer: PartLocalInitialization["initializer"] }>[];
   localEventNames: ReadonlySet<string>;
   maintainedUses: readonly MaintainedSourceUse[];
   /** Payload ranges, never guessed decoded-substring offsets. No type or optionality is implied. */
@@ -1355,7 +1355,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           if (analysis.maintainedEventReads.length) maintainedEventSources = analysis.maintainedEventReads.map(maintainedSource);
           for (const local of analysis.rootLocals) if ("initialization" in local) {
             const where = nodeLocation(local.node, `${local.kind}:${local.name}`);
-            if (where.precision === "exact") initializedBindings.push({name: local.name, location: where, initializer: local.initialization.initializer});
+            if (where.precision === "exact") initializedBindings.push({name: local.name, kind: local.initialization.kind, location: where, initializer: local.initialization.initializer});
             if (!("operands" in local.initialization.initializer)) continue;
             const app = local.initialization.initializer;
             const operand = maintainedOperand(local.node, `${local.kind}:${local.name}`);
