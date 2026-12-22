@@ -28,7 +28,7 @@ export type StaticDocumentLibraryContext = Readonly<{
   parts?: Pick<ReadonlyMap<string, unknown>, "get">;
 }>;
 export type StaticSchemaEvaluationContext = "data" | "detached-document" | StaticDocumentLibraryContext;
-type StaticSchemaFailure = Readonly<{ issue: CanonicalGraphIssue; range?: HsonSourceRange; relatedRange?: HsonSourceRange }>;
+export type StaticSchemaFailure = Readonly<{ issue: CanonicalGraphIssue; range?: HsonSourceRange; relatedRange?: HsonSourceRange }>;
 export type StaticSchemaEvaluation = Readonly<{ kind: "valid" }> | Readonly<{ kind: "unknown"; error?: string }>
   | Readonly<{ kind: "invalid"; additional?: readonly StaticSchemaFailure[] }> & StaticSchemaFailure;
 

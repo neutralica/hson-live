@@ -106,18 +106,27 @@ function destination_index(facts: PartSourceFacts): ReadonlyMap<string, readonly
       if (owners === undefined) receivingOwners.set(address.producer, owners = new Set());
       owners.add(batch.actionOwner);
     }
-    for (const batch of facts.batches) for (const address of batch.maintainedUses) {
-      if (address.producer === undefined) continue;
-      const known = receivingOwners.get(address.producer);
-      if ([...facts.possibleSourceOwners.get(address.producer) ?? []].some(owner => !known?.has(owner))) add(address, undefined, false);
+    const uncovered = new Map<ts.Expression, Set<number>>();
+    for (const [producer, known] of receivingOwners) {
+      const possible = facts.possibleSourceOwners.get(producer);
+      if (possible !== undefined && [...possible].some(owner => !known.has(owner))) uncovered.set(producer, new Set());
     }
-    for (const document of facts.documents) for (const address of document.maintainedUses) {
-      // An unqualified local Event name takes precedence inside the Part. Its
-      // attachment is resolved from lexical evidence even when its value is opaque.
-      const local = address.reference.member === undefined && document.localEventNames.has(address.reference.library);
-      if (has_additional_document_owner(facts, document)) add(address, undefined, local);
-      for (const receiver of document.receivers) add(address, receiver.authoredOwnerCertain || receiver.certainty === "certain"
-        ? project_batch(facts, receiver.batch) : undefined, local);
+    for (const batch of facts.batches) for (const address of batch.maintainedUses) {
+      const added = address.producer === undefined ? undefined : uncovered.get(address.producer);
+      if (added === undefined || added.has(address.library.start)) continue;
+      added.add(address.library.start);
+      add(address, undefined, false);
+    }
+    for (const document of facts.documents) {
+      const uncovered = document.maintainedUses.length > 0 && has_additional_document_owner(facts, document);
+      for (const address of document.maintainedUses) {
+        // An unqualified local Event name takes precedence inside the Part. Its
+        // attachment is resolved from lexical evidence even when its value is opaque.
+        const local = address.reference.member === undefined && document.localEventNames.has(address.reference.library);
+        if (uncovered) add(address, undefined, local);
+        for (const receiver of document.receivers) add(address, receiver.authoredOwnerCertain || receiver.certainty === "certain"
+          ? project_batch(facts, receiver.batch) : undefined, local);
+      }
     }
     index = byFile;
     projectUses.set(facts, index);

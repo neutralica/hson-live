@@ -3,7 +3,7 @@ import type ts from "typescript";
 import { project_schema_declarations } from "./schema-discovery.js";
 import type { CompiledHsonSchema } from "./compiler.js";
 import { is_official_hson_package_binding, read_supported_hson_import_symbols } from "../embedded-hson/discover-hson-tagged-templates.js";
-import { evaluate_static_schema_candidate, type StaticDocumentLibraryContext } from "./candidate-evaluation.js";
+import { evaluate_static_schema_candidate, type StaticDocumentLibraryContext, type StaticSchemaFailure } from "./candidate-evaluation.js";
 import { resolve_immutable_schema } from "./schema-identity.js";
 import { evaluate_canonical_projected_fields, evaluate_canonical_projected_schema } from "../canonical-schema/evaluate.js";
 import type { CanonicalGraphIssue } from "../canonical-schema/issues.js";
@@ -11,7 +11,7 @@ import { resolve_hson_schema_annotation } from "./schema-annotation.js";
 import { library_source_admission } from "./library-source.js";
 import { library_json_has_hson_source } from "./library-json-source.js";
 import { static_event_parser } from "./static-event-parser.js";
-import { PartOwnershipWork, static_source_candidates } from "./source-candidates.js";
+import { PartOwnershipWork, static_source_candidates, type StaticSourceCandidate } from "./source-candidates.js";
 import { part_source_coordinates, part_iterator_source_origin, part_data_argument_named, part_serialized_argument, static_part_collection, type PartSourceBatch, type PartConnectorSource, type PartDocumentSource, type PartSourceFacts, type PartSourceLocation } from "./part-source.js";
 import { OBJECT_VALUE, inspect_schema_data, project_ordered_data } from "./data-projection.js";
 import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
@@ -622,58 +622,96 @@ export function static_schema_candidate_diagnostics(typescript: typeof ts, progr
     const context = typeof operation !== "string" ? operation : family === "document" ? "detached-document" : "data";
     const possible = sourceCandidates.candidates(input, family, work, depth);
     if (possible === undefined || possible.length === 0) return;
-    const failures = possible.map(candidate => evaluate_static_schema_candidate(contract.compiled, candidate, context, includeIndependent && possible.length === 1));
+    const branches = possible.map(candidate => ({candidate, evaluation: evaluate_static_schema_candidate(contract.compiled, candidate, context, includeIndependent)}));
     // A valid branch, opaque branch or malformed Hson belongs to runtime/authoring diagnostics.
-    if (work.exhausted || failures.some(failure => failure.kind !== "invalid")) return;
-    const first = failures[0];
-    if (first?.kind !== "invalid") return;
-    const candidate = possible[0]!;
-    const local = possible.length === 1 && candidate.node.getSourceFile() === input.getSourceFile();
-    const node = local ? candidate.node : input;
-    const location = (entry: ts.Node) => ({ file: entry.getSourceFile().fileName, start: entry.getStart(), end: entry.getEnd() });
-    const candidateRange = (range: Readonly<{start: number; end: number}> | undefined) => {
+    if (work.exhausted || branches.some(({evaluation}) => evaluation.kind !== "invalid")) return;
+    const identity = ({issue}: StaticSchemaFailure) => JSON.stringify([
+      issue.code, issue.schemaNode, issue.path, issue.attributeName, issue.expected, issue.received, issue.evidence,
+    ]);
+    type Witness = Readonly<{candidate: StaticSourceCandidate; failure: StaticSchemaFailure}>;
+    const byBranch = branches.map(({candidate, evaluation}) => {
+      const issues = new Map<string, Witness>();
+      if (evaluation.kind === "invalid") for (const failure of [evaluation, ...evaluation.additional ?? []]) {
+        issues.set(identity(failure), {candidate, failure});
+      }
+      return issues;
+    });
+    const first = byBranch[0];
+    if (first === undefined || first.size === 0) return;
+    const groups: {key: string; witnesses: readonly Witness[]; divergent?: true}[] = [];
+    if (!includeIndependent) {
+      // Preserve the compiler/Watch diagnostic policy.
+      const witness = first.values().next().value!;
+      groups.push({key: identity(witness.failure), witnesses: [witness]});
+    } else {
+      const shared = new Set<string>();
+      for (const [key, witness] of first) {
+        const others = byBranch.slice(1).map(branch => branch.get(key));
+        if (others.every(other => other !== undefined)) {
+          shared.add(key);
+          groups.push({key, witnesses: [witness, ...others]});
+        }
+      }
+      const remaining = byBranch.map(branch => [...branch].flatMap(([key, witness]) => shared.has(key) ? [] : [witness]));
+      if (remaining.every(branch => branch.length > 0)) {
+        groups.push({key: JSON.stringify(remaining.map(branch => branch.map(witness => identity(witness.failure)))),
+          witnesses: remaining.flat(), divergent: true});
+      }
+    }
+
+    const location = (entry: ts.Node) => ({file: entry.getSourceFile().fileName, start: entry.getStart(), end: entry.getEnd()});
+    const candidateRange = (candidate: StaticSourceCandidate, range: Readonly<{start: number; end: number}> | undefined) => {
       const {bodyStart, bodyOffsets} = candidate;
       if (range === undefined || bodyStart === undefined || bodyStart < 0) return undefined;
       const start = bodyOffsets === undefined ? bodyStart + range.start : bodyOffsets[range.start];
       const end = bodyOffsets === undefined ? bodyStart + range.end : bodyOffsets[range.end];
-      return start === undefined || end === undefined ? undefined : {start, end};
+      return start === undefined || end === undefined ? undefined : {file: candidate.node.getSourceFile().fileName, start, end};
     };
-    const operationLocation = family !== "document" ? undefined : { ...location(owner), message:
+    const operationLocation = family !== "document" ? undefined : {...location(owner), message:
       typeof operation !== "string" ? `Document Schema admission for Library ${JSON.stringify(operation.name)}.`
-        : operation === "certify" ? "Detached Document Schema certification." : "Detached Document Schema annotation." };
-    for (const failure of [first, ...first.additional ?? []]) {
-      const authored = local && "source" in candidate ? candidateRange(failure.range) : undefined;
-      const attribution = authored === undefined ? location(node) : {file: node.getSourceFile().fileName, ...authored};
+        : operation === "certify" ? "Detached Document Schema certification." : "Detached Document Schema annotation."};
+    const candidates = possible.map(entry => location(entry.node));
+    const schemaLocation = location(contract.declaration.name);
+    for (const group of groups) {
+      const {candidate, failure} = group.witnesses[0]!;
+      const local = possible.length === 1 && candidate.node.getSourceFile() === input.getSourceFile();
+      const authored = local && "source" in candidate ? candidateRange(candidate, failure.range) : undefined;
+      const attribution = authored ?? location(local ? candidate.node : input);
       // Repeated detached checks can share the same authored proof and range.
       // Library evaluation belongs to an admission site and a Library within it.
       const documentOperation = family === "document"
         ? [typeof operation === "string" ? operation : [operation.kind, operation.name, location(owner)], attribution]
         : undefined;
-      const {issue} = failure;
-      const key = JSON.stringify([location(contract.declaration), possible.map(entry => location(entry.node)), documentOperation,
-        issue.code, issue.schemaNode, issue.path, issue.attributeName, issue.expected, issue.received, issue.evidence]);
+      const key = JSON.stringify([schemaLocation, candidates, documentOperation, group.key]);
       const existing = reported.get(key);
       if (existing !== undefined) {
         const diagnostic = output[existing]!;
         if (operationLocation !== undefined && diagnostic.related !== undefined
           && !diagnostic.related.some(entry => entry.file === operationLocation.file
             && entry.start === operationLocation.start && entry.end === operationLocation.end)) {
-          output[existing] = { ...diagnostic, related: [...diagnostic.related, operationLocation].sort((a, b) => a.start - b.start) };
+          output[existing] = {...diagnostic, related: [...diagnostic.related, operationLocation].sort((a, b) => a.start - b.start)};
         }
         continue;
       }
       reported.set(key, output.length);
-      const related: StaticSchemaDiagnosticLocation[] = operationLocation === undefined ? [] : [operationLocation];
-      const other = candidateRange(failure.relatedRange);
-      if (possible.length === 1 && other !== undefined) {
-        related.push({file: candidate.node.getSourceFile().fileName, ...other,
-          message: `Conflicting value at ${issue.evidence.relatedPath?.join(".")}; derived key ${issue.received}.`});
+      const related = new Map<string, StaticSchemaDiagnosticLocation>();
+      const relate = (site: StaticSchemaDiagnosticLocation) => related.set(JSON.stringify(site), site);
+      if (operationLocation !== undefined) relate(operationLocation);
+      for (const {candidate, failure} of group.witnesses) {
+        const other = candidateRange(candidate, failure.relatedRange);
+        if (other !== undefined && (includeIndependent || possible.length === 1)) relate({...other,
+          message: `Conflicting value at ${failure.issue.evidence.relatedPath?.join(".")}; derived key ${failure.issue.received}.`});
+        if (includeIndependent && !local) {
+          const origin = candidateRange(candidate, failure.range) ?? location(candidate.node);
+          if (origin.file !== attribution.file || origin.start !== attribution.start || origin.end !== attribution.end) {
+            relate({...origin, message: `Static input: ${issue_detail(failure.issue)}.`});
+          }
+        }
       }
-      const detail = includeIndependent && possible.length > 1 && !failures.every(other =>
-        other.kind === "invalid" && issue_detail(other.issue) === issue_detail(issue))
-        ? "no static alternative satisfies the Schema" : issue_detail(issue);
-      output.push({ ...attribution, code: issue.code, ...(related.length === 0 ? {} : { related }),
-        message: `Static Hson does not satisfy ${contract.name}: ${detail}${possible.length > 1 ? " (all static alternatives fail)." : "."}` });
+      if (includeIndependent && schemaLocation.file !== attribution.file) relate({...schemaLocation, message: "Schema declaration."});
+      const detail = group.divergent ? "no static alternative satisfies the Schema" : issue_detail(failure.issue);
+      output.push({...attribution, code: failure.issue.code, ...(related.size === 0 ? {} : {related: [...related.values()]}),
+        message: `Static Hson does not satisfy ${contract.name}: ${detail}${possible.length > 1 ? " (all static alternatives fail)." : "."}`});
     }
   };
   for (const source of sources) {

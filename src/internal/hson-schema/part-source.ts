@@ -13,7 +13,7 @@ import { part_scalar_argument_operand } from "../part-scalar.js";
 import { decode_part_string_sigils, part_bare_operand, part_literal_sigils } from "../part-scalar-source.js";
 import { event_outcome_root } from "../event-outcomes.js";
 import { authored_event_args, event_argument_references, independent_event_operand_issues, fail_event_reference, missing_native_event_binding,
-  standalone_event_reference_issue, type AuthoredEventArgument, type AuthoredEventReference } from "../authored-events.js";
+  standalone_event_reference_issue, type AuthoredEventArgument, type AuthoredEventReference, type InformationalDocumentEvent } from "../authored-events.js";
 import type { PartEvent } from "../part-events.js";
 import { is_event_attachment_attribute } from "../../core/authored-event-names.js";
 import { read_transform_error_details } from "../../core/errors.js";
@@ -528,11 +528,28 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const work = new PartOwnershipWork();
     const inspect = (value: ts.Expression) => sources.alternatives(value, "part-record", {reachableOnly: true, work, recordContents: "expression"});
     const alternatives = (value: ts.Expression) => inspect(value).nodes;
-    const possibleFields = (node: ts.Expression) => typescript.isObjectLiteralExpression(node)
-      ? library_source_field_candidates(node, typescript, undefined, depth => work.charge(1, depth)).fields : [];
+    type Field = ReturnType<typeof library_source_field_candidates>["fields"][number];
+    const ancestors = new Set<ts.Expression>();
+    const possibleFields = (node: ts.Expression, depth = 0): readonly Field[] => {
+      if (!typescript.isObjectLiteralExpression(node) || ancestors.has(node) || !work.charge(1, depth)) return [];
+      ancestors.add(node);
+      const fields = library_source_field_candidates(node, typescript, undefined, relative => work.charge(1, depth + relative)).fields;
+      const visible = fields.flatMap(field => typescript.isSpreadAssignment(field.declaration)
+        ? alternatives(field.declaration.expression).flatMap(branch => possibleFields(branch, depth + 1)) : [field]);
+      ancestors.delete(node);
+      return visible;
+    };
     const values = (node: ts.Expression) => possibleFields(node).flatMap(field => field.value === undefined ? [] : [field.value]);
-    const possibleRecord = (node: ts.Expression) => new Map(possibleFields(node).flatMap(({name, value}) =>
-      name === undefined || value === undefined ? [] : [[name, value] as const]));
+    const possibleRecord = (node: ts.Expression) => {
+      const fields = new Map<string, ts.Expression[]>();
+      for (const {name, value} of possibleFields(node)) {
+        if (name === undefined || value === undefined) continue;
+        let entries = fields.get(name);
+        if (entries === undefined) fields.set(name, entries = []);
+        entries.push(value);
+      }
+      return fields;
+    };
     const record = <T extends ts.Expression>(owners: Map<T, Set<ts.CallExpression>>, producer: T) => {
       let found = owners.get(producer);
       if (found === undefined) owners.set(producer, found = new Set());
@@ -557,26 +574,27 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
         const own = possibleRecord(node);
         const body = own.get("document"), hson = own.get("hson"), parts = own.get("parts");
         if (body !== undefined && [...own.keys()].every(key => ["document", "events", "schema", "stylesheet", "access"].includes(key))) {
-          note(body);
-          events(own.get("events"));
+          for (const value of body) note(value);
+          for (const table of own.get("events") ?? []) events(table);
         } else if (hson !== undefined && [...own.keys()].every(key => ["hson", "schema", "access"].includes(key))) {
-          note(hson);
+          for (const value of hson) note(value);
         } else if (own.size === 1 && own.has("queries")) {
-          for (const table of alternatives(own.get("queries")!)) for (const query of values(table)) note(query);
+          for (const entry of own.get("queries")!) for (const table of alternatives(entry)) for (const query of values(table)) note(query);
         } else if (parts !== undefined && [...own.keys()].every(key => key === "parts" || key === "access")) {
-          for (const collection of alternatives(parts)) for (const member of values(collection)) {
+          for (const entry of parts) for (const collection of alternatives(entry)) for (const member of values(collection)) {
             for (const candidate of alternatives(member)) {
               const fields = possibleRecord(candidate);
               if (!fields.has("document")) record(possibleSourceOwners, candidate);
               else if (fields.has("document") && [...fields.keys()].every(key => ["document", "events", "css", "stylesheet"].includes(key))) {
-                const bodies = inspect(fields.get("document")!);
-                for (const body of bodies.nodes) record(possibleSourceOwners, body);
-                const documents = bodies.nodes.map(body => observed.get(body));
-                const attachments = bodies.complete && documents.length > 0 && documents.every(variants => variants?.length && variants.every(variant =>
+                const bodies = fields.get("document")!.map(inspect);
+                const variants = bodies.flatMap(body => body.nodes);
+                for (const body of variants) record(possibleSourceOwners, body);
+                const documents = variants.map(body => observed.get(body));
+                const attachments = bodies.every(body => body.complete) && documents.length > 0 && documents.every(variants => variants?.length && variants.every(variant =>
                   variant.admission === "qualified" && variant.partDeclarations.some(declaration => declaration.root && !declaration.issue)))
                   ? new Set(documents.flatMap(variants => variants?.flatMap(variant => [...variant.localEventNames]) ?? []))
                   : undefined;
-                events(fields.get("events"), attachments);
+                for (const table of fields.get("events") ?? []) events(table, attachments);
               }
             }
           }
@@ -757,6 +775,20 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       ? applicationConstructor(method.owner) : undefined;
     hostBindings.set(owner, application);
   };
+  const standaloneEventIssues = (body: InformationalDocumentEvent, producer: NonNullable<ReturnType<typeof event_producer>>, operation: string) => {
+    const {literal, map} = producer;
+    const unresolved = [...body.bindings, ...body.args].flatMap(argument => argument.operand.kind === "native" ? [] : event_argument_references(argument));
+    if (unresolved.length) return unresolved.map(site => ({
+      code: "HSON_EVENT_REFERENCE_INVALID",
+      location: map({start: site.start.index, end: site.end.index}) ?? location(literal),
+      message: standalone_event_reference_issue(site),
+    }));
+    try {
+      const fail = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, operation);
+      authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {}, body.family, body.bindings, body.steps);
+      return [];
+    } catch (cause) { return [event_declaration_issue(literal, map, cause)]; }
+  };
   const eventSources = (input: ts.Expression, informationalNames?: ReadonlySet<string> | true): EventSources => {
     const cached = informationalNames === undefined ? adjacent.get(input) : undefined;
     if (cached !== undefined) return cached;
@@ -785,8 +817,12 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
         if (body.kind === "informational") {
           informationalEventLiterals.add(literal);
           if (informational) {
-            const fail = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, "Document Event declaration");
-            authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {}, body.family, body.bindings, body.steps);
+            const problems = standaloneEventIssues(body, producer, "Document Event declaration");
+            if (problems.length > 0) {
+              issues.set(node, problems);
+              parsed.set(node, "opaque");
+              return "opaque";
+            }
           }
         }
         // Source facts index reference objects by occurrence within this table.
@@ -1518,11 +1554,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       return;
     }
     if (body.kind !== "informational") return;
-    try {
-      const fail = (message: string, site: AuthoredEventReference): never => fail_event_reference(message, site, "LiveTree.listen.event");
-      authored_event_args(body.args, site => fail(standalone_event_reference_issue(site), site), fail, () => {}, body.family, body.bindings, body.steps);
-    } catch (cause) {
-      const issue = event_declaration_issue(producer.literal, producer.map, cause);
+    for (const issue of standaloneEventIssues(body, producer, "LiveTree.listen.event")) {
       eventIssues.push({ ...issue, code: issue.code ?? "HSON_EVENT_DECLARATION_INVALID", attachment: location(input) });
     }
   };
@@ -1631,8 +1663,13 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 const attachment = direct.keys.get(name);
                 return source === undefined || attachment === undefined ? [] : [[name, {source, attachment}] as const];
               }));
-              for (const literal of direct.literals) { noteEventLiteral(literal, "document"); associate(literal, owner, { location: location(directEvents) }); }
-              eventIssues.push(...direct.issues.map(issue => ({ ...issue, code: issue.code ?? "HSON_EVENT_DECLARATION_INVALID" })));
+              for (const [name, literal] of direct.literalsByName) {
+                noteEventLiteral(literal, "document");
+                associate(literal, owner, {location: direct.keys.get(name) ?? location(directEvents)});
+              }
+              for (const [name, issues] of direct.issuesByName) for (const issue of issues) {
+                eventIssues.push({...issue, attachment: direct.keys.get(name), code: issue.code ?? "HSON_EVENT_DECLARATION_INVALID"});
+              }
               for (const source of direct.declarations.values()) {
                 for (const argument of [...source.event.bindings, ...source.event.args]) {
                   if (argument.operand.kind === "native") continue;

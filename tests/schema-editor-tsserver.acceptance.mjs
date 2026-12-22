@@ -1408,15 +1408,15 @@ const loc = hsonLiveMap.locus.create({
       'const astral = "😀"; export const motion = Hson.event`<hson:event on:pointer:move :y:num=1>`;',
       'export const click = Hson.event`<hson:event on:click {local:run(1 true)}>`;',
       "export const Shape = Hson.schema`<hson:schema:data <root <'x' <string> 'y' <number>>>>`;",
+      'export const invalid = Hson.data.parse`<x 3 y "bad">`;',
     ].join("\r\n");
     const source = [
-      'import { Hson, hsonLiveMap } from "hson-live"; import {motion, click, Shape} from "./part-producer.js";',
+      'import { Hson, hsonLiveMap } from "hson-live"; import {motion, click, Shape, invalid as imported} from "./part-producer.js";',
       'declare const conditional: boolean;',
       'const output = "<one ?{board/motion «x» OR 0} two ?{board/motion «y.child» OR 0}>";',
-      'const map = hsonLiveMap.create({board:{document:"<p/>",events:{motion, click}}, receiving:{hson:output}});',
+      'const map = hsonLiveMap.create({board:{document:"<p/>",events:{motion, click, second:click}}, receiving:{hson:output}});',
       'map.actions.define("run", () => {}, {signature:{parameters:[{name:"left",type:"str"},{name:"right",type:"str"}],result:"data",successive:false}});',
-      'const invalid = Hson.data.parse`<x 3 y "bad">`;',
-      'Shape.certify(invalid);',
+      'Shape.certify(imported);',
     ].join("\r\n");
     await request("open", {file:file("part-producer.ts"), fileContent:producer, projectRootPath:directory});
     await editConsumer(source);
@@ -1430,11 +1430,17 @@ const loc = hsonLiveMap.locus.create({
     };
     try {
       const actions = (await errors("part-producer.ts")).filter(error => /Invalid argument/.test(error.text));
-      assert.equal(actions.length, 2, JSON.stringify(actions));
-      assert.deepEqual(actions.map(error => [error.start, error.end]), [1, 4].map((length, index) => {
+      assert.equal(actions.length, 4, JSON.stringify(actions));
+      const argumentSpans = [1, 4].flatMap((length, index) => {
         const start = producer.indexOf("run(1 true)") + (index ? 6 : 4);
-        return [location(producer, start), location(producer, start + length)];
-      }));
+        return Array.from({length:2}, () => [location(producer, start), location(producer, start + length)]);
+      });
+      assert.deepEqual(actions.map(error => [error.start, error.end]), argumentSpans);
+      const attachments = ["click", "second"].map(name => {
+        const start = name === "click" ? source.lastIndexOf("motion, click") + "motion, ".length : source.indexOf("second:click");
+        return {file:file("consumer.ts"), start:location(source, start), end:location(source, start + name.length)};
+      });
+      assert.deepEqual(actions.map(error => error.relatedInformation[1].span), [...attachments, ...attachments]);
       assert.ok(actions.every(error => error.relatedInformation[0].span.file === file("consumer.ts")));
       const packet = async () => (await errors("consumer.ts")).filter(error => /Event board\/motion/.test(error.text));
       const failed = await packet();
@@ -1445,7 +1451,28 @@ const loc = hsonLiveMap.locus.create({
         file:file("part-producer.ts"), start:location(producer, producer.indexOf(":y:num") + 1),
         end:location(producer, producer.indexOf(":y:num") + 2),
       });
-      assert.equal((await errors("consumer.ts")).filter(error => /Static Hson does not satisfy Shape/.test(error.text)).length, 2);
+      const schemaErrors = async () => (await errors("consumer.ts")).filter(error => /Static Hson does not satisfy Shape/.test(error.text));
+      const staticErrors = await schemaErrors();
+      assert.equal(staticErrors.length, 2);
+      assert.deepEqual(staticErrors.map(error => error.relatedInformation[0].span), ["3", '"bad"'].map(value => {
+        const start = producer.lastIndexOf(value);
+        return {file:file("part-producer.ts"), start:location(producer, start), end:location(producer, start + value.length)};
+      }));
+      const alternative = source.replace("Shape.certify(imported);", 'Shape.certify(conditional ? imported : Hson.data.parse`<y "bad">`);');
+      await editConsumer(alternative);
+      const all = await schemaErrors();
+      assert.equal(all.length, 2, JSON.stringify(all));
+      const shared = all.find(error => /type mismatch at y; expected number; received string/.test(error.text));
+      assert.ok(shared, JSON.stringify(all));
+      assert.equal(shared.relatedInformation.filter(info => /Static input/.test(info.message)).length, 2);
+      await editConsumer(source);
+      const cannotCapture = producer.replace(":y:num=1", ":x:num=^{noX} :y:num=^{noY}");
+      await change(cannotCapture);
+      const deferred = (await errors("part-producer.ts")).filter(error => /Standalone event arguments/.test(error.text));
+      assert.deepEqual(deferred.map(error => [error.start, error.end]), [...cannotCapture.matchAll(/\^\{no[XY]\}/g)]
+        .map(match => [location(cannotCapture, match.index), location(cannotCapture, match.index + match[0].length)]));
+      assert.ok(deferred.every(error => error.relatedInformation[0].span.file === file("consumer.ts")));
+      assert.deepEqual(await packet(), []);
       const repaired = producer.replace(':y:num=1', ":x:num=1 :y:data={<child 2>}").replace('run(1 true)', 'run("a" "b")')
         .replace("'x' <string> 'y' <number>", "'x' <number> 'y' <string>");
       await change(repaired);
@@ -1454,8 +1481,13 @@ const loc = hsonLiveMap.locus.create({
       assert.deepEqual(await errors("consumer.ts"), []);
       await change(producer);
       assert.deepEqual(await packet(), failed);
-      await editConsumer(source.replace('events:{motion, click}', 'events:{motion:conditional ? motion : click, click}'));
+      await editConsumer(source.replace('events:{motion, click, second:click}', 'events:{motion:conditional ? motion : click, click}'));
       assert.deepEqual(await packet(), []);
+      const owner = '\nconst good = Hson.event`<hson:event on:pointer:move :x:num=1 :y:data={<child 1>}>`;';
+      for (const receiving of ['...{receiving:{hson:output}}', 'receiving:{...{hson:output}}']) {
+        await editConsumer(source + owner + '\nhsonLiveMap.create({board:{document:"<p/>",events:{motion:good}},' + receiving + '});');
+        assert.deepEqual(await packet(), []);
+      }
       await editConsumer(source.replace('map.actions.define', 'if (conditional) map.actions.define'));
       assert.deepEqual(await errors("part-producer.ts"), []);
       await change(saved);

@@ -121,6 +121,9 @@ test("independent outgoing operands and recovered sibling Events retain their ow
       assert.equal(produce_document_diagnostics(source(wrap(complete), kind)).length, count - 2);
     }
   }
+  const damagedLocal = source(invalid.replace(":x:num", "data:arg=^{pointer.badLocal} :blocked:data=^{arg} :x:num"), "event");
+  assert.deepEqual(produce_document_diagnostics(damagedLocal).map(issue => damagedLocal.text.slice(issue.range.start, issue.range.end)),
+    ["^{pointer.badLocal}", "^{pointer.badX}", "^{pointer.badY}"]);
   const mixed = source(invalid + "\n" + sibling);
   assert.equal(produce_document_diagnostics(mixed).length, 3);
   const unrelated = source(invalid).text;

@@ -121,7 +121,7 @@ export function observed_event_local_reads(source: string, observation: EventAut
 }
 
 /** Recover independent operand failures only inside a production-framed Event.
- * A failed local declaration is a boundary because later reads may depend on it. */
+ * A failed local declaration withholds proof from the reads that depend on it. */
 export function independent_event_operand_issues(source: string, operation: string): readonly unknown[] {
   const issues: unknown[] = [];
   try { read_event(source, operation, true, undefined, undefined, cause => issues.push(cause)); }
@@ -212,9 +212,16 @@ function read_event(source: string, operation: string, allowInformational: boole
   const localDeclarations = observeLocal === undefined ? undefined : new Map<string, AuthoredEventArgument>();
   const declared = new Set(args.filter(arg => arg.local).map(arg => arg.name));
   const nativeRoot = family === undefined ? undefined : native_event_root(family);
+  const unavailable = Symbol();
+  const failedLocals = reportOperand === undefined ? undefined : new Set<string>();
+  const reportFailure = (cause: unknown): void => {
+    if (reportOperand === undefined) throw cause;
+    if (cause !== unavailable) reportOperand(cause);
+  };
   const bind = (leaf: AuthoredEventArgument): AuthoredEventArgument => {
     const site = event_argument_references(leaf).find(({ reference }) => reference.namespace === "local" && declared.has(reference.name));
     if (site === undefined) return bind_event_argument(family, event, leaf, operation);
+    if (failedLocals?.has(site.reference.name)) throw unavailable;
     const alias = aliases.get(site.reference.name);
     if (alias !== undefined) {
       const { reference } = site;
@@ -299,7 +306,12 @@ function read_event(source: string, operation: string, allowInformational: boole
         } else return fail_event_reference("An Event condition requires a qualified native reference or an earlier occurrence-local binding.", site, operation);
         return bound.lookup;
       };
-      steps.push({ header, step: event_condition(qualify(left), qualify(right)) });
+      const check = (operand: PredicateOperand) => {
+        try { return qualify(operand); }
+        catch (cause) { reportFailure(cause); return undefined; }
+      };
+      const leftValue = check(left), rightValue = check(right);
+      if (leftValue !== undefined && rightValue !== undefined) steps.push({header, step: event_condition(leftValue, rightValue)});
       return;
     }
     let arg = "input" in entry ? entry.input : read_event_argument(entry.token, operation, source, sourcePosition);
@@ -325,8 +337,7 @@ function read_event(source: string, operation: string, allowInformational: boole
         let leaf: EventOperand;
         try { leaf = bind({ ...arg, qualifier: "data", operand }).operand; }
         catch (cause) {
-          if (reportOperand === undefined || arg.local && !("input" in entry)) throw cause;
-          reportOperand(cause);
+          reportFailure(cause);
           invalid = true;
           return [];
         }
@@ -335,7 +346,10 @@ function read_event(source: string, operation: string, allowInformational: boole
         }
         return [{ path, operand: leaf }];
       });
-      if (invalid) return;
+      if (invalid) {
+        if (arg.local) failedLocals?.add(arg.name);
+        return;
+      }
       arg = { ...arg, operand: { kind: "projection", construction: { shape, slots: bound } } };
     } else arg = bind(arg);
     if (arg.local) {
@@ -348,8 +362,8 @@ function read_event(source: string, operation: string, allowInformational: boole
   for (const entry of reads) {
     try { qualifyRead(entry); }
     catch (cause) {
-      if (reportOperand === undefined || "condition" in entry || "token" in entry && entry.token.local) throw cause;
-      reportOperand(cause);
+      reportFailure(cause);
+      if ("token" in entry && entry.token.local) failedLocals?.add(entry.token.name);
     }
   }
   if (timing?.policy.kind === "debounce") {
