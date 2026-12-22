@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, lstatSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { devNull, release } from "node:os";
+import { VerificationError } from "./validation.mjs";
 import { delimiter, dirname, isAbsolute, resolve } from "node:path";
 
 const certificationGitEnvironment = {
@@ -12,12 +13,24 @@ export function git(cwd, ...args) {
   const result = spawnSync("git", ["--no-replace-objects", ...args], {
     cwd, env: certificationGitEnvironment, encoding: "utf8", timeout: 30_000,
   });
-  if (result.status !== 0) throw Error(result.error?.message || result.stderr?.trim() || "Git failed");
+  if (result.status !== 0) {
+    const detail = result.error?.message ?? result.stderr?.trim();
+    const error = new VerificationError("environment or invocation failure",
+      `git ${args[0]} (${result.signal ?? "exit " + result.status})${detail ? ": " + detail : ""}`);
+    error.status = result.status;
+    throw error;
+  }
   return result.stdout.trim();
 }
 
-export function identity(cwd, target) {
-  const commit = git(cwd, "rev-parse", "--verify", "--end-of-options", target + "^{commit}");
+export function identity(cwd, target, { recheck = false } = {}) {
+  let commit;
+  try { commit = git(cwd, "rev-parse", "--verify", "--quiet", "--end-of-options", target + "^{commit}"); }
+  catch (error) {
+    if (error.status !== 1) throw error;
+    throw new VerificationError(recheck ? "candidate identity changed" : "environment or invocation failure",
+      `Target ${target} ${recheck ? "no longer resolves" : "does not resolve"} to a commit`);
+  }
   return { commit, tree: git(cwd, "rev-parse", commit + "^{tree}") };
 }
 
@@ -39,14 +52,19 @@ export function prepareCommit(repository, commit, checkout) {
   const verify = () => {
     if (git(checkout, "rev-parse", "HEAD") !== commit ||
         git(checkout, "rev-parse", "--symbolic-full-name", "HEAD") !== "HEAD" ||
-        git(checkout, "write-tree") !== tree) throw Error("Certification checkout identity changed");
+        git(checkout, "write-tree") !== tree) throw new VerificationError("candidate identity changed", "Certification checkout HEAD or index changed");
     if (!lstatSync(attributesPath, { throwIfNoEntry: false })?.isFile() ||
-        readFileSync(attributesPath, "utf8") !== attributes) throw Error("Certification checkout attributes changed");
+        readFileSync(attributesPath, "utf8") !== attributes) throw new VerificationError("candidate identity changed", "Certification checkout attributes changed");
     if (git(checkout, "ls-files", "-v", "-z").split("\0").some(entry => entry && !entry.startsWith("H "))) {
-      throw Error("Certification checkout index hides tracked paths");
+      throw new VerificationError("candidate identity changed", "Certification checkout index hides tracked paths");
     }
-    git(checkout, "-c", "core.fileMode=true", "-c", "core.ignoreStat=false", "-c", "core.fsmonitor=false",
-      "diff", "--quiet", "--no-ext-diff", "--no-textconv", commit, "--");
+    try {
+      git(checkout, "-c", "core.fileMode=true", "-c", "core.ignoreStat=false", "-c", "core.fsmonitor=false",
+        "diff", "--quiet", "--no-ext-diff", "--no-textconv", commit, "--");
+    } catch (error) {
+      if (error.status !== 1) throw error;
+      throw new VerificationError("candidate identity changed", "Tracked files in the certification checkout changed");
+    }
   };
   verify();
   if (git(checkout, "ls-files", "--others", "-z")) throw Error("Certification checkout did not start empty");

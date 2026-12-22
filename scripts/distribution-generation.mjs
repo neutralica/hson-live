@@ -11,7 +11,7 @@ import {
 
 const sourcePaths = [
   "src", "package.json", "package-lock.json", "tsconfig.json",
-  "scripts/build-generation.mjs", "scripts/distribution-generation.mjs", "scripts/hson-schema.mts",
+  "scripts/build-generation.mjs", "scripts/operation-lock.mjs", "scripts/distribution-generation.mjs", "scripts/hson-schema.mts",
   "scripts/build-hson-schema-cli.mjs", "scripts/hosted-bootstrap-build.mjs", "scripts/closed-schema-images.mjs",
 ];
 

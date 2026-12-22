@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync } from "node:fs";
-import { mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { closeSync, constants, openSync } from "node:fs";
+import { access, lstat, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { runChild } from "../../../../scripts/validation-job.mjs";
 import { monitor_appearance_ui } from "./appearance-driver.mjs";
@@ -14,51 +14,126 @@ export const editorExecutable = "/Applications/Visual Studio Code.app/Contents/M
 const testedVersion = "1.148.0";
 const testedCommit = "661626d0e72f97806550790a98fb87116c9db825";
 
+function preflightError(stage, detail) {
+  return new Error(`[${stage}] ${detail}`);
+}
+
 export async function verifyEditorExecutable(path = process.env.HSON_VSCODE_EXECUTABLE ?? editorExecutable) {
-  assert(process.platform === "darwin" && process.arch === "arm64",
-    "Hidden editor verification requires the qualified Apple silicon macOS host");
-  const executable = await realpath(path);
+  if (process.platform !== "darwin" || process.arch !== "arm64") {
+    throw preflightError("wrong workbench host", "Hidden verification requires Apple silicon macOS");
+  }
+  let executable;
+  try {
+    executable = await realpath(path);
+    if (executable.split("/").slice(-3).join("/") !== "Contents/MacOS/Code" || !(await stat(executable)).isFile()) {
+      throw Error("expected a regular executable at Contents/MacOS/Code");
+    }
+    await access(executable, constants.X_OK);
+  } catch (error) {
+    throw preflightError(error.code === "ENOENT" ? "missing workbench" : "invalid workbench executable",
+      `${path}: ${error.message}. Set HSON_VSCODE_EXECUTABLE to the signed ${testedVersion} app executable.`);
+  }
+
   const contents = resolve(dirname(executable), "..");
   const app = dirname(contents);
-  assert.equal(basenameForExecutable(executable), "Contents/MacOS/Code", "Expected a macOS VS Code app executable");
   const appRoot = join(contents, "Resources/app");
-  const product = JSON.parse(await readFile(join(appRoot, "product.json"), "utf8"));
-  assert.deepEqual([product.version, product.commit], [testedVersion, testedCommit],
-    "Hidden editor verification requires the qualified VS Code build");
+  let product;
+  try { product = JSON.parse(await readFile(join(appRoot, "product.json"), "utf8")); }
+  catch (error) { throw preflightError("invalid workbench executable", `${app}: cannot read product identity: ${error.message}`); }
+  if (product?.version !== testedVersion || product?.commit !== testedCommit) {
+    throw preflightError("wrong workbench identity",
+      `${app} is ${product?.version ?? "unknown version"}/${product?.commit ?? "unknown commit"}. Expected ${testedVersion}/${testedCommit}.`);
+  }
+
   const signature = spawnSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", app], { encoding: "utf8", timeout: 15000 });
-  assert.equal(signature.status, 0, "Unable to verify the VS Code signature: " + (signature.stderr ?? signature.error));
+  if (signature.status !== 0) {
+    throw preflightError("workbench signature verification failed",
+      `${app}: cannot verify code signature: ${signature.error?.message ?? signature.stderr?.trim() ?? signature.status}`);
+  }
   // Display mode writes its identity to stderr, even on success.
   const publisher = spawnSync("/usr/bin/codesign", ["-dvv", app], { encoding: "utf8", timeout: 5000 });
-  assert.match(publisher.stderr, /Authority=Developer ID Application: Microsoft Corporation \(UBF8T346G9\)/);
-  return { executable, appRoot, version: product.version, commit: product.commit };
+  if (publisher.status !== 0) {
+    throw preflightError("workbench signature verification failed", `${app}: cannot read signer: ${publisher.error?.message ?? publisher.stderr?.trim()}`);
+  }
+  if (!/^Authority=Developer ID Application: Microsoft Corporation \(UBF8T346G9\)$/m.test(publisher.stderr ?? "")) {
+    throw preflightError("wrong workbench identity",
+      `${app}: the required Microsoft Corporation signing identity could not be verified (${publisher.error?.message ?? "check the app signature"})`);
+  }
+  // The pinned VS Code also checks for Portable Mode beside the app
+  // after inherited VSCODE_PORTABLE has been cleared.
+  const portableData = "target" in product ? undefined
+    : join(dirname(app), product.portable || `${product.applicationName}-portable-data`);
+  return { executable, appRoot, portableData, version: product.version, commit: product.commit };
 }
 
-function basenameForExecutable(executable) {
-  return executable.split("/").slice(-3).join("/");
+function below(root, path) {
+  const child = relative(root, path);
+  return child && child !== ".." && !child.startsWith(".." + sep) && !isAbsolute(child);
 }
 
-async function ownedPath(root, path) {
-  const target = await realpath(path);
-  const below = relative(root, target);
-  assert(below && !isAbsolute(below) && !below.startsWith(".."), "Test path escaped its owned root: " + target);
-  return target;
+// Inspect every writable component before creating any of the directories.
+async function checkOwnedPath(root, path, { file = false, existing = false } = {}) {
+  const target = resolve(path);
+  assert(below(root, target), "Test path escaped its owned root: " + target);
+  let current = root;
+  for (const part of relative(root, target).split(sep)) {
+    current = join(current, part);
+    const info = await lstat(current).catch(error => {
+      if (error.code !== "ENOENT" || existing) throw error;
+    });
+    if (info) {
+      const valid = file && current === target ? info.isFile() && info.nlink === 1 : info.isDirectory();
+      assert(valid, "Unsafe writable test path: " + current);
+    }
+  }
 }
 
 function environment(root, extra) {
-  const cleared = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+  const cleared = Object.fromEntries(Object.entries({ ...process.env, ...extra }).filter(([name]) =>
     !/^(VSCODE_|ELECTRON_|DYLD_|NODE_OPTIONS$|NODE_PATH$|NODE_REPL_EXTERNAL_MODULE$)/.test(name)));
-  return { ...cleared, ...extra, TMPDIR: root };
+  return { ...cleared, TMPDIR: root };
 }
 
-async function isolation({ root, user, extensions }) {
-  const data = ["user", "extensions", "shared", "downloads", "agents-user", "agents-extensions", "agents-plugins"];
+function requireSeparateRoots(distinct) {
+  for (const [index, path] of distinct.entries()) {
+    assert(!distinct.slice(index + 1).some(other => path === other || below(path, other) || below(other, path)),
+      "Workspace, user and extension directories must be separate: " + path);
+  }
+}
+
+async function isolation({ root, user, extensions, workspace, portableData }) {
+  const run = activeRun;
+  assert(run && !run.interruption, "Launch requires an active, uninterrupted editor verification run");
+  processTable();
+  if (portableData) {
+    const portable = await lstat(portableData).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    assert(!portable, "VS Code Portable Mode can override private profiles: " + portableData);
+  }
+  assert((await stat(root)).isDirectory(), "Expected a private run directory: " + root);
+  requireSeparateRoots([user, extensions, ...(workspace === undefined ? [] : [workspace])]);
+  const data = ["shared", "downloads", "agents-user", "agents-extensions", "agents-plugins"];
+  const paths = [user, extensions, ...data.map(name => join(user, name))];
+  for (const path of paths) await checkOwnedPath(root, path);
+  if (workspace) {
+    await checkOwnedPath(root, workspace, { existing: true });
+    await checkOwnedPath(root, join(workspace, ".vscode", "settings.json"), { file: true });
+    await checkOwnedPath(root, join(user, "User", "settings.json"), { file: true });
+  }
   const names = ["user-data-dir", "extensions-dir", "shared-data-dir", "extensions-download-dir",
     "agents-user-data-dir", "agents-extensions-dir", "agent-plugins-dir"];
-  return Promise.all(data.map(async (name, index) => {
-    const path = index === 0 ? user : index === 1 ? extensions : join(user, name);
-    await mkdir(path, { recursive: true });
-    return "--" + names[index] + "=" + await ownedPath(root, path);
-  }));
+  for (const path of paths) await mkdir(path, { recursive: true, mode: 0o700 });
+  const actual = await Promise.all(paths.map(path => realpath(path)));
+  const workspacePath = workspace === undefined ? [] : [await realpath(workspace)];
+  requireSeparateRoots([actual[0], actual[1], ...workspacePath]);
+  for (const path of actual) assert(below(root, path), "Test path escaped its owned root: " + path);
+  return actual.map((path, index) => `--${names[index]}=${path}`);
+}
+
+async function isolationPreflight(action) {
+  try { return await action(); }
+  catch (error) { throw preflightError("workbench isolation prerequisites failed", error.message); }
 }
 
 function processTable() {
@@ -133,15 +208,13 @@ export async function withEditorRun(task) {
 async function supervised(command, args, { root, env, timeout, logPath, onSpawn, onStart, finish }) {
   const run = activeRun;
   assert(run && !run.interruption, "Launch requires an active, uninterrupted editor verification run");
-  // Check that process inspection is available before a workbench can start.
-  processTable();
   const owned = new Map();
   let interval, observerError;
   const log = logPath === undefined ? "inherit" : openSync(logPath, "wx", 0o600);
   let outcome;
   try {
     outcome = await runChild(command, args, {
-      cwd: root, env: environment(root, env), log, timeout,
+      cwd: root, env, log, timeout,
       supervise(callback) { run.stop = callback; if (run.interruption) run.stop?.(); },
       onSpawn(pid) {
         const collect = () => {
@@ -154,6 +227,8 @@ async function supervised(command, args, { root, env, timeout, logPath, onSpawn,
         onStart?.();
       },
     });
+  } catch (error) {
+    throw preflightError("workbench launch failed", `${command}: ${error.message}`);
   } finally {
     clearInterval(interval);
     try {
@@ -161,7 +236,7 @@ async function supervised(command, args, { root, env, timeout, logPath, onSpawn,
     } finally {
       try {
         const leftovers = await reapDescendants(owned);
-        assert.deepEqual(leftovers, [], "Test workbench left detached descendants");
+        if (leftovers.length) throw preflightError("workbench process cleanup incomplete", "Detached descendants required cleanup: " + leftovers.join(", "));
       } finally {
         if (logPath !== undefined) {
           closeSync(log);
@@ -170,19 +245,31 @@ async function supervised(command, args, { root, env, timeout, logPath, onSpawn,
       }
     }
   }
-  assert(!observerError, String(observerError));
-  assert.deepEqual([outcome.code, outcome.signal, run.interruption, outcome.timedOut, outcome.launchError, outcome.leftover, outcome.cleanupError],
-    [0, null, undefined, undefined, undefined, false, undefined], "Unsuccessful or incomplete VS Code process");
+  if (outcome.launchError) throw preflightError("workbench launch failed", `${command}: ${outcome.launchError}`);
+  if (observerError) throw preflightError("workbench process cleanup incomplete", observerError.message);
+  if (outcome.cleanupError || outcome.leftover) {
+    throw preflightError("workbench process cleanup incomplete", outcome.cleanupError ?? "Owned process group outlived the workbench");
+  }
+  const failure = run.interruption ?? (outcome.timedOut ? `timed out after ${timeout} ms` : outcome.signal);
+  if (failure || outcome.code !== 0) {
+    throw preflightError("workbench execution failed", `${command}: ${failure ?? "exit " + outcome.code}`);
+  }
   return outcome.processId;
 }
 
 export async function installEditorVsix({ executable, root, user, extensions, archive }) {
-  root = await realpath(root);
-  const flags = await isolation({ root, user, extensions });
   const editor = await verifyEditorExecutable(executable);
+  const flags = await isolationPreflight(async () => {
+    root = await realpath(root);
+    user = resolve(user);
+    extensions = resolve(extensions);
+    const cli = join(editor.appRoot, "out/cli.js");
+    assert((await stat(cli)).isFile(), "Missing workbench installer entry: " + cli);
+    return isolation({ root, user, extensions, portableData: editor.portableData });
+  });
   return supervised(editor.executable, [join(editor.appRoot, "out/cli.js"), ...flags,
     "--use-inmemory-secretstorage", "--disable-telemetry", "--install-extension", archive, "--force"], {
-    root, env: { ELECTRON_RUN_AS_NODE: "1" }, timeout: 90000,
+    root, env: { ...environment(root), ELECTRON_RUN_AS_NODE: "1" }, timeout: 90000,
   });
 }
 
@@ -190,46 +277,51 @@ export async function runEditorWorkbench({
   executable, root, workspace, user, extensions, development, tests, trusted = true,
   ui = false, colors = false, env = {}, timeout = 180000, reservedDurability = false,
 }) {
-  root = await realpath(root);
-  workspace = await ownedPath(root, workspace);
-  assert(tests || reservedDurability, "The stock hidden workbench requires an extension test entry point");
-  assert(!tests || !reservedDurability, "Durability requires normal startup with real persistent storage");
-  if (tests) await stat(tests);
-  if (reservedDurability) {
-    const console = execFileSync("/usr/sbin/ioreg", ["-n", "Root", "-d1"], { encoding: "utf8", timeout: 5000 });
-    assert(console.includes('"kCGSSessionOnConsoleKey"=Yes') && !console.includes('"CGSSessionScreenIsLocked"=Yes'),
-      "Durability requires a separately reserved unlocked console");
-  }
-  const flags = await isolation({ root, user, extensions });
-  const userSettingsPath = join(user, "User", "settings.json");
-  await mkdir(dirname(userSettingsPath), { recursive: true });
-  const userSettings = await readFile(userSettingsPath, "utf8").then(JSON.parse).catch(error => {
-    if (error.code !== "ENOENT") throw error;
-    return {};
-  });
-  await writeFile(userSettingsPath, JSON.stringify({
-    ...userSettings, "window.dialogStyle": "custom", "files.simpleDialog.enable": true,
-    "window.restoreWindows": "none", "window.nativeTabs": false,
-  }));
+  const editor = await verifyEditorExecutable(executable);
   const nonce = "HSON Verification " + randomUUID();
-  await mkdir(join(workspace, ".vscode"), { recursive: true });
-  const settingsPath = join(workspace, ".vscode", "settings.json");
-  const settings = await readFile(settingsPath, "utf8").then(JSON.parse).catch(error => {
-    if (error.code !== "ENOENT") throw error;
-    return {};
+  const flags = await isolationPreflight(async () => {
+    root = await realpath(root);
+    assert(typeof workspace === "string" && workspace.length > 0, "The workbench requires a private workspace path");
+    workspace = resolve(workspace);
+    user = resolve(user);
+    extensions = resolve(extensions);
+    assert(tests || reservedDurability, "The stock hidden workbench requires an extension test entry point");
+    assert(!tests || !reservedDurability, "Durability requires normal startup with real persistent storage");
+    if (tests) {
+      tests = resolve(tests);
+      assert((await stat(tests)).isFile(), "Invalid extension test entry point: " + tests);
+    }
+    development = [development].flat().map(path => resolve(path));
+    if (reservedDurability) {
+      const console = execFileSync("/usr/sbin/ioreg", ["-n", "Root", "-d1"], { encoding: "utf8", timeout: 5000 });
+      assert(console.includes('"kCGSSessionOnConsoleKey"=Yes') && !console.includes('"CGSSessionScreenIsLocked"=Yes'),
+        "Durability requires a separately reserved unlocked console");
+    }
+    const flags = await isolation({ root, user, extensions, workspace, portableData: editor.portableData });
+    async function settings(path, overrides) {
+      await mkdir(dirname(path), { recursive: true });
+      const prior = await readFile(path, "utf8").then(JSON.parse).catch(error => {
+        if (error.code !== "ENOENT") throw error;
+        return {};
+      });
+      await writeFile(path, JSON.stringify({ ...prior, ...overrides }));
+    }
+    await settings(join(user, "User", "settings.json"), {
+      "window.dialogStyle": "custom", "files.simpleDialog.enable": true,
+      "window.restoreWindows": "none", "window.nativeTabs": false,
+    });
+    await settings(join(workspace, ".vscode", "settings.json"), {
+      "window.title": nonce,
+      "workbench.startupEditor": "none", "chat.disableAIFeatures": true,
+      "security.workspace.trust.startupPrompt": "never", "git.enabled": false,
+      "extensions.autoCheckUpdates": false, "extensions.autoUpdate": false,
+    });
+    return flags;
   });
-  Object.assign(settings, {
-    "window.title": nonce,
-    "workbench.startupEditor": "none", "chat.disableAIFeatures": true,
-    "security.workspace.trust.startupPrompt": "never", "git.enabled": false,
-    "extensions.autoCheckUpdates": false, "extensions.autoUpdate": false,
-  });
-  await writeFile(settingsPath, JSON.stringify(settings));
   const logPath = join(root, randomUUID() + ".log");
   const renderer = ui || colors ? createRenderer({ logPath, nonce }) : undefined;
   const monitors = [];
   try {
-    const editor = await verifyEditorExecutable(executable);
     return await supervised(editor.executable, [
       ...flags, workspace, "--new-window", "--skip-welcome", "--skip-release-notes", "--skip-add-to-recently-opened",
       "--disable-updates", "--disable-telemetry", "--disable-crash-reporter", "--disable-experiments", "--disable-layout-restore",
@@ -237,9 +329,9 @@ export async function runEditorWorkbench({
       ...(trusted ? ["--disable-workspace-trust"] : []),
       ...(renderer ? ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1"] : []),
       ...(tests ? ["--hidden-window", "--extensionTestsPath=" + tests] : []),
-      ...[development].flat().map(path => "--extensionDevelopmentPath=" + path),
+      ...development.map(path => "--extensionDevelopmentPath=" + path),
     ], {
-      root, env: { ...env, HSON_WORKBENCH_MODE: tests ? "hidden" : "reserved" }, logPath, timeout,
+      root, env: environment(root, { ...env, HSON_WORKBENCH_MODE: tests ? "hidden" : "reserved" }), logPath, timeout,
       onSpawn(pid) { console.log("HSON_WORKBENCH_STARTED " + JSON.stringify({ pid, hidden: !!tests, trusted, vscode: editor.version })); },
       onStart() {
         if (ui) monitors.push(monitor_appearance_ui(workspace, renderer));

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { runChild } from "../scripts/validation-job.mjs";
-import { certify, promotionEligibility } from "../scripts/certify.mjs";
+import { certify, promotionEligibility, withPromotionEligibility } from "../scripts/certify.mjs";
 import { prepareCommit } from "../scripts/validation-certification.mjs";
 import { integrationPlan } from "../scripts/validation.mjs";
 
@@ -145,7 +145,7 @@ function gitFixture(context) {
   const author = git(repository);
   author("init", "--quiet");
   mkdirSync(resolve(repository, "scripts"));
-  for (const file of ["certify.mjs", "validation.mjs", "validation-job.mjs", "validation-certification.mjs"]) {
+  for (const file of ["certify.mjs", "validation.mjs", "validation-job.mjs", "validation-certification.mjs", "operation-lock.mjs"]) {
     copyFileSync(new URL(file, scripts), resolve(repository, "scripts", file));
   }
   const file = resolve(repository, "evidence.txt");
@@ -171,7 +171,7 @@ test("exact checkout uses committed bytes and rejects Git replacement tricks", c
   writeFileSync(resolve(checkout, "evidence.txt"), "working-tree edit\n");
   inspected("replace", commit, author("rev-parse", "HEAD"));
   inspected("diff", "--quiet", commit, "--"); // Git with replacements sees a clean checkout.
-  assert.throws(source.verify, /Git failed|Certification checkout/);
+  assert.throws(source.verify, /Tracked files in the certification checkout changed/);
 });
 
 test("promotion uses only the latest complete exact result under the attempt lock", async context => {
@@ -190,33 +190,62 @@ test("promotion uses only the latest complete exact result under the attempt loc
     writeFileSync(resolve(attempt, "receipt.json"), JSON.stringify(receipt));
     if (latest) writeFileSync(resolve(directory, "latest"), receipt.run + "\n");
   };
-  const eligible = reviewed => promotionEligibility("promotion", reviewed ?? commit, { cwd: repository });
-  assert.equal(await eligible(), false);
-  for (const alter of [
-    r => { r.scope = "m07-integration-v1"; },
-    r => { r.scope = "full"; },
-    r => { r.tree = "different"; },
-    r => { r.checkoutRemoved = false; },
-    r => { r.checked = false; },
-    r => { r.groups.shift(); },
-    r => { r.groups.find(group => group.name === "web").results[0].completion = undefined; },
-    r => { r.groups.find(group => group.name === "web").results[0].signal = "SIGTERM"; },
+  const options = { cwd: repository };
+  const eligible = reviewed => promotionEligibility("promotion", reviewed ?? commit, options);
+  const cli = (reviewed = commit, env = environment) => spawnSync(process.execPath,
+    ["scripts/certify.mjs", "--verify-promotion", "promotion", reviewed], { cwd: repository, env, encoding: "utf8" });
+  const refused = (reason, result = cli()) => {
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.ok(result.stderr.includes(`[${reason}]`), result.stderr);
+  };
+  refused("missing receipt");
+  for (const [reason, alter] of [
+    ["unsupported receipt", r => { r.format = 2; }],
+    ["incorrect certification scope", r => { r.scope = "other"; }],
+    ["receipt commit mismatch", r => { r.commit = tree; }],
+    ["receipt tree mismatch", r => { r.tree = commit; }],
+    ["incomplete checkout cleanup", r => { r.checkoutRemoved = false; }],
+    ["incomplete certification", r => { r.checked = false; }],
+    ["incomplete certification", r => { r.groups.shift(); }],
+    ["missing completion evidence", r => { r.groups[3].results[0].completion = undefined; }],
+    ["failed certification", r => { r.groups[3].results[0].signal = "SIGTERM"; }],
+    ["incomplete process cleanup", r => { r.groups[3].results[0].cleaned = false; }],
+    ["environment or invocation failure", r => {
+      r.status = "failed";
+      r.failure = { code: "environment or invocation failure", detail: "Unable to invoke fixture tool" };
+    }],
   ]) {
     const receipt = structuredClone(report);
     alter(receipt);
     write(receipt);
-    assert.equal(await eligible(), false);
+    refused(reason);
   }
   write(report);
+  const receiptPath = resolve(directory, report.run, "receipt.json");
+  writeFileSync(receiptPath, "{");
+  refused("malformed receipt");
+  rmSync(receiptPath);
+  refused("missing receipt");
+  write(report);
+  const refs = author("show-ref");
+  const positive = cli();
+  assert.equal(positive.status, 0, positive.stderr);
+  assert.match(positive.stdout, /Eligible for promotion: .*hson-integration-v1, attempt-good/);
+  assert.equal(author("show-ref"), refs);
   assert.equal(await eligible(), true);
-  assert.equal(await eligible(tree), false);
+  refused("reviewed commit mismatch", cli(tree));
+  refused("environment or invocation failure", cli(commit, { ...environment, PATH: "" }));
   const active = resolve(directory, "active");
+  await withPromotionEligibility("promotion", commit, async evidence => {
+    assert.equal(evidence.commit, commit);
+    assert.equal(await eligible(), false, "concurrent reader cannot enter the held eligibility lock");
+  }, options);
   mkdirSync(active);
-  assert.equal(await eligible(), false);
+  refused("uncertain lock ownership");
   rmSync(active, { recursive: true });
   write({ ...report, run: "attempt-later", status: "failed" });
-  assert.equal(await eligible(), false);
-  assert.ok(readFileSync(resolve(directory, report.run, "receipt.json")));
+  refused("failed certification");
+  assert.ok(readFileSync(receiptPath));
   write(report);
   const blockedPointer = resolve(directory, "latest.tmp");
   mkdirSync(blockedPointer);

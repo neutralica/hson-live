@@ -44,20 +44,71 @@ results, tool versions, host completions and cleanup. run.log contains
 subprocess output and diagnostics. Each receipt lists the command for
 its recorded outcome. The latest attempt controls eligibility. A later failure supersedes an older passing attempt.
 
-The verifier compares the target with the reviewed SHA, requires the
-same supervisor source, and checks the latest complete receipt for that
-commit and tree while holding the per-candidate attempt lock. Approval or
-integration changes Git state separately. Any later promotion transaction
-must revalidate under the same lock and compare-and-swap the target ref.
-The verifier itself leaves all Git refs untouched.
+The verifier compares the target with the reviewed full commit ID, then
+checks the supervisor and the latest receipt under the per-candidate lock.
+Success prints the exact commit, tree, scope and attempt. On refusal, the
+first diagnostic identifies the failed condition. Inspect the named receipt
+and run.log for the attempt's witness or launch details. A missing, unreadable
+or malformed receipt needs a valid complete attempt by the authorized
+certifier. A scope, commit, tree or supervisor mismatch requires resolving
+the reviewed candidate and using its policy. A witness failure names the
+stage and status. A setup or invocation failure reports the underlying error.
+A passing exit requires the planned commands, positive completion messages,
+a final exact-tree check, clean owned process groups and checkout removal.
+Incomplete or interrupted receipts require a complete new attempt when
+authorized. A historical attempt without phase diagnostics can establish
+failure while leaving the cause unresolved.
 
-The owned child process group is checked for cleanup on exit, including on
-timeout or interruption. A process that deliberately creates its own
-session lies outside the group. A machine failure or hard kill can leave
-an active lock and a private checkout. The running receipt records the
-operator process ID and checkout path. Verify that the recorded invocation
-and test processes have stopped, then discard its owned scratch directory
-and empty active marker before starting a new complete attempt.
+Promotion verification leaves refs untouched. Its lock is released when
+the CLI exits. For a later authorized ref transaction, the guarded caller
+can run its compare-and-swap inside withPromotionEligibility in
+scripts/certify.mjs. The callback receives the checked immutable commit
+and tree while the attempt lock is still held. Compare the destination ref
+with the expected prior object in the same Git transaction. An earlier
+eligibility result provides no authority for a later unguarded update.
+
+Interrupted build and verification locks
+
+Checkout-local builds and packaging share .hson-build/active. Exact
+certification and promotion verification share active inside the exact
+commit's integration-reports directory. The lock diagnostic names the
+marker path. owner.json identifies the operation, supervisor PID and host,
+and includes the boot/PID namespace, process start and group when the host
+allows inspection. Active ownership means the same supervisor was observed.
+A competing invocation reports contention. Abandoned ownership means the
+recorded supervisor is absent in the same verified host scope. Uncertain
+ownership covers missing or legacy records, a changed process identity,
+different host scope, or unavailable process inspection. Generation
+incompleteness is diagnosed separately from lock ownership.
+
+Recovery requires exclusive access to the affected checkout or, for a
+verification lock, all checkouts sharing the Git common directory. Stop
+new invocations there. Inspect the exact owner record. For certification,
+inspect latest, the attempt receipt, any recorded in-flight group and
+run.log. Establish that the original supervisor and every owned writer or
+test process have stopped. A child can outlive its supervisor, and some
+tools start separate groups. Use the original run's process evidence or
+establish that the owning local host has restarted and no other host,
+namespace or checkout can still write to this state. A timestamp, an
+absent PID or an empty marker cannot establish those conditions. Keep the
+lock if any writer or the ownership scope remains uncertain.
+
+Once quiescence is established, recheck that the marker is the same one
+you inspected. For abandoned certification, or when a verification lock's
+operation is uncertain, remove the exact commit's latest pointer before
+releasing the lock. This keeps a previous pass ineligible even if the
+interruption preceded invalidation. Preserve the attempt receipt and log.
+If the receipt identifies remaining scratch space, verify that it belongs
+to this attempt and remove that private checkout. A proven verification-only
+reader leaves the latest pointer valid.
+
+Move only the inspected active marker to an unused sibling name for
+inspection, then remove the recovered marker once its purpose is fulfilled.
+Keep the generation records and any existing archives. Recovery grants
+access to rerun the affected producer or certifier. An interrupted output
+still needs verification of existing provenance or a full producer rebuild.
+An incomplete root or editor generation, or a torn VSIX and authority
+pair, remains invalid when the marker is gone.
 
 Extended verification
 
@@ -212,6 +263,17 @@ to the installed stable app. HSON_VSCODE_EXECUTABLE can select an alternate
 copy of the same verified build. Other hosts fail before workbench launch.
 The extension's declared support floor remains separate from the runner's
 verified workbench version.
+Use the same read-only host preflight without starting a window:
+
+    node --input-type=module -e 'import { verifyEditorExecutable } from "./editors/vscode-hson/tests/integration/workbench.mjs"; console.log(await verifyEditorExecutable())'
+
+The preflight reports a missing or unusable executable, an incorrect
+version, commit or signer, and signature verification errors separately.
+The launcher checks identity before preparing its writable paths. Next it
+checks private profiles, workspace and test entry, process inspection, and
+the absence of app-adjacent Portable Mode data that can override profiles.
+The hidden run also reports OS launch errors, process exit or timeout, and
+cleanup failures separately.
 
 The launcher creates private User, extension, shared-data, download and
 agent state. It passes --hidden-window together with --extensionTestsPath
@@ -317,15 +379,13 @@ generation require a matching rebuild before packaging. npm run pack:validation
 also verifies the root distribution before and after packaging and checks the
 distribution bytes in the tarball.
 
-The ordinary builders and packagers share a checkout-local lock. An editor
-build needs a checkout-local plugin destination. The normal npm link to
-typescript-plugin and read-only links to individual tools can stay in place.
-A dependency tree that sends plugin writes to another checkout is refused
-before generated artifacts are touched. Install the editor lockfile locally
-when that destination is refused. If a producer was killed and left an active
-lock, confirm the owner and all its writer processes have exited before removing
-only .hson-build/active. Then rerun the affected producer. A partial dist or a
-torn VSIX and authority pair cannot be used as valid evidence.
+The editor development sequence is in editors/vscode-hson/DEVELOPMENT.md.
+The normal npm link to the checkout's typescript-plugin and read-only
+links to individual tools can stay in place. A dependency tree that sends
+plugin writes to another checkout is refused before generated artifacts
+are touched. Install the editor lockfile locally when that destination is
+refused. See Interrupted build and verification locks above for interrupted
+production and recovery.
 
 Separate distribution qualification
 

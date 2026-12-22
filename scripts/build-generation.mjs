@@ -4,6 +4,8 @@ import { lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile 
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import { withOperationLock } from "./operation-lock.mjs";
+
 const stateDirectory = ".hson-build";
 export const distributionKind = "root distribution";
 
@@ -55,27 +57,7 @@ export async function withGenerationLock(repositoryRoot, operation, action) {
   const state = join(root, stateDirectory);
   await guardDirectory(root, state);
   await mkdir(state, { recursive: true, mode: 0o700 });
-  const active = join(state, "active");
-  try { await mkdir(active, { mode: 0o700 }); }
-  catch (error) {
-    if (error.code !== "EEXIST") throw error;
-    const owner = await readFile(join(active, "owner.json"), "utf8").then(JSON.parse).catch(() => undefined);
-    if (Number.isSafeInteger(owner?.pid) && owner.pid > 0) {
-      try { process.kill(owner.pid, 0); }
-      catch (error) {
-        if (error.code === "ESRCH") {
-          throw new GenerationError("incomplete generation", `${owner.operation} owner exited. Confirm its writers have stopped before removing ${active}`);
-        }
-      }
-    }
-    throw new GenerationError("generation contention", `${owner?.operation ?? "another operation"} holds ${active}`);
-  }
-  try {
-    await writeFile(join(active, "owner.json"), JSON.stringify({ pid: process.pid, operation }), { flag: "wx" });
-    return await action(root);
-  } finally {
-    await rm(active, { recursive: true });
-  }
+  return withOperationLock(join(state, "active"), operation, () => action(root));
 }
 
 export async function inventory(root, paths, { dependencies = false, omit = [], includeDirectories = false } = {}) {

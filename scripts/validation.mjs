@@ -39,15 +39,34 @@ export function completedWitness(name, requirement, result) {
     (requirement !== "host" || (Number.isSafeInteger(result.pid) && result.pid > 0)));
 }
 
-export function completedIntegration(plan, groups) {
-  return Array.isArray(groups) && plan.length === groups.length && plan.every(([name, commands], index) => {
-    const group = groups[index];
-    return group?.name === name && Array.isArray(group.results) && group.results.length === commands.length &&
-      commands.every(([name, args, requirement], index) => {
-        const result = group.results[index];
-        return result?.name === name && isDeepStrictEqual(result.command, args) && result.status === "passed" &&
-          result.exit === 0 && result.signal === null && result.cleaned === true &&
-          completedWitness(name, requirement, result.completion);
-      });
-  });
+export class VerificationError extends Error {
+  constructor(code, detail) {
+    super(detail);
+    this.code = code;
+  }
+}
+
+export function requireCompletedIntegration(plan, groups) {
+  if (!Array.isArray(groups) || plan.length !== groups.length) {
+    throw new VerificationError("incomplete certification", "Required verification groups are missing or unexpected");
+  }
+  for (const [[name, commands], group] of plan.map((entry, index) => [entry, groups[index]])) {
+    if (group?.name !== name || !Array.isArray(group.results) || group.results.length !== commands.length) {
+      throw new VerificationError("incomplete certification", `Required results for ${name} are missing or unexpected`);
+    }
+    for (const [[witness, args, requirement], result] of commands.map((entry, index) => [entry, group.results[index]])) {
+      if (result?.name !== witness || !isDeepStrictEqual(result.command, args)) {
+        throw new VerificationError("incomplete certification", `Recorded witness or command differs for ${witness}`);
+      }
+      if (result.cleaned !== true) {
+        throw new VerificationError("incomplete process cleanup", `${witness} has no clean process-group completion`);
+      }
+      if (result.status !== "passed" || result.exit !== 0 || result.signal !== null) {
+        throw new VerificationError("failed certification", `${witness} did not pass (exit ${result.exit}, signal ${result.signal})`);
+      }
+      if (!completedWitness(witness, requirement, result.completion)) {
+        throw new VerificationError("missing completion evidence", `${witness} lacks its required positive completion`);
+      }
+    }
+  }
 }

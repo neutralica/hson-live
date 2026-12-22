@@ -35,7 +35,7 @@ test("the pre-push hook checks the exact outgoing main commit and blocks failed 
   git("config", "core.hooksPath", hooks);
   copyFileSync(join(project, ".githooks/pre-push"), join(hooks, "pre-push"));
   chmodSync(join(hooks, "pre-push"), 0o755);
-  for (const name of ["certify.mjs", "validation.mjs", "validation-certification.mjs", "validation-job.mjs", "pre-push.mjs"]) {
+  for (const name of ["certify.mjs", "validation.mjs", "validation-certification.mjs", "validation-job.mjs", "operation-lock.mjs", "pre-push.mjs"]) {
     copy(name);
     copyFileSync(join(project, "scripts", name), join(cwd, home, "scripts", name));
   }
@@ -90,7 +90,7 @@ test("the pre-push hook checks the exact outgoing main commit and blocks failed 
   copy("certify.mjs");
   const uncertified = commit("missing receipt", runner);
   const current = commit("current", 'throw Error("used the current checkout");');
-  for (const sha of [passing, failing, incomplete, wrongPolicy, current]) receipt(sha, "passed");
+  for (const sha of [passing, failing, incomplete, wrongPolicy, wrongVerifier, current]) receipt(sha, "passed");
   write("marker", "dirty working tree");
   const zeros = "0".repeat(passing.length);
   const hook = join(git("config", "--get", "core.hooksPath"), "pre-push");
@@ -107,8 +107,8 @@ test("the pre-push hook checks the exact outgoing main commit and blocks failed 
   assert.ok(output.includes("Outgoing main verified " + passing));
   assert.equal(git("rev-parse", "HEAD"), current);
   for (const [sha, reason] of [[failing, /extended fixture failed/], [incomplete, /did not complete/],
-    [wrongPolicy, /differs from the installed hook policy/], [wrongVerifier, /lacks eligible ordinary certification/],
-    [uncertified, /lacks eligible ordinary certification/], [zeros, /non-deletion/]]) {
+    [wrongPolicy, /differs from the installed hook policy/], [wrongVerifier, /supervisor mismatch/],
+    [uncertified, /missing receipt/], [zeros, /non-deletion/]]) {
     const [status, output] = invoke(sha);
     assert.equal(status, 1, output);
     assert.match(output, reason);
@@ -118,7 +118,7 @@ test("the pre-push hook checks the exact outgoing main commit and blocks failed 
 
 test("the extended command rejects zero exit without positive test completion", context => {
   const { cwd, write, copy } = fixture(context);
-  for (const name of ["check-extended.mjs", "validation-certification.mjs", "validation-job.mjs"]) copy(name);
+  for (const name of ["check-extended.mjs", "validation-certification.mjs", "validation-job.mjs", "validation.mjs"]) copy(name);
   mkdirSync(join(cwd, "editors/vscode-hson/scripts"), { recursive: true });
   copyFileSync(join(project, "editors/vscode-hson/scripts/build-tests.mjs"), join(cwd, "editors/vscode-hson/scripts/build-tests.mjs"));
   write("package.json", JSON.stringify({ scripts: Object.fromEntries(

@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { checkExtended } from "./check-extended.mjs";
-import { promotionEligibility } from "./certify.mjs";
+import { requirePromotionEligibility } from "./certify.mjs";
 import { git, identity, prepareCommit } from "./validation-certification.mjs";
 
 function outgoingMain(input) {
@@ -37,11 +37,7 @@ async function verifyMain(commit) {
       if (interrupted) throw Error("Outgoing main verification interrupted");
       checked.verify();
     };
-    const requireOrdinary = async () => {
-      if (!await promotionEligibility(commit, commit, { cwd: root })) {
-        throw Error("Outgoing main commit lacks eligible ordinary certification: " + commit);
-      }
-    };
+    const requireOrdinary = () => requirePromotionEligibility(commit, commit, { cwd: root });
     await requireOrdinary();
     verify();
     if (!readFileSync(new URL("./check-extended.mjs", import.meta.url))
@@ -66,6 +62,6 @@ try {
   const commit = outgoingMain(readFileSync(0, "utf8"));
   if (commit) await verifyMain(commit);
 } catch (error) {
-  console.error("Pre-push blocked:", error.message);
+  console.error("Pre-push blocked:", error.code && !error.message.startsWith("[") ? `[${error.code}] ${error.message}` : error.message);
   process.exitCode = 1;
 }

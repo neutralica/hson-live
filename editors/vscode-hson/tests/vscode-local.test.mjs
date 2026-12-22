@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -56,7 +57,7 @@ async function fixture(t) {
   await write(extensionRoot, "node_modules/typescript/lib.d.ts", built["dist/lib.d.ts"]);
   await symlink("../typescript-plugin", join(extensionRoot, plugin), "junction");
   for (const path of [
-    "package.json", "package-lock.json", "tsconfig.json", "scripts/build-generation.mjs",
+    "package.json", "package-lock.json", "tsconfig.json", "scripts/build-generation.mjs", "scripts/operation-lock.mjs",
     "scripts/distribution-generation.mjs", "scripts/hson-schema.mts", "scripts/build-hson-schema-cli.mjs",
     "scripts/hosted-bootstrap-build.mjs", "scripts/closed-schema-images.mjs",
   ]) await write(root, path, await readFile(join(repository, path)));
@@ -266,12 +267,104 @@ await test("CLI and root script entry points retain their supported behavior", a
   assert.match(await readFile(join(editor, "scripts/vscode-local.mjs"), "utf8"), /Developer: Reload Window/);
 });
 
-await test("existing integration launchers retain isolated user-data and extension directories", async () => {
-  const full = await readFile(join(editor, "tests", "integration", "run.mjs"), "utf8");
-  const baseline = await readFile(join(editor, "tests", "integration", "run-baseline.mjs"), "utf8");
-  for (const source of [full, baseline]) {
-    assert.match(source, /--user-data-dir/); assert.match(source, /--extensions-dir/);
-    assert.doesNotMatch(source, /vscode:install/);
+await test("the baseline launcher starts Trusted and Restricted workbenches with private state", async t => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "hson-workbench-")));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const app = join(root, "Fixture.app");
+  const executable = join(app, "Contents/MacOS/Code");
+  const product = "Fixture.app/Contents/Resources/app/product.json";
+  const pin = { version: "1.148.0", commit: "661626d0e72f97806550790a98fb87116c9db825", applicationName: "code" };
+  const capture = join(root, "invocations.jsonl");
+  const driver = join(root, "driver.mjs");
+  const preload = join(root, "preload.mjs");
+
+  // Replace the host signing service for this inert executable only. The
+  // real entry point, path setup, spawn, and cleanup still run.
+  await writeFile(preload, `
+    import assert from "node:assert/strict";
+    import cp from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    Object.defineProperty(process, "platform", { value: "darwin" });
+    Object.defineProperty(process, "arch", { value: "arm64" });
+    const spawn = cp.spawnSync;
+    cp.spawnSync = (file, args, options) => {
+      if (file !== "/usr/bin/codesign") return spawn(file, args, options);
+      assert.equal(args.at(-1), ${JSON.stringify(app)});
+      return { status: 0, stderr: "Authority=Developer ID Application: Microsoft Corporation (UBF8T346G9)\\n" };
+    };
+    syncBuiltinESMExports();
+    process.env.NODE_OPTIONS = "--require=/fixture-must-not-inherit";
+    process.env.VSCODE_PORTABLE = "/fixture-must-not-inherit";
+    process.env.ELECTRON_RUN_AS_NODE = "1";
+  `);
+  await writeFile(driver, `
+    import { appendFileSync, writeFileSync } from "node:fs";
+    const args = process.argv.slice(2);
+    const env = process.env;
+    appendFileSync(env.HSON_FIXTURE_CAPTURE, JSON.stringify({
+      args, cwd: process.cwd(), temp: env.TMPDIR, mode: env.HSON_WORKBENCH_MODE,
+      leaked: ["NODE_OPTIONS", "VSCODE_PORTABLE", "ELECTRON_RUN_AS_NODE"].filter(name => name in env),
+    }) + "\\n");
+    const prefix = "--extensionDevelopmentPath=";
+    writeFileSync(env.HSON_VSCODE_TEST_RESULT, JSON.stringify({
+      mode: "baseline", version: "1.0.0", vscode: "1.148.0",
+      trusted: args.includes("--disable-workspace-trust"),
+      extension: args.find(arg => arg.startsWith(prefix)).slice(prefix.length),
+    }));
+  `);
+  await write(root, product, JSON.stringify(pin));
+  await write(root, "Fixture.app/Contents/MacOS/Code", '#!/bin/sh\nexec "$HSON_FIXTURE_NODE" "$HSON_FIXTURE_DRIVER" "$@"\n');
+  await chmod(executable, 0o700);
+
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+    !/^(?:HSON_|VSCODE_|ELECTRON_|DYLD_|NODE_PATH$|NODE_OPTIONS$)/.test(name)));
+  const invoke = (entry = [join(editor, "tests/integration/run-baseline.mjs")]) => {
+    const result = spawnSync(process.execPath, ["--import", preload, ...entry], {
+      cwd: root, timeout: 15_000, encoding: "utf8",
+      env: { ...environment, HSON_VSCODE_EXECUTABLE: executable, HSON_VSCODE_TEST_ROOT: root,
+        HSON_BASELINE_TESTS_PATH: driver, HSON_FIXTURE_NODE: process.execPath, HSON_FIXTURE_DRIVER: driver,
+        HSON_FIXTURE_CAPTURE: capture },
+    });
+    assert.ifError(result.error);
+    return result;
+  };
+  const launched = invoke();
+  assert.equal(launched.status, 0, launched.stdout + launched.stderr);
+  const recorded = await readFile(capture, "utf8");
+  const launches = recorded.trim().split("\n").map(JSON.parse);
+  assert.equal(launches.length, 2);
+  for (const [index, { args, cwd, temp, mode, leaked }] of launches.entries()) {
+    assert.equal(temp, cwd);
+    assert.equal(mode, "hidden");
+    assert.deepEqual(leaked, []);
+    assert.equal(args.includes("--disable-workspace-trust"), index === 0);
+    for (const flag of ["--hidden-window", "--skip-add-to-recently-opened", "--use-inmemory-secretstorage", "--use-mock-keychain"]) {
+      assert.ok(args.includes(flag), flag);
+    }
+    const profile = join(cwd, index === 0 ? "user" : "restricted-user");
+    for (const [flag, path] of Object.entries({
+      "user-data-dir": profile, "extensions-dir": join(cwd, "extensions"),
+      "shared-data-dir": join(profile, "shared"), "extensions-download-dir": join(profile, "downloads"),
+      "agents-user-data-dir": join(profile, "agents-user"), "agents-extensions-dir": join(profile, "agents-extensions"),
+      "agent-plugins-dir": join(profile, "agents-plugins"),
+    })) {
+      assert.deepEqual(args.filter(arg => arg.startsWith("--" + flag + "=")), [`--${flag}=${path}`]);
+    }
+    assert.ok(args.includes(`--extensionTestsPath=${driver}`));
+    await assert.rejects(lstat(cwd), { code: "ENOENT" });
   }
-  assert.match(full, /downloadAndUnzipVSCode\(\{ version: "1\.95\.3", cachePath: vscodeCacheDir \}\)/);
+  assert.equal(launches[0].cwd, launches[1].cwd);
+
+  await write(root, product, JSON.stringify({ ...pin, commit: "0".repeat(40) }));
+  const wrong = invoke();
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stdout + wrong.stderr, /wrong workbench identity/);
+  await write(root, product, JSON.stringify(pin));
+
+  const portable = join(root, "code-portable-data");
+  await mkdir(portable);
+  const hijacked = invoke();
+  assert.equal(hijacked.status, 1);
+  assert.match(hijacked.stdout + hijacked.stderr, /workbench isolation prerequisites failed.*Portable Mode/);
+  assert.equal(await readFile(capture, "utf8"), recorded, "rejected invocations never started the executable");
 });
