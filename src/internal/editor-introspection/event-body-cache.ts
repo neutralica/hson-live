@@ -5,6 +5,8 @@ export type ReuseEventBody<T> = (key: string, compute: () => T) => T;
 export class EventBodyCache<T> {
   private bodies = new Map<string, T>();
 
+  clear(): void { this.bodies.clear(); }
+
   scan<R>(visit: (reuse: ReuseEventBody<T>) => R): R {
     const active = new Map<string, T>();
     let budget = 1_000_000;

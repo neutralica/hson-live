@@ -3,19 +3,37 @@ import { createHash, randomUUID } from "node:crypto";
 import { isRecord, nativeTokenTypes, nativeTokenModifiers, NATIVE_SEMANTIC_COMMAND, NATIVE_SEMANTIC_PROTOCOL,
   NATIVE_REQUEST_LIMIT, SEMANTIC_DOCUMENT_LIMIT } from "../native-semantic-tokens.js";
 
-// Weak identities distinguish recreated projects and different server processes.
+// Weak identities distinguish actual compiler graphs across project lifetimes.
 const sessions = new WeakSet<ts.server.Session<unknown>>();
 const projects = new WeakMap<ts.server.Project, string>();
+const programs = new WeakMap<ts.Program, number>();
+let programCount = 0;
 
-function semantic_revision(project: ts.server.Project): string {
-  let identity = projects.get(project);
-  if (identity === undefined) projects.set(project, identity = randomUUID());
-  return identity + ":" + project.getProjectVersion();
+function program_identity(program: ts.Program): number {
+  let identity = programs.get(program);
+  if (identity === undefined) programs.set(program, identity = ++programCount);
+  return identity;
 }
 
+const hashes = new WeakMap<ts.IScriptSnapshot, string>();
+
+function snapshot_hash(snapshot: ts.IScriptSnapshot, text: string): string {
+  let hash = hashes.get(snapshot);
+  if (hash === undefined) {
+    hash = createHash("sha256").update(text).digest("hex");
+    hashes.set(snapshot, hash);
+  }
+  return hash;
+}
+
+type AuthoredEvidence = Readonly<{
+  program: () => ts.Program | undefined;
+  partEventStarts: (program: ts.Program, file: string, text: string) => number[] | undefined;
+}>;
+
 export function register_native_semantic_tokens(typescript: typeof ts, info: ts.server.PluginCreateInfo,
-  partEvents: (project: ts.server.Project, file: string, text: string) => number[]): void {
-  const session = info.session;
+  authoredEvidence: (project: ts.server.Project) => AuthoredEvidence | undefined): void {
+  const session = info.session, service = info.project.projectService;
   if (session === undefined || sessions.has(session)) return;
   session.addProtocolHandler(NATIVE_SEMANTIC_COMMAND, request => {
     const args: unknown = request.arguments;
@@ -23,40 +41,59 @@ export function register_native_semantic_tokens(typescript: typeof ts, info: ts.
     if (typescript.SemanticClassificationFormat.TwentyTwenty !== "2020") return absent;
     if (!isRecord(args) || typeof args.file !== "string") return absent;
     const file = typescript.server.toNormalizedPath(args.file);
-    const service = info.project.projectService;
+    const project = service.getDefaultProjectForFile(file, args.probe !== true);
+    if (!project?.languageServiceEnabled) return absent;
+    const language = project.getLanguageService();
+    const authored = authoredEvidence(project);
+    const readPrograms = () => {
+      const native = language.getProgram();
+      if (native === undefined) return undefined;
+      const source = authored === undefined ? native : authored.program();
+      return source === undefined || service.getDefaultProjectForFile(file, false) !== project ? undefined : {native, source};
+    };
+    const revisionOf = ({native, source}: NonNullable<ReturnType<typeof readPrograms>>) => {
+      let identity = projects.get(project);
+      if (identity === undefined) projects.set(project, identity = randomUUID());
+      return identity + ":" + program_identity(native) + ":" + program_identity(source);
+    };
     if (args.probe === true) {
-      const project = service.getDefaultProjectForFile(file, false);
-      return project?.languageServiceEnabled
-        ? { response: { protocol: NATIVE_SEMANTIC_PROTOCOL, revision: semantic_revision(project) }, responseRequired: true }
-        : absent;
+      const programs = readPrograms();
+      return programs === undefined ? absent
+        : { response: { protocol: NATIVE_SEMANTIC_PROTOCOL, revision: revisionOf(programs) }, responseRequired: true };
     }
-    if (args.partEventsOnly === true) {
-      const project = service.getDefaultProjectForFile(file, true), script = service.getScriptInfoForNormalizedPath(file);
-      if (!project?.languageServiceEnabled || !script || typeof args.textHash !== "string") return absent;
-      const snapshot = script.getSnapshot();
-      if (snapshot.getLength() > SEMANTIC_DOCUMENT_LIMIT) return absent;
-      const text = snapshot.getText(0, snapshot.getLength());
-      if (createHash("sha256").update(text).digest("hex") !== args.textHash) return absent;
-      const starts = partEvents(project, file, text);
-      return { responseRequired: true, response: { protocol: NATIVE_SEMANTIC_PROTOCOL, revision: semantic_revision(project),
-        textHash: args.textHash, partEvents: starts } };
-    }
-    if (typeof args.start !== "number" || typeof args.length !== "number"
-      || !Number.isSafeInteger(args.start) || args.start < 0 || !Number.isSafeInteger(args.length) || args.length <= 0
-      || args.length > NATIVE_REQUEST_LIMIT || typeof args.textHash !== "string" || typeof args.requestId !== "string") return absent;
-    const project = service.getDefaultProjectForFile(file, true);
-    const script = service.getScriptInfoForNormalizedPath(file);
-    if (!project?.languageServiceEnabled || script === undefined) return absent;
-    const version = script.getLatestVersion(), snapshot = script.getSnapshot();
-    if (snapshot.getLength() > SEMANTIC_DOCUMENT_LIMIT || args.start + args.length > snapshot.getLength()) return absent;
-    const text = snapshot.getText(0, snapshot.getLength());
-    const textHash = createHash("sha256").update(text).digest("hex");
+    const partEventsOnly = args.partEventsOnly === true;
+    const {start: offset, length, requestId} = args;
+    if (typeof args.textHash !== "string" || !partEventsOnly && (
+      typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0
+      || typeof length !== "number" || !Number.isSafeInteger(length) || length <= 0
+      || length > NATIVE_REQUEST_LIMIT || typeof requestId !== "string")) return absent;
+    const script = project.projectService.getScriptInfoForNormalizedPath(file);
+    if (script === undefined) return absent;
+    const snapshot = script.getSnapshot();
+    const textLength = snapshot.getLength();
+    if (textLength > SEMANTIC_DOCUMENT_LIMIT || !partEventsOnly
+      && typeof offset === "number" && typeof length === "number" && offset + length > textLength) return absent;
+    const text = snapshot.getText(0, textLength);
+    const textHash = snapshot_hash(snapshot, text);
     if (textHash !== args.textHash) return absent;
-    // Reuse the project's installed service, including its existing authored
-    // coordinate mapping. No new Program, parser, classifier, or provider.
-    const spans = project.getLanguageService().getEncodedSemanticClassifications(file,
-      { start: args.start, length: args.length }, typescript.SemanticClassificationFormat.TwentyTwenty).spans;
-    if (script.getLatestVersion() !== version || spans.length % 3 !== 0) return absent;
+    const before = readPrograms();
+    if (before === undefined || before.source.getSourceFile(file)?.text !== text
+      || script.getSnapshot() !== snapshot) return absent;
+    const starts = partEventsOnly || offset === 0
+      ? authored === undefined ? [] : authored.partEventStarts(before.source, file, text)
+      : [];
+    if (starts === undefined) return absent;
+    if (partEventsOnly) {
+      return { responseRequired: true, response: { protocol: NATIVE_SEMANTIC_PROTOCOL, revision: revisionOf(before), textHash, partEvents: starts } };
+    }
+    if (typeof offset !== "number" || typeof length !== "number") return absent;
+    // Use the installed classifier and its authored coordinate mapping. Reject
+    // the whole packet if that invocation advances either of its inputs.
+    const spans = language.getEncodedSemanticClassifications(file,
+      { start: offset, length }, typescript.SemanticClassificationFormat.TwentyTwenty).spans;
+    const after = readPrograms();
+    if (after?.native !== before.native || after.source !== before.source
+      || script.getSnapshot() !== snapshot || spans.length % 3 !== 0) return absent;
     const data: number[] = [];
     let previousLine = 0, previousCharacter = 0, previousEnd = -1;
     for (let index = 0; index < spans.length; index += 3) {
@@ -80,9 +117,8 @@ export function register_native_semantic_tokens(typescript: typeof ts, info: ts.
       }
       if (!emitted) return absent;
     }
-    const starts = args.start === 0 ? partEvents(project, file, text) : [];
-    return { responseRequired: true, response: { protocol: NATIVE_SEMANTIC_PROTOCOL, requestId: args.requestId,
-      start: args.start, length: args.length, textHash, revision: semantic_revision(project),
+    return { responseRequired: true, response: { protocol: NATIVE_SEMANTIC_PROTOCOL, requestId,
+      start: offset, length, textHash, revision: revisionOf(before),
       partEvents: starts,
       legend: { tokenTypes: nativeTokenTypes, tokenModifiers: nativeTokenModifiers }, data } };
   });

@@ -113,16 +113,19 @@ export function receiving_data_choice(batch: PartSourceBatch | undefined, choice
 }
 
 export function maintained_presence_reader(facts: PartSourceFacts, work: MaintainedPresenceWork) {
+  type QueryProof = Readonly<{rejection?: Presence; depth: number}>;
   const byBatch = new WeakMap<PartSourceBatch, {
     cache: Map<string, Readonly<{proof: Presence; depth: number}>>;
     active: Set<string>;
     stack: {depth: number}[];
     fields: Map<string, MaintainedSourceUse | undefined>;
     queries: Map<string, AuthoredQueryMember>;
-    queryProof: Map<string, Presence | undefined>;
+    queryProof: Map<string, QueryProof>;
+    boundedQueryRoots: Set<string>;
   }>();
   const packets = new WeakMap<object, ReturnType<typeof event_presence>>();
   const MAX_EDGES = 32;
+  const MAX_QUERY_DEPTH = 256;
   const MAX_CACHE = 4096;
   const addressKey = (library: string, member: string | undefined) => JSON.stringify([library, member]);
   function index(batch: PartSourceBatch) {
@@ -137,7 +140,7 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     const queries = new Map<string, AuthoredQueryMember>();
     for (const library of batch.libraries) for (const query of library.initialQueries ?? []) queries.set(query.name, query);
     const snapshot = {cache: new Map<string, Readonly<{proof: Presence; depth: number}>>(), active: new Set<string>(),
-      stack: [] as {depth: number}[], fields, queries, queryProof: new Map<string, Presence | undefined>()};
+      stack: [] as {depth: number}[], fields, queries, queryProof: new Map<string, QueryProof>(), boundedQueryRoots: new Set<string>()};
     byBatch.set(batch, snapshot);
     return snapshot;
   }
@@ -151,18 +154,22 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     const state = index(batch);
     const name = reference.library + "/" + reference.member;
     if (!state.queries.has(name)) return;
+    if (state.boundedQueryRoots.has(name)) return BOUNDED;
     const active = new Set<string>();
-    function walk(name: string): Presence | undefined {
-      if (state.queryProof.has(name)) return state.queryProof.get(name);
-      if (active.has(name) || active.size >= 256) {
+    function walk(name: string): QueryProof {
+      if (state.boundedQueryRoots.has(name)) return {rejection: BOUNDED, depth: 0};
+      const cached = state.queryProof.get(name);
+      if (active.has(name) || active.size + (cached?.depth ?? 1) > MAX_QUERY_DEPTH) {
         work.limits++;
-        return BOUNDED;
+        return {rejection: BOUNDED, depth: 0};
       }
+      if (cached !== undefined) return cached;
       const query = state.queries.get(name);
-      if (query === undefined) return;
+      if (query === undefined) return {depth: 0};
       active.add(name);
       work.queryNodes++;
       let rejection: Presence | undefined;
+      let depth = 1;
       try {
         for (const change of establish_authored_queries([query], library => {
           const source = maintained_library(batch, library);
@@ -175,16 +182,25 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
               rejection = UNKNOWN;
               break;
             }
-            rejection = walk(source.name);
+            const child = walk(source.name);
+            depth = Math.max(depth, child.depth + 1);
+            rejection = child.rejection;
             if (rejection !== undefined) break;
           }
         }
       } catch { rejection = UNKNOWN; }
       active.delete(name);
-      state.queryProof.set(name, rejection);
-      return rejection;
+      const proof = {rejection, depth};
+      // Exhaustion can depend on the caller's remaining depth. A later read
+      // can reach this same Query with a fresh budget.
+      if (!rejection?.bounded) state.queryProof.set(name, proof);
+      return proof;
     }
-    return walk(name);
+    const {rejection} = walk(name);
+    // A root exhausted with the full budget cannot be established with
+    // a smaller budget. Descendants reached during that walk may still qualify.
+    if (rejection?.bounded) state.boundedQueryRoots.add(name);
+    return rejection;
   }
 
   function reader(batch: PartSourceBatch | undefined, reference: AuthoredReference, suffix: OrderedProjectedPath = []): Presence {

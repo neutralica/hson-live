@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { test } from "node:test";
+import ts from "typescript";
 import { produce_document_diagnostics } from "../src/document-diagnostics.js";
 import { HsonBindingCache, binding_definition_at } from "../src/binding-intelligence.js";
 import { delimiterDepths } from "../src/delimiter-depth.js";
@@ -902,4 +903,50 @@ test("late Part custody survives a provisional island that could hide its flag",
     assert.ok(structures(source_revision(doc)).every(layout => layout.headers.every(header => header.name !== "abc")));
     assert.ok(produce_document_diagnostics(doc).length > 0);
   }
+});
+
+
+test("a replacement Program requalifies host ownership and reuses identical lexical input", () => {
+  const file = "/workspace/consumer.ts", owner = "/workspace/owner.ts";
+  const text = 'import { Hson } from "hson-live/hson"; import { caption } from "./owner";\r\nconst value = Hson.document`<p title="${caption}" "😀"/>`;';
+  let ownerText = 'export const caption = "first";';
+  let version = 0;
+  const read = (name: string) => name === file ? text : name === owner ? ownerText : ts.sys.readFile(name);
+  const host: ts.LanguageServiceHost = {
+    ...ts.sys, useCaseSensitiveFileNames: () => ts.sys.useCaseSensitiveFileNames, readFile: read,
+    fileExists: name => name === file || name === owner || ts.sys.fileExists(name),
+    directoryExists: name => name === "/workspace" || ts.sys.directoryExists(name),
+    getCurrentDirectory: () => "/workspace",
+    getCompilationSettings: () => ({module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+      types: [], paths: {"hson-live/hson": [resolve(__dirname, "../../../src/hson-authoring.ts")]}}),
+    getDefaultLibFileName: ts.getDefaultLibFilePath,
+    getScriptFileNames: () => [file, owner],
+    getScriptVersion: name => name === owner ? String(version) : "0",
+    getScriptSnapshot: name => {
+      const value = read(name);
+      return value === undefined ? undefined : ts.ScriptSnapshot.fromString(value);
+    },
+  };
+  const service = ts.createLanguageService(host);
+  try {
+    const project = service.getProgram()!;
+    const first = source_revision({fileName: file, text}, project);
+    const tag = first.host?.tags.interpolated[0];
+    assert.ok(tag);
+    const region = source_region(tag.bodyRange, tag.authoringKind, tag.substitutionRanges);
+    const layout = first.structure(region);
+    assert.ok(layout.pairs.length);
+    ownerText += "\n// Dependency-only edit";
+    version++;
+    const changed = service.getProgram()!;
+    assert.notEqual(changed, project);
+    assert.equal(changed.getSourceFile(file), project.getSourceFile(file));
+    const second = source_revision({fileName: file, text}, changed);
+    assert.notEqual(second.host, first.host);
+    const next = second.host?.tags.interpolated[0];
+    assert.ok(next);
+    assert.equal(second.structure(source_region(next.bodyRange, next.authoringKind, next.substitutionRanges)), layout);
+    assert.notEqual(second.structure(source_region(next.bodyRange, next.authoringKind)), layout);
+    assert.equal(source_revision({fileName: file, text: text + " "}, changed).host, undefined);
+  } finally { service.dispose(); }
 });

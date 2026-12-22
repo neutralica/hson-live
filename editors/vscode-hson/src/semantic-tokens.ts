@@ -55,11 +55,17 @@ export async function document_semantic_tokens(
     await vscode.extensions.getExtension("vscode.typescript-language-features")?.activate();
     if (stale()) return undefined;
     const textHash = createHash("sha256").update(text).digest("hex"), requestId = randomUUID();
+    const projectIsCurrent = refresh?.projectGuard();
     const observe = refresh?.begin(document, version);
     const native = await read_native_tokens(document, text.length, textHash, requestId, request =>
       vscode.commands.executeCommand<unknown>("typescript.tsserverRequest", NATIVE_SEMANTIC_COMMAND,
-        { ...request, file: document.uri }, { lowPriority: true }, cancellation), stale);
+        { ...request, file: document.uri }, { lowPriority: true }, cancellation),
+      () => stale() || projectIsCurrent?.() === false);
     if (stale()) return undefined;
+    if (projectIsCurrent?.() === false) {
+      refresh?.retryVisible(document);
+      return undefined;
+    }
     const current = bindings.get(snapshot.document);
     if (current.document !== snapshot.document) return undefined;
     if (observe?.(native?.revision) === false) return undefined;
@@ -97,6 +103,7 @@ export class NativeSemanticRefresh implements vscode.Disposable {
   });
   readonly onDidChangeSemanticTokens = this.semanticChanges.event;
   private order = 0;
+  private projectInputs = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private firing?: ReturnType<typeof setTimeout>;
   private probing = false;
@@ -105,10 +112,28 @@ export class NativeSemanticRefresh implements vscode.Disposable {
 
   private readonly visibility = vscode.window.onDidChangeVisibleTextEditors(() => this.scheduleProbe());
   private readonly edits = vscode.workspace.onDidChangeTextDocument(event => {
-    if (event.contentChanges.length && ["typescript", "typescriptreact"].includes(event.document.languageId)) this.scheduleProbe();
+    if (event.contentChanges.length && ["typescript", "typescriptreact", "javascript", "javascriptreact"].includes(event.document.languageId)) this.invalidateProjects();
   });
   constructor(private readonly bindings: HsonBindingCache, private readonly appearanceChanged: (document: vscode.TextDocument) => void) {
     this.scheduleProbe();
+  }
+
+  invalidateProjects(): void {
+    this.projectInputs++;
+    this.scheduleProbe();
+  }
+
+  projectGuard(): () => boolean {
+    const inputs = this.projectInputs;
+    return () => !this.disposed && this.projectInputs === inputs;
+  }
+
+  retryVisible(document: vscode.TextDocument): void {
+    if (this.disposed || !vscode.window.visibleTextEditors.some(editor => editor.document === document)) return;
+    this.firing ??= setTimeout(() => {
+      this.firing = undefined;
+      this.semanticChanges.fire();
+    }, 0);
   }
 
   begin(document: vscode.TextDocument, version: number): (revision: string | undefined) => boolean {
@@ -117,9 +142,9 @@ export class NativeSemanticRefresh implements vscode.Disposable {
       state = { version, order: 0, attempted: false };
       this.states.set(document, state);
     }
-    const order = ++this.order;
+    const order = ++this.order, projectIsCurrent = this.projectGuard();
     return revision => {
-      if (this.disposed || document.isClosed || document.version !== version) return false;
+      if (!projectIsCurrent() || document.isClosed || document.version !== version) return false;
       if (order < state.order) return revision !== undefined && revision === state.revision;
       if (revision === undefined) {
         // The latest failed request can withdraw its decorations. An older
@@ -133,12 +158,7 @@ export class NativeSemanticRefresh implements vscode.Disposable {
       state.order = order;
       state.revision = revision;
       state.attempted = true;
-      if (changed && vscode.window.visibleTextEditors.some(editor => editor.document === document)) {
-        this.firing ??= setTimeout(() => {
-          this.firing = undefined;
-          this.semanticChanges.fire();
-        }, 0);
-      }
+      if (changed) this.retryVisible(document);
       return true;
     };
   }

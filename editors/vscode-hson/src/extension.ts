@@ -436,14 +436,14 @@ export function activate(context: vscode.ExtensionContext): void {
         // The TypeScript provider does not request completions on a colon.
         if (completion.triggerCharacter !== ":" || !/(?:^|[\s<])on:(?:[a-z]+:)*$/u.test(
           document.lineAt(position).text.slice(0, position.character))) return [];
-        const version = document.version;
+        const version = document.version, projectIsCurrent = semanticRefresh.projectGuard();
         try {
           const reply = await vscode.commands.executeCommand<ts.server.protocol.CompletionInfoResponse>(
             "typescript.tsserverRequest", "completionInfo", {
               file: document.uri, line: position.line + 1, offset: position.character + 1,
               includeExternalModuleExports: false, includeInsertTextCompletions: true,
             });
-          if (token.isCancellationRequested || document.version !== version) return [];
+          if (token.isCancellationRequested || document.isClosed || document.version !== version || !projectIsCurrent()) return [];
           return (reply?.body?.entries ?? []).flatMap(entry => {
             const span = entry.replacementSpan;
             if (!/^on:(?:[a-z]+:)*[a-z]*$/u.test(entry.name) || entry.insertText === undefined || span === undefined) return [];
@@ -673,6 +673,10 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(start_workspace_diagnostics(host, publisher));
   const semanticRefresh = new NativeSemanticRefresh(bindingCache, document => { void appearanceEditor.refreshDecorations(document); });
   context.subscriptions.push(semanticRefresh,
+    register(sourceListeners, changes => {
+      if (changes.some(change => change.affectsTypeScriptProjects)) semanticRefresh.invalidateProjects();
+    }),
+    register(projectListeners, () => semanticRefresh.invalidateProjects()),
     vscode.languages.registerDocumentSemanticTokensProvider(
       ["hson", "markdown"], {
         provideDocumentSemanticTokens: (document, cancellation) => document_semantic_tokens(document, cancellation, grammar, bindingCache, undefined, undefined, scratchpads.isMixed(document), authoringMode(document)),

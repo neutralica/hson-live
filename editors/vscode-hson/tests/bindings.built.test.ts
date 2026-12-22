@@ -84,9 +84,13 @@ check("Part Event literals receive exact cooked-to-host roles only at project-pr
     }, getCurrentDirectory: () => root, getDefaultLibFileName: ts.getDefaultLibFilePath };
   const service = create_schema_language_service(ts, ts.createLanguageService(host), host, resolve(root, "tsconfig.json"));
   try {
-    const starts = service.partEventStarts(file, source);
+    const evidence = service.authoredEvidence;
+    const program = evidence.program();
+    assert.ok(program);
+    const starts = evidence.partEventStarts(program, file, source);
+    assert.ok(starts);
     assert.deepEqual(starts, [source.lastIndexOf(quoted), source.indexOf(backtick)]);
-    assert.deepEqual(service.partEventStarts(file, source + " "), []);
+    assert.equal(evidence.partEventStarts(program, file, source + " "), undefined);
     const document = { uri: file, fileName: file, text: source, languageId: "typescript", version: 1 };
     cache.withPartEvents(cache.get(document), starts);
     const spans = new AppearanceSpanCache(cache).get(grammar, document);

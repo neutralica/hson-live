@@ -34,11 +34,16 @@ function discoverHost(fileName: string, text: string, program?: ts.Program, type
   const quadRecovery: Parameters<NonNullable<Parameters<typeof discover_hson_tagged_templates>[3]>>[0][] = [];
   const tags = discover_hson_tagged_templates(fileName, text, program, source => quadRecovery.push(source), typescript,
     (source, closed, openSubstitution) => editing.push(Object.freeze({source, closed, openSubstitution})));
-  const calls = discover_static_from_hson_sources(fileName, text, program);
-  const receiving = program !== undefined && text.includes("?{") && text.includes("local:")
-    ? executableDataSources(program, fileName) : [];
-  return Object.freeze({ tags, calls, editing: Object.freeze(editing), quadRecovery: Object.freeze(quadRecovery),
-    receiving: Object.freeze(receiving) });
+  let calls: ReturnType<typeof discover_static_from_hson_sources> | undefined;
+  let receiving: Readonly<ReturnType<typeof executableDataSources>> | undefined;
+  return Object.freeze({
+    tags, editing: Object.freeze(editing), quadRecovery: Object.freeze(quadRecovery),
+    get calls() { return calls ??= discover_static_from_hson_sources(fileName, text, program); },
+    get receiving() {
+      return receiving ??= Object.freeze(program !== undefined && text.includes("?{") && text.includes("local:")
+        ? executableDataSources(program, fileName) : []);
+    },
+  });
 }
 
 function templateCorrespondence(source: TemplateSite) {
@@ -86,6 +91,17 @@ function templateCorrespondence(source: TemplateSite) {
 export type SourceHost = ReturnType<typeof discoverHost>;
 const revisions = new Map<string, SourceRevision>();
 
+function lexicalEvidence() {
+  return {
+    literals: new Map<string, ReturnType<typeof raw_hson_template_literal>>(),
+    structures: new Map<string, ReturnType<typeof scan_source_structure>>(),
+  };
+}
+
+// TypeScript reuses unchanged SourceFiles in replacement Programs. Only
+// text-bound observations can follow that identity; host admission cannot.
+const fileEvidence = new WeakMap<ts.SourceFile, WeakRef<ReturnType<typeof lexicalEvidence>>>();
+
 /** One local snapshot. Positions are half-open UTF-16 host offsets unless a
  * reader receives a Literal, whose boundary table maps its normalized input. */
 export class SourceRevision {
@@ -94,13 +110,18 @@ export class SourceRevision {
   private raw?: ReturnType<typeof rawRegions>;
   private fences?: ReturnType<typeof markdown_hson_fence_regions>;
   private readonly staticStructures = new WeakMap<StaticHsonSource, ReturnType<typeof scan_source_structure>>();
-  private readonly structures = new Map<string, ReturnType<typeof scan_source_structure>>();
+  private readonly lexical: ReturnType<typeof lexicalEvidence>;
+  private readonly receivingStructures = new WeakMap<NonNullable<SourceRegionInput["executableData"]>, ReturnType<typeof lexicalEvidence>["structures"]>();
   private readonly templates = new WeakMap<TemplateSite, ReturnType<typeof templateCorrespondence>>();
   private receiving?: ReturnType<typeof executableDataApplications>;
-  private readonly literals = new Map<string, ReturnType<typeof raw_hson_template_literal>>();
 
   constructor(readonly input: SourceInput, readonly languageId: string, readonly mode: SourceMode,
     program?: ts.Program, typescript = ts) {
+    const file = program?.getSourceFile(input.fileName);
+    const matchingFile = file?.text === input.text ? file : undefined;
+    const shared = matchingFile === undefined ? undefined : fileEvidence.get(matchingFile)?.deref();
+    this.lexical = shared ?? lexicalEvidence();
+    if (matchingFile !== undefined && shared === undefined) fileEvidence.set(matchingFile, new WeakRef(this.lexical));
     if (/^(?:typescript|javascript)(?:react)?$/.test(languageId)) {
       const current = program ?? create_hson_source_program(input.fileName, input.text, {strictNullChecks: true, noImplicitAny: true}, typescript);
       if (current.getSourceFile(input.fileName)?.text !== input.text) return;
@@ -119,11 +140,11 @@ export class SourceRevision {
 
   literal(range: StructuralRange) {
     const key = `${range.start}:${range.end}`;
-    let literal = this.literals.get(key);
+    let literal = this.lexical.literals.get(key);
     if (literal === undefined) {
       const mapped = raw_hson_template_literal(this.input.text, range);
       literal = Object.freeze({range: Object.freeze({...mapped.range}), raw: mapped.raw, boundaries: Object.freeze(mapped.boundaries)});
-      this.literals.set(key, literal);
+      this.lexical.literals.set(key, literal);
     }
     return literal;
   }
@@ -169,11 +190,19 @@ export class SourceRevision {
 
   structure(region: SourceRegionInput) {
     const key = JSON.stringify([region.bodyRange.start, region.bodyRange.end, region.authoringKind,
-      !!region.authoredDocument, !!region.mixedOrdinary, !!region.event, !!region.executableData, region.protectedRanges.map(({start, end}) => [start, end])]);
-    let structure = this.structures.get(key);
+      !!region.authoredDocument, !!region.mixedOrdinary, !!region.event, region.protectedRanges.map(({start, end}) => [start, end])]);
+    let structures = this.lexical.structures;
+    if (region.executableData !== undefined) {
+      // This reader input can depend on owning project evidence, even with the
+      // same text and body range. Keep it confined to its owning revision.
+      const applications = region.executableData;
+      structures = this.receivingStructures.get(applications) ?? new Map();
+      this.receivingStructures.set(applications, structures);
+    }
+    let structure = structures.get(key);
     if (structure === undefined) {
       structure = scan_source_structure(this.input.text, region, range => this.literal(range));
-      this.structures.set(key, structure);
+      structures.set(key, structure);
     }
     return structure;
   }

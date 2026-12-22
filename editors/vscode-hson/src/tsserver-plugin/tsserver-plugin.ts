@@ -22,9 +22,9 @@ function invalidateProjectResolution(project: ts.server.Project): void {
 function init(modules: Readonly<{ typescript: typeof ts }>): ts.server.PluginModule {
   return {
     create(info): ts.LanguageService {
-      register_native_semantic_tokens(modules.typescript, info, (project, file, text) => {
+      register_native_semantic_tokens(modules.typescript, info, project => {
         const service: ReturnType<typeof create_schema_language_service> | undefined = Reflect.get(project, schemaIntegration);
-        return service?.partEventStarts(file, text) ?? [];
+        return service?.authoredEvidence;
       });
       const session = info.session;
       const projects = info.project.projectService;

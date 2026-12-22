@@ -52,15 +52,17 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
   const authoredService = typescript.createLanguageService(original);
   const partEventBodies = new EventBodyCache<StaticEventParse>();
   const schemaEventBodies = new EventBodyCache<StaticEventParse>();
-  let partProgram: ts.Program | undefined;
-  let partFacts: ReturnType<typeof collect_part_source_facts> | undefined;
+  const partFacts = new WeakMap<ts.Program, ReturnType<typeof collect_part_source_facts>>();
   const part_facts = (program: ts.Program) => {
-    if (partProgram === program && partFacts !== undefined) return partFacts;
-    const facts = partEventBodies.scan(reuse => collect_part_source_facts(typescript, program, static_event_parser(reuse)));
-    partProgram = program;
-    return partFacts = facts;
+    let facts = partFacts.get(program);
+    if (facts === undefined) {
+      facts = partEventBodies.scan(reuse => collect_part_source_facts(typescript, program, static_event_parser(reuse)));
+      partFacts.set(program, facts);
+    }
+    return facts;
   };
   let previous: ts.Program | undefined;
+  let diagnosticProgram: ts.Program | undefined;
   let revision = 0;
   let sources = new Map<string, SourceView>();
   let evidence = new Map<string, Snapshot>();
@@ -86,25 +88,15 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
   const refresh = (): void => {
     const program = authoredService.getProgram();
     if (program === previous) return;
-    projectedDiagnostics.clear();
+    diagnosticProgram = undefined;
+    grouped.clear(); signatures = new Map(); projectedDiagnostics.clear();
     if (program === undefined) {
+      for (const file of evidence.keys()) registerEvidence?.(file, undefined);
+      sources.clear(); evidence.clear(); evidenceByDeclaration.clear(); evidenceLabels.clear();
       previous = undefined;
-      grouped.clear();
-      signatures.clear();
+      revision += 1;
       return;
     }
-    const candidateDiagnostics = [
-      ...schemaEventBodies.scan(reuse => static_schema_candidate_diagnostics(typescript, program, static_event_parser(reuse), true)),
-      ...static_part_reference_diagnostics(part_facts(program), typescript, program.getTypeChecker()),
-    ];
-    grouped = new Map();
-    for (const diagnostic of candidateDiagnostics) {
-      const file = diagnostic.file;
-      const group = grouped.get(file) ?? [];
-      group.push(diagnostic);
-      grouped.set(file, group);
-    }
-    signatures = new Map([...grouped].map(([file, group]) => [file, JSON.stringify(group)]));
     const nextSources = new Map<string, SourceView>();
     const nextEvidence = new Map<string, Snapshot>();
     const nextDeclarations = new Map<string, string>();
@@ -155,6 +147,29 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
     revision += 1;
   };
 
+  // Overlay construction serves native queries too. Only diagnostic readers
+  // need the independent failures, presence traversal and publication signatures.
+  const refreshDiagnostics = (): void => {
+    const program = previous;
+    if (diagnosticProgram === program) return;
+    const next = new Map<string, StaticSchemaDiagnostic[]>();
+    if (program !== undefined) {
+      const candidateDiagnostics = [
+        ...schemaEventBodies.scan(reuse => static_schema_candidate_diagnostics(typescript, program, static_event_parser(reuse), true)),
+        ...static_part_reference_diagnostics(part_facts(program), typescript, program.getTypeChecker()),
+      ];
+      for (const diagnostic of candidateDiagnostics) {
+        const group = next.get(diagnostic.file) ?? [];
+        group.push(diagnostic);
+        next.set(diagnostic.file, group);
+      }
+    }
+    signatures = new Map([...next].map(([file, group]) => [file, JSON.stringify(group)]));
+    grouped = next;
+    projectedDiagnostics.clear();
+    diagnosticProgram = program;
+  };
+
   host.getScriptFileNames = () => [...original.getScriptFileNames(), ...evidence.keys()];
   host.getScriptSnapshot = file => {
     const key = canonical(file);
@@ -187,6 +202,7 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
     // Scope background diagnostic publication to changed authored recipients.
     changed_diagnostic_files: (): ReadonlySet<string> => {
       refresh();
+      refreshDiagnostics();
       const changed = new Set([...signatures.keys(), ...observed.keys()].filter(file => signatures.get(file) !== observed.get(file)));
       // A geterr may have served a transient revision before a rapid undo.
       for (const file of intermediateReads) changed.add(file);
@@ -195,6 +211,7 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
       return changed;
     },
     candidate_diagnostics: (file: string): ts.Diagnostic[] => {
+      refreshDiagnostics();
       // Use the authored Program to select the recipient spelling on this host.
       const program = previous;
       const source = program?.getSourceFile(file);
@@ -214,7 +231,14 @@ export function install_live_schema_view(typescript: typeof ts, host: Resolution
       projectedDiagnostics.set(key, diagnostics);
       return diagnostics;
     },
-    dispose: () => { for (const file of evidence.keys()) registerEvidence?.(file, undefined); authoredService.dispose(); },
+    dispose: () => {
+      for (const file of evidence.keys()) registerEvidence?.(file, undefined);
+      sources.clear(); evidence.clear(); evidenceByDeclaration.clear(); evidenceLabels.clear();
+      grouped.clear(); signatures.clear(); observed.clear(); projectedDiagnostics.clear(); intermediateReads.clear();
+      partEventBodies.clear(); schemaEventBodies.clear();
+      previous = diagnosticProgram = undefined;
+      authoredService.dispose();
+    },
     authoredService,
     part_facts,
     mapping: (file: string) => sources.get(canonical(file))?.mapping,

@@ -99,7 +99,18 @@ async function serverProbe(forwarder?: "before" | "after") {
     assert.equal(bundle.split(anchor).length, 2, anchor);
     bundle = anchor.startsWith("const") ? bundle.replace(anchor, probe + anchor) : bundle.replace(anchor, anchor + probe);
   }
-  await writeFile(join(install, "index.cjs"), 'const trace = (kind, file) => require("node:fs").appendFileSync('
+  // Reproduce the TS dirty-state increment independently of filesystem
+  // scheduling. The real project synchronizes without replacing its Programs.
+  const creation = "const service = create_schema_language_service(modules.typescript, info.languageService,";
+  bundle = bundle.replace(creation, `if (!dirtySessions.has(info.session)) {
+    dirtySessions.add(info.session);
+    info.session.addProtocolHandler("_test.markNativeProjectDirty", request => {
+      const project = info.project.projectService.getDefaultProjectForFile(request.arguments.file, false);
+      project.markAsDirty();
+      return {response: {}, responseRequired: true};
+    });
+  }` + creation);
+  await writeFile(join(install, "index.cjs"), 'const dirtySessions = new WeakSet(); const trace = (kind, file) => require("node:fs").appendFileSync('
     + JSON.stringify(trace) + ', JSON.stringify({ kind, file }) + "\\n");\n'
     + bundle);
   if (forwarder) {
@@ -168,6 +179,13 @@ async function serverProbe(forwarder?: "before" | "after") {
     assert.ok(isRecord(response) && isRecord(response.body));
     assert.ok(isRecord(probe) && isRecord(probe.body));
     assert.deepEqual(probe.body, { protocol: NATIVE_SEMANTIC_PROTOCOL, revision: response.body.revision });
+    if (forwarder === undefined) {
+      const dirty = await send("_test.markNativeProjectDirty", {file});
+      assert.ok(isRecord(dirty) && dirty.success);
+      const reprobe = await send(NATIVE_SEMANTIC_COMMAND, {file, probe: true});
+      assert.ok(isRecord(reprobe));
+      assert.deepEqual(reprobe.body, probe.body, "dirty host state with the same Programs is the same token evidence");
+    }
     for (const [name, type] of [['Deck', 'class'], ['deck', 'variable'], ['render', 'method']]) {
       assert.ok(tokens.some(token => token.start === text.indexOf(name!) && token.type === type), name);
     }

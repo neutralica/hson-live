@@ -11,6 +11,7 @@ import { PartOwnershipWork, static_source_candidates } from "../src/internal/hso
 import { discover_hson_schema_declarations } from "../src/internal/hson-schema/schema-discovery.ts";
 import { library_source_definitions } from "../src/internal/hson-schema/library-source.ts";
 import { read_supported_hson_import_symbols } from "../src/internal/embedded-hson/discover-hson-tagged-templates.ts";
+import { maintained_presence_reader } from "../src/internal/editor-introspection/maintained-presence.ts";
 import { query_hson_part_source } from "../src/internal/editor-introspection/query.ts";
 import { part_data_contexts, part_data_projection } from "../src/internal/editor-introspection/part-data-evidence.ts";
 import { OBJECT_VALUE, schema_projection_description } from "../src/internal/hson-schema/data-projection.ts";
@@ -1075,6 +1076,38 @@ check("inferred maintained Part sends are diagnosed against a proven receiving i
   ] as const) {
     const test = evidenceProject('inferred-maintained-' + index, { 'index.ts': source(operand) });
     assert.deepEqual(static_part_reference_diagnostics(test.facts, ts, test.program.getTypeChecker()).map(diagnostic => diagnostic.code), expected);
+  }
+});
+
+
+check("Query preflight charges reused depth and preserves independently reachable proofs", () => {
+  const address = (index: number) => "query" + Math.floor(index / 16) + "/q" + index;
+  const query = (index: number): string => {
+    const fallback = index === 0 ? "0" : index === 1 ? "?{" + address(0) + "}"
+      : "?{" + address(0) + " OR ?{" + address(index - 1) + "}}";
+    return "q" + index + ":Hson.query`<hson:query ?{board/motion «x» OR " + fallback + "}>`";
+  };
+  const libraries = Array.from({length: 17}, (_, library) => "query" + library + ":{queries:{"
+    + Array.from({length: library === 16 ? 1 : 16}, (_, offset) => query(library * 16 + offset)).join(",") + "}}");
+  const text = [
+    'import {Hson,hsonLiveMap} from "hson-live";',
+    'const motion=Hson.event`<hson:event on:focus:in :x:num=1>`;',
+    'hsonLiveMap.create({board:{document:"<p/>",events:{motion}},' + libraries.join(",") + '});',
+  ].join("\n");
+  const {facts} = evidenceProject("query-preflight", {"index.ts": text});
+  const batch = facts.batches[0];
+  assert.equal(batch?.libraries.flatMap(library => library.initialQueries ?? []).length, 257);
+  for (const order of [[256, 255, 1, 256], [255, 256, 1, 256]]) {
+    const work = {reads: 0, evaluations: 0, reuses: 0, limits: 0, queryNodes: 0};
+    const reader = maintained_presence_reader(facts, work);
+    for (const [step, index] of order.entries()) {
+      const [library, member] = address(index).split("/");
+      const start = work.queryNodes;
+      const proof = reader(batch, {library: library!, member, path: [], start: 0, end: 0});
+      assert.equal(proof.state, index === 256 ? "unknown" : "present");
+      assert.equal(Boolean(proof.bounded), index === 256);
+      if (step === 3) assert.equal(work.queryNodes, start, "reuse full-budget exhaustion");
+    }
   }
 });
 
