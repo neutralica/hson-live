@@ -69,7 +69,7 @@ export type LocusHostedProjectionChange = Readonly<{
 export type LocusHostedAggregateSynchronizationOutput =
   | Readonly<{ type: "recovery-plan"; id: string; logicalMapId: string; incarnationId: string; registryDigest: string; projectionDigest: string; projectionSequence?: number; headRev: number; outcome: "current" | "reconcile"; reason?: SnapshotReason; cutSessionBinding: string; initializerDigest: string }>
   | Readonly<{ type: "recovery-snapshot"; id: string; snapshot: AuthorityProjectionSnapshot;
-    local: readonly import("../../types/locus.projection.types.js").LocusLocalInitializer[] }>
+    local: readonly import("../../types/locus.projection.types.js").LocusLocalInitializer[]; continuingLibraries?: readonly string[]; continuingEvents?: readonly string[] }>
   | Readonly<{ type: "recovery-caught-up"; id: string; logicalMapId: string; incarnationId: string; registryDigest: string; projectionDigest: string; projectionSequence?: number; throughRev: number }>
   | Readonly<{ type: "synchronization-failure"; id: string; error: Readonly<{ code?: string; message: string; cause?: unknown }> }>;
 
@@ -90,6 +90,6 @@ export type LocusHostedAggregateFiniteOperationRequest<
 
 /** Private HTTP records for a Session that was delivered the closed receiving asset. */
 export type LocusClosedSynchronizationOutput =
-  | Readonly<{ type: "closed-cut"; id: string; grant: import("./closed/closed-publication.types.js").ClosedGrant; cut: string }>
+  | Readonly<{ type: "closed-cut"; id: string; grant: import("./closed/closed-publication.types.js").ClosedGrant; cut: string; continuous?: true }>
   | Readonly<{ type: "closed-update"; id: string; projectionSequence: number; projectionDigest: string; frame: string }>
   | Readonly<{ type: "closed-incompatible"; id: string }>;

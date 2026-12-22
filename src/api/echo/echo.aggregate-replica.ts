@@ -20,6 +20,7 @@ import type {
 import type { EchoReplicaTransport, EchoSynchronizationSubscription, EchoSynchronizationEnd } from "../../types/echo.transport.types.js";
 import type { EchoMapManagementLease } from "../../internal/echo-map-capability.js";
 import type { AuthorityProjectionSnapshot, LocusLocalInitializer } from "../../types/locus.projection.types.js";
+import { DEFAULT_HOSTED_HTTP_REQUEST_MS, HOSTED_RECOVERY_DELAYS_MS } from "../livemap/livemap.hosted-limits.internal.js";
 import { install_client_projection_internal } from "./echo.projection.js";
 import { admit_locus_local_initializers, assert_hosted_data_initializers_internal, install_client_local_initializers_internal, locus_local_initializer_digest } from "../locus/locus.local-initializer.js";
 import { decode_locus_live_projected_envelope_internal, type LocusLiveProjectedWireEnvelope } from "../locus/locus.live-projection.js";
@@ -78,6 +79,8 @@ export type EchoAggregateClientOptions<TActions extends LocusActionPayloads = Lo
   initialSessionBinding?: string;
   transferredInitializers?: readonly LocusLocalInitializer[];
   localAuthoring?: DocumentAuthoring;
+  /** Ordinary automatic mounts own this retry schedule. Explicit Echo retains its caller-owned lifecycle. */
+  automaticRecovery?: true;
   /** @internal Already-admitted session-authorized initializer definitions. */
   initializers?: readonly LocusLocalInitializer[];
 }>;
@@ -244,6 +247,13 @@ function create_registry_echo_semantic_client_internal<
   let liveRecovery: ReceivingAttachment | undefined;
   let reopening: Readonly<{ attachment: ReceivingAttachment; generation: number; delay: boolean }> | undefined;
   let cancelRetryDelay: (() => void) | undefined;
+  let automaticRetry: ReturnType<typeof setTimeout> | undefined;
+  let automaticDeadline: ReturnType<typeof setTimeout> | undefined;
+  let automaticAttempts = 0;
+  let automaticEnabled = false;
+  let automaticRenewAttempted = false;
+  let automaticEpisode = 0;
+  let lastCaughtUp: number | undefined;
   let failure: Error | undefined;
   const readyWaiters = new Set<Readonly<{ resolve: () => void; reject: (reason: Error) => void }>>();
 
@@ -261,9 +271,16 @@ function create_registry_echo_semantic_client_internal<
   compositionDisposers.push(options.connection.onReadyChange(onSessionStateChange));
   onSessionStateChange();
   compositionDisposers.push(options.connection.onAttachmentLost((reason, error) => {
+    const retryAttachment = reason === "disconnect" && error instanceof EchoSessionError
+      && error.code === "LOCUS_SESSION_NOT_ATTACHED";
+    if (!retryAttachment) {
+      automaticEnabled = false;
+      automaticEpisode += 1;
+    }
     if (reason === "ended") {
       failReplica(new EchoSyncError(AUTHORIZATION_UNAVAILABLE, error.message, error));
     } else if (reason === "fenced") interruptRecovery(error, false, true);
+    else if (retryAttachment) scheduleAutomaticRecovery(true);
   }));
   compositionDisposers.push(options.connection.onAvailabilityChange((nextConnected) => {
       if (nextConnected) {
@@ -318,6 +335,12 @@ function create_registry_echo_semantic_client_internal<
       cutSessionBinding = undefined;
     }
     const generation = nextId;
+    if (options.automaticRecovery && lastCaughtUp !== undefined) {
+      if (live !== undefined && performance.now() - lastCaughtUp >= 30_000) automaticAttempts = 0;
+      interruptRecovery(error, false, true);
+      scheduleAutomaticRecovery();
+      return;
+    }
     reopening = Object.freeze({ attachment: active, generation, delay: failedWhileOpening });
     try { interruptRecovery(error, false, true); }
     finally {
@@ -325,6 +348,27 @@ function create_registry_echo_semantic_client_internal<
         if (canReopen(live, generation)) void recover_feed().catch(() => {});
       });
     }
+  }
+
+  function scheduleAutomaticRecovery(renew = false): void {
+    if (!automaticEnabled || lastCaughtUp === undefined || endpoint.session.credential === undefined || replica.disposed
+      || status !== "idle" || automaticRetry !== undefined) return;
+    const immediateRenewal = renew && !automaticRenewAttempted;
+    if (immediateRenewal) automaticRenewAttempted = true;
+    const delay = immediateRenewal ? 40 : HOSTED_RECOVERY_DELAYS_MS[Math.min(automaticAttempts++, HOSTED_RECOVERY_DELAYS_MS.length - 1)]!;
+    const generation = nextId;
+    const episode = automaticEpisode;
+    automaticRetry = setTimeout(() => {
+      automaticRetry = undefined;
+      if (status !== "idle" || generation !== nextId || episode !== automaticEpisode || replica.disposed) return;
+      void connect_client().catch(cause => {
+        if (episode !== automaticEpisode) return;
+        if (cause instanceof EchoSessionError && (cause.code === "LOCUS_SESSION_ALREADY_GONE"
+          || cause.code === "LOCUS_SESSION_CREDENTIAL_EXPIRED" || cause.code === "LOCUS_SESSION_CREDENTIAL_REVOKED")) {
+          failReplica(cause);
+        } else scheduleAutomaticRecovery();
+      });
+    }, delay);
   }
 
   function stopRetryDelay(): void {
@@ -350,6 +394,9 @@ function create_registry_echo_semantic_client_internal<
 
   function interruptRecovery(error: Error, failed = false, cancelSubscription = false): void {
     stopRetryDelay();
+    clearTimeout(automaticRetry);
+    automaticRetry = undefined;
+    clearTimeout(automaticDeadline);
     const active = recovery, opening = openingRecovery;
     // Attachment fencing and failed establishment retain the control channel
     // for session reattachment/detach. Transport loss and terminal session
@@ -387,10 +434,10 @@ function create_registry_echo_semantic_client_internal<
   }
 
   function receivingDelivery(assertCurrent: () => void, afterDigest = projectionDigest,
-    afterSequence = projectionSequence): ReceivingDelivery {
+    afterSequence = projectionSequence, continuity?: ReceivingDelivery["continuity"]): ReceivingDelivery {
     const before = Object.freeze({ digest: projectionDigest, sequence: projectionSequence });
     const after = Object.freeze({ digest: afterDigest, sequence: afterSequence });
-    return Object.freeze({ before, after, assertCurrent: () => {
+    return Object.freeze({ before, after, continuity, assertCurrent: () => {
       assertCurrent();
       // Cut installation can publish before Echo advances its authorized grant cursor.
       if (![before, after].some(position => position.digest === projectionDigest && position.sequence === projectionSequence)) {
@@ -497,8 +544,16 @@ function create_registry_echo_semantic_client_internal<
     const assertManagement = replica.captureManagementFence();
     stopRetryDelay();
     reopening = undefined;
+    clearTimeout(automaticRetry);
+    automaticRetry = undefined;
     const id = next("recover");
     const controller = new AbortController();
+    if (options.automaticRecovery) automaticDeadline = setTimeout(() => {
+      // A framing-ready stream may still be holding a cut. This deadline owns
+      // cancellation, unlike the transport end callback for a closed stream.
+      interruptFeed(id, new EchoSyncError(FEED_INTERRUPTED, "Hosted recovery exceeded its request window."),
+        openingRecovery?.id === id);
+    }, DEFAULT_HOSTED_HTTP_REQUEST_MS);
     preservedControlId = undefined;
     liveRecovery = undefined;
     openingRecovery = Object.freeze({ id, controller });
@@ -661,7 +716,8 @@ function create_registry_echo_semantic_client_internal<
       const receiving = Object.freeze({ ...active, snapshotReceiving: true });
       recovery = receiving;
       invocation = receiving;
-      const snapshotInitializers = install_snapshot(message.snapshot, message.local, receiving, assertAdmission, assertInvocation);
+      const snapshotInitializers = install_snapshot(message.snapshot, message.local, message.continuingLibraries, message.continuingEvents,
+        receiving, assertAdmission, assertInvocation);
       if (recoveryCurrent(receiving)) recovery = Object.freeze({
         ...receiving, snapshotReceiving: false, snapshotInitializers,
       });
@@ -721,6 +777,12 @@ function create_registry_echo_semantic_client_internal<
       const assertCompletion = () => { assertInstalled(); assertCut(); };
       assertCompletion();
       status = "live";
+      clearTimeout(automaticDeadline);
+      if (options.automaticRecovery) {
+        automaticEnabled = true;
+        automaticRenewAttempted = false;
+        lastCaughtUp = performance.now();
+      }
       replica.markReady(assertCompletion);
       // Readiness listeners can revoke the grant or attachment too.
       assertCompletion();
@@ -756,7 +818,7 @@ function create_registry_echo_semantic_client_internal<
     return active;
   }
 
-  function install_snapshot(input: AuthorityProjectionSnapshot, inputLocal: unknown,
+  function install_snapshot(input: AuthorityProjectionSnapshot, inputLocal: unknown, continuing: unknown, continuingEvents: unknown,
     active: NonNullable<typeof recovery>, assertEntry: () => void, assertManagement: () => void): readonly LocusLocalInitializer[] {
     const assertAcceptance = () => {
       assertEntry();
@@ -776,6 +838,22 @@ function create_registry_echo_semantic_client_internal<
     const composition = client_projection_installation_internal(snapshot, true);
     assertAcceptance();
     if (active.registryDigest !== composition.registry.digest) throw new Error("Hosted projected snapshot registry is incompatible.");
+    const admitContinuity = (input: unknown, events: boolean): readonly string[] | undefined => {
+      if (input === undefined) return undefined;
+      const selected = new Set(snapshot.libraries.filter(entry => !events || entry.mode === "document").map(entry => entry.name));
+      const owned = own_sync_evidence(input);
+      if (cutSessionBinding === undefined || active.cutSessionBinding !== cutSessionBinding
+        || snapshot.authority.incarnationId !== incarnationId || snapshot.projectionDigest !== projectionDigest
+        || active.projectionSequence !== projectionSequence || composition.registry.digest !== registryDigest
+        || events && !snapshot.systemFeatures.includes("interactions")
+        || !Array.isArray(owned) || owned.length === 0 || owned.length > selected.size
+        || new Set(owned).size !== owned.length
+        || [...owned].some(name => typeof name !== "string" || !selected.has(name))) {
+        throw new Error("Hosted cut continuity is outside the established projection.");
+      }
+      return Object.freeze(owned);
+    };
+    const continuity = Object.freeze({ libraries: admitContinuity(continuing, false), events: admitContinuity(continuingEvents, true) });
     try {
       installation.assertScope?.(snapshot, local);
       if (localAuthoring === undefined) {
@@ -800,7 +878,7 @@ function create_registry_echo_semantic_client_internal<
     } else {
       if (replica.clientProjection() === undefined) throw new Error("Hosted projected restore requires a composed client LiveMap.");
       replica.restoreHosted(composition, assertAcceptance,
-        receivingDelivery(assertManagement, snapshot.projectionDigest, active.projectionSequence));
+        receivingDelivery(assertManagement, snapshot.projectionDigest, active.projectionSequence, continuity));
     }
     const assertInstalledCut = () => {
       const installed = replica.clientProjection();

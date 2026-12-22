@@ -3646,6 +3646,7 @@ function make_livemap_registry_engine(
     }
     const crossesHistory = snapshot.revision !== composition.revision
       || snapshot.authority.incarnationId !== composition.authority.incarnationId;
+    const continuing = new Set(delivery?.continuity?.libraries);
     const hosted = require_hosted_state();
     const systemState = interaction_state();
     const localStates = libraryRegistry.all().filter((state) => !composition.projected.has(state.identity));
@@ -3664,6 +3665,7 @@ function make_livemap_registry_engine(
       projectedOverlay?: LiveMapProjectedIdentityOverlay;
       css?: import("../../internal/css/portable-document-stylesheet.js").PortableDocumentStylesheet;
       retained: boolean;
+      continues: boolean;
       graphChanged: boolean;
       changed: boolean;
       binding: HostedRegistryBinding;
@@ -3735,38 +3737,58 @@ function make_livemap_registry_engine(
           throw new Error("Scoped restoration requires complete scoped evidence.");
         }
         const scopeInput = own_document_scopes(encoded);
+        const quads = own_document_quads(encoded);
+        const equalRoot = previous !== undefined && canonical_graph_equal(previous.root, prepared.root);
+        let continues = continuing.has(entry.name) && equalRoot
+          && snapshot.authority.incarnationId === composition.authority.incarnationId;
         let scopedCandidate: PreparedDocumentScopedLibrary | undefined;
         if (scopeInput !== undefined) {
           if (prepared.mode !== "document" || !canonical_graph_equal(root, prepared.root)) {
             throw new Error("Scoped restoration requires canonical graph coordinates.");
           }
           const portable = qualify_document_scoped_companions(prepared.root, scopeInput, encoded.css);
-          scopedCandidate = reconstruct_prepared_scoped_library(state, prepared, portable, scopedAuthority,
-            make_livemap_issued_quid_ledger([...enumerate_livemap_issued_quids(stagedIssued), ...reserved]), foreignPayloads);
+          if (continues && previous?.documentScopes !== undefined) {
+            const retainedMaterial = borrow_document_scoped_library({ owner: previous.identity, root: previous.root,
+              overlay: require_document_overlay(previous.documentOverlay), issued: mapIdentityEpoch.issued(),
+              scopes: previous.documentScopes, stylesheet: stylesheet(previous.identity), assertCurrent: checkRestore });
+            const before = normalize_document_scoped_library_subjects(retainedMaterial);
+            const after = normalize_document_scoped_library_subjects(portable);
+            continues = JSON.stringify(before.scopes) === JSON.stringify(after.scopes)
+              && portable_document_stylesheet_equal(before.css, after.css);
+          } else continues = false;
+          if (!continues) {
+            scopedCandidate = reconstruct_prepared_scoped_library(state, prepared, portable, scopedAuthority,
+              make_livemap_issued_quid_ledger([...enumerate_livemap_issued_quids(stagedIssued), ...reserved]), foreignPayloads);
+          }
+        } else if (continues && previous?.mode === "document") {
+          const retainedMaterial = portable_quads(previous);
+          const before = canonical_flat_correspondence(previous.root, retainedMaterial.css!, retainedMaterial.quads);
+          const after = canonical_flat_correspondence(prepared.root, decode_portable_document_stylesheet(encoded.css), quads);
+          continues = JSON.stringify(before.subjects) === JSON.stringify(after.subjects)
+            && portable_document_stylesheet_equal(before.css, after.css);
         }
         if (scopedCandidate !== undefined) {
           stagedIssued = scopedCandidate.issued;
           for (const quid of enumerate_livemap_issued_quids(stagedIssued)) reserved.add(quid);
         }
-        const graphChanged = scopedCandidate !== undefined || previous?.documentScopes !== undefined
-          || previous === undefined || !canonical_graph_equal(previous.root, prepared.root)
-          || crossesHistory && (entry.mode === "document" || (previous.projectedOverlay?.size ?? 0) > 0)
-          || own_document_quads(encoded) !== undefined || (previous.documentQuads?.byName.size ?? 0) > 0;
+        const graphChanged = !continues && (scopedCandidate !== undefined || previous?.documentScopes !== undefined
+          || !equalRoot || crossesHistory && (entry.mode === "document" || (previous?.projectedOverlay?.size ?? 0) > 0)
+          || quads !== undefined || (previous?.documentQuads?.byName.size ?? 0) > 0);
         const addressState = scopedCandidate !== undefined
           ? { documentOverlay: scopedCandidate.overlay, documentQuads: scoped_aliases(scopedCandidate), stylesheet: scopedCandidate.stylesheet }
-          : graphChanged ? reconstruct_document(prepared, own_document_quads(encoded), encoded.css, reserved, [], foreignPayloads)
+          : graphChanged ? reconstruct_document(prepared, quads, encoded.css, reserved, [], foreignPayloads)
           : { documentOverlay: state.documentOverlay, documentQuads: state.documentQuads, stylesheet: state.stylesheet };
-        const css = graphChanged ? addressState.stylesheet : entry.mode === "document"
+        const css = graphChanged || continues ? addressState.stylesheet : entry.mode === "document"
           ? decode_portable_document_stylesheet(encoded.css) : undefined;
         const changed = graphChanged
           || (css !== undefined && !portable_document_stylesheet_equal(stylesheet(state.identity), css));
         const binding: HostedRegistryBinding = Object.freeze({ name: entry.name, identity: state.identity,
           mode: entry.mode, schema: state.hsonSchema!, ...(own_data_library_validation(entry) === undefined ? {} : { validation: own_data_library_validation(entry) }) });
         candidates.push(Object.freeze({
-          name: entry.name, state, binding, retained, graphChanged, changed,
+          name: entry.name, state, binding, retained, continues, graphChanged, changed,
           root: scopedCandidate?.root ?? (graphChanged ? prepared.root : state.root),
           documentOverlay: addressState.documentOverlay, documentQuads: addressState.documentQuads,
-          documentScopes: scopedCandidate?.scopes,
+          documentScopes: continues ? state.documentScopes : scopedCandidate?.scopes,
           projectedOverlay: graphChanged ? prepared.projectedOverlay : state.projectedOverlay,
           css,
         }));
@@ -3819,8 +3841,18 @@ function make_livemap_registry_engine(
     const changedLibraries = Object.freeze(candidates
       .filter((candidate) => candidate.graphChanged)
       .map((candidate) => candidate.state.identity));
+    const continuedEvents = new Set(delivery?.continuity?.events);
+    const resetEvents = new Set<string>();
+    const eventHistoryGap = crossesHistory || delivery !== undefined
+      && (delivery.before.digest !== delivery.after.digest || delivery.before.sequence !== delivery.after.sequence);
+    if (eventHistoryGap) {
+      for (const descriptor of previousDescriptors.shared) {
+        const name = ordered_projected_value_at(descriptor, ["subject", "library"]);
+        if (typeof name === "string" && !continuedEvents.has(name)) resetEvents.add(name);
+      }
+    }
     const semanticChanged = retired.length > 0 || candidates.some((candidate) => candidate.changed)
-      || !canonical_graph_equal(systemState.root, composedRoot);
+      || !canonical_graph_equal(systemState.root, composedRoot) || resetEvents.size !== 0;
     const revision = previousRevision + Number(semanticChanged);
     const nextFence = Object.freeze({ ...snapshot.authority });
     const nextComposition = Object.freeze({ authority: nextFence, revision: snapshot.revision,
@@ -3847,7 +3879,8 @@ function make_livemap_registry_engine(
         changes.push(Object.freeze({ before, after, graph, css, ...(reset ? { reset: true as const } : {}) }));
       }
       for (const before of beforeDocuments.values()) changes.push(Object.freeze({ before, graph, css, reset: true }));
-      const events = Object.freeze({ before: Object.freeze(previousDescriptors.shared), after: Object.freeze(incoming.shared) });
+      const events = Object.freeze({ before: Object.freeze(previousDescriptors.shared), after: Object.freeze(incoming.shared),
+        resetLibraries: Object.freeze([...resetEvents]) });
       publishReceiving = seal_receiving_publication(delivery?.terminalWithdrawal ? "withdrawal" : "cut",
         previous, changes, events, checkGrant, delivery, { composition: nextComposition, mapRevision: revision,
           strict: { generation: generation + 1, identity: identityGeneration + 1 } });
@@ -3856,14 +3889,15 @@ function make_livemap_registry_engine(
     const event = Object.freeze({
       previousRevision,
       revision,
-      libraries: Object.freeze(candidates.filter((candidate) => candidate.retained)
-        .map((candidate) => candidate.state.identity)),
+      libraries: Object.freeze(candidates.filter(candidate => candidate.retained && !candidate.continues)
+        .map(candidate => candidate.state.identity)),
       changedLibraries, documentState,
       continuity: "same-epoch" as const,
     });
     const installedStates = [...localStates, ...candidates.map(candidate => candidate.state)];
     const applicationBindings = nextBindings.filter(binding => binding.scope === undefined);
-    const continuity = candidates.map(({ state }) => [state.identity, Object.freeze({})] as const);
+    const continuity = candidates.filter(candidate => !candidate.continues)
+      .map(({ state }) => [state.identity, Object.freeze({})] as const);
 
     // Finish consequence and facade preparation before changing either cursor.
     checkRestore();
@@ -3892,7 +3926,7 @@ function make_livemap_registry_engine(
       if (publishRetirements !== undefined) transitionController.runUnmanaged(publishRetirements);
     };
     const deliver = () => {
-      deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
+      if (semanticChanged) deliver_livemap_observers(aggregateRestoreObservers, observer => observer(event), "restore");
       publishAuthorityPosition(event.revision);
       publishReceiving?.();
     };

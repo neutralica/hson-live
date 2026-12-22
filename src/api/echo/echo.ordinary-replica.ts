@@ -48,7 +48,7 @@ export function prepare_ordinary_echo_replica(
       async load() {
         return (options, composition) => {
           const endpoint = create_echo_aggregate_receiver({
-            ...options, connection: composition.connection, management: composition.management,
+            ...options, connection: composition.connection, management: composition.management, automaticRecovery: true,
           }, {
             ...ordinaryDocumentInstallation,
             create() { throw new Error("Ordinary recovery requires its established receiving authority."); },

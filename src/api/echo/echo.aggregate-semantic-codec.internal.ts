@@ -100,9 +100,21 @@ export function decode_echo_hosted_aggregate_synchronization_frame_internal(raw:
       ...(reason === undefined ? {} : { reason }) });
   }
   if (value.type === "recovery-snapshot") {
-    if (!has_fields(value, ["type", "format", "id", "snapshot", "local"])) throw new Error("Hosted cut snapshot fields are malformed.");
+    const continuity = Object.hasOwn(value, "continuingLibraries") ? ["continuingLibraries"] : [];
+    if (Object.hasOwn(value, "continuingEvents")) continuity.push("continuingEvents");
+    if (!has_fields(value, ["type", "format", "id", "snapshot", "local", ...continuity])) {
+      throw new Error("Hosted cut snapshot fields are malformed.");
+    }
+    for (const field of continuity) {
+      const names = value[field];
+      if (!Array.isArray(names) || names.length === 0 || names.some(name => typeof name !== "string")
+        || new Set(names).size !== names.length) throw new Error("Hosted cut continuity list is malformed.");
+      Object.freeze(names);
+    }
     return Object.freeze({ type: "recovery-snapshot", id, snapshot: value.snapshot as AuthorityProjectionSnapshot,
-      local: admit_locus_local_initializers(value.local) });
+      local: admit_locus_local_initializers(value.local),
+      ...(value.continuingLibraries === undefined ? {} : { continuingLibraries: value.continuingLibraries as readonly string[] }),
+      ...(value.continuingEvents === undefined ? {} : { continuingEvents: value.continuingEvents as readonly string[] }) });
   }
   if (value.type === "commit" || value.type === "progress") {
     if (!has_fields(value, ["type", "format", "id", "projectionSequence", "projectionDigest",

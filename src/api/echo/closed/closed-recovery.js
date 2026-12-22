@@ -120,15 +120,19 @@ export function createClosedRecovery({ id, authority, cursor, assertCurrent, liv
         plan = { ...msg, sequence };
         return { type: "plan", plan };
       case "closed-cut": {
-        keys("grant", "cut");
+        keys("grant", "cut", ...(Object.hasOwn(msg, "continuous") ? ["continuous"] : []));
         const { grant } = msg;
         admitGrant(grant);
         check(plan?.outcome === "reconcile" && !admitted && checkAuthority(grant)
           && grant.document === authority.document && grant.revision === plan.headRev
           && grant.projectionDigest === plan.projectionDigest && grant.registryDigest === plan.registryDigest
+          && (msg.continuous === undefined || msg.continuous === true && cursor.cutSessionBinding !== undefined
+            && plan.projectionDigest === cursor.projectionDigest && plan.registryDigest === cursor.registryDigest
+            && plan.sequence === cursor.projectionSequence && plan.closedProfile === cursor.closedProfile)
           && typeof msg.cut === "string", "Unqualified closed cut");
         admitted = true;
-        return { type: "cut", grant, cut: msg.cut, opening: { id, sequence: plan.sequence }, profile: plan.closedProfile };
+        return { type: "cut", grant, cut: msg.cut, opening: { id, sequence: plan.sequence },
+          profile: plan.closedProfile, continuous: msg.continuous === true };
       }
       case "closed-incompatible":
         keys();

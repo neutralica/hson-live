@@ -3,6 +3,9 @@ export class EchoHttpRecordError extends Error {
   constructor(message: string, options?: ErrorOptions) { super(message, options); }
 }
 
+/** A short final line never reaches semantic admission. */
+export class EchoHttpTruncatedRecordError extends EchoHttpRecordError {}
+
 export async function read_echo_http_records_internal(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   maxRecordBytes: number,
@@ -14,7 +17,7 @@ export async function read_echo_http_records_internal(
   while (true) {
     const next = await reader.read();
     if (next.done) {
-      if (bytes !== 0) throw new EchoHttpRecordError("HTTP Echo stream ended mid-record.");
+      if (bytes !== 0) throw new EchoHttpTruncatedRecordError("HTTP Echo stream ended mid-record.");
       return;
     }
     const chunk = next.value;

@@ -6,8 +6,8 @@ import type {
 import { encodeEndpointMessage, decodeEndpointMessage } from "./echo.semantic-codec.internal.js";
 import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES,
   LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../locus/locus.aggregate.protocol.js";
-import { HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted-limits.internal.js";
-import { EchoHttpRecordError, read_echo_http_records_internal } from "./echo.http-framing.internal.js";
+import { DEFAULT_HOSTED_HTTP_REQUEST_MS, HOSTED_MAX_SNAPSHOT_BYTES } from "../livemap/livemap.hosted-limits.internal.js";
+import { EchoHttpRecordError, EchoHttpTruncatedRecordError, read_echo_http_records_internal } from "./echo.http-framing.internal.js";
 import { register_echo_transport_owner_release_internal } from "./echo.transport-owner.internal.js";
 
 const CAPABILITY_HEADER = "x-hson-attachment";
@@ -38,6 +38,7 @@ type Physical<Output> = {
 export function create_echo_http_transport_internal<SyncRequest extends Invocation, Output extends Invocation>(
   options: import("./echo.http.js").EchoHttpTransportOptions,
   loadCodec: () => Promise<SynchronizationCodec<SyncRequest, Output>>,
+  managedSynchronization = false,
 ) {
   const fetcher = options.fetch ?? globalThis.fetch;
   if (typeof fetcher !== "function" || typeof options.endpoint !== "string" || options.endpoint.length === 0
@@ -104,7 +105,7 @@ export function create_echo_http_transport_internal<SyncRequest extends Invocati
   };
 
   function scheduleControl(): void {
-    if (controlRetry !== undefined || disposed || capability === undefined) return;
+    if (managedSynchronization || controlRetry !== undefined || disposed || capability === undefined) return;
     controlRetry = setTimeout(() => {
       controlRetry = undefined;
       if (physical === undefined) void startControl();
@@ -123,7 +124,8 @@ export function create_echo_http_transport_internal<SyncRequest extends Invocati
   async function ping(): Promise<void> {
     const token = capability;
     const sentGeneration = attachmentGeneration;
-    if (token === undefined || heartbeatInFlight || disposed || ownerReleased) return;
+    if (token === undefined || heartbeatInFlight || disposed || ownerReleased
+      || managedSynchronization && physical === undefined) return;
     heartbeatInFlight = true;
     const controller = new AbortController();
     requests.add(controller);
@@ -234,6 +236,8 @@ export function create_echo_http_transport_internal<SyncRequest extends Invocati
       }
     }
     requests.add(controller);
+    const deadline = managedSynchronization && request.type !== "action"
+      ? setTimeout(() => controller.abort(), DEFAULT_HOSTED_HTTP_REQUEST_MS) : undefined;
     let detachDeadline: ReturnType<typeof setTimeout> | undefined;
     if (request.type === "session-detach") detachRequest = {
       controller,
@@ -274,7 +278,7 @@ export function create_echo_http_transport_internal<SyncRequest extends Invocati
         epoch = outcome.epoch;
         emit(Object.freeze({ kind: "available" }));
         startHeartbeat();
-        void startControl();
+        if (!managedSynchronization) void startControl();
       } else if (outcome.type === "session-detached" || outcome.type === "session-ended") {
         if (sentToken !== undefined && currentAttachment(sentToken, sentGeneration)) {
           const expectedRequest = outcome.type === "session-detached" ? "session-detach" : "session-goodbye";
@@ -289,6 +293,7 @@ export function create_echo_http_transport_internal<SyncRequest extends Invocati
       return Object.freeze({ kind: "uncertain", cause });
     } finally {
       requests.delete(controller);
+      clearTimeout(deadline);
       clearTimeout(detachDeadline);
       if (detachRequest?.controller === controller) detachRequest = undefined;
       operationOptions?.signal?.removeEventListener("abort", abort);
@@ -331,6 +336,7 @@ export function create_echo_http_transport_internal<SyncRequest extends Invocati
       if (response.status === 403) {
         if (currentAttachment(sentToken, sentGeneration)
           && response.headers.get("x-hson-attachment-state") === "invalid") fence();
+        if (managedSynchronization) throw new EchoSessionError("LOCUS_SESSION_NOT_ATTACHED", "HTTP Echo stream admission was refused.");
         throw new Error("HTTP Echo stream admission failed.");
       }
       if (response.status !== 200) throw new Error("HTTP Echo stream admission failed.");
@@ -391,6 +397,7 @@ export function create_echo_http_transport_internal<SyncRequest extends Invocati
       } catch (cause) {
         if (!settled) rejectReady(cause);
         if (physical === active) stopPhysical(Object.freeze({ kind: cause instanceof EchoHttpRecordError
+          && (!managedSynchronization || !(cause instanceof EchoHttpTruncatedRecordError))
           ? "invalid" : "interrupted", cause }));
       } finally {
         try { await reader.cancel(); } catch { /* Transport was already closed. */ }

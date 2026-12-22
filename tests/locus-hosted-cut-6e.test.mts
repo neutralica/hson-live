@@ -343,3 +343,127 @@ await test("Projected hosted cut preserves session and topology boundaries", asy
   }
   console.log("Step 6E projected hosted cut acceptance passed.");
 });
+
+await test("Continuous and interrupted projections distinguish authority progress, composed state and occurrence lifetime", async () => {
+  const schema = Hson.schema`<hson:schema:data <root <'value' <string>>>>`;
+  const authority = hsonLiveMap.create({
+    source: { json: {value: "first"}, schema },
+    privateData: { json: {value: "hidden"}, schema },
+    page: { document: '<main <p "same"/>/>' },
+  });
+  const {locus} = create_registry_locus_internal({
+    map: authority,
+    libraries: [{name: "source", ownership: "shared"}, {name: "page", ownership: "shared"},
+      {name: "privateData", ownership: "private"}],
+    authorizeProjection: () => ({libraries: ["source", "page"]}),
+  });
+  async function recipient(omitContinuity = false) {
+    const upstream = new Set<(raw: string) => void>();
+    const downstream = new Set<(raw: string) => void>();
+    let credential: string | undefined;
+    let session: string | undefined;
+    const client: LocusWebSocketLike = {
+      send(raw) { upstream.forEach(accept => accept(raw)); }, close() {},
+      onMessage(accept) { downstream.add(accept); return () => { downstream.delete(accept); }; },
+      onClose() { return () => {}; },
+    };
+    const server: LocusWebSocketLike = {
+      send(raw) {
+        const frame = JSON.parse(raw);
+        if (frame.type === "session-created") {
+          credential = frame.credential;
+          session = frame.sessionId;
+        }
+        if (omitContinuity && frame.type === "recovery-snapshot") {
+          delete frame.continuingLibraries;
+          raw = JSON.stringify(frame);
+        }
+        downstream.forEach(accept => accept(raw));
+      },
+      close() {},
+      onMessage(accept) { upstream.add(accept); return () => { upstream.delete(accept); }; },
+      onClose() { return () => {}; },
+    };
+    let stop = bind_locus_websocket(locus, server);
+    client.send(JSON.stringify({type: "session-create", id: "new", projection: {libraries: ["source", "page"]}}));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.ok(credential && session);
+    const now = locus.session.get(session)!.now({html: "page"});
+    stop();
+    stop = bind_locus_websocket(locus, server);
+    const map = client_projection_map({authority: now.libs, local: {preference: {json: {value: "local"}, schema}}});
+    const echo = create_echo_aggregate_client_internal({transport: test_echo_transport(client), map,
+      session: {credential}, initialStateFingerprint: authority_projection_state_fingerprint_internal(now.libs, true),
+      initialInitializerDigest: now.initializerDigest, initialSessionBinding: now.sessionBinding});
+    assert.equal((await echo.connect()).outcome, "current");
+    const library = map.doc.must("page");
+    const subject = acquire_livemap_document_identity(library.document, {kind: "path", path: [0]});
+    const local = map.data.must("preference");
+    const source = map.data.must("source");
+    const observations: string[] = [];
+    const unwatchData = source.at(["value"]).watch(value => observations.push(String(value)));
+    const unwatchDocument = library.at([0]).watch(value => observations.push(String(value)));
+    return {map, echo, library, local, subject, observations, source,
+      interrupt() { echo.disconnect(); stop(); },
+      async recover() { stop = bind_locus_websocket(locus, server); return echo.connect(); },
+      dispose() { unwatchData(); unwatchDocument(); echo.dispose(); stop(); },
+    };
+  }
+  const continuous = await recipient();
+  const interrupted = await recipient();
+  const fresh = await recipient(true);
+  try {
+    interrupted.interrupt();
+    fresh.interrupt();
+    await locus.stage(writer => {
+      writer.data.must("privateData").at(["value"]).set("hidden-second");
+      writer.data.must("source").at(["value"]).set("first");
+    });
+    assert.equal(continuous.echo.lastAppliedRev, locus.rev);
+    assert.equal(interrupted.echo.lastAppliedRev, locus.rev - 1);
+    const originalChanges = [...continuous.observations];
+    assert.equal(continuous.map.rev, 0);
+    assert.equal((await interrupted.recover()).outcome, "reconcile");
+    assert.equal(interrupted.echo.lastAppliedRev, locus.rev);
+    assert.equal(interrupted.map.rev, 0);
+    assert.deepEqual(interrupted.observations, originalChanges);
+    assert.equal(interrupted.subject.active, true);
+    assert.equal(interrupted.map.doc.must("page"), interrupted.library);
+
+    interrupted.interrupt();
+    for (const value of ["second", "third"]) {
+      await locus.stage(writer => writer.data.must("source").at(["value"]).set(value));
+    }
+    await locus.stage(writer => writer.data.must("privateData").at(["value"]).set("hidden-third"));
+    assert.equal((await interrupted.recover()).outcome, "reconcile");
+    assert.equal(continuous.echo.lastAppliedRev, locus.rev);
+    assert.equal(interrupted.echo.lastAppliedRev, locus.rev);
+    assert.equal(continuous.map.rev, 2);
+    assert.equal(interrupted.map.rev, 1); // One accepted current cut coalesces missed visible writes.
+    assert.equal(interrupted.source.snap(["value"]), "third");
+    assert.equal(interrupted.subject.active, true);
+    assert.equal(interrupted.map.data.must("preference"), interrupted.local);
+    assert.equal(continuous.subject.active, true);
+    assert.equal((await fresh.recover()).outcome, "reconcile");
+    assert.equal(fresh.echo.lastAppliedRev, locus.rev);
+    assert.equal(fresh.subject.active, false);
+    assert.equal(fresh.map.doc.must("page"), fresh.library);
+    assert.equal(fresh.map.data.must("preference"), fresh.local);
+
+    interrupted.interrupt();
+    await locus.stage(writer => writer.doc.must("page").attrs.set({kind: "path", path: validate_document_path([0])}, "data-turn", "temporary"));
+    await locus.stage(writer => writer.doc.must("page").attrs.drop({kind: "path", path: validate_document_path([0])}, "data-turn"));
+    assert.equal((await interrupted.recover()).outcome, "reconcile");
+    assert.equal(interrupted.echo.lastAppliedRev, continuous.echo.lastAppliedRev);
+    assert.equal(interrupted.subject.active, false);
+    assert.equal(continuous.subject.active, true);
+    const replacement = acquire_livemap_document_identity(interrupted.library.document, {kind: "path", path: [0]});
+    assert.equal(replacement.active, true);
+    assert.deepEqual(replacement.path(), continuous.subject.path());
+  } finally {
+    continuous.dispose();
+    interrupted.dispose();
+    fresh.dispose();
+    locus.dispose();
+  }
+});

@@ -135,7 +135,8 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
           consumedVisitors.set(rec.token, used);
         }
 /* browser-local:end */      };
-      const mayDispatch = () => active && r.live && canInvoke()/* browser-local:start */ && (spec.kind !== "browser" || browserLocal?.ready())/* browser-local:end */;
+      const mayDispatch = () => active && r.live && (/* browser-local:start */spec.kind === "browser"
+        ? browserLocal !== undefined ? browserLocal.ready() : canInvoke() : /* browser-local:end */canInvoke());
       const hasCurrentSubject = () => {
         const current = r.rec.spec.subject;
         return (current.kind === "document" || native.at(current.path) === subject)
@@ -216,7 +217,9 @@ export function eventOwner(native,canInvoke,send,metrics,report/* browser-local:
     installed=desired.map(item=>item.registration);
     active=true;
   }
-  return {reconcile,release,/* browser-local:start */fenceLocal(continues) {
+  return {reconcile,release, cancelHosted() {
+    for (const r of installed) if (r.rec.spec.kind === "locus") r.timing?.cancel();
+  }, /* browser-local:start */fenceLocal(continues) {
     for (const r of installed) if (r.rec.spec.kind === "browser" && !continues?.(r.rec)) r.dispatch++;
   },cancelLocal() {
     for (const r of installed) if (r.rec.spec.kind === "browser") { r.dispatch++; r.timing?.cancel(); }

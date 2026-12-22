@@ -6,7 +6,10 @@ import {closedPublicationGraphs} from "../livemap/livemap.closed-publication.js"
 import {exceedsCompactDocumentProfile,publishClosedCut,publishClosedTransition} from "./closed/authority-publication.js";
 import { standingRecoveryFingerprint } from "../echo/closed/closed-recovery.js";
 import { assert_shareable_authored_part_source, assert_shareable_part_collection, assert_shareable_part_definition, PART_COLLECTION_VALIDATION } from "../livemap/livemap.parts.js";
-import { materialize_projected_hson_node } from "../../core/projected-value-graph.js";
+import { ordered_projected_array, ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
+import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
+import { interaction_descriptors_from_root } from "../../internal/interaction-partitions.js";
+import { materialize_projected_hson_node, projected_value_from_hson_node } from "../../core/projected-value-graph.js";
 import type { AuthoredQueryMember } from "../livemap/livemap.queries.js";
 import type { LocusHostedProjectionPolicy } from "./locus.projection.js";
 import type { LiveMapRetirementSelection } from "../livemap/livemap.library.js";
@@ -60,7 +63,7 @@ import { LOCUS_LIVE_PROJECTED_WIRE_FORMAT, project_prepared_locus_live_transitio
 import { capture_selected_authority_projection_snapshot, authority_projection_state_fingerprint_internal } from "./locus.authority-projection-snapshot.js";
 import type { AuthorityEventProjection } from "../interactions/interactions.projection.js";
 import type { AuthorityProjectionSnapshot } from "../../types/locus.projection.types.js";
-import { require_interaction_system_internal } from "../../internal/interaction-storage.js";
+import { INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME, require_interaction_system_internal } from "../../internal/interaction-storage.js";
 import { authorize_locus_action, current_locus_action_authorization } from "./locus.action-authorization.js";
 import { make_locus_action_context } from "./locus.action-context.js";
 import {
@@ -366,7 +369,12 @@ export function create_locus_hosted_aggregate_authority_internal<
   const connections = new Set<HostedAttachment>();
   let recipients: Set<HostedAttachment> | undefined;
   let preparedSystemRoots: Readonly<{ commit: object; before: HsonNode; after: HsonNode; graphSteps?: ClosedTransition["graphSteps"] }> | undefined;
-  let stopWire: (() => void) | undefined;
+  // Only the most recent effect per current Library is needed to prove that
+  // a cut spans no unseen operation on that Library. No payloads are retained.
+  const changedAt = new Map<string, number>();
+  const eventsChangedAt = new Map<string, number>();
+  let continuityFloor = startingPosition.revision;
+  let observedRevision = continuityFloor;
   let releaseOnConstructionFailure: (() => void) | undefined;
   try {
   const locus = create_locus_hosted_aggregate_internal({
@@ -385,7 +393,9 @@ export function create_locus_hosted_aggregate_authority_internal<
           else if (operation.path.length === 2 && operation.path[1] === "document") assert_shareable_authored_part_source(value);
         }
       }
-      if (recipients === undefined) return;
+      if (recipients === undefined
+        && !commit.replay.operations.some(entry => entry.library === INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME)
+        && !commit.operations.some(entry => entry.library === INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME)) return;
       // Both qualified Event versions remain coherent throughout publication.
       const before = aggregate.systemRoot(require_interaction_system_internal(aggregate));
       const after = aggregate.preparedSystemRoot(transition);
@@ -394,7 +404,8 @@ export function create_locus_hosted_aggregate_authority_internal<
     },
     onFault: () => dispose_authority(new Error("Locus authority faulted.")),
   });
-  releaseOnConstructionFailure = locus.dispose;
+  const stopWire = locus.on_commit(publish);
+  releaseOnConstructionFailure = () => { stopWire(); locus.dispose(); };
   let seq = 0;
   let generatedSessionId = 0;
   let sessionAdmission: AbortController | undefined;
@@ -524,10 +535,45 @@ export function create_locus_hosted_aggregate_authority_internal<
     return key !== undefined && hostedDelivery.has(key) ? "automatic" : undefined;
   }
 
+  function partitionEvents(root: HsonNode): Map<string, OrderedProjectedValue[]> {
+    const documents = new Map<string, OrderedProjectedValue[]>();
+    for (const descriptor of interaction_descriptors_from_root(projected_value_from_hson_node(root))) {
+      const name = ordered_projected_value_at(descriptor, ["subject", "library"]);
+      if (typeof name !== "string") throw new Error("Canonical interaction subject is missing its Document.");
+      const entries = documents.get(name) ?? [];
+      entries.push(descriptor);
+      documents.set(name, entries);
+    }
+    return documents;
+  }
+
   function publish(commit: import("../livemap/livemap.hosted.js").HostedAggregateCommit,
     representation: ReturnType<typeof prepare_locus_live_representation>): void {
-    if (disposed || recipients === undefined) return;
+    if (disposed) return;
+    if (observedRevision !== commit.prevRev || commit.previousRegistryDigest !== undefined || commit.topology !== undefined) {
+      continuityFloor = Math.max(observedRevision, commit.rev);
+      changedAt.clear();
+      eventsChangedAt.clear();
+    }
+    observedRevision = Math.max(observedRevision, commit.rev);
+    for (const { library } of commit.operations) changedAt.set(library, commit.rev);
+    for (const { library } of commit.replay.operations) changedAt.set(library, commit.rev);
     const roots = preparedSystemRoots?.commit === commit ? preparedSystemRoots : undefined;
+    if (roots !== undefined && roots.before !== roots.after) {
+      try {
+        const before = partitionEvents(roots.before);
+        const after = partitionEvents(roots.after);
+        for (const name of new Set([...before.keys(), ...after.keys()])) {
+          if (!ordered_projected_value_equal(ordered_projected_array(before.get(name) ?? []),
+            ordered_projected_array(after.get(name) ?? []))) eventsChangedAt.set(name, commit.rev);
+        }
+      } catch {
+        continuityFloor = Math.max(continuityFloor, commit.rev);
+      }
+    } else if (roots === undefined && changedAt.get(INTERACTION_RESERVED_LIBRARY_TRANSPORT_NAME) === commit.rev) {
+      continuityFloor = Math.max(continuityFloor, commit.rev);
+    }
+    if (recipients === undefined) return;
     for (const connection of [...recipients]) {
       const subscription = connection.subscription;
       if (subscription.cutRevision === undefined || commit.rev <= subscription.cutRevision
@@ -584,11 +630,7 @@ export function create_locus_hosted_aggregate_authority_internal<
 
   function stop_receiving(connection: HostedAttachment): void {
     recipients?.delete(connection);
-    if (recipients?.size === 0) {
-      recipients = undefined;
-      stopWire?.();
-      stopWire = undefined;
-    }
+    if (recipients?.size === 0) recipients = undefined;
   }
 
   async function add_libraries(definitions: LiveMapDefinitions,
@@ -928,6 +970,9 @@ export function create_locus_hosted_aggregate_authority_internal<
     for (const connection of connections) release(() => close_attachment(connection, cause));
     release(dispose_receipts);
     release(dispose_sessions);
+    release(stopWire);
+    changedAt.clear();
+    eventsChangedAt.clear();
     // The aggregate retains its management claim after a failed installation.
     release(locus.dispose);
     if (failures.length === 1) throw failures[0];
@@ -1067,6 +1112,12 @@ export function create_locus_hosted_aggregate_authority_internal<
     else if (cursor.registryDigest !== digest) reason = "registry_mismatch";
     else if (!sameSession || cursor.lastAppliedRev !== head) reason = "no_usable_revision";
 
+    const continuityBase = cursor !== undefined && cursor.cutSessionBinding === cutSessionBinding
+      && sameIncarnation && cursor.projectionDigest === effective.digest && cursor.projectionSequence === sequence
+      && cursor.registryDigest === digest && observedRevision === head && cursor.lastAppliedRev >= continuityFloor
+      ? cursor.lastAppliedRev : undefined;
+    const untouched = (name: string) => continuityBase !== undefined && (changedAt.get(name) ?? 0) <= continuityBase;
+    const eventsUntouched = (name: string) => continuityBase !== undefined && (eventsChangedAt.get(name) ?? 0) <= continuityBase;
     const scope = sessions().ordinary_scope(sessionId);
     const closed = closed_delivery(scope);
     if (closed === undefined && cursor?.closedProfile !== undefined) {
@@ -1085,7 +1136,14 @@ export function create_locus_hosted_aggregate_authority_internal<
       const makeCut = (candidate: NonNullable<typeof profile>) => {
         const cut = publishClosedCut(aggregate, effective, ordinary_events(sessionId), digest, request.id, sequence,
           closed.pin, candidate, closed.browserLocal);
-        const output = Object.freeze({ type: "closed-cut" as const, id: request.id, cut: cut.cut, grant: cut.grant });
+        const eventSource = aggregate.iteratorEventSources()?.get(scope.document);
+        const continuous = untouched(scope.document) && (!cut.grant.disclose || eventsUntouched(scope.document))
+          && (eventSource === undefined || untouched(eventSource))
+          && (closed.browserLocal === undefined || !("query" in closed.browserLocal)
+            || closed.browserLocal.query?.inputs.every(input => input.libraries.every(untouched)) !== false)
+          && candidate === cursor?.closedProfile;
+        const output = Object.freeze({ type: "closed-cut" as const, id: request.id, cut: cut.cut, grant: cut.grant,
+          ...(continuous ? { continuous: true as const } : {}) });
         const bytes = prepare_closed_graph_record(output, HOSTED_MAX_SNAPSHOT_BYTES);
         if (bytes === undefined) throw new Error("Closed cut exceeds the recovery ceiling.");
         closedCut = cut;
@@ -1148,7 +1206,13 @@ export function create_locus_hosted_aggregate_authority_internal<
         return;
       }
     } else if (reason !== undefined && snapshot !== undefined) {
-      body = Object.freeze({ type: "recovery-snapshot", id: request.id, snapshot, local: effective.local });
+      const continuingLibraries = snapshot.libraries.filter(entry => untouched(entry.name)).map(entry => entry.name);
+      const continuingEvents = effective.hasSystemFeature("interactions")
+        ? snapshot.libraries.filter(entry => entry.mode === "document" && eventsUntouched(entry.name)).map(entry => entry.name)
+        : [];
+      body = Object.freeze({ type: "recovery-snapshot", id: request.id, snapshot, local: effective.local,
+        ...(continuingLibraries.length === 0 ? {} : { continuingLibraries: Object.freeze(continuingLibraries) }),
+        ...(continuingEvents.length === 0 ? {} : { continuingEvents: Object.freeze(continuingEvents) }) });
       if (encoded_bytes(body) + MAX_PUBLICATION_ENVELOPE_RESERVE_BYTES > HOSTED_MAX_SNAPSHOT_BYTES) {
         reject(connection, "LOCUS_SYNC_CUT_TOO_LARGE", "Current authorized state exceeds the transfer limit.", request.id);
         return;
@@ -1168,7 +1232,6 @@ export function create_locus_hosted_aggregate_authority_internal<
     }
     subscription.recovering = true;
     (recipients ??= new Set()).add(connection);
-    stopWire ??= locus.on_commit(publish);
     const activity = internal?.acquireRecoveryActivity?.();
     if (!recovery_delivery_current(connection, activeRecovery)) {
       activity?.();

@@ -23,6 +23,7 @@ export type ReceivingDelivery = Readonly<{
   after: ProjectionPosition;
   assertCurrent: () => void;
   terminalWithdrawal?: true;
+  continuity?: Readonly<{ libraries?: readonly string[]; events?: readonly string[] }>;
 }>;
 
 export type ReceivingPosition = Readonly<{
@@ -78,6 +79,7 @@ export type ReceivingConsequence = Readonly<{
   events?: CompanionChange<readonly OrderedProjectedValue[]> & Readonly<{
     /** Authenticated shared effects in delivery order. A cut supplies its ordered partitions. */
     operations?: readonly Readonly<{ index: number; effect: LiveMapProjectedDataOp }>[];
+    resetLibraries?: readonly string[];
   }>;
 }>;
 

@@ -10,7 +10,7 @@ import type { InteractionActionDispatcher, InteractionFailure } from "../../type
 import type { HsonNode } from "../../core/types.js";
 import { echo_receiving_document_handoff_internal, prepare_echo_replica_internal } from "../echo/echo.receiving-replica.js";
 import { echo_document_authority_for } from "../echo/echo.document-authority.js";
-import { create_echo_http_transport } from "../echo/echo.http.js";
+import { create_echo_http_replica_transport_internal } from "../echo/echo.http.js";
 import { release_echo_transport_owner_internal, suspend_echo_transport_internal } from "../echo/echo.transport-owner.internal.js";
 import { observe_echo_terminal_internal } from "../echo/echo.terminal.internal.js";
 import { document_realization_source } from "../livemap/livemap.libraries.js";
@@ -66,13 +66,14 @@ export function start_ordinary_browser_hosted_document(
       prepared, aggregate, identity, documentOwner: identity, retirement: identity, handoffOwner: prepared.handoff,
       selectedName: state.document, interactions: {}, selectedRevision: aggregate.revision, publish: () => {},
     };
-  });
+  }, true);
 }
 
 function start_browser_mount(
-  view: Window, root: Element, endpoint: string, prepare: (transport: ReturnType<typeof create_echo_http_transport>) => HostedPeer<void>,
+  view: Window, root: Element, endpoint: string, prepare: (transport: ReturnType<typeof create_echo_http_replica_transport_internal>) => HostedPeer<void>,
+  managed = false,
 ): Promise<void> {
-  const transport = create_echo_http_transport({ endpoint: new URL(endpoint, view.location.origin).href });
+  const transport = create_echo_http_replica_transport_internal({ endpoint: new URL(endpoint, view.location.origin).href }, managed);
   try {
     return prepare_hosted_mount(root, () => prepare(transport), {
       view, suspend: () => suspend_echo_transport_internal(transport),

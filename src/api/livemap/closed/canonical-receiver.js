@@ -73,18 +73,13 @@ function admitCut(text, external, opening, metrics, continuing, options) {
   const generation = Object.freeze({});
   const samePresentation = continuing !== undefined && canonical_hson_graph_equal(continuing.doc.root, doc.root)
     && JSON.stringify(resources(continuing.doc)) === JSON.stringify(owned);
-  // Exact native presentation can be borrowed without claiming the old
-  // registration lifetime. M4A proof for a fresh element cut is narrower.
-  const sameGraph = samePresentation && !continuing.doc.scopes && !doc.scopes
-    && !continuing.doc.subjects.length && !doc.subjects.length;
-  const eligible = continuing?.revision === rev ? continuing.events.records.filter(record => /* browser-local:start */(!options.browserLocal || record.spec.kind !== "browser") && (/* browser-local:end */sameGraph || record.spec.subject.kind === "document"/* browser-local:start */)/* browser-local:end */) : undefined;
 /* browser-local:start */  const placements = grant.eventPlacements;
   if (placements !== undefined) {
     check(options.browserLocal && grant.disclose && isEventPlacements(placements), "Unqualified hosted Event continuity cut");
     checkPlacementLeaves(placements, doc.root);
   }
 /* browser-local:end */  const events = admitEventCut(specs, /* browser-local:start */options.browserLocal ? {...grant,
-    browserLocal: spec => options.browserLocal(spec, placements, grant, undefined, grant.queryLayout)} : /* browser-local:end */grant, doc.root, generation, undefined, eligible);
+    browserLocal: spec => options.browserLocal(spec, placements, grant, undefined, grant.queryLayout)} : /* browser-local:end */grant, doc.root, generation);
   const firstCharge = grant.disclose ? verifyEvents(events, true, metrics) : 0;
   const first = commitment(doc, events, grant.document, metrics, encodeRoot);
   check(first === expected, "wrong cut commitment");
@@ -124,8 +119,22 @@ export function openCanonical(text, grant, opening, metrics = createDocumentMetr
       const next = admitCut(text, grant, opening, work, prior.current, options/* browser-local:start */ && {...options, browserLocal}/* browser-local:end */);
       at(prior.current);
       check(installed === prior, "obsolete cut owner");
+      // Validate the offered cut in full before retaining a predecessor. Only
+      // an authority-qualified gap with identical effective evidence can do so.
+      const current = prior.current;
+      const continues = options?.continuous === true && next.continuesPresentation
+        && next.profile === prior.profile && next.current.seal === current.seal
+        && JSON.stringify(next.current.queryInputs) === JSON.stringify(current.queryInputs)
+        /* browser-local:start */&& JSON.stringify(next.current.eventPlacements) === JSON.stringify(current.eventPlacements)
+        && JSON.stringify(next.current.queryLayout) === JSON.stringify(current.queryLayout)/* browser-local:end */
+        && Object.keys(grant).every(key => key === "revision" || key === "queryInputs"
+          /* browser-local:start */|| key === "eventPlacements" || key === "queryLayout"/* browser-local:end */
+          || JSON.stringify(grant[key]) === JSON.stringify(prior.grant[key]))
+        && Object.keys(prior.grant).length === Object.keys(grant).length;
+      if (continues) next.current = current.revision === next.current.revision ? current
+        : Object.freeze({ ...current, revision: next.current.revision });
       installed = next;
-      return Object.freeze({ successor: next.current, continuesPresentation: next.continuesPresentation,
+      return Object.freeze({ successor: next.current, continues, continuesPresentation: next.continuesPresentation,
         assertCurrent() { at(next.current); } });
     },
     prepare(text, work = createDocumentMetrics(), options = {}) {

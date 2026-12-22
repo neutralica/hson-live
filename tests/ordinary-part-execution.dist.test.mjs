@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { hostedOutageRelay } from "./fixtures/hosted-outage-relay.mjs";
 import { provision_local_app_browser_actions } from "../scripts/local-app-browser-actions.mjs";
 import { withChrome } from "../scripts/pilot/chrome.mjs";
 import { start_node_application_host } from "../dist/api/livehost/node/livehost.node-application-host.js";
@@ -224,5 +226,222 @@ test("Ordinary Local App maintains independent Part computations", { timeout: 60
   } finally {
     if (host) await host.dispose();
     else await specimen.application.dispose();
+  }
+});
+
+test("Linked hosted Part work and native peers survive a temporarily disconnected feed", { timeout: 70_000 }, async () => {
+  const specimen = await create();
+  const options = { host: "127.0.0.1", port: 0, applications: [specimen.application] };
+  await provision_local_app_browser_actions(options, entry, process.cwd());
+  const host = await start_node_application_host(options);
+  const relay = await hostedOutageRelay(host.httpUrl);
+  try {
+    await withChrome(async ({command, evaluate, until, events}) => {
+      await command("Network.enable");
+      events.set("Network.requestWillBeSent", []);
+      events.set("Network.loadingFailed", []);
+      await command("Page.navigate", {url: relay.url + "/inline"});
+      await until('globalThis.__p14?.phase === "ready"', "qualified local execution");
+      const move = (index, x, y) => evaluate(`document.querySelectorAll("output")[${index}]
+        .dispatchEvent(new PointerEvent("pointermove", {clientX:${x}, clientY:${y}}))`);
+      const finish = async index => {
+        await until(`meterJobs.length === ${index + 1}`, "exactly one more computation");
+        await evaluate(`meterJobs[${index}].finish()`);
+      };
+      await move(0, 3, 4);
+      await until("meterJobs.length === 1", "synchronous first calculation");
+      await move(1, 6, 8);
+      await finish(1);
+      await move(0, 5, 12);
+      await until("meterJobs.length === 3", "pending pre-outage computation");
+      await evaluate(`globalThis.originalMeters = [...document.querySelectorAll("output")];
+        globalThis.originalText = originalMeters.map(row => row.querySelector("span").firstChild)`);
+      const before = await evaluate("__p14.metrics");
+      const outageStart = events.get("Network.requestWillBeSent").length;
+
+      await relay.interrupt();
+      await until('__p14.phase === "recovering"', "physical synchronization loss");
+      assert.deepEqual(await evaluate(readouts), ["Distance: 5", "Distance: 10"]);
+      await finish(2);
+      await move(1, 8, 15);
+      await finish(3);
+      await move(0, 7, 24);
+      await until("meterJobs.length === 5", "one offline pending calculation");
+      assert.deepEqual(await evaluate(readouts), ["Distance: 13", "Distance: 17"]);
+      assert.deepEqual(await evaluate(copies), ["13", "17"]);
+      assert.deepEqual(await evaluate("[...document.querySelectorAll('output small')].map(e => e.textContent)"), ["7", "8"]);
+      const offline = await evaluate("__p14.metrics");
+      await delay(900);
+      const requestType = event => {
+        try { return JSON.parse(event.request.postData).type; } catch { return undefined; }
+      };
+      assert.deepEqual(events.get("Network.requestWillBeSent").slice(outageStart).map(requestType), ["recover"]);
+      await specimen.setData("hidden", "value", 1);
+      await relay.restore();
+      await evaluate('window.dispatchEvent(new Event("online"))');
+      await until(`__p14.phase === "ready" && __p14.realizedRev === ${specimen.locus.rev}`,
+        "same-Session recovery after unprojected authority progress");
+      assert.deepEqual(await evaluate(readouts), ["Distance: 13", "Distance: 17"]);
+      assert.deepEqual(await evaluate(copies), ["13", "17"]);
+      const after = await evaluate("__p14.metrics");
+      for (const metric of ["listenerAdds", "listenerRemoves", "nativeAllocations", "cuts"]) {
+        assert.equal(after[metric], before[metric], metric);
+      }
+      assert.equal(after.nativeCharacterWrites, offline.nativeCharacterWrites);
+      assert.equal(after.localRevision, offline.localRevision);
+      assert.equal(await evaluate("originalMeters.every((row, i) => row === document.querySelectorAll('output')[i] && row.querySelector('span').firstChild === originalText[i])"), true);
+      await finish(4);
+      assert.deepEqual(await evaluate(readouts), ["Distance: 25", "Distance: 17"]);
+
+      await move(0, 11, 60);
+      await until("meterJobs.length === 6", "pending work before missed equal replacement");
+      await relay.interrupt();
+      await until('__p14.phase === "recovering"', "second physical interruption");
+      await specimen.edit("replace");
+      await relay.restore();
+      await evaluate('window.dispatchEvent(new Event("online"))');
+      await until(`__p14.phase === "ready" && __p14.realizedRev === ${specimen.locus.rev}`, "changed authority recovery");
+      assert.equal(await evaluate("originalMeters[0].isConnected"), false);
+      await finish(5);
+      assert.equal((await evaluate(readouts))[0], "Distance: 0");
+
+      await relay.interrupt();
+      await until('__p14.phase === "recovering"', "loss before terminal disposal");
+      await evaluate('dispatchEvent(new PageTransitionEvent("pagehide", {persisted:false}))');
+      const disposed = events.get("Network.requestWillBeSent").length;
+      await relay.restore();
+      await evaluate('dispatchEvent(new Event("online")); dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}))');
+      await delay(900);
+      assert.equal(await evaluate("__p14.phase"), "disposed");
+      assert.equal(await evaluate("__p14.metrics.registeredEvents"), 0);
+      assert.equal(events.get("Network.requestWillBeSent").length, disposed);
+      assert.equal(await evaluate("meterJobs.length"), 6);
+    });
+    await withChrome(async ({command, evaluate, until}) => {
+      await command("Page.navigate", {url: relay.url + "/gap"});
+      await until('globalThis.__p14?.phase === "ready"', "maintained Query ready");
+      await evaluate('dispatchEvent(new PointerEvent("pointermove", {clientX: 5}))');
+      await until('globalThis.meterJobs?.length === 1', "pending result using authority input 12");
+      assert.deepEqual(await evaluate("meterJobs.map(job => [job.x, job.y])"), [[5, 12]]);
+      await evaluate('globalThis.oldQueryPeer = document.querySelector("output")');
+      await relay.interrupt();
+      await until('__p14.phase === "recovering"', "Query feed interrupted");
+      await specimen.setData("settings", "height", 7);
+      await specimen.setData("settings", "height", 12);
+      await relay.restore();
+      await evaluate('dispatchEvent(new Event("online"))');
+      await until(`__p14.phase === "ready" && __p14.realizedRev === ${specimen.locus.rev}`, "current cut after A-B-A input");
+      await evaluate('meterJobs[0].finish()');
+      assert.equal(await evaluate('oldQueryPeer.isConnected'), false);
+      assert.deepEqual(await evaluate('[...document.querySelectorAll("output")].map(e => e.textContent)'), ["0", "0"]);
+      await evaluate('dispatchEvent(new PointerEvent("pointermove", {clientX: 5}))');
+      await until("meterJobs.length === 2", "fresh pending result after changed input history");
+      await evaluate("meterJobs[1].finish()");
+      await until('[...document.querySelectorAll("output")].every(e => e.textContent === "13")', "fresh result accepted");
+    });
+  } finally {
+    await relay.interrupt();
+    await host.dispose();
+  }
+});
+
+if (process.env.HSON_ARCH02_LONG_OUTAGE === "1") {
+  test("Linked recovery bounds refused requests over a 153-second outage", { timeout: 230_000 }, async () => {
+    const specimen = await create();
+    const options = {host: "127.0.0.1", port: 0, applications: [specimen.application]};
+    await provision_local_app_browser_actions(options, entry, process.cwd());
+    const host = await start_node_application_host(options);
+    const relay = await hostedOutageRelay(host.httpUrl);
+    try {
+      await withChrome(async ({command, evaluate, until, events}) => {
+        await command("Network.enable");
+        events.set("Network.requestWillBeSent", []);
+        events.set("Network.loadingFailed", []);
+        await command("Page.navigate", {url: relay.url + "/inline"});
+        await until('globalThis.__p14?.phase === "ready"', "initial authorized recovery");
+        const start = events.get("Network.requestWillBeSent").length;
+        await relay.interrupt();
+        await delay(153_000);
+        const refusals = new Set(events.get("Network.loadingFailed")
+          .filter(event => event.errorText === "net::ERR_CONNECTION_REFUSED").map(event => event.requestId));
+        const requests = events.get("Network.requestWillBeSent").slice(start)
+          .filter(event => event.request.method === "POST");
+        const types = requests.map(event => JSON.parse(event.request.postData).type);
+        const refused = requests.filter(event => refusals.has(event.requestId)).length;
+        console.log(JSON.stringify({outageSeconds: 153, refused, types}));
+        assert.ok(refused > 0 && refused <= 12);
+        assert.ok(types.every(type => type === "recover"));
+        assert.equal(await evaluate("navigator.onLine"), true);
+        await relay.restore();
+        // The issuer may have expired during the outage. Either a verified
+        // original Session or terminal withdrawal can settle this page.
+        await evaluate('dispatchEvent(new Event("online"))');
+        await until('["ready", "withdrawn"].includes(__p14.phase)', "recovered Session disposition");
+        console.log(JSON.stringify(await evaluate("({phase: __p14.phase, metrics: __p14.metrics})")));
+      });
+    } finally {
+      await relay.interrupt();
+      await host.dispose();
+    }
+  });
+}
+
+test("Stock hosted synchronization resumes after refused requests without autonomous control posts", {timeout: 45_000}, async () => {
+  const specimen = await create();
+  const host = await start_node_application_host({host: "127.0.0.1", port: 0, applications: [specimen.application]});
+  const relay = await hostedOutageRelay(host.httpUrl);
+  try {
+    await withChrome(async ({command, evaluate, until, events}) => {
+      await command("Network.enable");
+      await command("Page.enable");
+      events.set("Network.requestWillBeSent", []);
+      await command("Page.addScriptToEvaluateOnNewDocument", {source: `{
+        const originalTimeout = window.setTimeout;
+        window.setTimeout = (fn, delay, ...args) =>
+          originalTimeout(fn, window.holdStockRecovery && (delay === 15000 || delay === 30000) ? 150 : delay, ...args);
+        const originalFetch = window.fetch;
+        window.fetch = (input, options) => {
+          let type;
+          try { type = JSON.parse(options.body).type; } catch {}
+          if (type !== "recover" || !window.holdStockRecovery) return originalFetch(input, options);
+          window.holdStockRecovery = false;
+          window.stockFramingReady = true;
+          return Promise.resolve(new Response(new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"type":"ready"}\\n'));
+              options.signal.addEventListener("abort", () => {
+                window.stockStalledAborted = true;
+                controller.error(options.signal.reason);
+              }, {once:true});
+            }
+          }), {headers: {"content-type": "application/x-ndjson"}}));
+        };
+      }`});
+      await command("Page.navigate", {url: relay.url + "/inline"});
+      await until('document.querySelectorAll("output").length === 2 && !document.querySelector("[data-hson-ignition]")', "stock page acquired");
+      await delay(300);
+      await evaluate('globalThis.oldStockPeer = document.querySelector("output")');
+      const start = events.get("Network.requestWillBeSent").length;
+      await relay.interrupt();
+      await delay(3_500);
+      const types = () => events.get("Network.requestWillBeSent").slice(start)
+        .filter(event => event.request.method === "POST").map(event => JSON.parse(event.request.postData).type);
+      assert.deepEqual(types(), ["recover", "recover"]);
+      assert.equal(await evaluate("oldStockPeer.isConnected"), true);
+      await specimen.edit("remove");
+      await relay.restore();
+      await delay(8_000);
+      await until('document.querySelectorAll("output").length === 1', "stock synchronization consumed the new cut");
+      assert.deepEqual(types(), ["recover", "recover", "recover"]);
+      assert.equal(await evaluate("oldStockPeer.isConnected"), false);
+
+      await evaluate("window.holdStockRecovery = true");
+      await relay.interrupt();
+      await relay.restore();
+      await until("window.stockFramingReady && window.stockStalledAborted", "stock deadline cancels framing-ready stalled feed");
+    });
+  } finally {
+    await relay.interrupt();
+    await host.dispose();
   }
 });

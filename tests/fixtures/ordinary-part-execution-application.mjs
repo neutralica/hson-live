@@ -31,6 +31,7 @@ const leading = Hson.part`<section hson:part
   <hson-part @:meter at=ui/inline/>
   <small "?{view/mixedOther OR 0}"/>
 />`;
+const gap = Hson.part`<output hson:part "?{view/gapDistance OR 0}"/>`;
 const late = Hson.part`<output hson:part <strong "?{view/lateDistance OR 0}"/>/>`;
 const readout = Hson.part`<b hson:part num:value=%{value} "^{value}"/>`;
 const windowMove = Hson.event`<hson:event on:pointer:move window :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>`;
@@ -42,12 +43,15 @@ const page = part => ({
 export async function create() {
   let execution = true, information = true;
   const locus = hsonLiveMap.locus.create({
-    ui: { parts: { inline, separate, literal, readout, fallback, mixed, leading, late } },
+    ui: { parts: { inline, separate, literal, readout, fallback, mixed, leading, late, gap } },
+    hidden: {json: {value: 0}},
+    settings: {access: "shared", json: {height: 12}},
     view: {queries: {
       distance: Hson.query`<hson:query ?{local:DISTANCE(?{fallbackPage/move «x»} ?{fallbackPage/move «y»}) OR ?{fallbackPage/backup «x»}}>`,
       mixedDistance: Hson.query`<hson:query ?{local:DISTANCE(?{mixedPage/move «x»} ?{mixedPage/move «y»}) OR 0}>`,
       mixedDependent: Hson.query`<hson:query ?{local:DISTANCE(?{view/mixedDistance} 0) OR 0}>`,
       mixedOther: Hson.query`<hson:query ?{local:DISTANCE(?{mixedPage/other «x»} 0) OR 0}>`,
+      gapDistance: Hson.query`<hson:query ?{local:DISTANCE(?{gapPage/move «x»} ?{settings «height»}) OR 0}>`,
       lateDistance: Hson.query`<hson:query ?{local:DISTANCE(?{latePage/move «x»} ?{latePage/move «y»}) OR 0}>`,
     }},
     fallbackPage: {
@@ -57,6 +61,7 @@ export async function create() {
         backup: Hson.event`<hson:event on:pointer:down window :x:num=^{pointer.clientX}>`,
       },
     },
+    gapPage: {...page("gap"), events: {move: windowMove}},
     inlinePage: page("inline"),
     literalPage: page("literal"),
     mixedPage: {
@@ -80,13 +85,16 @@ export async function create() {
     } } },
   });
   application.bind(locus);
+  application.GET("/gap", locus.doc.must("gapPage"));
   application.GET("/inline", locus.doc.must("inlinePage"));
   application.GET("/separate", locus.doc.must("separatePage"));
   application.GET("/literal", locus.doc.must("literalPage"));
   application.GET("/fallback", locus.doc.must("fallbackPage"));
   application.GET("/mixed", locus.doc.must("mixedPage"));
   application.GET("/late", locus.doc.must("latePage"));
-  return {application, locus, async edit(kind) {
+  return {application, locus, async setData(library, member, value) {
+    await locus.stage(writer => writer.data.must(library).at([member]).set(value));
+  }, async edit(kind) {
     await locus.stage(writer => {
       const main = writer.doc.must("inlinePage").at([1, 0]).asElement();
       if (kind === "remove" || kind === "replace") writer.doc.must("inlinePage").at([1, 0, 0]).delete();

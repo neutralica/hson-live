@@ -10,6 +10,7 @@ import {test} from "node:test";
 import ts from "typescript";
 import {Hson, hsonTransform} from "hson-live";
 import {build_hosted_executable} from "../scripts/hosted-bootstrap-build.mjs";
+import {hostedOutageRelay} from "./fixtures/hosted-outage-relay.mjs";
 import {withChrome} from "../scripts/pilot/chrome.mjs";
 import {encode_hosted_release, start_node_hosted_release} from "../dist/api/livehost/node/livehost.node-hosted-release.js";
 import {load_installed_hosted_generation} from "../dist/api/livehost/node/livehost.node-hosted-generation.js";
@@ -52,7 +53,7 @@ async function restartedRelease(manifest, proof) {
 test("Visitor Data establishes, moves and retires nested styled Parts and their native Events", {timeout: 60000}, async () => {
   const specimen = await import(fixture.href);
   const directory = await mkdtemp(join(process.cwd(), ".visitor-region-"));
-  let host;
+  let host, relay;
   try {
     const readPart = (_, key) => validate_part_member(key, admit_projected_value(specimen[key]));
     const composition = document_authoring.compose("page", document_authoring.parse(specimen.page), readPart,
@@ -102,11 +103,12 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       writeFile(manifest, release),
     ]);
     host = await start_node_hosted_release(manifest, digest(release), {port: 0});
-    const open = async (browser, principal) => {
+    relay = await hostedOutageRelay(host.httpUrl);
+    const open = async (browser, principal, url = host.httpUrl) => {
       await browser.command("Network.enable");
       await browser.command("Network.setExtraHTTPHeaders", {headers: {"x-writer": principal}});
       await browser.command("Page.enable");
-      await browser.command("Page.navigate", {url: host.httpUrl});
+      await browser.command("Page.navigate", {url});
       await browser.until('globalThis.__p14?.phase === "ready"', "reviewed route ready");
     };
     await withChrome(async browser => {
@@ -122,7 +124,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
           return reply;
         };
       }`});
-      await open(browser, "writer");
+      await open(browser, "writer", relay.url);
       await browser.evaluate(`for (const x of [17, 22, 29]) document.querySelector("#submit")
         .dispatchEvent(new MouseEvent("click", {clientX: x}));`);
       await browser.until('globalThis.hostedOutcomes?.length === 6', "original hosted attempts deliver three correlated completions");
@@ -147,6 +149,8 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
         [["One", "rgb(0, 130, 0)"], ["Two", "rgb(0, 130, 0)"], ["Three", "rgb(0, 130, 0)"]]);
       await browser.evaluate('globalThis.previewFallback = document.querySelector("#preview p"); document.querySelector("#preview-trigger").click()');
       await browser.until('typeof globalThis.visitorPreview === "function"', "reviewed one-shot starts separately");
+      await relay.interrupt();
+      await browser.until('__p14.phase === "recovering"', "visitor transport interrupted");
       await browser.evaluate(`visitorPreview(${JSON.stringify(term('<section "Composed preview"/>'))})`);
       await browser.until('document.querySelector("#preview section")?.textContent === "Composed preview" && !previewFallback.isConnected',
         "one-shot Document material accepts onto its independent receiving role");
@@ -183,6 +187,20 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.evaluate('original[0].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 31}))');
       assert.deepEqual(await browser.evaluate("picks"), [12]);
       assert.deepEqual(await (await fetch(host.httpUrl + "/revision")).json(), {rev: 0});
+      const beforeResume = await browser.evaluate("__p14.metrics");
+      const draft = await browser.evaluate('document.querySelector("#editor").value');
+      await relay.restore();
+      await browser.evaluate('dispatchEvent(new Event("online"))');
+      await browser.until('__p14.phase === "ready"', "visitor reattached to the same authorized cut");
+      assert.ok(await browser.evaluate('document.querySelectorAll("#rows article")[1] === original[0] && document.querySelector("#rows li") === deepPeers[2]'));
+      assert.equal(await browser.evaluate('document.querySelector("#editor").value'), draft);
+      assert.equal(await browser.evaluate('document.querySelector("#preview section").textContent'), "Composed preview");
+      for (const key of ["listenerAdds", "listenerRemoves", "nativeAllocations", "localRevision"]) {
+        assert.equal(await browser.evaluate(`__p14.metrics[${JSON.stringify(key)}]`), beforeResume[key], key);
+      }
+      await browser.evaluate('original[0].querySelector("button").dispatchEvent(new MouseEvent("click", {clientX: 32}))');
+      assert.deepEqual(await browser.evaluate("picks"), [12]);
+      assert.equal(await browser.evaluate("visitorJobs.length"), 4);
 
       const moved = await (await fetch(host.httpUrl + "/move", {method: "POST"})).json();
       await browser.until(`__p14.realizedRev === ${moved.rev} && document.querySelector("#rows article") === original[1]`, "authority holder move");
@@ -263,6 +281,7 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
       await browser.until('globalThis.hostedOutcomes?.length === 1', "restored named Event has independent authorization");
     });
   } finally {
+    await relay?.interrupt();
     await host?.dispose();
     await specimen.application.dispose();
     await rm(directory, {recursive: true, force: true});

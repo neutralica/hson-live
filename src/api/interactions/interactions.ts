@@ -88,6 +88,7 @@ export type DocumentEventRealization = Readonly<{
   observeIntent: (events: Readonly<{
     before: readonly OrderedProjectedValue[];
     after: readonly OrderedProjectedValue[];
+    resetLibraries?: readonly string[];
   }>, release: (off: () => void) => void, change?: ReceivingDocumentConsequence) => void;
 }>;
 
@@ -657,7 +658,7 @@ function activate_event_bindings(
         try { reconcile(accepted); } finally { qualificationFailures = undefined; qualificationGuard = undefined; }
         if (failures.length) throw new AggregateError(failures, "Canonical Event realization did not qualify.");
       },
-      observeIntent({ before, after }, release, change) {
+      observeIntent({ before, after, resetLibraries }, release, change) {
         if (!isCurrent() || before.length === 0 || records.size === 0 && initialRefusals.size === 0) return;
         const predecessors = new Map(read_descriptors(before).map(entry => [entry.id, entry]));
         // A consequence can carry only the shared partition. Treat absence
@@ -665,14 +666,16 @@ function activate_event_bindings(
         const successors = new Map(read_descriptors(after).map(entry => [entry.id, entry]));
         for (const [id, refusal] of initialRefusals) {
           const previous = predecessors.get(id), next = successors.get(id);
-          if (previous !== undefined && (next === undefined || descriptor_fingerprint(next) !== refusal.fingerprint
+          if (previous !== undefined && (next === undefined || resetLibraries?.includes(previous.subject.library)
+            || descriptor_fingerprint(next) !== refusal.fingerprint
             || !continues_registration_subject(previous.subject, next.subject, change))) initialRefusals.delete(id);
         }
         for (const [id, record] of records) {
           const previous = predecessors.get(id);
           if (record.state.retired || previous === undefined) continue;
           const next = successors.get(id);
-          if (next !== undefined && descriptor_fingerprint(next) === record.fingerprint
+          if (next !== undefined && !resetLibraries?.includes(previous.subject.library)
+            && descriptor_fingerprint(next) === record.fingerprint
             && continues_registration_subject(previous.subject, next.subject, change)) continue;
           record.state.retired = true;
           release(() => {

@@ -306,12 +306,20 @@ synchronization. Absent JavaScript, a blocked asset or an unsuccessful startup
 leaves useful static HTML. The initial Session lease releases an emitted response
 that never attaches.
 
-A mounted page keeps its native nodes through an ordinary interruption and
-reestablishes the current authorized cut. Persisted navigation suspends its
-connection and restoration reconnects it. Navigation during startup cancels the
-attempt. Permanent disposal removes live ownership and preserves native nodes,
-input values and authorized presentation where possible. Withdrawal of the
-Document removes its retired presentation.
+A mounted page keeps its last qualified native presentation through an ordinary
+transport interruption. Already admitted browser-local work may continue using
+its installed information and occurrence, while new hosted Actions wait for a
+current Session and successful synchronization. Recovery retains the local
+owner when the current authorized cut proves continuity of the Document, Event
+registrations and its executable inputs. Withdrawal or replacement retires
+affected work before it can publish into the new owner.
+
+Automatic mounts space repeated recovery attempts and continue probing for
+restoration. The synchronization stream also carries attachment notices.
+Persisted navigation suspends the connection and restoration reconnects it.
+Navigation during startup cancels the attempt. Permanent disposal removes live
+ownership and preserves native nodes, input values and authorized presentation
+where possible. Withdrawal of the Document removes its retired presentation.
 
 Explicit delivery with this helper accepts assembled Documents and ordinary Data. Its Session
 grant excludes governed Part source and local Document authoring seeds. An initial

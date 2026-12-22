@@ -1,7 +1,7 @@
 import { EventExtractionCapabilityError } from "../../../internal/event-extraction-capability.js";
 import { HOSTED_IGNITION_ATTRIBUTE } from "../../../internal/hosted-ignition-attribute.js";
 import { decodeCompatibilityValue } from "./compatibility-decoder.js";
-import { DEFAULT_HOSTED_HTTP_REQUEST_MS } from "../../livemap/livemap.hosted-limits.internal.js";
+import { DEFAULT_HOSTED_HTTP_REQUEST_MS, HOSTED_RECOVERY_DELAYS_MS } from "../../livemap/livemap.hosted-limits.internal.js";
 import { nativeOwner } from "../../livetree/closed/browser-native.js";
 import { eventOwner } from "../../livetree/closed/browser-events.js";
 import { createDocumentMetrics } from "../../livemap/closed/semantic-document.js";
@@ -14,6 +14,8 @@ import { createClosedRecovery, closedIgnition, decodeClosedRecord } from "../../
 /* browser-local:start */import { visitorNativeSteps } from "./browser-visitor-regions.js";
 import { standingRecoveryFingerprint } from "../../echo/closed/closed-recovery.js";
 /* browser-local:end */
+
+const settlementDelays = [1_000, 3_000, 10_000, 30_000];
 
 function check(ok, reason) { if (!ok) throw new Error(reason); }
 function localPath(value) {
@@ -39,20 +41,21 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
   const native = nativeOwner(document, m);
   const visibility = document_concealment(document.documentElement);
   const settling = new Set();
-  let cfg, transport, endpoint, owner, grant, position, cutSessionBinding, openingController, subscription, retry, timer, recoveryDeadline;
+  let cfg, transport, endpoint, owner, grant, position, cutSessionBinding, openingController, subscription, retry, settlementTimer, recoveryDeadline, readySince;
+  let checkingSettlements = false, settlementAttempts = 0;
   let generation = 0, attempts = 0, failedNative = false, suspended = false, disposed = false, attached = false;
   let installing = false, deferredRelease;
 /* browser-local:start */  let deferredRestore;
 /* browser-local:end */
   let nativeRecoveryAttempted = false, reattachedDuringFailure = false;
-  let grantInvalidated = false;
+  let grantInvalidated = false, renewAttempted = false;
 
-  const /* browser-local:start */nativeReady = () => !disposed && !suspended && status.phase === "ready" && !installing
+  const /* browser-local:start */nativeReady = () => !disposed && !suspended && !installing
     && owner?.read()?.revision === status.realizedRev && !blockedLocal;
   const /* browser-local:end */mayInvoke = () => !disposed && !suspended && status.phase === "ready" && !installing
     && owner?.read()?.revision === status.realizedRev/* browser-local:start */ && !blockedLocal && !local?.accepting/* browser-local:end */;
-/* browser-local:start */  let local, realizedAuthority, realizedProjection = [], localReady = false, sessionReady = false, blockedLocal = false;
-  const publicationReady = () => sessionReady && localReady && !failedNative
+/* browser-local:start */  let local, realizedAuthority, realizedProjection = [], localReady = false, localAuthorized = false, blockedLocal = false;
+  const publicationReady = () => localAuthorized && localReady && !failedNative
     && owner?.read() === realizedAuthority && nativeReady();
   const canInvokeLocal = () => publicationReady() && !local?.accepting;
 /* browser-local:end */  const events = eventOwner(native, mayInvoke, (name, payload/* browser-local:start */, outcome/* browser-local:end */) => { void action(name, payload/* browser-local:start */, outcome/* browser-local:end */); }, m, report/* browser-local:start */, {
@@ -82,14 +85,29 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     status.settlements.push({ name: entry.name, state, ...details });
     if (status.settlements.length > 32) status.settlements.shift();
   }
-  async function lookup(entry) {
-    if (entry.checking || disposed || suspended || !attached) return;
-    entry.checking = true;
-    try {
-      const result = await endpoint.actionStatus(entry.id);
-      if (result.state !== "pending") record(entry, result.state, { via: "status", completionRev: result.outcome?.completionRev ?? null });
-    } catch { /* Query again during the retained Session lifetime. */ }
-    finally { entry.checking = false; }
+  function scheduleSettlements() {
+    if (checkingSettlements || settlementTimer !== undefined || !mayInvoke()
+      || ![...settling].some(entry => entry.uncertain)) return;
+    const turn = generation;
+    const delay = settlementDelays[Math.min(settlementAttempts++, settlementDelays.length - 1)];
+    settlementTimer = setTimeout(async () => {
+      settlementTimer = undefined;
+      checkingSettlements = true;
+      try {
+        for (const entry of settling) {
+          if (turn !== generation || !mayInvoke()) break;
+          if (!entry.uncertain) continue;
+          try {
+            const result = await endpoint.actionStatus(entry.id);
+            if (result.state !== "pending") record(entry, result.state,
+              { via: "status", completionRev: result.outcome?.completionRev ?? null });
+          } catch { break; }
+        }
+      } finally {
+        checkingSettlements = false;
+        scheduleSettlements();
+      }
+    }, delay);
   }
   async function action(name, payload/* browser-local:start */, outcome/* browser-local:end */) {
     if (!mayInvoke()) return;
@@ -101,7 +119,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 /* browser-local:start */      outcome?.("fail", args);
 /* browser-local:end */      return;
     }
-    const entry = { name, id: result.request.requestId, checking: false, uncertain: false };
+    const entry = { name, id: result.request.requestId, uncertain: false };
     settling.add(entry);
 /* browser-local:start */    if (outcome && echo_action_started_waiting(result)) outcome("pend", args);
 /* browser-local:end */    try {
@@ -117,19 +135,20 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 /* browser-local:start */        outcome?.("fail", args);
 /* browser-local:end */        return;
       }
+      if (disposed || !settling.has(entry)) return;
       entry.uncertain = true;
 /* browser-local:start */      outcome?.("unk", args);
-/* browser-local:end */      await lookup(entry);
+/* browser-local:end */      scheduleSettlements();
     }
   }
 
   function closeFeed() {
     generation += 1;
-/* browser-local:start */    sessionReady = false;
-    local?.revoke("connection");
-    if (local) events.cancelLocal();
-/* browser-local:end */
+    events.cancelHosted();
+    clearTimeout(settlementTimer);
+    settlementTimer = undefined;
     clearTimeout(retry);
+    retry = undefined;
     clearTimeout(recoveryDeadline);
     openingController?.abort();
     openingController = undefined;
@@ -165,7 +184,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
   }
   function stop(phase) {
     if (disposed) return;
-    if (phase === "failed" && grantInvalidated) phase = "withdrawn";
+    if (grantInvalidated) phase = "withdrawn";
     disposed = true;
     status.phase = phase;
 /* browser-local:start */    const authority = local?.retainsDerivedDisplay ? owner?.read() : undefined;
@@ -175,19 +194,19 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     const restore = previousVisitor && inverse ? visitorNativeSteps(previousVisitor, [], inverse) : inverse;
     local?.release();
     local = undefined;
-    localReady = sessionReady = false;
+    localReady = localAuthorized = false;
     realizedAuthority = undefined;
     realizedProjection = [];
 /* browser-local:end */    owner?.withdraw();
     owner = undefined;
     const cleanup = operation => { try { operation(); } catch (cause) { report(cause); } };
     cleanup(closeFeed);
-    clearInterval(timer);
+    cleanup(() => window.removeEventListener("online", wake));
     cleanup(() => window.removeEventListener("pagehide", hide));
     cleanup(() => window.removeEventListener("pageshow", show));
     if (installing) deferredRelease = () => release(phase, true/* browser-local:start */, authority, restore/* browser-local:end */);
     else release(phase, true/* browser-local:start */, authority, restore/* browser-local:end */);
-    if (attached) {
+    if (attached && readySince !== undefined) {
       try { void endpoint.session.goodbye().catch(() => {}).finally(disposeTransport); }
       catch (cause) { report(cause); disposeTransport(); }
     } else disposeTransport();
@@ -203,19 +222,29 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     suspended = true;
     status.phase = "suspended";
     closeFeed();
+/* browser-local:start */    localAuthorized = false;
+    local?.revoke("connection");
+    if (local) events.cancelLocal();
+/* browser-local:end */
     if (attached) void endpoint.detachSession().catch(() => {});
     attached = false;
     endpoint.disconnect();
     suspend_echo_transport_internal(transport);
-/* browser-local:start */    restoreAuthority();
+/* browser-local:start */    restoreAuthority(grantInvalidated);
 /* browser-local:end */  }
   function show(event) {
     if (!event.persisted || !suspended || disposed) return;
     suspended = false;
+    attempts = 0;
     void connect();
+  }
+  function wake() {
+    if (retry !== undefined && !disposed && !suspended && status.phase !== "ready") void connect();
   }
 
 /* browser-local:start */  function restoreAuthority(grantChanged = false) {
+    localAuthorized = false;
+    if (grantChanged) events.cancelLocal();
     const authority = owner?.read();
     if (local === undefined || authority === undefined) return;
     if (installing) {
@@ -302,21 +331,30 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
   }
 
   function retryFeed(turn, cause, grantChanged = false) {
-    if (generation !== turn || disposed || suspended || status.phase === "incompatible" && !grantChanged) return;
+    if (generation !== turn || disposed || suspended) return;
     if (failedNative && nativeRecoveryAttempted && (attached || reattachedDuringFailure)) {
       if (cause !== undefined) report(cause);
       stop("failed");
       return;
     }
+    if (readySince !== undefined && performance.now() - readySince >= 30_000) attempts = 0;
+    readySince = undefined;
     closeFeed();
     status.phase = failedNative ? "failed" : "recovering";
-/* browser-local:start */    if (grantChanged || local?.retainsDerivedDisplay && !failedNative) restoreAuthority(grantChanged);
-/* browser-local:end */
+    if (grantChanged || cause?.code === "LOCUS_SESSION_NOT_ATTACHED") {
+      grantInvalidated = true;
+/* browser-local:start */      restoreAuthority(true);
+/* browser-local:end */    }
     if (cause !== undefined) report(cause);
-    retry = setTimeout(() => { void connect(); }, Math.min(1000, 40 * (1 + attempts++)));
+    const rebind = cause === "LOCUS_SYNC_GRANT_CHANGED" || cause === "LOCUS_SYNC_PROFILE_REQUIRED";
+    const renew = cause?.code === "LOCUS_SESSION_NOT_ATTACHED" && !attached && !renewAttempted;
+    if (renew) renewAttempted = true;
+    const delay = failedNative || rebind || renew ? 40 : HOSTED_RECOVERY_DELAYS_MS[Math.min(attempts++, HOSTED_RECOVERY_DELAYS_MS.length - 1)];
+    retry = setTimeout(() => { void connect(); }, delay);
   }
 
   function refuse(digest, sequence) {
+    if (!failedNative) clearTimeout(recoveryDeadline);
     if (grantInvalidated || digest !== grant.projectionDigest || sequence !== position.sequence) {
       stop("withdrawn");
       return;
@@ -324,7 +362,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
     // Keep the qualified semantic and native predecessor under its retained
     // control observation. No callback can invoke an Action in this phase.
     status.phase = "incompatible";
-/* browser-local:start */    sessionReady = false;
+/* browser-local:start */    localAuthorized = false;
     local?.revoke("incompatible");
     restoreAuthority();
 /* browser-local:end */
@@ -332,10 +370,11 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
 
   function refuseExtraction(cause) {
     if (!(cause instanceof EventExtractionCapabilityError)) return false;
+    if (!failedNative) clearTimeout(recoveryDeadline);
     report(cause);
     status.unavailableExtraction = cause.capability;
     status.phase = "incompatible";
-/* browser-local:start */    sessionReady = false;
+/* browser-local:start */    localAuthorized = false;
     local?.revoke("incompatible");
     if (local?.retainsDerivedDisplay) restoreAuthority(grantInvalidated);
 /* browser-local:end */
@@ -360,7 +399,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
         if (failedNative) reattachedDuringFailure = true;
         try { await endpoint.session.reattach(); }
         catch (cause) {
-          if (cause?.code === "LOCUS_SESSION_ALREADY_GONE" || endpoint.session.status === "rejected") stop("withdrawn");
+          if (cause?.code === "LOCUS_SESSION_ALREADY_GONE" || cause?.code === "LOCUS_SESSION_CREDENTIAL_REVOKED"
+            || cause?.code === "LOCUS_SESSION_CREDENTIAL_EXPIRED") stop("withdrawn");
           throw cause;
         }
         assertCurrent(turn);
@@ -379,10 +419,18 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
         } : { cutSessionBinding }),
       };
       const receive = createClosedRecovery({ id, authority: cfg.grant, cursor, liveRecordLimit: cfg.liveRecordLimit, assertCurrent: () => assertCurrent(turn) });
+      if (!failedNative) recoveryDeadline = setTimeout(() => {
+        retryFeed(turn, new Error("Hosted recovery exceeded its request window"));
+      }, DEFAULT_HOSTED_HTTP_REQUEST_MS);
       const opened = await transport.synchronization.open({ type: "recover", id, logicalMapId: grant.logicalMapId, ...cursor }, {
         async onOutput(output) {
           if (status.phase === "incompatible" && output.type !== "error") return;
-          const msg = receive(output);
+          let msg;
+          try { msg = receive(output); }
+          catch (cause) {
+            retryFeed(turn, cause, true);
+            return;
+          }
           if (msg.type === "error") {
             if (msg.code === "LOCUS_PROJECTION_UNAVAILABLE") stop("withdrawn");
             else {
@@ -393,7 +441,10 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
             return;
           }
           if (msg.type === "plan" && (msg.plan.projectionDigest !== grant.projectionDigest
-            || msg.plan.sequence !== position.sequence)) grantInvalidated = true;
+            || msg.plan.registryDigest !== grant.registryDigest || msg.plan.sequence !== position.sequence)) {
+            grantInvalidated = true;
+/* browser-local:start */            restoreAuthority(true);
+/* browser-local:end */          }
           if (msg.type === "incompatible") {
             refuse(msg.plan.projectionDigest, msg.plan.sequence);
             return;
@@ -413,7 +464,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
               const decodeValue = msg.profile === "exact" ? decodeCompatibilityValue : undefined;
               assertCurrent(turn);
               receipt = measured("semanticMs", () => owner.installCut(msg.cut, msg.grant, msg.opening, m,
-                { profile: msg.profile, decodeValue }));
+                { profile: msg.profile, decodeValue, continuous: msg.continuous && !grantInvalidated && !failedNative
+                  /* browser-local:start */&& (local === undefined || localAuthorized)/* browser-local:end */ }));
             } catch (cause) {
               if (turn !== generation || disposed || suspended) return;
               if (refuseExtraction(cause)) return;
@@ -421,7 +473,23 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
               refuse(msg.grant.projectionDigest, msg.opening.sequence);
               return;
             }
-/* browser-local:start */            const continuingExecution = local?.ownsAuthoredExecution && grant.standingExecution !== undefined
+            if (receipt.continues) {
+              grant = msg.grant;
+              position = msg.opening;
+              status.acceptedRev = receipt.successor.revision;
+              try { native.verify(); receipt.assertCurrent(); }
+              catch (cause) {
+                failedNative = true;
+                native.conceal(visibility.conceal);
+                throw cause;
+              }
+              assertCurrent(turn);
+              status.realizedRev = receipt.successor.revision;
+/* browser-local:start */              realizedAuthority = receipt.successor;
+/* browser-local:end */              return;
+            }
+/* browser-local:start */            localAuthorized = false;
+            const continuingExecution = local?.ownsAuthoredExecution && grant.standingExecution !== undefined
               && grant.standingExecution === msg.grant.standingExecution
               && grant.registryDigest === msg.grant.registryDigest && grant.projectionDigest === msg.grant.projectionDigest
               && position.sequence === msg.opening.sequence;
@@ -441,7 +509,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
             m.cuts++;
             status.acceptedRev = receipt.successor.revision;
             present(receipt.successor, receipt.continuesPresentation && !failedNative
-/* browser-local:start */              && (!local?.retainsDerivedDisplay || first || continuingExecutionPresentation)/* browser-local:end */ ? [] : undefined,
+              && (first/* browser-local:start */ || continuingExecutionPresentation/* browser-local:end */) ? [] : undefined,
               turn, receipt.assertCurrent, first && sameGrant);
             return;
           }
@@ -449,14 +517,16 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
             check(status.realizedRev === msg.revision && owner.read().revision === msg.revision, "Unrealized recovery completion");
             clearTimeout(recoveryDeadline);
             grantInvalidated = false;
+            renewAttempted = false;
             nativeRecoveryAttempted = false;
             reattachedDuringFailure = false;
-/* browser-local:start */            sessionReady = true;
+/* browser-local:start */            localAuthorized = true;
 /* browser-local:end */            delete status.unavailableExtraction;
             status.phase = "ready";
 /* browser-local:start */            local?.schedule();
-/* browser-local:end */            status.readyMs = performance.now();
-            attempts = 0;
+/* browser-local:end */            readySince = status.readyMs = performance.now();
+            settlementAttempts = 0;
+            scheduleSettlements();
             return;
           }
           if (msg.type === "plan") return;
@@ -464,7 +534,8 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
           try { receipt = measured("semanticMs", () => owner.prepare(msg.frame, m).install()); }
           catch (cause) {
             if (refuseExtraction(cause)) return;
-            throw cause;
+            retryFeed(turn, cause, true);
+            return;
           }
 /* browser-local:start */          if (local && !receipt.progress) {
             const continues = local.continueAuthority(receipt);
@@ -482,7 +553,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
           if (grantInvalidated && end.kind === "invalid") {
             report(end.cause);
             stop("withdrawn");
-          } else retryFeed(turn, end.cause);
+          } else retryFeed(turn, end.cause, end.kind === "invalid");
         },
       }, { signal: ctrl.signal });
       if (turn === generation && !disposed && !suspended) subscription = opened;
@@ -527,7 +598,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
       const settlements = [];
       Object.defineProperty(status, "local", {get: () => settlements.slice(), enumerable: true});
       local = provision.attach({ current: () => owner?.read(), ready: canInvokeLocal, publicationReady,
-/* browser-observation:start */        informationReady: () => sessionReady && !disposed && !suspended && !installing && status.phase === "ready",
+/* browser-observation:start */        informationReady: publicationReady,
 /* browser-observation:end */        native, report, metrics: m, record(name, settlement) {
           settlements.push({name, ...settlement});
           if (settlements.length > 32) settlements.shift();
@@ -550,7 +621,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
       encode: JSON.stringify,
       decode: raw => decodeClosedRecord(raw, cfg.liveRecordLimit),
       isGraphRecord: raw => /^\{"type":"(?:closed-cut|closed-update|closed-incompatible|recovery-plan|recovery-caught-up)",/u.test(raw),
-    }));
+    }), true);
     endpoint = create_echo_endpoint_internal({
       operations: transport.operations, attachment: transport.attachment, sessionRequired: true, credential: cfg.credential,
       additionalReady: mayInvoke,
@@ -560,7 +631,7 @@ export function bootstrap(mode, moduleUrl, admit/* browser-local:start */, provi
         else if (!suspended) retryFeed(generation, cause);
       },
     });
-    timer = setInterval(() => { for (const entry of settling) if (entry.uncertain) void lookup(entry); }, 1000);
+    window.addEventListener("online", wake);
     window.addEventListener("pagehide", hide);
     window.addEventListener("pageshow", show);
     void connect();

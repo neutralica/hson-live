@@ -130,7 +130,13 @@ authority revision processed under Echo's current authority identity and
 synchronization status. A governed Document completion waiter settles when an eligible
 receiving cut or ordered successor covers `completionRev` under the relevant authority
 and Document grant. A progress frame can advance that frontier. `echo.rev` remains
-the separate composed-state revision.
+the separate composed-state revision. A qualified current cut can advance the
+authority cursor while retaining an untouched Library and its occurrences. The
+authority proves the intervening interval for each retained Library and its Event
+registrations, and the receiver verifies the offered material. Equal final content
+alone carries no lifetime evidence. A current cut installs the current selected
+state as one transition. It can coalesce several visible writes that a connected
+recipient accepts individually.
 
 Configured Actions preserve exact Data in both directions. For a registered Action, supply an ordinary Data object or an exact object carrier to `Echo.action(name, payload)`. The authority validates present arguments against the registered contract and authorizes the request. An explicit empty object remains distinct from omission. Use `Hson.data.fromSource(source)` to admit serialized JSON/Hson. Action results can be any supported Data value.
 
