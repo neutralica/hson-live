@@ -169,7 +169,6 @@ export type LiveMapAggregateRestore = Readonly<{
 
 /** Non-public aggregate capability used only by architecture acceptance tests. @internal */
 export type InternalLiveMapAggregateAuthority = Readonly<{
-  bindReceivingSelection?: import("./livemap.receiving-data.js").BindReceivingSelection;
   requalify?: ReturnType<typeof import("./livemap.receiving-data.js").make_receiving_data_control>["requalify"];
   resolveDocumentOccurrence: (owner: LiveMapLibraryIdentity, id: string, path?: readonly number[]) =>
     ((packet: import("../data/hson-data.js").HsonDataValue | undefined) => void) | undefined;
@@ -493,7 +492,7 @@ export type InternalLiveMapPathAuthority = Readonly<{
 
 /** Managed reception, shared by ordinary and editable peers. @internal */
 export type ReceivingLiveMapAuthority = Pick<InternalLiveMapAggregateAuthority,
-  | "bindReceivingSelection" | "requalify" | "libraries" | "revision" | "configureClientComposition" | "claimClientDocumentHandoff"
+  | "requalify" | "libraries" | "revision" | "configureClientComposition" | "claimClientDocumentHandoff"
   | "claimManagement" | "releaseManagement" | "captureManagedRestorationFence" | "captureManagementFence"
   | "restoreClientHostedManaged" | "replayClientHostedManaged" | "hostedPosition" | "clientProjection"
   | "advanceHostedProgressManaged" | "publishReceivingTopology" | "observeAuthorityPosition"

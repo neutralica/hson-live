@@ -5,7 +5,7 @@ import { Hson, add_interaction, hsonLiveTree } from "../src/index.ts";
 import { runtime_for_tree } from "../src/api/livetree/runtime/livetree-runtime.ts";
 import { CssRuntimeManager } from "../src/api/livetree/managers/css-manager.ts";
 import { install_client_local_initializers_internal } from "../src/api/locus/locus.local-initializer.ts";
-import { selection_host } from "./fixtures/livemap-receiving-data.mts";
+import { editable_data_host } from "./fixtures/livemap-editable-receiving.mts";
 import { mixed_publications, registration } from "./fixtures/livemap-mixed-observation-cases.mts";
 import { project_test_transition, publish_test_stage, capture_current_test_snapshot, open_test_managed_replica, open_test_projected_replica, restore_test_projected_cut } from "./helpers/authority-current.mts";
 import { compose_client_portable_aggregate_internal, local_initializers } from "./helpers/client-projection.mts";
@@ -69,128 +69,81 @@ test("strict delivery survives queued local writes, local admission and reserved
   }
 });
 
-test("one shared transition for restricted and general visitor Data, with distinct authority progress", async () => {
-  const host = await selection_host();
-  const general = host.visitor(false), restricted = host.visitor(true);
-  const peers = [general, restricted];
+test("editable visitors retain independent Data and projected handles through receiving changes", async () => {
+  const host = await editable_data_host();
+  const a = host.visitor(), b = host.visitor(), peers = [a, b];
+  const observed: number[] = [];
+  const stop = a.a.observeAuthorityPosition(rev => observed.push(rev), "installed");
   try {
-    assert.equal("prepare" in restricted.a, false);
-    for (const v of peers) {
-      assert.throws(() => v.a.bindReceivingSelection!(v.owner, v.source, v.local), /ownership/);
-      assert.throws(() => v.a.bindReceivingSelection!({}, v.local, v.source), /management/);
-      assert.throws(() => v.a.bindReceivingSelection!(v.owner, v.local, general === v ? restricted.source : general.source));
-      assert.throws(() => v.selection.capture()(3));
-      assert.deepEqual(v.read(), [0, "A"]);
-    }
-    for (const i of [0, 1, 2, 2, 0, 1]) {
-      const expected = general.map!.data.must("ui").at(["index"]);
-      const a = core(general.map!);
-      const before = a.revision();
-      expected.set(i);
-      const actual = restricted.selection.capture()(i);
-      assert.equal(actual.changed, before !== a.revision());
-      assert.equal(actual.rev, a.revision());
-      assert.deepEqual(restricted.read(), general.read());
-      if (i === 2) assert.deepEqual(restricted.read(), [2, null]);
-    }
-    const field = general.map!.data.must("ui").at(["index"]);
-    for (const invalid of [3, -1, -0, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-      const rev = general.a.revision();
-      assert.throws(() => field.set(invalid));
-      assert.throws(() => restricted.selection.capture()(invalid));
-      assert.equal(general.a.revision(), rev);
-      assert.equal(restricted.a.revision(), rev);
-    }
-    assert.throws(() => general.map!.data.must("catalog").at(["rows"]).set([]));
-    const observed: unknown[] = [];
-    const stop = general.a.observeAuthorityPosition(() => observed.push(general.read()), "installed");
+    const index = a.ui.at(["index"]), other = b.ui.at(["index"]);
+    const catalog = a.catalog.at(["rows"]);
+    index.set(2);
+    other.set(1);
+    assert.deepEqual([index.snap(), other.snap(), catalog.at([2, "label"]).snap()], [2, 1, null]);
+    const rev = a.map.rev;
+    index.set(2);
+    assert.equal(a.map.rev, rev);
+    assert.equal(a.replica.clientProjection()!.revision, 0);
+    assert.throws(() => catalog.set([]));
+
     const first = await host.publish("C");
-    const stale = restricted.selection.capture();
-    for (const v of peers) {
-      v.replay(first);
-      assert.deepEqual(v.read(), [1, "invalid"]);
-      assert.equal(v.a.clientProjection()!.revision, first.rev);
-    }
-    assert.throws(() => stale(0));
-    field.set(1);
-    assert.equal(restricted.selection.capture()(1).changed, false);
-    const ui = general.map!.data.must("ui").at([]).asObject();
-    assert.ok(ui);
-    assert.throws(() => ui.object.renameKey("index", "other"), /ordinal/);
-    ui.object.renameKey("note", "memo");
-    restricted.selection.capture()(0);
+    for (const v of peers) v.replay(first);
+    assert.deepEqual(catalog.snap(), [{ label: "C" }]);
+    assert.deepEqual([index.snap(), other.snap()], [2, 1]);
+    const shrunk = a.map.rev;
+    index.set(2);
+    assert.equal(a.map.rev, shrunk);
+    index.set(99);
+    const object = a.ui.at([]).asObject();
+    assert.ok(object);
+    object.object.renameKey("index", "ordinal");
+    const ordinal = a.ui.at(["ordinal"]);
+    assert.equal(ordinal.snap(), 99);
+
     const second = await host.publish("D", "E");
-    for (const v of peers) v.replay(second);
-    assert.deepEqual(restricted.read(), [0, "D"]);
-    assert.deepEqual(general.read(), [1, "E"]);
-    assert.deepEqual(observed, [[1, "invalid"], [1, "invalid"], [1, "E"]]);
-    stop();
-    await host.publish();
     for (const v of peers) {
-      const previous = v.read()[0];
-      v.restore();
-      assert.deepEqual(v.read(), [previous, "invalid"]);
-      assert.throws(() => v.restore(host.conflict));
-      assert.deepEqual(v.read(), [previous, "invalid"]);
+      v.replay(second);
+      const revision = v.replica.clientProjection()!.revision;
+      assert.throws(() => v.restore(host.conflict()), /collid/i);
+      assert.equal(v.replica.clientProjection()!.revision, revision);
+      assert.deepEqual(v.catalog.at(["rows"]).snap(), [{ label: "D" }, { label: "E" }]);
     }
+    assert.deepEqual([ordinal.snap(), other.snap()], [99, 1]);
+    assert.deepEqual(observed, [0, 1, 1, 1, 2]);
+
     await host.publish("F", "G");
-    for (const v of peers) {
-      v.restore();
-      const i = v === general ? 1 : 0;
-      assert.deepEqual(v.read(), [i, i === 1 ? "G" : "F"]);
-      const old = v.selection.capture();
-      v.restore(host.none);
-      assert.deepEqual(v.read(), ["unavailable"]);
-      assert.throws(() => old(0));
-      v.restore();
-      assert.deepEqual(v.read(), ["unavailable"]);
-      const fresh = v.bind();
-      assert.equal(fresh.read().kind, "present");
-      fresh.dispose();
-    }
-  } finally { for (const v of peers) v.dispose(); host.dispose(); }
+    for (const v of peers) v.restore();
+    assert.deepEqual(catalog.snap(), [{ label: "F" }, { label: "G" }]);
+    assert.deepEqual([ordinal.snap(), other.snap()], [99, 1]);
+    assert.equal(host.server.data.must("ui").at(["index"]).snap(), 0);
+  } finally { stop(); for (const v of peers) v.dispose(); host.dispose(); }
 });
 
-test("completion rechecks after native access, progress, A to B to A, equal cut and release", async () => {
-  const host = await selection_host();
+test("prepared edits and receiving work reject A to B to A, progress and release", async () => {
+  const host = await editable_data_host(), v = host.visitor();
   try {
-    for (const restricted of [false, true]) {
-      const v = host.visitor(restricted);
-      const capture = v.selection.capture;
-      try {
-        const old = capture();
-        capture()(1);
-        capture()(0);
-        assert.throws(() => old(1));
-        const stale = capture();
-        v.restore();
-        await assert.rejects(Promise.resolve().then(() => stale(1)));
-        let verification = 0;
-        const work = capture(() => {
-          if (++verification === 3) capture()(1);
-          return true;
-        });
-        assert.throws(() => work(2));
-        assert.deepEqual(v.read(), [1, "B"]);
-        const changed = capture();
-        const p = v.a.clientProjection()!;
-        v.a.advanceHostedProgressManaged(v.owner, { ...p.authority, registryDigest: p.registry.digest, prevRev: p.revision, rev: p.revision + 1 });
-        assert.throws(() => changed(0));
-        const late = capture();
-        v.selection.dispose();
-        assert.throws(() => late(0));
-        assert.deepEqual(v.read(), ["unavailable"]);
-        const fresh = v.bind(), pending = fresh.capture();
-        v.dispose();
-        assert.equal(fresh.read().kind, "unavailable");
-        assert.throws(() => pending(2));
-      } finally { v.dispose(); }
-    }
-  } finally { host.dispose(); }
+    const index = v.ui.at(["index"]);
+    const binding = v.a.libraryBindings().find(({ name }) => name === "ui")!;
+    const target = v.a.target(binding.identity, ["index"]);
+    const pending = v.a.prepare([{ target, kind: "set", value: 2 }]);
+    index.set(1);
+    index.set(0);
+    assert.throws(() => v.a.accept(pending), /stale|changed/i);
+    assert.equal(index.snap(), 0);
+
+    const before = v.replica.captureRestorationFence();
+    const p = v.replica.clientProjection()!;
+    v.replica.advanceHostedProgress({ ...p.authority, registryDigest: p.registry.digest, prevRev: p.revision, rev: p.revision + 1 });
+    assert.throws(before, /changed/);
+    assert.equal(index.snap(), 0);
+    const late = v.replica.captureRestorationFence();
+    v.dispose();
+    assert.throws(late, /disposed/);
+  } finally { v.dispose(); host.dispose(); }
 });
 
 test("editable maintained writes cannot be smuggled into hosted acceptance", async () => {
-  const host = await selection_host();
+  const host = await editable_data_host();
   try {
     const map = hsonLiveMap.create({
       catalog: { json: { rows: [{ label: "A" }, { label: "B" }, { label: null }] } },
@@ -250,66 +203,63 @@ test("requalify skipped moves without retiring a continuing button, CSS or consu
   }
 });
 
-test("reentrant successor publication is FIFO, including when no consequence was observed", async () => {
-  const host = await selection_host();
-  try {
-    for (const restricted of [false, true]) {
-      const v = host.visitor(restricted);
-      const order: number[] = [];
-      let nested = false;
-      const original = host.current();
-      const first = await host.publish(restricted ? "C" : "D");
-      const second = await host.publish(restricted ? "E" : "F");
-      const off = v.a.observeAuthorityPosition(r => order.push(r));
-      const stop = v.a.observeAuthorityPosition(() => {
-        if (!nested) { nested = true; v.replay(second); }
-      }, "installed");
-      try {
-        v.replay(first);
-        assert.deepEqual(order, [1, 2]);
-        assert.equal(v.a.clientProjection()?.revision, original.revision + 2);
-      } finally { stop(); off(); v.dispose(); }
-    }
-  } finally { host.dispose(); }
-});
-
-test("authority preparation cannot overwrite nested progress or drop an accepted cut on preflight failure", async () => {
-  for (const restricted of [false, true]) {
-    const host = await selection_host(), v = host.visitor(restricted), p = v.a.clientProjection()!;
-    const cut = host.current(), input = await host.publish("new");
-    const deliveries: string[] = [];
-    let entered = false, attempts = 0, refused = false;
-    const stop = v.a.observeReceivingConsequences(b => deliveries.push(b.read().kind));
-    const off = v.a.observeAuthorityPosition(() => {
-      if (entered) return;
-      entered = true;
-      try {
-        v.a.replayClientHostedManaged(v.owner, input, p.revision, true, () => {
-          if (++attempts === 6) throw new Error("Late preflight refusal");
-        });
-      } catch { refused = true; }
+test("reentrant successor publication is FIFO with or without a receiving consequence subscriber", async () => {
+  for (const observed of [false, true]) {
+    const host = await editable_data_host(), v = host.visitor();
+    const order: number[] = [], delivered: number[] = [];
+    let nested = false;
+    const first = await host.publish("C"), second = await host.publish("D");
+    const off = v.a.observeAuthorityPosition(r => order.push(r));
+    const stop = v.a.observeAuthorityPosition(() => {
+      if (!nested) { nested = true; v.replay(second); }
     }, "installed");
+    const stopReceiving = observed ? v.a.observeReceivingConsequences(b => {
+      delivered.push(b.read().after.revision);
+    }) : undefined;
     try {
-      v.a.restoreClientHostedManaged(v.owner, cut, undefined, true);
-      assert.ok(refused);
-      assert.deepEqual(deliveries, ["cut"]);
-      let once = false;
-      assert.throws(() => v.a.replayClientHostedManaged(v.owner, input, p.revision, true, () => {
-        if (once) return;
-        once = true;
-        for (const prevRev of [0, 1]) v.a.advanceHostedProgressManaged(v.owner,
-          { ...p.authority, registryDigest: p.registry.digest, prevRev, rev: prevRev + 1 });
-      }));
-      assert.equal(v.a.clientProjection()!.revision, 2);
-      assert.deepEqual(v.read(), [0, "A"]);
-    } finally { stop(); off(); v.dispose(); host.dispose(); }
+      v.replay(first);
+      assert.deepEqual(order, [1, 2]);
+      assert.equal(v.replica.clientProjection()?.revision, 2);
+      assert.deepEqual(delivered, observed ? [2] : []);
+    } finally { stopReceiving?.(); stop(); off(); v.dispose(); host.dispose(); }
   }
 });
 
+test("authority preparation cannot overwrite nested progress or drop an accepted cut on preflight failure", async () => {
+  const host = await editable_data_host(), v = host.visitor(), p = v.replica.clientProjection()!;
+  const cut = host.current(), input = await host.publish("new");
+  const deliveries: string[] = [];
+  let entered = false, attempts = 0, refused = false;
+  const stop = v.a.observeReceivingConsequences(b => deliveries.push(b.read().kind));
+  const off = v.a.observeAuthorityPosition(() => {
+    if (entered) return;
+    entered = true;
+    try {
+      v.a.replayClientHostedManaged(v.owner, input, p.revision, true, () => {
+        if (++attempts === 6) throw new Error("Late preflight refusal");
+      });
+    } catch { refused = true; }
+  }, "installed");
+  try {
+    v.restore(cut);
+    assert.deepEqual([refused, attempts], [true, 6]);
+    assert.deepEqual(deliveries, ["cut"]);
+    let once = false;
+    assert.throws(() => v.replay(input, () => {
+      if (once) return;
+      once = true;
+      for (const prevRev of [0, 1]) v.replica.advanceHostedProgress(
+        { ...p.authority, registryDigest: p.registry.digest, prevRev, rev: prevRev + 1 });
+    }));
+    assert.equal(v.replica.clientProjection()!.revision, 2);
+    assert.equal(v.catalog.at(["rows", 0, "label"]).snap(), "A");
+  } finally { stop(); off(); v.dispose(); host.dispose(); }
+});
+
 test("management release during any delivery check ends the borrow", async () => {
-  for (const restricted of [true, false]) for (const mode of ["progress", "cut", "replay"]) for (const when of [1, 2, 3]) {
-    const host = await selection_host(), v = host.visitor(restricted), p = v.a.clientProjection()!;
-    const c = await host.publish("X"), old = v.selection.capture();
+  for (const mode of ["progress", "cut", "replay"]) for (const when of [1, 2, 3]) {
+    const host = await editable_data_host(), v = host.visitor(), p = v.replica.clientProjection()!;
+    const c = await host.publish("X"), old = v.replica.captureRestorationFence();
     let checks = 0, seen = 0, stale = 0;
     const stop = v.a.observeReceivingConsequences(b => {
       for (let i = 0; i < 2; i++) try { b.read(); seen++; } catch { stale++; }
@@ -317,14 +267,14 @@ test("management release during any delivery check ends the borrow", async () =>
     const delivery = { before: { digest: undefined, sequence: 0 }, after: { digest: undefined, sequence: 1 },
       assertCurrent() { if (++checks === when) v.dispose(); } };
     try {
-      if (mode === "cut") v.a.restoreClientHostedManaged(v.owner, host.current(), undefined, true, undefined, delivery);
-      if (mode === "progress") v.a.advanceHostedProgressManaged(v.owner, {
+      if (mode === "cut") v.replica.restoreHosted(host.current(), undefined, delivery);
+      if (mode === "progress") v.replica.advanceHostedProgress({
         ...p.authority, registryDigest: p.registry.digest, prevRev: p.revision, rev: p.revision + 1,
       }, undefined, delivery);
-      if (mode === "replay") v.a.replayClientHostedManaged(v.owner, c, 0, true, undefined, delivery);
+      if (mode === "replay") v.replay(c, undefined, delivery);
       assert.deepEqual([checks, seen, stale], [when, when === 3 ? 1 : 0, when === 1 ? 0 : when === 2 ? 2 : 1]);
-      assert.deepEqual(v.read(), ["unavailable"]);
-      assert.throws(() => old(1));
+      assert.throws(old, /disposed/);
+      assert.equal(v.replica.disposed, true);
     } finally { stop(); v.dispose(); host.dispose(); }
   }
 });
@@ -371,55 +321,51 @@ test("nested progress after flat cuts preserves exactly the retained button life
 });
 
 test("first receiving subscriber at installation cannot lose strict publication to a local write", async () => {
-  for (const restricted of [true, false]) for (const kind of ["progress", "cut"]) {
-    const host = await selection_host(), v = host.visitor(restricted), p = v.a.clientProjection()!;
-    const seen: string[] = [];
+  for (const kind of ["progress", "cut"]) {
+    const host = await editable_data_host(), v = host.visitor(), p = v.replica.clientProjection()!;
+    const seen: string[] = [], index = v.ui.at(["index"]);
     let stop: (() => void) | undefined;
     const off = v.a.observeAuthorityPosition(() => {
       stop = v.a.observeReceivingConsequences(b => seen.push(b.read().kind));
-      try { v.selection.capture()(1); } catch { seen.push("refused"); }
+      try { index.set(1); } catch { seen.push("refused"); }
     }, "installed");
     try {
       if (kind === "cut") v.restore();
-      else v.a.advanceHostedProgressManaged(v.owner, { ...p.authority, registryDigest: p.registry.digest, prevRev: 0, rev: 1 });
+      else v.replica.advanceHostedProgress({ ...p.authority, registryDigest: p.registry.digest, prevRev: 0, rev: 1 });
       assert.deepEqual(seen, ["refused", kind]);
+      assert.equal(index.snap(), 0);
+      index.set(1);
+      assert.equal(index.snap(), 1);
     } finally { stop?.(); off(); v.dispose(); host.dispose(); }
   }
 });
 
-test("receiving work belongs to the captured session position even at an unchanged revision", async () => {
-  const host = await selection_host();
+test("receiving work belongs to its installation and delivery position at the same revision", async () => {
+  const host = await editable_data_host(), v = host.visitor();
+  let sequence = 0, deliveries = 0;
+  const stop = v.a.observeReceivingConsequences(b => {
+    assert.equal(b.read().kind, "cut");
+    sequence++;
+    assert.throws(() => b.read(), /delivery position/);
+    deliveries++;
+  });
   try {
-    for (const restricted of [false, true]) {
-      const v = host.visitor(restricted);
-      let sequence = 0, ready = true, changed = () => {};
-      const session = {
-        grantInvalidated: false,
-        replica: {
-          get ready() { return ready; },
-          onStateChange(listener: () => void) { changed = listener; return () => { changed = () => {}; }; },
-        },
-        captureCssActionPosition() {
-          const at = sequence;
-          return { assertCurrent() { if (sequence !== at) throw new Error("Changed projection"); } };
-        },
-      };
-      const plan = v.a.bindReceivingSelection!(v.owner, v.local, v.source, ["label"], session);
-      try {
-        const earlier = plan.capture();
-        sequence++;
-        assert.throws(() => earlier(1), /projection/);
-        const interrupted = plan.capture();
-        ready = false; changed();
-        assert.throws(() => plan.capture());
-        ready = true; changed();
-        assert.throws(() => interrupted(1));
-        assert.deepEqual(v.read(), [0, "A"]);
-        plan.capture()(1);
-        assert.deepEqual(v.read(), [1, "B"]);
-      } finally { plan.dispose(); v.dispose(); }
-    }
-  } finally { host.dispose(); }
+    const earlier = v.replica.captureRestorationFence();
+    const revision = v.replica.clientProjection()!.revision, localRev = v.map.rev;
+    v.replica.restoreHosted(host.current(), undefined, {
+      before: { digest: undefined, sequence: 0 },
+      after: { digest: undefined, sequence: 1 },
+      assertCurrent() { if (sequence !== 0) throw new Error("Changed delivery position."); },
+    });
+    assert.equal(deliveries, 1);
+    assert.equal(v.replica.clientProjection()!.revision, revision);
+    assert.equal(v.map.rev, localRev);
+    assert.throws(earlier, /changed/);
+    const fresh = v.replica.captureRestorationFence();
+    assert.doesNotThrow(fresh);
+    v.dispose();
+    assert.throws(fresh, /disposed/);
+  } finally { stop(); v.dispose(); host.dispose(); }
 });
 
 test("private retirements publish progress while equal Query output keeps the installed Part", async () => {

@@ -228,7 +228,10 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
         assert.equal(await a.evaluate("document.activeElement.id"), "focus");
         assert.equal(await b.evaluate("document.activeElement.id"), "");
         const unchanged = await a.evaluate("__p14.metrics.localRevision");
-        await a.evaluate(result(99));
+        for (const index of ["99", "-1", "-0", "0.5", "Number.MAX_SAFE_INTEGER + 1", "NaN", "Infinity"]) {
+          await a.evaluate(result(index));
+          assert.equal(await a.evaluate("__p14.metrics.localRevision"), unchanged);
+        }
         await a.evaluate(pick(97));
         await a.evaluate(pick(95));
         assert.equal(await a.evaluate("escapedBrowserLocalWitness"), "retired");
@@ -282,16 +285,24 @@ await test("reviewed static browser-local definitions use one hosted receiver fo
         assert.equal(threwDuringDisplay, true);
         await a.until('__p14.phase === "ready" && document.querySelector("#label")?.textContent === "Coral"', "accepted selection survives native compensation");
         assert.equal(await a.evaluate("__p14.local.some(item=>item.proposal==='mutation-accepted'&&item.native==='failed')"), true);
+        const authorityCancellations = "__p14.local.filter(row => row.name === 'LATER' && row.reason === 'authority').length";
+        const beforeShrink = await a.evaluate(authorityCancellations);
         await a.evaluate(pending("hold"));
         await change({rows: ["North", "South"]});
         await a.until('__p14.acceptedRev === 1 && __p14.realizedRev === 1', "authority received at A");
         await b.until('__p14.acceptedRev === 1 && __p14.realizedRev === 1', "authority received at B");
         assert.deepEqual(await a.evaluate(display), ["2", "2", "fallback"]);
+        const afterShrink = await a.evaluate("__p14.metrics.localRevision");
+        await a.evaluate(result(94)); // Reuse the selected ordinal even though its row is unavailable.
+        assert.equal(await a.evaluate("__p14.metrics.localRevision"), afterShrink);
+        assert.deepEqual(await a.evaluate(display), ["2", "2", "fallback"]);
+        assert.deepEqual(await a.evaluate('(({execution, proposal}) => [execution, proposal])(__p14.local.at(-1))'),
+          ["succeeded", "unchanged"]);
         await change({rows: ["Amber", "Blue", "Coral"]});
         await a.until('__p14.acceptedRev === 2 && __p14.realizedRev === 2', "authority returns to A");
         await b.until('__p14.acceptedRev === 2 && __p14.realizedRev === 2', "authority returns to B");
         await a.evaluate("releaseBrowserLocalWitness(); delete globalThis.releaseBrowserLocalWitness;");
-        assert.equal(await a.evaluate("__p14.local.at(-1).reason"), "authority");
+        assert.equal(await a.evaluate(authorityCancellations), beforeShrink + 1);
         assert.deepEqual(await a.evaluate(display), ["2", "2", "Coral"]);
         assert.deepEqual(await b.evaluate(display), ["1", "1", "Blue"]);
 
@@ -812,7 +823,7 @@ await test("BL04 return lane preserves the executor's positional and named argum
   const calls = [];
   executor.registry.define("UNTYPED", (_context, args) => { calls.push(args.materialize()); return 1; }, {args: {required: true}});
   executor.registry.define("TYPED", (_context, args) => { calls.push(args.materialize()); return 1; }, {
-    signature: {parameters: [{name: "value", type: "num"}, {name: "note", type: "str", optional: true}],
+    signature: {parameters: [{name: "value", type: "num"}, {name: "note", type: {union: ["str", "null"]}, optional: true}],
       result: "num", successive: false},
   });
   async function invoke(name, args, positional) {
@@ -844,7 +855,11 @@ await test("BL04 return lane preserves the executor's positional and named argum
   assert.deepEqual(await invoke("UNTYPED", {value: -0}, false), accepted);
   assert.deepEqual(await invoke("TYPED", [[-0], []], true), accepted);
   assert.deepEqual(await invoke("TYPED", {value: -0, note: "named"}, false), accepted);
-  assert.deepEqual(calls, [{value: -0}, {value: -0}, {value: -0}, {value: -0, note: "named"}]);
+  assert.deepEqual(await invoke("TYPED", [[-0], [null]], true), accepted);
+  const structured = {value: [-0, null, {nested: false}]};
+  assert.deepEqual(await invoke("UNTYPED", [[structured]], true), accepted);
+  assert.deepEqual(calls, [{value: -0}, {value: -0}, {value: -0}, {value: -0, note: "named"},
+    {value: -0, note: null}, structured]);
   assert.deepEqual(await invoke("TYPED", [[], []], true), {
     errors: ["Missing Action argument value."], outcomes: ["refused", "refused", "failed"], publications: 0,
   });
@@ -852,7 +867,13 @@ await test("BL04 return lane preserves the executor's positional and named argum
     errors: ["Local action arguments must be a Data object with named fields."],
     outcomes: ["refused", "refused", "failed"], publications: 0,
   });
-  assert.equal(calls.length, 4);
+  assert.deepEqual(await invoke("TYPED", undefined, true), {
+    errors: ["Missing Action argument value."], outcomes: ["refused", "refused", "failed"], publications: 0,
+  });
+  assert.deepEqual(await invoke("TYPED", [[-0, 0], []], true), {
+    errors: ["Invalid positional Action argument packet."], outcomes: ["refused", "refused", "failed"], publications: 0,
+  });
+  assert.equal(calls.length, 6);
 });
 
 await test("BL04 executable returns, maintained attempts and producers use economical hosted delivery", {timeout: 90000}, async t => {
@@ -1265,13 +1286,18 @@ await test("BL04 executable returns, maintained attempts and producers use econo
           descriptor.set.call(this, value);
           if (!failed) { failed = true; throw new Error("Witness native realization failed"); }
         }});
-        try { ${invokePublisher(3, 1, '"Native fault snapshot"')}; }
+        try {
+          ${invokePublisher(3, 1, '"Native fault snapshot"')};
+          // The producer reports its final outcome when its task settles.
+          void bl04Attempts[3].finish();
+        }
         finally { Object.defineProperty(CharacterData.prototype, "data", descriptor); }
         return failed;
       })()`);
       assert.equal(setterRan, true);
       assert.equal(await a.evaluate(localRevision), beforeReentry + 1);
-      assert.equal(await a.evaluate('__p14.local.some(row => row.name === "COMPUTE" && row.proposal === "result-accepted" && row.native === "failed")'), true);
+      await a.until('__p14.local.some(row => row.name === "COMPUTE" && row.execution === "succeeded" && row.proposal === "result-accepted" && row.native === "failed")',
+        "producer settlement keeps semantic acceptance and native failure distinct");
       await a.until('__p14.phase === "ready" || __p14.phase === "failed"', "native recovery disposition");
 
       await a.command("HeapProfiler.collectGarbage");

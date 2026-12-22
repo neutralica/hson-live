@@ -307,41 +307,6 @@ export function install_livemap_registry(
 }
 
 
-
-/** Install already qualified mixed receiver material, without editable facades.
- * Ownership is fixed by the admitted projection, before any capability is issued.
- * @internal */
-export function install_livemap_mixed_receiver(
-  projection: ClientProjectionInstallation,
-  local: readonly Readonly<{ name: string; material: QualifiedDataMaterial }>[],
-): ReceivingLiveMapAuthority {
-  if (!is_client_projection_installation(projection)) throw new Error("Expected admitted receiving projection.");
-  const projected = projection.libraries.filter(entry => entry.scope === undefined);
-  const system = projection.libraries.find(entry => entry.scope === "hson-internal");
-  const names = projected.map(entry => entry.name);
-  const roots = projected.map((entry): InitialLibrary => {
-    if (entry.mode === "document") {
-      const document = take_qualified_document_material(qualify_document_material(
-        { ...entry, hsonSchema: entry.schema }, `Library ${entry.name}`, "portable"));
-      return { graph: document.graph, hsonSchema: document.schema, document };
-    }
-    if (own_data_library_validation(entry) !== undefined) throw new Error("Mixed receiver requires ordinary Data.");
-    const graph = take_qualified_data_material(qualify_data_material(entry.root, entry.schema, "Receiving Data", true));
-    return { graph, hsonSchema: graph.schema };
-  });
-  for (const { name, material } of local) {
-    if (names.includes(name)) throw new Error("Duplicate receiving Library.");
-    const graph = take_qualified_data_material(material);
-    names.push(name);
-    roots.push({ graph, hsonSchema: graph.schema });
-  }
-  const aggregate = make_livemap_registry_engine(roots, system === undefined ? [] : [{
-    key: INTERACTION_RESERVED_LIBRARY_KEY, transportName: system.name, root: system.root, hsonSchema: system.schema,
-  }], { names, qualifiedSystem: system?.root }, true);
-  aggregate.configureClientComposition(projection, true);
-  return aggregate;
-}
-
 /** Install privately admitted Document material directly into the shared receiving owner. @internal */
 export function install_livemap_document_receiver(
   material: QualifiedDocumentMaterial,
@@ -598,7 +563,6 @@ function make_livemap_registry_engine(
     return stop;
   }
   function release_library_subscriptions(identity: LiveMapLibraryIdentity): void {
-    if (!ordinaryHostedBuild && clientComposition !== undefined) localReception!.retire(identity);
     for (const stop of librarySubscriptions.get(identity) ?? []) stop();
   }
 
@@ -3079,7 +3043,7 @@ function make_livemap_registry_engine(
       commit,
       privateChanged: nextQueries !== queries || nextText !== documentText || nextRegions !== documentRegions || nextWithheld !== withheldMembers || partEventUpdate !== undefined,
       assertManagementCurrent: !ordinaryHostedBuild && receivingComposition !== undefined && managementOwner === undefined
-        ? () => { assertManagementCurrent?.(); localReception!.validate(candidates); }
+        ? () => { assertManagementCurrent?.(); localReception!.assertLocal(); }
         : assertManagementCurrent,
       libraryModes: Object.freeze([...candidates.values()].map((candidate) => candidate.library.mode)),
       release: () => {
@@ -4174,33 +4138,14 @@ function make_livemap_registry_engine(
     },
     releaseManagement: (owner) => {
       transitionController.releaseManagement(owner);
-      if (!ordinaryHostedBuild && clientManagementOwner === owner) localReception!.release();
+      if (!ordinaryHostedBuild && clientManagementOwner === owner) localReception!.endTurn();
       if (clientManagementOwner === owner) { releaseInitialHandoff(); clientManagementOwner = undefined; }
     },
   };
   if (!ordinaryHostedBuild) {
-    const bindReceivingSelection: NonNullable<ReceivingLiveMapAuthority["bindReceivingSelection"]> = (owner, local, source, member, session) => {
-      if (clientComposition === undefined || clientManagementOwner !== owner) throw new Error("Receiving selection requires active management.");
-      return localReception!.bind({
-        position: () => capture_managed_restoration_fence(owner),
-        root: installed_data_root,
-        operand({ library, path }, projected) {
-          const binding = libraryRegistry.binding(library);
-          if (!binding || binding.mode === "document" || binding.validation !== undefined
-            || clientComposition?.projected.has(library) !== projected) throw new Error("Invalid receiving Data ownership.");
-          return aggregate_target(library, must_live_path(path));
-        },
-        set: (target, value, verify) => transitionController.runUnmanaged(() => {
-          const pending = prepare_authority_transition([{ kind: "set", target, value }]);
-          try { verify(); }
-          catch (error) { transitionController.discardAuthority(pending); throw error; }
-          return transitionController.acceptAuthority(pending).commit;
-        }),
-      }, local, source, member, session);
-    };
     const requalify: NonNullable<ReceivingLiveMapAuthority["requalify"]> =
       (borrow, previous, prior, version, observe) => localReception?.requalify(borrow, previous, prior, version, observe);
-    Object.assign(receivingAuthority, { bindReceivingSelection, requalify });
+    Object.assign(receivingAuthority, { requalify });
   }
   let aggregateAuthority: ReceivingLiveMapAuthority;
   if (ordinaryHostedBuild || receivingOnly) {

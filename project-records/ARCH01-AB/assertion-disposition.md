@@ -1,0 +1,21 @@
+# ARCH01-A/B receiving assertion disposition
+
+The source cases below are in `tests/livemap-receiving-data.test.mts` at baseline `8c8daee0e71c391b1b149141719115ae9f391e36`. This inventory was established before removing the installer. The supported editable replica exercises normal LiveMap handles. Managed transport fault injection uses the same receiving authority as Echo.
+
+| # | Baseline line and case | Assertion disposition |
+|---|---|---|
+| 1 | 24 · Strict delivery during queued writes, admission and reservation | Retain the cut/update/progress order, local admission and write refusals, reserved acceptance refusal and successful subsequent edit. |
+| 2 | 72 · Shared restricted/general selection and distinct authority progress | Transfer independent values, no-op revisions, projection write refusal, projected shrink and reappearance, atomic collision rejection and retained local and projected handles to editable replicas. Drop private capability shape, endpoint binding ownership and retirement of the private selection handle. Keep absent-target, invalid-ordinal and unchanged-after-shrink policy in the ABI 1 hosted witness. Ordinary editable Data may store 99 and rename its index field after a shrink. |
+| 3 | 154 · Completion across native access, progress, A→B→A, equal cuts and release | Verify stale prepared editable work across A→B→A, and stale receiving fences across progress, equal cut, native/preflight reentry and release. Keep one-use selection and pending browser cancellation in the ABI 1 browser route. |
+| 4 | 192 · Maintained writes across hosted admission | Retain rejection of maintained composition, admission during a reservation and use of the prepared predecessor after composition. Feed the same qualified projection independently of selection. |
+| 5 | 212 · Skipped moves, button identity, CSS and once | Retain all eight nested delivery combinations and their native peer, QUID, live/dead handle, CSS and consumed-once assertions. |
+| 6 | 253 · Reentrant FIFO without consequence observers | Transfer to editable receivers. Exercise both with and without a consequence observer and assert ordered authority and receiving publication. |
+| 7 | 276 · Nested progress and late preflight refusal | Transfer cut delivery despite nested replay refusal, two intervening progress revisions, stale outer replay rejection and unchanged content. |
+| 8 | 309 · Release during delivery checks | Transfer progress/cut/replay at each of the three check positions, preserving the exact borrow-read counts and proving a captured receiving fence is unusable after release. |
+| 9 | 332 · Progress nested after flat cuts | Retain all four equal/Data/CSS/replacement variants, active attachment, exact peer/QUID/CSS lifetime and consumed-once behavior. |
+| 10 | 373 · First receiving subscriber installed during publication | Transfer to the public local field setter and preserve the order of write refusal and the delivered cut/progress. Verify the same handle can edit after delivery. |
+| 11 | 390 · Same-revision session position and readiness | Transfer exact-position invalidation to a managed equal-revision restoration, delivery-sequence invalidation to the receiving borrow, and abandoned work to terminal replica teardown. The private selector's mock readiness callback and completion are retired. Host-side connection recovery and pending-result behavior remain covered in the real ARCH02 and browser execution witnesses. |
+| 12 | 425 · Private retirements and equal Query output | Retain both observation variants, private claim retirement, equal Query identity and installed Part continuity, progress-only disclosure and distinct replica revision. |
+| 13 | 474 · Flat/scoped equal effect replay | Retain all four authority observation/representation variants, no portable QUID, retained roots, advancing revisions and claimed handle move/retirement. |
+| 14 | 508 · Closed equal effects and explicit lineage | Retain all six cases, malformed lineage rejection, unchanged predecessor and empty identity ledger. |
+| 15 | 538 · Whole-root replay and equal gap cut | Retain bad-cut and wrong-revision rejection, projected claim retirement, local handle and visitor value continuity, stale prepared edit refusal, and equivalent same-position cut preservation. |

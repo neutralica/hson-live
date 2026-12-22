@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { brotliCompressSync } from "node:zlib";
 import ts from "typescript";
+import { Hson, hsonLiveMap } from "../dist/index.js";
 import { build_hosted_executable } from "../scripts/hosted-bootstrap-build.mjs";
 import { withChrome } from "../scripts/pilot/chrome.mjs";
 import { encode_hosted_release, start_node_hosted_release } from "../dist/api/livehost/node/livehost.node-hosted-release.js";
@@ -57,6 +58,17 @@ test("BL06-III authored writing graph links positional exports for two independe
       edit: {name: edit.key, binding: browserLocalBinding(edit), source: 0, field: "text"}};
     const {document, plan, asset} = await build_hosted_executable({application: specimen.application,
       path: "/", applicationBytes: appBytes, composition, bindings: options, authoring: authored});
+    const obsolete = hsonLiveMap.create({
+      page: { document: Hson.document`<textarea event:edit={<hson:event on:input str:argument_value=^{input.target.value}
+        {local:EDIT_DRAFT(<'value' ^{argument_value}>)}>}/>` },
+    });
+    const obsoleteEngine = internal_livemap_aggregate_authority(obsolete);
+    const obsoleteRoot = projected_value_from_hson_node(obsoleteEngine.systemRoot(obsoleteEngine.interactionSystem()));
+    const obsoleteEdit = interaction_descriptors_from_root(obsoleteRoot).map(fromEventCarrier).find(spec => spec.key === edit.key);
+    assert.ok(obsoleteEdit);
+    await assert.rejects(build_hosted_executable({ application: specimen.application, path: "/", applicationBytes: appBytes,
+      composition, bindings: options, authoring: { ...authored, edit: { ...authored.edit, binding: browserLocalBinding(obsoleteEdit) } },
+    }), /reviewed draft edit requires a single element input value/);
     assert.deepEqual(JSON.parse(plan).graph.sites.map(({key, name}) => [key, name]),
       [["count", "COUNT_WORDS"], ["lines", "LINES"], ["summary", "LABEL"]]);
     assert.throws(() => compileBrowserExecutable(composition, options, {
