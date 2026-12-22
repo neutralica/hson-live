@@ -24,7 +24,8 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
     { needle: "attributeproof", expected: rgb("#2277EE") },
     { needle: "documentproof", expected: rgb("#2277EE") },
     { needle: "dataproof", expected: rgb("#990044") },
-    { needle: "hson:", expected: rgb("#995511") },
+    { needle: "hson:", length: 4, expected: rgb("#995511") },
+    { needle: "hson:", offset: 4, length: 1, expected: rgb("#665599") },
     { needle: "event ", length: 5, expected: rgb("#006655") },
   ]);
   if (reloaded) {
@@ -150,6 +151,7 @@ export async function checkInstalledAppearance(workspace: string, reloaded = fal
   await click("row-value.attributeString");
   assert.equal((await inspect()).expanded,undefined);
   await paint("declaration.prefix", "#995511");
+  await paint("punctuation.qualifier", "#665599");
   await paint("event.head", "#006655");
   await input("mode", "light");
   await paint("event.head", "#AA5511");
