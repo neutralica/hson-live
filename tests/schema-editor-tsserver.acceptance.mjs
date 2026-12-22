@@ -1259,6 +1259,15 @@ const loc = hsonLiveMap.locus.create({
     assert.deepEqual(exact.map(entry => entry.start), [location(unused, unused.indexOf('"SAVE",()=>{}'))]);
     await editConsumer(unused.replace('<button hson:part/>', '<button hson:part event:idle/>'));
     assert.deepEqual(await request("definition", {file:file("consumer.ts"), ...location(unused, cursor)}) ?? [], []);
+    const branches = [...Array(16).fill('"<button hson:part/>"'), '"<button hson:part event:idle/>"'];
+    const balanced = expressions => {
+      if (expressions.length === 1) return expressions[0];
+      const middle = Math.floor(expressions.length / 2);
+      return `(conditional ? ${balanced(expressions.slice(0, middle))} : ${balanced(expressions.slice(middle))})`;
+    };
+    const exhausted = unused.replace('"<button hson:part/>"', balanced(branches));
+    await editConsumer(exhausted);
+    assert.deepEqual(await request("definition", {file:file("consumer.ts"), ...location(exhausted, cursor)}) ?? [], []);
     await editConsumer(consumer);
   });
   await check("E1 preserves maintained suffix validity and filters Schema composition edits", async () => {

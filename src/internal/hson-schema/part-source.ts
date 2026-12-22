@@ -528,8 +528,8 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
   const possibleOwnedSources = (input: ts.Expression, owner: ts.CallExpression,
     observed: ReadonlyMap<ts.Expression, readonly PartDocumentSource[]>) => {
     const work = new PartOwnershipWork();
-    const alternatives = (value: ts.Expression) =>
-      sources.alternatives(value, "part-record", {reachableOnly: true, work, recordContents: "expression"}).nodes;
+    const inspect = (value: ts.Expression) => sources.alternatives(value, "part-record", {reachableOnly: true, work, recordContents: "expression"});
+    const alternatives = (value: ts.Expression) => inspect(value).nodes;
     const record = <T extends ts.Expression>(owners: Map<T, Set<ts.CallExpression>>, producer: T) => {
       let found = owners.get(producer);
       if (found === undefined) owners.set(producer, found = new Set());
@@ -567,10 +567,10 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               const fields = directFields(candidate);
               if (fields === undefined) record(possibleSourceOwners, candidate);
               else if (fields.has("document") && [...fields.keys()].every(key => ["document", "events", "css", "stylesheet"].includes(key))) {
-                const bodies = alternatives(fields.get("document")!);
-                for (const body of bodies) record(possibleSourceOwners, body);
-                const documents = bodies.map(body => observed.get(body));
-                const attachments = documents.length > 0 && documents.every(variants => variants?.length && variants.every(variant =>
+                const bodies = inspect(fields.get("document")!);
+                for (const body of bodies.nodes) record(possibleSourceOwners, body);
+                const documents = bodies.nodes.map(body => observed.get(body));
+                const attachments = bodies.complete && documents.length > 0 && documents.every(variants => variants?.length && variants.every(variant =>
                   variant.admission === "qualified" && variant.partDeclarations.some(declaration => declaration.root && !declaration.issue)))
                   ? new Set(documents.flatMap(variants => variants?.flatMap(variant => [...variant.localEventNames]) ?? []))
                   : undefined;
