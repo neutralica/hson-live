@@ -1094,6 +1094,26 @@ check("Query preflight charges reused depth and preserves independently reachabl
     'const motion=Hson.event`<hson:event on:focus:in :x:num=1>`;',
     'hsonLiveMap.create({board:{document:"<p/>",events:{motion}},' + libraries.join(",") + '});',
   ].join("\n");
+  const linearQuery = (index: number): string =>
+    "q" + index + ":Hson.query`<hson:query ?{" + (index === 0 ? "board/motion «x»" : address(index - 1)) + "}>`";
+  const linearLibraries = Array.from({length: 16}, (_, library) => "query" + library + ":{queries:{"
+    + Array.from({length: 16}, (_, offset) => linearQuery(library * 16 + offset)).join(",") + "}}");
+  const exact = evidenceProject("query-preflight-endpoint", {
+    "index.ts": text.replace(libraries.join(","), linearLibraries.join(",")),
+  }).facts;
+  const read = (index: number) => {
+    const [library, member] = address(index).split("/");
+    return {library: library!, member, path: [], start: 0, end: 0};
+  };
+  for (const prime of [false, true]) {
+    const work = {reads: 0, evaluations: 0, reuses: 0, limits: 0, queryNodes: 0};
+    const reader = maintained_presence_reader(exact, work);
+    if (prime) assert.equal(reader.qualify(exact.batches[0], read(0)), undefined);
+    assert.equal(reader.qualify(exact.batches[0], read(255)), undefined);
+    assert.equal(work.queryNodes, 256);
+    assert.equal(work.limits, 0);
+  }
+
   const {facts} = evidenceProject("query-preflight", {"index.ts": text});
   const batch = facts.batches[0];
   assert.equal(batch?.libraries.flatMap(library => library.initialQueries ?? []).length, 257);
@@ -1101,9 +1121,8 @@ check("Query preflight charges reused depth and preserves independently reachabl
     const work = {reads: 0, evaluations: 0, reuses: 0, limits: 0, queryNodes: 0};
     const reader = maintained_presence_reader(facts, work);
     for (const [step, index] of order.entries()) {
-      const [library, member] = address(index).split("/");
       const start = work.queryNodes;
-      const proof = reader(batch, {library: library!, member, path: [], start: 0, end: 0});
+      const proof = reader(batch, read(index));
       assert.equal(proof.state, index === 256 ? "unknown" : "present");
       assert.equal(Boolean(proof.bounded), index === 256);
       if (step === 3) assert.equal(work.queryNodes, start, "reuse full-budget exhaustion");

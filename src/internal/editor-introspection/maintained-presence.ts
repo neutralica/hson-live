@@ -157,6 +157,9 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
     if (state.boundedQueryRoots.has(name)) return BOUNDED;
     const active = new Set<string>();
     function walk(name: string): QueryProof {
+      const query = state.queries.get(name);
+      // Event sources are qualified by their address and do not occupy a Query slot.
+      if (query === undefined) return {depth: 0};
       if (state.boundedQueryRoots.has(name)) return {rejection: BOUNDED, depth: 0};
       const cached = state.queryProof.get(name);
       if (active.has(name) || active.size + (cached?.depth ?? 1) > MAX_QUERY_DEPTH) {
@@ -164,8 +167,6 @@ export function maintained_presence_reader(facts: PartSourceFacts, work: Maintai
         return {rejection: BOUNDED, depth: 0};
       }
       if (cached !== undefined) return cached;
-      const query = state.queries.get(name);
-      if (query === undefined) return {depth: 0};
       active.add(name);
       work.queryNodes++;
       let rejection: Presence | undefined;
