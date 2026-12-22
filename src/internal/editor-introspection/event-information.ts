@@ -1,3 +1,4 @@
+import type { EventFieldSource } from "./event-fields.js";
 import { is_maintained_definition_name } from "../maintained-reference.js";
 import type { PartSourceFacts, PartSourceLocation } from "../hson-schema/part-source.js";
 import type { HsonEditorCandidate } from "./query.js";
@@ -18,7 +19,7 @@ export function complete_event_fields(facts: PartSourceFacts, file: string, offs
 }
 
 type FieldSite = Readonly<{source: string; path: readonly (string | number)[]; segments: readonly PartSourceLocation[];
-  fields: readonly Readonly<{name: string; location: PartSourceLocation}>[]}>;
+  fields: readonly EventFieldSource[]}>;
 
 export function event_field_completions(sites: readonly (FieldSite | undefined)[], offset: number, text: string,
   encode: (value: string) => string = value => value): readonly {range: PartSourceLocation; candidate: HsonEditorCandidate}[] {
@@ -31,7 +32,7 @@ export function event_field_completions(sites: readonly (FieldSite | undefined)[
   const quoted = raw.startsWith(encode('"'));
   const before = text.slice(range.start, offset);
   return site.fields.flatMap(({name}, index) => {
-    if (!sites.every(other => other?.fields.some(field => field.name === name))) return [];
+    if (!sites.every(other => other?.fields.some(field => field.name === name && field.accepts(other.path.slice(1))))) return [];
     const spelling = quoted || !is_maintained_definition_name(name) ? JSON.stringify(name) : name;
     const insertText = encode(spelling);
     if (before && !insertText.startsWith(before) && !(typeof site.path[0] === "string" && name.startsWith(site.path[0]))) return [];

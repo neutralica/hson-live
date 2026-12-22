@@ -1,5 +1,6 @@
 import type ts from "typescript";
-import type { ActionDeclarationSource, PartDocumentSource, PartSourceFacts } from "../hson-schema/part-source.js";
+import { is_hson_identifier } from "../../core/hson-name.js";
+import type { ActionDeclarationSource, EventLiteral, PartDocumentSource, PartSourceFacts } from "../hson-schema/part-source.js";
 
 type ActionOwner = ActionDeclarationSource["owner"];
 type Evidence = {
@@ -22,6 +23,7 @@ function evidence(facts: PartSourceFacts): Evidence {
     else group.push(document);
   }
   for (const action of facts.actionDeclarations) {
+    if (!is_hson_identifier(action.name)) continue;
     let names = actions.get(action.owner);
     if (names === undefined) actions.set(action.owner, names = new Map());
     const name = action.domain + ":" + action.name;
@@ -63,6 +65,12 @@ export function document_action_owners(facts: PartSourceFacts, file: string, off
     }
   }
   return owners;
+}
+
+export function event_action_owners(facts: PartSourceFacts, literal: EventLiteral): ReadonlySet<ActionOwner> | undefined {
+  const proven = facts.eventOwners.get(literal);
+  if (!proven?.size) return undefined;
+  return new Set([...proven, ...facts.possibleEventOwners.get(literal) ?? []]);
 }
 
 /** Completion intersects registrations across the reached owners. Duplicate

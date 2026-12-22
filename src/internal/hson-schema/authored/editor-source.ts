@@ -8,7 +8,7 @@ import { read_schema_source, SchemaSourceError, type SchemaAuthoringRole } from 
 
 const heads = [DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION];
 type SchemaSpan = HsonSourceRange & Readonly<{ role: SchemaAuthoringRole }>;
-type Completion = Readonly<{ range: HsonSourceRange } & ({ kind: "syntax"; names: readonly string[] } | { kind: "reference" })>;
+type Completion = Readonly<{ range: HsonSourceRange } & ({ kind: "syntax"; names: readonly string[] } | { kind: "reference"; composition?: "join" | "refinement" })>;
 
 /** Observe the same reader used for admission without repairing or replacing authored source. */
 export function observe_hson_schema_source(source: string, cursor?: number): Readonly<{
@@ -28,9 +28,9 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
   let completion: Completion | undefined;
   let symbols: (() => HsonSchemaSymbolTable | undefined) | undefined;
   let lexicalSymbols: HsonSchemaSymbolTable | undefined;
-  function offer(range: HsonSourceRange, names?: readonly string[]): void {
+  function offer(range: HsonSourceRange, names?: readonly string[], composition?: "join" | "refinement"): void {
     if (cursor === undefined || cursor < range.start || cursor > range.end) return;
-    if (names === undefined) { completion = { kind: "reference", range }; return; }
+    if (names === undefined) { completion = { kind: "reference", range, composition }; return; }
     const prefix = source.slice(range.start, cursor);
     const matches = names.filter(name => name.startsWith(prefix));
     if (matches.length > 0) {
@@ -63,7 +63,7 @@ export function observe_hson_schema_source(source: string, cursor?: number): Rea
             }
             if (mode === "document" && (site !== "header" || owner !== "document")) return;
             if (site === "clause") { offer(range, ["def:", "root"]); return; }
-            if (site === "reference") { offer(range); return; }
+            if (site === "reference") { offer(range, undefined, owner === "join" || owner === "refinement" ? owner : undefined); return; }
             if (site === "operation") {
               offer(range, schema_expression_names);
               return;

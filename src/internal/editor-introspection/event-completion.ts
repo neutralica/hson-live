@@ -17,7 +17,7 @@ import { authored_event_selector, authored_event_selectors } from "../authored-e
 import { scan_native_event_operation } from "../event-operation-source.js";
 import { part_source_bindings_at, type EventLiteral, type PartLocalSource, type PartSourceFacts } from "../hson-schema/part-source.js";
 import { scan_part_reference } from "../part-placeholder.js";
-import { common_action_names, document_action_owners, project_application_uses } from "./project-evidence.js";
+import { common_action_names, document_action_owners, event_action_owners, project_application_uses } from "./project-evidence.js";
 import type { HsonEditorCandidate } from "./query.js";
 
 export type EventCompletion = Readonly<{ candidate: HsonEditorCandidate; range: EventRange; cursorInInsert?: number }>;
@@ -49,7 +49,7 @@ function event_completion_context(facts: PartSourceFacts, literal: EventLiteral)
   const uses = facts.eventLiterals.get(literal);
   const owners = facts.eventOwners.get(literal);
   const onlyDocument = facts.informationalEventLiterals.has(literal) && owners?.size === 1 && uses?.size === 1 && uses.has("document");
-  const actionNames = common_action_names(facts, owners).filter(is_valid_hson_attribute_name);
+  const actionNames = common_action_names(facts, event_action_owners(facts, literal));
   const attachments = facts.eventAttachments.get(literal) ?? [];
   const scopes = attachments.map(({part, location}) => part === undefined ? undefined
     : part_source_bindings_at(part.lexicalScopes, location.start));

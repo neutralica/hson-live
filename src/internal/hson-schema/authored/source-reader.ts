@@ -98,7 +98,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     return source.startsWith(word, at) && !is_hson_bare_name_char(source.charAt(at + word.length));
   }
 
-  function lexicalReference(): SchemaOccurrence {
+  function lexicalReference(composition?: "join" | "refinement"): SchemaOccurrence {
     const start = cursor.offset();
     cursor.consume("^");
     const brace = cursor.offset();
@@ -110,7 +110,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     const name = source.slice(nameStart, nameEnd);
     const ch = source.charAt(nameEnd);
     // The reader can see a partial name before it has a physical close.
-    if (ch === "}" || ch === "" || ch === ">") observe?.complete?.("reference", range);
+    if (ch === "}" || ch === "" || ch === ">") observe?.complete?.("reference", range, composition);
     if (nameStart < nameEnd) observe?.span("reference", range);
     if (!is_hson_identifier(name)) invalid("Expected one governed Schema reference name.", nameStart);
     while (cursor.offset() < nameEnd) cursor.consume(source.charAt(cursor.offset()));
@@ -140,10 +140,10 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     return located(operation("$literal", operand), start);
   }
 
-  function schemaExpression(depth: number): SchemaOccurrence {
+  function schemaExpression(depth: number, composition?: "join"): SchemaOccurrence {
     const ch = cursor.peek();
     if (ch === "<") return declaration(depth);
-    if (ch === "^" && source.startsWith("^{", cursor.offset())) return lexicalReference();
+    if (ch === "^" && source.startsWith("^{", cursor.offset())) return lexicalReference(composition);
     if (ch === '"' || ch === "-" || /^[0-9]$/.test(ch) || atWord("null") || atWord("false") || atWord("true")) return scalar();
     return invalid("Expected a Schema operation, implied object, scalar or lexical reference.");
   }
@@ -212,7 +212,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
       cursor.consume("=");
       observe?.span("assignment", {start: assignment, end: assignment + 1});
       cursor.skipTrivia();
-      const reference = lexicalReference();
+      const reference = lexicalReference("refinement");
       if (reference.body?.kind !== "value") return invalid("Expected a single Schema reference.");
       const record = located(header("ref", reference.body), modifierStart);
       operands.set(record, ranges.get(reference.body)!);
@@ -253,7 +253,7 @@ export function read_schema_source(source: string, rootOperation?: "data" | "doc
     if ((ch === "[" || ch === "«") && (role === "tuple" || role === "oneof" || role === "join")) {
       const items: SchemaOccurrence[] = [];
       observe?.frame?.("group", start);
-      cursor.arrayItems(depth, () => items.push(schemaExpression(depth + 1)));
+      cursor.arrayItems(depth, () => items.push(schemaExpression(depth + 1, role === "join" ? role : undefined)));
       observe?.frame?.("group", start, cursor.offset() - 1);
       return located(expression_group(items), start);
     }

@@ -1,8 +1,7 @@
 import type ts from "typescript";
 import { install_live_schema_view } from "./schema-editor-view.js";
 import { filter_verified_schema_assignment_diagnostics, verified_schema_assignment_ranges } from "./schema-editor-proof.js";
-import { authoring_tag_at, source_revision } from "./source-revision.js";
-import { query_definition_in_region } from "./binding-intelligence.js";
+import { authoring_tag_at, query_definition_in_region, source_revision } from "./source-revision.js";
 import { schema_definition_in_revision } from "./hson-schema-symbols.js";
 import { HsonEditorCompletionCache } from "./editor-completion.js";
 import { part_definition_targets } from "../../../src/internal/editor-introspection/part-definition-target.js";

@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { query_binding_definition } from "../../../src/internal/editor-introspection/predicate.js";
 import {
   create_hson_source_program, discover_hson_tagged_templates, type InterpolatedEmbeddedHsonTemplate,
 } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
@@ -179,6 +180,15 @@ export class SourceRevision {
 }
 
 const projectRevisions = new WeakMap<ts.Program, Map<string, SourceRevision>>();
+
+export function query_definition_in_region(revision: SourceRevision, region: StructuralRange, offset: number) {
+  const spans = revision.structure(source_region(region, "query")).querySpans ?? [];
+  const source = revision.input.text.slice(region.start, region.end);
+  const definition = query_binding_definition(source, spans, offset - region.start);
+  if (definition === undefined) return undefined;
+  const map = (range: StructuralRange) => ({start: range.start + region.start, end: range.end + region.start});
+  return {name: source.slice(definition.target.start, definition.target.end), origin: map(definition.origin), target: map(definition.target)};
+}
 
 export function authoring_tag_at(revision: SourceRevision, offset: number) {
   return revision.host?.editing.reduce<typeof revision.host.editing[number]["source"] | undefined>((owner, {source}) => {

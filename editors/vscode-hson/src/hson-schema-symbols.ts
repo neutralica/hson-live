@@ -59,6 +59,19 @@ export function schema_reference_completion(source: string, cursor: number,
       id: `prefix:${range.start}:${range.end}`, name, declarationRange: range,
       capability: "data" as const, referenceRanges: [],
     })) ?? [];
+  if (checkpoint.composition !== undefined) {
+    // Qualify only the replacement trials at the reached composition slot.
+    // Bound work on long declarations and keep an already admitted current name
+    // ahead of other candidates so that it can survive the trial limit.
+    const {start, end} = checkpoint.range;
+    const current = source.slice(start, end);
+    const suffix = (source[end] === "}" ? "" : "}") + source.slice(end);
+    const trials = [...definitions.filter(definition => definition.name === current),
+      ...definitions.filter(definition => definition.name !== current)];
+    const limit = Math.min(16, Math.max(1, Math.floor(256_000 / source.length)));
+    return {range: checkpoint.range, definitions: trials.slice(0, limit).filter(definition =>
+      compile_hson_schema_declaration(source.slice(0, start) + definition.name + suffix).ok)};
+  }
   return { range: checkpoint.range, definitions };
 }
 

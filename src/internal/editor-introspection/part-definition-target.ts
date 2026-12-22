@@ -3,7 +3,7 @@ import { observed_event_local_reads } from "../authored-events.js";
 import { maintained_destinations } from "./maintained-source.js";
 import { event_action_uses, part_source_bindings_at, type PartConnectorSource, type PartDocumentSource, type PartSourceFacts, type PartSourceLocation } from "../hson-schema/part-source.js";
 import { part_argument_name, inferred_part_argument_name } from "../part-placeholder.js";
-import { action_destination, project_application_uses, project_documents_at } from "./project-evidence.js";
+import { action_destination, event_action_owners, project_application_uses, project_documents_at } from "./project-evidence.js";
 import { part_selector_resolution, static_part_selections } from "./part-selector-resolution.js";
 
 export type PartDefinitionTarget = Readonly<{ name: string; origin: PartSourceLocation; target: PartSourceLocation }>;
@@ -26,7 +26,12 @@ function indexed_targets(facts: PartSourceFacts): readonly Index[] {
       if (use.context === "event" && (use.conditional || use.attachment?.precision !== "exact")) continue;
       append(use.context === "event" ? eventBindings : lexical, use.reference.name, use.root, use.declaration?.location);
     }
-    for (const event of document.eventLinks) append(relationships, event.name, event.attachment, event.target);
+    for (const event of document.eventLinks) {
+      const contexts = project_documents_at(facts, event.attachment.file, event.attachment.start);
+      if (contexts.every(context => context.eventLinks.some(link => link.attachment.start === event.attachment.start))) {
+        append(relationships, event.name, event.attachment, event.target);
+      }
+    }
     for (const read of document.maintainedEventSources ?? []) {
       const segment = read.segments[0], name = read.path[0];
       const contexts = project_documents_at(facts, document.location.file, read.sourceLocation?.start ?? read.location.start);
@@ -60,7 +65,7 @@ function indexed_targets(facts: PartSourceFacts): readonly Index[] {
       }
     }
     for (const action of event_action_uses(source)) {
-      const target = action_destination(facts, owners, action.domain + ":" + action.name);
+      const target = action_destination(facts, event_action_owners(facts, literal), action.domain + ":" + action.name);
       append(relationships, action.name, action.location, target?.location);
     }
   }
@@ -122,14 +127,17 @@ export function part_definition_targets(facts: PartSourceFacts, file: string, of
     const targets = index.get(file)?.filter(entry => at(entry.origin, file, offset));
     if (targets?.length) return distinct(targets);
   }
-  const maintained = maintained_destinations(facts, file).flatMap(({address, library, member, fields}): PartDefinitionTarget[] => {
-    if (at(address.library, file, offset) && library?.precision === "exact") return [{name: address.reference.library, origin: address.library, target: library}];
-    if (at(address.member, file, offset) && member?.precision === "exact") return [{name: address.reference.member!, origin: address.member, target: member}];
-    const name = address.reference.path[0], origin = address.segments[0];
-    const field = fields.find(field => field.name === name);
-    return field === undefined || !at(origin, file, offset) ? [] : [{name: field.name, origin, target: field.location}];
+  const maintained = maintained_destinations(facts, file).flatMap(({address, library, member, fields}): (PartDefinitionTarget | undefined)[] => {
+    if (at(address.library, file, offset)) return [library?.precision === "exact"
+      ? {name: address.reference.library, origin: address.library, target: library} : undefined];
+    if (at(address.member, file, offset)) return [member?.precision === "exact"
+      ? {name: address.reference.member!, origin: address.member, target: member} : undefined];
+    const origin = address.segments[0];
+    if (!at(origin, file, offset)) return [];
+    const field = fields.find(field => field.name === address.reference.path[0]);
+    return [field === undefined ? undefined : {name: field.name, origin, target: field.location}];
   });
-  if (maintained.length) return distinct(maintained);
+  if (maintained.length && maintained.every(target => target !== undefined)) return distinct(maintained);
   const connectors = project_documents_at(facts, file, offset).flatMap(document => document.connectors
     .filter(connector => at(connector.location, file, offset)).map(connector => ({document, connector})));
   const staticTargets = connectors.map(({document, connector}) => static_connector_targets(facts, document, connector, file, offset));

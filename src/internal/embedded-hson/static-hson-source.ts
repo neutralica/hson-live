@@ -167,7 +167,7 @@ export function encode_static_hson_insert(value: string, quote: string | undefin
   if (quote === '"') return JSON.stringify(value).slice(1, -1);
   let escaped = value.replace(/./gsu, char => char === '"' ? char : JSON.stringify(char).slice(1, -1));
   if (quote === "'") escaped = escaped.replace(/'/g, "\\'");
-  if (quote === String.fromCharCode(96)) escaped = escaped.replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
+  if (quote === "`") escaped = escaped.replace(/`/g, "\\`").replace(/\$\{/g, "\\${");
   return escaped;
 }
 

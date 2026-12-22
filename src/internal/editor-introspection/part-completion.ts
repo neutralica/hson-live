@@ -23,6 +23,8 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
   catch { return []; }
   const memberSource = facts.batches.some(batch => batch.eligible && batch.libraries.some(library => library.family === "parts"
     && library.members.some(member => member.documents.includes(document))));
+  const lexicalPart = memberSource || document.partDeclarations.some(declaration => declaration.root && declaration.issue === undefined)
+    && document.lexicalScopes.length > 0;
   const bindingsAt = (position: number): readonly PartLocalSource[] => part_source_bindings_at(document.lexicalScopes, position) ?? document.receivingDeclarations;
   const visible = bindingsAt(offset);
   const optionalCandidate: HsonEditorCandidate[] = [];
@@ -54,6 +56,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
   let contextCount = document.receivers.length;
   let detail: string;
   let selectorPrefix = "", selectorSuffix = "";
+  const implicitMembers = new Set<string>();
   if (checkpoint.kind === "parameter") {
     if (attribute === PART_OPTIONAL || attribute === PART_DECLARATION) return [];
     if (checkpoint.parameter?.structural && element.attributes.some(attr => attr.name !== PART_OPTIONAL && !attr.name.startsWith("^{"))) return [];
@@ -82,8 +85,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
         if (decode_part_string_sigils(rawAttribute.value.text).has(at)) return [];
       }
     } catch { return []; }
-    // Only actual member-source relationships establish a Part definition.
-    if (!memberSource) return [];
+    if (!lexicalPart) return [];
     if (receiving && element.contentTags.length !== 1) return [];
     if (checkpoint.parameter.namespace === "incoming") {
       if (iterationSource) return [];
@@ -136,7 +138,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
     detail = "Part parameter spelling (new names are allowed)";
   } else {
     if (element.attributes.some(attr => attr.name.startsWith("^{"))) return optionalCandidate;
-    if (memberSource && checkpoint.kind === "header" && element.tag.toLowerCase() === "hson-part"
+    if (lexicalPart && checkpoint.kind === "header" && element.tag.toLowerCase() === "hson-part"
       && element.attributes.every(attr => attr.name === PART_OPTIONAL)) {
       const structural = visible.filter(declaration => declaration.kind === "doc")
         .map(declaration => `^{${declaration.name}}`).filter(name => name.startsWith(prefix));
@@ -187,7 +189,16 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
         if (library.family !== "parts" || library.name === undefined || !selectingLibrary && library.name !== libraryName) continue;
         const certain = receiver.certainty === "certain" && batch.inventoryCompleteness === "complete"
           && batch.receivingInventory === "candidate-only" && library.certainty === "certain";
-        if (selectingLibrary) { add(compact ? library.name + "/" : library.name, index, certain); continue; }
+        if (selectingLibrary) {
+          add(compact ? library.name + "/" : library.name, index, certain);
+          if (compact && selectorSuffix === "" && receiver.library === library) {
+            for (const member of library.members) if (member.admission === "qualified") {
+              implicitMembers.add(member.name);
+              add(member.name, index, certain && member.certainty === "certain");
+            }
+          }
+          continue;
+        }
         for (const member of library.members) {
           if (member.admission !== "qualified") continue;
           // A lexical member key alone cannot authorize an unsupported producer.
@@ -229,7 +240,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       }
       return { label, kind: checkpoint.kind === "header" ? "member" : "reference", insertText,
         detail: schemaDetails.has(label) ? `Contextual Schema (possible source context; recognized callers only):\n${schemaDetails.get(label)}`
-          : `${detail}${certainty === "possible" ? " (possible source context)" : ""}`, certainty, sortText: String(index).padStart(4, "0") };
+          : `${implicitMembers.has(label) ? "Part member in the enclosing Library" : detail}${certainty === "possible" ? " (possible source context)" : ""}`, certainty, sortText: String(index).padStart(4, "0") };
     })];
 }
 

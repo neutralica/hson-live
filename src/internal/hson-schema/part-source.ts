@@ -50,7 +50,7 @@ import { compile_hson_schema_declaration } from "./authored/compile-source.js";
 import type { CompiledHsonSchema } from "./compiler.js";
 import { static_event_parser } from "./static-event-parser.js";
 import { OBJECT_VALUE, type SchemaDataPath } from "./data-projection.js";
-import { authored_outgoing_fields } from "../editor-introspection/event-fields.js";
+import { authored_outgoing_fields, type EventFieldSource } from "../editor-introspection/event-fields.js";
 import { maintained_source_use, type MaintainedSourceUse } from "../editor-introspection/maintained-source.js";
 import { project_part_bindings, parse_part_binding_source, part_value_boundaries, type PartBindingSources } from "../editor-introspection/part-bindings.js";
 
@@ -167,7 +167,7 @@ export type PartMaintainedEventSource = Readonly<{
   sourceQualifier?: AuthoredEventArgument["qualifier"];
   location: PartSourceLocation;
   segments: readonly PartSourceLocation[];
-  fields: readonly Readonly<{name: string; location: PartSourceLocation}>[];
+  fields: readonly EventFieldSource[];
   sourceLocation?: PartSourceLocation;
   attachments: readonly PartSourceLocation[];
   declaration?: PartSourceLocation;
@@ -270,6 +270,7 @@ export type PartSourceFacts = Readonly<{
   inlineEventLiterals: ReadonlySet<EventLiteral>;
   informationalEventLiterals: ReadonlySet<EventLiteral>;
   eventOwners: ReadonlyMap<EventLiteral, ReadonlySet<ts.CallExpression>>;
+  possibleEventOwners: ReadonlyMap<EventLiteral, ReadonlySet<ts.CallExpression>>;
   parsedEvents: ReadonlyMap<EventLiteral, EventSource>;
   eventAttachments: ReadonlyMap<EventLiteral, readonly EventAttachmentSource[]>;
   eventIssues: readonly EventIssueSource[];
@@ -503,6 +504,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
   const inlineEventLiterals = new Set<EventLiteral>();
   const informationalEventLiterals = new Set<EventLiteral>();
   const eventOwners = new Map<EventLiteral, Set<ts.CallExpression>>();
+  const possibleEventOwners = new Map<EventLiteral, Set<ts.CallExpression>>();
   const actionDeclarations: ActionDeclarationSource[] = [];
   const actionCalls: ts.CallExpression[] = [];
   const hostBindings = new Map<ts.CallExpression, ts.CallExpression | undefined>();
@@ -516,6 +518,25 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
     const attachments = eventAttachments.get(literal) ?? [];
     attachments.push({...attachment, owner});
     eventAttachments.set(literal, attachments);
+  };
+  const possibleEventAttachments = (table: ts.Expression, owner: ts.CallExpression, names?: ReadonlySet<string>) => {
+    const work = new PartOwnershipWork();
+    const tables = sources.alternatives(table, "part-record", {reachableOnly: true, work, recordContents: "expression"});
+    for (const node of tables.nodes) {
+      const record = directRecord(node);
+      const fields = record === undefined ? undefined : library_source_fields(record, typescript);
+      for (const [name, value] of fields ?? []) {
+        if (names !== undefined && !names.has(name)) continue;
+        const variants = sources.alternatives(value, "part-record", {reachableOnly: true, work, recordContents: "expression"});
+        for (const variant of variants.nodes) {
+          const candidate = event_producer(typescript, sources, variant);
+          if (candidate === undefined) continue;
+          let owners = possibleEventOwners.get(candidate.literal);
+          if (owners === undefined) possibleEventOwners.set(candidate.literal, owners = new Set());
+          owners.add(owner);
+        }
+      }
+    }
   };
   const eventIssues: EventIssueSource[] = [];
   const eventLiterals = new Map<EventLiteral, Set<EventLiteralUse>>();
@@ -1107,6 +1128,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           };
           return {value, map: operandMap};
         };
+        const outgoingFields = new Map<PartEvent, readonly EventFieldSource[]>();
         const maintainedSource = (read: PartMaintainedEventRead): PartMaintainedEventSource => {
           const {node, attribute, reference, choice, ordinal, proof, field, event} = read;
           const operand = maintainedOperand(node, attribute);
@@ -1120,8 +1142,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
           const eventText = inline === undefined ? external?.text : text.slice(inline.start, inline.end);
           const eventMap = inline === undefined ? external?.map
             : (range: HsonSourceRange) => map({start: inline.start + range.start, end: inline.start + range.end});
-          const fields = eventMap === undefined || eventText === undefined ? []
-            : authored_outgoing_fields(event, eventText, eventMap);
+          let fields = event === undefined ? [] : outgoingFields.get(event);
+          if (fields === undefined) {
+            fields = eventMap === undefined || eventText === undefined ? [] : authored_outgoing_fields(event, eventText, eventMap);
+            if (event !== undefined) outgoingFields.set(event, fields);
+          }
           const declaration = field === undefined ? undefined : eventMap?.({start: field.header.index, end: field.end.index});
           return {source: reference.library, path: reference.path, ordinal, proof,
             hasAlternative: (choice.alternatives?.length ?? 0) > ordinal,
@@ -1532,6 +1557,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const directEvents = family === "document" && !mayRestore && documentShape && directMetadata ? own.get("events") : undefined;
             let documentEvents: PartLibrarySource["documentEvents"];
             if (directEvents !== undefined && owner !== undefined) {
+              possibleEventAttachments(directEvents, owner);
               const direct = eventSources(directEvents, hosted || (entry.name === undefined ? undefined : receivingEvents.get(entry.name)));
               documentEvents = new Map([...direct.literalsByName].flatMap(([name, literal]) => {
                 const source = parsedEvents.get(literal);
@@ -1608,6 +1634,10 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                   ? alternatives(source, partOptions, work, depth + 2, link) : undefined;
                 if (source !== undefined && (evidence === undefined || work.exhausted)) {
                   evidence = alternatives(source, partOptions, new PartOwnershipWork(), 0, link);
+                }
+                if (owner !== undefined && partShape && events !== undefined && evidence !== undefined) {
+                  const attachments = new Set(evidence.documents.flatMap(document => [...document.localEventNames]));
+                  if (attachments.size) possibleEventAttachments(events, owner, attachments);
                 }
                 if (family === "parts" && link && evidence?.lexicalCertain) {
                   const document = evidence.documents[0];
@@ -1822,7 +1852,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
       directSite: declarationSite(call), signature: actionSignature(options?.get("signature")),
       ...actionContract(options && action_args_keys_valid([...options.keys()], "options") ? options.get("args") : undefined) });
   }
-  const facts: PartSourceFacts = { batches, documents: observedDocuments, writes, actionDeclarations, eventOwners, partEventLiterals,
+  const facts: PartSourceFacts = { batches, documents: observedDocuments, writes, actionDeclarations, eventOwners, possibleEventOwners, partEventLiterals,
     inlineEventLiterals, informationalEventLiterals, eventIssues, eventLiterals, parsedEvents, eventAttachments };
   sourceFacts.set(program, facts);
   return facts;

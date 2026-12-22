@@ -1,5 +1,4 @@
 import { observed_event_local_reads } from "../../../src/internal/authored-events.js";
-import { query_binding_definition } from "../../../src/internal/editor-introspection/predicate.js";
 import { recognize_hson_declaration } from "../../../src/internal/hson-declarative.js";
 import ts from "typescript";
 import { discover_hson_tagged_templates } from "../../../src/internal/embedded-hson/discover-hson-tagged-templates.js";
@@ -12,7 +11,7 @@ import { is_part_receiving_attribute, part_iterator_declaration, PART_DECLARATIO
 import { project_part_bindings, parse_part_binding_source, type PartBindingSources, type PartBindingDeclaration } from "../../../src/internal/editor-introspection/part-bindings.js";
 import type { PartSourceLocation } from "../../../src/internal/hson-schema/part-source.js";
 import { schema_definition_in_revision } from "./hson-schema-symbols.js";
-import { authoring_tag_at, source_region, source_revision, type SourceInput, type SourceRevision } from "./source-revision.js";
+import { authoring_tag_at, query_definition_in_region, source_region, source_revision, type SourceInput, type SourceRevision } from "./source-revision.js";
 import type { EditingLayout } from "./source-structure.js";
 import type { StructuralRange } from "./structural-editing.js";
 import type { IGrammar } from "vscode-textmate";
@@ -255,15 +254,6 @@ function regional_definition_at(snapshot: BindingSnapshot, offset: number) {
     }
   }
   return undefined;
-}
-
-export function query_definition_in_region(revision: SourceRevision, region: StructuralRange, offset: number) {
-  const spans = revision.structure(source_region(region, "query")).querySpans ?? [];
-  const source = revision.input.text.slice(region.start, region.end);
-  const definition = query_binding_definition(source, spans, offset - region.start);
-  if (definition === undefined) return undefined;
-  const map = (range: StructuralRange) => ({start: range.start + region.start, end: range.end + region.start});
-  return {name: source.slice(definition.target.start, definition.target.end), origin: map(definition.origin), target: map(definition.target)};
 }
 
 export function binding_definition_at(snapshot: BindingSnapshot, offset: number) {

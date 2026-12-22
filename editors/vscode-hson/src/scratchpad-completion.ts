@@ -14,8 +14,26 @@ import type { HostCompletion } from "./editor-completion.js";
 
 const heads = [AUTHORED_EVENT_TAG, QUERY_DECLARATION, DATA_SCHEMA_DECLARATION, DOCUMENT_SCHEMA_DECLARATION];
 
+const revisionCompletions = new WeakMap<ReturnType<typeof mixed_source_revision>,
+  {bindings: BindingSnapshot | undefined; requests: Map<number, readonly HostCompletion[]>}>();
+
 export function scratchpadCompletions(text: string, offset: number,
   revision = mixed_source_revision(text), bindings?: BindingSnapshot): readonly HostCompletion[] {
+  let cached = revisionCompletions.get(revision);
+  if (cached === undefined || cached.bindings !== bindings) {
+    cached = {bindings, requests: new Map()};
+    revisionCompletions.set(revision, cached);
+  }
+  const previous = cached.requests.get(offset);
+  if (previous !== undefined) return previous;
+  const result = complete_scratchpad(text, offset, revision, bindings);
+  cached.requests.set(offset, result);
+  if (cached.requests.size > 32) cached.requests.delete(cached.requests.keys().next().value!);
+  return result;
+}
+
+function complete_scratchpad(text: string, offset: number, revision: ReturnType<typeof mixed_source_revision>,
+  bindings: BindingSnapshot | undefined): readonly HostCompletion[] {
   const region = revision.regions.find(item => item.start <= offset && offset <= item.end);
   if (!region) return [];
   const fields = bindings?.sources.flatMap(source => (source.localEventFields ?? []).filter(read => {
