@@ -55,7 +55,9 @@ await test("Native Chrome Deck SSR, Actions and fresh-cut continuation", async (
         stableNav.addEventListener('click', e => { if (e.isTrusted) trusted++; }); true`);
       await command("Fetch.continueRequest", { requestId: paused[0].requestId });
       await command("Fetch.disable");
-      await until("!document.querySelector('[data-hson-ignition]')", "Deck native continuation activated");
+      // Bootstrap removes ignition before adoption and Echo recovery finish.
+      const continuationActive = "globalThis[Symbol.for('hson-live.continuation-root-reservations.v1')]?.get(document.documentElement) === 'active'";
+      await until(continuationActive, "Deck native continuation activated");
       const click = async selector => {
         const point = await evaluate(`(() => {
           const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
@@ -102,7 +104,7 @@ await test("Native Chrome Deck SSR, Actions and fresh-cut continuation", async (
       await until("location.href === 'about:blank'", "Original native client disconnected");
       await locus.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(2));
       await command("Page.navigate", { url: host.httpUrl + "/deck" });
-      await until("document.querySelector('.slide > h1')?.textContent === 'H.S.O.N' && !document.querySelector('[data-hson-ignition]')",
+      await until(`document.querySelector('.slide > h1')?.textContent === 'H.S.O.N' && ${continuationActive}`,
         "Fresh cut reconnect adopted the current slide");
       await click("#next");
       await until("document.querySelectorAll('.column').length === 2", "Reconnected page maintained a further native transition");
