@@ -1,40 +1,17 @@
 // split-attrs-meta.ts
 
 import { is_css_custom_property } from "../../../../core/css-custom-property.js";
-import { with_inline_custom_property } from "../../../../internal/css/inline-custom-property.js";
+import { assert_inline_custom_property_value, assert_unclaimed_custom_property, with_inline_custom_property } from "../../../../internal/css/inline-custom-property.js";
 import { HsonAttrs, HsonMeta } from "../../../../core/types.js";
 import { define_materialized_property, materialize_projected_value } from "../../../../core/projected-value-materialization.js";
-import type { RawAttr } from "../../token.types.js";
-import { unescape_hson_string } from "./unescape-hson.js";
+import type { Position, RawAttr } from "../../token.types.js";
+import { decode_header_value } from "./decode-header-value.js";
 import { canonical_inline_style } from "../../../../core/inline-style.js";
 import { parse_canonical_hson_data } from "../../../../core/hson-data-canonical-codec.js";
-import { PART_DECLARATION, part_declaration_issue } from "../../../../internal/part-placeholder.js";
+import { PART_DECLARATION, has_authored_part_opener, part_declaration_issue, part_scoped_text_references } from "../../../../internal/part-placeholder.js";
+import { decode_part_string_sigils } from "../../../../internal/part-scalar-source.js";
 
-/*******
- * Decode an attribute/meta value coming from the Hson tokenizer.
- *
- * Hson rule:
- * - If a value was quoted in source, it is treated as an Hson string literal
- *   and must be unescaped (e.g. \" \\n \\uXXXX, etc.) via `unescape_hson_string`.
- * - If it was not quoted, it is treated as raw text and only trimmed.
- *
- * This function exists as a single, explicit decision point so the parser does
- * not scatter “quoted?” logic across multiple call sites.
- *
- * @param text - Raw value text from the tokenizer (without surrounding quotes).
- * @param quoted - True iff the tokenizer recognized this value as quoted.
- * @returns The decoded string value suitable for storing in `$_attrs` or `$_meta`.
- *******/
-function decode_hson_value(text: string, quoted: boolean | undefined): string {
-  // single, explicit decision point
-  return quoted ? unescape_hson_string(text) : text.trim();
-}
-
-export function decode_header_value(value: NonNullable<RawAttr["value"]>): string {
-  return value.direct && !value.rawInterpolated ? value.text : decode_hson_value(value.text, value.quoted);
-}
-
-export function decode_inline_style(value: RawAttr["value"]): NonNullable<HsonAttrs["style"]> {
+function decode_inline_style(value: RawAttr["value"]): NonNullable<HsonAttrs["style"]> {
   if (value?.styleObject) {
     const style = canonical_inline_style(materialize_projected_value(parse_canonical_hson_data(value.text)));
     if (style === undefined) throw new TypeError("Expected a HSON object of inline style declarations.");
@@ -116,4 +93,39 @@ export function split_attrs_meta(raw: RawAttr[]): { attrs: HsonAttrs; meta: Hson
   }
 
   return { attrs, meta };
+}
+
+/** Qualify CSS associations at the document scanner's completed header. */
+export function qualify_element_custom_properties(
+  attrs: RawAttr[], governed: boolean, authored: boolean, fail: (message: string, position: Position) => never,
+): void {
+  const properties = attrs.filter(attr => is_css_custom_property(attr.name));
+  if (!properties.length) return;
+  // The HTML parser folds attribute names even on SVG elements. Reserve
+  // that spelling here so static HTML and direct DOM realization agree.
+  const alias = attrs.find(attr => attr.name !== "style" && attr.name.toLowerCase() === "style");
+  if (alias !== undefined) {
+    fail("CSS custom properties require the canonical spelling of an inline style attribute.",
+      alias.start);
+  }
+  const style = attrs.find(attr => attr.name === "style");
+  let inlineStyle: ReturnType<typeof decode_inline_style> | undefined;
+  for (const attr of properties) {
+    try {
+      const value = attr.value!;
+      const text = decode_header_value(value);
+      const literal = value.literalSigils ?? decode_part_string_sigils(value.text);
+      if (style !== undefined) {
+        inlineStyle ??= decode_inline_style(style.value);
+        assert_unclaimed_custom_property(inlineStyle, attr.name);
+      }
+      if (has_authored_part_opener(text, literal)) {
+        if (!governed || !authored) throw new TypeError("Maintained CSS custom properties require authored Part source.");
+        part_scoped_text_references(text, literal);
+      } else assert_inline_custom_property_value(attr.name, text);
+      if (governed && authored) attr.partCss = true;
+    } catch (cause) {
+      fail(cause instanceof Error ? cause.message : String(cause), attr.start);
+    }
+  }
 }

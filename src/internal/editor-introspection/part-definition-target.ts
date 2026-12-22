@@ -1,4 +1,4 @@
-import { observe_authored_event } from "../../api/transform/parsers/tokenize-hson.js";
+import { observe_authored_event } from "../../api/transform/parsers/hson-scanner.js";
 import { observed_event_local_reads } from "../authored-events.js";
 import { maintained_destinations } from "./maintained-source.js";
 import { event_action_uses, part_source_bindings_at, type PartConnectorSource, type PartDocumentSource, type PartSourceFacts, type PartSourceLocation } from "../hson-schema/part-source.js";

@@ -20,7 +20,7 @@ import { is_transform_error } from "./core/errors.js";
 import { is_Node } from "./core/node-guards.js";
 import { admit_authored_hson_schema, HsonSchema } from "./api/schema/hson-schema.js";
 import { parse_authored_query } from "./internal/authored-queries.js";
-import { qualify_part_definition } from "./internal/part-definition.js";
+import { qualify_part_definition } from "./internal/part-definition-validation.js";
 import { tokenize_authored_part } from "./internal/authored-part-source.js";
 import { parse_named_document_event } from "./internal/authored-events.js";
 import { dispatch_hson_declaration, recognize_hson_declaration } from "./internal/hson-declarative.js";

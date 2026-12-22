@@ -4,7 +4,8 @@ import { is_part_data_qualifier, is_part_receiving_attribute, part_argument_name
 import type { QualifiedHsonSchema } from "../../internal/hson-schema/compiled-handle.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { normalize_part_css_authoring } from "../../core/part-css-authoring.js";
-import { analyze_part_definition, validate_part_definition_flags } from "../../internal/part-definition.js";
+import { analyze_part_definition } from "../../internal/part-definition.js";
+import { validate_part_definition_flags } from "../../internal/part-definition-validation.js";
 import { read_part_events, type parse_part_event, type PartEvents } from "../../internal/part-events.js";
 import { structured_part_stylesheet } from "../../internal/css/structured-css.js";
 import { document_css_subject_identities } from "../../internal/css/css-identity-translation.js";

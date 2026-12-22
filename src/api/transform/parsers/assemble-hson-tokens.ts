@@ -1,4 +1,4 @@
-import { decode_header_value } from "../utils/hson-utils/split-attrs-meta.js";
+import { decode_header_value } from "../utils/hson-utils/decode-header-value.js";
 import { part_argument_name } from "../../../internal/part-placeholder.js";
 import { decode_part_string_sigils, record_part_bare_operands, record_part_css_associations, record_part_literal_sigils } from "../../../internal/part-scalar-source.js";
 import { is_event_attachment_attribute, record_event_attachments } from "../../../core/authored-event-names.js";

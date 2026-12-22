@@ -12,7 +12,7 @@ import { suspend_echo_transport_internal } from "../../echo/echo.transport-owner
 import { decode_hson_data_internal } from "../../data/hson-data.js";
 import { createClosedRecovery, closedIgnition, decodeClosedRecord } from "../../echo/closed/closed-recovery.js";
 /* browser-local:start */import { visitorNativeSteps } from "./browser-visitor-regions.js";
-import { standingRecoveryFingerprint } from "../../echo/closed/closed-recovery.js";
+import { standingRecoveryFingerprint } from "../../livemap/closed/closed-grant.js";
 /* browser-local:end */
 
 const settlementDelays = [1_000, 3_000, 10_000, 30_000];

@@ -1,4 +1,4 @@
-import { tokenize_executable_application, type AuthoredFallbackReference, type ExecutableApplicationTokens, type ExecutableRead } from "../api/transform/parsers/tokenize-hson.js";
+import { tokenize_executable_application, type AuthoredFallbackReference, type ExecutableApplicationTokens, type ExecutableRead } from "../api/transform/parsers/hson-scanner.js";
 import { assemble_hson_tokens } from "../api/transform/parsers/assemble-hson-tokens.js";
 import { reject_portable_quid_tokens } from "../api/transform/parsers/parse-hson-source.js";
 import { canonical_hson_data_from_node } from "../core/hson-data-canonical-codec.js";

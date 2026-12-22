@@ -1,26 +1,12 @@
 import { assert_invariants } from "../../../core/assert-invariants.js";
 import type { HsonNode } from "../../../core/types.js";
 import { assemble_hson_tokens, type ParseTokensOptions, type HsonAttributeDecoder } from "./assemble-hson-tokens.js";
-import { tokenize_hson, tokenize_authored_document_library } from "./tokenize-hson.js";
 import type { Tokens, AuthoredQuadDeclaration } from "../token.types.js";
 import { scan_ingested_hson_node_quids } from "../utils/hson-utils/quid-ingress.js";
 import { _throw_transform_err } from "../utils/sys-utils/throw-transform-err.utils.js";
 import type { HsonSourceProvenanceBuilder } from "../../../internal/hson-source-provenance/hson-source-provenance.js";
 
-/** Shared lexical, portable-identity and structural admission pipeline. */
-export function parse_hson_source(
-    str: string,
-    decodeAttributes: HsonAttributeDecoder,
-    options: ParseTokensOptions,
-    provenance: HsonSourceProvenanceBuilder | undefined,
-    exactRuntimeIdentity: boolean,
-    onQuad?: (node: HsonNode, declaration: AuthoredQuadDeclaration) => void,
-): HsonNode {
-    const newTokens = onQuad === undefined ? tokenize_hson(str, 0, provenance) : tokenize_authored_document_library(str, provenance);
-    return assemble_hson_source(newTokens, decodeAttributes, options, provenance, exactRuntimeIdentity, onQuad);
-}
-
-/** Shared admission for tokens produced by a qualified authoring context. @internal */
+/** Shared portable-identity and structural admission for qualified lexical contexts. @internal */
 export function assemble_hson_source(
     newTokens: Tokens[],
     decodeAttributes: HsonAttributeDecoder,

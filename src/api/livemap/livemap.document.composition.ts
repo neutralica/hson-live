@@ -14,13 +14,15 @@ import { encode_event_outcomes, type EventOutcomePlan } from "../../internal/eve
 import { event_outcome_root } from "../../internal/event-outcomes.js";
 import { authored_event_args, event_argument_references, type AuthoredEventArguments } from "../../internal/authored-events.js";
 import { interpolate_part_string, is_part_scalar_value, part_data_shape_matches, part_scalar_argument_operand, part_scalar_text, maintained_attribute_text } from "../../internal/part-scalar.js";
+import { with_inline_custom_property } from "../../internal/css/inline-custom-property.js";
 import { copy_part_literal_sigils, part_bare_operand, part_css_associations, part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { complete_document, completed_document_paths, single_document_element } from "../../internal/complete-document.js";
 import { part_coordinates } from "../../internal/part-coordinates.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { AUTHORED_EVENT_TAG, copy_event_attachments, event_attachment_position } from "../../core/authored-event-names.js";
 import { fail_part_event_reference, part_event_attachment, type PartEvent, type PartEventReference, type PartEvents } from "../../internal/part-events.js";
-import { analyze_part_definition, transform_part_parameter_strings, type PartDefinitionAnalysis } from "../../internal/part-definition.js";
+import { analyze_part_definition, type PartDefinitionAnalysis } from "../../internal/part-definition.js";
+import { transform_part_parameter_strings } from "../../internal/part-definition-validation.js";
 import { part_contract_error } from "../../internal/part-contract.js";
 import { qualify_hson_document_root } from "../document/hson-document.js";
 import { PART_DECLARATION, PART_OPTIONAL, is_part_iterator_attribute, part_reference_text, part_structural_reference, type PartArgumentKind, is_part_argument_attribute, is_part_scalar_qualifier, is_part_data_qualifier, type PartDataQualifier, inferred_part_argument_name, part_argument_name, part_argument_matches_receiver, part_argument_issue, type PartScalarQualifier, part_placeholder_matches, part_scoped_text_references, whole_part_reference, type PartReference } from "../../internal/part-placeholder.js";
@@ -2099,7 +2101,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     const text = render();
     if (text !== undefined) budget.text(text.length);
     return text;
-  }, undefined, undefined, { enter: node => !omitted(node), renderCustomProperties: true });
+  }, undefined, undefined, { enter: node => !omitted(node), renderCustomProperty: with_inline_custom_property });
   return copy;
 }
 

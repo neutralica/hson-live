@@ -4,7 +4,8 @@
 import { assert_invariants } from "../../../core/assert-invariants.js";
 import { HsonNode } from "../../../core/types.js";
 import { parse_tokens, type ParseTokensOptions } from "./parse-tokens.js";
-import { parse_hson_source, reject_portable_quid_tokens } from "./parse-hson-source.js";
+import { assemble_hson_source, reject_portable_quid_tokens } from "./parse-hson-source.js";
+import { tokenize_hson } from "./tokenize-hson.js";
 import { split_attrs_meta } from "../utils/hson-utils/split-attrs-meta.js";
 import type { Tokens } from "../token.types.js";
 import { scan_ingested_hson_node_quids } from "../utils/hson-utils/quid-ingress.js";
@@ -36,7 +37,7 @@ export function parse_hson(str: string, options: ParseTokensOptions = {}): HsonN
 
 /** @internal Temporary exact-runtime Hson ingress for hosted recovery only. */
 export function parse_hson_exact_runtime(str: string, options: ParseTokensOptions = {}): HsonNode {
-    return parse_hson_source(str, split_attrs_meta, options, undefined, true);
+    return assemble_hson_source(tokenize_hson(str), split_attrs_meta, options, undefined, true);
 }
 
 /** Private tagged-template path: slot content is resolved before validation. */
@@ -66,5 +67,5 @@ export function parse_hson_attached(
     options: ParseTokensOptions = {},
     provenance?: HsonSourceProvenanceBuilder,
 ): HsonNode {
-    return parse_hson_source(str, split_attrs_meta, options, provenance, false);
+    return assemble_hson_source(tokenize_hson(str, 0, provenance), split_attrs_meta, options, provenance, false);
 }

@@ -1,4 +1,5 @@
-import { digest as fingerprint, parseFrame } from "../../livemap/closed/interchange.js";
+import { parseFrame } from "../../livemap/closed/interchange.js";
+import { isClosedCount, isClosedGrantText, isEventPlacements } from "../../livemap/closed/closed-grant.js";
 import { HOSTED_MAX_SNAPSHOT_BYTES } from "../../livemap/livemap.hosted-limits.internal.js";
 import { DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES } from "../../locus/locus.aggregate.protocol.js";
 import { LOCUS_HOSTED_AGGREGATE_SOCKET_FORMAT } from "../../locus/locus.aggregate.protocol.js";
@@ -6,8 +7,6 @@ import { isBrowserQueryInputs, isBrowserQueryLayout } from "../../../internal/br
 
 const digest = value => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
 const binding = value => typeof value === "string" && /^[a-f0-9]{32}$/u.test(value);
-const count = value => Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0);
-export const isClosedGrantText = value => typeof value === "string" && value.length > 0 && value.length <= 2048;
 function check(ok, reason) { if (!ok) throw new TypeError(reason); }
 
 function record(value, fields) {
@@ -26,10 +25,10 @@ function admitGrant(value) {
   const information = Object.hasOwn(value, "eventInformation");
   const placements = Object.hasOwn(value, "eventPlacements");
   const continuity = Object.hasOwn(value, "eventContinuity");
-  const path = value => Array.isArray(value) && value.length > 0 && value.length <= 64 && value.every(count);
+  const path = value => Array.isArray(value) && value.length > 0 && value.length <= 64 && value.every(isClosedCount);
   record(value, [...grantFields, ...(Object.hasOwn(value, "allowed") ? ["allowed"] : []),
     ...(standing ? ["standingExecution"] : []), ...(placements ? ["eventPlacements"] : []), ...(continuity ? ["eventContinuity"] : []), ...(information ? ["eventInformation"] : []), ...(roles ? ["documentRoles"] : []), ...(parts ? ["partExecution"] : []), ...(query ? ["queryInputs"] : []), ...(layout ? ["queryLayout"] : [])]);
-  check(isClosedGrantText(value.logicalMapId) && isClosedGrantText(value.incarnationId) && isClosedGrantText(value.document) && count(value.revision)
+  check(isClosedGrantText(value.logicalMapId) && isClosedGrantText(value.incarnationId) && isClosedGrantText(value.document) && isClosedCount(value.revision)
     && digest(value.schemaDigest) && digest(value.registryDigest) && digest(value.projectionDigest)
     && typeof value.disclose === "boolean" && (!standing || digest(value.standingExecution))
     && (!roles || standing && Array.isArray(value.documentRoles) && value.documentRoles.length > 0 && value.documentRoles.length <= 128
@@ -47,35 +46,13 @@ function admitGrant(value) {
       && new Set(value.allowed).size === value.allowed.length), "Invalid selected grant");
 }
 
-export function isEventPlacements(value) {
-  const path = value => Array.isArray(value) && value.length > 0 && value.length <= 64 && value.every(count);
-  const spans = value => Array.isArray(value) && value.length > 0 && value.length <= 4096
-    && value.every((span, index) => Array.isArray(span) && span.length === 2 && span.every(count)
-      && span[0] <= span[1] && (index === 0 || value[index - 1][1] <= span[0]));
-  return Array.isArray(value) && value.length <= 256
-    && value.every((row, index) => Array.isArray(row) && (row.length === 4 || row.length === 5 && spans(row[4])) && count(row[0])
-      && isClosedGrantText(row[1]) && (index === 0 || value[index - 1][1] < row[1]) && path(row[2]) && path(row[3]));
-}
-
-export function standingRecoveryFingerprint(grant, seal) {
-  if (grant.standingExecution === undefined && grant.queryInputs === undefined && grant.eventPlacements === undefined && grant.eventInformation === undefined) return;
-  return fingerprint(["P14C/standing-recovery/1", seal, grant.standingExecution ?? null,
-    ...(grant.documentRoles === undefined ? [] : [grant.documentRoles]),
-    ...(grant.partExecution === undefined ? [] : [["partExecution", grant.partExecution]]),
-    ...(grant.queryLayout === undefined ? [] : [["queryLayout", grant.queryLayout]]),
-    ...(grant.queryInputs === undefined ? [] : [["queryInputs", grant.queryInputs]]),
-    ...(grant.eventPlacements === undefined ? [] : [["eventPlacements", grant.eventPlacements]]),
-    ...(grant.eventInformation === false ? [["eventInformation", false]] : []),
-    ...(grant.eventContinuity === true ? [["eventContinuity", true]] : [])]);
-}
-
 export function closedIgnition(config) {
   record(config, ["mode", "asset", "compatibility", "endpoint", "credential", "grant", "opening", "cut", "sessionBinding", "initializerDigest", "liveRecordLimit"]);
   admitGrant(config.grant);
   record(config.opening, ["id", "sequence"]);
   check(isClosedGrantText(config.opening.id) && config.opening.sequence === 0 && typeof config.cut === "string"
     && binding(config.sessionBinding) && digest(config.initializerDigest)
-    && count(config.liveRecordLimit) && config.liveRecordLimit > 0
+    && isClosedCount(config.liveRecordLimit) && config.liveRecordLimit > 0
     && config.liveRecordLimit <= DEFAULT_LOCUS_HOSTED_AGGREGATE_MAX_WIRE_BYTES, "Invalid ignition position");
   return config;
 }
@@ -103,12 +80,12 @@ export function createClosedRecovery({ id, authority, cursor, assertCurrent, liv
         keys("logicalMapId", "incarnationId", "registryDigest", "projectionDigest", "cutSessionBinding", "initializerDigest",
           "headRev", "outcome", "closedProfile", "liveRecordLimit", ...(Object.hasOwn(msg, "reason") ? ["reason"] : []),
           ...(Object.hasOwn(msg, "projectionSequence") ? ["projectionSequence"] : []));
-        check(!plan && checkAuthority(msg) && count(msg.headRev) && count(sequence) && msg.headRev >= cursor.lastAppliedRev
+        check(!plan && checkAuthority(msg) && isClosedCount(msg.headRev) && isClosedCount(sequence) && msg.headRev >= cursor.lastAppliedRev
           && digest(msg.projectionDigest) && digest(msg.registryDigest) && digest(msg.initializerDigest)
           && msg.cutSessionBinding === (cursor.initialSessionBinding ?? cursor.cutSessionBinding)
           && (msg.outcome === "current" || msg.outcome === "reconcile")
           && (msg.closedProfile === "exact" || msg.closedProfile === "compact" && cursor.closedProfile !== "exact")
-          && count(msg.liveRecordLimit) && msg.liveRecordLimit > 0
+          && isClosedCount(msg.liveRecordLimit) && msg.liveRecordLimit > 0
           && msg.liveRecordLimit === liveRecordLimit,  "Invalid closed recovery plan");
         if (msg.outcome === "current") {
           check(msg.closedProfile === cursor.closedProfile && msg.headRev === cursor.lastAppliedRev && msg.projectionDigest === cursor.projectionDigest

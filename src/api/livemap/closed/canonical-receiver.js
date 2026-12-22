@@ -18,7 +18,7 @@ import { byteLength, check, tuple, parseFrame, position, readResources, resource
 
 /* browser-local:start */
 import { relocateEventPlacements, samePlacementPath } from "./browser-local-binding.js";
-import { isEventPlacements } from "../../echo/closed/closed-recovery.js";
+import { isEventPlacements } from "./closed-grant.js";
 import { STR_TAG } from "../../../core/constants.js";
 import { resolve_document_path } from "../livemap.document.path.js";
 

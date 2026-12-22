@@ -1,5 +1,5 @@
 import { parse_hson } from "./parsers/parse-hson.js";
-import { scan_hson_template_segments, type HsonTemplateSlot } from "./parsers/tokenize-hson.js";
+import { scan_hson_template_segments, type HsonTemplateSlot } from "./parsers/hson-scanner.js";
 import { serialize_hson } from "./serializers/serialize-hson.js";
 import type { HsonCanonical } from "./transform.types.js";
 import { detach_hson_root_value } from "./utils/node-utils/detach-hson-root-value.js";

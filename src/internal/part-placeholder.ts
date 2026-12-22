@@ -1,5 +1,5 @@
 import { is_css_custom_property } from "../core/css-custom-property.js";
-import { starts_executable_application, tokenize_maintained_choices } from "../api/transform/parsers/tokenize-hson.js";
+import { starts_executable_application, tokenize_maintained_choices } from "../api/transform/parsers/hson-scanner.js";
 import { read_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { DECLARATIVE_DATA_QUALIFIERS } from "./declarative-data-qualifier.js";
 import { read_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";

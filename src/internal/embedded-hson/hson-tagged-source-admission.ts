@@ -4,7 +4,7 @@ import { admit_hson, reconstruct_hson_interpolated_template } from "../../api/tr
 import { admit_canonical_hson_data_value } from "../../api/data/hson-data-hson.js";
 import { assemble_authored_document, qualify_authored_document_source } from "../../api/document/hson-authored.js";
 import { tokenize_authored_part } from "../authored-part-source.js";
-import { qualify_part_definition } from "../part-definition.js";
+import { qualify_part_definition } from "../part-definition-validation.js";
 import { AUTHORED_EVENT_TAG } from "../../core/authored-event-names.js";
 import { parse_authored_query } from "../authored-queries.js";
 import { parse_authored_event, parse_named_document_event } from "../authored-events.js";

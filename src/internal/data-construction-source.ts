@@ -1,6 +1,6 @@
 import { assemble_hson_tokens } from "../api/transform/parsers/assemble-hson-tokens.js";
 import { reject_portable_quid_tokens } from "../api/transform/parsers/parse-hson-source.js";
-import { tokenize_data_construction, type DataConstructionSlot } from "../api/transform/parsers/tokenize-hson.js";
+import { tokenize_data_construction, type DataConstructionSlot } from "../api/transform/parsers/hson-scanner.js";
 import type { Tokens } from "../api/transform/token.types.js";
 import { canonical_hson_data_from_node } from "../core/hson-data-canonical-codec.js";
 import { check_data_construction, type DataConstruction } from "./data-construction.js";

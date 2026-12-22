@@ -1,4 +1,4 @@
-import { tokenize_maintained_choice, type AuthoredFallbackReference } from "../api/transform/parsers/tokenize-hson.js";
+import { tokenize_maintained_choice, type AuthoredFallbackReference } from "../api/transform/parsers/hson-scanner.js";
 import { emit_ordered_json } from "../core/exact-data-codec.js";
 import type { OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { lower_executable_value } from "./executable-application.js";

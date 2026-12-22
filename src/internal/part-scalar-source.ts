@@ -1,4 +1,4 @@
-import { maintained_choice_probe } from "../api/transform/parsers/tokenize-hson.js";
+import { maintained_choice_probe } from "../api/transform/parsers/hson-scanner.js";
 import { scan_part_reference } from "./part-placeholder.js";
 
 /** Escaped sigils in :str operands are literal text. Keep source evidence

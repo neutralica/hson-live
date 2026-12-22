@@ -1,5 +1,5 @@
 import { declarative_data_qualifier, type DeclarativeDataQualifier } from "./declarative-data-qualifier.js";
-import { hson_lexical_cursor, tokenize_part_executable_initializer, type ExecutableSource } from "../api/transform/parsers/tokenize-hson.js";
+import { hson_lexical_cursor, tokenize_part_executable_initializer, type ExecutableSource } from "../api/transform/parsers/hson-scanner.js";
 import { executable_application_reads, lower_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { _throw_transform_err } from "../core/errors.js";
 import { dispatch_hson_declaration, QUERY_DECLARATION, recognize_hson_declaration } from "./hson-declarative.js";

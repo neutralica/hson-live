@@ -20,7 +20,8 @@ import { is_event_attachment_attribute } from "../../core/authored-event-names.j
 import { read_transform_error_details } from "../../core/errors.js";
 import { is_hson_bare_name_char } from "../../core/hson-name.js";
 import { part_coordinates } from "../part-coordinates.js";
-import { analyze_part_definition, transform_part_parameter_strings, type PartEventAlternative, type PartEventEvidence, type PartMaintainedEventRead, type PartLocalDeclaration, type PartDefinitionAnalysis, type PartReferenceUse } from "../part-definition.js";
+import { analyze_part_definition, type PartDefinitionAnalysis } from "../part-definition.js";
+import { transform_part_parameter_strings, type PartEventAlternative, type PartEventEvidence, type PartMaintainedEventRead, type PartLocalDeclaration, type PartReferenceUse } from "../part-definition-validation.js";
 import type ts from "typescript";
 import type { HsonNode } from "../../core/types.js";
 import { is_Node, is_ordinary_element_node } from "../../core/node-guards.js";

@@ -1,4 +1,4 @@
-import { hson_lexical_cursor, observe_authored_event } from "../api/transform/parsers/tokenize-hson.js";
+import { hson_lexical_cursor, observe_authored_event } from "../api/transform/parsers/hson-scanner.js";
 import { AUTHORED_EVENT_TAG } from "../core/authored-event-names.js";
 import { _throw_transform_err, is_transform_error, type TransformError, type TransformErrorSource } from "../core/errors.js";
 import type { HsonSourceRange } from "./hson-source-provenance/hson-source-provenance.js";

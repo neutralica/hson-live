@@ -1,6 +1,6 @@
 import { resolve_livemap_library_internal } from "../livemap/livemap.libraries.js";
 import { DOCUMENT_DEFINITION } from "../livemap/closed/schema-program.js";
-import { isClosedGrantText } from "../echo/closed/closed-recovery.js";
+import { isClosedGrantText } from "../livemap/closed/closed-grant.js";
 import { exceedsCompactDocumentProfile } from "./closed/authority-publication.js";
 import {closedDelivery, select_closed_delivery} from "./locus.closed-delivery.js";
 import {internal_livemap_aggregate_authority} from "../livemap/livemap.internal.js";

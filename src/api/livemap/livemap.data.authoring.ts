@@ -1,6 +1,6 @@
 import { canonical_hson_data_from_node } from "../../core/hson-data-canonical-codec.js";
 import { assemble_hson_source } from "../transform/parsers/parse-hson-source.js";
-import { tokenize_authored_data_library, type AuthoredDataFallback } from "../transform/parsers/tokenize-hson.js";
+import { tokenize_authored_data_library, type AuthoredDataFallback } from "../transform/parsers/hson-scanner.js";
 import { lower_executable_application, lower_executable_value, type ExecutableApplication } from "../../internal/executable-application.js";
 import type { AuthoredDataField, MaintainedDataFallback } from "./livemap.data.maintained.js";
 

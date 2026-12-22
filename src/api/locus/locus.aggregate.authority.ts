@@ -4,7 +4,7 @@ import { closed_delivery, uses_closed_delivery } from "./locus.closed-delivery.j
 import type { ClosedCut, ClosedPosition, ClosedTransition } from "./closed/closed-publication.types.js";
 import {closedPublicationGraphs} from "../livemap/livemap.closed-publication.js";
 import {exceedsCompactDocumentProfile,publishClosedCut,publishClosedTransition} from "./closed/authority-publication.js";
-import { standingRecoveryFingerprint } from "../echo/closed/closed-recovery.js";
+import { standingRecoveryFingerprint } from "../livemap/closed/closed-grant.js";
 import { assert_shareable_authored_part_source, assert_shareable_part_collection, assert_shareable_part_definition, PART_COLLECTION_VALIDATION } from "../livemap/livemap.parts.js";
 import { ordered_projected_array, ordered_projected_value_equal, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";

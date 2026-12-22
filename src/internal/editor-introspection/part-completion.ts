@@ -3,7 +3,7 @@ import { part_scalar_source_possible } from "../part-scalar.js";
 import { part_coordinates } from "../part-coordinates.js";
 import { admit_data_source } from "../../core/data-source-admission.js";
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
-import { is_bare_part_selector, type HsonGrammarCheckpoint } from "../../api/transform/parsers/tokenize-hson.js";
+import { is_bare_part_selector, type HsonGrammarCheckpoint } from "../../api/transform/parsers/hson-scanner.js";
 import { decode_hson_content_string } from "../../core/hson-content-string.js";
 import { split_attrs_meta } from "../../api/transform/utils/hson-utils/split-attrs-meta.js";
 import { PART_DECLARATION, PART_OPTIONAL, PART_QUALIFIERS, is_part_data_qualifier, is_part_scalar_qualifier, has_part_reference, is_part_iterator_attribute, is_part_parameter_name, is_part_receiving_attribute, part_argument_name, inferred_part_argument_name, part_placeholder_matches, part_placeholder_placement_issue, scan_part_reference } from "../part-placeholder.js";

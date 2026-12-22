@@ -1,4 +1,4 @@
-import { hson_lexical_cursor, type DataValueSite } from "../../../api/transform/parsers/tokenize-hson.js";
+import { hson_lexical_cursor, type DataValueSite } from "../../../api/transform/parsers/hson-scanner.js";
 import { HSON_MAX_NESTING } from "../../../core/constants.js";
 import { read_transform_error_details } from "../../../core/errors.js";
 import { canonical_hson_data_from_node, parse_canonical_hson_data_source } from "../../../core/hson-data-canonical-codec.js";

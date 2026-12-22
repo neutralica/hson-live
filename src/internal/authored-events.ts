@@ -1,4 +1,4 @@
-import { observed_event_tokens } from "../api/transform/parsers/tokenize-hson.js";
+import { observed_event_tokens } from "../api/transform/parsers/hson-scanner.js";
 import type { EventAuthoringObservation, EventRange } from "./event-authoring-source.js";
 import { create_host_source_locator } from "./embedded-hson/embedded-hson-source.js";
 import { decode_hson_quoted_source } from "./hson-quoted-source.js";
@@ -10,7 +10,7 @@ import { AUTHORED_EVENT_FLAGS, EVENT_OCCURRENCE_EFFECTS, type AuthoredEventOutco
 import { _throw_transform_err } from "../core/errors.js";
 import { ordered_projected_object, type OrderedProjectedObject, type OrderedProjectedValue } from "../core/ordered-projected-value.js";
 import { lower_executable_application, type ExecutableApplication } from "./executable-application.js";
-import { tokenize_authored_event } from "../api/transform/parsers/tokenize-hson.js";
+import { tokenize_authored_event } from "../api/transform/parsers/hson-scanner.js";
 import type { InteractionListener } from "../types/interaction.descriptor.types.js";
 import { DOCUMENT_CLICK_LISTENER } from "./listener-config.js";
 import { PART_LOCAL_REFERENCE_MIGRATION, part_reference_text, type PartReference } from "./part-placeholder.js";
