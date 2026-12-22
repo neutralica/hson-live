@@ -63,6 +63,8 @@ type Budget = {
   portableDocument?: boolean;
 };
 
+type DecodeBudget = Budget & { matchesWire: boolean };
+
 /**
  * Internal exact-value primitive shared with Locus's graph-content boundary.
  * The returned string is deterministic Hson data, not source-style document Hson.
@@ -72,8 +74,15 @@ export function encode_exact_hson_value(
   options?: ViewStateSnapshotCodecOptions,
 ): string {
   const limits = codec_limits(options);
-  if (is_Node(value)) validate_exact_graph_content(value, "encode_exact_hson_value");
-  return encode_exact_hson_value_representation(value, limits, serialize_exact_representation);
+  let nonstandardContent = false;
+  const owned = is_Node(value)
+    ? validate_exact_graph_content(value, "encode_exact_hson_value", () => { nonstandardContent = true; })
+    : value;
+  // Preserve the structural JSON admission of externally supplied array
+  // species. Ordinary content is written from the descriptor-owned graph.
+  return nonstandardContent
+    ? encode_exact_hson_value_representation(value, limits, serialize_exact_representation)
+    : encode_exact_hson_value_representation(owned, limits, write_exact_value_text);
 }
 
 /** Write a closed receiver's graph using the private, qualified storage copy. */
@@ -89,11 +98,6 @@ export function encode_closed_exact_hson_value(
 /** Current-wire fingerprint of an already qualified LiveMap Document. Apply
  * its portable field projection within the bounded exact representation walk. */
 export function encode_qualified_document_fingerprint_graph(root: HsonNode): string {
-  return encode_exact_hson_value_representation(root, codec_limits(), serialize_exact_representation, true);
-}
-
-/** Same current-wire fingerprint for a closed, already qualified Document. */
-export function encode_closed_document_fingerprint_graph(root: HsonNode): string {
   return encode_exact_hson_value_representation(root, codec_limits(), write_exact_value_text, true);
 }
 
@@ -134,6 +138,12 @@ export function decode_exact_hson_value(
 ): HsonNode | Primitive {
   const limits = codec_limits(options);
   assert_payload_size(payload, limits);
+  let machine: ReturnType<typeof parse_exact_value_text> | undefined;
+  try { machine = parse_exact_value_text(payload); }
+  catch { /* The Hson parser supplies the established diagnostics for other spellings. */ }
+  if (machine?.canonical) {
+    return decode_exact_value_representation(machine.value, payload, limits, true, write_exact_value_text);
+  }
   let parsedNode: HsonNode;
   try {
     parsedNode = parse_hson(payload);
@@ -144,20 +154,19 @@ export function decode_exact_hson_value(
       cause,
     );
   }
-  return decode_exact_value_representation(json_value_from_node(parsedNode), payload, limits, serialize_exact_representation);
+  return decode_exact_value_representation(json_value_from_node(parsedNode), payload, limits, false, serialize_exact_representation);
 }
 
-/** Internal exact ingress for the closed hosted asset. Only the machine text
- * parser differs; tagged admission and deterministic re-encoding are shared. */
+/** The closed hosted asset only admits the machine grammar. */
 export function decode_closed_exact_hson_value(
   payload: string,
   options?: ViewStateSnapshotCodecOptions,
 ): HsonNode | Primitive {
   const limits = codec_limits(options);
   assert_payload_size(payload, limits);
-  let representation: JsonValue;
+  let machine: ReturnType<typeof parse_exact_value_text>;
   try {
-    representation = parse_exact_value_text(payload);
+    machine = parse_exact_value_text(payload);
   } catch (cause) {
     throw codec_error(
       "VIEW_STATE_SNAPSHOT_SYNTAX_INVALID",
@@ -165,20 +174,23 @@ export function decode_closed_exact_hson_value(
       cause,
     );
   }
-  return decode_exact_value_representation(representation, payload, limits, write_exact_value_text);
+  return decode_exact_value_representation(machine.value, payload, limits, machine.canonical, write_exact_value_text);
 }
 
 function decode_exact_value_representation(
-  representation: JsonValue, payload: string, limits: CodecLimits, write: ExactValueWriter,
+  representation: JsonValue, payload: string, limits: CodecLimits, canonicalText: boolean, write: ExactValueWriter,
 ): HsonNode | Primitive {
-  const record = exact_record(representation, ["valueKind", "value"]);
+  const budget: DecodeBudget = { nodes: 0, matchesWire: canonicalText };
+  const record = exact_record(representation, ["valueKind", "value"], budget);
   if (record.valueKind !== "canonical-graph-content") {
     throw invalid_representation();
   }
-  const value = decode_value(record.value, 1, { nodes: 0 }, limits);
+  const value = decode_value(record.value, 1, budget, limits);
   if (!is_Node(value) && !is_primitive(value)) throw invalid_representation();
-  const deterministicInput = encode_exact_hson_value_representation(value, limits, write);
-  if (deterministicInput !== payload) {
+  // The reader proves scalar spellings and separators. Tagged admission proves
+  // field order and sorted bag entries, and defers to the writer if decoding
+  // could change a tag or if an undefined CSS unit needs contextual checking.
+  if (!budget.matchesWire && encode_exact_hson_value_representation(value, limits, write) !== payload) {
     throw codec_error(
       "VIEW_STATE_SNAPSHOT_ROUND_TRIP_MISMATCH",
       "Exact Hson value payload is not deterministic.",
@@ -189,9 +201,9 @@ function decode_exact_value_representation(
   return value;
 }
 
-function validate_exact_graph_content(value: HsonNode, operation: string): HsonNode {
+function validate_exact_graph_content(value: HsonNode, operation: string, onNonstandardContent?: () => void): HsonNode {
   try {
-    const captured = capture_exact_hson_graph(value, operation, false);
+    const captured = capture_exact_hson_graph(value, operation, false, onNonstandardContent);
     assert_invariants(captured, operation);
     qualify_exact_hson_graph_content(captured, operation);
     return captured;
@@ -297,27 +309,28 @@ function encode_entries(
 function decode_value(
   input: unknown,
   depth: number,
-  budget: Budget,
+  budget: DecodeBudget,
   limits: CodecLimits,
 ): unknown {
   assert_depth(depth, limits);
   const tagged = require_record(input);
   const type = tagged.type;
   if (type === "undefined") {
-    require_exact_keys(tagged, ["type"]);
+    require_exact_keys(tagged, ["type"], budget);
+    budget.matchesWire = false;
     return undefined;
   }
   if (type === "null") {
-    require_exact_keys(tagged, ["type"]);
+    require_exact_keys(tagged, ["type"], budget);
     return null;
   }
   if (type === "string") {
-    require_exact_keys(tagged, ["type", "value"]);
+    require_exact_keys(tagged, ["type", "value"], budget);
     if (typeof tagged.value !== "string") throw invalid_representation();
     return tagged.value;
   }
   if (type === "number") {
-    require_exact_keys(tagged, ["type", "value"]);
+    require_exact_keys(tagged, ["type", "value"], budget);
     if (typeof tagged.value !== "number") throw invalid_representation();
     if (!Number.isFinite(tagged.value)) {
       throw codec_error(
@@ -328,21 +341,25 @@ function decode_value(
     return tagged.value;
   }
   if (type === "boolean") {
-    require_exact_keys(tagged, ["type", "value"]);
+    require_exact_keys(tagged, ["type", "value"], budget);
     if (typeof tagged.value !== "boolean") throw invalid_representation();
     return tagged.value;
   }
   if (type === "array") {
-    require_exact_keys(tagged, ["type", "items"]);
+    require_exact_keys(tagged, ["type", "items"], budget);
     if (!Array.isArray(tagged.items)) throw invalid_representation();
-    return tagged.items.map((item) => decode_value(item, depth + 1, budget, limits));
+    const items = tagged.items.map((item) => decode_value(item, depth + 1, budget, limits));
+    budget.matchesWire &&= !is_Node(items);
+    return items;
   }
   if (type === "record") {
-    require_exact_keys(tagged, ["type", "entries"]);
-    return decode_entries(tagged.entries, depth + 1, budget, limits);
+    require_exact_keys(tagged, ["type", "entries"], budget);
+    const record = decode_entries(tagged.entries, depth + 1, budget, limits);
+    budget.matchesWire &&= !is_Node(record);
+    return record;
   }
   if (type === "node") {
-    require_exact_keys(tagged, ["type", "tag", "attrs", "meta", "content"]);
+    require_exact_keys(tagged, ["type", "tag", "attrs", "meta", "content"], budget);
     if (typeof tagged.tag !== "string" || !Array.isArray(tagged.content)) throw invalid_representation();
     budget.nodes += 1;
     if (budget.nodes > limits.maxNodes) {
@@ -357,6 +374,7 @@ function decode_value(
     const output: HsonNode = { $_tag: tagged.tag, $_content: content as HsonNode["$_content"] };
     if (attrs !== undefined) output.$_attrs = decode_attrs(attrs);
     if (meta !== undefined) output.$_meta = decode_meta(meta);
+    budget.matchesWire &&= is_Node(output);
     return output;
   }
   throw invalid_representation();
@@ -365,24 +383,24 @@ function decode_value(
 function decode_bag(
   input: unknown,
   depth: number,
-  budget: Budget,
+  budget: DecodeBudget,
   limits: CodecLimits,
 ): Record<string, unknown> | undefined {
   assert_depth(depth, limits);
   const bag = require_record(input);
   if (bag.presence === "absent") {
-    require_exact_keys(bag, ["presence"]);
+    require_exact_keys(bag, ["presence"], budget);
     return undefined;
   }
   if (bag.presence !== "present") throw invalid_representation();
-  require_exact_keys(bag, ["presence", "entries"]);
+  require_exact_keys(bag, ["presence", "entries"], budget);
   return decode_entries(bag.entries, depth + 1, budget, limits);
 }
 
 function decode_entries(
   input: unknown,
   depth: number,
-  budget: Budget,
+  budget: DecodeBudget,
   limits: CodecLimits,
 ): Record<string, unknown> {
   assert_depth(depth, limits);
@@ -390,7 +408,7 @@ function decode_entries(
   const output: Record<string, unknown> = {};
   let previous: string | undefined;
   for (const item of input) {
-    const entry = exact_record(item, ["key", "value"]);
+    const entry = exact_record(item, ["key", "value"], budget);
     if (typeof entry.key !== "string" || (previous !== undefined && entry.key <= previous)) {
       throw invalid_representation();
     }
@@ -460,7 +478,11 @@ function bounded_option(value: number | undefined, fallback: number): number {
 }
 
 function assert_payload_size(payload: string, limits: CodecLimits): void {
-  if (textEncoder.encode(payload).byteLength > limits.maxPayloadBytes) {
+  // Every UTF-16 unit costs at least one and at most three UTF-8 bytes.
+  // Reserve byte materialization for lengths whose bound is inconclusive.
+  const maximum = limits.maxPayloadBytes;
+  if (payload.length > maximum
+    || (payload.length * 3 > maximum && textEncoder.encode(payload).byteLength > maximum)) {
     throw codec_error(
       "VIEW_STATE_SNAPSHOT_PAYLOAD_TOO_LARGE",
       "View-state snapshot payload exceeds the UTF-8 byte limit.",
@@ -477,9 +499,9 @@ function assert_depth(depth: number, limits: CodecLimits): void {
   }
 }
 
-function exact_record(value: unknown, keys: readonly string[]): Record<string, unknown> {
+function exact_record(value: unknown, keys: readonly string[], budget: DecodeBudget): Record<string, unknown> {
   const record = require_record(value);
-  require_exact_keys(record, keys);
+  require_exact_keys(record, keys, budget);
   return record;
 }
 
@@ -488,11 +510,16 @@ function require_record(value: unknown): Record<string, unknown> {
   return value;
 }
 
-function require_exact_keys(record: Readonly<Record<string, unknown>>, keys: readonly string[]): void {
+function require_exact_keys(record: Readonly<Record<string, unknown>>, keys: readonly string[], budget: DecodeBudget): void {
   const actual = Object.keys(record);
-  if (actual.length !== keys.length || !keys.every((key) => Object.hasOwn(record, key))) {
-    throw invalid_representation();
+  if (actual.length === keys.length) {
+    if (keys.every((key, index) => actual[index] === key)) return;
+    if (keys.every((key) => Object.hasOwn(record, key))) {
+      budget.matchesWire = false;
+      return;
+    }
   }
+  throw invalid_representation();
 }
 
 function is_plain_record(value: unknown): value is Record<string, unknown> {

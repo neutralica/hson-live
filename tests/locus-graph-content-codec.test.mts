@@ -230,6 +230,31 @@ check("closed exact text refuses noncanonical spellings, invalid tagged graphs, 
     error instanceof Error && "code" in error && error.code === "PORTABLE_RUNTIME_QUID_FORBIDDEN");
 });
 
+check("exact wire admission verifies scalar spellings and field order before returning a value", () => {
+  const wire = (body: string) => `<valueKind "canonical-graph-content" value ${body}>`;
+  const spellings = [
+    wire('<type "number" value -0.0>'),
+    wire('<type "number" value 5.0e-324>'),
+    wire('<type "string" value "\\u0061">'),
+    wire('<type "string" value "\\uD800">'),
+    wire('<type "string" value "\\uD83D\\uDE00">'),
+    wire('<type "string" value "\\/">'),
+    wire('<value "a" type "string">'),
+    '<value <type "string" value "a"> valueKind "canonical-graph-content">',
+    wire('<type "node" tag "span" attrs <entries «<value <type "string" value "x"> key "id">» presence "present"> meta <presence "absent"> content «»>'),
+  ];
+  for (const decode of [decode_exact_hson_value, decode_closed_exact_hson_value]) {
+    for (const payload of spellings) {
+      assert.throws(() => decode(payload), error => error instanceof ViewStateSnapshotCodecError
+        && error.code === "VIEW_STATE_SNAPSHOT_ROUND_TRIP_MISMATCH", payload);
+    }
+    const text = '\u0000\n\r\t\u2028\u2029\uFEFFa\ud800b\udfff😀\\%"';
+    const utf8Bytes = Buffer.byteLength(wire(`<type "string" value ${JSON.stringify(text)}>`));
+    const payload = encode_exact_hson_value(text, { maxPayloadBytes: utf8Bytes });
+    assert.equal(decode(payload, { maxPayloadBytes: utf8Bytes }), text);
+  }
+});
+
 check("exact graph channels reject nested inline rules and non-finite values with bounded errors", () => {
   const invalid: HsonNode = { $_tag: "p", $_content: [], $_attrs: { style: { _hover: { color: "private-blue" } } } };
   const malformed = exact_tagged_payload({

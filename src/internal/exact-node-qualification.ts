@@ -47,8 +47,9 @@ function finite(value: unknown, operation: string, path: Trace): void {
 }
 
 /** Descriptor observations are not an atomic view of an adversarial Proxy target. */
-export function capture_exact_hson_graph(input: unknown, operation: string, portable: boolean): HsonNode {
-  return capture_graph(input, operation, portable, false);
+export function capture_exact_hson_graph(input: unknown, operation: string, portable: boolean,
+  onNonstandardContent?: () => void): HsonNode {
+  return capture_graph(input, operation, portable, false, undefined, onNonstandardContent);
 }
 
 /** The caller owns this freshly parsed HSON graph. Retain its scanner evidence. */
@@ -79,7 +80,7 @@ export function observe_exact_hson_graph(input: HsonNode, operation: string): Re
 }
 
 function capture_graph(input: unknown, operation: string, portable: boolean, observation: boolean,
-  copyAuthoredAttrs?: typeof copy_event_attachments): HsonNode {
+  copyAuthoredAttrs?: typeof copy_event_attachments, onNonstandardContent?: () => void): HsonNode {
   const holder: Record<string, unknown> = Object.create(null);
   const active = new WeakMap<object, Trace>();
   const copied = new WeakMap<object, Map<Storage, object>>();
@@ -121,6 +122,7 @@ function capture_graph(input: unknown, operation: string, portable: boolean, obs
     if (arrayStorage ? !array : array) fail(operation, path, storage === 'content'
       ? 'content must be an array' : arrayStorage ? 'form values must be an array' : 'record must not be an array');
     const prototype = reflect(operation, path, () => Object.getPrototypeOf(source));
+    if (storage === 'content' && prototype !== Array.prototype) onNonstandardContent?.();
     if (!arrayStorage && prototype !== Object.prototype && prototype !== null) fail(operation, path, 'record must have Object.prototype or null prototype');
     const keys = reflect(operation, path, () => Reflect.ownKeys(source));
     if (portable && storage === 'meta' && keys.includes('quid')) {
