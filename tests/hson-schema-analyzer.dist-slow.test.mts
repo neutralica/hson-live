@@ -316,7 +316,7 @@ check("Document authoring accepts the permissive marker and reports a located er
 });
 check("static interpolation fails closed", () => {
   const original = readFileSync(consumer, "utf8"); writeFileSync(consumer, original.replace('Hson.data`<name "Ada" age 37 code "ID-7" key "abc" values [0, -0]>`', 'Hson.data`<name "Ada" age ${37} code "ID-7" key "abc" values [0, -0]>`'));
-  const result = run("generate"); assert.notEqual(result.status, 0); assert.match(result.stdout + result.stderr, /not eligible for Hson Schema proof|complete, non-optional/); writeFileSync(consumer, original); assert.equal(run("generate").status, 0);
+  const result = run("generate"); assert.notEqual(result.status, 0); assert.match(result.stdout + result.stderr, /substitution-free/); writeFileSync(consumer, original); assert.equal(run("generate").status, 0);
 });
 check("wrong Schema-bound validation association fails closed", () => {
   const original = readFileSync(consumer, "utf8");
