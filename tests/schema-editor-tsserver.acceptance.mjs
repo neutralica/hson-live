@@ -194,14 +194,14 @@ try {
     }
     const valid = imports + [
       'const active = Hson.query`<hson:query ?{input}>`;',
-      'const slide = Hson.document`<p hson:part data:slide=%{slide} "^{slide.id}"/>`;',
-      'const page = Hson.document`<hson-part at=parts/slide :slide:data=?{presentation/active}/>`;',
+      'const slide = Hson.document`<p hson:part obj:slide=%{slide} "^{slide.id}"/>`;',
+      'const page = Hson.document`<hson-part at=parts/slide :slide:obj=?{presentation/active}/>`;',
       'hsonLiveMap.create({ input: { json: { id: "one" } }, presentation: { queries: { active } }, parts: { parts: { slide: { document: slide } } }, page: { document: page } });',
     ].join("\n");
-    await editConsumer(valid.replace(":slide:data=?{presentation/active}", ':slide:data="invalid"'));
+    await editConsumer(valid.replace(":slide:obj=?{presentation/active}", ':slide:obj="invalid"'));
     const malformed = (await diagnostics("consumer.ts")).filter(issue => issue.code === 95002);
     assert.equal(malformed.length, 1);
-    assert.match(malformed[0].text, /Invalid serialized data for "slide"/);
+    assert.match(malformed[0].text, /Invalid serialized obj for "slide"/);
     await editConsumer(valid);
     assert.deepEqual((await diagnostics("consumer.ts")).filter(issue => issue.code === 95002), []);
     await editConsumer(consumer);
@@ -952,7 +952,7 @@ const loc = hsonLiveMap.locus.create({
       [sibling.replace('<button event:go/> ' + optional, '<button part:optional title="%{extra?}" event:go/>'), 0],
     ]) {
       const errors = await hsonErrors(text);
-      const calls = [...text.matchAll(/"bits\/card"/g)];
+      const calls = [...text.matchAll(/bits\/card/g)];
       const flags = [...text.matchAll(/event:go/g)].slice(0, count);
       const operand = text.indexOf("^{args.missing}");
       for (const error of errors) {
@@ -1327,7 +1327,7 @@ const loc = hsonLiveMap.locus.create({
       const found = await errors();
       assert.equal(found.length, 2, JSON.stringify(found));
       assert.deepEqual(found.map(issue => [issue.start, issue.end]), Array.from({length:2}, () => [
-        location(source, source.indexOf('"ui/selected"')), location(source, source.indexOf('"ui/selected"') + '"ui/selected"'.length),
+        location(source, source.indexOf("ui/selected")), location(source, source.indexOf("ui/selected") + "ui/selected".length),
       ]));
       const related = issue => issue.relatedInformation.filter(info => info.message === "Authored Part reference.").map(info => info.span);
       assert.deepEqual(related(found[0]), referenceSpans(producer, /\^\{row\.missing\}/g));
