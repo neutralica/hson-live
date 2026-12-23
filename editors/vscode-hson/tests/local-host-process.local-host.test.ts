@@ -557,7 +557,7 @@ const locus = hsonLiveMap.locus.create({
     hostText: Hson.part\`<output hson:part id="host-sample" "Hosted: ?{page/submit «n» OR 0}"/>\`,
   } },
   page: {
-    document: Hson.document\`<html <head/> <body <hson-part at=ui/button/> <hson-part at=ui/hostText/>/>/>\`,
+    document: Hson.document\`<html <head/> <body <hson-part lib:at=ui/button/> <hson-part lib:at=ui/hostText/>/>/>\`,
     events: { submit: Hson.event\`<hson:event on="submit-sample" :n:num=^{event.detail.n} {host:SUBMIT(0 false)}>\` },
     access: "shared",
   },
@@ -685,7 +685,7 @@ const locus = hsonLiveMap.locus.create({
     title: Hson.part\`<h1 hson:part "?{view/title}"/>\`,
     mirror: Hson.part\`<p hson:part "?{view/mirror}"/>\`,
   }},
-  page: {document: Hson.document\`<html <head/> <body <hson-part at=ui/title/> <hson-part at=ui/mirror/>/>/>\`, access:"shared"},
+  page: {document: Hson.document\`<html <head/> <body <hson-part lib:at=ui/title/> <hson-part lib:at=ui/mirror/>/>/>\`, access:"shared"},
 }, {authorizeProjection: ({requested, localActions}) => ({...requested,
   localActions: allowed && localActions?.names.includes("WRITE") === true})});
 export const application = hsonLiveHost.create({name:"local-query", actions:{WRITE:{target:"local", handler:write}},
@@ -827,7 +827,7 @@ const locus = hsonLiveMap.locus.create({
     <p id="tracker" "?{caption «label»} ?{page/move «x» OR 0}, Y: ?{page/move «y» OR 0}. Pair: ?{view/pair «1»}. Distance: ^{distance}."/>
     <p id="y" "?{view/y}"/>
   />\` }},
-  page: {access:"shared", document:Hson.document\`<html <head/> <body <hson-part at=ui/tracker/>/>/>\`,
+  page: {access:"shared", document:Hson.document\`<html <head/> <body <hson-part lib:at=ui/tracker/>/>/>\`,
     events:{move:Hson.event\`<hson:event on:pointer:move window passive :x:num=^{pointer.clientX} :y:num=^{pointer.clientY} throttle=16>\`}},
 }, { authorizeProjection: ({requested, localActions}) => ({
   ...requested, systemFeatures: disclose ? requested.systemFeatures : [],
@@ -961,7 +961,7 @@ import { Hson, hsonLiveHost, hsonLiveMap } from "hson-live";
 const locus = hsonLiveMap.locus.create({
   page: {
     access: "shared",
-    document: "<hson-part at=ui/coordinates/>",
+    document: "<hson-part lib:at=ui/coordinates/>",
     events: {move: "<hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>"},
   },
   ui: {parts: {${parts}}},
@@ -995,7 +995,7 @@ application.GET("/",locus.doc.must("page"));
     await controller.stop();
     assert.doesNotMatch(output.join("\n"), /omitted local Action ""/);
     const forwarded = (caption: string) => source(`
-      coordinates: Hson.part\`<section hson:part <hson-part at=ui/label ${caption}/>/>\`,
+      coordinates: Hson.part\`<section hson:part <hson-part lib:at=ui/label ${caption}/>/>\`,
       label: Hson.part\`<p hson:part "%{caption}"/>\`,
     `);
     writeFileSync(entry, forwarded(`:caption:str="${text}"`));
@@ -1049,7 +1049,7 @@ const locus = hsonLiveMap.locus.create({
       <button class="boundary" event:boundary={<hson:event on:click num:n=^{click.detail} :n:num=^{n}>} "^{row.left}: ?{boundary «n» OR 0} / ^{row.right}"/>
       <button class="mixed" event:mixed={<hson:event on:click num:n=^{click.detail} :n:num=^{n}>} "^{row.label}: ?{mixed «n» OR 0} / ^{row.label}"/>
     /> />\`}},
-  page: {access: "shared", document: "<main <hson-part at=ui/rows/>/>"},
+  page: {access: "shared", document: "<main <hson-part lib:at=ui/rows/>/>"},
 }, {authorizeProjection: ({requested, eventContinuity, localActions}) => ({...requested,
   eventContinuity: continuity && eventContinuity?.document === "page",
   eventInformation: information,

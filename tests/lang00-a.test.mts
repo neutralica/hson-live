@@ -24,7 +24,7 @@ const event = (body: string) => literal(Hson.event, eventSource(body));
 const page = (p: ReturnType<typeof Hson.part>, json: Record<string, string | number> = {}) => hsonLiveMap.create({
   ...(p.events?.red ? {} : { red: { json } }),
   ui: { parts: { p } },
-  page: { document: "<main <hson-part at=ui/p/>/>" },
+  page: { document: "<main <hson-part lib:at=ui/p/>/>" },
 }).doc.must("page").hson();
 
 const stringRead = '?{red «value» OR "128"}';
@@ -90,7 +90,7 @@ test("contentless framing does not supply required operands or alter ordinary sy
   for (const selector of ["at=..", "at=ui/..", "at=../card", "lib=.."]) {
     assert.throws(() => literal(Hson.document, "<hson-part " + selector + "/>"), /Invalid bare/);
   }
-  assert.equal(Hson.document`<hson-part at=".."/>`, '<hson-part at=".."/>');
+  assert.equal(Hson.document`<hson-part lib:at=../>`, '<hson-part lib:at=../>');
   assert.deepEqual(Hson.data.parse('<alpha.. 1 \'..\' "..">').materialize(), {"alpha..": 1, "..": ".."});
   assert.equal(Hson.data.parse('<name "Bob">').toHson(), Hson.data.parse("<'name' \"Bob\">").toHson());
   assert.deepEqual(Hson.data.parse("<'first name' \"Bob\">").materialize(), { "first name": "Bob" });
@@ -100,7 +100,7 @@ test("contentless framing does not supply required operands or alter ordinary sy
   assert.throws(() => schema("'x' <string> 'x\\u002e' <string> 'x.' <string>"), /duplicat/i);
   assert.throws(() => Hson.schema`<hson:schema:data <def:x.y <string> root ^{x.y}>>`, /governed/);
   assert.equal(part("<'div' hson:part/>").document, "<div hson:part/>");
-  assert.equal(Hson.document`<'hson-part' at=ui/p/>`, '<hson-part at=ui/p/>');
+  assert.equal(Hson.document`<'hson-part' at=ui/p/>`, '<hson-part lib:at=ui/p/>');
   const authored = Hson.document`<'first name'/>`;
   assert.equal(authored, "<'first name'/>");
   assert.throws(() => hsonTransform.fromHson(authored).toHtml().serialize(), /XML name/);
@@ -189,9 +189,9 @@ test("HTML, SVG, CSS and connector attributes keep maintained reads across host 
   for (const value of [numberRead, "?{red «value»}", "?{red OR 128}", "?{red}"]) assert.ok(splitPage.includes(value), splitPage);
   assert.throws(() => Hson.part`<div title="?{red OR "x${suffix}"}" hson:part/>`);
   const receiver = Hson.part`<span hson:part str:value=%{value} "^{value}"/>`;
-  const sender = Hson.part`<div hson:part <hson-part at=ui/receiver :value:str="rgb(?{red «value» OR "128"})"/>/>`;
+  const sender = Hson.part`<div hson:part <hson-part lib:at=ui/receiver :value:str="rgb(?{red «value» OR "128"})"/>/>`;
   const map = hsonLiveMap.create({ red: {json: {}}, ui: {parts: {receiver, sender}},
-    page: { document: "<main <hson-part at=ui/sender/>/>" } });
+    page: { document: "<main <hson-part lib:at=ui/sender/>/>" } });
   assert.match(map.doc.must("page").hson(), /rgb\(128\)/);
 });
 

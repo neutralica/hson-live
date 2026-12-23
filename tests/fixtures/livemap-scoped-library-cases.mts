@@ -27,14 +27,14 @@ const source = (text: string) => {
 const part = (document: string, css?: string) => ({ document, ...(css === undefined ? {} : { stylesheet: css }) });
 const definitions = {
   leaf: part('<b hson:part @:root/>', ':scope{color:blue}'),
-  panel: part('<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', ':scope{color:red}'),
-  green: part('<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', ':scope{color:green}'),
+  panel: part('<section hson:part @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', ':scope{color:red}'),
+  green: part('<section hson:part @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', ':scope{color:green}'),
   blank: part('<span hson:part/>'),
 };
-const shell = '<main <hson-part @:left lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>';
+const shell = '<main <hson-part @:left lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/>/>';
 const target = (p: readonly number[]) => ({ kind: "path" as const, path: path(p) });
 const node = (text: string) => { const value = hsonTransform.fromHson(text).toNode().$_content[0]; assert.ok(is_Node(value)); return value; };
-const connector = (at: string) => node(`<hson-part lib="parts" at="${at}"/>`);
+const connector = (at: string) => node(`<hson-part lib=parts lib:at=${at}/>`);
 const insert = (p: readonly number[], index: number, member: string): LiveMapGraphOp => ({ domain: "graph", op: "insert-content", target: target(p), index, content: connector(member) });
 const replace = (p: readonly number[], index: number, member: string): LiveMapGraphOp => ({ domain: "graph", op: "replace-content", target: target(p), index, replacement: connector(member) });
 const remove = (p: readonly number[], index: number): LiveMapGraphOp => ({ domain: "graph", op: "remove-content", target: target(p), index });
@@ -162,7 +162,7 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
   });
   check("replacement retires old CSS before installing new and distinguishes graph-equivalent transitions", () => {
     const f = fixture(); unpublished(f, () => {
-      const c = f.initial('<hson-part lib="parts" at="panel"/>'), old = at(c, [0, 0, 1, 0, 0]);
+      const c = f.initial('<hson-part lib=parts lib:at=panel/>'), old = at(c, [0, 0, 1, 0, 0]);
       const next = f.next(c, [replace([0, 0, 1, 0], 0, "green")]);
       assert.ok(canonical_hson_graph_equal(next.root, c.root)); assert.equal(next.changed, true);
       assert.notEqual(at(next, [0, 0, 1, 0, 0]).lifetime, old.lifetime);
@@ -238,10 +238,10 @@ export function scoped_library_cases(check: (name: string, run: () => void) => v
   });
   check("CSS retirement follows lifetime even when an internally proven root QUID survives", () => {
     const f = fixture({ ...definitions, leaf: { ...definitions.leaf, stylesheet: ':scope{color:blue;animation:oldPulse 1s} @keyframes oldPulse{to{opacity:1}} @property --old-tone{syntax:"<color>";inherits:false;initial-value:blue}' } });
-    const old = f.initial('<hson-part lib="parts" at="leaf"/>');
+    const old = f.initial('<hson-part lib=parts lib:at=leaf/>');
     unpublished(f, () => {
       // An operation-local unit seam, not caller-authored replacement lineage.
-      const composed = expand_document_composition("shell", () => source('<hson-part lib="parts" at="leaf"/>'),
+      const composed = expand_document_composition("shell", () => source('<hson-part lib=parts lib:at=leaf/>'),
         document_composition_options(undefined), () => ({ ...source('<b @:root/>'), css: structured_part_stylesheet({color:'green'}, new Set()) }), "document");
       const authority = { identityOwner: f.aggregate.identityEpoch().owner, assertCurrent: old.assertCurrent,
         readPart: () => { throw Error("unused"); } };

@@ -40,9 +40,7 @@ export function write_part_invocation(library: string, member: string, input: re
   const selected = `${library}/${member}`, supplied = new Set<string>();
   const attrs: Record<string, string> = Object.create(null);
   const bare = new Set<string>();
-  attrs.lib = library;
-  attrs.at = member;
-  bare.add("lib");
+  attrs.at = `${library}/${member}`;
   bare.add("at");
   if (input.length !== 0) {
     const record = input[0];

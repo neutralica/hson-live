@@ -33,7 +33,7 @@ function fixture() {
   const map = hsonLiveMap.create({ parts: { parts: {
     leaf: { document: '<button hson:part @:root <span @:label "Click"/>/>',
       css:{color:'blue','@:label':{display:'grid'}}, stylesheet: ':scope{color:blue} @supports(display:grid){[hson\\:quad="label"]{display:grid}}' },
-    panel: { document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>',
+    panel: { document: '<section hson:part @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>',
       css:{$media:{screen:{padding:3}}}, stylesheet: '@media screen{:scope{padding:3px}}' },
     global: { document: '<i hson:part/>',
       stylesheet: ':scope{animation:glow 1s} @keyframes glow{to{opacity:1}} @property --tone{syntax:"<color>";inherits:false;initial-value:red}' },
@@ -41,7 +41,7 @@ function fixture() {
   } }, page: { document: '<main/>' } });
   map.doc.must("page").css.stylesheet('main{margin:7px}');
   const aggregate = authority(map), owner = aggregate.libraries()[1]!;
-  const parsed = parse_authored_document_library('<main @:_000000002 <hson-part @:left lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/> <hson-part lib="parts" at="global"/> <hson-part lib="parts" at="empty"/>/>');
+  const parsed = parse_authored_document_library('<main @:_000000002 <hson-part @:left lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/> <hson-part lib=parts lib:at=global/> <hson-part lib=parts lib:at=empty/>/>');
   let count = 0;
   allocator(aggregate.identityEpoch().owner, () => (++count).toString(36).padStart(9, "0"));
   try {
@@ -67,12 +67,12 @@ export function scoped_portable_roundtrip(input: unknown): PortableDocumentScope
 export function scoped_portable_cases(check: (name: string, run: () => void) => void) {
   check("structured Part portable capture restores in a fresh runtime without source or argument environments", () => {
     const map = hsonLiveMap.create({ parts: {parts: {
-      panel: {document:'<section hson:part data:slide="%{slide}" @:root <hson-part @:child at="leaf" :x:data=^{slide.details}/>/>'},
+      panel: {document:'<section hson:part data:slide="%{slide}" @:root <hson-part @:child lib:at=leaf :x:data=^{slide.details}/>/>'},
       leaf: {document:'<b hson:part data:x="%{x}" @:root title="^{x.title}" "^{x.no}"/>', stylesheet:':scope{color:red}'},
     }}, page:{document:'<main/>'} });
     const a = authority(map), owner = a.libraries()[a.hostedRegistry().libraries.findIndex(entry => entry.name === 'page')]!;
     const data = Hson.data.parse`<details <title "%{literal}" no -0> private "PRIVATE_ARGUMENT">`;
-    const parsed = parse_authored_document_library(Hson.document`<main <hson-part lib="parts" at="panel" :slide:data={${(data).toHson()}}/> <hson-part lib="parts" at="panel" :slide:data={${(data).toHson()}}/>/>`);
+    const parsed = parse_authored_document_library(Hson.document`<main <hson-part lib=parts lib:at=panel :slide:data={${(data).toHson()}}/> <hson-part lib=parts lib:at=panel :slide:data={${(data).toHson()}}/>/>`);
     const candidate = scoped_candidate_fixture(a).author(owner, {root:parsed.root, quads:parsed.declarations});
     const portable = scoped_candidate_fixture(a).capture(candidate);
     assert.doesNotMatch(JSON.stringify(portable), /PRIVATE_ARGUMENT|slide:data|hson-part|parameters|bindings.*slide/);

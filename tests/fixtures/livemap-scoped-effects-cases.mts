@@ -25,16 +25,16 @@ const source = (text: string) => { const p = parse_authored_document_library(tex
 const node = (text: string) => { const value = hsonTransform.fromHson(text).toNode().$_content[0]; assert.ok(is_Node(value)); return value; };
 const target = (p: readonly number[]) => ({ kind: "path" as const, path: path(p) });
 const insert = (p: readonly number[], index: number, member = "panel"): LiveMapGraphOp => ({ domain: "graph", op: "insert-content", target: target(p), index,
-  content: node(`<hson-part lib="parts" at="${member}"/>`) });
+  content: node(`<hson-part lib=parts lib:at=${member}/>`) });
 const replace = (p: readonly number[], index: number, member: string): LiveMapGraphOp => ({ domain: "graph", op: "replace-content", target: target(p), index,
-  replacement: node(`<hson-part lib="parts" at="${member}"/>`) });
+  replacement: node(`<hson-part lib=parts lib:at=${member}/>`) });
 const move = (p: readonly number[], from: number, to: number): LiveMapGraphOp => ({ domain: "graph", op: "move-content", target: target(p), from, to });
 const remove = (p: readonly number[], index: number): LiveMapGraphOp => ({ domain: "graph", op: "remove-content", target: target(p), index });
-function sender(text = '<main <hson-part @:left lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>') {
+function sender(text = '<main <hson-part @:left lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/>/>') {
   const map = hsonLiveMap.create({ parts: { parts: {
     leaf: { document: '<b hson:part @:root <span @:label "click"/>/>', stylesheet: ':scope{color:blue} [hson\\:quad="label"]{opacity:.5}' },
-    panel: { document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', stylesheet: '@media screen{:scope{color:red}}' },
-    green: { document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', stylesheet: ':scope{color:green}' },
+    panel: { document: '<section hson:part @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', stylesheet: '@media screen{:scope{color:red}}' },
+    green: { document: '<section hson:part @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', stylesheet: ':scope{color:green}' },
     plain: { document: '<i hson:part/>' },
     globals: { document: '<em hson:part @:root/>', stylesheet: ':scope{animation:pulse 1s} @keyframes pulse{to{opacity:1}} @property --tone{syntax:"<color>";inherits:false;initial-value:red}' },
   } }, page: { document: '<main/>' }, other: { json: { n: 0 } } });
@@ -137,7 +137,7 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     const e = JSON.parse(r.wire).effects[0]; assert.equal(e.retired.length, 2); assert.equal(e.created.length, 2);
   });
   check("identical graph, names and CSS still retire and recreate occurrence lifetime", () => {
-    const f = sender('<hson-part lib="parts" at="leaf"/>'), r = replay(f, [replace([0, 0, 1, 0], 0, "leaf")]);
+    const f = sender('<hson-part lib=parts lib:at=leaf/>'), r = replay(f, [replace([0, 0, 1, 0], 0, "leaf")]);
     assert.ok(equal(scoped_candidate_fixture(f.a).capture(f.before), scoped_candidate_fixture(f.a).capture(r.next)));
     assert.notEqual(at(r.result, [0, 0, 1, 0, 0]).lifetime, at(r.before, [0, 0, 1, 0, 0]).lifetime);
     const e = JSON.parse(r.wire).effects[0]; assert.equal(e.before, e.after); assert.ok(e.retired.length); assert.ok(r.result.changed);
@@ -175,7 +175,7 @@ export function scoped_effect_cases(check: (name: string, run: () => void) => vo
     } finally { allocator(r.a.identityEpoch().owner, undefined); }
   });
   check("internal automatic replacement correspondence preserves root QUID but retires scope and complete owned CSS", () => {
-    const f = sender('<hson-part lib="parts" at="globals"/>'), old = at(f.before, [0, 0, 1, 0, 0]);
+    const f = sender('<hson-part lib=parts lib:at=globals/>'), old = at(f.before, [0, 0, 1, 0, 0]);
     const replacement = node('<em/>'); assign_hson_node_quid(replacement, old.rootQuid);
     // Same-runtime exact evidence only, never caller-authored lineage.
     const planned = prepare_document_graph_operation(f.before.root, "document", { domain: "graph", op: "replace-content", target: target([0, 0, 1, 0]), index: 0, replacement }, f.before.overlay);

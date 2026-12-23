@@ -430,13 +430,13 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
   const hostEvent = "\"<hson:event on:click {host:run()}>\"";
   const optionalEvent = "\"<hson:event on:click str:argument_selection=%{label} {local:go(<'selection' ^{argument_selection}>)}>\"";
   const definitions = '{ components: { parts: { button: { document: "<button hson:part event:run/>", events: { run: ' + hostEvent
-    + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } }';
+    + ' } } } }, page: { document: \'<hson-part lib:at=components/button/>\' } }';
   const source = 'import { Hson, hsonLiveMap } from "hson-live";\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="absent" at="heading"/>` } });\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="absent"/>` }, components: { parts: { heading: { document: "<h1 hson:part/>" } } } });\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="components" at="heading" :extra:str="x"/>` }, components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` } } } });\n'
-    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part at=components/typed :count:num=1e309/>` }, components: { parts: { typed: { document: "<p hson:part num:n=%{count} \\"^{n}\\"/>" } } } });\n'
-    + 'const map = hsonLiveMap.create({ components: { parts: { button: { document: "<button hson:part event:run/>", events: { run: ' + localEvent + ' } } } }, page: { document: \'<hson-part at="components/button"/>\' } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib=absent lib:at=heading/>` } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib=components lib:at=absent/>` }, components: { parts: { heading: { document: "<h1 hson:part/>" } } } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib=components lib:at=heading :extra:str="x"/>` }, components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` } } } });\n'
+    + 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib:at=components/typed :count:num=1e309/>` }, components: { parts: { typed: { document: "<p hson:part num:n=%{count} \\"^{n}\\"/>" } } } });\n'
+    + 'const map = hsonLiveMap.create({ components: { parts: { button: { document: "<button hson:part event:run/>", events: { run: ' + localEvent + ' } } } }, page: { document: \'<hson-part lib:at=components/button/>\' } });\n'
     + 'map.actions.define("run", () => {}, { args: { required: true } });\n'
     + 'import { hsonLiveHost, type LiveHostGovernedActionDefinition } from "hson-live";\n'
     + 'const locus = hsonLiveMap.locus.create(' + definitions + ');\n'
@@ -446,7 +446,7 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
     + 'const Args = Hson.schema`<hson:schema:data <root <\'selection\' <string>>>>`;\n'
     + 'const optional = hsonLiveMap.create({ components: { parts: { card: { document: "<p hson:part str:local=%{label?} event:go/>",'
     + ' events: { go: ' + optionalEvent + ' } } } },'
-    + ' page: { document: Hson.document`<hson-part at=components/card/>` } });\n'
+    + ' page: { document: Hson.document`<hson-part lib:at=components/card/>` } });\n'
     + 'optional.actions.define("go", () => {}, { args: { schema: Args } });\n'
     + 'hsonLiveMap.create({ components: { parts: { broken: { document: Hson.document`<button hson:part "^{missing}"/>` } } } });\n';
   writeFileSync(consumer, source);
@@ -469,7 +469,7 @@ check("Part reference editor errors do not change compiler Project or CLI exit p
   assert.deepEqual(partDiagnostics.map(issue => [issue.code, issue.start, issue.end]), [
     ["HSON_PART_LIBRARY_UNKNOWN", ...range('"absent"', "lib=")],
     ["HSON_PART_MEMBER_UNKNOWN", ...range('"absent"', 'lib="components" at=')],
-    ["HSON_PART_ARGUMENT_MISSING", ...range('<hson-part lib="components" at="heading" :extra:str="x"')],
+    ["HSON_PART_ARGUMENT_MISSING", ...range('<hson-part lib=components lib:at=heading :extra:str="x"')],
     ["HSON_PART_ARGUMENT_UNKNOWN", ...range(":extra:str", 'at="heading" ')],
     ["HSON_PART_ARGUMENT_INVALID", ...range('1e309')],
     ["HSON_PART_REFERENCE_INVALID", ...range('"^{missing}"')],
@@ -506,7 +506,7 @@ check("packaged compiler evaluates event-bearing Parts as graph-only Schema cand
     "    typed: { document: Hson.document`<button hson:part data:args=%{args} event:go/>`, events: { go: \"<hson:event on:pointer:down data:argument_selection=^{args} num:argument_x=^{pointer.clientX} {local:deck-go(<'selection' ^{argument_selection} 'x' ^{argument_x}>)}>\" } },",
     "    scalar: { document: Hson.document`<button hson:part event:go/>`, events: { go: \"<hson:event on:key:up data:argument_selection=%{text} str:argument_key=^{key.key} data:argument_ctrl=^{key.ctrlKey} {local:deck-go(<'selection' ^{argument_selection} 'key' ^{argument_key} 'ctrl' ^{argument_ctrl}>)}>\" } },",
     '  } },',
-    '  page: { document: Hson.document`<html <head/> <body <hson-part lib="bits" at="typed" :args:data="<>"/> <hson-part lib="bits" at="scalar" :text:str="hi"/>/>/>`, schema: Page },',
+    '  page: { document: Hson.document`<html <head/> <body <hson-part lib=bits lib:at=typed :args:data="<>"/> <hson-part lib=bits lib:at=scalar :text:str="hi"/>/>/>`, schema: Page },',
     '});',
   ].join("\n");
   writeFileSync(consumer, source);

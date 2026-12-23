@@ -9,15 +9,15 @@ export const parts = {
   panel: {document: Hson.document`<main hson:part
     <output id="draft-seed" hidden "?{seed «draft»}"/>
     <textarea id="draft" aria-label="Draft" event:edit "one two"/>
-    <hson-part at=ui/heading :title=?{view/title}/>
-    <hson-part at=ui/status/>
-    <hson-part at=ui/badge/>
+    <hson-part lib:at=ui/heading :title=?{view/title}/>
+    <hson-part lib:at=ui/status/>
+    <hson-part lib:at=ui/badge/>
   />`, events: {edit: Hson.event`<hson:event on:input str:argument_value=^{input.target.value} {local:EDIT_DRAFT(^{argument_value})}>`}},
   heading: {document: Hson.document`<h1 id="title" hson:part str:t=%{title} "^{t}"/>`},
   status: {document: Hson.document`<output hson:part "Words " <span id="words" "?{stats «count»}"/>/>`},
   badge: {document: Hson.document`<small hson:part "Total " <span id="total" "?{stats «count»}"/>/>`},
 };
-export const page = Hson.document`<html <head <title "Writing"/>/> <body <hson-part at=ui/panel/>/>/>`;
+export const page = Hson.document`<html <head <title "Writing"/>/> <body <hson-part lib:at=ui/panel/>/>/>`;
 export const queries = {view: {title: "<hson:query ?{stats «summary»}>"}};
 export const initial = {count: 0, lines: 0, summary: "Counting"};
 export const seed = {draft: "one two"};

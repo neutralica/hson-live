@@ -366,7 +366,7 @@ test("the elementary counter consequence accounts for its unquidded Text replace
       document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
       events: { increment: Hson.event`<hson:event on:click {host:INCREMENT()}>` },
     } } },
-    page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part at=controls/counter/>/>/>` },
+    page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part lib:at=controls/counter/>/>/>` },
   }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, systemFeatures: requested.systemFeatures }) });
   const client = await receiver(locus, ["page"], true);
   const authority = internal_livemap_aggregate_authority(echo_map_internal(client.echo));
@@ -478,7 +478,7 @@ test("the first hosted insertion contains the final slide of the same candidate"
     { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
   const client = await receiver(locus);
   try {
-    const node = parse_authored_document_library('<hson-part at=components/slide :slide:data=?{presentation/activeSlide}/>').root.$_content[0];
+    const node = parse_authored_document_library('<hson-part lib:at=components/slide :slide:data=?{presentation/activeSlide}/>').root.$_content[0];
     assert.ok(is_Node(node));
     await locus.stage(writer => {
       writer.doc.must("page").at([1, 0]).asElement().insert(0, node);
@@ -502,14 +502,14 @@ test("a forwarding Part stays mounted and an optional nested Part can appear and
     parts: { parts: {
       shell: { document: Hson.document`<main hson:part data:slide=?{input «slide»}
         <header @:banner "Stable"/>
-        <hson-part @:slide at=parts/slide :slide:data=^{slide}/>
+        <hson-part @:slide lib:at=parts/slide :slide:data=^{slide}/>
       />` },
       slide: { document: Hson.document`<section hson:part data:slide=%{slide}
-        <hson-part at=parts/title :slide:data=^{slide}/>
+        <hson-part lib:at=parts/title :slide:data=^{slide}/>
       />` },
       title: { document: Hson.document`<h2 hson:part part:optional data:slide=%{slide} "^{slide.title?}"/>` },
     } },
-    page: { document: Hson.document`<hson-part at=parts/shell @:shell/>` },
+    page: { document: Hson.document`<hson-part lib:at=parts/shell @:shell/>` },
   });
   const page = map.doc.must("page"), shell = page.q("shell"), banner = shell?.q("banner");
   assert.ok(shell && banner);
@@ -537,12 +537,12 @@ test("anchored optional Part presence tracks Event-only demand through Data, Que
         current: Hson.query`<hson:query ?{metrics/base}>`,
       } },
       views: { parts: {
-        shell: { document: '<main hson:part <header @:banner "Stable"/> <hson-part @:layout at=views/layout/>/>' },
-        layout: { document: `<section hson:part data:info=${source} <hson-part @:toolbar at=views/toolbar ${argument}/>/>` },
+        shell: { document: '<main hson:part <header @:banner "Stable"/> <hson-part @:layout lib:at=views/layout/>/>' },
+        layout: { document: `<section hson:part data:info=${source} <hson-part @:toolbar lib:at=views/toolbar ${argument}/>/>` },
         toolbar: { document: `<aside hson:part part:optional ${receiving} <button @:save event:save "Save"/>/>`,
           events: { save: `<hson:event on:click num:value=${eventValue} {host:SAVE(<'value' ^{value?}>)}>` }, css: { color: "green" } },
       } },
-      page: { document: '<hson-part @:shell at=views/shell/>' },
+      page: { document: '<hson-part @:shell lib:at=views/shell/>' },
     });
     const map = hsonLiveMap.create(definitions({}));
     const authority = internal_livemap_aggregate_authority(map);
@@ -625,7 +625,7 @@ test("an unchanged region graph still maintains exact signed-zero Event argument
       button: { document: Hson.document`<button hson:part num:n=?{input «number»} event:inspect "Stable label"/>`,
         events: { inspect: Hson.event`<hson:event on:click num:argument_value=^{n} {local:INSPECT(<'value' ^{argument_value}>)}>` } },
     } },
-    page: { document: Hson.document`<hson-part at=parts/button/>` },
+    page: { document: Hson.document`<hson-part lib:at=parts/button/>` },
   });
   const read = () => {
     const authority = internal_livemap_aggregate_authority(map);
@@ -644,12 +644,12 @@ test("a different selected Part never leaves the previous definition's maintaine
     state: { json: { kind: "left", left: "same", right: "same" } },
     parts: { parts: {
       choose: { document: Hson.document`<div hson:part str:kind=?{state «kind»}
-        <hson-part @:body at=^{kind}/>
+        <hson-part @:body lib:at=^{kind}/>
       />` },
       left: { document: Hson.document`<p hson:part "?{state «left»}"/>` },
       right: { document: Hson.document`<p hson:part "?{state «right»}"/>` },
     } },
-    page: { document: Hson.document`<main <hson-part @:chooser at=parts/choose/>/>` },
+    page: { document: Hson.document`<main <hson-part @:chooser lib:at=parts/choose/>/>` },
   });
   const page = map.doc.must("page"), state = map.data.must("state");
   const first = page.q("chooser")?.q("body");
@@ -671,7 +671,7 @@ test("optional authored navigation admits absence and rejects incompatible conta
     parts: { parts: {
       slide: { document: Hson.document`<section hson:part <h2 part:optional "?{state «detail.title»}"/>/>` },
     } },
-    page: { document: Hson.document`<hson-part at=parts/slide/>` },
+    page: { document: Hson.document`<hson-part lib:at=parts/slide/>` },
   });
   const state = map.data.must("state"), page = map.doc.must("page");
   assert.throws(() => state.at(["detail"]).set("incompatible"), /canonical container/);
@@ -731,7 +731,7 @@ test("bounded private construction failure rolls back source and region", () => 
         <p for::index=^{items} "^{index} ^{copy}"/>
       />` },
     } },
-    page: { document: Hson.document`<hson-part at=parts/pieces/>` },
+    page: { document: Hson.document`<hson-part lib:at=parts/pieces/>` },
   });
   const page = map.doc.must("page"), state = map.data.must("state");
   const before = page.hson();
@@ -751,7 +751,7 @@ test("adjacent and nested iterators follow transparent Query and forwarding orig
       shell: { document: `<main hson:part
         data:left=?{second/left} data:right=?{first/input «right»}
         <header @:header "Before"/>
-        <hson-part @:rows at=parts/rows :left:data=^{left} :right:data=^{right}/>
+        <hson-part @:rows lib:at=parts/rows :left:data=^{left} :right:data=^{right}/>
         <aside part:optional @:detail "?{source «show.label»}"/>
         <footer @:footer "After"/>
       />`, css: { color: "navy" } },
@@ -760,7 +760,7 @@ test("adjacent and nested iterators follow transparent Query and forwarding orig
         <article for:item=^{right} <input/> <span "^{item.label}"/>/>
       />` },
     } },
-    page: { document: '<hson-part @:shell at=parts/shell/>' },
+    page: { document: '<hson-part @:shell lib:at=parts/shell/>' },
   });
   const a = internal_livemap_aggregate_authority(map);
   const document = a.libraryBindings().find(binding => binding.name === "page")!.identity;
@@ -823,7 +823,7 @@ test("a changing hosted list with no continuing rows replaces its nonempty carri
       <ul @:list <li for:row=^{rows} "^{row.text}"/>/>
       <input @:draft/>
     />` } } },
-    page: { document: '<hson-part @:shell at=parts/shell/>' },
+    page: { document: '<hson-part @:shell lib:at=parts/shell/>' },
   });
   const document = map.doc.must("page"), shell = document.q("shell")!;
   const list = shell.q("list")!, draft = shell.q("draft")!;
@@ -845,13 +845,13 @@ test("nested maintained styles follow their exact owner through insertion, reloc
         data:optional=?{source «optional»}
         <header @:header "Heading"/>
         <aside @:label "?{source «label»}"/>
-        <hson-part @:early at=parts/optional :title:str=^{optional.title?}/>
-        <hson-part @:fixed at=parts/fixed :title:str=?{source «title»}/>
+        <hson-part @:early lib:at=parts/optional :title:str=^{optional.title?}/>
+        <hson-part @:fixed lib:at=parts/fixed :title:str=?{source «title»}/>
       />`, css: {color: "navy"}},
       fixed: {document: '<section hson:part str:title=%{title} <span "^{title}"/>/>', css: {color: "maroon"}},
       optional: {document: '<section hson:part part:optional str:title=%{title?} <span part:optional "^{title?}"/>/>', css: {color: "teal"}},
     }},
-    page: {document: '<hson-part @:shell at=parts/shell/>', stylesheet: "/* independent sheet */"},
+    page: {document: '<hson-part @:shell lib:at=parts/shell/>', stylesheet: "/* independent sheet */"},
   });
   const source = map.data.must("source"), page = map.doc.must("page");
   const shell = page.q("shell")!, fixed = shell.q("fixed")!;

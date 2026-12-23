@@ -24,7 +24,7 @@ const pointerParts = hsonLiveMap.create({
   controls: { parts: { handle: { document: Hson.document`<button hson:part event:press event:release/>`,
     events: { press: "<hson:event on:pointer:down num:argument_x=^{pointer.clientX} {local:move(<'x' ^{argument_x}>)}>",
       release: "<hson:event on:key:up str:argument_code=^{key.code} data:argument_shift=^{key.shiftKey} {local:move(<'code' ^{argument_code} 'shift' ^{argument_shift}>)}>" } } } },
-  page: { document: Hson.document`<hson-part at=controls/handle/>` },
+  page: { document: Hson.document`<hson-part lib:at=controls/handle/>` },
 });
 pointerParts.actions.define("move", (_ctx, args) => args, { args: { required: true } });
 const state = map.data.must("state");

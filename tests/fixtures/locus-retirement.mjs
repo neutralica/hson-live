@@ -12,8 +12,8 @@ export const active = "presentation/activeSlide";
 export const peerActive = "peerSlides/activeSlide";
 const sources = new Map([["page", "deckState"], ["peer", "peerState"]]);
 const peer = Hson.document`<html <head <title "Peer"/>/> <body <main @:page id="peer"
-  <hson-part @:current at=components/slide :slide:data=?{peerSlides/activeSlide}/>
-  <hson-part @:navigation at=components/navigation/>
+  <hson-part @:current lib:at=components/slide :slide:data=?{peerSlides/activeSlide}/>
+  <hson-part @:navigation lib:at=components/navigation/>
 />/>/>`;
 const peerQuery = Hson.query`<hson:query
   data:slides=?{deckData «slides»}

@@ -67,8 +67,8 @@ const fixture = { ...deck, privateNote: { access: "private", json: { memo: "init
       <form <input id="draft" value="base"/>/> "neighbor"/>` },
 } }, page: { ...deck.page, document: Hson.document`
   <html <head <title "Deck"/>/> <body <main @:page id="page"
-    <hson-part @:current at=components/slide :slide:data=?{presentation/activeSlide}/>
-    <hson-part @:navigation at=components/navigation/>
+    <hson-part @:current lib:at=components/slide :slide:data=?{presentation/activeSlide}/>
+    <hson-part @:navigation lib:at=components/navigation/>
     <aside id="side" "side"/>
   />/>/>` } };
 
@@ -78,7 +78,7 @@ const counter = {
     document: Hson.document`<main hson:part <output id="count" "?{tally}"/> <button id="inc" event:increment "Increment"/>/>`,
     events: { increment: Hson.event`<hson:event on:click {host:INCREMENT()}>` },
   } } },
-  page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part at=controls/counter/>/>/>` },
+  page: { access: "shared", document: Hson.document`<html <head <title "Counter"/>/> <body <hson-part lib:at=controls/counter/>/>/>` },
 };
 
 async function serve(isCounter, withLocal = false, explicitSession = false) {

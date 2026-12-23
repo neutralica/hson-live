@@ -21,10 +21,10 @@ await test("Part CSS evidence agrees with runtime and retains missing-member dia
       ' , css: { "--probe": Hson.document`<p/>` }'];
     const lines = ['import { Hson, hsonLiveMap } from "hson-live";', 'declare const opaque: any;'];
     for (const tag of ["p", "h1"]) for (const [index, css] of variants.entries()) {
-      lines.push(`const ${tag}${index} = {page:{document:Hson.document\`<hson-part lib="bits" at="title"/>\`}, bits:{parts:{title:{document:Hson.document\`<${tag} hson:part/>\`${css}}}}};`);
+      lines.push(`const ${tag}${index} = {page:{document:Hson.document\`<hson-part lib=bits lib:at=title/>\`}, bits:{parts:{title:{document:Hson.document\`<${tag} hson:part/>\`${css}}}}};`);
     }
-    for (const css of variants) lines.push(`hsonLiveMap.create({page:{document:Hson.document\`<hson-part lib="bits" at="missing"/>\`},bits:{parts:{title:{document:Hson.document\`<p hson:part/>\`${css}}}}});`);
-    lines.push('hsonLiveMap.create({page:{document:Hson.document`<hson-part lib="bits" at="title"/>`},bits:{parts:{title:{document:Hson.document`<p hson:part/>`,css:undefined}}}});');
+    for (const css of variants) lines.push(`hsonLiveMap.create({page:{document:Hson.document\`<hson-part lib=bits lib:at=missing/>\`},bits:{parts:{title:{document:Hson.document\`<p hson:part/>\`${css}}}}});`);
+    lines.push('hsonLiveMap.create({page:{document:Hson.document`<hson-part lib=bits lib:at=title/>`},bits:{parts:{title:{document:Hson.document`<p hson:part/>`,css:undefined}}}});');
     lines.push('const opaqueParts = {bits:{parts:opaque}};');
     lines.push('const opaqueCss = {bits:{parts:{title:{document:"<p hson:part/>",css:opaque}}}};');
     lines.push('const invalidCss = {bits:{parts:{title:{document:"<p hson:part/>",css:{color:false}}}}};');
@@ -52,12 +52,12 @@ await test("Part CSS evidence agrees with runtime and retains missing-member dia
     for (const tag of ["p", "h1"]) for (const [index, css] of variants.entries()) {
       const inventory = static_part_inventory(ts, checker, inputs.get(`${tag}${index}`)!, static_source_candidates(ts, checker, program));
       assert.deepEqual([...inventory.keys()], ["bits"]);
-      const actual = evaluate_static_schema_candidate(compiled.value, { family: "document", source: '<hson-part lib="bits" at="title"/>' },
+      const actual = evaluate_static_schema_candidate(compiled.value, { family: "document", source: '<hson-part lib=bits lib:at=title/>' },
         { kind: "document-library", name: "page", parts: inventory });
       assert.equal(actual.kind, tag === "p" ? "invalid" : "valid", `${tag}: ${css}`);
       if (actual.kind === "invalid") assert.equal(actual.issue.code, "INVALID_LITERAL");
       const authoredCss = index === 0 ? {} : index === 1 ? { css: undefined } : index === 2 ? { css: { color: undefined } } : index === 3 ? { css: { color: "blue" } } : { css: { "--probe": "<p/>" } };
-      const runtime = () => hsonLiveMap.create({page:{document:'<hson-part lib="bits" at="title"/>',schema}, bits:{parts:{title:{document:`<${tag} hson:part/>`,...authoredCss}}}});
+      const runtime = () => hsonLiveMap.create({page:{document:'<hson-part lib=bits lib:at=title/>',schema}, bits:{parts:{title:{document:`<${tag} hson:part/>`,...authoredCss}}}});
       if (tag === "p") assert.throws(runtime, (error: unknown) => typeof error === "object" && error !== null && "issues" in error && Array.isArray(error.issues) && error.issues[0]?.code === "INVALID_LITERAL");
       else assert.doesNotThrow(runtime);
     }

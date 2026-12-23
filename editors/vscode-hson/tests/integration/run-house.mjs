@@ -17,7 +17,7 @@ await test("VS Code House colors and native composition", () => withEditorRun(as
   <h1 part:optional "^{slide.title}"/>
   <p "%{slide.description}"/>
   <div for:row="^{slide.rows}" per:item="%{items}"
-    <hson-part lib="parts" at="card"
+    <hson-part lib=parts lib:at=card
       :slide:data="%{slide}" :body:doc="^{body}"/>
   />
   <svg viewBox="0 0 24 24" <path d="M2 10h4"/>/>

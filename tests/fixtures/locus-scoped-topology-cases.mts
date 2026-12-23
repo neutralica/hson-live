@@ -31,10 +31,10 @@ const parts = { parts: {
   leaf: { document: '<button hson:part @:root <span @:label "Visible"/>/>',
     stylesheet: 'button{color:red;span{opacity:.5}}[hson\\:quad="label"]{border:0}@media screen{@supports(display:grid){:scope{padding:2px}}}' },
   global: { document: '<button hson:part @:root <span @:label "Visible"/>/>', stylesheet: ':scope{--tone:red}@keyframes pulse{from{opacity:0}to{opacity:1}}@property --tone{syntax:"<color>";inherits:true;initial-value:red}' },
-  panel: { document: '<section hson:part @:root <hson-part @:child at="leaf"/>/>', stylesheet: ':scope{margin:3px}' },
+  panel: { document: '<section hson:part @:root <hson-part @:child lib:at=leaf/>/>', stylesheet: ':scope{margin:3px}' },
   secret: { document: '<p hson:part "PRIVATE_UNUSED_PART"/>' },
 } } as const;
-const page = { document: '<main @:root <hson-part @:left lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/> <hson-part lib="parts" at="global"/> <footer @:footer/>/>' };
+const page = { document: '<main @:root <hson-part @:left lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/> <hson-part lib=parts lib:at=global/> <footer @:footer/>/>' };
 const css = structured_css_fixture(ruleFixture(cssSubject("footer", "portable"), { color: "purple" }), ruleFixture("main", { display: "block" }));
 const initialCatalog = [{ name: "parts", ownership: "private" }, { name: "initial", ownership: "shared" }, { name: "hidden", ownership: "private" }] as const;
 const additions = [{ name: "page", ownership: "shared" }, { name: "data", ownership: "shared" }] as const;
@@ -225,7 +225,7 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
     try {
       const session = await locus.session.create({ libraries: ["initial"] }, { resumable: true });
       const sessionBefore = session.now(), verify = preserved(map);
-      await assert.rejects(locus.admit({ "earlier": { json: 1, access: "shared" }, "page": { document: '<hson-part lib="parts" at="missing"/>', access: "shared" } }), /Unknown Part/);
+      await assert.rejects(locus.admit({ "earlier": { json: 1, access: "shared" }, "page": { document: '<hson-part lib=parts lib:at=missing/>', access: "shared" } }), /Unknown Part/);
       verify(); assert.deepEqual(session.now(), sessionBefore); assert.throws(() => locus.data.must("earlier"));
     } finally { locus.dispose(); }
   });
@@ -266,18 +266,18 @@ export async function topology_cases(check: (name: string, run: () => Promise<vo
   });
   await check("H0b CSS-free Deck-shaped documents and local same-batch forward references retain scopes", async () => {
     const map = hsonLiveMap.create();
-    map.admit({ page: { document: '<main @:root <hson-part @:slot lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>' },
-      parts: { parts: { panel: { document: '<section hson:part @:root <hson-part at="leaf"/>/>' }, leaf: { document: '<button hson:part @:root/>' } } } });
+    map.admit({ page: { document: '<main @:root <hson-part @:slot lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/>/>' },
+      parts: { parts: { panel: { document: '<section hson:part @:root <hson-part lib:at=leaf/>/>' }, leaf: { document: '<button hson:part @:root/>' } } } });
     assert.equal(state(map).scopes.occurrences.length, 4); assert.equal(state(map).css.entries.length, 0);
     const doc = map.doc.must("page"); if (doc.mode !== "document") throw Error(); assert.doesNotMatch(doc.render(), /hson-part|hson:quid/);
   });
   await check("H0b invalid final definitions, duplicate names, missing Parts and schema failures preserve the complete map", async () => {
     const map = initial(); map.admit({ page });
     const invalid: LiveMapDefinitions[] = [
-      { earlier: { json: 2 }, bad: { document: '<hson-part lib="missing" at="x"/>' } },
-      { earlier: { json: 2 }, bad: { document: '<hson-part lib="parts" at="missing"/>' } },
+      { earlier: { json: 2 }, bad: { document: '<hson-part lib=missing lib:at=x/>' } },
+      { earlier: { json: 2 }, bad: { document: '<hson-part lib=parts lib:at=missing/>' } },
       { earlier: { json: 2 }, page },
-      { earlier: page, bad: { document: '<main <hson-part lib="parts" at="panel"/>/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]) } },
+      { earlier: page, bad: { document: '<main <hson-part lib=parts lib:at=panel/>/>', schema: Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0]) } },
       { earlier: page, bad: { parts: { broken: { document: '<p' } } } },
     ];
     for (const definitions of invalid) { const verify = preserved(map); assert.throws(() => map.admit(definitions)); verify(); }

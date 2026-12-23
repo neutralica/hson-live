@@ -107,8 +107,8 @@ async function run(): Promise<void> {
   });
   check("runtime separates ordinary attributes, connector arguments and Part selectors", () => {
     assert.doesNotThrow(() => Hson.document`<button :model:data="one" data:model="two" disabled/>`);
-    assert.doesNotThrow(() => Hson.document`<hson-part at=leaf :model:data="<x 1>"/>`);
-    assert.throws(() => Hson.document`<hson-part at=leaf model:data="<x 1>"/>`, { code: "HSON_PART_DIRECTION_INVALID" });
+    assert.doesNotThrow(() => Hson.document`<hson-part lib:at=leaf :model:data="<x 1>"/>`);
+    assert.throws(() => Hson.document`<hson-part lib:at=leaf model:data="<x 1>"/>`, { code: "HSON_PART_DIRECTION_INVALID" });
     assert.doesNotThrow(() => Hson.part`<section hson:part data:model=%{model} "^{model.0} ^{model.\"0\"}"/>`);
     assert.throws(() => Hson.part`<section hson:part data:model=%{model} "^{model[0]}"/>`, /Invalid Part placeholder/);
   });
@@ -205,7 +205,7 @@ async function run(): Promise<void> {
     for (const text of ['<p/>', '<p hson:part/>']) assert.deepEqual(produce_document_diagnostics({ languageId: 'hson', fileName: '/workspace/part.hson', text }), []);
   });
   check("authored QUAD highlighting retains declaration positions around protected expressions", () => {
-    const text = 'import { Hson } from "hson-live/hson"; Hson.document`<main @:main ${fragment} <hson-part @:content lib="parts" at="content"/>/>`;';
+    const text = 'import { Hson } from "hson-live/hson"; Hson.document`<main @:main ${fragment} <hson-part @:content lib=parts lib:at=content/>/>`;';
     const highlights = tokens(text);
     for (const declaration of ['@:main', '@:content']) {
       const start = text.indexOf(declaration), end = start + declaration.length;

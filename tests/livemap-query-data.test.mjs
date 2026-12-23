@@ -20,7 +20,7 @@ test("maintained displays agree with full private qualification and preserve rol
       ui: { parts: { card: { document: region
         ? '<output hson:part <span part:optional "?{presentation/label}"/>/>'
         : '<output hson:part "?{presentation/label}"/>' } } },
-      page: { document: '<main <p "before"/> <hson-part at=ui/card/> <p "after"/>/>' },
+      page: { document: '<main <p "before"/> <hson-part lib:at=ui/card/> <p "after"/>/>' },
     });
     const engine = authority(map), id = engine.libraryBindings().find(b => b.name === "page").identity;
     const current = () => engine.currentLocalDocument(id).document;
@@ -86,7 +86,7 @@ const ui = { parts: { card: {
 
 test("forward mixed dependencies and a diamond preserve exact values and publish together", () => {
   const map = hsonLiveMap.create({
-    page: { document: "<hson-part at=ui/card/>" },
+    page: { document: "<hson-part lib:at=ui/card/>" },
     ui,
     tail: { hson: "<title ?{projection/shared «title»} alternate ?{presentation/published «title»} payload ?{card «payload»}>" },
     projection: {queries:{shared:Hson.query`<hson:query ?{card}>`}},
@@ -139,7 +139,7 @@ test("forward mixed dependencies and a diamond preserve exact values and publish
 test("dynamic admission and Document preview read completed mixed dependencies", () => {
   const map = hsonLiveMap.create({page:{document:"<main/>"}, ui, deck:source()});
   assert.equal(map.admit({card,presentation}).commit.rev,1);
-  const cardSource = parseDocument("<hson-part at=ui/card/>").root.$_content[0];
+  const cardSource = parseDocument("<hson-part lib:at=ui/card/>").root.$_content[0];
   const commit = map.batch(stage => {
     stage.doc.page.at([1,0]).asElement().insert(0,cardSource);
     stage.data.deck.at(["slide","title"]).set("Preview");
@@ -185,7 +185,7 @@ test("cycles follow selected member paths and required downstream validation rej
     middle: {hson:"<x ?{calc/x}>"},
     next: {queries:{x:Hson.query`<hson:query ?{middle «x»}>`}},
     checked: {hson:"<x ?{next/x}>",schema},
-    page: {document:"<hson-part at=out/xy/>"},
+    page: {document:"<hson-part lib:at=out/xy/>"},
     out: {parts:{xy:{document:'<output hson:part "?{checked «x»}"/>'}}},
   });
   const before = map.capture();

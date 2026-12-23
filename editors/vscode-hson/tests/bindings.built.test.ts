@@ -31,7 +31,7 @@ check("maintained operands have the same syntax roles in Query and Document isla
     'const q = Hson.query`<hson:query ' + reference + '>`;',
     'const p = Hson.document`<p hson:part "Active slide: ' + reference + ' \\u003f{escaped}"/>`;',
     'const r = Hson.document`<section hson:part data:slide=' + reference + ' "^{slide}"/>`;',
-    'const c = Hson.document`<hson-part at=parts/slide :slide:data=' + reference + '/>`;',
+    'const c = Hson.document`<hson-part lib:at=parts/slide :slide:data=' + reference + '/>`;',
     'const literal = Hson.document`<span "Keep ' + reference + '"/>`;',
   ].join("\n");
   const tokens = hson_highlights(grammar, "/workspace/binding.ts", source);
@@ -174,7 +174,7 @@ check('shadowing follows identities, including source reads before the iterator 
   }
 });
 check('iterator declaration, roots and member retain independent appearance in adjacent Part examples', () => {
-  const nested = '<section hson:part data:each=%{rows} <hson-part for:each=^{each} at=outer <hson-part per:key:each=^{each.children} at=^{each.kind} :block:data=^{each}/> <hson-part at=^{each.outer}/>/> <p title=^{each.end}/>/>\n';
+  const nested = '<section hson:part data:each=%{rows} <hson-part for:each=^{each} lib:at=outer <hson-part per:key:each=^{each.children} lib:at=^{each.kind} :block:data=^{each}/> <hson-part lib:at=^{each.outer}/>/> <p title=^{each.end}/>/>\n';
   const appearance = new AppearanceSpanCache(cache);
   for (const body of [iteratorColumn, '<aside/>\n' + iteratorColumn + '\n' + nested + '<p title=^{each}/>']) {
     for (const language of ['hson','markdown','typescript','typescriptreact']) {
@@ -487,7 +487,7 @@ check('static fromHson strings compose both JavaScript and Hson source correspon
 check('iterator suffix names preserve receiving navigation and iteration semantic identities', () => {
   for (const form of ['for:data', 'for:doc', 'per:doc']) for (const language of ['hson', 'typescript']) {
     const alias = form.slice(4);
-    const body = `<main hson:part data:rows=%{payload} <hson-part ${form}=^{rows} at=leaf :value:str=^{${alias}}/>/>`;
+    const body = `<main hson:part data:rows=%{payload} <hson-part ${form}=^{rows} lib:at=leaf :value:str=^{${alias}}/>/>`;
     const text = language === 'hson' ? body : wrap(body), result = snapshot(text, language);
     const receiving = result.sources[0]!.declarations.find(declaration => declaration.origin === 'receiving')!;
     const iterator = result.sources[0]!.declarations.find(declaration => declaration.name === alias)!;

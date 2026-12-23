@@ -25,8 +25,8 @@ async function run() {
       ['metadata:row', 'hsonProperty'], ['foo:part:optional', 'hsonProperty'],
     ]) {
       const flag = name === 'hson:part' || name === 'part:optional';
-      const body = name === ':block:data' ? '<hson-part at=cards/example :block:data="x"/>'
-        : '<section ' + name + (flag ? '' : '="%{blocks}"') + ' <hson-part at="^{block.kind}"/>/>';
+      const body = name === ':block:data' ? '<hson-part lib:at=cards/example :block:data="x"/>'
+        : '<section ' + name + (flag ? '' : '="%{blocks}"') + ' <hson-part lib:at=^{block.kind}/>/>';
       const text = wrap(body), start = text.indexOf(name!);
       const tokens = hson_highlights(grammar, `/workspace/taxonomy.${extension}`, text);
       const pieces = tokens.filter(token => token.range.start >= start && token.range.end <= start + name!.length);
@@ -46,7 +46,7 @@ async function run() {
         assert.ok(hsonTokenScopes[selector], selector);
       }
     }
-    const body = '<section title="😀" data:blocks="%{blocks}" <hson-part at="^{block.kind.0}"/> <list [1,2]> />';
+    const body = '<section title="😀" data:blocks="%{blocks}" <hson-part lib:at=^{block.kind.0}/> <list [1,2]> />';
     const text = wrap(body), tokens = hson_highlights(grammar, `/workspace/delimiters.${extension}`, text);
     const expect = (needle: string, offset: number, value: string, type: string, modifier?: string) => {
       const start = text.indexOf(needle) + offset;
@@ -94,8 +94,8 @@ async function run() {
     }
   }
   for (const extension of ['ts', 'tsx']) {
-    for (const body of ['<hson-part lib=components at=foo/>', '<hson-part lib="components" at="foo"/>',
-      '<hson-part at="components/foo"/>', '<hson-part at=components/foo/>', '<hson-part at=foo/>']) {
+    for (const body of ['<hson-part lib=components lib:at=foo/>', '<hson-part lib=components lib:at=foo/>',
+      '<hson-part lib:at=components/foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>']) {
       const text = 'import { Hson } from "hson-live";Hson.document`' + body + '`;';
       const tokens = hson_highlights(grammar, `/workspace/selectors.${extension}`, text);
       const at = (needle: string) => tokens.find(token => token.range.start === text.indexOf(needle));
@@ -106,7 +106,7 @@ async function run() {
     }
     for (const [library, member] of [['_components', 'heading-2'], ['other-library', 'a_b'], ['Case', 'Member']]) {
       assert.deepEqual(part_coordinates(undefined, library + '/' + member), { library, member, qualified: true });
-      const body = '<hson-part at=' + JSON.stringify(library + '/' + member) + '/>';
+      const body = '<hson-part lib:at=' + JSON.stringify(library + '/' + member) + '/>';
       const text = 'import { hson } from "hson-live";hson.fromHson(' + JSON.stringify(body) + ');';
       const tokens = hson_highlights(grammar, `/workspace/quoted.${extension}`, text);
       assert.ok(tokens.some(token => token.type === 'hsonPartLibrary'));
@@ -114,7 +114,7 @@ async function run() {
       assert.ok(tokens.some(token => token.type === 'hsonPartSeparator'));
     }
     for (const value of ['^{each.kind.0}', '"components/%{member}"', '"components/${member}"', '${member}']) {
-      const text = 'import { Hson } from "hson-live";Hson.document`<hson-part at=' + value + '/>`;';
+      const text = 'import { Hson } from "hson-live";Hson.document`<hson-part lib:at=' + value + '/>`;';
       const tokens = hson_highlights(grammar, `/workspace/dynamic.${extension}`, text);
       assert.ok(tokens.some(token => token.type === 'hsonPartSystemAttribute'));
       assert.ok(!tokens.some(token => ['hsonPartLibrary', 'hsonPartMember', 'hsonPartSeparator'].includes(token.type)), value);
@@ -129,11 +129,11 @@ async function run() {
   for (const extension of ['ts', 'tsx']) for (const newline of ['\n', '\r\n']) {
     for (const hole of ['${' + newline + '  member' + newline + '}', '${' + newline + '  ' + newline + '\tmember' + newline + '}']) {
       const cases = [
-        '<hson-part at="' + hole + '" lib="components"/>',
-        '<hson-part at="😀' + hole + hole + '" lib="components"/>',
-        '<div title="' + hole + '" class="after" <hson-part at="components/foo"/>/>',
-        '<div "before" ' + hole + ' <hson-part lib="components" at="foo"/>/>',
-        '<section data:row="%{row}" <hson-part at="' + hole + '" lib="components"/> <hson-part at=^{row.kind}/>/>'
+        '<hson-part lib:at="' + hole + '" lib=components/>',
+        '<hson-part lib:at="😀' + hole + hole + '" lib=components/>',
+        '<div title="' + hole + '" class="after" <hson-part lib:at=components/foo/>/>',
+        '<div "before" ' + hole + ' <hson-part lib=components lib:at=foo/>/>',
+        '<section data:row="%{row}" <hson-part lib:at="' + hole + '" lib=components/> <hson-part lib:at=^{row.kind}/>/>'
       ];
       for (const body of cases) {
         const text = 'import { Hson } from "hson-live";Hson.document`' + body + '`;';
@@ -158,7 +158,7 @@ async function run() {
       }
     }
     // Real literal newlines still recover malformed attributes at the next line.
-    const malformed = 'import { Hson } from "hson-live";Hson.document`<div title="unterminated' + newline + '<hson-part lib="components" at="foo"/>`;';
+    const malformed = 'import { Hson } from "hson-live";Hson.document`<div title="unterminated' + newline + '<hson-part lib=components lib:at=foo/>`;';
     const recovered = hson_highlights(grammar, `/workspace/recovery.${extension}`, malformed);
     assert.equal(recovered.find(t => t.range.start === malformed.indexOf('lib='))?.type, 'hsonPartSystemAttribute');
     const outside = 'const text = `plain ${' + newline + 'member' + newline + '} text`;';
@@ -279,7 +279,7 @@ async function run() {
     ['per:doc', 'hsonIteration'], ['per:key:doc', 'hsonIteration'],
     [':one:data', 'hsonSending'], [':only:data', 'hsonSending'], [':onload:doc', 'hsonSending'],
   ]) {
-    const text = 'import {Hson} from "hson-live/hson"; const p=Hson.document`<hson-part at=leaf ' + name + '=^{local}/>`;';
+    const text = 'import {Hson} from "hson-live/hson"; const p=Hson.document`<hson-part lib:at=leaf ' + name + '=^{local}/>`;';
     const start = text.indexOf(name!), end = start + name!.length;
     const pieces = hson_highlights(grammar, `/workspace/direction.${extension}`, text).filter(token => start <= token.range.start && token.range.end <= end);
     assert.ok(pieces.length > 0, name);

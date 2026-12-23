@@ -35,18 +35,18 @@ inert definition does not prove that all local or nested references will resolve
 Select the Library through `map.parts.must("components")`, not `.data` or `.doc`.
 
 Authored Library admission (`create`, local `admit`, and initial
-Locus authority definitions and `locus.admit`) consumes `<hson-part lib="parts" at="navigation"/>`.
+Locus authority definitions and `locus.admit`) consumes `<hson-part lib=parts lib:at=navigation/>`.
 The selected Part's actual root replaces the connector; there is no wrapper,
 custom element, subscription, instance object, `.template()` or `.compose()` API.
 The private structural traversal remains the construction mechanism. Native HTML
 `<template>` keeps its existing semantics.
 
-Select a Part with separate `lib="components" at="panel"` coordinates or qualified
-`at=components/panel`. Qualified `at` requires exactly one slash and nonempty halves;
-it cannot be combined with `lib`. Nested unqualified connectors may omit `lib` to
-retain their enclosing collection. Separate coordinates support an empty member key.
+Select a Part with separate `lib=components lib:at=panel` coordinates or the qualified
+`lib:at=components/panel` selector. Qualified selectors require exactly one slash and nonempty halves;
+they cannot be combined with a separate `lib`. Nested unqualified connectors may omit `lib` to
+retain their enclosing collection. Both Library and member coordinates use governed, nonempty identifiers.
 Static selectors may be unquoted; mixed literal/reference selectors such as
-`at="components/^{item.kind}"` require quotes. Dynamic selection resolves during
+`lib:at=^{item.kind}` may use a complete reference without quotes. Dynamic selection resolves during
 composition, under the same receiving authority.
 
 Missing, ungoverned, or unavailable collections/members reject composition atomically.

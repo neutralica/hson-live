@@ -798,7 +798,7 @@ check("Internal Document graph diagnostics distinguish detached and completed ca
 check("rejected Part producers retain source errors without receiving Schema conclusions", () => {
   const prefix = 'import { Hson, hsonLiveMap } from "hson-live";\n'
     + 'const Page = Hson.schema`<hson:schema:document any>`;\n';
-  const receiving = (producer: string) => 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib="bits" at="title"/>`, schema: Page },'
+  const receiving = (producer: string) => 'hsonLiveMap.create({ page: { document: Hson.document`<hson-part lib=bits lib:at=title/>`, schema: Page },'
     + ` bits: { parts: { title: { document: ${producer} } } } });\n`;
   const test = project("rejected-part-producers", { "index.ts": prefix });
   const config = test.file("tsconfig.json");

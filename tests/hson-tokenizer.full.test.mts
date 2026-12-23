@@ -260,7 +260,7 @@ check("invalid operand diagnostics never set the editor's structural cursor", ()
   const unsupported = '<aside a=/* /> ' + part;
   assert.deepEqual(completed_hson_element_ranges(earlier + unsupported, []), [{ start: 0, end: earlier.length }]);
   assert.throws(() => tokenize_hson(unsupported), { code: 'HSON_BLOCK_COMMENT_UNSUPPORTED' });
-  const selector = '<hson-part at=lib/*literal/>';
+  const selector = '<hson-part lib:at=lib/*literal/>';
   assert.doesNotThrow(() => tokenize_hson(selector));
   assert.deepEqual(completed_hson_element_ranges(selector + part, []), [
     { start: 0, end: selector.length }, { start: selector.length, end: selector.length + part.length },

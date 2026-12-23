@@ -53,7 +53,7 @@ test("GFX02 A maintains independent properties across absence and atomic failure
       --Width="calc(^{info.width} * 1px)" --width=^{info.optional?} --enabled=^{info.active}
       --label="^{info.first} ^{info.last}"/>
   />`;
-  const source = Hson.document`<main <hson-part @:left at=ui/part/> <hson-part @:right at=ui/part/>/>`;
+  const source = Hson.document`<main <hson-part @:left lib:at=ui/part/> <hson-part @:right lib:at=ui/part/>/>`;
   const map = hsonLiveMap.create({data: {json: {width: 2, active: false, first: "one", last: "two"}},
     ui: {parts: {part}}, page: {document: source}});
   const page = map.doc.must("page"), data = map.data.must("data");
@@ -135,7 +135,7 @@ test("GFX02 R3 preserves structured style and legacy empty declarations", () => 
 
   const part = Hson.part`<div hson:part @:meter style=<> obj:settings=?{settings} --x=^{settings.x?}/>`;
   const map = hsonLiveMap.create({ settings: { json: {} }, ui: { parts: { part } },
-    page: { document: Hson.document`<hson-part at=ui/part/>` } });
+    page: { document: Hson.document`<hson-part lib:at=ui/part/>` } });
   const page = map.doc.must("page");
   const attrs = page.at(page.q("meter")!.path()!).asElement()!.attrs;
   assert.deepEqual(attrs.get("style"), {});
@@ -156,7 +156,7 @@ test("GFX02 R6 distinguishes authored and synthesized style through repeated wit
   ] as const;
   for (const [part, absent] of styles) {
     const map = hsonLiveMap.create({settings: {json: {}}, ui: {parts: {part}},
-      page: {document: Hson.document`<hson-part at=ui/part/>`}});
+      page: {document: Hson.document`<hson-part lib:at=ui/part/>`}});
     const page = map.doc.must("page"), settings = map.data.must("settings");
     const handle = page.q("meter")!, path = handle.path()!;
     const attrs = page.at(path).asElement()!.attrs;
@@ -196,7 +196,7 @@ test("GFX02 R8 applies the attribute scalar contract before lowering any style f
   ];
   for (const part of parts) {
     const map = hsonLiveMap.create({settings: {json: {x: "red"}}, ui: {parts: {part}},
-      page: {document: Hson.document`<hson-part at=ui/part/>`}});
+      page: {document: Hson.document`<hson-part lib:at=ui/part/>`}});
     const settings = map.data.must("settings"), page = map.doc.must("page");
     const before = page.hson(), revision = map.rev;
     assert.throws(() => settings.at(["x"]).set("\f"), /Illegal XML control char U\+000c/);
@@ -218,7 +218,7 @@ test("GFX02 R9 retains authored presence across style rewrites and independently
   for (const [part, authored] of origins) {
     for (const opaque of [false, true]) {
       const map = hsonLiveMap.create({settings: {json: {x: "red", z: "blue"}}, ui: {parts: {part}},
-        page: {document: Hson.document`<hson-part at=ui/part/>`}});
+        page: {document: Hson.document`<hson-part lib:at=ui/part/>`}});
       const page = map.doc.must("page"), settings = map.data.must("settings");
       const handle = page.q("meter")!, path = handle.path()!;
       const attrs = page.at(path).asElement()!.attrs;
@@ -251,7 +251,7 @@ test("GFX02 R10 composes nested bare choices among assignment and header comment
     #meter .panel --next="green" title="caption"
   />`;
   const map = hsonLiveMap.create({settings: {json: {color: "red"}}, ui: {parts: {part}},
-    page: {document: Hson.document`<hson-part at=ui/part/>`}});
+    page: {document: Hson.document`<hson-part lib:at=ui/part/>`}});
   const page = map.doc.must("page");
   assert.match(html(page.hson()), /<div class="panel" id="meter" style="--first: red; --next: green" title="caption"><\/div>/);
   map.data.must("settings").at(["color"]).delete();

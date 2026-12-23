@@ -13,7 +13,7 @@ import { library_source_admission } from "./library-source.js";
 import { library_json_has_hson_source } from "./library-json-source.js";
 import { static_event_parser } from "./static-event-parser.js";
 import { PartOwnershipWork, static_source_candidates, type StaticSourceCandidate } from "./source-candidates.js";
-import { part_source_coordinates, part_iterator_source_origin, part_data_argument_named, part_serialized_argument, static_part_collection, type PartSourceBatch, type PartConnectorSource, type PartDocumentSource, type PartSourceFacts, type PartSourceLocation } from "./part-source.js";
+import { part_source_coordinates, part_iterator_source_origin, part_data_argument_named, part_inferred_lexical_argument_kind, part_serialized_argument, static_part_collection, type PartSourceBatch, type PartConnectorSource, type PartDocumentSource, type PartSourceFacts, type PartSourceLocation } from "./part-source.js";
 import { OBJECT_VALUE, inspect_schema_data, project_ordered_data } from "./data-projection.js";
 import { is_ordered_projected_object, ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { ordered_projected_value_at } from "../../core/ordered-projected-value-mutation.js";
@@ -348,7 +348,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         const invalid = alternatives.length > 0 && alternatives.every(alternative => alternative.presence === "required"
           && (alternative.kind === "invalid-traversal" || !use.reference.optional && alternative.kind === "absent"));
         if (!invalid) continue;
-        const selector = context.connector.attributes.find(attribute => attribute.name === "at")?.valueLocation;
+        const selector = context.connector.attributes.find(attribute => attribute.name === "lib:at")?.valueLocation;
         const where = selector?.precision === "exact" ? selector : context.argument.nameLocation;
         if (where.precision !== "exact" || use.location.precision !== "exact" || binding.location.precision !== "exact") continue;
         const occurrence = { ...use.location, message: "Authored Part reference." };
@@ -462,7 +462,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       }
     }
     if (!isDefinition) for (const connector of document.connectors) for (const attribute of connector.attributes) {
-      if (attribute.name !== "at" && attribute.scalarIssue !== undefined && attribute.valueLocation !== undefined) {
+      if (attribute.name !== "lib:at" && attribute.name !== "lib" && attribute.scalarIssue !== undefined && attribute.valueLocation !== undefined) {
         report(attribute.valueLocation, "HSON_PART_ARGUMENT_INVALID", attribute.scalarIssue);
       }
     }
@@ -479,9 +479,9 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         if (supplied.has(name)) report(attribute.nameLocation, "HSON_PART_ARGUMENT_CONFLICT", `Conflicting Part argument ${JSON.stringify(name)}.`);
         supplied.add(name);
         if (argument === undefined) {
-          if (attribute.maintainedReference === undefined) {
-            report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", "An inferred Part send requires a whole maintained Data reference.");
-          } else if (connector.attributes.some(candidate => candidate.referencedValue !== undefined)) {
+          if (attribute.maintainedReference === undefined && attribute.lexicalReference === undefined) {
+            report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", "An inferred Part send requires established lexical kind evidence or a whole maintained Data reference.");
+          } else if (attribute.maintainedReference !== undefined && connector.attributes.some(candidate => candidate.referencedValue !== undefined)) {
             report(attribute.nameLocation, "HSON_PART_ARGUMENT_INVALID", "An inferred Part send requires statically selected Part coordinates.");
           }
           continue;
@@ -534,7 +534,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       const coordinates = part_source_coordinates(connector);
       if (coordinates === undefined || coordinates.issue !== undefined) continue;
       const lib = connector.attributes.find(attribute => attribute.name === "lib");
-      const at = connector.attributes.find(attribute => attribute.name === "at");
+      const at = connector.attributes.find(attribute => attribute.name === "lib:at");
       const libraryLocation = coordinates.qualified ? at?.valueLocation : lib?.valueLocation;
       const memberLocation = at?.valueLocation;
       const { library: libraryName, member: memberName } = coordinates;
@@ -543,7 +543,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         const explicit = part_argument_name(attribute.name);
         const name = explicit?.name ?? inferred_part_argument_name(attribute.name);
         return name === undefined || attribute.value === undefined && !attribute.dynamicValue
-          ? [] : [{ name, kind: explicit?.kind, attribute }];
+          ? [] : [{ name, kind: explicit?.kind ?? part_inferred_lexical_argument_kind(document, attribute), attribute }];
       });
       const libraries = batch.libraries.filter(library => library.name === libraryName);
       if (libraries.length === 0 || libraries.length === 1 && libraries[0]!.family !== "parts") {

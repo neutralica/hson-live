@@ -1033,14 +1033,14 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
       add_interaction(b.map, { id: "local-nav", subject: { library: "localPage", path: [0] }, listener, kind: "browser", key: "nav", args: null });
       const localRoot = local.root();
       // The first transition changes only the occurrence lifetime, not graph content.
-      const one = await f.stage(w => page(w).content.replace({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, 0, node('<hson-part lib="parts" at="panel"/>')));
+      const one = await f.stage(w => page(w).content.replace({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, 0, node('<hson-part lib=parts lib:at=panel/>')));
       assert.ok(canonical_hson_graph_equal(f.a.root(f.pageId), originalGraph)); receive_test_scoped_successor(first, one);
       assert.equal(a.scopes()[2]!.lifetime, oldA[2]!.lifetime);
       assert.equal(a.scopes()[3]!.lifetime, oldA[3]!.lifetime);
       const two = await f.stage(w => { page(w).attrs.set({ kind: "path", path: path([0, 0, 1, 0, 0]) }, "title", "cut"); const d = w.data.must("data"); if (String(d.mode) === "document") throw Error(); d.at(["n"]).set(2); });
       receive_test_scoped_successor(first, two);
       const beforeThird = a.scopes();
-      const three = await f.stage(w => page(w).content.replace({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, 1, node('<hson-part lib="parts" at="leaf"/>')));
+      const three = await f.stage(w => page(w).content.replace({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, 1, node('<hson-part lib=parts lib:at=leaf/>')));
       receive_test_scoped_successor(first, three);
       assert.equal(a.scopes()[0]!.lifetime, beforeThird[0]!.lifetime);
       assert.equal(a.scopes()[1]!.lifetime, beforeThird[1]!.lifetime);
@@ -1086,7 +1086,7 @@ export async function scoped_reconciliation_cases(check: (name: string, run: () 
       assert.doesNotMatch(JSON.stringify(value.events?.after), /hidden-event|local-nav/);
     });
     try {
-      await f.stage(w => page(w).content.replace({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, 0, node('<hson-part lib="parts" at="panel"/>')));
+      await f.stage(w => page(w).content.replace({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, 0, node('<hson-part lib=parts lib:at=panel/>')));
       await finish(h); assert.ok(canonical_hson_graph_equal(r.a.root(r.id), graph));
       assert.equal(consequences.count, 1); consequences.expired();
       for (const scope of r.scopes()) assert.ok(!old.some(previous => previous.lifetime === scope.lifetime));

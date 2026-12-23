@@ -6,7 +6,7 @@ import { ordered_projected_value_at } from "../../core/ordered-projected-value-m
 import type { HsonNode } from "../../core/types.js";
 import { composed_interaction_value, descriptor_array, descriptor_id } from "../interactions/interactions.descriptor.js";
 import type { PartDefinitionAnalysis } from "../../internal/part-definition.js";
-import { is_part_data_qualifier, is_part_iterator_attribute, is_part_receiving_attribute, part_scoped_text_references, part_structural_reference, PART_OPTIONAL } from "../../internal/part-placeholder.js";
+import { is_part_data_qualifier, is_part_iterator_attribute, is_part_receiving_attribute, part_scoped_text_references, part_structural_reference, whole_part_reference, PART_OPTIONAL } from "../../internal/part-placeholder.js";
 import { part_literal_sigils } from "../../internal/part-scalar-source.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp, LivePath } from "../../types/livemap.types.js";
 import type { DocumentComposition, DocumentCompositionSource } from "./livemap.document.composition.js";
@@ -45,7 +45,8 @@ export function complete_iterator_site(source: DocumentCompositionSource, analys
   const ordinaryBody = (node: HsonNode): boolean => {
     if (connector(node)) {
       if (part_structural_reference(node) !== undefined || node.$_content.length
-        || ["at", "lib"].some(name => part_scoped_text_references(String(node.$_attrs?.[name] ?? "")).length)) return false;
+        || ["at", "lib"].some(name => part_scoped_text_references(String(node.$_attrs?.[name] ?? "")).length
+          || whole_part_reference(String(node.$_attrs?.[name] ?? "")) !== undefined)) return false;
       fixedParts.add(node);
     }
     return (node.$_tag === ELEM_TAG || node.$_tag === STR_TAG || is_ordinary_element_node(node))

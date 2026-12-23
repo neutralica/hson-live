@@ -83,7 +83,7 @@ export async function hosted_mixed_cases(check: (name: string, run: () => Promis
         const before = { state: all.session.now(), flat: flat.session.now(), css: document(all.echo).css.snapshot(), observations };
         await assert.rejects(locus.stage(w => {
           w.doc.must("flat").css.clearAll();
-          w.doc.must("page").at([1, 0, 0]).replace(node('<hson-part lib="parts" at="panel"/>'));
+          w.doc.must("page").at([1, 0, 0]).replace(node('<hson-part lib=parts lib:at=panel/>'));
           w.doc.must("page").css.clearAll();
           w.doc.must("flat").at([99]).asElement().attrs.set("bad", true);
         }));
@@ -125,9 +125,9 @@ export async function hosted_mixed_cases(check: (name: string, run: () => Promis
           if (promote.mode !== "document") throw Error("Expected document");
           promote.css.sel("main").setProp("color", "purple");
           promote.at([1, 0, 0]).delete();
-          promote.at([1, 0]).asElement().insert(0, node('<hson-part lib="parts" at="panel"/>'));
+          promote.at([1, 0]).asElement().insert(0, node('<hson-part lib=parts lib:at=panel/>'));
           promote.at([1, 0, 0]).asElement().attrs.set("title", "candidate-relative");
-          w.doc.must("page").at([1, 0]).asElement().insert(0, node('<hson-part lib="parts" at="panel"/>'));
+          w.doc.must("page").at([1, 0]).asElement().insert(0, node('<hson-part lib=parts lib:at=panel/>'));
           w.doc.must("flat").at([]).asElement().attrs.set("title", "promotion");
           promote.css.sel("main").setProp("color", "purple");
         });
@@ -142,7 +142,7 @@ export async function hosted_mixed_cases(check: (name: string, run: () => Promis
         all.echo.disconnect(); await new Promise<void>(resolve => setImmediate(resolve));
         await locus.stage(w => {
           w.doc.must("flat").at([]).asElement().attrs.set("title", "missed-mixed");
-          w.doc.must("page").at([1, 0, 0]).replace(node('<hson-part lib="parts" at="panel"/>'));
+          w.doc.must("page").at([1, 0, 0]).replace(node('<hson-part lib=parts lib:at=panel/>'));
         });
         all.echo.connect(); await caught(all.echo, locus); await caught(flat.echo, locus);
         assert.ok(all.frames.slice(previousFrames).some(raw => JSON.parse(raw).type === "recovery-snapshot"));

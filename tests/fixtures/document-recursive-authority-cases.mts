@@ -74,11 +74,11 @@ export async function document_recursive_authority_cases() {
       const rev = locus.rev; await assert.rejects(child.attrs.dropMany(captureNames)); assert.equal(locus.rev, rev);
       assert.equal(retiredDuringCapture, true); assert.equal(child.active, false);
       const old = page.q("right")!.q("inner")!.q("label")!;
-      await page.q("right")!.replace(element('<hson-part lib="parts" at="nav"/>'));
+      await page.q("right")!.replace(element('<hson-part lib=parts lib:at=nav/>'));
       assert.equal(old.active, false);
       const fresh = page.q("inner")!.q("label")!;
       await page.q("root")!.delete();
-      await page.q("page")!.insert(0, element('<hson-part lib="parts" at="nav"/>'));
+      await page.q("page")!.insert(0, element('<hson-part lib=parts lib:at=nav/>'));
       assert.equal(old.active, false); assert.equal(fresh.active, false);
       assert.equal(page.q("inner")!.q("label")!.active, true);
       projectedChild.at([]).dispose(); assert.equal(projectedChild.active, false);
@@ -103,7 +103,7 @@ export async function echo_local_quad_owner_cases() {
       // Install the existing portable scoped fixture into the local partition;
       // no public transport or correspondence format is added for this test.
       const source = hsonLiveMap.create(quad_navigation_definitions(invocation("left") + invocation("right") + invocation("outer", "outer")
-        + lookupCases + '<hson-part lib="parts" at="nav"/><button @:buttonOne "Local"/>'));
+        + lookupCases + '<hson-part lib=parts lib:at=nav/><button @:buttonOne "Local"/>'));
       const a = authority(source), id = a.libraries()[1]!, state = a.scopedDocumentState(id);
       add_client_local_libraries_internal(map, [{ name: "scoped", family: "document", schema: a.librarySchema(id), root: state.root, scopes: state.scopes }], { scoped: state.css });
       const scoped = echo.doc.must("scoped"); if (scoped.source !== "client-local") throw Error("Expected local scoped document");

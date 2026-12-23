@@ -14,33 +14,33 @@ export const forwarding_shape = "<'title' <string> 'note' optional <number> 'kin
 export const forwarding_value = '<title "root" kind "heading" nested <title 7 kind "quote">>';
 export function forwarding_fixture({ shape = forwarding_shape, value = forwarding_value, forward = '^{outer}',
   body = '<p hson:part data:record="%{payload}" "^{record.title}"/>',
-  intermediate = '<section hson:part data:outer="%{incoming}" <hson-part at="B" :payload:data=' + forward + '/>/>'
+  intermediate = '<section hson:part data:outer="%{incoming}" <hson-part lib:at=B :payload:data=' + forward + '/>/>'
 }: { shape?: string; value?: string; forward?: string; body?: string; intermediate?: string } = {}): string {
   return 'import {Hson,hsonLiveMap as maps,type HsonDataValue} from "hson-live";\ndeclare const dynamic:any;\n'
     + 'const S=Hson.schema`<hson:schema:data <root ' + shape + '>>`;\nconst input:HsonDataValue<typeof S>=Hson.data.parse`' + value + '`;\n'
     + 'const A=Hson.document`' + intermediate + '`;\nconst B=Hson.document`' + body + '`;\n'
-    + 'const page=Hson.document`<hson-part at=components/A :incoming:data={${input.toHson()}}/>`;\n'
+    + 'const page=Hson.document`<hson-part lib:at=components/A :incoming:data={${input.toHson()}}/>`;\n'
     + 'const map=maps.create({components:{parts:{A:{document:A},B:{document:B}}},page:{document:page}});';
 }
 
 /** Same immutable definitions and receiving interfaces, with detached TS roots. */
 export function write_fixture(options: Parameters<typeof forwarding_fixture>[0] = {}, calls = 'map.parts.components.A.write({incoming:input});'): string {
   return forwarding_fixture(options)
-    .replace('const page=Hson.document`<hson-part at=components/A :incoming:data={${input.toHson()}}/>`;\n', '')
+    .replace('const page=Hson.document`<hson-part lib:at=components/A :incoming:data={${input.toHson()}}/>`;\n', '')
     .replace(',page:{document:page}', '') + '\n' + calls;
 }
 
 /** Shared analysis assertions execute unchanged in Node and Worker. */
 export function run_forwarding_editor_cases(): void {
   const directory = mkdtempSync(join(tmpdir(), 'part-forwarding-parity-')), file = join(directory, 'index.ts');
-  const markedBody = '<section hson:part data:record="%{payload}" <b "^{record.ti|tle}"/> <hson-part at="^{record.kind}"/>/>';
+  const markedBody = '<section hson:part data:record="%{payload}" <b "^{record.ti|tle}"/> <hson-part lib:at=^{record.kind}/>/>';
   const body = markedBody.replace('|', '');
   const directSource = forwarding_fixture({ forward: '^{outer.nested}', body })
     .replace('const page=', 'const T=Hson.schema`<hson:schema:data <root <\'nested\' <\'title\' <boolean> \'kind\' "heading">>>>`;const other:HsonDataValue<typeof T>=Hson.data.parse`<nested <title true kind "heading">>`;const page=')
-    .replace('<hson-part at=components/A :incoming:data={${input.toHson()}}/>', '<main <hson-part at=components/A :incoming:data={${input.toHson()}}/> <hson-part at=components/A :incoming:data={${other.toHson()}}/>/>')
+    .replace('<hson-part lib:at=components/A :incoming:data={${input.toHson()}}/>', '<main <hson-part lib:at=components/A :incoming:data={${input.toHson()}}/> <hson-part lib:at=components/A :incoming:data={${other.toHson()}}/>/>')
     .replace('B:{document:B}', 'B:{document:B},quote:{document:"<p hson:part/>"},heading:{document:"<h1 hson:part/>"}');
   try { for (const source of [directSource, directSource
-    .replace('<main <hson-part at=components/A :incoming:data={${input.toHson()}}/> <hson-part at=components/A :incoming:data={${other.toHson()}}/>/>', '<main/>')
+    .replace('<main <hson-part lib:at=components/A :incoming:data={${input.toHson()}}/> <hson-part lib:at=components/A :incoming:data={${other.toHson()}}/>/>', '<main/>')
     + '\nmap.parts.components.A.write({incoming:input});\nmap.parts.components.A.write({incoming:other});']) {
     writeFileSync(join(directory, 'package.json'), '{"type":"module"}'); writeFileSync(file, source);
     const program = ts.createProgram([file], { strict: true, noEmit: true, skipLibCheck: true, types: [], target: ts.ScriptTarget.ESNext,

@@ -19,7 +19,7 @@ import type { PartEvent } from "../part-events.js";
 import { is_event_attachment_attribute } from "../../core/authored-event-names.js";
 import { read_transform_error_details } from "../../core/errors.js";
 import { is_hson_bare_name_char } from "../../core/hson-name.js";
-import { part_coordinates, part_quoted_coordinate_issue } from "../part-coordinates.js";
+import { part_coordinates, part_coordinate_references, part_quoted_coordinate_issue } from "../part-coordinates.js";
 import { reserved_part_attribute_issue } from "../part-placeholder.js";
 import { scan_part_lexical_fallback } from "../part-placeholder.js";
 import { analyze_part_definition, type PartDefinitionAnalysis } from "../part-definition.js";
@@ -140,6 +140,7 @@ export type PartConnectorSource = Readonly<{
     quotedData?: true;
     scalarIssue?: string;
     maintainedReference?: MaintainedChoice;
+    lexicalReference?: PartReference;
     construction?: NonNullable<ReturnType<typeof read_part_data_construction>>;
     /** Decoded authored coordinates, never an already resolved static value. */
     referencedValue?: Readonly<{ text: string; references: readonly PartReference[] }>;
@@ -151,7 +152,7 @@ export function part_data_argument_named(connector: PartConnectorSource | undefi
   return connector?.attributes.find(attribute => {
     const argument = part_argument_name(attribute.name);
     return argument?.name === incoming && is_part_data_qualifier(argument.kind)
-      || attribute.maintainedReference !== undefined && inferred_part_argument_name(attribute.name) === incoming;
+      || (attribute.maintainedReference !== undefined || attribute.lexicalReference !== undefined) && inferred_part_argument_name(attribute.name) === incoming;
   });
 }
 
@@ -160,13 +161,26 @@ export function part_serialized_argument(attribute: PartConnectorSource["attribu
   return attribute?.dynamicValue === true ? undefined : attribute?.value;
 }
 
+/** Resolve the authored send through the same binding identity used for navigation. */
+export function part_inferred_lexical_argument_kind(document: PartDocumentSource | undefined,
+  attribute: PartConnectorSource["attributes"][number]): PartArgumentKind | undefined {
+  const reference = attribute.lexicalReference;
+  if (reference === undefined || reference.path.length !== 0 || document?.bindingSources === undefined) return undefined;
+  const uses = document.bindingSources.references.filter(use => use.context === "forwarding"
+    && use.attribute?.file === attribute.nameLocation.file && use.attribute.start === attribute.nameLocation.start
+    && use.attribute.end === attribute.nameLocation.end && use.reference.name === reference.name);
+  const kind = uses.length === 1 ? uses[0]?.declaration?.kind : undefined;
+  return kind === "scalar" ? undefined : kind;
+}
+
 /** Static projection only: opaque coordinate values never establish selection. */
 export function part_source_coordinates(connector: PartConnectorSource, enclosingLibrary?: string): ReturnType<typeof part_coordinates> | undefined {
   const fields = (name: string) => connector.attributes.filter(attribute => attribute.name === name);
-  const libs = fields("lib"), ats = fields("at");
+  const libs = fields("lib"), ats = fields("lib:at");
   if (libs.length > 1 || ats.length > 1 || libs.some(attr => attr.value === undefined) || ats.some(attr => attr.value === undefined)) return undefined;
-  if (connector.attributes.some(attr => attr.name.startsWith("^{") || attr.name.startsWith("#{"))) return undefined;
-  if (ats[0]?.scalarIssue !== undefined) return {field: "at", issue: ats[0].scalarIssue};
+  if (connector.attributes.some(attr => attr.name.startsWith("^") || attr.name.startsWith("#{"))) return undefined;
+  if (libs[0]?.scalarIssue !== undefined) return {field: "lib", issue: libs[0].scalarIssue};
+  if (ats[0]?.scalarIssue !== undefined) return {field: "lib:at", issue: ats[0].scalarIssue};
   return part_coordinates(libs[0]?.value, ats[0]?.value, enclosingLibrary);
 }
 export type PartMaintainedEventSource = Readonly<{
@@ -1071,7 +1085,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 if (attr.value?.direct !== true) {
                   const literalOpener = attr.value?.quoted === true
                     && (attr.value.literalSigils ?? decode_part_string_sigils(attr.value.text)).has(0);
-                  try { declaration = part_iterator_declaration(attr.name, value, literalOpener); }
+                  try { declaration = part_iterator_declaration(attr.name, value, literalOpener, attr.value?.quoted === false); }
                   catch (error) { issue = String(error); }
                 }
                 if (tags.length === 0) issue = "Part iteration is only allowed on descendant elements, never the definition root.";
@@ -1083,8 +1097,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               if (attr.value?.direct !== true && typeof value === "string") observeUses(value, ranges?.value, "attribute");
               continue;
             }
-            if (attr.name.startsWith("^{")) {
-              observeUses(attr.name, attributeRanges.get(attr)?.value, "structure");
+            if (attr.name.startsWith("^")) {
+              const reference = whole_part_reference(attr.name);
+              observeUses(attr.name, attributeRanges.get(attr)?.value, "structure", undefined, reference === undefined ? undefined : [reference]);
               continue;
             }
             if (attr.name === PART_OPTIONAL) {
@@ -1151,9 +1166,11 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const literalSigils = attr.value?.quoted ? decode_part_string_sigils(attr.value.text) : undefined;
             const maintainedReference = (argument === undefined && inferred_part_argument_name(attr.name) === undefined) || attr.value?.direct === true
               ? undefined : whole_maintained_choice(value, attr.value?.quoted === false);
+            const lexicalReference = inferred_part_argument_name(attr.name) !== undefined && attr.value?.quoted === false && attr.value.direct !== true
+              && typeof value === "string" ? whole_part_reference(value) : undefined;
             const structured = is_part_data_qualifier(kind) || kind === "doc";
             let scalarIssue: string | undefined, scalarLiteral: boolean | undefined;
-            if (attr.name === "at" && attr.value?.quoted === true && attr.value.direct !== true) {
+            if ((attr.name === "lib:at" || attr.name === "lib") && attr.value?.quoted === true) {
               scalarIssue = part_quoted_coordinate_issue(value, literalSigils);
             }
             if (is_part_scalar_qualifier(kind) && attr.value?.direct !== true && maintainedReference === undefined) {
@@ -1171,17 +1188,18 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               try { construction = read_part_data_construction(value, true); }
               catch { /* Invalid carriers supply no presence evidence. */ }
             }
-            const dynamicValue: true | undefined = !reservedStyle && (projection || attr.value?.direct === true || maintainedReference !== undefined
+            const references = attr.value?.direct !== true && typeof value === "string" && (attr.name === "lib:at" || attr.name === "lib")
+              ? part_coordinate_references(value) : undefined;
+            const dynamicValue: true | undefined = !reservedStyle && (projection || attr.value?.direct === true || maintainedReference !== undefined || lexicalReference !== undefined
+              || (references?.length ?? 0) > 0
               || typeof value === "string" && (structured ? attr.value?.quoted === false && !literalSigils?.has(0) && whole_part_reference(value) !== undefined
                 : scalarLiteral === undefined ? has_part_reference(value) : !scalarLiteral)) ? true : undefined;
-            const references = attr.value?.direct !== true && typeof value === "string" && (attr.name === "at" || attr.name === "lib")
-              && has_part_reference(value) ? part_placeholder_matches(value) : undefined;
-            const selectorLocations = (attr.name === "at" || attr.name === "lib") && ranges?.value !== undefined
+            const selectorLocations = (attr.name === "lib:at" || attr.name === "lib") && ranges?.value !== undefined
               && typeof value === "string" && !dynamicValue ? (() => {
                 const boundaries = part_value_boundaries(text, ranges.value, value);
                 if (boundaries === undefined) return undefined;
                 const segment = (start: number, end: number) => map({start: boundaries[start]!, end: boundaries[end]!});
-                const slash = attr.name === "at" ? value.indexOf("/") : -1;
+                const slash = attr.name === "lib:at" ? value.indexOf("/") : -1;
                 return attr.name === "lib" ? {library: segment(0, value.length)} : {
                   library: slash < 0 ? undefined : segment(0, slash), member: segment(slash + 1, value.length),
                 };
@@ -1192,8 +1210,9 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
               ...(dynamicValue === undefined ? {} : { dynamicValue }),
               ...(scalarIssue === undefined ? {} : { scalarIssue }),
               ...(maintainedReference === undefined ? {} : { maintainedReference }),
+              ...(lexicalReference === undefined ? {} : { lexicalReference }),
               ...(construction === undefined ? {} : { construction }),
-              ...(references === undefined || typeof value !== "string" ? {} : { referencedValue: { text: value, references } }),
+              ...(references === undefined || references.length === 0 || typeof value !== "string" ? {} : { referencedValue: { text: value, references } }),
               ...(schema === undefined ? {} : { dataSchema: schema.schema, dataEvidence: schema }),
               ...(projection || attr.value?.direct === true || typeof value !== "string" || dynamicValue === true && (argument === undefined || argument.kind === "scalar" || is_part_scalar_qualifier(kind)) ? {} : { value }) }];
           }) });

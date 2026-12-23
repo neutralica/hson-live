@@ -180,17 +180,20 @@ export function project_part_bindings(root: HsonNode, analysis: PartDefinitionAn
     } else {
       const structural = context === "structure";
       const where = range(node, attribute, structural ? "name" : "value");
-      const value = structural ? attribute : attribute === undefined ? node.$_content[0] : node.$_attrs?.[attribute];
+      let value = structural ? attribute : attribute === undefined ? node.$_content[0] : node.$_attrs?.[attribute];
       if (where === undefined || typeof value !== "string") return undefined;
+      const authored = structural ? scan_part_reference(source.slice(where.start, where.end), 0) : undefined;
+      const projected = authored !== undefined && authored.end === where.end - where.start ? authored : parsed;
+      if (authored !== undefined && projected === authored) value = source.slice(where.start, where.end);
       if (!valueBoundaries.has(where)) valueBoundaries.set(where, part_value_boundaries(source, where, value));
       const boundaries = valueBoundaries.get(where);
       if (boundaries === undefined) return undefined;
-      const start = boundaries[parsed.start], end = boundaries[parsed.end];
-      const rootOffset = parsed.start + (value[parsed.start + 1] === "{" ? 2 : 1);
-      const rootStart = boundaries[rootOffset], rootEnd = boundaries[rootOffset + parsed.name.length];
+      const start = boundaries[projected.start], end = boundaries[projected.end];
+      const rootOffset = projected.start + (value[projected.start + 1] === "{" ? 2 : 1);
+      const rootStart = boundaries[rootOffset], rootEnd = boundaries[rootOffset + projected.name.length];
       if (start === undefined || end === undefined || rootStart === undefined || rootEnd === undefined) return undefined;
       location = mapped({ start, end }); root = mapped({ start: rootStart, end: rootEnd });
-      scan_part_reference(value, parsed.start, false, (role, start, end) => {
+      scan_part_reference(value, projected.start, false, (role, start, end) => {
         if (role !== "member" && role !== "key" && role !== "index") return;
         const from = boundaries[start], to = boundaries[end];
         const segment = from === undefined || to === undefined ? undefined : mapped({start: from, end: to});

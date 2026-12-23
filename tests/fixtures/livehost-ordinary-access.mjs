@@ -5,7 +5,7 @@ import { deck } from "./hson-queries-deck.mts";
 
 export const firstCount = 17321;
 const counter = Hson.document`<html <head/> <body
-  <hson-part at=counterParts/control :amount:num=?{tally «displayed»}/>
+  <hson-part lib:at=counterParts/control :amount:num=?{tally «displayed»}/>
 />/>`;
 const increment = Hson.event`<hson:event on:click {host:INCREMENT()}>`;
 

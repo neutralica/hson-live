@@ -22,8 +22,8 @@ const locus = hsonLiveMap.locus.create({
     },
     shell: {
       document: `<main hson:part data:detail=?{source «detail»}
-        <hson-part at=parts/fixed/>
-        <hson-part at=parts/detail :title:str=^{detail.title?}/>
+        <hson-part lib:at=parts/fixed/>
+        <hson-part lib:at=parts/detail :title:str=^{detail.title?}/>
       />`,
       css: {color: "navy"},
     },
@@ -40,10 +40,10 @@ const locus = hsonLiveMap.locus.create({
       css: {color: "teal"},
     },
   } },
-  slots: { access: "shared", document: '<html <head/> <body <hson-part at=parts/slots/> <input id="draft"/>/>/>' },
-  items: { access: "shared", document: '<html <head/> <body <hson-part at=parts/items/> <input id="draft"/>/>/>' },
-  mixed: { access: "shared", document: '<html <head/> <body <hson-part at=parts/mixed/> <input id="draft"/>/>/>' },
-  nested: { access: "shared", document: '<html <head/> <body <hson-part at=parts/shell/> <input id="draft"/>/>/>' },
+  slots: { access: "shared", document: '<html <head/> <body <hson-part lib:at=parts/slots/> <input id="draft"/>/>/>' },
+  items: { access: "shared", document: '<html <head/> <body <hson-part lib:at=parts/items/> <input id="draft"/>/>/>' },
+  mixed: { access: "shared", document: '<html <head/> <body <hson-part lib:at=parts/mixed/> <input id="draft"/>/>/>' },
+  nested: { access: "shared", document: '<html <head/> <body <hson-part lib:at=parts/shell/> <input id="draft"/>/>/>' },
 }, { authorizeProjection: ({ requested }) => requested });
 const calls = [];
 let pins = 0;

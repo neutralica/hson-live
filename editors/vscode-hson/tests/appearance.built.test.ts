@@ -257,7 +257,7 @@ async function run() {
   } finally { rmSync(workspace, { recursive: true, force: true }); }
   console.log("ok - Event appearance uses the same exact UTF-16 ranges from disk and open snapshots");
 
-  const body = '<p data:input="%{input}" title="attribute 😀"\r\n "content text ^{input}" <hson-part at="library/member"/>/>';
+  const body = '<p data:input="%{input}" title="attribute 😀"\r\n "content text ^{input}" <hson-part lib:at=library/member/>/>';
   for (const [languageId, fileName, text] of [
     ["hson", "/appearance.hson", body],
     ["markdown", "/appearance.md", '# Outside "native"\r\n```hson\r\n' + body + '\r\n```'],

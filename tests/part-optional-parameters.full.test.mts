@@ -50,7 +50,7 @@ async function checkAcceptance() {
         ['str:y', 'Conflicting Part input "v".'], ['str:x', 'Conflicting Part local binding "x".'],
       ]],
     ] as const) {
-      for (const forwarding of ['', ' <hson-part at=leaf :caption:str=%{v} :size:num=%{v}/>']) {
+      for (const forwarding of ['', ' <hson-part lib:at=leaf :caption:str=%{v} :size:num=%{v}/>']) {
         const document = '<p hson:part ' + attributes + ' title=%{v} alt=^{x}' + forwarding + '/>';
         const issues: Array<[string | undefined, string]> = [];
         const analysis = analyze_part_definition(parse_authored_document_library(document).root,
@@ -120,7 +120,7 @@ async function checkAcceptance() {
       const selected = operand === "" ? "" : "<'selection' ^{selection?}>";
       const event = parse_part_event(`<hson:event on:click ${local} {local:CHECK(${selected})}>`);
       const composed = expand_document_composition('page',
-        () => parse_authored_document_library(`<hson-part at=components/card ${supplied}/>`),
+        () => parse_authored_document_library(`<hson-part lib:at=components/card ${supplied}/>`),
         document_composition_options(undefined), () => ({
           ...parse_authored_document_library(`<p hson:part ${receiver} event:go/>`),
           events: new Map([['go', event]]),
@@ -152,15 +152,15 @@ async function checkAcceptance() {
     for (const label of [5, false, null, undefined, [], new String('text')]) {
       assert.throws(() => Reflect.apply(write, undefined, [{ label }]), /str argument "label" requires a string/);
     }
-    assert.throws(() => map.admit({ invalid: { document: '<hson-part at=components/x :value:num="NaN"/>' } }), /bare finite number/);
-    assert.throws(() => map.admit({ invalid: { document: '<hson-part at=components/x :value:str="5"/>' } }), /does not match the receiving interface/);
+    assert.throws(() => map.admit({ invalid: { document: '<hson-part lib:at=components/x :value:num="NaN"/>' } }), /bare finite number/);
+    assert.throws(() => map.admit({ invalid: { document: '<hson-part lib:at=components/x :value:str="5"/>' } }), /does not match the receiving interface/);
   });
 
   check("typed scalar literals preserve exact strings and finite JSON numbers across authored transport", () => {
     const map = fixture('<p hson:part str:label=%{label} num:n=%{value} title=^{label} "^{n}"/>');
     for (const [index, [lexeme, display]] of [['-0', '-0'], ['1.25', '1.25'], ['-4.5E+2', '-450'], ['2e-3', '0.002']].entries()) {
       const library = 'number' + index;
-      map.admit({ [library]: { document: `<hson-part at=components/x :label:str="A &amp; B" :value:num=${lexeme}/>` } });
+      map.admit({ [library]: { document: `<hson-part lib:at=components/x :label:str="A &amp; B" :value:num=${lexeme}/>` } });
       assert.equal(map.doc.must(library).document.attrs.get({ kind: 'path', path: [0,0,1,0,0] }, 'title'), 'A &amp; B');
       assert.match(map.doc.must(library).render(), new RegExp('>' + display + '</p>'));
     }
@@ -172,17 +172,17 @@ async function checkAcceptance() {
       assert.equal(map.doc.must('written' + i).document.attrs.get({ kind: 'path', path: [0,0,1,0,0,0,0] }, 'title'), label);
     }
     const raw = '%{literal}';
-    const tagged = Hson.document`<hson-part at=components/x :label:str="before ${raw} ${true}" :value:num=1/>`;
+    const tagged = Hson.document`<hson-part lib:at=components/x :label:str="before ${raw} ${true}" :value:num=1/>`;
     map.admit({ tagged: { document: tagged } });
     assert.match(map.doc.must('tagged').render(), /title="before %\{literal\} true"/);
     for (const number of ['', '+5', '01', '.5', '2.', '1e', '1e309', '0x12', ' 5', '5\n']) {
-      assert.throws(() => map.admit({ invalid: { document: '<hson-part at=components/x :label:str="x" :value:num=' + JSON.stringify(number) + '/>' } }), /bare finite number/);
+      assert.throws(() => map.admit({ invalid: { document: '<hson-part lib:at=components/x :label:str="x" :value:num=' + JSON.stringify(number) + '/>' } }), /bare finite number/);
     }
-    assert.throws(() => Hson.document`<hson-part at=components/x :value:num="${5}"/>`, /does not accept quoted template interpolation/);
-    assert.match(Hson.document`<hson-part at=components/x :value:num=5/>`, /:value:num=5/);
+    assert.throws(() => Hson.document`<hson-part lib:at=components/x :value:num="${5}"/>`, /does not accept quoted template interpolation/);
+    assert.match(Hson.document`<hson-part lib:at=components/x :value:num=5/>`, /:value:num=5/);
     assert.throws(() => Hson.document`<p value=5/>`, /Literal attribute values require double quotes/);
-    assert.throws(() => Hson.document`<hson-part at=components/x :label:str/>`, /requires a quoted string/);
-    assert.throws(() => map.admit({ invalid: { document: '<hson-part at=components/x :label:bool=true/>' } }), /does not match the receiving interface/);
+    assert.throws(() => Hson.document`<hson-part lib:at=components/x :label:str/>`, /requires a quoted string/);
+    assert.throws(() => map.admit({ invalid: { document: '<hson-part lib:at=components/x :label:bool=true/>' } }), /does not match the receiving interface/);
     assert.throws(() => fixture('<p hson:part str:label="literal" "ok"/>'), /requires one whole incoming argument reference/);
     const ordinary = fixture('<p hson:part hx:label=%{language} xml:lang=%{language} hx:num=%{language} "ok"/>');
     ordinary.admit({ page: { document: ordinary.parts.components.x.write({ language: 'en' }) }, other: { document: '<p str:name="plain" name:num="5"/>' } });
@@ -215,13 +215,13 @@ async function checkAcceptance() {
   check("str template slots cannot manufacture Part references across source boundaries", () => {
     const map = fixture('<p hson:part str:label=%{label} title=^{label}/>');
     const cases = [
-      [Hson.document`<hson-part at=components/x :label:str="Rate: %${'{tax}'}"/>`, 'Rate: %{tax}'],
-      [Hson.document`<hson-part at=components/x :label:str="${'^'}{tax}"/>`, '^{tax}'],
-      [Hson.document`<hson-part at=components/x :label:str="#${''}{tax}"/>`, '#{tax}'],
-      [Hson.document`<hson-part at=components/x :label:str="^{${'tax'}}"/>`, '^{tax}'],
-      [Hson.document`<hson-part at=components/x :label:str="%{tax${'}'}"/>`, '%{tax}'],
-      [Hson.document`<hson-part at=components/x :label:str="%{tax${''}}"/>`, '%{tax}'],
-      [Hson.document`<hson-part at=components/x :label:str="^${'{'}tax} \u0025{escaped}"/>`, '^{tax} %{escaped}'],
+      [Hson.document`<hson-part lib:at=components/x :label:str="Rate: %${'{tax}'}"/>`, 'Rate: %{tax}'],
+      [Hson.document`<hson-part lib:at=components/x :label:str="${'^'}{tax}"/>`, '^{tax}'],
+      [Hson.document`<hson-part lib:at=components/x :label:str="#${''}{tax}"/>`, '#{tax}'],
+      [Hson.document`<hson-part lib:at=components/x :label:str="^{${'tax'}}"/>`, '^{tax}'],
+      [Hson.document`<hson-part lib:at=components/x :label:str="%{tax${'}'}"/>`, '%{tax}'],
+      [Hson.document`<hson-part lib:at=components/x :label:str="%{tax${''}}"/>`, '%{tax}'],
+      [Hson.document`<hson-part lib:at=components/x :label:str="^${'{'}tax} \u0025{escaped}"/>`, '^{tax} %{escaped}'],
     ] as const;
     for (const [index, [document, expected]] of cases.entries()) {
       const name = 'boundary' + index;
@@ -229,8 +229,8 @@ async function checkAcceptance() {
       assert.equal(map.doc.must(name).document.attrs.get({ kind: 'path', path: [0,0,1,0,0] }, 'title'), expected);
     }
     const document = Hson.document`<main hson:part str:s=%{incoming}
-    <hson-part at=leaf :label:str="${'start'} %{incoming} ^{s} %${'{literal}'}"/>
-    <hson-part at=leaf :label:str="${''}^{s}${''}"/>
+    <hson-part lib:at=leaf :label:str="${'start'} %{incoming} ^{s} %${'{literal}'}"/>
+    <hson-part lib:at=leaf :label:str="${''}^{s}${''}"/>
   />`;
     const nested = hsonLiveMap.create({ components: { parts: {
       x: part(document), leaf: part('<p hson:part str:label=%{label} "^{label}"/>'),
@@ -241,7 +241,7 @@ async function checkAcceptance() {
 
   check("whole scalar operands retain type across nested Parts and iterator aliases", () => {
     const parts = {
-      x: part('<main hson:part str:label=%{caption?} num:n=%{step} data:rows=%{rows} <hson-part at=leaf :label:str=%{caption} :value:num=^{n}/> <hson-part for:row:i=^{rows} at=leaf :label:str="row ^{i}: ^{row.title} (%{step})" :value:num=^{row.value}/>/>'),
+      x: part('<main hson:part str:label=%{caption?} num:n=%{step} data:rows=%{rows} <hson-part lib:at=leaf :label:str=%{caption} :value:num=^{n}/> <hson-part for:row:i=^{rows} lib:at=leaf :label:str="row ^{i}: ^{row.title} (%{step})" :value:num=^{row.value}/>/>'),
       leaf: { ...part('<button hson:part str:title=%{label?} num:number=%{value} title=^{title} event:inspect "^{number}"/>'),
         events: { inspect: "<hson:event on:click num:argument_value=^{number} {local:CHECK(<'value' ^{argument_value}>)}>" } },
     };
@@ -262,14 +262,14 @@ async function checkAcceptance() {
     assert.deepEqual(composed.interactions.map(interaction =>
       action_event_arguments(fixed_event_application(interaction.eventArgs ?? [])?.data)?.materialize()), [{ value: -0 }, { value: -0 }]);
     const ordinal = hsonLiveMap.create({ components: { parts: { leaf: parts.leaf,
-      x: part('<main hson:part data:rows=%{rows} <hson-part for::i=^{rows} at=leaf :value:num=^{i}/>/>') } } });
+      x: part('<main hson:part data:rows=%{rows} <hson-part for::i=^{rows} lib:at=leaf :value:num=^{i}/>/>') } } });
     ordinal.admit({ page: { document: ordinal.parts.components.x.write({ rows: [null, null] }) } });
     assert.match(ordinal.doc.must('page').render(), /<button>0<\/button><button>1<\/button>/);
   });
 
   check("bare str references keep their type, quoted primitives become text, and num rejects partial interpolation", () => {
     const example = (args: string) => hsonLiveMap.create({ components: { parts: {
-      x: part(`<main hson:part data:d=%{payload} <hson-part at=leaf ${args}/> />`),
+      x: part(`<main hson:part data:d=%{payload} <hson-part lib:at=leaf ${args}/> />`),
       leaf: part('<p hson:part str:text=%{text} num:n=%{n} "^{text}:^{n}"/>'),
     } } });
     const bare = example(':text:str=^{d.value} :n:num=^{d.zero}');
@@ -319,7 +319,7 @@ async function checkAcceptance() {
     map.admit({ absent: { document: map.parts.components.x.write({ payload: Hson.data.from({}) }) } });
     assert.equal(map.doc.must('absent').render(), complete_html('<p><i></i></p>'));
     assert.throws(() => fixture('<p hson:part data:model="%{payload}" "^{model.null.x?}"/>').admit({
-      page: { document: '<hson-part at="components/x" :payload:data="<null null>"/>' },
+      page: { document: '<hson-part lib:at=components/x :payload:data="<null null>"/>' },
     }), /Invalid Part path/);
     assert.throws(() => fixture('<p hson:part "^{undeclared?}"/>').parts.components.x.write(), /local declaration/);
   });
@@ -401,7 +401,7 @@ async function checkAcceptance() {
   check("omitted arguments still prove names and representations", () => {
     for (const argument of [':extra:str="%{value?}"', ':block:data=^{d.missing?}', ':content:doc=^{d?}']) {
       const map = hsonLiveMap.create({ components: { parts: {
-        x: part(`<main hson:part data:d="%{payload?}" <hson-part at="heading" ${argument}/>/>`),
+        x: part(`<main hson:part data:d="%{payload?}" <hson-part lib:at=heading ${argument}/>/>`),
         heading: part('<h1 hson:part "%{content?}"/>'),
       } } });
       assert.throws(() => map.admit({ bad: { document: map.parts.components.x.write() } }));
@@ -428,7 +428,7 @@ async function checkAcceptance() {
 
   check("optional structured forwarding omits inputs and preserves independent Document occurrences", () => {
     const map = hsonLiveMap.create({ components: { parts: {
-      host: part('<main hson:part data:d="%{payload?}" doc:c="%{content?}" <hson-part at="leaf" :model:data=^{d?} :body:doc=^{c?}/> <hson-part at="leaf" :model:data=^{d?} :body:doc=^{c?}/>/>'),
+      host: part('<main hson:part data:d="%{payload?}" doc:c="%{content?}" <hson-part lib:at=leaf :model:data=^{d?} :body:doc=^{c?}/> <hson-part lib:at=leaf :model:data=^{d?} :body:doc=^{c?}/>/>'),
       leaf: part('<article hson:part data:d="%{model?}" doc:c="%{body?}" "^{d?}" <hson-part ^{c?}/>/>' ),
     } } });
     map.admit({ absent: { document: map.parts.components.host.write() } });

@@ -89,7 +89,7 @@ check("maintained reference navigation pairs while Query and Part source are inc
     ["part", '<div hson:part #meter .panel --distance=?{track |}/>', "[", "«", "»"],
     ["part", '<div hson:part .panel --distance="calc(?{track |})"/>', "[", "«", "»"],
     ["document", '<svg <circle cx=?{deckData |}/>', "[", undefined, undefined],
-    ["document", '<hson-part at=parts/x :slide:data=?{deckData|/>', "[", "«", "»"],
+    ["document", '<hson-part lib:at=parts/x :slide:data=?{deckData|/>', "[", "«", "»"],
     ["document", '<//tag\np hson:part data:slide=//input\n?{deckData |', "[", "«", "»"],
     ["document", '<p hson:part <hson-part :value:num="?{deckData |}"/>/>', "[", "[", ""],
     ["document", '<p "literal ?{deckData |}"/>', "[", "[", ""],
@@ -118,7 +118,7 @@ check("mixed Scratchpad editing recovers local Document, Part and Query paths", 
     '<unfinished [\n<hson:query ?{store|',
     '<hson:query\n\n<pick ?{store|',
     '<broken [\n\n<article hson:part "?{store |}"/>',
-    '<main <invalid broken=> <hson-part at=parts/x :row:data=?{store|}/>/ >',
+    '<main <invalid broken=> <hson-part lib:at=parts/x :row:data=?{store|}/>/ >',
     '<article title="?{store|}" hson:part broken= />',
     '<article hson:part "?{store |',
   ]) {
@@ -318,12 +318,12 @@ check("attribute assignment snippets use authored checkpoints and preserve exact
   }
 });
 check("Part scalar assignments start with a bare literal snippet", () => {
-  assert.equal(typingSnippet(authored('<hson-part at=parts/card :count:num|/>'), "="), '=${1:0}');
-  assert.equal(typingSnippet(authored('<hson-part at=parts/card :ready:bool|/>'), "="), '=${1:false}');
-  assert.equal(typingSnippet(authored('<hson-part at=parts/card :label:str|/>'), "="), '="$0"');
+  assert.equal(typingSnippet(authored('<hson-part lib:at=parts/card :count:num|/>'), "="), '=${1:0}');
+  assert.equal(typingSnippet(authored('<hson-part lib:at=parts/card :ready:bool|/>'), "="), '=${1:false}');
+  assert.equal(typingSnippet(authored('<hson-part lib:at=parts/card :label:str|/>'), "="), '="$0"');
 });
 check("attribute assignment leaves existing values, syntax, protected source and other modes alone", () => {
-  for (const body of ['<hson-part @:part lib| at="card"/>', '<hson-part lib="parts" at|/>', '<hson-part at|', '<span title|="old"/>', '<span title| = "old"/>', '<span title=|"old"/>',
+  for (const body of ['<hson-part @:part lib| lib:at=card/>', '<hson-part lib=parts at|/>', '<hson-part at|', '<span title|="old"/>', '<span title| = "old"/>', '<span title=|"old"/>',
     '<span title|"text"/>', '<span title| "text"/>', '<span title| 42/>', '<span title|\n = "old"/>', '<span ti|tle/>',
     '<span "ti|tle"/>', '<span title="ti|tle"/>', '<span // title|\n/>', '<span ${fn("title|")} />',
     '<span "content" title|/>', '<span @:same @:again title|/>', '<span title|', '<span bad="\\q" title|/>']) {
@@ -426,7 +426,7 @@ check("bare Part reference witnesses preserve source and validate the whole docu
     for (const body of ['<script src=' + sigil + '|/>', '<style media=' + sigil + '|/>',
       '<main ${before} <span title=' + sigil + '|/> ${after}/>',
       '<main data:d="%{payload}" <span title=' + sigil + '|/>/>',
-      '<hson-part lib="parts" at="card" :title:str=' + sigil + '|/>',
+      '<hson-part lib=parts lib:at=card :title:str=' + sigil + '|/>',
       '<main @:card <span title=' + sigil + '|/>/>',
       '<main "😀"\r\n <span title=' + sigil + '|/> <i/>/>']) {
       assertTypingResult(authored(body), '{', '{$0}');
@@ -485,7 +485,7 @@ check("authored gestures protect quotes, multiline content, comments, JavaScript
 check("authored document formatting preserves nested QUADs, connector admission, and exact text", () => {
   const bodies = [
     '\n<nav   @:navigation\n<a   @:next href="/next" "  Next  "/>\n<a @:previous href="/previous" "Previous"/>\n/>\n',
-    '\n<html\n<head/>\n<body\n<main\n<hson-part   @:content lib="parts" at="content"/>\n/>\n/>\n/>\n',
+    '\n<html\n<head/>\n<body\n<main\n<hson-part   @:content lib=parts lib:at=content/>\n/>\n/>\n/>\n',
     '\n<main @:main\n<p @:text "first\n  second\nthird"/>\n// comment @:untouched\n/>\n',
   ];
   for (const body of bodies) {
@@ -1213,7 +1213,7 @@ check("local Part references pair through the production checkpoint and preserve
     assertTypingResult(authored(body), '{', '{$0}');
   }
   assertTypingResult(authored('<hson-part ^|control}/>'), '{', '{$0');
-  for (const body of ['<span ^|/>', '<hson-part^|/>', '<hson-part lib="parts" at="x" ^|/>', '<script "^|"/>', '<span // ^|\n/>']) {
+  for (const body of ['<span ^|/>', '<hson-part^|/>', '<hson-part lib=parts lib:at=x ^|/>', '<script "^|"/>', '<span // ^|\n/>']) {
     assert.equal(typingSnippet(authored(body), '{'), undefined, body);
   }
   for (const body of ['<span "#|"/>', '<span title="#|"/>', '<hson-part #|/>']) assert.equal(typingSnippet(authored(body), '{'), undefined);
@@ -1723,7 +1723,7 @@ check("Part layout keeps maintained HTML, SVG and CSS and forwarded operands thr
     '--distance="?{settings «width» OR 0}px"',
     '/>',
     '<svg .meter aria-label="?{settings «label»}" --distance="?{settings «width» OR 0}px"/>',
-    '<hson-part at=leaf :packet:obj=^{packet} :rate:num=^{rate}/>',
+    '<hson-part lib:at=leaf :packet:obj=^{packet} :rate:num=^{rate}/>',
     '/>',
   ].join("\r\n");
   const admit = (value: string) => runInNewContext("Hson.part`" + value + "`", { Hson, OPAQUE: "< > }" }).document;
@@ -1733,7 +1733,7 @@ check("Part layout keeps maintained HTML, SVG and CSS and forwarded operands thr
   assert.ok(formatted.includes("\r\n    <div #meter .panel"));
   assert.ok(formatted.includes('\r\n        title="first\r\n   exact ${OPAQUE}\r\n   last"'));
   assert.ok(formatted.includes("\r\n    <svg .meter"));
-  assert.ok(formatted.includes("\r\n    <hson-part at=leaf :packet:obj=^{packet} :rate:num=^{rate}/>"));
+  assert.ok(formatted.includes("\r\n    <hson-part lib:at=leaf :packet:obj=^{packet} :rate:num=^{rate}/>"));
   const start = formatted.indexOf("<'section'");
   assert.equal(admit(formatted.slice(start, -2)), original);
   assert.equal(format(formatted, true, 4), formatted);

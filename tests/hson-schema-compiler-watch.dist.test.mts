@@ -179,7 +179,7 @@ await check("Part reference editor errors do not enter Schema Watch failure poli
   const watch = create_schema_compiler_project_watch(config, (_config, program) => ({ schemas: [], overlays: [],
     diagnostics: static_schema_candidate_diagnostics(ts, program).map(diagnostic => diagnostic.message) }), () => {});
   try {
-    for (const body of ['<hson-part lib="absent" at="heading"/>', '<hson-part lib="components" at="absent"/>', '<hson-part lib="components" at="heading" :extra:str="x"/>', '<hson-part lib="components" at="heading" :content:str="ok"/>']) {
+    for (const body of ['<hson-part lib=absent lib:at=heading/>', '<hson-part lib=components lib:at=absent/>', '<hson-part lib=components lib:at=heading :extra:str="x"/>', '<hson-part lib=components lib:at=heading :content:str="ok"/>']) {
       writeFileSync(consumerPath, text(body)); await watch.poll();
       assert.deepEqual(verify_schema_compiler_project(config).manifest.diagnostics, [], body);
       check_schema_project(config, verify_schema_compiler_project(config), false);

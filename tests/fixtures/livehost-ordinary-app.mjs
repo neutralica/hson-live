@@ -3,7 +3,7 @@ import { hsonLiveHost } from "hson-live/livehost";
 
 export function ordinaryApplication(locusPolicy, authorizeAction) {
   const locus = hsonLiveMap.locus.create({
-    home: { document: '<html <head/> <body <h1 "Welcome"/> <form method="post" action="/mounted/confirm" <hson-part at=controls/confirm/>/> <hson-part at=controls/print/>/>/>', access: "shared" },
+    home: { document: '<html <head/> <body <h1 "Welcome"/> <form method="post" action="/mounted/confirm" <hson-part lib:at=controls/confirm/>/> <hson-part lib:at=controls/print/>/>/>', access: "shared" },
     news: { document: '<html <head/> <body <p "Latest news"/>/>/>', access: "shared" },
     withheld: { document: '<html <head/> <body "Withheld document"/>/>', access: "shared" },
     details: { json: { privateDetail: "unrelated Data" }, access: "shared" },

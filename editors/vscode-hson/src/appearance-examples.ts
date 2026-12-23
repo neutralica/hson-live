@@ -8,7 +8,7 @@ export type AppearanceExample = { text: string; context: Context; authoringMode?
 const sources = [
   '<article "Hello"/>',
   '<a meta:title="Intro" disabled/>',
-  '<article hson:part num:x=%{amount} --scale=?{state «scale» OR 0} <hson-part at=lib/card :scale:num=^{x}/>/>',
+  '<article hson:part num:x=%{amount} --scale=?{state «scale» OR 0} <hson-part lib:at=lib/card :scale:num=^{x}/>/>',
   "<hson:schema:data <def:Id <'id' <number min=0>> def:Strict ref=^{Id} <'id' <number min=1>> root <join [^{Strict}, ^{Id}]>>>",
   '<catalog <title "Book" colors «1,2» enabled true nothing null>>',
   '<hson:event on:click :qty:num=42 {local:save()}>',
@@ -23,7 +23,7 @@ const sources = [
   '<p hson:part event:go={<hson:event on:key:down {local:go()}>}/>',
   '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide»} <pick for::ix=^{slides} where={^{ix} IS ^{current}}>>',
   '<section @:deck hson:part part:optional data:user=%{who} "^{user.title?}"/>',
-  '<section <hson-part at=cards/slide :id:num=?{state «ix»}/>/>',
+  '<section <hson-part lib:at=cards/slide :id:num=?{state «ix»}/>/>',
   '<a "^{row.0}"/>',
   '<ul hson:part data:items=%{items} <li for:item=^{items} "^{item}"/>/>',
   '<a "one\\ntwo"/>',

@@ -74,18 +74,18 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
     assert.throws(() => Reflect.apply(left.q, left, [null]), TypeError);
   });
   check("unnamed q is transparent only for a unique eligible occurrence with local precedence", () => {
-    const unique = page(navigation('<hson-part lib="parts" at="anonymous"/>'));
+    const unique = page(navigation('<hson-part lib=parts lib:at=anonymous/>'));
     assert.match(unique.q("buttonOne")!.snap()!, /One/);
     assert.match(unique.q("inner")!.q("label")!.snap()!, /Leaf/);
     assert.equal(unique.q("label"), undefined, "named inner occurrence is a boundary");
-    const repeated = page(navigation('<hson-part lib="parts" at="nav"/><hson-part lib="parts" at="nav"/>'));
+    const repeated = page(navigation('<hson-part lib=parts lib:at=nav/><hson-part lib=parts lib:at=nav/>'));
     assert.equal(repeated.q("buttonOne"), undefined); assert.equal(repeated.q("inner"), undefined);
     repeated.q("page")!.move(0, 1); assert.equal(repeated.q("buttonOne"), undefined);
-    const local = page(navigation('<button @:buttonOne "Shell"/><hson-part lib="parts" at="nav"/>'));
+    const local = page(navigation('<button @:buttonOne "Shell"/><hson-part lib=parts lib:at=nav/>'));
     assert.match(local.q("buttonOne")!.snap()!, /Shell/);
-    const nested = page(navigation('<hson-part lib="parts" at="shadow"/>'));
+    const nested = page(navigation('<hson-part lib=parts lib:at=shadow/>'));
     assert.match(nested.q("buttonOne")!.snap()!, /Local/);
-    const mixed = page(navigation(invocation("named") + '<hson-part lib="parts" at="nav"/>'));
+    const mixed = page(navigation(invocation("named") + '<hson-part lib=parts lib:at=nav/>'));
     mixed.q("buttonOne")!.attrs.set("title", "unnamed");
     assert.equal(mixed.q("named")!.q("buttonOne")!.attrs.get("title"), undefined);
   });
@@ -107,7 +107,7 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
     assert.notDeepEqual(child.path(), oldPath); child.attrs.set("title", "moved");
     child.delete(); assert.equal(child.active, false); assert.equal(nav.active, true);
     assert.equal(nav.q("buttonOne"), undefined); assert.equal(deep.active, true);
-    nav.replace(hsonTransform.fromHson('<hson-part lib="parts" at="nav"/>').toNode().$_content[0]!);
+    nav.replace(hsonTransform.fromHson('<hson-part lib=parts lib:at=nav/>').toNode().$_content[0]!);
     assert.equal(nav.active, false); assert.equal(deep.active, false);
     assert.throws(() => deep.attrs.set("title", "stale"), retired_subject);
     assert.equal(doc.q("navA"), undefined);
@@ -117,9 +117,9 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
     assert.equal(survivor.attrs.get("title"), "survivor");
   });
   check("equal Part replacement and reentrant reinsertion never resurrect old unnamed selections", () => {
-    const map = navigation('<hson-part lib="parts" at="nav"/>'), doc = page(map);
+    const map = navigation('<hson-part lib=parts lib:at=nav/>'), doc = page(map);
     const old = doc.q("buttonOne")!, oldRoot = doc.q("root")!;
-    const replacement = hsonTransform.fromHson('<hson-part lib="parts" at="nav"/>').toNode().$_content[0]!;
+    const replacement = hsonTransform.fromHson('<hson-part lib=parts lib:at=nav/>').toNode().$_content[0]!;
     oldRoot.replace(replacement);
     assert.equal(old.active, false); assert.equal(oldRoot.active, false);
     const current = doc.q("buttonOne")!;
@@ -135,7 +135,7 @@ export function document_q_cases(check: (name: string, run: () => void) => void)
   check("nested q writes obey the immutable governing Document Schema", () => {
     const schema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <repeat <tag "nav" content <repeat <tag "button" content "empty">>>>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
     const map = hsonLiveMap.create({ parts: { parts: { nav: part('<nav hson:part <button @:buttonOne/>/>') } },
-      page: { document: '<main <hson-part @:nav lib="parts" at="nav"/>/>', schema } });
+      page: { document: '<main <hson-part @:nav lib=parts lib:at=nav/>/>', schema } });
     const doc = page(map), child = doc.q("nav")!.q("buttonOne")!, before = doc.snap(), rev = map.rev;
     assert.throws(() => child.replace(hsonTransform.fromHson('<aside/>').toNode().$_content[0]!));
     assert.equal(doc.snap(), before); assert.equal(map.rev, rev); assert.equal(child.active, true);

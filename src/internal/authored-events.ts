@@ -258,8 +258,9 @@ function read_event(source: string, operation: string, allowInformational: boole
     if (read.kind === "maintained") {
       return fail("An Event executable requires its occurrence values or explicit lexical Part bindings.", start);
     }
+    const root = start.index + (source[start.index + 1] === "{" ? 2 : 1);
     return { kind: "reference", site: { reference: read.reference, start, end,
-      root: { start: start.index + 2, end: start.index + 2 + read.reference.name.length } } };
+      root: { start: root, end: root + read.reference.name.length } } };
   };
   const positional = (application: ReturnType<typeof lower_executable_application>, names: readonly string[],
     header: Position): AuthoredEventArgument[] =>
@@ -294,7 +295,8 @@ function read_event(source: string, operation: string, allowInformational: boole
         if (operand.kind === "scalar") return operand.value;
         const { reference } = operand;
         const start = sourcePosition(reference.start), end = sourcePosition(reference.end);
-        const site = { reference, start, end, root: { start: start.index + 2, end: start.index + 2 + reference.name.length } };
+        const root = start.index + (source[start.index + 1] === "{" ? 2 : 1);
+        const site = { reference, start, end, root: { start: root, end: root + reference.name.length } };
         const bound = bind({ name: "when", qualifier: "data", header, start, end, operand: { kind: "reference", site } }).operand;
         if (bound.kind === "binding") {
           const qualifier = visible.get(reference.name);
@@ -499,6 +501,10 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
       related: [{ role: "value-end", source: event_source_position(end) }],
     });
   try {
+    const rootRange = (position: Position, reference: PartReference) => {
+      const begin = position.index + (source[position.index + 1] === "{" ? 2 : 1);
+      return {start: begin, end: begin + reference.name.length};
+    };
     if (operand.kind === "scalar") return { ...argument, operand: { kind: "literal", value: operand.value } };
     if (operand.kind === "data") {
       const { shape, slots } = read_data_construction(operand.tokens, operand.slots);
@@ -507,7 +513,7 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
       const construction: DataConstruction<EventReferenceOperand> = {
         shape,
         slots: slots.map(({ path, operand: { reference, operation, start, end } }) => {
-          const site = { reference, start, end, root: { start: start.index + 2, end: start.index + 2 + reference.name.length } };
+          const site = { reference, start, end, root: rootRange(start, reference) };
           return { path, operand: operation === undefined ? { kind: "reference", site }
             : { kind: "native", site, lookup: operation.lookup, valueKind: operation.valueKind } };
         }),
@@ -517,7 +523,7 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
     if (operand.kind === "operation") {
       const { reference, ...native } = operand.operation;
       return { ...argument, operand: { kind: "native", ...native, site: {
-        reference, start, end, root: { start: start.index + 2, end: start.index + 2 + reference.name.length },
+        reference, start, end, root: rootRange(start, reference),
       } } };
     }
     if (operand.kind === "reference") {
@@ -525,7 +531,7 @@ function read_event_argument(token: ReturnType<typeof tokenize_authored_event>["
       // A quoted key in a bare reference may contain escaped characters, but
       // the authored reference itself retains its full source spelling.
       return { ...argument, operand: { kind: "reference", site: {
-        reference, start, end, root: { start: start.index + 2, end: start.index + 2 + reference.name.length },
+        reference, start, end, root: rootRange(start, reference),
       } } };
     }
 

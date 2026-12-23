@@ -254,7 +254,7 @@ async function runTypingConveniences(workspace: string): Promise<void> {
   }
   for (const [body, typed, inserted, delta] of [
     ['document`<main @:root <span @:label data-title| />/>`;', '=', '=""', 2],
-    ['document`<hson-part lib| at="card"/>`;', '=', '=', 1],
+    ['document`<hson-part lib| lib:at=card/>`;', '=', '=', 1],
     ['data`<value $|>`;', '{', '{}', 1],
     ['document`<span title="$|"/>`;', '{', '{}', 1],
     ['document`<span "Hello %|"/>`;', '{', '{}', 1],
@@ -437,7 +437,7 @@ async function runQueryProviders(workspace: string): Promise<void> {
   const complete = prefix + [
     'const active = Hson.query`<hson:query ?{input}>`;',
     'const slide = Hson.document`<p hson:part data:slide=%{slide} "Active: ?{presentation/activeSlide «id»}"/>`;',
-    'const page = Hson.document`<hson-part at=parts/slide :slide:data=?{presentation/activeSlide}/>`;',
+    'const page = Hson.document`<hson-part lib:at=parts/slide :slide:data=?{presentation/activeSlide}/>`;',
     'hsonLiveMap.create({ input: { json: { id: "one" } }, presentation: { queries: { activeSlide: active } }, parts: { parts: { slide: { document: slide } } }, page: { document: page } });',
   ].join("\n").replace(' «id»}"/>', ' «id»}: ^{slide.id}"/>');
   const incomplete = prefix + 'const active = Hson.query`<hso`;';
@@ -520,14 +520,14 @@ async function runPartCompletions(workspace: string): Promise<void> {
   };
   for (const [body, label, expected] of [
     ['<hson-part lib=|/>', 'components', '<hson-part lib=components/>'],
-    ['<hson-part lib=|"co"/>', 'components', '<hson-part lib="components"/>'],
-    ['<hson-part lib="components" at=|"he"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
-    ['<hson-part lib="co|', 'components', '<hson-part lib="components"'],
-    ['<hson-part lib="components" at="\\u0068e|ading"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
-    ['<hson-part lib="components" at="heading" :Ti|tle-old:str="x" :content:str="kept"/>', ':Title-Case:str', '<hson-part lib="components" at="heading" :Title-Case:str="x" :content:str="kept"/>'],
-    ['<hson-part at="components/structured" :pay|load-old:str="1"/>', ':payload:data', '<hson-part at="components/structured" :payload:data="1"/>'],
-    ['<hson-part at="components/structure" :con|tent-old:str="<b/>"/>', ':content:doc', '<hson-part at="components/structure" :content:doc="<b/>"/>'],
-    ['<main ${Hson.document`<hson-part lib="components" at="he|"/>`}/>', 'heading', '<main ${Hson.document`<hson-part lib="components" at="heading"/>`}/>'],
+    ['<hson-part lib=|"co"/>', 'components', '<hson-part lib=components/>'],
+    ['<hson-part lib=components lib:at=|"he"/>', 'heading', '<hson-part lib=components lib:at=heading/>'],
+    ['<hson-part lib="co|', 'components', '<hson-part lib=components'],
+    ['<hson-part lib=components lib:at=\\u0068e|ading/>', 'heading', '<hson-part lib=components lib:at=heading/>'],
+    ['<hson-part lib=components lib:at=heading :Ti|tle-old:str="x" :content:str="kept"/>', ':Title-Case:str', '<hson-part lib=components lib:at=heading :Title-Case:str="x" :content:str="kept"/>'],
+    ['<hson-part lib:at=components/structured :pay|load-old:str="1"/>', ':payload:data', '<hson-part lib:at=components/structured :payload:data="1"/>'],
+    ['<hson-part lib:at=components/structure :con|tent-old:str="<b/>"/>', ':content:doc', '<hson-part lib:at=components/structure :content:doc="<b/>"/>'],
+    ['<main ${Hson.document`<hson-part lib=components lib:at=he|/>`}/>', 'heading', '<main ${Hson.document`<hson-part lib=components lib:at=heading/>`}/>'],
   ]) {
     await replace(document, prefix + body.replace("|", "") + suffix);
     const item = await completions(prefix.length + body.indexOf("|"), label);
@@ -543,11 +543,11 @@ async function runPartCompletions(workspace: string): Promise<void> {
     ['<main doc:control="%{control}" <hson-part ^{co|}/>/>' , 'control', '<main doc:control="%{control}" <hson-part ^{control}/>/>' ],
     ['<main data:d="%{payload}" "^{d.title}" "^{d.ti|}"/>' , 'd.title', '<main data:d="%{payload}" "^{d.title}" "^{d.title}"/>' ],
     ...['for:item', 'for:data', 'for:doc', 'for:item:doc', 'per:doc', 'per:key:doc'].map(directive => [
-      `<main hson:part data:rows=%{rows} <hson-part ${directive}=^{ro|} at=leaf/>/>`, 'rows',
-      `<main hson:part data:rows=%{rows} <hson-part ${directive}=^{rows} at=leaf/>/>`,
+      `<main hson:part data:rows=%{rows} <hson-part ${directive}=^{ro|} lib:at=leaf/>/>`, 'rows',
+      `<main hson:part data:rows=%{rows} <hson-part ${directive}=^{rows} lib:at=leaf/>/>`,
     ]),
-    ['<main hson:part data:model=%{payload} <hson-part at=leaf :one:data=^{mo|}/>/>' , 'model', '<main hson:part data:model=%{payload} <hson-part at=leaf :one:data=^{model}/>/>' ],
-    ['<main hson:part doc:nav=%{content} <hson-part at=leaf :onload:doc=^{na|}/>/>' , 'nav', '<main hson:part doc:nav=%{content} <hson-part at=leaf :onload:doc=^{nav}/>/>' ],
+    ['<main hson:part data:model=%{payload} <hson-part lib:at=leaf :one:data=^{mo|}/>/>' , 'model', '<main hson:part data:model=%{payload} <hson-part lib:at=leaf :one:data=^{model}/>/>' ],
+    ['<main hson:part doc:nav=%{content} <hson-part lib:at=leaf :onload:doc=^{na|}/>/>' , 'nav', '<main hson:part doc:nav=%{content} <hson-part lib:at=leaf :onload:doc=^{nav}/>/>' ],
     ['<h1 title="%{content}" id=%{co|}/>', 'content', '<h1 title="%{content}" id=%{content}/>'],
     [String.raw`<h1 title="%{content}" id="%{\u0063o|}"/>`, 'content', '<h1 title="%{content}" id="%{content}"/>'],
     ['<script src="/app.js" title="%{content}" id="%{co|}"/>', 'content', '<script src="/app.js" title="%{content}" id="%{content}"/>'],
@@ -628,7 +628,7 @@ async function runPartCompletions(workspace: string): Promise<void> {
   ]), [[95002, 'Part.write argument "headline" requires a string.', invalid, invalid + 2]]);
   process.stdout.write("ok - imported Part write authority is unavailable while the inline peer completes and diagnoses its exact value\n");
 
-  const body = '<hson-part lib="components" at="he|"/>';
+  const body = '<hson-part lib=components lib:at=he|/>';
   await replace(document, prefix + body.replace("|", "") + suffix);
   await completions(prefix.length + body.indexOf("|"), "heading");
   const imported = await vscode.workspace.openTextDocument(producer);
@@ -678,7 +678,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
       + (input === undefined ? '' : ' str:label=%{label?}') + ' event:go/>`, events: {',
     '    go: Hson.event`<hson:event on:click',
     '      ' + args + ' {' + domain + ':' + key + '}>` }',
-    input === undefined ? '} } } });' : '} } }, page: { document: Hson.document`<main <hson-part at=cards/button'
+    input === undefined ? '} } } });' : '} } }, page: { document: Hson.document`<main <hson-part lib:at=cards/button'
       + input + '/>/>` } });',
     ...(domain === "host" ? [
       'const run: LiveHostGovernedActionDefinition<typeof Args, true> = {target:"host", authority:"locus",handler(){},args:{required:true,schema:Args}};',
@@ -737,7 +737,7 @@ async function runEventActionContracts(workspace: string): Promise<void> {
 
   const member = (name: string, receiver: string) => name + ':{document:Hson.document`<button hson:part '
     + receiver + ' event:' + name + '/>`,events:{' + name + ':shared}}';
-  const invoke = (name: string, input = "") => '<hson-part at=cards/' + name + input + '/>';
+  const invoke = (name: string, input = "") => '<hson-part lib:at=cards/' + name + input + '/>';
   const probe = ':probe:str="checked"';
   const reused = (shape: string, operand: string, parts: readonly string[], calls: string) => [
     'import { Hson, hsonLiveMap } from "hson-live"; declare const unknownValue: string;',
@@ -1675,8 +1675,8 @@ async function runStructuralKeyboard(workspace: string): Promise<void> {
   const doc = prefix + 'const page = Hson.document';
   const query = prefix + 'const activeSlide = Hson.query';
   await check("Part selectors type bare and ordinary attributes still quote", "part-selector-keys.ts", doc + '`<hson-part at|/>`;', [
-    ["=", doc + '`<hson-part at=|/>`;'], [undo, doc + '`<hson-part at|/>`;'],
-    [redo, doc + '`<hson-part at=|/>`;'],
+    ["=", doc + '`<hson-part lib:at=|/>`;'], [undo, doc + '`<hson-part at|/>`;'],
+    [redo, doc + '`<hson-part lib:at=|/>`;'],
   ]);
   await check("Ordinary at attribute uses quotation", "ordinary-at-keys.ts", doc + '`<span at|/>`;', [
     ["=", doc + '`<span at="|"/>`;'], [undo, doc + '`<span at|/>`;'],

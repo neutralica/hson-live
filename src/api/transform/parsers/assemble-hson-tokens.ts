@@ -187,6 +187,19 @@ export function assemble_hson_tokens(
         const open = tok as TokenOpen;
 
         const { attrs, meta } = decodeAttributes(open.rawAttrs);
+        // The authored coordinate spelling changes at the source boundary;
+        // the canonical connector graph keeps its established attribute key.
+        if (open.tag.toLowerCase() === "hson-part" && Object.hasOwn(attrs, "lib:at")) {
+            if (Object.hasOwn(attrs, "at")) throw new TypeError("Conflicting Part coordinates.");
+            attrs.at = attrs["lib:at"];
+            delete attrs["lib:at"];
+        }
+        if (open.tag.toLowerCase() === "hson-part") for (const name of Object.keys(attrs)) {
+            if (!name.startsWith("^") || name.startsWith("^{")) continue;
+            const canonical = `^{${name.slice(1)}}`;
+            attrs[canonical] = canonical;
+            delete attrs[name];
+        }
         const node = CREATE_NODE({ $_tag: open.tag, $_meta: meta });
         const properties = new Map(open.rawAttrs.filter(attr => attr.partCss).map(({name, value}) =>
             [name, {value: decode_header_value(value!), bare: !value!.quoted,
@@ -213,7 +226,8 @@ export function assemble_hson_tokens(
             node.$_attrs = attrs;
             record_part_bare_operands(attrs, new Set(open.rawAttrs.filter(attr => attr.value?.quoted === false
                 && (attr.value.scalar || /^(?:\?\{|[\^%]|\{)/.test(attr.value.text)
-                    || open.tag.toLowerCase() === "hson-part" && (attr.name === "at" || attr.name === "lib"))).map(attr => attr.name)));
+                    || open.tag.toLowerCase() === "hson-part" && (attr.name === "lib:at" || attr.name === "lib")))
+                .map(attr => open.tag.toLowerCase() === "hson-part" && attr.name === "lib:at" ? "at" : attr.name)));
             for (const attr of open.rawAttrs) {
                 if (!attr.value?.quoted) continue;
                 const offsets = attr.value.literalSigils ?? (attr.value.direct && !attr.value.rawInterpolated

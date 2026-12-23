@@ -27,7 +27,7 @@ export async function run(runtime, scopedOnly = false) {
     const paragraph = '<p title="%{title}" "A fixed paragraph with a receiving title and repeated immutable body text."/>';
     const parts = Object.fromEntries(Array.from({length: size}, (_, i) => ['p' + i, {
       document: '<article hson:part @:root ' + paragraph.repeat(40)
-        + (i < 3 ? '<hson-part lib="parts" at="p' + (i + 1) + '" :title:str="Nested"/>' : '') + '/>',
+        + (i < 3 ? '<hson-part lib=parts lib:at="p' + (i + 1) + '" :title:str="Nested"/>' : '') + '/>',
       ...(css ? {css: {'@:root': {color:'red',display:'block'}}, stylesheet:'p{margin:0}'} : {})
     }]));
     const definition = {document:'<b hson:part "Added"/>'};
@@ -69,7 +69,7 @@ export async function run(runtime, scopedOnly = false) {
     ...[3, 5, 16, 32].map(invocations => ({dimension:'scoped-occurrences', ordinaryParagraphs:40, invocations})),
   ];
   const parts = Object.fromEntries(Array.from({length:4}, (_, i) => ['p'+i, {document:'<section hson:part @:root <p "Fixed Part body"/>'
-      + (i < 3 ? '<hson-part at="p'+(i+1)+'"/>' : '') + '/>',
+      + (i < 3 ? '<hson-part lib:at=p'+(i+1)+'/>' : '') + '/>',
     css:{'@:root':{color:'red'}}, stylesheet:':scope{display:block}',
   }]));
   for (const population of populations) {
@@ -78,7 +78,7 @@ export async function run(runtime, scopedOnly = false) {
       const map = hsonLiveMap.create({parts:{parts},page:{document:'<main/>'}});
       const authority = owner(map), page = authority.libraries()[1], target = authority.target(page,[]);
       const root = hsonTransform.fromHson('<main ' + '<p "Ordinary Document content"/>'.repeat(population.ordinaryParagraphs)
-        + '<hson-part lib="parts" at="p0"/>'.repeat(population.invocations) + '/>').toNode();
+        + '<hson-part lib=parts lib:at=p0/>'.repeat(population.invocations) + '/>').toNode();
       globalThis.partCounts = {catalogs:0, members:0};
       const start = performance.now();
       authority.commit([

@@ -61,10 +61,10 @@ test("Visitor Data establishes, moves and retires nested styled Parts and their 
     const composition = document_authoring.compose("page", document_authoring.parse(specimen.page), readPart,
       ({library}) => library === "visitor" ? specimen.note : specimen.initial);
     const branch = key => document_authoring.expand("catalog",
-      () => document_authoring.parse(key === "primary" ? Hson.document`<hson-part at=ui/primary/>`
-        : Hson.document`<hson-part at=ui/secondary/>`), document_authoring.options(undefined), readPart, "content",
+      () => document_authoring.parse(key === "primary" ? Hson.document`<hson-part lib:at=ui/primary/>`
+        : Hson.document`<hson-part lib:at=ui/secondary/>`), document_authoring.options(undefined), readPart, "content",
       () => "Example title");
-    const child = document_authoring.expand("subcatalog", () => document_authoring.parse(Hson.document`<hson-part at=ui/child :origin:str="nested Part"/>`),
+    const child = document_authoring.expand("subcatalog", () => document_authoring.parse(Hson.document`<hson-part lib:at=ui/child :origin:str="nested Part"/>`),
       document_authoring.options(undefined), readPart, "content", () => "Example child");
     const childRegion = {id: "kids", from: "?{item «children»}", key: ["id"], branches: {child}};
     const preview = composition.interactions.find(site => site.key === "PREVIEW");

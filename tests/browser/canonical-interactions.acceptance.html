@@ -168,7 +168,7 @@
       const compose = flags => hsonLiveMap.create({
         parts: { parts: { control: { document: '<button hson:part id="option-subject" event:run/>',
           events: { run: source(flags) } } } },
-        page: { document: '<main <hson-part at=parts/control/><button id="outside"/>/>' },
+        page: { document: '<main <hson-part lib:at=parts/control/><button id="outside"/>/>' },
       });
       const descriptor = map => {
         const engine = internal_livemap_aggregate_authority(map);
@@ -437,7 +437,7 @@
         parts: { parts: { control: { document: '<button hson:part id="control" data:slide=%{slide} event:move event:down/>',
           events: { move: move.replace('num:offset=-0', 'data:selectedSlide=^{slide} str:note=^{slide.note?} num:offset=-0')
             .replace("'offset' ^{offset}", "'slide' ^{selectedSlide} 'note' ^{note?} 'offset' ^{offset}"), down } } } },
-        page: { document: '<main <hson-part at=parts/control :slide:data="<index -0>"/>/>' },
+        page: { document: '<main <hson-part lib:at=parts/control :slide:data="<index -0>"/>/>' },
       });
       const seen = [], failures = [];
       composed.actions.define("move", ({ subject, event }, data) => { seen.push([subject.dom.el(), event, data]); }, { args: { required: true } });
@@ -508,7 +508,7 @@
       events.custom = "<hson:event on=\"Deck:Ready\" once num:argument_value=7 {local:NOTE(<'value' ^{argument_value}>)}>";
       const map = hsonLiveMap.create({
         parts: { parts: { control: { document: `<button hson:part id="css-probe" ${Object.keys(events).map(key => "event:" + key).join(" ")}/>`, events } } },
-        page: { document: '<main <hson-part at=parts/control/>/>' },
+        page: { document: '<main <hson-part lib:at=parts/control/>/>' },
       });
       const calls = [], failures = [];
       map.actions.define("NOTE", (context, args) => { calls.push({ event: context.event, args: args.materialize() }); });
@@ -639,7 +639,7 @@
       const composed = hsonLiveMap.create({
         parts: { parts: { control: { document: `<button hson:part id="native-vocab" num:offset=%{offset} ${cases.map(({ name }) => `event:${name}`).join(" ")}/>`,
           events: Object.fromEntries(cases.map(({ name, source }) => [name, source("^{offset}", "str:argument_note=%{note?}")])) } } },
-        page: { document: '<main <hson-part at=parts/control :offset:num=-0/>/>' },
+        page: { document: '<main <hson-part lib:at=parts/control :offset:num=-0/>/>' },
       });
       const standaloneElement = subjectDocument.createElement("main");
       standaloneElement.innerHTML = '<button id="native-vocab"></button>';
@@ -725,7 +725,7 @@
         parts: { parts: { text: { document: '<input hson:part id="entry" name="entry" event:edit/>',
           events: { edit: eventSource("input", "EDIT", 'str:argument_value=^{input.target.value}') } } } },
         page: {
-          document: `<main <hson-part at=parts/text/> <textarea id="notes" name="notes"/>
+          document: `<main <hson-part lib:at=parts/text/> <textarea id="notes" name="notes"/>
             <input id="check" name="toggle" type="checkbox" value="yes"/> <input id="radio" name="choice" type="radio" value="a"/>
             <select id="single" name="one" <option value="first"/> <option value="second"/>/>
             <select id="multi" name="many" multiple="multiple" <option value="first"/> <option value="second"/>/>
@@ -860,7 +860,7 @@
             submit: source("submit", "SUBMIT", 'str:argument_id=^{submit.target.id} str:argument_button=^{submit.submitter.name}', "preventDefault"),
             data: source("formdata", "MUTATE", fields),
           } } } },
-        page: { document: '<main <hson-part at=parts/form/><div id="shadow"/>/>',
+        page: { document: '<main <hson-part lib:at=parts/form/><div id="shadow"/>/>',
           events: { data: source("formdata", "OBSERVE", fields), submit: source("submit", "DOCUMENT_SUBMIT", 'str:argument_id=^{submit.target.id}') } },
       });
       const page = map.doc.must("page"), submits = [], documentSubmits = [], early = [], late = [], captures = [], native = [], failures = [], order = [];
@@ -1224,7 +1224,7 @@
         parts: { access: "private", parts: { slide: { document: '<button hson:part id="host-control" data:slide=%{slide} event:run/>',
           events: { run: `<hson:event ${selector} ${keys ? "window" : "document"} capture preventDefault stopImmediateProp num:x=^{${coordinate}} data:selectedSlide=^{slide} num:offset=-0${keyboardFields}
             {host:move(<'x' ^{x} 'slide' ^{selectedSlide} 'offset' ^{offset}${keyboardArgs}>)}>` } } } },
-        page: { access: "shared", document: '<hson-part at=parts/slide :slide:data="<index -0>"/>' },
+        page: { access: "shared", document: '<hson-part lib:at=parts/slide :slide:data="<index -0>"/>' },
       }, {
         authorizeProjection: ({ requested }) => requested,
       });
@@ -2128,7 +2128,7 @@
       transplanted.$_content[0].$_attrs.id = "oracle-transplanted";
       const oracleTransplanted = assertCanonicalClosure({ ...oracle, ingress: "canonical-node", node: transplanted }).serialized;
       const additions = {
-        page: { access: "shared", document: '<hson-part lib="parts" at="controls"/>' },
+        page: { access: "shared", document: '<hson-part lib=parts lib:at=controls/>' },
         parts: { access: "private", parts: {
           controls: {
             document: Hson.document`<main hson:part

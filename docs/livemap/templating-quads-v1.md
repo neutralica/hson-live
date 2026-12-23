@@ -39,8 +39,8 @@ Early development used a private recursive configuration system, including custo
 ```html
 <main>
   <hson-part
-    lib="parts"
-    at="navigation"
+    lib=parts
+    lib:at=navigation
     @:mainNav
   />
 </main>
@@ -73,8 +73,8 @@ Invocation:
 
 ```html
 <hson-part
-  lib="parts"
-  at="button"
+  lib=parts
+  lib:at=button
   :label:str="Continue"
 />
 ```

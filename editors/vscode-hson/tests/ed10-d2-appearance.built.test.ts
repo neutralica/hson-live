@@ -47,7 +47,7 @@ function expectSegments(input: BindingDocument, spans: readonly ConstructSpan[],
 const colon = (role: ColonRole): Segment => [":", "punctuation.qualifier", role];
 
 test("AP-02–04 preserve independent grammar pieces across mixed, fenced and tagged hosts", async () => {
-  const part = '<section @:deck hson:part part:optional data:blocks=%{wire} <hson-part for::ix=^{blocks} at=cards/slide :id:num=?{state «ix»}/>/>';
+  const part = '<section @:deck hson:part part:optional data:blocks=%{wire} <hson-part for::ix=^{blocks} lib:at=cards/slide :id:num=?{state «ix»}/>/>';
   const event = '<hson:event on:key:down :x:num=42 :ok:bool=false {local:save()}>';
   const query = '<hson:query arr:r=?{rows} <pick for::ix=^{r} where={^{ix} IS 0}>>';
   const schema = "<hson:schema:data <def:Identifiable <'id' <number int min=0>> root ^{Identifiable}>>";
@@ -179,7 +179,7 @@ test("LANG and GFX controls retain joined definitions, refinement targets, wildc
   assert.equal(schemaSpans.find(span => span.range.start === schema.text.indexOf("ref=^{Identifiable}") + 6)?.foregroundFrom, "schema.definition");
 
   const forward = document('<div hson:part num:x=%{x} .first .second #id --scale=?{state «scale» OR 0}'
-    + ' <hson-part at=lib/card :scale:num=^{x} :point:obj={<x ^{x} y 0>}/>/>', "mixed");
+    + ' <hson-part lib:at=lib/card :scale:num=^{x} :point:obj={<x ^{x} y 0>}/>/>', "mixed");
   const spans = await classified(forward);
   expectSegments(forward, spans, [[".", "attribute.name"], ["first", "attribute.name"]]);
   expectSegments(forward, spans, [[".", "attribute.name"], ["second", "attribute.name"]]);

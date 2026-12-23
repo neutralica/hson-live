@@ -71,19 +71,19 @@
       "label": "Part system attribute name",
       "examples": [
         {
-          "code": "<hson-part lib=\"components\" at=\"foo\"/>",
+          "code": "<hson-part lib=components lib:at=foo/>",
           "highlight": "lib"
         },
         {
-          "code": "<hson-part lib=\"components\" at=\"foo\"/>",
+          "code": "<hson-part lib=components lib:at=foo/>",
           "highlight": "at"
         },
         {
-          "code": "<hson-part at=^{each.kind}/>",
+          "code": "<hson-part lib:at=^{each.kind}/>",
           "highlight": "at"
         },
         {
-          "code": "<hson-part at=\"components/%{member}\"/>",
+          "code": "<hson-part lib:at=components/%{member}/>",
           "highlight": "at"
         }
       ],
@@ -102,15 +102,15 @@
       "label": "Part selector Library",
       "examples": [
         {
-          "code": "<hson-part lib=\"components\" at=\"foo\"/>",
+          "code": "<hson-part lib=components lib:at=foo/>",
           "highlight": "components"
         },
         {
-          "code": "<hson-part at=\"components/foo\"/>",
+          "code": "<hson-part lib:at=components/foo/>",
           "highlight": "components"
         },
         {
-          "code": "<hson-part lib=components at=foo/>",
+          "code": "<hson-part lib=components lib:at=foo/>",
           "highlight": "components"
         }
       ],
@@ -129,19 +129,19 @@
       "label": "Part selector member",
       "examples": [
         {
-          "code": "<hson-part at=\"foo\"/>",
+          "code": "<hson-part lib=components lib:at=foo/>",
           "highlight": "foo"
         },
         {
-          "code": "<hson-part at=\"components/foo\"/>",
+          "code": "<hson-part lib:at=components/foo/>",
           "highlight": "foo"
         },
         {
-          "code": "<hson-part at=foo/>",
+          "code": "<hson-part lib=components lib:at=foo/>",
           "highlight": "foo"
         },
         {
-          "code": "<hson-part at=components/foo/>",
+          "code": "<hson-part lib:at=components/foo/>",
           "highlight": "foo"
         }
       ],
@@ -159,12 +159,12 @@
       "label": "Part selector separator",
       "examples": [
         {
-          "code": "<hson-part at=\"components/foo\"/>",
+          "code": "<hson-part lib:at=components/foo/>",
           "highlight": "/",
           "occurrence": 1
         },
         {
-          "code": "<hson-part at=components/foo/>",
+          "code": "<hson-part lib:at=components/foo/>",
           "highlight": "/",
           "occurrence": 1
         }

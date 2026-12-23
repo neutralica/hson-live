@@ -17,7 +17,7 @@ const panel = Hson.part`<section hson:part class="panel"
     display: grid;
     gap: 1rem;
   " title="X: ^{x}, Y: ^{y}; ^{settings.caption}" "X: ^{x}, Y: ^{y}"/>
-  <hson-part @:label at=ui/label :x:num=^{x}/>
+  <hson-part @:label lib:at=ui/label :x:num=^{x}/>
   <svg width="180" height="100" viewBox="0 0
     ?{settings «viewWidth» OR "180"} 100" event:move={
     <hson:event on:pointer:move :x:num=^{pointer.offsetX} :y:num=^{pointer.offsetY}>
@@ -45,7 +45,7 @@ const fallback = Hson.part`<output id="fallback" hson:part
   data-bare=^{value} data-quoted="prefix ^{value} suffix" "^{value}"
 />`;
 const fixed = Hson.part`<main hson:part data:arg=?{settings «fixed»} data:rows=?{settings «rows»}
-  <hson-part @:target at=ui/target :arg:data=^{arg}/>
+  <hson-part @:target lib:at=ui/target :arg:data=^{arg}/>
   <i for:item=^{rows}/>
 />`;
 const target = Hson.part`<p id="continuing" hson:part data:arg=%{arg} title=^{arg.label}
@@ -54,7 +54,7 @@ const target = Hson.part`<p id="continuing" hson:part data:arg=%{arg} title=^{ar
 />`;
 
 const dynamic = Hson.part`<main hson:part data:arg=?{settings «fixed»} data:rows=?{settings «rows»}
-  <hson-part @:target at=ui/readout :arg:data=^{arg}/> <i for:item=^{rows}/>
+  <hson-part @:target lib:at=ui/readout :arg:data=^{arg}/> <i for:item=^{rows}/>
 />`;
 const readout = Hson.part`<section class="continuity" hson:part data:arg=%{arg}
   event:sample={<hson:event on:pointer:move :n:num=^{pointer.offsetX}>}
@@ -112,16 +112,16 @@ export async function create() {
     }},
     page: {access: "shared", document: Hson.document`<html
       <head <style "${css}"/>/>
-      <body <main <hson-part @:left at=ui/panel/> <hson-part @:right at=ui/panel/>/>/>
+      <body <main <hson-part @:left lib:at=ui/panel/> <hson-part @:right lib:at=ui/panel/>/>/>
     />`},
     pointer: {access: "shared", document: Hson.document`<html
       <head <style "${pointerCss}"/>/>
-      <body <main #meters <hson-part @:left at=ui/pointerMeter/> <hson-part @:right at=ui/pointerMeter/>/>/>
+      <body <main #meters <hson-part @:left lib:at=ui/pointerMeter/> <hson-part @:right lib:at=ui/pointerMeter/>/>/>
     />`},
-    budget: {access: "shared", document: Hson.document`<div <hson-part at=ui/scalar/> <hson-part @:fixed at=ui/fixed/>/>`},
-    continuity: {access: "shared", document: Hson.document`<div <hson-part @:left at=ui/dynamic/> <hson-part @:right at=ui/dynamic/>/>`},
-    unsigned: {access: "shared", document: "<main <hson-part at=ui/unsigned/>/>"},
-    fallback: {access: "shared", document: Hson.document`<main <hson-part at=ui/fallback/>/>`},
+    budget: {access: "shared", document: Hson.document`<div <hson-part lib:at=ui/scalar/> <hson-part @:fixed lib:at=ui/fixed/>/>`},
+    continuity: {access: "shared", document: Hson.document`<div <hson-part @:left lib:at=ui/dynamic/> <hson-part @:right lib:at=ui/dynamic/>/>`},
+    unsigned: {access: "shared", document: "<main <hson-part lib:at=ui/unsigned/>/>"},
+    fallback: {access: "shared", document: Hson.document`<main <hson-part lib:at=ui/fallback/>/>`},
   }, {authorizeProjection: ({requested, localActions}) => ({
     libraries: requested.libraries, systemFeatures: requested.systemFeatures,
     localActions: localActions !== undefined, eventInformation: true,
@@ -157,7 +157,7 @@ export async function create() {
     await locus.stage(writer => {
       const page = writer.doc.must(name);
       page.at(path).delete();
-      const replacement = hsonTransform.fromHson(`<hson-part at=ui/${part}/>`).toNode().$_content[0];
+      const replacement = hsonTransform.fromHson(`<hson-part lib:at=ui/${part}/>`).toNode().$_content[0];
       page.at(path.slice(0, -1)).asElement().insert(path.at(-1), replacement);
     });
   }
@@ -174,7 +174,7 @@ export async function create() {
     await locus.stage(writer => {
       const page = writer.doc.must("page");
       page.at([1, 0, 0]).delete();
-      const replacement = hsonTransform.fromHson("<hson-part at=ui/panel/>").toNode().$_content[0];
+      const replacement = hsonTransform.fromHson("<hson-part lib:at=ui/panel/>").toNode().$_content[0];
       page.at([1, 0]).asElement().insert(0, replacement);
     });
   }};

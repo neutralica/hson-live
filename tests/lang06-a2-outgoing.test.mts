@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Hson, hsonLiveMap } from "../src/index.js";
 
-const document = '<hson-part at=ui/parent :specs:arr={«<name "one">»}/>';
+const document = '<hson-part lib:at=ui/parent :specs:arr={«<name "one">»}/>';
 const parent = (argument: string) => Hson.part(Object.freeze(Object.assign([
-  `<section hson:part arr:allSpecs=%{specs} <hson-part at=child ${argument}/>/>
-`], {raw: Object.freeze([`<section hson:part arr:allSpecs=%{specs} <hson-part at=child ${argument}/>/>
+  `<section hson:part arr:allSpecs=%{specs} <hson-part lib:at=child ${argument}/>/>
+`], {raw: Object.freeze([`<section hson:part arr:allSpecs=%{specs} <hson-part lib:at=child ${argument}/>/>
 `])})));
 const child = (kind: "arr" | "data" | "obj") => Hson.part(Object.freeze(Object.assign([
   `<p hson:part ${kind}:recipes=%{allRecipes} "ready"/>`],
@@ -19,15 +19,50 @@ test("an outgoing name can infer a typed lexical binding's narrower kind", () =>
   assert.throws(() => hsonLiveMap.create({ui: {parts: {parent: parent(':allRecipes=^{allSpecs}'), child: child("obj")}}, page: {document}}));
 });
 
+test("inference is based on the binding, not the outgoing name", () => {
+  const parent = Hson.part`<section hson:part num:distance=%distance <hson-part lib:at=child :radius=^distance/>/>`;
+  const child = Hson.part`<p hson:part num:r=%radius "^{r}"/>`;
+  const map = hsonLiveMap.create({ui: {parts: {parent, child}},
+    page: {document: '<hson-part lib:at=ui/parent :distance:num=42/>'}});
+  assert.match(map.doc.must("page").render(), /<p>42<\/p>/);
+});
+
 test("an explicit broad qualifier cannot erase a narrower established kind", () => {
   assert.throws(() => parent(':allRecipes:data=^{allSpecs}'), /widen|kind|representation/i);
 });
 
 test("a member of broad Data does not establish its outgoing kind", () => {
-  const source = '<section hson:part data:slide=%{slide} <hson-part at=child :title=^{slide.title}/>/>';
+  const source = '<section hson:part data:slide=%{slide} <hson-part lib:at=child :title=^{slide.title}/>/>';
   const strings = Object.freeze(Object.assign([source], {raw: Object.freeze([source])}));
   const make = () => hsonLiveMap.create({ui: {parts: {parent: Hson.part(strings),
     child: Hson.part`<p hson:part str:title=%{title} "^{title}"/>`}},
-  page: {document: '<hson-part at=ui/parent :slide:data={<title "x">}/>'}});
+  page: {document: '<hson-part lib:at=ui/parent :slide:data={<title "x">}/>'}});
   assert.throws(make, /kind|infer|evidence/i);
+});
+
+test("inferred scalar forwarding preserves absence, maintained transitions and incompatible-value rollback", () => {
+  const optional = Hson.part`<span hson:part part:optional str:value=%value? "^{value}"/>`;
+  const required = Hson.part`<span hson:part str:value=%value "^{value}"/>`;
+  const sender = Hson.part`<section hson:part data:spec=?{source «spec»} str:expiry=^spec.expiry?
+    <hson-part lib:at=child :value=^expiry/>/>`;
+  const create = (childPart: typeof optional) => hsonLiveMap.create({source: {json: {spec: {}}},
+    ui: {parts: {sender, child: childPart}}, page: {document: '<hson-part lib:at=ui/sender/>'}});
+  const map = create(optional), render = () => map.doc.must("page").render();
+  assert.doesNotMatch(render(), /<span>/);
+  map.data.must("source").at(["spec"]).replace({expiry: "soon"});
+  assert.match(render(), /<span>soon<\/span>/);
+  assert.throws(() => map.data.must("source").at(["spec"]).replace({expiry: 7}), /str/);
+  assert.match(render(), /<span>soon<\/span>/);
+  map.data.must("source").at(["spec"]).replace({});
+  assert.doesNotMatch(render(), /<span>/);
+  assert.throws(() => create(required), /missing|required/i);
+});
+
+test("a compatible explicit lexical fallback establishes presence without changing kind", () => {
+  const child = Hson.part`<span hson:part str:value=%value "^{value}"/>`;
+  const sender = Hson.part`<section hson:part data:spec=%spec str:expiry=^{spec.expiry OR ""}
+    <hson-part lib:at=child :value=^expiry/>/>`;
+  const map = hsonLiveMap.create({ui: {parts: {sender, child}},
+    page: {document: '<hson-part lib:at=ui/sender :spec:data={<>}/>'}});
+  assert.match(map.doc.must("page").render().replace(/<!--.*?-->/g, ""), /<span><\/span>/);
 });

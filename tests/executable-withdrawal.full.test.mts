@@ -32,11 +32,11 @@ function fixture(pending: () => Promise<string>) {
     words: { hson: '<caption ?{local:CAPTION(?{mirror «title»}) OR "Waiting"}>' },
     stable: { json: { count: 1 } },
     ui: { parts: {
-      shell: { document: '<main hson:part <header @:banner "Stable"/> <hson-part at=ui/title/> <hson-part at=ui/optional/>/>' },
+      shell: { document: '<main hson:part <header @:banner "Stable"/> <hson-part lib:at=ui/title/> <hson-part lib:at=ui/optional/>/>' },
       title: { document: '<output hson:part "?{view/title}"/>' },
       optional: { document: '<aside hson:part <em part:optional "?{view/title}"/>/>' },
     } },
-    page: { document: "<hson-part @:shell at=ui/shell/>" },
+    page: { document: "<hson-part @:shell lib:at=ui/shell/>" },
   }, authoring);
   return { map, control: executable_receiving_control(map)!, authority: internal_livemap_aggregate_authority(map) };
 }
@@ -189,11 +189,11 @@ test("accepted executable selection and fallback each retire the displaced equal
     } },
     ui: { parts: {
       shell: { document: `<main hson:part <header @:banner "Stable"/>
-        <hson-part @:detail at=ui/detail :row:data=?{view/active}/><aside part:optional "?{rows «extra»}"/>
+        <hson-part @:detail lib:at=ui/detail :row:data=?{view/active}/><aside part:optional "?{rows «extra»}"/>
       />` },
       detail: { document: '<article hson:part data:row=%{row} <input/> <p "^{row.title}"/>/>' },
     } },
-    page: { document: "<hson-part @:shell at=ui/shell/>" },
+    page: { document: "<hson-part @:shell lib:at=ui/shell/>" },
   }, authoring);
   const control = executable_receiving_control(map)!;
   const page = map.doc.must("page"), shell = page.q("shell")!, banner = shell.q("banner")!;

@@ -1,6 +1,6 @@
 import { decode_part_string_sigils } from "../part-scalar-source.js";
 import { part_data_shape_matches, part_scalar_source_possible } from "../part-scalar.js";
-import { part_coordinates } from "../part-coordinates.js";
+import { part_coordinates, part_coordinate_references } from "../part-coordinates.js";
 import { admit_data_source } from "../../core/data-source-admission.js";
 import { is_ordered_projected_object, type OrderedProjectedValue } from "../../core/ordered-projected-value.js";
 import { is_bare_part_selector, type HsonGrammarCheckpoint } from "../../api/transform/parsers/hson-scanner.js";
@@ -60,7 +60,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
   const implicitMembers = new Set<string>();
   if (checkpoint.kind === "parameter") {
     if (attribute === PART_OPTIONAL || attribute === PART_DECLARATION) return [];
-    if (checkpoint.parameter?.structural && element.attributes.some(attr => attr.name !== PART_OPTIONAL && !attr.name.startsWith("^{"))) return [];
+    if (checkpoint.parameter?.structural && element.attributes.some(attr => attr.name !== PART_OPTIONAL && !attr.name.startsWith("^"))) return [];
     const rawAttribute = checkpoint.parameter?.rawAttribute;
     if (checkpoint.parameter === undefined || !checkpoint.parameter.structural && attribute !== rawAttribute?.name) return [];
     const receiving = attribute !== undefined && is_part_receiving_attribute(element.tag, attribute);
@@ -79,7 +79,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       if (supply !== undefined && supply !== "str") {
         if (typeof decoded?.value !== "string" || rawAttribute?.value?.quoted === true) return [];
         const reference = scan_part_reference(decoded.value, 0, true);
-        if (supply === "num" ? reference?.end !== decoded.value.length : !decoded.value.startsWith("%{") && !decoded.value.startsWith("^{")) return [];
+        if (reference?.end !== decoded.value.length) return [];
       }
       if (supply === "str" && rawAttribute?.value?.quoted && typeof decoded?.value === "string") {
         const at = decode_hson_content_string(source.slice(rawAttribute.start.index, checkpoint.range.start)).length - 2;
@@ -145,7 +145,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
     contextCount = 1;
     detail = "Part parameter spelling (new names are allowed)";
   } else {
-    if (element.attributes.some(attr => attr.name.startsWith("^{"))) return optionalCandidate;
+    if (element.attributes.some(attr => attr.name.startsWith("^"))) return optionalCandidate;
     if (lexicalPart && checkpoint.kind === "header" && element.tag.toLowerCase() === "hson-part"
       && element.attributes.every(attr => attr.name === PART_OPTIONAL)) {
       const structural = visible.filter(declaration => declaration.kind === "doc")
@@ -158,14 +158,16 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       const attrs = element.attributes.filter(attr => attr.name === name);
       if (attrs.length !== 1 || attrs[0]?.value === undefined || attrs[0].value.direct) return undefined;
       const value = split_attrs_meta([attrs[0]]).attrs[name];
-      return typeof value === "string" && (preserveReferences || !has_part_reference(value)) ? value : undefined;
+      return typeof value === "string" && (preserveReferences || (part_coordinate_references(value)?.length ?? 0) === 0) ? value : undefined;
     };
-    const lib = coordinate("lib"), authoredAt = coordinate("at", true);
-    const at = authoredAt !== undefined && !has_part_reference(authoredAt) ? authoredAt : undefined;
+    const selectingAt = checkpoint.kind === "attribute-value" && attribute === "lib:at";
+    if (checkpoint.kind === "attribute-value" && (attribute === "lib:at" || attribute === "lib") && checkpoint.quoted !== undefined) return optionalCandidate;
+    const lib = coordinate("lib"), authoredAt = coordinate("lib:at", true)
+      ?? (selectingAt ? source.slice(checkpoint.range.start, checkpoint.range.end) : undefined);
+    const at = authoredAt !== undefined && (part_coordinate_references(authoredAt)?.length ?? 0) === 0 ? authoredAt : undefined;
     const coordinates = part_coordinates(lib, at);
     let libraryName = coordinates.library ?? lib;
     const memberName = coordinates.member;
-    const selectingAt = checkpoint.kind === "attribute-value" && attribute === "at";
     const compact = selectingAt && !element.attributes.some(attr => attr.name === "lib");
     const separator = compact ? prefix.indexOf("/") : -1;
     const selectingLibrary = checkpoint.kind === "attribute-value" && (attribute === "lib" || compact && separator < 0);
@@ -173,9 +175,9 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
     if (compact && selectingLibrary) {
       // The scanner owns a whole-value edit. Preserve authored members without
       // treating their references as a statically selected Part.
-      if (authoredAt === undefined && element.attributes.some(attr => attr.name === "at")) return optionalCandidate;
+      if (authoredAt === undefined && element.attributes.some(attr => attr.name === "lib:at")) return optionalCandidate;
       if (authoredAt !== undefined) {
-        const references = part_placeholder_matches(authoredAt, undefined, undefined, true), slash = authoredAt.indexOf("/");
+        const references = part_coordinate_references(authoredAt), slash = authoredAt.indexOf("/");
         if (references === undefined || references.some(reference => slash < 0 || reference.start < slash)) return optionalCandidate;
         if (slash >= 0) selectorSuffix = authoredAt.slice(slash + 1);
       }
@@ -195,7 +197,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       if (batch === undefined || !batch.eligible) return;
       for (const library of batch.libraries) {
         if (library.family !== "parts" || library.name === undefined || !selectingLibrary && library.name !== libraryName) continue;
-        const certain = receiver.certainty === "certain" && batch.inventoryCompleteness === "complete"
+        const certain = (receiver.certainty === "certain" || receiver.placementCertain) && batch.inventoryCompleteness === "complete"
           && batch.receivingInventory === "candidate-only" && library.certainty === "certain";
         if (selectingLibrary) {
           add(compact ? library.name + "/" : library.name, index, certain);
@@ -234,17 +236,17 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
       if (checkpoint.kind === "attribute-value") {
         const quoted = JSON.stringify(selectorPrefix + label + selectorSuffix).replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{");
         const coordinate = selectorPrefix + label + selectorSuffix;
-        const bare = (attribute === "at" || attribute === "lib") && !coordinate.includes("$" + "{")
+        const bare = (attribute === "lib:at" || attribute === "lib") && !coordinate.includes("$" + "{")
           && (is_bare_part_selector(attribute, coordinate)
-            || attribute === "at" && coordinate.endsWith("/") && is_bare_part_selector(attribute, coordinate + "_"));
+            || attribute === "lib:at" && coordinate.endsWith("/") && is_bare_part_selector(attribute, coordinate + "_"));
         if (checkpoint.quoted !== undefined) insertText = quoted.slice(1, -1) + (checkpoint.quoted.complete ? "" : '"');
-        else insertText = bare && source[checkpoint.range.start] !== '"' ? coordinate : quoted;
+        else insertText = bare ? coordinate : quoted;
       } else if (checkpoint.kind === "parameter") {
         if (checkpoint.parameter?.optional) insertText += "?";
         // Selectors may contain quoted keys; insert decoded references through the enclosing Hson string.
         if (checkpoint.quoted !== undefined) insertText = JSON.stringify(insertText).slice(1, -1)
           .replace(/`/g, "\\u0060").replace(/\$\{/g, "\\u0024{");
-        if (!checkpoint.parameter?.complete) insertText += "}";
+        if (!checkpoint.parameter?.complete && source[checkpoint.range.start - 1] === "{") insertText += "}";
       }
       return { label, kind: checkpoint.kind === "header" ? "member" : "reference", insertText,
         detail: schemaDetails.has(label) ? `Contextual Schema (possible source context; recognized callers only):\n${schemaDetails.get(label)}`

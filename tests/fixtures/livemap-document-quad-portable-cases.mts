@@ -78,7 +78,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
   await check("automatic private Parts project only realized markup and owned CSS; clients never need definitions", async () => {
     const map = hsonLiveMap.create({ hidden: { parts: { used: { document: '<section hson:part @:PRIVATE_LOCAL <button "Shared"/>/>', stylesheet: 'button{color:rgb(12,34,56)}' },
       secret: { document: '<p hson:part "UNUSED_PRIVATE_SOURCE"/>', stylesheet: 'p{--private:UNUSED_PRIVATE_CSS}' } } },
-      page: { document: '<html <head/> <body <hson-part @:slot lib="hidden" at="used"/>/>/>' } });
+      page: { document: '<html <head/> <body <hson-part @:slot lib=hidden lib:at=used/>/>/>' } });
     const effective = await projection(map, ["page"], ["hidden"]);
     assert.throws(() => capture_selected_authority_projection_snapshot(map, effective));
     const projected = capture_selected_authority_projection_snapshot(map, effective, true);
@@ -90,11 +90,11 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.throws(() => client.cut({ documents: ["page"], data: [] }), /Echo or a Locus cut/);
     assert.equal(doc(client).q("PRIVATE_LOCAL"), undefined);
     receiving.dispose();
-    assert.throws(() => hsonLiveMap.create({ page: { document: '<hson-part lib="hidden" at="used"/>' } }), /collection/);
+    assert.throws(() => hsonLiveMap.create({ page: { document: '<hson-part lib=hidden lib:at=used/>' } }), /collection/);
   });
   await check("initial Locus construction delivers coherent scoped HTML and owned CSS", async () => {
     const locus = hsonLiveMap.locus.create({ "parts": { ...{ parts: { x: { document: '<section hson:part <button "Shared"/>/>', stylesheet: 'button{color:red}' },
-      unused: { document: '<p hson:part "PRIVATE_UNVISITED"/>' } } }, access: "private" }, "page": { document: '<html <head/> <body <hson-part lib="parts" at="x"/>/>/>', stylesheet: 'body{margin:0}', access: "shared" } }, { defaultProjection: { libraries: ["page"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+      unused: { document: '<p hson:part "PRIVATE_UNVISITED"/>' } } }, access: "private" }, "page": { document: '<html <head/> <body <hson-part lib=parts lib:at=x/>/>/>', stylesheet: 'body{margin:0}', access: "shared" } }, { defaultProjection: { libraries: ["page"] }, authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
     try {
       const selected = locus.doc.must("page"); if (selected.mode !== "document") throw Error("document");
       assert.match(selected.css.snapshot(), /body\{margin:0/); assert.match(selected.css.snapshot(), /button\{color:red/);
@@ -119,15 +119,15 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
       styled: { document: '<button hson:part/>', stylesheet: 'button{color:red}' } } } });
     const aggregate = owner(map), manager = {}; aggregate.claimManagement(manager);
     try {
-      const prepared = hostedAdd(map, manager, { page: { document: '<main <hson-part @:slot lib="hidden" at="plain"/>/>' } });
+      const prepared = hostedAdd(map, manager, { page: { document: '<main <hson-part @:slot lib=hidden lib:at=plain/>/>' } });
       aggregate.accept(prepared.transition, prepared.afterInstall);
       assert.ok(doc(map).q("slot")); assert.equal(doc(map).q("private"), undefined);
       assert.doesNotMatch(JSON.stringify(doc(map).root()), /hson-part/);
-      const styled = hostedAdd(map, manager, { styled: { document: '<hson-part lib="hidden" at="styled"/>' } });
+      const styled = hostedAdd(map, manager, { styled: { document: '<hson-part lib=hidden lib:at=styled/>' } });
       assert.ok(styled.transition.commit.topology!.operation.libraries[0]!.scopes);
       aggregate.accept(styled.transition, styled.afterInstall);
       assert.match(doc(map, "styled").css.snapshot(), /color:red/);
-      assert.throws(() => hostedAdd(map, {}, { bad: { document: '<hson-part lib="hidden" at="plain"/>' } }));
+      assert.throws(() => hostedAdd(map, {}, { bad: { document: '<hson-part lib=hidden lib:at=plain/>' } }));
     } finally { aggregate.releaseManagement(manager); }
     const client = open_test_projected_replica(capture_selected_authority_projection_snapshot(map, await projection(map, ["page"], ["hidden", "styled"]), true), local_initializers({}));
     try { assert.throws(() => client.map!.doc.must("hidden")); assert.doesNotMatch(JSON.stringify(doc(client.map!).root()), /hson-part/); }
@@ -233,7 +233,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.equal(aggregate.projectDocumentCorrespondence(id, []), undefined);
   });
   await check("independent composed occurrences use receiving identities and final-only restoration", async () => {
-    const source = authored({ layout: { document: '<main <hson-part lib="components" at="button"/> <hson-part lib="components" at="button"/>/>' },
+    const source = authored({ layout: { document: '<main <hson-part lib=components lib:at=button/> <hson-part lib=components lib:at=button/>/>' },
       components: { parts: { button: { document: '<button hson:part @:source/>' } } } });
     compose(source, "layout", "final");
     assert.throws(() => source.cut({ documents: ["final"], data: [] }), /Scoped/);
@@ -698,7 +698,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     } finally { clientOwner.releaseManagement(management); seedOwner.releaseManagement(serverManager); }
   });
   await check("legacy flat selected cuts and authorized projections preserve private source separation and Echo registry restoration", async () => {
-    const map = legacy_flat_styled_map({ hidden: { parts: { private: { document: '<aside hson:part @:PRIVATE_ADDRESS/>' } } }, layout: { document: '<main <hson-part lib="hidden" at="private"/>/>' },
+    const map = legacy_flat_styled_map({ hidden: { parts: { private: { document: '<aside hson:part @:PRIVATE_ADDRESS/>' } } }, layout: { document: '<main <hson-part lib=hidden lib:at=private/>/>' },
       public: { document: '<button @:shared/>' } });
     compose(map, "layout", "composed");
     const effective = await projection(map, ["hidden", "composed", "public"], ["hidden", "layout"]);
@@ -751,7 +751,7 @@ export async function portable_quad_cases(check: (name: string, run: () => void 
     assert.notEqual(authority_projection_state_fingerprint_internal(projected), authority_projection_state_fingerprint_internal(changedAddress));
   });
   await check("legacy flat restored Parts compose independently with preserved shell and local Part addresses", () => {
-    const original = legacy_flat_styled_map({ parts: { parts: { header: { document: '<header hson:part @:header <hson-part at="button"/>/>' }, button: { document: '<button hson:part @:button "Go"/>' } } }, layout: { document: '<main @:layout <hson-part lib="parts" at="header"/> <hson-part lib="parts" at="header"/>/>' } });
+    const original = legacy_flat_styled_map({ parts: { parts: { header: { document: '<header hson:part @:header <hson-part lib:at=button/>/>' }, button: { document: '<button hson:part @:button "Go"/>' } } }, layout: { document: '<main @:layout <hson-part lib=parts lib:at=header/> <hson-part lib=parts lib:at=header/>/>' } });
     const received = install_libraries_snapshot(original.capture()).map;
     const result = compose(received, "layout", "result");
     assert.equal(lookup(result, "button"), undefined); assert.ok(lookup(result, "layout"));

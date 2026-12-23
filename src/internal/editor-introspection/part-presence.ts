@@ -217,7 +217,7 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
     if (binding.origin === "iteration-value") return path.length === 0 ? PRESENT : UNKNOWN;
     if (binding.origin === "receiving" && binding.incoming !== undefined) {
       const proof = input(document, binding.incoming, binding, path, frame);
-      const selector = frame?.connector?.attributes.find(attribute => attribute.name === "at")?.valueLocation;
+      const selector = frame?.connector?.attributes.find(attribute => attribute.name === "lib:at")?.valueLocation;
       return presence_via(presence_via(proof, selector ?? frame?.connector?.location, "Part invocation with this input."),
         binding.location, `Receiving local ${binding.name} from incoming ${binding.incoming}.`);
     }

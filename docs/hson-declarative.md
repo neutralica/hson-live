@@ -200,7 +200,7 @@ A caller supplies named arguments:
 
 ```hson
 <hson-part
-  at=components/card
+  lib:at=components/card
   :title:str="Overview"
   :count:num=3
   :record:data=^{cardData}
@@ -225,7 +225,7 @@ The receiving Part declares local bindings on its definition root:
 
 The external parameter `title` becomes the local `heading`. The other names happen to match, but that is not required. The `hson:part` flag identifies the governed Part definition and is authoring metadata rather than an attribute to publish into the realized Document.
 
-A Part can consume explicitly qualified arguments through existing unqualified placeholders. For example, `<hson-part at=ui/card :caption:str="Hello"/>` works with `<p hson:part "%{caption}"/>`. The caller's qualifier is checked before the existing scalar receiving contract. Objects, arrays and Documents still require an appropriate declaration. `.write(...)` takes the existing JavaScript argument record and emits marked invocation arguments.
+A Part can consume explicitly qualified arguments through existing unqualified placeholders. For example, `<hson-part lib:at=ui/card :caption:str="Hello"/>` works with `<p hson:part "%{caption}"/>`. The caller's qualifier is checked before the existing scalar receiving contract. Objects, arrays and Documents still require an appropriate declaration. `.write(...)` takes the existing JavaScript argument record and emits marked invocation arguments.
 
 Typed locals accept values of their declared kind. For example, `str:title=""`, `num:count=-0`, and `bool:enabled=false` preserve the authored scalar. `str:title=^{slide.title}` requires a string value. `str:title="Title: ^{slide.title}"` formats a scalar as text. In a Part, `str:expiry=^{spec.expiry?}` preserves qualified absence through the binding and `str:expiry=^{spec.expiry OR ""}` supplies the empty string only for absence. A required consumer still checks presence. Invalid traversal and incompatible present values fail.
 
@@ -281,7 +281,7 @@ A maintained executable initializer establishes a computation for each realized 
 ```hson
 <article hson:part str:title=%{title}
   str:label=?{local:FORMAT(^{title}) OR "Waiting"}
-  <hson-part at=ui/heading :value:str=^{label}/>
+  <hson-part lib:at=ui/heading :value:str=^{label}/>
 />
 ```
 
@@ -578,7 +578,7 @@ const map = hsonLiveMap.create({
     document: '<output hson:part <span part:optional "x: ?{pos «x»} y: ?{pos «y»}"/>/>'
   } } },
   page: {
-    document: "<hson-part at=ui/readout/>",
+    document: "<hson-part lib:at=ui/readout/>",
     events: {
       move: `<hson:event on:pointer:move window passive
         :x:num=^{pointer.clientX}
@@ -737,7 +737,7 @@ Place a reference in a complete HSON Data value position inside braces. The surr
 A braced literal can initialize a typed Data local in a Part, Event, or declared Query. The same braced construction can supply a structured argument to a Part connector, or combine incoming scalar values and Part locals in an attached Event. This connector assumes `slide` is an earlier Part Data local.
 
 ```hson
-<hson-part at=deck/card :card:obj={<id ^{slide.id} tags «"featured", ^{slide.tag}»>}/>
+<hson-part lib:at=deck/card :card:obj={<id ^{slide.id} tags «"featured", ^{slide.tag}»>}/>
 ```
 
 References retain their existing contexts and qualification rules. To use maintained Data in construction, first bind the maintained reference as a typed Part local. Native paths and bounded operations in primary Event constructions run during dispatch. A quoted string remains a literal. A reference supplies one admitted Data value, including an entire object or array. Source object member names, their order, and array indices determine the result. Schema checks apply to the completed arguments.
@@ -829,7 +829,7 @@ const map = hsonLiveMap.create({
   ui: { parts: { title: {
     document: '<h2 hson:part "?{presentation/summary «title»}"/>',
   } } },
-  page: { document: "<hson-part at=ui/title/>" },
+  page: { document: "<hson-part lib:at=ui/title/>" },
 });
 ```
 

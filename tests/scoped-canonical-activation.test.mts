@@ -30,7 +30,7 @@ await test("Scoped canonical interactions activate only their selected subjects"
     }
     assert.fail("Hosted interaction update did not settle");
   }
-  const part = '<hson-part lib="parts" at="button"/>';
+  const part = '<hson-part lib=parts lib:at=button/>';
   const scopedPage = `<html <head/> <body ${part} ${part}/>/>`;
 
   // A non-activated control proves adoption is independently valid. The other

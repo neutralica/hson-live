@@ -324,7 +324,7 @@ export async function projection_snapshot_integrity_cases() {
   ];
   for (const scoped of [false, true]) {
     const loc = hsonLiveMap.locus.create({ parts: { parts: { p: { ...part, stylesheet: "p{color:blue}" } } },
-      page: { document: scoped ? '<main <hson-part lib="parts" at="p"/>/>' : '<main/>',
+      page: { document: scoped ? '<main <hson-part lib=parts lib:at=p/>/>' : '<main/>',
         stylesheet: 'main{display:block}', access: "shared" },
     }, { authorizeProjection: () => ({ libraries: ["page"] }) });
     try {

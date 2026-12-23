@@ -34,9 +34,9 @@ export const child = {...Hson.part`<li hson:part str:origin=%{origin}
   event:pick={<hson:event on:click once num:argument_x=^{click.clientX} str:argument_origin=^{origin} {local:PICK(^{argument_x} ^{argument_origin})}
     ok {local:NESTED(^{args.0} ^{args.1})}
   >} "?{item «title»}"/>`, css: {color: "rgb(0, 130, 0)"}};
-export const primary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/> <hson-part at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(180, 0, 0)"}};
-export const secondary = {...Hson.part`<article hson:part <hson-part at=ui/headline/> <hson-part at=ui/control/> <hson-part at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(0, 0, 180)"}};
-export const page = Hson.document`<html <head <title "Visitor composition"/> <style ".visitor-style-probe { opacity: var(--probe, .5); }"/>/> <body <hson-part @:panel at=ui/panel/> <hson-part at=ui/notePart/>/>/>`;
+export const primary = {...Hson.part`<article hson:part <hson-part lib:at=ui/headline/> <hson-part lib:at=ui/control/> <hson-part lib:at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(180, 0, 0)"}};
+export const secondary = {...Hson.part`<article hson:part <hson-part lib:at=ui/headline/> <hson-part lib:at=ui/control/> <hson-part lib:at=ui/decoration/> <ul id="kids"/>/>`, css: {color: "rgb(0, 0, 180)"}};
+export const page = Hson.document`<html <head <title "Visitor composition"/> <style ".visitor-style-probe { opacity: var(--probe, .5); }"/>/> <body <hson-part @:panel lib:at=ui/panel/> <hson-part lib:at=ui/notePart/>/>/>`;
 
 const restore = await readFile(new URL("./saved-visitor-cut.json", import.meta.url), "utf8")
   .then(text => JSON.parse(text), error => { if (error.code !== "ENOENT") throw error; });

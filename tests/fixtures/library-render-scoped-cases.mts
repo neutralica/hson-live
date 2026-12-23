@@ -29,7 +29,7 @@ export async function library_render_scoped_cases(check: (name: string, run: () 
       const cut = session.now({ html: "page" });
       const subjects = cut.libs.libraries.find(e => e.name === "page")!.scopes!.subjects;
       for (const subject of subjects) assert.equal(styled.split(`hson:quad="${subject.name}"`).length, 2);
-      await locus.admit({ "later": { ...page, access: "shared" }, "one": { document: '<html <head/> <body <hson-part lib="parts" at="leaf"/>/>/>', access: "shared" } });
+      await locus.admit({ "later": { ...page, access: "shared" }, "one": { document: '<html <head/> <body <hson-part lib=parts lib:at=leaf/>/>/>', access: "shared" } });
       const later = locus.doc.must("later"), one = locus.doc.must("one");
       if (String(later.mode) !== "document" || one.mode !== "document") throw Error("Expected documents");
       // Dynamic Libraries render before any session selects them.
@@ -43,14 +43,14 @@ export async function library_render_scoped_cases(check: (name: string, run: () 
       assert.equal(empty.libs.libraries.find(e => e.name === "page")!.scopes!.occurrences.length, 0);
       assert.equal(locus.doc.must("page").render(), empty.html);
       assert.doesNotMatch(empty.html, /@scope|padding:7px|border:3px/);
-      await locus.admit({ "completedShell": { document: '<main <hson-part lib="parts" at="leaf"/>/>', access: "shared" } });
+      await locus.admit({ "completedShell": { document: '<main <hson-part lib=parts lib:at=leaf/>/>', access: "shared" } });
       const library = locus.doc.must("completedShell");
       const root = library.root(), css = library.css.snapshot(), revision = locus.rev;
       assert.match(library.render(), /^<!doctype html><html><head><style/);
       assert.deepEqual(library.root(), root); assert.equal(library.css.snapshot(), css); assert.equal(locus.rev, revision);
       await assert.rejects(locus.admit({ "badParser": { document: '<p <div/>/>', access: "shared" } }), /implicitly close/);
       assert.equal(locus.rev, revision);
-      await locus.stage(w => { w.doc.must("page").at([1]).asElement().insert(0, node('<hson-part lib="parts" at="panel" :id:str="returned"/>')); });
+      await locus.stage(w => { w.doc.must("page").at([1]).asElement().insert(0, node('<hson-part lib=parts lib:at=panel :id:str="returned"/>')); });
       assert.equal(locus.doc.must("page").render(), session.now({ html: "page" }).html);
     } finally { locus.dispose(); }
   });

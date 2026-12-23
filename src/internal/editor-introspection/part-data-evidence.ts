@@ -1,8 +1,8 @@
 import { has_additional_document_owner } from "./project-evidence.js";
-import { part_data_argument_named } from "../hson-schema/part-source.js";
+import { part_data_argument_named, part_inferred_lexical_argument_kind } from "../hson-schema/part-source.js";
 import { part_source_coordinates, type PartSourceFacts, type PartDocumentSource, type PartConnectorSource, type PartDataSchemaEvidence, type PartSourceBatch, type PartLibrarySource, type PartWriteSource } from "../hson-schema/part-source.js";
 import { inspect_schema_data, schema_projection_description, OBJECT_VALUE, type SchemaDataPath, type SchemaDataProjection } from "../hson-schema/data-projection.js";
-import { is_part_data_qualifier, part_argument_matches_receiver, part_argument_name, whole_part_reference } from "../part-placeholder.js";
+import { inferred_part_argument_name, is_part_data_qualifier, part_argument_matches_receiver, part_argument_name, whole_part_reference } from "../part-placeholder.js";
 import type { PartBindingDeclaration } from "./part-bindings.js";
 
 export type PartDataInvocation = Readonly<{
@@ -80,12 +80,14 @@ function context_index(facts: PartSourceFacts): ContextIndex {
         }
         if (depth >= FORWARDING_DEPTH) boundary = `forwarding depth limit (${FORWARDING_DEPTH}); unknown continuation`;
         const incomplete: string[] = boundary === undefined ? [] : [boundary];
-        const arguments_ = connector?.attributes.flatMap(attribute => {
-          const argument = part_argument_name(attribute.name);
-          return argument === undefined ? [] : [{ attribute, argument }];
-        }) ?? [];
         const contract = definition.signature;
-        const interfaceValid = contract !== undefined && connector !== undefined && connector.attributes.every(attribute => attribute.name === "lib" || attribute.name === "at" || part_argument_name(attribute.name) !== undefined)
+        const arguments_ = connector?.attributes.flatMap(attribute => {
+          const explicit = part_argument_name(attribute.name), name = explicit?.name ?? inferred_part_argument_name(attribute.name);
+          const kind = explicit?.kind ?? part_inferred_lexical_argument_kind(source, attribute)
+            ?? (attribute.maintainedReference === undefined || name === undefined ? undefined : contract?.parameters.get(name));
+          return name === undefined || kind === undefined ? [] : [{ attribute, argument: {name, kind} }];
+        }) ?? [];
+        const interfaceValid = contract !== undefined && connector !== undefined && connector.attributes.every(attribute => attribute.name === "lib" || attribute.name === "lib:at" || arguments_.some(({attribute: candidate}) => candidate === attribute))
           && arguments_.every(({ attribute, argument }) => contract.parameters.has(argument.name)
             && part_argument_matches_receiver(argument.kind, contract.parameters.get(argument.name)!) && (attribute.value !== undefined || attribute.dynamicValue === true))
           && new Set(arguments_.map(({ argument }) => argument.name)).size === arguments_.length
@@ -109,7 +111,7 @@ function context_index(facts: PartSourceFacts): ContextIndex {
           const authoredArgument = part_data_argument_named(connector, declaration.incoming);
           const argument = write?.arguments.find(argument => argument.name === declaration.incoming && is_part_data_qualifier(argument.kind)) ?? authoredArgument;
           const receiving = definition.bindingSources?.declarations.find(binding => binding.origin === "receiving" && binding.name === declaration.name && binding.incoming === declaration.incoming);
-          const reference = authoredArgument?.value === undefined ? undefined : whole_part_reference(authoredArgument.value);
+          const reference = authoredArgument?.lexicalReference ?? (authoredArgument?.value === undefined ? undefined : whole_part_reference(authoredArgument.value));
           const where = argument?.valueLocation;
           const use = reference?.namespace !== "local" || where?.precision !== "exact" ? undefined
             : source?.bindingSources?.references.find(use => use.context === "forwarding" && use.resolution === "resolved" && use.location.start >= where.start && use.location.end <= where.end

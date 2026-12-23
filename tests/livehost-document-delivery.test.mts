@@ -25,7 +25,7 @@ const definitions = { home: { document: "<main/>", access: "shared" } } as const
 await test("ordinary Event projection preserves each host registration and omits each local registration", async () => {
   let interactions = true;
   const locus = hsonLiveMap.locus.create({
-    home: { document: '<main <hson-part at="pieces/control"/>/>', access: "shared",
+    home: { document: '<main <hson-part lib:at=pieces/control/>/>', access: "shared",
       events: { keep: "<hson:event on:click {host:PAGE_HOST()}>", omit: "<hson:event on:click {local:PAGE_LOCAL()}>" } },
     hidden: { document: "<aside/>", access: "shared", events: { hidden: "<hson:event on:click {local:HIDDEN_LOCAL()}>" } },
     pieces: { parts: { control: { document: "<button hson:part event:localClick event:hostClick/>",

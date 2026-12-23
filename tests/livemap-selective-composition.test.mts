@@ -16,7 +16,7 @@ import { encode_authoritative_scoped_commit } from "../src/api/livemap/livemap.h
 
 const parts = {
   pane: { document: Hson.document`<section hson:part data:rows=?{model «rows»}
-    <hson-part @:caption part:optional at=parts/caption :label:str=?{model «v»}/>
+    <hson-part @:caption part:optional lib:at=parts/caption :label:str=?{model «v»}/>
     <ul <li for:item=^{rows} "^{item.label}"/>/>
     <button @:control event:activate "Keep"/>
   />`, css: { color: "navy" },
@@ -24,7 +24,7 @@ const parts = {
   caption: { document: Hson.document`<h2 hson:part "%{label}"/>` },
 };
 const model = { v: "first", rows: [{ label: "A" }, { label: "A" }] };
-const page = Hson.document`<main <hson-part @:one at=parts/pane/> <hson-part @:two at=parts/pane/>/>`;
+const page = Hson.document`<main <hson-part @:one lib:at=parts/pane/> <hson-part @:two lib:at=parts/pane/>/>`;
 
 function replacements(commit: LiveMapAggregateCommit) {
   return commit.operations.flatMap(({ operation }) =>
@@ -98,7 +98,7 @@ test("selection and absence preserve the surrounding pane and retire the omitted
       <p @:selected part:optional "?{read/current «v»}"/>
       <i "?{state «x»}"/> <b "?{state «x»}"/>
     />` } } },
-    page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
+    page: { document: Hson.document`<main <hson-part @:pane lib:at=parts/pane/>/>` },
   });
   const doc = map.doc.must("page"), state = map.data.must("state"), pane = () => doc.q("pane")!;
   const first = pane();
@@ -131,7 +131,7 @@ test("a changed Event capture renews its registration while the subject continue
       document: Hson.document`<section hson:part num:n=?{model «count»} <p "^{n}"/> <button event:send "Send"/>/>`,
       events: { send: Hson.event`<hson:event on:click num:argument_n=^{n} {local:SEND(<'n' ^{argument_n}>)}>` },
     } } },
-    page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
+    page: { document: Hson.document`<main <hson-part @:pane lib:at=parts/pane/>/>` },
   });
   const before = map.doc.must("page").q("pane")!;
   const authority = internal_livemap_aggregate_authority(map);
@@ -172,10 +172,10 @@ test("an invisible change to an optional root refreshes proof without replacing 
     d: { json: { caption: "a", info: {} } },
     p: { parts: {
       view: { document: Hson.document`<main hson:part data:x=?{d}
-        <span "^{x.caption}"/> <hson-part part:optional at=p/card :info:data=^{x.info?}/> />` },
+        <span "^{x.caption}"/> <hson-part part:optional lib:at=p/card :info:data=^{x.info?}/> />` },
       card: { document: Hson.document`<aside hson:part part:optional data:info=%{info} "^{info.title?}"/>` },
     } },
-    page: { document: Hson.document`<hson-part @:view at=p/view/>` },
+    page: { document: Hson.document`<hson-part @:view lib:at=p/view/>` },
   });
   const view = map.doc.must("page").q("view")!, d = map.data.must("d");
   const remove = d.at(["info"]).delete();
@@ -191,10 +191,10 @@ test("a scalar ordinal stays in place across an independent visible edit", () =>
     d: { json: { items: [1], v: "before" } },
     p: { parts: {
       view: { document: Hson.document`<main hson:part data:items=?{d «items»}
-        <hson-part for:item=^{items} at=p/item/> />` },
+        <hson-part for:item=^{items} lib:at=p/item/> />` },
       item: { document: Hson.document`<p hson:part "?{d «v»}"/>` },
     } },
-    page: { document: Hson.document`<hson-part @:view at=p/view/>` },
+    page: { document: Hson.document`<hson-part @:view lib:at=p/view/>` },
   });
   const doc = map.doc.must("page"), view = doc.q("view")!;
   map.data.must("d").at(["v"]).set("after");
@@ -208,8 +208,8 @@ function compound() {
     parts: { parts: {
       pane: {
         document: Hson.document`<section hson:part data:rows=?{model «rows»}
-          <hson-part @:left at=parts/card :a:str=?{model «first»} :b:str=?{model «last»}/>
-          <hson-part @:right at=parts/card :a:str=?{model «last»} :b:str=?{model «first»}/>
+          <hson-part @:left lib:at=parts/card :a:str=?{model «first»} :b:str=?{model «last»}/>
+          <hson-part @:right lib:at=parts/card :a:str=?{model «last»} :b:str=?{model «first»}/>
           <ul <li for:item=^{rows} "^{item}"/>/> <button event:send "Send"/>/>`,
         css: { color: "navy" },
         events: { send: Hson.event`<hson:event on:click once {local:SEND()}>` },
@@ -314,7 +314,7 @@ test("changed capture and two display edits retain the enclosing occurrence", ()
         <output "?{model «v»}"/> <button event:send "Send"/>/>`,
       events: { send: Hson.event`<hson:event on:click num:argument_n=^{n} {local:SEND(<'n' ^{argument_n}>)}>` },
     } } },
-    page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
+    page: { document: Hson.document`<main <hson-part @:pane lib:at=parts/pane/>/>` },
   });
   const doc = map.doc.must("page"), pane = doc.q("pane")!;
   const commits: LiveMapAggregateCommit[] = [];
@@ -333,7 +333,7 @@ test("dense changes preserve qualified surroundings beyond eight edits", () => {
       model: { json: { v: "first", rows: ["x"] } },
       parts: { parts: { pane: { document: '<section hson:part data:rows=?{model «rows»} <u for:item=^{rows} "^{item}"/>' +
         '<i "?{model «v»}"/>'.repeat(8) + extra + '/>' } } },
-      page: { document: Hson.document`<main <hson-part @:pane at=parts/pane/>/>` },
+      page: { document: Hson.document`<main <hson-part @:pane lib:at=parts/pane/>/>` },
     });
     const doc = map.doc.must("page"), pane = doc.q("pane")!;
     const commits: LiveMapAggregateCommit[] = [];

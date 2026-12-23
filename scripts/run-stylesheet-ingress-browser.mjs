@@ -48,7 +48,7 @@ await test("Native Chrome stylesheet ingress and computed style", async () => {
 
   const mixedSource=legacy_flat_styled_map({parts:{parts:{x:{document:'<section hson:part <button class="target"/>/>',
       stylesheet:'.target { border-left: 9px solid red; } /* unclosed',css:{'& button':{color:'green'}}}}},
-      page:{document:'<html <head/> <body <hson-part @:one lib="parts" at="x"/> <hson-part @:two lib="parts" at="x"/> <button class="target" id="outside"/>/>/>',stylesheet:'.target { color:red; }'}});
+      page:{document:'<html <head/> <body <hson-part @:one lib=parts lib:at=x/> <hson-part @:two lib=parts lib:at=x/> <button class="target" id="outside"/>/>/>',stylesheet:'.target { color:red; }'}});
   const mixedCut=mixedSource.cut({html:'page',documents:['page'],data:[]});
 
   const entry = `

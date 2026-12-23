@@ -6,7 +6,7 @@ export const captured = 'scout-private-captured-marker';
 export const privateFailure = 'scout-private-handler-exception';
 
 export const hostedActionPage = {
-  document: '<html <head/> <body <hson-part at="ui/form"/>/>/>',
+  document: '<html <head/> <body <hson-part lib:at=ui/form/>/>/>',
   access: 'shared',
 };
 export const hostedActionPart = {

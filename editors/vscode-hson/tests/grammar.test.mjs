@@ -180,7 +180,7 @@ await test("GFX02 R10 highlights whole assignment operands and the remaining hea
 });
 
 await test("Editor grammar", async () => {
-  const quads = await tokenize("source.hson", '<nav @:navigation <a @:next/> <hson-part @:content lib="parts" at="content"/>/>');
+  const quads = await tokenize("source.hson", '<nav @:navigation <a @:next/> <hson-part @:content lib=parts lib:at=content/>/>');
   for (const declaration of ['@:navigation', '@:next', '@:content']) {
     assert.ok(has(quads, declaration, 'constant.other.quad.hson'));
     assert.ok(!has(quads, declaration, 'constant.other.quid.hson'));
@@ -683,22 +683,22 @@ await test("Editor grammar", async () => {
   }
 
   for (const form of ['for:data', 'for:doc', 'for:item:doc', 'per:doc', 'per:key:doc', 'for:num', 'per:str']) {
-    const tokens = await tokenize('source.hson', `<hson-part ${form}=^{rows} at=leaf/>`);
+    const tokens = await tokenize('source.hson', `<hson-part ${form}=^{rows} lib:at=leaf/>`);
     assert.ok(has(tokens, form, 'keyword.control.iteration.hson'), form);
     assert.ok(!has(tokens, form, 'entity.other.attribute-name.sending.hson'), form);
   }
   for (const form of ['one:data', 'only:data', 'onload:doc', 'data:data', 'data:doc', 'doc:data', 'title:str', 'count:num']) {
-    const current = await tokenize('source.hson', `<hson-part at=leaf :${form}=^{local}/>`);
+    const current = await tokenize('source.hson', `<hson-part lib:at=leaf :${form}=^{local}/>`);
     assert.ok(has(current, ':' + form, 'entity.other.attribute-name.sending.hson'), form);
     assert.equal(current.filter(token => token.text === ':' && token.scopes.includes('entity.other.attribute-name.sending.hson')
       && token.scopes.at(-1) === 'punctuation.separator.attribute.hson').length, 2, form);
-    const retired = await tokenize('source.hson', `<hson-part at=leaf ${form}=^{local}/>`);
+    const retired = await tokenize('source.hson', `<hson-part lib:at=leaf ${form}=^{local}/>`);
     assert.ok(!hasScope(retired, 'entity.other.attribute-name.sending.hson'), form);
   }
 
   const referenceExample = `<div class="column" hson:part part:optional
   data:blocks=%{someBlocks}
-  <hson-part for:each=^{blocks} at=^{each.kind} :block:data=^{each}/>
+  <hson-part for:each=^{blocks} lib:at=^{each.kind} :block:data=^{each}/>
 />`;
   for (const scope of ['source.hson', 'text.html.markdown']) {
     for (const quoted of [false, true]) {
@@ -723,8 +723,8 @@ await test("Editor grammar", async () => {
   // decoded slash; arbitrary quoted names are not an identifier sub-language.
   for (const scope of ['source.hson', 'text.html.markdown']) {
     const wrapped = body => scope === 'source.hson' ? body : '```hson\n' + body + '\n```';
-    for (const body of ['<hson-part lib=components at=foo/>', '<hson-part lib="components" at="foo"/>',
-      '<hson-part at=components/foo/>', '<hson-part at="components/foo"/>', '<hson-part at=foo/>']) {
+    for (const body of ['<hson-part lib=components lib:at=foo/>', '<hson-part lib=components lib:at=foo/>',
+      '<hson-part lib:at=components/foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>']) {
       const tokens = await tokenize(scope, wrapped(body));
       for (const name of ['lib', 'at'].filter(name => body.includes(name + '=')))
         assert.ok(has(tokens, name, 'entity.other.attribute-name.system.hson'), `${scope}: ${body} ${name}`);
@@ -735,23 +735,23 @@ await test("Editor grammar", async () => {
       if (body.includes('"')) assert.ok(has(tokens, '"', 'punctuation.definition.string.begin.hson'));
     }
     for (const slash of ['/', '\\/', '\\u002f', '\\u002F']) {
-      const tokens = await tokenize(scope, wrapped('<hson-part at="组件 库' + slash + '名. ♥"/>'));
+      const tokens = await tokenize(scope, wrapped('<hson-part lib:at="组件 库' + slash + '名. ♥"/>'));
       assert.ok(has(tokens, '组件 库', 'meta.part.selector.library.hson'), slash);
       assert.ok(has(tokens, slash, 'punctuation.separator.part-selector.hson'), slash);
       assert.ok(has(tokens, '名. ♥', 'meta.part.selector.member.hson'), slash);
     }
-    const escaped = await tokenize(scope, wrapped('<hson-part lib="odd \\"库" at="名\\u002e ♥"/>'));
+    const escaped = await tokenize(scope, wrapped('<hson-part lib="odd \\"库" lib:at="名\\u002e ♥"/>'));
     assert.ok(has(escaped, '\\"', 'constant.character.escape.hson'));
     assert.ok(has(escaped, '\\u002e', 'constant.character.escape.hson'));
-    for (const body of ['<div lib="components" at="foo"/>', '<hson-part-other lib=components at=foo/>',
-      '<hson-part :lib:data=components metadata:at=foo/>', '<hson-part at="one/two/three"/>',
-      '<hson-part at="/foo"/>', '<hson-part at="foo/"/>']) {
+    for (const body of ['<div lib="components" at="foo"/>', '<hson-part-other lib=components lib:at=foo/>',
+      '<hson-part :lib:data=components metadata:at=foo/>', '<hson-part lib:at=one/two/three/>',
+      '<hson-part lib:at=/foo/>', '<hson-part lib:at=foo//>']) {
       const tokens = await tokenize(scope, wrapped(body));
       assert.ok(!tokens.some(token => token.scopes.some(scope => scope.startsWith('meta.part.selector.') || scope === 'punctuation.separator.part-selector.hson')), body);
-      if (!body.startsWith('<hson-part at=')) assert.ok(!hasScope(tokens, 'entity.other.attribute-name.system.hson'), body);
+      if (!body.startsWith('<hson-part lib:at=')) assert.ok(!hasScope(tokens, 'entity.other.attribute-name.system.hson'), body);
     }
     for (const value of ['^{each.kind.0}', '"components/%{member}"', '"components/^{each.kind.0}"', '"components/${member}"']) {
-      const tokens = await tokenize(scope, wrapped('<hson-part at=' + value + '/>'));
+      const tokens = await tokenize(scope, wrapped('<hson-part lib:at=' + value + '/>'));
       assert.ok(has(tokens, 'at', 'entity.other.attribute-name.system.hson'));
       assert.ok(!tokens.some(token => token.scopes.some(scope => scope.startsWith('meta.part.selector.') || scope === 'punctuation.separator.part-selector.hson')), value);
       assert.ok(has(tokens, '{', 'punctuation.definition.template-expression.begin.hson'), value);

@@ -8,7 +8,7 @@ import { read_maintained_choice, type MaintainedChoice } from "./maintained-choi
 import { is_public_attr_name } from "../core/public-attrs.js";
 import type { HsonNode } from "../core/types.js";
 import { hson_identifier_end, is_hson_identifier } from "../core/hson-name.js";
-import { part_literal_sigils } from "./part-scalar-source.js";
+import { part_bare_operand, part_literal_sigils } from "./part-scalar-source.js";
 import { is_event_attachment_attribute } from "../core/authored-event-names.js";
 import { read_bare_hson_scalar } from "../core/hson-number.js";
 
@@ -34,14 +34,14 @@ export type PartIteratorDeclaration = Readonly<{ attribute: string; value?: stri
   { kind: "array"; index?: string; key?: never } | { kind: "object"; key?: string; index?: never }
 )>;
 
-export function part_iterator_declaration(name: string, value: unknown, literalOpener = false): PartIteratorDeclaration {
+export function part_iterator_declaration(name: string, value: unknown, literalOpener = false, bare = true): PartIteratorDeclaration {
   const fields = name.split(":");
   const first = fields[1], second = fields[2];
   if ((fields[0] !== "for" && fields[0] !== "per") || fields.length < 2 || fields.length > 3
     || first === undefined || (first !== "" && !is_part_parameter_name(first))
     || (fields.length === 2 ? first === "" : second === undefined || !is_part_parameter_name(second))
     || first === second) throw new TypeError("Part iteration requires for:item[:index], for::index, per:key[:value], or per::value with distinct valid aliases.");
-  const source = !literalOpener && typeof value === "string" ? whole_part_reference(value) : undefined;
+  const source = !literalOpener && typeof value === "string" && (bare || value.startsWith("^{")) ? whole_part_reference(value) : undefined;
   if (!literalOpener && typeof value === "string" && value.startsWith("#{")) throw new TypeError(PART_LOCAL_REFERENCE_MIGRATION);
   if (source?.namespace !== "local") throw new TypeError("Part iteration requires one whole local ^{} Data reference.");
   return fields[0] === "for"
@@ -53,7 +53,8 @@ export function part_node_iterator(node: HsonNode): PartIteratorDeclaration | un
   const attributes = Object.entries(node.$_attrs ?? {}).filter(([name]) => is_part_iterator_attribute(name));
   if (attributes.length > 1) throw new TypeError("An element may declare only one Part iterator.");
   const attribute = attributes[0];
-  return attribute === undefined ? undefined : part_iterator_declaration(attribute[0], attribute[1], part_literal_sigils(node.$_attrs, attribute[0])?.has(0));
+  return attribute === undefined ? undefined : part_iterator_declaration(attribute[0], attribute[1], part_literal_sigils(node.$_attrs, attribute[0])?.has(0),
+    part_bare_operand(node.$_attrs, attribute[0]));
 }
 
 /** Valued spellings must be rejected before ordinary string-flag normalization. */
@@ -68,7 +69,7 @@ export function part_optional_issue(value: unknown): string | undefined {
 
 /** Connector coordinates are reserved; every other public attribute is an input. */
 export function is_part_argument_attribute(name: string): boolean {
-  return !is_part_iterator_attribute(name) && !name.startsWith("^{") && name !== "lib" && name !== "at" && name !== PART_OPTIONAL && name !== PART_DECLARATION;
+  return !is_part_iterator_attribute(name) && !name.startsWith("^") && name !== "lib" && name !== "lib:at" && name !== "at" && name !== PART_OPTIONAL && name !== PART_DECLARATION;
 }
 
 export const is_part_parameter_name = is_hson_identifier;
@@ -356,10 +357,10 @@ export function part_direction_issue(tag: string, name: string, flag = false): s
 
 /** A receiving declaration binds one incoming root, never a selected subtree. */
 export type PartReceivingDeclaration = Readonly<{ name: string; kind: PartQualifier; reference: PartReference }>;
-export function part_receiving_declaration(raw: string, value: unknown): PartReceivingDeclaration {
+export function part_receiving_declaration(raw: string, value: unknown, bare: boolean): PartReceivingDeclaration {
   const [prefix, name, extra] = raw.split(":");
   const kind = part_qualifier(prefix);
-  const reference = typeof value === "string" ? whole_part_reference(value) : undefined;
+  const reference = typeof value === "string" && (bare || value.startsWith("%{")) ? whole_part_reference(value) : undefined;
   if (kind === undefined || name === undefined || extra !== undefined || !is_part_parameter_name(name)) {
     throw new TypeError(`Invalid Part receiving declaration ${JSON.stringify(raw)}.`);
   }
@@ -415,7 +416,7 @@ export function part_root_binding(raw: string, value: unknown, bare: boolean, li
     return {kind, name, initializer: {literal: construction.shape}};
   }
   if (is_part_scalar_qualifier(kind) && name !== undefined && is_part_parameter_name(name) && extra === undefined
-    && typeof value === "string" && !(whole_part_reference(value)?.namespace === "incoming" && !literalSigils?.has(0))) {
+    && typeof value === "string" && !((bare || value.startsWith("%{")) && whole_part_reference(value)?.namespace === "incoming" && !literalSigils?.has(0))) {
     if (kind === "str" && !bare) {
       const references = part_scoped_text_references(value, literalSigils);
       return {kind, name, initializer: references.length === 0 ? {literal: value} : {interpolation: value, references}};
@@ -426,7 +427,7 @@ export function part_root_binding(raw: string, value: unknown, bare: boolean, li
     }
     throw new TypeError(`Part initializer ${JSON.stringify(raw)} requires a compatible ${kind} operand.`);
   }
-  return part_receiving_declaration(raw, value);
+  return part_receiving_declaration(raw, value, bare);
 }
 
 /** Exact decoded replacement span, including selectors but excluding %{ and }. */
@@ -480,7 +481,7 @@ export function part_placeholder_placement_issue(contentTags: readonly string[],
 export function part_structural_reference(node: HsonNode): PartReference | undefined {
   const attrs = node.$_attrs ?? {};
   if (Object.keys(attrs).some(name => name.startsWith("#{"))) throw new TypeError(PART_LOCAL_REFERENCE_MIGRATION);
-  const keys = Object.keys(attrs).filter(name => name.startsWith("^{"));
+  const keys = Object.keys(attrs).filter(name => name.startsWith("^"));
   if (!keys.length) return undefined;
   const key = keys[0]!;
   const reference = whole_part_reference(key);

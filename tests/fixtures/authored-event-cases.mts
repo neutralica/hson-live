@@ -47,7 +47,7 @@ const incoming = { document: Hson.document`<button hson:part event:advance id="i
   events: { advance: "<hson:event on:click str:argument_title=%{text} {local:OPEN_PANEL(<'title' ^{argument_title}>)}>" } } satisfies LiveMapDocumentPart;
 const withoutInput = { ...literal, events: { advance: "<hson:event window capture preventDefault on:click {local:RESET_PANEL()}>" } };
 const collection = { parts: { literal, typed, incoming, withoutInput } };
-const invocation = '<hson-part lib="parts" at="literal"/>';
+const invocation = '<hson-part lib=parts lib:at=literal/>';
 const connector = (source: string) => {
   const node = hsonTransform.fromHson(source).toNode().$_content[0];
   assert.ok(is_Node(node));
@@ -108,7 +108,7 @@ function authored_attachment_order_cases(): void {
   const raw = '<button hson:part str:z=%{title} str:a=^{z} event:z event:b event:a "Next"/>';
   const normalized = Hson.document`<button hson:part str:z=%{title} str:a=^{z} event:z event:b event:a "Next"/>`;
   assert.match(normalized, /str:z=.* str:a=.* event:z event:b event:a/);
-  const connector = Hson.document`<hson-part at=parts/example :z:str="Z" :a:str="A"/>`;
+  const connector = Hson.document`<hson-part lib:at=parts/example :z:str="Z" :a:str="A"/>`;
   assert.match(connector, /:z:str="Z" :a:str="A"/);
   assert.equal(Hson.document`<button z="Z" a="A" hidden disabled/>`, '<button a="A" z="Z" disabled hidden/>');
   const events = {
@@ -119,7 +119,7 @@ function authored_attachment_order_cases(): void {
   for (const document of [raw, normalized]) {
     const map = hsonLiveMap.create({
       parts: { parts: { example: { document, events } } },
-      page: { document: '<hson-part at=parts/example :title:str="capture"/>' },
+      page: { document: '<hson-part lib:at=parts/example :title:str="capture"/>' },
     });
     const emitted = descriptors(map);
     assert.deepEqual(emitted.map(descriptor => descriptor.key), ["Z", "B", "A"]);
@@ -134,12 +134,12 @@ function structured_construction_cases(): void {
     events: { advance: "<hson:event on:click obj:argument_packet={<forwarded ^{card} nullValue null>} {local:ADVANCE(<'packet' ^{argument_packet}>)}>" },
   };
   const document = Hson.document`<section hson:part str:title=%{heading}
-    <hson-part at=parts/example :card:obj={<'title' ^{title} 'list' «true, null»>}/>
+    <hson-part lib:at=parts/example :card:obj={<'title' ^{title} 'list' «true, null»>}/>
   />`;
   assert.match(document, /:card:obj=\{<'title'/);
   const map = hsonLiveMap.create({
     parts: { parts: { example, wrapper: { document } } },
-    page: { document: '<hson-part at=parts/wrapper :heading:str="slide"/>' },
+    page: { document: '<hson-part lib:at=parts/wrapper :heading:str="slide"/>' },
   });
   const expected = { packet: { forwarded: { title: "slide", list: [true, null] }, nullValue: null } };
   assert.deepEqual(descriptors(map).find(entry => entry.key === "ADVANCE")?.data?.materialize(), expected);
@@ -213,7 +213,7 @@ function authored_source_tag_cases(): void {
     events: { advance: tagged } } satisfies LiveMapDocumentPart;
   const admit = (member: LiveMapDocumentPart) => hsonLiveMap.create({
     parts: { parts: { example: member } },
-    page: { document: `<hson-part at=parts/example :args:data={<title "resolved">}/>` },
+    page: { document: `<hson-part lib:at=parts/example :args:data={<title "resolved">}/>` },
   });
   const normalized = (map: LiveMap) => {
     const engine = authority(map);
@@ -423,7 +423,7 @@ function grammar_cases() {
   assert.throws(() => hsonLiveHost.create({ name: "reserved-document-action", actions: {
     "document.attrs.set": { target: "host", authority: "locus", handler() {} },
   } }), /reserved Application Action name "document\.attrs\.set"/);
-  assert.throws(() => admit(advance, '<div hson:part <hson-part event:advance at="literal"/>/>'), /ordinary Part element/);
+  assert.throws(() => admit(advance, '<div hson:part <hson-part event:advance lib:at=literal/>/>'), /ordinary Part element/);
   assert.throws(() => hsonLiveMap.create({ parts: collection, page: { document: "<button event:advance/>" } }), /governed Part/);
   assert.throws(() => hsonTransform.fromHson("<hson:event/>").toNode(), /reserved/);
   assert.throws(() => plan_browser_realization(parse_authored_document_library(bare).root), /must be composed/);
@@ -441,7 +441,7 @@ function event_reference_ranges() {
   const expression = "^{args.missing}";
   const declaration = `<hson:event on:click
   data:item=${expression} {local:OPEN_PANEL(<'item' ^{item?}>)}>`;
-  const use = (data: string) => `<hson-part lib="parts" at="path" :args:data={${data}}/>`;
+  const use = (data: string) => `<hson-part lib=parts lib:at=path :args:data={${data}}/>`;
   const compose = (source: string, second: string) => hsonLiveMap.create({
     parts: { parts: { path: { document, events: { advance: source } } } },
     page: { document: `<main ${use("<missing 1>")} ${use(second)}/>` },
@@ -482,7 +482,7 @@ function event_reference_comments() {
           data:input=${local}// comment with < and >
           str:title=${incoming} {local:OPEN_PANEL(<'input' ^{input?} 'title' ^{title?}>)}// another comment${newline}>` },
       } } },
-      page: { document: `<hson-part at=parts/card :record:data={<'a//b' -0>}${label}/>` },
+      page: { document: `<hson-part lib:at=parts/card :record:data={<'a//b' -0>}${label}/>` },
     });
   for (const newline of ["\n", "\r\n", "\r"]) {
     const present = descriptors(compose('^{record."a//b"}', "%{label?}", newline))[0]?.data;
@@ -499,14 +499,14 @@ function forwarded_event_cases() {
   const map = hsonLiveMap.create({ parts: { parts: {
     leaf: { document: '<button hson:part part:optional data:args=%{args} event:advance/>',
       events: { advance: "<hson:event on:click num:argument_value=^{args.value?} {local:OPEN_PANEL(<'value' ^{argument_value?}>)}>" } },
-    wrap: { document: '<main hson:part data:model=%{model?} <hson-part at="leaf" :args:data=^{model?}/>/>' },
-  } }, page: { document: '<hson-part lib="parts" at="wrap" :model:data={<value -0>}/>' } });
+    wrap: { document: '<main hson:part data:model=%{model?} <hson-part lib:at=leaf :args:data=^{model?}/>/>' },
+  } }, page: { document: '<hson-part lib=parts lib:at=wrap :model:data={<value -0>}/>' } });
   assert.ok(descriptors(map)[0]?.data?.equals(Hson.data.from({ value: -0 })));
   assert.doesNotThrow(() => map.parts.parts.leaf.write());
   assert.throws(() => map.parts.parts.leaf.write({ other: true }), /unexpected/);
   const without = hsonLiveMap.create({ parts: { parts: {
     leaf: map.parts.parts.leaf.snap()!,
-  } }, page: { document: '<main <hson-part lib="parts" at="leaf"/>/>' } });
+  } }, page: { document: '<main <hson-part lib=parts lib:at=leaf/>/>' } });
   assert.deepEqual(descriptors(without), []);
   assert.doesNotMatch(without.doc.page.render(), /button/);
 }
@@ -516,7 +516,7 @@ function iterator_event_arguments() {
   const slide = { document: '<section hson:part str:label=%{caption?} data:rows=%{slides} <button for:row:i=^{rows} event:advance/>/>', events } satisfies LiveMapDocumentPart;
   const make = (rows: string, caption = '') => hsonLiveMap.create({
     parts: { parts: { slide } },
-    page: { document: `<hson-part at=parts/slide ${caption} :slides:data={${rows}}/>` },
+    page: { document: `<hson-part lib:at=parts/slide ${caption} :slides:data={${rows}}/>` },
   });
   const first = '<title "First" note "Ready" x -0>';
   const second = '<title "Second">';
@@ -583,7 +583,7 @@ async function submission_event_cases() {
   const captured = (row: unknown) => hsonLiveMap.create({
     parts: { parts: { form: { document: '<form hson:part data:row=%{row} event:go/>',
       events: { go: "<hson:event on:formdata arr:argument_tags=^{row.tags} bool:argument_ready=^{row.ready} bool:argument_exists=^{formdata:has(\"tag\")} {local:SAVE(<'tags' ^{argument_tags} 'ready' ^{argument_ready} 'exists' ^{argument_exists}>)}>" } } } },
-    page: { document: Hson.document`<hson-part at=parts/form :row:data={${Reflect.apply(Hson.data.from, Hson.data, [row]).toHson()}}/>` },
+    page: { document: Hson.document`<hson-part lib:at=parts/form :row:data={${Reflect.apply(Hson.data.from, Hson.data, [row]).toHson()}}/>` },
   });
   assert.doesNotThrow(() => captured({ tags: ["one", false, null, { nested: [] }], ready: false }));
   assert.throws(() => captured({ tags: "one", ready: false }), /requires a arr value/);
@@ -593,7 +593,7 @@ async function submission_event_cases() {
   const formdata = "<hson:event on:formdata str:argument_email=^{formdata:get(\"email\")} arr:argument_tags=^{formdata:getAll(\"tag\")} bool:argument_upload=^{formdata:has(\"upload\")} str:argument_id=^{formdata.target.id} bool:argument_flag=false arr:argument_list={[true,null,<n -0>]} {local:SAVE(<'email' ^{argument_email} 'tags' ^{argument_tags} 'upload' ^{argument_upload} 'id' ^{argument_id} 'flag' ^{argument_flag} 'list' ^{argument_list}>)}>";
   const authored = hsonLiveMap.create({
     parts: { parts: { form: { document: '<form hson:part event:submit event:formdata/>', events: { submit, formdata } } } },
-    page: { document: '<hson-part at=parts/form/>', events: { formdata } },
+    page: { document: '<hson-part lib:at=parts/form/>', events: { formdata } },
   });
   const writable = hsonLiveMap.create({ page: { document: "<form/>" } });
   writable.doc.must("page").listen.event(submit);
@@ -670,7 +670,7 @@ async function native_event_cases() {
     events: { move, down, release, cancel, shortcut, keyup, input, change } } satisfies LiveMapDocumentPart;
   const startup = { parts: { parts: { control } } };
   const rows = '[<value -0 note "ready">,<value 2>]';
-  const composition = `<hson-part at=parts/control :rows:data={${rows}}/>`;
+  const composition = `<hson-part lib:at=parts/control :rows:data={${rows}}/>`;
   const projectedState = (map: LiveMap) => {
     const engine = authority(map);
     return engine.systemRoot(engine.systemState(INTERACTION_RESERVED_LIBRARY_KEY)!);
@@ -925,7 +925,7 @@ async function composition_cases() {
     await assert.rejects(locus.stage(stage => {
       const page = stage.doc.must("page");
       page.content.insert(parent, 0, firstNode);
-      page.content.insert(parent, 1, connector('<hson-part lib="parts" at="typed"/>'));
+      page.content.insert(parent, 1, connector('<hson-part lib=parts lib:at=typed/>'));
     }), /missing/);
     assert.equal(published, 1);
     assert.equal(authority(map).identityEpoch().current(), epoch);
@@ -976,10 +976,10 @@ async function composition_cases() {
 
 const panel_args = (panel: ReturnType<typeof Hson.data.fromSource>) => Hson.data.fromSource(`<panel ${panel.toHson()}>`);
 const runtimeInput = Hson.data.fromSource('<label "dynamic" count -0>');
-const runtimeDocument = Hson.document`<main <i/> <hson-part lib="runtimeParts" at="typed" :args:data={${runtimeInput.toHson()}}/>/>`;
+const runtimeDocument = Hson.document`<main <i/> <hson-part lib=runtimeParts lib:at=typed :args:data={${runtimeInput.toHson()}}/>/>`;
 const runtimeLibraries = {
   page: { document: runtimeDocument, access: "shared" },
-  privatePage: { document: '<hson-part lib="runtimeParts" at="hidden"/>', access: "private" },
+  privatePage: { document: '<hson-part lib=runtimeParts lib:at=hidden/>', access: "private" },
   runtimeParts: { access: "private", parts: { typed, literal, hidden: { ...literal,
     events: { advance: advance.replace("ADVANCE_SLIDE", "PRIVATE_INTERACTION_SENTINEL") } } } },
 } as const;
@@ -1120,7 +1120,7 @@ async function hosted_library_cases() {
       events: { advance: advance.replace("once", "unknownOption") } } } } }), /Unsupported authored event header/);
     unchanged();
     await assert.rejects(locus.admit({ ...runtimeLibraries,
-      page: { document: '<hson-part lib="runtimeParts" at="typed"/>', access: "shared" } }), /missing/);
+      page: { document: '<hson-part lib=runtimeParts lib:at=typed/>', access: "shared" } }), /missing/);
     unchanged();
 
     // Force a Descriptor collision only after the new Documents have staged their QUIDs.
@@ -1167,7 +1167,7 @@ async function hosted_library_cases() {
     assert.deepEqual(moved.map(entry => entry.id), expected.map(entry => entry.id));
     assert.deepEqual(moved.map(entry => entry.path), [[...parent.path, 0, 0, 0], [...parent.path, 0, 0, 1]]);
     await locus.stage(stage => stage.doc.must("page").content.replace(parent, 0,
-      connector('<hson-part lib="runtimeParts" at="literal"/>')));
+      connector('<hson-part lib=runtimeParts lib:at=literal/>')));
     const replaced = descriptors(map);
     assert.equal(replaced.length, 1);
     assert.ok(!moved.some(entry => entry.id === replaced[0]?.id));
@@ -1180,7 +1180,7 @@ async function hosted_library_cases() {
 
 async function accumulated_root_cases() {
   const text = "x".repeat(756_000);
-  const document = `<hson-part lib="parts" at="incoming" :text:str="${text}"/>`;
+  const document = `<hson-part lib=parts lib:at=incoming :text:str="${text}"/>`;
   const startup = { parts: collection, state: { json: { value: 0 } } };
   const overLimit = { code: "VIEW_STATE_SNAPSHOT_PAYLOAD_TOO_LARGE" };
   const rootBound = 4 * 1_024 * 1_024;
@@ -1327,7 +1327,7 @@ async function obsolete_action_ingress_cases(): Promise<void> {
   assert.throws(() => hsonLiveMap.create({
     parts: { parts: { button: { document: "<button hson:part event:go/>",
       events: { go: "<hson:event on:click local:GO>" } } } },
-    page: { document: "<hson-part at=parts/button/>" },
+    page: { document: "<hson-part lib:at=parts/button/>" },
   }), obsolete);
   const map = hsonLiveMap.create({ page: document });
   assert.throws(() => map.doc.must("page").listen.event(source), obsolete);

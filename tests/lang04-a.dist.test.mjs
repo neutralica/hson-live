@@ -14,14 +14,14 @@ test("Hosted optional receiving roots admit, retire and readmit a forwarded Data
   const locus = hsonLiveMap.locus.create({
     source: {json: {current: {}, label: "unselected"}},
     ui: {parts: {
-      outer: {document: '<section hson:part obj:d=?{source «current»} <hson-part at=leaf :payload:obj=^{d.member}/>/>'},
+      outer: {document: '<section hson:part obj:d=?{source «current»} <hson-part lib:at=leaf :payload:obj=^{d.member}/>/>'},
       leaf: {document: '<p hson:part part:optional @:leaf obj:d=%{payload} "^{d.label}"/>'},
       peer: {
         events: {track: Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX}>`},
         document: '<i hson:part event:track num:x=?{track «x» OR 0} data-x=^{x} "?{source «label»}"/>',
       },
     }},
-    page: {access: "shared", document: '<html <head/> <body <main <hson-part at=ui/outer/> <hson-part at=ui/peer/>/>/>/>'},
+    page: {access: "shared", document: '<html <head/> <body <main <hson-part lib:at=ui/outer/> <hson-part lib:at=ui/peer/>/>/>/>'},
   }, {authorizeProjection: ({requested, localActions}) => ({libraries: requested.libraries, systemFeatures: requested.systemFeatures,
     localActions: localActions !== undefined, eventInformation: true})});
   const application = hsonLiveHost.create({name: "optional-forwarding", dispose: () => locus.dispose()});
@@ -186,21 +186,21 @@ test("Event packet proof applies to every resolved arm and receiving family", ()
       assert.throws(() => admit({page, view: {queries: {q: `<hson:query ${body}>`}}}), issue);
     }
     for (const body of [`num:v=${choice} "^{v}"`, `num:v=?{local:USE(${read}) OR 0} "^{v}"`]) {
-      assert.throws(() => hsonLiveMap.create({page, ui: part(body), doc: {document: '<hson-part at=ui/view/>'}}), issue);
+      assert.throws(() => hsonLiveMap.create({page, ui: part(body), doc: {document: '<hson-part lib:at=ui/view/>'}}), issue);
     }
   }
   assert.throws(() => hsonLiveMap.create({page, view: {queries: {q: '<hson:query ?{page/missing «x» OR 0}>'}}}), /missing Query/);
   const dynamic = '<section hson:part event:choose={<hson:event on="sample" :target:str=^{event.detail.target}>} '
-    + 'str:target=?{choose «target» OR "ui/a"} <hson-part at=^{target}/>/>';
+    + 'str:target=?{choose «target» OR "ui/a"} <hson-part lib:at=^{target}/>/>';
   assert.throws(() => hsonLiveMap.create({ui: {parts: {
     dynamic: {document: dynamic}, a: {document: '<b hson:part "A"/>'},
-  }}, doc: {document: '<hson-part at=ui/dynamic/>'}}), /requires a fixed Part connector selection/);
+  }}, doc: {document: '<hson-part lib:at=ui/dynamic/>'}}), /requires a fixed Part connector selection/);
   assert.throws(() => hsonLiveMap.create({page, got: {hson: '<x ?{page/sample «x» OR 0}>'}}), /cannot use an informational Event in an OR selection/);
-  const qualifiedSelector = '<section hson:part str:target=?{view/target OR "ui/a"} <hson-part at=^{target}/>/>';
+  const qualifiedSelector = '<section hson:part str:target=?{view/target OR "ui/a"} <hson-part lib:at=^{target}/>/>';
   assert.throws(() => hsonLiveMap.create({page, view: {queries: {
     target: '<hson:query ?{page/sample «body.target» OR "ui/a"}>',
   }}, ui: {parts: {dynamic: {document: qualifiedSelector}, a: {document: '<b hson:part "A"/>'}}},
-  doc: {document: '<hson-part at=ui/dynamic/>'}}), /requires a fixed Part connector selection/);
+  doc: {document: '<hson-part lib:at=ui/dynamic/>'}}), /requires a fixed Part connector selection/);
   const definition = {
     page, got: {hson: '<x ?{page/sample «x»}>'},
     view: {queries: {

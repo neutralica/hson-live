@@ -249,11 +249,11 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.throws(() => hsonLiveMap.create({ collection: { parts: {
       ok: { document: "<p hson:part/>" }, "a/b": { document: "<p hson:part/>" },
     } },
-      page: { document: '<main <hson-part lib="collection" at="ok"/>/>' } }), /Part name .*governed Hson identifier/);
+      page: { document: '<main <hson-part lib=collection lib:at=ok/>/>' } }), /Part name .*governed Hson identifier/);
     // A slash in at is a qualified coordinate, independently forbidden with lib.
     assert.throws(() => hsonLiveMap.create({ collection: { parts: { ok: { document: "<p hson:part/>" } } },
-      page: { document: '<main <hson-part lib="collection" at="other/ok"/>/>' } }), /cannot combine lib with qualified at/);
-    assert.throws(() => hsonLiveMap.create({ page: { document: '<main <hson-part lib="a/b" at="ok"/>/>' } }), /Library name .*governed Hson identifier/);
+      page: { document: '<main <hson-part lib=collection lib:at=other/ok/>/>' } }), /cannot combine lib with qualified at/);
+    assert.throws(() => hsonLiveMap.create({ page: { document: '<main <hson-part lib=a/b lib:at=ok/>/>' } }), /Library name .*governed Hson identifier/);
   });
   await check("portable names and governed member roots reject slash on reconstruction", () => {
     const map = fixture(), snapshot = map.capture(), entry = snapshot.registry.libraries[0]!;
@@ -310,7 +310,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     const failures: unknown[] = [null, [], {}, { kind: "data", document: '<p/>' }, { kind: "document" }, { kind: "document", document: "<p hson:part/>" },
       { document: "" }, { document: '"text"' },
       { document: '<p hson:part/> <q/>' }, { document: '<p' },
-      { document: '<p hson:part/> trailing' }, { document: '<hson-part lib="x"/>' },
+      { document: '<p hson:part/> trailing' }, { document: '<hson-part lib=x/>' },
       { document: '<p hson:part @000009001/>' }, { document: '<p hson:part @bad/>' },
       { document: '<p hson:part @:1bad/>' }, { document: '<p hson:part @:same @:other/>' },
       { document: '<p hson:part <i @:same/> <b @:same/>/>' },
@@ -783,7 +783,7 @@ export async function part_collection_cases(check: (name: string, run: () => voi
     assert.throws(() => encode_ssr_bootstrap(map.cut().libs), (error: unknown) => error instanceof Error && error.cause instanceof Error && /temporarily unsupported/.test(error.cause.message));
     const part = read(map, "collection", "second_part");
     atomic(map, () => map.admit({ invalid: { document: part.root } }), /hson:part/);
-    map.admit({ source: { document: '<hson-part lib="collection" at="second_part"/>' } });
+    map.admit({ source: { document: '<hson-part lib=collection lib:at=second_part/>' } });
     map.admit({ page: { document: Hson.document.fromNode(map.doc.must("source").root()) } });
     const cut = map.cut({ data: [], documents: ["page"], html: "page" });
     assert.deepEqual(cut.libs.registry.libraries.map(entry => entry.name), ["page", "@hson/canonical-interactions"]);

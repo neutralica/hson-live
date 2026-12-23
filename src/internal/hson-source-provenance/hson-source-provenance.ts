@@ -114,7 +114,12 @@ export class HsonSourceProvenanceBuilder implements HsonSourceLexicalCollector {
     const attributes = new Map<string, AttributeRoles>();
     for (const attr of token.rawAttrs) {
       const roles = this.attributeEvidence.get(attr);
-      if (roles !== undefined) attributes.set(attr.name, roles);
+      if (roles !== undefined) {
+        const connector = node.$_tag.toLowerCase() === "hson-part";
+        const name = connector && attr.name === "lib:at" ? "at"
+          : connector && attr.name.startsWith("^") && !attr.name.startsWith("^{") ? `^{${attr.name.slice(1)}}` : attr.name;
+        attributes.set(name, roles);
+      }
     }
     this.drafts.set(node, {
       roles: { ...(evidence?.roles ?? {}) },

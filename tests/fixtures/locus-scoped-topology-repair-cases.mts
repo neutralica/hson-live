@@ -11,9 +11,9 @@ import { review_admission_management } from "./h0b-review-admission-management.m
 
 const parts = { parts: {
   leaf: { document: '<button hson:part @:root/>' },
-  panel: { document: '<section hson:part @:root <hson-part at="leaf"/>/>' },
+  panel: { document: '<section hson:part @:root <hson-part lib:at=leaf/>/>' },
 } } as const;
-const page = { document: '<main @:root <hson-part @:slot lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/>/>' };
+const page = { document: '<main @:root <hson-part @:slot lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/>/>' };
 function initial() { return hsonLiveMap.create({ parts, initial: { json: 0 } }); }
 function scopes(map: LiveMap, name: string) {
   const a = authority(map), index = a.hostedRegistry().libraries.findIndex(entry => entry.name === name);

@@ -41,8 +41,8 @@ function candidate(context: PartDataContext, lib: string | undefined, text: stri
 }
 
 function resolve(facts: PartSourceFacts, document: PartDocumentSource, connector: PartConnectorSource): PartSelectorResolution | undefined {
-  if (!connector.headerComplete || connector.attributes.some(attribute => attribute.name.startsWith("^{") || attribute.name.startsWith("#{"))) return undefined;
-  const ats = connector.attributes.filter(attribute => attribute.name === "at"), libs = connector.attributes.filter(attribute => attribute.name === "lib");
+  if (!connector.headerComplete || connector.attributes.some(attribute => attribute.name.startsWith("^") || attribute.name.startsWith("#{"))) return undefined;
+  const ats = connector.attributes.filter(attribute => attribute.name === "lib:at"), libs = connector.attributes.filter(attribute => attribute.name === "lib");
   const at = ats[0], selector = at?.referencedValue, location = at?.valueLocation;
   if (ats.length !== 1 || libs.length > 1 || libs.some(lib => lib.value === undefined) || location?.precision !== "exact"
     || selector?.references.length !== 1) return undefined;
@@ -116,7 +116,7 @@ function resolve_static(facts: PartSourceFacts, document: PartDocumentSource, co
 export function part_selector_resolution(facts: PartSourceFacts, file: string, offset: number): PartSelectorResolution | undefined {
   for (const document of project_documents(facts, file)) {
     for (const connector of document.connectors) {
-      const at = connector.attributes.find(attribute => attribute.name === "at")?.valueLocation;
+      const at = connector.attributes.find(attribute => attribute.name === "lib:at")?.valueLocation;
       if (at === undefined || offset < at.start || offset >= at.end) continue;
       let cache = resolutions.get(facts);
       if (cache === undefined) { cache = new WeakMap(); resolutions.set(facts, cache); }

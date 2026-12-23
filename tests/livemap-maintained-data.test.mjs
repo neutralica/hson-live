@@ -64,7 +64,7 @@ test("trusted maintained Data selections preserve authored order, scalar distinc
 
 test("transitive diamonds, same-Library ordinary dependencies and downstream Query and Part", () => {
   const map = hsonLiveMap.create({
-    page:{document:"<main <hson-part at=output/xy/> <hson-part at=output/xy/>/>"}, output, calc,
+    page:{document:"<main <hson-part lib:at=output/xy/> <hson-part lib:at=output/xy/>/>"}, output, calc,
     view:{hson:"<x ?{left «x»} y ?{right «y»}>"},
     right:{hson:"<y ?{middle «pair.y»}>"},
     middle:{hson:"<pair ?{pos}>"},
@@ -109,12 +109,12 @@ test("dynamic admission is atomic and supports forward edges and same-batch Docu
     assert.deepEqual(map.capture(),before);
   }
   const result = map.admit({
-    next: {document:"<hson-part at=output/xy/>"}, calc, view: {hson:"<x ?{relay «x»} y ?{relay «y»}>"},
+    next: {document:"<hson-part lib:at=output/xy/>"}, calc, view: {hson:"<x ?{relay «x»} y ?{relay «y»}>"},
     relay: {hson:"<x ?{pos «x»} y ?{pos «y»}>"}
   });
   assert.equal(result.commit.rev,1);
   assert.match(map.doc.must("next").hson(), /x: 4 y: -0/);
-  const incoming = parseDocument("<hson-part at=output/xy/>").root.$_content[0];
+  const incoming = parseDocument("<hson-part lib:at=output/xy/>").root.$_content[0];
   const commit = map.batch(w => {
     w.doc.page.at([1,0]).asElement().insert(0,incoming);
     w.data.pos.at([]).set({x:26,y:27});
@@ -179,7 +179,7 @@ test("invalid source, receiver or Document candidates publish no partial state",
   const sourceSchema=Hson.schema`<hson:schema:data <root <'x' <number min=0> 'y' <any>>>>`;
   const receiverSchema=Hson.schema`<hson:schema:data <root <'x' <number max=100> 'y' <any>>>>`;
   const map=hsonLiveMap.create({ pos:{...pos,schema:sourceSchema},view:{hson:"<x ?{pos «x»} y ?{pos «y»}>",schema:receiverSchema},
-    calc,output,page:{document:"<hson-part at=output/xy/>"} });
+    calc,output,page:{document:"<hson-part lib:at=output/xy/>"} });
   const baseline=map.capture();
   let observed=0;
   const stop=map.commits.observe(()=>observed++);

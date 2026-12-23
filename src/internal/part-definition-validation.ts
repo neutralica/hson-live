@@ -3,6 +3,7 @@ import { classify_event_packet_path, described_event_packet_issue } from "./even
 import { executable_application_reads } from "./executable-application.js";
 import type { DataConstructionSlot } from "../api/transform/parsers/tokenize-hson.js";
 import { read_part_data_construction } from "./data-construction-source.js";
+import { part_coordinate_references } from "./part-coordinates.js";
 import { native_event_root } from "./native-event-profiles.js";
 import { event_outcome_root } from "./event-outcomes.js";
 import { event_argument_references, missing_native_event_binding, type AuthoredEventArgument } from "./authored-events.js";
@@ -127,7 +128,7 @@ export function transform_part_parameter_strings(root: HsonNode,
           attrs[name] = value;
           continue;
         }
-        if (name.startsWith("^{")) {
+        if (name.startsWith("^")) {
           const reference = part_structural_reference(node);
           if (reference === undefined) throw new TypeError("Invalid structural Part reference.");
           traversal?.structure?.(reference, node);
@@ -137,6 +138,7 @@ export function transform_part_parameter_strings(root: HsonNode,
         if (has_part_reference(name)) throw new TypeError("Part placeholders cannot occur in attribute names.");
         const issue = job.blockedContent ?? part_placeholder_placement_issue([], { name, value }, node.$_tag);
         if (issue !== undefined && (typeof value === "string" ? has_authored_part_opener(value, part_literal_sigils(node.$_attrs, name))
+          || part_bare_operand(node.$_attrs, name) && whole_part_reference(value) !== undefined
           : value !== null && typeof value === "object" && has_authored_part_opener(JSON.stringify(value)))) throw new TypeError(issue);
         const argument = node.$_tag.toLowerCase() === "hson-part" ? part_argument_name(name) : undefined;
         if (argument === undefined && node.$_tag.toLowerCase() === "hson-part" && inferred_part_argument_name(name) !== undefined) {
@@ -149,7 +151,7 @@ export function transform_part_parameter_strings(root: HsonNode,
           if (typeof value === "string" && value.startsWith("#{") && !part_literal_sigils(node.$_attrs, name)?.has(0)) {
             throw new TypeError(PART_LOCAL_REFERENCE_MIGRATION);
           }
-          const reference = typeof value === "string" && !part_literal_sigils(node.$_attrs, name)?.has(0)
+          const reference = typeof value === "string" && part_bare_operand(node.$_attrs, name) && !part_literal_sigils(node.$_attrs, name)?.has(0)
             ? whole_part_reference(value) : undefined;
           const maintained = is_part_data_qualifier(argument.kind) && traversal?.maintainedArgument !== undefined
             ? whole_maintained_choice(value, part_bare_operand(node.$_attrs, name)) : undefined;
@@ -340,8 +342,12 @@ export function read_part_definition_bindings(root: HsonNode, report?: (issue: P
   };
   transform_part_parameter_strings(root, (value, node, _owner, attribute) => {
     try {
-      for (const reference of part_scoped_text_references(value, node.$_tag === STR_TAG ? part_literal_sigils(node, "")
-        : attribute === undefined ? undefined : part_css_associations(node)?.get(attribute)?.literalSigils ?? part_literal_sigils(node.$_attrs, attribute))) {
+      const bare = attribute !== undefined && (part_css_associations(node)?.get(attribute)?.bare ?? part_bare_operand(node.$_attrs, attribute));
+      const whole = bare ? whole_part_reference(value) : undefined;
+      const references = node.$_tag.toLowerCase() === "hson-part" && (attribute === "at" || attribute === "lib")
+        ? part_coordinate_references(value) ?? [] : whole !== undefined ? [whole] : part_scoped_text_references(value, node.$_tag === STR_TAG ? part_literal_sigils(node, "")
+          : attribute === undefined ? undefined : part_css_associations(node)?.get(attribute)?.literalSigils ?? part_literal_sigils(node.$_attrs, attribute));
+      for (const reference of references) {
         if ("namespace" in reference) observe(reference, node, "value", undefined, attribute);
         else if (proveMaintainedEvents) maintainedReads.push({choice: reference, node, attribute});
       }

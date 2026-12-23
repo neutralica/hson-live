@@ -24,7 +24,7 @@ type Installation = Readonly<{
 }>;
 
 const node = (text: string) => { const value = hsonTransform.fromHson(text).toNode().$_content[0]; assert.ok(is_Node(value)); return value; };
-const connector = (member = "panel") => node(`<hson-part lib="parts" at="${member}"/>`);
+const connector = (member = "panel") => node(`<hson-part lib=parts lib:at=${member}/>`);
 const document = (writer: LocusHostedAggregateStageWriter) => { const doc = writer.doc.must("page"); assert.equal(doc.mode, "document"); if (doc.mode !== "document") throw Error(); return doc; };
 const insert = (writer: LocusHostedAggregateStageWriter, index = 0, member = "panel") => document(writer).content.insert({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, index, connector(member));
 const replace = (writer: LocusHostedAggregateStageWriter, index = 0, member = "panel") => document(writer).content.replace({ kind: "path", path: path([0, 0, 1, 0, 0, 0]) }, index, connector(member));
@@ -32,7 +32,7 @@ function fixture() {
   const map = hsonLiveMap.create({
     parts: { parts: {
       leaf: { document: '<b hson:part @:root <span @:label "visible"/>/>', stylesheet: ':scope{color:blue} [hson\\:quad="label"]{opacity:.5}' },
-      panel: { document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', stylesheet: ':scope{color:red}' },
+      panel: { document: '<section hson:part @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', stylesheet: ':scope{color:red}' },
       plain: { document: '<i hson:part/>' },
       named: { document: '<i hson:part @:label/>' },
       secret: { document: '<strong hson:part "PRIVATE_DEFINITION_SENTINEL"/>' },
@@ -71,7 +71,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
   await check("mixed preparation keeps flat effects ordinary and rejection preserves every identity and topology owner", async () => {
     for (const cssOnly of [false, true]) {
       const map = hsonLiveMap.create({ parts: { parts: { x: { document: '<b hson:part @:root/>', stylesheet: ':scope{padding:3px}' } } },
-        page: { document: '<main <hson-part @:part lib="parts" at="x"/>/>' }, flat: { document: '<html <head/> <body/>/>' } });
+        page: { document: '<main <hson-part @:part lib=parts lib:at=x/>/>' }, flat: { document: '<html <head/> <body/>/>' } });
       const a = authority(map), ids = ["page", "flat"].map(name => a.libraries()[a.hostedRegistry().libraries.findIndex(e => e.name === name)]!);
       const ledger = a.identityEpoch().issued();
       let gates = 0, observations = 0;
@@ -101,7 +101,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
         await assert.rejects(locus.stage(w => {
           const page = w.doc.must("page"), flat = w.doc.must("flat");
           if (page.mode !== "document" || flat.mode !== "document") throw Error("Expected documents");
-          flat.css.clearAll(); page.at([1, 0, 0]).replace(node('<hson-part lib="parts" at="x"/>'));
+          flat.css.clearAll(); page.at([1, 0, 0]).replace(node('<hson-part lib=parts lib:at=x/>'));
           page.css.clearAll(); flat.at([99]).asElement().attrs.set("invalid", true);
         }), { message: "Document location is not element." }); // Only the final missing location requests element refinement.
         assert.equal(a.identityEpoch().issued(), issued); assert.equal(a.identityEpoch().current(), epoch);
@@ -341,7 +341,7 @@ export async function locus_scoped_cases(check: (name: string, run: () => Promis
     gates = 0;
     // Dynamic construction now installs the same complete evidence as initial composition.
     const initial = hsonLiveMap.create({ parts: { parts: { leaf: { document: '<b hson:part/>' } } } });
-    initial.admit({ page: { document: '<main <hson-part lib="parts" at="leaf"/>/>' } });
+    initial.admit({ page: { document: '<main <hson-part lib=parts lib:at=leaf/>/>' } });
     const blocked = create({ map: initial, scopedDocuments: true, beforeInstall() { gates++; } });
     await blocked.stage(writer => document(writer).attrs.set({ kind: "path", path: path([0, 0, 1, 0, 0]) }, "title", "new"));
     assert.equal(gates, 1); blocked.dispose();

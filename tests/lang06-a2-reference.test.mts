@@ -4,6 +4,10 @@ import { Hson, hsonLiveMap } from "../src/index.js";
 import { scan_part_reference, whole_part_reference } from "../src/internal/part-placeholder.js";
 import { parse_authored_query } from "../src/internal/authored-queries.js";
 import { read_executable_application } from "../src/internal/executable-application.js";
+import { observe_authored_event } from "../src/api/transform/parsers/tokenize-hson.js";
+import { observed_event_local_reads } from "../src/internal/authored-events.js";
+import { complete_authored_event } from "../src/internal/editor-introspection/event-completion.js";
+import { local_hson_schema_symbols, rename_hson_schema_definition, schema_target_at } from "../editors/vscode-hson/src/hson-schema-symbols.js";
 
 test("simple governed references share the braced selector semantics", () => {
   for (const [bare, explicit] of [
@@ -24,16 +28,49 @@ test("simple governed references share the braced selector semantics", () => {
 test("standalone references forward typed values and quoted shorthand remains literal", () => {
   const child = Hson.part`<p hson:part str:value=%value "^{value}"/>`;
   const parent = Hson.part`<section hson:part data:slide=%slide str:title=^slide.title
-    <hson-part at=child :value:str=^title/>
+    <hson-part lib:at=child :value:str=^title/>
     <span "Hello, ^title! ^filename.txt"/>
     <span "Hello, ^{title}!"/>
   />`;
   const map = hsonLiveMap.create({ui: {parts: {parent, child}},
-    page: {document: '<hson-part at=ui/parent :slide:data={<title "Ready">}/>'}});
+    page: {document: '<hson-part lib:at=ui/parent :slide:data={<title "Ready">}/>'}});
   const html = map.doc.must("page").render();
   assert.match(html, /<p>Ready<\/p>/);
   assert.match(html, /Hello, \^title! \^filename\.txt/);
   assert.match(html, /Hello, Ready!/);
+});
+
+test("quoted incoming shorthand is text, and an iterator cannot execute it", () => {
+  const literal = Hson.part`<p hson:part str:value="%index" "^{value}"/>`;
+  const map = hsonLiveMap.create({ui: {parts: {literal}}, page: {document: '<hson-part lib:at=ui/literal/>'}});
+  assert.match(map.doc.must("page").render(), /<p>%index<\/p>/);
+  assert.throws(() => Hson.part`<section hson:part arr:rows=%rows <p for:item="^rows"/>/>`, /reference/i);
+  assert.doesNotThrow(() => Hson.part`<section hson:part arr:rows=%rows <p for:item="^{rows}"/>/>`);
+});
+
+test("bare native attributes resolve references, while quoted structured text stays literal", () => {
+  const parent = Hson.part`<section hson:part str:value="Actual" title=^value
+    <hson-part lib:at=child :payload:data="^unbound"/>/>`;
+  const child = Hson.part`<p hson:part data:payload=%payload "^{payload}"/>`;
+  const map = hsonLiveMap.create({ui: {parts: {parent, child}}, page: {document: '<hson-part lib:at=ui/parent/>'}});
+  assert.match(map.doc.must("page").render(), /<section title="Actual"><p>\^unbound<\/p><\/section>/);
+  assert.throws(() => Hson.part`<button hson:part str:value="x" onclick=^value/>`, /event-handler/i);
+});
+
+test("unbraced references occupy complete array and object value positions", () => {
+  const parent = Hson.part`<section hson:part str:name="ready" num:count=3
+    <hson-part lib:at=child :payload:data={<name ^name values «^count, ^name»>}/>/>`;
+  const child = Hson.part`<p hson:part data:value=%payload "^{value.name}:^{value.values.0}:^{value.values.1}"/>`;
+  const map = hsonLiveMap.create({ui: {parts: {parent, child}}, page: {document: '<hson-part lib:at=ui/parent/>'}});
+  assert.match(map.doc.must("page").render(), /ready:3:ready/);
+  assert.throws(() => Hson.part`<section hson:part str:name="ready" <hson-part lib:at=child :payload:data={«^name? »}/>/>`, /optional reference/i);
+});
+
+test("a standalone Document reference retains structural ownership", () => {
+  const part = Hson.part`<section hson:part doc:content=%content <hson-part ^content/>/>`;
+  const map = hsonLiveMap.create({ui: {parts: {part}},
+    page: {document: '<hson-part lib:at=ui/part :content:doc="<strong/>"/>'}});
+  assert.match(map.doc.must("page").render(), /<section><strong><\/strong><\/section>/);
 });
 
 test("Schema reference shorthand produces the existing portable definition", () => {
@@ -44,6 +81,24 @@ test("Schema reference shorthand produces the existing portable definition", () 
   assert.equal(Hson.schema(source(bare)).toHson(), Hson.schema(source(braced)).toHson());
 });
 
+test("Schema rename preserves braced and unbraced reference ownership and UTF-16 ranges", () => {
+  const text = 'import { Hson } from "hson-live";\r\n// 🧭\r\nconst S = Hson.schema`<hson:schema:data <def:Thing <string> def:Other ^Thing root ^{Thing}>>`;';
+  const symbols = local_hson_schema_symbols('/workspace/schema.ts', text);
+  const definition = symbols.definitions.find(item => item.name === 'Thing');
+  assert.ok(definition);
+  assert.equal(symbols.references.filter(item => item.targetId === definition.id).length, 2);
+  for (const reference of symbols.references.filter(item => item.targetId === definition.id)) {
+    assert.equal(text.slice(reference.range.start, reference.range.end), 'Thing');
+    assert.equal(schema_target_at(symbols, reference.range.start + 1)?.id, definition.id);
+  }
+  const rename = rename_hson_schema_definition(symbols, definition.range.start, 'Label');
+  assert.ok(rename);
+  const result = rename.edits.reduceRight((value, edit) => value.slice(0, edit.start) + edit.text + value.slice(edit.end), text);
+  assert.match(result, /def:Label/);
+  assert.match(result, /\^Label/);
+  assert.match(result, /\^\{Label\}/);
+});
+
 test("predicate, Event, Query and executable operands use the shared reference grammar", () => {
   const event = Hson.event`<hson:event on:key:down bool:isShift=^key.shiftKey when={^isShift IS true} :passed:bool=true>`;
   assert.ok(event);
@@ -51,4 +106,16 @@ test("predicate, Event, Query and executable operands use the shared reference g
   assert.doesNotThrow(() => parse_authored_query(query));
   const application = read_executable_application('?{local:LOG_KEYSTROKES(\n ^keypress\n ^keycode\n) OR 0}', true);
   assert.deepEqual(application.operands.map(operand => operand.kind === "lexical" ? operand.reference.name : undefined), ["keypress", "keycode"]);
+});
+
+test("Event shorthand retains native ownership and exact source ranges", () => {
+  const source = '<hson:event on:key:down bool:isShift=^key.shiftKey :passed:bool=^isShift>';
+  const observation = observe_authored_event(source);
+  assert.ok(observation.spans.some(span => span.role === 'nativeRoot' && source.slice(span.start, span.end) === 'key'));
+  assert.ok(observation.spans.some(span => span.role === 'nativeProperty' && source.slice(span.start, span.end) === 'shiftKey'));
+  const [read] = observed_event_local_reads(source, observation);
+  assert.equal(source.slice(read!.origin.start, read!.origin.end), 'isShift');
+  assert.equal(source.slice(read!.target.start, read!.target.end), 'isShift');
+  const partial = '<hson:event on:key:down bool:isShift=^key.sh';
+  assert.ok(complete_authored_event(partial, partial.length).some(({candidate}) => candidate.label === 'key.shiftKey'));
 });

@@ -36,14 +36,14 @@ const listener = { event: "click", target: "element" as const, capture: false, o
   missingTarget: "ignore" as const, preventDefault: false, stopPropagation: false, stopImmediatePropagation: false };
 
 async function fixture(flat = false, structural = false) {
-  const supplied = '<hson-part lib="parts" at="leaf"/>';
-  const invocation = '<hson-part lib="parts" at="panel"' + (structural ? ' :control:doc=' + JSON.stringify(supplied) : '') + '/>';
+  const supplied = '<hson-part lib=parts lib:at=leaf/>';
+  const invocation = '<hson-part lib=parts lib:at=panel' + (structural ? ' :control:doc=' + JSON.stringify(supplied) : '') + '/>';
   const map = make_livemap_libraries({ parts: collection({
     leaf: { document: '<button hson:part @:root <span @:label "Visible"/>/>', stylesheet: ':scope{color:blue} [hson\\:quad="label"]{opacity:.5}' },
-    panel: { document: structural ? '<section hson:part doc:control="%{control}" @:root <hson-part @:child ^{control}/>/>': '<section hson:part @:root <hson-part @:child at="leaf"/>/>', stylesheet: '@media screen{:scope{padding:3px}}' },
+    panel: { document: structural ? '<section hson:part doc:control="%{control}" @:root <hson-part @:child ^{control}/>/>': '<section hson:part @:root <hson-part @:child lib:at=leaf/>/>', stylesheet: '@media screen{:scope{padding:3px}}' },
     secret: { document: '<strong hson:part "PRIVATE_PART_SENTINEL"/>' },
   }), page: { document: flat ? '<main @:page <footer @:footer/>/>' : '<main @:page ' + invocation.replace('<hson-part ', '<hson-part @:left ') + ' ' + invocation + ' <footer @:footer/>/>' },
-  data: { json: { n: -0 } }, zpage: { document: flat ? '<aside/>' : '<aside <hson-part lib="parts" at="leaf"/>/>' },
+  data: { json: { n: -0 } }, zpage: { document: flat ? '<aside/>' : '<aside <hson-part lib=parts lib:at=leaf/>/>' },
   hidden: { document: '<p "PRIVATE_LIBRARY_SENTINEL"/>' } }, [], undefined,
   { page: structured_css_fixture(ruleFixture("main", { margin: "7px" }), ...(flat ? [] : [ruleFixture(cssSubject("footer", "portable"), { border: "0" })])) });
   const a = authority(map);
@@ -133,7 +133,7 @@ export async function scoped_initial_cases(check: (name: string, run: () => Prom
         assert.equal(selections[i]!.label.active, true); assert.equal(selections[i]!.child.active, true);
       }
       const priorGraph = f.a.root(f.pageId);
-      const two = await f.stage(w => page(w).content.replace({ kind: "path", path: path([0,0,1,0,0, 0]) }, 0, node('<hson-part lib="parts" at="panel"/>')));
+      const two = await f.stage(w => page(w).content.replace({ kind: "path", path: path([0,0,1,0,0, 0]) }, 0, node('<hson-part lib=parts lib:at=panel/>')));
       assert.deepEqual(encode_hosted_root(f.a.root(f.pageId)), encode_hosted_root(priorGraph));
       for (const [i, cap] of [first, second].entries()) {
         const r = view(cap); receive_test_scoped_successor(cap, two); assert.ok(equal(f.a.scopedDocumentState(f.pageId), r.state()));

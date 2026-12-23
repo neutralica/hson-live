@@ -6,7 +6,7 @@ const css: CssMap = { color:'red', backgroundColor:'blue', 'border-radius':'50%'
   '& a, & b': { _hover: { color:'red' } }, '@:current': { fontWeight:'bold' }, $media:{screen:{gap:1,color:undefined}} };
 const shared: import('hson-live/livemap').CssMap = css;
 const defs = {parts:{parts:{nav:{document:'<nav hson:part @:current/>',css:shared,stylesheet:':scope{color:blue}'}}},
-  page:{document:'<html <head/> <body <hson-part lib="parts" at="nav"/>/>/>',stylesheet:'body{margin:0}'}} as const;
+  page:{document:'<html <head/> <body <hson-part lib=parts lib:at=nav/>/>/>',stylesheet:'body{margin:0}'}} as const;
 hsonLiveMap.create(defs);
 // Flat keyed Parts contextually type CSS without an author-supplied annotation.
 hsonLiveMap.create({parts:{parts:{nav:{document:'<nav hson:part @:current/>',css:{

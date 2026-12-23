@@ -90,7 +90,7 @@ export type HsonGrammarCheckpoint = Readonly<{
   /** Grammar slot only: an occupied value has not yet established an edit range. */
   pendingValue?: boolean;
 }>;
-export type HsonInterpolationRole = "canonical-value" | "data-value" | "document-content" | "quoted-string";
+export type HsonInterpolationRole = "canonical-value" | "data-value" | "document-content" | "quoted-string" | "part-coordinate";
 
 /** Observe the production scanner at a cursor, before incomplete suffixes fail. */
 export function hson_grammar_checkpoint(
@@ -161,7 +161,7 @@ function isUnsupportedWhitespace(value: string): boolean {
 type AttributeOperand = Readonly<{ end: number } & (
   { kind: "quoted" | "reference" | "selector" }
   | { kind: "scalar"; value: number | boolean }
-  | { kind: "invalid"; code: string; message: string; unterminatedQuotedKey?: boolean }
+  | { kind: "invalid"; code: string; message: string; unterminatedQuotedKey?: boolean; errorAt?: number }
 )>;
 
 /** Source-only classification shared with closer lookahead. Receiving semantics
@@ -230,6 +230,7 @@ function classifyAttributeOperand(source: string, start: number,
     const ch = source[end]!;
     if (source[end] === "%" || source[end] === "^" || source.startsWith("#{", end)) {
       const legacy = source.startsWith("#{", end);
+      const referenceStart = end;
       const reference = scan_part_reference(source, end);
       if (reference === undefined) {
         // Admission measures the rejected operand for diagnostics. Framing
@@ -251,7 +252,7 @@ function classifyAttributeOperand(source: string, start: number,
           }
           end++;
         }
-        return { kind: "invalid", end, code: "HSON_PART_REFERENCE_INVALID", unterminatedQuotedKey: quotedKey,
+        return { kind: "invalid", end, code: "HSON_PART_REFERENCE_INVALID", unterminatedQuotedKey: quotedKey, errorAt: referenceStart,
           message: legacy ? PART_LOCAL_REFERENCE_MIGRATION : "Invalid or incomplete Part reference in attribute value." };
       }
       references++;
@@ -265,6 +266,21 @@ function classifyAttributeOperand(source: string, start: number,
   const text = source.slice(start, end);
   const boundary = end === source.length || isHsonTrivia(source[end]!) || source.startsWith("/>", end)
     || (references > 0 || typedScalar) && source.startsWith("//", end) || source[end] === '"' || source[end] === "<" || eventHeader && source[end] === ">";
+  // Recognize the retired spelling only to deliver its migration diagnostic;
+  // the completed connector is rejected before a node is admitted.
+  const selector = tag?.toLowerCase() === "hson-part" && (name === "lib" || name === "lib:at" || name === "at");
+  if (selector && references !== 0 && boundary) {
+    const whole = whole_part_reference(text);
+    const parts = whole === undefined ? part_placeholder_matches(text, undefined, undefined, true) : [whole];
+    if (parts !== undefined && parts.length > 0) {
+      let result = "", from = 0;
+      for (const part of parts) { result += text.slice(from, part.start) + "_"; from = part.end; }
+      result += text.slice(from);
+      const segments = result.split("/");
+      if (segments.length <= (name === "lib" ? 1 : 2)
+        && segments.every(segment => segment.length > 0 && segment !== ".." && !/[\\{}=]/.test(segment))) return {kind: "selector", end};
+    }
+  }
   if (references !== 0) {
     if (boundary && whole_part_reference(text) !== undefined) return { kind: "reference", end };
     return { kind: "invalid", end, code: "HSON_ATTRIBUTE_QUOTES_REQUIRED",
@@ -278,7 +294,7 @@ function classifyAttributeOperand(source: string, start: number,
     return { kind: "invalid", end, code: eventHeader ? "HSON_EVENT_DECLARATION_INVALID" : "HSON_PART_ARGUMENT_INVALID",
       message: scalarOperandMessage(qualifier) };
   }
-  if (tag?.toLowerCase() === "hson-part" && (name === "lib" || name === "at")) {
+  if (selector) {
     const segments = text.split("/");
     if (boundary && segments.length <= (name === "lib" ? 1 : 2)
       && segments.every(segment => segment.length > 0 && segment !== ".." && !/[\\{}=]/.test(segment))) {
@@ -301,7 +317,7 @@ function scalarOperandMessage(qualifier: "num" | "bool"): string {
 }
 
 /** Check the same bare selector spelling the authored tokenizer accepts. */
-export function is_bare_part_selector(name: "at" | "lib", value: string): boolean {
+export function is_bare_part_selector(name: "lib:at" | "lib", value: string): boolean {
   const operand = classifyAttributeOperand(value, 0, { tag: "hson-part", name });
   return operand.kind === "selector" && operand.end === value.length;
 }
@@ -2446,6 +2462,9 @@ class HsonScanner {
       }
       if (tag.toLowerCase() === "hson-part" || declaresPart) {
         for (const attr of attrs) {
+          if (tag.toLowerCase() === "hson-part" && attr.name === "at") {
+            this.fail("The governed Part selector is lib:at; replace the retired at spelling.", attr.start, "HSON_PART_COORDINATES_INVALID");
+          }
           const argument = tag.toLowerCase() === "hson-part" ? part_argument_name(attr.name) : undefined;
           if (is_part_scalar_argument(argument) && attr.value === undefined) {
             this.fail(argument.kind === "str" ? "Part :str requires a quoted string or a whole reference."
@@ -2455,7 +2474,7 @@ class HsonScanner {
           if (issue !== undefined) this.fail(issue, attr.start, "HSON_PART_DIRECTION_INVALID");
         }
       }
-      if (attrs.some(attr => attr.name.startsWith("^{"))) part_structural_reference({ $_tag: tag,
+      if (attrs.some(attr => attr.name.startsWith("^"))) part_structural_reference({ $_tag: tag,
         $_attrs: Object.fromEntries(attrs.map(attr => [attr.name, attr.value?.text ?? attr.name])), $_content: [] });
       const token = this.emit(CREATE_OPEN_TOKEN(tag, attrs, openPos, quid));
       if (quad !== undefined) token.quad = quad;
@@ -2515,15 +2534,15 @@ class HsonScanner {
       if (ch === "#" && this.source[this.index + 1] === "{") {
         this.fail(PART_LOCAL_REFERENCE_MIGRATION, this.position(), "HSON_PART_REFERENCE_INVALID");
       }
-      if (ch === "^" && this.source[this.index + 1] === "{") {
+      if (ch === "^") {
         const start = this.position();
         const reference = scan_part_reference(this.source, this.index);
         const cursor = this.editorCursor;
-        if (this.editorMode === "document" && cursor !== undefined && cursor >= start.index + 2) {
+        if (this.editorMode === "document" && cursor !== undefined && cursor >= start.index + 1) {
           const editable = reference ?? scan_part_reference(this.source, start.index, true);
           const end = editable?.end ?? cursor;
           const safeSuffix = editable !== undefined || /^[ \t\r\n]*(?:\/>|$)/.test(this.source.slice(cursor));
-          const checkpoint = safeSuffix ? part_reference_checkpoint(this.source.slice(start.index, end), cursor - start.index) : undefined;
+          const checkpoint = safeSuffix ? part_reference_checkpoint(this.source.slice(start.index, end), cursor - start.index, true) : undefined;
           if (checkpoint !== undefined && tag.toLowerCase() === "hson-part" && !contentStarted && separatedBeforeSlot) {
             this.editorCheckpoint?.({ kind: "parameter", path: [], existing: [],
               range: { start: start.index + checkpoint.start, end: start.index + checkpoint.end },
@@ -3008,6 +3027,38 @@ class HsonScanner {
     this.completionSlot("attribute-value", undefined, this.editorMode === "document"
       && (this.slotHere() !== undefined || !this.atEnd() && !this.startsWith("/>") && this.peek() !== ">"));
     const startsWithSlot = this.slotHere() !== undefined;
+    if (tag.toLowerCase() === "hson-part" && (name === "lib:at" || name === "lib")) {
+      let end = this.index;
+      while (end < this.source.length && !isHsonTrivia(this.source[end]!) && !isUnsupportedWhitespace(this.source[end]!)
+        && !/[<>"'`«»\[\]]/.test(this.source[end]!) && !this.source.startsWith("/>", end)) end++;
+      const hole = this.templateSlots[this.nextSlot];
+      if (hole !== undefined && hole.offset <= end) {
+        const valueStart = this.position();
+        let coordinate = "";
+        const observed: number[] = [];
+        while (true) {
+          if (this.slotHere() !== undefined) {
+            const slot = this.quotedSlot();
+            observed.push(slot.slot);
+            coordinate += this.editorSlot === undefined ? slot.value : "_";
+            continue;
+          }
+          if (this.atEnd() || isHsonTrivia(this.peek()) || isUnsupportedWhitespace(this.peek())
+            || /[<>"'`«»\[\]]/.test(this.peek()) || this.startsWith("/>")) break;
+          coordinate += this.consume();
+        }
+        const segments = coordinate.split("/");
+        if (segments.length > (name === "lib" ? 1 : 2) || segments.some(segment => !is_hson_identifier(segment))) {
+          this.fail("A substituted Part coordinate requires governed Library and Part identifiers.", valueStart, "HSON_PART_COORDINATES_INVALID");
+        }
+        for (const slot of observed) this.editorSlot?.(slot, "part-coordinate");
+        if (value !== undefined) value.form = "selector";
+        const attr: RawAttr = {name, value: {text: coordinate, quoted: false, direct: true}, start, end: this.previousPosition()};
+        this.collector?.recordAttribute(attr, {coverage: {start: start.index, end: this.index},
+          name: {start: start.index, end: start.index + name.length}, value: {start: valueStart.index, end: this.index}});
+        return attr;
+      }
+    }
     if (startsWithSlot && this.editorRejectedSlot === undefined) this.rejectSlot("an unquoted attribute value; use name=\"${value}\"");
     if (!startsWithSlot && (this.atEnd() || this.startsWith("/>") || this.peek() === ">")) {
       this.fail(`missing attribute value for "${name}"`, start, "HSON_ELEMENT_ATTRIBUTE_VALUE_INVALID");
@@ -3147,7 +3198,7 @@ class HsonScanner {
         const contentStart = valueStart.index + 1;
         const migration = (offset: number) => this.fail(PART_LOCAL_REFERENCE_MIGRATION, this.positionAt(offset),
           "HSON_PART_REFERENCE_INVALID", [{role: "value-end", pos: this.positionAt(end.index)}]);
-        if (tag.toLowerCase() === "hson-part" && (name === "at" || name === "lib")) {
+        if (tag.toLowerCase() === "hson-part" && (name === "lib:at" || name === "lib")) {
           const decoded = decode_hson_quoted_source(this.source.slice(contentStart, end.index));
           part_placeholder_matches(decoded.value, (message, at) => {
             if (message === PART_LOCAL_REFERENCE_MIGRATION) migration(contentStart + decoded.boundaries[at]!);
@@ -3161,7 +3212,7 @@ class HsonScanner {
         ...(direct === undefined ? {} : { direct, ...(kind === "str" ? { rawInterpolated: true as const } : {}) }),
         ...(literalSigils === undefined ? {} : { literalSigils }) }, start, end };
       if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && this.collector?.elementHeader === undefined) {
-        if (tag.toLowerCase() === "hson-part" && name === "at") {
+        if (tag.toLowerCase() === "hson-part" && (name === "lib:at" || name === "lib")) {
           const issue = part_quoted_coordinate_issue(decode_header_value(attr.value), literalSigils ?? decode_part_string_sigils(text));
           if (issue !== undefined) this.fail(issue, valueStart, "HSON_PART_COORDINATES_INVALID",
             [{ role: "value-end", pos: this.position() }]);
@@ -3209,9 +3260,9 @@ class HsonScanner {
       this.completionSlot("attribute-value", valueStart.index);
     }
 
-    if (!recovered && operand.kind === "invalid" && !(operand.code === "HSON_PART_ARGUMENT_INVALID"
+    if (!recovered && operand.kind === "invalid" && !((operand.code === "HSON_PART_ARGUMENT_INVALID" || operand.code === "HSON_PART_SELECTOR_INVALID")
       && (this.elementSource !== undefined || this.collector?.elementHeader !== undefined))) {
-      this.fail(`${operand.message} Attribute: "${name}".`, valueStart, operand.code,
+      this.fail(`${operand.message} Attribute: "${name}".`, this.positionAt(operand.errorAt ?? valueStart.index), operand.code,
         [{ role: "value-end", pos: this.position() }]);
     }
 

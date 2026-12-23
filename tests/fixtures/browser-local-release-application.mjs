@@ -14,7 +14,7 @@ const panel = Hson.document`<main hson:part data:rows=?{model «rows»}
 let eventDisclosure = true, pageDisclosure = true, hostCalls = 0;
 export const locus = hsonLiveMap.locus.create({
   page: {
-    document: '<html <head <title "Local selection"/>/> <body <hson-part at=parts/panel/>/>/>',
+    document: '<html <head <title "Local selection"/>/> <body <hson-part lib:at=parts/panel/>/>/>',
     access: "shared",
     events: { host: "<hson:event on=\"HostConfirm\" {host:CONFIRM()}>" },
   },

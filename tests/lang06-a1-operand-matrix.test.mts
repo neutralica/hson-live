@@ -15,7 +15,7 @@ function authored<T>(tag: (strings: TemplateStringsArray) => T, source: string):
 function render(part: ReturnType<typeof Hson.part>, query?: ReturnType<typeof Hson.query>) {
   return hsonLiveMap.create({
     ui: {parts: {part}},
-    page: {document: "<hson-part at=ui/part/>"},
+    page: {document: "<hson-part lib:at=ui/part/>"},
     ...(query === undefined ? {} : {view: {queries: {selected: query}}}),
   }).doc.must("page").render().replace(/<!--.*?-->/g, "");
 }
@@ -37,13 +37,13 @@ test("eligible scalar bindings and outgoing operands agree on kind and textual i
     const event = parse_named_document_event(`<hson:event on:click ${declaration} :value:${kind}=${operand}>`);
     assert.deepEqual(event.bindings[0]?.operand, {kind: "literal", value});
     assert.deepEqual(event.args[0]?.operand, {kind: "literal", value});
-    assert.equal(authored(Hson.document, `<hson-part at=ui/item :value:${kind}=${operand}/>`),
-      `<hson-part at=ui/item :value:${kind}=${operand}/>`);
+    assert.equal(authored(Hson.document, `<hson-part lib:at=ui/item :value:${kind}=${operand}/>`),
+      `<hson-part lib:at=ui/item :value:${kind}=${operand}/>`);
     for (const [tag, source] of [
       [Hson.part, `<i hson:part ${kind}:x=${wrong}/>`],
       [Hson.query, `<hson:query ${kind}:x=${wrong} ^{x}>`],
       [Hson.event, `<hson:event on:click :value:${kind}=${wrong}>`],
-      [Hson.document, `<hson-part at=ui/item :value:${kind}=${wrong}/>`],
+      [Hson.document, `<hson-part lib:at=ui/item :value:${kind}=${wrong}/>`],
     ] as const) assert.throws(() => authored<unknown>(tag, source), source);
   }
 });
@@ -76,14 +76,14 @@ test("braced Data preserves nested scalar and structure identity across producer
   const part = Hson.part`<p hson:part obj:payload=%{payload} "^{payload.name}:^{payload.count}:^{payload.items.0}"/>`;
   const map = hsonLiveMap.create({ui: {parts: {part}}});
   const written = map.parts.ui.part.write({payload: value});
-  const authoredSource = Hson.document`<hson-part at=ui/part :payload:obj={${value.toHson()}}/>`;
+  const authoredSource = Hson.document`<hson-part lib:at=ui/part :payload:obj={${value.toHson()}}/>`;
   map.admit({written: {document: written}, authoredSource: {document: authoredSource}});
   assert.equal(map.doc.must("written").render(), map.doc.must("authoredSource").render());
   assert.match(map.doc.must("authoredSource").render(), /<p>01:-0:false<\/p>/);
   const attrs = observe_element_header(authoredSource);
   assert.equal(attrs.items.find(item => item.name === ":payload:obj")?.value?.form, "structured");
-  assert.throws(() => Hson.document`<hson-part at=ui/part :payload:obj={${'<name "01"> extra'}}/>`);
-  assert.throws(() => Hson.document`<hson-part at=ui/part :payload:obj={${""}}/>`);
+  assert.throws(() => Hson.document`<hson-part lib:at=ui/part :payload:obj={${'<name "01"> extra'}}/>`);
+  assert.throws(() => Hson.document`<hson-part lib:at=ui/part :payload:obj={${""}}/>`);
   const event = parse_named_document_event('<hson:event on:click obj:x={<count -0 list «false,»>} :x:obj=^{x}>');
   assert.deepEqual(event.bindings[0]?.operand, {kind: "literal", value: ordered_projected_object([["count", -0], ["list", ordered_projected_array([false])]])});
   assert.match(render(Hson.part`<i hson:part obj:x={<count -0 list «false»>} "^{x.count}:^{x.list.0}"/>`), /<i>-0:false<\/i>/);
@@ -100,16 +100,16 @@ test("Schema constraints and native attributes keep their destination-specific a
     assert.throws(() => authored(Hson.document, `<span num:x=${scalar}/>`));
     assert.equal(authored(Hson.document, `<span num:x="${scalar}"/>`), `<span num:x="${scalar}"/>`);
   }
-  assert.doesNotThrow(() => Hson.document`<hson-part lib="ui" at="part"/>`);
-  assert.doesNotThrow(() => Hson.document`<hson-part at=ui/part/>`);
-  assert.throws(() => Hson.document`<hson-part at="ui/part"/>`, /qualified Part coordinate/);
+  assert.doesNotThrow(() => Hson.document`<hson-part lib=ui lib:at=part/>`);
+  assert.doesNotThrow(() => Hson.document`<hson-part lib:at=ui/part/>`);
+  assert.throws(() => Hson.document`<hson-part lib:at="ui/part"/>`, /written bare/);
   assert.doesNotThrow(() => Hson.document`<span at="ui/part" author:flag/>`);
   assert.throws(() => Hson.document`<span part: optional/>`, /metadata/);
   assert.doesNotThrow(() => Hson.part`<span hson:part str:unused="ok" part:optional/>`);
 });
 
 test("same-runtime source observations retain value-bound operand intent", () => {
-  const transform = hsonTransform.fromHson(String.raw`<hson-part at=ui/item :value:str="\u005e{old}"/>`);
+  const transform = hsonTransform.fromHson(String.raw`<hson-part lib:at=ui/item :value:str="\u005e{old}"/>`);
   const connector = transform.toNode().$_content[0];
   assert.ok(is_Node(connector) && connector.$_attrs !== undefined);
   assert.equal(part_bare_operand(connector.$_attrs, "at"), true);

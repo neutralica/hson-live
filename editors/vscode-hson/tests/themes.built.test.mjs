@@ -284,9 +284,9 @@ await test("Editor themes", async () => {
     return tokens;
   }
   const selectorSources = [
-    '<hson-part lib="components" at="foo"/>', '<hson-part at="components/foo"/>', '<hson-part at="foo"/>',
-    '<hson-part lib=components at=foo/>', '<hson-part at=components/foo/>', '<hson-part at=foo/>',
-    '<div lib="components" at="foo"/>', '<hson-part at=^{each.kind.0}/>', '<hson-part at="components/%{member}"/>',
+    '<hson-part lib=components lib:at=foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>',
+    '<hson-part lib=components lib:at=foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>',
+    '<div lib="components" at="foo"/>', '<hson-part lib:at=^{each.kind.0}/>', '<hson-part lib:at=components/%{member}/>',
   ];
   const partRoles = ['part.systemAttribute.name', 'part.selector.library', 'part.selector.member', 'part.selector.separator'];
   for (const mode of ['light', 'dark']) {

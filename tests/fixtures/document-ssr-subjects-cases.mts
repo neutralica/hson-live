@@ -65,7 +65,7 @@ export function ssr_subject_fixture(): DocumentSsrSubjectFixture {
  * manufacture this fixture; current composition is exercised separately. */
 export function flat_final_subject_fixture(): DocumentSsrSubjectFixture {
   const map = authored({
-    layout: { document: '<html <head/> <body <hson-part lib="components" at="button"/> <hson-part lib="components" at="button"/>/>/>' },
+    layout: { document: '<html <head/> <body <hson-part lib=components lib:at=button/> <hson-part lib=components lib:at=button/>/>/>' },
     components: { parts: { button: { document: '<button hson:part @:source/>' } } },
     final: { document: '<html <head/> <body <button/> <button/>/>/>' },
   });

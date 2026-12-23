@@ -12,7 +12,7 @@ const inline = Hson.part`<output hson:part
   num:forwarded=^{distance OR 9}
   str:readout="Distance: ^{distance}"
   <span "^{readout}"/>
-  <hson-part @:copy at=ui/readout :value:num=^{forwarded}/>
+  <hson-part @:copy lib:at=ui/readout :value:num=^{forwarded}/>
   <small "?{move «x» OR 0}"/>
 />`;
 const separate = {
@@ -21,7 +21,7 @@ const separate = {
     num:forwarded=^{distance OR 9}
     str:readout="Distance: ^{distance}"
     <span "^{readout}"/>
-    <hson-part @:copy at=ui/readout :value:num=^{forwarded}/>
+    <hson-part @:copy lib:at=ui/readout :value:num=^{forwarded}/>
   />`,
   events: { move: Hson.event`<hson:event on:pointer:move :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>` },
 };
@@ -39,7 +39,7 @@ const mixed = Hson.part`<output hson:part
   <em "?{view/mixedDependent OR 0}"/>
 />`;
 const leading = Hson.part`<section hson:part
-  <hson-part @:meter at=ui/inline/>
+  <hson-part @:meter lib:at=ui/inline/>
   <small "?{view/mixedOther OR 0}"/>
 />`;
 const gap = Hson.part`<output hson:part "?{view/gapDistance OR 0}"/>`;
@@ -48,7 +48,7 @@ const readout = Hson.part`<b hson:part num:value=%{value} "^{value}"/>`;
 const windowMove = Hson.event`<hson:event on:pointer:move window :x:num=^{pointer.clientX} :y:num=^{pointer.clientY}>`;
 const page = part => ({
   access: "shared",
-  document: `<html <head/> <body <main <hson-part @:left at=ui/${part}/> <hson-part @:right at=ui/${part}/>/>/>/>`,
+  document: `<html <head/> <body <main <hson-part @:left lib:at=ui/${part}/> <hson-part @:right lib:at=ui/${part}/>/>/>/>`,
 });
 
 export async function create() {
@@ -78,12 +78,12 @@ export async function create() {
     literalPage: page("literal"),
     mixedPage: {
       access: "shared",
-      document: "<html <head/> <body <main <hson-part @:first at=ui/leading/> <hson-part @:second at=ui/inline/> <hson-part @:named at=ui/mixed/>/>/>/>",
+      document: "<html <head/> <body <main <hson-part @:first lib:at=ui/leading/> <hson-part @:second lib:at=ui/inline/> <hson-part @:named lib:at=ui/mixed/>/>/>/>",
       events: {move: windowMove, other: Hson.event`<hson:event on:pointer:down window :x:num=^{pointer.clientX}>`},
     },
     latePage: {
       access: "shared",
-      document: "<html <head/> <body <main <hson-part @:named at=ui/late/>/>/>/>",
+      document: "<html <head/> <body <main <hson-part @:named lib:at=ui/late/>/>/>/>",
       events: {move: windowMove},
     },
   }, { authorizeProjection: ({requested, localActions}) => ({
@@ -110,12 +110,12 @@ export async function create() {
     await locus.stage(writer => {
       const main = writer.doc.must("inlinePage").at([1, 0]).asElement();
       if (kind === "remove" || kind === "replace") writer.doc.must("inlinePage").at([1, 0, 0]).delete();
-      if (kind === "replace") main.insert(0, hsonTransform.fromHson("<hson-part at=ui/inline/>").toNode().$_content[0]);
+      if (kind === "replace") main.insert(0, hsonTransform.fromHson("<hson-part lib:at=ui/inline/>").toNode().$_content[0]);
     });
   }, async removeMixedPart() {
     await locus.stage(writer => writer.doc.must("mixedPage").at([1, 0, 0]).delete());
   }, async admitLatePart() {
-    const connector = hsonTransform.fromHson("<hson-part at=ui/separate/>").toNode().$_content[0];
+    const connector = hsonTransform.fromHson("<hson-part lib:at=ui/separate/>").toNode().$_content[0];
     await locus.stage(writer => writer.doc.must("latePage").at([1, 0]).asElement().insert(1, connector));
   }, async grant(next, document = "inlinePage") {
     execution = next.execution ?? execution;

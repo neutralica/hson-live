@@ -26,16 +26,16 @@ function decode(document: vscode.TextDocument, tokens: vscode.SemanticTokens, le
 let partColorRequest = 0;
 async function verify_part_appearance(workspace: string, extensionPath: string) {
   const baseBody = [
-    '<hson-part lib="components" at="foo"/>', '<hson-part at="components/foo"/>', '<hson-part at="foo"/>',
-    '<hson-part lib=components at=foo/>', '<hson-part at=components/foo/>', '<hson-part at=foo/>',
-    '<div lib="components" at="foo"/>', '<hson-part at=^{each.kind.0}/>', '<hson-part at="components/%{member}"/>',
+    '<hson-part lib=components lib:at=foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>',
+    '<hson-part lib=components lib:at=foo/>', '<hson-part lib:at=components/foo/>', '<hson-part lib:at=foo/>',
+    '<div lib="components" at="foo"/>', '<hson-part lib:at=^{each.kind.0}/>', '<hson-part lib:at=components/%{member}/>',
   ].join('\n');
   const selectors = ['hsonPartSystemAttribute', 'hsonPartLibrary', 'hsonPartMember', 'hsonPartSeparator'];
   const customColors = ['#112233', '#223344', '#334455', '#445566'];
   const rgb = (hex: string) => `rgb(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(', ')})`;
   for (const suffix of ['hson', 'md', 'ts', 'tsx']) {
     if (!nativeCompositionSupported && /tsx?/.test(suffix)) continue;
-    const body = baseBody + (/tsx?/.test(suffix) ? '\n<hson-part at="${\n  "foo"\n}" lib="components"/>' : '');
+    const body = baseBody + (/tsx?/.test(suffix) ? '\n<hson-part lib:at="${\n  "foo"\n}" lib=components/>' : '');
     const prefix = /tsx?/.test(suffix) ? 'import { Hson } from "hson-live/hson";\nconst view = Hson.document`' : suffix === 'md' ? '```hson\n' : '';
     const text = prefix + body + (/tsx?/.test(suffix) ? '`;' : suffix === 'md' ? '\n```' : '');
     const uri = vscode.Uri.file(join(workspace, 'part-colors.' + suffix));
@@ -236,7 +236,7 @@ async function runAssertions(): Promise<void> {
     assert.ok(decode(document, result, hsonSemanticLegend).some(token => token.type === 'hsonType'));
   }
   fresh.dispose();
-  const taxonomy = 'import { Hson } from "hson-live/hson";\r\nexport const parts = { card: Hson.document`<section hson:part data:blocks="%{blocks}" <hson-part at="^{block.kind.0}"/> <list [1,2]> />` };';
+  const taxonomy = 'import { Hson } from "hson-live/hson";\r\nexport const parts = { card: Hson.document`<section hson:part data:blocks="%{blocks}" <hson-part lib:at=^{block.kind.0}/> <list [1,2]> />` };';
   const taxonomyUri = vscode.Uri.file(join(workspace, 'taxonomy.ts'));
   await vscode.workspace.fs.writeFile(taxonomyUri, Buffer.from(taxonomy));
   const taxonomyDocument = await vscode.workspace.openTextDocument(taxonomyUri);

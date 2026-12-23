@@ -73,7 +73,7 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
       w.doc.must("page").css.sel("#left span").setProp("color", "rgb(70,80,90)");
     });
     capture_scoped_pages("-changed");
-    await scoped.locus.stage(w => { w.doc.must("page").at([1,0]).replace(scoped_node('<hson-part lib="parts" at="bare"/>')); });
+    await scoped.locus.stage(w => { w.doc.must("page").at([1,0]).replace(scoped_node('<hson-part lib=parts lib:at=bare/>')); });
     capture_scoped_pages("-retired");
     await scoped.locus.stage(w => { w.doc.must("page").at([1,2]).delete(); w.doc.must("page").at([1,1]).delete(); w.doc.must("page").at([1,0]).delete(); });
     capture_scoped_pages("-empty");
@@ -91,10 +91,10 @@ await test("Native Chrome SSR subjects and portable graft", async () => {
     ];
     const items = kind === 'array' ? entries : { heading: entries[0], text: entries[1] };
     const definitions = { parts: { parts: {
-      Column: { document: `<section hson:part data:items="%{items}" <hson-part ${kind === 'array' ? 'for:item:i' : 'per:i:item'}="^{items}" at="^{item.kind}" :item:data="^{item}"/> <ul <li for:label="^{items${kind === 'array' ? '.0' : '.heading'}.labels}" "^{label}"/>/>/>`, css: { '& .content': { paddingLeft: '7px' }, '& li': { marginLeft: '9px' } } },
+      Column: { document: `<section hson:part data:items="%{items}" <hson-part ${kind === 'array' ? 'for:item:i' : 'per:i:item'}="^{items}" lib:at=^{item.kind} :item:data="^{item}"/> <ul <li for:label="^{items${kind === 'array' ? '.0' : '.heading'}.labels}" "^{label}"/>/>/>`, css: { '& .content': { paddingLeft: '7px' }, '& li': { marginLeft: '9px' } } },
       Heading: { document: '<h1 hson:part @:root data:item="%{item}" id="^{item.id}" class="content" "^{item.text}"/>', css: { color: 'red' } },
       Text: { document: '<p hson:part @:root data:item="%{item}" id="^{item.id}" class="content" "^{item.text}"/>', css: { color: 'blue' } },
-    } }, page: { document: Hson.document`<html <head/> <body <hson-part lib="parts" at="Column" :items:data="${Hson.data.from(items).toHson()}"/> <p class="content" id="iter-outside" "Outside"/>/>/>` } };
+    } }, page: { document: Hson.document`<html <head/> <body <hson-part lib=parts lib:at=Column :items:data="${Hson.data.from(items).toHson()}"/> <p class="content" id="iter-outside" "Outside"/>/>/>` } };
     const iteration = hsonLiveMap.create(definitions);
     const iterationOwner = internal_livemap_aggregate_authority(iteration);
     iterationPages.set(`/iteration-${kind}`, iteration.doc.page.render());

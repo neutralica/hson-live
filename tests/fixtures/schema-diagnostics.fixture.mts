@@ -428,7 +428,7 @@ export function run_schema_diagnostic_cases(): void {
 
   const page: HsonSchema = Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content <sequence «<tag "h1">»>>]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0]);
   const pageCompiled = compiled_hson_schema_of(page);
-  const shell = '<html <head/> <body <main <hson-part lib="bits" at="title" :text:str="Hello"/>/>/>/>';
+  const shell = '<html <head/> <body <main <hson-part lib=bits lib:at=title :text:str="Hello"/>/>/>/>';
   const parts = { title: { document: '<h1 hson:part "%{text}"/>' } } satisfies LiveMapPartCollection;
   const inventory = new Map<string, unknown>([["bits", parts]]);
   const candidateDoc = { source: shell, family: "document" } as const;
@@ -446,15 +446,15 @@ export function run_schema_diagnostic_cases(): void {
   }
   // The existing complete collection validator also checks unused members.
   for (const unavailable of [undefined, {}, { title: parts.title, broken: { document: "<h1" } },
-    { title: { document: '<h1 hson:part <hson-part at="title"/>/>' } }]) {
+    { title: { document: '<h1 hson:part <hson-part lib:at=title/>/>' } }]) {
     assert.equal(evaluate_static_schema_candidate(pageCompiled, candidateDoc, { ...library, parts: new Map([["bits", unavailable]]) }).kind, "unknown");
   }
   const nested = new Map<string, unknown>([["bits", {
-    title: { document: '<h1 hson:part <hson-part at="child"/>/>' },
+    title: { document: '<h1 hson:part <hson-part lib:at=child/>/>' },
     child: { document: '<span hson:part/>' },
   }]]);
   assert.equal(evaluate_static_schema_candidate(pageCompiled,
-    { source: '<html <head/> <body <main <hson-part lib="bits" at="title"/>/>/>/>', family: "document" }, { ...library, parts: nested }).kind, "valid");
+    { source: '<html <head/> <body <main <hson-part lib=bits lib:at=title/>/>/>/>', family: "document" }, { ...library, parts: nested }).kind, "valid");
   const plain = evaluate_static_schema_candidate(pageCompiled, { source: '<html <head/> <body <main <p/>/>/>/>', family: "document" }, library);
   assert.equal(plain.kind, "invalid");
   assert.ok(plain.kind === "invalid" && plain.range !== undefined);
@@ -471,7 +471,7 @@ export function run_schema_diagnostic_cases(): void {
     // A swallowed issuance error would return unknown and fail this assertion.
     assert.equal(evaluate_static_schema_candidate(pageCompiled, candidateDoc, { ...library, parts: inventory }).kind, "valid");
     assert.equal(evaluate_static_schema_candidate(pageCompiled,
-      { source: '<html <head/> <body <main <hson-part @:title lib="bits" at="title" :text:str="Hello"/>/>/>/>', family: "document" }, { ...library, parts: inventory }).kind, "valid");
+      { source: '<html <head/> <body <main <hson-part @:title lib=bits lib:at=title :text:str="Hello"/>/>/>/>', family: "document" }, { ...library, parts: inventory }).kind, "valid");
   } finally { globalThis.crypto.getRandomValues = random; stop(); stopPosition(); }
   assert.equal(map.rev, before.revision); assert.deepEqual(aggregate.hostedPosition(), before.position);
   assert.equal(aggregate.identityEpoch().issued(), before.ledger); assert.deepEqual(map.doc.must("page").snap(), before.root);

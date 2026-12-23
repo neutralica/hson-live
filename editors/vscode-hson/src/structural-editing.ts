@@ -450,7 +450,7 @@ export function structural_typing_snippet(
     const checkpoint = hson_grammar_checkpoint(assigned, local + 1, "document");
     if (checkpoint?.kind !== "attribute-value" || checkpoint.range.start !== local + 1) return undefined;
     if (checkpoint.element?.tag.toLowerCase() === "hson-part" && checkpoint.attribute !== undefined) {
-      if (checkpoint.attribute === "at" || checkpoint.attribute === "lib") return undefined;
+      if (checkpoint.attribute === "at" || checkpoint.attribute === "lib:at" || checkpoint.attribute === "lib") return undefined;
       const qualifier = part_argument_name(checkpoint.attribute)?.kind;
       if (qualifier === "num" || qualifier === "bool") {
         const value = qualifier === "num" ? "0" : "false";

@@ -12,7 +12,7 @@ test("maintained attributes retain exact scalar and presence semantics in the au
   const map = hsonLiveMap.create({
     settings: {json: {n: -0, enabled: false, caption: "initial", note: "", lang: "en"}},
     ui: {parts: {meter}},
-    page: {document: Hson.document`<main <hson-part @:left at=ui/meter/> <hson-part @:right at=ui/meter/>/>`},
+    page: {document: Hson.document`<main <hson-part @:left lib:at=ui/meter/> <hson-part @:right lib:at=ui/meter/>/>`},
   });
   const page = map.doc.must("page");
   const left = page.q("left");
@@ -58,7 +58,7 @@ test("maintained destinations reserve their browser names across absence and ind
   />`;
   const map = hsonLiveMap.create({
     settings: {json: {flag: false}}, ui: {parts: {part}},
-    page: {document: Hson.document`<main <hson-part @:panel at=ui/part/>/>`},
+    page: {document: Hson.document`<main <hson-part @:panel lib:at=ui/part/>/>`},
   });
   const page = map.doc.must("page"), panel = page.q("panel")!;
   const controlPath = panel.q("control")!.path()!;
@@ -122,7 +122,7 @@ test("an absent maintained destination cannot share an authored native alias", (
   const part = Hson.part`<button hson:part obj:info=?{settings} data-note=^{info.note?} DATA-NOTE="alias"/>`;
   assert.throws(() => hsonLiveMap.create({
     settings: {json: {}}, ui: {parts: {part}},
-    page: {document: Hson.document`<main <hson-part at=ui/part/>/>`},
+    page: {document: Hson.document`<main <hson-part lib:at=ui/part/>/>`},
   }), /distinct native destinations/);
 });
 
@@ -130,7 +130,7 @@ test("a restored Locus reestablishes each maintained attribute from its authored
   const definitions = {
     settings: {json: {n: 5, enabled: false, caption: "saved", lang: "en"}},
     ui: {parts: {meter}},
-    page: {document: Hson.document`<main <hson-part @:meter at=ui/meter/>/>`},
+    page: {document: Hson.document`<main <hson-part @:meter lib:at=ui/meter/>/>`},
   };
   const source = hsonLiveMap.locus.create(definitions);
   try {

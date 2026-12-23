@@ -157,7 +157,7 @@ test("inline Query OR selects the first present value in rich and linked evaluat
 });
 
 test("linked Document text proves the entire authored choice and agrees with its rich updates", async () => {
-  const source = '<main <hson-part at=parts/status :state=?{visitor «current» OR ?{visitor «previous» OR "Offline"}}/>/>';
+  const source = '<main <hson-part lib:at=parts/status :state=?{visitor «current» OR ?{visitor «previous» OR "Offline"}}/>/>';
   const part = document_authoring.parse('<output hson:part id="status" str:state=%{state} "^{state}"/>');
   const definitions = {
     visitor: {json: {previous: "Before"}},

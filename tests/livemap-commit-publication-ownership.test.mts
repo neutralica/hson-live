@@ -274,7 +274,7 @@ await check("multi-Library Data, Parts and scoped Document topology owns nested 
   const returned = map.admit({
     state: { json: { values: [-0, 1] } },
     parts: { parts: { badge: { document: '<b hson:part @:label "accepted"/>', stylesheet: ':scope{color:red}' } } },
-    page: { document: '<main <hson-part lib="parts" at="badge"/>/>', stylesheet: "main{margin:0}" },
+    page: { document: '<main <hson-part lib=parts lib:at=badge/>/>', stylesheet: "main{margin:0}" },
   }).commit;
   assert.deepEqual(later, expected);
   assert.deepEqual(returned, expected);

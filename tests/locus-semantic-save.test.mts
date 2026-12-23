@@ -35,7 +35,7 @@ test("an application-selected cut restores exact Data and independent scoped Doc
       button: { document: '<button hson:part @:root event:click "Read"/>',
         css: { padding: "3px" }, events: { click: "<hson:event on:click {host:SAVED_EVENT()}>" } },
     } },
-    page: { document: '<html <head/> <body <hson-part @:first lib="parts" at="button"/>/>/>' },
+    page: { document: '<html <head/> <body <hson-part @:first lib=parts lib:at=button/>/>/>' },
   } as const;
   const source = hsonLiveMap.locus.create(definitions);
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();

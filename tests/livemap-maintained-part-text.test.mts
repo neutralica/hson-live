@@ -9,7 +9,7 @@ const activeObject = Hson.query`<hson:query ?{scoreboard «blue»}>`;
 const caller = Hson.document`<article hson:part
   data:slide=?{presentation/activeObject}
   str:title=^{slide.title}
-  <hson-part at=score/title :caption:str=^{title}/>
+  <hson-part lib:at=score/title :caption:str=^{title}/>
 />`;
 const subtitle = Hson.document`<h3 hson:part "Score ?{scoreboard «points»} / ?{scoreboard «points»}"/>`;
 const capturedText = Hson.document`<p hson:part data:slide=%{slide} str:title=^{slide.title} "^{title}"/>`;
@@ -25,10 +25,10 @@ function fixture() {
       capture: { document: capturedText },
     } },
     page: { document: Hson.document`<main @:shell
-      <hson-part @:first at=score/caller/>
-      <hson-part @:second at=score/caller/>
-      <hson-part @:number at=score/direct/>
-      <hson-part @:static at=score/capture :slide:data={<title "initial">}/>
+      <hson-part @:first lib:at=score/caller/>
+      <hson-part @:second lib:at=score/caller/>
+      <hson-part @:number lib:at=score/direct/>
+      <hson-part @:static lib:at=score/capture :slide:data={<title "initial">}/>
     />` },
   });
   return { map, page: map.doc.must("page"), state: map.data.must("scoreboard") };
@@ -62,7 +62,7 @@ test("direct Data object arguments and escaped or host-resolved question sigils 
       title: { document: capturedText },
       literal: { document: Hson.document`<p hson:part "\u003f{escape} ${text} ?{d «${"score"}»} ?{d «score»}"/>` },
     } },
-    page: { document: Hson.document`<main <hson-part at=parts/title :slide:data=?{d «slide»}/> <hson-part at=parts/literal/>/>` },
+    page: { document: Hson.document`<main <hson-part lib:at=parts/title :slide:data=?{d «slide»}/> <hson-part lib:at=parts/literal/>/>` },
   });
   const page = map.doc.must("page");
   assert.match(page.hson(), /\?\{noRescan\}/);
@@ -126,8 +126,8 @@ test("a hosted source-only write publishes the maintained text successor", async
 test("nested quoted arguments preserve repeated live operands and exact path keys", () => {
   const fake = "?{d «secret»}";
   const outer = Hson.document`<section hson:part str:title=?{d «title»}
-    <hson-part at=parts/child :caption:str="^{title} ^{title} ?{d «\"a^{literal}.b\"»}"/>
-    <hson-part at=parts/literal :text:str="${fake}"/>
+    <hson-part lib:at=parts/child :caption:str="^{title} ^{title} ?{d «\"a^{literal}.b\"»}"/>
+    <hson-part lib:at=parts/literal :text:str="${fake}"/>
   />`;
   const map = hsonLiveMap.create({
     d: { json: { title: "first", "a^{literal}.b": "exact", secret: "authority-only" } },
@@ -136,7 +136,7 @@ test("nested quoted arguments preserve repeated live operands and exact path key
       child: { document: Hson.document`<h2 hson:part str:caption=%{caption} "^{caption}"/>` },
       literal: { document: Hson.document`<p hson:part "%{text}"/>` },
     } },
-    page: { document: Hson.document`<main <hson-part at=parts/outer/>/>` },
+    page: { document: Hson.document`<main <hson-part lib:at=parts/outer/>/>` },
   });
   assert.match(map.doc.must("page").hson(), /first first exact/);
   assert.match(map.doc.must("page").hson(), /\?\{d «secret»\}/);
@@ -153,7 +153,7 @@ test("maintained operands remain prohibited in inline handlers and style bodies"
     assert.throws(() => hsonLiveMap.create({
       input: { json: { value: "placeholder" } },
       parts: { parts: { item: { document } } },
-      page: { document: Hson.document`<main <hson-part at=parts/item/>/>` },
+      page: { document: Hson.document`<main <hson-part lib:at=parts/item/>/>` },
     }), /placeholders.*unsupported/);
   }
 });
@@ -164,7 +164,7 @@ test("host text cannot introduce a lexical read of a live local", () => {
   const map = hsonLiveMap.create({
     d: { json: { note: "visible" } },
     parts: { parts: { item: { document: item } } },
-    page: { document: Hson.document`<main <hson-part at=parts/item/>/>` },
+    page: { document: Hson.document`<main <hson-part lib:at=parts/item/>/>` },
   });
   assert.match(map.doc.must("page").hson(), /\^\{secret\} \^\{secret\} visible/);
 });
@@ -176,16 +176,16 @@ test("quoted scalar passage produces text while a bare scalar operand retains it
       outer: { document },
       inner: { document: Hson.document`<h2 hson:part str:x=%{caption} "^{x}"/>` },
     } },
-    page: { document: Hson.document`<main <hson-part at=parts/outer/>/>` },
+    page: { document: Hson.document`<main <hson-part lib:at=parts/outer/>/>` },
   });
   const map = compose(Hson.document`<section hson:part num:n=?{d «n»}
-    <hson-part at=parts/inner :caption:str="^{n}"/>
+    <hson-part lib:at=parts/inner :caption:str="^{n}"/>
   />`);
   assert.match(map.doc.must("page").hson(), /<h2 "-0"\/>/);
   map.data.must("d").at(["n"]).set(4);
   assert.match(map.doc.must("page").hson(), /<h2 "4"\/>/);
   assert.throws(() => compose(Hson.document`<section hson:part num:n=?{d «n»}
-    <hson-part at=parts/inner :caption:str=^{n}/>
+    <hson-part lib:at=parts/inner :caption:str=^{n}/>
   />`), /requires a str value/);
 });
 
@@ -196,7 +196,7 @@ test("Part.write preserves literal scalar arguments through a later authored inv
   });
   const invocation = map.parts.must("parts").child.write({ caption: "?{d «key»}" });
   map.admit({ outer: { parts: { wrap: { document: Hson.document`<section hson:part ${invocation}/>` } } },
-    page: { document: Hson.document`<main <hson-part at=outer/wrap/>/>` } });
+    page: { document: Hson.document`<main <hson-part lib:at=outer/wrap/>/>` } });
   assert.match(map.doc.must("page").render(), /\?\{d «key»\}/);
   assert.doesNotMatch(map.doc.must("page").render(), /private-value/);
 });
@@ -223,10 +223,10 @@ test("inferred maintained sends use the selected Part interface and retain atomi
   const map = hsonLiveMap.create({
     state: { json: { summary: { title: "first" }, status: false } },
     components: { parts: {
-      host: { document: Hson.document`<main hson:part <hson-part at=heading :info=?{state «summary»} :flag=?{state «status»}/>/>` },
+      host: { document: Hson.document`<main hson:part <hson-part lib:at=heading :info=?{state «summary»} :flag=?{state «status»}/>/>` },
       heading: { document: Hson.document`<h1 hson:part obj:details=%{info} "^{details.title} %{flag}"/>` },
     } },
-    page: { document: Hson.document`<hson-part at=components/host/>` },
+    page: { document: Hson.document`<hson-part lib:at=components/host/>` },
   });
   const page = map.doc.must("page"), state = map.data.must("state");
   assert.match(page.hson(), /first false/);
@@ -247,13 +247,13 @@ test("inferred maintained sends refuse unknown, duplicate, Document and dynamica
     components: { parts: {
       heading: { document: Hson.document`<h1 hson:part str:title=%{title} "^{title}"/>` },
       draft: { document: Hson.document`<main hson:part doc:body=%{title} <hson-part ^{body}/>/>` },
-      host: { document: Hson.document`<main hson:part str:target=?{state «target»} <hson-part at=^{target} :title=?{state «title»}/>/>` },
+      host: { document: Hson.document`<main hson:part str:target=?{state «target»} <hson-part lib:at=^{target} :title=?{state «title»}/>/>` },
     } },
     page: { document },
   });
-  assert.throws(() => create(Hson.document`<hson-part at=components/heading :unknown=?{state «title»}/>`), /unexpected Data input unknown/);
-  assert.throws(() => create(Hson.document`<hson-part at=components/heading :title=?{state «title»} :title:str="extra"/>`), /Conflicting Part parameter/);
-  assert.throws(() => create(Hson.document`<hson-part at=components/draft :title=?{state «title»}/>`), /cannot initialize a Document argument/);
-  assert.throws(() => create(Hson.document`<hson-part at=components/host/>`), /requires statically selected Part coordinates/);
-  assert.throws(() => create(Hson.document`<hson-part at=components/heading :title="?{state «title»}"/>`), /requires a whole maintained Data reference/);
+  assert.throws(() => create(Hson.document`<hson-part lib:at=components/heading :unknown=?{state «title»}/>`), /unexpected Data input unknown/);
+  assert.throws(() => create(Hson.document`<hson-part lib:at=components/heading :title=?{state «title»} :title:str="extra"/>`), /Conflicting Part parameter/);
+  assert.throws(() => create(Hson.document`<hson-part lib:at=components/draft :title=?{state «title»}/>`), /cannot initialize a Document argument/);
+  assert.throws(() => create(Hson.document`<hson-part lib:at=components/host/>`), /requires statically selected Part coordinates/);
+  assert.throws(() => create(Hson.document`<hson-part lib:at=components/heading :title="?{state «title»}"/>`), /established lexical kind evidence|whole maintained Data reference/);
 });

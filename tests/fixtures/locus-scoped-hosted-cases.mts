@@ -9,16 +9,16 @@ import { test_echo_transport } from "../helpers/public-echo-websocket-transport.
 
 export const parts = { parts: {
   leaf: { document: '<button hson:part @:root <span @:label "Visible"/>/>', stylesheet: '/* opaque Part text */ .native-label { border: 0; }', css: { padding: "3px", '@:label': { border: 0 } } },
-  panel: { document: '<section hson:part @:root <hson-part @:child at="leaf"/>/>', css: { margin: "7px" } },
+  panel: { document: '<section hson:part @:root <hson-part @:child lib:at=leaf/>/>', css: { margin: "7px" } },
   bare: { document: '<aside hson:part @:root "Bare"/>' },
   secret: { document: '<p hson:part "PRIVATE_TEMPLATE"/>', stylesheet: 'p{--private:PRIVATE_CSS}' },
 } } as const;
-export const page = { document: '<main @:page <hson-part @:left lib="parts" at="panel"/> <hson-part @:right lib="parts" at="panel"/> <footer @:footer/>/>' };
+export const page = { document: '<main @:page <hson-part @:left lib=parts lib:at=panel/> <hson-part @:right lib=parts lib:at=panel/> <footer @:footer/>/>' };
 const authorizeProjection: LocusProjectionAuthorizer = ({ requested, connection }) => ({
   libraries: connection?.principalId === "denied" ? requested.libraries.filter(n => n === "data") : requested.libraries,
   writableDocuments: connection?.principalId === "writer" ? requested.libraries : [],
 });
-export const definition = [{ "parts": { ...parts, access: "private" }, "hidden": { json: { secret: "PRIVATE_DATA" }, access: "private" }, "page": { ...page, access: "shared" }, "bare": { document: '<main <hson-part lib="parts" at="bare"/>/>', access: "shared" }, "flat": { document: '<html @:flat <head/> <body/>/>', access: "shared" }, "data": { json: { n: 0 }, access: "shared" } }, { local: [{ name: "local", initializer: { json: { n: 0 } } }], authorizeProjection }] as const;
+export const definition = [{ "parts": { ...parts, access: "private" }, "hidden": { json: { secret: "PRIVATE_DATA" }, access: "private" }, "page": { ...page, access: "shared" }, "bare": { document: '<main <hson-part lib=parts lib:at=bare/>/>', access: "shared" }, "flat": { document: '<html @:flat <head/> <body/>/>', access: "shared" }, "data": { json: { n: 0 }, access: "shared" } }, { local: [{ name: "local", initializer: { json: { n: 0 } } }], authorizeProjection }] as const;
 export const names = ["page", "bare", "flat", "data", "local", "parts", "hidden"];
 export type Replica = Echo<LiveMap>;
 export type Route = "http" | "websocket";
@@ -123,10 +123,10 @@ function subjectIds(css: string) { return [...css.matchAll(/hson\\:quid="([^"]+)
 
 export async function hosted_scoped_cases(check: (name: string, run: () => Promise<void>) => Promise<void>) {
   for (const kind of ["http", "websocket"] as const) await check(`optional Part ${kind}: SSR, atomic omission, source-free replay and restoration`, async () => {
-    const input = (value: object) => node(Hson.document`<hson-part lib="parts" at="optional" :payload:data={${Reflect.apply(Hson.data.from, Hson.data, [value]).toHson()}}/>`);
+    const input = (value: object) => node(Hson.document`<hson-part lib=parts lib:at=optional :payload:data={${Reflect.apply(Hson.data.from, Hson.data, [value]).toHson()}}/>`);
     const locus = hsonLiveMap.locus.create({ parts: { access: 'private', parts: {
       optional: { document: '<article hson:part @:root part:optional data:d="%{payload}" <h1 "^{d.title}"/> <p @:note part:optional "^{d.note}"/>/>', stylesheet: ':scope{color:navy}[hson\\:quad="note"]{color:pink}' },
-    } }, count: { access: 'shared', json: { n: 0 } }, flat: { access: 'shared', document: '<main/>' }, page: { access: 'shared', document: '<html <head/> <body <hson-part @:gone lib="parts" at="optional" :payload:data={<>}/> <hson-part @:left lib="parts" at="optional" :payload:data={<title "Left">}/> <hson-part @:right lib="parts" at="optional" :payload:data={<title "Right">}/>/>/>' } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
+    } }, count: { access: 'shared', json: { n: 0 } }, flat: { access: 'shared', document: '<main/>' }, page: { access: 'shared', document: '<html <head/> <body <hson-part @:gone lib=parts lib:at=optional :payload:data={<>}/> <hson-part @:left lib=parts lib:at=optional :payload:data={<title "Left">}/> <hson-part @:right lib=parts lib:at=optional :payload:data={<title "Right">}/>/>/>' } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries }) });
     const client = await receiver(locus, kind, ['page']);
     try {
       const audit = await locus.session.create({ libraries: ['flat', 'count'] });
@@ -178,18 +178,18 @@ export async function hosted_scoped_cases(check: (name: string, run: () => Promi
 
   for (const kind of ["http", "websocket"] as const) await check(`structured Part ${kind}: source-free hosted capture and updates`, async () => {
     const data = Hson.data.parse`<title "Visible" extra "PRIVATE_ARGUMENT">`;
-    const control = (data: string) => Hson.document`<hson-part lib="parts" at="y" :payload:data={${data}}/>`;
+    const control = (data: string) => Hson.document`<hson-part lib=parts lib:at=y :payload:data={${data}}/>`;
     const locus = hsonLiveMap.locus.create({ parts: {access:'private',parts:{
       x:{document:'<section hson:part doc:control="%{control}" @:root <hson-part @:child ^{control}/>/>'},
       y:{document:'<b hson:part data:payload="%{payload}" @:root "^{payload.title}"/>'},
-    }}, page:{access:'shared',document:Hson.document`<main <hson-part @:left lib="parts" at="x" :control:doc="${control(data.toHson())}"/>/>`} }, { authorizeProjection: ({requested}) => ({libraries:requested.libraries}) });
+    }}, page:{access:'shared',document:Hson.document`<main <hson-part @:left lib=parts lib:at=x :control:doc="${control(data.toHson())}"/>/>`} }, { authorizeProjection: ({requested}) => ({libraries:requested.libraries}) });
     const client = await receiver(locus, kind, ['page']);
     try {
       const now = client.session.now();
       assert.doesNotMatch(JSON.stringify(now), /PRIVATE_ARGUMENT|slide:data|hson-part|%\{slide/);
       assert.throws(() => client.echo.parts.must('parts'));
       assert.deepEqual(document(client.echo).root(), locus.doc.must('page').root());
-      await locus.stage(w => w.doc.must('page').at([1, 0, 0]).replace(node(Hson.document`<hson-part lib="parts" at="x" :control:doc="${control(Hson.data`<title "Updated">`)}"/>`)));
+      await locus.stage(w => w.doc.must('page').at([1, 0, 0]).replace(node(Hson.document`<hson-part lib=parts lib:at=x :control:doc="${control(Hson.data`<title "Updated">`)}"/>`)));
       await caught(client.echo, locus);
       assert.deepEqual(document(client.echo).root(), locus.doc.must('page').root());
       assert.match(JSON.stringify(document(client.echo).root()), /Updated/);
@@ -316,7 +316,7 @@ export async function hosted_scoped_cases(check: (name: string, run: () => Promi
         assert.equal(active.session.now().libs.libraries.find(e => e.name === "flat")!.scopes, undefined);
         assert.match(active.session.now({ html: "flat" }).html, /navy/);
         assert.equal(subject.active, true);
-        await locus.doc.must("flat").at([1]).asElement()!.insert(0, node('<hson-part lib="parts" at="panel"/>'));
+        await locus.doc.must("flat").at([1]).asElement()!.insert(0, node('<hson-part lib=parts lib:at=panel/>'));
         await caught(active.echo, locus);
         assert.equal(active.session.now().libs.libraries.find(e => e.name === "flat")!.scopes!.occurrences.length, 2);
         assert.equal(subject.active, true); assert.match(document(active.echo, "flat").css.snapshot(), /padding:3px/);
@@ -335,7 +335,7 @@ export async function hosted_scoped_cases(check: (name: string, run: () => Promi
         const oldIds = subjectIds(document(a.echo).css.snapshot());
         const oldFrameCount = a.frames.length;
         a.echo.disconnect();
-        await locus.doc.must("page").at([1, 0, 0]).replace(node('<hson-part lib="parts" at="panel"/>'));
+        await locus.doc.must("page").at([1, 0, 0]).replace(node('<hson-part lib=parts lib:at=panel/>'));
         await locus.doc.must("page").at([1, 0]).asElement()!.attrs.set("title", "missed");
         assert.equal(a.echo.sync.appliedRev, 0);
         await new Promise<void>(resolve => setImmediate(resolve)); a.echo.connect(); await caught(a.echo, locus);
@@ -437,7 +437,7 @@ export async function hosted_scoped_rejection_cases(check: (name: string, run: (
             return [JSON.stringify(message)];
           };
           await locus.stage(w => {
-            w.doc.must("page").at([1, 0, 0]).replace(node('<hson-part lib="parts" at="panel"/>'));
+            w.doc.must("page").at([1, 0, 0]).replace(node('<hson-part lib=parts lib:at=panel/>'));
             w.doc.must("page").css.sel("main").setProp("color", "green");
             w.data.must("data").at(["n"]).set(9);
           });

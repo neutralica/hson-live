@@ -20,7 +20,7 @@ export async function exerciseDenseTextContinuity() {
         css: {color: "navy"}, events: {act: "<hson:event on:click once {host:ACT()}>"}},
       separate: {document: '<aside hson:part <b part:optional "?{source «caption»}"/>/>'},
     }},
-    page: {document: '<main <hson-part at=parts/view/> <hson-part at=parts/separate/>/>'},
+    page: {document: '<main <hson-part lib:at=parts/view/> <hson-part lib:at=parts/separate/>/>'},
   });
   const a = authority(map), registry = a.hostedRegistry();
   const request = {libraries: ["page"], systemFeatures: ["interactions"]};
@@ -89,7 +89,7 @@ export async function exerciseReviewedReassociation() {
         pending: "<hson:event on=\"Pending\" num:argument_slot=^{slot} debounce=400 {host:PENDING(<'slot' ^{argument_slot}>)}>",
       },
     }}},
-    page: {document: '<hson-part at=parts/view/>'},
+    page: {document: '<hson-part lib:at=parts/view/>'},
   });
   const a = authority(map);
   a.provisionIteratorRegistrations([read_iterator_registration_review("page", {

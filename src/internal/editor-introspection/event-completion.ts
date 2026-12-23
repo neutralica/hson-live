@@ -396,7 +396,8 @@ export function complete_authored_event(source: string, cursor: number, context 
           caret === undefined ? undefined : encode(text.slice(keep, caret)).length, mapped, "reference");
       };
       const whole = { start: 0, end: value.length };
-      const referencePrefix = value === "^" ? "" : value.startsWith("^{") ? value.slice(2, at).replace(/[?}]$/g, "") : undefined;
+      const referencePrefix = value === "^" ? "" : value.startsWith("^{") ? value.slice(2, at).replace(/[?}]$/g, "")
+        : !reference.quoted && value.startsWith("^") ? value.slice(1, at).replace(/[?]$/g, "") : undefined;
       if (introducingAlias) {
         if (!reference.quoted && family !== undefined && root !== undefined && referencePrefix !== undefined) {
           for (const path of native_relationship_paths(family)) {
@@ -484,6 +485,8 @@ export function complete_authored_event(source: string, cursor: number, context 
         add('"', '"', "Close the string literal", undefined, { start: cursor, end: cursor });
       }
       const { parsed, checkpoint } = reference.part ?? {};
+      const explicitBraces = value[1] === "{";
+      const spelled = (sigil: string, body: string) => explicitBraces ? `${sigil}{${body}}` : sigil + body;
       if (!reference.quoted && !operand.predicate && family === "formdata" && checkpoint?.start === 2 && "formdata".startsWith(checkpoint.prefix)
         && /^\^\{[A-Za-z]*}?$/.test(value)) {
         for (const method of FORMDATA_OPERATIONS) {
@@ -499,10 +502,10 @@ export function complete_authored_event(source: string, cursor: number, context 
         }
         break;
       }
-      if (!reference.quoted && checkpoint && checkpoint.start === 2 && parsed.namespace === "local" && family !== undefined && root !== undefined) {
+      if (!reference.quoted && checkpoint && (checkpoint.start === 1 || checkpoint.start === 2) && parsed.namespace === "local" && family !== undefined && root !== undefined) {
         if (/^[A-Za-z]*$/.test(parsed.reference) && root.startsWith(checkpoint.prefix)
           && [...native_event_paths(family)].some(([, kind]) => fits(kind))) {
-          referenceEdit(root, `^{${root}.}`, "Native Event lookup", whole, root.length + 3);
+          referenceEdit(root, spelled("^", root + "."), "Native Event lookup", whole, root.length + (explicitBraces ? 3 : 2));
         }
         for (const [path, kind] of native_event_paths(family)) {
           if (!fits(kind)) continue;
@@ -510,23 +513,23 @@ export function complete_authored_event(source: string, cursor: number, context 
           const spelling = root + "." + path.split(".").map((part, index) =>
             part === "0" && /^(0|[1-9][0-9]*)$/.test(parts[index + 1] ?? "") ? parts[index + 1] : part).join(".");
           if (spelling.startsWith(checkpoint.prefix)) {
-            const text = "^{" + spelling + (parsed.optional ? "?}" : "}");
+            const text = spelled("^", spelling + (parsed.optional ? "?" : ""));
             referenceEdit(root + "." + path, text, `${native_event_class(family)} ${kind === "number" ? "finite number" : kind}`, whole);
           }
         }
       }
-      if (!reference.quoted && checkpoint?.start === 2 && parsed.namespace === "local") {
+      if (!reference.quoted && (checkpoint?.start === 1 || checkpoint?.start === 2) && parsed.namespace === "local") {
         for (const { argument, raw } of locals) if (!raw.startsWith("native:") && argument?.startsWith(checkpoint.prefix)) {
-          referenceEdit(argument, `^{${argument}${parsed.optional ? "?" : ""}}`, "Earlier Event-local declaration", whole);
+          referenceEdit(argument, spelled("^", argument + (parsed.optional ? "?" : "")), "Earlier Event-local declaration", whole);
         }
       }
-      if (context.partReferences && checkpoint?.start === 2 && !checkpoint.prefix.includes(".")) {
+      if (context.partReferences && (checkpoint?.start === 1 || checkpoint?.start === 2) && !checkpoint.prefix.includes(".")) {
         for (const binding of context.partBindings ?? []) {
           const name = parsed.namespace === "local" ? binding.name : binding.incoming;
           if (name === undefined || !name.startsWith(checkpoint.prefix) || binding.kind === "doc"
             || parsed.namespace === "local" && (name === root || locals.some(local => local.argument === name))) continue;
           const sigil = parsed.namespace === "local" ? "^" : "%";
-          referenceEdit(name, `${sigil}{${name}${parsed.optional ? "?" : ""}}`, "Part binding at this Event attachment", whole);
+          referenceEdit(name, spelled(sigil, name + (parsed.optional ? "?" : "")), "Part binding at this Event attachment", whole);
         }
       }
       if (context.partReferences && checkpoint && checkpoint.start === 2 && (parsed.namespace !== "local" || parsed.name !== root)) {

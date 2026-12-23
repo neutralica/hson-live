@@ -20,7 +20,7 @@ test("Part Event reads qualify fields and reject Library collisions or unsupport
       meter: {document: `<output hson:part ${event} ${body}/>`},
       child: {document: '<b hson:part num:x=%{x} "^{x}"/>'},
     }},
-    page: {document: "<hson-part at=ui/meter/>"},
+    page: {document: "<hson-part lib:at=ui/meter/>"},
     ...(move === undefined ? {} : {move: {json: {x: move}}}),
   });
   assert.throws(() => hsonLiveMap.create(definitions('num:d=?{local:DISTANCE(?{move «bogus»} 4) OR 0} "^{d}"')),
@@ -29,11 +29,11 @@ test("Part Event reads qualify fields and reject Library collisions or unsupport
     'num:d=?{local:DISTANCE(?{move «x»} 4) OR 0} "^{d}"',
     'num:x=?{move «x» OR 0} "^{x}"',
     'num:d=?{local:DISTANCE(3 4) OR ?{move «x»}} "^{d}"',
-    '<hson-part at=ui/child :x:num=?{move «x» OR 0}/>',
+    '<hson-part lib:at=ui/child :x:num=?{move «x» OR 0}/>',
   ]) {
     assert.throws(() => hsonLiveMap.create(definitions(body, 99)), /both a Part Event and a Library/);
   }
-  assert.doesNotThrow(() => hsonLiveMap.create(definitions('<hson-part at=ui/child :x:num=?{move «x» OR 0}/>')));
+  assert.doesNotThrow(() => hsonLiveMap.create(definitions('<hson-part lib:at=ui/child :x:num=?{move «x» OR 0}/>')));
 });
 
 test("Ordinary Local App maintains independent Part computations", { timeout: 60_000 }, async () => {

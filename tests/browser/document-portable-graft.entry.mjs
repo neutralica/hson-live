@@ -261,7 +261,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
     const doc=frame.contentDocument,root=doc.documentElement,continued=hsonLiveTree.attach(selected, { adopt: root });
     const priorElements=[root,...root.querySelectorAll('*')],parent=[0,0,1,0];
     addParts(map,'runtimeParts',{x:{document:'<section hson:part id="runtime-part" <button id="runtime-button" "Runtime"/>/>',css:{'& button':{color:'rgb(90,91,92)'}}}});
-    const runtimeConnector=hsonTransform.fromHson('<hson-part lib="runtimeParts" at="x"/>').toNode().$_content[0];
+    const runtimeConnector=hsonTransform.fromHson('<hson-part lib=runtimeParts lib:at=x/>').toNode().$_content[0];
     const namespace=runtime_for_tree(continued.currentRoot()),foreignRuntimeId='23456789a';
     namespace.issuedQuids.add(foreignRuntimeId);
     const beforeInsertion=capture_semantic_state(owner(map)),beforeDom=root.outerHTML;
@@ -301,7 +301,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
       const continued = hsonLiveTree.attach(selected, { adopt: root });
       const parent = {kind:'path',path:[0,0,1,0]};
       const replace = () => {
-        const replacement = hsonTransform.fromHson('<hson-part lib="parts" at="x"/>').toNode().$_content[0];
+        const replacement = hsonTransform.fromHson('<hson-part lib=parts lib:at=x/>').toNode().$_content[0];
         return staged ? map.batch(draft => draft.doc.must('page').graph({domain:'graph',op:'replace-content',target:parent,index:0,replacement}))
           : selected.document.content.replace(parent,0,replacement);
       };
@@ -313,7 +313,7 @@ globalThis.runPortableGraftAcceptance = async ({ html, libs, sourceQuids, compos
         rejects(() => map.batch(draft => {
           const page = draft.doc.must('page');
           page.graph({domain:'graph',op:'replace-content',target:parent,index:0,
-            replacement:hsonTransform.fromHson('<hson-part lib="parts" at="x"/>').toNode().$_content[0]});
+            replacement:hsonTransform.fromHson('<hson-part lib=parts lib:at=x/>').toNode().$_content[0]});
           page.graph({domain:'graph',op:'remove-content',target:parent,index:999});
         }), 'later invalid batch operation rejects prepared Part CSS');
         equal(map.capture(),before,'rejected batch preserves canonical graph and CSS');

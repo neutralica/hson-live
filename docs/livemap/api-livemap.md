@@ -75,7 +75,7 @@ const commit = admission.commit;
 
 A hosted Locus exposes `locus.admit(definitions)`, which returns `Promise<void>` and resolves without a receipt after governed admission. An empty batch takes its turn in the authority queue and leaves revision and observation unchanged. Select newly admitted hosted libraries through `locus.data`, `locus.doc`, or `locus.parts`, using callable lookup or `.must(...)` for runtime-added names.
 
-Individual Library names and governed Part member names cannot contain `/`. Ordinary Data keys, document content, and path values may contain `/`. Part selectors accept separate `lib="components" at="panel"` or qualified `at="components/panel"`; see [Part coordinates](../contracts/styled-part-composition.md).
+Individual Library names and governed Part member names cannot contain `/`. Ordinary Data keys, document content, and path values may contain `/`. Part selectors accept separate `lib=components lib:at=panel` coordinates or the qualified `lib:at=components/panel` form; see [Part coordinates](../contracts/styled-part-composition.md).
 
 Construction-time names keep their family evidence. Use `.data`, `.doc`, or `.parts` for both known and runtime-added names. Callable lookup returns `undefined` for absence, a wrong family, or a mismatched optional Schema argument. `.must(name, schema?)` requires a match; known safe names also support property access. Selectors and retained Library references stay valid across unrelated admissions. Function/Object property names use callable lookup; selectors are not enumerable Library inventories.
 
@@ -282,7 +282,7 @@ edited, renamed, deleted, or cleared. Equal replacement and batches that restore
 the original final value also reject. Data and Document Libraries retain their
 ordinary editing behavior. Snapshot and Locus restoration preserve the admitted baseline. Locus rejects saved Parts that conflict with the supplied definitions.
 
-Authored document Libraries consume `<hson-part lib="parts" at="member"/>` during
+Authored document Libraries consume `<hson-part lib=parts lib:at=member/>` during
 admission and ordinary connector graph insertion/replacement. Collections remain
 inert data; the Library stores only realized canonical content. Connector QUADs
 transfer to replacement roots, inline scalar inputs substitute `%{name}` values,

@@ -18,7 +18,7 @@ const M = '<hson:event on:pointer:move\n  throttle=16\n  :x:num=^{pointer.client
 const I = '<output hson:part event:move={' + M + '}/>';
 const P = '<section hson:part\n  event:edit={\n    <hson:event on:input\n      :text:str=^{input.target.value}\n>}';
 const E = '<hson:event on:key:down\n  str:keypress=^{key.key} num:keycode=1 bool:isShift=true bool:isRepeat=false\n  {local:LOG_KEYSTROKES(\n    ^{keypress} ^{keycode} ^{isShift} ^{isRepeat}\n  )}\n>';
-const B = '<section hson:part part:optional data:blocks=%{blocks} <hson-part for:each=^{blocks} at=^{each.kind} :block:data=^{each}/>/>';
+const B = '<section hson:part part:optional data:blocks=%{blocks} <hson-part for:each=^{blocks} lib:at=^{each.kind} :block:data=^{each}/>/>';
 const X = '<output hson:part event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX}>} num:d=?{local:DISTANCE(?{move «x»}) OR 0} "^{d}"/>';
 const vertical = '<output hson:part str:caption=%{caption} title="😀 CAPTION"\n'
   + '  event:move={<hson:event on:pointer:move :x:num=^{pointer.clientX} :label:str=^{caption?}>}\n'

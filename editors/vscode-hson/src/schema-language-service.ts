@@ -8,6 +8,7 @@ import { part_definition_targets } from "../../../src/internal/editor-introspect
 import { presence_hover } from "../../../src/internal/editor-introspection/presence-source.js";
 import { maintained_data_hover } from "../../../src/internal/editor-introspection/maintained-source.js";
 import { part_data_hover } from "../../../src/internal/editor-introspection/part-data-evidence.js";
+import { inferred_part_argument_hover } from "../../../src/internal/editor-introspection/part-kind-hover.js";
 import { part_selector_resolution, part_selector_hover } from "../../../src/internal/editor-introspection/part-selector-resolution.js";
 
 /** Only this boundary translates positions. Neither service ever writes authored source. */
@@ -124,7 +125,7 @@ export function create_schema_language_service(typescript: typeof ts, service: t
     const originText = origin === undefined || originLine === undefined ? ""
       : ` See ${origin.file.split(/[\\/]/).at(-1)}:${originLine + 1}.`;
     const contextual = selector === undefined && facts !== undefined
-      ? part_data_hover(facts, file, offset) ?? maintained_data_hover(facts, file, offset) : undefined;
+      ? inferred_part_argument_hover(facts, file, offset) ?? part_data_hover(facts, file, offset) ?? maintained_data_hover(facts, file, offset) : undefined;
     const hover = selector !== undefined ? {location: selector.location, text: part_selector_hover(selector)}
       : presence === undefined ? contextual : {location: contextual?.location ?? presence.location,
         text: (contextual === undefined ? "" : contextual.text + "\n") + presence.text + originText};

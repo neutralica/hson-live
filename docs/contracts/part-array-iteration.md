@@ -68,7 +68,7 @@ scalar text or become Document markup implicitly.
 ```
 
 The iterators may nest in either order and shadow outer aliases. `per:name:block`
-can directly decorate an ordinary connector with `at="^{block.kind}"` and
+can directly decorate an ordinary connector with `lib=components lib:at=^{block.kind}` and
 `block:data="^{block}"`; it creates the same selected Part occurrence as `for:`.
 
 ## Direct Part selection
@@ -79,7 +79,7 @@ const map = hsonLiveMap.create({
     Column: {
       document: Hson.document`<section hson:part data:blocks="%{blocks}"
         <hson-part for:block:i="^{blocks}"
-          lib="components" at="^{block.kind}" :block:data="^{block}"/>
+          lib=components lib:at=^{block.kind} :block:data="^{block}"/>
       />`,
       css: { "& .content": { fontWeight: "bold" } },
     },
@@ -95,7 +95,7 @@ const map = hsonLiveMap.create({
     },
   } },
   page: { document: Hson.document`<html <head/> <body
-    <hson-part lib="components" at="Column" :blocks:data="${Hson.data.from([
+    <hson-part lib=components lib:at=Column :blocks:data="${Hson.data.from([
       { kind: "Heading", text: "Title" },
       { kind: "Paragraph", text: "Body" },
     ])}"/>

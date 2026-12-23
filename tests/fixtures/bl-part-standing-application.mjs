@@ -4,16 +4,16 @@ import { Hson, hsonLiveHost, hsonLiveMap, hsonTransform } from "hson-live";
 export const row = Hson.part`<article hson:part str:label=%{label}
   str:result=?{local:FORMAT(^{label} ?{seed «policy.prefix» OR ?{seed «policy.backup»}}) OR "waiting"}
   str:derived=?{local:FINISH(^{result}) OR "pending"}
-  <hson-part at=ui/output :value:str=^{result}/>
+  <hson-part lib:at=ui/output :value:str=^{result}/>
   <span "^{derived}"/>
   <small "Status: ^{derived}! Again ^{derived}."/>
 />`;
 export const output = Hson.part`<output hson:part str:value=%{value} "^{value}"/>`;
 export const policy = Hson.part`<output hson:part id="policy" hidden "?{seed «serialized»}"/>`;
 export const page = Hson.document`<html <head <title "Standing Parts"/>/>
-  <body <main <hson-part @:first at=ui/row :label:str="private first"/>
-    <hson-part @:second at=ui/row :label:str="private second"/>
-  /> <hson-part at=ui/policy/>/>
+  <body <main <hson-part @:first lib:at=ui/row :label:str="private first"/>
+    <hson-part @:second lib:at=ui/row :label:str="private second"/>
+  /> <hson-part lib:at=ui/policy/>/>
 />`;
 
 const restore = await readFile(new URL("./saved-cut.json", import.meta.url), "utf8")

@@ -30,7 +30,7 @@ await test("Native Chrome hosted adoption, current cut replacement and revocatio
   const removeSubjectColor = (document, ruleKey) => document.css({ domain: 'css', kind: 'rule', ruleKey, scopes: [] });
 
   async function topology_fixture() {
-    const locus = hsonLiveMap.locus.create({ "parts": { parts: { bare: { document: '<aside hson:part "Bare"/>' } }, access: "private" }, "page": { document: '<html <head/> <body <hson-part lib="parts" at="bare"/>/>/>', access: "shared" }, "flat": { document: '<html <head/> <body <p "Flat"/>/>/>', access: "shared" }, "live": { document: '<main <hson-part lib="parts" at="bare"/>/>', access: "shared" } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, writableDocuments: ['flat', 'page', 'live'] }) });
+    const locus = hsonLiveMap.locus.create({ "parts": { parts: { bare: { document: '<aside hson:part "Bare"/>' } }, access: "private" }, "page": { document: '<html <head/> <body <hson-part lib=parts lib:at=bare/>/>/>', access: "shared" }, "flat": { document: '<html <head/> <body <p "Flat"/>/>/>', access: "shared" }, "live": { document: '<main <hson-part lib=parts lib:at=bare/>/>', access: "shared" } }, { authorizeProjection: ({ requested }) => ({ libraries: requested.libraries, writableDocuments: ['flat', 'page', 'live'] }) });
     await locus.stage(w => w.doc.must('page').at([1,0]).delete());
     const session = await locus.session.create({ libraries: ['page','flat','live'] });
     return { locus, session, cut: session.now({ html: 'page' }) };
@@ -264,7 +264,7 @@ await test("Native Chrome hosted adoption, current cut replacement and revocatio
         w.doc.must('page').at([1,1]).delete();
       }));
       await changed('replace', () => page.locus.stage(w => w.doc.must('page').at([1]).asElement().insert(1,
-        node(i !== 1 ? '<hson-part lib="parts" at="panel" :id:str="replacement"/>' : '<button id="replacement" "New"/>'))));
+        node(i !== 1 ? '<hson-part lib=parts lib:at=panel :id:str="replacement"/>' : '<button id="replacement" "New"/>'))));
       if (i === 1) {
         await changed('graph-first-cleanup', () => page.locus.stage(w => {
           w.doc.must('page').at([1,3]).delete();

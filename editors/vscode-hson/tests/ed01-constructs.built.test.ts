@@ -14,7 +14,7 @@ const form = "<hson:event on:formdata str:argument_field=^{formdata:get(\"email\
 const schema = '<hson:schema:data <def:Age <number int min=0> def:User <\'age\' ^{Age}> root ^{User}>>';
 const documentSchema = '<hson:schema:document any>';
 const query = '<hson:query data:slides=?{deckData «slides»} num:current=?{deckState «currentSlide» OR ?{defaults «start» OR 0}} <pick for::ix=^{slides} where={^{ix} IS ^{current}}>>';
-const document = '<section @:deck hson:part part:optional data:user=%{who} meta:title="Intro" disabled "^{user.title?}" <hson-part at=cards/slide :id:num=?{state «ix»}/> / >'.replace(' ', '');
+const document = '<section @:deck hson:part part:optional data:user=%{who} meta:title="Intro" disabled "^{user.title?}" <hson-part lib:at=cards/slide :id:num=?{state «ix»}/> / >'.replace(' ', '');
 const data = '<catalog <title "Book" colors «1,2» enabled true falseValue false nothing null literal "^{row}">>';
 
 test("ED01 construct ranges, contexts and protected host text", async () => {
@@ -118,7 +118,7 @@ test("mixed Scratchpad classifies bounded regions, without reclassifying dual-va
   ]);
   assert.deepEqual(scratchpadCompletions("<hson:qu>", 8).map(item => item.candidate.label), ["hson:query"]);
   assert.deepEqual(rawRegions("<x ]>\n" + event).map(region => region.kind), ["common", "event"]);
-  assert.deepEqual(rawRegions("<hson-part ^{control} at=parts/card/>\n" + event).map(region => region.kind), ["document", "event"]);
+  assert.deepEqual(rawRegions("<hson-part ^{control} lib:at=parts/card/>\n" + event).map(region => region.kind), ["document", "event"]);
   const escape = produce_document_diagnostics({text: escaped, fileName: "/scratch.hson", languageId: "hson", mixedScratchpad: true})[0]!;
   assert.equal(escaped.slice(escape.range.start, escape.range.end), "\\q");
   assert.equal(escape.precision, "exact");
@@ -187,7 +187,7 @@ test("ED03 keeps Part input and maintained-path ownership during incomplete auth
     ['<section hson:part data:num=', 'num', 'part.receivingArgument', 'document'],
     ['<section hson:part data:num=%{foo', 'num', 'part.receivingArgument', 'document'],
     ["<hson:event on:click num:argument_qty=1 {local:go(<'qty' ^{argument_qty}>)}>", 'qty', 'argument.name', 'base'],
-    ['<hson-part at=parts/card :qty:num=?{state «ix', '«', 'reference.pathDelimiters', 'document'],
+    ['<hson-part lib:at=parts/card :qty:num=?{state «ix', '«', 'reference.pathDelimiters', 'document'],
     ['<hson:query ?{store «path»', '»', 'reference.pathDelimiters', 'base'],
     ['<section data:num="foo"/>', 'num', 'attribute.name', 'document'],
   ] as const;

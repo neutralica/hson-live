@@ -35,9 +35,9 @@ export async function checkProgrammeBEvents() {
       document: Hson.document`<main
         ${nestedInline}
         <button id="separate" event:cancelNamed "Separate"/>
-        <hson-part at=ui/meter/>
-        <hson-part at=ui/meter/>
-        <hson-part at=ui/separateMeter/>
+        <hson-part lib:at=ui/meter/>
+        <hson-part lib:at=ui/meter/>
+        <hson-part lib:at=ui/separateMeter/>
       />`,
       events: { track: definition, cancelNamed: "<hson:event on:click preventDefault>" },
     },
@@ -206,7 +206,7 @@ export async function checkProgrammeBEvents() {
       document: `<section hson:part <div event:track/> <div event:track/> ${text}/>`,
       events: {track: "<hson:event on:pointer:move :x:num=^{pointer.clientX}>"},
     }}},
-    page: {document: "<main <hson-part at=parts/meter/>/>"},
+    page: {document: "<main <hson-part lib:at=parts/meter/>/>"},
   });
   hsonLiveMap.create(repeated());
   let ambiguity;
@@ -243,7 +243,7 @@ export async function checkDynamicEventRows(nested = false) {
     + ' <button class="once" event:once "Once"/>'
     + ' <button class="capture" event:capture "Captured: ?{capture «label» OR 0}"/>';
   const parts = nested ? {
-    rows: {document: '<section hson:part data:rows=?{data «rows»} <hson-part for:row=^{rows} at=ui/row :row:data=^{row}/> />'},
+    rows: {document: '<section hson:part data:rows=?{data «rows»} <hson-part for:row=^{rows} lib:at=ui/row :row:data=^{row}/> />'},
     row: {document: `<article hson:part data:row=%{row} ${body}/>`, events},
   } : {
     rows: {document: `<section hson:part data:rows=?{data «rows»} <article for:row=^{rows} ${body}/> />`, events},
@@ -251,7 +251,7 @@ export async function checkDynamicEventRows(nested = false) {
   const map = hsonLiveMap.create({
     data: {json: {rows: [row("A"), row("B"), row("C")]}},
     ui: {parts},
-    page: {document: '<main <hson-part at=ui/rows/>/>'},
+    page: {document: '<main <hson-part lib:at=ui/rows/>/>'},
   });
   const complete = new Map(), settled = [], failures = [], captured = [];
   let once = 0;

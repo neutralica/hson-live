@@ -42,7 +42,7 @@ export const panel = {document: Hson.document`<section hson:part
   <output id="count-only" "?{caption «countOnly»}"/>
   <output id="origin" "?{caption «origin»}"/>
 />`, events: {edit: Hson.event`<hson:event on:input str:argument_value=^{input.target.value} {local:EDIT_DRAFT(^{argument_value})}>`}};
-export const page = Hson.document`<html <head <title "Maintained writing"/>/> <body <hson-part at=ui/panel/>/>/>`;
+export const page = Hson.document`<html <head <title "Maintained writing"/>/> <body <hson-part lib:at=ui/panel/>/>/>`;
 
 const allowed = new Set(["visitor-a", "visitor-b"]);
 export const locus = hsonLiveMap.locus.create({

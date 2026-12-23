@@ -24,7 +24,7 @@ export function review_admission_management() {
           a.releaseManagement(replacement);
         }
         a.claimManagement(owner);
-        return { document: '<main @:root <hson-part lib="parts" at="leaf"/>/>' };
+        return { document: '<main @:root <hson-part lib=parts lib:at=leaf/>/>' };
       },
     };
     let rejected = false;

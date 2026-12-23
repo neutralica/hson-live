@@ -23,7 +23,7 @@ const graph = (value: unknown) => projected_value_to_hson_root(admit_projected_v
 const snapshotFixture = () => hsonLiveMap.create({ parts: { parts: { p: part } }, state: { json: { count: 1 } },
   page: { document: "<main/>" } });
 const fixture = () => hsonLiveMap.create({ parts: { parts: { p: part } }, state: { json: { count: 1 } },
-  page: { document: '<html <head/> <body <main <hson-part lib="parts" at="p" :text:str="Existing"/>/>/>/>' } });
+  page: { document: '<html <head/> <body <main <hson-part lib=parts lib:at=p :text:str="Existing"/>/>/>/>' } });
 
 /** Include identity, history, occurrence and notification effects in every rejection probe. */
 function rejection(map: ReturnType<typeof fixture> | ReturnType<typeof snapshotFixture>, run: () => unknown,
@@ -82,12 +82,12 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       assert.throws(() => map.parts.parts.deferred.write(), { name: "TypeError", message });
       const installed = snapshotFixture();
       installed.parts.parts.at([]).object.setKey("deferred", definition);
-      rejection(installed, () => installed.admit({ consumer: { document: '<hson-part lib="parts" at="deferred"/>' } }), new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+      rejection(installed, () => installed.admit({ consumer: { document: '<hson-part lib=parts lib:at=deferred/>' } }), new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     }
   });
 
   await check("a stored receiver can await its invocation argument and a later connector target", () => {
-    const outer = { document: '<p hson:part str:title=%{text} <hson-part at=leaf :label:str=^{title}/>/>' };
+    const outer = { document: '<p hson:part str:title=%{text} <hson-part lib:at=leaf :label:str=^{title}/>/>' };
     const map = hsonLiveMap.create({ parts: { parts: { outer } } });
     assert.deepEqual(map.parts.parts.outer.snap(), outer);
     assert.throws(() => map.parts.parts.outer.write(), { message: "Part parts/outer is missing str input text. Expected: text: str." });
@@ -243,7 +243,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
       const collection = writer.parts.parts.at([]).object;
       collection.setKey("constructed", { document: "<i hson:part/>" });
       writer.parts.parts.at(["constructed", "document"]).set('<strong hson:part "Final"/>');
-      collection.setKey("parent", { document: '<section hson:part <hson-part lib="parts" at="later"/>/>' });
+      collection.setKey("parent", { document: '<section hson:part <hson-part lib=parts lib:at=later/>/>' });
     });
     const before = capture_semantic_state(owner(map));
     assert.throws(() => map.admit({ unavailable: { document: root.at(["parent"]).write() } }), /Unknown Part member/);
@@ -305,7 +305,7 @@ export async function immutable_part_cases(check: (name: string, run: () => void
 
   await check("Locus immutable Part rejection preserves Documents and restored baselines", async () => {
     const definitions = { parts: { parts: { p: part }, access: "shared" },
-      page: { document: '<html <head/> <body <main <hson-part lib="parts" at="p" :text:str="Existing"/>/>/>/>', access: "shared" } } as const;
+      page: { document: '<html <head/> <body <main <hson-part lib=parts lib:at=p :text:str="Existing"/>/>/>/>', access: "shared" } } as const;
     const locus = hsonLiveMap.locus.create(definitions);
     let cut: ReturnType<typeof locus.cut>;
     try {

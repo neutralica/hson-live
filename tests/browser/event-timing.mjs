@@ -15,7 +15,7 @@ export async function checkAuthoredEventTiming() {
       document: '<input hson:part event:record/>',
       events: { record: "<hson:event on:input preventDefault str:argument_value=^{input.target.value} debounce=35 once {local:RECORD(<'value' ^{argument_value}>)}>" },
     } } },
-    page: { document: "<main <hson-part at=parts/input/><hson-part at=parts/input/><hson-part at=parts/input/><hson-part at=parts/input/><hson-part at=parts/input/>/>" },
+    page: { document: "<main <hson-part lib:at=parts/input/><hson-part lib:at=parts/input/><hson-part lib:at=parts/input/><hson-part lib:at=parts/input/><hson-part lib:at=parts/input/>/>" },
   });
   const calls = [];
   map.actions.define("RECORD", (context, args) => {

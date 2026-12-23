@@ -17,20 +17,20 @@ import type { LiveMapGraphOp } from "../../src/types/livemap.types.ts";
 
 const part = (document: string, css?: string) => ({ document, ...(css === undefined ? {} : { stylesheet: css }) });
 const parts = {
-  panel: part('<section hson:part @:root <div @:body <button @:next/> <hson-part @:child at="inner"/>/>/>'),
-  inner: part('<article hson:part @:root <hson-part @:child at="leaf"/>/>'),
+  panel: part('<section hson:part @:root <div @:body <button @:next/> <hson-part @:child lib:at=inner/>/>/>'),
+  inner: part('<article hson:part @:root <hson-part @:child lib:at=leaf/>/>'),
   leaf: part('<b hson:part @:root/>'),
   holder: part('<section hson:part @:root <b @:slot/>/>'),
   blank: part('<span hson:part/>'),
-  styled: part('<aside hson:part @:root <hson-part @:child at="leaf"/>/>', '[hson\\:quad="child"]{color:blue}'),
+  styled: part('<aside hson:part @:root <hson-part @:child lib:at=leaf/>/>', '[hson\\:quad="child"]{color:blue}'),
 };
-const shell = '<main @:page <hson-part @:left lib="parts" at="panel"/> <hson-part lib="parts" at="panel"/> <footer @:tail/>/>';
+const shell = '<main @:page <hson-part @:left lib=parts lib:at=panel/> <hson-part lib=parts lib:at=panel/> <footer @:tail/>/>';
 const source = (text: string) => {
   const parsed = parse_authored_document_library(text);
   return { root: parsed.root, quads: parsed.declarations };
 };
 const connector = (at: string) => {
-  const node = hsonTransform.fromHson(`<hson-part lib="parts" at="${at}"/>`).toNode().$_content[0];
+  const node = hsonTransform.fromHson(`<hson-part lib=parts lib:at=${at}/>`).toNode().$_content[0];
   assert.ok(is_Node(node)); return node;
 };
 const target = (coordinate: readonly number[]) => ({ kind: "path" as const, path: path(coordinate) });
@@ -89,7 +89,7 @@ export function scoped_composition_cases(check: (name: string, run: () => void) 
     const f = fixture('<main <i/>/>');
     f.definitions.at([]).object.setKey('optional', part('<aside hson:part @:root part:optional data:d="%{payload}" "^{d.title}"/>', ':scope{color:orange}'));
     const input = (data: object) => {
-      const value = source(Hson.document`<hson-part lib="parts" at="optional" :payload:data={${(Reflect.apply(Hson.data.from, Hson.data, [data])).toHson()}}/>`).root.$_content[0];
+      const value = source(Hson.document`<hson-part lib=parts lib:at=optional :payload:data={${(Reflect.apply(Hson.data.from, Hson.data, [data])).toHson()}}/>`).root.$_content[0];
       assert.ok(is_Node(value)); return value;
     };
     const insertOptional = (data: object, index = 1): LiveMapGraphOp => ({ domain: 'graph', op: 'insert-content', target: target([0, 0]), index, content: input(data) });
@@ -120,10 +120,10 @@ export function scoped_composition_cases(check: (name: string, run: () => void) 
 
   check("structured Part scoped insertion, replacement, removal and late rejection retain independent lifetimes", () => {
     const f = fixture('<main <i/>/>');
-    f.definitions.at([]).object.setKey('typed', part('<section hson:part data:slide="%{slide}" @:root title="^{slide.title}" <hson-part @:child at="typedLeaf" :payload:data=^{slide}/>/>', ':scope{color:red}'));
+    f.definitions.at([]).object.setKey('typed', part('<section hson:part data:slide="%{slide}" @:root title="^{slide.title}" <hson-part @:child lib:at=typedLeaf :payload:data=^{slide}/>/>', ':scope{color:red}'));
     f.definitions.at([]).object.setKey('typedLeaf', part('<b hson:part data:payload="%{payload}" @:root "^{payload.title}"/>', ':scope{color:blue}'));
     const input = (title: string) => {
-      const root = source(Hson.document`<hson-part lib="parts" at="typed" :slide:data={${(Hson.data.from({ title })).toHson()}}/>`).root;
+      const root = source(Hson.document`<hson-part lib=parts lib:at=typed :slide:data={${(Hson.data.from({ title })).toHson()}}/>`).root;
       const node = root.$_content[0]; assert.ok(is_Node(node)); return node;
     };
     const insertTyped = (title: string, index: number): LiveMapGraphOp => ({ domain: 'graph', op: 'insert-content', target: target([0, 0]), index, content: input(title) });
@@ -139,7 +139,7 @@ export function scoped_composition_cases(check: (name: string, run: () => void) 
       const removed = f.next(replaced, [remove([0, 0], 1)]);
       assert.equal(removed.scopes.occurrences.length, 2);
       assert.equal(at(removed, [0, 0, 1]).lifetime, right.lifetime);
-      const malformed = source('<hson-part lib="parts" at="typed" :slide:data="null"/>').root.$_content[0]; assert.ok(is_Node(malformed));
+      const malformed = source('<hson-part lib=parts lib:at=typed :slide:data="null"/>').root.$_content[0]; assert.ok(is_Node(malformed));
       assert.throws(() => f.next(two, [insertTyped('early', 0), {domain:'graph',op:'insert-content',target:target([0,0]),index:1,content:malformed}]), /path/);
       const rootReplacement = f.next(two, [{domain:'graph',op:'replace-root',mode:'document',root:{$_tag:'_hson_root',$_content:[input('root')]}}]);
       assert.equal(rootReplacement.scopes.occurrences.length, 2);
@@ -149,7 +149,7 @@ export function scoped_composition_cases(check: (name: string, run: () => void) 
 
   for (const nested of [false, true]) check(`${nested ? "occurrence" : "document"} destructive replacement retires the ordinary slot binding`, () => {
     const f = fixture(nested
-      ? '<main <hson-part lib="parts" at="holder"/> <hson-part lib="parts" at="holder"/>/>'
+      ? '<main <hson-part lib=parts lib:at=holder/> <hson-part lib=parts lib:at=holder/>/>'
       : '<main <b @:slot/>/>');
     const before = f.candidate, coordinate = nested ? [0, 0, 0, 0, 0] : [0, 0, 0];
     const oldQuid = before.overlay.quidAtPath(path(coordinate))!;
@@ -265,7 +265,7 @@ export function scoped_composition_cases(check: (name: string, run: () => void) 
     assert.equal(replaced.scopes.occurrences.length, 5);
   });
   check("graph-equivalent replacement retires identity and creates a fresh occurrence", () => {
-    const f = fixture('<hson-part lib="parts" at="leaf"/>'), before = f.candidate;
+    const f = fixture('<hson-part lib=parts lib:at=leaf/>'), before = f.candidate;
     const replaced = f.next(before, [replace([], 0, "leaf")]);
     assert.equal(canonical_graph_equal(before.root, replaced.root), true);
     assert.equal(livemap_document_identity_overlay_equal(before.overlay, replaced.overlay), false);
@@ -275,7 +275,7 @@ export function scoped_composition_cases(check: (name: string, run: () => void) 
     assert.equal(f.allocations(), 2);
   });
   check("ordinary graph-equivalent replacement retires an occurrence without inventing a new one", () => {
-    const f = fixture('<hson-part lib="parts" at="leaf"/>'), before = f.candidate;
+    const f = fixture('<hson-part lib=parts lib:at=leaf/>'), before = f.candidate;
     const replaced = f.next(before, [{ domain: "graph", op: "replace-content", target: target([]), index: 0,
       replacement: { $_tag: "b", $_content: [] } }]);
     assert.equal(replaced.changed, true); assert.equal(replaced.scopes.occurrences.length, 0);
@@ -351,7 +351,7 @@ export function scoped_composition_cases(check: (name: string, run: () => void) 
   });
   check("private scope admission does not redefine committed configuration receiving names", () => {
     const f = fixture(), authority = f.authority();
-    const composed = expand_document_composition("shell", () => source('<hson-part @:host lib="parts" at="panel"/>'),
+    const composed = expand_document_composition("shell", () => source('<hson-part @:host lib=parts lib:at=panel/>'),
       document_composition_options({ configuration: { at: { host: { at: { next: { q: "root" } } } } } }), authority.readPart);
     assert.deepEqual(composed.quads?.map(binding => binding.name), ["host", "root"]);
     assert.equal(composed.scoped.occurrences[0]!.bindings.filter(binding => binding.name === "root").length, 2);
@@ -363,7 +363,7 @@ export function scoped_composition_cases(check: (name: string, run: () => void) 
   });
   check("all local aliases survive composition evidence without allocating additional subject identities", () => {
     const f = fixture(), authority = f.authority();
-    const composed = expand_document_composition("shell", () => source('<hson-part lib="parts" at="leaf"/>'),
+    const composed = expand_document_composition("shell", () => source('<hson-part lib=parts lib:at=leaf/>'),
       document_composition_options(undefined), () => {
         const selected = source('<b @:root/>');
         return { ...selected, quads: [...selected.quads, { name: "alias", path: path([0]) }] };
@@ -376,7 +376,7 @@ export function scoped_composition_cases(check: (name: string, run: () => void) 
     assert.ok(scope.bindings.every(binding => binding.quid === scope.rootQuid));
   });
   check("fully unnamed Parts still create independent scoped roots without synthetic authored names", () => {
-    const f = fixture('<main <hson-part lib="parts" at="blank"/> <hson-part lib="parts" at="blank"/>/>');
+    const f = fixture('<main <hson-part lib=parts lib:at=blank/> <hson-part lib=parts lib:at=blank/>/>');
     assert.equal(f.candidate.scopes.occurrences.length, 2); assert.equal(f.allocations(), 2);
     assert.deepEqual(f.candidate.scopes.document, []);
     assert.ok(f.candidate.scopes.occurrences.every(scope => scope.bindings.length === 0));

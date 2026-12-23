@@ -48,7 +48,7 @@ function fixture(initial: JsonValue = [row, row, row], iterator = '<article for:
       document: '<main hson:part data:rows=?{source «rows»} '+prefix+' '+iterator+' '+suffix+'/>',
       ...(styled && { css: { "& article": { color: "navy" } } }),
     } } },
-    page: { document: '<hson-part @:view at=parts/view/>' },
+    page: { document: '<hson-part @:view lib:at=parts/view/>' },
   });
 }
 
@@ -273,7 +273,7 @@ test("a resource-bearing object row renews only its changed capture after rename
       events: { item: "<hson:event on:click once {local:TAKE()}>", key: "<hson:event on:click str:argument_key=^{key} {local:TAKE(<'key' ^{argument_key}>)}>" },
       css: { color: "navy" },
     } } },
-    page: { document: '<hson-part @:view at=parts/view/>' },
+    page: { document: '<hson-part @:view lib:at=parts/view/>' },
   });
   const a = authority(map), source = map.data.must("source"), before = rows(a);
   const system = () => a.systemRoot(a.interactionSystem());
@@ -307,7 +307,7 @@ test("page and interactions without source see no row registration change on a p
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:take/> <span "^{item.label}"/>/>/>',
       events: { take: "<hson:event on:click once {host:TAKE()}>" },
     } } },
-    page: { document: '<hson-part at=parts/view/>' },
+    page: { document: '<hson-part lib:at=parts/view/>' },
   });
   const a = authority(map), registry = a.hostedRegistry(), fence = a.hostedPosition().authority;
   const requested = { libraries: ["page"], systemFeatures: ["interactions" as const] };
@@ -352,10 +352,10 @@ async function filtered_capture_placement(placement: "direct" | "nested" | "opti
   const member = (hidden: string) => ({ label: "same", hidden, shown: "before" });
   const optional = placement === "optional" ? " part:optional" : "";
   const row = `<article for:item=^{rows} <button${optional} event:take event:shown event:hidden/> <span "^{item.label}"/>/>`;
-  const nested = '<hson-part @:body at=parts/rows :rows:data=^{rows}/>';
+  const nested = '<hson-part @:body lib:at=parts/rows :rows:data=^{rows}/>';
   const body = placement === "direct" ? row : placement === "nested" ? nested : placement === "optional"
     ? '<aside part:optional "?{source «omitted»}"/> ' + nested
-    : '<hson-part @:body at=^{kind} :rows:data=^{rows}/>';
+    : '<hson-part @:body lib:at=^{kind} :rows:data=^{rows}/>';
   const events = {
     take: "<hson:event on:click once {host:TAKE()} ok {local:REACT(<'secret' ^{item.hidden}>)}>",
     shown: "<hson:event on:click str:argument_shown=^{item.shown} debounce=40 {host:SHOW(<'shown' ^{argument_shown}>)}>",
@@ -369,7 +369,7 @@ async function filtered_capture_placement(placement: "direct" | "nested" | "opti
         ...(placement === "direct" ? { events } : {}) },
       rows: { document: `<div hson:part data:rows=%{rows} ${row}/>`, events },
     } },
-    page: { document: '<section <hson-part at=parts/summary/> <hson-part @:view at=parts/view/>/>' },
+    page: { document: '<section <hson-part lib:at=parts/summary/> <hson-part @:view lib:at=parts/view/>/>' },
   });
   const a = authority(map), registry = a.hostedRegistry(), fence = a.hostedPosition().authority;
   const page = a.libraryBindings().find(binding => binding.name === "page")!.identity;
@@ -504,13 +504,13 @@ test("an optional site substitution retires its binding independently of filtere
       source: { json: { a: { capture: "before" }, b: {} } },
       parts: { parts: {
         view: { document: `<main hson:part data:a=?{source «a»} data:b=?{source «b»}
-          <hson-part at=parts/optional :present:data=^{a}/>
-          <hson-part at=parts/optional :present:data=^{b}/>
+          <hson-part lib:at=parts/optional :present:data=^{a}/>
+          <hson-part lib:at=parts/optional :present:data=^{b}/>
         />` },
         optional: { document: '<button hson:part part:optional data:present=%{present} event:show "Equal"/>',
           events: { show: "<hson:event on:click str:argument_value=^{present.capture?} {host:SHOW(<'value' ^{argument_value?}>)}>" } },
       } },
-      page: { document: '<hson-part at=parts/view/>' },
+      page: { document: '<hson-part lib:at=parts/view/>' },
     });
     const a = authority(map);
     const events = () => descriptor_array(interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem()))));
@@ -542,13 +542,13 @@ test("hosted placement of a visible edit is independent of the shape of filtered
       source: { json: { secret, shown: "before", rows: [0] } },
       parts: { parts: {
         view: { document: `<main hson:part data:secret=?{source «secret»} str:shown=?{source «shown»} data:rows=?{source «rows»}
-          <hson-part @:body at=parts/body :secret:data=^{secret} :shown:str=^{shown}/>
+          <hson-part @:body lib:at=parts/body :secret:data=^{secret} :shown:str=^{shown}/>
           <i for:row=^{rows}/>
         />` },
         body: { document: '<div hson:part data:secret=%{secret} str:shown=%{shown} <p title=^{shown}/> <button event:local "Act"/>/>',
           events: { local: "<hson:event on:click data:argument_secret=^{secret} {local:PRIVATE(<'secret' ^{argument_secret}>)}>" } },
       } },
-      page: { document: '<section <hson-part @:view at=parts/view/>/>' },
+      page: { document: '<section <hson-part @:view lib:at=parts/view/>/>' },
     });
     const [reader] = await recipients(map, [["page"]]);
     try {
@@ -584,8 +584,8 @@ test("hosted text and progress are independent of filtered writes with fixed Doc
           <pick for::i=^{rows} where={^{i} IS ^{ix}}>>` } },
         parts: { parts: {
           view: { document: `<main hson:part data:arg=?{source «secret»} data:rows=?{source «rows»}
-            <hson-part @:target at=parts/target :arg:data=${example.optional ? "^{arg.hidden?}" : "^{arg}"}/>
-            ${example.document ? '<hson-part @:panel at=parts/panel :fragment:doc="<em/>"/>' : ""}
+            <hson-part @:target lib:at=parts/target :arg:data=${example.optional ? "^{arg.hidden?}" : "^{arg}"}/>
+            ${example.document ? '<hson-part @:panel lib:at=parts/panel :fragment:doc="<em/>"/>' : ""}
             <i for:item=^{rows}/>
           />` },
           panel: { document: '<section hson:part doc:fragment=%{fragment} <hson-part ^{fragment}/> />' },
@@ -595,7 +595,7 @@ test("hosted text and progress are independent of filtered writes with fixed Doc
             ...(example.event ? { events: { check: `<hson:event on:click once {host:CHECK(<'check' ${example.optional ? "^{arg?}" : "^{arg}"}>)}>` } } : {}),
           },
         } },
-        page: { document: '<hson-part @:view at=parts/view/>' },
+        page: { document: '<hson-part @:view lib:at=parts/view/>' },
       });
       const a = authority(map);
       const events = () => descriptor_array(interaction_descriptors_from_root(projected_value_from_hson_node(a.systemRoot(a.interactionSystem()))));
@@ -638,15 +638,15 @@ test("exact text replay leaves a changed typed item slot unqualified", async () 
         <pick for::i=^{slides} where={^{i} IS ^{ix}}>>` } },
       parts: { parts: {
         view: { document: `<main hson:part data:slides=?{source «slides»}
-          <hson-part @:readout at=parts/readout :title:str=${readout}/>
-          <hson-part @:slot at=parts/slide :slide:data=${operand}/>
+          <hson-part @:readout lib:at=parts/readout :title:str=${readout}/>
+          <hson-part @:slot lib:at=parts/slide :slide:data=${operand}/>
           <nav @:nav "Deck"/>
           <i for:item=^{slides} "^{item.label}"/>
         />` },
         readout: { document: '<output hson:part str:title=%{title} "^{title}"/>' },
         slide: { document: '<section hson:part data:slide=%{slide} <h1 "^{slide.title}"/>/>' },
       } },
-      page: { document: '<hson-part @:view at=parts/view/>' },
+      page: { document: '<hson-part @:view lib:at=parts/view/>' },
     });
     const [reader] = await recipients(map, [["page"]]);
     try {
@@ -675,7 +675,7 @@ test("a moved maintained owner carries its registration across a filtered captur
         document: '<main hson:part str:hidden=?{source «hidden»} data:rows=?{source «rows»} <input @:draft/> <button for:row=^{rows} event:local "Act"/>/>',
         events: { local: "<hson:event on:click str:argument_hidden=^{hidden} {local:PRIVATE(<'hidden' ^{argument_hidden}>)}>" },
       } } },
-      page: { document: '<section <hson-part @:view at=parts/view/> <p "Sibling"/>/>' },
+      page: { document: '<section <hson-part @:view lib:at=parts/view/> <p "Sibling"/>/>' },
     });
     const [reader] = await recipients(map, [["page"]]);
     try {
@@ -705,7 +705,7 @@ test("an opaque Query origin does not retire an editable row across unrelated wr
       document: '<main hson:part data:rows=?{query/chosen «rows»} <button for:item=^{rows} event:click "^{item.text}"/> <p "?{source «display»}"/>/>',
       events: { click: "<hson:event on:click once {host:VISIT()}>" },
     } } },
-    page: { document: '<hson-part @:view at=parts/view/>' },
+    page: { document: '<hson-part @:view lib:at=parts/view/>' },
   });
   const a = authority(map), before = rows(a);
   const events = a.systemRoot(a.interactionSystem());
@@ -725,13 +725,13 @@ test("an unrelated edit does not infer retirement through a Document operand", (
       unrelated: { json: { noise: 0 } },
       parts: { parts: {
         view: { document: `<main hson:part data:rows=?{source «rows»}
-          <hson-part @:panel at=parts/panel :fragment:doc="<em/>"/>
+          <hson-part @:panel lib:at=parts/panel :fragment:doc="<em/>"/>
           <i for:item=^{rows} "^{item.text}"/>
           <button event:click "Act"/>
         />`, events: { click: "<hson:event on:click once {host:VISIT()}>" } },
         panel: { document: '<section hson:part doc:fragment=%{fragment} <hson-part ^{fragment}/> />' },
       } },
-      page: { document: '<hson-part @:view at=parts/view/>' },
+      page: { document: '<hson-part @:view lib:at=parts/view/>' },
     });
     const a = authority(map), page = map.doc.must("page"), panel = page.q("view")!.q("panel")!;
     const name = a.libraryBindings().find(binding => binding.name === "page")!.identity;
@@ -758,7 +758,7 @@ test("nested scalar ordinals follow their continuing parent through an outer mov
       />`,
       events: { click: "<hson:event on:click once {host:VISIT()}>" },
     } } },
-    page: { document: '<hson-part at=parts/view/>' },
+    page: { document: '<hson-part lib:at=parts/view/>' },
   });
   const a = authority(map);
   const page = a.libraryBindings().find(binding => binding.name === "page")!.identity;
@@ -885,7 +885,7 @@ test("a row with a separate maintained operand stays outside the initial eligibi
     source: { json: { rows: [row,row] } },
     other: { json: { title: "first" } },
     parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <span "?{other «title»}"/>/>/>' } } },
-    page: { document: '<hson-part @:view at=parts/view/>' },
+    page: { document: '<hson-part @:view lib:at=parts/view/>' },
   });
   const move = publish_test_stage(map,w=>w.data.must("source").at(["rows"]).asArray().array.move(0,1),true);
   assert.equal(iteratorPublication.has(move.hosted),false);
@@ -897,7 +897,7 @@ test("a submitted equal Document write leaves an effective Data-only turn qualif
   const map = hsonLiveMap.create({
     source: { json: { rows: [row,row,row] } },
     parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} "^{item.label}"/>/>' } } },
-    page: { document: '<section title="initial" <hson-part @:view at=parts/view/>/>' },
+    page: { document: '<section title="initial" <hson-part @:view lib:at=parts/view/>/>' },
   });
   const before = rows(authority(map));
   const result = publish_test_stage(map,w=>{
@@ -917,7 +917,7 @@ test("direct typed initializers preserve array indexes and quoted numeric object
     const map = hsonLiveMap.create({
       source: { json: { groups: [{ rows: [row,row] }], numbered: { "0": { rows: { first: row, second: row } } } } },
       parts: { parts: { view: { document: `<main hson:part ${shape}:rows=?{source «${input}»} ${iterator}/>` } } },
-      page: { document: '<hson-part @:view at=parts/view/>' },
+      page: { document: '<hson-part @:view lib:at=parts/view/>' },
     });
     const before = rows(authority(map));
     const result = publish_test_stage(map,w=>{
@@ -943,7 +943,7 @@ test("reviewed managed slots and source items retain their distinct ownership an
         events: { open: scenario === "slot" ? "<hson:event on:click num:argument_slot=^{ordinal} {host:OPEN(<'slot' ^{argument_slot}>)}>"
           : "<hson:event on:click str:argument_itemId=^{item.id} {host:OPEN(<'itemId' ^{argument_itemId}>)}>" },
       } } },
-      page: { document: '<hson-part at=parts/view/>' },
+      page: { document: '<hson-part lib:at=parts/view/>' },
     });
     const a = authority(map);
     const document = a.libraryBindings().find(entry => entry.name === "page")!.identity;
@@ -1075,7 +1075,7 @@ test("reviewed item registrations reject missing lineage even when rendering and
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:open "Same"/>/>/>',
       events: { open: "<hson:event on:click str:argument_value=\"common\" debounce=100 once {host:OPEN(<'value' ^{argument_value}>)}>" },
     } } },
-    page: { document: '<hson-part at=parts/view/>' },
+    page: { document: '<hson-part lib:at=parts/view/>' },
   });
   const review = read_iterator_registration_review("page", {
     source: "source", bindings: [{ attachment: "open", path: [0, 0], role: "item" }],
@@ -1128,7 +1128,7 @@ test("mixed reviewed Events reassociate by slot while the native row follows its
           deferred: "<hson:event on=\"Deferred\" num:argument_slot=^{slot} debounce=250 {host:DEFERRED(<'slot' ^{argument_slot}>)}>",
         },
       }}},
-      page: {document: '<hson-part at=parts/view/>'},
+      page: {document: '<hson-part lib:at=parts/view/>'},
     });
     const a = authority(map);
     const bindings = [
@@ -1251,7 +1251,7 @@ test("mixed reviewed Events reassociate by slot while the native row follows its
 test("editable selection retires a proven displaced item even when its interior renders equally", () => {
   const record = {label: "Same"};
   for (const nested of [true, false]) {
-    const connector = '<hson-part @:detail at=parts/detail :item:data=?{source «records.0»}/>';
+    const connector = '<hson-part @:detail lib:at=parts/detail :item:data=?{source «records.0»}/>';
     const map = hsonLiveMap.create({
       source: {json: {records: [record, record], noise: 0}},
       parts: {parts: {
@@ -1260,7 +1260,7 @@ test("editable selection retires a proven displaced item even when its interior 
         />`},
         detail: {document: '<section hson:part data:item=%{item} <input/> <p part:optional "^{item.label?}"/>/>'},
       }},
-      page: {document: nested ? '<hson-part @:view at=parts/view/>' : `<main <header @:fixed/> ${connector}/>`},
+      page: {document: nested ? '<hson-part @:view lib:at=parts/view/>' : `<main <header @:fixed/> ${connector}/>`},
     });
     const page = map.doc.must("page"), view = nested ? page.q("view")! : page;
     const source = map.data.must("source"), fixed = view.q("fixed")!;
@@ -1291,12 +1291,12 @@ test("indexed pick of an equally rendered record separates the readout from item
     parts: {parts: {
       view: {document: `<main hson:part
         <output @:readout "?{query/selection «label»}"/>
-        <hson-part @:detail at=parts/detail :row:data=?{query/selection}/>
+        <hson-part @:detail lib:at=parts/detail :row:data=?{query/selection}/>
         <aside part:optional "?{source «extra»}"/>
       />`},
       detail: {document: '<article hson:part data:row=%{row} <input/> <p "^{row.label}"/>/>'},
     }},
-    page: {document: '<hson-part @:view at=parts/view/>'},
+    page: {document: '<hson-part @:view lib:at=parts/view/>'},
   });
   const page = map.doc.must("page"), view = page.q("view")!;
   const readout = view.q("readout")!, initial = view.q("detail")!;
@@ -1322,17 +1322,17 @@ test("equal item displacement replaces its styled interior at the original casca
     parts: {parts: {
       view: {document: `<main hson:part
         <header @:readout/>
-        <hson-part @:detail at=parts/detail :row:data=?{source «rows.0»}/>
-        <hson-part @:tail at=parts/tail/>
+        <hson-part @:detail lib:at=parts/detail :row:data=?{source «rows.0»}/>
+        <hson-part @:tail lib:at=parts/tail/>
         <aside part:optional "?{source «extra»}"/>
       />`},
-      detail: {document: '<article hson:part data:row=%{row} <input/> <p "^{row.label}"/> <hson-part at=^{row.style}/> />'},
+      detail: {document: '<article hson:part data:row=%{row} <input/> <p "^{row.label}"/> <hson-part lib:at=^{row.style}/> />'},
       first: {document: '<section hson:part "Same"/>', css: {color: "red"}},
       second: {document: '<section hson:part "Same"/>', css: {color: "green"}},
       third: {document: '<section hson:part "Same"/>', css: {color: "teal", "& p": {color: "purple"}}},
       tail: {document: '<footer hson:part "Tail"/>', css: {color: "blue"}},
     }},
-    page: {document: '<hson-part @:view at=parts/view/>', stylesheet: "/* independent sheet */"},
+    page: {document: '<hson-part @:view lib:at=parts/view/>', stylesheet: "/* independent sheet */"},
   });
   const page = map.doc.must("page"), view = page.q("view")!;
   const initial = view.q("detail")!, tail = view.q("tail")!, readout = view.q("readout")!;
@@ -1365,17 +1365,17 @@ test("a displaced CSS block can change width beside interleaved independent CSS"
     parts: {parts: {
       view: {document: `<main hson:part
         <header @:readout/>
-        <hson-part @:detail at=parts/detail :row:data=?{source «details.0»}/>
-        <hson-part @:tail at=parts/detail :row:data=?{source «tails.0»}/>
+        <hson-part @:detail lib:at=parts/detail :row:data=?{source «details.0»}/>
+        <hson-part @:tail lib:at=parts/detail :row:data=?{source «tails.0»}/>
         <aside part:optional "?{source «extra»}"/>
       />`},
-      detail: {document: '<article hson:part data:row=%{row} <hson-part at=^{row.style}/> />'},
+      detail: {document: '<article hson:part data:row=%{row} <hson-part lib:at=^{row.style}/> />'},
       red: {document: '<section hson:part "Same"/>', css: {color: "red"}},
       wide: {document: '<section hson:part "Same"/>', css: {color: "teal", "& p": {color: "purple"}}},
       blue: {document: '<section hson:part "Same"/>', css: {color: "blue"}},
       lime: {document: '<section hson:part "Same"/>', css: {color: "lime"}},
     }},
-    page: {document: '<hson-part @:view at=parts/view/>'},
+    page: {document: '<hson-part @:view lib:at=parts/view/>'},
   });
   const page = map.doc.must("page"), view = page.q("view")!;
   const detail = view.q("detail")!, readout = view.q("readout")!, markup = page.hson();
@@ -1411,7 +1411,7 @@ test("a source-hidden mixed iterator has the same visible effect with or without
           item: "<hson:event on:click str:argument_id=^{item.id} {host:ITEM(<'id' ^{argument_id}>)}>",
         },
       }}},
-      page: {document: '<hson-part at=parts/view/>'},
+      page: {document: '<hson-part lib:at=parts/view/>'},
     });
     const a = authority(map);
     a.provisionIteratorRegistrations([read_iterator_registration_review("page", {
@@ -1447,7 +1447,7 @@ test("reviewed Event cut rejects displaced, obsolete and invalid placements", as
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:sample "?{sample «n» OR 0}"/> <span "other"/>/>/>',
       events: {sample: '<hson:event on:click num:n=^{click.detail} :n:num=^{n}>'},
     }}},
-    page: {document: '<section <hson-part at=parts/view/>/>'},
+    page: {document: '<section <hson-part lib:at=parts/view/>/>'},
   });
   const aggregate = authority(map);
   const compiled = compileBrowserQueries(aggregate, "page")!;
@@ -1532,7 +1532,7 @@ test("reviewed lexical slice changes publish as qualified placement-only progres
       document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <button event:sample "^{item.left}: ?{sample «n» OR 0} / ^{item.right}"/>/>/>',
       events: {sample: '<hson:event on:click num:n=^{click.detail} :n:num=^{n}>'},
     }}},
-    page: {document: '<section <hson-part at=parts/view/>/>'},
+    page: {document: '<section <hson-part lib:at=parts/view/>/>'},
   });
   const aggregate = authority(map);
   const query = reviewIteratorQuery(aggregate, "page", compileBrowserQueries(aggregate, "page")!, []);

@@ -21,7 +21,7 @@ import editorBaseline from "./fixtures/hson-editor-introspection-baseline.json" 
 
 await test("Nested Part source facts, binding, completion, hover and navigation in Node and Worker", async () => {
   const checkpoint = (source: string, mode: "data" | "document" | "schema" | "canonical" = "data") => hson_grammar_checkpoint(source, source.length, mode);
-  for (const marked of ['<hson-part lib=|"co"/>', '<hson-part lib="components" at=|"he"/>']) {
+  for (const marked of ['<hson-part lib=|"co"/>', '<hson-part lib=components lib:at=|"he"/>']) {
     const source = marked.replace('|', ''), cursor = marked.indexOf('|');
     const context = hson_grammar_checkpoint(source, cursor, 'document');
     assert.equal(context?.kind, 'attribute-value');
@@ -261,7 +261,7 @@ await test("Nested Part source facts, binding, completion, hover and navigation 
   };
   try {
     const baseline: Pick<typeof import('../src/api/transform/parsers/tokenize-hson.ts'), 'tokenize_hson' | 'tokenize_authored_document_library'> = await import(baselineModule(editorBaseline.tokenizer));
-    const sources = ['<a "hello">', '<main title="%{Mixed-name}"/>', '<hson-part lib="components" at="heading"/>', '<main\r\n "line\\ntext"\r\n/>',
+    const sources = ['<a "hello">', '<main title="%{Mixed-name}"/>', '<hson-part lib=components lib:at=heading/>', '<main\r\n "line\\ntext"\r\n/>',
       '<h1 id=%{content}/>', String.raw`<h1 id="%{\u0063ontent}"/>`, '<script src="/a.js" type="%{Kind}"/>', '<style media=%{Media}/>',
       '<script <p title="%{bad}"/>/>', '<style <p "%{bad}"/>/>', '<hson-part lib=', '<hson-part lib="co', String.raw`<h1 id="\q"/>`,
       '<p x="a" x="b"/>', '<p "text" id="late"/>', '<p @:name/>', '<p "${ordinary text}"/>'];

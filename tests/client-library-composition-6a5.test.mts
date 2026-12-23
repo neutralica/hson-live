@@ -448,7 +448,7 @@ await test("canonical Echo seeds retain authored editing on client-local Librari
     const client = compose_client_portable_aggregate_internal(snapshot, fresh ? seeds : []);
     if (!fresh) install_client_local_initializers_internal(client, seeds);
     const page = client.doc.must("localPage");
-    const connector = hsonTransform.fromHson('<hson-part lib="localParts" at="item"/>').toNode().$_content[0]!;
+    const connector = hsonTransform.fromHson('<hson-part lib=localParts lib:at=item/>').toNode().$_content[0]!;
     const revision = client.rev;
     page.at([1, 0]).asElement()!.insert(1, connector);
     assert.match(page.render(), /<button[^>]*>Local<\/button>/);

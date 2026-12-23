@@ -17,7 +17,7 @@ import { interpolate_part_string, is_part_scalar_value, part_data_shape_matches,
 import { with_inline_custom_property } from "../../internal/css/inline-custom-property.js";
 import { copy_part_literal_sigils, part_bare_operand, part_css_associations, part_literal_sigils } from "../../internal/part-scalar-source.js";
 import { complete_document, completed_document_paths, single_document_element } from "../../internal/complete-document.js";
-import { part_coordinates } from "../../internal/part-coordinates.js";
+import { part_coordinates, part_coordinate_references } from "../../internal/part-coordinates.js";
 import { assert_hson_identifier_name } from "../../core/hson-name.js";
 import { AUTHORED_EVENT_TAG, copy_event_attachments, event_attachment_position } from "../../core/authored-event-names.js";
 import { fail_part_event_reference, part_event_attachment, type PartEvent, type PartEventReference, type PartEvents } from "../../internal/part-events.js";
@@ -514,11 +514,11 @@ export function expand_document_composition(
     }
     if (!inspectInterface) return;
     if (inspectInterface === "literal" && [attrs.lib ?? collection, attrs.at].some(value =>
-      typeof value === "string" && (part_placeholder_matches(value)?.length ?? 0) > 0)) return;
+      typeof value === "string" && (part_coordinate_references(value)?.length ?? 0) > 0)) return;
     // Coordinates are normally literal; their established scalar substitution remains available.
     const coordinate = (value: unknown): unknown => {
       if (typeof value !== "string") return value;
-      const refs = part_placeholder_matches(value);
+      const refs = part_coordinate_references(value);
       if (refs === undefined) throw new TypeError("Invalid Part placeholder.");
       let output = "", at = 0;
       for (const reference of refs) {
@@ -1373,7 +1373,7 @@ function parameter_scalar(value: unknown): value is Primitive {
 }
 
 function require_static_inferred_selection(attrs: Record<string, unknown>, overridden = false): void {
-  if (overridden || [attrs.lib, attrs.at].some(value => typeof value === "string" && (part_placeholder_matches(value)?.length ?? 0) > 0)) {
+  if (overridden || [attrs.lib, attrs.at].some(value => typeof value === "string" && (part_coordinate_references(value)?.length ?? 0) > 0)) {
     throw new TypeError("An inferred Part send requires statically selected Part coordinates.");
   }
 }
@@ -1846,6 +1846,14 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
     bounded(value.length);
     const literal = node.$_tag === STR_TAG ? part_literal_sigils(node, "")
       : attribute === undefined ? undefined : part_css_associations(node)?.get(attribute)?.literalSigils ?? part_literal_sigils(node.$_attrs, attribute);
+    if (node.$_tag.toLowerCase() === "hson-part" && (attribute === "at" || attribute === "lib")) {
+      const references = part_coordinate_references(value);
+      if (references === undefined) throw new TypeError("Invalid Part coordinate reference.");
+      return references;
+    }
+    const bare = attribute !== undefined && (part_css_associations(node)?.get(attribute)?.bare ?? part_bare_operand(node.$_attrs, attribute));
+    const whole = bare ? whole_part_reference(value) : undefined;
+    if (whole !== undefined) return [whole];
     return part_scoped_text_references(value, literal);
   };
   const observeOptional = (node: HsonNode): void => {

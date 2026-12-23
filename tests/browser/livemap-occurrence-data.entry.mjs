@@ -26,7 +26,7 @@ const readout='<output hson:part <span part:optional "x: ?{pos «x»} y: ?{pos �
 const pointer=()=>({
   pos:{hson:point},
   ui:{parts:{xy:{document:readout}}},
-  page:{document:"<hson-part at=ui/xy/>",events:{move}}
+  page:{document:"<hson-part lib:at=ui/xy/>",events:{move}}
 });
 const install=(map,errors=[])=>hsonLiveTree.attach(map.doc.page,{mount:document.body,interactions:{
   onFailure:f=>errors.push(f.cause.message)
@@ -52,8 +52,8 @@ export async function executableQueryText() {
       heading: Hson.part`<h1 hson:part "?{view/title}"/>`,
       caption: Hson.part`<p hson:part "?{view/title}"/>`,
     }},
-    page: {document: Hson.document`<main <hson-part at=ui/heading/> <input value="initial"/>/>`},
-    copy: {document: Hson.document`<aside <hson-part at=ui/caption/>/>`},
+    page: {document: Hson.document`<main <hson-part lib:at=ui/heading/> <input value="initial"/>/>`},
+    copy: {document: Hson.document`<aside <hson-part lib:at=ui/caption/>/>`},
   }, authorization);
   const page = map.doc.must("page"), copy = map.doc.must("copy");
   const left = hsonLiveTree.attach(page, {mount: document.body});
@@ -112,7 +112,7 @@ function display(mode) {
   };
   const fallback=mode==="fallback";
   const iterated=mode==="iterated" || fallback;
-  const extra=fallback ? '<hson-part at=ui/other/>' : "";
+  const extra=fallback ? '<hson-part lib:at=ui/other/>' : "";
   const map=hsonLiveMap.create({
     pos:iterated?{json:{x:0,y:0,items:[1]}}:{hson:"<x 0 y 0>"},
     stable:{json:{text:"constant"}},
@@ -120,7 +120,7 @@ function display(mode) {
       xy:{document:views[fallback?"iterated":mode]},
       other:{document:'<aside hson:part <span part:optional "?{stable «text»}"/>/>'},
     }},
-    page:{document:`<main <hson-part at=ui/xy/> <input value="initial"/> <p "other"/> ${extra}/>`,
+    page:{document:`<main <hson-part lib:at=ui/xy/> <input value="initial"/> <p "other"/> ${extra}/>`,
       events:{move:`<hson:event on:pointer:move window num:x=^{pointer.clientX} num:y=^{pointer.clientY} {local:TRACK(<'x' ^{x} 'y' ^{y}>)}>`}}
   });
   map.actions.define("TRACK",(_,args)=>{map.data.pos.at([]).set(args);});
@@ -255,7 +255,7 @@ export function transfer(){
   defs.view={hson:'<point ?{pos}>',schema:Hson.schema`<hson:schema:data <root <'point' <'x' optional <number> 'y' optional <number max=50>>>>> `};
   defs.calc={queries:{p:Hson.query`<hson:query ?{view «point»}>`}};
   defs.ui.parts.other={document:'<output hson:part <span part:optional "x: ?{calc/p «x»} y: ?{calc/p «y»}"/>/>'};
-  defs.page.document="<main <hson-part at=ui/xy/> <hson-part at=ui/other/>/>";
+  defs.page.document="<main <hson-part lib:at=ui/xy/> <hson-part lib:at=ui/other/>/>";
   defs.page.events.move=immediate;
   const map=hsonLiveMap.create(defs), errors=[], observed=[];
   const pos=map.data.pos, o=pos.at([]).asObject().object;
@@ -394,7 +394,7 @@ export async function selection(){
   } finally {delete performance.now;mounted.disposeAttachment();}
   const defs=pointer();
   defs.page.events.move=immediate;
-  defs.page.document='<main <hson-part at=ui/xy/> <p "other"/>/>';
+  defs.page.document='<main <hson-part lib:at=ui/xy/> <p "other"/>/>';
   const nested=hsonLiveMap.create(defs), live=install(nested);
   const clientX=Object.getOwnPropertyDescriptor(MouseEvent.prototype,"clientX");
   try {
@@ -540,7 +540,7 @@ export async function completeIteratorContinuity() {
     const map = hsonLiveMap.create({
       source: { json: { rows: [row, row, row] } },
       parts: { parts: { view: { document: '<main hson:part data:rows=?{source «rows»} <article for:item=^{rows} <input/> <span "^{item.label}"/>/>/>' } } },
-      page: { document: '<hson-part @:view at=parts/view/>' },
+      page: { document: '<hson-part @:view lib:at=parts/view/>' },
     });
     const tree = hsonLiveTree.attach(map.doc.page, { mount: document.body });
     const main = document.querySelector("main");
@@ -613,7 +613,7 @@ export async function resourceBearingIterator() {
         events: { after: "<hson:event on:click window {local:AFTER()}>" },
       },
     } },
-    page: { document: '<section <hson-part at=parts/view/> <hson-part at=parts/footer/>/>' },
+    page: { document: '<section <hson-part lib:at=parts/view/> <hson-part lib:at=parts/footer/>/>' },
   });
   const calls = { once: 0, item: [], index: [], order: [], later: [], throttle: [], settled: 0 };
   const debounces = Promise.withResolvers();

@@ -10,7 +10,7 @@ import { parse_hson_exact_runtime } from "../../src/internal/exact-runtime-hson-
 
 const Count = Hson.schema`<hson:schema:data <root <'count' <number>>>>`;
 const components = { button: { document: '<button hson:part @:label "Hello"/>', stylesheet: ':scope{color:red}' } };
-const document = '<html <head/> <body <hson-part lib="components" at="button"/>/>/>';
+const document = '<html <head/> <body <hson-part lib=components lib:at=button/>/>/>';
 function capture(locus: Locus) {
   const authority = internal_livemap_aggregate_authority(locus_map_internal(locus));
   return { rev: locus.rev, cut: capture_semantic_state(authority), registry: authority.hostedRegistry(), identities: authority.libraries(),
@@ -107,7 +107,7 @@ export async function flat_library_definition_cases() {
     { json: 1, document: "<main/>" }, { parts: {}, document: "<main/>" }, { json: undefined, document: "<main/>" }, {},
     { parts: { bad: { kind: "data", document: "<p/>" } } }, { parts: {}, schema: Count },
     { json: { count: "bad" }, schema: Count }, { document: "<main/>", schema: Count }, { json: 1, schema: {} },
-    { document: '<main <hson-part lib="missing" at="button"/>/>' }, { document: '<main <hson-part/>/>' },
+    { document: '<main <hson-part lib=missing lib:at=button/>/>' }, { document: '<main <hson-part/>/>' },
     { document: quid }, { document: "<main/>", stylesheet: 42 }, { json: 1, stylesheet: "main{}" },
     { json: 1, access: "local" }, { json: 1, access: undefined }, { json: 1, ownership: "shared" },
   ]) {

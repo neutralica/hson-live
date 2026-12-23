@@ -31,7 +31,7 @@ test("portable Part Event restoration reauthorizes exact ordered sites with new 
     event:two={<hson:event on:click {local:RUN()}>}
   />`;
   const definitions = {
-    page: {access: "shared", document: Hson.document`<main <hson-part at=ui/button/>/>`},
+    page: {access: "shared", document: Hson.document`<main <hson-part lib:at=ui/button/>/>`},
     ui: {parts: {button: part}},
   } as const;
   const source = hsonLiveMap.locus.create(definitions);
@@ -138,7 +138,7 @@ test("trusted Part spelling preserves maintenance after direct and portable Locu
           literal: { document: String.raw`<em hson:part "\u003F{undeclared/literal}"/>` },
           ...(unusedLiteral ? { unused: { document: '<p hson:part "?{metrics/current}"/>' } } : {}),
         } },
-        page: { access: "shared", document: '<main <hson-part at=labels/caption/> <hson-part at=labels/literal/>/>' },
+        page: { access: "shared", document: '<main <hson-part lib:at=labels/caption/> <hson-part lib:at=labels/literal/>/>' },
       } as const;
       const initial = hsonLiveMap.locus.create(definitions);
       try {
@@ -227,13 +227,13 @@ test("a same-process Locus cut cannot silently lose a dynamically established ma
   const config = { ...deck, page: { access: "shared", document: Hson.document`<html <head/> <body <main/>/>/>` } } as const;
   const locus = hsonLiveMap.locus.create(config);
   try {
-    const node = parse_authored_document_library('<hson-part at=components/slide :slide:data=?{presentation/activeSlide}/>').root.$_content[0];
+    const node = parse_authored_document_library('<hson-part lib:at=components/slide :slide:data=?{presentation/activeSlide}/>').root.$_content[0];
     assert.ok(is_Node(node));
     await locus.stage(writer => writer.doc.must("page").at([1, 0]).asElement().insert(0, node));
     const capture = snapshotState(locus);
     assert.throws(() => hsonLiveMap.locus.create(config, { restore: capture }), /do not establish every maintained Part/i);
     const verified = hsonLiveMap.locus.create({ ...config, page: { access: "shared", document:
-      Hson.document`<html <head/> <body <main <hson-part at=components/slide :slide:data=?{presentation/activeSlide}/>/>/>/>` } },
+      Hson.document`<html <head/> <body <main <hson-part lib:at=components/slide :slide:data=?{presentation/activeSlide}/>/>/>/>` } },
     { restore: capture });
     try {
       await verified.stage(writer => writer.data.must("deckState").at(["currentSlide"]).set(2));
@@ -248,7 +248,7 @@ test("restore rejects a stripped maintained text namespace", () => {
     parts: { parts: {
       card: { document: Hson.document`<section hson:part <p @:title "?{d «title»}"/>/>` },
     } },
-    page: { document: Hson.document`<hson-part @:card at=parts/card/>` },
+    page: { document: Hson.document`<hson-part @:card lib:at=parts/card/>` },
   });
   const saved = map.capture();
   const stripped = { ...saved, libraries: saved.libraries.map(entry => entry.name === "page"
@@ -268,7 +268,7 @@ function resourceDefinitions(kind: "static" | "text" | "structural", styled = tr
       events: { act: kind === "structural" ? "<hson:event on:click num:argument_value=^{n} {host:ACT(<'value' ^{argument_value}>)}>" : "<hson:event on:click {host:ACT()}>" },
       ...(styled ? { css: { color: "green" } } : {}),
     } } },
-    page: { document: '<main <hson-part at=parts/button @:control/> <p @:outside "Unaffected"/>/>' },
+    page: { document: '<main <hson-part lib:at=parts/button @:control/> <p @:outside "Unaffected"/>/>' },
   };
 }
 
@@ -393,7 +393,7 @@ test("anonymous maintained assignments refuse a completed swap, even when the in
       left: { ...control, document: control.document.replace("«count»", "«left»") },
       right: { ...control, document: control.document.replace("«count»", "«right»") },
     } },
-    page: { document: '<main <hson-part at=parts/left/> <hson-part at=parts/right/> <p "First"/> <p "Second"/>/>' },
+    page: { document: '<main <hson-part lib:at=parts/left/> <hson-part lib:at=parts/right/> <p "First"/> <p "Second"/>/>' },
   };
   const requiresAlias = /maintained Document relocation requires an authored Part alias/i;
   const rendered = (markup: string) => [...markup.matchAll(/title="Number (\d+)"/g)].map(match => Number(match[1]));
@@ -478,10 +478,10 @@ test("an independently displaced anonymous text carrier refuses even inside an a
   const definitions = {
     model: { json: { heading: "Initial" } },
     parts: { parts: {
-      card: { document: '<section hson:part <h2 "?{model «heading»}"/> <p "Body"/> <hson-part at=parts/label/>/>' },
+      card: { document: '<section hson:part <h2 "?{model «heading»}"/> <p "Body"/> <hson-part lib:at=parts/label/>/>' },
       label: { document: '<span hson:part "Nested ?{model «heading»}"/>' },
     } },
-    page: { document: '<main <hson-part at=parts/card @:card/> <aside "Sibling"/>/>' },
+    page: { document: '<main <hson-part lib:at=parts/card @:card/> <aside "Sibling"/>/>' },
   };
   const requiresAlias = /maintained Document relocation requires an authored Part alias/i;
   const local = hsonLiveMap.create(definitions);
@@ -573,7 +573,7 @@ test("a moved authored anchor keeps its maintenance across exact and portable Lo
     assert.throws(() => hsonLiveMap.locus.create(definitions, { restore: wrongEvent }), /maintained Part Events disagree/i);
 
     const otherParent = hsonLiveMap.locus.create({ ...definitions,
-      page: { document: '<main <section <hson-part at=parts/button @:control/>/> <p @:outside "Unaffected"/>/>' } });
+      page: { document: '<main <section <hson-part lib:at=parts/button @:control/>/> <p @:outside "Unaffected"/>/>' } });
     try {
       assert.throws(() => hsonLiveMap.locus.create(definitions, { restore: JSON.parse(JSON.stringify(otherParent.cut())) }),
         /maintained Part scope disagrees/i);
@@ -586,7 +586,7 @@ test("restoring nested siblings authenticates the enclosing authored alias chain
   const control = base.parts.parts.button;
   const outer = (side: "left" | "right") => ({
     document: '<section hson:part data-side="' + side + '" <h2 "?{model «heading»}"/>'
-      + ' <hson-part at=parts/' + side + ' @:control/> <p @:outside <em "Unaffected"/>/>/>',
+      + ' <hson-part lib:at=parts/' + side + ' @:control/> <p @:outside <em "Unaffected"/>/>/>',
   });
   const definitions = {
     model: { json: { left: 1, right: 1, heading: "Live heading" } },
@@ -595,7 +595,7 @@ test("restoring nested siblings authenticates the enclosing authored alias chain
       right: { ...control, document: control.document.replace("«count»", "«right»") },
       leftOuter: outer("left"), rightOuter: outer("right"),
     } },
-    page: { document: '<main <hson-part at=parts/leftOuter @:left/> <hson-part at=parts/rightOuter @:right/>/>' },
+    page: { document: '<main <hson-part lib:at=parts/leftOuter @:left/> <hson-part lib:at=parts/rightOuter @:right/>/>' },
   };
   const swapped = /<section data-side="right"><h2>Live heading<\/h2><button title="Number 1">Read<\/button><p><em>Unaffected<\/em><\/p><\/section><section data-side="left"><h2>Live heading<\/h2><button title="Number 2">Read<\/button>/;
   const nested = /<section data-side="left"><h2>Live heading<\/h2><p><em>Unaffected<\/em><\/p><button title="Number 2">Read<\/button><\/section><section data-side="right"><h2>Live heading<\/h2><button title="Number 1">Read<\/button>/;

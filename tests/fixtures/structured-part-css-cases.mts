@@ -24,8 +24,8 @@ function admit(css: unknown, document = nav) {
 }
 function realized() {
   return hsonLiveMap.create({ parts: { parts: { nav: { document: nav, stylesheet: ':scope{color:blue}', css: style },
-    outer: { document: '<section hson:part <hson-part at="nav"/>/>', css: { padding: 3 } } } },
-    page: { document: '<html <head/> <body <hson-part lib="parts" at="outer"/> <hson-part lib="parts" at="nav"/>/>/>' } });
+    outer: { document: '<section hson:part <hson-part lib:at=nav/>/>', css: { padding: 3 } } } },
+    page: { document: '<html <head/> <body <hson-part lib=parts lib:at=outer/> <hson-part lib=parts lib:at=nav/>/>/>' } });
 }
 export async function structured_css_cases(check: (name: string, run: () => void | Promise<void>) => Promise<void>) {
   await check('structured roots, functions, pseudos, local targets and media preserve source order', () => {
@@ -68,7 +68,7 @@ export async function structured_css_cases(check: (name: string, run: () => void
     assert.equal(calls,0);
   });
   await check('missing, duplicate and nested-namespace targets fail before any runtime issuance', () => {
-    for (const document of ['<p hson:part/>','<p hson:part @:current <i @:current/>/>','<p hson:part <hson-part at="child"/>/>']) {
+    for (const document of ['<p hson:part/>','<p hson:part @:current <i @:current/>/>','<p hson:part <hson-part lib:at=child/>/>']) {
       const m = hsonLiveMap.create(), a = authority(m); let calls=0;
       allocator(a.identityEpoch().owner,()=>{calls++;return '123456789';});
       const before=m.capture();
@@ -110,7 +110,7 @@ export async function structured_css_cases(check: (name: string, run: () => void
     assert.throws(()=>m.batch(w=>{w.doc.must('page').at([]).asElement().attrs.set('title','unpublished');
       w.parts.must('parts').at(['nav']).replace(part({'bad:name':'red'}) as never);}));
     assert.equal(m.rev,rev);assert.equal(page.css.snapshot(),before);
-    assert.throws(()=>m.admit({bad:{document:'<main <hson-part lib="parts" at="nav"/>/>',schema:Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0])}} as never));
+    assert.throws(()=>m.admit({bad:{document:'<main <hson-part lib=parts lib:at=nav/>/>',schema:Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "html" content <sequence [<tag "head" content "empty">, <tag "body" content <sequence [<tag "main" content "empty">]>>]>>` as Parameters<typeof Hson.schema.fromHson>[0])}} as never));
     assert.equal(page.css.snapshot(),before);assert.equal(authority(m).identityEpoch().issued(),ledger);
     const deferred=m.parts.must('parts').at(['nav']).write();
     const markup=page.render();
@@ -141,7 +141,7 @@ export async function structured_css_cases(check: (name: string, run: () => void
   });
   await check('hosted snapshots carry scoped structured contributions without private source', async () => {
     const l=hsonLiveMap.locus.create({parts:{parts:{nav:{document:nav,css:style}}},
-      page:{document:'<html <head/> <body <hson-part lib="parts" at="nav"/> <hson-part lib="parts" at="nav"/>/>/>',access:'shared'}},
+      page:{document:'<html <head/> <body <hson-part lib=parts lib:at=nav/> <hson-part lib=parts lib:at=nav/>/>/>',access:'shared'}},
       {authorizeProjection:({requested})=>({libraries:requested.libraries})});
     try { const session=await l.session.create({libraries:['page']});const cut=session.now({html:'page'});
       assert.equal(cut.libs.libraries[0]!.scopes!.occurrences.length,2);assert.match(cut.html,/@media/);

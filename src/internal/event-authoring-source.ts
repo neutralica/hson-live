@@ -345,7 +345,8 @@ export class EventAuthoringObserver {
       if (editable && operand.bounded && operand.start <= cursor && cursor <= operand.end
         && !(operand.form === "data" && slot?.kind === "operand" && slot.operand.nested)
         && !(cursor === operand.end && (operand.closed
-          || slot?.kind === "header" && slot.item === undefined && (reference?.part?.checkpoint?.complete || reference?.operation?.complete)))) {
+          || slot?.kind === "header" && slot.item === undefined && (reference?.part?.checkpoint?.complete
+            && (reference.quoted || reference.source[1] === "{") || reference?.operation?.complete)))) {
         slot = { kind: "operand", range: operand, operand, reference };
       }
     }
@@ -439,8 +440,9 @@ export class EventAuthoringObserver {
         operation = { methodEnd, field, complete };
         break;
       }
-      const native = family !== undefined && value.startsWith(`^{${family}`, at)
-        && /[.\[?}]|^$/u.test(value[at + family.length + 2] ?? "");
+      const prefix = family === undefined ? undefined : value[at + 1] === "{" ? `^{${family}` : !quoted ? `^${family}` : undefined;
+      const native = prefix !== undefined && value.startsWith(prefix, at)
+        && /[.\[?}]|^$/u.test(value[at + prefix.length] ?? "");
       if (!native) hasPartReference = true;
       const reference = scan_part_reference(value, at, true, (segment, a, b, closed) => {
         consumed = Math.max(b, consumed);

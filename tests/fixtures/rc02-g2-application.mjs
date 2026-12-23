@@ -13,12 +13,12 @@ const preview = Hson.document`<ul hson:part id="preview" data:seating=?{model «
 const document = Hson.document`<html
   <head <title "Review desk"/>/>
   <body <main
-    <hson-part at=parts/slots/>
+    <hson-part lib:at=parts/slots/>
     <div id="cards"
-      <hson-part at=parts/card :item:str="amber"/>
-      <hson-part at=parts/card :item:str="blue"/>
+      <hson-part lib:at=parts/card :item:str="amber"/>
+      <hson-part lib:at=parts/card :item:str="blue"/>
     />
-    <hson-part at=parts/preview/>
+    <hson-part lib:at=parts/preview/>
     <output id="selection" "0"/>
     <p id="version" "Review desk"/>
     <input id="draft"/>

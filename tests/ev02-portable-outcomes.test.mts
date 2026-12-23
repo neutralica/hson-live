@@ -29,7 +29,7 @@ function composed(event: string) {
   return hsonLiveMap.create({
     parts: { parts: { form: { document: `<button hson:part event:send id="form"${lexical ? ' str:privateLabel=%{label}' : ""}/>`,
       events: { send: event } } } },
-    page: { document: `<html <head/> <body <hson-part at=parts/form${lexical ? ' :label:str="private-operand"' : ""}/>/>/>` },
+    page: { document: `<html <head/> <body <hson-part lib:at=parts/form${lexical ? ' :label:str="private-operand"' : ""}/>/>/>` },
   });
 }
 

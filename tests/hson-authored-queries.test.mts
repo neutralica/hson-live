@@ -130,10 +130,10 @@ test("nested Parts forward direct maintained scalar operands without rescanning 
   const map = hsonLiveMap.create({
     input: { json: { label: "?{unbound}", amount: 7 } },
     parts: { parts: {
-      wrapper: { document: Hson.document`<main hson:part <hson-part at=parts/leaf :label:str=?{input«label»} :amount:num=?{input «amount»}/>/>` },
+      wrapper: { document: Hson.document`<main hson:part <hson-part lib:at=parts/leaf :label:str=?{input«label»} :amount:num=?{input «amount»}/>/>` },
       leaf: { document: Hson.document`<p hson:part str:l=%{label} num:n=%{amount} "^{l}:^{n}"/>` },
     } },
-    page: { document: Hson.document`<hson-part at=parts/wrapper/>` },
+    page: { document: Hson.document`<hson-part lib:at=parts/wrapper/>` },
   });
   assert.match(map.doc.must("page").render(), /\?\{unbound\}:7/);
   map.data.must("input").at(["amount"]).set(8);

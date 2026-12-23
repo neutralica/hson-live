@@ -21,7 +21,7 @@ const auth = ({requested}) => requested;
 const part = Hson.document\`<main hson:part data-p14-ignition="authored" <button type="button" event:captured "Visible"/>/>\`;
 const event = Hson.event\`<hson:event on:click str:argument_value="TEST_CAPTURE_SENTINEL" {host:TEST_PRIVATE_ACTION(<'value' ^{argument_value}>)}>\`;
 const defaultLoc = hsonLiveMap.locus.create({
-  page: { document: '<hson-part at="ui/main"/>', access: "shared" },
+  page: { document: '<hson-part lib:at=ui/main/>', access: "shared" },
   ui: { parts: { main: { document: part, events: {captured:event} } } },
   specialized: {...visible(""), schema:custom},
   privateUnused: {...visible(""), schema:custom, access:"private"}

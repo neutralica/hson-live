@@ -1896,7 +1896,7 @@ check("standalone Document admission is explicit, with authored QUAD diagnostics
   assert.equal(badPartText.slice(mixedPartIssue?.range.start, mixedPartIssue?.range.end), badPart);
   assert.throws(() => Hson.part`<p hson:part num:x=^{missing}/>`, /Missing Part local declaration "missing"/);
   assert.deepEqual(mixed(badPartText.replace('^{missing}', '%{value}')), []);
-  assert.deepEqual(mixed('<hson-part at=notInThisScratchpad/>'), []);
+  assert.deepEqual(mixed('<hson-part lib:at=notInThisScratchpad/>'), []);
 
   const nested = '<div hson:part <button event:e={<hson:event on:pointer:move :bad:num=^{pointer.invalid}>}/>/>';
   const revision = mixed_source_revision(nested);
@@ -1911,8 +1911,8 @@ check("standalone Document admission is explicit, with authored QUAD diagnostics
   assert.deepEqual(mixed(nested.replace("pointer.invalid", "pointer.clientX")), []);
 
   for (const selector of ["a/", "a///", "a/b/c"]) {
-    const body = `<hson-part at=${selector}/>`;
-    const raw = '"🧪"\r\n' + body + '\r\n<hson-part at=b/>';
+    const body = `<hson-part lib:at=${selector}/>`;
+    const raw = '"🧪"\r\n' + body + '\r\n<hson-part lib:at=b/>';
     const tagged = partSource.replace("Hson.part", "Hson.document").replace(badPart, body);
     for (const [text, diagnostics] of [[raw, mixed(raw)], [tagged, diagnoseEvent(tagged)]] as const) {
       assert.equal(diagnostics.length, 1);
@@ -1924,7 +1924,7 @@ check("standalone Document admission is explicit, with authored QUAD diagnostics
   assert.deepEqual(mixed('<button hson:part event:external/>'), []);
   assert.deepEqual(mixed('<button hson:part num:x=?{external «detail»} event:external/>'), []);
   assert.match(mixed('<button hson:part num:x=^{missing} event:external/>')[0]?.message ?? "", /Missing Part local declaration/);
-  assert.deepEqual(mixed('<hson-part at=a // comment with />\r\n/>'), []);
+  assert.deepEqual(mixed('<hson-part lib:at=a // comment with />\r\n/>'), []);
 
   const input = {languageId:'hson',fileName:'/workspace/authored.hson',text:'<main @:title <p @:body "text"/>/>'};
   assert.deepEqual(produce_document_diagnostics({...input,authoringMode:'document'}), []);

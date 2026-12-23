@@ -53,8 +53,8 @@ function atomic(map: LiveMap, run: () => unknown, reason?: RegExp) {
 }
 const styled_part = (document: string, css: import('../../src/core/style.types.ts').CssMap) => ({document,css});
 export function styled_fixture(count = 3, mode: "scoped" | "flat" = "scoped") {
-  const connectors = Array.from({ length: count }, (_, i) => `<hson-part ${i < 2 ? `@:slot${i}` : ""} lib="parts" at="button" :id:str="instance${i}"/>`).join(" ");
-  const definitions: LiveMapInput = { parts: { parts: { button: { ...styled_part('<section hson:part @:root id="%{id}" <span @:label class="label" "Label"/> <i @:unused/> <hson-part at="child" :label:str="%{id}"/>/>',
+  const connectors = Array.from({ length: count }, (_, i) => `<hson-part ${i < 2 ? `@:slot${i}` : ""} lib=parts lib:at=button :id:str="instance${i}"/>`).join(" ");
+  const definitions: LiveMapInput = { parts: { parts: { button: { ...styled_part('<section hson:part @:root id="%{id}" <span @:label class="label" "Label"/> <i @:unused/> <hson-part lib:at=child :label:str="%{id}"/>/>',
     {border:'3px solid rgb(1,2,3)','--tone':'rgb(10,20,30)','& span':{color:'var(--tone)'},$media:{screen:{'& span':{paddingLeft:'7px'}}},'& button':{color:'rgb(60,70,80)','&.active':{paddingLeft:'11px'}}}), stylesheet: '/* repeated Part CSS */' },
     child:{document:'<button hson:part id="%{label}-button" class="active" "Nested"/>'} } },
     page:{document:`<html <head/> <body <main ${connectors}/> <aside id="unrelated" <span class="label" "Unrelated"/> <button class="active" id="outside-button" "Outside"/>/>/>/>`} };
@@ -66,19 +66,19 @@ export function optional_subject_definitions(present: boolean): LiveMapInput {
   return { parts: { parts: { optional: styled_part(
     '<section hson:part data:d="%{payload}" <b @:label part:optional id="optional-label" "^{d.label}"/> <p id="optional-neighbor" class="neighbor"/>/>',
     { color: 'navy', '@:label': { color: 'red' }, '& > .neighbor': { color: 'green' } },
-  ) } }, page: { document: Hson.document`<html <head/> <body <hson-part lib="parts" at="optional" :payload:data={${payload}}/> <p id="optional-outside" class="neighbor"/>/>/>` } };
+  ) } }, page: { document: Hson.document`<html <head/> <body <hson-part lib=parts lib:at=optional :payload:data={${payload}}/> <p id="optional-outside" class="neighbor"/>/>/>` } };
 }
 /** Browser scoping oracles use structured authoring; raw text has separate isolation oracles. */
 export function selector_definitions(): LiveMapInput {
   return {parts:{parts:{
     bare:styled_part('<button hson:part id="%{id}" class="bare" "Bare"/>',{color:'rgb(10,20,30)',paddingLeft:'13px',borderTop:'2px solid rgb(1,2,3)',__before:{content:'"ok"'},paddingRight:'24px'}),
-    ancestor:styled_part('<section hson:part id="%{id}" class="a" <button id="%{id}-child" class="b" "Child"/> <div class="local" <button id="%{id}-deep" class="deep" "Deep"/>/> <hson-part at="leaf" :id:str="%{id}-nested"/>/>',
+    ancestor:styled_part('<section hson:part id="%{id}" class="a" <button id="%{id}-child" class="b" "Child"/> <div class="local" <button id="%{id}-deep" class="deep" "Deep"/>/> <hson-part lib:at=leaf :id:str="%{id}-nested"/>/>',
       {borderTop:'5px solid rgb(1,2,3)','& button':{color:'rgb(40,50,60)',marginLeft:'17px',paddingLeft:'14px',paddingRight:'15px',marginTop:'16px'},'& .b':{borderTop:'4px solid rgb(4,5,6)',marginRight:'23px'},
         '& .local':{borderTop:'7px solid rgb(7,8,9)'},'& .local button':{wordSpacing:'6px',letterSpacing:'3px'},$media:{screen:{'& button':{paddingBottom:'18px'},'& .b':{paddingTop:'19px'}}}}),
     leaf:{document:'<button hson:part id="%{id}" "Nested"/>'},
     sibling:styled_part('<section hson:part id="sibling" class="a" <button id="sibling-child" class="b" "Sibling"/>/>',{borderTop:'8px solid rgb(8,9,10)','& button':{color:'rgb(70,80,90)',paddingLeft:'21px'}}),
     explicit:styled_part('<button hson:part id="explicit" "Explicit"/>',{color:'rgb(70,80,90)',paddingLeft:'19px'}),
-  }},page:{document:'<html <head/> <body <main <hson-part lib="parts" at="bare" :id:str="bare0"/> <hson-part lib="parts" at="bare" :id:str="bare1"/> <hson-part @:ancestor lib="parts" at="ancestor" :id:str="ancestor"/> <hson-part lib="parts" at="sibling"/> <hson-part lib="parts" at="explicit"/>/> <section id="outside-section" class="a" <button id="outside" class="b" "Outside"/>/>/>/>'}};
+  }},page:{document:'<html <head/> <body <main <hson-part lib=parts lib:at=bare :id:str="bare0"/> <hson-part lib=parts lib:at=bare :id:str="bare1"/> <hson-part @:ancestor lib=parts lib:at=ancestor :id:str="ancestor"/> <hson-part lib=parts lib:at=sibling/> <hson-part lib=parts lib:at=explicit/>/> <section id="outside-section" class="a" <button id="outside" class="b" "Outside"/>/>/>/>'}};
 }
 export function second_repair_fixture() {
   // Replacement is current scoped admission; retain the existing occurrence
@@ -88,10 +88,10 @@ export function second_repair_fixture() {
     colon:styled_part('<section hson:part id="%{id}" class="colon" <button id="%{id}-button" class="b" "Child"/>/>',
       {'& button:is(.b)':{color:'rgb(10,20,30)',marginRight:'23px',paddingRight:'17px',marginLeft:'19px'},'& button:not(.x)':{paddingLeft:'13px'},'& button:first-child':{borderTop:'5px solid rgb(1,2,3)'},'& button':{marginRight:'1px',__before:{content:'"hello"'}},$media:{screen:{'& button:is(.b)':{letterSpacing:'3px'}}}}),
     sibling:styled_part('<section hson:part id="colon-sibling" class="colon" <button id="colon-sibling-button" class="b" "Sibling"/>/>',{'& button':{color:'rgb(70,80,90)',paddingLeft:'21px'}}),
-  }},page:{document:'<html <head/> <body <main <button id="equivalent0"/> <button @:eq1 id="equivalent1"/> <button id="equivalent2"/> <button @:eq3 id="equivalent3"/> <hson-part lib="parts" at="colon" :id:str="colon0"/> <hson-part lib="parts" at="colon" :id:str="colon1"/> <hson-part lib="parts" at="sibling"/>/> <section class="colon" <button id="colon-outside" class="b" "Outside"/>/>/>/>'}});
+  }},page:{document:'<html <head/> <body <main <button id="equivalent0"/> <button @:eq1 id="equivalent1"/> <button id="equivalent2"/> <button @:eq3 id="equivalent3"/> <hson-part lib=parts lib:at=colon :id:str="colon0"/> <hson-part lib=parts lib:at=colon :id:str="colon1"/> <hson-part lib=parts lib:at=sibling/>/> <section class="colon" <button id="colon-outside" class="b" "Outside"/>/>/>/>'}});
   const p=page(map),before=p.root();
   for(let index=0;index<4;index++) {
-    const replacement=hsonTransform.fromHson(`<hson-part lib="parts" at="equivalent" :id:str="equivalent${index}"/>`).toNode().$_content[0];if(!is_Node(replacement))throw Error('connector');
+    const replacement=hsonTransform.fromHson(`<hson-part lib=parts lib:at=equivalent :id:str="equivalent${index}"/>`).toNode().$_content[0];if(!is_Node(replacement))throw Error('connector');
     const target:LiveMapDocumentCommitTarget={kind:'path',path:path([0,0,1,0,0,0])};
     const result=index<2?p.document.content.replace(target,index,replacement):map.batch(w=>w.doc.must('page').graph({domain:'graph',op:'replace-content',target,index,replacement}));
     assert.equal(result.changed,true);assert.equal(result.rev,index+1);assert.deepEqual(p.root(),before);
@@ -106,7 +106,7 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
     }},page:{document:'<main <i/>/>'}});
     const p=page(map), initial=p.root(), target={kind:'path' as const,path:path([0,0,1,0,0,0])};
     const connector=(name:string,payload='<>')=>{
-      const node=hsonTransform.fromHson(`<hson-part lib="parts" at="${name}" :payload:data={${payload}}/>`).toNode().$_content[0];
+      const node=hsonTransform.fromHson(`<hson-part lib=parts lib:at=${name} :payload:data={${payload}}/>`).toNode().$_content[0];
       if(!is_Node(node))throw Error('connector'); return node;
     };
     p.document.content.insert(target,1,connector('optional','<title 0>'));
@@ -132,7 +132,7 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
   check("raw Part text stays literal while structured CssMap keeps local scope and identity", () => {
     const raw=String.raw`/* native */ button { & :future([hson\:quad="missing"]) {color:red;color:blue} } @import "x"; .empty{}`;
     const map=hsonLiveMap.create({parts:{parts:{x:{document:'<section hson:part @:root <button @:child/>/>',stylesheet:raw,
-      css:{color:'green','@:child':{padding:7}}}}},page:{document:'<html <head/> <body <hson-part lib="parts" at="x"/> <hson-part lib="parts" at="x"/>/>/>'}});
+      css:{color:'green','@:child':{padding:7}}}}},page:{document:'<html <head/> <body <hson-part lib=parts lib:at=x/> <hson-part lib=parts lib:at=x/>/>/>'}});
     const a=owner(map),record=encode_portable_document_stylesheet(a.stylesheet(identity(map)));
     assert.deepEqual(record.entries.filter(entry=>entry.kind==='text').map(entry=>entry.text),[raw,raw]);
     assert.equal(record.entries.filter(entry => entry.kind === "rule").length,4);assert.equal(record.entries.filter(entry => entry.kind === "property").map(entry => entry.definition).length,0);assert.equal(record.entries.filter(entry => entry.kind === "keyframes").map(entry => entry.definition).length,0);
@@ -144,16 +144,16 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
   });
   check("raw definitions do not conflict with one another or structured registries", () => {
     const source='@keyframes owned{from{opacity:0}}@property --tone{syntax:"*";inherits:false}';
-    const map=legacy_flat_styled_map({parts:{parts:{x:part('<p hson:part/>',source)}},page:{document:'<main <hson-part lib="parts" at="x"/> <hson-part lib="parts" at="x"/>/>'}});
+    const map=legacy_flat_styled_map({parts:{parts:{x:part('<p hson:part/>',source)}},page:{document:'<main <hson-part lib=parts lib:at=x/> <hson-part lib=parts lib:at=x/>/>'}});
     const p=page(map);assert.equal(p.css.keyframes.has('owned'),false);assert.equal(p.css.atProperty.has('--tone'),false);
     map.batch(w=>{w.doc.must('page').css.keyframes.set({name:'owned',steps:{from:{opacity:'1'}}});w.doc.must('page').css.atProperty.register({name:'--tone',syn:'*',inh:false});});
     assert.equal(p.css.keyframes.has('owned'),true);map.batch(w=>w.doc.must('page').css.keyframes.delete('owned'));
     assert.equal(p.css.snapshot().split(source).length-1,2);
   });
   check("moving roots retains both contributions and retirement removes only the owning occurrence", () => {
-    const map=hsonLiveMap.create({parts:{parts:{outer:{document:'<section hson:part <hson-part at="inner"/>/>',stylesheet:'/* outer */',css:{color:'red'}},
+    const map=hsonLiveMap.create({parts:{parts:{outer:{document:'<section hson:part <hson-part lib:at=inner/>/>',stylesheet:'/* outer */',css:{color:'red'}},
       inner:{document:'<button hson:part/>',stylesheet:'/* inner */',css:{padding:7}}}},
-      page:{document:'<html <head/> <body <hson-part @:first lib="parts" at="outer"/> <hson-part @:second lib="parts" at="outer"/>/>/>'}});
+      page:{document:'<html <head/> <body <hson-part @:first lib=parts lib:at=outer/> <hson-part @:second lib=parts lib:at=outer/>/>/>'}});
     const p=page(map);map.batch(w=>w.doc.must('page').css.rule('unrelated','.unrelated').set.color('blue'));
     const first=p.q('first')!,before=p.css.snapshot();
     p.document.content.move({kind:'path',path:path([0,0,1,0])},0,1);assert.equal(p.css.snapshot(),before);
@@ -164,7 +164,7 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
     p.q('second')!.delete();assert.match(p.css.snapshot(),/unrelated/);assert.doesNotMatch(p.css.snapshot(),/outer|inner|padding/);
   });
   check("whole replacement and structured deletion preserve unrelated text and explicit ownership", () => {
-    const map=hsonLiveMap.create({parts:{parts:{button:part('<section hson:part/>','section{color:red}')}},page:{document:'<html <head/> <body <main <hson-part @:slot0 lib="parts" at="button"/>/>/>/>'}}),p=page(map);p.css.rule('independent','.i').set.color('red');
+    const map=hsonLiveMap.create({parts:{parts:{button:part('<section hson:part/>','section{color:red}')}},page:{document:'<html <head/> <body <main <hson-part @:slot0 lib=parts lib:at=button/>/>/>/>'}}),p=page(map);p.css.rule('independent','.i').set.color('red');
     const before=p.css.snapshot();p.css.drop('stylesheet:1');assert.equal(p.css.snapshot(),before);
     p.css.drop('independent');assert.doesNotMatch(p.css.snapshot(),/\.i\{/);
     const quid=owner(map).documentQuad(identity(map),'slot0',undefined)!.quid;
@@ -192,7 +192,7 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
   check("portable A to B to C retains text and owner relationships with fresh identities", () => {
     const definitions: LiveMapInput = { parts: { parts: { x: { document: '<section hson:part <button/>/>',
       stylesheet: '/* unclosed', css: { '& button': { color: 'red' } } } } },
-      page: { document: '<html <head/> <body <hson-part lib="parts" at="x"/> <i/>/>/>' } };
+      page: { document: '<html <head/> <body <hson-part lib=parts lib:at=x/> <i/>/>/>' } };
     const original = hsonLiveMap.create(definitions);
     let map = original;
     let restored: ReturnType<typeof hsonLiveMap.locus.create> | undefined;
@@ -222,11 +222,11 @@ export function styled_composition_cases(check: (name: string, run: () => void) 
   });
   check("failed Schema, exhausted allocation and reentrant inner work remain atomic", () => {
     const map=hsonLiveMap.create({parts:{parts:{x:part('<p hson:part/>','anything {')}},state:{json:{count:0}},page:{document:'<aside/>'}});
-    atomic(map,()=>map.admit({bad:{document:'<main <hson-part lib="parts" at="x"/>/>',schema:Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0])}}));
+    atomic(map,()=>map.admit({bad:{document:'<main <hson-part lib=parts lib:at=x/>/>',schema:Hson.schema.fromHson(`<schema "hson:schema" type "document" tag "main" content "empty">` as Parameters<typeof Hson.schema.fromHson>[0])}}));
     allocator(owner(map).identityEpoch().owner,()=> 'invalid');
-    try {atomic(map,()=>map.admit({bad:{document:'<hson-part lib="parts" at="x"/>'}}),/QUID/);} finally {allocator(owner(map).identityEpoch().owner,undefined);}
+    try {atomic(map,()=>map.admit({bad:{document:'<hson-part lib=parts lib:at=x/>'}}),/QUID/);} finally {allocator(owner(map).identityEpoch().owner,undefined);}
     let inner=false;allocator(owner(map).identityEpoch().owner,()=>{if(!inner){inner=true;map.data.must('state').at(['count']).set(1);}return '123456789';});
-    try {assert.throws(()=>map.admit({bad:{document:'<hson-part lib="parts" at="x"/>'}}),/changed/);} finally {allocator(owner(map).identityEpoch().owner,undefined);}
+    try {assert.throws(()=>map.admit({bad:{document:'<hson-part lib=parts lib:at=x/>'}}),/changed/);} finally {allocator(owner(map).identityEpoch().owner,undefined);}
     assert.equal(map.data.must('state').at(['count']).snap(),1);assert.throws(()=>map.doc.must('bad'));
   });
 }

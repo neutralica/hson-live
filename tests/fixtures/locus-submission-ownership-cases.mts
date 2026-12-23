@@ -557,7 +557,7 @@ export async function locus_submission_ownership_cases(check: Check): Promise<vo
   await check("scoped Part QUAD convenience writes capture values while retaining occurrence authority", async () => {
     const locus = hsonLiveMap.locus.create({
       parts: { parts: { panel: { document: '<section hson:part @:root <span @:label/>/>' } } },
-      page: { document: '<html <head/> <body <hson-part @:left lib="parts" at="panel"/> <hson-part @:right lib="parts" at="panel"/>/>/>' },
+      page: { document: '<html <head/> <body <hson-part @:left lib=parts lib:at=panel/> <hson-part @:right lib=parts lib:at=panel/>/>/>' },
     });
     try {
       const page = locus.doc.must("page"), left = page.q("left")!, right = page.q("right")!;

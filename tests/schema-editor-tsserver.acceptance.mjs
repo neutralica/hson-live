@@ -195,7 +195,7 @@ try {
     const valid = imports + [
       'const active = Hson.query`<hson:query ?{input}>`;',
       'const slide = Hson.document`<p hson:part obj:slide=%{slide} "^{slide.id}"/>`;',
-      'const page = Hson.document`<hson-part at=parts/slide :slide:obj=?{presentation/active}/>`;',
+      'const page = Hson.document`<hson-part lib:at=parts/slide :slide:obj=?{presentation/active}/>`;',
       'hsonLiveMap.create({ input: { json: { id: "one" } }, presentation: { queries: { active } }, parts: { parts: { slide: { document: slide } } }, page: { document: page } });',
     ].join("\n");
     await editConsumer(valid.replace(":slide:obj=?{presentation/active}", ':slide:obj="invalid"'));
@@ -238,7 +238,7 @@ try {
       'import { card as imported } from "./part-producer.js";',
       'const alias = imported;',
       'const parts = { card: alias, fresh: Hson.part`<p hson:part "ok"/>`, old: { document: Hson.document`<p hson:part "ok"/>` } };',
-      'const loc = hsonLiveMap.locus.create({ ui: { parts }, page: { access: "shared", document: Hson.document`<hson-part at=ui/card :title:str="ok"/>` } });',
+      'const loc = hsonLiveMap.locus.create({ ui: { parts }, page: { access: "shared", document: Hson.document`<hson-part lib:at=ui/card :title:str="ok"/>` } });',
     ].join("\n");
     const errors = async text => {
       await editConsumer(text);
@@ -647,13 +647,13 @@ const loc = hsonLiveMap.locus.create({
     const suffix = '`;\r\nconst untouched = "keep";';
     const fixtures = [
       ['<hson-part lib=|/>', 'components', '<hson-part lib=components/>'],
-      ['<hson-part lib=|"co"/>', 'components', '<hson-part lib="components"/>'],
-      ['<hson-part lib="components" at=|/>', 'heading', '<hson-part lib="components" at=heading/>'],
-      ['<hson-part lib="components" at=|"he"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
-      ['<hson-part lib="co|', 'components', '<hson-part lib="components"'],
-      ['<hson-part lib="components" at="\\u0068e|ading"/>', 'heading', '<hson-part lib="components" at="heading"/>'],
-      ['<hson-part lib="components" at="heading" Ti|:tle-old:str="x" :content:str="kept"/>', ':Title-Case:str', '<hson-part lib="components" at="heading" :Title-Case:str="x" :content:str="kept"/>'],
-      ['<main ${Hson.document`<hson-part lib="components" at="he|"/>`}/>', 'heading', '<main ${Hson.document`<hson-part lib="components" at="heading"/>`}/>'],
+      ['<hson-part lib=|"co"/>', 'components', '<hson-part lib=components/>'],
+      ['<hson-part lib=components lib:at=|/>', 'heading', '<hson-part lib=components lib:at=heading/>'],
+      ['<hson-part lib=components lib:at=|"he"/>', 'heading', '<hson-part lib=components lib:at=heading/>'],
+      ['<hson-part lib="co|', 'components', '<hson-part lib=components'],
+      ['<hson-part lib=components lib:at=\\u0068e|ading/>', 'heading', '<hson-part lib=components lib:at=heading/>'],
+      ['<hson-part lib=components lib:at=heading Ti|:tle-old:str="x" :content:str="kept"/>', ':Title-Case:str', '<hson-part lib=components lib:at=heading :Title-Case:str="x" :content:str="kept"/>'],
+      ['<main ${Hson.document`<hson-part lib=components lib:at=he|/>`}/>', 'heading', '<main ${Hson.document`<hson-part lib=components lib:at=heading/>`}/>'],
     ];
     const offsetAt = (source, position) => ts.createSourceFile("source.ts", source, ts.ScriptTarget.Latest).getPositionOfLineAndCharacter(position.line - 1, position.offset - 1);
     for (const [body, label, expected] of fixtures) {
@@ -688,7 +688,7 @@ const loc = hsonLiveMap.locus.create({
       });
       assert.ok(!result?.entries.some(entry => ['content', 'components'].includes(entry.name)), body);
     }
-    const body = '<hson-part lib="components" at="|"/>';
+    const body = '<hson-part lib=components lib:at=|/>';
     const consumerSource = prefix + body.replace("|", "") + suffix;
     await editConsumer(consumerSource); await request("open", { file: file("parts.ts") });
     const names = async () => (await request("completionInfo", { file: file("consumer.ts"), ...location(consumerSource, prefix.length + body.indexOf("|")) })).entries.map(entry => entry.name);
@@ -703,20 +703,20 @@ const loc = hsonLiveMap.locus.create({
     const prefix = 'import { Hson, hsonLiveMap as maps } from "hson-live";\r\nconst page = Hson.document`';
     const suffix = '`;\r\nconst loc = maps.create({ page: { document: page }, components: { parts: { heading: { document: Hson.document`<h1 hson:part "%{content}"/>` } } } });';
     for (const [body, message, anchor] of [
-      [String.raw`<hson-part lib="\u0061bsent" at="heading"/>`, /Unknown Parts Library/, '"\\u0061bsent"'],
-      ['<hson-part lib="components" at="absent"/>', /Unknown Part member/, '"absent"'],
-      ['<hson-part lib="components" at="heading"/>', /Missing Part parameter "content"/, '<hson-part lib="components" at="heading"'],
-      ['<hson-part lib="components" at="heading" :content:str="ok" :extra:str="x"/>', /Unknown Part parameter ":extra:str"/, ':extra:str'],
+      [String.raw`<hson-part lib=\u0061bsent lib:at=heading/>`, /Unknown Parts Library/, '"\\u0061bsent"'],
+      ['<hson-part lib=components lib:at=absent/>', /Unknown Part member/, '"absent"'],
+      ['<hson-part lib=components lib:at=heading/>', /Missing Part parameter "content"/, '<hson-part lib=components lib:at=heading'],
+      ['<hson-part lib=components lib:at=heading :content:str="ok" :extra:str="x"/>', /Unknown Part parameter ":extra:str"/, ':extra:str'],
     ]) {
       const source = prefix + body + suffix; await editConsumer(source);
       const errors = (await diagnostics("consumer.ts")).filter(error => error.code === 95002);
       assert.equal(errors.length, 1, JSON.stringify(errors)); assert.match(errors[0].text, message);
       const start = source.indexOf(anchor);
       assert.deepEqual(errors[0].start, location(source, start)); assert.deepEqual(errors[0].end, location(source, start + anchor.length));
-      const valid = prefix + '<hson-part lib="components" at="heading" :content:str="ok"/>' + suffix;
+      const valid = prefix + '<hson-part lib=components lib:at=heading :content:str="ok"/>' + suffix;
       await editConsumer(valid); assert.deepEqual((await diagnostics("consumer.ts")).filter(error => error.code === 95002), []);
     }
-    const unknown = prefix + '<hson-part lib="absent" at="heading"/>' + suffix;
+    const unknown = prefix + '<hson-part lib=absent lib:at=heading/>' + suffix;
     for (const source of [
       unknown.replace('document: page }', 'document: true ? page : dynamic }').replace('const page =', 'declare const dynamic: any; const page ='),
       unknown.replace('({ page:', '({ ...dynamic, page:').replace('const page =', 'declare const dynamic: any; const page ='),
@@ -737,7 +737,7 @@ const loc = hsonLiveMap.locus.create({
       '    scalar: { document: Hson.document`<button hson:part event:go/>`,',
       "      events: { go: \"<hson:event on:click data:argument_selection=%{text} {local:deck-go(<'selection' ^{argument_selection}>)}>\" } },",
       '  } },',
-      '  page: { document: Hson.document`<main <hson-part lib="bits" at="scalar" :text:str="hi"/> <hson-part lib="bits" at="typed" :args:data={<>}/>/>` },',
+      '  page: { document: Hson.document`<main <hson-part lib=bits lib:at=scalar :text:str="hi"/> <hson-part lib=bits lib:at=typed :args:data={<>}/>/>` },',
       '});',
     ].join("\n");
     const hsonErrors = async source => {
@@ -777,10 +777,10 @@ const loc = hsonLiveMap.locus.create({
     const reused = valid.replace('const loc', 'const shared = Hson.document`<button hson:part event:go/>`;\nconst loc')
       .replace('document: Hson.document`<button hson:part event:go/>`', 'document: shared')
       .replace('    scalar:', "    other: { document: shared, events: { go: \"<hson:event on:click data:argument_selection=%{other} {local:other(<'selection' ^{argument_selection}>)}>\" } },\n    scalar:")
-      .replace(' <hson-part lib="bits" at="typed"', ' <hson-part lib="bits" at="other" :other:str="hi"/> <hson-part lib="bits" at="typed"');
+      .replace(' <hson-part lib=bits lib:at=typed', ' <hson-part lib=bits lib:at=other :other:str="hi"/> <hson-part lib=bits lib:at=typed');
     assert.deepEqual(await hsonErrors(reused), []);
     for (const [source, message, span] of [
-      [valid.replace(' :text:str="hi"', ''), /Missing Part parameter "text"/, '<hson-part lib="bits" at="scalar"'],
+      [valid.replace(' :text:str="hi"', ''), /Missing Part parameter "text"/, '<hson-part lib=bits lib:at=scalar'],
       [valid.replace(' :text:str="hi"', ' :text:str="hi" :extra:str="x"'), /Unknown Part parameter ":extra:str"/, ':extra:str'],
       [valid.replace("%{text}", "^{missing}"), /Unknown local reference "missing"/, 'missing'],
       [valid.replace("^{args}", "^{args.}"), /one whole Part reference/, "^{args.}"],
@@ -929,7 +929,7 @@ const loc = hsonLiveMap.locus.create({
       'hsonLiveMap.create({ bits: { parts: { card: { ',
       '  document: Hson.document`<main hson:part data:args=%{args} <button event:go/> <div <button event:go/>/>/>`,',
       "  events: { go: \"<hson:event on:click data:argument_selection=^{args.missing} {local:go(<'selection' ^{argument_selection}>)}>\" },",
-      '} } }, page: { document: Hson.document`<article <hson-part at=bits/card :args:data={${input.toHson()}}/> <hson-part at=bits/card :args:data={${input.toHson()}}/>/>` } });',
+      '} } }, page: { document: Hson.document`<article <hson-part lib:at=bits/card :args:data={${input.toHson()}}/> <hson-part lib:at=bits/card :args:data={${input.toHson()}}/>/>` } });',
     ].join("\n");
     const hsonErrors = async source => {
       await editConsumer(source);
@@ -995,7 +995,7 @@ const loc = hsonLiveMap.locus.create({
       'const map = hsonLiveMap.create({ bits: { parts: { card: { ',
       '  document: Hson.document`<p hson:part str:local=%{label?} event:go/>`,',
       '  events: { go: "<hson:event on:click ' + operand + ' ' + application + '>" },',
-      '} } }, page: { document: Hson.document`<hson-part at=bits/card/>` } });',
+      '} } }, page: { document: Hson.document`<hson-part lib:at=bits/card/>` } });',
       'map.actions.define("go", () => {}, { args: { schema: Args } });',
     ].join("\n");
     const hsonErrors = async text => {
@@ -1018,9 +1018,9 @@ const loc = hsonLiveMap.locus.create({
     const errors = await hsonErrors(required);
     assert.equal(errors.length, 1, JSON.stringify(errors));
     assert.match(errors[0].text, /Missing Part parameter "label"/);
-    const at = required.indexOf("<hson-part at=bits/card");
+    const at = required.indexOf("<hson-part lib:at=bits/card");
     assert.deepEqual(errors[0].start, location(required, at));
-    assert.deepEqual(errors[0].end, location(required, at + "<hson-part at=bits/card".length));
+    assert.deepEqual(errors[0].end, location(required, at + "<hson-part lib:at=bits/card".length));
     assert.deepEqual(await hsonErrors(source), omitted);
     await editConsumer(consumer);
   });
@@ -1028,9 +1028,9 @@ const loc = hsonLiveMap.locus.create({
     const src = [
       'import { Hson, hsonLiveMap } from "hson-live";',
       'import { card as imported } from "./part-producer.js";',
-      'const shared = Hson.part`<section hson:part <hson-part at=child/>/>`;',
+      'const shared = Hson.part`<section hson:part <hson-part lib:at=child/>/>`;',
       'const map = hsonLiveMap.create({ ui: { parts: { landing: shared, child: imported } },',
-      '  page: { document: "<main \\"🧪\\" <hson-part at=ui/child :title:str=\\"ok\\"/>/>" } });',
+      '  page: { document: "<main \\"🧪\\" <hson-part lib:at=ui/child :title:str=\\"ok\\"/>/>" } });',
     ].join("\r\n");
     const producer = originals.get("part-producer.ts").toString();
     const assertTarget = async (name, offset, expectedSource, targetFile, expectedStart, length) => {
@@ -1181,7 +1181,7 @@ const loc = hsonLiveMap.locus.create({
     const fieldRenamed = controls(':y:num=^{pointer.clientY}', 'move');
     const consumerSource = [
       'import { Hson } from "hson-live";',
-      'export const page = Hson.document`<hson-part at=ui/card :title:str="hello"/>`;',
+      'export const page = Hson.document`<hson-part lib:at=ui/card :title:str="hello"/>`;',
       'export const packet = "<direction ?{board/direction «x» OR 0}>";',
     ].join("\r\n");
     const at = consumerSource.indexOf("ui/card") + 3, field = consumerSource.indexOf("«x»") + 1;
@@ -1308,7 +1308,7 @@ const loc = hsonLiveMap.locus.create({
       'import {Hson, hsonLiveMap, type HsonDataValue} from "hson-live"; import {card as selected} from "./part-producer.js";',
       "const Shape = Hson.schema`<hson:schema:data <root <'title' <string>>>>`;",
       'const row: HsonDataValue<typeof Shape> = Hson.data.parse`<title "ok">`;',
-      'hsonLiveMap.create({ui:{parts:{selected}}, page:{document:Hson.document`<hson-part at=ui/selected :row:data={${row.toHson()}}/>`}});',
+      'hsonLiveMap.create({ui:{parts:{selected}}, page:{document:Hson.document`<hson-part lib:at=ui/selected :row:data={${row.toHson()}}/>`}});',
     ].join("\r\n");
     await request("open", {file:file("part-producer.ts"), fileContent:producer, projectRootPath:directory});
     await editConsumer(source);
@@ -1517,8 +1517,8 @@ const loc = hsonLiveMap.locus.create({
     const source = [
       'import { Hson, hsonLiveMap } from "hson-live"; import {row} from "./part-producer.js";',
       'const Leaf = Hson.part`<span hson:part data:entry=%{renamed} "^{entry.review.title} ^{entry.score} ^{entry.score}"/>`;',
-      'const Relay = Hson.part`<main hson:part data:record=%{incoming} <hson-part at=ui/leaf :renamed:data=^{record}/>/>`;',
-      'hsonLiveMap.create({ui:{parts:{leaf:Leaf,relay:Relay}}, page:{document:Hson.document`<hson-part at=ui/relay :incoming:data={${row.toHson()}}/>`}});',
+      'const Relay = Hson.part`<main hson:part data:record=%{incoming} <hson-part lib:at=ui/leaf :renamed:data=^{record}/>/>`;',
+      'hsonLiveMap.create({ui:{parts:{leaf:Leaf,relay:Relay}}, page:{document:Hson.document`<hson-part lib:at=ui/relay :incoming:data={${row.toHson()}}/>`}});',
     ].join("\r\n");
     await request("open", {file:file("part-producer.ts"), fileContent:producer, projectRootPath:directory});
     await editConsumer(source);
@@ -1639,13 +1639,13 @@ const loc = hsonLiveMap.locus.create({
   await check("receiving optionality and an explicit Action contract refresh unrelated authored buffers", async () => {
     const source = [
       'import {Hson} from "hson-live";',
-      'export const relay=Hson.part`<main hson:part data:row=%{row?} <hson-part at=ui/leaf :taken:data=^{row?}/>/>`;',
+      'export const relay=Hson.part`<main hson:part data:row=%{row?} <hson-part lib:at=ui/leaf :taken:data=^{row?}/>/>`;',
       'export const executable=Hson.part`<p hson:part num:input=%{input?} num:label=?{local:SCORE(^{input?}) OR 0} "^{label}"/>`;',
     ].join("\n");
     const producer = [
       'import {Hson,hsonLiveMap} from "hson-live"; import {relay,executable} from "./consumer.js";',
       'const leaf=Hson.part`<p hson:part data:item=%{taken} "^{item.label?}"/>`;',
-      'const map=hsonLiveMap.create({ui:{parts:{relay,leaf,executable}}, page:{document:"<main <hson-part at=ui/relay/> <hson-part at=ui/executable/>/>"}});',
+      'const map=hsonLiveMap.create({ui:{parts:{relay,leaf,executable}}, page:{document:"<main <hson-part lib:at=ui/relay/> <hson-part lib:at=ui/executable/>/>"}});',
       'map.actions.define("SCORE", () => 0, {signature:{parameters:[{name:"value",type:"num"}],result:"num",successive:false}});',
     ].join("\n");
     await request("open", {file:file("part-producer.ts"), fileContent:producer, projectRootPath:directory});

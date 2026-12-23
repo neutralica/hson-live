@@ -12,7 +12,7 @@ import { resolve_value_node } from "../../src/api/livemap/livemap.editor.ts";
 import { is_Node } from "../../src/core/node-guards.ts";
 
 const components = { parts: { button: { document: '<button hson:part @:source/>' } } } as const;
-const layout = { document: '<html <head/> <body <hson-part lib="components" at="button"/> <hson-part lib="components" at="button"/>/>/>' };
+const layout = { document: '<html <head/> <body <hson-part lib=components lib:at=button/> <hson-part lib=components lib:at=button/>/>/>' };
 const first = path([0,0,1,0,0]), second = path([0,0,1,0,1]);
 
 function observe(map: LiveMap) {

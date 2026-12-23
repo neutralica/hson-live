@@ -28,7 +28,7 @@ import { acquire_echo_map_management_internal } from "../../src/internal/echo-ma
 import type { LiveMap } from "../../src/types/livemap.types.ts";
 
 const node = (text: string) => { const n = hsonTransform.fromHson(text).toNode().$_content[0]; assert.ok(is_Node(n)); return n; };
-const connector = (name = "panel") => node(`<hson-part lib="parts" at="${name}"/>`);
+const connector = (name = "panel") => node(`<hson-part lib=parts lib:at=${name}/>`);
 const page = (w: LocusHostedAggregateStageWriter, name = "page") => { const p = w.doc.must(name); if (p.mode !== "document") throw Error(); return p; };
 const doc = (map: LiveMap) => { const p = map.doc.must("page"); if (p.mode !== "document") throw Error(); return p; };
 const data = (map: LiveMap, name: string) => { const d = map.data.must(name); if (String(d.mode) === "document") throw Error(); return d; };
@@ -41,8 +41,8 @@ const listener = { event: "click", target: "element" as const, capture: false, o
 async function fixture() {
   const map = hsonLiveMap.create({ parts: { parts: {
     leaf: { document: '<b hson:part @:root <span @:label "visible"/>/>', css: { color: "blue", "@:label": { opacity: ".5" } } },
-    panel: { document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', css: { $media: { screen: { color: "red" } } } },
-    green: { document: '<section hson:part @:root <div @:body <hson-part @:child at="leaf"/>/>/>', css: { color: "green" } },
+    panel: { document: '<section hson:part @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', css: { $media: { screen: { color: "red" } } } },
+    green: { document: '<section hson:part @:root <div @:body <hson-part @:child lib:at=leaf/>/>/>', css: { color: "green" } },
     plain: { document: '<i hson:part/>' },
     secret: { document: '<strong hson:part "PRIVATE_DEFINITION_SENTINEL"/>' },
   } }, page: { document: '<main @:page <footer @:_abcdefghj/>/>' }, other: { json: { n: 0 } }, hidden: { document: '<aside/>' } });
