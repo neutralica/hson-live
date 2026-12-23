@@ -43,3 +43,10 @@ test("a maintained local retains an initially absent selected member", () => {
   map.data.must("source").at(["spec"]).replace({});
   assert.doesNotMatch(render(), /<span>/);
 });
+
+test("an optional ancestor never excuses a required missing child of a present value", () => {
+  const missing = Hson.part`<p hson:part data:d=?{source «data»} str:x=^{d.missing} "^{x}"/>`;
+  assert.throws(() => hsonLiveMap.create({source: {json: {data: {}}}, ui: {parts: {missing}}, page: {document: '<hson-part at=ui/missing/>'}}), /Missing Part path/);
+  const alias = Hson.part`<p hson:part data:d=?{source «data»} data:alias=^{d.present?} str:x=^{alias.missing} "^{x}"/>`;
+  assert.throws(() => hsonLiveMap.create({source: {json: {data: {present: {}}}}, ui: {parts: {alias}}, page: {document: '<hson-part at=ui/alias/>'}}), /Missing Part path/);
+});

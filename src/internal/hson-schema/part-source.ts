@@ -21,6 +21,7 @@ import { read_transform_error_details } from "../../core/errors.js";
 import { is_hson_bare_name_char } from "../../core/hson-name.js";
 import { part_coordinates, part_quoted_coordinate_issue } from "../part-coordinates.js";
 import { reserved_part_attribute_issue } from "../part-placeholder.js";
+import { scan_part_lexical_fallback } from "../part-placeholder.js";
 import { analyze_part_definition, type PartDefinitionAnalysis } from "../part-definition.js";
 import { transform_part_parameter_strings, type PartEventAlternative, type PartEventEvidence, type PartMaintainedEventRead, type PartLocalDeclaration, type PartReferenceUse } from "../part-definition-validation.js";
 import type ts from "typescript";
@@ -1032,6 +1033,12 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
             const nameRange = attributeRanges.get(attr)?.name;
             const where = nameRange === undefined ? undefined : map(nameRange);
             if (issue !== undefined && where !== undefined) referenceIssues.push({ location: where, code: "HSON_SYSTEM_ATTRIBUTE_INVALID", message: issue });
+            if (attr.value?.quoted === false && scan_part_lexical_fallback(attr.value.text) !== undefined
+              && !(attrs.some(candidate => candidate.name === PART_DECLARATION) && is_part_receiving_attribute(tag, attr.name))) {
+              const valueRange = attributeRanges.get(attr)?.value;
+              const valueWhere = valueRange === undefined ? where : map(valueRange);
+              if (valueWhere !== undefined) referenceIssues.push({ location: valueWhere, code: "HSON_PART_FALLBACK_INVALID", message: "A lexical fallback requires a typed Part local initializer." });
+            }
           }
           if (complete && (connector || attrs.some(attr => attr.name === PART_DECLARATION))) {
             for (const attr of attrs) {

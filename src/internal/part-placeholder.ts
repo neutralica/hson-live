@@ -1,5 +1,5 @@
 import { is_css_custom_property } from "../core/css-custom-property.js";
-import { starts_executable_application, tokenize_maintained_choices } from "../api/transform/parsers/hson-scanner.js";
+import { hson_lexical_cursor, starts_executable_application, tokenize_maintained_choices } from "../api/transform/parsers/hson-scanner.js";
 import { read_executable_application, type ExecutableApplication } from "./executable-application.js";
 import { DECLARATIVE_DATA_QUALIFIERS } from "./declarative-data-qualifier.js";
 import { read_maintained_choice, type MaintainedChoice } from "./maintained-choice.js";
@@ -258,7 +258,7 @@ export function scan_part_lexical_fallback(source: string, start = 0): Readonly<
   reference: PartReference; fallback: string | number | boolean | null; start: number; end: number;
 }> | undefined {
   if (!source.startsWith("^{", start)) return undefined;
-  let quote = false, escaped = false, operator = -1;
+  let quote = false, escaped = false, operator = -1, after = -1;
   const limit = Math.min(source.length, start + 8192);
   for (let at = start + 2; at < limit; at++) {
     const ch = source[at];
@@ -270,16 +270,20 @@ export function scan_part_lexical_fallback(source: string, start = 0): Readonly<
     }
     if (ch === '"') { quote = true; continue; }
     if (ch === "}") return undefined;
-    if (/[ \t\r\n]/.test(ch ?? "")) {
-      const tail = source.slice(at, limit).match(/^[ \t\r\n]+OR[ \t\r\n]+/);
-      if (tail !== null) { operator = at; break; }
+    if (/[ \t\r\n]/.test(ch ?? "") || source.startsWith("//", at)) {
+      const tail = hson_lexical_cursor(source.slice(at, limit));
+      try {
+        if (!tail.skipTrivia() || tail.bareName() !== "OR" || !tail.skipTrivia()) return undefined;
+        operator = at;
+        after = at + tail.offset();
+        break;
+      } catch { return undefined; }
     }
   }
   if (operator < 0) return undefined;
-  const separator = source.slice(operator, limit).match(/^[ \t\r\n]+OR[ \t\r\n]+/)![0];
   const head = source.slice(start, operator), reference = scan_part_reference(head + "}", 0);
   if (reference?.namespace !== "local" || reference.end !== head.length + 1) return undefined;
-  const after = operator + separator.length, synthetic = "?{fallback OR " + source.slice(after, limit);
+  const synthetic = "?{fallback OR " + source.slice(after, limit);
   let choice: MaintainedChoice | undefined;
   try { choice = read_maintained_choice(synthetic, 0); } catch { return undefined; }
   const alternative = choice?.alternatives;

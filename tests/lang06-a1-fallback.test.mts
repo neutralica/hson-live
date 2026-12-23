@@ -23,6 +23,11 @@ test("lexical OR falls back only for absence and retains scalar kinds", () => {
   const quotedKey = part('<p hson:part data:spec=%{spec} str:x=^{spec."a OR b" OR "missing"} "^{x}"/>');
   const exact = hsonLiveMap.create({ui: {parts: {p: quotedKey}}, page: {document: '<hson-part at=ui/p :spec:data={<\'a OR b\' "exact">}/>'}});
   assert.match(exact.doc.must("page").render(), /exact/);
+  for (const expression of ['^{spec.expiry OR// comment\n "none"}', '^{spec.expiry // comment\n OR "none"}']) {
+    const withComment = part(`<p hson:part data:spec=%{spec} str:x=${expression} "^{x}"/>`);
+    const page = hsonLiveMap.create({ui: {parts: {p: withComment}}, page: {document: '<hson-part at=ui/p :spec:data={<>}/>'}});
+    assert.match(page.doc.must("page").render(), /none/);
+  }
 });
 
 test("lexical fallback follows maintained changes without hiding incompatible values", () => {
@@ -38,4 +43,11 @@ test("lexical fallback follows maintained changes without hiding incompatible va
   assert.match(render(), /<p>soon<\/p>/);
   map.data.must("source").at(["spec"]).replace({});
   assert.match(render(), /<p>none<\/p>/);
+});
+
+test("fallback cannot enter ordinary attributes or connector coordinates", () => {
+  for (const source of ['<p title=^{x OR "foo"}/>', '<hson-part at=^{x OR "ui/p"}/>', '<hson-part at=ui/p :x:str=^{x OR "foo"}/>']) {
+    const raw = Object.freeze([source]);
+    assert.throws(() => Hson.document(Object.freeze(Object.assign([source], {raw}))), /typed Part local initializer/);
+  }
 });

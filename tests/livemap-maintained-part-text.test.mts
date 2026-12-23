@@ -15,7 +15,6 @@ const subtitle = Hson.document`<h3 hson:part "Score ?{scoreboard «points»} / ?
 const capturedText = Hson.document`<p hson:part data:slide=%{slide} str:title=^{slide.title} "^{title}"/>`;
 
 function fixture() {
-  const ordinary = Hson.data`<title "initial">`;
   const map = hsonLiveMap.create({
     scoreboard: { json: { blue: { title: "initial" }, points: 0 } },
     presentation: { queries: { activeObject } },
@@ -29,7 +28,7 @@ function fixture() {
       <hson-part @:first at=score/caller/>
       <hson-part @:second at=score/caller/>
       <hson-part @:number at=score/direct/>
-      <hson-part @:static at=score/capture :slide:data="${ordinary}"/>
+      <hson-part @:static at=score/capture :slide:data={<title "initial">}/>
     />` },
   });
   return { map, page: map.doc.must("page"), state: map.data.must("scoreboard") };

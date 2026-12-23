@@ -324,7 +324,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
       if (isDefinition && iterator.issue !== undefined || ordinaryReceiver) report(iterator.location, "HSON_PART_REFERENCE_INVALID",
         iterator.issue ?? "Part iteration is only allowed within a governed Part definition.");
     }
-    for (const issue of document.referenceIssues) if (isDefinition || issue.code === "HSON_SYSTEM_ATTRIBUTE_INVALID") {
+    for (const issue of document.referenceIssues) if (isDefinition || issue.code === "HSON_SYSTEM_ATTRIBUTE_INVALID" || issue.code === "HSON_PART_FALLBACK_INVALID") {
       report(issue.location, issue.code ?? "HSON_PART_REFERENCE_INVALID", issue.message, issue.declaration, issue.attachment,
         issue.code === "HSON_ELEMENT_DUPLICATE_ATTRIBUTE" ? "First declaration." : issue.declarationMessage, undefined, issue.otherAttachments);
     }

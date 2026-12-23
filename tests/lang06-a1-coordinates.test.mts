@@ -17,4 +17,8 @@ test("qualified Part coordinates retain their authored form through producers", 
     page: { document: '<hson-part lib="components" at="subtitle" :title:str="Ready"/>' } });
   assert.match(separate.doc.must("page").render(), /<p>Ready<\/p>/);
   assert.equal(Hson.document`<span at="components/subtitle"/>`, '<span at="components/subtitle"/>');
+  const coordinate = "components/subtitle", library = "components", member = "subtitle";
+  assert.throws(() => Hson.document`<hson-part at="${coordinate}"/>`, /qualified Part coordinate/);
+  assert.throws(() => Hson.document`<hson-part at="${library}/${member}"/>`, /qualified Part coordinate/);
+  assert.doesNotThrow(() => Hson.document`<hson-part lib="${library}" at="${member}"/>`);
 });

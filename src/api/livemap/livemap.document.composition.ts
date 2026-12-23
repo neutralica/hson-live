@@ -1447,7 +1447,7 @@ function resolve_part_reference(reference: PartReference, environment: PartEnvir
       }
       value = ordered_projected_value_at(value, [key]);
     }
-    if (value === undefined && !allowAbsent && !reference.optional && !binding.optionalAbsence) {
+    if (value === undefined && !allowAbsent && !reference.optional && !(binding.optionalAbsence && root === undefined)) {
       throw new TypeError(`Missing Part path ${part_reference_text(reference)} in ${context}.`);
     }
     return value;

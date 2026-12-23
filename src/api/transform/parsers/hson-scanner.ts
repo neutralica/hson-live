@@ -2384,6 +2384,12 @@ class HsonScanner {
         if (issue !== undefined) this.fail(issue, attr.start, "HSON_PART_DECLARATION_INVALID");
       }
       observeHeader(true);
+      for (const attr of attrs) {
+        if (attr.value?.quoted === false && scan_part_lexical_fallback(attr.value.text) !== undefined
+          && (!declaresPart || !is_part_receiving_attribute(tag, attr.name))) {
+          this.fail("A lexical fallback requires a typed Part local initializer.", attr.start, "HSON_PART_FALLBACK_INVALID");
+        }
+      }
       if (this.authoredQuads && this.elementSource === undefined && !this.headerProbe) {
         for (const attr of attrs) {
           const issue = reserved_part_attribute_issue(attr.name);
@@ -3119,7 +3125,7 @@ class HsonScanner {
         ...(direct === undefined ? {} : { direct, ...(kind === "str" ? { rawInterpolated: true as const } : {}) }),
         ...(literalSigils === undefined ? {} : { literalSigils }) }, start, end };
       if (this.authoredQuads && !this.headerProbe && this.elementSource === undefined && this.collector?.elementHeader === undefined) {
-        if (tag.toLowerCase() === "hson-part" && name === "at" && direct === undefined) {
+        if (tag.toLowerCase() === "hson-part" && name === "at") {
           const issue = part_quoted_coordinate_issue(decode_header_value(attr.value), literalSigils ?? decode_part_string_sigils(text));
           if (issue !== undefined) this.fail(issue, valueStart, "HSON_PART_COORDINATES_INVALID",
             [{ role: "value-end", pos: this.position() }]);
