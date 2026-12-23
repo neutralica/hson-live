@@ -165,6 +165,16 @@
       "id": "LANG06-A1-diagnostics-successor",
       "commit": "bc173e73e15c8efdcc076e951466fe2b856828d8",
       "tree": "9be3cfc31293e47bc0798a05f787ef0dd1d5eeb1"
+    },
+    {
+      "id": "LANG06-A1-R1-production",
+      "commit": "d1e7bf201837baa96c5bf803016a1a7785ca720c",
+      "tree": "582041a01cb560cec9a113ec17a4e8b5c6bc38c2"
+    },
+    {
+      "id": "LANG06-A1-R1-qualified",
+      "commit": "4d5f11fa0afc35fa48cc85222923b4f01157f81c",
+      "tree": "1e665cc7b3cb6d7db6edc29b1dade8abd47a0e85"
     }
   ],
   "failFastPlans": [
@@ -3789,6 +3799,84 @@
       "covers": [
         "lang06a1.part-diagnostics-qualification"
       ]
+    },
+    {
+      "id": "LANG06-A1-R1.ordinary-cleanup",
+      "cut": "LANG06-A1-R1-production",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "failed",
+      "command": "npm run check",
+      "reference": "project-records/LANG06-A1/R1.md#ordinary-gate-and-custody",
+      "detail": "Root and editor builds passed. The adapter fixture build passed its test but the supervisor refused to accept the attempt because its process-group cleanup reported Darwin kill EPERM.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG06-A1-R1.ordinary",
+      "cut": "LANG06-A1-R1-qualified",
+      "scope": "ordinary",
+      "kind": "ordinary gate",
+      "result": "passed",
+      "command": "npm run check",
+      "reference": "project-records/LANG06-A1/R1.md#ordinary-gate-and-custody",
+      "detail": "A clean working-tree retry reached all seven named witnesses in the four ordinary groups. Exact certification was outside the assignment.",
+      "covers": [
+        "ordinary.gate"
+      ]
+    },
+    {
+      "id": "LANG06-A1-R1.executable-result",
+      "cut": "LANG06-A1-R1-qualified",
+      "scope": "runtime",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --test tests/ordinary-part-execution.dist.test.mjs tests/bl-visitor-regions.dist.test.mjs tests/bl08-part-results.dist.test.mjs; node --import=tsx --test tests/lang06-a1-execution-currency.test.mjs",
+      "reference": "project-records/LANG06-A1/R1.md#source-verification-and-focused-review",
+      "detail": "Seven native tests and the focused scheduler witness passed. Maintained Part lanes now qualify typed result operands, dependent Actions and fixed presentation with fallback, currency, withdrawal and stale rejection. Sol independently verified standing lowering and accepted result semantics.",
+      "covers": [
+        "lang06a1.executable-result-composition"
+      ]
+    },
+    {
+      "id": "LANG06-A1-R1.part-diagnostics",
+      "cut": "LANG06-A1-R1-qualified",
+      "scope": "editor-headless",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --import=tsx tests/part-reference-diagnostics.full.test.mts; node --import=tsx tests/part-source-facts.full.test.mts; node --import=tsx tests/part-completion.full.test.mts; node tests/schema-editor-tsserver.acceptance.mjs",
+      "reference": "project-records/LANG06-A1/R1.md#source-verification-and-focused-review",
+      "detail": "All three source suites and the 46-check stock tsserver suite passed. Braced Data, quoted-string controls, structure and exact diagnostic ranges use production evidence.",
+      "covers": [
+        "lang06a1.part-diagnostics-qualification"
+      ]
+    },
+    {
+      "id": "LANG06-A1-R1.quoted-data",
+      "cut": "LANG06-A1-R1-qualified",
+      "scope": "programme",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --import=tsx --test tests/lang06-a1-structured.test.mts tests/lang06-a1-operand-matrix.test.mts",
+      "reference": "project-records/LANG06-A1/R1.md#operand-qualification-matrix",
+      "detail": "Quoted serialized content remains a string. Exact braced operands, genuine carrier source and whole references preserve semantic Data across admission, forwarding and normal producer routes.",
+      "covers": [
+        "programme.lang-quoted-json"
+      ]
+    },
+    {
+      "id": "LANG06-A1-R1.ssr-memory",
+      "cut": "LANG06-A1-R1-qualified",
+      "scope": "resource",
+      "kind": "witness",
+      "result": "passed",
+      "command": "node --import=tsx --test tests/ssr-bootstrap-codec-memory.test.mts tests/ssr-bootstrap-codec-memory-near-limit.full.test.mts",
+      "reference": "project-records/LANG06-A1/R1.md#resource-measurements",
+      "detail": "The final production cut passed the four-scale and near-limit witnesses on Node 22.20.0. At 6,290,754 encoded bytes, moderate growth was 69.58 MiB against the strict 190 MiB limit. Scheduled host and version qualification remains open.",
+      "covers": [
+        "resource.periodic"
+      ]
     }
   ],
   "obligations": [
@@ -3814,7 +3902,9 @@
         "TK05-R1.ordinary",
         "ECO01-A.ordinary-receipt",
         "LANG06-A1.ordinary",
-        "LANG06-A1.ordinary-successor"
+        "LANG06-A1.ordinary-successor",
+        "LANG06-A1-R1.ordinary-cleanup",
+        "LANG06-A1-R1.ordinary"
       ],
       "disposition": "closed",
       "rationale": "Ordinary scope covers only the four groups and required witnesses.",
@@ -5904,7 +5994,8 @@
         "TK05.resources-node-22.12-near-limit",
         "TK05.resources-node-22.12-moderate",
         "TK05.resources-node-22.20-moderate-retry",
-        "ECO01-A.moderate-rss"
+        "ECO01-A.moderate-rss",
+        "LANG06-A1-R1.ssr-memory"
       ],
       "disposition": "open",
       "rationale": "TK owns applicable release and host/version matrix qualification with ECO support for controlled resource measurements. Preserve all six linked original inventory rows and their existing no-run status. See project-records/qualification/qual01-f/REPORT.md#tk-and-graphical-qualification.",
@@ -6329,11 +6420,11 @@
         "reference": "project-records/qualification/qual01-d2/DECISIONS.md#portable-staged-operand-authority"
       },
       "executions": [
-        "F.lang-quoted-json"
+        "F.lang-quoted-json",
+        "LANG06-A1-R1.quoted-data"
       ],
-      "disposition": "deferred",
-      "rationale": "The owner objects to interpreting quoted serialized JSON as structured Data in declarative connector operands. The objection is registered for LANG review and the current runtime semantics remain historical evidence.",
-      "dependency": "LANG review of the literal-versus-structured contract with quoted JSON, bare authored construction and bare reference controls.",
+      "disposition": "closed",
+      "rationale": "The adopted quoted-string and structured Data contract is implemented and independently reviewed. The original behavior remains in the historical evidence.",
       "qual01iRows": [],
       "classification": "pending adjudication"
     },
@@ -6572,12 +6663,12 @@
       },
       "qual01iRows": [],
       "executions": [
-        "LANG06-A1.executable-result"
+        "LANG06-A1.executable-result",
+        "LANG06-A1-R1.executable-result"
       ],
-      "disposition": "open",
+      "disposition": "closed",
       "classification": "supported defect",
-      "rationale": "A valid executable result can be directly aliased, but a lexical fallback or interpolation over it fails during composition. The reviewed Part operand and executable-result paths require a coordinated successor.",
-      "dependency": "Qualify a shared executable-result operand across hosted, standing and visitor execution, downstream Action inputs, presence, stale completion, recovery and publication."
+      "rationale": "The maintained execution lane now admits and qualifies result-derived lexical operands across the reviewed destinations."
     },
     {
       "id": "lang06a1.part-diagnostics-qualification",
@@ -6592,12 +6683,12 @@
       },
       "qual01iRows": [],
       "executions": [
-        "LANG06-A1.part-diagnostics"
+        "LANG06-A1.part-diagnostics",
+        "LANG06-A1-R1.part-diagnostics"
       ],
-      "disposition": "open",
+      "disposition": "closed",
       "classification": "qualification",
-      "rationale": "The full Part diagnostics suite has no positive terminal after the authored structured-operand change.",
-      "dependency": "Reconcile remaining quoted and host-produced structured operands, editor evidence and exact ranges; rerun the complete suite and related cross-family controls."
+      "rationale": "Production-backed diagnostics and completion passed after active fixture amendments and source-evidence corrections."
     }
   ]
 }

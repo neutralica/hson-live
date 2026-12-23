@@ -1,5 +1,7 @@
 # LANG06-A1 intermediate implementation and open qualification
 
+[The implementation completion and successor qualification are recorded in R1.md](R1.md).
+
 This record describes an incomplete candidate. It does not constitute independent clearance, exact certification, integration, publication, or installation. The integrated baseline was `3fb50b74cccedda871949b6b57452f55f22000c5`, tree `2b5b11c5fb8ed78a45500649d56bd41a2b938bf3`. The ordinary-gated source cut was `8acee83753f383d3767d68ee6f65007056dce8aa`, tree `aabf29b02a08e61637976aac37edf51dea74f467`. The fixture-only successor is `bc173e73e15c8efdcc076e951466fe2b856828d8`, tree `9be3cfc31293e47bc0798a05f787ef0dd1d5eeb1`; both are preserved on `candidate/LANG06-A1`.
 
 ## Qualification matrix
