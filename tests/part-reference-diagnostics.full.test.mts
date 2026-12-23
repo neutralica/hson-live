@@ -91,6 +91,12 @@ check('typed Part literals and unused declarations agree with production admissi
   const bad = inspect(application('<hson-part at=components/p/>', collection('<p hson:part num:count="16" "^{count}"/>')));
   assert.ok(bad.diagnostics.some(issue => issue.code === 'HSON_PART_REFERENCE_INVALID'));
 });
+check('quoted structured operands retain their string kind in diagnostics', () => {
+  const definition = '{p:{document:Hson.document`<p hson:part obj:item=%{item} "^{item.label}"/>`}}';
+  const quoted = inspect(application('<hson-part at=components/p :item:obj="{}"/>', definition));
+  assert.ok(quoted.codes.includes('HSON_PART_DATA_INVALID'));
+  assert.deepEqual(inspect(application('<hson-part at=components/p :item:obj={<label "ready">}/>', definition)).codes, []);
+});
 check("typed Part scalar facts distinguish literals from references and report exact source ranges", () => {
   const collection = (body: string) => '{x:{document:Hson.document`' + body + '`}}';
   const receiver = '<p hson:part num:n=%{value} str:s=%{text} "^{s}:^{n}"/>';

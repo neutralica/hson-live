@@ -498,8 +498,9 @@ export function expand_document_composition(
         if (typeof value !== "string") throw new TypeError("Typed Part parameters require serialized strings.");
         if (part_literal_sigils(attrs, raw)?.has(0) || whole_part_reference(value) === undefined) {
           try { if (is_part_data_qualifier(argument.kind)) {
-            const construction = read_part_data_construction(value, part_bare_operand(attrs, raw));
-            if (!part_data_shape_matches(argument.kind, construction?.shape ?? admit_hson_data_source(value))) throw new TypeError(`Expected ${argument.kind} Data.`);
+            const bare = part_bare_operand(attrs, raw);
+            const construction = read_part_data_construction(value, bare);
+            if (!part_data_shape_matches(argument.kind, construction?.shape ?? (bare ? admit_hson_data_source(value) : value))) throw new TypeError(`Expected ${argument.kind} Data.`);
           } else documentInput(node, raw, value /* browser-maintained:start */, environment /* browser-maintained:end */); }
           catch (cause) { throw new TypeError(`Invalid Part ${argument.kind} parameter ${JSON.stringify(argument.name)}.`, { cause }); }
         }
@@ -933,7 +934,8 @@ export function expand_document_composition(
           if (typeof value !== "string") throw new TypeError(`Part data parameter ${JSON.stringify(raw)} requires serialized HsonData in ${context}.`);
           // Charge literal input or selector text; forwarded carriers are never walked or serialized.
           if (is_part_data_qualifier(argument.kind) || whole_part_reference(value) !== undefined) charge(value);
-          const reference = part_literal_sigils(attrs, raw)?.has(0) ? undefined : whole_part_reference(value);
+          const bare = part_bare_operand(attrs, raw);
+          const reference = !bare || part_literal_sigils(attrs, raw)?.has(0) ? undefined : whole_part_reference(value);
           if (reference !== undefined) {
             const binding = resolve_part_reference(reference, part_environment_at(frame.occurrence.parameters, item), true);
             /* browser-maintained:start */
@@ -963,12 +965,12 @@ export function expand_document_composition(
             parameters.set(argument.name, { kind: "doc", value, document: documentInput(item, raw, value /* browser-maintained:start */, frame.occurrence.parameters /* browser-maintained:end */) });
           } else {
             try {
-              const construction = read_part_data_construction(value, part_bare_operand(attrs, raw));
+              const construction = read_part_data_construction(value, bare);
               /* browser-maintained:start */
               inputRoutes?.set(argument.name, construction === undefined ? "fixed" : "opaque");
               /* browser-maintained:end */
               if (construction === undefined) {
-                parameters.set(argument.name, asserted_part_binding(argument.kind, admit_hson_data_source(value)));
+                parameters.set(argument.name, asserted_part_binding(argument.kind, bare ? admit_hson_data_source(value) : value));
               } else {
                 const local = part_environment_at(frame.occurrence.parameters, item);
                 const slots = construction.slots.map(({ path, operand: { reference } }) => {

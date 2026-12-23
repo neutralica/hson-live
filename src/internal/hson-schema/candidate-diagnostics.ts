@@ -394,7 +394,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
             const argument = part_data_argument_named(connector, name);
             const source = part_serialized_argument(argument);
             try { inputs.set(name, argument?.maintainedReference !== undefined ? readInitial?.(argument.maintainedReference)
-              : source === undefined ? undefined : admit_data_source(source)); }
+              : source === undefined ? undefined : argument?.quotedData ? source : admit_data_source(source)); }
             catch { inputs.set(name, undefined); } // Serialized input diagnostics own invalid Data.
           }
           return inputs.get(name);
@@ -496,7 +496,7 @@ export function static_part_reference_diagnostics(facts: PartSourceFacts, typesc
         if ((is_part_data_qualifier(kind) || kind === "doc") && source !== undefined) {
           try {
             if (is_part_data_qualifier(kind)) {
-              if (!part_data_shape_matches(kind, admit_data_source(source))) throw new TypeError(`Expected ${kind} Data.`);
+              if (!part_data_shape_matches(kind, attribute.quotedData ? source : admit_data_source(source))) throw new TypeError(`Expected ${kind} Data.`);
             } else {
               const root = qualify_hson_document_root(parse_authored_document_library(source).root);
               if (root.$_content.length !== 1 || !is_ordinary_element_node(root.$_content[0])) throw new TypeError("Document input requires one authored element.");

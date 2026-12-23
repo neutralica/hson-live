@@ -136,6 +136,7 @@ export type PartConnectorSource = Readonly<{
   attributes: readonly Readonly<{ name: string; value?: string; nameLocation: PartSourceLocation; valueLocation?: PartSourceLocation;
     selectorLocations?: Readonly<{library?: PartSourceLocation; member?: PartSourceLocation}>;
     dynamicValue?: true;
+    quotedData?: true;
     scalarIssue?: string;
     maintainedReference?: MaintainedChoice;
     construction?: NonNullable<ReturnType<typeof read_part_data_construction>>;
@@ -1179,6 +1180,7 @@ export function collect_part_source_facts(typescript: typeof ts, program: ts.Pro
                 };
               })() : undefined;
             return [{ name: attr.name, nameLocation: name, ...(valueRange === undefined ? {} : { valueLocation: valueRange }),
+              ...(is_part_data_qualifier(kind) && attr.value?.quoted === true ? {quotedData: true as const} : {}),
               ...(selectorLocations === undefined ? {} : {selectorLocations}),
               ...(dynamicValue === undefined ? {} : { dynamicValue }),
               ...(scalarIssue === undefined ? {} : { scalarIssue }),

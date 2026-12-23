@@ -122,7 +122,7 @@ export function part_candidates(source: string, cursor: number, checkpoint: Hson
           }
           const source = argument === undefined || !("dynamicValue" in argument || "value" in argument) ? undefined : part_serialized_argument(argument);
           if (source === undefined) continue;
-          try { for (const path of data_paths(project_ordered_data(admit_data_source(source), origin.path), declaration.name)) add(path, 0, false); }
+          try { for (const path of data_paths(project_ordered_data(argument !== undefined && "quotedData" in argument && argument.quotedData ? source : admit_data_source(source), origin.path), declaration.name)) add(path, 0, false); }
           catch { /* Invalid or dynamic inputs provide no shape evidence. */ }
         }
       }
