@@ -9,7 +9,7 @@ QUAL02 engineering is integrated at the exact independently cleared cumulative p
 | Original QUAL02 baseline / expected integrated main | `963edef0a6ed0a5c7bff793a6cbd630b63feb314` | `1e655d82bb08450bf1cad6d556b1b6df405fbb3c` |
 | Independently cleared and certified production candidate | `8b248356f4de92b5d13aae7df0589bdf60275a09` | `f4d53c1b2019de8a470ed1ad970f6a315a44f42e` |
 
-The exact candidate is a descendant of the expected main. It passed exact ordinary certification with the matching candidate supervisor, then passed promotion verification and receipt-lock-held expected-old-value CAS integration. Local `main` now names the certified production commit and tree. See [CERTIFICATION.md](CERTIFICATION.md) and [INTEGRATION.md](INTEGRATION.md).
+The exact candidate is a descendant of the expected main. It passed exact ordinary certification with the matching candidate supervisor, then passed promotion verification and receipt-lock-held expected-old-value CAS integration. Local `main` contains the certified production commit and tree; the E1 ledger and reports follow as a records-only successor and do not change production inputs. See [CERTIFICATION.md](CERTIFICATION.md) and [INTEGRATION.md](INTEGRATION.md).
 
 ## Qualification summary
 
