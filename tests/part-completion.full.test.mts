@@ -1161,7 +1161,7 @@ check('unsupported expansions and later-only inventories remain unresolved witho
 check('quoted slash members, escaped source roots and TSX strings retain exact source correspondence', () => {
   const body = '<hson:part:section data:block="%{incoming}" <hson-part lib:at=^{block."kind/odd"}/>/>';
   let source = selectorFixture(undefined, "<'kind/odd' \"heading\">", undefined, "<'kind/odd' \"heading\">")
-    .replace(/Hson\.document`<section[^`]*`/, JSON.stringify(body));
+    .replace(/Hson\.document`<hson:part:section[^`]*`/, JSON.stringify(body));
   source = source.replace('^{block', String.raw`^{\u0062lock`);
   const test = select(source, 'kind/odd', 'selector.tsx');
   assert.deepEqual(test.names, ['heading']);
@@ -1303,7 +1303,7 @@ check('C1 nested finite navigation uses accumulated paths and each batch enclosi
   const base = forwarding_fixture({ forward: '^{outer.nested}', body }).replace('B:{document:B}', 'B:{document:B},quote:' + leaf);
   const first = select(base, 'record.kind'); assert.deepEqual(first.names, ['quote']);
   assert.match(first.text, /Schema path \["nested"\]/); assert.match(first.text, /forwarded via/);
-  assert.equal(first.result!.contexts[0]!.caller.parent?.definition.producer.getText().startsWith('Hson.document`<section'), true);
+  assert.equal(first.result!.contexts[0]!.caller.parent?.definition.producer.getText().startsWith('Hson.document`<hson:part:section'), true);
   for (const library of ['components', 'other']) {
     const source = base + '\nconst next=maps.create({' + library + ':{parts:{A:{document:A},B:{document:B}}},page:{document:Hson.document`<hson-part lib:at=' + library + '/A :incoming:data={${input.toHson()}}/>`}});';
     const test = select(source, 'record.kind');
