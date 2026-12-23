@@ -352,6 +352,12 @@ export function read_part_definition_bindings(root: HsonNode, report?: (issue: P
       if ("initialization" in local) {
         const {initializer} = local.initialization;
         if ("literal" in initializer) { /* Literals introduce no dependency. */ }
+        else if ("interpolation" in initializer) {
+          for (const reference of initializer.references) {
+            if ("namespace" in reference) observe(reference, node, "value", undefined, attribute);
+            else if (proveMaintainedEvents) maintainedReads.push({choice: reference, node, attribute});
+          }
+        }
         else if ("namespace" in initializer) observe(initializer, node, "value", undefined, attribute);
         else if ("operands" in initializer) {
           for (const read of executable_application_reads(initializer)) {

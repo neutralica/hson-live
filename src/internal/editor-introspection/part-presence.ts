@@ -236,6 +236,8 @@ export function part_presence_reader(facts: PartSourceFacts, maintained: Maintai
       const value = initializer.initializer;
       if ("literal" in value) {
         proof = literal_presence(value.literal, path, initializer.location);
+      } else if ("interpolation" in value) {
+        proof = UNKNOWN;
       } else if ("namespace" in value) {
         const upstream = source_uses(document, initializer.location).find(use => use.reference === value);
         proof = upstream === undefined ? UNKNOWN : presence_after_prefix(lexical(document, upstream, frame, path), value.path.length);

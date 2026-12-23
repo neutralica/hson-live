@@ -299,7 +299,8 @@ export function part_receiving_declaration(raw: string, value: unknown): PartRec
 export type PartLocalInitialization = Readonly<{
   name: string;
   kind: PartDataQualifier | PartScalarQualifier;
-  initializer: MaintainedChoice | PartReference | ExecutableApplication | Readonly<{ literal: string | number | boolean }>;
+  initializer: MaintainedChoice | PartReference | ExecutableApplication | Readonly<{ literal: string | number | boolean }>
+    | Readonly<{ interpolation: string; references: readonly (PartReference | MaintainedChoice)[] }>;
 }>;
 export type PartRootBinding = PartReceivingDeclaration | PartLocalInitialization;
 
@@ -322,7 +323,10 @@ export function part_root_binding(raw: string, value: unknown, bare: boolean, li
   const kind = part_qualifier(prefix);
   if (is_part_scalar_qualifier(kind) && name !== undefined && is_part_parameter_name(name) && extra === undefined
     && typeof value === "string" && !(whole_part_reference(value)?.namespace === "incoming" && !literalSigils?.has(0))) {
-    if (kind === "str" && !bare && !has_authored_part_opener(value, literalSigils)) return {kind, name, initializer: {literal: value}};
+    if (kind === "str" && !bare) {
+      const references = part_scoped_text_references(value, literalSigils);
+      return {kind, name, initializer: references.length === 0 ? {literal: value} : {interpolation: value, references}};
+    }
     const literal = bare ? read_bare_hson_scalar(value) : undefined;
     if (kind === "num" && typeof literal === "number" || kind === "bool" && typeof literal === "boolean") {
       return {kind, name, initializer: {literal}};

@@ -22,3 +22,13 @@ test("typed Part literal locals preserve scalar kinds and signed zero", () => {
   assert.throws(() => Hson.document`<span num:n=16/>`, /quotes/);
   assert.equal(Hson.document`<span num:n="16"/>`, '<span num:n="16"/>');
 });
+
+test("whole and interpolated string locals use their authored operand roles", () => {
+  const definition = part('<p hson:part data:blocks=%{blocks} str:whole=^{blocks.title} str:quoted="^{blocks.title}" str:label="Title: ^{blocks.title}" "^{whole}|^{quoted}|^{label}"/>');
+  const map = hsonLiveMap.create({ui: {parts: {p: definition}}, page: {document: '<hson-part at=ui/p :blocks:data={<title "Deck">}/>'}});
+  assert.match(map.doc.must("page").render(), /Deck\|Deck\|Title: Deck/);
+  const numeric = part('<p hson:part data:blocks=%{blocks} str:title="^{blocks.title}" "^{title}"/>');
+  const converted = hsonLiveMap.create({ui: {parts: {p: numeric}}, page: {document: '<hson-part at=ui/p :blocks:data={<title -0>}/>'}});
+  assert.match(converted.doc.must("page").render(), /<p>-0<\/p>/);
+  assert.throws(() => hsonLiveMap.create({ui: {parts: {p: definition}}, page: {document: '<hson-part at=ui/p :blocks:data={<title 2>}/>'}}), /satisfy str/);
+});

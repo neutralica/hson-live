@@ -1556,6 +1556,42 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         /* browser-maintained:end */
         continue;
       }
+      if ("interpolation" in initializer) {
+        const selected = initializer.references.map(reference => {
+          if ("namespace" in reference) {
+            const binding = resolve_part_reference(reference, {...environment, locals: rootLocals});
+            if (binding.kind === "doc") throw new TypeError("Part interpolation requires scalar Data.");
+            return {reference, value: binding.value, read: binding.maintained};
+          }
+          requireCompositionSource(reference, "a Part local interpolation");
+          const inputs = required_maintained_reader(environment.readMaintained);
+          qualify_part_choice(reference, inputs, partEventInput);
+          const read = part_choice_operand(reference);
+          const value = read(inputs);
+          if (value === undefined) throw new TypeError("Required maintained Part interpolation is missing.");
+          return {reference, value, read};
+        });
+        const render = (inputs?: ReadMaintainedValue, occurrence?: ReadPartEvent) => interpolate_part_string(initializer.interpolation,
+          selected.map(use => ({...use, start: use.reference.start, end: use.reference.end})), use => {
+            const current = inputs === undefined || use.read === undefined ? use.value : use.read(inputs, occurrence);
+            if (current === undefined && use.read === undefined) return undefined;
+            if (!parameter_scalar(current)) throw new TypeError("Part interpolation requires scalar Data.");
+            return current;
+          }, length => { if (length > remainingCharacters) throw new Error("Document composition character limit exceeded."); });
+        const value = render();
+        let maintained: MaintainedPartValue | undefined;
+        if (selected.some(use => use.read !== undefined)) {
+          const slots = selected.map(({reference: {start, end}, value, read}) => ({start, end, operand: bound_part_value(value, read)}));
+          if (slots.some(slot => slot.operand === undefined)) throw new TypeError("Unsupported maintained Part interpolation operand.");
+          maintained = Object.assign(render, {bound: {kind: "interpolate" as const, text: initializer.interpolation,
+            slots: slots.map(({start, end, operand}) => ({start, end, operand: operand!}))}});
+        }
+        rootLocals.set(local.name, asserted_part_binding(kind, value, maintained));
+        /* browser-maintained:start */
+        environment.localInputRoutes?.set(local.name, "opaque");
+        /* browser-maintained:end */
+        continue;
+      }
       if ("operands" in initializer) {
         const reads = new Map<ExecutableRead, PartExecutionInput>();
         for (const read of executable_application_reads(initializer)) {
