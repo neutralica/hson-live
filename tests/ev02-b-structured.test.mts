@@ -28,12 +28,12 @@ test("numeric-dot source selects typed indices and exact quoted object keys", ()
   assert.deepEqual(scan_maintained_reference('?{deckData «slides.0."a.b"»}', 0)?.path, ["slides", 0, "a.b"]);
   const map = hsonLiveMap.create({
     components: { parts: { card: { document: '<hson:part:p arr:slides=%{items} "^{slides.0.title}"/>' } } },
-    view: { document: String.raw`<hson-part lib:at=components/card :items:arr="«<title \"from-array\">»"/>` },
+    view: { document: String.raw`<hson-part lib:at=components/card :items:arr={«<title "from-array">»}/>` },
   });
   assert.match(map.doc.must("view").render(), /from-array/);
   assert.throws(() => hsonLiveMap.create({
     components: { parts: { card: { document: '<hson:part:p obj:card=%{card} "^{card.0?}"/>' } } },
-    view: { document: String.raw`<hson-part lib:at=components/card :card:obj="<title \"wrong-container\">"/>` },
+    view: { document: String.raw`<hson-part lib:at=components/card :card:obj={<title "wrong-container">}/>` },
   }), /Invalid Part path/);
 });
 
@@ -171,7 +171,8 @@ test("a typed argument can supply an existing implicit scalar Part receiver", ()
   const parts = { parts: { card: { document: '<hson:part:p "%{caption}"/>' } } };
   assert.match(hsonLiveMap.create({ ui: parts, page: { document: '<hson-part lib:at=ui/card :caption:str="Hello"/>' } })
     .doc.must("page").render(), /Hello/);
-  assert.throws(() => hsonLiveMap.create({ ui: parts, page: { document: '<hson-part lib:at=ui/card :caption:data="<title 1>"/>' } }), /Expected: caption: scalar/);
+  assert.match(hsonLiveMap.create({ ui: parts, page: { document: '<hson-part lib:at=ui/card :caption:data="<title 1>"/>' } }).doc.must("page").render(), /&lt;title 1>/);
+  assert.throws(() => hsonLiveMap.create({ ui: parts, page: { document: '<hson-part lib:at=ui/card :caption:data={<title 1>}/>' } }), /Expected: caption: scalar/);
   assert.throws(() => hsonLiveMap.create({ ui: parts, page: { document: '<hson-part lib:at=ui/card caption="Hello"/>' } }), /:name:type/);
   assert.throws(() => parse_authored_event('<hson:event on:click caption:str="Hello">'), /:name:type/);
   assert.equal(scan_part_reference('^{slide.items[0]}', 0), undefined);
