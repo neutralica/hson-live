@@ -303,6 +303,24 @@ type PartBinding = (Readonly<{ kind: "scalar" | PartScalarQualifier; value: Prim
   | Readonly<{ kind: "doc"; value: string; document: DocumentCompositionSource }>
   | Readonly<{ kind: "doc"; value: undefined; document?: never }>)
   & Readonly<{ optionalAbsence?: true; missingInput?: string; maintained?: MaintainedPartValue; origin?: AuthoredReference }>;
+
+/** Find the source coordinate of the admitted value for occurrence matching.
+ * Optionality affects admission. It does not erase a present projection. */
+export function part_occurrence_source(binding: PartBinding | undefined): AuthoredReference | undefined {
+  if (binding?.value === undefined) return;
+  if (binding.origin !== undefined) return binding.origin;
+  return projected_occurrence_source(binding.maintained?.bound);
+}
+
+function projected_occurrence_source(operand: PartOperand | undefined): AuthoredReference | undefined {
+  if (operand?.kind === "qualify") return projected_occurrence_source(operand.operand);
+  if (operand?.kind === "project") {
+    const source = projected_occurrence_source(operand.operand);
+    if (source !== undefined) return { ...source, path: [...source.path, ...operand.reference.path] };
+  }
+  if (operand?.kind === "choice" && operand.choice.alternatives === undefined && operand.events === undefined) return operand.choice;
+}
+
 type PartLocalNames = Map<HsonNode, readonly string[]>;
 type PartConnectorInspection = boolean | "literal";
 type PartEnvironment = {
@@ -1790,7 +1808,7 @@ function substitute_part_parameters(source: DocumentCompositionSource, analysis:
         const inner = new Map(locals);
         /* browser-maintained:start */
         const member = entries === undefined ? index : entries[index]![0];
-        const reference = environment.authoredSites === undefined ? undefined : binding.origin ?? binding.maintained?.direct?.reference;
+        const reference = environment.authoredSites === undefined ? undefined : part_occurrence_source(binding);
         const origin = reference === undefined ? undefined : { ...reference, path: [...reference.path, member] };
         /* browser-maintained:end */
         if (iterator.value !== undefined) inner.set(iterator.value, { kind: "data",

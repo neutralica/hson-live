@@ -8,7 +8,7 @@ import { document_stylesheet, type PortableDocumentStylesheet } from "../../inte
 import { is_part_data_qualifier, part_argument_name } from "../../internal/part-placeholder.js";
 import type { AuthoredReference } from "../../internal/maintained-reference.js";
 import type { LiveMapDocumentPath, LiveMapGraphOp } from "../../types/livemap.types.js";
-import type { CompositionSite, DocumentComposition, DocumentCompositionStyle } from "./livemap.document.composition.js";
+import { part_occurrence_source, type CompositionSite, type DocumentComposition, type DocumentCompositionStyle } from "./livemap.document.composition.js";
 import { livemap_document_identity_quids, type LiveMapDocumentIdentityOverlay } from "./livemap.document.identity.js";
 import { stationary_subsequence, type CompositionStep } from "./livemap.document.iterator.js";
 import { document_path_is_prefix, validate_document_path } from "./livemap.document.path.js";
@@ -131,8 +131,8 @@ export function plan_maintained_region(before: Layout, after: Layout, ownerPath:
       if (former?.kind === "doc" || current?.kind === "doc") return "unqualified";
       const oldValue = former?.value, newValue = current?.value;
       if ((oldValue === null || typeof oldValue !== "object") && (newValue === null || typeof newValue !== "object")) continue;
-      const oldRef = former?.origin ?? former?.maintained?.direct?.reference;
-      const newRef = current?.origin ?? current?.maintained?.direct?.reference;
+      const oldRef = part_occurrence_source(former);
+      const newRef = part_occurrence_source(current);
       const oldSource = oldRef === undefined ? undefined : identify?.(oldRef, true);
       const newSource = newRef === undefined ? undefined : identify?.(newRef, false);
       if (oldSource === null) return "displaced";

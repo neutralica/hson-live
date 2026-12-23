@@ -781,6 +781,46 @@ test("nested scalar ordinals follow their continuing parent through an outer mov
 });
 
 
+test("a projected maintained Data binding proves movement without changing scalar reads", () => {
+  const item = { label: "Same" };
+  const map = hsonLiveMap.create({
+    source: { json: { record: { title: "Before", rows: [item, item, item] } } },
+    parts: { parts: {
+      view: { document: `<hson:part:main data:record=?{source «record»} data:rows=^{record.rows}
+        <hson-part @:heading lib:at=parts/heading :label:str=^{record.title}/>
+        <button for:item=^{rows} event:click "^{item.label}"/>
+      />`, events: { click: "<hson:event on:click once {host:VISIT()}>" } },
+      heading: { document: '<hson:part:h1 str:label=%{label} title=^{label} "^{label}"/>' },
+    } },
+    page: { document: '<hson-part @:view lib:at=parts/view/>' },
+  });
+  const a = authority(map);
+  const page = map.doc.must("page"), heading = page.q("view")!.q("heading")!;
+  const source = map.data.must("source");
+  const before = rows(a).map(row => row.lifetime);
+  const ids = () => descriptor_array(interaction_descriptors_from_root(
+    projected_value_from_hson_node(a.systemRoot(a.interactionSystem())))).map(descriptor_id);
+  const [one, two, three] = ids();
+
+  const commit = map.batch(w => {
+    const data = w.data.must("source");
+    data.at(["record", "rows"]).asArray().array.move(0, 1);
+    data.at(["record", "title"]).set("After");
+  });
+  assert.equal(commit.operations.filter(({ operation }) => "op" in operation && operation.op === "move-content").length, 1);
+  const moved = rows(a).map(row => row.lifetime);
+  assert.deepEqual(moved.map(lifetime => before.indexOf(lifetime)), [0, 2, 1, 3]);
+  assert.deepEqual(ids(), [two, one, three]);
+  assert.ok(heading.active);
+  assert.match(page.hson(), /<h1 title="After" "After"/);
+
+  source.at(["record", "rows", 1]).replace(item);
+  const after = rows(a).map(row => row.lifetime);
+  assert.deepEqual(after.map(lifetime => moved.indexOf(lifetime)), [0, 1, -1, 3]);
+  assert.deepEqual([ids()[0], ids()[2]], [two, three]);
+  assert.notEqual(ids()[1], one);
+});
+
 test("scalars, nested iterators and two adjacent sites use existing composition", () => {
   for (const map of [
     fixture(["a","b"],'<article for:item=^{rows} "^{item}"/>'),
